@@ -330,5 +330,8 @@
     "hono",
     "elysia",
     "cloudflare-workers"
-  ]
+  ],
+  "dependencies": {
+    "json-schema-to-standard": "^0.1.0"
+  }
 }

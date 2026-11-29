@@ -69,6 +69,38 @@ export function claimRead(id: string, args: unknown[]): Promise<unknown> | null 
 }
 
 /**
+ * A server reference's id, or null for anything else.
+ *
+ * React keeps the id private, but encoding a reference to send back writes
+ * it out: the reference becomes `$h<part>`, and the part is `{ id, bound }`.
+ * That is the reply protocol the server decodes, so it cannot drift on one
+ * side alone. Nothing is called - calling a bound reference to learn its id
+ * would reach callServer a tick later, and run the action.
+ *
+ * A bound reference answers null: what it was bound to is part of what it
+ * does, and the id alone does not say it.
+ */
+export async function actionId(fn: object): Promise<string | null> {
+  if (!(await isServerReference(fn))) return null
+
+  try {
+    const encoded = await encode([fn])
+
+    if (typeof encoded === 'string') return null
+
+    const [root] = JSON.parse(String(encoded.get('0'))) as unknown[]
+
+    if (typeof root !== 'string' || !root.startsWith('$h')) return null
+
+    const part = JSON.parse(String(encoded.get(String(parseInt(root.slice(2), 16))))) as { id?: unknown; bound?: unknown }
+
+    return typeof part.id === 'string' && part.bound == null ? part.id : null
+  } catch {
+    return null
+  }
+}
+
+/**
  * Read a query, over GET.
  *
  * Hand this to a cache library and let it decide everything else:

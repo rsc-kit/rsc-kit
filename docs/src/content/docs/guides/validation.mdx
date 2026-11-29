@@ -97,6 +97,38 @@ too.
   [Authorization](/guides/authorization).
 </Aside>
 
+## Checking with the backend's rules
+
+When a backend action describes its input, `<Form>` checks it with no `schema`
+prop. The backend's rules and messages are the only copy, and the browser shows
+the same words a submit would:
+
+```tsx
+<Form action={store}>
+  {({ error }) => (
+    <>
+      <input name="email" />
+      {error('email') && <p className="error">{error('email')}</p>}
+    </>
+  )}
+</Form>
+```
+
+The backend writes the input's JSON Schema, with its own messages, under
+`schemas` in `rsc-host.json`. See
+[Describing a form's input](/hosts/your-own-backend/server-actions#describing-a-forms-input).
+
+- Nothing is added to the page. Focusing a field loads a small index of the
+  actions that have schemas, and the first check loads that action's schema and
+  a 2.5 KB validator, [json-schema-to-standard](https://www.npmjs.com/package/json-schema-to-standard).
+  Both are cached files, shared by every page.
+- It works whether the form imports its action or is handed it by a server
+  component.
+- A blank field the schema doesn't require isn't posted. To the backend's rules
+  a blank optional field is absent, so posted as `""` it would fail a rule the
+  browser passed.
+- A `schema` prop, when there is one, is used instead.
+
 ## Validating in a server action
 
 Validate with the same schema in the action, and **return** the failure rather

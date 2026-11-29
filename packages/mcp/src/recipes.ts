@@ -968,6 +968,31 @@ whose response did not arrive is retried, and if that posts a message twice the
 person sent it twice.`,
   },
   {
+    topic: 'starter-kits',
+    summary: 'A finished app with auth: the JS, Go and Laravel starter kits',
+    body: `A NEW app with registration, login, email verification, password reset,
+two-factor, passkeys and settings already built is a starter kit, not a scaffold:
+
+    bun create rsc-kit@latest my-app --kit js    # JavaScript alone, Bun or Node, SQLite
+    bun create rsc-kit@latest my-app --kit go    # a Go server behind the renderer
+    laravel new my-app --using=rsc-kit/laravel-starter-kit
+
+--kit downloads the kit's main branch into an EMPTY directory, names
+package.json after it, and runs the kit's own install and setup (a .env with
+fresh secrets, then a build). --no-install stops after the download; then run
+install and setup yourself, the same two commands a clone needs. --kit js set
+up from npm (npm create rsc-kit my-app -- --kit js) runs on Node. --kit
+laravel is refused with the laravel new command, since Composer installs it.
+
+The three kits share one UI, file for file; what differs is what answers the
+pages. In the JS kit a page calls an async function (currentUser() in
+src/lib/auth.ts) and a middleware.ts calls a guard (await requireUser()). In
+the Go and Laravel kits a page calls rpc('Shared.user') and middleware.ts names
+guards: export const middleware = ['auth'].
+
+Guides: /hosts/js/starter-kit, /hosts/go/starter-kit, /hosts/laravel/starter-kit.`,
+  },
+  {
     topic: 'no-javascript',
     summary: 'The default is none; "use client" is how a page asks for it',
     body: `There is NO JavaScript on a stored page until something on it needs some.

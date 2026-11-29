@@ -212,13 +212,17 @@ export function defaultCore(fromDir: string): string {
  * -y` in a Hono project — or a Laravel one — generated a Bun server for it,
  * having detected the right answer and then thrown it away.
  */
-export function parseArgs(argv: string[]): Partial<Options> & { help?: boolean; init?: boolean; yes?: boolean } {
-  const out: Partial<Options> & { help?: boolean; init?: boolean; yes?: boolean } = {}
+export type Flags = Partial<Options> & { help?: boolean; init?: boolean; yes?: boolean; kit?: string }
+
+export function parseArgs(argv: string[]): Flags {
+  const out: Flags = {}
 
   // `--source-dir src` as well as `--source-dir=src`: the help shows the
   // first, and it was read as the project's directory instead.
+  // `--kit js` the same way: it is how both kits' READMEs write it.
+  const spaced = ['--source-dir', '--kit']
   const args = argv.flatMap((arg, i) =>
-    arg === '--source-dir' ? [] : argv[i - 1] === '--source-dir' ? ['--source-dir=' + arg] : [arg],
+    spaced.includes(arg) ? [] : spaced.includes(argv[i - 1]!) ? [argv[i - 1] + '=' + arg] : [arg],
   )
 
   for (const arg of args) {
@@ -227,6 +231,7 @@ export function parseArgs(argv: string[]): Partial<Options> & { help?: boolean; 
     else if (arg === '--no-install') out.install = false
     else if (arg === '--no-git') out.git = false
     else if (arg.startsWith('--source-dir=')) out.sourceDir = arg.slice(13)
+    else if (arg.startsWith('--kit=')) out.kit = arg.slice(6)
     else if (arg === '--init') out.init = true
     else if (arg === '--lint') out.lint = true
     else if (arg === '--no-lint') out.lint = false
@@ -293,6 +298,11 @@ export const HELP = `
   Usage
     create-rsc-kit <dir> [options]
     bun create rsc-kit@latest <dir> [options]
+
+  Starter kits - a finished app with auth and settings, downloaded and set up
+    create-rsc-kit <dir> --kit js       JavaScript: Bun or Node, SQLite, nothing behind it
+    create-rsc-kit <dir> --kit go       a Go server behind the renderer
+    (Laravel: laravel new my-app --using=rsc-kit/laravel-starter-kit)
 
   Options
     --host=bun|node|worker        where it runs — picks the Nitro preset

@@ -30,6 +30,7 @@ import { checkForNewer, notifyIfStale, selfVersion } from './stale.js'
 import { agentsOptions, agentsSection } from './agents.js'
 import * as t from './templates.js'
 import { setUpShadcn } from './shadcn.js'
+import { createFromKit, resolveKit } from './kit.js'
 import { STARTER_ICONS } from './icons.js'
 
 // Same treatment as a refusal from write(): a bad flag is a decision this tool
@@ -46,6 +47,37 @@ const flags = (() => {
 
 if (flags.help) {
   stdout.write(HELP)
+  exit(0)
+}
+
+// A starter kit is downloaded, not generated: none of the questions below
+// apply to it, so it is handled before any is asked.
+if (flags.kit !== undefined) {
+  try {
+    const kit = resolveKit(flags.kit)
+    const dir = resolve(flags.dir ?? 'my-app')
+    const name = basename(dir)
+
+    assertUsableName(name)
+    assertInsideCwd(dir, process.cwd())
+    if (kit.needs) stdout.write(`\n${dim('Needs ' + kit.needs + '.')}\n`)
+
+    const next = await createFromKit({
+      dir,
+      name,
+      kit,
+      install: flags.install ?? true,
+      git: flags.git ?? true,
+      invokedByBun: Boolean(process.versions.bun) || (process.env.npm_config_user_agent ?? '').startsWith('bun'),
+      log: (line) => stdout.write(`\n${dim(line)}\n`),
+    })
+
+    stdout.write(`\n${bold('Done.')} Next:\n\n  ${cyan('cd ' + (flags.dir ?? 'my-app'))}\n${next.map((c) => `  ${cyan(c)}\n`).join('')}\n`)
+  } catch (error) {
+    stdout.write(`\n${bold('Cannot create the kit here.')}\n  ${(error as Error).message}\n\n`)
+    exit(1)
+  }
+
   exit(0)
 }
 

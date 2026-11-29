@@ -200,6 +200,59 @@ returns is still followed:
 
 Needs `@rsc-kit/core` 0.45.3.
 
+## Checking a form in the browser
+
+Give the form request a `schema()`, and write its rules from it. `<Form>` then
+checks on blur and on submit in the browser, with no round trip and no
+`schema` prop:
+
+```php title="app/Http/Requests/SignupRequest.php"
+use Illuminate\JsonSchema\JsonSchema;
+use Illuminate\JsonSchema\Types\Type;
+use RscKit\Rsc;
+
+class SignupRequest extends FormRequest
+{
+    public function schema(): Type
+    {
+        return JsonSchema::object(fn ($s) => [
+            'email' => $s->string()->format('email')->max(255)->required(),
+            'plan' => $s->string()->enum(['free', 'pro'])->required(),
+        ]);
+    }
+
+    public function rules(): array
+    {
+        return Rsc::rules($this->schema(), ['email' => ['unique:users']]);
+    }
+
+    public function messages(): array
+    {
+        return ['plan.in' => 'Pick a plan we sell.'];
+    }
+}
+```
+
+```tsx
+<Form action={signup.store}>
+```
+
+The messages are Laravel's. `rsc:host-manifest` renders them with the
+request's `messages()`, `attributes()` and translations, in the default locale,
+so the browser says what a submit would.
+
+- `Rsc::rules()` adds the rules JSON Schema can't express, such as `unique`.
+  Those run on the server only. Writing
+  `[...JsonSchema::rules($schema), 'email' => [...]]` would replace the email
+  rules from the schema rather than add to them.
+- A blank optional field isn't posted, since Laravel's rules for it would
+  read `""` as a value.
+- A form request with only `rules()` isn't checked in the browser. It still
+  answers a [precognitive](#checking-a-field-as-it-is-filled-in) check.
+
+Needs `rsc-kit/laravel` 0.34, `@rsc-kit/core` 0.48 and Laravel 13.43, which
+added `JsonSchema::rules()`.
+
 ## Checking a field as it is filled in
 
 On a `<Form precognitive>`, a field is checked with Laravel when it is left

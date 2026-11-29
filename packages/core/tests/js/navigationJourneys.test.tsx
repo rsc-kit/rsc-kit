@@ -149,6 +149,8 @@ function renderRoute(url: string, from: number): ReactNode {
 // ── A server that speaks the segment protocol ────────────────────────────────
 
 let requests: Array<{ url: string; held: string | null; depth: number }> = []
+/** The same requests, each marked when it was a prefetch. */
+let asked: string[] = []
 /**
  * The depth each navigation actually applied at.
  *
@@ -205,6 +207,7 @@ function installServer() {
       : sharedDepth(held, chain)
 
     requests.push({ url, held, depth })
+    asked.push(init?.headers?.['X-RSC-Prefetch'] === '1' ? `prefetch ${url}` : url)
 
     // A guarded page the visitor may not see: the host answers the redirect
     // before writing anything, as a header on an empty response.
@@ -340,6 +343,7 @@ async function type(id: string, value: string) {
 beforeEach(() => {
   clearSegments()
   requests = []
+  asked = []
   applied = []
   for (const url of Object.keys(delays)) delete delays[url]
   failNext.clear()
@@ -1364,10 +1368,12 @@ describe('a link tapped while its prefetch is in flight', () => {
 
     expect(location.pathname).toBe('/a')
     expect(visiblePage()).toBe('/a')
-    expect(requests.map((r) => r.url)).toEqual(['/guarded', '/a'])
+    // The guard asked again, for real, so what it writes - where to come
+    // back to - sticks; the destination is the one the prefetch warmed.
+    expect(asked).toEqual(['prefetch /guarded', 'prefetch /a', '/guarded'])
   })
 
-  test('a prefetch that landed on a redirect prefetches the destination, and the tap asks for nothing', async () => {
+  test('a prefetch that landed on a redirect prefetches the destination, and the tap asks only the guard', async () => {
     // Every "Sign in" on a landing page points at the guarded app, and a
     // signed-out visitor is sent to /login. The link is prefetched as it
     // scrolls into view, the guard answers with the redirect, and until now
@@ -1398,7 +1404,12 @@ describe('a link tapped while its prefetch is in flight', () => {
 
       await go('/guarded')
 
-      expect(requests.map((r) => r.url)).toEqual(['/guarded', '/a'])
+      // A guard that redirects writes too: Laravel's password.confirm stores
+      // the page to come back to, and a prefetch's writes are put back as
+      // they were. Followed from the prefetch, a visitor who confirmed their
+      // password landed on the dashboard. So the tap asks the guard, which
+      // answers before rendering, and takes the destination already here.
+      expect(asked).toEqual(['prefetch /guarded', 'prefetch /a', '/guarded'])
       expect(location.pathname).toBe('/a')
       expect(visiblePage()).toBe('/a')
       // Pushed, not replaced: the guarded url was never a history entry, so

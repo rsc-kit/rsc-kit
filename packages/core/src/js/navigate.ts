@@ -1220,18 +1220,14 @@ export async function navigate(
       if (controller.signal.aborted) return;
 
       // The prefetch this navigation took did not come back as a page. A
-      // redirect is followed as one on this request would be; a failure is
-      // asked again, from a cache that no longer holds the entry.
-      if (reused.redirectTo) {
-        await navigate(reused.redirectTo as Route, {
-          replace: opts?.replace,
-          redirectsFollowed: redirectsFollowed + 1,
-        });
-
-        return;
-      }
-
-      if (reused.failed) {
+      // redirect is asked again, for real, and so is a failure: the cache no
+      // longer holds the entry. A guard that redirects also writes: Laravel's
+      // password.confirm and auth store where to come back to, and a
+      // prefetch's writes are put back as they were. Followed from here, the
+      // visitor confirmed their password and landed on the dashboard. The
+      // guard redirects before anything renders, and the destination the
+      // prefetch warmed is still here, so this is one short round trip.
+      if (reused.redirectTo || reused.failed) {
         await navigate(url, opts);
 
         return;
@@ -1750,20 +1746,20 @@ function prefetchUrl(
       // is not a small loss: the entry then claims a segment is a whole
       // document, and rendering a layout-less page as the document root does
       // not warn — it hangs the renderer.
-      // A prefetch that lands on a redirect is not cached. Following it would
-      // navigate on hover, and storing it would hand the click a 204 with no
-      // body to deserialize. The click re-requests and redirects properly.
+      // A prefetch that lands on a redirect is not followed: that would
+      // navigate on hover. The click asks the guard again, for real - see
+      // the reused entry in navigate().
       const redirectTo = response.headers.get("X-RSC-Redirect");
 
       if (redirectTo) {
         // The guard's answer is kept, for the entry's TTL, and the
-        // destination is prefetched now. A tap on the link then goes
-        // straight to a payload already here: no request for the page the
-        // visitor may not see, none for the one they will. Before this,
-        // every tap on a guarded link paid the guard's round trip and the
-        // destination's, in sequence - on a phone, the two slowest things a
-        // navigation can do, and the port's "Sign in is slow from home".
-        // Next's prefetch follows the redirect the same way.
+        // destination is prefetched now. A tap on the link then asks only
+        // the guard, which answers before rendering anything, and goes to a
+        // payload already here. Before this, every tap on a guarded link
+        // paid the guard's round trip and the destination's, in sequence -
+        // on a phone, the two slowest things a navigation can do, and the
+        // port's "Sign in is slow from home". Next's prefetch follows the
+        // redirect the same way.
         entry.redirectTo = redirectTo;
 
         if (!isExternalUrl(redirectTo) && isSafeRedirect(redirectTo)) prefetch(redirectTo, ttl);

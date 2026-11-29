@@ -87,7 +87,9 @@ A link prefetches in steps, because each costs differently:
 With Save-Data on, links don't prefetch as they come into view; hover and
 touch still do. A link to a guarded page - "Sign in" to an app that sends a
 signed-out visitor to `/login` - prefetches the destination too, so the tap
-asks for nothing.
+asks only the guard, which answers before anything renders. It asks the guard
+for real because a guard also remembers where the visitor was going, and a
+prefetch is never allowed to.
 
 ## Showing progress
 

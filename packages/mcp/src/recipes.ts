@@ -325,8 +325,8 @@ loads the page's client chunks - on intent: a pointer settled 100 ms on the link
 each 60-300 ms before the click. A click then finds a decoded tree and
 nothing on the network is between the click and the page: the SPA feel,
 on a slow network too. A link to a guarded page (Sign in -> /agent ->
-/login) prefetches the redirect's destination too, so the tap asks for
-nothing. Save-Data turns the viewport prefetch off. To MEASURE a navigation
+/login) prefetches the redirect's destination too, so the tap asks only
+the guard, which answers before rendering (0.49.1). Save-Data turns the viewport prefetch off. To MEASURE a navigation
 (the number "slow on my phone" needs): every navigation leaves User Timing
 marks rsc-kit:navigate:start / :decoded / :applied and a measure
 rsc-kit:navigate (click to the commit) - in the Performance panel, or
@@ -1102,6 +1102,14 @@ export default async function guard() {
   if (!(await currentUser())) redirect('/login')
 }
 \`\`\`
+
+A prefetched link runs its guard ahead of the click. A guard that REMEMBERS
+something - the url to return to after sign-in - asks prefetching() (from
+@rsc-kit/core/request) first, or a link prefetched after logout becomes where
+the next sign-in lands. A backend's guards are told by x-rsc-prefetch on each
+host call; Laravel answers \$request->prefetch() with true and leaves the
+session as it was, Go has rsckit.Prefetching(ctx), and a cookie set during a
+prefetch never reaches the browser. The click asks the guard again, for real.
 
 Several checks in one directory: export default [signedIn, verified, admin] -
 run in order, stopping at the first refusal; reuse a check by importing it

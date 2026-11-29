@@ -47,6 +47,9 @@ interface Fact {
 }
 
 const FACTS: Fact[] = [
+  { fact: 'a flag is OpenFeature in a JS app, its evaluation context built from cookies() and passed with each call', recipe: /client\.getBooleanValue\('new-banner', false, await visitor\(\)\)/, guide: /client\.getBooleanValue\('new-banner', false, await visitor\(\)\)/, boost: null, why: 'a Laravel app decides flags with Pennant, which the Boost skill gives as its own fact' },
+  { fact: 'a Pennant flag for the signed-in user streams per visitor; Feature::for(null) is stored at build', recipe: /Feature::for\(null\) is answered at build and stored/, guide: /`Feature::for\(null\)`, is\s+answered once at build/, boost: 'Feature::for(null)' },
+  { fact: 'the OpenFeature Go SDK reads its own context value, so the build stores nothing until NotTheVisitor names it', recipe: /NotTheVisitor\("github\.com\/open-feature\/go-sdk\/openfeature"\)/, guide: /NotTheVisitor\("github\.com\/open-feature\/go-sdk\/openfeature"\)/, boost: null, why: 'Go only; a Laravel app never meets it' },
   { fact: 'whether a CDN answered is its own entry in Cache-Status, since X-RSC-Kit is stored with the copy', recipe: /entry in Cache-Status/, guide: /read `Cache-Status`/, boost: 'Cache-Status' },
   { fact: 'refuse(message, data) declines on purpose, with data the page acts on', recipe: /refuse\(message, data\)/, guide: /refuse\(/, boost: 'Rsc::refuse(' },
   { fact: 'a backend refusal with a status keeps its message, and an abort() without one says "Refused."', recipe: /Refused\./, guide: /Refused\./, boost: 'Refused.' },

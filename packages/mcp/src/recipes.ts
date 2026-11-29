@@ -1416,6 +1416,8 @@ IMPORTS
                                   export const viewport as-is; charset + viewport tags are written for you)
   app/robots.ts, app/sitemap.ts -> the same files and shapes; app/llms.ts beside them (how_to seo-files)
   middleware.ts subdomain rewrite -> nothing: a host is a route segment (how_to domains)
+  flags/next (Vercel Flags SDK) -> OpenFeature (how_to feature-flags): @openfeature/server-sdk, context
+                                  from cookies(); Pennant on Laravel. Nothing aliases next/headers any more
   next/font                    -> Fontsource (how_to fonts)
   next/image                   -> unpic or vite-imagetools (how_to images)
   next/script                  -> a <script> tag (how_to scripts)
@@ -2892,6 +2894,52 @@ across navigations.
 There is no Script component to import. The only case needing one - a script
 that touches DOM React rendered, or an onLoad callback - is a client component
 with useEffect that creates the tag. Ten lines of the user's own.`,
+  },
+  {
+    topic: 'feature-flags',
+    summary: 'OpenFeature in a server component; Pennant on Laravel and the OpenFeature Go SDK on Go, read with rpc()',
+    body: `JS app: bun add @openfeature/server-sdk @openfeature/core. One module, src/server/flags.ts:
+
+  import { cache } from 'react'
+  import { OpenFeature, InMemoryProvider } from '@openfeature/server-sdk'
+  import { cookies } from '@rsc-kit/core/request'
+
+  await OpenFeature.setProviderAndWait(new InMemoryProvider({
+    'new-banner': { variants: { on: true, off: false }, defaultVariant: 'off', disabled: false,
+      contextEvaluator: (c) => (c.targetingKey === 'ada' ? 'on' : 'off') },
+  }))
+  const client = OpenFeature.getClient()
+  const visitor = cache(async () => ({ targetingKey: (await cookies()).get('user')?.value ?? 'anonymous' }))
+  export const newBanner = cache(async () => client.getBooleanValue('new-banner', false, await visitor()))
+
+React cache() evaluates once per render. The evaluation context is passed with
+every call - not set globally, not a transaction context. Swap InMemoryProvider
+for the flag service's provider (openfeature.dev/ecosystem); the calls stay.
+An evaluation never throws: a failure answers the default. setProviderAndWait
+rejects if the provider cannot start; setProvider does not wait.
+
+A flag read from cookies() is per visitor: render it in its own async component
+under <Suspense> so the rest of the page is still stored. A flag with no
+context reads nothing and the page is stored whole.
+
+Laravel: Pennant, as its docs show. Feature::define('new-banner', fn (User $user) => ...)
+in a provider, and a class under app/Rsc returns Feature::active('new-banner');
+the page reads rpc('Flags.newBanner'). Pennant's default scope is the signed-in
+user, so the build leaves the call to the request (Suspense as above);
+Feature::for(null) is answered at build and stored.
+
+Go: github.com/open-feature/go-sdk in a handler -
+client.BooleanValue(ctx, "new-banner", false, openfeature.NewEvaluationContext(id, nil)).
+The SDK reads its own context value, which the build counts as a visitor read,
+so nothing is stored. An app that never sets OpenFeature's transaction context:
+reg.ServeCalls(os.Stdin, os.Stdout, rsckit.NotTheVisitor("github.com/open-feature/go-sdk/openfeature")).
+
+Test: await withRequest(new Request(url, { headers: { Cookie: 'user=ada' } }), newBanner).
+
+Not flags/next: it reads the request through Next, and 4.5.2 added a
+next/navigation import that broke every page reading a flag.
+
+Full guide: read_guide({ slug: 'feature-flags' }).`,
   },
   {
     topic: 'testing',

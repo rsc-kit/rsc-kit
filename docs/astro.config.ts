@@ -79,7 +79,6 @@ const nimbusConfig = defineNimbusConfig({
               { label: "Route interception", link: "/guides/route-interception" },
               { label: "robots, sitemap and llms.txt", link: "/guides/seo-files" },
               { label: "Third-party scripts", link: "/guides/third-party-scripts" },
-              { label: "Feature flags", link: "/guides/feature-flags" },
               { label: "Startup", link: "/guides/instrumentation" },
               { label: "Commands", link: "/guides/commands" },
               { label: "Testing", link: "/guides/testing" },

@@ -123,7 +123,7 @@ test('and no cookie is nobody', async () => {
 The scope belongs to one call, so two requests in flight in the same test don't
 see each other's cookies.
 
-### `server-only` and `next/headers`
+### `server-only`
 
 A file with `import 'server-only'` throws when `bun test` imports it, because
 the test loads the real package. Keep the line: the build honours it, and a
@@ -140,15 +140,8 @@ preload = ["./tests/preload.ts"]
 import { mock } from 'bun:test'
 
 mock.module('server-only', () => ({}))
-mock.module('next/headers', () => import('@rsc-kit/core/request'))
+mock.module('client-only', () => ({}))
 ```
-
-The second line covers libraries written for Next, such as the
-[Flags SDK](/guides/feature-flags)'s `flags/next`. The build answers
-`next/headers` with this package's `headers()` and `cookies()`. A test isn't
-built, so the import would find Next's own module, which throws outside a Next
-request, or nothing at all. With the stub, a flag read in an action or a page
-evaluates under `withRequest()` as it does in the app.
 
 ## Testing the whole app
 

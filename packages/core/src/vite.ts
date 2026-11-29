@@ -1055,14 +1055,7 @@ function fileHostManifest(root: string): {
  * two cannot drift.
  */
 function aliasEntries(): Array<{ find: RegExp; replacement: string }> {
-  const entries: Array<{ find: RegExp; replacement: string }> = [
-    // A library written for Next reads the request through next/headers -
-    // Vercel's flags SDK does, through `flags/next` - and headers() and
-    // cookies() here have the same names and shapes, with one object per
-    // request, which is what its per-request dedupe keys on. Answered by
-    // this package, so such a library runs unchanged and without Next.
-    { find: /^next\/headers$/, replacement: join(packageDir, "request") },
-  ];
+  const entries: Array<{ find: RegExp; replacement: string }> = [];
 
   if (!packageAlias) return entries;
 

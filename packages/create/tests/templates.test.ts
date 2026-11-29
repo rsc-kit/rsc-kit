@@ -614,8 +614,9 @@ describe('validation and env', () => {
 describe("the test preload", () => {
   test("stubs server-only, which the real package refuses to be imported as", () => {
     expect(t.testPreload).toContain("mock.module('server-only'")
-    // What the build aliases next/headers to, so flags/next runs in a test too.
-    expect(t.testPreload).toContain("mock.module('next/headers', () => import('@rsc-kit/core/request'))")
+    // The build answered next/headers for Vercel's flags/next until 0.48;
+    // the alias is gone, and a test preload stubbing it would hide that.
+    expect(t.testPreload).not.toContain('next/headers')
     expect(t.bunfig).toContain('preload = ["./tests/preload.ts"]')
   })
 })

@@ -50,17 +50,14 @@ describe('the root vite is given', () => {
 })
 
 describe('next/headers', () => {
-  test('is answered by this package, so a library written for Next reads the request', async () => {
-    // Vercel's flags SDK, through flags/next, imports next/headers for
-    // headers() and cookies() and keys its per-request dedupe on the headers
-    // object. Both have the same names and shapes here, one object per
-    // request, so the alias is all it takes.
+  test('is left to resolve as it would: the engine answers nothing for Next', async () => {
+    // It was aliased to @rsc-kit/core/request for Vercel's flags/next until
+    // 0.48. A shim for one Next library is a promise to chase its next
+    // import too; flags 4.5.2 added next/navigation.
     const config = (await configFor({ command: 'build', mode: 'production' })) as {
       resolve?: { alias?: { find: RegExp; replacement: string }[] }
     }
-    const alias = config.resolve?.alias?.find((entry) => entry.find.test('next/headers'))
 
-    expect(alias?.replacement).toMatch(/request$/)
-    expect(alias?.find.test('next/headers/extra')).toBe(false)
+    expect(config.resolve?.alias?.some((entry) => entry.find.test('next/headers')) ?? false).toBe(false)
   })
 })

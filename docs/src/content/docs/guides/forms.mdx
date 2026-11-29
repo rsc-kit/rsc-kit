@@ -372,13 +372,23 @@ covered without binding it.
 
 ### Checking with the server before submit
 
-When a field is left **having changed**, the form asks the server to check it.
+Add `precognitive` and, when a field is left **having changed**, the form asks
+the server to check it:
+
+```tsx
+<Form action={register} precognitive>
+```
+
 The action's guards and validation run for that field, and the action itself
 doesn't. The answer shows on `error()` like any other. This catches what a
 schema in the browser can't know, such as an email that is already subscribed
 or a coupon that has expired.
 
-There's nothing to turn on. The actions that can be asked:
+Without `precognitive`, the server hears from the form only when it is
+submitted, or when you call `validate()`. A `schema` still checks each field as
+it is left, since that runs in the browser.
+
+The actions that can be asked:
 
 - a `createActionClient()` action with an input schema. Its middleware and
   schema run, and its handler is skipped.
@@ -396,7 +406,10 @@ button isn't asked about either: the submit checks every field. A file is sent
 only when its own field is the one being checked.
 
 A check runs the action's guards, so a check counts against a `throttle` on
-the action as a submit does.
+the action as a submit does. A form of four fields behind a limit of five spends
+the limit before it is sent. Let checks through in the limiter: on Laravel,
+`$request->isPrecognitive()` is true for a check while the guards run (see
+[Checking a field as it is filled in](/hosts/laravel/server-actions/#checking-a-field-as-it-is-filled-in)).
 
 #### When a blur is not the moment
 

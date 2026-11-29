@@ -348,6 +348,20 @@ interface FormProps<
   preserveScroll?: boolean;
   resetOnSuccess?: boolean;
   /**
+   * Ask the server about a field when it is left, as Laravel's Precognition
+   * does - the action's validation, filtered to that field, without running
+   * it. Off by default: without it the server hears from this form only when
+   * it is submitted, or when `validate()` is called.
+   *
+   *     <Form action={register} precognitive>
+   *
+   * Each check passes the action's guards as the submit does, so a throttle
+   * counts it unless the limiter lets checks through - on Laravel,
+   * `$request->isPrecognitive()`. A `schema` checks on blur either way: it
+   * runs in the browser and costs nothing.
+   */
+  precognitive?: boolean;
+  /**
    * Check the fields before submitting, with any Standard Schema — Zod,
    * Valibot, ArkType.
    *
@@ -629,6 +643,7 @@ export default function Form<
   replace = false,
   preserveScroll = false,
   resetOnSuccess = true,
+  precognitive = false,
   schema,
   transform,
   optimistic,
@@ -687,8 +702,8 @@ export default function Form<
   // Read when a check runs rather than closed over: a stub bound in render
   // is a new function every time, and a check rebuilt with it would rebuild
   // touch, and with it the context every useField below subscribes through.
-  const current = useRef({ action, schema, transform });
-  current.current = { action, schema, transform };
+  const current = useRef({ action, schema, transform, precognitive });
+  current.current = { action, schema, transform, precognitive };
 
   /**
    * Check fields, and show what was found on them and only them.
@@ -699,14 +714,15 @@ export default function Form<
    * action can answer without running, the server - see validate.
    *
    * `asked` is a check somebody called for. Leaving a field is not one: it
-   * asks the server only when the field holds something it has not been
-   * asked about, so tabbing through a form sends nothing, and an answer is
-   * not thrown away because focus passed through again.
+   * asks the server only on a `precognitive` form, and only when the field
+   * holds something it has not been asked about, so tabbing through a form
+   * sends nothing, and an answer is not thrown away because focus passed
+   * through again.
    */
   const check = useCallback(
     async (names: string[], asked: boolean): Promise<boolean> => {
       const form = formRef.current;
-      const { action, schema, transform } = current.current;
+      const { action, schema, transform, precognitive } = current.current;
 
       if (!form) return true;
 
@@ -746,6 +762,10 @@ export default function Form<
 
       if (
         Object.keys(local).length > 0 ||
+        // Left, not asked: the server hears of it only on a form that said
+        // so. Each check passes the action's guards, so on by default it
+        // spent a throttle on a form nobody had sent yet.
+        (!asked && !precognitive) ||
         typeof action !== "function" ||
         cannotCheck.current ||
         uncheckable.has(action)

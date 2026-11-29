@@ -142,7 +142,7 @@ export const CASES = {
   'Conformance.login': 'Set a cookie named "conformance_login" on the response, the way a login sets its session cookie, and return "ok".',
   'Conformance.prefetching':
     'Return whether the call was made for a prefetch - true when it carries x-rsc-prefetch: 1, false without it - the way the app asks ' +
-    "(Laravel: Rsc::prefetching(); Go: rsckit.Prefetching(ctx)). A prefetch is a link the visitor has not opened: the backend leaves their " +
+    "(Laravel: $request->prefetch(); Go: rsckit.Prefetching(ctx)). A prefetch is a link the visitor has not opened: the backend leaves their " +
     'session as it found it, so a guard does not remember the link as where they were going after signing in.',
   'Conformance.flash':
     'Leave the one-time message "Saved." of kind "success" for the next page - the adapter\'s flash, which @rsc-kit/core/useFlash shows - and return "ok". ' +

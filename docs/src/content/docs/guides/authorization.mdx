@@ -65,7 +65,9 @@ export default async function middleware() {
 Otherwise a settings link prefetched just after logout becomes where the next
 sign-in lands. The refusal is the same either way. A backend's guards are told
 too, by `x-rsc-prefetch` on each host call, and a cookie one sets during a
-prefetch never reaches the browser.
+prefetch never reaches the browser. On Laravel that call answers
+`$request->prefetch()` with true, and its session is left as it was; on Go,
+`rsckit.Prefetching(ctx)` is the same question.
 
 ### Several checks
 

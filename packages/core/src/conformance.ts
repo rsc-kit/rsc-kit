@@ -170,7 +170,7 @@ export const CASES = {
  * suite from main, so a new case is skipped where a manifest leaves it out
  * until the adapters ship it, then leaves this set.
  */
-const NEW: readonly string[] = ['Conformance.prefetching']
+const NEW: readonly string[] = []
 
 /**
  * Cases a backend leaves out when its framework already does the job: an
@@ -546,7 +546,6 @@ export async function conformance(
   })
 
   await check('a prefetch is said on the call, and a cookie it sets never reaches the browser', async () => {
-    if (types && !types.functions?.includes('Conformance.prefetching')) return
 
     const prefetch = new Request('https://app.test/settings', { headers: { 'X-RSC': '1', 'X-RSC-Prefetch': '1' } })
     const [said, cookies] = await withRequest(prefetch, () =>

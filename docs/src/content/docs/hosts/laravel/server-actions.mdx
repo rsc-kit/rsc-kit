@@ -202,9 +202,10 @@ Needs `@rsc-kit/core` 0.45.3.
 
 ## Checking a form in the browser with JSON Schema
 
-Give the form request a `schema()`, and write its rules from it. `<Form>` then
-checks on blur and on submit in the browser, with no round trip and no
-`schema` prop:
+Give the form request a `schema()`, and write its rules from it. Any action
+that takes that form request then checks its form in the browser, on blur and
+on submit, with no round trip and no `schema` prop. The action's parameter is
+the link: nothing in the page names the schema.
 
 ```php title="app/Http/Requests/SignupRequest.php"
 use Illuminate\JsonSchema\JsonSchema;
@@ -233,9 +234,26 @@ class SignupRequest extends FormRequest
 }
 ```
 
+```php title="app/Rsc/Actions/Signup.php"
+class Signup
+{
+    public function store(SignupRequest $request): string
+    {
+        User::create($request->validated());
+
+        return 'Welcome aboard.';
+    }
+}
+```
+
 ```tsx
 <Form action={signup.store}>
 ```
+
+The starter kit's profile form works this way: `Profile::update()` takes
+`ProfileUpdateRequest`, and `<Form action={profile.update}>` in
+`settings/profile/profile-form.tsx` is checked in the browser with no schema of
+its own.
 
 The messages are Laravel's. `rsc:host-manifest` renders them with the
 request's `messages()`, `attributes()` and translations, in the default locale,

@@ -1,0 +1,99 @@
+---
+title: Starter kit
+description: A finished Go app behind the renderer - auth, settings and passkeys, with SQLite.
+sidebar:
+  order: 1
+---
+
+The Go starter kit is a whole app with Go behind the renderer. Go owns the
+session, the users and the database; the pages are React Server Components
+that ask it. It has registration, login, email verification, password reset,
+password confirmation, two-factor authentication with recovery codes,
+passkeys, profile and security settings, appearance and account deletion. Its
+UI is the [Laravel kit's](/hosts/laravel/starter-kit), file for file.
+
+```sh
+bun create rsc-kit my-app --kit go
+```
+
+## Creating an app
+
+`--kit go` downloads the kit, names it after its directory, and runs
+`npm install` and `npm run setup`: a `.env` with fresh secrets, and a first
+build. You need Go installed as well as Node.
+
+`--no-install` stops after the download; run `npm install && npm run setup`
+yourself when you are ready. A clone of the repository needs the same two
+commands. The Go module is still `github.com/rsc-kit/go-starter-kit`; rename it
+in `go.mod` and the imports when the app has a home of its own.
+
+## Running it
+
+```sh
+cd my-app
+npm run dev
+```
+
+Open [localhost:3000](http://localhost:3000), which is the renderer, and
+register. Go listens on `127.0.0.1:8080` behind it and restarts when a `.go`
+file changes. With `MAIL_HOST` unset, mail is written to the dev server's
+output, which is where the verification and password reset links are.
+
+## Where things are
+
+| | |
+| --- | --- |
+| `resources/js/app` | pages, layouts and `middleware.ts` guards |
+| `rsc` | what pages read and forms submit to: `rpc('Shared.user')` is `Shared.user` in `rsc/shared.go` |
+| `web` | routes a browser reaches directly: passkey ceremonies and the email verification link |
+| `app` | users, passkeys and signed links |
+| `auth` | passwords, TOTP, rate limits and signed tokens; it imports nothing from the kit |
+| `session` | sessions in SQLite, carried on host calls as well as on `web`'s routes |
+| `database/migrations` | applied in order at startup |
+
+## Reading data on a page
+
+A page calls a Go function by name with `rpc()`:
+
+```tsx
+const user = await rpc<User>('Shared.user')
+```
+
+```go title="rsc/shared.go"
+reg.Handle("Shared.user", func(ctx context.Context) (*app.User, error) {
+    v, err := begin(ctx)
+    if err != nil {
+        return nil, err
+    }
+
+    return v.user()
+})
+```
+
+[Reading from Go](/hosts/go/reading-from-go) covers the rest: types,
+failures and refusals.
+
+## Guarding pages
+
+A `middleware.ts` names guards in Laravel's vocabulary, and Go answers them:
+
+```ts title="resources/js/app/(app)/middleware.ts"
+export const middleware = ['auth']
+```
+
+The kit registers `auth`, `guest`, `verified`, `unverified`,
+`password.confirm` and `two-factor.challenged` in `rsc/guards.go`. See
+[Middleware](/hosts/go/middleware).
+
+## Production
+
+```sh
+npm run build
+go build -o server .
+./server &
+npm start
+```
+
+Both read `.env`. Set `APP_URL` to the address visitors use, since links and
+passkeys are bound to it, and keep `RSC_BACKEND` pointing at the Go server.
+[Production](/hosts/go/production) has the rest.

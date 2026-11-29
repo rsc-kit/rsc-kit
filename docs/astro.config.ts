@@ -115,6 +115,7 @@ const nimbusConfig = defineNimbusConfig({
         items: [
           "hosts/where-it-runs",
           { label: "Deploying", collapsed: true, autogenerate: { directory: "hosts/deployment" } },
+          { label: "JavaScript", collapsed: true, autogenerate: { directory: "hosts/js" } },
           "hosts/backend-answered-pages",
           { label: "Laravel", collapsed: true, autogenerate: { directory: "hosts/laravel" } },
           "hosts/bap-vs-inertia",

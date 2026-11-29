@@ -47,6 +47,7 @@ interface Fact {
 }
 
 const FACTS: Fact[] = [
+  { fact: 'a new app with auth is a starter kit: create-rsc-kit --kit js or --kit go downloads it into an empty directory and runs its setup; the Laravel kit is laravel new --using', recipe: /my-app --kit go/, guide: /bun create rsc-kit my-app --kit go/, boost: null, why: 'a Laravel app is already made by laravel new; --kit laravel only points back to it' },
   { fact: 'a backend action with a schema in rsc-host.json is checked in the browser with no schema prop, with the backend\'s messages', recipe: /A BACKEND ACTION WITH A SCHEMA needs no `schema` prop/, guide: /`<Form>` checks it with no `schema`\s+prop/, boost: 'schema()' },
   { fact: 'a flag is OpenFeature in a JS app, its evaluation context built from cookies() and passed with each call', recipe: /client\.getBooleanValue\('new-banner', false, await visitor\(\)\)/, guide: /client\.getBooleanValue\('new-banner', false, await visitor\(\)\)/, boost: null, why: 'a Laravel app decides flags with Pennant, which the Boost skill gives as its own fact' },
   { fact: 'a Pennant flag for the signed-in user streams per visitor; Feature::for(null) is stored at build', recipe: /Feature::for\(null\) is answered at build and stored/, guide: /`Feature::for\(null\)`, is\s+answered once at build/, boost: 'Feature::for(null)' },

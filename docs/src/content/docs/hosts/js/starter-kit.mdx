@@ -1,0 +1,141 @@
+---
+title: Starter kit
+description: A finished app in JavaScript alone - auth, settings and passkeys, on Bun or Node, with SQLite behind it.
+sidebar:
+  order: 1
+---
+
+The JavaScript starter kit is a whole app with nothing behind the renderer: it
+reads the session and the database itself. It has registration, login, email
+verification, password reset, password confirmation, two-factor authentication
+with recovery codes, passkeys, profile and security settings, appearance and
+account deletion. Its UI is the [Laravel kit's](/hosts/laravel/starter-kit),
+file for file.
+
+```sh
+bun create rsc-kit my-app --kit js
+```
+
+## Creating an app
+
+`--kit js` downloads the kit, names it after its directory and runs its setup:
+the dependencies, a `.env` with a fresh `IDEAL_AUTH_SECRET`, and a first
+build. Run it with npm instead and the app is set up for Node:
+
+```sh
+npm create rsc-kit my-app -- --kit js
+```
+
+`--no-install` stops after the download; run `bun install && bun run setup`
+yourself when you are ready. A clone of the repository needs the same two
+commands.
+
+## Running it
+
+```sh
+cd my-app
+bun run dev
+```
+
+Open [localhost:3000](http://localhost:3000) and register. With `MAIL_HOST`
+unset, mail is written to the dev server's output, which is where the
+verification and password reset links are. The database is SQLite in
+`database/`, and its migrations run the first time the server opens it.
+
+## Where things are
+
+| | |
+| --- | --- |
+| `src/app` | pages, layouts, `middleware.ts` guards and `route.ts` routes |
+| `src/server-actions` | what forms submit to, one `"use server"` module per subject |
+| `src/lib` | users, sessions, guards, passwords, TOTP, passkeys, rate limits and mail |
+| `src/lib/database` | the Drizzle schema, and the file that opens SQLite for each runtime |
+| `database/migrations` | applied in order; `bun run db:generate` writes the next one from the schema |
+
+## Reading data on a page
+
+A page calls an async function. There is no `rpc()` and no second process:
+the function runs in the renderer, reading the session's cookie and the
+database.
+
+```tsx title="src/components/welcome-nav.tsx"
+import { currentUser } from '@/lib/auth'
+
+export async function WelcomeNav() {
+  const user = await currentUser()
+
+  return user ? <Link href="/dashboard">Dashboard</Link> : <Link href="/login">Log in</Link>
+}
+```
+
+`currentUser()` is wrapped in React's `cache()`, so a layout and a page that
+both ask read the session once.
+
+## Guarding pages
+
+A `middleware.ts` exports a function that runs before the pages under it. A
+guard that throws a redirect sends the visitor away; one that returns lets the
+page render.
+
+```ts title="src/app/(app)/middleware.ts"
+import { requireUser } from '@/lib/guards'
+
+export default async function middleware() {
+  await requireUser()
+}
+```
+
+The guards are named after Laravel's: `requireUser`, `requireGuest`,
+`requireVerified`, `requireUnverified`, `requirePasswordConfirmed` and
+`requireTwoFactorChallenge`.
+
+## Handling a form
+
+A form submits to a function in a `"use server"` module. It validates,
+writes, and returns what the form shows:
+
+```ts title="src/server-actions/settings/profile.ts"
+'use server'
+
+export async function update(form: FormFields<'name' | 'email'>): Promise<string> {
+  const input = await validate(profile, form)
+  const user = await requireUser()
+
+  await db().update(users).set({ name: input.name.trim() }).where(eq(users.id, user.id))
+  revalidate('user-menu')
+
+  return 'Profile updated.'
+}
+```
+
+A message for the next page, such as "Your password has been reset.", is a
+[flash](/guides/server-actions#a-message-for-the-next-page): the action calls `flash()`, and the page shows it in
+the browser, so the page itself stays cacheable.
+
+## Running on Node
+
+The same app runs on Node 24:
+
+```sh
+npm install
+npm run dev:node
+npm run build:node
+npm run start:node
+```
+
+Two files know which runtime they are on. `src/lib/database/index.ts` opens
+SQLite with `bun:sqlite` or `node:sqlite`, and `src/lib/hash.ts` hashes
+passwords with `Bun.password` or bcryptjs. Both write bcrypt, so a database
+moves between runtimes with every password still good.
+
+## Production
+
+```sh
+bun run build
+bun start
+```
+
+Set `APP_URL` to the address visitors use. Links and passkeys are bound to it,
+and cookies are marked secure when it is `https`. Set `IDEAL_AUTH_SECRET` to
+at least 32 random characters. Rate limits are kept in memory, per process;
+run more than one and give `src/lib/rate-limit.ts` a shared store.

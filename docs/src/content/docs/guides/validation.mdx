@@ -115,8 +115,12 @@ the same words a submit would:
 ```
 
 The backend writes the input's JSON Schema, with its own messages, under
-`schemas` in `rsc-host.json`. See
-[Describing a form's input](/hosts/your-own-backend/server-actions#describing-a-forms-input).
+`schemas` in `rsc-host.json`. How:
+
+- **Laravel**: a form request's `schema()`, built with `Illuminate\JsonSchema`.
+  See [Checking a form in the browser with JSON Schema](/hosts/laravel/server-actions#checking-a-form-in-the-browser-with-json-schema).
+- **Go**: `CheckInBrowser`. See [Checking a form in the browser](/hosts/go/server-actions#checking-a-form-in-the-browser).
+- **Your own backend**: [Describing a form's input](/hosts/your-own-backend/server-actions#describing-a-forms-input).
 
 - Nothing is added to the page. Focusing a field loads a small index of the
   actions that have schemas, and the first check loads that action's schema and

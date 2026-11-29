@@ -86,7 +86,14 @@ function urlRefusal(arrived: Request, url: URL): string | null {
   const key = url.searchParams.get(PAYLOAD_PARAM);
   const payload = arrived.headers.get(HEADER.rsc) !== null;
 
-  if (payload ? key !== payloadKey(arrived.headers) : key !== null) return "payload-url";
+  // A prefetch is keyed as the navigation it stands in for - the client sends
+  // the header beside the key, not in it - so the click finds what a cache
+  // in front already holds.
+  const keyed = new Headers(arrived.headers);
+
+  keyed.delete(HEADER.prefetch);
+
+  if (payload ? key !== payloadKey(keyed) : key !== null) return "payload-url";
 
   return null;
 }

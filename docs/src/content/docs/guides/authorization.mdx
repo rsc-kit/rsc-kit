@@ -46,6 +46,27 @@ allow the request; redirect or throw to refuse it.
 Middleware files nest like layouts, outermost first, and **every** request runs
 the whole chain: a full page load, a navigation, a prefetch, a revalidation.
 
+A prefetch is a page the visitor has not opened yet, so a check that
+*remembers* something - the url to return to after signing in - asks first:
+
+```ts title="src/app/settings/middleware.ts"
+import { redirect } from '@rsc-kit/core/redirect';
+import { cookies, prefetching } from '@rsc-kit/core/request';
+import { currentUser } from '../../auth';
+
+export default async function middleware() {
+  if (await currentUser()) return;
+  if (!prefetching()) (await cookies()).set('intended', '/settings');
+
+  redirect('/login');
+}
+```
+
+Otherwise a settings link prefetched just after logout becomes where the next
+sign-in lands. The refusal is the same either way. A backend's guards are told
+too, by `x-rsc-prefetch` on each host call, and a cookie one sets during a
+prefetch never reaches the browser.
+
 ### Several checks
 
 Export a list to run several checks in order. The first refusal stops the

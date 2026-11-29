@@ -11,7 +11,7 @@
 // reply may still carry `revalidate` — a Go host that answers this endpoint
 // gets the same semantics the socket has, without the framing.
 
-import { actionPage, checkedCall, headers as incomingHeaders, passSetCookies, renderingAsNobody, requestClientIp, requestRenderId } from './request.js'
+import { actionPage, checkedCall, headers as incomingHeaders, passSetCookies, renderingAsNobody, requestClientIp, prefetching, requestRenderId } from './request.js'
 import { revalidate } from './revalidate.js'
 import type { RevalidateTarget } from './routes.js'
 import { ActionRefusal, ActionValidationError } from './action.js'
@@ -105,6 +105,14 @@ export const CLIENT_USER_AGENT_HEADER = 'x-rsc-client-user-agent'
  * the flash for every call carrying the id, and drops it at the next id.
  */
 export const RENDER_HEADER = 'x-rsc-render'
+
+/**
+ * The render a call was made for is a prefetch: a page the visitor has not
+ * opened, fetched because its link came into view or was hovered. A backend
+ * leaves the visitor's session as it found it - no url remembered for after
+ * sign-in, no flash spent - and a cookie it sets anyway is dropped here.
+ */
+export const PREFETCH_HEADER = 'x-rsc-prefetch'
 
 export interface HostCallReply {
   result?: unknown
@@ -344,6 +352,12 @@ export function httpHostCalls(
 
       if (render !== null) headers[RENDER_HEADER] = render
     }
+
+    // A link the visitor scrolled past is not a page they visited. Without
+    // this, the auth guard on a prefetched settings link, run just after
+    // logout, stored it as where to go after signing in - and the next
+    // sign-in landed there instead of on the dashboard.
+    if (prefetching()) headers[PREFETCH_HEADER] = '1'
 
     // Outside a render — a prerender pass, or a host calling one directly —
     // there is no request to forward from, and that is not an error. The call
@@ -679,7 +693,9 @@ export function interpretReply(
   // the visitor in. In the caller's context, where the page's response is.
   // Dropped as nobody: a cookie on a page kept for everyone is handed to
   // everyone - and its Set-Cookie alone would make the page private.
-  if (setCookies?.length && !renderingAsNobody()) passSetCookies(setCookies)
+  // Dropped on a prefetch too: nothing the visitor has not opened may sign
+  // them in or out, and a backend that set one anyway is overruled here.
+  if (setCookies?.length && !renderingAsNobody() && !prefetching()) passSetCookies(setCookies)
 
   // Refusing the input is not the call failing — it is the call answering.
   //

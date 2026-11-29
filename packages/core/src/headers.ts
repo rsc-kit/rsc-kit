@@ -40,6 +40,13 @@ export const HEADER = {
   /** Where the navigation or action came from. */
   referer: 'X-RSC-Referer',
 
+  /**
+   * On a payload request: a prefetch, not a visit. The answer is the same;
+   * what changes is that the backend is told, as `x-rsc-prefetch` on the
+   * render's host calls, and leaves the visitor's session as it was.
+   */
+  prefetch: 'X-RSC-Prefetch',
+
   /** One named region of the current page to render and return alone. */
   revalidate: 'X-RSC-Revalidate',
 

@@ -70,6 +70,7 @@ const reference: TestHost = {
   'Conformance.authorization': ({ headers }) => headers.get('authorization'),
   'Conformance.cookie': ({ headers }) => headers.get('cookie'),
   'Conformance.login': () => hostReply.settingCookies('ok', 'conformance_login=1; Path=/; HttpOnly'),
+  'Conformance.prefetching': ({ headers }) => headers.get('x-rsc-prefetch') === '1',
   'Conformance.flash': ({ headers }) => flashing(headers, 'Path=/; Max-Age=60; SameSite=Lax'),
   'Conformance.double': ({ args }) =>
     args.length === 1 && Number.isInteger(args[0]) ? (args[0] as number) * 2 : hostReply.fail('Conformance.double takes one integer.'),
@@ -303,6 +304,12 @@ describe('the suite catches', () => {
     const results = await run({ ...reference, 'Conformance.login': () => 'ok' })
 
     expect(results.find((r) => r.case.includes('reaches the page'))?.ok).toBe(false)
+  })
+
+  test('a backend that cannot tell a prefetch from a visit', async () => {
+    const results = await run({ ...reference, 'Conformance.prefetching': () => false })
+
+    expect(results.find((r) => r.case.includes('a prefetch'))?.ok).toBe(false)
   })
 
   test('guards that all run, the last one deciding', async () => {

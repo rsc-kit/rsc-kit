@@ -201,6 +201,44 @@ a check to no other: one that never asks `Checking` would run the call.
 `Validates` panics at startup on a name not registered yet.
 [Validation](/guides/validation) covers the form's side.
 
+## Checking a form in the browser
+
+`CheckInBrowser` has `<Form>` check a function's input before anything is sent,
+on blur and on submit, from the `validate` tags on the struct it fills. It
+needs rsc-kit-go 0.24.
+
+```go
+type Signup struct {
+	Email string `json:"email" validate:"required,email,max=255"`
+	Plan  string `json:"plan" validate:"required,oneof=free pro"`
+}
+
+reg.HandleAction("Signup.store", func(ctx context.Context, in Signup) (any, error) { ... })
+reg.CheckInBrowser("Signup.store", rsckit.Messages{
+	"plan": {"enum": "Pick a plan we sell."},
+})
+```
+
+```tsx
+<Form action={signup.store}>
+```
+
+`WriteManifest` writes the struct as JSON Schema under `schemas`. The
+`Messages` are in your own words, keyed by field and JSON Schema keyword. A
+keyword without one gets a short English default.
+
+Only rules the browser decides exactly as go-playground/validator does are
+carried over: `required`, `min`, `max`, `len`, `gte`, `lte`, `gt`, `lt`,
+`oneof`, `email`, `url`, `http_url` and `datetime=2006-01-02`. Anything else,
+such as `uri`, `dive` or `required_if`, stays with the function, which still
+validates every call. Only a `required` tag makes a field required. On a number
+with `omitempty`, a limit that `0` would fail is dropped, since the validator
+skips a zero. The browser never refuses what the function would accept.
+
+The struct is the function's first struct parameter, after anything a
+team-scoped action binds. `CheckInBrowser` panics at startup on a name not
+registered yet, or on a function that takes no struct.
+
 ## Public forms
 
 A contact form or a sign-up anyone may fill in is an action that takes a

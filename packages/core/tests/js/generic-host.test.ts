@@ -467,6 +467,71 @@ describe('what the app imports but nobody writes', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
+  test('an action the backend described is indexed for the browser, and only then does the entry look', async () => {
+    const schema = { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] }
+    const root = appWith({
+      'src/app/page.tsx': 'export default function P() { return null }',
+      'rsc-host.json': JSON.stringify({
+        actions: { signup: { store: 'Signup.store', update: 'Signup.update' } },
+        functions: ['Signup.store', 'Signup.update'],
+        schemas: { 'Signup.store': { schema, messages: { name: { required: 'The name field is required.' } } } },
+      }),
+    })
+
+    const { rscKit } = await import('../../src/vite')
+    const plugins = rscKit({ projectRoot: root } as never) as any[]
+
+    await plugins.find((p) => p.name === 'rsc-kit').config({}, { command: 'build', mode: 'production' })
+
+    const entry = readFileSync(join(root, '.rsc-kit', '.gen', 'entry.browser.tsx'), 'utf-8')
+
+    expect(entry).toContain("setFormSchemas(() => import(\"virtual:rsc-kit/form-schemas\"))")
+
+    const schemas = plugins.find((p) => p.name === 'rsc-kit:form-schemas')
+    const index = schemas.load(schemas.resolveId('virtual:rsc-kit/form-schemas'))
+
+    // The stub itself, so the browser holds the same reference a form does;
+    // and only the export with a schema.
+    expect(index).toContain(join(root, 'src', 'server-actions', 'signup.ts'))
+    expect(index).toContain('[__s0["store"], () => import("virtual:rsc-kit/form-schema/Signup.store")]')
+    expect(index).not.toContain('update')
+
+    const chunk = schemas.load(schemas.resolveId('virtual:rsc-kit/form-schema/Signup.store'))
+
+    expect(JSON.parse(chunk.replace('export default ', ''))).toEqual({ schema, messages: { name: { required: 'The name field is required.' } } })
+
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  test('an app whose backend described nothing has the entry it had', async () => {
+    const root = appWith({
+      'src/app/page.tsx': 'export default function P() { return null }',
+      'rsc-host.json': JSON.stringify({ actions: { signup: { store: 'Signup.store' } }, functions: ['Signup.store'], schemas: [] }),
+    })
+
+    await configFor({ projectRoot: root })
+
+    expect(readFileSync(join(root, '.rsc-kit', '.gen', 'entry.browser.tsx'), 'utf-8')).not.toContain('formSchemas')
+
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  test.each([
+    [{ 'Nope.store': { schema: {} } }, 'not one of the backend'],
+    [{ 'Signup.store': { schema: 'object' } }, 'must be { schema'],
+    [{ 'Signup.store': { schema: {}, messages: { name: { required: 3 } } } }, 'must map a field'],
+    [['Signup.store'], 'must map a function name'],
+  ])('a schema the browser could not check is refused: %j', (schemas, message) => {
+    const root = appWith({
+      'src/app/page.tsx': 'export default function P() { return null }',
+      'rsc-host.json': JSON.stringify({ actions: { signup: { store: 'Signup.store' } }, functions: ['Signup.store'], schemas }),
+    })
+
+    expect(() => rscKitFor({ projectRoot: root })).toThrow(message)
+
+    rmSync(root, { recursive: true, force: true })
+  })
+
   test('a function that says where it is written is what the editor goes to', async () => {
     const root = appWith({
       'src/app/page.tsx': 'export default function P() { return null }',

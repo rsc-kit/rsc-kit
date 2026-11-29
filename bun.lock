@@ -125,6 +125,9 @@
         "rsc-kit-typegen": "./dist/typegen.js",
         "rsc-kit-conformance": "./dist/conformance.js",
       },
+      "dependencies": {
+        "json-schema-to-standard": "^0.1.0",
+      },
       "devDependencies": {
         "@happy-dom/global-registrator": "^20.12.0",
         "@tailwindcss/vite": "^4.3.3",
@@ -1008,6 +1011,8 @@
     "js-tokens": ["js-tokens@10.0.0", "", {}, "sha512-lM/UBzQmfJRo9ABXbPWemivdCW8V2G8FHaHdypQaIy523snUjog0W71ayWXTjiR+ixeMyVHN2XcpnTd/liPg/Q=="],
 
     "jsesc": ["jsesc@3.1.0", "", { "bin": { "jsesc": "bin/jsesc" } }, "sha512-/sM3dO2FOzXjKQhJuo0Q173wf2KOo8t4I8vHy6lF9poUp7bKT0/NHE8fPX23PwfhnykfqnC2xRxOnVw5XuGIaA=="],
+
+    "json-schema-to-standard": ["json-schema-to-standard@0.1.0", "", {}, "sha512-qxAHy4Y3DOPjL748hWZHKfcUPo0dZwv8ooX2gOI2xAjFDrcxy1POXLca5n7blPaIROZ1iNKxuB34FRvPTPEkog=="],
 
     "json-schema-traverse": ["json-schema-traverse@1.0.0", "", {}, "sha512-NM8/P9n3XjXhIZn1lLhkFaACTOURQXjWhV4BA/RnOv8xvgqtqpAX9IO4mRQxSx1Rlo4tqzeqb0sOlruaOy3dug=="],
 

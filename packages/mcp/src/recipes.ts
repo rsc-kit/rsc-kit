@@ -98,6 +98,13 @@ Passing \`schema\` validates in the browser BEFORE the action is called, so a
 mistake costs no round trip. It is a courtesy, never a control: the action is a
 public endpoint reachable without your form, so the server must check too.
 
+A BACKEND ACTION WITH A SCHEMA needs no \`schema\` prop: when rsc-host.json has
+"schemas": { "Signup.store": { schema, messages } }, <Form action={store}> checks
+it in the browser with the backend's own messages, on blur and submit (Laravel:
+a FormRequest's schema()). Loaded lazily by the action's id - nothing in the
+page, works for a client-imported or a server-passed action - and a blank
+optional field is not posted, since the backend's rules read "" as a value.
+
 A schema on the server (\`client.input(schema)\`) does NOT give you client-side
 validation. Pass it to the form as well — the same schema is fine.
 

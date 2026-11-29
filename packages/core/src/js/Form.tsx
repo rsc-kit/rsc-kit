@@ -24,9 +24,18 @@ import { buildFormData, decodeFormData } from "./formEncoding.js";
 import { createFormStore } from "./formStore.js";
 import type { FormStore } from "./formStore.js";
 import { validateWith } from "./standardSchema.js";
+import { backendSchemaOf, isBackendSchema, preloadFormSchemas } from "./formSchemas.js";
 import { CHECK_FIELD, errorsFor, fieldMatches } from "./checkField.js";
 import { isServerReference } from "./queryClient.js";
 import type { StandardSchemaV1 } from "./standardSchema.js";
+
+/**
+ * The schema a form checks with: the one it was given, or else the backend's
+ * for its action - see formSchemas.ts. Undefined when there is neither.
+ */
+async function schemaFor({ action, schema }: { action: unknown; schema?: StandardSchemaV1 }): Promise<StandardSchemaV1 | undefined> {
+  return schema ?? (await backendSchemaOf(action)) ?? undefined;
+}
 
 /**
  * How long a blur that leaves the form waits before checking the field. A
@@ -644,7 +653,7 @@ export default function Form<
   preserveScroll = false,
   resetOnSuccess = true,
   precognitive = false,
-  schema,
+  schema: given,
   transform,
   optimistic,
   onSuccess,
@@ -702,8 +711,8 @@ export default function Form<
   // Read when a check runs rather than closed over: a stub bound in render
   // is a new function every time, and a check rebuilt with it would rebuild
   // touch, and with it the context every useField below subscribes through.
-  const current = useRef({ action, schema, transform, precognitive });
-  current.current = { action, schema, transform, precognitive };
+  const current = useRef({ action, schema: given, transform, precognitive });
+  current.current = { action, schema: given, transform, precognitive };
 
   /**
    * Check fields, and show what was found on them and only them.
@@ -721,8 +730,9 @@ export default function Form<
    */
   const check = useCallback(
     async (names: string[], asked: boolean): Promise<boolean> => {
+      const { action, transform, precognitive } = current.current;
+      const schema = await schemaFor(current.current);
       const form = formRef.current;
-      const { action, schema, transform, precognitive } = current.current;
 
       if (!form) return true;
 
@@ -1086,6 +1096,11 @@ export default function Form<
     async (e: FormEvent<HTMLFormElement>) => {
       e.preventDefault();
       const formData = new FormData(e.currentTarget);
+      // The backend's, when the form was given none: loaded on the first
+      // check, and a settled promise by now - unless this submit is the
+      // first thing anyone did, which waits for it rather than posting
+      // something the browser could have said was wrong.
+      const schema = await schemaFor({ action, schema: given });
       const data = decodeFormData<T>(formData, schema);
       setCurrentData(data);
 
@@ -1153,6 +1168,17 @@ export default function Form<
 
         for (const [key, value] of buildFormData(transform(data))) {
           formData.append(key, value);
+        }
+      }
+
+      // What was validated is what is posted. The backend's rules were the
+      // schema, and to them a blank optional field is absent (Laravel's
+      // `sometimes`); posted as "", it fails a rule the browser passed -
+      // "must have a value" for a field nobody filled in. Only a top-level
+      // name: a nested one's absence is the decoder's to say, not a key's.
+      if (!transform && isBackendSchema(schema)) {
+        for (const [key, value] of [...formData.entries()]) {
+          if (value === "" && !/[[.]/.test(key) && !Object.hasOwn(data, key)) formData.delete(key);
         }
       }
 
@@ -1275,7 +1301,7 @@ export default function Form<
       preserveScroll,
       resetOnSuccess,
       store,
-      schema,
+      given,
       transform,
       optimistic,
       onSubmit,
@@ -1361,6 +1387,14 @@ export default function Form<
           // passing one alongside is what it warns about.
           method={isGetForm ? method : undefined}
           onSubmit={handleSubmit}
+          // The first field anyone enters starts loading the backend's schema
+          // index, so the first check does not wait on it. Once per page: a
+          // loaded index is a settled promise.
+          onFocus={(event) => {
+            rest.onFocus?.(event);
+
+            if (!given && typeof action === "function") preloadFormSchemas();
+          }}
           // Every keystroke and every toggle, from any control in the form,
           // uncontrolled ones included: React's onInput here is the bubbling
           // `input` event. A caller's own handler still runs.

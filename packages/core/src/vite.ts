@@ -762,6 +762,11 @@ let hostDefs: Record<string, JsonSchema> = {};
  * sent a check - a backend that has never heard of one would run the call.
  */
 let hostValidates: string[] = [];
+/**
+ * Each action's input as JSON Schema, with the backend's own messages, by
+ * function: what `<Form>` checks in the browser - see js/formSchemas.ts.
+ */
+let hostSchemas: Record<string, HostFormSchema> = {};
 /** Where the backend wrote each function, when it says. */
 let hostSources: Record<string, HostSource> = {};
 /** The command a build asks what rpc() answers; see hostManifest.calls. */
@@ -967,12 +972,61 @@ interface HostSignature {
   result?: JsonSchema;
 }
 
+/** One action's entry under `schemas` in rsc-host.json. */
+export interface HostFormSchema {
+  schema: JsonSchema;
+  /** Field path (`*` for any list index), then JSON Schema keyword, to a message. */
+  messages?: Record<string, Record<string, string>>;
+}
+
+/**
+ * `schemas` as the backend wrote it, or a loud refusal. A schema that is not
+ * an object, or messages that are not strings, would load in the browser and
+ * then check nothing, or say nothing - a form quietly less checked than the
+ * backend says it is.
+ */
+/** @internal */
+export function checkHostSchemas(raw: unknown, functions: string[] | null): Record<string, HostFormSchema> {
+  // An empty map is an empty list to PHP's json_encode.
+  if (raw === undefined || (Array.isArray(raw) && raw.length === 0)) return {};
+
+  const fail = (why: string): never => {
+    throw new Error(`[rsc-kit] ${HOST_FILE}: ${why}`);
+  };
+  const isMap = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+  if (!isMap(raw)) fail('"schemas" must map a function name to { schema, messages }.');
+
+  for (const [name, entry] of Object.entries(raw as Record<string, unknown>)) {
+    if (functions && !functions.includes(name)) fail(`"schemas" names ${name}, which is not one of the backend's functions.`);
+    if (!isMap(entry) || !isMap(entry.schema)) fail(`"schemas"."${name}" must be { schema: <a JSON Schema object>, messages? }.`);
+
+    const messages = (entry as Record<string, unknown>).messages;
+
+    if (messages !== undefined && !(Array.isArray(messages) && messages.length === 0)) {
+      const ok = isMap(messages) && Object.values(messages).every((m) => (Array.isArray(m) && m.length === 0) || (isMap(m) && Object.values(m).every((t) => typeof t === "string")));
+
+      if (!ok) fail(`"schemas"."${name}".messages must map a field to { keyword: message }.`);
+    }
+  }
+
+  return Object.fromEntries(
+    Object.entries(raw as Record<string, { schema: JsonSchema; messages?: unknown }>).map(([name, { schema, messages }]) => [
+      name,
+      isMap(messages) && Object.keys(messages).length > 0
+        ? { schema, messages: Object.fromEntries(Object.entries(messages).filter(([, m]) => isMap(m))) as Record<string, Record<string, string>> }
+        : { schema },
+    ]),
+  );
+}
+
 function fileHostManifest(root: string): {
   actions: HostActions;
   functions: string[] | null;
   types: Record<string, HostSignature>;
   defs: Record<string, JsonSchema>;
   validates: string[];
+  schemas: Record<string, HostFormSchema>;
   sources: Record<string, HostSource>;
   calls: string[] | null;
 } {
@@ -986,10 +1040,10 @@ function fileHostManifest(root: string): {
       );
     }
 
-    return { actions: {}, functions: null, types: {}, defs: {}, validates: [], sources: {}, calls: null };
+    return { actions: {}, functions: null, types: {}, defs: {}, validates: [], schemas: {}, sources: {}, calls: null };
   }
 
-  let parsed: { actions?: unknown; functions?: unknown; types?: unknown; defs?: unknown; validates?: unknown; sources?: unknown; calls?: unknown };
+  let parsed: { actions?: unknown; functions?: unknown; types?: unknown; defs?: unknown; validates?: unknown; schemas?: unknown; sources?: unknown; calls?: unknown };
 
   try {
     parsed = JSON.parse(readFileSync(path, "utf-8")) as typeof parsed;
@@ -1033,6 +1087,7 @@ function fileHostManifest(root: string): {
     // The reserved guard call is the engine's to make, not the app's.
     functions: functions ? (functions as string[]).filter((n) => !n.startsWith("__rsc.")).sort() : null,
     validates: (validates as string[] | undefined) ?? [],
+    schemas: checkHostSchemas(parsed?.schemas, (functions as string[] | undefined) ?? null),
     // Only what a position can be read from. The editor's, and nothing the
     // app does: a malformed one is a name with nowhere to go, not a failure.
     sources: Object.fromEntries(
@@ -1507,7 +1562,7 @@ function loadHostManifest(options: RscKitOptions, before = false): void {
     // checked when it lands.
     if (!before || !options.hostManifest) throw error;
 
-    manifest = { actions: {}, functions: null, types: {}, defs: {}, validates: [], sources: {}, calls: null };
+    manifest = { actions: {}, functions: null, types: {}, defs: {}, validates: [], schemas: {}, sources: {}, calls: null };
   }
 
   hostActions = options.hostActions ? checkHostActions(options.hostActions, "rscKit({ hostActions })") : manifest.actions;
@@ -1515,6 +1570,7 @@ function loadHostManifest(options: RscKitOptions, before = false): void {
   hostTypes = manifest.types;
   hostDefs = manifest.defs;
   hostValidates = manifest.validates;
+  hostSchemas = manifest.schemas;
   hostSources = manifest.sources;
   hostCallsCommand = buildCallsCommand(options.hostManifest, manifest.calls);
 }
@@ -4328,6 +4384,44 @@ function commandsPlugin(): Plugin {
     load(id) {
       if (id === "\0" + COMMANDS_MODULE_ID) return commandsModule(buildCommands());
       if (id === "\0" + BARE_COMMANDS_MODULE_ID) return bareCommandsModule(buildCommands(), join(packageDir, "commands"));
+    },
+  };
+}
+
+const FORM_SCHEMAS_ID = "virtual:rsc-kit/form-schemas";
+const FORM_SCHEMA_ID = "virtual:rsc-kit/form-schema/";
+
+/**
+ * The browser's side of `schemas` in rsc-host.json: an index of each action
+ * stub with a schema beside a loader for its chunk, and one chunk per
+ * function. The index imports the stubs themselves, so in the browser they
+ * are the same references a form is handed, and their ids are React's -
+ * never computed here. See js/formSchemas.ts.
+ */
+function formSchemasPlugin(): Plugin {
+  return {
+    name: "rsc-kit:form-schemas",
+    resolveId(id) {
+      if (id === FORM_SCHEMAS_ID || id.startsWith(FORM_SCHEMA_ID)) return "\0" + id;
+    },
+    load(id) {
+      if (id === "\0" + FORM_SCHEMAS_ID) {
+        const modules = Object.entries(hostActions);
+        const imports = modules.map(([module], i) => `import * as __s${i} from ${JSON.stringify(join(sourceDir, HOST_ACTIONS_DIR, module + ".ts"))}`);
+        const entries = modules.flatMap(([, exports], i) =>
+          Object.entries(exports)
+            .filter(([, target]) => hostSchemas[target])
+            .map(([name, target]) => `  [__s${i}[${JSON.stringify(name)}], () => import(${JSON.stringify(FORM_SCHEMA_ID + target)})]`),
+        );
+
+        return [...imports, `export const entries = [\n${entries.join(",\n")}\n]`, ""].join("\n");
+      }
+
+      if (id.startsWith("\0" + FORM_SCHEMA_ID)) {
+        const described = hostSchemas[id.slice(FORM_SCHEMA_ID.length + 1)];
+
+        return `export default ${JSON.stringify(described ?? null)}\n`;
+      }
     },
   };
 }
@@ -8819,13 +8913,19 @@ function generateEntryBrowser(): string {
   const refreshModule = join(packageDir, "js/navigate");
   const chunkPreload = join(packageDir, "js/chunkPreload");
   const devErrorOverlay = join(packageDir, "js/devErrorOverlay");
+  // Only when the backend described an action's input: otherwise no form
+  // looks for one, and the entry is what it was.
+  const formSchemas = Object.values(hostActions).some((exports) => Object.values(exports).some((target) => hostSchemas[target]))
+    ? `import { setFormSchemas } from ${JSON.stringify(join(packageDir, "js/formSchemas"))}\n` +
+      `setFormSchemas(() => import(${JSON.stringify(FORM_SCHEMAS_ID)}))\n`
+    : "";
 
   return `// GENERATED by rscKit() — do not edit.
 import { createViteRscApp } from ${JSON.stringify(clientBootstrap)}
 import { refresh } from ${JSON.stringify(refreshModule)}
 import { setChunkLoader } from ${JSON.stringify(chunkPreload)}
 import * as clientReferences from 'virtual:vite-rsc/client-references'
-
+${formSchemas}
 // How a client component's id becomes its chunk, for loading the ones a
 // prefetched page uses before the tap - see chunkPreload.ts. The same map the
 // runtime loads them through, so a chunk loaded here is the one it finds.
@@ -11556,6 +11656,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
     serverRendererInRsc(),
     metadataRoutesPlugin(),
     openApiPlugin(),
+    formSchemasPlugin(),
     commandsPlugin(),
     extendableClientReferences(),
     stableComponentNames(),

@@ -121,6 +121,47 @@ limited to those fields - and stop there:
 Laravel does this for a function whose first parameter is a form request, with
 Precognition's own rule filtering.
 
+## Describing a form's input
+
+```json
+"schemas": {
+  "Signup.store": {
+    "schema": {
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 255 },
+        "plan": { "type": "string", "enum": ["free", "pro"] }
+      },
+      "required": ["email", "plan"]
+    },
+    "messages": {
+      "email": { "required": "The email field is required.", "format": "The email field must be a valid email address." },
+      "plan": { "enum": "The selected plan is invalid." }
+    }
+  }
+}
+```
+
+An action's input as JSON Schema lets `<Form action={store}>` check it in the
+browser, on blur and on submit, before anything is sent. See
+[Checking with the backend's rules](/guides/validation#checking-with-the-backends-rules).
+
+- `messages` maps a field to a message per JSON Schema keyword. A field is its
+  path joined with dots, and `*` stands for any list index (`tags.*`). Render
+  them in your own words or translations, so the browser says what a submit
+  would. A keyword without one gets a short English default.
+- A blank control is treated as not filled in: `""`, `null` and `[]` make a
+  required field missing, and an optional one is skipped.
+- `additionalProperties` is ignored, since a form posts more than its fields.
+- A keyword the browser can't check, such as `not`, `if` or
+  `patternProperties`, fails the build with its path, rather than being checked
+  less than the schema says. The full list is in
+  [json-schema-to-standard](https://www.npmjs.com/package/json-schema-to-standard).
+
+The build refuses a `schemas` entry for a function the backend doesn't list,
+and a schema or message of the wrong shape. Your backend still validates every
+call: the browser's check is a courtesy.
+
 ## A message for the next page
 
 ```

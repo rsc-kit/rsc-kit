@@ -774,6 +774,26 @@ export function requestClientIp(): string | null {
 }
 
 /**
+ * Whether this request is a prefetch: the client fetching a page the visitor
+ * has not opened yet, as a link comes into view or is hovered. False outside a
+ * request. Not a read of the request - it goes to the backend on every host
+ * call too, as `x-rsc-prefetch`.
+ *
+ * A guard that remembers something about the visitor asks it first:
+ *
+ *     if (!prefetching()) (await cookies()).set('intended', url)
+ *
+ * The answer is the same either way; what a prefetch must not do is change
+ * anything. A sign-in guard run on a settings link the visitor scrolled past
+ * remembered it as where they were going, and the next sign-in landed there.
+ */
+export function prefetching(): boolean {
+  const store = scope()?.getStore();
+
+  return store?.request === true && store.headers.get("x-rsc-prefetch") === "1";
+}
+
+/**
  * One id for every host call this request makes, or null outside one.
  *
  * A render is several calls to the backend - the route's guards, then each

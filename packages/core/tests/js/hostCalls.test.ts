@@ -385,6 +385,36 @@ describe('httpHostCalls', () => {
     expect(cookies).toEqual(['session=abc; Path=/; HttpOnly', 'remember=1; Path=/'])
   })
 
+  // A link the visitor only scrolled past is not a page they opened: the
+  // backend is told, and a cookie it sets anyway never reaches the browser.
+  test('a prefetch says so on every call, and keeps the cookies it is sent', async () => {
+    const seen: Record<string, string>[] = []
+    const fetchImpl = (async (_url: unknown, init: any) => {
+      seen.push(Object.fromEntries(Object.entries(init.headers).map(([k, v]) => [k.toLowerCase(), String(v)])))
+      const headers = new Headers({ 'content-type': 'application/json' })
+
+      headers.append('Set-Cookie', 'session=abc; Path=/; HttpOnly')
+
+      return new Response(JSON.stringify({ result: 'ok' }), { headers })
+    }) as unknown as typeof fetch
+    const call = httpHostCalls({ ...base, fetch: fetchImpl })
+    const visit = (headers: Record<string, string>) =>
+      withRequest(new Request('https://app.test/settings', { headers }), () =>
+        withResponseDraft(async ({ taken }) => {
+          await call('Shared.user')
+
+          return taken().getSetCookie()
+        }),
+      )
+
+    expect(await visit({ 'X-RSC': '1', 'X-RSC-Prefetch': '1' })).toEqual([])
+    expect(seen[0]['x-rsc-prefetch']).toBe('1')
+    expect(seen[0]['x-rsc-render']).toMatch(/^[0-9a-f-]{36}$/)
+
+    expect(await visit({ 'X-RSC': '1' })).toEqual(['session=abc; Path=/; HttpOnly'])
+    expect(seen[1]['x-rsc-prefetch']).toBeUndefined()
+  })
+
   test('a cookie set after the response went out is said, not silently dropped', async () => {
     const fetchImpl = (async () =>
       new Response(JSON.stringify({ result: 1 }), {

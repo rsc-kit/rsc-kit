@@ -186,6 +186,13 @@ the one it cannot.
   answer. Laravel refuses `php artisan serve` for exactly this.
 - **A panic is one failed call.** Recover it into a 500 with `error`. The
   other renders in flight should survive it.
+- **Change nothing on a prefetch.** A call carrying `x-rsc-prefetch: 1` is
+  for a page the visitor has not opened: its link came into view or was
+  hovered. Answer it as you would a visit, guards and all, but leave the
+  session as you found it. A sign-in guard that remembers the url it
+  refused would otherwise remember a settings link scrolled past after
+  logout, and the next sign-in lands there. The renderer drops any cookie
+  you set on one.
 - **Serialise what you return as JSON.** Where your manifest gives a function
   a type, what you send must fit it: an empty list is `[]`, never `null`, and
   a time is an ISO 8601 string.

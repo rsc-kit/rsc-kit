@@ -126,6 +126,17 @@ describe("a page that exports revalidate", () => {
     }
   });
 
+  // The client sends X-RSC-Prefetch beside the key, not in it, so a cache in
+  // front holds one copy and the click finds what the prefetch fetched.
+  test("keys a prefetch as the navigation it stands in for", async () => {
+    const h = handler({ "app/page": 60 });
+    const keyedAsNavigation = navigation("/");
+    const prefetch = new Request(keyedAsNavigation.url, { headers: { ...Object.fromEntries(keyedAsNavigation.headers), "X-RSC-Prefetch": "1" } });
+
+    expect((await h(prefetch))!.headers.get("cache-control")).toStartWith("public");
+    expect((await h(navigation("/")))!.headers.get("x-rsc-kit")).toBe("cached");
+  });
+
   test("is private when a document is asked for at a payload's url: a cache would hand it to the navigation", async () => {
     const response = (await handler({ "app/page": 60 })(new Request("https://fixture.test/?_rsc=abc")))!;
 

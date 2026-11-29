@@ -698,7 +698,10 @@ function fetchRscPayload(
   // `priority` is not in every lib.dom yet; browsers without it ignore it.
   const asked = staticSegments(url, chain);
   const request = fetch(keyed(payloadUrl(url, chain), headers), {
-    headers,
+    // Beside the key, not in it: a prefetch is answered as the click would
+    // be. The backend is told, so a guard on a link the visitor only scrolled
+    // past does not remember it as where they were going.
+    headers: speculative ? { ...headers, "X-RSC-Prefetch": "1" } : headers,
     signal,
     priority,
   } as RequestInit).catch((err: unknown) => {

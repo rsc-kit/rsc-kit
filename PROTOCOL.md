@@ -217,6 +217,18 @@ keeps it for every call with the same id, so the read that shows a message
 finds what the guards' call would otherwise have spent. Calls are batched only
 within one render, never across two. A host with no such state ignores it.
 
+**A prefetch says so, as `x-rsc-prefetch: 1`.** The client fetches a page
+before the visitor opens it - its link came into view, or was hovered - and
+every call that render makes carries the header. The answer must be the one a
+visit would get; what a host must not do is change anything about the visitor.
+Their session stays as it was found: no url remembered for after sign-in, no
+flash spent. A cookie a call sets anyway is dropped by the renderer. A guard on
+a settings link, run just after logout, otherwise stored it as where the
+visitor was going, and the next sign-in landed there instead of on the
+dashboard. The header narrows what a call may change, never what runs: guards
+run on a prefetch as on a visit, and a client that sends it on a real
+navigation only keeps its own session from moving.
+
 **Outside a render there is no cookie, and that is not an error.** A build-time
 render has no visitor and must not acquire one.
 
@@ -295,6 +307,7 @@ Between the browser and the host. The engine never sees these.
 | `X-RSC-Action` | → | the server reference being invoked |
 | `X-RSC-Content-Type` | → | the body's real type, when the request is sent opaque |
 | `X-RSC-Referer` | → | the page an action or interception came from |
+| `X-RSC-Prefetch` | → | a prefetch, not a visit; left out of the `_rsc` key |
 | `X-RSC-Intercept` | → | render this route into the named slot |
 | `X-RSC-Revalidate` | → | render only this target |
 | `X-RSC-Location` | ← | follow this instead |

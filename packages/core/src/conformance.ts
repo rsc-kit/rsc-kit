@@ -140,6 +140,10 @@ export const CASES = {
     "Return the visitor's User-Agent the way the app reads it - Laravel's $request->userAgent(), Go's rsckit.ClientUserAgent(ctx) - " +
     'which is the X-RSC-Client-User-Agent the renderer sent, not the User-Agent of the renderer calling.',
   'Conformance.login': 'Set a cookie named "conformance_login" on the response, the way a login sets its session cookie, and return "ok".',
+  'Conformance.prefetching':
+    'Return whether the call was made for a prefetch - true when it carries x-rsc-prefetch: 1, false without it - the way the app asks ' +
+    "(Laravel: Rsc::prefetching(); Go: rsckit.Prefetching(ctx)). A prefetch is a link the visitor has not opened: the backend leaves their " +
+    'session as it found it, so a guard does not remember the link as where they were going after signing in.',
   'Conformance.flash':
     'Leave the one-time message "Saved." of kind "success" for the next page - the adapter\'s flash, which @rsc-kit/core/useFlash shows - and return "ok". ' +
     "Optional: a backend whose framework has a flash of its own (Laravel's session) leaves it out of its manifest, and its app uses that.",
@@ -162,11 +166,18 @@ export const CASES = {
 } as const
 
 /**
+ * Cases the adapters have not caught up with yet: the adapters' CI runs this
+ * suite from main, so a new case is skipped where a manifest leaves it out
+ * until the adapters ship it, then leaves this set.
+ */
+const NEW: readonly string[] = ['Conformance.prefetching']
+
+/**
  * Cases a backend leaves out when its framework already does the job: an
  * adapter does not ship a second way to do what its framework does. Left out
  * of the manifest, they are not checked.
  */
-const OPTIONAL: ReadonlySet<string> = new Set(['Conformance.flash'])
+const OPTIONAL: ReadonlySet<string> = new Set(['Conformance.flash', ...NEW])
 
 const INSTANT = Date.parse('2026-01-02T03:04:05Z')
 
@@ -532,6 +543,22 @@ export async function conformance(
     )
 
     expect(cookies.some((c) => c.startsWith('conformance_login=')), 'Set-Cookie ' + JSON.stringify(cookies))
+  })
+
+  await check('a prefetch is said on the call, and a cookie it sets never reaches the browser', async () => {
+    if (types && !types.functions?.includes('Conformance.prefetching')) return
+
+    const prefetch = new Request('https://app.test/settings', { headers: { 'X-RSC': '1', 'X-RSC-Prefetch': '1' } })
+    const [said, cookies] = await withRequest(prefetch, () =>
+      withResponseDraft(async ({ taken }) => [await call('Conformance.prefetching'), (await call('Conformance.login'), taken().getSetCookie())] as const),
+    )
+
+    expect(said === true, 'during a prefetch, got ' + JSON.stringify(said))
+    expect(!cookies.some((c) => c.startsWith('conformance_login=')), 'a prefetch set ' + JSON.stringify(cookies))
+
+    const visited = await withRequest(new Request('https://app.test/settings', { headers: { 'X-RSC': '1' } }), () => call('Conformance.prefetching'))
+
+    expect(visited === false, 'during a visit, got ' + JSON.stringify(visited))
   })
 
   await check('a flash is a cookie the browser reads, kept after one the visitor still carries', async () => {

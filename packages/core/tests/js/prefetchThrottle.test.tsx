@@ -33,6 +33,7 @@ interface Sent {
   url: string
   priority?: string
   signal?: AbortSignal
+  prefetch?: string
 }
 
 let sent: Sent[] = []
@@ -42,10 +43,10 @@ let release: Record<string, () => void> = {}
 function installServer(opts: { hold?: boolean } = {}) {
   ;(globalThis as { fetch: unknown }).fetch = (
     input: unknown,
-    init?: { priority?: string; signal?: AbortSignal },
+    init?: { priority?: string; signal?: AbortSignal; headers?: Record<string, string> },
   ) => {
     const url = new URL(String(input), 'https://example.test').pathname
-    sent.push({ url, priority: init?.priority, signal: init?.signal })
+    sent.push({ url, priority: init?.priority, signal: init?.signal, prefetch: init?.headers?.['X-RSC-Prefetch'] })
 
     const respond = () =>
       new Response(url, {
@@ -110,6 +111,20 @@ describe('request priority', () => {
     await navigate('/high-priority')
 
     expect(sent.at(-1)?.priority).toBe('high')
+  })
+
+  // The backend is told, so a guard on a link the visitor only scrolled past
+  // does not remember it as where they were going after signing in.
+  test('a prefetch says it is one, and a navigation does not', async () => {
+    installServer()
+    prefetch('/said-prefetch')
+    await Promise.resolve()
+
+    expect(sent.at(-1)?.prefetch).toBe('1')
+
+    await navigate('/said-navigation')
+
+    expect(sent.at(-1)?.prefetch).toBeUndefined()
   })
 })
 

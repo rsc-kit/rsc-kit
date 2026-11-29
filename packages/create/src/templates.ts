@@ -253,6 +253,10 @@ export function packageJson(o: Options): string {
   if (o.validation === 'arktype') deps['arktype'] = '^2.1.0'
   if (o.env) deps['@t3-oss/env-core'] = '^0.13.0'
 
+  // The welcome page's display face, imported by its welcome.css. Delete the
+  // page and this goes with it.
+  deps['@fontsource/instrument-serif'] = '^5.3.0'
+
   return (
     JSON.stringify(
       {
@@ -447,9 +451,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body${o.tailwind ? ' className="min-h-screen bg-white text-slate-900"' : ''}>
-        <main${o.tailwind ? ' className="mx-auto max-w-2xl p-8"' : ''}>{children}</main>
-      </body>
+      <body>{children}</body>
     </html>
   )
 }
@@ -532,10 +534,6 @@ ${missing}
 }
 
 export function page(o: Options): string {
-  const h1 = o.tailwind ? ' className="text-3xl font-bold"' : ''
-  const p = o.tailwind ? ' className="mt-4 text-slate-600"' : ''
-  const code = o.tailwind ? ' className="rounded bg-slate-100 px-1"' : ''
-
   // Deliberately nothing that changes between renders.
   //
   // This page said "Rendered on the server at {new Date()}" — and every route
@@ -544,42 +542,578 @@ export function page(o: Options): string {
   // sentence claiming it was rendered just now. The first thing the starter
   // did was look broken, and the fix someone reaches for is to stop
   // prerendering the page that is teaching them about prerendering.
-  return `import { Counter } from '../components/Counter'
+  //
+  // Styled by its own welcome.css rather than Tailwind: the page is the same
+  // with or without it, and deleting the two files leaves nothing behind.
+  return `import './welcome.css'
 import type { Metadata } from '@rsc-kit/core/metadata'
+import { Counter } from '../components/Counter'
 
 export const metadata: Metadata = { title: 'Home' }
+
+// What happens to this page, in the order it happens. A picture of the
+// order, not a measurement.
+const trace = [
+  ['build', 'page.tsx rendered to HTML', 'stored'],
+  ['GET /', 'the stored file, as it is', 'sent'],
+  ['js', 'React, the router and Counter.tsx', 'loaded'],
+  ['click', 'count + 1, in the browser', 'live'],
+] as const
+
+const rise = (ms: number) => ({ animationDelay: ms + 'ms' })
 
 // A server component. It runs on the server and ships no JavaScript of its
 // own — this file is not in the browser bundle. It can be \`async\` and await
 // whatever it needs; nothing here does yet.
 export default function HomePage() {
   return (
-    <>
-      <h1${h1}>${o.name}</h1>
-      <p${p}>
-        The only JavaScript on this page is the counter below, because
-        <code${code}>Counter.tsx</code> is the only file that opts into the
-        client. Everything else rendered on the server and stayed there.
-      </p>
+    <div className="welcome">
+      <div aria-hidden className="welcome-grain" />
+      <Mark aria-hidden className="welcome-turn" />
 
-      <Counter />
+      <div className="welcome-frame">
+        <header className="welcome-rise welcome-header" style={rise(0)}>
+          <a href="/" className="welcome-brand">
+            <Mark />
+            ${o.name}
+          </a>
+          <nav className="welcome-nav">
+            <a href="https://docs.rsc-kit.dev" target="_blank">Docs</a>
+            <a href="https://github.com/rsc-kit/rsc-kit" target="_blank">GitHub</a>
+          </nav>
+        </header>
 
-      <p${p}>
-        Edit <code${code}>${o.sourceDir}/app/page.tsx</code> and the change arrives without
-        a reload. Add <code${code}>${o.sourceDir}/app/about/page.tsx</code> and{' '}
-        <code${code}>/about</code> exists — there is no route table to update.
-      </p>
-    </>
+        <main className="welcome-main">
+          <section>
+            <p className="welcome-rise welcome-eyebrow" style={rise(80)}>
+              rsc-kit · React Server Components
+            </p>
+
+            <h1 className="welcome-rise" style={rise(160)}>
+              Rendered on the server. <mark>Hydrated</mark> where it asks.
+            </h1>
+
+            <p className="welcome-rise welcome-lede" style={rise(260)}>
+              This page is a React Server Component. It rendered once, at build, and
+              reached the browser as HTML. The only code that came with it is the
+              counter&apos;s, because its file starts with <code>&apos;use client&apos;</code>.
+            </p>
+
+            <div className="welcome-rise welcome-actions" style={rise(340)}>
+              <Counter />
+              <a href="https://docs.rsc-kit.dev/tutorial/1-pages-and-links/" target="_blank" className="welcome-primary">
+                Start the tutorial <span aria-hidden>→</span>
+              </a>
+            </div>
+          </section>
+
+          <section className="welcome-rise" style={rise(420)} aria-label="How this page arrives">
+            <figure className="welcome-trace">
+              <div className="welcome-trace-head">
+                <span>
+                  <b>GET</b> /
+                </span>
+                <span>
+                  <i className="welcome-pulse" /> prerendered
+                </span>
+              </div>
+              <ol>
+                {trace.map(([step, what, state]) => (
+                  <li key={step}>
+                    <span className={step === 'js' ? 'welcome-hot' : undefined}>{step}</span>
+                    <span>{what}</span>
+                    <span>{state}</span>
+                  </li>
+                ))}
+              </ol>
+              <figcaption>
+                In production this page is a file the build wrote. Nothing renders when it
+                is asked for, and the counter is the only part that runs in the browser.
+              </figcaption>
+            </figure>
+          </section>
+        </main>
+
+        <footer className="welcome-rise welcome-files" style={rise(560)}>
+          <div>
+            <p>01</p>
+            <code>${o.sourceDir}/app/page.tsx</code>
+            <p>This page. Edit it and the change arrives without a reload.</p>
+          </div>
+          <div>
+            <p>02</p>
+            <code>${o.sourceDir}/components/Counter.tsx</code>
+            <p>&apos;use client&apos;: the one file here whose code reaches the browser.</p>
+          </div>
+          <div>
+            <p>03</p>
+            <code>${o.sourceDir}/app/about/page.tsx</code>
+            <p>Create it and /about exists. There is no route table to update.</p>
+          </div>
+        </footer>
+      </div>
+    </div>
+  )
+}
+
+// The rsc-kit mark.
+function Mark(props: { className?: string; 'aria-hidden'?: boolean }) {
+  return (
+    <svg {...props} viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M81 36 64 0 47 36l-1 2-9-10a6 6 0 0 0-9 9l10 10h-2L0 64l36 17h2L28 91a6 6 0 1 0 9 9l9-10 1 2 17 36 17-36v-2l9 10a6 6 0 1 0 9-9l-9-9 2-1 36-17-36-17-2-1 9-9a6 6 0 1 0-9-9l-9 10v-2Zm-17 2-2 5c-4 8-11 15-19 19l-5 2 5 2c8 4 15 11 19 19l2 5 2-5c4-8 11-15 19-19l5-2-5-2c-8-4-15-11-19-19l-2-5Z"
+      />
+      <path d="M118 19a6 6 0 0 0-9-9l-3 3a6 6 0 1 0 9 9l3-3Zm-96 4c-2 2-6 2-9 0l-3-3a6 6 0 1 1 9-9l3 3c3 2 3 6 0 9Zm0 82c-2-2-6-2-9 0l-3 3a6 6 0 1 0 9 9l3-3c3-2 3-6 0-9Zm96 4a6 6 0 0 1-9 9l-3-3a6 6 0 1 1 9-9l3 3Z" />
+    </svg>
   )
 }
 `
 }
 
-export function counter(o: Options): string {
-  const button = o.tailwind
-    ? ' className="mt-6 rounded border px-3 py-1 hover:bg-slate-50"'
-    : ''
+/**
+ * The welcome page's stylesheet: plain CSS, so the page looks the same with
+ * Tailwind or without it. Everything is under .welcome, and the one rule
+ * outside it applies only while the page is on screen.
+ */
+export const welcomeStyles = `/* The welcome page's own styles. Delete this file with the page, and
+   @fontsource/instrument-serif from package.json with it. */
+@import '@fontsource/instrument-serif/400.css';
+@import '@fontsource/instrument-serif/400-italic.css';
 
+body:has(.welcome) {
+  margin: 0;
+}
+
+.welcome {
+  --paper: oklch(0.985 0.004 95);
+  --ink: oklch(0.17 0.005 95);
+  --quiet: oklch(0.5 0.01 95);
+  --rule: oklch(0.17 0.005 95 / 0.12);
+  --mark: oklch(0.9 0.17 105);
+  --serif: 'Instrument Serif', ui-serif, Georgia, serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (prefers-color-scheme: dark) {
+  .welcome {
+    --paper: oklch(0.13 0.003 95);
+    --ink: oklch(0.95 0.006 95);
+    --quiet: oklch(0.66 0.01 95);
+    --rule: oklch(0.95 0.006 95 / 0.12);
+    --mark: oklch(0.88 0.18 105);
+  }
+}
+
+.welcome *,
+.welcome *::before {
+  box-sizing: border-box;
+}
+
+.welcome ::selection {
+  background: var(--mark);
+  color: #000;
+}
+
+.welcome a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.welcome code {
+  font-family: var(--mono);
+  font-size: 0.92em;
+}
+
+.welcome-grain {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.07;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+}
+
+@media (prefers-color-scheme: dark) {
+  .welcome-grain {
+    opacity: 0.05;
+    mix-blend-mode: screen;
+  }
+}
+
+.welcome-turn {
+  position: absolute;
+  right: -18vw;
+  bottom: -22vw;
+  z-index: -1;
+  width: min(64vw, 920px);
+  height: min(64vw, 920px);
+  fill: currentColor;
+  opacity: 0.045;
+  pointer-events: none;
+  animation: welcome-turn 140s linear infinite;
+}
+
+.welcome-frame {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+.welcome-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.welcome-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.welcome-brand svg {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+}
+
+.welcome-nav {
+  display: flex;
+  gap: 1.25rem;
+  font-size: 13px;
+  color: var(--quiet);
+}
+
+.welcome-nav a:hover {
+  color: var(--ink);
+}
+
+.welcome-main {
+  display: grid;
+  flex: 1;
+  align-items: center;
+  gap: 3.5rem;
+  padding: 3.5rem 0;
+}
+
+.welcome-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 1.75rem;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+
+.welcome-eyebrow::before {
+  content: '';
+  width: 2rem;
+  height: 1px;
+  background: currentColor;
+}
+
+.welcome h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(3.1rem, 7.4vw, 6.4rem);
+  font-weight: 400;
+  line-height: 0.92;
+  letter-spacing: -0.02em;
+}
+
+.welcome mark {
+  position: relative;
+  z-index: 0;
+  display: inline-block;
+  padding-right: 0.06em;
+  background: none;
+  color: #000;
+  font-style: italic;
+}
+
+.welcome mark::before {
+  content: '';
+  position: absolute;
+  inset: 0.2em -0.1em 0.02em;
+  z-index: -1;
+  background: var(--mark);
+  transform: skewX(-6deg);
+}
+
+.welcome-lede {
+  max-width: 34rem;
+  margin: 2rem 0 0;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--quiet);
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 2.5rem;
+}
+
+.welcome-primary,
+.welcome .counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 1.25rem;
+  border-radius: 999px;
+  font: 500 14px/1.4 var(--sans);
+  transition:
+    transform 0.2s,
+    border-color 0.2s;
+}
+
+.welcome .welcome-primary {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.welcome-primary:hover {
+  transform: translateY(-2px);
+}
+
+.welcome .counter {
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.welcome .counter:hover {
+  border-color: var(--ink);
+}
+
+.welcome-trace {
+  margin: 0;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: oklch(0.16 0.004 95);
+  color: oklch(0.93 0.006 95);
+  box-shadow:
+    0 0 0 1px oklch(0 0 0 / 0.05),
+    0 1px 0 oklch(1 0 0 / 0.06) inset,
+    0 30px 60px -20px oklch(0 0 0 / 0.45);
+}
+
+@media (prefers-color-scheme: dark) {
+  .welcome-trace {
+    background: oklch(0.19 0.004 95);
+    box-shadow:
+      0 0 0 1px oklch(1 0 0 / 0.1),
+      0 30px 60px -20px oklch(0 0 0 / 0.45);
+  }
+}
+
+.welcome-trace-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid oklch(1 0 0 / 0.1);
+  font-family: var(--mono);
+  font-size: 11px;
+  color: oklch(1 0 0 / 0.5);
+}
+
+.welcome-trace-head b {
+  font-weight: 400;
+  color: oklch(1 0 0 / 0.9);
+}
+
+.welcome-pulse {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 0.375rem;
+  border-radius: 50%;
+  background: var(--mark);
+  vertical-align: 1px;
+  animation: welcome-pulse 1.6s ease-in-out infinite;
+}
+
+.welcome-trace ol {
+  margin: 0;
+  padding: 0.75rem 0.5rem;
+  list-style: none;
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.welcome-trace li {
+  display: grid;
+  grid-template-columns: 3.75rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  animation: welcome-line 0.5s ease-out both;
+}
+
+.welcome-trace li:hover {
+  background: oklch(1 0 0 / 0.04);
+}
+
+.welcome-trace li:nth-child(1) { animation-delay: 700ms; }
+.welcome-trace li:nth-child(2) { animation-delay: 960ms; }
+.welcome-trace li:nth-child(3) { animation-delay: 1220ms; }
+.welcome-trace li:nth-child(4) { animation-delay: 1480ms; }
+
+.welcome-trace li > :first-child {
+  color: oklch(1 0 0 / 0.45);
+}
+
+.welcome-trace li > :first-child.welcome-hot {
+  color: var(--mark);
+}
+
+.welcome-trace li > :nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.welcome-trace li > :last-child {
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: oklch(1 0 0 / 0.35);
+}
+
+.welcome-trace figcaption {
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid oklch(1 0 0 / 0.1);
+  font-size: 12px;
+  line-height: 1.6;
+  color: oklch(1 0 0 / 0.5);
+}
+
+.welcome-files {
+  display: grid;
+  padding: 2rem 0;
+  border-top: 1px solid var(--rule);
+}
+
+.welcome-files div {
+  padding: 0.75rem 2rem 0.75rem 0;
+}
+
+.welcome-files p {
+  margin: 0.25rem 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--quiet);
+}
+
+.welcome-files p:first-child {
+  margin: 0 0 0.375rem;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.welcome-files code {
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .welcome-files {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .welcome-frame {
+    padding: 0 2.5rem;
+  }
+
+  .welcome-main {
+    grid-template-columns: 7fr 5fr;
+    gap: 2.5rem;
+    padding: 5rem 0;
+  }
+
+  .welcome-turn {
+    right: -8vw;
+    bottom: -14vw;
+    width: min(52vw, 920px);
+    height: min(52vw, 920px);
+  }
+}
+
+.welcome-rise {
+  animation: welcome-rise 0.9s cubic-bezier(0.2, 0.7, 0.1, 1) both;
+}
+
+@keyframes welcome-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(4px);
+  }
+}
+
+@keyframes welcome-line {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+
+@keyframes welcome-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes welcome-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-rise,
+  .welcome-trace li,
+  .welcome-turn,
+  .welcome-pulse {
+    animation: none;
+  }
+}
+`
+
+export function counter(_o: Options): string {
   return `'use client'
 
 import { useState } from 'react'
@@ -590,7 +1124,7 @@ export function Counter() {
   const [count, setCount] = useState(0)
 
   return (
-    <button${button} onClick={() => setCount(count + 1)}>
+    <button type="button" className="counter" onClick={() => setCount(count + 1)}>
       Clicked {count} times
     </button>
   )

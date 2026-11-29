@@ -585,6 +585,7 @@ function routes(o: Options, dir: string): Step[] {
   const files: [string, string][] = [
     [join(o.sourceDir, 'app/layout.tsx'), t.layout(o)],
     [join(o.sourceDir, 'app/page.tsx'), t.page(o)],
+    [join(o.sourceDir, 'app/welcome.css'), t.welcomeStyles],
     [join(o.sourceDir, 'components/Counter.tsx'), t.counter(o)],
   ]
 

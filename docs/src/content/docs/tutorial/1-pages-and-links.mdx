@@ -26,8 +26,8 @@ cd tasks
 bun run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). You see a heading and a button
-that counts clicks.
+Open [localhost:3000](http://localhost:3000). You see the welcome page, with a
+button that counts clicks.
 
 Leave the dev server running for the whole tutorial. When you save a file, the
 browser updates by itself.
@@ -38,7 +38,8 @@ Two files make that page:
 
 - `src/app/layout.tsx` is the **layout**. It writes the `<html>` and `<body>`
   around every page.
-- `src/app/page.tsx` is the **page** at `/`.
+- `src/app/page.tsx` is the **page** at `/`. Its look comes from
+  `src/app/welcome.css`, which it imports.
 
 Both are **server components**. They run on the server, and only their HTML
 reaches the browser, not their code. The click counter is different:
@@ -52,10 +53,10 @@ later part. For now, every page is a server component.
 
 ## Clear the starter
 
-Delete the counter:
+Delete the counter and the welcome page's stylesheet:
 
 ```sh
-rm src/components/Counter.tsx
+rm src/components/Counter.tsx src/app/welcome.css
 ```
 
 and replace the home page:

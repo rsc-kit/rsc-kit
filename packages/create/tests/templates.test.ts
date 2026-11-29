@@ -334,8 +334,26 @@ describe('the generated files', () => {
   })
 
   test('the page is a server component and the counter is not', () => {
-    expect(t.page(app())).not.toContain('use client')
+    // The directive, not the words: the page explains 'use client' to its reader.
+    expect(t.page(app())).not.toMatch(/^\s*['"]use client['"]/)
     expect(t.counter(app())).toStartWith("'use client'")
+  })
+
+  test('the welcome page brings its own stylesheet, so Tailwind does not change it', () => {
+    // A project made with --no-tailwind got the page unstyled; one made with
+    // it got whatever Tailwind classes the page knew. The page imports plain
+    // CSS instead, and the two files go together.
+    expect(t.page(app({ tailwind: false }))).toBe(t.page(app({ tailwind: true })))
+    expect(t.page(app())).toStartWith("import './welcome.css'")
+    expect(t.welcomeStyles).toContain("@import '@fontsource/instrument-serif/400.css'")
+    expect(JSON.parse(t.packageJson(app())).dependencies['@fontsource/instrument-serif']).toBeDefined()
+  })
+
+  test('the layout leaves the page its whole width', () => {
+    // A page draws its own frame. A <main> with a max width in the layout
+    // put every page, the welcome page first, in a column it could not leave.
+    expect(t.layout(app())).toContain('<body>{children}</body>')
+    expect(t.layout(app())).not.toContain('<main')
   })
 
   test('the page names the file it is, wherever the source directory is', () => {

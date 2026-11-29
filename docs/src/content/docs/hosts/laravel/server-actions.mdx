@@ -202,10 +202,26 @@ Needs `@rsc-kit/core` 0.45.3.
 
 ## Checking a field as it is filled in
 
-A field is checked with Laravel when it is left having changed. This is
-Precognition, with nothing to add: an action whose first parameter is a
+On a `<Form precognitive>`, a field is checked with Laravel when it is left
+having changed. This is Precognition: an action whose first parameter is a
 `FormRequest` runs its `authorize()` and `rules()` for that field only, the
 method is never called, and the message lands on `error()`.
+
+```tsx
+<Form action={register} precognitive>
+```
+
+A check passes the action's guards, as a submit does, so a `throttle` counts it.
+The request is precognitive while they run, so a limiter can let checks through
+and still count every submit:
+
+```php
+RateLimiter::for('register', fn (Request $request) => $request->isPrecognitive()
+    ? Limit::none()
+    : Limit::perMinute(5)->by($request->ip()));
+```
+
+Needs `rsc-kit/laravel` 0.33. Before it, a guard saw a check as a submit.
 
 Keep validation in the form request. Rules written inside the method can only
 be checked by running it, so that action is never asked. A rule that must skip

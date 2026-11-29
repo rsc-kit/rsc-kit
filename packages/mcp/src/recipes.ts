@@ -105,10 +105,13 @@ A field is checked when it is LEFT, not as it is typed (the form listens for
 focusout, so uncontrolled fields are covered), and on submit. So error() has
 nothing for a field nobody reached - there is no "touched" to check first.
 
-CHECKED BY THE SERVER BEFORE SUBMIT: when a field is left having CHANGED, the
-form also asks the action - marked as a check, so its guards and validation run
-and its body does NOT. Automatic; nothing to opt into, and NO hook to add. It
-asks only an action that can stop before its body: createActionClient() with
+CHECKED BY THE SERVER BEFORE SUBMIT: on <Form action={a} precognitive>, when a
+field is left having CHANGED, the form also asks the action - marked as a check,
+so its guards and validation run and its body does NOT. OFF without the prop:
+the server then hears only the submit and validate() (a schema still checks on
+blur - it is the browser's). A check passes the guards, so a throttle counts it;
+let checks through in the limiter (Laravel: $request->isPrecognitive() ?
+Limit::none() : Limit::perMinute(5)->by($request->ip())). It asks only an action that can stop before its body: createActionClient() with
 .input(schema), or a backend function listed in rsc-host.json "validates"
 (Laravel: one whose first parameter is a FormRequest - Precognition's rules,
 filtered to the field). A plain "use server" function is never called to check.

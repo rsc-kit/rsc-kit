@@ -1,5 +1,5 @@
-// <Form>'s checks against the server: on blur when a field changed, and
-// whenever validate() is called - a wizard's step, a field checked as it is
+// <Form>'s checks against the server: on blur when a field changed on a
+// precognitive form, and whenever validate() is called - a wizard's step, a field checked as it is
 // typed. What the server is sent is the form as a submit would send it, with
 // the fields to check marked in it; what comes back lands on those fields.
 
@@ -230,12 +230,53 @@ describe("validate()", () => {
 });
 
 describe("leaving a field", () => {
-  test("asks the server once the field has changed, and not before", async () => {
+  test("asks the server nothing unless the form is precognitive", async () => {
+    // Each check passes the action's guards, as the submit does. On by
+    // default, a register form of four fields spent a throttle:5,1 before it
+    // was sent, and one mistake was a 429.
     const { action, calls } = serverAction(() => ({ errors: { email: ["Already subscribed."] } }));
     let form: any;
 
     const host = await mount(
       <Form action={action}>
+        {(f) => {
+          form = f;
+
+          return (
+            <>
+              <input name="email" defaultValue="" />
+              <input name="name" defaultValue="" />
+            </>
+          );
+        }}
+      </Form>,
+    );
+
+    const [email, name] = [...host.querySelectorAll("input")] as HTMLInputElement[];
+
+    await type(email!, "a@b.co");
+    await leave(email!, name!);
+    await type(name!, "Ada");
+    await leave(name!, email!);
+
+    expect(calls).toEqual([]);
+    expect(form.error("email")).toBeUndefined();
+
+    // Asked for, it is asked: validate() is somebody calling for a check.
+    await act(async () => {
+      await form.validate("email");
+    });
+
+    expect(calls.map((c) => c.check)).toEqual([["email"]]);
+    expect(form.error("email")).toBe("Already subscribed.");
+  });
+
+  test("asks the server once the field has changed, and not before", async () => {
+    const { action, calls } = serverAction(() => ({ errors: { email: ["Already subscribed."] } }));
+    let form: any;
+
+    const host = await mount(
+      <Form action={action} precognitive>
         {(f) => {
           form = f;
 
@@ -272,7 +313,7 @@ describe("leaving a field", () => {
     const { action, calls } = serverAction(() => ({ unsupported: true }));
 
     const host = await mount(
-      <Form action={action}>
+      <Form action={action} precognitive>
         {() => (
           <>
             <input name="a" defaultValue="" />
@@ -300,7 +341,7 @@ describe("leaving a field", () => {
     const { action, calls } = serverAction(() => ({ errors: { name: ["Taken."] } }));
 
     const host = await mount(
-      <Form action={action}>
+      <Form action={action} precognitive>
         {() => (
           <>
             <input name="name" defaultValue="" />
@@ -360,7 +401,7 @@ describe("leaving a field", () => {
       clear = () => setCode("");
 
       return (
-        <Form action={action} onError={() => clear()}>
+        <Form action={action} precognitive onError={() => clear()}>
           {(f) => {
             form = f;
 
@@ -427,7 +468,7 @@ describe("leaving a field", () => {
     let form: any;
 
     const host = await mount(
-      <Form action={action}>
+      <Form action={action} precognitive>
         {(f) => {
           form = f;
 
@@ -478,7 +519,7 @@ describe("leaving a field", () => {
     const { action, calls } = serverAction(() => ({}));
 
     const host = await mount(
-      <Form action={action}>
+      <Form action={action} precognitive>
         {() => <input name="name" defaultValue="Ada" />}
       </Form>,
     );

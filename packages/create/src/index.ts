@@ -236,6 +236,7 @@ function write(o: Options): void {
     ['.mcp.json', t.mcp(o)],
     ['src/app/layout.tsx', t.layout(o)],
     ['src/app/page.tsx', t.page(o)],
+    ['src/app/welcome.css', t.welcomeStyles],
     ['src/components/Counter.tsx', t.counter(o)],
     ['tests/app.test.ts', t.smokeTest(o)],
   ]

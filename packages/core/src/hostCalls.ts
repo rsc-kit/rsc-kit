@@ -308,6 +308,66 @@ export function hostCallPath(env: Record<string, string | undefined>, configured
 }
 
 /**
+ * Whether a url asks for the host-call endpoint, however it is spelled.
+ *
+ * Compared as the path was written, `/index.php/__rsc/host-call`, `//__rsc/host-call`,
+ * `/x/../__rsc/host-call`, `%2F__rsc%2Fhost-call` and a different case all
+ * went past and were forwarded: the backend's router resolves each of those
+ * to the endpoint, so the secret was all that stood in front of it. So the
+ * path is decoded until it stops changing, its separators and dot segments
+ * resolved as a router would, and refused if the endpoint's segments appear
+ * in it anywhere - a backend mounted under a prefix or a front controller
+ * routes the same tail.
+ */
+export function asksForHostCall(pathname: string, path: string): boolean {
+  const normalise = (value: string): string => {
+    let decoded = value;
+
+    for (let i = 0; i < 4; i++) {
+      let next: string;
+
+      try {
+        next = decodeURIComponent(decoded);
+      } catch {
+        break;
+      }
+
+      if (next === decoded) break;
+      decoded = next;
+    }
+
+    const segments: string[] = [];
+
+    // A segment's ;parameters and trailing space are not part of its name to
+    // some servers, so they are not to this one either.
+    for (const raw of decoded.replace(/\\/g, "/").toLowerCase().split("/")) {
+      const segment = raw.replace(/;.*$/, "").trim();
+
+      if (segment === "" || segment === ".") continue;
+      if (segment === "..") segments.pop();
+      else segments.push(segment);
+    }
+
+    return "/" + segments.join("/") + "/";
+  };
+
+  return normalise(pathname).includes(normalise(path));
+}
+
+/**
+ * A forwarded request leaves without any X-RSC- header the visitor sent.
+ * Those names are this protocol's - the engine's to send - and a backend
+ * believes them on a request that came from this server: a browser asking a
+ * url the backend owns could otherwise say it was a prefetch, a draft, or the
+ * renderer's own fallback.
+ */
+export function withoutProtocolHeaders(headers: Headers): void {
+  for (const name of [...headers.keys()]) {
+    if (name.toLowerCase().startsWith("x-rsc")) headers.delete(name);
+  }
+}
+
+/**
  * The fixed headers sent on every request to the backend - host calls, and
  * the urls forwarded to it - from RSC_BACKEND_HEADERS, a JSON object:
  *

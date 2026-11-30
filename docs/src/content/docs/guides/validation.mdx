@@ -20,7 +20,7 @@ browser or from the server.
 ```tsx title="src/components/PostForm.tsx"
 "use client";
 
-import { Form } from '@rsc-kit/core/Form';
+import { Form } from '@rsc-kit/core/form';
 import { createPost } from '../actions';
 
 export function PostForm() {
@@ -54,7 +54,7 @@ works - Zod, Valibot, ArkType - with no adapter:
 "use client";
 
 import { z } from 'zod';
-import { Form } from '@rsc-kit/core/Form';
+import { Form } from '@rsc-kit/core/form';
 import { createPost } from '../actions';
 
 const schema = z.object({

@@ -1256,9 +1256,10 @@ LinkedIn refuse a relative one silently - the link unfurls with no image and
 nothing says why. metadataBase makes every relative url, image and icon
 absolute. Same name as Next, so a port carries it across.
 
-Use the structured objects, not the flat 'og:title' spellings: openGraph and
-twitter are typed, an image can be { url, width, height, alt }, and it is the
-shape a Next app already has. og: renders as property=, twitter: as name= -
+Use the structured objects: openGraph and twitter are typed, an image can be
+{ url, width, height, alt }, and it is the shape a Next app already has. A flat
+'og:title' or 'twitter:card' key at the top level was removed and throws an
+error naming the key; a tag with no field of its own goes under other. og: renders as property=, twitter: as name= -
 what each scraper reads.
 
 An opengraph-image.png in app/ is found by name and needs no listing; it still

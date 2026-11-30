@@ -82,7 +82,7 @@ function reach(entry: string): Set<string> {
 }
 
 describe('what a client component may import', () => {
-  const CLIENT = ['Form', 'useAction', 'Link', 'navigate', 'router', 'errors', 'usePathname', 'useSearchParams', 'useLinkStatus', 'useOnline', 'useOffline', 'useAppUpdate', 'useEvents', 'usePolling', 'useField', 'queryClient', 'PageTransition', 'RouteErrorBoundary', 'RedirectBoundary', 'form', 'client', 'not-found', 'routes', 'changed']
+  const CLIENT = ['useAction', 'Link', 'navigate', 'router', 'errors', 'usePathname', 'useSearchParams', 'useLinkStatus', 'useOnline', 'useAppUpdate', 'useEvents', 'usePolling', 'queryClient', 'PageTransition', 'RouteErrorBoundary', 'RedirectBoundary', 'form', 'client', 'not-found', 'routes', 'changed']
 
   for (const name of CLIENT) {
     test(`./${name} reaches nothing server-only`, () => {

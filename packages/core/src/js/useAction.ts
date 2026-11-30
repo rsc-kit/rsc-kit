@@ -92,10 +92,15 @@ export function useAction<A extends AnyAction>(action: A, options: UseActionOpti
     latest.current = { action, options };
   });
 
+  const calls = useRef(0);
+  const answered = useRef(0);
+
   const run = useCallback(async (args: ArgsOf<A>): Promise<Result> => {
     const { action, options } = latest.current;
 
     options.optimistic?.(...args);
+
+    const mine = ++calls.current;
 
     const from = window.location.pathname + window.location.search;
     let next: Result;
@@ -127,6 +132,13 @@ export function useAction<A extends AnyAction>(action: A, options: UseActionOpti
     // Gone elsewhere, nothing to settle - but back() to this page is the
     // action succeeding, and the page it re-rendered is still this one.
     if (next.redirected !== undefined && !redirectedBack(next.redirected, from)) return next;
+
+    // An answer older than one already shown is returned to whoever awaited
+    // it and settles nothing: it used to arrive last and leave the button
+    // saying the call had failed after the newer one succeeded.
+    if (mine < answered.current) return next;
+
+    answered.current = mine;
 
     setResult(next);
     setSettled(next.serverError !== undefined || next.validationErrors ? "hasErrored" : "hasSucceeded");

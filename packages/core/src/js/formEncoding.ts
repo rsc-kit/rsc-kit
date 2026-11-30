@@ -68,6 +68,15 @@ function pathOf(name: string): string[] {
     .filter((piece, index, all) => piece !== "" || index === all.length - 1);
 }
 
+/**
+ * A field's name the way its errors are keyed: `items[0][name]` and
+ * `items[0].name` are both `items.0.name`, and `tags[]` is `tags`. A schema's
+ * issue paths are joined with dots, and so are a backend's.
+ */
+export function canonicalName(name: string): string {
+  return /[[\]]/.test(name) ? pathOf(name).filter((piece) => piece !== "").join(".") : name;
+}
+
 /** Whether a piece names an array index rather than a property. */
 const isIndex = (piece: string): boolean => /^\d+$/.test(piece);
 
@@ -167,10 +176,11 @@ export function formDataToObject<T extends Record<string, unknown> = Record<stri
 
     if (!placeable(path)) continue;
 
-    // A plain name used more than once is the array case, and it has no
-    // brackets to say so - `tags` twice is `['a', 'b']`.
-    if (path.length === 1 && path[0] !== "" && all.length > 1) {
-      obj[path[0]] = all;
+    // A name used more than once is the array case, and it has no brackets
+    // to say so - `tags` twice is `['a', 'b']`. Nested as well: a multiple
+    // select named `filters.tags` kept only the last one chosen.
+    if (path[path.length - 1] !== "" && all.length > 1) {
+      place(obj, path, all);
       continue;
     }
 

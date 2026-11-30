@@ -45,3 +45,33 @@ test('a field named __proto__ is not the prototype of what the backend is sent',
   expect(Object.getPrototypeOf(sent)).toBe(Object.prototype)
   expect(sent).toEqual({ name: 'Ada' })
 })
+
+test('nested names nest, and a trailing [] is a list', () => {
+  const form = new FormData()
+
+  form.append('address[city]', 'Kingston')
+  form.append('items[0][qty]', '2')
+  form.append('items[0].sku', 'a')
+  form.append('tags[]', 'x')
+
+  const schema = {
+    properties: {
+      items: { type: 'array', items: { type: 'object', properties: { qty: { type: 'integer' } } } },
+    },
+  }
+
+  expect(formArgs([form], [schema])).toEqual([
+    { address: { city: 'Kingston' }, items: [{ qty: 2, sku: 'a' }], tags: ['x'] },
+  ])
+})
+
+test('what is not a number is sent as typed, for the backend to refuse', () => {
+  const form = new FormData()
+
+  form.append('qty', 'abc')
+  form.append('price', '')
+
+  expect(formArgs([form], [{ properties: { qty: { type: 'integer' }, price: { type: 'number' } } }])).toEqual([
+    { qty: 'abc', price: null },
+  ])
+})

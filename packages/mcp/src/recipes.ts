@@ -1320,6 +1320,11 @@ Use the structured objects: openGraph and twitter are typed, an image can be
 error naming the key; a tag with no field of its own goes under other. og: renders as property=, twitter: as name= -
 what each scraper reads.
 
+alternates: { canonical, languages: { en, fr, 'x-default' } } renders
+<link rel="canonical"> and <link rel="alternate" hreflang> per language, made
+absolute with metadataBase - Next's shape. For a site in several languages see
+how_to('i18n').
+
 An opengraph-image.png in app/ is found by name and needs no listing; it still
 needs metadataBase to go out absolute.
 
@@ -1348,6 +1353,72 @@ request fills it with the real values. A crawler is answered with the
 finished page, metadata in <head>. Static \`metadata\` alone is in the first
 bytes. Nothing to do in the app - do not move a lookup out of
 generateMetadata to "speed it up".`,
+  },
+  {
+    topic: 'i18n',
+    summary: 'A site in several languages: /en and /fr stored per locale, <html lang>, hreflang, / by Accept-Language, translations, backend data',
+    body: `The locale is the FIRST url segment. Every page lives under app/[locale]/,
+and that layout is the one that writes <html lang={locale}>:
+
+\`\`\`tsx
+// src/app/[locale]/layout.tsx
+import { notFound } from '@rsc-kit/core/not-found'
+import { isLocale, locales } from '../../i18n'
+
+export function generateStaticParams() {
+  return locales.map((locale) => ({ locale }))   // listed ONCE, here
+}
+
+export default async function LocaleLayout({ children, params }) {
+  const { locale } = await params
+  if (!isLocale(locale)) notFound()              // /de/about is a 404
+  return <html lang={locale}><body>{children}</body></html>
+}
+\`\`\`
+
+- A layout's generateStaticParams lists its own folder's params for EVERY page
+  beneath it: [locale]/about/page.tsx lists nothing and is stored as /en/about
+  and /fr/about. A page with a param of its own lists only that one and
+  receives the layout's: generateStaticParams({ params: { locale } }).
+- app/layout.tsx stays, WITHOUT <html>: it returns children and holds
+  metadataBase (the sitemap and hreflang links read it). app/not-found.tsx
+  renders inside it only, so it writes its own <html>.
+- / is app/route.ts, NOT a page: GET reads the locale cookie, else matches
+  Accept-Language against the list (the guide's negotiate(): q-values, then
+  the base tag, then the default), and answers 307 to /{locale} with
+  Vary: Accept-Language, Cookie. Do NOT read headers()/cookies() in a
+  [locale] layout or middleware to pick the language: every page would render
+  per visitor instead of being stored.
+- Translations: src/messages/{locale}.json, loaded in a SERVER component
+  through a map of imports - { en: () => import('./messages/en.json'), ... }.
+  Zero client bytes. A client component gets the strings it shows as props;
+  never import a catalogue into a 'use client' file. Dates and numbers:
+  new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }) and
+  Intl.NumberFormat - a stored page is formatted at build, so name the zone.
+- Links keep the prefix: localized(locale, '/about') returning
+  \`/\${Locale}\${P}\` keeps typed routes checking the href.
+- A switcher: a client form (usePathname for the current path) posting to a
+  server action that sets cookies().set('locale', ...) and redirects to the
+  same path in the chosen locale. / then remembers it.
+- hreflang: generateMetadata returns alternates: { canonical: '/fr/about',
+  languages: { en: '/en/about', fr: '/fr/about', 'x-default': '/en/about' } }.
+  sitemap.ts entries take alternates: { languages } the same way.
+
+BACKEND DATA (Laravel, Go): pass the locale as an ARGUMENT -
+rpc('Posts.show', locale, slug). A host call forwards Cookie and Authorization,
+not Accept-Language, and a stored page's calls are made at build as nobody, so
+the argument is the only thing that is there - and it keys what is stored.
+Laravel: public function show(string $locale, string $slug), check it against
+the supported list (abort_unless(..., 404)), App::setLocale($locale) in EVERY
+function that translates (a render's calls reach Laravel as one batch, so one
+that does not set it gets the previous call's), then __(), trans_choice() and
+Carbon ->translatedFormat(). The locale cookie is written by the renderer in
+plain text: $middleware->encryptCookies(except: ['locale']) if Laravel reads it.
+Go: func(ctx, locale, slug string), refuse an unknown one with
+rsckit.Refuse(404, ...), pick the catalogue - golang.org/x/text/message
+NewPrinter(tag).Sprintf, or a map.
+
+Guide: read_guide('guides/internationalisation').`,
   },
   {
     topic: 'fonts',
@@ -3243,6 +3314,8 @@ export const products = defineResource<Product>()({
     col.date('createdAt'),
     // col.text('image').cell((value, row) => <Avatar .../>) - a server component
   ],
+  // locale: 'de-DE',                  // money/date columns and the dashboard count; 'en' unless said
+  // col.money('price').currency('EUR') - 'USD' unless said; col.x(...).locale('en-GB') overrides
   filters: ['status'],
   form: z.object({ name: z.string().min(2), price: z.number().positive(), status: z.enum(['draft', 'active']), featured: z.boolean() }),
   fields: { description: { type: 'textarea', description: 'Help text' } },
@@ -3306,6 +3379,11 @@ count a table just to page it.
 The last argument of every call is the context { tenant } (null without
 tenancy). On a Laravel/Go backend the functions call rpc() and the backend
 validates again - the panel's check is the renderer's, the backend's counts.
+A WRITE THAT HAPPENED, THEN FAILED (committed, then reading the row back
+threw): throw new WrittenError(message) from create/update (import from
+'@rsc-kit/press'). The files the form uploaded stay (any other throw takes them
+back), the editor sees the error, and an edit is still told to plugins. An
+installed plugin answering 2xx to create/update without { row } is the same.
 A BACKEND 422 (unique:products,sku, a stock check) shows under the same fields
 as the schema's, values kept: do NOT catch it in create/update - let the rpc()
 call throw, and the panel's save answers it as field errors.
@@ -3348,7 +3426,13 @@ to the edit form: an edit shows it empty, leaving it empty keeps what is stored
 (update is NOT given the field - write update to change only what it is given),
 and a typed value replaces it. Do NOT prefill it, and do NOT hash an absent
 value. A blueprint on a page of your own needs an edit schema where it is
-optional. Inside a block it is still sent to the edit form.
+optional. INSIDE A BLOCK, in the panel, it is not sent either: each block comes
+with from (where it stood in the record), posted back as name.i.from, and a
+block saved with it empty keeps what that block had, moved or not - written
+back with the block, since a block list is saved whole. A theme of your own
+MUST post name.i.from for a block the record had. A blueprint on a page of
+your own still sends a block's write-only value (it has no record to restore
+it from).
 
 BULK ACTIONS: a resource that is not readOnly ticks rows and offers the
 panel's own Delete below the table. bulkActions: [{ name: 'publish', label:
@@ -3571,7 +3655,9 @@ Without the middleware, a draft or a typo answers 200: the route's shell has
 gone out before the page finds nothing. site.middleware does the lookup before
 anything is sent.
 
-A catch-all is the weakest route: every other page wins over it. The slug is
+A catch-all is the weakest route: every other page wins over it. Its param may
+have any name, with others before it (app/[locale]/[...path]): the last one,
+the catch-all, is read. The slug is
 the address (about, pricing/teams); the page with slug home is served at / when
 there is no app/page.tsx (definePages({ home }) renames it; /home itself 404s).
 
@@ -3601,7 +3687,10 @@ Works in a resource, a block and a public form. storage is
 string is what the record saves (a url). Write to S3/R2/disk from put; a
 Laravel/Go backend gets the url, not the file (rpc() carries JSON), so use the
 bucket its disk reads. Uploads are stored only after the rest of the form
-passes. Image fields refuse SVG unless accept says so. Make the property
+passes. Image fields refuse SVG unless accept NAMES it ('image/svg+xml' or
+'.svg'): a wildcard like 'image/*' takes only what the bytes prove (PNG, JPEG,
+GIF, WebP, AVIF, PDF), and one with nothing provable under it ('text/*',
+'video/*') throws when the field is defined - name the types ('text/csv,.csv'). Make the property
 .nullable() for a Remove button that saves null. Old files are not deleted.`,
   },
 ]

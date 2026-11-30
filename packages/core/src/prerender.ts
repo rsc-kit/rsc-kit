@@ -140,7 +140,8 @@ export interface PrerenderEngine {
     params: Record<string, string>,
     allow: string,
   ): Promise<Response>;
-  getStaticParams?(component: string): Promise<Record<string, string>[] | null>;
+  /** `params` are the values the layouts above have chosen; a bundle that predates them ignores the argument. */
+  getStaticParams?(component: string, params?: Record<string, string>): Promise<Record<string, string>[] | null>;
   handleRscPprShell(
     component: string,
     props?: Record<string, unknown>,
@@ -712,6 +713,54 @@ function placeholders(route: ManifestRoute): Record<string, string> {
   return params;
 }
 
+/**
+ * The param sets the route's layouts and page list between them, outermost
+ * first: each is asked once per set the ones above it produced, and what it
+ * returns is added to that set - so app/[locale]/layout.tsx lists the locales
+ * and a page beneath it, given { params: { locale } }, lists that locale's
+ * slugs. Null when none of them declares a list.
+ */
+async function listedParams(
+  route: ManifestRoute,
+  engine: PrerenderEngine,
+): Promise<Record<string, string>[] | null> {
+  let sets: Record<string, string>[] | null = null;
+
+  for (const component of [...route.layouts, route.component]) {
+    const parents: Record<string, string>[] = sets ?? [{}];
+    const next: Record<string, string>[] = [];
+    let declared = false;
+
+    for (const parent of parents) {
+      const own = (await engine.getStaticParams?.(component, parent)) ?? null;
+
+      // One that declares none says so on the first ask, and asking again
+      // for the next parent would say the same.
+      if (!own) break;
+
+      declared = true;
+      for (const params of own) next.push({ ...parent, ...params });
+    }
+
+    if (declared) sets = next;
+  }
+
+  if (!sets) return null;
+
+  // A page that lists whole param sets of its own under a layout that also
+  // lists produces each url once per parent; one is enough.
+  const seen = new Set<string>();
+
+  return sets.filter((params) => {
+    const url = urlFor(route, params);
+
+    if (seen.has(url)) return false;
+    seen.add(url);
+
+    return true;
+  });
+}
+
 export async function urlsToBuild(
   manifest: RouteManifest,
   engine: PrerenderEngine,
@@ -747,7 +796,7 @@ export async function urlsToBuild(
       continue;
     }
 
-    const sets = (await engine.getStaticParams?.(route.component)) ?? null;
+    const sets = await listedParams(route, engine);
 
     // Null means the route declares none, so it is rendered on demand. An
     // empty array means the app looked and there is nothing to build — both

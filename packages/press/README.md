@@ -98,16 +98,18 @@ A theme is an object of components: `Shell`, `Brand`, `TenantSwitcher`, `Nav`, `
 ```ts
 interface DataSource<Row, Values> {
   // Counted, numbered pages; or by cursor, Previous and Next: query.cursor is the one handed out.
-  list(query: ListQuery): Promise<{ rows: Row[]; total: number } | { rows: Row[]; next: string | null; prev?: string | null }>
-  find(id: string): Promise<Row | null>
-  create(values: Values): Promise<Row>
-  update(id: string, values: Values): Promise<Row>
-  delete(id: string): Promise<void>
+  list(query: ListQuery, context: SourceContext): Promise<{ rows: Row[]; total: number } | { rows: Row[]; next: string | null; prev?: string | null }>
+  find(id: string, context: SourceContext): Promise<Row | null>
+  create(values: Values, context: SourceContext): Promise<Row>
+  update(id: string, values: Values, context: SourceContext): Promise<Row>
+  delete(id: string, context: SourceContext): Promise<void>
   // Optional, for a table that is big:
-  findMany?(ids: string[]): Promise<Row[]>
-  count?(): Promise<number | null>
+  findMany?(ids: string[], context: SourceContext): Promise<Row[]>
+  count?(context: SourceContext): Promise<number | null>
 }
 ```
+
+`context` is `{ tenant }`: the tenant the visitor is working in, or null in a panel without tenants. Scope every call by it.
 
 The last two are optional. A table's relation column shows the title of each related row: with `findMany` it asks for the rows its page names, and without it lists the whole related resource. The dashboard's card asks `count`, and without it asks `list` for a page of one and reads its `total`. Both answer as the visitor, like `list`: `findMany` returns only rows they could have listed. `memorySource` has both.
 

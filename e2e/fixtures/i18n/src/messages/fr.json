@@ -1,0 +1,7 @@
+{
+  "home": { "title": "Bienvenue", "intro": "Cette page a été enregistrée au build, une fois par langue." },
+  "about": { "title": "À propos" },
+  "nav": { "about": "À propos", "home": "Accueil" },
+  "counter": { "label": "Clics" },
+  "switcher": { "label": "Langue" }
+}

@@ -1830,7 +1830,7 @@ function routeManifest(): RouteManifest {
       slots,
       sections: sectionsOf(name, layouts),
       hostMiddleware: hostMiddleware(dirOf(name)),
-      staticParams: hasStaticParams(components.get(name)!.absPath),
+      staticParams: listsItsUrls(name, layouts, (n) => components.get(n)!.absPath),
       ...revalidateOf([...layouts, name].map((n) => components.get(n)!.absPath)),
       ...declaredName(components.get(name)!.absPath),
     });
@@ -4953,6 +4953,26 @@ function unwrapTypes(node: AstNode | null): AstNode | null {
   return node;
 }
 
+/**
+ * Whether the build is told every value a route's params take: by its page's
+ * generateStaticParams, or by layouts above it whose own segments cover every
+ * param the route has. A layout lists the values of its own segments, as in
+ * Next, so app/[locale]/layout.tsx returning the locales lists them for every
+ * page beneath it, and a page no deeper than that needs no list of its own.
+ */
+export function listsItsUrls(page: string, layouts: string[], absPath: (name: string) => string): boolean {
+  if (hasStaticParams(absPath(page))) return true;
+
+  const listed = new Set(
+    layouts
+      .filter((layout) => hasStaticParams(absPath(layout)))
+      .flatMap((layout) => urlSegments(layout).filter((s) => s.type !== "static").map((s) => s.value)),
+  );
+  const params = urlSegments(page).filter((s) => s.type !== "static");
+
+  return listed.size > 0 && params.every((s) => listed.has(s.value));
+}
+
 function hasStaticParams(absPath: string): boolean {
   return exportedDeclarations(topLevel(absPath).body).some((declaration) =>
     declaration.type === "FunctionDeclaration"
@@ -5777,7 +5797,7 @@ function routeWrites(component: string, layouts: LayoutEntry[], tag: 'charset' |
   return [...layouts.map((l) => l.component), component].some((name) => metadataMap[name]?.writes?.[tag] === true)
 }
 
-const staticParamsMap: Record<string, () => any> = {
+const staticParamsMap: Record<string, (args: { params: Record<string, string> }) => any> = {
 ${paramEntries.join("\n")}
 }
 
@@ -5895,14 +5915,16 @@ export async function auditActions(ids: string[]): Promise<{ id: string; client:
  * nothing to build. Collapsing them silently prerenders nothing for a route
  * that asked for everything, or the reverse.
  */
-export async function getStaticParams(component: string): Promise<Record<string, string>[] | null> {
+export async function getStaticParams(component: string, params: Record<string, string> = {}): Promise<Record<string, string>[] | null> {
   await instrumented()
 
   const generate = staticParamsMap[component]
 
   if (!generate) return null
 
-  return (await generate()) as Record<string, string>[]
+  // The values the layouts above already chose, as Next passes them: a page
+  // under [locale] can list the slugs of that locale.
+  return (await generate({ params })) as Record<string, string>[]
 }
 
 // The host installs its callable via installHostFn. The global must be set
@@ -6739,6 +6761,19 @@ async function renderTree(
         if (tw.images != null && !twitterFile) images('twitter:image', tw.images)
       }
 
+      // Links, not meta: the url search engines should index, and the same
+      // page in each other language. A crawler wants them absolute, so they
+      // are made so against metadataBase like og:url.
+      if (md.alternates) {
+        const alt = md.alternates as { canonical?: unknown; languages?: Record<string, unknown> }
+
+        if (alt.canonical != null) head.push(createElement('link', { key: '__canon', rel: 'canonical', href: absolute(alt.canonical) }))
+
+        for (const [lang, href] of Object.entries(alt.languages ?? {})) {
+          if (href != null) head.push(createElement('link', { key: '__hl_' + lang, rel: 'alternate', hrefLang: lang, href: absolute(href) }))
+        }
+      }
+
       // icons is links, not meta. A string is one icon; an object names which
       // rel each is for. The ones found in app/ are already in APP_HEAD above,
       // so this is for an app that wants to say it explicitly.
@@ -6819,7 +6854,7 @@ async function renderTree(
       // still renders, except the flat share-card spellings, which were
       // removed: dropped in silence, a page would lose its card and nothing
       // would say so, so it is refused by name instead.
-      const structured = new Set(['title', 'description', 'robots', 'metadataBase', 'openGraph', 'twitter', 'icons', 'appleWebApp', 'other'])
+      const structured = new Set(['title', 'description', 'robots', 'metadataBase', 'alternates', 'openGraph', 'twitter', 'icons', 'appleWebApp', 'other'])
       const named = Object.entries(md).filter(([k]) => !structured.has(k))
       const flat = named.find(([k]) => /^(og|twitter):/.test(k))
 

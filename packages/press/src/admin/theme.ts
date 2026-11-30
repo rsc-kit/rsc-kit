@@ -36,7 +36,7 @@ export interface AdminTheme {
   Plugins: ComponentType<PluginsProps>
 
   /** A value in a column with a format: money, a badge, yes or no, a date. A column's own cell() is drawn instead. */
-  Cell: ComponentType<{ format: Exclude<Format, 'text' | 'relation'>; value: unknown }>
+  Cell: ComponentType<CellProps>
   /** What shows while a page, or a part of the shell, waits for the request. */
   Loading: ComponentType<{ kind: 'dashboard' | 'table' | 'form' | 'menu' }>
 }
@@ -104,6 +104,15 @@ export interface UserMenuProps {
   signOut?: () => Promise<unknown>
 }
 
+export interface CellProps {
+  format: Exclude<Format, 'text' | 'relation'>
+  value: unknown
+  /** The column's, or its resource's: write money and dates in it. 'en' when neither says. */
+  locale?: string
+  /** A money column's ISO 4217 currency. 'USD' when it does not say. */
+  currency?: string
+}
+
 export interface DashboardProps {
   description: string
   counts: {
@@ -112,6 +121,8 @@ export interface DashboardProps {
     href: string
     /** Null when the source could not be counted: an installed plugin's server that is down. */
     total: number | null
+    /** The resource's locale, to write the count in. */
+    locale?: string
     icon?: ReactNode
   }[]
   /** Each plugin widget, already rendered for this tenant. */

@@ -373,7 +373,7 @@ export function definePanel(definition: PanelDefinition) {
             return null
           })
 
-        return { name: resource.name, label: resource.label, href: to(resource.name), total, ...iconOf(resource) }
+        return { name: resource.name, label: resource.label, href: to(resource.name), total, ...(resource.locale ? { locale: resource.locale } : {}), ...iconOf(resource) }
       }),
     )
 
@@ -571,7 +571,7 @@ export function definePanel(definition: PanelDefinition) {
         description={`Edit this ${resource.singular.toLowerCase()}.`}
         action={saveRecord.bind(null, path, resource.name, id)}
         fields={editable(editFields)}
-        values={valuesFor(editFields, record)}
+        values={valuesFor(editFields, record, true)}
         submit="Save changes"
         cancel={to(resource.name)}
         {...(resource.preview?.(record) ? { preview: previewRecord.bind(null, path, resource.name, id) } : {})}
@@ -686,7 +686,7 @@ async function draw(theme: AdminTheme, column: Column, value: unknown, row: unkn
   if (column.cell) return column.cell(value, row)
   if (column.format === 'text' || column.format === 'relation') return String(value ?? '')
 
-  return <theme.Cell format={column.format} value={value} />
+  return <theme.Cell format={column.format} value={value} {...(column.locale ? { locale: column.locale } : {})} {...(column.currency ? { currency: column.currency } : {})} />
 }
 
 /** A value the browser can sort and search by. */

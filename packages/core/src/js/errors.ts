@@ -351,7 +351,7 @@ export function throwForFailedPayload(response: Response): void {
   // screen with nothing hydrated behind it, and every tap dead.
   if (isPayload(response)) return;
 
-  throw new Error(`RSC payload request failed with ${response.status}`);
+  throw new Error(`${response.url} answered ${response.status}`);
 }
 
 /** Whether a response is a Flight payload, whatever its status. */

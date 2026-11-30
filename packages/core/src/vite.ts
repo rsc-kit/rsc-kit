@@ -6371,7 +6371,7 @@ function buildElement(
   pathname: string | null | undefined = undefined,
 ) {
   const Component = components[component]
-  if (!Component) throw new Error('Unknown RSC component: ' + component)
+  if (!Component) throw new Error('The route table names ' + component + ', which this build does not have. Rebuild, and restart the renderer.')
 
   // Rendered at the top and again inside every boundary, and always with
   // the runtime - so a segment has the same shape whichever way it arrived.
@@ -7595,7 +7595,7 @@ async function renderRevalidated(target: string, page: PageContext, skipElsewher
 
   const SlotComp = components[slotComponent]
 
-  if (!SlotComp) throw new Error('Unknown RSC component: ' + slotComponent)
+  if (!SlotComp) throw new Error('The route table names ' + slotComponent + ', which this build does not have. Rebuild, and restart the renderer.')
 
   return createElement(SlotComp, {
     params: Promise.resolve(page.props),
@@ -9914,7 +9914,6 @@ export const SERVER_ONLY: Record<string, string> = {
   export: "export",
   files: "files",
   "build-rsc-vite": "internal/build",
-  runtime: "internal/runtime",
   embed: "embed",
   typegen: "internal/typegen",
   conformance: "adapter/conformance",

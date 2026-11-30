@@ -49,7 +49,7 @@ describe('httpHostCalls', () => {
 
   test('sends the shared secret, and refuses to be built without one', () => {
     const { fetchImpl } = stub({ result: null })
-    expect(() => httpHostCalls({ ...base, secret: '', fetch: fetchImpl })).toThrow(/requires a secret/)
+    expect(() => httpHostCalls({ ...base, secret: '', fetch: fetchImpl })).toThrow(/needs a secret/)
   })
 
   test('carries the secret on every call', async () => {

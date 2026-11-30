@@ -632,7 +632,7 @@ export function retentionKey(
 export function getCallServer(): CallServerFn {
   if (!callServerFn) {
     throw new Error(
-      "callServer not initialized. Ensure createViteRscApp() has been called.",
+      "A server action was called before the page hydrated.",
     );
   }
   return callServerFn;

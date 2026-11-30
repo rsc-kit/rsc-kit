@@ -34,10 +34,53 @@ const MIN_BYTES = 1024;
  */
 const PEEK_MS = 5;
 
-/** Stored answers, compressed once: the same bytes go to every visitor who accepts gzip. */
+/**
+ * Answers compressed once - stored pages, and the copies of kept pages - so
+ * the same bytes go to every visitor who accepts gzip.
+ *
+ * Bounded by what they hold, least recently used first. Cleared wholesale at
+ * a count, a site with more stored files than the count recompressed on
+ * every request once it was past it; and a count says nothing about memory.
+ */
 const stored = new Map<string, Uint8Array>();
+let storedBytes = 0;
 
-const STORED_CAP = 1000;
+const STORED_BYTES = 32 * 1024 * 1024;
+const STORED_ENTRIES = 10_000;
+
+function storedGet(key: string): Uint8Array | undefined {
+  const bytes = stored.get(key);
+
+  if (bytes === undefined) return undefined;
+
+  // Re-inserted, so the Map's order is least recently used first.
+  stored.delete(key);
+  stored.set(key, bytes);
+
+  return bytes;
+}
+
+function storedSet(key: string, bytes: Uint8Array): void {
+  const size = key.length + bytes.byteLength;
+  const had = stored.get(key);
+
+  if (had !== undefined) {
+    stored.delete(key);
+    storedBytes -= key.length + had.byteLength;
+  }
+
+  if (size > STORED_BYTES) return;
+
+  stored.set(key, bytes);
+  storedBytes += size;
+
+  while (storedBytes > STORED_BYTES || stored.size > STORED_ENTRIES) {
+    const [oldest, held] = stored.entries().next().value!;
+
+    stored.delete(oldest);
+    storedBytes -= oldest.length + held.byteLength;
+  }
+}
 
 function acceptsGzip(request: Request): boolean {
   const accept = request.headers.get("accept-encoding") ?? "";
@@ -47,7 +90,17 @@ function acceptsGzip(request: Request): boolean {
 
 /** Whether this answer is one to compress at all. */
 export function shouldCompress(request: Request, response: Response): boolean {
-  if (response.body === null || request.method === "HEAD") return false;
+  return wouldCompress(request, response) && response.body !== null;
+}
+
+/**
+ * shouldCompress() without asking for the body, which is asked last: on
+ * Node, a Response is srvx's, and reading its body is what builds the real
+ * one underneath. A stored page already compressed never needs that - its
+ * bytes are in hand - and building it was most of what serving one cost.
+ */
+function wouldCompress(request: Request, response: Response): boolean {
+  if (request.method === "HEAD") return false;
   if (response.status === 204 || response.status === 304 || response.status < 200) return false;
   if (response.headers.has("content-encoding")) return false;
   if (/\bno-transform\b/i.test(response.headers.get("cache-control") ?? "")) return false;
@@ -84,31 +137,34 @@ function withEncoding(response: Response, body: BodyInit): Response {
 /**
  * The response, gzipped if the request accepts it and the answer is worth it.
  *
- * `storedKey` names an answer the build wrote - the same bytes for every
- * visitor - so it is compressed once and kept; everything else is streamed
- * through the compressor as it is produced.
+ * `storedKey` names an answer whose bytes are the same for every visitor -
+ * a file the build wrote, or a page the engine kept - so it is compressed
+ * once and kept; everything else is streamed through the compressor as it
+ * is produced.
  */
 export async function compressed(
   request: Request,
   response: Response,
   storedKey?: string,
 ): Promise<Response> {
-  if (!shouldCompress(request, response)) return response;
+  if (!wouldCompress(request, response)) return response;
+
+  if (storedKey !== undefined) {
+    const bytes = storedGet(storedKey);
+
+    if (bytes) return withEncoding(response, bytes as unknown as BodyInit);
+  }
+
+  if (response.body === null) return response;
 
   const gzip = await deflate();
 
   if (!gzip) return response;
 
   if (storedKey !== undefined) {
-    let bytes = stored.get(storedKey);
+    const bytes = await gzip.whole(new Uint8Array(await response.arrayBuffer()));
 
-    if (!bytes) {
-      bytes = await gzip.whole(new Uint8Array(await response.arrayBuffer()));
-
-      if (stored.size >= STORED_CAP) stored.clear();
-
-      stored.set(storedKey, bytes);
-    }
+    storedSet(storedKey, bytes);
 
     return withEncoding(response, bytes as unknown as BodyInit);
   }
@@ -212,4 +268,10 @@ function concat(chunks: Uint8Array[], size: number): Uint8Array {
 /** For a test, or a redeploy that reuses the process: forget the stored bytes. */
 export function forgetCompressed(): void {
   stored.clear();
+  storedBytes = 0;
+}
+
+/** For a test: how many answers are held compressed, and their size. */
+export function compressedHeld(): { entries: number; bytes: number } {
+  return { entries: stored.size, bytes: storedBytes };
 }

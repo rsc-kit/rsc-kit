@@ -10,6 +10,8 @@ import { installPurge } from "../../src/purge";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { assertServerRuntime } from "./serverRuntime";
+import { gunzipSync } from "node:zlib";
+import { compressedHeld } from "../../src/compress";
 
 assertServerRuntime("pageCache.test.ts");
 
@@ -401,6 +403,29 @@ describe("the engine's own copy", () => {
     expect(await second.response.text()).toContain("Ada</h1>");
   });
 
+  test("compresses the kept copy once, to the bytes it would send uncompressed", async () => {
+    const h = handler({ "app/page": 60 });
+    const gzip = () => new Request("https://fixture.test/", { headers: { "Accept-Encoding": "gzip" } });
+
+    await h(gzip());
+
+    const plain = await (await h(new Request("https://fixture.test/")))!.text();
+    const first = (await h(gzip()))!;
+    const held = compressedHeld().entries;
+    const second = (await h(gzip()))!;
+
+    expect(first.headers.get("x-rsc-kit")).toBe("cached");
+    expect(first.headers.get("content-encoding")).toBe("gzip");
+    expect(second.headers.get("etag")).toBe(first.headers.get("etag"));
+    expect(compressedHeld().entries).toBe(held);
+
+    const a = new Uint8Array(await first.arrayBuffer());
+    const b = new Uint8Array(await second.arrayBuffer());
+
+    expect(Buffer.from(b).equals(Buffer.from(a))).toBe(true);
+    expect(gunzipSync(a).toString()).toBe(plain);
+  });
+
   test("answers 304 from the kept copy", async () => {
     const h = handler({ "app/page": 60 });
     const etag = (await h(new Request("https://fixture.test/")))!.headers.get("etag")!;
@@ -653,6 +678,33 @@ describe("a kept page and its tags", () => {
     } finally {
       setSystemTime();
     }
+  });
+
+  test("is held as its headers and then its body, and an entry in any other shape is not served", async () => {
+    const held = new Map<string, string>();
+    const store = { get: (key: string) => held.get(key), set: (key: string, value: string) => void held.set(key, value) };
+    const pages = createPageCache(store as never);
+    const request = new Request("https://fixture.test/posts/1");
+    // A body with newlines of its own, and one that looks like JSON.
+    const body = '<h1>Post</h1>\n{"s":500}\n<p>end</p>';
+    const answer = await withRequest(request, async () => {
+      renderAsNobody();
+
+      return finishCacheable(request, new Response(body, { headers: { "Content-Type": "text/html" } }), entry());
+    });
+
+    await pages.keep("k", answer);
+
+    const raw = held.get("rsc-page|k")!;
+
+    expect(raw.slice(raw.indexOf("\n") + 1)).toBe(body);
+    expect(await (await pages.lookup("k", request))!.response.text()).toBe(body);
+
+    // As an older engine wrote it: the whole page as one JSON value.
+    const head = JSON.parse(raw.slice(0, raw.indexOf("\n")));
+
+    held.set("rsc-page|k", JSON.stringify({ ...head, b: body }));
+    expect(await pages.lookup("k", request)).toBeNull();
   });
 
   test("in memory, holds no more than its byte budget, its keys counted in it", () => {

@@ -33,7 +33,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import rsc, { getPluginApi } from "@vitejs/plugin-rsc";
 import { loadEnv, parseAst } from "vite";
 import { hostSourceMap, withoutSources, type HostSource } from "./hostSources.js";
-import { formInputs } from "./hostInputs.js";
+import { formInputs, isMap } from "./hostInputs.js";
+import { tailwindSourceWarnings } from "./tailwindSource.js";
 import { stampDisplayNames } from "./stableNames.js";
 import type { PrerenderResult } from "./prerender.js";
 import { REPORT_FILE, buildReport } from "./buildReport.js";
@@ -848,8 +849,6 @@ const JS_RESERVED = new Set(
  * named as such - read as modules it would write nothing and say nothing.
  */
 function checkHostActions(actions: unknown, from: string): HostActions {
-  const isMap = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-
   if (!isMap(actions)) throw new Error(`[rsc-kit] ${from}: "actions" must be an object of { module: { export: "Function.name" } }.`);
 
   for (const [module, exports] of Object.entries(actions)) {
@@ -943,7 +942,6 @@ export function checkHostSchemas(raw: unknown, functions: string[] | null): Reco
   const fail = (why: string): never => {
     throw new Error(`[rsc-kit] ${HOST_FILE}: ${why}`);
   };
-  const isMap = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
   if (!isMap(raw)) fail('"schemas" must map a function name to { schema, messages }.');
 
@@ -1013,9 +1011,6 @@ function fileHostManifest(root: string): {
   if (functions !== undefined && (!Array.isArray(functions) || functions.some((n) => typeof n !== "string"))) {
     throw new Error(`[rsc-kit] ${HOST_FILE}: "functions" must be an array of names.`);
   }
-
-  const isMap = (v: unknown): v is Record<string, unknown> =>
-    typeof v === "object" && v !== null && !Array.isArray(v);
 
   const validates = parsed?.validates;
 
@@ -10133,6 +10128,10 @@ export default function rscKitStartup() {
  * same window, calls instrumentation.ts's shutdown() if the app has one -
  * bounded, so a close that hangs cannot hold the pod - and exits.
  *
+ * Two variables, and neither is a spelling of the other: SERVER_SHUTDOWN_TIMEOUT
+ * is srvx's own drain, read here only to wait the same window out, and
+ * RSC_SHUTDOWN_TIMEOUT bounds shutdown(), as it bounds a command's.
+ *
  * Unref'd throughout: an app with nothing open exits the moment srvx has
  * drained, as it did before. Built servers only - not a Worker, which has no
  * process to signal, and not the dev server or the build, where Ctrl+C should
@@ -10404,6 +10403,30 @@ function refusePublicVariables(set: { name: string; where: string }[]): string {
     set.map(({ name, where }) => `  ${name} (${where}) -> VITE_${name.slice("PUBLIC_".length)}`).join("\n") +
     "\n\nRename each where it is set and where it is read - an env schema's clientPrefix and client " +
     "keys included."
+  );
+}
+
+/**
+ * A build with no Nitro has no server. rscKit() hands its server handler to
+ * Nitro (`serverHandler: false` below), so without nitro() the build finishes,
+ * writes bundles and a route table, and there is nothing to run them: no
+ * `.output/`, no error, and a deploy that serves nothing.
+ *
+ * The engine's own suite builds fixtures it only reads, and says so with
+ * RSC_WITHOUT_NITRO=1 (internal/build sets it). Not a documented switch.
+ */
+/** @internal */
+export function missingNitroMessage(plugins: readonly { name: string }[]): string | null {
+  if (process.env.RSC_WITHOUT_NITRO === "1") return null;
+  if (plugins.some((plugin) => plugin.name === "nitro:main")) return null;
+
+  return (
+    "[rsc-kit] vite build has no nitro() plugin, so it would write bundles and no server to run them. " +
+    "Nitro builds the server around rscKit()'s routes. Add it to vite.config.ts, before rscKit():\n\n" +
+    "  import { nitro } from 'nitro/vite'\n\n" +
+    "  plugins: [nitro({ preset: 'node', serveStatic: 'inline' }), rscKit()]\n\n" +
+    "and install it: npm install nitro (the version rsc-kit builds with is " + NITRO_VERSION + "). " +
+    "The preset is where it runs: node, bun, cloudflare_module, vercel - see docs.rsc-kit.dev/hosts/where-it-runs."
   );
 }
 
@@ -11714,6 +11737,18 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       // serving a development client.
       if (config.command === "build" && !config.isProduction) {
         throw new Error(refuseDevelopmentBuild(config));
+      }
+
+      if (config.command === "build") {
+        const noNitro = missingNitroMessage(config.plugins);
+
+        if (noNitro) throw new Error(noNitro);
+      }
+
+      // Warned rather than refused: the stylesheet may be fine in a way this
+      // cannot read. See tailwindSource.ts.
+      if (config.plugins.some((plugin) => plugin.name?.startsWith("@tailwindcss/vite"))) {
+        for (const warning of tailwindSourceWarnings(sourceDir, appDir, projectRoot)) config.logger.warn(warning);
       }
 
       // Named before anything is bundled, in development and in a build: a

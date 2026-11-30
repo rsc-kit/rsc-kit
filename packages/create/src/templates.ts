@@ -296,9 +296,6 @@ export const runsOnNode = (o: Pick<Options, 'host' | 'runtime'>): boolean =>
 export const preset = (host: Host, runtime: Runtime = 'node'): string =>
   host === 'worker' ? 'cloudflare_module' : host === 'laravel' ? runtime : host === 'node' ? 'node' : 'bun'
 
-/** @deprecated Nothing generates a server file. Kept until callers are gone. */
-export const serverFile = (_host: Host): string => 'server.ts'
-
 export function viteConfig(o: Options): string {
   const imports = ["import { defineConfig } from 'vite'"]
   const plugins: string[] = []

@@ -639,6 +639,16 @@ export function summary(results: { type: string }[]): string {
   return parts.join(", ") || "nothing to store";
 }
 
+/**
+ * The stored payload for a page, whole or for a client already holding the
+ * first `depth` layouts. One spelling, because the prerender writes these, the
+ * host reads them and an export copies them, and a name that differed in one
+ * place would be a variant nobody is ever served.
+ */
+export function storedPayloadName(key: string, depth = 0): string {
+  return depth > 0 ? `${key}.seg${depth}.flight` : `${key}.flight`;
+}
+
 export function pathKey(url: string): string {
   // Trimmed by hand: the regex this was, /^\/+|\/+$/, is quadratic on a run
   // of slashes, and it runs on every request's path.
@@ -1386,7 +1396,7 @@ export async function prerender(
     const key = pathKey(url);
 
     await write(`${key}.html`, body);
-    await write(`${key}.flight`, rendered.rscPayload);
+    await write(storedPayloadName(key), rendered.rscPayload);
 
     // One variant per depth the client might already hold. Without them every
     // navigation to a prerendered route is a whole document, which replaces the
@@ -1404,7 +1414,7 @@ export async function prerender(
         url,
       );
 
-      await write(`${key}.seg${depth}.flight`, rscPayload);
+      await write(storedPayloadName(key, depth), rscPayload);
     }
 
     await write(

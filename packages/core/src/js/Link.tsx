@@ -2,6 +2,7 @@
 
 import { LinkStatusContext } from "./useLinkStatus.js";
 import { prefetchWhenVisible } from "./viewportPrefetch.js";
+import { isExternalUrl } from "../safeUrl.js";
 import { placeHref, type Route, type SearchProp, withSearch } from "../routes.js";
 import {
   type AnchorHTMLAttributes,
@@ -51,16 +52,6 @@ interface LinkBaseProps<H extends Route> extends Omit<
  * here. With no schema, any scalars. See SearchFor in routes.ts.
  */
 type LinkProps<H extends Route> = LinkBaseProps<H> & SearchProp<H>;
-
-function isExternalUrl(url: string): boolean {
-  try {
-    return (
-      new URL(url, window.location.origin).origin !== window.location.origin
-    );
-  } catch {
-    return false;
-  }
-}
 
 function shouldInterceptClick(e: MouseEvent<HTMLAnchorElement>): boolean {
   return (

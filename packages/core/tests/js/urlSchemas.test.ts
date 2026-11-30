@@ -244,3 +244,10 @@ describe('an api route with schemas', () => {
     expect(await res!.json()).toEqual({ id: 7, title: 'HELLO' })
   })
 })
+
+test('a query named __proto__ is not the prototype of what a schema reads', () => {
+  const read = searchParamsToObject(new URLSearchParams('__proto__=a&__proto__=b&q=1'))
+
+  expect(Object.getPrototypeOf(read)).toBe(Object.prototype)
+  expect(read).toEqual({ q: '1' })
+})

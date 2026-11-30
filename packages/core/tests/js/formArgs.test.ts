@@ -32,3 +32,16 @@ describe('formArgs', () => {
     expect(formArgs([form([['a', '1'], ['a', '2'], ['$ACTION_ID_x', '']])], [])).toEqual([{ a: ['1', '2'] }])
   })
 })
+
+test('a field named __proto__ is not the prototype of what the backend is sent', () => {
+  const form = new FormData()
+
+  form.append('__proto__', 'a')
+  form.append('__proto__', 'b')
+  form.append('name', 'Ada')
+
+  const [sent] = formArgs([form], [null]) as [object]
+
+  expect(Object.getPrototypeOf(sent)).toBe(Object.prototype)
+  expect(sent).toEqual({ name: 'Ada' })
+})

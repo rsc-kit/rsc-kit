@@ -71,12 +71,30 @@ function pathOf(name: string): string[] {
 /** Whether a piece names an array index rather than a property. */
 const isIndex = (piece: string): boolean => /^\d+$/.test(piece);
 
+// The highest index a name may give. A list is as long as its last index
+// says, so `items[30000000][n]` - twenty bytes - was a list of thirty million
+// holes that every later pass walked.
+const MAX_INDEX = 9999;
+
+// Never a field: reaching through one of these is reaching the prototype every
+// object in the process shares, and a field named `__proto__[isAdmin]` set it
+// there - before a schema, a guard or the action had been asked anything.
+const FORBIDDEN = new Set(["__proto__", "constructor", "prototype"]);
+
+/** Whether a name is one a form can mean: no prototype in it, no absurd index. */
+const placeable = (path: string[]): boolean =>
+  path.every((piece) => !FORBIDDEN.has(piece) && !(isIndex(piece) && Number(piece) > MAX_INDEX));
+
+const has = (container: object, key: string): boolean => Object.prototype.hasOwnProperty.call(container, key);
+
 /**
  * Put one value at one path, making the containers it passes through.
  *
  * Whether a container is an array or an object is decided by the NEXT piece, so
  * `items[0].name` makes an array holding an object without being told which is
- * which.
+ * which. A name that disagrees with one before it - `a[b]` and then `a[]`, or
+ * a list's `length` - is left out rather than thrown on: the names are the
+ * visitor's, and a schema refuses what is missing in its own words.
  */
 function place(
   root: Record<string, unknown>,
@@ -87,9 +105,12 @@ function place(
 
   for (let i = 0; i < path.length - 1; i++) {
     const key = path[i];
+
+    if (Array.isArray(node) && !isIndex(key)) return;
+
     const container = node as Record<string, unknown>;
 
-    if (container[key] === undefined || typeof container[key] !== "object") {
+    if (!has(container, key) || container[key] === null || typeof container[key] !== "object") {
       // An index makes an array, and so does the empty piece a trailing `[]`
       // leaves - `tags[]` has to reach an array to be pushed into, and building
       // an object there is how this first went wrong.
@@ -105,8 +126,11 @@ function place(
 
   // The empty piece a trailing `[]` leaves: push rather than assign, so
   // `tags[]` twice is two entries rather than one overwriting the other.
-  if (last === "") (node as unknown[]).push(value);
-  else (node as Record<string, unknown>)[last] = value;
+  if (last === "") {
+    if (Array.isArray(node)) node.push(value);
+  } else if (!Array.isArray(node) || isIndex(last)) {
+    (node as Record<string, unknown>)[last] = value;
+  }
 }
 
 /**
@@ -140,6 +164,8 @@ export function formDataToObject<T extends Record<string, unknown> = Record<stri
   for (const name of new Set(formData.keys())) {
     const all = formData.getAll(name);
     const path = pathOf(name);
+
+    if (!placeable(path)) continue;
 
     // A plain name used more than once is the array case, and it has no
     // brackets to say so - `tags` twice is `['a', 'b']`.

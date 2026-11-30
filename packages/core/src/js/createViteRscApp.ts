@@ -396,7 +396,7 @@ export async function createViteRscApp(
 
   if (missing) {
     console.warn(
-      "[rsc-kit] The document has no <Activity> boundaries where the page has layouts, so it cannot be hydrated; rendering the page instead. A PPR shell built by an earlier release lacks them - rebuild.",
+      "[rsc-kit] No <Activity> in this PPR shell, so the page is rendered, not hydrated. An earlier release built it: rebuild.",
     );
   }
 

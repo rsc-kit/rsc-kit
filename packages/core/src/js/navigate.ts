@@ -741,13 +741,13 @@ function fetchRscPayload(
       if (speculative) {
         markStale();
 
-        throw new Error("This page is from an earlier build; the next navigation loads the document");
+        throw new Error("Page from an earlier build; the next navigation reloads");
       }
 
       throw new Error(
         loadDocumentOnce(to)
-          ? "This page is from an earlier build; loading the document from the current one"
-          : "This page is from an earlier build, and loading the document did not bring the current one",
+          ? "Page from an earlier build; reloading"
+          : "Page from an earlier build, even after reloading",
       );
     }
 

@@ -37,6 +37,31 @@ const customersSource: DataSource<Customer, Values> = {
 `find` answering `null` is a 404, for the page and for a save or delete of that
 id. The id is always a string, as it came from the url.
 
+### A write that happened, then failed
+
+When `create` or `update` throws, the files the form uploaded for it are taken
+back (see [uploads](/guides/admin/uploads/)): the save did not happen. If yours
+has already written the row when something after it fails - the commit landed,
+and reading the row back did not - throw `WrittenError` instead:
+
+```ts
+import { WrittenError } from '@rsc-kit/press'
+
+async update(id, values, context) {
+  await db.update(products).set(values).where(eq(products.id, Number(id)))
+
+  const row = await db.query.products.findFirst({ where: eq(products.id, Number(id)) })
+
+  if (!row) throw new WrittenError(`product ${id} was saved, and could not be read back`)
+
+  return row
+},
+```
+
+The files stay, since the record now names them, and the editor sees the
+error. An edit is still told to the panel's plugins, since its id is known; a
+new record's is not.
+
 ## Two more, when a table is big
 
 Two functions are optional. Each saves the panel from asking `list` for more

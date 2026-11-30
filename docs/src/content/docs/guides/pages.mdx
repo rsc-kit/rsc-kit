@@ -138,6 +138,9 @@ resources: [site.resource, products, customers],
 
 - The catch-all is the weakest route there is, so every page and route the app
   has wins over it. It answers only the addresses nothing else does.
+- Its param may have any name, and the route may have others before it -
+  `app/[locale]/[...path]` - since the catch-all, which comes last, is the one
+  read.
 - A page's slug is its address: `about`, `pricing/teams`.
 - A page's title and description become its `<title>` and meta description,
   through `generateMetadata`.

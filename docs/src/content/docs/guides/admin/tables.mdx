@@ -38,6 +38,24 @@ Each one takes:
 - `.hidden()` - starts switched off in the Columns menu, for the visitor to show.
 - `.cell((value, row) => ...)` - draws the cell yourself.
 
+### Money and dates in your locale
+
+A money column is in US dollars and a date in English unless you say so. Give
+the resource a `locale` for every column and its dashboard count, and a money
+column its `currency`:
+
+```ts
+locale: 'de-DE',
+table: (col) => [
+  col.money('price').currency('EUR'),      // 1.234,50 €
+  col.money('cost').locale('en-GB').currency('GBP'),
+  col.date('createdAt'),                   // 30.11.2026
+],
+```
+
+`.locale()` on a column wins over the resource's. Both are handed to the
+theme's `Cell`, so a theme of your own writes them however it likes.
+
 ## Drawing a cell yourself
 
 `.cell()` is a server component, so it can use the app's own shadcn

@@ -1859,6 +1859,11 @@ export function createRscHandler(
           const status = refusalStatus(error);
 
           if (status) return new Response(refusalMessage(error), { status });
+
+          // A form that named an action the build never registered: nothing
+          // of this app's, answered as the action endpoint answers it.
+          if (formPost && (error as { unknownAction?: boolean } | null)?.unknownAction) return new Response("Not found", { status: 404 });
+
           throw error;
         }
 

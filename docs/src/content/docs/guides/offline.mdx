@@ -130,6 +130,13 @@ with a worker that removes the old one and its caches, then reloads the pages
 it held. The browser asks for that file on every navigation, so the cleanup
 happens on the first load.
 
+### Turning it off
+
+Remove `offline` and deploy. A browser that visited while it was on still has
+the worker, and keeps asking for `/sw.js`, so a build without `offline` writes
+a worker there that deletes the caches, unregisters itself and reloads the
+pages it held. Your own `public/sw.js`, if you have one, is left as it is.
+
 ## Showing a page when nothing can answer
 
 Add a route at `/offline`. A navigation the worker can't answer, such as a

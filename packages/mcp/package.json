@@ -33,7 +33,7 @@
     "prepack": "bun run build"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "create-rsc-kit": "^0.1.0",
     "zod": "^3.25"
   },

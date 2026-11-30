@@ -13,11 +13,20 @@ export const teams: Tenant[] = [
   { id: 'initech', name: 'Initech', description: 'Free' },
 ]
 
+/**
+ * Demo only: every visitor is signed in as Ada, with no session behind it, so
+ * the whole panel is open to anyone who can reach it. A real app returns the
+ * user its session names, and null when there is none.
+ */
 export async function currentUser(): Promise<PanelUser | null> {
   return { name: 'Ada Lovelace', email: 'ada@example.com' }
 }
 
-/** The team in the visitor's cookie, or their first one. */
+/**
+ * The team in the visitor's cookie, or their first one. Demo only: a real app
+ * looks the id up among the signed-in user's own teams, since the cookie is
+ * the visitor's to write.
+ */
 export async function currentTeam(): Promise<Tenant | null> {
   const id = (await cookies()).get('team')?.value
 

@@ -1,34 +1,11 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import type { ReactNode } from 'react'
-import {
-  type ColumnDef,
-  type ColumnVisibilityState,
-  type PaginationState,
-  type SortingState,
-  columnVisibilityFeature,
-  createPaginatedRowModel,
-  createSortedRowModel,
-  rowPaginationFeature,
-  rowSortingFeature,
-  tableFeatures,
-  useTable,
-} from '@tanstack/react-table'
 import Link from '@rsc-kit/core/Link'
 import { visit } from '@rsc-kit/core/router'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, MoreHorizontal, Pencil, Search, Trash2, X } from 'lucide-react'
 import type { TableBulkAction, TableProps, TableQuery, TableRowData } from '../admin/theme.js'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from './components/ui/alert-dialog.js'
 import { Button } from './components/ui/button.js'
 import { Checkbox } from './components/ui/checkbox.js'
 import {
@@ -42,23 +19,17 @@ import {
   DropdownMenuTrigger,
 } from './components/ui/dropdown-menu.js'
 import { Input } from './components/ui/input.js'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select.js'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table.js'
 
+// What only some tables use loads when one does: a filter's select for a
+// resource with filters, the confirmation the first time something asks for
+// one. The filters have no Suspense boundary, so a server render waits for
+// them and the HTML is whole; the dialog is never drawn on the server.
+const TableFilter = lazy(() => import('./table-filter.js').then((module) => ({ default: module.TableFilter })))
+const ConfirmDialog = lazy(() => import('./table-confirm.js').then((module) => ({ default: module.ConfirmDialog })))
+
 /** What is asked before it happens: one row's delete, or an action over the ticked rows. */
-type Confirming = { row: TableRowData } | { action: TableBulkAction; ids: string[] }
-
-const features = tableFeatures({
-  rowSortingFeature,
-  rowPaginationFeature,
-  columnVisibilityFeature,
-  sortedRowModel: createSortedRowModel(),
-  paginatedRowModel: createPaginatedRowModel(),
-})
-
-type Features = typeof features
-
-const ALL = '__all__'
+export type Confirming = { id: string } | { action: TableBulkAction; ids: string[] }
 
 /**
  * Every resource's table. One component for both modes, so a table looks and
@@ -69,6 +40,10 @@ const ALL = '__all__'
  *           link works with no javascript and can be shared.
  *   client  every row arrived at once; search, filters, sort and the pager
  *           happen here, with no request.
+ *
+ * Sorting, paging and hiding columns are a few lines over an array, written
+ * here rather than taken from a table library that was most of this file's
+ * weight in every list page's JavaScript.
  */
 export function DataTable({
   mode,
@@ -82,16 +57,18 @@ export function DataTable({
   filters,
   noun,
   bulk,
+  remove,
 }: TableProps) {
   const server = mode === 'server'
   const [q, setQ] = useState(query.q)
   const [chosen, setChosen] = useState<Record<string, string>>(query.filters)
-  const [sorting, setSorting] = useState<SortingState>(query.sort ? [{ id: query.sort, desc: query.dir === 'desc' }] : [])
-  const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>(() =>
-    Object.fromEntries(columns.filter((column) => !column.visible).map((column) => [column.key, false])),
-  )
-  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: server ? query.page - 1 : 0, pageSize: perPage })
+  // Read in client mode only, where it starts from the url's: a server-mode table's sort is the url's alone.
+  const [sorting, setSorting] = useState<{ key: string; desc: boolean } | null>(query.sort ? { key: query.sort, desc: query.dir === 'desc' } : null)
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set(columns.filter((column) => !column.visible).map((column) => column.key)))
+  const [pageIndex, setPageIndex] = useState(0)
   const [confirming, setConfirming] = useState<Confirming | null>(null)
+  // The dialog stays mounted once asked for, so it can animate closed.
+  const [asked, setAsked] = useState(false)
   const [deleting, startDelete] = useTransition()
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
   const [running, startRun] = useTransition()
@@ -100,6 +77,11 @@ export function DataTable({
   // with nothing ticked: a selection is of rows the visitor can see.
   useEffect(() => setSelected(new Set()), [rows])
   const [, startVisit] = useTransition()
+
+  const confirm = (next: Confirming) => {
+    setAsked(true)
+    setConfirming(next)
+  }
 
   // Server mode: the url this state names. Empty values are left out, so a
   // cleared search is the plain list url and not ?q=.
@@ -131,49 +113,32 @@ export function DataTable({
     return () => clearTimeout(timer)
   }, [q])
 
-  // Client mode: search and filters here, before the table sorts and pages.
+  // Client mode: search and filters, then the sort, before the pager takes its page.
   const visible = useMemo(() => {
     if (server) return rows
 
     const needle = q.trim().toLowerCase()
     const searchable = columns.filter((column) => column.searchable).map((column) => column.key)
-
-    return rows.filter(
+    const found = rows.filter(
       (row) =>
         Object.entries(chosen).every(([key, value]) => !value || String(row.values[key]) === value) &&
         (!needle || searchable.some((key) => String(row.values[key] ?? '').toLowerCase().includes(needle))),
     )
-  }, [server, rows, q, chosen, columns])
 
-  const columnDefs = useMemo<ColumnDef<Features, TableRowData>[]>(
-    () =>
-      columns.map((column) => ({
-        id: column.key,
-        accessorFn: (row: TableRowData) => row.values[column.key],
-        header: column.label,
-        cell: ({ row }: { row: { original: TableRowData } }) => row.original.cells[column.key],
-        enableSorting: column.sortable,
-        enableHiding: true,
-        sortFn: (a, b, id) => compare(a.getValue(id), b.getValue(id)),
-      })) as ColumnDef<Features, TableRowData>[],
-    [columns],
-  )
+    if (!sorting) return found
 
-  const table = useTable({
-    features,
-    data: visible,
-    columns: columnDefs,
-    getRowId: (row: TableRowData) => row.id,
-    manualSorting: server,
-    manualPagination: server,
-    ...(server ? { pageCount: Math.max(1, Math.ceil((total ?? 0) / perPage)) } : {}),
-    onSortingChange: setSorting,
-    onPaginationChange: setPagination,
-    onColumnVisibilityChange: setColumnVisibility,
-    state: { sorting, pagination, columnVisibility },
-  })
+    const { key, desc } = sorting
 
-  const onPage = table.getRowModel().rows.map((row) => row.id)
+    return found.sort((a, b) => (desc ? -1 : 1) * compare(a.values[key], b.values[key]))
+  }, [server, rows, q, chosen, columns, sorting])
+
+  const pageCount = server ? Math.max(1, Math.ceil((total ?? 0) / perPage)) : Math.max(1, Math.ceil(visible.length / perPage))
+  // A search that leaves fewer pages than the one being shown shows the last.
+  const index = Math.min(pageIndex, pageCount - 1)
+  const pageRows = server ? rows : visible.slice(index * perPage, (index + 1) * perPage)
+  const shownColumns = columns.filter((column) => !hidden.has(column.key))
+
+  const onPage = pageRows.map((row) => row.id)
   const ticked = onPage.filter((id) => selected.has(id))
   const allTicked = onPage.length > 0 && ticked.length === onPage.length
 
@@ -194,9 +159,8 @@ export function DataTable({
     })
 
   const searchable = columns.some((column) => column.searchable)
-  const hasActions = rows.some((row) => row.edit || row.remove)
-  const pageCount = server ? Math.max(1, Math.ceil((total ?? 0) / perPage)) : Math.max(1, table.getPageCount())
-  const page = server ? query.page : pagination.pageIndex + 1
+  const hasActions = rows.some((row) => row.edit || remove)
+  const page = server ? query.page : index + 1
   // A list paged by cursor may not be counted: then it says nothing of how many.
   const count = server ? total : visible.length
 
@@ -226,36 +190,24 @@ export function DataTable({
               onChange={(event) => {
                 typed.current = true
                 setQ(event.target.value)
-                if (!server) table.setPageIndex(0)
+                if (!server) setPageIndex(0)
               }}
             />
           </form>
         )}
         {filters.map((filter) => (
-          <Select
+          <TableFilter
             key={filter.key}
-            items={[{ value: ALL, label: `All ${filter.label.toLowerCase()}` }, ...filter.options]}
-            value={chosen[filter.key] || ALL}
-            onValueChange={(value) => {
-              const next = { ...chosen, [filter.key]: value === ALL || value === null ? '' : String(value) }
+            filter={filter}
+            value={chosen[filter.key] ?? ''}
+            onChange={(value) => {
+              const next = { ...chosen, [filter.key]: value }
 
               setChosen(next)
               if (server) go(urlFor({ filters: next, page: 1 }))
-              else table.setPageIndex(0)
+              else setPageIndex(0)
             }}
-          >
-            <SelectTrigger aria-label={filter.label} className="w-full sm:w-44">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>All {filter.label.toLowerCase()}</SelectItem>
-              {filter.options.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          />
         ))}
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="outline" className="ml-auto" />}>
@@ -265,18 +217,23 @@ export function DataTable({
           <DropdownMenuContent align="end" className="w-44">
             <DropdownMenuGroup>
               <DropdownMenuLabel>Show columns</DropdownMenuLabel>
-              {table
-                .getAllColumns()
-                .filter((column) => column.getCanHide())
-                .map((column) => (
-                  <DropdownMenuCheckboxItem
-                    key={column.id}
-                    checked={column.getIsVisible()}
-                    onCheckedChange={(value) => column.toggleVisibility(!!value)}
-                  >
-                    {columns.find((candidate) => candidate.key === column.id)?.label}
-                  </DropdownMenuCheckboxItem>
-                ))}
+              {columns.map((column) => (
+                <DropdownMenuCheckboxItem
+                  key={column.key}
+                  checked={!hidden.has(column.key)}
+                  onCheckedChange={(value) =>
+                    setHidden((current) => {
+                      const next = new Set(current)
+
+                      value ? next.delete(column.key) : next.add(column.key)
+
+                      return next
+                    })
+                  }
+                >
+                  {column.label}
+                </DropdownMenuCheckboxItem>
+              ))}
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -285,81 +242,83 @@ export function DataTable({
       <div className="overflow-hidden rounded-lg border">
         <Table>
           <TableHeader className="bg-muted/50">
-            {table.getHeaderGroups().map((group) => (
-              <TableRow key={group.id}>
-                {bulk && (
-                  <TableHead className="w-10">
-                    <Checkbox
-                      aria-label={`Select every ${noun.one.toLowerCase()} on this page`}
-                      checked={allTicked}
-                      indeterminate={ticked.length > 0 && !allTicked}
-                      disabled={onPage.length === 0}
-                      onCheckedChange={() => tick(onPage, !allTicked)}
-                    />
-                  </TableHead>
-                )}
-                {group.headers.map((header) => {
-                  const column = header.column
-                  const label = columns.find((candidate) => candidate.key === column.id)?.label
-                  const sorted = server ? (query.sort === column.id ? query.dir : false) : column.getIsSorted()
-                  const Arrow = sorted === 'asc' ? ArrowUp : sorted === 'desc' ? ArrowDown : ArrowUpDown
+            <TableRow>
+              {bulk && (
+                <TableHead className="w-10">
+                  <Checkbox
+                    aria-label={`Select every ${noun.one.toLowerCase()} on this page`}
+                    checked={allTicked}
+                    indeterminate={ticked.length > 0 && !allTicked}
+                    disabled={onPage.length === 0}
+                    onCheckedChange={() => tick(onPage, !allTicked)}
+                  />
+                </TableHead>
+              )}
+              {shownColumns.map((column) => {
+                const sorted = server
+                  ? query.sort === column.key
+                    ? query.dir
+                    : false
+                  : sorting?.key === column.key
+                    ? sorting.desc
+                      ? 'desc'
+                      : 'asc'
+                    : false
+                const Arrow = sorted === 'asc' ? ArrowUp : sorted === 'desc' ? ArrowDown : ArrowUpDown
 
-                  return (
-                    <TableHead key={header.id} aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}>
-                      {!column.getCanSort() ? (
-                        label
-                      ) : server ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="-ml-2.5 h-8"
-                          nativeButton={false}
-                          render={<Link href={urlFor({ sort: column.id, dir: sorted === 'asc' ? 'desc' : 'asc', page: 1 }) as never} replace />}
-                        >
-                          {label}
-                          <Arrow className={sorted ? undefined : 'text-muted-foreground/60'} />
-                        </Button>
-                      ) : (
-                        <Button variant="ghost" size="sm" className="-ml-2.5 h-8" onClick={() => column.toggleSorting(sorted === 'asc')}>
-                          {label}
-                          <Arrow className={sorted ? undefined : 'text-muted-foreground/60'} />
-                        </Button>
-                      )}
-                    </TableHead>
-                  )
-                })}
-                {hasActions && (
-                  <TableHead className="w-12">
-                    <span className="sr-only">Actions</span>
+                return (
+                  <TableHead key={column.key} aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}>
+                    {!column.sortable ? (
+                      column.label
+                    ) : server ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="-ml-2.5 h-8"
+                        nativeButton={false}
+                        render={<Link href={urlFor({ sort: column.key, dir: sorted === 'asc' ? 'desc' : 'asc', page: 1 }) as never} replace />}
+                      >
+                        {column.label}
+                        <Arrow className={sorted ? undefined : 'text-muted-foreground/60'} />
+                      </Button>
+                    ) : (
+                      <Button variant="ghost" size="sm" className="-ml-2.5 h-8" onClick={() => setSorting({ key: column.key, desc: sorted === 'asc' })}>
+                        {column.label}
+                        <Arrow className={sorted ? undefined : 'text-muted-foreground/60'} />
+                      </Button>
+                    )}
                   </TableHead>
-                )}
-              </TableRow>
-            ))}
+                )
+              })}
+              {hasActions && (
+                <TableHead className="w-12">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              )}
+            </TableRow>
           </TableHeader>
           <TableBody>
-            {table.getRowModel().rows.length ? (
-              table.getRowModel().rows.map((row) => (
+            {pageRows.length ? (
+              pageRows.map((row) => (
                 <TableRow key={row.id} data-state={selected.has(row.id) ? 'selected' : undefined}>
                   {bulk && (
                     <TableCell>
                       <Checkbox aria-label="Select row" checked={selected.has(row.id)} onCheckedChange={(on) => tick([row.id], on)} />
                     </TableCell>
                   )}
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      <table.FlexRender cell={cell} />
-                    </TableCell>
+                  {shownColumns.map((column) => (
+                    <TableCell key={column.key}>{row.cells[column.key]}</TableCell>
                   ))}
                   {hasActions && (
                     <TableCell className="text-right">
-                      <RowActions row={row.original} onDelete={() => setConfirming({ row: row.original })} />
+                      <RowActions row={row} {...(remove ? { onDelete: () => confirm({ id: row.id }) } : {})} />
                     </TableCell>
                   )}
                 </TableRow>
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={columns.length + (hasActions ? 1 : 0) + (bulk ? 1 : 0)} className="h-24 text-center text-muted-foreground">
+                <TableCell colSpan={shownColumns.length + (hasActions ? 1 : 0) + (bulk ? 1 : 0)} className="h-24 text-center text-muted-foreground">
                   No {noun.many.toLowerCase()} found.
                 </TableCell>
               </TableRow>
@@ -380,7 +339,7 @@ export function DataTable({
                 size="sm"
                 variant={action.destructive ? 'destructive' : 'outline'}
                 disabled={running}
-                onClick={() => (action.destructive ? setConfirming({ action, ids: ticked }) : runBulk(action, ticked))}
+                onClick={() => (action.destructive ? confirm({ action, ids: ticked }) : runBulk(action, ticked))}
               >
                 {action.name === 'delete' && <Trash2 />}
                 {action.label}
@@ -423,10 +382,10 @@ export function DataTable({
             </>
           ) : (
             <>
-              <Button variant="outline" size="icon-sm" aria-label="Previous page" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}>
+              <Button variant="outline" size="icon-sm" aria-label="Previous page" disabled={index === 0} onClick={() => setPageIndex(index - 1)}>
                 <ChevronLeft />
               </Button>
-              <Button variant="outline" size="icon-sm" aria-label="Next page" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}>
+              <Button variant="outline" size="icon-sm" aria-label="Next page" disabled={index >= pageCount - 1} onClick={() => setPageIndex(index + 1)}>
                 <ChevronRight />
               </Button>
             </>
@@ -434,52 +393,26 @@ export function DataTable({
         </div>
       </div>
 
-      <AlertDialog open={confirming !== null} onOpenChange={(open) => !open && !deleting && !running && setConfirming(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{confirmTitle(confirming, noun)}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirmDescription(confirming)}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting || running}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={deleting || running}
-              onClick={() => {
-                if (confirming && 'ids' in confirming) return runBulk(confirming.action, confirming.ids)
+      {asked && (
+        <Suspense fallback={null}>
+          <ConfirmDialog
+            confirming={confirming}
+            noun={noun}
+            busy={deleting || running}
+            onCancel={() => setConfirming(null)}
+            onConfirm={() => {
+              if (confirming && 'ids' in confirming) return runBulk(confirming.action, confirming.ids)
 
-                startDelete(async () => {
-                  await confirming?.row.remove?.()
-                  setConfirming(null)
-                })
-              }}
-            >
-              {confirming && 'ids' in confirming ? (running ? 'Working…' : confirming.action.label) : deleting ? 'Deleting…' : 'Delete'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+              startDelete(async () => {
+                if (confirming) await remove?.(confirming.id)
+                setConfirming(null)
+              })
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   )
-}
-
-function confirmTitle(confirming: Confirming | null, noun: { one: string; many: string }): string {
-  if (!confirming || 'row' in confirming) return `Delete this ${noun.one.toLowerCase()}?`
-
-  const { action, ids } = confirming
-  const counted = `${ids.length} ${(ids.length === 1 ? noun.one : noun.many).toLowerCase()}`
-
-  return action.name === 'delete' ? `Delete ${counted}?` : `${action.label}: ${counted}?`
-}
-
-function confirmDescription(confirming: Confirming | null): string {
-  if (confirming && 'ids' in confirming && confirming.action.name !== 'delete') return 'This cannot be undone.'
-
-  const many = confirming !== null && 'ids' in confirming && confirming.ids.length > 1
-
-  return `${many ? 'They are' : 'It is'} removed for good. This cannot be undone.`
 }
 
 function Pager({ to, label, children }: { to: string | null; label: string; children: ReactNode }) {
@@ -494,7 +427,7 @@ function Pager({ to, label, children }: { to: string | null; label: string; chil
   return <Button variant="outline" size="icon-sm" aria-label={label} nativeButton={false} render={<Link href={to as never} replace />}>{children}</Button>
 }
 
-function RowActions({ row, onDelete }: { row: TableRowData; onDelete: () => void }) {
+function RowActions({ row, onDelete }: { row: TableRowData; onDelete?: () => void }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Actions" />}>
@@ -507,8 +440,8 @@ function RowActions({ row, onDelete }: { row: TableRowData; onDelete: () => void
             Edit
           </DropdownMenuItem>
         )}
-        {row.edit && row.remove && <DropdownMenuSeparator />}
-        {row.remove && (
+        {row.edit && onDelete && <DropdownMenuSeparator />}
+        {onDelete && (
           <DropdownMenuItem variant="destructive" onClick={onDelete}>
             <Trash2 />
             Delete

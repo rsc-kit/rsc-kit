@@ -101,20 +101,30 @@ describe('httpHostCalls', () => {
     expect(seen[0].headers['x-rsc-client-ip']).toBe('203.0.113.7')
   })
 
-  test('the forwarded chain only when RSC_TRUST_FORWARDED says a proxy of ours wrote it', async () => {
+  // A proxy appends the address it accepted the connection from, so the
+  // leftmost hop is whatever the visitor sent: believed, it chose their own
+  // address for every throttle behind Cloudflare or a load balancer.
+  test('the hop a proxy of ours appended, counted from the right, never the one the visitor wrote', async () => {
     const { seen, fetchImpl } = stub({ result: 'ok' })
     const call = httpHostCalls({ ...base, fetch: fetchImpl })
     const before = process.env.RSC_TRUST_FORWARDED
-
-    process.env.RSC_TRUST_FORWARDED = '1'
+    const chain = { 'x-forwarded-for': '6.6.6.6, 198.51.100.4, 10.0.0.1' }
 
     try {
-      await withRequest({ url: 'http://app.test/x', headers: { 'x-forwarded-for': '198.51.100.4, 10.0.0.1' } }, () => call('X.y'))
+      process.env.RSC_TRUST_FORWARDED = '1'
+      await withRequest({ url: 'http://app.test/x', headers: chain }, () => call('X.y'))
+      process.env.RSC_TRUST_FORWARDED = '2'
+      await withRequest({ url: 'http://app.test/x', headers: chain }, () => call('X.y'))
+      process.env.RSC_TRUST_FORWARDED = '5'
+      await withRequest({ url: 'http://app.test/x', headers: chain }, () => call('X.y'))
     } finally {
       process.env.RSC_TRUST_FORWARDED = before ?? ''
     }
 
-    expect(seen[0].headers['x-rsc-client-ip']).toBe('198.51.100.4')
+    expect(seen[0].headers['x-rsc-client-ip']).toBe('10.0.0.1')
+    expect(seen[1].headers['x-rsc-client-ip']).toBe('198.51.100.4')
+    // More proxies trusted than appended: the leftmost is still one of theirs.
+    expect(seen[2].headers['x-rsc-client-ip']).toBe('6.6.6.6')
   })
 
   test('carries the page an action was posted from, as ASCII', async () => {

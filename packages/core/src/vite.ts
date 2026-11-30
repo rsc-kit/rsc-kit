@@ -5204,15 +5204,17 @@ const FALLBACK_BODY = `  const FALLBACK_ORIGIN = fallbackOrigin()
 
   // And never the visitor's own. The backend trusts this proxy, so an
   // X-Forwarded-For the browser wrote would be read as the client address -
-  // a visitor choosing their own IP for a throttle on /login. Nothing here
-  // knows the peer's address to put in its place, so the chain is dropped
-  // unless this server sits behind a proxy of its own that wrote it, which
-  // RSC_TRUST_FORWARDED=1 says.
-  if (!(typeof process !== 'undefined' && process.env.RSC_TRUST_FORWARDED === '1')) {
-    for (const name of ['x-forwarded-for', 'forwarded', 'x-real-ip', 'x-client-ip', 'x-forwarded-port', 'x-forwarded-prefix']) {
-      headers.delete(name)
-    }
+  // a visitor choosing their own IP for a throttle on /login. The chain is
+  // replaced by the one address the renderer itself derived - the peer, or
+  // the hop RSC_TRUST_FORWARDED says a proxy of this deployment appended -
+  // so the backend reads the same visitor here as in X-Rsc-Client-Ip.
+  for (const name of ['x-forwarded-for', 'forwarded', 'x-real-ip', 'x-client-ip', 'x-forwarded-port', 'x-forwarded-prefix']) {
+    headers.delete(name)
   }
+
+  const visitor = clientAddress(request)
+
+  if (visitor !== null) headers.set('x-forwarded-for', visitor)
 
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD'
 
@@ -5533,7 +5535,7 @@ ${
 import { shareRender } from ${JSON.stringify(join(packageDir, "sharedRenders"))}
 import { PathnameProvider } from ${JSON.stringify(join(packageDir, "js/PathnameProvider"))}
 import { DefaultRouteError } from ${JSON.stringify(join(packageDir, "js/DefaultRouteError"))}
-import { guardsPassed, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, "request"))}
+import { clientAddress, guardsPassed, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, "request"))}
 import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyError } from ${JSON.stringify(join(packageDir, "routeSchema"))}
 import { notFoundDigest, isNotFoundSignal, recordNotFound } from ${JSON.stringify(join(packageDir, "notFound"))}
 import { noteRequestRead, notePageProps, urlOf } from ${JSON.stringify(join(packageDir, "request"))}
@@ -7292,6 +7294,34 @@ function refusalAsResult(error: unknown): Record<string, unknown> | null {
   return null
 }
 
+/**
+ * The ids a form post names for React's decodeAction: \`$ACTION_ID_<id>\`
+ * for an action with nothing bound, and \`$ACTION_REF_<n>\` beside the
+ * metadata in \`$ACTION_<n>:0\` for one bound to arguments. An entry whose
+ * metadata is not readable names an id nothing registered.
+ */
+function formActionIds(formData: FormData): string[] {
+  const ids: string[] = []
+
+  for (const key of new Set(formData.keys())) {
+    if (key.startsWith('$ACTION_ID_')) {
+      ids.push(key.slice('$ACTION_ID_'.length))
+    } else if (key.startsWith('$ACTION_REF_')) {
+      let id: unknown
+
+      try {
+        id = JSON.parse(String(formData.get('$ACTION_' + key.slice('$ACTION_REF_'.length) + ':0'))).id
+      } catch {
+        id = null
+      }
+
+      ids.push(typeof id === 'string' ? id : '')
+    }
+  }
+
+  return ids
+}
+
 export async function handleRscFormPost(
   component: string,
   props: Record<string, unknown> = {},
@@ -7312,6 +7342,12 @@ export async function handleRscFormPost(
   // never happened, and the action is not run. Taken out either way, so a
   // person's post reaches the action as their fields alone.
   const caught = sprungForm(formData)
+
+  // Every id the form names must be one the build registered, as on the
+  // action endpoint - see knownAction(). React's decoder loads whatever an
+  // id names and keeps the last: <module>#toString found Object's own, and
+  // it was called with the form. Throws unknownAction, which is a 404.
+  if (!caught) for (const id of formActionIds(formData)) await knownAction(id)
 
   // The function the form named, bound to what it posted. Nothing named -
   // a plain form posted here by mistake - and the page simply renders.

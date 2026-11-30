@@ -484,7 +484,9 @@ class Contact
 
 - The address is `$request->ip()` in Laravel, and `rsckit.ClientIP(ctx)` in Go.
 - Behind a load balancer or Cloudflare, set `RSC_TRUST_FORWARDED=1` on the
-  renderer, or every visitor arrives as the balancer.
+  renderer, or every visitor arrives as the balancer. Behind two in a row
+  (Cloudflare in front of a balancer), `2`. The address is the hop those
+  proxies appended, counted from the right, never one the visitor wrote.
 - Limiting at the CDN as well spares the backend the work.
 
 The trap is named `homepage`, so a blueprint with the trap cannot have a field

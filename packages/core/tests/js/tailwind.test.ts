@@ -62,7 +62,7 @@ export default function L({ children }: any) { return <html><body>{children}</bo
       `import { rscKit } from ${JSON.stringify(join(packageRoot, 'src/vite.ts'))}
 import tailwindcss from ${JSON.stringify(join(packageRoot, 'node_modules/@tailwindcss/vite/dist/index.mjs'))}
 
-export default { plugins: [tailwindcss(), rscKit()] }
+export default { plugins: [tailwindcss(), rscKit({ sourceDir: process.env.FIXTURE_SOURCE_DIR })] }
 `,
     )
 
@@ -71,7 +71,7 @@ export default { plugins: [tailwindcss(), rscKit()] }
       env: {
         ...process.env,
         RSC_PROJECT_ROOT: buildDir,
-        RSC_SOURCE_DIR: app,
+        FIXTURE_SOURCE_DIR: app,
         RSC_OUT_DIR: buildDir,
         RSC_VITE_CONFIG: join(buildDir, 'vite.rsc.config.mjs'),
       },
@@ -122,7 +122,7 @@ export default function L({ children }: any) { return <html><body>{children}</bo
       `import { rscKit } from ${JSON.stringify(join(packageRoot, 'src/vite.ts'))}
 import tailwindcss from ${JSON.stringify(join(packageRoot, 'node_modules/@tailwindcss/vite/dist/index.mjs'))}
 
-export default { plugins: [tailwindcss(), rscKit()] }
+export default { plugins: [tailwindcss(), rscKit({ sourceDir: process.env.FIXTURE_SOURCE_DIR })] }
 `,
     )
 
@@ -131,7 +131,7 @@ export default { plugins: [tailwindcss(), rscKit()] }
       env: {
         ...process.env,
         RSC_PROJECT_ROOT: buildDir,
-        RSC_SOURCE_DIR: app,
+        FIXTURE_SOURCE_DIR: app,
         RSC_OUT_DIR: buildDir,
         RSC_VITE_CONFIG: join(buildDir, 'vite.rsc.config.mjs'),
       },

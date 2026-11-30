@@ -56,15 +56,6 @@ export interface ManifestRoute {
   slots: Record<string, string>;
   sections: string[];
   /**
-   * The host's route-config file beside this page, if it named one, and the
-   * ancestor ones that also apply — outermost first, this page's excluded.
-   *
-   * Relative to the project root: an absolute path is true only on the machine
-   * that produced it, and building in a container is ordinary.
-   */
-  config: string | null;
-  ancestorConfigs: string[];
-  /**
    * Host middleware names for this route, outermost first.
    *
    * Declared in a route.ts beside or above the page. The engine does not know

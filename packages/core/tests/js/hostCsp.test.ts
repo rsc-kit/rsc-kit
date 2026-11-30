@@ -39,8 +39,6 @@ function manifestOf(policy: ContentSecurityPolicyOptions | undefined, revalidate
         middleware: [],
         slots: {},
         sections: [],
-        config: null,
-        ancestorConfigs: [],
         staticParams: false,
         ...(revalidate ? { revalidate } : {}),
       } as never,

@@ -186,8 +186,6 @@ function manifest(): RouteManifest {
         middleware: [],
         slots: {},
         sections: [],
-        config: null,
-        ancestorConfigs: [],
         staticParams: false,
       },
     ],

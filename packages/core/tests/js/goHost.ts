@@ -97,7 +97,7 @@ export function buildFixtureOnce(): Promise<void> {
         ...process.env,
         NODE_ENV: 'production',
         RSC_PROJECT_ROOT: outDir,
-        RSC_SOURCE_DIR: appDir,
+        FIXTURE_SOURCE_DIR: appDir,
         RSC_OUT_DIR: outDir,
         RSC_VITE_CONFIG: join(packageRoot, 'tests/fixtures/vite.rsc.config.mjs'),
       },

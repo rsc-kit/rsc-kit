@@ -36,8 +36,6 @@ function manifest(): RouteManifest {
         loadings: [],
         slots: {},
         sections: [],
-        config: null,
-        ancestorConfigs: [],
         staticParams: false,
       },
     ],
@@ -351,8 +349,6 @@ describe('a route that only redirects', () => {
       loadings: [],
       slots: {},
       sections: [],
-      config: null,
-      ancestorConfigs: [],
       staticParams: false,
     })
 

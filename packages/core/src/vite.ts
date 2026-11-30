@@ -356,34 +356,6 @@ export interface RscKitOptions {
    */
   hostGlobal?: string;
   /**
-   * JSON file of `{pattern, slot}` entries naming the routes the client
-   * router should intercept rather than navigate to. Written by the host,
-   * which owns route discovery.
-   */
-  interceptManifestFile?: string;
-  /**
-   * Bare-specifier prefix for importing the client runtime, as in
-   * `import Link from '<prefix>/Link'`, aliased to this package's js/
-   * directory.
-   *
-   * Only needed when this package is not resolvable from the project's
-   * node_modules — a host that vendors it through its own package manager,
-   * say. Installed from npm, the package name resolves on its own and no
-   * alias is required.
-   */
-  packageAlias?: string;
-  /**
-   * Origin the Vite dev server is reachable at, e.g. `http://localhost:5173`.
-   *
-   * Set only when running under the dev server. @vitejs/plugin-rsc emits its
-   * bootstrap and CSS links root-relative in dev and no Vite setting moves
-   * them, so with the host serving the page the browser would ask the host for
-   * modules only Vite can answer. Given this, the SSR entry rewrites them onto
-   * the dev origin — see devUrls.ts. Empty in a build, where the URLs are real
-   * built assets.
-   */
-  devOrigin?: string;
-  /**
    * What the build produces.
    *
    *   'server'  the default: pages are served by a host, and a payload is
@@ -395,23 +367,6 @@ export interface RscKitOptions {
   output?: "server" | "export";
   /** Where an exported site is written, relative to the project root. */
   exportPath?: string;
-  /**
-   * Filename payloads are served under on a static host, e.g. `index.rsc`.
-   *
-   * Only for an exported build. Normally the payload shares the page's url and
-   * is asked for with a header; a host that serves files cannot answer that,
-   * so the payload needs an address of its own.
-   */
-  staticPayloads?: string;
-  /**
-   * How to tell that a route's props are resolved dynamically by the host, so
-   * the page cannot be prerendered whole.
-   *
-   * Entirely host-defined: a host that writes a config file beside the page
-   * names that file and the pattern that marks it dynamic. Omitted, no page is
-   * classified dynamic on this basis.
-   */
-  routeConfig?: { file: string; dynamicPattern: RegExp };
   /**
    * Functions the host exposes to the app as server actions, by module and
    * then by export: `{ "orders": { "create": "Orders.create" },
@@ -693,10 +648,6 @@ let packageDir: string;
 let backendPaths: string[] = [];
 let subdomains: string[] = [];
 let hostGlobal: string;
-let interceptManifestFile: string;
-let packageAlias: string | null;
-/** Dev-server origin; empty in a build. See devUrls.ts. */
-let devOrigin: string;
 /** 'server' or 'export' — see RscKitOptions.output. */
 let output: string;
 /** Where an exported site is written. */
@@ -707,7 +658,6 @@ let exportPath: string;
  * for the page's own url with a header a static host cannot act on.
  */
 let staticPayloads: string;
-let routeConfig: { file: string; dynamicPattern: RegExp } | null;
 /** Whether `vite build` freezes pages when it finishes — see RscKitOptions. */
 let prerenderAfterBuild: boolean;
 /** True during `vite build --watch`, where re-rendering every route is noise. */
@@ -734,7 +684,7 @@ let devServer = false;
 function devPolicy(): ContentSecurityPolicy | undefined {
   if (!contentSecurityPolicy || !devServer) return contentSecurityPolicy;
 
-  return devContentSecurityPolicy(contentSecurityPolicy, { origin: devOrigin || undefined });
+  return devContentSecurityPolicy(contentSecurityPolicy);
 }
 /** The dev server lock this process holds, once it holds one - see devLock.ts. */
 let devLockDir: string | undefined;
@@ -854,16 +804,6 @@ const PACKAGE_NAME: string = (() => {
 
 function thisDir(): string {
   return dirname(fileURLToPath(import.meta.url));
-}
-
-/** routeConfig supplied through the environment, for out-of-process hosts. */
-function envRouteConfig(): { file: string; dynamicPattern: RegExp } | null {
-  const file = process.env.RSC_ROUTE_CONFIG_FILE;
-  const pattern = process.env.RSC_ROUTE_CONFIG_PATTERN;
-
-  if (!file || !pattern) return null;
-
-  return { file, dynamicPattern: new RegExp(pattern) };
 }
 
 /** The file a backend writes its action names into. */
@@ -1096,33 +1036,6 @@ function fileHostManifest(root: string): {
       ),
     ) as unknown as Record<string, HostSource>,
   };
-}
-
-/**
- * The alias that lets a vendored copy of this package be imported by name.
- *
- * Only when the package is not installed, because an alias is a path rewrite
- * and rewrites nothing through the package's own exports. With both in play
- * the specifier meant two different things: `<pkg>/form` resolved to whatever
- * file happened to sit at js/form, rather than to what ./form is declared to
- * mean. Installed from npm, ordinary resolution reads the exports map and the
- * two cannot drift.
- */
-function aliasEntries(): Array<{ find: RegExp; replacement: string }> {
-  const entries: Array<{ find: RegExp; replacement: string }> = [];
-
-  if (!packageAlias) return entries;
-
-  if (existsSync(join(projectRoot, "node_modules", packageAlias))) return entries;
-
-  entries.push({
-    find: new RegExp(
-      "^" + packageAlias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "/(.*)$",
-    ),
-    replacement: join(packageDir, "js") + "/$1",
-  });
-
-  return entries;
 }
 
 /**
@@ -1384,13 +1297,28 @@ export function pageUnderBackendPath(
   return null;
 }
 
+/**
+ * Options a host driving the build from outside once passed, and what an app
+ * still passing one does now. Refused by name in resolvePaths.
+ */
+const REMOVED_OPTIONS: Record<string, string> = {
+  interceptManifestFile:
+    "remove it. Intercepted routes are found by the build, from the (.) folders under app/.",
+  routeConfig:
+    "remove it. A page that needs the request says so with `await connection()`, and a guard is a middleware.ts beside the page.",
+  packageAlias:
+    "remove it and install @rsc-kit/core, which resolves by its own name. For another name, use Vite's resolve.alias.",
+  devOrigin:
+    "remove it. A backend in front of `vite dev` proxies the page and Vite's own urls alike (hotFile tells it where).",
+  staticPayloads:
+    "remove it. output: 'export' writes each page's payload as index.rsc and builds the client to ask for it.",
+};
+
 function resolvePaths(options: RscKitOptions): void {
   projectRoot = resolve(
     options.projectRoot || process.env.RSC_PROJECT_ROOT || process.cwd(),
   );
-  sourceDir = resolve(
-    options.sourceDir || process.env.RSC_SOURCE_DIR || join(projectRoot, "src"),
-  );
+  sourceDir = resolve(options.sourceDir || join(projectRoot, "src"));
   outDir = resolve(
     // .rsc-kit/: the one folder rsc-kit generates into - the types beside
     // the route table, the build report and the server entries - rather
@@ -1427,6 +1355,22 @@ function resolvePaths(options: RscKitOptions): void {
     );
   }
 
+  // The same guard for what a host driving the build from outside used to
+  // pass. Each was read quietly or not at all, so a config still passing one
+  // would build as if it had not - a page that was held back for its route
+  // config is stored, an import by an alias resolves to nothing - and Vite
+  // does not typecheck a config. Each names what to do instead.
+  const gone = Object.keys(REMOVED_OPTIONS).filter(
+    (key) => (options as Record<string, unknown>)[key] !== undefined,
+  );
+
+  if (gone.length > 0) {
+    throw new Error(
+      `[rsc-kit] ${gone.join(", ")} ${gone.length === 1 ? "is" : "are"} no longer an option of rscKit().\n\n` +
+        gone.map((key) => `  ${key}: ${REMOVED_OPTIONS[key]}`).join("\n"),
+    );
+  }
+
   // Vite's own default. Nitro overrides it with .output/public, which is why
   // there is nothing here to configure.
   publicAssetsDir = resolve(join(projectRoot, "dist/client"));
@@ -1439,28 +1383,13 @@ function resolvePaths(options: RscKitOptions): void {
   subdomains = normaliseSubdomains(options.subdomains);
   backendPaths = normaliseBackendPaths(options.backendPaths, hostCallPath(process.env, options.hostCall?.path));
   hostGlobal = options.hostGlobal || process.env.RSC_HOST_GLOBAL || "rpc";
-  interceptManifestFile = resolve(
-    options.interceptManifestFile ||
-      process.env.RSC_INTERCEPT_MANIFEST ||
-      join(outDir, "intercept-manifest.json"),
-  );
-  packageAlias = options.packageAlias || process.env.RSC_PACKAGE_ALIAS || null;
-  devOrigin = options.devOrigin || process.env.RSC_DEV_ORIGIN || "";
   output = options.output || process.env.RSC_OUTPUT || "server";
-  exportPath = options.exportPath || process.env.RSC_EXPORT_PATH || "dist";
+  exportPath = options.exportPath || "dist";
   // An export decides this for itself: the client has to ask for payloads by
   // url because there is no server to read a header, and the name it asks for
   // is the one the export writes.
-  staticPayloads =
-    options.staticPayloads ||
-    process.env.RSC_STATIC_PAYLOADS ||
-    (output === "export" ? "index.rsc" : "");
+  staticPayloads = output === "export" ? "index.rsc" : "";
 
-  // No default: which file marks a route dynamic is the host's convention, and
-  // guessing one here would bake a particular backend into a generic plugin.
-  // The env pair exists so a host driving the build out of process can pass it
-  // without writing a config file.
-  routeConfig = options.routeConfig ?? envRouteConfig();
   // A host driving the build out of process cannot pass an option, and may
   // prerender itself afterwards with paths only it knows.
   // No public switch. A page that must not be frozen says so with
@@ -1772,35 +1701,6 @@ function routeManifest(): RouteManifest {
       names.filter((n) => SECTION_FILE.test(n + ".tsx") && dirOf(n) === dir),
     );
 
-  /** Project-root-relative, posix — the same string on every machine. */
-  const fromRoot = (abs: string) =>
-    relative(projectRoot, abs).replace(/\\/g, "/");
-
-  /** The host's config file in a directory, if the host named one and it exists. */
-  const configIn = (absDir: string): string | null => {
-    if (!routeConfig) return null;
-
-    const path = join(absDir, routeConfig.file);
-
-    return existsSync(path) ? fromRoot(path) : null;
-  };
-
-  /** Ancestor configs, outermost first, excluding the page's own directory. */
-  const ancestorConfigs = (dir: string): string[] => {
-    const found: string[] = [];
-    const parts = dir.split("/").slice(0, -1);
-
-    while (parts.length > 0) {
-      const path = configIn(join(sourceDir, parts.join("/")));
-
-      if (path) found.unshift(path);
-
-      parts.pop();
-    }
-
-    return found;
-  };
-
   /**
    * Host middleware named by a route.ts beside or above a page.
    *
@@ -1917,9 +1817,7 @@ function routeManifest(): RouteManifest {
       middleware: ancestors(name, "middleware").map((n) => n),
       slots,
       sections: sectionsOf(name, layouts),
-      config: configIn(join(sourceDir, dirOf(name))),
       hostMiddleware: hostMiddleware(dirOf(name)),
-      ancestorConfigs: ancestorConfigs(dirOf(name)),
       staticParams: hasStaticParams(components.get(name)!.absPath),
       ...revalidateOf([...layouts, name].map((n) => components.get(n)!.absPath)),
       ...declaredName(components.get(name)!.absPath),
@@ -8731,7 +8629,6 @@ ${
 }
 
 function generateEntrySsr(): string {
-  const devUrls = join(packageDir, "devUrls");
   const request = join(packageDir, "request");
   const fallbackReport = join(packageDir, "js/fallbackReport");
   const redirectDigestModule = join(packageDir, "redirectDigest");
@@ -8744,7 +8641,6 @@ function generateEntrySsr(): string {
 import { createFromReadableStream } from '@vitejs/plugin-rsc/ssr'
 import { renderToReadableStream, resume } from 'react-dom/server.edge'
 import { prerender } from 'react-dom/static.edge'
-import { rewriteViteDevUrlStream } from ${JSON.stringify(devUrls)}
 import { noteFallback } from ${JSON.stringify(request)}
 import { cancelledByConsumer, caughtByLoading } from ${JSON.stringify(fallbackReport)}
 import { parseRedirectDigest } from ${JSON.stringify(redirectDigestModule)}
@@ -8762,11 +8658,6 @@ ${webManifestOptions ? `import { INSTALL_CAPTURE } from ${JSON.stringify(install
 // installCapture.ts. The same bytes on every page of a build, which is what
 // lets one hash in a Content-Security-Policy allow it.
 const EARLY = EARLY_CLICKS + READ_BLOCKS${webManifestOptions ? " + INSTALL_CAPTURE" : ""}
-
-// Set only by the dev server. @vitejs/plugin-rsc emits its bootstrap and CSS
-// links root-relative in dev, which would send the browser to the host for
-// modules only Vite can answer — see devUrls.ts.
-const DEV_ORIGIN = ${JSON.stringify(devOrigin)}
 
 // Dev under a Content-Security-Policy: Vite's client gives the styles it
 // injects - CSS updates, the error overlay - the nonce of a
@@ -8869,7 +8760,7 @@ export async function handleSsr(
 
   if (whole) await html.allReady
 
-  return DEV_ORIGIN ? rewriteViteDevUrlStream(html, DEV_ORIGIN) : html
+  return html
 }
 
 /**
@@ -8915,7 +8806,7 @@ export async function handleSsrPrerender(
   })
 
   return {
-    prelude: DEV_ORIGIN ? rewriteViteDevUrlStream(prelude, DEV_ORIGIN) : prelude,
+    prelude,
     postponed: postponed ?? null,
   }
 }
@@ -9023,7 +8914,7 @@ export async function handleSsrResume(
     },
   })
 
-  return DEV_ORIGIN ? rewriteViteDevUrlStream(html, DEV_ORIGIN) : html
+  return html
 }
 ${SSR_SERVICE}`;
 }
@@ -9319,17 +9210,6 @@ function validateLoadingBoundaries(): string[] {
     // by its own render, which names the call.
     if (!hostCallsCommand && pageBlocksOnHostCall(source)) {
       reason = `its default export awaits ${hostGlobal}()`;
-    } else {
-      const configPath = routeConfig ? join(pageDir, routeConfig.file) : null;
-
-      if (
-        routeConfig &&
-        configPath &&
-        existsSync(configPath) &&
-        routeConfig.dynamicPattern.test(readFileSync(configPath, "utf-8"))
-      ) {
-        reason = `${routeConfig.file} resolves props dynamically`;
-      }
     }
 
     if (reason && !hasLoadingInChain(pageDir)) {
@@ -11071,10 +10951,6 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // over from the hand-rolled engine.
         resolve: {
           dedupe: ["react", "react-dom", "@vitejs/plugin-rsc"],
-          // `import Link from '<packageAlias>/Link'` resolves to the client
-          // runtime shipped here, for hosts that vendor this package outside
-          // node_modules. Installed from npm the name resolves on its own.
-          alias: aliasEntries(),
         },
         build: {
           emptyOutDir: true,
@@ -11370,14 +11246,10 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         const base = file.split("/").pop() ?? "";
         const stem = base.replace(/\.(tsx|jsx|ts|js)$/, "");
 
-        // The host's route-config file, whatever it named it. Hardcoding one
-        // here would put a backend's convention back into a plugin that is
-        // published without any — generic-host.test.ts fails if it reappears.
         return (
           (base !== stem && shapes.has(stem)) ||
           SECTION_FILE.test(base) ||
-          SHARE_IMAGE_FILE.test(base) ||
-          (routeConfig !== null && base === routeConfig.file)
+          SHARE_IMAGE_FILE.test(base)
         );
       };
 

@@ -7,7 +7,7 @@ questions only it can — the data, the session, whether a route may render — 
 an ordinary POST.
 
 - `packages/core/` — the engine: the Vite plugin, the host adapter, the client runtime
-- `packages/create-rsc-kit/` — the scaffolder
+- `packages/create/` — the scaffolder, published as `create-rsc-kit`
 - `examples/go-backend/` — the scaffold with a Go process behind it; the Go host itself is [`rsc-kit/go`](https://github.com/rsc-kit/go), and `packages/core/tests/fixtures/go-host` is the engine's test server on it
 - `docs/` — the documentation at docs.rsc-kit.dev (Astro)
 - `site/` — the landing page at rsc-kit.dev, built with the framework itself; a normal consumer of the published packages, with 301s for every old docs url
@@ -213,7 +213,7 @@ inside `node_modules`, and no flag lifts it:
 **The monorepo cannot show this.** `node_modules/@rsc-kit/core` is a
 workspace symlink resolving *outside* `node_modules`, so type stripping applies
 and everything works from source. Shipping source therefore looked fine for as
-long as nobody installed the package — while `RSC_RUNTIME=node` was broken for
+long as nobody installed the package — while running on Node was broken for
 every real user, including a renderer launched by path straight out of
 `node_modules`. `scripts/verify-package.sh` packs, installs and
 imports on both runtimes; it is the only check that can see this.
@@ -267,8 +267,9 @@ nothing it would serve wrongly.
 
 `vite dev` sends the policy too (`devContentSecurityPolicy`): the same one,
 plus `'unsafe-eval'` - React's development build evaluates code for owner
-stacks and says so when it cannot - and the dev server's origin and socket
-under `devOrigin`. Every dev page renders per request, so every one gets a
+stacks and says so when it cannot - and the local dev server in
+`connect-src`, where Vite's HMR client goes when a backend in front serves
+the page. Every dev page renders per request, so every one gets a
 nonce. Vite's client gives the styles it injects (a CSS update, the error
 overlay) the nonce of a `<meta property="csp-nonce">`, which the boot script
 writes from its own (`DEV_NONCE_META`) before the client loads. `devServer`
@@ -535,12 +536,17 @@ them — two ambient declarations of the same function conflict.
 `rscKit()` is published on its own, so it defaults to nothing a particular
 host does: no `route.php`, no `laravel-rsc` import prefix, no
 `resources/js/rsc` or `bootstrap/rsc`. Its defaults are plain Vite ones —
-`src/app` in, `dist/client` + `.rsc` out. Laravel's conventions are passed by
-`RscBuildCommand` through `RSC_PACKAGE_ALIAS`, `RSC_ROUTE_CONFIG_FILE`,
-`RSC_ROUTE_CONFIG_PATTERN` and `RSC_HOST_ACTIONS`, because a host driving the
-build out of process cannot pass a RegExp — or a map it discovered by
-reflection — any other way. `tests/js/generic-host.test.ts` fails if a
-backend-shaped default reappears, and builds a host that passes nothing.
+`src/app` in, `dist/client` + `.rsc-kit` out. A backend's conventions are
+options in the app's own `vite.config.ts` (`sourceDir`, `hostManifest`,
+`hotFile`), and there is no second way in: a Laravel command once drove the
+build and passed them through the environment, and the options and variables
+that existed only for that are deleted - `interceptManifestFile`,
+`routeConfig`, `packageAlias`, `devOrigin`, `staticPayloads`, and the
+`RSC_SOURCE_DIR`, `RSC_EXPORT_PATH`, `RSC_WATCH` and `RSC_DEV` spellings.
+Vite does not typecheck a config, so a removed option is refused by name
+(`REMOVED_OPTIONS` in `vite.ts`) with what to do instead, never read as
+silence. `tests/js/generic-host.test.ts` fails if a backend-shaped default
+reappears, and builds a host that passes nothing.
 
 ### Tailwind Needs @source
 The build compiles no CSS itself — it runs the project's own Vite config, so an
@@ -559,30 +565,22 @@ Where the app tree lives is declared in `vite.config.ts`
 (`rscKit({ sourceDir: 'resources/js/rsc' })`), not in `config/rsc.php`.
 Everything that reads it is the build.
 
-PHP still needs the `route.php` files under it, so the plugin writes their paths
-into `routes.json` — it is already walking those directories and already stats
-that file to classify a route. They are **project-root-relative**: an absolute
-path is only true on the machine that produced it, and building in a container
-is ordinary. A host that reads them rebases them; nothing walks the tree at boot.
+A host reads the route table the build writes (`routes.json`) and nothing
+else: it never walks the tree at boot. So route registration guards on the
+manifest existing rather than on a source directory. And a manifest-shape
+change takes two builds to settle, because registration boots from the
+*previous* build's manifest — the first build after such a change registers
+from the old shape and writes the new one. It is self-healing, but a one-build
+discrepancy is expected, not a bug.
 
-Two consequences. Route registration guards on the manifest existing rather
-than on a source directory, since the manifest is what it actually reads. And a
-manifest-shape change takes two builds to settle, because registration boots
-from the *previous* build's manifest — the first build after such a change
-registers from the old shape and writes the new one. It is self-healing, but a
-one-build discrepancy in what `rsc:build` reports is expected, not a bug.
-
-### Development Builds Keep React's Real Errors
-`rsc:dev` and `rsc:build --dev` build against React's development bundle, so a
-failure reads as "Maximum update depth exceeded" rather than "Minified React
-error #185" and a link. Setting NODE_ENV is not enough on its own — `vite build`
-is production mode unless passed `--mode development`, and without that the dev
-build still resolves React's production entry.
-
-Both commands take their environment from `BuildEnvironment::forVite`. They used
-to write it out separately and had already drifted: the watcher was missing the
-import alias and the route.php marker, so `rsc:dev` produced a different build
-from `rsc:build`.
+### Development Keeps React's Real Errors
+`vite dev` runs React's development bundle, so a failure reads as "Maximum
+update depth exceeded" rather than "Minified React error #185" and a link. A
+build is production, always: `vite build` is production mode unless passed
+`--mode development`, and nothing here passes it. `./internal/build`
+(`build-rsc-vite.ts`) is the engine's own suite building its fixtures - it
+finds the project's config (`RSC_VITE_CONFIG` names one) and runs `vite build`
+on it, nothing more.
 
 ### Test Navigation as a Journey
 `tests/js/navigationJourneys.test.tsx` drives the real router — its prefetch
@@ -683,8 +681,8 @@ outer layout, and a partial render still has to produce the same `<title>`.
 
 Prerendered routes answer partially too. Alongside `{path}.flight` the build
 writes one variant per depth — `{path}.seg1.flight`, `{path}.seg2.flight`, … —
-each rendered with that many layouts left out, and `ServeStaticRsc` serves the
-one matching the depth this client shares. One variant is not enough: a section
+each rendered with that many layouts left out, and the host (`host.ts`) serves
+the one matching the depth this client shares. One variant is not enough: a section
 with its own layout has a longer chain than the page you came from, so the
 shared depth is less than the whole chain and only the variant for that depth
 fits. Without it every navigation to a prerendered route is a
@@ -693,20 +691,22 @@ it: the form you were filling in does not survive going back. Most routes in a
 real app are prerendered, so that is the common path, not an edge case.
 
 ### A Route Can Ship No JavaScript
-`PageRoute::make()->withoutClientJs()` renders a route to HTML and stops: no
-bootstrap script, so no React, no Flight client, no router. The floor that buys
-back is ~70kB gzip, of which react-dom alone is ~54kB — paid the moment anything
-hydrates, on a page that may have nothing to hydrate.
+A page stored whole whose rendered tree has no client component, no form with
+a server action and no Suspense boundary left to fill is HTML and stops: no
+bootstrap script, so no React, no Flight client, no router. There is no
+setting in either direction - the check reads the rendered tree. The floor
+that buys back is ~70kB gzip, of which react-dom alone is ~54kB — paid the
+moment anything hydrates, on a page that may have nothing to hydrate.
 
 Two things make it possible. The SSR entry omits `bootstrapScriptContent`, and
 `buildElement` omits the `SegmentBoundary` — the boundary is itself a client
 component, so leaving it in means no page can ever be JS-free.
 
-The build refuses the combination rather than shipping it: a client component
-without a runtime is inert markup, a button that does nothing. The refusal names
-the components responsible, because they are usually inherited from a shared
-layout rather than written on the page. A refusal is a decision, not a
-classification — `prerenderSingleUrl` must return it, not fall through to PPR.
+A page with a client component keeps the runtime rather than shipping without
+it: a client component without a runtime is inert markup, a button that does
+nothing. The render returns the names of the components responsible
+(`clientComponents`), because they are usually inherited from a shared layout
+rather than written on the page.
 
 ### Segment Boundaries
 `buildElement` puts a `SegmentBoundary` client component between each layout and

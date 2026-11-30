@@ -57,7 +57,7 @@ beforeAll(async () => {
       ...process.env,
       NODE_ENV: 'production',
       RSC_PROJECT_ROOT: outDir,
-      RSC_SOURCE_DIR: join(packageRoot, 'tests/fixtures/rsc-app'),
+      FIXTURE_SOURCE_DIR: join(packageRoot, 'tests/fixtures/rsc-app'),
       RSC_OUT_DIR: outDir,
       RSC_VITE_CONFIG: join(packageRoot, 'tests/fixtures/vite.rsc.config.mjs'),
     },

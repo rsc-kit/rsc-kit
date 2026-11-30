@@ -27,8 +27,6 @@ const route = (pattern: string): ManifestRoute =>
     middleware: [],
     slots: {},
     sections: [],
-    config: null,
-    ancestorConfigs: [],
     staticParams: false,
   }) as never;
 

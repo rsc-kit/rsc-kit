@@ -5138,7 +5138,10 @@ const FALLBACK_BODY = `  const FALLBACK_ORIGIN = fallbackOrigin()
   // is given has none, so a portless backend — every Herd or Valet site —
   // would inherit the dev server's own port and this server would call itself.
   const here = new URL(request.url)
-  const target = new URL(here.pathname + here.search, FALLBACK_ORIGIN)
+  const target = backendTarget(FALLBACK_ORIGIN, here)
+
+  // A path cannot name another host - see backendTarget().
+  if (!target) return await notFound(request)
 
   const headers = new Headers(request.headers)
 
@@ -5508,7 +5511,7 @@ import { withoutPayloadKey } from ${JSON.stringify(join(packageDir, "js/payloadK
 import { cachingOf, finishCacheable, keptBodyOf } from ${JSON.stringify(join(packageDir, "pageCache"))}
 import { inlineHashes, newNonce, policyHeaderName, policyValue } from ${JSON.stringify(join(packageDir, "csp"))}
 import { createRscHandler, notFoundRouteOf, pageSaidNotFound, queryAndParams } from ${JSON.stringify(join(packageDir, "host"))}
-import { backendHeaders, httpHostCalls } from ${JSON.stringify(join(packageDir, "hostCalls"))}
+import { backendHeaders, backendTarget, httpHostCalls } from ${JSON.stringify(join(packageDir, "hostCalls"))}
 import { answerAtBuild, awaitingBuildAnswer, buildAnswerer, buildBudget, onBuildAnswer } from ${JSON.stringify(join(packageDir, "buildScope"))}
 import { backendVersions, installBackendVersionSource } from ${JSON.stringify(join(packageDir, "changed"))}
 import { RefreshOn } from ${JSON.stringify(join(packageDir, "js/refreshOn"))}

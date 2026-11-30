@@ -273,7 +273,13 @@ function bindSegments(
 
     if (fromHost) return null;
 
-    params[segment.value] = decodeURIComponent(parts[i]);
+    // A part that is not a percent-encoding of anything - /docs/%E0%A4%A - is
+    // no page's: decoding it throws, and that was a 500 before any guard ran.
+    try {
+      params[segment.value] = decodeURIComponent(parts[i]);
+    } catch {
+      return null;
+    }
   }
 
   return segments.length === parts.length ? params : null;

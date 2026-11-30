@@ -1257,7 +1257,32 @@ export function createRscHandler(
           // gets no nonce: its scripts are hashed once its body is whole.
           if (policy && !(caching && !caching.refused)) nonces.set(request, newNonce());
 
-          const rendered = await route(request);
+          // Work after() queued, once there is an answer - and when there is
+          // none: a page that said notFound() or threw had queued its audit
+          // row all the same, and it was dropped. A Worker keeps the isolate
+          // alive only for what is handed to waitUntil - Nitro's Cloudflare
+          // preset puts the execution context on the request - so it goes
+          // there where it can; a process keeps a detached promise. What a
+          // component queues later, as the body streams, goes the same way.
+          const runAfterWork = () => {
+            const context = (request as Request & { context?: { waitUntil?: (p: Promise<unknown>) => void } }).context;
+            const keep = (work: Promise<void>) => {
+              if (typeof context?.waitUntil === "function") context.waitUntil(work);
+            };
+            const pending = takeAfterWork(keep);
+
+            if (pending) keep(pending);
+          };
+
+          let rendered: Response | null;
+
+          try {
+            rendered = await route(request);
+          } catch (error) {
+            runAfterWork();
+
+            throw error;
+          }
 
           seal();
 
@@ -1265,6 +1290,8 @@ export function createRscHandler(
             // The page said notFound(): the entry in front renders the 404
             // in a scope of its own, and needs what this one read.
             if (caching) noteReadsSoFar(caching);
+
+            runAfterWork();
 
             return null;
           }
@@ -1349,17 +1376,7 @@ export function createRscHandler(
           // off for a team whose policy strips every framework identifier.
           if (identify) response.headers.set("X-Powered-By", "rsc-kit");
 
-          // Work after() queued, now that the answer exists. A Worker keeps
-          // the isolate alive only for what is handed to waitUntil - Nitro's
-          // Cloudflare preset puts the execution context on the request - so
-          // it goes there where it can; a process keeps a detached promise.
-          const pending = takeAfterWork();
-
-          if (pending) {
-            const context = (request as Request & { context?: { waitUntil?: (p: Promise<unknown>) => void } }).context;
-
-            if (typeof context?.waitUntil === "function") context.waitUntil(pending);
-          }
+          runAfterWork();
 
           // Last, over the finished answer, headers and all. A stored answer
           // is the same bytes for everyone and is compressed once, keyed by

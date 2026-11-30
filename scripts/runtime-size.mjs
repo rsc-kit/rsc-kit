@@ -8,6 +8,14 @@
 // same size whatever this project does. Bundled on its own, from the built
 // package, so the number does not depend on any app.
 //
+// It is the default app's runtime: no `offline`, no `subdomains`, not
+// `output: 'export'`. The build tells the runtime so in defines (DEFAULT_APP
+// below, the values vite.ts writes for that app) and the bundler drops what
+// they guard; the export's route matcher is a module only an export's entry
+// imports. What is behind `import()` is not counted either - it is a request
+// only the page that needs it makes - so each one is left as an import of a
+// file that is not in the bundle.
+//
 // It grew from about 6 kB to over 10 without anyone noticing. Passing the
 // limit fails CI; raising it is a line in this file, in a pull request,
 // where it is a decision rather than a drift.
@@ -26,7 +34,13 @@ import { join } from 'node:path'
 // 620 B of the 12,200 before, is dropped as Vite drops it - and the limit came
 // down by as much. Hash links, scroll on a held page and one history writer
 // went in under it.
-const LIMIT_GZIP = 11_600
+// 9,790: what an app does not use is not in its runtime. The measure became
+// the default app's (DEFAULT_APP, and an import() left as a file of its own),
+// and the code left it: the export's route matching (-622 B), the root
+// Activity router (-449 B), the service worker's listeners (-340 B), the image
+// preloader until the first prefetch (-273 B), placing a url on a subdomain
+// (-141 B).
+const LIMIT_GZIP = 9_790
 
 // What an app ships: Vite replaces import.meta.env.DEV with false and drops
 // what it guarded - the dev notice, the mixed-React check, the hints. A define
@@ -41,13 +55,31 @@ const production = {
   },
 }
 
+// An import() is another file in an app's build, fetched by the page that
+// reaches it. Left out here by name rather than by `splitting`: Bun's
+// splitting moves everything the lazy file shares with the entry into a third
+// file and minifies each alone, which measured the bundler (+235 B) and not
+// the runtime.
+const lazy = {
+  name: 'lazy',
+  setup(build) {
+    build.onResolve({ filter: /.*/ }, ({ kind, path }) => (kind === 'dynamic-import' ? { path, external: true } : undefined))
+  },
+}
+
+// What vite.ts defines for an app with none of them: see `define` there.
+const DEFAULT_APP = {
+  __RSC_OFFLINE__: 'false',
+  __RSC_SUBDOMAINS__: 'null',
+}
+
 const entry = join(import.meta.dir, '../packages/core/dist/js/createViteRscApp.js')
 const result = await Bun.build({
   entrypoints: [entry],
   target: 'browser',
   minify: true,
-  define: { 'process.env.NODE_ENV': '"production"' },
-  plugins: [production],
+  define: { 'process.env.NODE_ENV': '"production"', ...DEFAULT_APP },
+  plugins: [production, lazy],
   external: ['react', 'react/*', 'react-dom', 'react-dom/*', 'react-server-dom-webpack*', '@vitejs/plugin-rsc*', 'virtual:*'],
 })
 

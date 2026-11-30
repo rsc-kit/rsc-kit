@@ -69,7 +69,17 @@ async function ask(): Promise<void> {
   }
 }
 
-if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+/** rscKit({ offline }), baked in by the build: see `define` in vite.ts. */
+declare const __RSC_OFFLINE__: boolean | undefined
+
+// Only where the build wrote a worker. The build says `false` as a literal
+// for an app without `offline`, and the bundler drops this block and the
+// confirmation above with it - an app with no worker has nobody to hear
+// from. Written out here rather than read from a constant: Bun does not fold
+// through one, and the size gate (scripts/runtime-size.mjs) bundles with Bun.
+// Not defined at all - a test, a bundler that is not this plugin's - reads as
+// on, which is what this did before there was a define to ask.
+if ((typeof __RSC_OFFLINE__ == 'undefined' || __RSC_OFFLINE__) && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (event: MessageEvent) => {
     if ((event.data as { type?: string } | null)?.type === 'rsc-kit:updated') void confirm()
   })

@@ -39,8 +39,8 @@ import {
   setReplaceRootHandler,
   setRestoreHandler,
   setStaticPayloads,
-  setStaticRoutes,
 } from '../../src/js/navigate'
+import { setStaticRoutes } from '../../src/js/staticRoutes'
 import { SegmentBoundary } from '../../src/js/SegmentBoundary'
 import { SlotBoundary } from '../../src/js/SlotBoundary'
 import { clearSegments, dropHidden, isHeld, isPrerendered, prerenderSegment, restoreSegments, setSegment } from '../../src/js/segmentStore'

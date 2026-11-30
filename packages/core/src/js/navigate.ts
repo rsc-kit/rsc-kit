@@ -13,7 +13,6 @@ import {
 } from "./staleAssets.js";
 import { isUpdated, markStale } from "./updateStore.js";
 import { navigationAbandoned, navigationCommitted, navigationReached, navigationStarted } from "./perf.js";
-import { preloadImages } from "./imagePreload.js";
 import { preloadChunks } from "./chunkPreload.js";
 import { isSafeRedirect } from "../safeUrl.js";
 import { isPayload, redirectedBack, reportClientFailure } from "./errors.js";
@@ -23,13 +22,7 @@ import { reportReachable } from "./onlineStore.js";
 import { clearSlots, setSlot } from "./slotStore.js";
 // Shared with the host: it stores a page under this key and the client looks
 // under it, so the format cannot live in two places.
-import {
-  matchRoute,
-  retentionKey as retentionKeyFor,
-  layoutChain,
-  sharedDepth,
-} from "../routing.js";
-import type { ManifestRoute } from "../manifest.js";
+import { retentionKey as retentionKeyFor } from "../routing.js";
 
 type ReactNode = unknown;
 type Deserializer = (
@@ -271,7 +264,7 @@ function makeRoom(): void {
 let staticPayloadSuffix: string | null = null;
 
 /**
- * The route table, on a static host only.
+ * The route table, on a static host only - as the question asked of it.
  *
  * A server works out how much of the page to send by comparing the chain the
  * client sent with the route's own, and says so in a header. A file server
@@ -279,12 +272,21 @@ let staticPayloadSuffix: string | null = null;
  * layout chain before it asks, or every navigation takes the whole document
  * and replaces the root, which unmounts everything retained behind it.
  *
- * Inlined into the browser entry by the build, so it costs no request.
+ * Installed, not imported: matching a url against a route table is the host's
+ * routing (routing.ts), and imported here it shipped to every app with a
+ * server to ask. staticRoutes.ts holds it, and only an export's browser entry
+ * imports that - before it starts the app, so the matcher is here by the first
+ * question. Null everywhere else, and every question answers null.
  */
-let staticRoutes: ManifestRoute[] | null = null;
+export type StaticMatcher = (
+  pathname: string,
+  held: string[],
+) => { depth: number; chain: string[] } | null;
 
-export function setStaticRoutes(routes: ManifestRoute[]): void {
-  staticRoutes = routes;
+let staticMatcher: StaticMatcher | null = null;
+
+export function setStaticMatcher(matcher: StaticMatcher | null): void {
+  staticMatcher = matcher;
 }
 
 /**
@@ -308,28 +310,17 @@ export function seedStaticChain(url: string): boolean {
 /**
  * The depth an exported payload should be asked for, and the chain it leaves
  * mounted — the two things a header would otherwise have carried.
+ *
+ * Against the chain the request is made with, never against whatever is
+ * mounted by the time the answer arrives. A prefetch is fetched against one
+ * chain and applied later, and reading live state here labels its payload
+ * with a depth it was not rendered for.
  */
 function staticSegments(
   url: string,
   held: string[] = heldLayouts,
 ): { depth: number; chain: string[] } | null {
-  if (staticRoutes === null) return null;
-
-  const path = new URL(url, window.location.origin).pathname;
-  const match = matchRoute({ routes: staticRoutes } as never, path);
-
-  if (!match) return null;
-
-  return {
-    // Against the chain the request is made with, never against whatever is
-    // mounted by the time the answer arrives. A prefetch is fetched against
-    // one chain and applied later, and reading live state here labels its
-    // payload with a depth it was not rendered for.
-    // By identity, as a server compares it: see layoutChain.
-    depth: sharedDepth(held.join(","), layoutChain(match.route.layouts, match.params)),
-    // A new array: the caller assigns it to the chain it holds.
-    chain: layoutChain(match.route.layouts, match.params),
-  };
+  return staticMatcher && staticMatcher(new URL(url, window.location.origin).pathname, held);
 }
 
 export function setStaticPayloads(suffix: string | null): void {
@@ -733,7 +724,11 @@ function fetchRscPayload(
       // answer the load with is the one being left. Told which build the
       // server is on, it serves the network for a copy from any other, and
       // is asked to look for its successor. Then the load.
-      await tellWorkerServerBuild(served);
+      //
+      // Only in a build that wrote a worker: `false` here is a literal from
+      // the build (vite.ts), and the call and the function go with it. See
+      // updateStore.ts for why the test is written out.
+      if (typeof __RSC_OFFLINE__ == "undefined" || __RSC_OFFLINE__) await tellWorkerServerBuild(served);
 
       if (speculative) {
         markStale();
@@ -774,8 +769,9 @@ function deserializeStream(stream: ReadableStream): Promise<ReactNode> {
   });
 }
 
+declare const __RSC_OFFLINE__: boolean | undefined;
 declare const __RSC_SITE_HOST__: string | null | undefined;
-declare const __RSC_SUBDOMAINS__: readonly string[] | undefined;
+declare const __RSC_SUBDOMAINS__: readonly string[] | null | undefined;
 
 /**
  * subdomainHref (hostRouting.ts) for the browser, written small: it ships in
@@ -1727,6 +1723,28 @@ function warm(entry: CacheEntry, cacheKey: string, followed: Set<string> = new S
     .catch(() => {});
 }
 
+/**
+ * imagePreload.ts, as a file of its own: it reads a prefetched payload for
+ * its pictures, and a page that prefetches nothing never asks for it.
+ *
+ * Asked for when a prefetch's request goes out, not when its answer lands, so
+ * the file travels beside the payload it is for and is here by the time
+ * there is text to read - the first prefetch's pictures start when they did
+ * while this was in the runtime. One promise, so two prefetches in a tick are
+ * one request, and they read in the order they landed. A file that does not
+ * arrive is pictures not asked for early, which is all this ever was: the
+ * page loads them itself, and a stale build is the next navigation's news.
+ */
+let imagePreload: Promise<typeof import("./imagePreload.js") | void> | undefined;
+
+function imagePreloader(): NonNullable<typeof imagePreload> {
+  return (imagePreload ??= import("./imagePreload.js").catch(() => {}));
+}
+
+function preloadImages(payload: string, priority?: "high"): void {
+  void imagePreloader().then((loaded) => loaded?.preloadImages(payload, priority));
+}
+
 function prefetchUrl(
   cacheKey: string,
   url: string,
@@ -1753,6 +1771,8 @@ function prefetchUrl(
 
   const controller = new AbortController();
   prefetchControllers.set(cacheKey, controller);
+  // Beside the request - see imagePreloader.
+  void imagePreloader();
 
   let decoded: Promise<ReactNode> | null = null;
   // Settled once the response has said whether there is a page to follow: its

@@ -232,6 +232,60 @@ describe('what the build produces', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
+  test('only an export hands the browser a route table, and the code that reads one', async () => {
+    // A server compares the chains and answers in a header, so its client
+    // never matches a url against a route - and the matching is not in the
+    // runtime: createViteRscApp does not import it, the export's entry does.
+    // Before the app starts, since the page's own chain is the first question.
+    const root = mkdtempSync(join(tmpRoot(), 'output-'))
+    mkdirSync(join(root, 'src', 'app'), { recursive: true })
+    writeFileSync(join(root, 'src', 'app', 'page.tsx'), 'export default function P() { return null }')
+
+    const entryOf = () => readFileSync(join(root, '.rsc-kit', '.gen', 'entry.browser.tsx'), 'utf-8')
+
+    await configFor({ projectRoot: root })
+
+    expect(entryOf()).not.toContain('staticRoutes')
+    expect(entryOf()).not.toContain('setStaticRoutes')
+    expect(entryOf()).toContain('{"staticPayloads":null,')
+
+    await configFor({ projectRoot: root, output: 'export', exportPath: 'out' })
+
+    const exported = entryOf()
+
+    expect(exported).toMatch(/import \{ setStaticRoutes \} from ".*\/js\/staticRoutes"/)
+    expect(exported).toContain('setStaticRoutes([{"segments":[],"layouts":[]}])')
+    expect(exported).toContain('{"staticPayloads":"index.rsc",')
+    expect(exported.indexOf('setStaticRoutes([')).toBeLessThan(exported.indexOf('createViteRscApp(document'))
+
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  test('the build tells the runtime which features the app has, as literals a bundler folds', async () => {
+    // The client runtime drops what it does for a service worker and for
+    // subdomains from an app with neither (updateStore.ts, navigate.ts). It
+    // can only do that on a literal: `false`, and `null` - an empty array is
+    // truthy, and with [] every app shipped the placing.
+    const root = mkdtempSync(join(tmpRoot(), 'output-'))
+    mkdirSync(join(root, 'src', 'app'), { recursive: true })
+    writeFileSync(join(root, 'src', 'app', 'page.tsx'), 'export default function P() { return null }')
+
+    const plain = await configFor({ projectRoot: root })
+
+    expect(plain.define.__RSC_OFFLINE__).toBe('false')
+    expect(plain.define.__RSC_SUBDOMAINS__).toBe('null')
+
+    mkdirSync(join(root, 'src', 'app', 'merchant'), { recursive: true })
+    writeFileSync(join(root, 'src', 'app', 'merchant', 'page.tsx'), 'export default function P() { return null }')
+
+    const both = await configFor({ projectRoot: root, offline: true, subdomains: ['merchant'], hosts: ['shop.test'] })
+
+    expect(both.define.__RSC_OFFLINE__).toBe('true')
+    expect(both.define.__RSC_SUBDOMAINS__).toBe('["merchant"]')
+
+    rmSync(root, { recursive: true, force: true })
+  })
+
   test('a second start leaves generated files it would not change alone', async () => {
     // A build run beside a dev server in the same project rewrote the
     // entries the server was running from, unchanged, and the server reloaded

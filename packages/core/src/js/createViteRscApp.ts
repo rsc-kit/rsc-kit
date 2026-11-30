@@ -19,9 +19,15 @@ import {
   setServerCallback,
 } from "@vitejs/plugin-rsc/browser";
 import { createElement, startTransition } from "react";
+// For where the bundler puts it, not for anything it exports. Every client
+// component's chunk imports the JSX runtime, and a bundler keeps a module
+// that several chunks share in the entry's chunk only when the entry imports
+// it too. The root Activity router did, until it became a file of its own -
+// and the runtime moved out with it, into one more file that every page with
+// a client component then asked for. Imported here, it stays where it was.
+import "react/jsx-runtime";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { activityMarkersIn } from "./activityMarkers.js";
-import { ActivityRoot } from "./ActivityRouter.js";
 import {
   ActionRefusedError,
   ServerRedirectError,
@@ -48,7 +54,6 @@ import {
   setCallServer,
   setHeldLayouts,
   setStaticPayloads,
-  setStaticRoutes,
   seedStaticChain,
   bootPayloadUrl,
   payloadUrl,
@@ -87,17 +92,29 @@ function isRedirect(error: unknown): boolean {
 export async function createViteRscApp(
   container: Document | Element = document,
   interceptEntries: { pattern: string; slot: string }[] = [],
-  options: { staticPayloads?: string | null; routes?: unknown[] | null; apiRoutes?: string[] } = {},
+  options: { staticPayloads?: string | null; apiRoutes?: string[] } = {},
 ): Promise<void> {
+  // Retaining whole pages at the root is for an app hydrated into an element
+  // (see below, where it is used), and the generated entry always hydrates the
+  // document - so the root's Activity router is a file of its own, asked for
+  // only here. Asked for now, beside the boot payload rather than after it, so
+  // the one app that wants it waits for whichever is slower and not for both.
+  // A failure is kept for the moment the answer is needed: nothing is
+  // listening to this promise until then.
+  const retains = container !== document;
+  const activity = retains
+    ? import("./ActivityRouter.js").catch((error: unknown) => ({ failed: error }))
+    : null;
+
   // The urls a route.ts answers: a link to one is an anchor, never a
   // prefetch, never a payload fetch.
   if (options.apiRoutes) setApiRoutes(options.apiRoutes);
   // An exported build has no server to negotiate with, so payloads live at
   // their own urls rather than behind a header on the page's url.
+  // Its route table is not handed over here: the export's entry gives it to
+  // staticRoutes.ts itself, before this is called, so the matching ships with
+  // an export and with nothing else.
   setStaticPayloads(options.staticPayloads ?? null);
-  // Only an exported build ships this: with no server to negotiate with, the
-  // client works out for itself how much of a page it still holds.
-  if (options.routes) setStaticRoutes(options.routes as never);
   // The router has to recognise an intercepted link before it asks the server,
   // so the patterns are baked into the generated browser entry. Without them
   // every intercepted route falls through to a full-page navigation.
@@ -343,10 +360,21 @@ export async function createViteRscApp(
   // Apps that hydrate into an element get retention. Giving it to document-
   // rooted apps means SPA navigation returning only the changed segment rather
   // than a whole document, which is an engine change, not a client one.
-  const retains = container !== document;
+  // Not awaited where there is nothing to wait for: the document's path from
+  // its tree to hydrateRoot has no tick in it, as it never had.
+  const activityRouter = activity && (await activity);
 
-  const shell = retains
-    ? createElement(ActivityRoot, {
+  // A chunk the deploy no longer serves, as anywhere else: the document is
+  // loaded again, and the new names come with it. Anything else is thrown,
+  // as a failed static import of the same module would have been.
+  if (activityRouter && "failed" in activityRouter) {
+    if (recoverFromStaleAssets(activityRouter.failed)) return;
+
+    throw activityRouter.failed;
+  }
+
+  const shell = activityRouter
+    ? createElement(activityRouter.ActivityRoot, {
         initialKey: retentionKey(window.location.href, null),
         initialTree: tree as ReactNode,
       })

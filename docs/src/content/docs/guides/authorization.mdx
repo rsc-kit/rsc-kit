@@ -227,20 +227,22 @@ export async function GET(): Promise<Response> {
 
 `headers()` and `cookies()` read the request in flight:
 
-```ts title="src/app/[locale]/middleware.ts"
+```ts title="src/app/beta/middleware.ts"
 import { redirect } from '@rsc-kit/core/redirect';
-import { cookies, headers } from '@rsc-kit/core/request';
+import { cookies } from '@rsc-kit/core/request';
 
 export default async function middleware() {
-  const jar = await cookies();
-  const locale = jar.get('locale')?.value ?? negotiate((await headers()).get('accept-language'));
-
-  if (!locale) redirect('/en');
+  if ((await cookies()).get('beta')?.value !== 'yes') redirect('/waitlist');
 }
 ```
 
 They work anywhere a request is in flight: middleware, server components,
 actions and API routes. `request()` returns the whole `Request`.
+
+Every page under a middleware that reads the request is rendered per visitor.
+Choosing a language from `Accept-Language` is the usual case where that is not
+what you want: do it once, at `/`, and keep the pages stored - see
+[Internationalisation](/guides/internationalisation#sending--to-a-language).
 
 They're async because at build time there is no request: the read waits, the
 rest of the page is stored, and only the part that read a header renders per

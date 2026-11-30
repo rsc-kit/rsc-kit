@@ -186,8 +186,9 @@ describe the POST, not the page request.
 **The visitor's address rides beside it, as `x-rsc-client-ip`.** The POST
 arrives from the renderer, so the connection's address is the same for every
 visitor and a throttle keyed on it has one bucket. The renderer sends the peer
-it accepted the page request from (the first `X-Forwarded-For` hop under
-`RSC_TRUST_FORWARDED=1`), and a host believes it only after the secret matches.
+it accepted the page request from - or, under `RSC_TRUST_FORWARDED=N`, the
+`X-Forwarded-For` hop the outermost of N trusted proxies appended, counted
+from the right - and a host believes it only after the secret matches.
 
 **Guards are asked about a page, not the call.** `__rsc.middleware` takes the
 names and then `{ url, params }`: the url the visitor asked for (public host

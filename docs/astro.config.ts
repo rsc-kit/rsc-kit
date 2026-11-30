@@ -41,6 +41,7 @@ const nimbusConfig = defineNimbusConfig({
               { label: "Authorization", link: "/guides/authorization" },
               { label: "Redirects", link: "/guides/redirects" },
               { label: "Page metadata", link: "/guides/metadata" },
+              { label: "Internationalisation", link: "/guides/internationalisation" },
               { label: "Headers and cookies", link: "/guides/response-headers" },
               { label: "API routes", link: "/guides/api-routes" },
             ],

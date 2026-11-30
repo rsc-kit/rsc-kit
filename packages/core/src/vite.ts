@@ -9313,6 +9313,24 @@ self.addEventListener('activate', (event) => {
 `;
 
 /**
+ * A build without `offline` writes the same worker at /sw.js. An app that had
+ * `offline` on and turned it off left a worker in every browser that had
+ * visited: the browser keeps asking for /sw.js, a 404 there replaces nothing,
+ * and the old worker went on answering from its cache with nothing left to
+ * tell it a new build existed. A browser that never had a worker never asks
+ * for the file. An app's own public/sw.js is its own and is left alone.
+ */
+export function retireServiceWorker(clientDir: string): boolean {
+  const file = join(clientDir, "sw.js");
+
+  if (!existsSync(clientDir) || existsSync(file)) return false;
+
+  writeFileSync(file, DEV_WORKER);
+
+  return true;
+}
+
+/**
  * A read of import.meta.env.PUBLIC_*, refused by name.
  *
  * PUBLIC_ was a client prefix beside VITE_ until 0.22. Dropped silently, a
@@ -11511,6 +11529,8 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
           offlineFallback(frozen, results),
           staticDir,
         );
+      } else {
+        retireServiceWorker(clientOut ?? publicAssetsDir);
       }
 
       // Last, once the client output is complete: the icons, the share

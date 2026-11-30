@@ -251,6 +251,21 @@ function withBackendTrace(failure: Error, debug: NonNullable<HostCallReply['debu
 const RESERVED_HEADERS = new Set(['host', 'content-type', 'content-length', 'cookie', 'authorization', 'forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto'])
 
 /**
+ * Where a url nothing here owns is forwarded: the same path and query, on the
+ * backend. Joined to the backend's origin, never resolved against it - a path
+ * that begins `//other.host` is a whole address to `new URL(path, base)`, and
+ * resolving it sent the visitor's cookies, the backend's own credentials and
+ * the request's body to whichever host the path named, and served that host's
+ * answer here. Null when the result is anywhere but the backend.
+ */
+export function backendTarget(backend: string, asked: URL): URL | null {
+  const origin = new URL(backend).origin
+  const target = new URL(origin + asked.pathname + asked.search)
+
+  return target.origin === origin ? target : null
+}
+
+/**
  * The fixed headers sent on every request to the backend - host calls, and
  * the urls forwarded to it - from RSC_BACKEND_HEADERS, a JSON object:
  *

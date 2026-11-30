@@ -6,7 +6,7 @@
 // github.com/rsc-kit/go; what is pinned here is the contract that server implements.
 
 import { describe, expect, test } from 'bun:test'
-import { backendHeaders, httpHostCalls } from '../../src/hostCalls'
+import { backendHeaders, backendTarget, httpHostCalls } from '../../src/hostCalls'
 import { withRequest, withResponseDraft } from '../../src/request'
 import { withRevalidation } from '../../src/revalidate'
 import { isActionValidationError } from '../../src/action'
@@ -448,6 +448,32 @@ describe('httpHostCalls', () => {
 // per call: a refusal reaches the caller that was refused, a revalidation
 // lands in the render that asked, and a host that has never seen the envelope
 // gets single calls from then on.
+// A url nothing here owns is forwarded to the backend, and a path beginning
+// //other.host used to be forwarded to other.host instead - with the visitor's
+// cookies and the backend's credentials on it.
+describe('backendTarget', () => {
+  const to = (path: string, backend = 'http://127.0.0.1:8000') => backendTarget(backend, new URL('http://app.test' + path))?.href
+
+  test('the same path and query, on the backend', () => {
+    expect(to('/auth/callback?code=1&state=a%2Fb')).toBe('http://127.0.0.1:8000/auth/callback?code=1&state=a%2Fb')
+    expect(to('/')).toBe('http://127.0.0.1:8000/')
+  })
+
+  test('a portless backend keeps no port of ours, and a trailing slash or path on it adds nothing', () => {
+    expect(to('/x', 'http://shop.test')).toBe('http://shop.test/x')
+    expect(to('/x', 'https://shop.test/')).toBe('https://shop.test/x')
+    expect(to('/x', 'https://shop.test/ignored')).toBe('https://shop.test/x')
+  })
+
+  test('a path that names another host stays a path on the backend', () => {
+    for (const path of ['//evil.test/a?q=1', '/\\evil.test/a', '///evil.test', '//evil.test:4311', '/%2f/evil.test', '//user:pass@evil.test/']) {
+      expect(new URL(to(path)!).origin).toBe('http://127.0.0.1:8000')
+    }
+
+    expect(to('//evil.test/a?q=1')).toBe('http://127.0.0.1:8000//evil.test/a?q=1')
+  })
+})
+
 describe('batching', () => {
   /**
    * A host that understands the envelope: each call is answered by `answer`,

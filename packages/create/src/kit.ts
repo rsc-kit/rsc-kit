@@ -5,7 +5,7 @@
 // as it is, renamed for the new app, and set up by the kit's own `setup`
 // script, which is the same step its README gives anyone who clones it.
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -102,6 +102,10 @@ export async function createFromKit(o: KitOptions): Promise<string[]> {
   if (tar.status !== 0) throw new Error(`Could not unpack ${o.kit.repository}: tar exited with ${tar.status}`)
 
   const manifest = join(o.dir, 'package.json')
+
+  // A file of the kit's own, not a link out of it: the rename below writes
+  // wherever this path leads.
+  if (!lstatSync(manifest).isFile()) throw new Error(`${o.kit.repository} has no package.json of its own.`)
 
   writeFileSync(manifest, renamed(readFileSync(manifest, 'utf8'), o.name))
 

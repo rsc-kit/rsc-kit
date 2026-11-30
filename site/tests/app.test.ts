@@ -20,6 +20,13 @@ describe('the app', () => {
     expect(await res.text()).toContain('site')
   })
 
+  test('sends the security headers the config names', async () => {
+    const res = await app.fetch('/')
+
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(res.headers.get('x-frame-options')).toBe('DENY')
+  })
+
   test('answers a url that matches nothing with a 404', async () => {
     expect((await app.fetch('/no-such-page')).status).toBe(404)
   })

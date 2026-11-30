@@ -1425,6 +1425,41 @@ NewPrinter(tag).Sprintf, or a map.
 Guide: read_guide('guides/internationalisation').`,
   },
   {
+    topic: 'vite-config',
+    summary: 'The vite.config.ts an app needs - nitro() builds the server and a build without it is refused; Tailwind needs an @source covering the app tree',
+    body: `\`\`\`ts
+import { defineConfig } from 'vite'
+import { nitro } from 'nitro/vite'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { rscKit } from '@rsc-kit/core/vite'
+
+export default defineConfig({
+  plugins: [nitro({ preset: 'node', serveStatic: 'inline' }), rscKit(), react(), tailwindcss()],
+})
+\`\`\`
+
+nitro() is not optional: it builds the server around the route tree. A vite
+build without it is REFUSED ("vite build has no nitro() plugin") - add the
+plugin and install nitro at the pinned version (how_to bun). The preset is
+where it runs: node, bun, cloudflare_module, vercel.
+
+TAILWIND NEEDS @source over the app tree, in the stylesheet:
+
+\`\`\`css
+@import 'tailwindcss';
+@source '../';
+\`\`\`
+
+A server component never enters the browser bundle, so without it every class
+a server component uses is missing from the CSS, the build succeeds, and the
+page arrives unstyled. The build WARNS "imports Tailwind with no @source
+covering src/app" and names the line to add. In a Laravel app the styles.css
+init wrote imports resources/css/app.css and carries the @source itself.
+
+Full guide: read_guide({ slug: 'installation' }).`,
+  },
+  {
     topic: 'fonts',
     summary: 'Self-hosted fonts from npm, and porting next/font',
     body: `There is no font loader. Install the font from Fontsource, import its
@@ -1583,6 +1618,9 @@ route.ts, [slug], [...path], (group), @slot, (.)intercept. "use client" and
 A (group) adds nothing to the url, so two groups can hold the same page:
 (home)/page.tsx and (preview)/(home)/page.tsx are both / and stop the build
 with an error naming both. Give one a real directory: (preview)/home/page.tsx.
+Each [param] in a url needs its own name - app/p/[id]/[id] stops the build, as
+do [__proto__], [constructor] and [prototype]. A [...path] catch-all also
+answers the url with nothing after it, path then "".
 
 IMPORTS
   next/link                    -> @rsc-kit/core/Link (href typed; search typed by the page's schema)
@@ -2170,7 +2208,10 @@ prefixes as backendPaths in
 .output/rsc-kit.json ([] when none; a dynamic one is left out and goes through
 the renderer), so a proxy in front sends them straight to
 the backend instead of through the renderer. The renderer never forwards a
-browser's request for the host-call endpoint: it answers with its not-found page. Do NOT
+browser's request for the host-call endpoint, however it is spelled
+(/index.php/__rsc/host-call, //__rsc/host-call, an encoded slash): it answers
+with its not-found page. A forwarded url carries no x-rsc- header the visitor
+sent; only the renderer's own (x-rsc-renderer-fallback). Do NOT
 write catch-all route.ts files that forward by hand: that copies the forwarding.
 A named prefix is also a DOCUMENT LOAD in the browser, never a page: a Link,
 visit() or redirect('/gitlab/connect') to it loads the document and is

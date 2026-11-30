@@ -155,6 +155,12 @@ webhook, an uploaded file — to `RSC_BACKEND`. It sets `X-Forwarded-Host` and
 renderer as a proxy, so your absolute urls come out against the public
 origin.
 
+No other `x-rsc-` header reaches you on a forwarded url: the renderer drops
+every one the visitor sent, so one you read there was set by the renderer.
+It never forwards the host-call endpoint, however the url spells it -
+`/index.php/__rsc/host-call`, `//__rsc/host-call`, an encoded slash - and
+answers those 404 itself.
+
 Your application may also proxy to the renderer, sitting in front of it the
 way Laravel does with `RSC_RENDERER_URL`. Then two things keep a url neither
 side owns from bouncing between you forever:

@@ -78,6 +78,8 @@ The rest of this page is for adding rsc-kit to an app you already have.
 
 <PackageManagers pkg="vite @vitejs/plugin-rsc @vitejs/plugin-react @types/react @types/react-dom" dev />
 
+<PackageManagers pkg="nitro@3.0.261103-rc" />
+
 `@rsc-kit/core` brings the Vite plugin, the render engine and the client
 runtime. React 19.2 or later and Vite 8 are peer dependencies — the versions
 the RSC build needs, not ones this package pins for you. 19.2 is where
@@ -93,8 +95,27 @@ the RSC build needs, not ones this package pins for you. 19.2 is where
 <CodeFromFile file="examples/app/vite.config.ts" title="vite.config.ts" />
 
 `sourceDir` is where your route tree lives. The defaults are plain Vite ones —
-`src/app` in, `dist/client` and `.rsc` out — so a project that adopts them can
+`src/app` in, `dist/client` and `.rsc-kit/` out — so a project that adopts them can
 call `rscKit()` with nothing at all.
+
+`nitro()` is what builds the server, so `vite build` without it is refused
+rather than finishing with nothing to run. The preset is where the app runs; see
+[Where it runs](/hosts/where-it-runs).
+
+### Tailwind
+
+Add `@tailwindcss/vite` after `rscKit()`, and give the stylesheet an `@source`
+that covers your source directory:
+
+```css title="src/app/styles.css"
+@import 'tailwindcss';
+@source '../';
+```
+
+A server component never reaches the browser bundle, so Tailwind does not find
+its classes on its own: without the `@source` they are left out of the
+stylesheet and the page arrives unstyled. The build warns when a stylesheet
+importing Tailwind has no `@source` covering `app/`, and names the line to add.
 
 <Aside type="note" title="Add your own plugins after it">
   `rscKit()` includes `@vitejs/plugin-rsc`, which has to see modules before

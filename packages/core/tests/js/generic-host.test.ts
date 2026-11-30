@@ -1245,11 +1245,12 @@ describe('what a JavaScript host is generated', () => {
 
     const proc = Bun.spawnSync(['bunx', 'vite', 'build', '--config', join(app, 'vite.config.mjs')], {
       cwd: app,
-      // The internal switch: this app is here to be read, not to run. And a
+      // The internal switches: this app is here to be read, not to run, so it
+      // neither prerenders nor needs the nitro() a real build is refused without. And a
       // production build, said explicitly: bun test sets NODE_ENV=test, the
       // child inherits it, and the plugin refuses a build that is not a
       // production one - correctly, since it could not have rendered.
-      env: { ...process.env, RSC_PRERENDER: '0', NODE_ENV: 'production' },
+      env: { ...process.env, RSC_PRERENDER: '0', RSC_WITHOUT_NITRO: '1', NODE_ENV: 'production' },
     })
 
     expect(proc.exitCode).toBe(0)
@@ -1377,7 +1378,8 @@ describe('a development build is refused before it can fail', () => {
         isProduction: false,
         envDir: root,
         build: {},
-        plugins: [],
+        // Nitro present, so the only refusal left to reach is NODE_ENV's.
+        plugins: [{ name: 'nitro:main' }],
         ...over,
       })
   }

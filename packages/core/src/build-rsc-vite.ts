@@ -167,6 +167,9 @@ function main(): void {
       // Vite stages the config through node_modules/.vite-temp, so the plugin
       // cannot locate this package from its own import.meta. Pass it through.
       RSC_PACKAGE_DIR: packageDir(),
+      // The suite's fixtures are built to be read and rendered in-process, not
+      // served, so they have no nitro(). An app's build without it is refused.
+      RSC_WITHOUT_NITRO: '1',
     },
     stdio: 'inherit',
   })

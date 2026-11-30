@@ -33,7 +33,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import rsc, { getPluginApi } from "@vitejs/plugin-rsc";
 import { loadEnv, parseAst } from "vite";
 import { hostSourceMap, withoutSources, type HostSource } from "./hostSources.js";
-import { formInputs } from "./hostInputs.js";
+import { formInputs, isMap } from "./hostInputs.js";
+import { tailwindSourceWarnings } from "./tailwindSource.js";
 import { stampDisplayNames } from "./stableNames.js";
 import type { PrerenderResult } from "./prerender.js";
 import { REPORT_FILE, buildReport } from "./buildReport.js";
@@ -70,6 +71,7 @@ import {
   rootFileType,
 } from "./metadataRoutes.js";
 import { ownHosts } from "./hostRouting.js";
+import { specificity } from "./routing.js";
 import { unrollBarrelImports } from "./barrelImports.js";
 import type { MetadataRouteKind } from "./metadataRoutes.js";
 import { shadowedRootFileMessage, shadowedRootFiles } from "./shadowedRootFiles.js";
@@ -848,8 +850,6 @@ const JS_RESERVED = new Set(
  * named as such - read as modules it would write nothing and say nothing.
  */
 function checkHostActions(actions: unknown, from: string): HostActions {
-  const isMap = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-
   if (!isMap(actions)) throw new Error(`[rsc-kit] ${from}: "actions" must be an object of { module: { export: "Function.name" } }.`);
 
   for (const [module, exports] of Object.entries(actions)) {
@@ -943,7 +943,6 @@ export function checkHostSchemas(raw: unknown, functions: string[] | null): Reco
   const fail = (why: string): never => {
     throw new Error(`[rsc-kit] ${HOST_FILE}: ${why}`);
   };
-  const isMap = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
   if (!isMap(raw)) fail('"schemas" must map a function name to { schema, messages }.');
 
@@ -1013,9 +1012,6 @@ function fileHostManifest(root: string): {
   if (functions !== undefined && (!Array.isArray(functions) || functions.some((n) => typeof n !== "string"))) {
     throw new Error(`[rsc-kit] ${HOST_FILE}: "functions" must be an array of names.`);
   }
-
-  const isMap = (v: unknown): v is Record<string, unknown> =>
-    typeof v === "object" && v !== null && !Array.isArray(v);
 
   const validates = parsed?.validates;
 
@@ -1170,6 +1166,18 @@ export function backendPatterns(paths: readonly string[]): string[] {
  */
 export function backendPrefixes(paths: readonly string[]): string[] {
   return paths.filter((path) => !path.includes("["));
+}
+
+/**
+ * A backend path as a TypeScript type: a string literal, or with a dynamic
+ * segment a template literal type, `/login/${string}`. The text between is
+ * escaped for the template - a backtick, a backslash or a `${` in a path was
+ * written as it was and ended the type early, so routes.d.ts did not parse.
+ */
+export function backendPathType(path: string): string {
+  if (!path.includes("[")) return JSON.stringify(path);
+
+  return "`" + path.split(/\[[^\]]+\]/).map((text) => text.replace(/[`\\]|\$(?=\{)/g, "\\$&")).join("${string}") + "`";
 }
 
 /** A backend path as the source of a RegExp: the prefix, at a segment boundary. */
@@ -3695,6 +3703,24 @@ export function unroutableSegment(entries: { file: string; segments: RouteSegmen
         "A catch-all takes the rest of the url, so nothing can come after it: put the catch-all last."
       );
     }
+
+    // A parameter is a key of the params object. [__proto__] set its
+    // prototype rather than a value, so the page saw none; [constructor] and
+    // [prototype] are on every object already, and a layout asking whether
+    // one was bound was told yes. And a name given twice keeps only the last
+    // segment's value, with nothing to say the first was dropped.
+    const names = segments.filter((segment) => segment.type !== "static").map((segment) => segment.value);
+    const reserved = names.find((name) => name === "__proto__" || name === "constructor" || name === "prototype");
+
+    if (reserved !== undefined) {
+      return `[rsc-kit] ${file} has a directory named [${reserved}], which is a name every JavaScript object already has. Rename it.`;
+    }
+
+    const twice = names.find((name, i) => names.indexOf(name) !== i);
+
+    if (twice !== undefined) {
+      return `[rsc-kit] ${file} names the parameter ${twice} twice, so the url's first ${twice} would be lost. Give each directory its own name.`;
+    }
   }
 
   return null;
@@ -3838,12 +3864,7 @@ function renderRouteTypes(manifest: RouteManifest): string {
     backendPaths.length > 0
       ? "    paths:\n" +
         backendPaths
-          .map(
-            (p) =>
-              "      | " +
-              // A dynamic segment is any string there: `/login/${string}`.
-              (p.includes("[") ? "`" + p.replace(/\[[^\]]+\]/g, "${string}") + "`" : JSON.stringify(p)),
-          )
+          .map((p) => "      | " + backendPathType(p))
           .join("\n")
       : "    // No backendPaths named.\n    paths: never",
     "  }",
@@ -5094,11 +5115,9 @@ function onBackendPath(pathname: string): boolean {
 // The backend's host-call endpoint, which only this server calls - straight to
 // the backend, never through here. A browser asking for it here was handed on
 // like any url nothing owns, so the secret was all that stood in front of it.
+// Spelled any way a backend's router would resolve to it - see asksForHostCall().
 function isHostCallPath(pathname: string): boolean {
-  const path = hostCallPath(typeof process === 'undefined' ? {} : process.env, ${JSON.stringify(hostCallOptions?.path ?? "")})
-  const asked = pathname.replace(/\\/+$/, '')
-
-  return asked === path || asked.startsWith(path + '/')
+  return asksForHostCall(pathname, hostCallPath(typeof process === 'undefined' ? {} : process.env, ${JSON.stringify(hostCallOptions?.path ?? "")}))
 }
 `;
 }
@@ -5172,6 +5191,10 @@ const FALLBACK_BODY = `  const FALLBACK_ORIGIN = fallbackOrigin()
   if (!target) return await notFound(request)
 
   const headers = new Headers(request.headers)
+
+  // The visitor's X-RSC- headers are dropped: the ones the backend reads
+  // from here are set below, by this server - see withoutProtocolHeaders().
+  withoutProtocolHeaders(headers)
 
   // Never forwarded: a vhost server routes on it, so telling Herd the host is
   // localhost:5173 means it has no such site and answers 404. fetch sets it
@@ -5528,7 +5551,7 @@ ${
 import { shareRender } from ${JSON.stringify(join(packageDir, "sharedRenders"))}
 import { PathnameProvider } from ${JSON.stringify(join(packageDir, "js/PathnameProvider"))}
 import { DefaultRouteError } from ${JSON.stringify(join(packageDir, "js/DefaultRouteError"))}
-import { clientAddress, guardsPassed, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, renderedAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, "request"))}
+import { clientAddress, guardsPassed, markAction, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, renderedAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, "request"))}
 import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyError } from ${JSON.stringify(join(packageDir, "routeSchema"))}
 import { notFoundDigest, isNotFoundSignal, recordNotFound } from ${JSON.stringify(join(packageDir, "notFound"))}
 import { noteRequestRead, notePageProps, urlOf } from ${JSON.stringify(join(packageDir, "request"))}
@@ -5538,7 +5561,7 @@ import { withoutPayloadKey } from ${JSON.stringify(join(packageDir, "js/payloadK
 import { cachingOf, finishCacheable, keptBodyOf } from ${JSON.stringify(join(packageDir, "pageCache"))}
 import { inlineHashes, newNonce, policyHeaderName, policyValue } from ${JSON.stringify(join(packageDir, "csp"))}
 import { createRscHandler, notFoundRouteOf, pageSaidNotFound, queryAndParams } from ${JSON.stringify(join(packageDir, "host"))}
-import { backendFromEnv, backendHeaders, backendTarget, hostCallPath, httpHostCalls } from ${JSON.stringify(join(packageDir, "hostCalls"))}
+import { asksForHostCall, backendFromEnv, backendHeaders, backendTarget, hostCallPath, httpHostCalls, withoutProtocolHeaders } from ${JSON.stringify(join(packageDir, "hostCalls"))}
 import { answerAtBuild, awaitingBuildAnswer, buildAnswerer, buildBudget, onBuildAnswer } from ${JSON.stringify(join(packageDir, "buildScope"))}
 import { backendVersions, installBackendVersionSource } from ${JSON.stringify(join(packageDir, "changed"))}
 import { RefreshOn } from ${JSON.stringify(join(packageDir, "js/refreshOn"))}
@@ -7353,12 +7376,18 @@ export async function handleRscFormPost(
     // A refusal is the answer, as it is to the same action called with a
     // runtime: left thrown, a taken handle posted before the page hydrated
     // was a 500 where the form's own error belonged.
+    // An action, so its host calls go alone - see inAction(). The page
+    // rendered after it is not, and batches as any render does.
+    markAction(true)
+
     try {
       result = await action()
     } catch (error) {
       result = refusalAsResult(error)
 
       if (result === null) throw error
+    } finally {
+      markAction(false)
     }
 
     formState = await decodeFormState(result, formData)
@@ -7775,6 +7804,7 @@ export async function handleAction(
   // postedFrom(). Its url as the page's own guards were shown it: on the
   // visitor's host, the query string included, since a signature is in it.
   // Set before a check as well as a run: a check runs the action's guards.
+  markAction(true)
   postedFrom(page?.href ? { url: (await withUrl(page.href, async () => requestPageUrl())) ?? page.href, params: routeParams(page.props, pageParamNames(page.component)) } : null)
 
   // A check, not a submit: <Form> asking whether the fields it names would
@@ -7831,6 +7861,7 @@ export async function handleAction(
     result = await (action as (...a: unknown[]) => unknown)(...args)
   } catch (error) {
     postedFrom(null)
+    markAction(false)
 
     if (isActionRefusal(error) && error.data !== undefined) {
       console.error(
@@ -7845,6 +7876,7 @@ export async function handleAction(
 
   // What re-renders next is the page, not the action: its reads are its own.
   postedFrom(null)
+  markAction(false)
 
   // Read after the action has run: what it invalidated is only known once its
   // host calls have been made. Rendering here rather than telling the browser
@@ -9243,7 +9275,12 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 export function interceptManifest(
   intercepts: { segments: RouteSegment[]; slot: string }[] = routeManifest().intercepts,
 ): Array<{ pattern: string; slot: string }> {
-  return intercepts.map((entry) => ({
+  // Most specific first, as the server ranks them, since the client takes the
+  // first that matches: in manifest order, /(.)posts/[slug] could open where
+  // /(.)posts/new is the interceptor the server answers with.
+  const ranked = [...intercepts].sort((a, b) => specificity(b.segments).localeCompare(specificity(a.segments)));
+
+  return ranked.map((entry) => ({
     // A regular expression's source, written here where a segment's kind is
     // known. The client used to build one from the directory names, and
     // could not: a catch-all reached it as [path] and matched one segment,
@@ -10207,6 +10244,10 @@ export default function rscKitStartup() {
  * same window, calls instrumentation.ts's shutdown() if the app has one -
  * bounded, so a close that hangs cannot hold the pod - and exits.
  *
+ * Two variables, and neither is a spelling of the other: SERVER_SHUTDOWN_TIMEOUT
+ * is srvx's own drain, read here only to wait the same window out, and
+ * RSC_SHUTDOWN_TIMEOUT bounds shutdown(), as it bounds a command's.
+ *
  * Unref'd throughout: an app with nothing open exits the moment srvx has
  * drained, as it did before. Built servers only - not a Worker, which has no
  * process to signal, and not the dev server or the build, where Ctrl+C should
@@ -10478,6 +10519,30 @@ function refusePublicVariables(set: { name: string; where: string }[]): string {
     set.map(({ name, where }) => `  ${name} (${where}) -> VITE_${name.slice("PUBLIC_".length)}`).join("\n") +
     "\n\nRename each where it is set and where it is read - an env schema's clientPrefix and client " +
     "keys included."
+  );
+}
+
+/**
+ * A build with no Nitro has no server. rscKit() hands its server handler to
+ * Nitro (`serverHandler: false` below), so without nitro() the build finishes,
+ * writes bundles and a route table, and there is nothing to run them: no
+ * `.output/`, no error, and a deploy that serves nothing.
+ *
+ * The engine's own suite builds fixtures it only reads, and says so with
+ * RSC_WITHOUT_NITRO=1 (internal/build sets it). Not a documented switch.
+ */
+/** @internal */
+export function missingNitroMessage(plugins: readonly { name: string }[]): string | null {
+  if (process.env.RSC_WITHOUT_NITRO === "1") return null;
+  if (plugins.some((plugin) => plugin.name === "nitro:main")) return null;
+
+  return (
+    "[rsc-kit] vite build has no nitro() plugin, so it would write bundles and no server to run them. " +
+    "Nitro builds the server around rscKit()'s routes. Add it to vite.config.ts, before rscKit():\n\n" +
+    "  import { nitro } from 'nitro/vite'\n\n" +
+    "  plugins: [nitro({ preset: 'node', serveStatic: 'inline' }), rscKit()]\n\n" +
+    "and install it: npm install nitro (the version rsc-kit builds with is " + NITRO_VERSION + "). " +
+    "The preset is where it runs: node, bun, cloudflare_module, vercel - see docs.rsc-kit.dev/hosts/where-it-runs."
   );
 }
 
@@ -11788,6 +11853,18 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       // serving a development client.
       if (config.command === "build" && !config.isProduction) {
         throw new Error(refuseDevelopmentBuild(config));
+      }
+
+      if (config.command === "build") {
+        const noNitro = missingNitroMessage(config.plugins);
+
+        if (noNitro) throw new Error(noNitro);
+      }
+
+      // Warned rather than refused: the stylesheet may be fine in a way this
+      // cannot read. See tailwindSource.ts.
+      if (config.plugins.some((plugin) => plugin.name?.startsWith("@tailwindcss/vite"))) {
+        for (const warning of tailwindSourceWarnings(sourceDir, appDir, projectRoot)) config.logger.warn(warning);
       }
 
       // Named before anything is bundled, in development and in a build: a

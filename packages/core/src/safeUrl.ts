@@ -42,3 +42,15 @@ export function assertSafeRedirect(value: string): void {
       'handed to the browser as something to run rather than somewhere to go.',
   )
 }
+
+/**
+ * Whether a url leaves this origin, so the browser should be left to follow
+ * it rather than the router. Browser-only: it resolves against the page.
+ */
+export function isExternalUrl(url: string): boolean {
+  try {
+    return new URL(url, window.location.origin).origin !== window.location.origin
+  } catch {
+    return false
+  }
+}

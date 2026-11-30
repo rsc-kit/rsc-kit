@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { insideRepository } from './git.js'
+import { runTool } from './tool.js'
 
 export interface Kit {
   /** The GitHub repository the kit is downloaded from. */
@@ -137,7 +138,7 @@ export async function createFromKit(o: KitOptions): Promise<string[]> {
   const run = (command: string) => {
     const [bin, ...args] = command.split(' ')
 
-    return spawnSync(bin!, args, { cwd: o.dir, stdio: 'inherit' }).status === 0
+    return runTool(bin!, args, { cwd: o.dir, stdio: 'inherit' }).status === 0
   }
 
   // Not inside a repository that is already there: see index.ts.

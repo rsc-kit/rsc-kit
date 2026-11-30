@@ -252,17 +252,24 @@ async function post(id: string, args: unknown[], why: string): Promise<unknown> 
  * components resolve to undefined with nothing logged. The bootstrap already
  * holds the one true copy.
  */
-let deserialize: (stream: ReadableStream) => Promise<unknown> = () => {
-  throw new Error('No Flight decoder installed. createViteRscApp() sets one up.')
+/**
+ * Thrown when a read runs where no page booted the runtime: server rendering a
+ * client component, or a component test. Says where to call it instead, since
+ * "no decoder installed" named our wiring rather than anything in the app.
+ * The longer version is development's, so production pays a few bytes.
+ */
+const notBooted = (): never => {
+  throw new Error(
+    import.meta.env?.DEV
+      ? "[rsc-kit] fetchQuery() ran outside a page the browser booted - on the server, or in a test. " +
+          "Call it in the browser (an effect, an event handler, a query library's queryFn), or mock the query in the test."
+      : "fetchQuery() runs in the browser only",
+  )
 }
 
-let encode: (args: unknown[]) => Promise<string | FormData> = () => {
-  throw new Error('No Flight encoder installed. createViteRscApp() sets one up.')
-}
-
-let asAction: (id: string, args: unknown[]) => Promise<unknown> = () => {
-  throw new Error('No action transport installed. createViteRscApp() sets one up.')
-}
+let deserialize: (stream: ReadableStream) => Promise<unknown> = notBooted
+let encode: (args: unknown[]) => Promise<string | FormData> = notBooted
+let asAction: (id: string, args: unknown[]) => Promise<unknown> = notBooted
 
 export function setQueryCodec(codec: {
   deserialize: (stream: ReadableStream) => Promise<unknown>

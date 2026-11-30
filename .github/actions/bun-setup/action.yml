@@ -18,9 +18,12 @@ inputs:
 runs:
   using: composite
   steps:
+    # An exact Bun, not `latest`: a Bun release would otherwise change what
+    # every job runs on between two pushes of the same commit, and the publish
+    # job builds what it stages with it. Moved on purpose, in a pull request.
     - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       with:
-        bun-version: latest
+        bun-version: 1.4.5
 
     - if: inputs.cache == 'true'
       uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4

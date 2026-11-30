@@ -407,27 +407,37 @@ export function httpHostCalls(
     return headers
   }
 
+  interface Sent {
+    response: Response
+    within<T>(read: () => Promise<T>): Promise<T>
+  }
+
   /** One POST. `label` names what is being sent, for the error messages. */
   async function post(
     body: unknown,
     headers: Record<string, string>,
     label: string,
   ): Promise<{ status: number; text: string; setCookies: string[] }> {
-    const response = await send(body, headers, label)
+    const { response, within } = await send(body, headers, label)
 
     // Read the body before branching on status: a host that reports the error
     // in JSON with a 500 is saying something more useful than "500", and
     // throwing on the status alone discards it.
     return {
       status: response.status,
-      text: await response.text(),
+      text: await within(() => response.text()),
       // A login's session cookie: kept to put on the page's response.
       setCookies: response.headers.getSetCookie?.() ?? [],
     }
   }
 
-  /** The POST itself, headers in hand, body still to read. */
-  async function send(body: unknown, headers: Record<string, string>, label: string): Promise<Response> {
+  /**
+   * The POST itself, headers in hand, body still to read - through `within`,
+   * which holds the read to what is left of the timeout. The clock stopped at
+   * the headers, and a backend that streams a batch sends those before its
+   * first call runs: one that then stalled held the render for good.
+   */
+  async function send(body: unknown, headers: Record<string, string>, label: string): Promise<Sent> {
     const doFetch = fetchImpl ?? globalThis.fetch
 
     // AbortSignal.timeout is not on every runtime this engine targets, so the
@@ -463,6 +473,8 @@ export function httpHostCalls(
         }
       }
     } catch (error) {
+      clearTimeout(timer)
+
       if (controller.signal.aborted) {
         throw new Error(`Host call ${label} timed out after ${timeoutMs}ms`)
       }
@@ -472,11 +484,31 @@ export function httpHostCalls(
           error instanceof Error ? error.message : String(error)
         }`,
       )
-    } finally {
-      clearTimeout(timer)
     }
 
-    return response
+    const within = async <T>(read: () => Promise<T>): Promise<T> => {
+      // Raced rather than left to the signal: a body is not obliged to notice it.
+      let late: () => void = () => {}
+      const timedOut = new Promise<never>((_, reject) => {
+        late = () => reject(new Error(`Host call ${label} timed out after ${timeoutMs}ms`))
+
+        if (controller.signal.aborted) late()
+        else controller.signal.addEventListener('abort', late)
+      })
+
+      try {
+        return await Promise.race([read(), timedOut])
+      } catch (error) {
+        if (controller.signal.aborted) throw new Error(`Host call ${label} timed out after ${timeoutMs}ms`)
+
+        throw new Error(`Host call ${label} lost its answer part-way: ${error instanceof Error ? error.message : String(error)}`)
+      } finally {
+        clearTimeout(timer)
+        controller.signal.removeEventListener('abort', late)
+      }
+    }
+
+    return { response: response!, within }
   }
 
   /** A connection the backend refused: Bun says so on the error, Node on its cause. */
@@ -592,10 +624,10 @@ export function httpHostCalls(
     }
 
     const label = `batch of ${calls.length} (${calls.map((c) => c.name).join(', ')})`
-    let response: Response
+    let sent: Sent
 
     try {
-      response = await send(
+      sent = await send(
         { calls: calls.map((c) => ({ function: c.name, args: c.args })) } satisfies HostCallBatch,
         headers,
         label,
@@ -613,14 +645,33 @@ export function httpHostCalls(
     // so a component waiting on a fast read paints while a slow sibling's
     // is still running. The batch saved the round trips; this keeps the
     // streaming the batch would otherwise have cost.
+    const { response, within } = sent
+
     if (response.status < 400 && (response.headers.get('content-type') ?? '').includes('x-ndjson') && response.body) {
-      await resolveAsLinesArrive(response.body, calls)
+      const body = response.body
+
+      try {
+        await within(() => resolveAsLinesArrive(body, calls))
+      } catch (error) {
+        // Whatever has no answer yet: one that does is past rejecting.
+        for (const call of calls) call.reject(error)
+      }
 
       return
     }
 
     const status = response.status
-    const text = await response.text()
+    let text: string
+
+    try {
+      text = await within(() => response.text())
+    } catch (error) {
+      // Thrown from here it was nobody's to catch - flush() is not awaited -
+      // and every call in the batch waited on an answer that had been lost.
+      for (const call of calls) call.reject(error)
+
+      return
+    }
     const parsed = parse(text) as Partial<HostCallBatchReply> | null
     const replies = parsed?.replies
 

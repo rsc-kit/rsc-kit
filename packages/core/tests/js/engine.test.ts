@@ -788,20 +788,11 @@ describe("server actions", () => {
 describe("loading.tsx validation", () => {
   const LAYOUT = `export default function L({ children }: any) { return <html><body>{children}</body></html> }\n`;
 
-  /** What a host with its own conventions passes; the plugin defaults to neither. */
-  const LARAVEL_ROUTE_CONFIG = {
-    RSC_ROUTE_CONFIG_FILE: "route.php",
-    RSC_ROUTE_CONFIG_PATTERN: "props\\s*\\(\\s*(fn|function)\\s*\\(",
-  };
-
   /**
    * Build a throwaway app tree and return the engine's exit code + output.
    * Exit 1 means the build rejected it for a missing loading boundary.
    */
-  async function buildApp(
-    files: Record<string, string>,
-    routeConfig = LARAVEL_ROUTE_CONFIG,
-  ) {
+  async function buildApp(files: Record<string, string>) {
     const dir = mkdtempSync(join(tmpdir(), "larabun-validate-"));
     // The generated entries must sit inside the project so their imports can
     // resolve the project's node_modules; only the app source lives in tmp.
@@ -819,14 +810,12 @@ describe("loading.tsx validation", () => {
         env: {
           ...process.env,
           RSC_PROJECT_ROOT: buildDir,
-          RSC_SOURCE_DIR: dir,
+          FIXTURE_SOURCE_DIR: dir,
           RSC_OUT_DIR: buildDir,
           RSC_VITE_CONFIG: join(
             packageRoot,
             "tests/fixtures/vite.rsc.config.mjs",
           ),
-          // The plugin knows no backend's file conventions; a host supplies them.
-          ...routeConfig,
         },
         stdout: "pipe",
         stderr: "pipe",
@@ -914,28 +903,6 @@ describe("loading.tsx validation", () => {
     expect(code).toBe(0);
   });
 
-  test("rejects a page whose route.php resolves props() through a closure", async () => {
-    const { code, stderr } = await buildApp({
-      "app/layout.tsx": LAYOUT,
-      "app/dynamic/page.tsx": `export default function P() { return <main>hi</main> }\n`,
-      "app/dynamic/route.php":
-        "<?php\n\nreturn route()->props(fn () => ['a' => 1]);\n",
-    });
-
-    expect(code).toBe(1);
-    expect(stderr).toContain("resolves props dynamically");
-  });
-
-  test("ignores viewData() closures, which never reach React", async () => {
-    const { code } = await buildApp({
-      "app/layout.tsx": LAYOUT,
-      "app/blade/page.tsx": `export default function P() { return <main>hi</main> }\n`,
-      "app/blade/route.php":
-        "<?php\n\nreturn route()->viewData(fn () => ['title' => 'x']);\n",
-    });
-
-    expect(code).toBe(0);
-  });
 });
 
 describe("app vite config", () => {
@@ -991,7 +958,7 @@ describe("app vite config", () => {
       `import { rscKit } from ${JSON.stringify(join(packageRoot, "src/vite.ts"))}
 
 export default {
-  plugins: [{ name: 'vite:react-babel', enforce: 'pre' }, rscKit()],
+  plugins: [{ name: 'vite:react-babel', enforce: 'pre' }, rscKit({ sourceDir: process.env.FIXTURE_SOURCE_DIR })],
 }
 `,
     );
@@ -1003,7 +970,7 @@ export default {
         env: {
           ...process.env,
           RSC_PROJECT_ROOT: buildDir,
-          RSC_SOURCE_DIR: app,
+          FIXTURE_SOURCE_DIR: app,
           RSC_OUT_DIR: buildDir,
           RSC_VITE_CONFIG: configPath,
         },
@@ -1049,7 +1016,7 @@ export default {
 
 export default {
   plugins: [
-    rscKit(),
+    rscKit({ sourceDir: process.env.FIXTURE_SOURCE_DIR }),
     {
       name: 'larabun-marker',
       transform(code, id) {
@@ -1071,7 +1038,7 @@ export default {
         env: {
           ...process.env,
           RSC_PROJECT_ROOT: buildDir,
-          RSC_SOURCE_DIR: app,
+          FIXTURE_SOURCE_DIR: app,
           RSC_OUT_DIR: buildDir,
           RSC_VITE_CONFIG: configPath,
         },
@@ -1301,7 +1268,7 @@ describe("intercept manifest reaches the browser entry", () => {
     writeFileSync(
       configPath,
       `import { rscKit } from ${JSON.stringify(join(packageRoot, "src/vite.ts"))}\n` +
-        "export default { plugins: [rscKit()] }\n",
+        "export default { plugins: [rscKit({ sourceDir: process.env.FIXTURE_SOURCE_DIR })] }\n",
     );
 
     const proc = Bun.spawnSync(
@@ -1311,7 +1278,7 @@ describe("intercept manifest reaches the browser entry", () => {
         env: {
           ...process.env,
           RSC_PROJECT_ROOT: buildDir,
-          RSC_SOURCE_DIR: app,
+          FIXTURE_SOURCE_DIR: app,
           RSC_OUT_DIR: buildDir,
           RSC_VITE_CONFIG: configPath,
         },
@@ -1350,12 +1317,12 @@ describe("intercept manifest reaches the browser entry", () => {
 });
 
 /**
- * The converse of the route.php rule: the marker only means anything because a
- * host said so. Without that configuration the same file is just a file, which
- * is what keeps the plugin publishable independently of any one backend.
+ * A backend's own file beside a page is just a file. There was a time a host
+ * could name one as the marker of a page that must not be stored; nothing can
+ * now, which is what keeps the plugin free of any one backend's conventions.
  */
-describe("route config is host-supplied", () => {
-  test("the same route.php is ignored when no host configures it", async () => {
+describe("a backend's file beside a page", () => {
+  test("a route.php there changes nothing about the build", async () => {
     const dir = mkdtempSync(join(tmpdir(), "larabun-noconf-"));
     const buildDir = mkdtempSync(join(tmpRoot(), "validate-"));
 
@@ -1380,14 +1347,12 @@ describe("route config is host-supplied", () => {
         env: {
           ...process.env,
           RSC_PROJECT_ROOT: buildDir,
-          RSC_SOURCE_DIR: dir,
+          FIXTURE_SOURCE_DIR: dir,
           RSC_OUT_DIR: buildDir,
           RSC_VITE_CONFIG: join(
             packageRoot,
             "tests/fixtures/vite.rsc.config.mjs",
           ),
-          RSC_ROUTE_CONFIG_FILE: "",
-          RSC_ROUTE_CONFIG_PATTERN: "",
         },
         stdout: "pipe",
         stderr: "pipe",

@@ -1,10 +1,10 @@
 /**
  * The plugin is published on its own, so it must assume no particular backend.
  *
- * Laravel's conventions — the `route.php` marker, the `laravel-rsc` import
- * prefix, `resources/js/rsc`, `bootstrap/rsc` — are supplied by the Laravel
- * package at build time. None may be a default here, or the plugin quietly
- * only fits one host.
+ * Laravel's conventions — a `route.php` beside a page, a `laravel-rsc` import
+ * prefix, `resources/js/rsc`, `bootstrap/rsc` — belong to a Laravel app's own
+ * config, where it names them. None may be a default here, or the plugin
+ * quietly only fits one host.
  */
 
 import { describe, expect, test } from 'bun:test'
@@ -51,15 +51,14 @@ describe('the plugin source', () => {
   const source = readFileSync(join(packageRoot, 'src/vite.ts'), 'utf-8')
 
   test('names no backend-specific file convention', () => {
-    // route.php is Laravel's marker for dynamic props; the plugin takes the
-    // filename and pattern from its host instead of knowing either.
+    // route.php was Laravel's marker for dynamic props. The plugin knows no
+    // such file, by that name or by one a host gives it.
     expect(source).not.toContain("'route.php'")
     expect(source).not.toContain('route.rb')
   })
 
   test('defaults no import prefix to a particular package', () => {
-    expect(source).not.toContain("packageAlias || 'laravel-rsc'")
-    expect(source).not.toContain("options.packageAlias || 'laravel-rsc'")
+    expect(source).not.toContain('laravel-rsc')
   })
 
   test('defaults no path to a backend layout', () => {
@@ -135,13 +134,9 @@ describe('a host that passes nothing', () => {
         RSC_PROJECT_ROOT: app,
         RSC_VITE_CONFIG: join(app, 'vite.config.mjs'),
         RSC_PACKAGE_DIR: join(packageRoot, 'src'),
-        // Deliberately no RSC_SOURCE_DIR / RSC_OUT_DIR:
-        // the plugin's own defaults are what is under test.
-        RSC_SOURCE_DIR: '',
+        // Deliberately no RSC_OUT_DIR, and no sourceDir in the config: the
+        // plugin's own defaults are what is under test.
         RSC_OUT_DIR: '',
-        RSC_PACKAGE_ALIAS: '',
-        RSC_ROUTE_CONFIG_FILE: '',
-        RSC_ROUTE_CONFIG_PATTERN: '',
       },
     })
 
@@ -153,38 +148,46 @@ describe('a host that passes nothing', () => {
   }, 180_000)
 })
 
-describe('the package alias', () => {
-  test('is not applied when the package is installed', async () => {
-    // An alias is a path rewrite and rewrites nothing through the package's
-    // own exports, so with both in play `<pkg>/Form` meant one thing to the
-    // bundler and another to the exports map. Installed, ordinary resolution
-    // has to win.
-    const root = mkdtempSync(join(tmpRoot(), 'alias-'))
-    // A scoped name is two directories, not one — checking for the scope alone
-    // would call any @rsc-kit package an install of this one.
-    mkdirSync(join(root, 'node_modules', '@rsc-kit', 'core'), { recursive: true })
+describe('an option a host driving the build once passed', () => {
+  const REMOVED = ['interceptManifestFile', 'routeConfig', 'packageAlias', 'devOrigin', 'staticPayloads']
+
+  const appRoot = () => {
+    const root = mkdtempSync(join(tmpRoot(), 'removed-'))
     mkdirSync(join(root, 'src', 'app'), { recursive: true })
     writeFileSync(join(root, 'src', 'app', 'page.tsx'), 'export default function P() { return null }')
 
-    const config = await configFor({ projectRoot: root, packageAlias: '@rsc-kit/core' })
-    const ownAlias = (config.resolve?.alias ?? []).filter((entry: { find: RegExp }) => entry.find.test('@rsc-kit/core/Link'))
+    return root
+  }
 
-    expect(ownAlias).toEqual([])
+  test.each(REMOVED)('%s is refused by name, with what to do instead', async (option) => {
+    // Vite does not typecheck a config, so one still passing the option would
+    // build as if it had not: the page a route config held back is stored,
+    // the import an alias answered resolves to nothing.
+    const root = appRoot()
+
+    await expect(configFor({ projectRoot: root, [option]: 'x' })).rejects.toThrow(
+      new RegExp(`${option} is no longer an option of rscKit\\(\\)\\.\\n\\n  ${option}: remove it`),
+    )
 
     rmSync(root, { recursive: true, force: true })
   })
 
-  test('is applied when it is not', async () => {
-    const root = mkdtempSync(join(tmpRoot(), 'alias-'))
-    mkdirSync(join(root, 'src', 'app'), { recursive: true })
-    writeFileSync(join(root, 'src', 'app', 'page.tsx'), 'export default function P() { return null }')
+  test('several are named together', async () => {
+    const root = appRoot()
 
-    const config = await configFor({ projectRoot: root, packageAlias: '@rsc-kit/core' })
-    const ownAlias = (config.resolve?.alias ?? []).filter((entry: { find: RegExp }) => entry.find.test('@rsc-kit/core/Link'))
-
-    expect(ownAlias).toHaveLength(1)
+    await expect(configFor({ projectRoot: root, packageAlias: '@rsc-kit/core', devOrigin: 'http://localhost:5173' })).rejects.toThrow(
+      /packageAlias, devOrigin are no longer an option/,
+    )
 
     rmSync(root, { recursive: true, force: true })
+  })
+
+  test('the environment variables that spelled them are not read', () => {
+    const source = readFileSync(join(packageRoot, 'src/vite.ts'), 'utf-8') + readFileSync(join(packageRoot, 'src/build-rsc-vite.ts'), 'utf-8')
+
+    for (const name of ['RSC_INTERCEPT_MANIFEST', 'RSC_ROUTE_CONFIG_FILE', 'RSC_ROUTE_CONFIG_PATTERN', 'RSC_PACKAGE_ALIAS', 'RSC_DEV_ORIGIN', 'RSC_STATIC_PAYLOADS', 'RSC_EXPORT_PATH', 'RSC_SOURCE_DIR', 'RSC_WATCH', 'RSC_DEV ', "RSC_DEV'"]) {
+      expect(source).not.toContain(name)
+    }
   })
 })
 
@@ -1066,41 +1069,10 @@ describe('what the app imports but nobody writes', () => {
   })
 })
 
-describe('the host route config', () => {
-  test('is reported per route, so a host need not walk the tree again', async () => {
-    const root = mkdtempSync(join(tmpRoot(), 'cfgman-'))
-
-    mkdirSync(join(root, 'src/app/docs/[slug]'), { recursive: true })
-    writeFileSync(join(root, 'src/app/page.tsx'), 'export default function P() { return null }')
-    writeFileSync(join(root, 'src/app/docs/[slug]/page.tsx'), 'export default function P() { return null }')
-    writeFileSync(join(root, 'src/app/route.php'), '<?php return 1;')
-    writeFileSync(join(root, 'src/app/docs/route.php'), '<?php return 1;')
-    writeFileSync(join(root, 'src/app/docs/[slug]/route.php'), '<?php return 1;')
-
-    await configFor({
-      projectRoot: root,
-      routeConfig: { file: 'route.php', dynamicPattern: /props\(/ },
-    })
-
-    const manifest = JSON.parse(readFileSync(join(root, '.rsc-kit', 'routes.json'), 'utf-8'))
-    const page = manifest.routes.find((r: any) => r.component === 'app/docs/[slug]/page')
-
-    // Relative to the project root: an absolute path is true only on the
-    // machine that built it, and building in a container is ordinary.
-    expect(page.config).toBe('src/app/docs/[slug]/route.php')
-    // Outermost first — the host applies them in order and lets the inner one
-    // win, so reversed they would silently resolve the opposite way — and
-    // never the page's own, which it applies separately and last.
-    expect(page.ancestorConfigs).toEqual(['src/app/route.php', 'src/app/docs/route.php'])
-
-    const root_ = manifest.routes.find((r: any) => r.component === 'app/page')
-    expect(root_.config).toBe('src/app/route.php')
-    expect(root_.ancestorConfigs).toEqual([])
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test('is absent for a host that names no such file', async () => {
+describe("a backend's file beside a page", () => {
+  test('is not in the route table', async () => {
+    // The table once carried the path of a host's route config, and of each
+    // one above it. Nothing reads them: a guard is a middleware.ts.
     const root = mkdtempSync(join(tmpRoot(), 'cfgman-'))
 
     mkdirSync(join(root, 'src/app'), { recursive: true })
@@ -1111,7 +1083,8 @@ describe('the host route config', () => {
 
     const manifest = JSON.parse(readFileSync(join(root, '.rsc-kit', 'routes.json'), 'utf-8'))
 
-    expect(manifest.routes[0].config).toBeNull()
+    expect(manifest.routes[0]).not.toHaveProperty('config')
+    expect(manifest.routes[0]).not.toHaveProperty('ancestorConfigs')
 
     rmSync(root, { recursive: true, force: true })
   })

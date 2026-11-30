@@ -27,8 +27,6 @@ const manifest = () =>
         loadings: [],
         slots: {},
         sections: [],
-        config: null,
-        ancestorConfigs: [],
         staticParams: false,
       },
     ],

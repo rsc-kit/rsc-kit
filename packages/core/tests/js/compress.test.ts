@@ -294,8 +294,6 @@ describe('a stored page and its payload', () => {
           loadings: [],
           slots: {},
           sections: [],
-          config: null,
-          ancestorConfigs: [],
           staticParams: false,
         },
       ],

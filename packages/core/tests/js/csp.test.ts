@@ -237,7 +237,7 @@ test('a nonce is 128 random bits, different every time', () => {
 })
 
 describe('the policy in vite dev', () => {
-  const dev = (p: ReturnType<typeof policy>, origin?: string) => policyValue(devContentSecurityPolicy(p, { origin }))
+  const dev = (p: ReturnType<typeof policy>) => policyValue(devContentSecurityPolicy(p))
 
   test("the default, with 'unsafe-eval' for React's development build", () => {
     expect(dev(policy())).toBe(
@@ -245,17 +245,10 @@ describe('the policy in vite dev', () => {
     )
   })
 
-  test("the dev server's origin and its socket, when the page comes from another one", () => {
-    expect(dev(policy(), 'http://localhost:5173/some/path')).toBe(
-      "default-src 'self' http://localhost:5173; base-uri 'self'; object-src 'none'; style-src-attr 'unsafe-inline'; " +
-        "script-src 'self' 'unsafe-eval' http://localhost:5173; connect-src 'self' ws://localhost:* ws://127.0.0.1:* http://localhost:* http://127.0.0.1:* http://localhost:5173 ws://localhost:5173; style-src 'self' http://localhost:5173",
-    )
-  })
-
   test("the author's own directives get it, and one closed with 'none' stays closed", () => {
-    const value = dev(policy({ 'script-src': "'self'", 'style-src': "'self'", 'font-src': "'none'" }), 'https://vite.test')
+    const value = dev(policy({ 'script-src': "'self'", 'style-src': "'self'", 'font-src': "'none'" }))
 
-    expect(value).toBe("script-src 'self' 'unsafe-eval' https://vite.test; style-src 'self' https://vite.test; font-src 'none'")
+    expect(value).toBe("script-src 'self' 'unsafe-eval'; style-src 'self'; font-src 'none'")
   })
 
   test("the dev server's own socket, on a page the backend serves", () => {
@@ -271,7 +264,7 @@ describe('the policy in vite dev', () => {
   test('the policy it was given is left as it was', () => {
     const p = policy()
 
-    devContentSecurityPolicy(p, { origin: 'http://localhost:5173' })
+    devContentSecurityPolicy(p)
     expect(p).toEqual(policy())
   })
 })

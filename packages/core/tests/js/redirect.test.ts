@@ -33,8 +33,6 @@ function manifestFor(): RouteManifest {
         loadings: [],
         slots: {},
         sections: [],
-        config: null,
-        ancestorConfigs: [],
         staticParams: false,
       },
     ],

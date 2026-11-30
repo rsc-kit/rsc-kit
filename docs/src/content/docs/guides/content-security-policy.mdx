@@ -214,9 +214,7 @@ refused while you work. It adds:
 - `'unsafe-eval'` in `script-src`, which React's development build needs;
 - the local dev server in `connect-src` (`ws://localhost:*` and
   `127.0.0.1`, where Vite's HMR client goes when the page is served from
-  `my-app.test`);
-- the dev server's origin and its socket, when the page comes from another
-  one (`devOrigin`).
+  `my-app.test`).
 
 None of these is ever in a build. Every page renders per request in dev, so
 every page is allowed by its nonce, and Vite's own inline styles (a CSS

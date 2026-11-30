@@ -47,8 +47,6 @@ function manifestOf(specs: Record<string, string[]>): RouteManifest {
       middleware: [],
       slots: {},
       sections: [],
-      config: null,
-      ancestorConfigs: [],
       staticParams: false,
     })),
     intercepts: [],
@@ -585,7 +583,7 @@ describe('server actions', () => {
     const pages = {
       version: 1,
       build: { output: 'server', exportPath: 'dist', payloadName: '' },
-      routes: [{ component: 'app/page', segments: [], layouts: [], loadings: [], middleware: [], slots: {}, sections: [], config: null, ancestorConfigs: [], staticParams: false }],
+      routes: [{ component: 'app/page', segments: [], layouts: [], loadings: [], middleware: [], slots: {}, sections: [], staticParams: false }],
       intercepts: [],
     }
     const streamed = () =>
@@ -2168,7 +2166,7 @@ test('a page that catches a backend 404 for an optional read still renders', asy
   const manifest: any = {
     version: 1,
     build: { output: 'server', exportPath: 'dist', payloadName: '' },
-    routes: [{ component: 'app/page', segments: [], layouts: [], loadings: [], middleware: [], slots: {}, sections: [], config: null, ancestorConfigs: [], staticParams: false }],
+    routes: [{ component: 'app/page', segments: [], layouts: [], loadings: [], middleware: [], slots: {}, sections: [], staticParams: false }],
     intercepts: [],
   }
   const response = await createRscHandler({ engine, manifest })(new Request('http://x/'))

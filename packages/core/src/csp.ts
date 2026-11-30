@@ -191,9 +191,8 @@ function extendDefault(added: [string, string[]][], fail: (why: string) => never
  *   - `'unsafe-eval'` in script-src. React's development build evaluates code
  *     for its debugging features (owner stacks, server logs replayed in the
  *     browser) and says so in the console when it cannot. Never in a build.
- *   - The dev server's origin, when the page is served from another one (a
- *     backend in front, `devOrigin`): its modules, styles and fonts load from
- *     there, and its HMR socket connects there.
+ *   - The local dev server in connect-src, where Vite's HMR client goes when
+ *     a backend in front serves the page.
  *
  * Every page renders per request in dev, so every page is allowed by its
  * nonce, where a build hashes the pages it stores. Vite's own inline styles -
@@ -204,12 +203,9 @@ const LOCAL_DEV_SOCKETS = ["ws://localhost:*", "ws://127.0.0.1:*", "http://local
 
 export function devContentSecurityPolicy(
   policy: ContentSecurityPolicy,
-  options: { origin?: string } = {},
 ): ContentSecurityPolicy {
   const map = new Map(policy.directives.map(([name, sources]) => [name, [...sources]]));
   const fallback = map.get("default-src");
-  const origin = options.origin ? new URL(options.origin).origin : "";
-  const socket = origin ? origin.replace(/^http/, "ws") : "";
   // Only to a directive the policy has: one it leaves out falls back to
   // default-src, which gets the same. One the author closed with 'none' stays
   // closed: dev adds what it needs, never what the author refused.
@@ -233,14 +229,6 @@ export function devContentSecurityPolicy(
   if (!map.has("connect-src") && fallback) map.set("connect-src", [...fallback]);
 
   plus("connect-src", [...LOCAL_DEV_SOCKETS]);
-
-  if (origin) {
-    for (const name of ["default-src", "script-src", "script-src-elem", "style-src", "style-src-elem", "font-src", "img-src"]) {
-      plus(name, [origin]);
-    }
-
-    plus("connect-src", [origin, socket]);
-  }
 
   return { ...policy, directives: [...map] };
 }

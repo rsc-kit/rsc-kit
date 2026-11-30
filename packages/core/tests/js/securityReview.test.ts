@@ -27,8 +27,6 @@ const route = (url: string, component: string, extra: Record<string, unknown> = 
   loadings: [],
   slots: {},
   sections: [],
-  config: null,
-  ancestorConfigs: [],
   staticParams: false,
   ...extra,
 })

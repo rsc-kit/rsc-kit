@@ -24,8 +24,6 @@ const route = (url: string, component: string) => ({
   loadings: [],
   slots: {},
   sections: [],
-  config: null,
-  ancestorConfigs: [],
   staticParams: false,
 })
 

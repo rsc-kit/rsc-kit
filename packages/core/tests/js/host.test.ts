@@ -554,6 +554,16 @@ describe('server actions', () => {
     expect(((await throwForFailedAction(saved).catch((e) => e)) as { revalidated: string[] }).revalidated).toEqual([])
   })
 
+  test('an action id the build never registered is a 404, not a failure', async () => {
+    const engine = fakeEngine(async () => {
+      throw Object.assign(new Error('Unknown server action'), { unknownAction: true })
+    })
+    const handle = createRscHandler({ engine: engine as never, manifest })
+    const response = (await handle(new Request('http://x/_rsc/action', { method: 'POST', headers: { 'X-RSC-Action': 'toString#constructor' }, body: '[]' })))!
+
+    expect(response.status).toBe(404)
+  })
+
   test('an action that throws anything else still fails as before', async () => {
     const engine = fakeEngine(async () => {
       throw new Error('orders table is missing')

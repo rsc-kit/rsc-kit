@@ -532,6 +532,49 @@ describe('batching', () => {
     expect(seen[0].headers['x-rsc-render']).not.toBe(seen[1].headers['x-rsc-render'])
   })
 
+  // An action carries the page it was posted from and no render id, so two
+  // guests with no cookie posting the same form at once sent the same
+  // headers - and their sign-ups shared a batch, which cannot set a cookie:
+  // both were registered, and neither was signed in.
+  test('an action is never batched, even with another identical to it', async () => {
+    const { postedFrom } = await import('../../src/request')
+    const { fetchImpl } = batchingHost((name) => ({ result: name }))
+    const seen: unknown[] = []
+    const call = httpHostCalls({
+      ...base,
+      fetch: (async (url: any, init: any) => {
+        const response = await fetchImpl(url, init)
+        const body = JSON.parse(String(init.body))
+        const headers = new Headers(response.headers)
+
+        headers.append('Set-Cookie', `session=${body.function ?? 'batch'}`)
+        seen.push(body)
+
+        return new Response(await response.text(), { status: response.status, headers })
+      }) as unknown as typeof fetch,
+    })
+
+    const signUp = () =>
+      withRequest(new Request('http://app.test/_rsc/action', { method: 'POST' }), () =>
+        withResponseDraft(async ({ taken }) => {
+          postedFrom({ url: 'http://app.test/register', params: {} })
+          await call('Registration.store')
+          postedFrom(null)
+
+          return taken().getSetCookie()
+        }),
+      )
+
+    const [ada, bob] = await Promise.all([signUp(), signUp()])
+
+    expect(seen).toEqual([
+      { function: 'Registration.store', args: [] },
+      { function: 'Registration.store', args: [] },
+    ])
+    expect(ada).toEqual(['session=Registration.store'])
+    expect(bob).toEqual(['session=Registration.store'])
+  })
+
   test('a refusal inside a batch reaches the caller that was refused, and no one else', async () => {
     const { fetchImpl } = batchingHost((name) =>
       name === 'Orders.create'

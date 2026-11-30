@@ -669,7 +669,14 @@ export function httpHostCalls(
     // Alone, never in a batch: the envelope has no room for it, and a check
     // is one call by definition.
     const validate = checkedCall(name)
-    const settled = validate ? await single(name, args, headers, validate) : await enqueue(name, args, headers)
+    // An action alone too. A batch cannot set a cookie, and an action's
+    // calls carry no render id to keep them apart: two guests signing up at
+    // once sent the same headers, shared a batch, and neither was signed in.
+    const settled = validate
+      ? await single(name, args, headers, validate)
+      : actionPage() !== null
+        ? await single(name, args, headers)
+        : await enqueue(name, args, headers)
 
     return interpretReply(name, settled, onRevalidate)
   }

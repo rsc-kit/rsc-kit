@@ -45,9 +45,10 @@ build there is no visitor, and the headers are absent.
 ### The visitor's address and browser
 
 **`X-Rsc-Client-Ip` is the visitor's address**, not the renderer's. It is the
-peer the renderer's server accepted the page request from, or the first hop
-of `X-Forwarded-For` when the renderer runs with `RSC_TRUST_FORWARDED=1`
-behind a proxy of its own.
+peer the renderer's server accepted the page request from, or, when the
+renderer runs with `RSC_TRUST_FORWARDED=N` behind N proxies of its own, the
+`X-Forwarded-For` hop the outermost of them appended, counted from the right.
+Never the leftmost: a proxy appends to the chain the visitor sent.
 
 Believe it only once the secret matches - before that, anybody can send it.
 Then use it in place of the connection's address, which is the renderer's and

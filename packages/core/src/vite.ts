@@ -1830,7 +1830,7 @@ function routeManifest(): RouteManifest {
       slots,
       sections: sectionsOf(name, layouts),
       hostMiddleware: hostMiddleware(dirOf(name)),
-      staticParams: hasStaticParams(components.get(name)!.absPath),
+      staticParams: listsItsUrls(name, layouts, (n) => components.get(n)!.absPath),
       ...revalidateOf([...layouts, name].map((n) => components.get(n)!.absPath)),
       ...declaredName(components.get(name)!.absPath),
     });
@@ -4953,6 +4953,26 @@ function unwrapTypes(node: AstNode | null): AstNode | null {
   return node;
 }
 
+/**
+ * Whether the build is told every value a route's params take: by its page's
+ * generateStaticParams, or by layouts above it whose own segments cover every
+ * param the route has. A layout lists the values of its own segments, as in
+ * Next, so app/[locale]/layout.tsx returning the locales lists them for every
+ * page beneath it, and a page no deeper than that needs no list of its own.
+ */
+export function listsItsUrls(page: string, layouts: string[], absPath: (name: string) => string): boolean {
+  if (hasStaticParams(absPath(page))) return true;
+
+  const listed = new Set(
+    layouts
+      .filter((layout) => hasStaticParams(absPath(layout)))
+      .flatMap((layout) => urlSegments(layout).filter((s) => s.type !== "static").map((s) => s.value)),
+  );
+  const params = urlSegments(page).filter((s) => s.type !== "static");
+
+  return listed.size > 0 && params.every((s) => listed.has(s.value));
+}
+
 function hasStaticParams(absPath: string): boolean {
   return exportedDeclarations(topLevel(absPath).body).some((declaration) =>
     declaration.type === "FunctionDeclaration"
@@ -5179,15 +5199,17 @@ const FALLBACK_BODY = `  const FALLBACK_ORIGIN = fallbackOrigin()
 
   // And never the visitor's own. The backend trusts this proxy, so an
   // X-Forwarded-For the browser wrote would be read as the client address -
-  // a visitor choosing their own IP for a throttle on /login. Nothing here
-  // knows the peer's address to put in its place, so the chain is dropped
-  // unless this server sits behind a proxy of its own that wrote it, which
-  // RSC_TRUST_FORWARDED=1 says.
-  if (!(typeof process !== 'undefined' && process.env.RSC_TRUST_FORWARDED === '1')) {
-    for (const name of ['x-forwarded-for', 'forwarded', 'x-real-ip', 'x-client-ip', 'x-forwarded-port', 'x-forwarded-prefix']) {
-      headers.delete(name)
-    }
+  // a visitor choosing their own IP for a throttle on /login. The chain is
+  // replaced by the one address the renderer itself derived - the peer, or
+  // the hop RSC_TRUST_FORWARDED says a proxy of this deployment appended -
+  // so the backend reads the same visitor here as in X-Rsc-Client-Ip.
+  for (const name of ['x-forwarded-for', 'forwarded', 'x-real-ip', 'x-client-ip', 'x-forwarded-port', 'x-forwarded-prefix']) {
+    headers.delete(name)
   }
+
+  const visitor = clientAddress(request)
+
+  if (visitor !== null) headers.set('x-forwarded-for', visitor)
 
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD'
 
@@ -5508,7 +5530,7 @@ ${
 import { shareRender } from ${JSON.stringify(join(packageDir, "sharedRenders"))}
 import { PathnameProvider } from ${JSON.stringify(join(packageDir, "js/PathnameProvider"))}
 import { DefaultRouteError } from ${JSON.stringify(join(packageDir, "js/DefaultRouteError"))}
-import { guardsPassed, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, "request"))}
+import { clientAddress, guardsPassed, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, "request"))}
 import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyError } from ${JSON.stringify(join(packageDir, "routeSchema"))}
 import { notFoundDigest, isNotFoundSignal, recordNotFound } from ${JSON.stringify(join(packageDir, "notFound"))}
 import { noteRequestRead, notePageProps, urlOf } from ${JSON.stringify(join(packageDir, "request"))}
@@ -5777,7 +5799,7 @@ function routeWrites(component: string, layouts: LayoutEntry[], tag: 'charset' |
   return [...layouts.map((l) => l.component), component].some((name) => metadataMap[name]?.writes?.[tag] === true)
 }
 
-const staticParamsMap: Record<string, () => any> = {
+const staticParamsMap: Record<string, (args: { params: Record<string, string> }) => any> = {
 ${paramEntries.join("\n")}
 }
 
@@ -5895,14 +5917,16 @@ export async function auditActions(ids: string[]): Promise<{ id: string; client:
  * nothing to build. Collapsing them silently prerenders nothing for a route
  * that asked for everything, or the reverse.
  */
-export async function getStaticParams(component: string): Promise<Record<string, string>[] | null> {
+export async function getStaticParams(component: string, params: Record<string, string> = {}): Promise<Record<string, string>[] | null> {
   await instrumented()
 
   const generate = staticParamsMap[component]
 
   if (!generate) return null
 
-  return (await generate()) as Record<string, string>[]
+  // The values the layouts above already chose, as Next passes them: a page
+  // under [locale] can list the slugs of that locale.
+  return (await generate({ params })) as Record<string, string>[]
 }
 
 // The host installs its callable via installHostFn. The global must be set
@@ -6739,6 +6763,19 @@ async function renderTree(
         if (tw.images != null && !twitterFile) images('twitter:image', tw.images)
       }
 
+      // Links, not meta: the url search engines should index, and the same
+      // page in each other language. A crawler wants them absolute, so they
+      // are made so against metadataBase like og:url.
+      if (md.alternates) {
+        const alt = md.alternates as { canonical?: unknown; languages?: Record<string, unknown> }
+
+        if (alt.canonical != null) head.push(createElement('link', { key: '__canon', rel: 'canonical', href: absolute(alt.canonical) }))
+
+        for (const [lang, href] of Object.entries(alt.languages ?? {})) {
+          if (href != null) head.push(createElement('link', { key: '__hl_' + lang, rel: 'alternate', hrefLang: lang, href: absolute(href) }))
+        }
+      }
+
       // icons is links, not meta. A string is one icon; an object names which
       // rel each is for. The ones found in app/ are already in APP_HEAD above,
       // so this is for an app that wants to say it explicitly.
@@ -6819,7 +6856,7 @@ async function renderTree(
       // still renders, except the flat share-card spellings, which were
       // removed: dropped in silence, a page would lose its card and nothing
       // would say so, so it is refused by name instead.
-      const structured = new Set(['title', 'description', 'robots', 'metadataBase', 'openGraph', 'twitter', 'icons', 'appleWebApp', 'other'])
+      const structured = new Set(['title', 'description', 'robots', 'metadataBase', 'alternates', 'openGraph', 'twitter', 'icons', 'appleWebApp', 'other'])
       const named = Object.entries(md).filter(([k]) => !structured.has(k))
       const flat = named.find(([k]) => /^(og|twitter):/.test(k))
 
@@ -7252,6 +7289,34 @@ function refusalAsResult(error: unknown): Record<string, unknown> | null {
   return null
 }
 
+/**
+ * The ids a form post names for React's decodeAction: \`$ACTION_ID_<id>\`
+ * for an action with nothing bound, and \`$ACTION_REF_<n>\` beside the
+ * metadata in \`$ACTION_<n>:0\` for one bound to arguments. An entry whose
+ * metadata is not readable names an id nothing registered.
+ */
+function formActionIds(formData: FormData): string[] {
+  const ids: string[] = []
+
+  for (const key of new Set(formData.keys())) {
+    if (key.startsWith('$ACTION_ID_')) {
+      ids.push(key.slice('$ACTION_ID_'.length))
+    } else if (key.startsWith('$ACTION_REF_')) {
+      let id: unknown
+
+      try {
+        id = JSON.parse(String(formData.get('$ACTION_' + key.slice('$ACTION_REF_'.length) + ':0'))).id
+      } catch {
+        id = null
+      }
+
+      ids.push(typeof id === 'string' ? id : '')
+    }
+  }
+
+  return ids
+}
+
 export async function handleRscFormPost(
   component: string,
   props: Record<string, unknown> = {},
@@ -7272,6 +7337,12 @@ export async function handleRscFormPost(
   // never happened, and the action is not run. Taken out either way, so a
   // person's post reaches the action as their fields alone.
   const caught = sprungForm(formData)
+
+  // Every id the form names must be one the build registered, as on the
+  // action endpoint - see knownAction(). React's decoder loads whatever an
+  // id names and keeps the last: <module>#toString found Object's own, and
+  // it was called with the form. Throws unknownAction, which is a 404.
+  if (!caught) for (const id of formActionIds(formData)) await knownAction(id)
 
   // The function the form named, bound to what it posted. Nothing named -
   // a plain form posted here by mistake - and the page simply renders.

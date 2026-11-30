@@ -376,10 +376,12 @@ export function scopeWords(manifest: PluginManifest, labelOf: (resource: string)
 export function publicHttps(url: URL): boolean {
   if (url.protocol !== 'https:') return false
 
-  const host = url.hostname.replace(/^\[|\]$/g, '')
+  // A name may end in a dot - localhost. is localhost - and one with no dot
+  // in it is a machine on this network, not a host on the internet.
+  const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '')
 
   if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) return false
-  if (/^[\d.]+$/.test(host) || host.includes(':')) return false
+  if (/^[\d.]+$/.test(host) || host.includes(':') || !host.includes('.')) return false
 
   return true
 }
@@ -393,11 +395,34 @@ async function bounded(response: Response, limit: number): Promise<string> {
 
   if (declared > limit) throw new Error(`[admin] the answer is ${declared} bytes, over ${limit}`)
 
-  const body = await response.text()
+  // Counted as it arrives, in bytes, and stopped at the limit: a length is
+  // only what the sender said, and read whole first, a body with none was
+  // held in memory in full before it was refused.
+  const reader = response.body?.getReader()
 
-  if (body.length > limit) throw new Error(`[admin] the answer is over ${limit} bytes`)
+  if (!reader) return ''
 
-  return body
+  const decoder = new TextDecoder()
+  let body = ''
+  let bytes = 0
+
+  for (;;) {
+    const { done, value } = await reader.read()
+
+    if (done) break
+
+    bytes += value.byteLength
+
+    if (bytes > limit) {
+      await reader.cancel().catch(() => {})
+
+      throw new Error(`[admin] the answer is over ${limit} bytes`)
+    }
+
+    body += decoder.decode(value, { stream: true })
+  }
+
+  return body + decoder.decode()
 }
 
 /** A manifest, fetched and checked. Redirects are refused: a url allowed once must not lead somewhere that was not. */
@@ -541,10 +566,10 @@ function remoteSource(installation: Installation, resource: string, allow: (url:
       return isObject(answer) && answer.row !== undefined && answer.row !== null ? row(answer.row, plugin) : null
     },
     async create(values, context) {
-      return row((await call({ type: 'create', resource, values }, context)) as { row?: unknown } | null, plugin).row as Record<string, unknown>
+      return row(row(await call({ type: 'create', resource, values }, context), plugin).row, plugin)
     },
     async update(id, values, context) {
-      return row((await call({ type: 'update', resource, id, values }, context)) as { row?: unknown } | null, plugin).row as Record<string, unknown>
+      return row(row(await call({ type: 'update', resource, id, values }, context), plugin).row, plugin)
     },
     async delete(id, context) {
       await call({ type: 'delete', resource, id }, context)

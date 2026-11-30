@@ -198,7 +198,7 @@ describe('where a panel may send a call', () => {
   test('by default, https to a public name', () => {
     expect(publicHttps(new URL('https://plugin.example.com/x'))).toBe(true)
 
-    for (const url of ['http://plugin.example.com', 'https://localhost', 'https://169.254.169.254', 'https://10.0.0.1', 'https://[::1]', 'https://db.internal']) {
+    for (const url of ['http://plugin.example.com', 'https://localhost', 'https://169.254.169.254', 'https://10.0.0.1', 'https://[::1]', 'https://db.internal', 'https://localhost.', 'https://metadata.google.internal.', 'https://intranet']) {
       expect(publicHttps(new URL(url))).toBe(false)
     }
   })

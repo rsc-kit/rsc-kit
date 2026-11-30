@@ -415,6 +415,34 @@ describe('httpHostCalls', () => {
     expect(seen[1]['x-rsc-prefetch']).toBeUndefined()
   })
 
+  // The header is the visitor's to send. On a post it told the backend to put
+  // their session back as it was - after the action had run and counted an
+  // attempt there - and dropped the cookie that signed them in.
+  test('a post is never a prefetch, whatever its headers say', async () => {
+    const seen: Record<string, string>[] = []
+    const fetchImpl = (async (_url: unknown, init: any) => {
+      seen.push(Object.fromEntries(Object.entries(init.headers).map(([k, v]) => [k.toLowerCase(), String(v)])))
+      const headers = new Headers({ 'content-type': 'application/json' })
+
+      headers.append('Set-Cookie', 'session=abc; Path=/; HttpOnly')
+
+      return new Response(JSON.stringify({ result: 'ok' }), { headers })
+    }) as unknown as typeof fetch
+    const call = httpHostCalls({ ...base, fetch: fetchImpl })
+    const cookies = await withRequest(
+      new Request('https://app.test/_rsc/action', { method: 'POST', headers: { 'X-RSC-Prefetch': '1' }, body: '[]' }),
+      () =>
+        withResponseDraft(async ({ taken }) => {
+          await call('Auth.attempt')
+
+          return taken().getSetCookie()
+        }),
+    )
+
+    expect(seen[0]['x-rsc-prefetch']).toBeUndefined()
+    expect(cookies).toEqual(['session=abc; Path=/; HttpOnly'])
+  })
+
   test('a cookie set after the response went out is said, not silently dropped', async () => {
     const fetchImpl = (async () =>
       new Response(JSON.stringify({ result: 1 }), {

@@ -7,3 +7,10 @@
 
 /*.md
   Content-Type: text/markdown; charset=utf-8
+
+# Nothing here is meant to be framed or sniffed, and every url is https.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN
+  Strict-Transport-Security: max-age=63072000

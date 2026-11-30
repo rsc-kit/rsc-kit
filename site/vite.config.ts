@@ -46,6 +46,13 @@ export default defineConfig({
     }),
     rscKit({
       sourceDir: 'src',
+      // The same on every page, so the stored page keeps its place in a cache.
+      headers: {
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
+        'X-Frame-Options': 'DENY',
+        'Strict-Transport-Security': 'max-age=63072000',
+      },
     }),
     react(),
   ],

@@ -69,6 +69,11 @@ jobs:
       - name: Admin panel tests
         run: bun test packages/press/tests
 
+      # The example edge against a stand-in origin and cache: what it does
+      # when the origin is wrong or away, which only reading it used to check.
+      - name: Edge worker example tests
+        run: bun test examples/cloudflare-edge-worker/tests
+
   package:
     name: Packs, installs and imports (Node + Bun)
     runs-on: ubuntu-latest

@@ -57,6 +57,7 @@ interface Marker {
 }
 
 interface Page {
+  v: 2
   build: string
   html: string
   state: string
@@ -66,12 +67,14 @@ interface Page {
   headers?: Record<string, string>
   /**
    * The placeholder in `headers` this worker replaces with a nonce of its own,
-   * new for every response, and sends to the resume as Edge-Nonce.
+   * new for every response, and sends to the resume as Edge-Nonce. Always
+   * NONCE: v2 defines no other value.
    */
-  nonce?: string
+  nonce?: typeof NONCE
 }
 
 const PAGE = '/_edge/page'
+const NONCE = '{edge-nonce}'
 const RESUME = '/_edge/resume'
 
 /** What a shell cannot depend on, so a url carrying only these may have one. */
@@ -88,6 +91,8 @@ export default {
     const path = decoded(url.pathname)
 
     if (
+      // A marker this worker cannot read says nothing it may act on.
+      marker === false ||
       path === null ||
       !servable(request, url, marker) ||
       (marker !== null &&
@@ -98,8 +103,10 @@ export default {
     }
 
     const cache = caches.default
-    // Per path, never per pattern: /docs/a and /docs/b may have their own.
-    const shellKey = new Request(`${base(env)}${PAGE}?path=${encodeURIComponent(path)}`)
+    // By release and path, under the origin's name so two deployments on one
+    // zone keep apart. Per path, never per pattern: /docs/a and /docs/b may
+    // have their own.
+    const shellKey = new Request(`${base(env)}/_edge/cache?build=${marker?.build ?? ''}&path=${encodeURIComponent(path)}`)
     const cached = await cache.match(shellKey)
 
     // Nothing cached yet. The visitor is not made to wait for the cache to
@@ -133,10 +140,23 @@ export default {
       })
     }
 
-    const encoder = new TextEncoder()
     // The policy's nonce, for this response alone: the holes' scripts run by
     // it, so it is never in what was cached, and never sent twice.
     const nonce = shell.nonce ? newNonce() : undefined
+    const headers = {
+      ...withNonce(shell.headers, shell.nonce, nonce),
+      'Content-Type': 'text/html; charset=utf-8',
+      // The shell was cacheable; this response is not. It carries the holes,
+      // which were rendered for this visitor.
+      'Cache-Control': 'private, no-store',
+    }
+
+    // A HEAD has no body for the holes to follow, so the origin is not asked
+    // for them.
+    if (request.method === 'HEAD') return new Response(null, { headers })
+
+    const encoder = new TextEncoder()
+    let gone = false
 
     // The shell goes out BEFORE the origin is asked anything.
     //
@@ -157,26 +177,25 @@ export default {
       async start(controller) {
         controller.enqueue(encoder.encode(shell.html))
 
-        const resumed = await resume(env, request, `${path}${url.search}`, shell, nonce)
-
-        // A deploy happened since this shell was cached. A stale shell does
-        // NOT make the resume fail — it replays against slots that have since
-        // moved, React reports a tree mismatch and falls back to client
-        // rendering. Evict so the next visitor gets a current one; this one
-        // still gets their holes from the client.
-        if (
-          !resumed.ok ||
-          !(resumed.headers.get('Content-Type') ?? '').startsWith('text/html') ||
-          resumed.headers.get('Edge-Build') !== shell.build
-        ) {
-          ctx.waitUntil(cache.delete(shellKey))
-
-          return controller.close()
-        }
-
-        const reader = resumed.body!.getReader()
-
         try {
+          const resumed = await resume(env, request, `${path}${url.search}`, shell, nonce)
+
+          // A deploy happened since this shell was cached. A stale shell does
+          // NOT make the resume fail — it replays against slots that have
+          // since moved, React reports a tree mismatch and falls back to
+          // client rendering. So the build is checked, not only the status.
+          if (
+            !resumed.ok ||
+            !(resumed.headers.get('Content-Type') ?? '').startsWith('text/html') ||
+            resumed.headers.get('Edge-Build') !== shell.build
+          ) {
+            await resumed.body?.cancel()
+
+            throw new Error(`the resume answered ${resumed.status}, build ${resumed.headers.get('Edge-Build')}`)
+          }
+
+          const reader = resumed.body!.getReader()
+
           while (true) {
             const { done, value } = await reader.read()
 
@@ -184,21 +203,26 @@ export default {
 
             controller.enqueue(value)
           }
-        } finally {
-          controller.close()
+        } catch (error) {
+          // The visitor left: nothing failed, and nothing is left to end.
+          if (gone) return
+
+          // Any failure, an origin that could not be reached included: the
+          // page ends at the shell, never as a broken response. Evict so the
+          // next visitor gets a current one; this one still gets their holes
+          // from the client.
+          console.error(`[edge] ${path}:`, error)
+          ctx.waitUntil(cache.delete(shellKey))
         }
+
+        controller.close()
+      },
+      cancel() {
+        gone = true
       },
     })
 
-    return new Response(request.method === 'HEAD' ? null : body, {
-      headers: {
-        ...withNonce(shell.headers, shell.nonce, nonce),
-        'Content-Type': 'text/html; charset=utf-8',
-        // The shell was cacheable; this response is not. It carries the holes,
-        // which were rendered for this visitor.
-        'Cache-Control': 'private, no-store',
-      },
-    })
+    return new Response(body, { headers })
   },
 }
 
@@ -245,12 +269,22 @@ function matches(pattern: string, path: string): boolean {
   return want.length === have.length
 }
 
-function markerOf(env: Env): Marker | null {
+/**
+ * The release's marker, or null when none was set. False for one this worker
+ * cannot read, a `v` it does not know or not JSON at all: an edge refuses
+ * that, so every request goes to the origin, rather than being served as if
+ * there were no marker.
+ */
+function markerOf(env: Env): Marker | null | false {
   if (!env.EDGE_MARKER) return null
 
-  const marker = JSON.parse(env.EDGE_MARKER) as Marker
+  try {
+    const marker = JSON.parse(env.EDGE_MARKER) as Marker
 
-  return marker.v === 2 ? marker : null
+    return marker.v === 2 ? marker : false
+  } catch {
+    return false
+  }
 }
 
 function decoded(pathname: string): string | null {
@@ -350,7 +384,11 @@ async function warm(env: Env, cache: Cache, key: Request, path: string, marker: 
 
   if (!response.ok) return
 
-  const { build, html, state, complete, headers, nonce } = (await response.json()) as Page
+  const { v, build, html, state, complete, headers, nonce } = (await response.json()) as Page
+
+  // An answer in a version this worker does not speak, or with a nonce
+  // placeholder v2 does not define, or on a whole page: refused.
+  if (v !== 2 || (nonce !== undefined && (nonce !== NONCE || complete))) return
 
   // A whole page without the marker to check its build against: not kept.
   if (complete && !marker) return

@@ -3586,7 +3586,9 @@ worth attacking. Every host call carries the visitor's address
 (X-Rsc-Client-Ip), so Laravel's throttle:5,1 on the action counts each
 visitor ($request->ip()), as Go's rsckit.ClientIP(ctx) does. Behind a load
 balancer or Cloudflare set RSC_TRUST_FORWARDED=1 on the renderer, or every
-visitor arrives as the balancer. The same flag has the renderer believe
+visitor arrives as the balancer; behind two in a row (Cloudflare in front of a
+balancer) set it to 2. The address is the X-Forwarded-For hop those proxies
+appended, counted from the right - never the leftmost, which the visitor wrote. The same flag has the renderer believe
 X-Forwarded-Host and X-Forwarded-Proto from a proxy on another machine; from
 its own machine it believes them without it, and from anywhere else not at all.
 The visitor's User-Agent rides along too (X-Rsc-Client-User-Agent):

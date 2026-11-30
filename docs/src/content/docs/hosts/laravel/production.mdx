@@ -77,8 +77,14 @@ visitor would pick their own address for Laravel's throttles. It sends the
 address it accepted the page request from instead, and the package makes that
 `$request->ip()` once the secret matches, whatever `trustProxies` says. If the
 renderer sits behind a proxy of its own that writes those headers (a load
-balancer, Cloudflare), set `RSC_TRUST_FORWARDED=1` on the renderer and the
-first hop is the visitor's address.
+balancer, Cloudflare), set `RSC_TRUST_FORWARDED=1` on the renderer: the
+visitor's address is then the last `X-Forwarded-For` hop, the one that proxy
+appended. A proxy adds to the chain rather than replacing it, so everything to
+the left of its hop is whatever the visitor sent and is never read. With two
+proxies in a row - Cloudflare in front of a load balancer - set
+`RSC_TRUST_FORWARDED=2`, and the renderer counts two hops from the right. The
+renderer forwards that one address to Laravel as `X-Forwarded-For` too, so
+`$request->ip()` agrees with it on a url the renderer hands on.
 
 The same setting decides `X-Forwarded-Host` and `X-Forwarded-Proto`. The
 renderer believes them from a connection on its own machine, which is where

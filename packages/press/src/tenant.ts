@@ -14,7 +14,7 @@ import type { DataSource, SourceContext } from './resource.js'
 export function perTenant<Row, Values>(make: (tenantId: string) => DataSource<Row, Values>): DataSource<Row, Values> {
   const made = new Map<string, DataSource<Row, Values>>()
   const of = ({ tenant }: SourceContext) => {
-    if (!tenant) throw new Error('[admin] perTenant() is for a panel with tenants; this request has none')
+    if (!tenant) throw new Error('[press] perTenant() is for a panel with tenants; this request has none')
 
     let source = made.get(tenant.id)
 

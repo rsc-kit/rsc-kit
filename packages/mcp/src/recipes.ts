@@ -807,8 +807,11 @@ there, since a backend's change never passes through the engine. The host also k
 repeat request is answered from the kept copy (X-RSC-Kit: cached, Age); past
 revalidate the stale copy goes out at once while one render replaces it;
 changed(tag) makes the next request for a page that read that tag render, on
-every instance, never stale. Kept in installCacheStore's store or 64 MB of
-memory; off in dev, on Homeport, and with pageCache: false. Whether a CDN answered is its own
+every instance, never stale. Kept in installCacheStore's store or 64 MB /
+10,000 pages of memory, under the url with its query sorted and campaign tags
+(utm_*, gclid, fbclid...) dropped: a url with them is answered from the copy
+kept without them, and what it renders itself is never kept - read utm_source
+in the browser, not in a revalidate page. Off in dev, on Homeport, and with pageCache: false. Whether a CDN answered is its own
 entry in Cache-Status (hit), never X-RSC-Kit, which is stored with the copy. Homeport's entry, named
 homeport and last, comes with its next engine release: look for hit in that entry, not anywhere in
 the header; stored is no proof, the next request's hit is. A static page, shell or asset hit has no
@@ -817,7 +820,8 @@ Authorization, and a cookie the backend sets is dropped - do NOT export it on
 a page that shows who is signed in. Otherwise the page is sent private,
 no-store with Cache-Status: rsc-kit; fwd=bypass; detail=<reason> (cookies,
 headers, request, connection, host-middleware, set-cookie, nonce, status,
-failed-render, payload-url) and a log line naming what read the visitor. It is
+failed-render, payload-url, payload-shape: a payload whose X-RSC headers are
+not the router's for the page, an intercepted one included) and a log line naming what read the visitor. It is
 not prerendered.
 
 FOR A SERVER IN FRONT THAT SERVES THE FILES (nginx, a CDN, a PHP front
@@ -1421,6 +1425,41 @@ NewPrinter(tag).Sprintf, or a map.
 Guide: read_guide('guides/internationalisation').`,
   },
   {
+    topic: 'vite-config',
+    summary: 'The vite.config.ts an app needs - nitro() builds the server and a build without it is refused; Tailwind needs an @source covering the app tree',
+    body: `\`\`\`ts
+import { defineConfig } from 'vite'
+import { nitro } from 'nitro/vite'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { rscKit } from '@rsc-kit/core/vite'
+
+export default defineConfig({
+  plugins: [nitro({ preset: 'node', serveStatic: 'inline' }), rscKit(), react(), tailwindcss()],
+})
+\`\`\`
+
+nitro() is not optional: it builds the server around the route tree. A vite
+build without it is REFUSED ("vite build has no nitro() plugin") - add the
+plugin and install nitro at the pinned version (how_to bun). The preset is
+where it runs: node, bun, cloudflare_module, vercel.
+
+TAILWIND NEEDS @source over the app tree, in the stylesheet:
+
+\`\`\`css
+@import 'tailwindcss';
+@source '../';
+\`\`\`
+
+A server component never enters the browser bundle, so without it every class
+a server component uses is missing from the CSS, the build succeeds, and the
+page arrives unstyled. The build WARNS "imports Tailwind with no @source
+covering src/app" and names the line to add. In a Laravel app the styles.css
+init wrote imports resources/css/app.css and carries the @source itself.
+
+Full guide: read_guide({ slug: 'installation' }).`,
+  },
+  {
     topic: 'fonts',
     summary: 'Self-hosted fonts from npm, and porting next/font',
     body: `There is no font loader. Install the font from Fontsource, import its
@@ -1579,6 +1618,9 @@ route.ts, [slug], [...path], (group), @slot, (.)intercept. "use client" and
 A (group) adds nothing to the url, so two groups can hold the same page:
 (home)/page.tsx and (preview)/(home)/page.tsx are both / and stop the build
 with an error naming both. Give one a real directory: (preview)/home/page.tsx.
+Each [param] in a url needs its own name - app/p/[id]/[id] stops the build, as
+do [__proto__], [constructor] and [prototype]. A [...path] catch-all also
+answers the url with nothing after it, path then "".
 
 IMPORTS
   next/link                    -> @rsc-kit/core/Link (href typed; search typed by the page's schema)

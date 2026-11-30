@@ -23,33 +23,11 @@
 //   searchParams  the page exists and the query was wrong, which is the
 //                 nearest error.tsx — the same place any other bad input goes.
 
+import { issuesToErrors, type StandardSchemaV1 } from './js/standardSchema.js'
 import { NotFoundSignal } from './notFound.js'
 import type { ApiPattern } from './routes.js'
 
-/**
- * Standard Schema, restated rather than depended on.
- *
- * It is an interface, and a package for it would be a dependency that ships
- * nothing. Kept to the shape this module reads.
- */
-export interface StandardSchemaV1<Input = unknown, Output = Input> {
-  readonly '~standard': {
-    readonly version: 1
-    readonly vendor: string
-    readonly validate: (
-      value: unknown,
-    ) => StandardSchemaResult<Output> | Promise<StandardSchemaResult<Output>>
-    readonly types?: { readonly input: Input; readonly output: Output }
-  }
-}
-
-interface StandardSchemaResult<Output> {
-  readonly value?: Output
-  readonly issues?: ReadonlyArray<{
-    readonly message: string
-    readonly path?: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }>
-  }>
-}
+export type { StandardSchemaV1 }
 
 /** What a page gets from its own `params` export, already parsed. */
 export type ParamsOf<S> = S extends StandardSchemaV1<unknown, infer Out> ? Out : never
@@ -167,27 +145,6 @@ export function isSearchParamsError(error: unknown): error is SearchParamsError 
   return (
     typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[MARK] === true
   )
-}
-
-/** The field an issue belongs to, joined so a nested one reads as it was named. */
-function fieldOf(path: NonNullable<StandardSchemaResult<unknown>['issues']>[number]['path']): string {
-  if (!path || path.length === 0) return ''
-
-  return path
-    .map((segment) => (typeof segment === 'object' && segment !== null ? segment.key : segment))
-    .join('.')
-}
-
-function issuesToErrors(
-  issues: NonNullable<StandardSchemaResult<unknown>['issues']>,
-): Record<string, string[]> {
-  const errors: Record<string, string[]> = {}
-
-  for (const issue of issues) {
-    ;(errors[fieldOf(issue.path)] ??= []).push(issue.message)
-  }
-
-  return errors
 }
 
 /**

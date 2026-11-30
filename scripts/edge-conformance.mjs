@@ -140,13 +140,13 @@ const unstored = (response) => {
 
   return directives.includes('private') && directives.includes('no-store')
 }
-// A marker pattern against a path: `[name]` is one segment, a final `[...name]` one or more.
+// A marker pattern against a path: `[name]` is one segment, a final `[...name]` zero or more.
 const matches = (pattern, path) => {
   const want = pattern.split('/')
   const have = path.split('/')
 
   for (const [i, part] of want.entries()) {
-    if (i === want.length - 1 && /^\[\.\.\..+\]$/.test(part)) return have.length > i && have.slice(i).every(Boolean)
+    if (i === want.length - 1 && /^\[\.\.\..+\]$/.test(part)) return (path === '/' ? [] : have.slice(i)).every(Boolean)
     if (have[i] === undefined || (/^\[.+\]$/.test(part) ? have[i] === '' : part !== have[i])) return false
   }
 

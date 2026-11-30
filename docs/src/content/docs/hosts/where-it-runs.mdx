@@ -27,6 +27,9 @@ export default defineConfig({
 `bun create rsc-kit@latest my-app` writes that for you. Changing where it deploys is
 changing the one string. [Deploying](/hosts/deployment/) covers shipping it.
 
+Leave `nitro()` out and `vite build` stops with the line to add: without it the
+build would write bundles and no server to run them.
+
 ## Choosing a preset
 
 `rsc-kit` asks about three, because those are the ones it can check for you:

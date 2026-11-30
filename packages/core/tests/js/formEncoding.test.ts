@@ -324,3 +324,63 @@ test('a union that takes a string keeps what was typed', async () => {
   expect(coerceToSchema('007', { type: ['string', 'number'] })).toBe('007')
   expect(coerceToSchema('7', { anyOf: [{ type: 'number' }, { type: 'null' }] })).toBe(7)
 })
+
+describe('a bracket key that is not a word', () => {
+  // `\w` was the whole of a key, so a hyphen or a letter outside ASCII left the
+  // name flat: address[post-code] was a field called that, not address.post-code.
+  test('nests whatever the bracket holds', () => {
+    const form = new FormData()
+
+    form.append('address[post-code]', 'AB1')
+    form.append('indirizzo[città]', 'Roma')
+    form.append('a[b.c]', 'kept whole')
+    form.append('items[0][first name]', 'Ada')
+
+    expect(formDataToObject(form)).toEqual({
+      address: { 'post-code': 'AB1' },
+      indirizzo: { città: 'Roma' },
+      a: { 'b.c': 'kept whole' },
+      items: [{ 'first name': 'Ada' }],
+    })
+  })
+
+  test('keys errors the same way', async () => {
+    const { canonicalName } = await import('../../src/js/formEncoding')
+
+    expect(canonicalName('address[post-code]')).toBe('address.post-code')
+    expect(canonicalName('indirizzo[città]')).toBe('indirizzo.città')
+  })
+
+  test('round-trips, and the guards still hold', () => {
+    const given = { address: { 'post-code': 'AB1', città: 'Roma' } }
+
+    expect(decodeFormData(buildFormData(given))).toEqual(given)
+
+    const form = new FormData()
+
+    form.append('a[__proto__][polluted]', '1')
+    form.append('x[30000000][y-z]', '1')
+    formDataToObject(form)
+
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    expect(formDataToObject(form)).toEqual({})
+  })
+})
+
+describe('a list holding scalars and objects', () => {
+  // The scalars went as key[] and the objects as key[i]: decoded, the objects
+  // landed on the scalars' places, and a null left a hole.
+  test('decodes to the list that was given', () => {
+    const given = { mixed: ['a', { name: 'b' }, 'c', ['d', 'e'], 'f'] }
+
+    expect(decodeFormData(buildFormData(given))).toEqual(given)
+  })
+
+  test('a null in it is left out without leaving a hole', () => {
+    expect(decodeFormData(buildFormData({ items: [null, { name: 'a' }, 'b'] }))).toEqual({ items: [{ name: 'a' }, 'b'] })
+  })
+
+  test('a list of scalars alone still repeats under key[]', () => {
+    expect([...buildFormData({ tags: ['a', 'b'] }).keys()]).toEqual(['tags[]', 'tags[]'])
+  })
+})

@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'bun:test'
-import { edgeGuarded, edgeShells, edgeStatic, MAX_SHELLS, MAX_STATIC, edgeMarker } from '../../src/edgeShells'
+import { edgeGuarded, edgeShells, edgeStatic, MAX_SHELLS, MAX_STATIC, edgeMarker, matchesPattern } from '../../src/edgeShells'
 import type { RouteSegment } from '../../src/manifest'
 
 const s = (value: string): RouteSegment => ({ type: 'static', value })
@@ -163,5 +163,35 @@ describe('edgeGuarded', () => {
     const routes = [route('app/a/page', [s('a')], { middleware: ['app/middleware'] })]
 
     expect(edgeGuarded([{ type: 'dynamic', component: 'app/a/page' }], routes)).toEqual([])
+  })
+})
+
+describe('matchesPattern', () => {
+  // The renderer's catch-all binds nothing as readily as something: /docs is
+  // app/docs/[...slug]'s page with slug empty, and / is app/[...slug]'s. An
+  // edge told "one or more" sent those to the origin while the build listed
+  // the pattern for them.
+  test('a final catch-all matches zero segments, as the renderer does', () => {
+    expect(matchesPattern('/docs/[...slug]', '/docs')).toBe(true)
+    expect(matchesPattern('/docs/[...slug]', '/docs/a')).toBe(true)
+    expect(matchesPattern('/docs/[...slug]', '/docs/a/b')).toBe(true)
+    expect(matchesPattern('/[...slug]', '/')).toBe(true)
+    expect(matchesPattern('/[...slug]', '/a/b')).toBe(true)
+  })
+
+  test('and still nothing beside its prefix, or with an empty segment', () => {
+    expect(matchesPattern('/docs/[...slug]', '/docsx')).toBe(false)
+    expect(matchesPattern('/docs/[...slug]', '/')).toBe(false)
+    expect(matchesPattern('/docs/[...slug]', '/docs/a//b')).toBe(false)
+    expect(matchesPattern('/posts/[slug]', '/posts')).toBe(false)
+  })
+
+  test('the example worker and the conformance script match the same way', () => {
+    const { readFileSync } = require('node:fs') as typeof import('node:fs')
+    const root = new URL('../../../../', import.meta.url)
+
+    for (const file of ['examples/cloudflare-edge-worker/worker.ts', 'scripts/edge-conformance.mjs']) {
+      expect(readFileSync(new URL(file, root), 'utf8')).toContain("(path === '/' ? [] : have.slice(i)).every(Boolean)")
+    }
   })
 })

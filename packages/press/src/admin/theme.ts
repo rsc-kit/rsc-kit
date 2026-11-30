@@ -157,7 +157,6 @@ export interface TableRowData {
   cells: Record<string, ReactNode>
   values: Record<string, string | number | boolean | null>
   edit?: string
-  remove?: () => Promise<unknown>
 }
 
 /** A bulk action as the table offers it; the work is the server's. */
@@ -202,6 +201,11 @@ export interface TableProps {
   noun: { one: string; many: string }
   /** Ticking rows, and what can be done to them. Absent for a read-only resource. */
   bulk?: { actions: TableBulkAction[]; run: (action: string, ids: string[]) => Promise<unknown> }
+  /**
+   * Deletes one row by its id. One action for the table rather than one bound
+   * per row, so a page of rows sends one reference. Absent for a read-only resource.
+   */
+  remove?: (id: string) => Promise<unknown>
 }
 
 export interface FormProps {

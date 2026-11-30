@@ -110,6 +110,32 @@ test('a plain string description is read off the source without loading it', () 
   expect(byName).toEqual({ a: 'Apply the database migrations', b: 'Drain the queue', c: undefined, d: undefined, e: undefined })
 })
 
+// One character class for all three quotes, so an apostrophe inside double
+// quotes - or a $ anywhere - dropped the description, and --help listed
+// the command bare.
+test('a description holding a quote of another kind, an escape or a $ is read as written', () => {
+  const dir = sourceWith({
+    'a.ts': 'export const description = "Don\'t run it twice"\n',
+    'b.ts': "export const description = 'Charge $5 to each card'\n",
+    'c.ts': "export const description = 'It\\'s the \\\\ path'\n",
+    'd.ts': 'export const description = `Say "hi" for $1`\n',
+    'e.ts': "export const description = 'Apply ' + name\n",
+    'f.ts': "export const description = 'snow \\u2603'\n",
+    'g.ts': "export const description = 'Pinned' as const;\n",
+  })
+  const byName = Object.fromEntries(commandFiles(dir).commands.map((c) => [c.name, c.description]))
+
+  expect(byName).toEqual({
+    a: "Don't run it twice",
+    b: 'Charge $5 to each card',
+    c: "It's the \\ path",
+    d: 'Say "hi" for $1',
+    e: undefined,
+    f: undefined,
+    g: 'Pinned',
+  })
+})
+
 test('the table imports each command lazily, so the server never evaluates one', () => {
   const module = commandsModule([
     { name: 'migrate', file: '/app/src/commands/migrate.ts', description: 'Apply "all" migrations' },
@@ -153,6 +179,23 @@ test('only a command that exports register = true, as a literal, is built with i
   const byName = Object.fromEntries(commandFiles(dir).commands.map((c) => [c.name, Boolean(c.instrumented)]))
 
   expect(byName).toEqual({ computed: false, migrate: false, off: false, seed: true, typed: true })
+})
+
+// Read only as `export const register` with no annotation or `: boolean`: an
+// app writing `: true`, `let`, or `export { register }` had its command built
+// without instrumentation.ts and refused at runtime as if it computed it.
+test('register = true is read however the literal is declared and exported', () => {
+  const dir = sourceWith({
+    'literal.ts': 'export const register: true = true\nexport default () => {}\n',
+    'asConst.ts': 'export const register = true as const;\nexport default () => {}\n',
+    'let.ts': 'export let register = (true)\nexport default () => {}\n',
+    'named.ts': 'const register = true\nexport { register }\nexport default () => {}\n',
+    'local.ts': 'const register = true\nexport default () => register\n',
+    'falseTyped.ts': 'export const register: boolean = false\nexport default () => {}\n',
+  })
+  const byName = Object.fromEntries(commandFiles(dir).commands.map((c) => [c.name, Boolean(c.instrumented)]))
+
+  expect(byName).toEqual({ asConst: true, falseTyped: false, let: true, literal: true, local: false, named: true })
 })
 
 test('the commands without register() have a table of their own, with no register() to give', () => {

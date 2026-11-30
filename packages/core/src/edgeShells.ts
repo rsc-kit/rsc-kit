@@ -56,7 +56,7 @@ export interface ShellRoute {
 
 /**
  * The patterns, `/` for the index, `[name]` for one segment and a final
- * `[...name]` for one or more - and what was left out of the list, and why,
+ * `[...name]` for zero or more - and what was left out of the list, and why,
  * for the build to say.
  */
 export function edgeShells(
@@ -252,14 +252,21 @@ export function contractPath(url: string): string | null {
   return '/' + parts.join('/')
 }
 
-/** A marker pattern against a path: `[name]` is one segment, a final `[...name]` one or more. */
+/**
+ * A marker pattern against a path: `[name]` is one segment, a final
+ * `[...name]` zero or more - the renderer's catch-all, which answers
+ * /docs from app/docs/[...slug] with slug empty. Said as one or more, an edge
+ * sent /docs to the origin while the build listed its shell.
+ */
 export function matchesPattern(pattern: string, path: string): boolean {
   const want = pattern.split('/')
   const have = path.split('/')
 
   for (const [i, part] of want.entries()) {
     if (i === want.length - 1 && /^\[\.\.\..+\]$/.test(part)) {
-      return have.length > i && have.slice(i).every(Boolean)
+      // `/` is the one path with an empty part, and against `/[...rest]` it
+      // is that zero.
+      return (path === '/' ? [] : have.slice(i)).every(Boolean)
     }
 
     if (have[i] === undefined) return false

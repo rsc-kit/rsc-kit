@@ -23,6 +23,15 @@ export const PAYLOAD_PARAM = "_rsc";
 export const WHOLE_PARAM = "_nojs";
 export const WHOLE_HEADER = "x-rsc-whole";
 
+/**
+ * An exported page's payload for a client already holding `depth` layouts:
+ * `index.rsc` becomes `index.seg2.rsc`. A file server cannot vary on a header,
+ * so the depth is in the name - written by the export, asked for by the client.
+ */
+export function depthPayloadName(name: string, depth: number): string {
+  return name.replace(/^index\./, `index.seg${depth}.`);
+}
+
 type HeaderSource = Headers | Record<string, string>;
 
 /**

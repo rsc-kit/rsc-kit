@@ -61,6 +61,10 @@ A route can take several parameters, one per folder:
 src/app/teams/[team]/members/[member]/page.tsx    /teams/:team/members/:member
 ```
 
+Each parameter needs its own name: `app/p/[id]/[id]` would lose the first
+value, so the build refuses it. So are `[__proto__]`, `[constructor]` and
+`[prototype]`, names every JavaScript object already has.
+
 ### Catch-all segments
 
 `[...path]` captures the rest of the URL as one string, slashes kept:

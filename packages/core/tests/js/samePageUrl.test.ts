@@ -59,6 +59,27 @@ describe("a url the router cannot give to one file", () => {
     expect(unroutableSegment([{ file: "app/docs/[[...rest]]/page", segments: [{ type: "param", value: "[...rest]" }] }])).toContain("optional catch-all");
     expect(unroutableSegment([{ file: "app/files/[...path]/page", segments: [{ type: "static", value: "files" }, { type: "catchAll", value: "path" }] }])).toBeNull();
   });
+
+  // [__proto__] set the params object's prototype instead of a value, and
+  // [constructor] is on every object, so a layout asking for it was told yes.
+  test("a parameter named for a key every object has is refused by name", () => {
+    for (const name of ["__proto__", "constructor", "prototype"]) {
+      expect(unroutableSegment([{ file: `app/x/[${name}]/page`, segments: [{ type: "static", value: "x" }, { type: "param", value: name }] }])).toContain(`[${name}]`);
+      expect(unroutableSegment([{ file: `app/x/[...${name}]/page`, segments: [{ type: "static", value: "x" }, { type: "catchAll", value: name }] }])).toContain("Rename it");
+    }
+  });
+
+  test("a parameter named twice is refused, since the first value would be lost", () => {
+    expect(
+      unroutableSegment([{ file: "app/p/[id]/[id]/page", segments: [{ type: "static", value: "p" }, { type: "param", value: "id" }, { type: "param", value: "id" }] }]),
+    ).toContain("names the parameter id twice");
+    expect(
+      unroutableSegment([{ file: "app/p/[id]/[...id]/page", segments: [{ type: "static", value: "p" }, { type: "param", value: "id" }, { type: "catchAll", value: "id" }] }]),
+    ).toContain("twice");
+    expect(
+      unroutableSegment([{ file: "app/p/[id]/[slug]/page", segments: [{ type: "static", value: "p" }, { type: "param", value: "id" }, { type: "param", value: "slug" }] }]),
+    ).toBeNull();
+  });
 });
 
 describe("the interceptors the client is told about", () => {
@@ -75,6 +96,17 @@ describe("the interceptors the client is told about", () => {
     expect(matches([{ type: "static", value: "u" }, { type: "param", value: "post-id" }], "/u/7")).toBe(true);
     expect(matches([{ type: "static", value: "a.b" }], "/aXb")).toBe(false);
     expect(matches([{ type: "static", value: "a.b" }], "/a.b/")).toBe(true);
+  });
+
+  // The client takes the first that matches, the server the most specific.
+  test("most specific first, as the server ranks them", () => {
+    const listed = interceptManifest([
+      { segments: [{ type: "static", value: "posts" }, { type: "param", value: "slug" }] as never, slot: "modal" },
+      { segments: [{ type: "static", value: "posts" }, { type: "catchAll", value: "rest" }] as never, slot: "drawer" },
+      { segments: [{ type: "static", value: "posts" }, { type: "static", value: "new" }] as never, slot: "sheet" },
+    ]);
+
+    expect(listed.map((entry) => entry.slot)).toEqual(["sheet", "modal", "drawer"]);
   });
 });
 

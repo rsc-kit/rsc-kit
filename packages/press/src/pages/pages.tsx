@@ -9,6 +9,7 @@ import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema'
 import { Blocks } from '../blocks.js'
 import type { Block, BlockValue } from '../blocks.js'
 import { defineResource } from '../resource.js'
+import { extrasOf } from '../resource.js'
 import type { DataSource } from '../resource.js'
 
 /** A page as it is stored. */
@@ -170,6 +171,7 @@ export function definePages(definition: PagesDefinition) {
   const guarded: DataSource<PageRow, PageValues> = {
     list: (query, context) => source.list(query, context),
     find: (id, context) => source.find(id, context),
+    ...extrasOf(source),
     create: async (values, context) => {
       await unique(values.slug, null)
 

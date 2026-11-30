@@ -103,8 +103,13 @@ interface DataSource<Row, Values> {
   create(values: Values): Promise<Row>
   update(id: string, values: Values): Promise<Row>
   delete(id: string): Promise<void>
+  // Optional, for a table that is big:
+  findMany?(ids: string[]): Promise<Row[]>
+  count?(): Promise<number | null>
 }
 ```
+
+The last two are optional. A table's relation column shows the title of each related row: with `findMany` it asks for the rows its page names, and without it lists the whole related resource. The dashboard's card asks `count`, and without it asks `list` for a page of one and reads its `total`. Both answer as the visitor, like `list`: `findMany` returns only rows they could have listed. `memorySource` has both.
 
 ## Server or client tables
 

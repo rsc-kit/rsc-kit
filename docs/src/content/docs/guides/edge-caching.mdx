@@ -82,6 +82,7 @@ naming the reason and one line in the log per page and reason:
 | `status` | only a 200 or a 404 is kept, never a redirect or a 5xx |
 | `failed-render` | React reported a failure inside the payload |
 | `payload-url` | a navigation's payload was asked for without its `?_rsc=` key, or a document with one; the router always adds it |
+| `payload-shape` | a payload's `X-RSC` headers were not ones the router sends for this page: a held chain no page has, an intercepted navigation (its answer depends on the page it opened over), a made-up value. The key is a short hash, so such headers could be chosen to share another navigation's key |
 
 ## Purging a CDN when data changes
 
@@ -206,8 +207,8 @@ a Worker.
 - Anything sent private is never kept.
 
 A kept page lives in the store [`installCacheStore()`](/guides/caching)
-installs, shared by every instance, or else in this process's memory, 64 MB at
-most:
+installs, shared by every instance, or else in this process's memory, 64 MB and
+10,000 pages at most, the least recently used going first:
 
 | Where it runs | Where a kept page lives | What to install |
 | --- | --- | --- |
@@ -216,6 +217,13 @@ most:
 | A Worker | KV | `installCacheStore()` with KV: an isolate's memory is gone in minutes, and the host warns without one |
 | Vercel | Redis (Upstash) | `installCacheStore()`: a function's memory lives about as long. Vercel's CDN also keeps the page by `s-maxage` |
 | Homeport | Homeport's edge | nothing: the engine keeps no copy there |
+
+It is kept under its url with the query sorted, so `?a=1&b=2` and `?b=2&a=1` are
+one copy, and without campaign tags - `utm_*`, `gclid`, `fbclid` and the rest an
+edge ignores. A url with campaign tags is answered from the copy kept without
+them; when there is none it renders for itself, and that render is not kept. A
+page that shows something from `utm_source` should read it in the browser, or
+not export `revalidate`.
 
 On several instances, what keeps a change from being missed is the version
 source, not the store. With a Laravel or Go backend, the backend keeps the

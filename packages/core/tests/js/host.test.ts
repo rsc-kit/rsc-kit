@@ -180,6 +180,9 @@ describe('matching a url to a route', () => {
 
   test('binds a dynamic segment as a param', () => {
     expect(matchRoute(manifest, '/docs/routing')?.params).toEqual({ slug: 'routing' })
+    // Not a percent-encoding of anything: no page's, where it used to throw.
+    expect(matchRoute(manifest, '/docs/%E0%A4%A')).toBeNull()
+    expect(matchRoute(manifest, '/docs/%')).toBeNull()
   })
 
   test('prefers the static page over the dynamic one', () => {

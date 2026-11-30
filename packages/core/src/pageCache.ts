@@ -95,7 +95,33 @@ function urlRefusal(arrived: Request, url: URL): string | null {
 
   if (payload ? key !== payloadKey(keyed) : key !== null) return "payload-url";
 
+  // The key is a short hash, and a header nobody reads is free text to make
+  // it come out as someone else's: a request for one region of the page, with
+  // a made-up header beside it, hashed to the key of a plain navigation and
+  // was kept as that navigation's answer. Only the shapes the router asks a
+  // whole page in are kept.
+  for (const name of keyed.keys()) {
+    if (name.startsWith("x-rsc") && !KEPT_SHAPES.has(name)) return "payload-url";
+  }
+
   return null;
+}
+
+const KEPT_SHAPES = new Set([HEADER.rsc, HEADER.version, HEADER.segments, HEADER.referer, HEADER.intercept, HEADER.notFound].map((name) => name.toLowerCase()));
+
+/**
+ * What tells one payload at a url from another, spelled out: the `X-RSC*`
+ * headers themselves, not their hash. The engine's own store keys on this, so
+ * two requests whose keys collide are still two entries.
+ */
+export function payloadShape(arrived: Request): string {
+  const shape: string[] = [];
+
+  arrived.headers.forEach((value, name) => {
+    if (name.startsWith("x-rsc") && name !== HEADER.prefetch.toLowerCase()) shape.push(`${name}:${value}`);
+  });
+
+  return shape.join("\n");
 }
 
 /**

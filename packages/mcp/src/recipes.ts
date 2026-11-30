@@ -807,8 +807,11 @@ there, since a backend's change never passes through the engine. The host also k
 repeat request is answered from the kept copy (X-RSC-Kit: cached, Age); past
 revalidate the stale copy goes out at once while one render replaces it;
 changed(tag) makes the next request for a page that read that tag render, on
-every instance, never stale. Kept in installCacheStore's store or 64 MB of
-memory; off in dev, on Homeport, and with pageCache: false. Whether a CDN answered is its own
+every instance, never stale. Kept in installCacheStore's store or 64 MB /
+10,000 pages of memory, under the url with its query sorted and campaign tags
+(utm_*, gclid, fbclid...) dropped: a url with them is answered from the copy
+kept without them, and what it renders itself is never kept - read utm_source
+in the browser, not in a revalidate page. Off in dev, on Homeport, and with pageCache: false. Whether a CDN answered is its own
 entry in Cache-Status (hit), never X-RSC-Kit, which is stored with the copy. Homeport's entry, named
 homeport and last, comes with its next engine release: look for hit in that entry, not anywhere in
 the header; stored is no proof, the next request's hit is. A static page, shell or asset hit has no
@@ -817,7 +820,8 @@ Authorization, and a cookie the backend sets is dropped - do NOT export it on
 a page that shows who is signed in. Otherwise the page is sent private,
 no-store with Cache-Status: rsc-kit; fwd=bypass; detail=<reason> (cookies,
 headers, request, connection, host-middleware, set-cookie, nonce, status,
-failed-render, payload-url) and a log line naming what read the visitor. It is
+failed-render, payload-url, payload-shape: a payload whose X-RSC headers are
+not the router's for the page, an intercepted one included) and a log line naming what read the visitor. It is
 not prerendered.
 
 FOR A SERVER IN FRONT THAT SERVES THE FILES (nginx, a CDN, a PHP front

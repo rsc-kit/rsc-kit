@@ -345,3 +345,27 @@ describe('across requests', () => {
     expect(() => cache(async () => 1, { key: 'x', revalidate: 0 })).toThrow('above 0')
   })
 })
+
+// A shared answer is computed as nobody. The request was already closed to
+// it; the request's memo table was not, so a per-request cache() it called
+// answered from what the page had memoised for this visitor.
+test('a shared cache() answer cannot hold what a per-request cache() memoised for one visitor', async () => {
+  const { cache, withCache } = await import('../../src/cache')
+  const { cookies, withRequest } = await import('../../src/request')
+  const currentUser = cache(async () => (await cookies()).get('session')?.value ?? 'guest')
+  const greeting = cache(async () => `Hello ${await currentUser()}`, { key: `greeting-${Math.random()}`, revalidate: 3600 })
+
+  const visit = () =>
+    withRequest(new Request('http://x/', { headers: { cookie: 'session=ada' } }), () =>
+      withCache(async () => {
+        // The layout already asked who this is.
+        await currentUser()
+
+        return await greeting()
+      }),
+    )
+
+  // Reading the visitor from a shared function is refused, as it is with
+  // nothing memoised: never answered with ada, to be kept for everyone.
+  await expect(visit()).rejects.toThrow(/request/i)
+})

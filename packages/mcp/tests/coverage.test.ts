@@ -47,6 +47,7 @@ interface Fact {
 }
 
 const FACTS: Fact[] = [
+  { fact: 'under vite dev every page has a badge saying how production will answer it and what the render read; read it, or X-RSC-Kit, before changing caching code; devOverlay: false turns it off', recipe: /READ THE BADGE \(or X-RSC-Kit\) BEFORE CHANGING CACHING CODE/, guide: /rscKit\(\{ devOverlay: false \}\)/, boost: 'devOverlay' },
   { fact: 'an admin write-only field is shown empty on an edit, and leaving it empty keeps what is stored: update is not given it', recipe: /WRITE-ONLY FIELDS: /, guide: /Leave it empty and the\s+save keeps what is stored/, boost: 'writeOnly' },
   { fact: 'turning offline off needs nothing more: a build without it writes a /sw.js that removes the old worker and its caches', recipe: /TURNING IT OFF: remove offline and deploy/, guide: /a build without `offline` writes\s+a worker there that deletes the caches/, boost: null, why: 'no app code or Laravel side to it; the build does it' },
   { fact: 'a visitor with JavaScript off gets what is inside a Suspense: the streamed page sends them to ?_nojs=1, answered whole; the page never sees _nojs', recipe: /url='\/page\?_nojs=1'/, guide: /Your page never sees `_nojs`/, boost: '_nojs' },

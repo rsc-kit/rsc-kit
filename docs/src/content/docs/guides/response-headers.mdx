@@ -127,7 +127,9 @@ edge can send with a cached page are accepted: `Content-Language`,
 wrote), `rendered` (rendered for this visitor) or `shell` (a stored shell with
 its holes rendered now). Check it in the Network tab when a page is slower
 than expected, or key a CDN rule or health check on it. It's the equivalent of
-`X-Nextjs-Cache`.
+`X-Nextjs-Cache`. Under `vite dev`, where every page is rendered, the badge in
+the corner of the page says how production will answer it and why: see
+[Seeing why while you work](/guides/static-generation#seeing-why-while-you-work).
 
 **`X-Powered-By: rsc-kit`** on every response, and
 `<meta name="generator" content="rsc-kit">` in every document, name the

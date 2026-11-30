@@ -50,6 +50,53 @@ If something should be current on every request, it has to read the request - `p
 [`connection()`](/guides/connection), which puts it behind a boundary instead
 of in the stored bytes.
 
+## Seeing why while you work
+
+Under `vite dev`, every page has a small badge in its bottom-right corner
+saying how production will answer it. Click it for the reasons:
+
+```
+◐ Not stored whole
+
+The build stores a shell and streams what reads the request, if each read is
+inside a <Suspense> or below a loading.tsx. A read above every boundary fails
+the build.
+
+• reads cookies() in Header
+• calls rpc("Shared.user")
+
+/account → app/account/page
+Seen in this dev render. The build decides by rendering the page with no
+request: `vite build` prints its verdict for every route.
+```
+
+It follows client navigation, and remembers whether you left it open.
+Look at it before changing anything about caching: before adding
+`connection()`, moving a read under `<Suspense>`, or exporting `revalidate`.
+
+What it can say depends on the page:
+
+| Badge | What it means |
+| --- | --- |
+| `○ Stored whole` | Nothing in this render read the request, so the build stores the page whole, as long as its data arrives within the 2 second budget. |
+| `◐ Not stored whole` | Something read the request, and each read is listed with the component that made it. |
+| `◐ Asks the backend` | The page calls `rpc()` and reads nothing else. The build asks the backend: an answer that is the same for everyone is stored, and a call that reads the visitor streams. |
+| `○ Kept 60 s` / `ƒ Private` | The page exports [`revalidate`](/guides/isr). Development judges each render with the same check production makes, so this is the verdict itself, with the read or header that made it private. |
+
+Development renders every page per request and runs no build, so outside a
+`revalidate` page the badge reports what this render read, and says so. The
+build's own output is the verdict. On a built server, the
+[`X-RSC-Kit`](/guides/response-headers#headers-rsc-kit-sets) header says how
+each response was actually served.
+
+The badge lives in a shadow root, under Vite's error overlay, and works under
+a [Content-Security-Policy](/guides/content-security-policy). It is never part
+of a build. To turn it off:
+
+```ts title="vite.config.ts"
+rscKit({ devOverlay: false })
+```
+
 ## Listing the URLs of a dynamic route
 
 A route with a `[param]` is stored only for the values you list. Export

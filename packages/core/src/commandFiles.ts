@@ -43,9 +43,27 @@ const EXTENSION_ORDER = ['ts', 'mts', 'cts', 'tsx', 'js', 'mjs', 'cjs', 'jsx']
  * A plain string literal only; anything computed is simply not listed.
  */
 function describe(source: string): string | undefined {
-  const match = /^\s*export\s+const\s+description\s*(?::\s*string\s*)?=\s*(["'`])([^"'`\\\n$]*)\1/m.exec(source)
+  // Each quote on its own terms: one class for all three dropped "Don't run
+  // it twice" and 'Costs $5' whole. A template is a literal only without a
+  // `${`, and an escape is read for the character it stands for - one this
+  // does not spell out, \u or \x, is left unlisted rather than misread. The
+  // literal ends the line: 'Apply ' + name is computed, not 'Apply '.
+  const match =
+    /^\s*export\s+const\s+description\s*(?::\s*string\s*)?=\s*(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\$]|\\.|\$(?!\{))*)`)(?:\s+as\s+const)?\s*;?[ \t]*$/m.exec(source)
+  const raw = match?.[1] ?? match?.[2] ?? match?.[3]
 
-  return match?.[2]?.trim() || undefined
+  if (raw === undefined) return undefined
+
+  let unread = false
+  const text = raw.replace(/\\(.)/g, (_, char: string) => {
+    if (char === 'n') return '\n'
+    if (char === 't') return '\t'
+    if (!/['"`$\\]/.test(char)) unread = true
+
+    return char
+  })
+
+  return unread ? undefined : text.trim() || undefined
 }
 
 /**
@@ -54,7 +72,14 @@ function describe(source: string): string | undefined {
  * one that asked for register() has a reason to load instrumentation.ts.
  */
 function registers(source: string): boolean {
-  return /^\s*export\s+const\s+register\s*(?::\s*boolean\s*)?=\s*true\b/m.test(source)
+  // Any annotation - `: boolean`, `: true` - `let` or `var`, parentheses, and
+  // a `const register = true` exported by name further down. Each was read
+  // as no register, and the command ran from the bundle without
+  // instrumentation.ts, refused at runtime as if it had computed the value.
+  const literal = (exported: string) =>
+    new RegExp(`^\\s*${exported}(?:const|let|var)\\s+register\\s*(?::[^=\\n]+)?=\\s*\\(?\\s*true\\b`, 'm')
+
+  return literal('export\\s+').test(source) || (/\bexport\s*\{[^}]*\bregister\b/.test(source) && literal('').test(source))
 }
 
 /**

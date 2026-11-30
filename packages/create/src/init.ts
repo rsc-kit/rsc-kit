@@ -10,7 +10,7 @@
 // reformats a working server has to be right about more than it can know.
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync } from 'node:fs'
-import { spawnSync } from 'node:child_process'
+import { runTool } from './tool.js'
 import { randomBytes } from 'node:crypto'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { argv, cwd, exit, stdout } from 'node:process'
@@ -1093,7 +1093,7 @@ export async function runInit(args: string[]): Promise<void> {
   if (install) {
 
     stdout.write(`\n${dim('Installing dependencies…')}\n`)
-    installed = spawnSync(pm, ['install'], { cwd: dir, stdio: 'inherit' }).status === 0
+    installed = runTool(pm, ['install'], { cwd: dir, stdio: 'inherit' }).status === 0
 
     if (!installed) {
       stdout.write(`\n${bold('Dependencies did not install.')} The files are written; run the install yourself.\n`)

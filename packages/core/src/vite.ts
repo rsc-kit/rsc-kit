@@ -1172,6 +1172,18 @@ export function backendPrefixes(paths: readonly string[]): string[] {
   return paths.filter((path) => !path.includes("["));
 }
 
+/**
+ * A backend path as a TypeScript type: a string literal, or with a dynamic
+ * segment a template literal type, `/login/${string}`. The text between is
+ * escaped for the template - a backtick, a backslash or a `${` in a path was
+ * written as it was and ended the type early, so routes.d.ts did not parse.
+ */
+export function backendPathType(path: string): string {
+  if (!path.includes("[")) return JSON.stringify(path);
+
+  return "`" + path.split(/\[[^\]]+\]/).map((text) => text.replace(/[`\\]|\$(?=\{)/g, "\\$&")).join("${string}") + "`";
+}
+
 /** A backend path as the source of a RegExp: the prefix, at a segment boundary. */
 export function backendPathSource(path: string): string {
   return (
@@ -3838,12 +3850,7 @@ function renderRouteTypes(manifest: RouteManifest): string {
     backendPaths.length > 0
       ? "    paths:\n" +
         backendPaths
-          .map(
-            (p) =>
-              "      | " +
-              // A dynamic segment is any string there: `/login/${string}`.
-              (p.includes("[") ? "`" + p.replace(/\[[^\]]+\]/g, "${string}") + "`" : JSON.stringify(p)),
-          )
+          .map((p) => "      | " + backendPathType(p))
           .join("\n")
       : "    // No backendPaths named.\n    paths: never",
     "  }",

@@ -71,3 +71,18 @@ The [fonts guide](/guides/fonts) shows the two-line preload.
 - **Navigation works both ways.** The page's own links are ordinary anchors,
   which load the next page in full. A `<Link>` on another page that points here
   still navigates to it without a reload.
+
+## A visitor with JavaScript turned off
+
+What a page shows without JavaScript is what it renders outside every
+`<Suspense>`, `loading.tsx` included. React streams the inside of a boundary
+after the fallback and moves it into place with a small inline script. With
+JavaScript turned off that script never runs, and the visitor sees the
+fallback for good. Next.js works the same way. A browser says nothing about
+it before the first request, so the server cannot render the page another way
+for that visitor.
+
+So a page that must work without JavaScript keeps what matters outside any
+boundary: a stored page, or a form that needs nothing from the request. A
+page that reads the request, such as `/reset-password/[token]` reading its
+token, streams that part, and needs JavaScript to show it.

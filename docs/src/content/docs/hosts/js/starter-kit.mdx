@@ -18,9 +18,9 @@ bun create rsc-kit my-app --kit js
 
 ## Creating an app
 
-`--kit js` downloads the kit, names it after its directory and runs its setup:
-the dependencies, a `.env` with a fresh `IDEAL_AUTH_SECRET`, and a first
-build. Run it with npm instead and the app is set up for Node:
+`--kit js` downloads the kit's latest release, names it after its directory and
+runs its setup: the dependencies the release's lockfile names, a `.env` with a
+fresh `IDEAL_AUTH_SECRET`, and a first build. Run it with npm instead and the app is set up for Node:
 
 ```sh
 npm create rsc-kit my-app -- --kit js

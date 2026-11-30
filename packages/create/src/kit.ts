@@ -1,8 +1,9 @@
 // `create-rsc-kit my-app --kit js`: a starter kit, not a scaffold.
 //
 // A kit is a finished app in its own repository - auth, settings, the UI -
-// so nothing here generates it. The repository's main branch is downloaded
-// as it is, renamed for the new app, and set up by the kit's own `setup`
+// so nothing here generates it. The kit's latest release is downloaded as it
+// is - a release, not main, so two people creating an app a day apart get the
+// same code, and its committed lockfile the same dependencies - renamed for the new app, and set up by the kit's own `setup`
 // script, which is the same step its README gives anyone who clones it.
 
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
@@ -71,6 +72,27 @@ export interface KitOptions {
   git: boolean
   invokedByBun: boolean
   log: (line: string) => void
+  /** For tests: what answers the release lookup and the download. */
+  fetch?: typeof fetch
+}
+
+/**
+ * The tag of the kit's latest release. GitHub answers /releases/latest with a
+ * redirect to /releases/tag/<tag>; read from the redirect rather than the API,
+ * which allows an address sixty calls an hour. A kit with no release is
+ * refused, not taken from main: what main holds that day is what the pin is
+ * there to keep out.
+ */
+export async function latestRelease(repository: string, fetcher: typeof fetch = fetch): Promise<string> {
+  const page = `https://github.com/${repository}/releases/latest`
+  const response = await fetcher(page, { redirect: 'manual' })
+  const tag = /\/releases\/tag\/([^/?#]+)$/.exec(response.headers.get('location') ?? '')?.[1]
+
+  if (response.status < 300 || response.status >= 400 || !tag) {
+    throw new Error(`Could not find a release of ${repository}: ${response.status} from ${page}`)
+  }
+
+  return decodeURIComponent(tag)
 }
 
 /**
@@ -83,11 +105,12 @@ export async function createFromKit(o: KitOptions): Promise<string[]> {
     throw new Error(`${o.dir} is not empty. A kit is a whole app; pick a new directory for it.`)
   }
 
-  const url = `https://codeload.github.com/${o.kit.repository}/tar.gz/refs/heads/main`
+  const tag = await latestRelease(o.kit.repository, o.fetch)
+  const url = `https://codeload.github.com/${o.kit.repository}/tar.gz/refs/tags/${encodeURIComponent(tag)}`
 
-  o.log(`Downloading ${o.kit.repository}…`)
+  o.log(`Downloading ${o.kit.repository} ${tag}…`)
 
-  const response = await fetch(url)
+  const response = await (o.fetch ?? fetch)(url)
 
   if (!response.ok) throw new Error(`Could not download ${o.kit.repository}: ${response.status} from ${url}`)
 
@@ -96,7 +119,7 @@ export async function createFromKit(o: KitOptions): Promise<string[]> {
   writeFileSync(archive, new Uint8Array(await response.arrayBuffer()))
   mkdirSync(o.dir, { recursive: true })
 
-  // GitHub's archive holds one top directory, <repo>-main; its contents are the app.
+  // GitHub's archive holds one top directory, <repo>-<version>; its contents are the app.
   const tar = spawnSync('tar', ['-xzf', archive, '--strip-components=1', '-C', o.dir], { stdio: 'inherit' })
 
   if (tar.status !== 0) throw new Error(`Could not unpack ${o.kit.repository}: tar exited with ${tar.status}`)

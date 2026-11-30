@@ -982,7 +982,8 @@ two-factor, passkeys and settings already built is a starter kit, not a scaffold
     bun create rsc-kit@latest my-app --kit go    # a Go server behind the renderer
     laravel new my-app --using=rsc-kit/laravel-starter-kit
 
---kit downloads the kit's main branch into an EMPTY directory, names
+--kit downloads the kit's latest RELEASE (not main; the kit commits its
+lockfile, so the dependencies are the release's) into an EMPTY directory, names
 package.json after it, and runs the kit's own install and setup (a .env with
 fresh secrets, then a build). --no-install stops after the download; then run
 install and setup yourself, the same two commands a clone needs. --kit js set

@@ -18,9 +18,9 @@ bun create rsc-kit my-app --kit go
 
 ## Creating an app
 
-`--kit go` downloads the kit, names it after its directory, and runs
-`npm install` and `npm run setup`: a `.env` with fresh secrets, and a first
-build. You need Go installed as well as Node.
+`--kit go` downloads the kit's latest release, names it after its directory, and
+runs `npm install` and `npm run setup`: the dependencies the release's lockfile
+names, a `.env` with fresh secrets, and a first build. You need Go installed as well as Node.
 
 `--no-install` stops after the download; run `npm install && npm run setup`
 yourself when you are ready. A clone of the repository needs the same two

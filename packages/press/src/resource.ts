@@ -836,7 +836,7 @@ function connected(fields: Field[]): Field[] {
  */
 const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i
 
-export function valuesFrom(target: { fields: Field[] }, form: FormData): Record<string, unknown> {
+export function valuesFrom(target: { fields: Field[] }, form: FormData, editing = false): Record<string, unknown> {
   const types = new Map(target.fields.map((field) => [field.name, field.type]))
   const read: Read = (name) => (types.get(name) === 'toggle' ? form.has(name) : String(form.get(name) ?? ''))
 
@@ -864,7 +864,10 @@ export function valuesFrom(target: { fields: Field[] }, form: FormData): Record<
 
       const value = made.get(field.name) ?? form.get(field.name)
 
-      if (value === null || (value === '' && !field.required)) return []
+      // A write-only field is never sent to the edit form, so one that comes
+      // back empty from an edit was left alone, not emptied: it is left out,
+      // required or not, and the save keeps what is stored.
+      if (value === null || (value === '' && (!field.required || (editing && field.writeOnly)))) return []
 
       // A number field arrives as text. Converted here, so the schema says
       // z.number() and not z.coerce.number() - the same schema an API would
@@ -1098,7 +1101,9 @@ export async function parse<Schema extends FormSchema>(
   form: FormData,
   options: ParseOptions = {},
 ): Promise<Parsed<ValuesOf<Schema>>> {
-  const values = valuesFrom(target, form)
+  // Null is a new record; a record, or nobody able to say, is an edit.
+  const values = valuesFrom(target, form, options.current !== null)
+  const kept = keptWriteOnly(target.fields, values, options.current)
   const uploads: Upload[] = []
   const refused: Record<string, string[]> = {}
   const also = async (checked: Record<string, unknown>): Promise<Parsed<ValuesOf<Schema>> | null> => {
@@ -1110,7 +1115,7 @@ export async function parse<Schema extends FormSchema>(
   await uploadsIn(target.fields, values, options.current === undefined ? null : options.current ? [options.current] : [], '', uploads, refused)
 
   if (uploads.length === 0 && Object.keys(refused).length === 0) {
-    const checked = await check(target, values, true)
+    const checked = without(await check(target, values, true), kept)
 
     return checked.ok ? ((await also(checked.values as Record<string, unknown>)) ?? checked) : checked
   }
@@ -1143,11 +1148,43 @@ export async function parse<Schema extends FormSchema>(
     throw error
   }
 
-  const checked = await check(target, values, true)
+  const checked = without(await check(target, values, true), kept)
 
   if (!checked.ok) await discard(stored)
 
   return checked
+}
+
+/**
+ * The write-only fields an edit left empty, each given the value the record
+ * has so a schema that requires one still passes. The names are answered, and
+ * without() takes them out of what is saved: the stored value is checked, and
+ * never written back - a password hashed on save would be hashed twice.
+ * Nothing is filled when nobody can say what the record had; a schema that
+ * requires the field then says so, and wants an edit schema where it may be
+ * absent.
+ */
+function keptWriteOnly(fields: Field[], values: Record<string, unknown>, current: Record<string, unknown> | null | undefined): string[] {
+  if (!current) return []
+
+  const kept: string[] = []
+
+  for (const field of fields) {
+    const had = current[field.name]
+
+    if (!field.writeOnly || field.name in values || had === undefined || had === null || had === '') continue
+
+    values[field.name] = had
+    kept.push(field.name)
+  }
+
+  return kept
+}
+
+function without<Values>(parsed: Parsed<Values>, kept: string[]): Parsed<Values> {
+  if (parsed.ok) for (const name of kept) delete (parsed.values as Record<string, unknown>)[name]
+
+  return parsed
 }
 
 /** The resources a form's relation fields name, the ones inside its blocks too. */

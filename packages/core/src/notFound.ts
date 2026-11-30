@@ -53,10 +53,18 @@ const MARK = Symbol.for('@rsc-kit/core.not-found-signal')
  * stripped in production — so the host testing the caught value would work in
  * development and answer 500 in production, which is the worst of the two
  * possible bugs.
+ *
+ * Recorded when the signal reaches React - the render's onError - and not
+ * when it is made. Made is not thrown, and thrown is not uncaught: a page
+ * reading something optional with `rpc(...).catch(() => null)` caught a
+ * backend's 404, rendered its fallback, and was answered as a missing page
+ * because the signal had existed for a moment. A signal that escapes outside
+ * a render - a guard, a route handler - reaches the host's own catch intact,
+ * and is read there.
  */
 const SCOPE = Symbol.for('@rsc-kit/core.redirect-scope')
 
-function record(): void {
+export function recordNotFound(): void {
   const scope = (globalThis as Record<symbol, unknown>)[SCOPE] as
     | { getStore(): { notFound?: boolean } | undefined }
     | undefined
@@ -72,11 +80,6 @@ export class NotFoundSignal extends Error {
     super(message)
     this.name = 'NotFoundSignal'
     ;(this as unknown as Record<symbol, boolean>)[MARK] = true
-
-    // In the constructor rather than in notFound(), so every way of raising
-    // one is recorded — a params schema refusing is not routed through the
-    // public function and must answer the same way.
-    record()
   }
 }
 
@@ -111,7 +114,7 @@ export function isNotFoundDigest(digest: unknown): boolean {
  *
  * Never returns: it throws, which stops the component that called it. Do not
  * wrap a call in `try`/`catch` without rethrowing what you do not recognise —
- * swallowing this turns a missing page into a blank region.
+ * swallowing this renders whatever the catch left, as a page that exists.
  *
  * Called above every Suspense boundary, the response is a real 404 carrying
  * not-found.tsx. Called inside one, the shell is already on the wire, so the

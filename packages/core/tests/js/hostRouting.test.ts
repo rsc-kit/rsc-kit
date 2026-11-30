@@ -99,3 +99,9 @@ describe("whether a host's segment is one a route can begin with", () => {
     ).toBe(false);
   });
 });
+
+test("a trailing dot is the same host, and a host with a slash in it is none", () => {
+  expect(hostSegment("example.com.", ["example.com"])).toBeNull();
+  expect(hostSegment("acme.example.com.", ["example.com"])).toBe("acme");
+  expect(hostSegment("a/b.example.com", ["example.com"])).toBeNull();
+});

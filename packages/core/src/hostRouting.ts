@@ -26,7 +26,11 @@
 
 /** The host without a port, lower-cased; the form every comparison uses. */
 export function bareHost(host: string | null | undefined): string {
-  return (host ?? "").split(":")[0].toLowerCase();
+  const bare = (host ?? "").split(":")[0].toLowerCase().replace(/\.$/, "");
+
+  // A host is letters, digits, dots and hyphens. Anything else - a slash in
+  // a forwarded header - is no host, and was a tenant segment named `a/b`.
+  return /^[a-z0-9.-]*$/.test(bare) ? bare : "";
 }
 
 /**

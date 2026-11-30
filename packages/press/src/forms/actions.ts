@@ -2,7 +2,7 @@
 
 import { fieldErrors } from '@rsc-kit/core/action'
 import { redirect } from '@rsc-kit/core/redirect'
-import { discard, parse } from '../resource.js'
+import { discard, parse, WrittenError } from '../resource.js'
 import type { StoredUpload } from '../resource.js'
 import { formNamed } from './registry.js'
 import { HONEYPOT } from './honeypot.js'
@@ -46,8 +46,9 @@ export async function submitForm(name: string, key: string | null, form: FormDat
   try {
     await (key === null ? definition.create!(values, { tenant: null }) : definition.update!(values, key, { tenant: null }))
   } catch (error) {
-    // Refused after all, with its files already kept.
-    await discard(stored)
+    // Refused after all, with its files already kept - unless it was
+    // written first, and the record names them.
+    if (!(error instanceof WrittenError)) await discard(stored)
 
     throw error
   }

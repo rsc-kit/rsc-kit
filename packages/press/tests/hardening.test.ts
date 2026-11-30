@@ -7,20 +7,20 @@ import { withRequest } from '@rsc-kit/core/request'
 import { bulkRecords, saveRecord } from '../src/admin/actions'
 import { definePanel } from '../src/admin/panel'
 import { BULK_LIMIT } from '../src/admin/registry'
-import type { AdminTheme, NavItem } from '../src/admin/theme'
+import type { AdminTheme, FormProps, NavItem } from '../src/admin/theme'
 import { defineBlock } from '../src/blocks'
 import { dayOf, localOf } from '../src/dates'
 import { submitForm } from '../src/forms/actions'
 import { defineBlueprint, editable, valuesFor } from '../src/forms/blueprint'
-import type { FormProps } from '../src/forms/theme'
+import type { FormProps as BlueprintFormProps } from '../src/forms/theme'
 import { digestOf, memoryInstallations } from '../src/installable'
 import type { PluginManifest } from '../src/installable'
 import { memorySource } from '../src/memory'
 import { definePlugin } from '../src/plugin'
 import type { RecordChange } from '../src/plugin'
-import { defineResource, fieldsOf, parse, valuesFrom } from '../src/resource'
+import { defineResource, fieldsOf, parse, valuesFrom, WrittenError } from '../src/resource'
 import type { Field, SourceContext, Tenant } from '../src/resource'
-import { accepts, fileName, sniff } from '../src/uploads'
+import { accepts, admitsNothing, fileName, sniff } from '../src/uploads'
 import type { Storage } from '../src/uploads'
 import { theme } from './theme'
 
@@ -101,11 +101,28 @@ describe('an upload is what its bytes say, not what the sender says', () => {
     expect(await accepts('.pdf', file('%PDF-1.7', 'report.pdf', ''))).toBe(true)
   })
 
-  test('a type with no signature is taken at its word, as the list asked', async () => {
+  test('a type with no signature is taken at its word when the list names it', async () => {
     expect(await accepts('.csv', file('a,b\n1,2', 'rows.csv', 'text/csv'))).toBe(true)
-    expect(await accepts('text/*', file('hello', 'notes.txt', 'text/plain'))).toBe(true)
+    expect(await accepts('text/plain', file('hello', 'notes.txt', 'text/plain'))).toBe(true)
     expect(await accepts('image/svg+xml', file('<svg/>', 'mark.svg', 'image/svg+xml'))).toBe(true)
+    expect(await accepts('image/*,.svg', file('<svg/>', 'mark.svg', 'image/svg+xml'))).toBe(true)
     expect(await accepts('.csv', file('a,b', 'rows.txt', 'text/csv'))).toBe(false)
+  })
+
+  test('a wildcard takes only what the bytes can prove: not an SVG, not a page of HTML', async () => {
+    expect(await accepts('image/*', file('<svg onload="alert(1)"/>', 'mark.svg', 'image/svg+xml'))).toBe(false)
+    expect(await accepts('text/*', file(page, 'notes.html', 'text/html'))).toBe(false)
+    expect(await accepts('text/*', file('hello', 'notes.txt', 'text/plain'))).toBe(false)
+    expect(await accepts('application/*', file('%PDF-1.7', 'report.pdf', 'application/pdf'))).toBe(true)
+  })
+
+  test('a field whose wildcard can take nothing is refused when it is defined', () => {
+    const { storage } = bucket()
+    const schema = z.object({ notes: z.url() })
+
+    expect(admitsNothing('image/*,text/*,video/*')).toEqual(['text/*', 'video/*'])
+    expect(() => fieldsOf(schema, { notes: { type: 'file', storage, accept: 'text/*' } })).toThrow('accepts text/*')
+    expect(() => fieldsOf(schema, { notes: { type: 'file', storage, accept: 'text/csv,.csv' } })).not.toThrow()
   })
 
   test('an image field refuses it under the field, and stores nothing', async () => {
@@ -210,7 +227,7 @@ describe('the layout', () => {
 })
 
 describe('a blueprint drawn in a page', () => {
-  const BlueprintForm = (_props: FormProps) => null
+  const BlueprintForm = (_props: BlueprintFormProps) => null
 
   test('an edit that chooses no new file leaves the stored one alone', async () => {
     const saved: unknown[] = []
@@ -516,5 +533,170 @@ describe('a write-only field on an edit', () => {
 
     expect(await parse({ schema: loose, fields: fieldsOf(loose) }, form([['name', 'Ada'], ['password', '']]))).toEqual({ ok: true, values: { name: 'Ada' } })
     expect((await parse(target, form([['name', 'Ada'], ['password', '']]))).ok).toBe(false)
+  })
+})
+
+describe('a save that was written, and then failed', () => {
+  const schema = z.object({ name: z.string(), manual: z.url() })
+  const sent = () => form([['name', 'Lamp'], ['manual', file('%PDF-1.7', 'manual.pdf', 'application/pdf')]])
+  const docs = (storage: Storage, write: () => Promise<Row>) =>
+    defineResource<Row>()({
+      name: 'docs',
+      key: 'id',
+      title: 'name',
+      source: { ...memorySource<Row, z.infer<typeof schema>>([{ id: 1, name: 'Lamp' }], 'id', (id, values) => ({ id, name: values.name })), create: write, update: write },
+      table: (col) => [col.text('name')],
+      form: schema,
+      fields: { manual: { type: 'file', storage, accept: '.pdf' } },
+    })
+
+  test('keeps its files, is told to the plugins when the record is known, and reaches the editor', async () => {
+    const { kept, storage } = bucket()
+    const seen: RecordChange[] = []
+
+    definePanel({
+      theme,
+      path: '/h-written',
+      resources: [docs(storage, async () => { throw new WrittenError('saved, and the answer was empty') })],
+      plugins: [definePlugin({ name: 'log', onChange: (change) => void seen.push(change) })],
+    })
+
+    await expect(saveRecord('/h-written', 'docs', '1', sent())).rejects.toBeInstanceOf(WrittenError)
+    expect(kept).toEqual(['https://cdn.test/manual.pdf'])
+    expect(seen.map((change) => [change.id, change.change])).toEqual([['1', 'updated']])
+
+    // A new record's id is not known, so nobody is told; its file still stays.
+    await expect(saveRecord('/h-written', 'docs', null, sent())).rejects.toBeInstanceOf(WrittenError)
+    expect(kept).toHaveLength(2)
+    expect(seen).toHaveLength(1)
+  })
+})
+
+describe('a write-only field inside a block', () => {
+  const login = defineBlock({ name: 'login', form: z.object({ label: z.string(), token: z.string().min(1) }), fields: { token: { writeOnly: true } }, render: () => null })
+  const note = defineBlock({ name: 'note', form: z.object({ label: z.string(), token: z.string().optional() }), render: () => null })
+  const schema = z.object({ name: z.string(), body: z.array(z.any()) })
+  const fields = fieldsOf(schema, { body: { blocks: [login, note] } })
+  const record = {
+    id: '1',
+    name: 'Ada',
+    body: [
+      { type: 'note', data: { label: 'Hi' } },
+      { type: 'login', data: { label: 'API', token: 'sk-live-1' } },
+    ],
+  }
+
+  test('is not sent to the edit form, and each block says where it stood', () => {
+    expect(valuesFor(fields, record, true)).toEqual({
+      name: 'Ada',
+      body: [
+        { type: 'note', data: { label: 'Hi' }, from: 0 },
+        { type: 'login', data: { label: 'API' }, from: 1 },
+      ],
+    })
+    expect(JSON.stringify(valuesFor(fields, record, true))).not.toContain('sk-live-1')
+    expect(editable(fields)[1]!.blocks![0]!.fields.find((field) => field.name === 'token')?.required).toBe(false)
+  })
+
+  test('left empty keeps what that block had, wherever it was moved to', async () => {
+    // Moved to the top, its token empty: the stored one is written back, and `from` is not saved.
+    const moved = form([['name', 'Ada'], ['body.0.type', 'login'], ['body.0.label', 'API'], ['body.0.token', ''], ['body.0.from', '1'], ['body.1.type', 'note'], ['body.1.label', 'Hi'], ['body.1.from', '0']])
+
+    expect(await parse({ schema, fields }, moved, { current: record })).toEqual({
+      ok: true,
+      values: { name: 'Ada', body: [{ type: 'login', data: { label: 'API', token: 'sk-live-1' } }, { type: 'note', data: { label: 'Hi' } }] },
+    })
+  })
+
+  test('is not taken from a block of another kind, or by a new block, and a typed one replaces it', async () => {
+    // Pointing at the note: a different kind, so there is nothing to keep, and the schema refuses.
+    const elsewhere = form([['name', 'Ada'], ['body.0.type', 'login'], ['body.0.label', 'API'], ['body.0.token', ''], ['body.0.from', '0']])
+    const fresh = form([['name', 'Ada'], ['body.0.type', 'login'], ['body.0.label', 'API'], ['body.0.token', '']])
+    const typed = form([['name', 'Ada'], ['body.0.type', 'login'], ['body.0.label', 'API'], ['body.0.token', 'sk-live-2'], ['body.0.from', '1']])
+
+    expect((await parse({ schema, fields }, elsewhere, { current: record })).ok).toBe(false)
+    expect((await parse({ schema, fields }, fresh, { current: record })).ok).toBe(false)
+    expect(await parse({ schema, fields }, typed, { current: record })).toEqual({
+      ok: true,
+      values: { name: 'Ada', body: [{ type: 'login', data: { label: 'API', token: 'sk-live-2' } }] },
+    })
+  })
+
+  test('round trips through the panel: the edit page sends no token, the save keeps it', async () => {
+    const saved: unknown[] = []
+    const users = defineResource<{ id: string; name: string; body: unknown }>()({
+      name: 'users',
+      key: 'id',
+      title: 'name',
+      source: {
+        ...memorySource<{ id: string; name: string; body: unknown }, never>([record], 'id', () => record),
+        update: async (_id, values) => (saved.push(values), record),
+      },
+      table: (col) => [col.text('name')],
+      form: schema,
+      fields: { body: { blocks: [login, note] } },
+    })
+    const drawn: FormProps[] = []
+    const panel = definePanel({ theme: { ...theme, Form: (props) => (drawn.push(props), null) }, path: '/h-wo-block', resources: [users] })
+    const edit = panel.Edit({ params: Promise.resolve({ resource: 'users', id: '1' }), searchParams: Promise.resolve(undefined as never) }) as ReactElement<{ children: ReactElement }>
+    const body = edit.props.children
+    const page = await withRequest(new Request('http://panel.test/h-wo-block/users/1/edit'), () => withCache(() => (body.type as (props: unknown) => Promise<ReactElement>)(body.props)))
+
+    ;(page.type as (props: unknown) => unknown)(page.props)
+
+    expect(JSON.stringify(drawn[0]!.values)).not.toContain('sk-live-1')
+
+    await settle(saveRecord('/h-wo-block', 'users', '1', form([['name', 'Ada'], ['body.0.type', 'login'], ['body.0.label', 'API'], ['body.0.token', ''], ['body.0.from', '1']])))
+
+    expect(saved).toEqual([{ name: 'Ada', body: [{ type: 'login', data: { label: 'API', token: 'sk-live-1' } }] }])
+  })
+})
+
+describe('a money or date column', () => {
+  test('is written in the column\'s locale and currency, else the resource\'s locale, else en and USD', () => {
+    const things = defineResource<{ id: number; price: number; cost: number; at: string }>()({
+      name: 'things',
+      key: 'id',
+      title: 'id',
+      locale: 'de-DE',
+      source: memorySource([], 'id', (id) => ({ id, price: 0, cost: 0, at: '' })),
+      table: (col) => [col.money('price').currency('EUR'), col.money('cost').locale('en-GB').currency('GBP'), col.date('at')],
+      form: z.object({}),
+    })
+
+    expect(things.locale).toBe('de-DE')
+    expect(things.columns.map((column) => column.format)).toEqual(['money', 'money', 'date'])
+    expect(things.columns.map(({ locale, currency }) => [locale, currency])).toEqual([
+      ['de-DE', 'EUR'],
+      ['en-GB', 'GBP'],
+      ['de-DE', undefined],
+    ])
+  })
+})
+
+describe('the shadcn theme\'s cells', () => {
+  test('write money and dates in the locale and currency they are given, en and USD when not', async () => {
+    const { Cell } = await import('../src/shadcn/pages')
+    const text = (element: unknown) => {
+      const props = (element as ReactElement<{ children: unknown }>).props
+
+      return String(props.children).replace(/\s/g, ' ')
+    }
+
+    expect(text(Cell({ format: 'money', value: 1234.5 }))).toBe('$1,234.50')
+    expect(text(Cell({ format: 'money', value: 1234.5, locale: 'de-DE', currency: 'EUR' }))).toBe('1.234,50 €')
+    expect(text(Cell({ format: 'date', value: '2026-11-30T10:30:00Z' }))).toBe('Nov 30, 2026')
+    expect(text(Cell({ format: 'date', value: '2026-11-30T10:30:00Z', locale: 'de-DE' }))).toBe('30.11.2026')
+  })
+})
+
+describe('the README', () => {
+  test('gives every DataSource call its context, as the type does', async () => {
+    const readme = await Bun.file(new URL('../README.md', import.meta.url)).text()
+    const block = readme.slice(readme.indexOf('interface DataSource<Row, Values>'))
+    const calls = block.slice(0, block.indexOf('\n}')).split('\n').filter((line) => /^\s+\w+\??\(/.test(line))
+
+    expect(calls.map((line) => line.trim().split('(')[0])).toEqual(['list', 'find', 'create', 'update', 'delete', 'findMany?', 'count?'])
+    for (const line of calls) expect(line).toContain('context: SourceContext')
   })
 })

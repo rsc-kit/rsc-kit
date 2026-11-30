@@ -15,6 +15,7 @@ export const metadata: Metadata = {
   twitter: { card: 'summary_large_image', images: '/card.png' },
   icons: { icon: '/icon.svg', apple: [{ url: '/apple.png', sizes: '180x180' }] },
   other: { 'fb:app_id': '123', 'theme-color': '#000' },
+  alternates: { canonical: '/share', languages: { fr: '/fr/share', de: new URL('https://de.fixture.test/share'), 'x-default': '/share' } },
   // Next's object, verbatim: the no- forms, a limit, and googlebot's own tag.
   robots: { index: false, follow: false, 'max-snippet': -1, googleBot: { index: false, noimageindex: true } },
 }

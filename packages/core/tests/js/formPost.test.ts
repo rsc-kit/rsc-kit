@@ -222,3 +222,44 @@ describe("an action's host calls", () => {
     ])
   })
 })
+
+// The action endpoint only runs what the build registered as a server
+// reference under that id. The same form posted to the page went straight
+// to React's decoder, which loads whatever an id names: <module>#toString
+// found Object's own function and called it with the form.
+describe('a form that names an action the build never registered', () => {
+  const moduleId = () => Object.keys(fields).find((name) => name.startsWith('$ACTION_ID_'))!.slice('$ACTION_ID_'.length).split('#')[0]
+  const postForm = (body: Record<string, string>) =>
+    handle(
+      new Request('https://app.test/subscribe', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://app.test' },
+        body: new URLSearchParams(body),
+      }),
+    )
+
+  test('is not found, by id', async () => {
+    for (const name of ['toString', 'constructor', '__proto__', 'nothing']) {
+      const response = await postForm({ email: 'x', [`$ACTION_ID_${moduleId()}#${name}`]: '' })
+
+      expect(response?.status).toBe(404)
+    }
+  })
+
+  test('is not found, by a bound reference', async () => {
+    const response = await postForm({
+      $ACTION_REF_1: '',
+      '$ACTION_1:0': JSON.stringify({ id: `${moduleId()}#constructor`, bound: '$@1' }),
+      '$ACTION_1:1': JSON.stringify([]),
+    })
+
+    expect(response?.status).toBe(404)
+  })
+
+  test('nor when it hides one behind a registered action', async () => {
+    const response = await postForm({ ...fields, email: 'ada@example.com', then: 'stay', [`$ACTION_ID_${moduleId()}#toString`]: '' })
+
+    expect(response?.status).toBe(404)
+    expect(response?.headers.get('set-cookie')).toBeNull()
+  })
+})

@@ -221,6 +221,13 @@ function installServer() {
       throw new TypeError('Failed to fetch')
     }
 
+    // One section asked for again: the section alone, not the page around it.
+    const section = init?.headers?.['X-RSC-Revalidate']
+
+    if (section) {
+      return new Response(`slot:${section}`, { headers: { 'Content-Type': 'text/x-component' } })
+    }
+
     return new Response(`${url}|${depth}`, {
       headers: {
         'Content-Type': 'text/x-component',
@@ -800,6 +807,36 @@ describe('asking for the page again', () => {
     })
 
     expect(requests.length).toBe(afterPrefetch + 1)
+  })
+
+  test('one section leaves the pages held behind this one, and what was prefetched', async () => {
+    // A section polled or watched for changes refreshes on every tick. Each
+    // tick dropping every kept page made back() a fetch and a lost form on any
+    // page with a live table, and threw away what a hover had just prefetched.
+    await boot('/a')
+    await type('/a', 'half-written')
+    await go('/b')
+
+    await act(async () => {
+      prefetch('/other')
+      await new Promise((r) => setTimeout(r, 0))
+    })
+
+    await act(async () => {
+      await refresh('stats')
+    })
+
+    const before = requests.length
+
+    await back('/a')
+
+    expect(requests.length).toBe(before)
+    expect(visiblePage()).toBe('/a')
+    expect(field('/a')!.value).toBe('half-written')
+
+    await go('/other')
+
+    expect(requests.length).toBe(before)
   })
 
   test('full gives up the chain, so the layouts are re-rendered too', async () => {

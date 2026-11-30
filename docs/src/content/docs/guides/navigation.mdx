@@ -128,6 +128,11 @@ refresh('orders')  // one section or parallel slot
 The scroll positions are restored afterwards: the window's, and any element
 that scrolls on its own, such as a sidebar.
 
+Refreshing the page or `'all'` also forgets the pages kept for Back and anything
+a hover prefetched, since they were fetched before the data moved. Refreshing
+one section keeps them, so a page with a polled or live section still goes Back
+without a request and with its forms as they were left.
+
 ## Measuring a navigation
 
 Every navigation leaves marks on the browser's timeline, which the Performance

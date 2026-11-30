@@ -7345,7 +7345,9 @@ export async function handleRscFormPost(
     { onError: flightOnError },
   )
   const ssr = await (import.meta as any).viteRsc.loadModule('ssr', 'index')
-  const htmlStream = await ssr.handleSsr(flight, nonce, undefined, bootstrap, formState, requestSearch(), deliveringToCrawler())
+  // Whole: a form posted to the page's url came from a browser with no
+  // runtime, and a boundary swapped in by script may never be swapped there.
+  const htmlStream = await ssr.handleSsr(flight, nonce, undefined, bootstrap, formState, requestSearch(), true)
 
   return { htmlStream }
 }

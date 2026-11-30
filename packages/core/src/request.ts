@@ -30,6 +30,7 @@
 // flight cannot see each other's headers.
 
 import { isCrawler } from "./crawler.js";
+import { noscriptRefresh, wantsWhole } from "./whole.js";
 import { resolveScope } from "./revalidate.js";
 
 export type { ServedRequest } from "./served.js";
@@ -964,13 +965,24 @@ export function requestFromCrawler(): boolean {
 }
 
 /**
- * The same answer for the engine, which asks only how to deliver the page -
- * streamed or finished - and not what is on it, so it is not a read.
+ * The engine's question, which is only how to deliver the page - streamed or
+ * finished - and not what is on it, so it is not a read. True for a crawler,
+ * and for a browser that asked for the page whole because it runs no script.
  */
 export function deliveringToCrawler(): boolean {
   const store = scope()?.getStore();
 
-  return Boolean(store?.request && isCrawler(store.headers.get("user-agent")));
+  return Boolean(store?.request && wantsWhole(store.headers));
+}
+
+/**
+ * The tag a streamed document carries for a browser that runs no script -
+ * see whole.ts - or null where there is no request to ask again.
+ */
+export function refreshWithoutScript(): string | null {
+  const store = scope()?.getStore();
+
+  return store?.request && store.url ? noscriptRefresh(store.url) : null;
 }
 
 /** The url this request was made to, whichever way the host supplied it. */

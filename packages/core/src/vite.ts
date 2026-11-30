@@ -7568,6 +7568,31 @@ export async function handleQuery(
   }
 }
 
+/**
+ * The action an id names, or a 404. The build's table is a plain object and a
+ * module is one too, so an id spelt toString#constructor found a function -
+ * Object's own - and it was called with the visitor's arguments; an id that
+ * found nothing was a 500. Only what the build registered as a server
+ * reference, under this id, is an action.
+ */
+async function knownAction(actionId: string): Promise<(...args: unknown[]) => unknown> {
+  let found: unknown
+
+  try {
+    found = await loadServerAction(actionId)
+  } catch {
+    found = null
+  }
+
+  const reference = found as { $$typeof?: symbol; $$id?: string } | null
+
+  if (typeof found !== 'function' || reference?.$$typeof !== Symbol.for('react.server.reference') || reference.$$id !== actionId) {
+    throw Object.assign(new Error('Unknown server action'), { unknownAction: true })
+  }
+
+  return found as (...args: unknown[]) => unknown
+}
+
 export async function handleAction(
   actionId: string,
   body: string | FormData | Uint8Array,
@@ -7614,7 +7639,7 @@ export async function handleAction(
   }
 
   const args = (await decodeReply(decodable)) as unknown[]
-  const action = await loadServerAction(actionId)
+  const action = await knownAction(actionId)
   // Said on the answer, because the browser cannot tell: a stub resolves with
   // its value, an action built on the client with an ActionResult, and both
   // arrive as an object.

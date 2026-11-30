@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:
 import { createRscHandler } from "../../src/host";
 import { payloadKey } from "../../src/js/payloadKey";
 import { cacheTagHeader, cachingOf, cdnCacheControl, createPageCache, finishCacheable, pageMemoryStore, publicCacheControl } from "../../src/pageCache";
-import { installVersionSource, memoryVersions, versionSource } from "../../src/changed";
+import { installVersionSource, memoryVersions, signFor, versionSource } from "../../src/changed";
 import { cache } from "../../src/cache";
 import { cacheTagsRead, deliveringToCrawler, prefetching, renderAsNobody, renderingAsNobody, requestClientIp, requestFromCrawler, withRequest } from "../../src/request";
 import { revalidateOf } from "../../src/vite";
@@ -153,6 +153,28 @@ describe("a page that exports revalidate", () => {
     expect(response.headers.get("cdn-cache-control")).toBeNull();
     // Still the page, whole.
     expect(response.headers.getSetCookie().length).toBeGreaterThan(0);
+  });
+
+  // An editor previewing: rendered for them, kept for nobody - neither the
+  // published copy served to them, nor theirs served to the next visitor.
+  test("is rendered fresh and private in draft mode, and leaves the kept copy as it was", async () => {
+    const h = handler({ "app/page": 60 });
+    const expires = Math.floor(Date.now() / 1000) + 600;
+    const cookie = `rsc-draft=${expires}.${await signFor("draft-mode", String(expires))}`;
+
+    calledAs = [];
+    expect((await h(new Request("https://fixture.test/")))!.headers.get("cache-control")).toStartWith("public");
+
+    const draft = (await h(new Request("https://fixture.test/", { headers: { cookie } })))!;
+
+    expect(draft.headers.get("cache-control")).toBe("private, no-store");
+    expect(draft.headers.get("x-rsc-kit")).toBe("rendered");
+    expect(draft.headers.get("etag")).toBeNull();
+    expect(draft.headers.get("cdn-cache-control")).toBeNull();
+    // Rendered for the editor, with their session - not as nobody.
+    expect(calledAs).toEqual([true, false]);
+
+    expect((await h(new Request("https://fixture.test/")))!.headers.get("x-rsc-kit")).toBe("cached");
   });
 
   test("is private when the route has host middleware, which runs against the visitor's session", async () => {

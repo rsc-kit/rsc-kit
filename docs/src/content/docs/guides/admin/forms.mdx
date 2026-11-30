@@ -245,3 +245,21 @@ lands on, and a delete says "Product deleted." in place, as a toast. Both use
 [`flash()`](/guides/server-actions#a-message-for-the-next-page). A save that
 the source refuses - a backend's 422 - shows under the fields instead. See
 [A Laravel or Go backend](/guides/admin/data-sources/#a-laravel-or-go-backend).
+
+## Previewing a record on the site
+
+Say where a record is seen on the site, and its edit page offers **Preview**:
+
+```ts
+export const posts = defineResource<Post>()({
+  name: 'posts',
+  // ...
+  preview: (post) => `/blog/${post.slug}`,
+})
+```
+
+Preview turns on [draft mode](/guides/draft-mode/) for the editor and goes to
+that address. It shows what is saved, not what is being typed, so save first.
+The site must show an unpublished record when `draftMode().isEnabled` is true.
+Return `null` for a record with no page, and the button is left out. The
+panel's `authorize` runs first, as it does for a save.

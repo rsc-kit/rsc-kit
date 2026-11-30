@@ -90,7 +90,8 @@ import { inlineFlight, inlineFlightStart } from "./inlineFlight.js";
 import { currentNotFound, withRedirect } from "./redirect.js";
 import { compressed } from "./compress.js";
 import { installedCacheStore, setCacheBuild, withCache } from "./cache.js";
-import { forwarded, notFoundRowSent, renderAsNobody, takeAfterWork, withoutVisitorCookies, withRequest, withResponseDraft, withUrl } from "./request.js";
+import { drafting, forwarded, markDraft, notFoundRowSent, renderAsNobody, takeAfterWork, withoutVisitorCookies, withRequest, withResponseDraft, withUrl } from "./request.js";
+import { requestInDraft } from "./draft.js";
 import { criticalAssetsOf, linkHeader, mergeAssets, type CriticalAssets } from "./earlyHints.js";
 import type { Redirection } from "./redirect.js";
 /**
@@ -1143,7 +1144,11 @@ export function createRscHandler(
     const askedHost = siteHosts.length > 0 && !asked.pathname.startsWith(HEADER.endpoints) ? requestHost(request, asked) : null;
     const routedAs = askedHost === null ? asked : onHost(asked, askedHost);
     const page = matchPage(routes, routedAs);
-    const caching = cachingFor(arrived, page?.route.revalidate);
+    // Draft mode: an editor seeing the page as it is now. Never answered from
+    // a kept copy, and never kept - so it is not a request a cache judges at
+    // all. A request without the cookie pays a string search for this.
+    const draft = await requestInDraft(arrived);
+    const caching = draft ? null : cachingFor(arrived, page?.route.revalidate);
 
     if (caching && (page?.route.hostMiddleware?.length ?? 0) > 0) caching.refused ??= "host-middleware";
 
@@ -1180,7 +1185,7 @@ export function createRscHandler(
         return await finishKept(request, hit.response);
       }
 
-      const run = await pages.once(pageKey, () => answer(request, caching, pageKey));
+      const run = await pages.once(pageKey, () => answer(request, caching, pageKey, false));
 
       if (run.led) return run.value ?? null;
 
@@ -1190,7 +1195,7 @@ export function createRscHandler(
       if (after) return await finishKept(request, after.response);
     }
 
-    return await answer(request, caching, pageKey);
+    return await answer(request, caching, pageKey, draft);
   };
 
   /**
@@ -1215,7 +1220,7 @@ export function createRscHandler(
     if (!caching) return;
 
     const work = pages
-      .once(pageKey, () => answer(withoutPayloadKey(fresh), caching, pageKey))
+      .once(pageKey, () => answer(withoutPayloadKey(fresh), caching, pageKey, false))
       .then(async (run) => {
         await run.value?.body?.cancel();
       })
@@ -1244,7 +1249,7 @@ export function createRscHandler(
     return response;
   }
 
-  async function answer(request: Request, caching: ReturnType<typeof cachingFor>, pageKey: string | null): Promise<Response | null> {
+  async function answer(request: Request, caching: ReturnType<typeof cachingFor>, pageKey: string | null, draft: boolean): Promise<Response | null> {
     return await withRequest(request, () =>
       withCache(() =>
         // Open for the whole request and sealed the moment an answer exists,
@@ -1252,6 +1257,7 @@ export function createRscHandler(
         // it, and a component, which runs after, is told why it cannot.
         withResponseDraft(async ({ taken, seal }) => {
           if (caching) renderAsNobody();
+          if (draft) markDraft();
 
           // A render a cache may keep goes out the same for everyone, so it
           // gets no nonce: its scripts are hashed once its body is whole.
@@ -1321,6 +1327,11 @@ export function createRscHandler(
           for (const cookie of collected.getSetCookie()) {
             response.headers.append("Set-Cookie", cookie);
           }
+
+          // A draft is for the one visitor who asked, so nothing between them
+          // and this server keeps it - nor the answer that turned draft mode
+          // on or off. Over whatever a middleware or the page said.
+          if (draft || drafting() !== draft) response.headers.set("Cache-Control", PER_CLIENT);
 
           // A page a shared cache may keep, rendered whole and judged. Not a
           // stored answer: that one was frozen for nobody, and says so.
@@ -1742,7 +1753,9 @@ export function createRscHandler(
     // interception with it replaces the page the modal was opening over.
     const match = matchPage(routes, url);
 
-    if (options.prerendered && !formPost) {
+    // Never in draft mode: what was stored is the published page, and the
+    // visitor asked for the one as it is now. Rendered below instead, whole.
+    if (options.prerendered && !formPost && !drafting()) {
       // A guarded route can still be frozen: whether the content is the same
       // for everyone, and whether this caller may see it, are different
       // questions. The build answers the first; this answers the second, and
@@ -2083,7 +2096,7 @@ export function createRscHandler(
     url: URL,
     api: MatchedApiRoute,
   ): Promise<Response | null> {
-    if (isGuarded(api)) return null;
+    if (isGuarded(api) || drafting()) return null;
 
     return await storedAnswer(request, url);
   }
@@ -2880,7 +2893,8 @@ export function createRscHandler(
         // the same change, on the same url, ask for the same thing - which a
         // shared section answers with one render.
         const changedBy = request.headers.get(HEADER.changedBy);
-        const share = changedBy ? url.pathname + url.search + " " + changedBy : undefined;
+        // Never a draft: that render is this visitor's alone.
+        const share = changedBy && !drafting() ? url.pathname + url.search + " " + changedBy : undefined;
 
         ({ rscPayload } = await engine.handleRscRevalidate!(
           target,

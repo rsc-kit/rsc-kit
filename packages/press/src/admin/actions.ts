@@ -1,6 +1,7 @@
 'use server'
 
 import { fieldErrors } from '@rsc-kit/core/action'
+import { draftMode } from '@rsc-kit/core/draft'
 import { flash } from '@rsc-kit/core/flash'
 import { redirect } from '@rsc-kit/core/redirect'
 import { revalidate } from '@rsc-kit/core/revalidate'
@@ -8,6 +9,27 @@ import { digestOf, fetchManifest, newInstallation } from '../installable.js'
 import { allowOf, allowedResource, BULK_LIMIT, contextOf, panelAt, tellAll } from './registry.js'
 import { bulkToast, discard, parse, relatedIn, tellable } from '../resource.js'
 import type { StoredUpload } from '../resource.js'
+
+/**
+ * Preview a record on the site: draft mode on for this editor, then the
+ * record's page - rendered now, unpublished changes and all, while every
+ * other visitor still gets the stored copy. The panel's authorize runs first,
+ * as for a save: draft mode is a switch, not a guard.
+ */
+export async function previewRecord(path: string, name: string, id: string) {
+  const { resource, context } = await allowedResource(path, name)
+  const row = await resource.source.find(id, context)
+
+  if (!row) throw new Error(`[admin] no ${name} ${id} here`)
+
+  const at = resource.preview?.(row)
+
+  if (!at) throw new Error(`[admin] ${name} ${id} has no page to preview`)
+
+  await (await draftMode()).enable()
+
+  redirect(at as never)
+}
 
 /**
  * One save for every resource, bound by the page:

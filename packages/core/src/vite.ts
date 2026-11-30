@@ -2441,8 +2441,13 @@ self.addEventListener('fetch', (event) => {
   // The query matters for the same reason it matters to a stored api route:
   // the build answered the bare url, and a page reading ?q= answers
   // differently for every value of it.
+  //
+  // Not in draft mode: the editor asked for the page as it is now, and the
+  // copy is the published one. The signed cookie is HttpOnly, out of this
+  // worker's reach; its hint beside it is not, where the Cookie Store is.
   if (FROZEN.has(url.pathname.replace(/\\/+$/, '') || '/') && !url.search) {
     event.respondWith(
+      (self.cookieStore ? self.cookieStore.get('rsc-draft-hint').catch(() => null) : Promise.resolve(null)).then((draft) => draft ? fetch(request) :
       own(keyFor(request), MATCH).then((hit) => {
         const fresh = fetch(request)
           .then((response) => {
@@ -2474,7 +2479,7 @@ self.addEventListener('fetch', (event) => {
         if (maybeStale(hit)) return fresh.catch(() => hit)
 
         return hit ?? fresh
-      }),
+      })),
     )
 
     return
@@ -9871,6 +9876,7 @@ export const SERVER_ONLY: Record<string, string> = {
   redirect: "redirect",
   revalidate: "revalidate",
   flash: "flash",
+  draft: "draft",
   cache: "cache",
   "js/section": "section",
   "js/refreshOn": "section",

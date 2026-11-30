@@ -1,6 +1,7 @@
 'use server'
 
 import { cookies } from '@rsc-kit/core/request'
+import { draftMode } from '@rsc-kit/core/draft'
 import { revalidate } from '@rsc-kit/core/revalidate'
 import { redirect } from '@rsc-kit/core/redirect'
 import { fieldErrors, refuse } from '@rsc-kit/core/action'
@@ -99,4 +100,9 @@ export async function notifyMe(): Promise<void> {
 export async function subscribe(form: FormData): Promise<void> {
   ;(await cookies()).set('subscribed', [...form.keys()].filter((key) => !key.startsWith('$ACTION')).join(','), { path: '/' })
   revalidate('all')
+}
+
+// Draft mode off, from the page it was on: the page comes back published.
+export async function leaveDraft(): Promise<void> {
+  await (await draftMode()).disable()
 }

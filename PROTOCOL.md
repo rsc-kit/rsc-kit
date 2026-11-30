@@ -229,6 +229,16 @@ dashboard. The header narrows what a call may change, never what runs: guards
 run on a prefetch as on a visit, and a client that sends it on a real
 navigation only keeps its own session from moving.
 
+**Draft mode says so, as `x-rsc-draft: 1`.** An editor turned draft mode on
+(`@rsc-kit/core/draft`) and the renderer checked their signed `rsc-draft`
+cookie before sending it; a header the browser sent is never forwarded. A
+host may answer with what is not published yet - a draft post, a scheduled
+price - and the renderer keeps none of it: the render is not stored, not kept
+for `revalidate`, not cached by `cache()`, and goes out `private, no-store`.
+Absent otherwise, including on a page rendered as nobody. The conformance case
+is `Conformance.drafting` (Laravel: `$request->draft()`; Go:
+`rsckit.Drafting(ctx)`).
+
 **Outside a render there is no cookie, and that is not an error.** A build-time
 render has no visitor and must not acquire one.
 

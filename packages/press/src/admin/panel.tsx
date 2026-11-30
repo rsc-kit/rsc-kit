@@ -8,6 +8,7 @@ import {
   bulkRecords,
   deleteRecord,
   installPlugin,
+  previewRecord,
   reviewPlugin,
   saveRecord,
   secretCopied,
@@ -573,6 +574,7 @@ export function definePanel(definition: PanelDefinition) {
         values={valuesFor(editFields, record)}
         submit="Save changes"
         cancel={to(resource.name)}
+        {...(resource.preview?.(record) ? { preview: previewRecord.bind(null, path, resource.name, id) } : {})}
       />
     )
   }

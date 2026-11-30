@@ -18,7 +18,7 @@
 // prerenderer — and everything below it shares one store.
 
 import { versionSource } from "./changed.js";
-import { noteAwaiter, noteCacheTags, withHelper, withoutRequest } from "./request.js";
+import { drafting, noteAwaiter, noteCacheTags, withHelper, withoutRequest } from "./request.js";
 import { resolveScope } from "./revalidate.js";
 
 /** One request's memo table. */
@@ -319,6 +319,11 @@ function across<A extends unknown[], R>(
   const ttl = Math.ceil(options.revalidate);
 
   return async (...args: A): Promise<R> => {
+    // Draft mode: what is kept is for everyone, and a draft is for one
+    // editor. Worked out here, inside their request - so it can ask
+    // draftMode() - and neither read from the store nor written to it.
+    if (drafting()) return await fn(...args);
+
     const tags =
       typeof options.tags === "function" ? options.tags(...args) : options.tags ?? [];
 

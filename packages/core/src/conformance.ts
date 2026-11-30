@@ -48,7 +48,7 @@ import { formInputs } from './hostInputs.js'
 import { isNotFoundSignal } from './notFound.js'
 import { isActionRefusal } from './action.js'
 import { withRedirect } from './redirect.js'
-import { postedFrom, withRequest, withResponseDraft } from './request.js'
+import { markDraft, postedFrom, withRequest, withResponseDraft } from './request.js'
 import { FLASH_COOKIE, readFlash } from './flashCookie.js'
 import { ServerAuthenticationError, ServerAuthorizationError } from './js/errors.js'
 
@@ -144,6 +144,10 @@ export const CASES = {
     'Return whether the call was made for a prefetch - true when it carries x-rsc-prefetch: 1, false without it - the way the app asks ' +
     "(Laravel: $request->prefetch(); Go: rsckit.Prefetching(ctx)). A prefetch is a link the visitor has not opened: the backend leaves their " +
     'session as it found it, so a guard does not remember the link as where they were going after signing in.',
+  'Conformance.drafting':
+    'Return whether the call was made for a visitor in draft mode - true when it carries x-rsc-draft: 1, false without it - the way the app asks ' +
+    "(Laravel: $request->draft(); Go: rsckit.Drafting(ctx)). The renderer checked the visitor's signed cookie before saying so; the backend " +
+    'may answer with what is not published yet, and its answer is never kept for anyone else.',
   'Conformance.flash':
     'Leave the one-time message "Saved." of kind "success" for the next page - the adapter\'s flash, which @rsc-kit/core/useFlash shows - and return "ok". ' +
     "Optional: a backend whose framework has a flash of its own (Laravel's session) leaves it out of its manifest, and its app uses that.",
@@ -170,7 +174,7 @@ export const CASES = {
  * suite from main, so a new case is skipped where a manifest leaves it out
  * until the adapters ship it, then leaves this set.
  */
-const NEW: readonly string[] = []
+const NEW: readonly string[] = ['Conformance.drafting']
 
 /**
  * Cases a backend leaves out when its framework already does the job: an
@@ -558,6 +562,24 @@ export async function conformance(
     const visited = await withRequest(new Request('https://app.test/settings', { headers: { 'X-RSC': '1' } }), () => call('Conformance.prefetching'))
 
     expect(visited === false, 'during a visit, got ' + JSON.stringify(visited))
+  })
+
+  await check('draft mode is said on the call, and only in draft mode', async () => {
+    // New: skipped by a backend whose manifest does not have it yet.
+    if (types && !types.functions?.includes('Conformance.drafting')) return
+
+    const said = await withRequest(new Request('https://app.test/blog/hello'), () => {
+      // What the host does once it has checked the visitor's signed cookie.
+      markDraft()
+
+      return call('Conformance.drafting')
+    })
+
+    expect(said === true, 'in draft mode, got ' + JSON.stringify(said))
+
+    const published = await withRequest(new Request('https://app.test/blog/hello'), () => call('Conformance.drafting'))
+
+    expect(published === false, 'outside draft mode, got ' + JSON.stringify(published))
   })
 
   await check('a flash is a cookie the browser reads, kept after one the visitor still carries', async () => {

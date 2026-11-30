@@ -123,6 +123,22 @@ export const HEADER = {
   healthPath: '/_rsc/health',
 } as const
 
+/**
+ * The cookie that puts a visitor in draft mode - see `@rsc-kit/core/draft`.
+ * Signed, so only the app can set it. A request without it pays one search
+ * of its Cookie header and nothing else; an edge in front sends any request
+ * with it to the origin (`bypass.cookies` in edge.json).
+ */
+export const DRAFT_COOKIE = 'rsc-draft'
+
+/**
+ * Beside it, holding nothing but `1`, readable by script: the service worker
+ * an offline app installs cannot see the signed one (HttpOnly) and asks the
+ * Cookie Store for this to decide a stored page is not to be served from its
+ * cache. Never believed by the server.
+ */
+export const DRAFT_HINT_COOKIE = 'rsc-draft-hint'
+
 /** Flight payload. */
 export const FLIGHT_TYPE = 'text/x-component; charset=utf-8'
 

@@ -308,6 +308,46 @@ The same useFlash() shows it. Nothing secret: the browser reads it,
 unencrypted.`,
   },
   {
+    topic: 'draft-mode',
+    summary: 'Letting an editor preview unpublished content on a stored, kept or CDN-cached page',
+    body: `Draft mode is ONE VISITOR'S switch: while it is on, their requests skip the
+stored (prerendered) page, the kept page (export const revalidate), the PPR
+shell and cache() across requests, render the page NOW with their session,
+and go out private, no-store. Everyone else is served exactly as before. Do
+NOT add connection(), a query param or a second route for previews.
+
+\`\`\`ts
+'use server'
+import { draftMode } from '@rsc-kit/core/draft'
+import { redirect } from '@rsc-kit/core/redirect'
+
+export async function preview(slug: string) {
+  // authorize FIRST: draft mode is a switch, not a guard
+  await (await draftMode()).enable()          // enable({ maxAge: 600 }); an hour by default
+  redirect(\`/posts/\${slug}\`)
+}
+export async function stopPreviewing() { await (await draftMode()).disable() }
+\`\`\`
+
+In the page: \`const { isEnabled } = await draftMode()\` and read the draft
+when it is true. Asking does NOT make the page dynamic: it is still
+prerendered (isEnabled is false at build) and kept for everyone else.
+
+enable()/disable() SET A COOKIE: call them from a server action, a route.ts
+(a CMS's preview link: check a token, enable, Response.redirect) or a
+middleware - never from a page. From an action, the page re-renders in the new
+mode in the same answer and the tab's prefetched and held pages are dropped,
+so no published copy shows after enable and no draft after disable.
+
+The cookie (rsc-draft, HttpOnly, Lax) is signed with a key derived from
+RSC_SIGNING_SECRET - required in production, or draft mode stays off. A
+forged or expired one is ignored. A BACKEND is told on every host call:
+X-RSC-Draft: 1 (Laravel: request()->header('X-RSC-Draft'); the header is never
+forwarded from the browser). A CDN other than Homeport's edge / the edge
+worker (which read edge.json bypass.cookies) must bypass its cache on the
+rsc-draft cookie for pages that export revalidate.`,
+  },
+  {
     topic: 'prefetch',
     summary: 'Making a navigation feel instant',
     body: `\`<Link>\` fetches its payload as it comes into view, on EVERY device

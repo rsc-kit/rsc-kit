@@ -161,6 +161,10 @@
       "types": "./dist/request.d.ts",
       "default": "./dist/request.js"
     },
+    "./draft": {
+      "types": "./dist/draft.d.ts",
+      "default": "./dist/draft.js"
+    },
     "./useSearchParams": {
       "types": "./dist/js/useSearchParams.d.ts",
       "default": "./dist/js/useSearchParams.js"

@@ -34,7 +34,7 @@ export writes none.
   "build": "8b8e06161e600e70",
   "shells": ["/dashboard", "/docs/[...slug]"],
   "static": ["/", "/pricing", "/terms"],
-  "bypass": { "headers": ["X-RSC"] }
+  "bypass": { "headers": ["X-RSC"], "cookies": ["rsc-draft"] }
 }
 ```
 
@@ -60,7 +60,8 @@ export writes none.
   only**: one prerendered document per path, never a pattern. A path is in at
   most one of `shells`, `nonceShells` and `static`.
 - **`bypass`** names the framework's own requests on a page's path that are
-  not a visitor's document load: client navigations, prefetches, actions. A
+  not a visitor's document load: client navigations, prefetches, actions, and
+  a visitor in [draft mode](/guides/draft-mode/). A
   request carrying any listed header (any value), query parameter or cookie
   goes to the origin untouched. At most 32 names a list; a list left out is
   empty.

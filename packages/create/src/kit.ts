@@ -43,9 +43,8 @@ export const KITS: Record<string, Kit> = {
  * one: Composer, the app key, the migrations.
  */
 export function resolveKit(name: string): Kit {
-  const kit = KITS[name]
-
-  if (kit) return kit
+  // Its own keys only: --kit constructor is not a kit.
+  if (Object.hasOwn(KITS, name)) return KITS[name]!
 
   if (name === 'laravel') {
     throw new Error(

@@ -42,3 +42,7 @@ describe('--kit', () => {
     ).rejects.toThrow('is not empty')
   })
 })
+
+test('a name Object has is not a kit', () => {
+  expect(() => resolveKit('constructor')).toThrow(/--kit must be one of/)
+})

@@ -119,6 +119,13 @@ The engine allows the inline code it writes. For inline code you write:
 - **One brought by a navigation** is refused on every page: the browser
   inserts it into a document whose policy was decided before it existed.
 
+A stored page is hashed as it was written, whoever wrote it. If the page
+prints HTML that came from someone else, such as a comment or a CMS field
+through `dangerouslySetInnerHTML`, a `<script>` in that HTML is hashed and
+allowed like your own. The policy does not protect a stored or kept page from
+markup you put there, so sanitize that HTML before rendering it. A page
+rendered per request has no such gap: only a script with the nonce runs.
+
 So write CSS in a stylesheet and code in a module, which `'self'` allows:
 
 ```tsx title="src/app/layout.tsx"

@@ -2208,7 +2208,10 @@ prefixes as backendPaths in
 .output/rsc-kit.json ([] when none; a dynamic one is left out and goes through
 the renderer), so a proxy in front sends them straight to
 the backend instead of through the renderer. The renderer never forwards a
-browser's request for the host-call endpoint: it answers with its not-found page. Do NOT
+browser's request for the host-call endpoint, however it is spelled
+(/index.php/__rsc/host-call, //__rsc/host-call, an encoded slash): it answers
+with its not-found page. A forwarded url carries no x-rsc- header the visitor
+sent; only the renderer's own (x-rsc-renderer-fallback). Do NOT
 write catch-all route.ts files that forward by hand: that copies the forwarding.
 A named prefix is also a DOCUMENT LOAD in the browser, never a page: a Link,
 visit() or redirect('/gitlab/connect') to it loads the document and is

@@ -5115,11 +5115,9 @@ function onBackendPath(pathname: string): boolean {
 // The backend's host-call endpoint, which only this server calls - straight to
 // the backend, never through here. A browser asking for it here was handed on
 // like any url nothing owns, so the secret was all that stood in front of it.
+// Spelled any way a backend's router would resolve to it - see asksForHostCall().
 function isHostCallPath(pathname: string): boolean {
-  const path = hostCallPath(typeof process === 'undefined' ? {} : process.env, ${JSON.stringify(hostCallOptions?.path ?? "")})
-  const asked = pathname.replace(/\\/+$/, '')
-
-  return asked === path || asked.startsWith(path + '/')
+  return asksForHostCall(pathname, hostCallPath(typeof process === 'undefined' ? {} : process.env, ${JSON.stringify(hostCallOptions?.path ?? "")}))
 }
 `;
 }
@@ -5193,6 +5191,10 @@ const FALLBACK_BODY = `  const FALLBACK_ORIGIN = fallbackOrigin()
   if (!target) return await notFound(request)
 
   const headers = new Headers(request.headers)
+
+  // The visitor's X-RSC- headers are dropped: the ones the backend reads
+  // from here are set below, by this server - see withoutProtocolHeaders().
+  withoutProtocolHeaders(headers)
 
   // Never forwarded: a vhost server routes on it, so telling Herd the host is
   // localhost:5173 means it has no such site and answers 404. fetch sets it
@@ -5559,7 +5561,7 @@ import { withoutPayloadKey } from ${JSON.stringify(join(packageDir, "js/payloadK
 import { cachingOf, finishCacheable, keptBodyOf } from ${JSON.stringify(join(packageDir, "pageCache"))}
 import { inlineHashes, newNonce, policyHeaderName, policyValue } from ${JSON.stringify(join(packageDir, "csp"))}
 import { createRscHandler, notFoundRouteOf, pageSaidNotFound, queryAndParams } from ${JSON.stringify(join(packageDir, "host"))}
-import { backendFromEnv, backendHeaders, backendTarget, hostCallPath, httpHostCalls } from ${JSON.stringify(join(packageDir, "hostCalls"))}
+import { asksForHostCall, backendFromEnv, backendHeaders, backendTarget, hostCallPath, httpHostCalls, withoutProtocolHeaders } from ${JSON.stringify(join(packageDir, "hostCalls"))}
 import { answerAtBuild, awaitingBuildAnswer, buildAnswerer, buildBudget, onBuildAnswer } from ${JSON.stringify(join(packageDir, "buildScope"))}
 import { backendVersions, installBackendVersionSource } from ${JSON.stringify(join(packageDir, "changed"))}
 import { RefreshOn } from ${JSON.stringify(join(packageDir, "js/refreshOn"))}

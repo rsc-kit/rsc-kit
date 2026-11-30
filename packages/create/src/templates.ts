@@ -1173,10 +1173,10 @@ ${SOURCE}`
  * code, so a committed copy only goes stale and conflicts. The same rule as
  * init's.
  */
-export function gitignore(o: { backend?: string; host: string }): string {
+export function gitignore(o: { backend?: string; host: string; sourceDir?: string }): string {
   return gitignoreLines.replace(
     'src/server-actions/\n',
-    'src/server-actions/\n' + (o.backend || o.host === 'laravel' ? 'rsc-host.json\n' : ''),
+    `${o.sourceDir ?? 'src'}/server-actions/\n` + (o.backend || o.host === 'laravel' ? 'rsc-host.json\n' : ''),
   )
 }
 
@@ -1705,12 +1705,12 @@ not render.
 
 ## Where things go
 
-    src/app/layout.tsx     the root layout; owns <html>
-    src/app/page.tsx       /
-    src/app/styles.css     imported by the layout
-    src/components/        client components ("use client")
+    ${o.sourceDir}/app/layout.tsx     the root layout; owns <html>
+    ${o.sourceDir}/app/page.tsx       /
+    ${o.sourceDir}/app/styles.css     imported by the layout
+    ${o.sourceDir}/components/        client components ("use client")
 
-A directory with a \`page.tsx\` is a route, so \`src/app/about/page.tsx\` is
+A directory with a \`page.tsx\` is a route, so \`${o.sourceDir}/app/about/page.tsx\` is
 \`/about\` with nothing to register. \`[slug]\` is a parameter, and
 \`middleware.ts\` runs before anything at or below it renders; its default export is one
 check or a list of them, run in order and stopping at the first refusal.

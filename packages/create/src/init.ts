@@ -1086,9 +1086,11 @@ export async function runInit(args: string[]): Promise<void> {
   // one - its own server answering host calls - and none of it is about the
   // JavaScript side, which is ready to install either way.
   let installed = false
+  // One answer for what installs and what the closing lines say to run: they
+  // said `bun install` to a Node project, and `bun run dev` after an npm one.
+  const pm = options.host === 'node' || (options.host === 'laravel' && runtime === 'node') ? 'npm' : 'bun'
 
   if (install) {
-    const pm = options.host === 'node' || (options.host === 'laravel' && runtime === 'node') ? 'npm' : 'bun'
 
     stdout.write(`\n${dim('Installing dependencies…')}\n`)
     installed = spawnSync(pm, ['install'], { cwd: dir, stdio: 'inherit' }).status === 0
@@ -1109,14 +1111,14 @@ export async function runInit(args: string[]): Promise<void> {
   }
 
   if (installed) {
-    stdout.write(`\n  ${cyan(`${options.host === 'node' ? 'npm run' : 'bun run'} dev`)} and you are ready.\n\n`)
+    stdout.write(`\n  ${cyan(`${pm} run dev`)} and you are ready.\n\n`)
 
     return
   }
 
   stdout.write(
     options.host === 'laravel'
-      ? `\n  ${cyan('npm install')}, then ${cyan('npm run dev')} — and open the app at its own domain.\n\n`
-      : `\n  ${cyan('bun install')} and you are ready.\n\n`,
+      ? `\n  ${cyan(`${pm} install`)}, then ${cyan(`${pm} run dev`)} — and open the app at its own domain.\n\n`
+      : `\n  ${cyan(`${pm} install`)} and you are ready.\n\n`,
   )
 }

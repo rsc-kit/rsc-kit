@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 // What the generator needs to know, and how it is asked.
@@ -94,6 +94,12 @@ export function assertValidation(value: string): Validation {
   if (value === 'none' || value === 'zod' || value === 'valibot' || value === 'arktype') return value
 
   throw new Error(`--validation must be one of zod, valibot, arktype or none; got ${JSON.stringify(value)}`)
+}
+
+export function assertCompiler(value: string): Compiler {
+  if (value === 'none' || value === 'oxc' || value === 'babel') return value
+
+  throw new Error(`--compiler must be none, oxc or babel; got ${JSON.stringify(value)}`)
 }
 
 export function assertRuntime(value: string): Runtime {
@@ -220,9 +226,11 @@ export function parseArgs(argv: string[]): Flags {
   // `--source-dir src` as well as `--source-dir=src`: the help shows the
   // first, and it was read as the project's directory instead.
   // `--kit js` the same way: it is how both kits' READMEs write it.
-  const spaced = ['--source-dir', '--kit']
+  // Every flag that takes a value takes it either way: `--host node` was
+  // dropped where `--host=node` was read.
+  const spaced = ['--source-dir', '--kit', '--host', '--runtime', '--compiler', '--validation', '--core', '--backend']
   const args = argv.flatMap((arg, i) =>
-    spaced.includes(arg) ? [] : spaced.includes(argv[i - 1]!) ? [argv[i - 1] + '=' + arg] : [arg],
+    spaced.includes(arg) ? (i === argv.length - 1 ? [arg] : []) : spaced.includes(argv[i - 1]!) ? [argv[i - 1] + '=' + arg] : [arg],
   )
 
   for (const arg of args) {
@@ -230,7 +238,7 @@ export function parseArgs(argv: string[]): Flags {
     else if (arg === '--yes' || arg === '-y') out.yes = true
     else if (arg === '--no-install') out.install = false
     else if (arg === '--no-git') out.git = false
-    else if (arg.startsWith('--source-dir=')) out.sourceDir = arg.slice(13)
+    else if (arg.startsWith('--source-dir=')) out.sourceDir = assertSourceDir(arg.slice(13))
     else if (arg.startsWith('--kit=')) out.kit = arg.slice(6)
     else if (arg === '--init') out.init = true
     else if (arg === '--lint') out.lint = true
@@ -239,7 +247,7 @@ export function parseArgs(argv: string[]): Flags {
     else if (arg === '--no-tailwind') out.tailwind = false
     else if (arg.startsWith('--host=')) out.host = assertHost(arg.slice(7))
     else if (arg.startsWith('--runtime=')) out.runtime = assertRuntime(arg.slice(10))
-    else if (arg.startsWith('--compiler=')) out.compiler = arg.slice(11) as Compiler
+    else if (arg.startsWith('--compiler=')) out.compiler = assertCompiler(arg.slice(11))
     else if (arg.startsWith('--validation=')) out.validation = assertValidation(arg.slice(13))
     else if (arg === '--shadcn') out.shadcn = true
     else if (arg === '--pwa') out.pwa = true
@@ -249,6 +257,9 @@ export function parseArgs(argv: string[]): Flags {
     else if (arg.startsWith('--core=')) out.core = arg.slice(7)
     else if (arg.startsWith('--backend=')) out.backend = arg.slice(10)
     else if (!arg.startsWith('-')) out.dir ??= arg
+    // A flag nothing reads is a mistake, and the answer to one was to carry
+    // on: `--no-instal` installed, and `--hots=node` scaffolded for Bun.
+    else throw new Error(`Unknown option ${arg}. Run with --help for the list.`)
   }
 
   return out
@@ -263,6 +274,19 @@ export function parseArgs(argv: string[]): Flags {
  * and a name containing a template expression produced one that executed. So
  * it is checked once, against what npm already allows a package to be called.
  */
+/**
+ * The source directory is joined to the app's and written into
+ * vite.config.ts as a string: below the app, and nothing a literal would
+ * have to escape. `../x` wrote beside the app it was scaffolding.
+ */
+export function assertSourceDir(value: string): string {
+  const dir = value.replace(/^\.\//, '').replace(/\/+$/, '')
+
+  if (/^[\w.-]+(\/[\w.-]+)*$/.test(dir) && !dir.split('/').some((part) => part === '..' || part === '.')) return dir
+
+  throw new Error(`--source-dir must be a directory inside the app, like src or app/src; got ${JSON.stringify(value)}`)
+}
+
 const SAFE_NAME = /^[a-z0-9][a-z0-9._-]*$/i
 
 export function assertUsableName(name: string): void {
@@ -282,7 +306,9 @@ export function assertUsableName(name: string): void {
  * generator nobody can run without reading it first.
  */
 export function assertInsideCwd(dir: string, cwd: string): void {
-  const inside = dir === cwd || dir.startsWith(cwd.endsWith('/') ? cwd : cwd + '/')
+  // By the platform's own rules: `cwd + '/'` refused every directory on Windows.
+  const below = relative(cwd, dir)
+  const inside = below === '' || (!below.startsWith('..') && !isAbsolute(below))
 
   if (inside) return
 

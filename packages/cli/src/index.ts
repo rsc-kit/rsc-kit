@@ -95,9 +95,16 @@ if (command === 'init') {
   // A public form from a backend action: the file the docs write by hand,
   // with the generated action imported, for Laravel and Go alike.
   const { makeForm } = await import('@rsc-kit/core/internal/typegen')
-  const action = rest.find((arg) => !arg.startsWith('--'))
+  // `--name signup Contact.send`: the name is not the action, and it was
+  // read as one - "the backend has no action named signup".
   const at = rest.indexOf('--name')
   const name = at >= 0 ? rest[at + 1] : undefined
+  const action = rest.find((arg, i) => !arg.startsWith('--') && (at < 0 || i !== at + 1))
+
+  if (at >= 0 && (name === undefined || name.startsWith('--'))) {
+    stdout.write('\n  rsc-kit make:form --name needs a value: rsc-kit make:form Contact.send --name signup\n\n')
+    exit(1)
+  }
 
   if (!action) {
     stdout.write('\n  rsc-kit make:form needs an action, named as rpc() names it: rsc-kit make:form Contact.send\n\n')

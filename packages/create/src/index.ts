@@ -7,7 +7,7 @@
 // bundle. Each of those fails by producing a page that looks nearly right.
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { basename as pathBasename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { insideRepository } from './git.js'
@@ -48,6 +48,24 @@ const flags = (() => {
 if (flags.help) {
   stdout.write(HELP)
   exit(0)
+}
+
+// `--init` is `rsc-kit init`: the project here, added to. It was parsed,
+// listed in the help and then not read - a new my-app was scaffolded beside
+// the project it was run in.
+//
+// In an empty directory init is this scaffolder, pointed at `.`, so that
+// case stays here rather than going there and back.
+if (flags.init) {
+  const { isFreshDirectory, projectMarker, runInit } = await import('./init.js')
+  const here = process.cwd()
+
+  if (existsSync(join(here, 'package.json')) || projectMarker(here) !== null || !isFreshDirectory(here)) {
+    await runInit(argv.slice(2).filter((arg) => arg !== '--init'))
+    exit(0)
+  }
+
+  flags.dir ??= '.'
 }
 
 // A starter kit is downloaded, not generated: none of the questions below
@@ -141,7 +159,7 @@ if (options.install) {
   }
 }
 
-if (options.shadcn) setUpShadcn({ dir: options.dir, host: options.host, unattended, installed, stylesheet: 'src/app/styles.css' })
+if (options.shadcn) setUpShadcn({ dir: options.dir, host: options.host, unattended, installed, stylesheet: `${options.sourceDir}/app/styles.css` })
 
 report(options)
 
@@ -151,7 +169,7 @@ await notifyIfStale(staleCheck, 'bun create rsc-kit@latest')
 
 /** Declared, not assigned: collect() runs at module top level, above this. */
 function basename(path: string): string {
-  return path.replace(/\/+$/, '').split('/').pop() || 'app'
+  return pathBasename(path) || 'app'
 }
 
 async function collect(): Promise<Options> {
@@ -266,10 +284,10 @@ function write(o: Options): void {
       ? ([[`${o.sourceDir}/server/client.ts`, t.actionClient()]] as [string, string][])
       : []),
     ['.mcp.json', t.mcp(o)],
-    ['src/app/layout.tsx', t.layout(o)],
-    ['src/app/page.tsx', t.page(o)],
-    ['src/app/welcome.css', t.welcomeStyles],
-    ['src/components/Counter.tsx', t.counter(o)],
+    [`${o.sourceDir}/app/layout.tsx`, t.layout(o)],
+    [`${o.sourceDir}/app/page.tsx`, t.page(o)],
+    [`${o.sourceDir}/app/welcome.css`, t.welcomeStyles],
+    [`${o.sourceDir}/components/Counter.tsx`, t.counter(o)],
     ['tests/app.test.ts', t.smokeTest(o)],
   ]
 
@@ -280,7 +298,7 @@ function write(o: Options): void {
     files.push(['bunfig.toml', t.bunfig])
     files.push(['tests/preload.ts', t.testPreload])
   }
-  if (o.tailwind) files.push(['src/app/styles.css', t.styles])
+  if (o.tailwind) files.push([`${o.sourceDir}/app/styles.css`, t.styles])
   if (o.env) {
     files.push([`${o.sourceDir}/env.ts`, t.env(o)])
     files.push([`${o.sourceDir}/instrumentation.ts`, t.instrumentation(o)])
@@ -366,7 +384,7 @@ function report(o: Options): void {
   stdout.write(`\n${bold('Done.')} ${dim(o.dir)}\n\n`)
   for (const step of steps) stdout.write(`  ${cyan(step)}\n`)
   stdout.write(
-    `\n${dim('Pages live in src/app. Where it deploys is the Nitro preset in vite.config.ts.')}\n\n`,
+    `\n${dim(`Pages live in ${o.sourceDir}/app. Where it deploys is the Nitro preset in vite.config.ts.`)}\n\n`,
   )
 
   if (o.backend) {
@@ -385,5 +403,7 @@ function report(o: Options): void {
 function relativeish(dir: string): string {
   const cwd = process.cwd()
 
-  return dir.startsWith(cwd + '/') ? dir.slice(cwd.length + 1) : dir
+  const below = relative(cwd, dir)
+
+  return below && !below.startsWith('..') && !isAbsolute(below) ? below : dir
 }

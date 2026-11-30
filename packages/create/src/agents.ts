@@ -9,7 +9,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Options } from './options.js'
+import { assertSourceDir, type Options } from './options.js'
 import { selfVersion } from './stale.js'
 import * as t from './templates.js'
 
@@ -148,7 +148,10 @@ export function agentsFlags(args: string[]): Partial<AgentsOptions> & { replace?
     const value = () => inline ?? args[++i]
 
     if (flag === '--host') out.host = value() as AgentsOptions['host']
-    else if (flag === '--source-dir') out.sourceDir = value()
+    // Checked as the scaffold checks it: the value is joined to the app's
+    // directory and written into AGENTS.md, and `../x` or a missing value
+    // went in as it was given.
+    else if (flag === '--source-dir') out.sourceDir = assertSourceDir(value() ?? '')
     else if (flag === '--env') out.env = true
     else if (flag === '--pwa') out.pwa = true
     else if (flag === '--backend') out.backend = true

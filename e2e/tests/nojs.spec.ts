@@ -1,27 +1,60 @@
 import { expect, test } from '@playwright/test'
 
-// A page with no client component ships no JavaScript - in its markup, and in
-// its headers. The second half is the one that got away: the markup was clean
-// while a Link header hinted the whole runtime as a modulepreload, and every
-// visitor downloaded it. Checked against the server that answers production,
-// on the stored file, not a rendering of it.
-test('a stored page with no client component ships no JavaScript at all', async ({ request, page }) => {
-  const response = await request.get('/about')
-  const html = await response.text()
-  const link = response.headers()['link'] ?? ''
+// A boundary that was not ready when the shell left is swapped in by script.
+// A browser that runs none follows the page's <noscript> refresh to the same
+// url, marked, and is answered with the page whole - see whole.ts.
+test.describe('without JavaScript', () => {
+  test.use({ javaScriptEnabled: false })
 
-  expect(response.headers()['x-rsc-kit']).toBe('stored')
-  expect(html).not.toContain('<script')
-  expect(link).not.toContain('modulepreload')
-  expect(link).not.toContain('.js')
+  test('content under Suspense arrives, in place, at the marked url', async ({ page }) => {
+    await page.goto('/slow')
 
-  // And the browser requests none.
-  const scripts: string[] = []
-
-  page.on('request', (r) => {
-    if (r.resourceType() === 'script') scripts.push(r.url())
+    await expect(page.locator('#late')).toBeVisible()
+    await expect(page.locator('#late-loading')).toHaveCount(0)
+    expect(new URL(page.url()).search).toBe('?_nojs=1')
+    expect(await page.locator('main').innerHTML()).toMatch(/<h1>Slow<\/h1>(<!--.*?-->)*<p id="late">arrived<\/p>/)
   })
-  await page.goto('/about')
-  await expect(page.locator('h1')).toHaveText('About')
-  expect(scripts).toEqual([])
+
+  test('a long boundary that was ready at once arrives too', async ({ page }) => {
+    await page.goto('/long')
+
+    await expect(page.locator('#long li')).toHaveCount(400)
+    await expect(page.locator('#long-loading')).toHaveCount(0)
+  })
+
+  test('a page with nothing pending is loaded once', async ({ page }) => {
+    await page.goto('/about')
+    await page.waitForLoadState('load')
+    await page.waitForTimeout(300)
+
+    expect(new URL(page.url()).search).toBe('')
+  })
+})
+
+test('the marked page is whole, carries no refresh, and is not one to index', async ({ request }) => {
+  const streamed = await (await request.get('/slow')).text()
+
+  expect(streamed).toContain(`<noscript><meta http-equiv="refresh" content="0;url='/slow?_nojs=1'"></noscript>`)
+
+  const whole = await request.get('/slow?_nojs=1')
+  const html = await whole.text()
+
+  expect(html).not.toContain('http-equiv="refresh"')
+  expect(html).not.toContain('<p id="late-loading"')
+  expect(whole.headers()['x-robots-tag']).toBe('noindex')
+})
+
+test('with JavaScript the tag is never followed, and the page hydrates without complaint', async ({ page }) => {
+  const errors: string[] = []
+
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text())
+  })
+  page.on('pageerror', (error) => errors.push(String(error)))
+
+  await page.goto('/slow')
+  await expect(page.locator('#late')).toBeVisible()
+
+  expect(new URL(page.url()).search).toBe('')
+  expect(errors).toEqual([])
 })

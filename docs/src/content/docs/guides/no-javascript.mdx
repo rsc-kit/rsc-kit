@@ -74,15 +74,44 @@ The [fonts guide](/guides/fonts) shows the two-line preload.
 
 ## A visitor with JavaScript turned off
 
-What a page shows without JavaScript is what it renders outside every
-`<Suspense>`, `loading.tsx` included. React streams the inside of a boundary
-after the fallback and moves it into place with a small inline script. With
-JavaScript turned off that script never runs, and the visitor sees the
-fallback for good. Next.js works the same way. A browser says nothing about
-it before the first request, so the server cannot render the page another way
-for that visitor.
+A visitor with JavaScript turned off still gets what is inside a `<Suspense>`,
+`loading.tsx` included. They see the fallback first, then the page loads once
+more with everything in place.
 
-So a page that must work without JavaScript keeps what matters outside any
-boundary: a stored page, or a form that needs nothing from the request. A
-page that reads the request, such as `/reset-password/[token]` reading its
-token, streams that part, and needs JavaScript to show it.
+React streams the inside of a boundary after its fallback and moves it into
+place with a small inline script, which never runs for this visitor. So a
+streamed page that left a boundary waiting carries one tag:
+
+```html
+<noscript><meta http-equiv="refresh" content="0;url='/reset-password/abc?_nojs=1'"></noscript>
+```
+
+A browser that runs scripts never reads it. One that does not follows it when
+the document has loaded, and the marked url is answered the way a
+[crawler](/guides/errors) is: once every boundary has rendered, each in its
+place, with no tag on it. Your page never sees `_nojs`; `searchParams` and
+`url()` are the page's own.
+
+What it costs, and who pays:
+
+- Only that visitor pays. The page loads twice, and the second answer waits
+  for its slowest read, so they wait about twice as long as the stream took.
+- A visitor with JavaScript gets about 80 bytes of HTML and nothing else.
+  The client runtime is unchanged.
+- A page with nothing waiting when its shell leaves carries no tag and loads
+  once.
+- The marked url is another url to every cache, and is sent
+  `X-Robots-Tag: noindex`.
+
+A form posted without JavaScript is answered whole to begin with, so the
+refusal beside a field is there on the first load.
+
+Three things are not covered:
+
+- A browser or extension that blocks a meta refresh keeps the fallback.
+- A partially prerendered shell that a CDN serves from its own copy carries no
+  tag. The same shell served by the renderer does.
+- JavaScript that is on but failed to load. `<noscript>` does not apply.
+
+A page that must not load twice for these visitors keeps what matters outside
+any boundary.

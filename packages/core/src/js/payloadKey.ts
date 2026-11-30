@@ -15,6 +15,14 @@
 
 export const PAYLOAD_PARAM = "_rsc";
 
+/**
+ * `?_nojs=1`: the page asked for whole, by a browser that runs no script -
+ * see whole.ts. Stripped with the key, and remembered as WHOLE_HEADER on the
+ * request the app sees.
+ */
+export const WHOLE_PARAM = "_nojs";
+export const WHOLE_HEADER = "x-rsc-whole";
+
 type HeaderSource = Headers | Record<string, string>;
 
 /**
@@ -45,7 +53,8 @@ export function keyedPayloadUrl(url: string, headers: HeaderSource): string {
 
 /**
  * The request as the app should see it: a payload asked for at its own url
- * (`?_rsc=<key>`, see js/payloadKey.ts) loses the key before routing, search
+ * (`?_rsc=<key>`, see js/payloadKey.ts) loses the key - and `?_nojs=1`, see
+ * whole.ts - before routing, search
  * params, a redirect's location or a cache key can read it. The key exists for
  * caches in front that ignore Vary; to the page it is the same url.
  */
@@ -58,11 +67,18 @@ export function withoutPayloadKey(request: Request): Request {
 
   const url = new URL(request.url);
 
-  if (!url.searchParams.has(PAYLOAD_PARAM)) return request;
+  const whole = url.searchParams.has(WHOLE_PARAM);
+
+  if (!whole && !url.searchParams.has(PAYLOAD_PARAM)) return request;
 
   url.searchParams.delete(PAYLOAD_PARAM);
+  url.searchParams.delete(WHOLE_PARAM);
 
-  const copy = new Request(url, { method: request.method, headers: request.headers, signal: request.signal });
+  const headers = new Headers(request.headers);
+
+  if (whole) headers.set(WHOLE_HEADER, "1");
+
+  const copy = new Request(url, { method: request.method, headers, signal: request.signal });
 
   // The peer address srvx put on the one that arrived. A new Request has no
   // socket, and without this every navigation that carried the key reached

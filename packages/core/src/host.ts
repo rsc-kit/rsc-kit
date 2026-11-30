@@ -85,7 +85,7 @@ export function pageSaidNotFound(request: Request): boolean {
 }
 
 export { revalidate } from "./revalidate.js";
-import { isCrawler } from "./crawler.js";
+import { PENDING_BOUNDARY, askedWithoutScript, noscriptRefresh, wantsWhole, withNoscriptRefresh } from "./whole.js";
 import { inlineFlight, inlineFlightStart } from "./inlineFlight.js";
 import { currentNotFound, withRedirect } from "./redirect.js";
 import { compressed } from "./compress.js";
@@ -1869,6 +1869,14 @@ export function createRscHandler(
 
         // The payload beside the HTML: the browser hydrates from it rather
         // than asking for a second render.
+        // A boundary still pending when the shell leaves is swapped in by
+        // script. A browser that runs none is sent to ask for the page whole
+        // - see whole.ts. Never after a post: asking again would be a GET,
+        // and the engine renders a post's answer whole to begin with.
+        if (!formPost && !wantsWhole(request.headers)) {
+          htmlStream = withNoscriptRefresh(htmlStream, noscriptRefresh(url.pathname + url.search));
+        }
+
         const body = rscPayload
           ? inlineFlight(htmlStream, rscPayload, inlineFlightStart(chain.join(",")))
           : htmlStream;
@@ -1878,6 +1886,8 @@ export function createRscHandler(
             "Content-Type": HTML_TYPE,
             [HEADER.layouts]: chain.join(","),
             Vary: VARY_ON_RSC,
+            // The page's second url, for one kind of browser: not one to index.
+            ...(askedWithoutScript(request.headers) ? { "X-Robots-Tag": "noindex" } : {}),
             // The answer to a post is the result of something that happened
             // once; nothing may keep it.
             // Rendered for this request, so it may be this visitor's: never
@@ -2570,7 +2580,9 @@ export function createRscHandler(
       // A crawler is answered with the finished page, rendered now: a shell
       // has gone out with its 200 before its holes know whether the page
       // exists. See crawler.ts.
-      if (isCrawler(request.headers.get("user-agent"))) return null;
+      // And so is a browser that runs no script, which the shell sent back
+      // to ask - see whole.ts.
+      if (wantsWhole(request.headers)) return null;
 
       // A shell with no state cannot be finished by anyone. It was frozen with
       // its fallbacks showing and there is no record of what came next, so
@@ -2644,6 +2656,11 @@ export function createRscHandler(
       const body = new ReadableStream({
         async start(controller) {
           controller.enqueue(new TextEncoder().encode(shell));
+
+          // A stored shell has holes by definition, filled by script.
+          if (shell.includes(PENDING_BOUNDARY)) {
+            controller.enqueue(new TextEncoder().encode(noscriptRefresh(url.pathname + url.search)));
+          }
 
           if (inline) {
             controller.enqueue(

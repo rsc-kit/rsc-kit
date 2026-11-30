@@ -1026,11 +1026,14 @@ Do NOT restructure an app to chase this, and do NOT look for export const
 clientJs - it does not exist. The size column says what each route costs; a
 page that is 82 kB because of one <Link> is fine.
 
-A VISITOR WITH JAVASCRIPT TURNED OFF sees only what renders outside every
-<Suspense> (loading.tsx included): React moves a streamed boundary into place
-with an inline script, which does not run, so the fallback stays - as in Next.
-Nothing detects it before the first request. Do NOT try to render a page whole
-for such a visitor; keep what must work without JavaScript outside any boundary.`,
+A VISITOR WITH JAVASCRIPT TURNED OFF still gets what is inside a <Suspense>
+(loading.tsx included). A streamed document that left a boundary pending
+carries <noscript><meta http-equiv="refresh" content="0;url='/page?_nojs=1'">,
+and the marked url is answered whole, like a crawler's request. The engine
+strips _nojs before the page sees the url. Cost: that visitor loads the page
+twice. Do NOT add your own noscript redirect, and do NOT read _nojs in a page.
+A form posted without JavaScript is answered whole already. Not covered: a
+browser that blocks meta refresh, and a PPR shell a CDN serves from its copy.`,
   },
   {
     topic: 'api-routes',

@@ -889,3 +889,44 @@ describe('fixed backend headers', () => {
     }
   })
 })
+
+// Decided in four places once, which disagreed.
+describe('the backend an environment names', () => {
+  test('needs an address and a secret, and says where host calls go', async () => {
+    const { backendFromEnv } = await import('../../src/hostCalls')
+
+    expect(backendFromEnv({ APP_URL: 'http://app.test/', RSC_HOST_CALL_SECRET: 's' })).toEqual({
+      origin: 'http://app.test',
+      secret: 's',
+      path: '/__rsc/host-call',
+      endpoint: 'http://app.test/__rsc/host-call',
+    })
+    expect(backendFromEnv({ APP_URL: 'http://app.test' })).toBeNull()
+    expect(backendFromEnv({ RSC_HOST_CALL_SECRET: 's' })).toBeNull()
+  })
+
+  test('an empty RSC_BACKEND is an unset one', async () => {
+    // `RSC_BACKEND=` in a .env: urls were forwarded to APP_URL while host
+    // calls, reading it with ??, found an empty address and were never installed.
+    const { backendFromEnv } = await import('../../src/hostCalls')
+
+    expect(backendFromEnv({ RSC_BACKEND: '', APP_URL: 'http://app.test', RSC_HOST_CALL_SECRET: 's' })?.origin).toBe('http://app.test')
+    expect(backendFromEnv({ RSC_BACKEND: 'http://api.test', APP_URL: 'http://app.test', RSC_HOST_CALL_SECRET: 's' })?.origin).toBe('http://api.test')
+  })
+
+  test('what the config wrote down wins, the path included', async () => {
+    const { backendFromEnv, hostCallPath } = await import('../../src/hostCalls')
+    const env = { APP_URL: 'http://app.test', RSC_HOST_CALL_SECRET: 's', RSC_HOST_CALL_PATH: '/env-path' }
+
+    expect(backendFromEnv(env)?.endpoint).toBe('http://app.test/env-path')
+    expect(backendFromEnv(env, { path: '/rpc', endpoint: 'http://other.test', secret: 't' })).toEqual({
+      origin: 'http://other.test',
+      secret: 't',
+      path: '/rpc',
+      endpoint: 'http://other.test/rpc',
+    })
+    // The built server passes only the path, and '' when the config named none.
+    expect(hostCallPath(env, '')).toBe('/env-path')
+    expect(hostCallPath({}, '')).toBe('/__rsc/host-call')
+  })
+})

@@ -265,6 +265,40 @@ export function backendTarget(backend: string, asked: URL): URL | null {
   return target.origin === origin ? target : null
 }
 
+/** Where host calls go on the backend, unless `hostCall.path` or RSC_HOST_CALL_PATH says. */
+export const DEFAULT_HOST_CALL_PATH = '/__rsc/host-call'
+
+/**
+ * The backend an environment names, or null when it names none: where it
+ * is, the secret it checks, and the endpoint host calls go to.
+ *
+ * The one place this is decided. It was decided in four - the dev server,
+ * the built server, the forwarding gate and the endpoint's own guard - and
+ * they disagreed: an empty `RSC_BACKEND=` line forwarded urls to APP_URL
+ * while host calls were never installed, and a `hostCall.path` in the config
+ * was where the dev server posted and not where the built one did.
+ *
+ * What the config wrote down wins over the environment, and an empty
+ * variable is an unset one. Both an address and a secret, or nothing: a
+ * secret has nowhere to go without a backend, and a backend refuses a caller
+ * without one.
+ */
+export function backendFromEnv(
+  env: Record<string, string | undefined>,
+  configured: { endpoint?: string; secret?: string; path?: string } = {},
+): { origin: string; secret: string; path: string; endpoint: string } | null {
+  const origin = (configured.endpoint || env.RSC_BACKEND || env.APP_URL || '').replace(/\/$/, '')
+  const secret = configured.secret || env.RSC_HOST_CALL_SECRET || ''
+  const path = hostCallPath(env, configured.path)
+
+  return origin && secret ? { origin, secret, path, endpoint: origin + path } : null
+}
+
+/** The backend's host-call path: the config's, then RSC_HOST_CALL_PATH, then the default. */
+export function hostCallPath(env: Record<string, string | undefined>, configured?: string): string {
+  return configured || env.RSC_HOST_CALL_PATH || DEFAULT_HOST_CALL_PATH
+}
+
 /**
  * The fixed headers sent on every request to the backend - host calls, and
  * the urls forwarded to it - from RSC_BACKEND_HEADERS, a JSON object:

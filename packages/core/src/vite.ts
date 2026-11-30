@@ -7023,7 +7023,27 @@ async function runMiddleware(component: string, props: Record<string, unknown> =
     }
   }
 
-  for (const name of middlewareChains[component] ?? []) {
+  const chain = middlewareChains[component] ?? []
+
+  if (chain.length === 0) return
+
+  // Once per request, as the backend's guards above are. A host with a store
+  // of built pages asks before it looks in it, and when nothing is stored the
+  // render asked again: every middleware.ts ran twice, set its cookies twice
+  // and made its calls twice, on every page that was not stored. Keyed by the
+  // props as well, and never recorded for a chain that threw.
+  const passed = guardsPassed()
+  let asked: string | undefined
+
+  try {
+    asked = 'middleware.ts ' + component + ' ' + JSON.stringify(props)
+  } catch {
+    // Props that cannot be written down are simply checked each time.
+  }
+
+  if (asked !== undefined && passed?.has(asked)) return
+
+  for (const name of chain) {
     const guard = components[name]
 
     // A declared guard that is not in the bundle is not "no guard" — it is a
@@ -7052,6 +7072,8 @@ async function runMiddleware(component: string, props: Record<string, unknown> =
       await check(props)
     }
   }
+
+  if (asked !== undefined) passed?.add(asked)
 }
 
 // SPA-navigation Flight stream (worker: rsc-stream).

@@ -78,7 +78,7 @@ import type { ClientLibraryImport } from "./clientImports.js";
 import type { AppAssets } from "./appAssets.js";
 import type { WebManifestOptions } from "./webManifest.js";
 import type { Plugin, PluginOption, ResolvedConfig, ViteDevServer } from "vite";
-import { backendHeaders, httpHostCalls } from "./hostCalls.js";
+import { backendFromEnv, backendHeaders, DEFAULT_HOST_CALL_PATH, hostCallPath, httpHostCalls } from "./hostCalls.js";
 import { BARE_COMMANDS_ENVIRONMENT, BARE_COMMANDS_MODULE_ID, type CommandEntryOptions, COMMANDS_MODULE_ID, bareCommandsModule, commandFiles, commandsEntry, commandsEntrySource, commandsModule, compileEntryWithCommands } from "./commandFiles.js";
 import type { CommandFile } from "./commandFiles.js";
 import { clientPackages, importsServerRenderer, packageDir as installedPackageDir, packageEntryInGraph, polyfillsToTrace, traceableByName } from "./clientPackages.js";
@@ -271,14 +271,14 @@ export interface RscKitOptions {
   /**
    * Where `rpc()` goes while `vite dev` is serving.
    *
-   * A built deployment installs this itself — the server that runs
-   * createRscHandler passes `hostCalls`. The dev server has no such server in
-   * front of it, so without this every rpc() during development is refused and
-   * any page whose data comes from the backend renders blank.
+   * Each part defaults to the environment: RSC_BACKEND, then APP_URL, for the
+   * backend; RSC_HOST_CALL_SECRET for the secret; RSC_HOST_CALL_PATH for the
+   * path. A Laravel app's .env already has the first two, which is the
+   * difference between "configure the dev server" and "it works".
    *
-   * Both halves default to the app's own .env, which for a Laravel app already
-   * has them: APP_URL for the backend and RSC_HOST_CALL_SECRET for the secret.
-   * That is the difference between "configure the dev server" and "it works".
+   * `endpoint` and `secret` are the dev server's alone: a built server reads
+   * its backend from the process it runs in, so a build carries no address
+   * and no secret. `path` is the backend's own route and is built in.
    */
   hostCall?: { endpoint?: string; secret?: string; path?: string };
 
@@ -295,11 +295,10 @@ export interface RscKitOptions {
    * waiting to be filed. `false` restores the plain 404.
    *
    * The built server forwards too — the entry that carries this is the one
-   * Nitro bundles — with the origin read at build time from the project's
-   * .env, while host calls read it from the process at runtime. A build on a
-   * machine whose .env names a different backend than production's sets
-   * RSC_BACKEND for the build. The name predates that: it was the dev server's
-   * alone before Nitro built the server from the same entry.
+   * Nitro bundles — and reads the origin from the process it runs in, as
+   * host calls do, so a build carries no address. The name predates that: it
+   * was the dev server's alone before Nitro built the server from the same
+   * entry.
    */
   devFallback?: string | false;
 
@@ -1224,9 +1223,6 @@ export function normaliseBackendPaths(
   return out;
 }
 
-/** Where host calls go on the backend, unless `hostCall.path` or RSC_HOST_CALL_PATH says. */
-const DEFAULT_HOST_CALL_PATH = "/__rsc/host-call";
-
 /**
  * The prefixes a backend owns, as the route patterns the browser already reads
  * for a route.ts: the prefix, and everything under it.
@@ -1441,7 +1437,7 @@ function resolvePaths(options: RscKitOptions): void {
     options.packageDir || process.env.RSC_PACKAGE_DIR || thisDir(),
   );
   subdomains = normaliseSubdomains(options.subdomains);
-  backendPaths = normaliseBackendPaths(options.backendPaths, options.hostCall?.path ?? process.env.RSC_HOST_CALL_PATH ?? DEFAULT_HOST_CALL_PATH);
+  backendPaths = normaliseBackendPaths(options.backendPaths, hostCallPath(process.env, options.hostCall?.path));
   hostGlobal = options.hostGlobal || process.env.RSC_HOST_GLOBAL || "rpc";
   interceptManifestFile = resolve(
     options.interceptManifestFile ||
@@ -5067,7 +5063,7 @@ function onBackendPath(pathname: string): boolean {
 // the backend, never through here. A browser asking for it here was handed on
 // like any url nothing owns, so the secret was all that stood in front of it.
 function isHostCallPath(pathname: string): boolean {
-  const path = (typeof process !== 'undefined' && process.env.RSC_HOST_CALL_PATH) || ${JSON.stringify(hostCallOptions?.path ?? DEFAULT_HOST_CALL_PATH)}
+  const path = hostCallPath(typeof process === 'undefined' ? {} : process.env, ${JSON.stringify(hostCallOptions?.path ?? "")})
   const asked = pathname.replace(/\\/+$/, '')
 
   return asked === path || asked.startsWith(path + '/')
@@ -5283,17 +5279,14 @@ function installHostCallsOnce(): void {
   // calls to a server that may not be running.
   if (currentHost) return
 
-  const origin = process.env.RSC_BACKEND ?? process.env.APP_URL
-  const secret = process.env.RSC_HOST_CALL_SECRET
+  // Both an address and a secret, or neither - decided where the dev server
+  // decides it. The path is the config's when it named one: the address and
+  // the secret are the deployment's and are never built in.
+  const backend = backendFromEnv(process.env, { path: __HOST_CALL_PATH__ })
 
-  // Both, or neither: a secret without a backend has nowhere to go, and a
-  // backend without one is refused at the door. See the dev server, which
-  // gates on exactly the same pair.
-  if (!origin || !secret) return
+  if (!backend) return
 
-  const path = process.env.RSC_HOST_CALL_PATH ?? '/__rsc/host-call'
-
-  installHostFn(httpHostCalls({ endpoint: origin.replace(/\\/$/, '') + path, secret, headers: backendHeaders(process.env.RSC_BACKEND_HEADERS) }))
+  installHostFn(httpHostCalls({ endpoint: backend.endpoint, secret: backend.secret, headers: backendHeaders(process.env.RSC_BACKEND_HEADERS) }))
 }
 
 `;
@@ -5511,7 +5504,7 @@ import { withoutPayloadKey } from ${JSON.stringify(join(packageDir, "js/payloadK
 import { cachingOf, finishCacheable, keptBodyOf } from ${JSON.stringify(join(packageDir, "pageCache"))}
 import { inlineHashes, newNonce, policyHeaderName, policyValue } from ${JSON.stringify(join(packageDir, "csp"))}
 import { createRscHandler, notFoundRouteOf, pageSaidNotFound, queryAndParams } from ${JSON.stringify(join(packageDir, "host"))}
-import { backendHeaders, backendTarget, httpHostCalls } from ${JSON.stringify(join(packageDir, "hostCalls"))}
+import { backendFromEnv, backendHeaders, backendTarget, hostCallPath, httpHostCalls } from ${JSON.stringify(join(packageDir, "hostCalls"))}
 import { answerAtBuild, awaitingBuildAnswer, buildAnswerer, buildBudget, onBuildAnswer } from ${JSON.stringify(join(packageDir, "buildScope"))}
 import { backendVersions, installBackendVersionSource } from ${JSON.stringify(join(packageDir, "changed"))}
 import { RefreshOn } from ${JSON.stringify(join(packageDir, "js/refreshOn"))}
@@ -8406,7 +8399,7 @@ export async function handleRscPprShell(
  * server rendering live pages it had already frozen. The gate is the mode, not
  * the file.
  */
-${backendPathConsts()}${fallbackOrigin === false ? "" : FALLBACK_CONSTS.replace("__ORIGIN__", JSON.stringify(fallbackOrigin))}${NITRO_HOST_CALLS}
+${backendPathConsts()}${fallbackOrigin === false ? "" : FALLBACK_CONSTS.replace("__ORIGIN__", JSON.stringify(fallbackOrigin))}${NITRO_HOST_CALLS.replace("__HOST_CALL_PATH__", JSON.stringify(hostCallOptions?.path ?? ""))}
 let devHandler: ((request: Request) => Promise<Response | null>) | null = null
 
 export default async function handler(request: Request): Promise<Response> {
@@ -10824,14 +10817,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       //
       // Naming devFallback explicitly opts in regardless: someone who wrote
       // the address down means it.
-      const backendSecret =
-        hostCallOptions?.secret ?? backendEnv.RSC_HOST_CALL_SECRET;
-      const detected = backendSecret
-        ? (hostCallOptions?.endpoint ??
-          backendEnv.RSC_BACKEND ??
-          backendEnv.APP_URL ??
-          "")
-        : "";
+      const detected = backendFromEnv(backendEnv, hostCallOptions)?.origin ?? "";
 
       // false turns forwarding off. A string from the config is fixed; what
       // the env says is only the dev server's - a build reads its backend at
@@ -11197,17 +11183,11 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // these, which is what makes this need no configuring: APP_URL is the
         // backend and RSC_HOST_CALL_SECRET is the secret it checks.
         const fromEnv = loadEnv(server.config.mode, projectRoot, "");
-        const secret = hostCallOptions?.secret ?? fromEnv.RSC_HOST_CALL_SECRET;
-        const origin =
-          hostCallOptions?.endpoint ?? fromEnv.RSC_BACKEND ?? fromEnv.APP_URL;
+        const backend = backendFromEnv(fromEnv, hostCallOptions);
 
-        if (!secret || !origin) return;
+        if (!backend) return;
 
-        const path =
-          hostCallOptions?.path ??
-          fromEnv.RSC_HOST_CALL_PATH ??
-          "/__rsc/host-call";
-        const endpoint = origin.replace(/\/$/, "") + path;
+        const { endpoint, secret } = backend;
 
         try {
           const entry = await env.runner.import(join(genDir, "entry.rsc.tsx"));

@@ -4,7 +4,7 @@ import { payloadKey } from "../../src/js/payloadKey";
 import { cacheTagHeader, cachingOf, cdnCacheControl, createPageCache, finishCacheable, pageMemoryStore, publicCacheControl } from "../../src/pageCache";
 import { installVersionSource, memoryVersions, versionSource } from "../../src/changed";
 import { cache } from "../../src/cache";
-import { cacheTagsRead, renderAsNobody, renderingAsNobody, withRequest } from "../../src/request";
+import { cacheTagsRead, deliveringToCrawler, prefetching, renderAsNobody, renderingAsNobody, requestClientIp, requestFromCrawler, withRequest } from "../../src/request";
 import { revalidateOf } from "../../src/vite";
 import { installPurge } from "../../src/purge";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
@@ -275,6 +275,36 @@ describe("the tags it read", () => {
 
     expect(sent.headers.get("cache-control")).toBe("private, no-store");
     expect(sent.headers.get("cache-tag")).toBeNull();
+  });
+
+  // Each tells one visitor from another as surely as a cookie does, and a
+  // prefetch shares its kept copy with the visit after it.
+  test.each([
+    ["requestClientIp()", () => void requestClientIp()],
+    ["requestFromCrawler()", () => void requestFromCrawler()],
+    ["prefetching()", () => void prefetching()],
+  ])("a page that asked %s is not kept for everyone", async (_name, ask) => {
+    const request = new Request("https://fixture.test/posts/1");
+    const sent = await withRequest(request, async () => {
+      renderAsNobody();
+      ask();
+
+      return finishCacheable(request, page(), entry());
+    });
+
+    expect(sent.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  test("the engine asking how to deliver to a crawler is not the page asking", async () => {
+    const request = new Request("https://fixture.test/posts/1", { headers: { "User-Agent": "Googlebot/2.1" } });
+    const sent = await withRequest(request, async () => {
+      renderAsNobody();
+      expect(deliveringToCrawler()).toBe(true);
+
+      return finishCacheable(request, page(), entry());
+    });
+
+    expect(sent.headers.get("cache-control")).toContain("public");
   });
 
   test("leave out one the header cannot carry, rather than split it", () => {

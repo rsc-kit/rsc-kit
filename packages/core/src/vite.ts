@@ -5506,7 +5506,7 @@ ${
 import { shareRender } from ${JSON.stringify(join(packageDir, "sharedRenders"))}
 import { PathnameProvider } from ${JSON.stringify(join(packageDir, "js/PathnameProvider"))}
 import { DefaultRouteError } from ${JSON.stringify(join(packageDir, "js/DefaultRouteError"))}
-import { guardsPassed, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, "request"))}
+import { guardsPassed, markAction, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, "request"))}
 import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyError } from ${JSON.stringify(join(packageDir, "routeSchema"))}
 import { notFoundDigest, isNotFoundSignal, recordNotFound } from ${JSON.stringify(join(packageDir, "notFound"))}
 import { noteRequestRead, notePageProps, urlOf } from ${JSON.stringify(join(packageDir, "request"))}
@@ -7282,12 +7282,18 @@ export async function handleRscFormPost(
     // A refusal is the answer, as it is to the same action called with a
     // runtime: left thrown, a taken handle posted before the page hydrated
     // was a 500 where the form's own error belonged.
+    // An action, so its host calls go alone - see inAction(). The page
+    // rendered after it is not, and batches as any render does.
+    markAction(true)
+
     try {
       result = await action()
     } catch (error) {
       result = refusalAsResult(error)
 
       if (result === null) throw error
+    } finally {
+      markAction(false)
     }
 
     formState = await decodeFormState(result, formData)
@@ -7704,6 +7710,7 @@ export async function handleAction(
   // postedFrom(). Its url as the page's own guards were shown it: on the
   // visitor's host, the query string included, since a signature is in it.
   // Set before a check as well as a run: a check runs the action's guards.
+  markAction(true)
   postedFrom(page?.href ? { url: (await withUrl(page.href, async () => requestPageUrl())) ?? page.href, params: routeParams(page.props, pageParamNames(page.component)) } : null)
 
   // A check, not a submit: <Form> asking whether the fields it names would
@@ -7760,6 +7767,7 @@ export async function handleAction(
     result = await (action as (...a: unknown[]) => unknown)(...args)
   } catch (error) {
     postedFrom(null)
+    markAction(false)
 
     if (isActionRefusal(error) && error.data !== undefined) {
       console.error(
@@ -7774,6 +7782,7 @@ export async function handleAction(
 
   // What re-renders next is the page, not the action: its reads are its own.
   postedFrom(null)
+  markAction(false)
 
   // Read after the action has run: what it invalidated is only known once its
   // host calls have been made. Rendering here rather than telling the browser

@@ -76,6 +76,44 @@ afterEach(() => {
   delete (globalThis as { window?: unknown }).window
 })
 
+describe('an app the build wrote no worker for', () => {
+  // rscKit({ offline }) unset: the build defines __RSC_OFFLINE__ as a literal
+  // false, and the bundler drops the listeners with it. Here it is a global,
+  // which reads the same way.
+  const globals = globalThis as { __RSC_OFFLINE__?: boolean }
+
+  afterEach(() => {
+    delete globals.__RSC_OFFLINE__
+  })
+
+  test('listens to no worker, and is still told by the server', async () => {
+    globals.__RSC_OFFLINE__ = false
+
+    const store = await load()
+
+    expect(listeners).toEqual({})
+    expect(store.isUpdated()).toBe(false)
+
+    // The 409 to a prefetch needs no worker: see markStale.
+    store.markStale()
+
+    expect(store.isUpdated()).toBe(true)
+  })
+
+  test('and one it wrote a worker for listens, as does a bundle with no define at all', async () => {
+    globals.__RSC_OFFLINE__ = true
+    await load()
+
+    expect(Object.keys(listeners).sort()).toEqual(['controllerchange', 'message'])
+
+    listeners = {}
+    delete globals.__RSC_OFFLINE__
+    await load()
+
+    expect(Object.keys(listeners).sort()).toEqual(['controllerchange', 'message'])
+  })
+})
+
 describe('what counts as news', () => {
   test('nothing, until something says so', async () => {
     const store = await load()

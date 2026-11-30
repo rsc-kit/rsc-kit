@@ -114,3 +114,35 @@ test('a prefetched payload is still used, and asked for once', async () => {
   expect(sent).toEqual(['/about'])
   expect(went).toEqual([])
 })
+
+test("a prefetched payload's pictures are asked for as it lands, by a file fetched beside it", async () => {
+  // imagePreload.ts is not in the runtime: the router imports it when the
+  // first prefetch goes out, so it is here by the time there is a payload
+  // to read. Two prefetches in a tick wait on the one import, and both read.
+  const asked: string[] = []
+  const realImage = globalThis.Image
+
+  ;(globalThis as { Image: unknown }).Image = class {
+    set src(value: string) {
+      asked.push(value)
+    }
+  }
+
+  const payload = (src: string) => () =>
+    new Response(`0:["$","img",null,{"src":"${src}","alt":""}]\n`, {
+      headers: { 'Content-Type': 'text/x-component', 'X-RSC-Segment-Depth': '0', 'X-RSC-Layouts': '' },
+    })
+
+  installServer({ '/shoes': payload('/i/shoes.webp'), '/hats': payload('/i/hats.webp') })
+
+  try {
+    prefetch('/shoes')
+    prefetch('/hats')
+    await settle()
+    await settle()
+
+    expect(asked).toEqual(['/i/shoes.webp', '/i/hats.webp'])
+  } finally {
+    ;(globalThis as { Image: unknown }).Image = realImage
+  }
+})

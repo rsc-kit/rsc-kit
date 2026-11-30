@@ -8957,6 +8957,15 @@ function generateEntryBrowser(): string {
       }))
     : null;
 
+  // The table, and the module that can read it, in an export's entry and in
+  // no other: createViteRscApp does not import the matching, so a
+  // server-backed app's runtime has none. Before the app starts - the page's
+  // own chain is the first thing asked of it.
+  const staticRoutes = routesForClient
+    ? `import { setStaticRoutes } from ${JSON.stringify(join(packageDir, "js/staticRoutes"))}\n` +
+      `setStaticRoutes(${JSON.stringify(routesForClient)})\n`
+    : "";
+
   const refreshModule = join(packageDir, "js/navigate");
   const chunkPreload = join(packageDir, "js/chunkPreload");
   const devErrorOverlay = join(packageDir, "js/devErrorOverlay");
@@ -8972,7 +8981,7 @@ import { createViteRscApp } from ${JSON.stringify(clientBootstrap)}
 import { refresh } from ${JSON.stringify(refreshModule)}
 import { setChunkLoader } from ${JSON.stringify(chunkPreload)}
 import * as clientReferences from 'virtual:vite-rsc/client-references'
-${formSchemas}
+${formSchemas}${staticRoutes}
 // How a client component's id becomes its chunk, for loading the ones a
 // prefetched page uses before the tap - see chunkPreload.ts. The same map the
 // runtime loads them through, so a chunk loaded here is the one it finds.
@@ -8992,7 +9001,6 @@ if (import.meta.env.DEV) {
 createViteRscApp(document, ${JSON.stringify(interceptManifest())}, ${JSON.stringify(
     {
       staticPayloads: staticPayloads || null,
-      routes: routesForClient,
       // Every route.ts, as a url pattern, so a link to one is treated as an
       // anchor rather than prefetched and fetched as a page - and so is
       // anything under a prefix the app named as the backend's.
@@ -10863,11 +10871,17 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
           "process.env.NODE_ENV": JSON.stringify(
             (builtNodeEnv = env.mode === "development" ? "development" : "production"),
           ),
+          // rscKit({ offline }): a literal false, so the bundler drops what the
+          // client runtime does for a service worker from an app with none -
+          // see updateStore.ts and tellWorkerServerBuild in navigate.ts.
           __RSC_OFFLINE__: JSON.stringify(offline),
           // hostUrl()'s site: the host as named, port and all, without www.
           __RSC_SITE_HOST__: JSON.stringify(siteHostOf(rootMetadataBase(appDir), hostsOption)),
           // rscKit({ subdomains }): where Link, visit() and redirect() place a path.
-          __RSC_SUBDOMAINS__: JSON.stringify(subdomains),
+          // null where there are none, never []: `typeof null == "object" && null`
+          // folds to false and placed() in navigate.ts goes with it, and an
+          // empty array is truthy, so every app shipped the placing.
+          __RSC_SUBDOMAINS__: JSON.stringify(subdomains.length > 0 ? subdomains : null),
         },
         /*
          * This package's client modules are served as source, never

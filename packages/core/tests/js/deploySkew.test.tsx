@@ -159,6 +159,35 @@ describe('a client of the last build', () => {
     }
   })
 
+  test('an app built without a worker tells none, and still loads the document', async () => {
+    // rscKit({ offline }) unset: __RSC_OFFLINE__ is a literal false in the
+    // build, and the telling is not in the runtime at all. A global here,
+    // which the same test reads.
+    setVersion('build-a')
+
+    const told: unknown[] = []
+
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        controller: { postMessage: (message: unknown) => told.push(message) },
+        getRegistration: async () => ({ update: async () => {} }),
+      },
+    })
+    ;(globalThis as { __RSC_OFFLINE__?: boolean }).__RSC_OFFLINE__ = false
+
+    try {
+      await navigate('/login' as never).catch(() => {})
+      await new Promise((r) => setTimeout(r, 10))
+
+      expect(told).toEqual([])
+      expect(loaded).toEqual(['/login'])
+    } finally {
+      delete (globalThis as { __RSC_OFFLINE__?: boolean }).__RSC_OFFLINE__
+      delete (navigator as { serviceWorker?: unknown }).serviceWorker
+    }
+  })
+
   test('once the worker has announced a newer build, navigates by document without asking', async () => {
     setVersion('build-a')
     updated = true

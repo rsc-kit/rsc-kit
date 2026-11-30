@@ -131,7 +131,9 @@ At the **root**, `ActivityRoot` needs a wrapper above the page, and React will
 not hydrate a *document* container through one: the root child of a document
 must be `<html>`, and wrapping it does not warn, it hangs the renderer
 (verified on React 19.2.7). So `createViteRscApp` only wraps when the container
-is an element.
+is an element - and since the generated entry always passes `document`,
+`ActivityRouter.tsx` is an `import()` taken only on that branch, not part of
+the runtime.
 
 At a **segment boundary**, `SegmentBoundary` retains on its own — it sits below
 the root layout, inside `<body>`, where retained siblings are ordinary elements
@@ -145,6 +147,56 @@ replaces the root and unmounts whatever was retained behind it. A host that
 always returns a whole document therefore has no retention at any depth — which
 is what the Hono spike looked like before it read `X-RSC-Segments`, and it read
 as an `<html>` problem when it was a protocol one.
+
+### The Runtime Carries Only What the App Uses
+Every page with an interactive component loads the client runtime
+(`createViteRscApp` and what it imports), so a feature most apps do not have is
+kept out of it, three ways. `scripts/runtime-size.mjs` measures the default
+app's - no `offline`, no `subdomains`, not `output: 'export'` - and
+`tests/js/runtimeContents.test.ts` says *which* code came back when the number
+moves. Each way is undone by an edit that looks harmless and fails nothing:
+
+**A define the bundler folds.** `rscKit()` defines `__RSC_OFFLINE__` and
+`__RSC_SUBDOMAINS__` (`define` in `vite.ts`), and `updateStore.ts` and
+`navigate.ts` test them where the code is - the worker's listeners,
+`tellWorkerServerBuild`, `placed()`. The value has to be a literal that is
+falsy: `false`, and `null` for no subdomains, never `[]` - an empty array is
+truthy, so `typeof X == "object" && X` kept the whole of `placed()` in every
+app with a site host. The test is written out at each use,
+`typeof X == "undefined" || X`: Bun does not fold through a module-level
+constant (rolldown does), the gate bundles with Bun, and a bundle with no
+define at all - a test, another bundler - must read as *on*, which is what the
+code did before there was a define. A bare `__RSC_OFFLINE__` is a
+ReferenceError there.
+
+**A module only its own entry imports.** Matching a url against the route
+table (`matchRoute`, `layoutChain`, `sharedDepth`) is the host's job, and only
+an export's client does it in the host's place. `navigate.ts` holds a setter
+(`setStaticMatcher`), `staticRoutes.ts` holds the matching, and
+`generateEntryBrowser` imports the second for `output: 'export'` alone,
+statically and before `createViteRscApp(...)` runs, so there is nothing to
+await. Import `routing.ts`'s matcher into `navigate.ts` again and it ships to
+every app.
+
+**An `import()` with its wait accounted for.** `ActivityRouter.tsx`, asked for
+beside the boot payload when the container is an element; and
+`imagePreload.ts`, asked for when the first prefetch's request goes out, so it
+is there by the time the payload lands - one promise, so two prefetches in a
+tick are one request and read in order. A lazy file that does not arrive is
+treated as a chunk the deploy no longer serves (`recoverFromStaleAssets`) where
+the page needs it, and ignored where it was only an optimisation.
+
+Two things the real build showed that the gate could not, which is why a
+saving is checked in an app's build (`e2e`: the gzipped `index-*.js`) and not
+only there. Rolldown already drops `queryClient.ts`'s transport from an app
+that never calls `fetchQuery` - `slot` is never assigned, so `claimRead` folds
+to `null` - while Bun keeps it: the gate counts about 265 B no such app ships,
+and splitting that module would move the gate and nothing else. And a bundler
+keeps a module several chunks share in the entry's chunk only while the entry
+imports it: when `ActivityRouter.tsx` left, `react/jsx-runtime` left with it
+for a file of its own that every client component's chunk then imported - one
+more request on every page. `createViteRscApp.ts` imports it for that reason
+and no other.
 
 ### The Host Adapter Assumes No Platform, Not Just No Framework
 `@rsc-kit/core/host` takes a `Request` and returns a `Response`, so binding it to

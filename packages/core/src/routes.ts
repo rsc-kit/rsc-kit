@@ -434,7 +434,7 @@ export function href<H extends Route>(
 /** The site's host, from rscKit({ hosts }) or a literal metadataBase, baked in by the build. */
 declare const __RSC_SITE_HOST__: string | null | undefined;
 /** rscKit({ subdomains }), baked in by the build. */
-declare const __RSC_SUBDOMAINS__: readonly string[] | undefined;
+declare const __RSC_SUBDOMAINS__: readonly string[] | null | undefined;
 
 /**
  * Internal: where Link, visit() and the router send a root-relative href once

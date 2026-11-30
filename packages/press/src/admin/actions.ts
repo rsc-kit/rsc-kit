@@ -103,11 +103,16 @@ export async function saveRecord(path: string, name: string, id: string | null, 
   redirect(`${path}/${name}` as never)
 }
 
-/** Deleting from the table refreshes the table, and nothing else on the page. */
+/**
+ * Deleting from the table refreshes the table, and nothing else on the page.
+ * The table binds the panel and resource once and sends the row's id, so the
+ * id is the visitor's to write: it is found as the visitor first, like a bulk
+ * action's, and one from another tenant, or already gone, deletes nothing.
+ */
 export async function deleteRecord(path: string, name: string, id: string) {
   const { resource, context } = await allowedResource(path, name)
 
-  if (!(await resource.source.find(id, context))) return
+  if (typeof id !== 'string' || !(await resource.source.find(id, context))) return
 
   await resource.source.delete(id, context)
   await tellAll(panelAt(path), { panel: path, resource: name, id, change: 'deleted', tenant: context.tenant }, context)

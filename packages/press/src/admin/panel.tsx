@@ -482,9 +482,7 @@ export function definePanel(definition: PanelDefinition) {
             await Promise.all(resource.columns.map(async (column) => [column.key, await draw(theme, column, shown(column, row[column.key]), row)] as const)),
           ),
           values: Object.fromEntries(resource.columns.map((column) => [column.key, plain(shown(column, row[column.key]))])),
-          ...(resource.readOnly
-            ? {}
-            : { edit: to(resource.name, encodeURIComponent(id)), remove: deleteRecord.bind(null, path, resource.name, id) }),
+          ...(resource.readOnly ? {} : { edit: to(resource.name, encodeURIComponent(id)) }),
         }
       }),
     )
@@ -517,6 +515,7 @@ export function definePanel(definition: PanelDefinition) {
                 ],
                 run: bulkRecords.bind(null, path, resource.name),
               },
+              remove: deleteRecord.bind(null, path, resource.name),
             })}
       />
     )

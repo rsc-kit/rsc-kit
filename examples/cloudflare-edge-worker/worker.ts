@@ -254,14 +254,15 @@ function servable(request: Request, url: URL, marker: Marker | null): boolean {
   return [...url.searchParams.keys()].every((key) => CAMPAIGN.test(key))
 }
 
-/** A marker path against a request's: `[name]` is one segment, a final `[...name]` one or more. */
+/** A marker path against a request's: `[name]` is one segment, a final `[...name]` zero or more. */
 function matches(pattern: string, path: string): boolean {
   const want = pattern.split('/')
   const have = path.split('/')
 
   for (const [i, part] of want.entries()) {
     if (i === want.length - 1 && /^\[\.\.\..+\]$/.test(part)) {
-      return have.length > i && have.slice(i).every(Boolean)
+      // `/` is the one path with an empty part, and against `/[...rest]` it is that zero.
+      return (path === '/' ? [] : have.slice(i)).every(Boolean)
     }
 
     if (have[i] === undefined) return false

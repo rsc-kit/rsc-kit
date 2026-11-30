@@ -34,15 +34,17 @@ function appendValue(formData: FormData, key: string, val: unknown): void {
   } else if (typeof val === "boolean") {
     formData.append(key, val ? "1" : "0");
   } else if (Array.isArray(val)) {
-    // Scalars repeat under key[]; objects and nested lists take an index, so
-    // each element's fields stay together on the way back.
-    val.forEach((item, i) => {
-      if (item !== null && typeof item === "object" && !(item instanceof File) && !(item instanceof Blob)) {
-        appendValue(formData, `${key}[${i}]`, item);
-      } else {
-        appendValue(formData, `${key}[]`, item);
-      }
-    });
+    // Scalars repeat under key[]. A list holding an object or a list gives
+    // every element an index, so each element's fields stay together on the
+    // way back - the scalars too: beside key[1][name], ['a', {..}, 'c'] sent
+    // 'a' and 'c' as key[] and decoded with 'c' overwritten by the object.
+    // Counted over what is sent, so a null left out leaves no hole.
+    const indexed = val.some((item) => item !== null && typeof item === "object" && !(item instanceof Blob));
+    let i = 0;
+
+    for (const item of val) {
+      if (item != null) appendValue(formData, indexed ? `${key}[${i++}]` : `${key}[]`, item);
+    }
   } else if (typeof val === "object" && !(val instanceof Date)) {
     for (const [prop, inner] of Object.entries(val as Record<string, unknown>)) {
       appendValue(formData, `${key}[${prop}]`, inner);
@@ -62,9 +64,11 @@ function appendValue(formData: FormData, key: string, val: unknown): void {
  * field. A trailing `[]` is a piece of its own - see below.
  */
 function pathOf(name: string): string[] {
-  return name
-    .replace(/\[(\w*)\]/g, ".$1")
-    .split(".")
+  // A bracket holds whatever is in it up to the `]`, dots and all:
+  // `address[post-code]` and `indirizzo[città]` decoded flat when only word
+  // characters counted, and `a[b.c]` split in two.
+  return [...name.matchAll(/\[([^\]]*)\]|[^.[]+|^$/g)]
+    .map((match) => match[1] ?? match[0])
     .filter((piece, index, all) => piece !== "" || index === all.length - 1);
 }
 

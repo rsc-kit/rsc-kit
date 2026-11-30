@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { runTool } from './tool.js'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { stdout } from 'node:process'
@@ -101,7 +101,7 @@ export function setUpShadcn(o: { dir: string; host: string; unattended: boolean;
   const [runner, ...prefix] = o.host === 'node' ? ['npx', '--yes'] : ['bunx', '--bun']
   const init = [...prefix, 'shadcn@latest', 'init', ...(o.unattended ? ['--defaults', '--yes'] : [])]
 
-  if (!o.installed || spawnSync(runner!, init, { cwd: o.dir, stdio: 'inherit' }).status !== 0) {
+  if (!o.installed || runTool(runner!, init, { cwd: o.dir, stdio: 'inherit' }).status !== 0) {
     stdout.write(
       `\n${bold('shadcn/ui is not set up.')} Once dependencies are installed:\n` +
         `  ${cyan([runner, ...init].join(' '))}\n` +

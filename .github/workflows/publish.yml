@@ -4,6 +4,10 @@ on:
   release:
     types: [published]
 
+# Read-only unless a job says otherwise; the one below asks for id-token.
+permissions:
+  contents: read
+
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -39,8 +43,10 @@ jobs:
       # enough that this looks redundant, and it is exactly the kind of
       # redundancy worth keeping: when it is wrong, the failure is an auth
       # error at the publish step, after the release tag already exists.
+      # An exact version, not `latest`: this job holds the token to stage
+      # with, and what it runs is named, as the actions above are.
       - name: Use an npm that can do OIDC
-        run: npm install -g npm@latest
+        run: npm install -g npm@12.2.3
 
       # One script rather than three `npm version` calls plus a sed, because
       # `rsc-kit` pins the other two. Miss that and the CLI ships depending on

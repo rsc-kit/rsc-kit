@@ -38,6 +38,16 @@ describe("the segment a host contributes", () => {
     expect(hostSegment("acme.example.com", [])).toBeNull();
     expect(hostSegment(null, own)).toBeNull();
   });
+
+  // `.example.com` ended in the site's own name, and the empty label before
+  // it became a tenant called "", so /settings was matched as //settings.
+  test("never for a host with an empty label", () => {
+    expect(hostSegment(".example.com", own)).toBeNull();
+    expect(hostSegment("a..example.com", own)).toBeNull();
+    expect(hostSegment("..", own)).toBeNull();
+    expect(hostPath(".example.com", "/settings", own)).toBe("/settings");
+    expect(hostPath("acme.example.com", "/settings", own)).toBe("/acme/settings");
+  });
 });
 
 describe("the path to match", () => {

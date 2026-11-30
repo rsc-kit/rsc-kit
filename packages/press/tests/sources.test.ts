@@ -313,3 +313,28 @@ describe('a source that wraps another', () => {
     }
   })
 })
+
+describe("a table's delete", () => {
+  const rows = (): Product[] => [
+    { id: 1, name: 'Lamp', categoryId: 1, secondId: null },
+    { id: 2, name: 'Bulb', categoryId: 1, secondId: null },
+  ]
+
+  test('is one action for the table, not one bound per row, and takes the row by its id', async () => {
+    const { source } = recorded(seed())
+    const resource = products(rows())
+    const panel = definePanel({ theme, path: '/s-remove', resources: [resource, categories(source)] })
+    const table = await tableOf(panel)
+
+    expect(table.rows.every((row) => !('remove' in row))).toBe(true)
+    expect(typeof table.remove).toBe('function')
+
+    await table.remove!('2').catch(() => undefined)
+    expect(await resource.source.find('2', { tenant: null })).toBeNull()
+    expect(await resource.source.find('1', { tenant: null })).not.toBeNull()
+
+    // An id is the visitor's to send: anything but a string deletes nothing.
+    await table.remove!(1 as never).catch(() => undefined)
+    expect(await resource.source.find('1', { tenant: null })).not.toBeNull()
+  })
+})

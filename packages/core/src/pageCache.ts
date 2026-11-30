@@ -107,6 +107,84 @@ function urlRefusal(arrived: Request, url: URL): string | null {
   return null;
 }
 
+/**
+ * Check 1, the rest of it: whether a payload's headers are the ones that
+ * name their answer, or free text beside it - "payload-shape" when they are
+ * not. Asked once the page is matched, since what is canonical depends on it.
+ *
+ * The ?_rsc= key is a 32-bit hash of the X-RSC headers, small because the
+ * router computes it in every visitor's browser. A cache in front keys on the
+ * url, so a request whose headers hash to another request's key, and whose
+ * answer differs, is kept where that other request will find it. Any header
+ * with text of the sender's choosing - a made-up X-RSC value, a mounted chain
+ * no page has, a referer - makes the search for such headers a few seconds'
+ * work. So a payload is public only when each header is one of the few values
+ * the router sends for this page:
+ *
+ * - X-RSC as the router sends it, X-RSC-Not-Found as "1", and X-RSC-Version
+ *   as this build's;
+ * - X-RSC-Segments a part of this page's own chain from the root, or the
+ *   whole chain of a page in the route table - what a client navigating
+ *   within a section, or from another page, holds. A chain with a value of
+ *   its own, `[team]@team=...`, only as this page's.
+ * - no X-RSC-Referer or X-RSC-Intercept: an intercepted answer depends on
+ *   the page it opened over, which is any path at all.
+ *
+ * Anything else still renders - it is only not public.
+ */
+export function payloadRefusal(arrived: Request, version: string | undefined, chain: readonly string[], chains: ReadonlySet<string>): string | null {
+  const headers = arrived.headers;
+  const rsc = headers.get(HEADER.rsc);
+
+  if (rsc === null) return null;
+  if (rsc !== "1" && rsc !== "true") return "payload-shape";
+
+  const claimed = headers.get(HEADER.version);
+
+  if (claimed !== null && claimed !== "" && claimed !== (version ?? "")) return "payload-shape";
+
+  const notFound = headers.get(HEADER.notFound);
+
+  if (notFound !== null && notFound !== "1") return "payload-shape";
+  if (headers.get(HEADER.referer) !== null || headers.get(HEADER.intercept) !== null) return "payload-shape";
+
+  const held = headers.get(HEADER.segments);
+
+  if (held === null || chains.has(held)) return null;
+
+  const mounted = held.split(",");
+
+  if (mounted.length > chain.length || mounted.some((layout, i) => layout !== chain[i])) return "payload-shape";
+
+  return null;
+}
+
+/**
+ * Query parameters that say how a visitor arrived, never what the page is:
+ * the same set the edge worker ignores (examples/cloudflare-edge-worker).
+ */
+export const CAMPAIGN = /^(utm_.+|gclid|fbclid|msclkid|dclid|gbraid|wbraid|mc_cid|mc_eid)$/;
+
+/**
+ * The url a kept page is found under: its query sorted, and without campaign
+ * tags. Keyed on the url as it arrived, `?a=1&b=2` and `?b=2&a=1` were two
+ * renders of one page, and a link shared with `?utm_source=` - or a script
+ * adding one per request - kept a copy per value until the store pushed out
+ * every real page. `campaign` says whether any were dropped: such a request
+ * may be answered from the copy kept for the url without them, but what it
+ * renders itself is not kept, since its render saw them.
+ */
+export function keptUrl(url: string): { url: string; campaign: boolean } {
+  const parsed = new URL(url);
+  const params = [...parsed.searchParams].filter(([name]) => !CAMPAIGN.test(name));
+  const campaign = params.length !== [...parsed.searchParams].length;
+
+  params.sort(([a, x], [b, y]) => (a < b ? -1 : a > b ? 1 : x < y ? -1 : x > y ? 1 : 0));
+  parsed.search = new URLSearchParams(params).toString();
+
+  return { url: parsed.toString(), campaign };
+}
+
 const KEPT_SHAPES = new Set([HEADER.rsc, HEADER.version, HEADER.segments, HEADER.referer, HEADER.intercept, HEADER.notFound].map((name) => name.toLowerCase()));
 
 /**
@@ -156,6 +234,8 @@ const REASONS: Record<string, string> = {
   nonce: "the answer carries a CSP nonce, which a shared copy would give every visitor.",
   status: "only a 200 or a 404 is kept.",
   "failed-render": "React reported a failure inside the payload.",
+  "payload-shape":
+    "a payload's X-RSC headers were not ones the router sends for this page - a mounted chain no page has, a referer, a made-up value. Its ?_rsc= key is a short hash, so such a request could be made to share a key with another.",
 };
 
 /** Once per page and reason: a page refused on every request says so once. */
@@ -399,8 +479,13 @@ const utf8 = new TextDecoder("utf-8", { fatal: true });
  * Pages kept in this process, by the size of what they hold: a page is tens
  * or hundreds of KB, so a count says nothing about memory. Least recently
  * used goes first.
+ *
+ * And by count, with each key's own length in the size: a key is the url
+ * and the payload's headers, and a stream of small answers - a 404 per made
+ * up url - was a map growing without limit while the bytes it counted stayed
+ * under the line.
  */
-export function pageMemoryStore(maxBytes = 64 * 1024 * 1024): CacheStore {
+export function pageMemoryStore(maxBytes = 64 * 1024 * 1024, maxEntries = 10_000): CacheStore {
   const entries = new Map<string, { value: string; until: number }>();
   let bytes = 0;
 
@@ -410,7 +495,7 @@ export function pageMemoryStore(maxBytes = 64 * 1024 * 1024): CacheStore {
     if (!entry) return;
 
     entries.delete(key);
-    bytes -= entry.value.length;
+    bytes -= key.length + entry.value.length;
   };
 
   return {
@@ -434,12 +519,12 @@ export function pageMemoryStore(maxBytes = 64 * 1024 * 1024): CacheStore {
     set(key, value, ttl) {
       drop(key);
 
-      if (value.length > maxBytes) return;
+      if (key.length + value.length > maxBytes || maxEntries < 1) return;
 
       entries.set(key, { value, until: Date.now() + ttl * 1000 });
-      bytes += value.length;
+      bytes += key.length + value.length;
 
-      while (bytes > maxBytes) drop(entries.keys().next().value!);
+      while (bytes > maxBytes || entries.size > maxEntries) drop(entries.keys().next().value!);
     },
   };
 }

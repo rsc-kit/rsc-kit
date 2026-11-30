@@ -30,7 +30,7 @@ import { bareHost, hostPath, hostSegment, routableHost, siteFromRequest, subdoma
 import type { FrozenApiResponse } from "./apiPrerender.js";
 import { withRevalidation } from "./revalidate.js";
 import { withoutPayloadKey } from "./js/payloadKey.js";
-import { cachingFor, createPageCache, finishCacheable, keptBodyOf, noteReadsSoFar, pageMemoryStore, payloadShape, type PageCache } from "./pageCache.js";
+import { cachingFor, createPageCache, finishCacheable, keptBodyOf, keptUrl, noteReadsSoFar, pageMemoryStore, payloadRefusal, payloadShape, type PageCache } from "./pageCache.js";
 import { inlineHashes, newNonce, policyHeaderName, policyValue, type InlineHashes } from "./csp.js";
 /**
  * @internal For a host adapter that embeds the engine. An app imports this
@@ -886,6 +886,8 @@ export function createRscHandler(
   }
 
   const routes: RouteManifest = manifest;
+  // Each page's layouts as a client holds them, for payloadRefusal().
+  let routeChains: Set<string> | undefined;
 
   // An app that signs names refuses to serve, in production, without a key
   // every instance shares - once, on the first request, so a host that only
@@ -1152,6 +1154,12 @@ export function createRscHandler(
 
     if (caching && (page?.route.hostMiddleware?.length ?? 0) > 0) caching.refused ??= "host-middleware";
 
+    // A payload whose headers are not the router's for this page renders,
+    // but is not public - see payloadRefusal().
+    if (caching) {
+      caching.refused ??= payloadRefusal(arrived, version, page ? layoutChain(page.route.layouts, page.params) : [], (routeChains ??= new Set(routes.routes.map((route) => route.layouts.join(",")))));
+    }
+
     if (pages === undefined) {
       const store = pageCacheOption === false ? null : installedCacheStore();
 
@@ -1174,16 +1182,24 @@ export function createRscHandler(
     // first's page. So the host the route was matched on is in the key, and
     // so is what the ?_rsc= key stands for: the key is a hash, and two
     // payloads can be made to share one.
-    const pageKey = pages && caching && !caching.refused ? `${version ?? ""}|${hostOf.get(routedAs) ?? ""}|${arrived.url}|${payloadShape(arrived)}` : null;
+    //
+    // The query sorted and without campaign tags - see keptUrl().
+    const kept = keptUrl(arrived.url);
+    const pageKey = pages && caching && !caching.refused ? `${version ?? ""}|${hostOf.get(routedAs) ?? ""}|${kept.url}|${payloadShape(arrived)}` : null;
 
     if (pages && pageKey) {
       const hit = await pages.lookup(pageKey, arrived);
 
       if (hit) {
-        if (hit.stale) refreshKept(pages, pageKey, arrived, page!.route);
+        // Refreshed as the url it was kept for, never with this visitor's tags.
+        if (hit.stale && !kept.campaign) refreshKept(pages, pageKey, arrived, page!.route);
 
         return await finishKept(request, hit.response);
       }
+
+      // Rendered for the tags it carries, so not the copy every url without
+      // them is answered from.
+      if (kept.campaign) return await answer(request, caching, null, draft);
 
       const run = await pages.once(pageKey, () => answer(request, caching, pageKey, false));
 
@@ -1859,6 +1875,11 @@ export function createRscHandler(
           const status = refusalStatus(error);
 
           if (status) return new Response(refusalMessage(error), { status });
+
+          // A form that named an action the build never registered: nothing
+          // of this app's, answered as the action endpoint answers it.
+          if (formPost && (error as { unknownAction?: boolean } | null)?.unknownAction) return new Response("Not found", { status: 404 });
+
           throw error;
         }
 

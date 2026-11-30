@@ -176,3 +176,12 @@ export async function postedFromPage() {
 
   return { page: actionPage() }
 }
+
+/** Two host calls in one tick, as an action that reads and writes at once makes them. */
+export async function twoCallsAtOnce() {
+  const rpc = (globalThis as never as { rpc: (fn: string, ...a: unknown[]) => Promise<unknown> }).rpc
+
+  await Promise.all([rpc('Registration.store'), rpc('Audit.write')])
+
+  return { done: true }
+}

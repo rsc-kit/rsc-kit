@@ -3,21 +3,13 @@
  * hand, so the panel depends on no validation library: the engine reads a
  * page's params and searchParams through `~standard`, whichever made it.
  */
-import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema'
+import { standardSchema } from '../standard.js'
+import type { Checked } from '../standard.js'
 
-type Result<T> = { value: T } | { issues: { message: string; path: string[] }[] }
-
-function schema<T>(validate: (value: Record<string, unknown>) => Result<T>): StandardSchemaV1<Record<string, unknown>, T> {
-  return {
-    '~standard': {
-      version: 1,
-      vendor: '@rsc-kit/press',
-      validate: (value) =>
-        typeof value === 'object' && value !== null ? validate(value as Record<string, unknown>) : { issues: [{ message: 'Expected an object', path: [] }] },
-      types: undefined as never,
-    },
-  }
-}
+const schema = <T>(validate: (value: Record<string, unknown>) => Checked<T>) =>
+  standardSchema<T>((value) =>
+    typeof value === 'object' && value !== null ? validate(value as Record<string, unknown>) : { issues: [{ message: 'Expected an object', path: [] }] },
+  )
 
 const text = (value: unknown) => (typeof value === 'string' ? value : Array.isArray(value) && typeof value[0] === 'string' ? value[0] : undefined)
 

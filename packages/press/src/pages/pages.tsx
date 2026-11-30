@@ -6,7 +6,8 @@ import { changed } from '@rsc-kit/core/changed'
 import { draftMode } from '@rsc-kit/core/draft'
 import type { GenerateMetadata, Metadata } from '@rsc-kit/core/metadata'
 import { notFound } from '@rsc-kit/core/not-found'
-import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema'
+import { standardSchema } from '../standard.js'
+import type { Issue } from '../standard.js'
 import { Blocks } from '../blocks.js'
 import type { Block, BlockValue } from '../blocks.js'
 import { defineResource } from '../resource.js'
@@ -57,8 +58,6 @@ export interface PagesDefinition {
 // flag, where a bare one in a class is an error, and the attribute was dropped.
 const SLUG = /^[a-z0-9\-]+(\/[a-z0-9\-]+)*$/
 
-type Issue = { message: string; path: string[] }
-
 const issue = (field: string, message: string): Issue => ({ message, path: [field] })
 
 /**
@@ -66,52 +65,44 @@ const issue = (field: string, message: string): Issue => ({ message, path: [fiel
  * which press does not depend on. It says what it is as JSON Schema too, so
  * the form gets the same browser checks a zod schema's would.
  */
-const pageSchema: StandardSchemaV1<Record<string, unknown>, PageValues> & {
-  '~standard': { jsonSchema: { input: () => unknown } }
-} = {
-  '~standard': {
-    version: 1,
-    vendor: '@rsc-kit/press',
-    validate(input) {
-      const value = (input ?? {}) as Record<string, unknown>
-      const issues: Issue[] = []
-      const title = typeof value.title === 'string' ? value.title.trim() : ''
-      const slug = typeof value.slug === 'string' ? value.slug : ''
-      const description = typeof value.description === 'string' ? value.description : undefined
+const pageSchema = standardSchema<PageValues>(
+  (input) => {
+    const value = (input ?? {}) as Record<string, unknown>
+    const issues: Issue[] = []
+    const title = typeof value.title === 'string' ? value.title.trim() : ''
+    const slug = typeof value.slug === 'string' ? value.slug : ''
+    const description = typeof value.description === 'string' ? value.description : undefined
 
-      if (title === '') issues.push(issue('title', 'A page needs a title.'))
-      else if (title.length > 200) issues.push(issue('title', 'Keep the title under 200 characters.'))
-      if (!SLUG.test(slug)) issues.push(issue('slug', 'Lowercase letters, digits and dashes, with / between parts: pricing/teams.'))
-      if (description !== undefined && description.length > 300) issues.push(issue('description', 'Keep the description under 300 characters.'))
-      if (!Array.isArray(value.blocks)) issues.push(issue('blocks', 'A page is a list of blocks.'))
+    if (title === '') issues.push(issue('title', 'A page needs a title.'))
+    else if (title.length > 200) issues.push(issue('title', 'Keep the title under 200 characters.'))
+    if (!SLUG.test(slug)) issues.push(issue('slug', 'Lowercase letters, digits and dashes, with / between parts: pricing/teams.'))
+    if (description !== undefined && description.length > 300) issues.push(issue('description', 'Keep the description under 300 characters.'))
+    if (!Array.isArray(value.blocks)) issues.push(issue('blocks', 'A page is a list of blocks.'))
 
-      if (issues.length > 0) return { issues }
+    if (issues.length > 0) return { issues }
 
-      return {
-        value: {
-          title,
-          slug,
-          ...(description ? { description } : {}),
-          published: value.published === true,
-          blocks: value.blocks as BlockValue[],
-        },
-      }
-    },
-    jsonSchema: {
-      input: () => ({
-        type: 'object',
-        properties: {
-          title: { type: 'string', minLength: 1, maxLength: 200 },
-          slug: { type: 'string', pattern: SLUG.source },
-          description: { type: 'string', maxLength: 300 },
-          published: { type: 'boolean' },
-          blocks: { type: 'array' },
-        },
-        required: ['title', 'slug', 'published', 'blocks'],
-      }),
-    },
+    return {
+      value: {
+        title,
+        slug,
+        ...(description ? { description } : {}),
+        published: value.published === true,
+        blocks: value.blocks as BlockValue[],
+      },
+    }
   },
-}
+  () => ({
+    type: 'object',
+    properties: {
+      title: { type: 'string', minLength: 1, maxLength: 200 },
+      slug: { type: 'string', pattern: SLUG.source },
+      description: { type: 'string', maxLength: 300 },
+      published: { type: 'boolean' },
+      blocks: { type: 'array' },
+    },
+    required: ['title', 'slug', 'published', 'blocks'],
+  }),
+)
 
 /**
  * Pages an editor builds in the panel from the app's blocks - a landing

@@ -19,20 +19,13 @@ import (
 )
 
 func main() {
-	// PORT when the platform names one, 8080 otherwise, on every address: a
-	// host that sends backend urls straight here (backendPaths) reaches it at
-	// the machine's own address, not loopback. RSC_BACKEND stays
-	// http://127.0.0.1:8080 - the renderer still calls over loopback.
-	addr := flag.String("addr", ":"+cmp.Or(os.Getenv("PORT"), "8080"), "where to listen; RSC_BACKEND in the app's .env")
+	// Loopback by default: the renderer calls over 127.0.0.1, and nothing else
+	// has to reach this. A deploy where a proxy sends backend urls straight
+	// here (backendPaths) from another machine says so: -addr :8080.
+	addr := flag.String("addr", "127.0.0.1:"+cmp.Or(os.Getenv("PORT"), "8080"), "where to listen; RSC_BACKEND in the app's .env")
 	manifest := flag.String("manifest", "", "write rsc-host.json here and exit; vite.config.ts runs this as dev and a build start")
 	calls := flag.Bool("calls", false, "answer the build's rpc() calls on stdin; the build adds this, from the manifest")
 	flag.Parse()
-
-	secret := os.Getenv("RSC_HOST_CALL_SECRET")
-	if secret == "" {
-		secret = "change-me-before-anyone-can-reach-this" // matches ../.env
-		log.Print("RSC_HOST_CALL_SECRET is not set: using the example's own, which is public. Set one before this is reachable by anyone else.")
-	}
 
 	reg := rsckit.NewRegistry()
 
@@ -106,6 +99,14 @@ func main() {
 		}
 
 		return
+	}
+
+	// Only the server needs it: -manifest and -calls are the build's, and
+	// answer on a pipe nobody else can reach. Refused rather than defaulted -
+	// a fallback written here would be public, and so would every function.
+	secret := os.Getenv("RSC_HOST_CALL_SECRET")
+	if secret == "" {
+		log.Fatal("RSC_HOST_CALL_SECRET is not set. Copy .env.example to .env and set it (openssl rand -base64 32); the renderer sends the same one.")
 	}
 
 	callback, err := rsckit.NewCallbackHandler(reg, secret)

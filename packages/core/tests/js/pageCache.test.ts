@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
 import { createRscHandler } from "../../src/host";
 import { payloadKey } from "../../src/js/payloadKey";
-import { cacheTagHeader, cachingOf, cdnCacheControl, createPageCache, finishCacheable, pageMemoryStore, publicCacheControl } from "../../src/pageCache";
+import { cacheTagHeader, cachingOf, cdnCacheControl, createPageCache, finishCacheable, pageMemoryStore, payloadRefusal, publicCacheControl } from "../../src/pageCache";
 import { installVersionSource, memoryVersions, signFor, versionSource } from "../../src/changed";
 import { cache } from "../../src/cache";
 import { cacheTagsRead, deliveringToCrawler, prefetching, renderAsNobody, renderingAsNobody, requestClientIp, requestFromCrawler, withRequest } from "../../src/request";
@@ -494,6 +494,86 @@ describe("the engine's own copy", () => {
   });
 });
 
+describe("what a kept page is keyed on", () => {
+  test("one copy for a query in any order", async () => {
+    const h = handler({ "app/page": 60 });
+
+    await h(new Request("https://fixture.test/?b=2&a=1"));
+
+    expect((await h(new Request("https://fixture.test/?a=1&b=2")))!.headers.get("x-rsc-kit")).toBe("cached");
+  });
+
+  test("a url with campaign tags is answered from the copy kept without them", async () => {
+    const h = handler({ "app/page": 60 });
+
+    await h(new Request("https://fixture.test/"));
+
+    expect((await h(new Request("https://fixture.test/?utm_source=news&gclid=1")))!.headers.get("x-rsc-kit")).toBe("cached");
+  });
+
+  // Its render saw the tags, and a copy per value is the store filling with
+  // one page: what it renders is its own.
+  test("but what a url with campaign tags renders is never kept", async () => {
+    const h = handler({ "app/page": 60 });
+
+    await h(new Request("https://fixture.test/?utm_source=a"));
+
+    expect((await h(new Request("https://fixture.test/?utm_source=a")))!.headers.get("x-rsc-kit")).toBe("rendered");
+    expect((await h(new Request("https://fixture.test/")))!.headers.get("x-rsc-kit")).toBe("rendered");
+  });
+});
+
+// The ?_rsc= key is a 32-bit hash, so headers of the sender's choosing can be
+// searched for one that hashes to a real navigation's key - and a cache in
+// front, keying on the url, keeps that answer as the navigation's. Only the
+// values the router sends for the page are public.
+describe("a payload whose headers are not the router's", () => {
+  const keyed = (path: string, headers: Record<string, string>) =>
+    new Request(`https://fixture.test${path}?_rsc=${payloadKey(headers)}`, { headers });
+
+  test("is private: a made-up value, a chain no page has, a referer", async () => {
+    const h = handler({ "app/page": 60 });
+
+    for (const headers of <Record<string, string>[]>[
+      { "X-RSC": "anything at all" },
+      { "X-RSC": "1", "X-RSC-Version": "not this build" },
+      { "X-RSC": "1", "X-RSC-Segments": "app/layout,made/up/layout" },
+      { "X-RSC": "1", "X-RSC-Segments": "app/layout@x=1" },
+      { "X-RSC": "1", "X-RSC-Segments": "app/layout", "X-RSC-Referer": "/whatever" },
+    ]) {
+      const response = (await h(keyed("/", headers)))!;
+
+      expect(response.headers.get("cache-control"), JSON.stringify(headers)).not.toStartWith("public");
+
+      if (response.status === 200) expect(response.headers.get("cache-status"), JSON.stringify(headers)).toContain("detail=payload-shape");
+    }
+  });
+
+  test("is judged on each header the router sends", () => {
+    const ask = (headers: Record<string, string>) => payloadRefusal(new Request("https://fixture.test/", { headers }), "v1", ["app/layout", "app/[team]/layout@team=%22acme%22"], new Set(["app/layout,app/docs/layout"]));
+
+    expect(ask({})).toBeNull();
+    expect(ask({ "X-RSC": "1", "X-RSC-Version": "v1", "X-RSC-Not-Found": "1" })).toBeNull();
+    expect(ask({ "X-RSC": "1", "X-RSC-Segments": "app/layout,app/[team]/layout@team=%22acme%22" })).toBeNull();
+    expect(ask({ "X-RSC": "1", "X-RSC-Segments": "app/layout,app/docs/layout" })).toBeNull();
+
+    expect(ask({ "X-RSC": "1", "X-RSC-Not-Found": "please" })).toBe("payload-shape");
+    expect(ask({ "X-RSC": "1", "X-RSC-Version": "v2" })).toBe("payload-shape");
+    expect(ask({ "X-RSC": "1", "X-RSC-Segments": "app/layout,app/[team]/layout@team=%22globex%22" })).toBe("payload-shape");
+    expect(ask({ "X-RSC": "1", "X-RSC-Segments": "app/layout,app/[team]/layout@team=%22acme%22,app/x" })).toBe("payload-shape");
+    expect(ask({ "X-RSC": "1", "X-RSC-Intercept": "modal" })).toBe("payload-shape");
+  });
+
+  test("is public held as the router holds it: this page's chain, another page's whole chain, or none", async () => {
+    const h = handler({ "app/page": 60 });
+    const other = manifest.routes.find((route: any) => route.layouts.length > 1).layouts.join(",");
+
+    for (const headers of <Record<string, string>[]>[{ "X-RSC": "1" }, { "X-RSC": "true", "X-RSC-Segments": "app/layout" }, { "X-RSC": "1", "X-RSC-Segments": other }]) {
+      expect((await h(keyed("/", headers)))!.headers.get("cache-control"), JSON.stringify(headers)).toStartWith("public");
+    }
+  });
+});
+
 describe("a kept page and its tags", () => {
   // Versions this process keeps, so a test can say a tag changed; the
   // fixture's backend keeps its own, which only the backend can move.
@@ -575,8 +655,8 @@ describe("a kept page and its tags", () => {
     }
   });
 
-  test("in memory, holds no more than its byte budget", () => {
-    const store = pageMemoryStore(10);
+  test("in memory, holds no more than its byte budget, its keys counted in it", () => {
+    const store = pageMemoryStore(12);
 
     store.set("a", "12345", 60);
     store.set("b", "12345", 60);
@@ -587,5 +667,20 @@ describe("a kept page and its tags", () => {
     expect(store.get("b")).toBe("12345");
     expect(store.get("c")).toBe("12345");
     expect(store.get("huge")).toBeUndefined();
+  });
+
+  // A 404 per made-up url is a few hundred bytes: under the byte budget, a
+  // map that grew without end.
+  test("in memory, holds no more than its count, least recently used first", () => {
+    const store = pageMemoryStore(1_000_000, 2);
+
+    store.set("a", "1", 60);
+    store.set("b", "1", 60);
+    store.get("a");
+    store.set("c", "1", 60);
+
+    expect(store.get("a")).toBe("1");
+    expect(store.get("b")).toBeUndefined();
+    expect(store.get("c")).toBe("1");
   });
 });

@@ -124,6 +124,7 @@ renders only part of the page still gets the title a full load would.
 | `author` | `<meta name="author">` |
 | `robots` | `<meta name="robots">`: a string, or `{ index: false, follow: false }` for `noindex, nofollow`. `googleBot` is `<meta name="googlebot">` |
 | `metadataBase` | nothing itself; it makes every relative URL below absolute |
+| `alternates` | `<link rel="canonical">` from `canonical`, and `<link rel="alternate" hreflang>` per entry of `languages` |
 | `openGraph` | `<meta property="og:…">`, one per field; each image brings its size and alt |
 | `twitter` | `<meta name="twitter:…">` |
 | `icons` | `<link rel="icon">`, `apple-touch-icon` and so on |
@@ -213,6 +214,32 @@ works in a browser and nowhere else.
 
 `og:` tags render with `property=` and `twitter:` tags with `name=`, because
 that is what each scraper reads.
+
+## Canonical and translated URLs
+
+`alternates` names the URL search engines should index, and the same page in
+each other language:
+
+```tsx title="src/app/[locale]/about/page.tsx"
+export const metadata: Metadata = {
+  alternates: {
+    canonical: '/en/about',
+    languages: { en: '/en/about', fr: '/fr/about', 'x-default': '/en/about' },
+  },
+};
+```
+
+```html
+<link rel="canonical" href="https://example.com/en/about">
+<link rel="alternate" hreflang="en" href="https://example.com/en/about">
+<link rel="alternate" hreflang="fr" href="https://example.com/fr/about">
+<link rel="alternate" hreflang="x-default" href="https://example.com/en/about">
+```
+
+Relative URLs are made absolute with `metadataBase`. Like `openGraph`, it is
+replaced whole by a nearer segment's. A site in several languages usually
+writes it in `generateMetadata`, from the locale; see
+[Internationalisation](/guides/internationalisation#telling-search-engines).
 
 ## On an iPhone's home screen
 

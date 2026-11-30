@@ -279,7 +279,7 @@
     "@vitejs/plugin-rsc": "^0.5.38",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "react-server-dom-webpack": "^19.2.7",
+    "react-server-dom-webpack": "^19.2.9",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
     "vite": "^8.1.5",

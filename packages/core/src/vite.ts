@@ -7186,6 +7186,28 @@ export async function handleRscHtmlStream(
  * a redirect() thrown by the action leaves through the scope the way a
  * page's would, and a cookie it set is on the answer.
  */
+/**
+ * What an action threw to refuse, as the result a form reads - or null for
+ * anything else, which is a failure and is thrown on.
+ */
+function refusalAsResult(error: unknown): Record<string, unknown> | null {
+  // Marked, so the browser rejects with it when a stub is awaited directly:
+  // a refusal resolved as a result is taken for the success it is typed as.
+  if (isActionRefusal(error)) return { serverError: error.message, __rscRefused: error.refusalStatus }
+
+  // Marked for the same reason: a stub awaited directly rejects with the
+  // fields, so a caller does not take a refusal of its input for its result.
+  if (isActionValidationError(error)) return { validationErrors: error.errors, __rscRefused: 422 }
+
+  // Not signed in, not allowed, or no such record - Refuse(404), abort(403),
+  // a notFound() of the action's own. Each message was written for the
+  // person, and an action has no not-found page to show instead. Rethrown,
+  // it was a 500 and "Something went wrong." on every action it reached.
+  if (turnedAwayStatus(error) !== null) return { serverError: (error as Error).message, __rscRefused: turnedAwayStatus(error) }
+
+  return null
+}
+
 export async function handleRscFormPost(
   component: string,
   props: Record<string, unknown> = {},
@@ -7213,7 +7235,18 @@ export async function handleRscFormPost(
   let formState: unknown
 
   if (action) {
-    const result = await action()
+    let result: unknown
+
+    // A refusal is the answer, as it is to the same action called with a
+    // runtime: left thrown, a taken handle posted before the page hydrated
+    // was a 500 where the form's own error belonged.
+    try {
+      result = await action()
+    } catch (error) {
+      result = refusalAsResult(error)
+
+      if (result === null) throw error
+    }
 
     formState = await decodeFormState(result, formData)
   }
@@ -7659,29 +7692,15 @@ export async function handleAction(
   } catch (error) {
     postedFrom(null)
 
-    if (isActionRefusal(error)) {
-      if (error.data !== undefined) {
-        console.error(
-          '[rsc-kit] ' + actionId + ' refused with data, and is a plain function with no .refusal(schema) to check it - the message was sent, the data was not: ' + error.message,
-        )
-      }
-
-      // Marked, so the browser rejects with it when a stub is awaited directly:
-      // a refusal resolved as a result is taken for the success it is typed as.
-      result = { serverError: error.message, __rscRefused: error.refusalStatus }
-    } else if (isActionValidationError(error)) {
-      // Marked for the same reason: a stub awaited directly rejects with the
-      // fields, so a caller does not take a refusal of its input for its result.
-      result = { validationErrors: error.errors, __rscRefused: 422 }
-    } else if (turnedAwayStatus(error) !== null) {
-      // Not signed in, not allowed, or no such record - Refuse(404), abort(403),
-      // a notFound() of the action's own. Each message was written for the
-      // person, and an action has no not-found page to show instead. Rethrown,
-      // it was a 500 and "Something went wrong." on every action it reached.
-      result = { serverError: (error as Error).message, __rscRefused: turnedAwayStatus(error) }
-    } else {
-      throw error
+    if (isActionRefusal(error) && error.data !== undefined) {
+      console.error(
+        '[rsc-kit] ' + actionId + ' refused with data, and is a plain function with no .refusal(schema) to check it - the message was sent, the data was not: ' + error.message,
+      )
     }
+
+    result = refusalAsResult(error)
+
+    if (result === null) throw error
   }
 
   // What re-renders next is the page, not the action: its reads are its own.

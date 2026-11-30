@@ -192,7 +192,7 @@ export default function Page() {
         evidence={
           <>
             <C>&gt; list_routes</C>{'\n'}
-            15 static, 5 partial prerender, 2 dynamic{'\n'}
+            19 static, 7 partial prerender, 4 dynamic{'\n'}
             <C>(from the last build, just now)</C>{'\n'}
             {'\n'}
             /locale   86 kB  — a stored shell, the rest per request{'\n'}

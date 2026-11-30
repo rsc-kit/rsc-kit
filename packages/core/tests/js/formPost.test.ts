@@ -151,3 +151,115 @@ describe('a <Form> posted without a runtime', () => {
     expect(rendered).toContain('<p id="email-error">Needs an @</p>')
   })
 })
+
+// An action's host calls go alone, because a batch cannot set a cookie: an
+// action that signs someone in, sharing one, signs nobody in. Decided by
+// whether a page was named, an action posted with none - and every form
+// posted with no JavaScript - had its calls batched.
+describe("an action's host calls", () => {
+  async function sent(run: () => Promise<unknown>): Promise<unknown[]> {
+    const { httpHostCalls } = await import('../../src/hostCalls')
+    const bodies: unknown[] = []
+    const uninstall = engine.installHostFn(
+      httpHostCalls({
+        endpoint: 'http://127.0.0.1:9999/__rsc/host-call',
+        secret: 's3cret',
+        fetch: (async (_url: unknown, init: { body: string }) => {
+          const body = JSON.parse(init.body)
+
+          bodies.push(body)
+
+          return Array.isArray(body.calls) ? Response.json({ replies: body.calls.map(() => ({ result: 1 })) }) : Response.json({ result: 1 })
+        }) as never,
+      }),
+    )
+
+    try {
+      await run()
+    } finally {
+      uninstall()
+    }
+
+    return bodies
+  }
+
+  const actionId = () => Object.keys(fields).find((name) => name.startsWith('$ACTION_ID_'))!.slice('$ACTION_ID_'.length).split('#')[0] + '#twoCallsAtOnce'
+
+  test('go alone from an action posted with no page named', async () => {
+    const { withRequest } = await import('../../src/request')
+    const bodies = await sent(() =>
+      withRequest({ url: 'http://app.test/_rsc/action', headers: {} }, async () =>
+        new Response((await engine.handleAction(actionId(), JSON.stringify([]))).stream).text(),
+      ),
+    )
+
+    expect(bodies).toEqual([
+      { function: 'Registration.store', args: [] },
+      { function: 'Audit.write', args: [] },
+    ])
+  })
+
+  test('go alone from a form posted with no JavaScript', async () => {
+    const bodies = await sent(async () => {
+      const response = await handle(
+        new Request('https://app.test/subscribe', {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://app.test' },
+          body: new URLSearchParams({
+            $ACTION_REF_1: '',
+            '$ACTION_1:0': JSON.stringify({ id: actionId(), bound: '$@1' }),
+            '$ACTION_1:1': JSON.stringify([]),
+          }),
+        }),
+      )
+
+      await response!.text()
+    })
+
+    expect(bodies.slice(0, 2)).toEqual([
+      { function: 'Registration.store', args: [] },
+      { function: 'Audit.write', args: [] },
+    ])
+  })
+})
+
+// The action endpoint only runs what the build registered as a server
+// reference under that id. The same form posted to the page went straight
+// to React's decoder, which loads whatever an id names: <module>#toString
+// found Object's own function and called it with the form.
+describe('a form that names an action the build never registered', () => {
+  const moduleId = () => Object.keys(fields).find((name) => name.startsWith('$ACTION_ID_'))!.slice('$ACTION_ID_'.length).split('#')[0]
+  const postForm = (body: Record<string, string>) =>
+    handle(
+      new Request('https://app.test/subscribe', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://app.test' },
+        body: new URLSearchParams(body),
+      }),
+    )
+
+  test('is not found, by id', async () => {
+    for (const name of ['toString', 'constructor', '__proto__', 'nothing']) {
+      const response = await postForm({ email: 'x', [`$ACTION_ID_${moduleId()}#${name}`]: '' })
+
+      expect(response?.status).toBe(404)
+    }
+  })
+
+  test('is not found, by a bound reference', async () => {
+    const response = await postForm({
+      $ACTION_REF_1: '',
+      '$ACTION_1:0': JSON.stringify({ id: `${moduleId()}#constructor`, bound: '$@1' }),
+      '$ACTION_1:1': JSON.stringify([]),
+    })
+
+    expect(response?.status).toBe(404)
+  })
+
+  test('nor when it hides one behind a registered action', async () => {
+    const response = await postForm({ ...fields, email: 'ada@example.com', then: 'stay', [`$ACTION_ID_${moduleId()}#toString`]: '' })
+
+    expect(response?.status).toBe(404)
+    expect(response?.headers.get('set-cookie')).toBeNull()
+  })
+})

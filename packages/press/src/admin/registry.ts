@@ -55,7 +55,7 @@ export async function resourcesFor(panel: PanelHandle, context: SourceContext): 
     const names = installation.manifest.resources.map((resource) => resource.name)
 
     if (problems.length > 0 || names.some((name) => taken.has(name))) {
-      console.error(`[admin] the installed plugin ${installation.manifest.name} is left out: ${problems.join('; ') || 'a resource name is taken'}`)
+      console.error(`[press] the installed plugin ${installation.manifest.name} is left out: ${problems.join('; ') || 'a resource name is taken'}`)
       continue
     }
 
@@ -82,7 +82,7 @@ export async function tellAll(panel: PanelHandle, change: RecordChange, context:
   await Promise.all(
     listening.map((installation) =>
       callPlugin(installation, { type: 'change', change: { ...change, tenant: context.tenant } }, context, allowOf(panel), 3000).catch((error: unknown) =>
-        console.error(`[admin] the installed plugin ${installation.manifest.name} was not told of ${change.change} ${change.resource} ${change.id}`, error),
+        console.error(`[press] the installed plugin ${installation.manifest.name} was not told of ${change.change} ${change.resource} ${change.id}`, error),
       ),
     ),
   )
@@ -110,7 +110,7 @@ export function registerPanel(panel: PanelHandle): void {
 export function panelAt(path: string): PanelHandle {
   const panel = panels.get(path)
 
-  if (!panel) throw new Error(`[admin] no panel at ${path}; definePanel({ path: ${JSON.stringify(path)} }) has not run`)
+  if (!panel) throw new Error(`[press] no panel at ${path}; definePanel({ path: ${JSON.stringify(path)} }) has not run`)
 
   return panel
 }
@@ -140,18 +140,18 @@ export async function contextOf(panel: PanelHandle): Promise<SourceContext | nul
 export async function allowedResource(path: string, name: string): Promise<{ resource: Resource; context: SourceContext; resources: Resource[] }> {
   const panel = panelAt(path)
 
-  if (!(await panel.authorize())) throw new Error('[admin] not allowed')
+  if (!(await panel.authorize())) throw new Error('[press] not allowed')
 
   const context = await contextOf(panel)
 
-  if (!context) throw new Error('[admin] no tenant chosen, or not one of this visitor\'s')
+  if (!context) throw new Error('[press] no tenant chosen, or not one of this visitor\'s')
 
   const resources = await resourcesFor(panel, context)
   const resource = resources.find((candidate) => candidate.name === name)
 
-  if (!resource) throw new Error(`[admin] no resource ${name} in the panel at ${path}`)
+  if (!resource) throw new Error(`[press] no resource ${name} in the panel at ${path}`)
 
-  if (resource.readOnly) throw new Error(`[admin] ${name} is read-only`)
+  if (resource.readOnly) throw new Error(`[press] ${name} is read-only`)
 
   return { resource, context, resources }
 }

@@ -4,3 +4,4 @@ build
 node_modules
 src/server-actions/
 rsc-host.json
+.env

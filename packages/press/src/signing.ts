@@ -12,6 +12,8 @@
  * is trusted by the panel either - see installable.ts.
  */
 
+import { hex } from './hex.js'
+
 export const INSTALLATION_HEADER = 'x-rsc-admin-installation'
 export const TIMESTAMP_HEADER = 'x-rsc-admin-timestamp'
 export const SIGNATURE_HEADER = 'x-rsc-admin-signature'
@@ -22,7 +24,7 @@ async function hmac(secret: string, message: string): Promise<string> {
   const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(message)))
 
-  return [...signature].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  return hex(signature)
 }
 
 /** Equal without saying where they differ: a byte-by-byte compare leaks the signature by its timing. */
@@ -38,7 +40,7 @@ function same(a: string, b: string): boolean {
 
 /** A new installation's secret: 32 random bytes, hex. */
 export function newSecret(): string {
-  return [...crypto.getRandomValues(new Uint8Array(32))].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  return hex(crypto.getRandomValues(new Uint8Array(32)))
 }
 
 /** The headers that sign `body` for one installation. */

@@ -138,6 +138,8 @@ interface Slot {
   checking?: { fields: string[]; target: string | null; sent: boolean };
   /** The page an action was posted from, while it runs - see actionPage(). */
   actionPage?: ActionPage;
+  /** An action is running - see inAction(). */
+  action?: boolean;
   /** The visitor arrived in draft mode, their cookie checked - see drafting(). */
   draft?: boolean;
 }
@@ -917,20 +919,46 @@ export function requestPageUrl(): string | null {
 }
 
 /**
- * Who sent the request: the peer address the server put on it - srvx's
- * `request.ip`, which Nitro hands every route - or, when RSC_TRUST_FORWARDED=1
- * says a proxy of this deployment's own wrote the chain, the first hop of
- * X-Forwarded-For. Never the chain otherwise: a browser can write that header,
- * and would choose its own address for every throttle on the backend.
+ * How many proxies of this deployment's own stand in front of the renderer,
+ * from RSC_TRUST_FORWARDED: `1` or `true` for one (a load balancer, or
+ * Cloudflare), a larger number for a chain of them (`2` for Cloudflare in
+ * front of a balancer). 0 - the variable unset, or anything else - believes
+ * no forwarded header from another machine.
  */
-function clientAddress(from: Exclude<RequestLike, null>): string | null {
+export function trustedHops(): number {
+  const value = typeof process !== "undefined" ? process.env.RSC_TRUST_FORWARDED?.trim().toLowerCase() : undefined;
+
+  if (!value) return 0;
+  if (value === "true") return 1;
+
+  return /^[1-9][0-9]?$/.test(value) ? Number(value) : 0;
+}
+
+/**
+ * Who sent the request: the peer address the server put on it - srvx's
+ * `request.ip`, which Nitro hands every route - or, when RSC_TRUST_FORWARDED
+ * says proxies of this deployment's own stand in front, the X-Forwarded-For
+ * hop the outermost of them appended.
+ *
+ * Counted from the right. A proxy appends the address it accepted the
+ * connection from to whatever chain arrived with it - Cloudflare and every
+ * load balancer do - so the leftmost hop is whatever the visitor wrote, and
+ * the rightmost is the one the nearest proxy saw. With N proxies trusted the
+ * visitor is the Nth from the right; a shorter chain means fewer proxies
+ * appended than were trusted, and its leftmost is still one of theirs.
+ * Never the chain otherwise: a browser can write that header, and would
+ * choose its own address for every throttle on the backend.
+ */
+export function clientAddress(from: Exclude<RequestLike, null>): string | null {
   const read = (name: string): string | null =>
     from instanceof Request ? from.headers.get(name) : (from.headers[name] ?? null);
+  const hops = trustedHops();
 
-  if (typeof process !== "undefined" && process.env.RSC_TRUST_FORWARDED === "1") {
-    const first = read("x-forwarded-for")?.split(",")[0]?.trim() || read("x-real-ip")?.trim();
+  if (hops > 0) {
+    const chain = (read("x-forwarded-for") ?? "").split(",").map((hop) => hop.trim()).filter(Boolean);
+    const visitor = chain.length > 0 ? chain[Math.max(0, chain.length - hops)] : read("x-real-ip")?.trim();
 
-    if (first) return first;
+    if (visitor) return visitor;
   }
 
   return peerAddress(from);
@@ -954,7 +982,7 @@ function peerAddress(from: Exclude<RequestLike, null>): string | null {
  * Whether X-Forwarded-Host and X-Forwarded-Proto on this request are a
  * proxy's word or a stranger's.
  *
- * A proxy's when RSC_TRUST_FORWARDED=1 says this deployment has one in
+ * A proxy's when RSC_TRUST_FORWARDED says this deployment has one in
  * front, or when the connection came from this machine: Laravel's
  * RendererProxy, nginx beside the renderer, a dev server. From any other
  * address they are the visitor's own, and believed they chose the host a
@@ -966,7 +994,7 @@ function peerAddress(from: Exclude<RequestLike, null>): string | null {
  * a proxy, and a socket is reachable only from this machine.
  */
 export function forwardedTrusted(from: Exclude<RequestLike, null>): boolean {
-  if (typeof process !== "undefined" && process.env.RSC_TRUST_FORWARDED === "1") return true;
+  if (trustedHops() > 0) return true;
 
   const peer = peerAddress(from);
 
@@ -1282,7 +1310,35 @@ export function endCheck(): void {
 export function postedFrom(page: ActionPage | null): void {
   const store = scope()?.getStore();
 
-  if (store) store.actionPage = page ?? undefined;
+  if (!store) return;
+
+  store.actionPage = page ?? undefined;
+
+  // A page named is an action running. Clearing the page does not end the
+  // action - markAction(false) does.
+  if (page) store.action = true;
+}
+
+/**
+ * Mark the request as running an action, or as done with one.
+ *
+ * Apart from postedFrom(), because an action does not always know its page:
+ * a post that named none, and a form posted with no JavaScript, run an
+ * action all the same, and its host calls must go alone - see inAction().
+ */
+export function markAction(running: boolean): void {
+  const store = scope()?.getStore();
+
+  if (store) store.action = running || undefined;
+}
+
+/**
+ * Whether an action is running now. Its host calls are never batched: a
+ * batch cannot set a cookie, so an action that signs someone in, sharing one,
+ * signed nobody in.
+ */
+export function inAction(): boolean {
+  return scope()?.getStore()?.action === true;
 }
 
 /** The page the action running now was posted from, or null outside one. */

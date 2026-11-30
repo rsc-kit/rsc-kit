@@ -20,11 +20,11 @@ export async function previewRecord(path: string, name: string, id: string) {
   const { resource, context } = await allowedResource(path, name)
   const row = await resource.source.find(id, context)
 
-  if (!row) throw new Error(`[admin] no ${name} ${id} here`)
+  if (!row) throw new Error(`[press] no ${name} ${id} here`)
 
   const at = resource.preview?.(row)
 
-  if (!at) throw new Error(`[admin] ${name} ${id} has no page to preview`)
+  if (!at) throw new Error(`[press] ${name} ${id} has no page to preview`)
 
   await (await draftMode()).enable()
 
@@ -41,7 +41,7 @@ export async function saveRecord(path: string, name: string, id: string | null, 
   const { resource, context, resources } = await allowedResource(path, name)
   const current = id === null ? null : await resource.source.find(id, context)
 
-  if (id !== null && !current) throw new Error(`[admin] no ${name} ${id} here`)
+  if (id !== null && !current) throw new Error(`[press] no ${name} ${id} here`)
 
   // What the record had is what a file field may keep without uploading again.
   // A backend's create and update may take different fields: a password
@@ -103,11 +103,16 @@ export async function saveRecord(path: string, name: string, id: string | null, 
   redirect(`${path}/${name}` as never)
 }
 
-/** Deleting from the table refreshes the table, and nothing else on the page. */
+/**
+ * Deleting from the table refreshes the table, and nothing else on the page.
+ * The table binds the panel and resource once and sends the row's id, so the
+ * id is the visitor's to write: it is found as the visitor first, like a bulk
+ * action's, and one from another tenant, or already gone, deletes nothing.
+ */
 export async function deleteRecord(path: string, name: string, id: string) {
   const { resource, context } = await allowedResource(path, name)
 
-  if (!(await resource.source.find(id, context))) return
+  if (typeof id !== 'string' || !(await resource.source.find(id, context))) return
 
   await resource.source.delete(id, context)
   await tellAll(panelAt(path), { panel: path, resource: name, id, change: 'deleted', tenant: context.tenant }, context)
@@ -124,11 +129,11 @@ export async function bulkRecords(path: string, name: string, action: string, id
   const { resource, context } = await allowedResource(path, name)
   const bulk = action === 'delete' ? null : resource.bulkActions.find((candidate) => candidate.name === action)
 
-  if (bulk === undefined) throw new Error(`[admin] ${name} has no bulk action ${action}`)
+  if (bulk === undefined) throw new Error(`[press] ${name} has no bulk action ${action}`)
 
   const asked = Array.isArray(ids) ? [...new Set(ids.map(String))] : []
 
-  if (asked.length > BULK_LIMIT) throw new Error(`[admin] a bulk action takes ${BULK_LIMIT} rows at a time, and this one was sent ${asked.length}`)
+  if (asked.length > BULK_LIMIT) throw new Error(`[press] a bulk action takes ${BULK_LIMIT} rows at a time, and this one was sent ${asked.length}`)
 
   const found = await Promise.all(asked.map(async (id) => [id, await resource.source.find(id, context)] as const))
   const rows = found.filter(([, row]) => row !== null && row !== undefined)
@@ -154,11 +159,11 @@ export async function bulkRecords(path: string, name: string, action: string, id
 export async function switchTenant(path: string, id: string) {
   const panel = panelAt(path)
 
-  if (!(await panel.authorize()) || !panel.tenancy) throw new Error('[admin] not allowed')
+  if (!(await panel.authorize()) || !panel.tenancy) throw new Error('[press] not allowed')
 
   const theirs = await panel.tenancy.tenants()
 
-  if (!theirs.some((tenant) => tenant.id === id)) throw new Error('[admin] not one of this visitor\'s tenants')
+  if (!theirs.some((tenant) => tenant.id === id)) throw new Error('[press] not one of this visitor\'s tenants')
 
   await panel.tenancy.switch(id)
   // The team's name and nav are in the layout, which a redirect keeps as it
@@ -178,12 +183,12 @@ export async function signOut(path: string) {
 async function managed(path: string) {
   const panel = panelAt(path)
 
-  if (!panel.installs || !(await panel.authorize())) throw new Error('[admin] not allowed')
-  if (panel.installs.manage && !(await panel.installs.manage())) throw new Error('[admin] not allowed to manage plugins')
+  if (!panel.installs || !(await panel.authorize())) throw new Error('[press] not allowed')
+  if (panel.installs.manage && !(await panel.installs.manage())) throw new Error('[press] not allowed to manage plugins')
 
   const context = await contextOf(panel)
 
-  if (!context) throw new Error('[admin] no tenant chosen, or not one of this visitor\'s')
+  if (!context) throw new Error('[press] no tenant chosen, or not one of this visitor\'s')
 
   return { panel, installs: panel.installs, context }
 }

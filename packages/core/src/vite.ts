@@ -1173,6 +1173,18 @@ export function backendPrefixes(paths: readonly string[]): string[] {
   return paths.filter((path) => !path.includes("["));
 }
 
+/**
+ * A backend path as a TypeScript type: a string literal, or with a dynamic
+ * segment a template literal type, `/login/${string}`. The text between is
+ * escaped for the template - a backtick, a backslash or a `${` in a path was
+ * written as it was and ended the type early, so routes.d.ts did not parse.
+ */
+export function backendPathType(path: string): string {
+  if (!path.includes("[")) return JSON.stringify(path);
+
+  return "`" + path.split(/\[[^\]]+\]/).map((text) => text.replace(/[`\\]|\$(?=\{)/g, "\\$&")).join("${string}") + "`";
+}
+
 /** A backend path as the source of a RegExp: the prefix, at a segment boundary. */
 export function backendPathSource(path: string): string {
   return (
@@ -3857,12 +3869,7 @@ function renderRouteTypes(manifest: RouteManifest): string {
     backendPaths.length > 0
       ? "    paths:\n" +
         backendPaths
-          .map(
-            (p) =>
-              "      | " +
-              // A dynamic segment is any string there: `/login/${string}`.
-              (p.includes("[") ? "`" + p.replace(/\[[^\]]+\]/g, "${string}") + "`" : JSON.stringify(p)),
-          )
+          .map((p) => "      | " + backendPathType(p))
           .join("\n")
       : "    // No backendPaths named.\n    paths: never",
     "  }",
@@ -5216,15 +5223,17 @@ const FALLBACK_BODY = `  const FALLBACK_ORIGIN = fallbackOrigin()
 
   // And never the visitor's own. The backend trusts this proxy, so an
   // X-Forwarded-For the browser wrote would be read as the client address -
-  // a visitor choosing their own IP for a throttle on /login. Nothing here
-  // knows the peer's address to put in its place, so the chain is dropped
-  // unless this server sits behind a proxy of its own that wrote it, which
-  // RSC_TRUST_FORWARDED=1 says.
-  if (!(typeof process !== 'undefined' && process.env.RSC_TRUST_FORWARDED === '1')) {
-    for (const name of ['x-forwarded-for', 'forwarded', 'x-real-ip', 'x-client-ip', 'x-forwarded-port', 'x-forwarded-prefix']) {
-      headers.delete(name)
-    }
+  // a visitor choosing their own IP for a throttle on /login. The chain is
+  // replaced by the one address the renderer itself derived - the peer, or
+  // the hop RSC_TRUST_FORWARDED says a proxy of this deployment appended -
+  // so the backend reads the same visitor here as in X-Rsc-Client-Ip.
+  for (const name of ['x-forwarded-for', 'forwarded', 'x-real-ip', 'x-client-ip', 'x-forwarded-port', 'x-forwarded-prefix']) {
+    headers.delete(name)
   }
+
+  const visitor = clientAddress(request)
+
+  if (visitor !== null) headers.set('x-forwarded-for', visitor)
 
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD'
 
@@ -5545,7 +5554,7 @@ ${
 import { shareRender } from ${JSON.stringify(join(packageDir, "sharedRenders"))}
 import { PathnameProvider } from ${JSON.stringify(join(packageDir, "js/PathnameProvider"))}
 import { DefaultRouteError } from ${JSON.stringify(join(packageDir, "js/DefaultRouteError"))}
-import { guardsPassed, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, "request"))}
+import { clientAddress, guardsPassed, markAction, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, "request"))}
 import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyError } from ${JSON.stringify(join(packageDir, "routeSchema"))}
 import { notFoundDigest, isNotFoundSignal, recordNotFound } from ${JSON.stringify(join(packageDir, "notFound"))}
 import { noteRequestRead, notePageProps, urlOf } from ${JSON.stringify(join(packageDir, "request"))}
@@ -7304,6 +7313,34 @@ function refusalAsResult(error: unknown): Record<string, unknown> | null {
   return null
 }
 
+/**
+ * The ids a form post names for React's decodeAction: \`$ACTION_ID_<id>\`
+ * for an action with nothing bound, and \`$ACTION_REF_<n>\` beside the
+ * metadata in \`$ACTION_<n>:0\` for one bound to arguments. An entry whose
+ * metadata is not readable names an id nothing registered.
+ */
+function formActionIds(formData: FormData): string[] {
+  const ids: string[] = []
+
+  for (const key of new Set(formData.keys())) {
+    if (key.startsWith('$ACTION_ID_')) {
+      ids.push(key.slice('$ACTION_ID_'.length))
+    } else if (key.startsWith('$ACTION_REF_')) {
+      let id: unknown
+
+      try {
+        id = JSON.parse(String(formData.get('$ACTION_' + key.slice('$ACTION_REF_'.length) + ':0'))).id
+      } catch {
+        id = null
+      }
+
+      ids.push(typeof id === 'string' ? id : '')
+    }
+  }
+
+  return ids
+}
+
 export async function handleRscFormPost(
   component: string,
   props: Record<string, unknown> = {},
@@ -7325,6 +7362,12 @@ export async function handleRscFormPost(
   // person's post reaches the action as their fields alone.
   const caught = sprungForm(formData)
 
+  // Every id the form names must be one the build registered, as on the
+  // action endpoint - see knownAction(). React's decoder loads whatever an
+  // id names and keeps the last: <module>#toString found Object's own, and
+  // it was called with the form. Throws unknownAction, which is a 404.
+  if (!caught) for (const id of formActionIds(formData)) await knownAction(id)
+
   // The function the form named, bound to what it posted. Nothing named -
   // a plain form posted here by mistake - and the page simply renders.
   const action = caught ? null : await decodeAction(formData)
@@ -7336,12 +7379,18 @@ export async function handleRscFormPost(
     // A refusal is the answer, as it is to the same action called with a
     // runtime: left thrown, a taken handle posted before the page hydrated
     // was a 500 where the form's own error belonged.
+    // An action, so its host calls go alone - see inAction(). The page
+    // rendered after it is not, and batches as any render does.
+    markAction(true)
+
     try {
       result = await action()
     } catch (error) {
       result = refusalAsResult(error)
 
       if (result === null) throw error
+    } finally {
+      markAction(false)
     }
 
     formState = await decodeFormState(result, formData)
@@ -7758,6 +7807,7 @@ export async function handleAction(
   // postedFrom(). Its url as the page's own guards were shown it: on the
   // visitor's host, the query string included, since a signature is in it.
   // Set before a check as well as a run: a check runs the action's guards.
+  markAction(true)
   postedFrom(page?.href ? { url: (await withUrl(page.href, async () => requestPageUrl())) ?? page.href, params: routeParams(page.props, pageParamNames(page.component)) } : null)
 
   // A check, not a submit: <Form> asking whether the fields it names would
@@ -7814,6 +7864,7 @@ export async function handleAction(
     result = await (action as (...a: unknown[]) => unknown)(...args)
   } catch (error) {
     postedFrom(null)
+    markAction(false)
 
     if (isActionRefusal(error) && error.data !== undefined) {
       console.error(
@@ -7828,6 +7879,7 @@ export async function handleAction(
 
   // What re-renders next is the page, not the action: its reads are its own.
   postedFrom(null)
+  markAction(false)
 
   // Read after the action has run: what it invalidated is only known once its
   // host calls have been made. Rendering here rather than telling the browser

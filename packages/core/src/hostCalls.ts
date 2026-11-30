@@ -11,7 +11,7 @@
 // reply may still carry `revalidate` — a Go host that answers this endpoint
 // gets the same semantics the socket has, without the framing.
 
-import { actionPage, checkedCall, drafting, headers as incomingHeaders, passSetCookies, renderingAsNobody, requestClientIp, prefetching, requestRenderId } from './request.js'
+import { actionPage, checkedCall, inAction, drafting, headers as incomingHeaders, passSetCookies, renderingAsNobody, requestClientIp, prefetching, requestRenderId } from './request.js'
 import { revalidate } from './revalidate.js'
 import type { RevalidateTarget } from './routes.js'
 import { ActionRefusal, ActionValidationError } from './action.js'
@@ -785,9 +785,12 @@ export function httpHostCalls(
     // An action alone too. A batch cannot set a cookie, and an action's
     // calls carry no render id to keep them apart: two guests signing up at
     // once sent the same headers, shared a batch, and neither was signed in.
+    // Asked of the action, not of its page: one posted with no page named,
+    // or from a form with no JavaScript, has none and is an action all the
+    // same.
     const settled = validate
       ? await single(name, args, headers, validate)
-      : actionPage() !== null
+      : inAction()
         ? await single(name, args, headers)
         : await enqueue(name, args, headers)
 

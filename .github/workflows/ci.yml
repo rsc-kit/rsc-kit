@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/bun-setup
 
       # Every package, not just the engine: `rsc-kit` imports
@@ -79,10 +79,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/bun-setup
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
 
@@ -103,7 +103,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/bun-setup
 
       - name: Build the engine
@@ -287,7 +287,7 @@ jobs:
       # and the build must then generate the "use server" module the client
       # component imports - a manifest the build stopped reading would fail
       # the typecheck here, not in someone's app.
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: '1.23'
           cache-dependency-path: examples/go-backend/backend/go.sum
@@ -304,12 +304,31 @@ jobs:
           # createTestApp({ host }) against the build just made.
           bun test tests
 
+  go-vulns:
+    name: Known vulnerabilities in the Go example
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # A current Go, not the 1.23 the example builds with: govulncheck reports
+      # the standard library of the toolchain it runs under, and an old one is
+      # a list of fixed bugs. What it checks for the module is go.sum's.
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: examples/go-backend/backend/go.sum
+      # Only what main.go actually calls: govulncheck follows the call graph,
+      # so a vulnerable function the example never reaches does not fail it.
+      - name: govulncheck
+        working-directory: examples/go-backend/backend
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
   scaffold:
     name: Cold install from packed tarballs
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/bun-setup
 
       # Everything above tests the repo. This tests what a stranger gets:
@@ -409,9 +428,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/bun-setup
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
 
@@ -465,7 +484,7 @@ jobs:
         run: ./binary-native.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: journey-traces
           path: e2e/test-results
@@ -476,9 +495,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: ./.github/actions/bun-setup
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: site/.node-version
 

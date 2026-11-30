@@ -69,8 +69,13 @@ but the marker's `build` can say a release has replaced it.
 The holes are placed by a small inline script React emits beside them, not by
 hydration — so they appear as the HTML parses, without waiting for the app
 bundle or for React to start. That is not the same as working with scripting
-off: with JavaScript disabled the segments stay hidden and the fallbacks
-remain.
+off: with JavaScript disabled the segments stay hidden. An rsc-kit origin
+covers that visitor in the shell it hands out, which ends with a `<noscript>`
+refresh to the same path marked `?_nojs=1`; the browser follows it, and the
+origin answers that url with the page whole. The worker does nothing for it:
+the shell names the path it was asked for, which is one reason entries are kept
+per path, and the marked url's query is not a campaign tag, so it goes to the
+origin. Campaign tags on the first url are not carried to the second.
 
 ## Why this cannot walk past a guard
 

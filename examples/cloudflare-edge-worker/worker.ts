@@ -17,8 +17,11 @@
  * arrive behind it and are placed by a small inline script React emits beside
  * them — which runs as the HTML parses, so the content appears without waiting
  * for the app bundle to download or for React to hydrate. It is still
- * JavaScript: with scripting disabled the segments stay hidden and the
- * fallbacks remain.
+ * JavaScript. With scripting disabled the segments stay hidden, so an rsc-kit
+ * origin ends the shell it hands out with a <noscript> refresh to the same
+ * path marked `?_nojs=1`, which it answers whole. That is why entries are kept
+ * per path: the shell names the path it was asked for. The marked url has a
+ * query that is not a campaign tag, so it goes to the origin like any other.
  */
 
 interface Env {

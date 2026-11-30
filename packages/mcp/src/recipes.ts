@@ -1038,8 +1038,10 @@ carries <noscript><meta http-equiv="refresh" content="0;url='/page?_nojs=1'">,
 and the marked url is answered whole, like a crawler's request. The engine
 strips _nojs before the page sees the url. Cost: that visitor loads the page
 twice. Do NOT add your own noscript redirect, and do NOT read _nojs in a page.
-A form posted without JavaScript is answered whole already. Not covered: a
-browser that blocks meta refresh, and a PPR shell a CDN serves from its copy.`,
+A form posted without JavaScript is answered whole already. A PPR SHELL carries
+the tag too, per url even when stored once for a pattern like /docs/[slug],
+and so does one an edge serves from its cache (the edge contract's shell names
+the path it was asked for). Not covered: a browser that blocks meta refresh.`,
   },
   {
     topic: 'api-routes',

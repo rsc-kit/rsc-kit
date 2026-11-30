@@ -230,7 +230,11 @@ export function definePages(definition: PagesDefinition) {
   // answer: a run of junk paths was a query each, and pushed real pages out.
   const find = async (path: string): Promise<PageRow | null> => (path === '' || (path.length <= 200 && SLUG.test(path)) ? kept(path) : null)
 
-  const pathOf = async (params: Promise<Record<string, string | undefined>>) => String(Object.values(await params)[0] ?? '')
+  // The catch-all's value, whatever it is named. It is the last param: a
+  // catch-all comes last, and a route may have others before it - a tenant's
+  // host segment, a [locale] - which the first one was.
+  const pathIn = (params: Record<string, string | undefined> | undefined) => String(Object.values(params ?? {}).at(-1) ?? '')
+  const pathOf = async (params: Promise<Record<string, string | undefined>>) => pathIn(await params)
 
   async function Content({ params }: { params: Promise<Record<string, string | undefined>> }) {
     const page = await find(await pathOf(params))
@@ -240,7 +244,7 @@ export function definePages(definition: PagesDefinition) {
     return <Blocks blocks={blocks} value={page.blocks} />
   }
 
-  /** The catch-all route's page. Its param may have any name. */
+  /** The catch-all route's page. Its param may have any name, and others may come before it. */
   function Page({ params }: { params: Promise<Record<string, string | undefined>> }) {
     return (
       <Suspense fallback={definition.fallback ?? null}>
@@ -255,7 +259,7 @@ export function definePages(definition: PagesDefinition) {
    * route sends with a 200 before the lookup has answered.
    */
   async function middleware(params: Record<string, string | undefined>) {
-    if (!(await find(String(Object.values(params ?? {})[0] ?? '')))) notFound()
+    if (!(await find(pathIn(params)))) notFound()
   }
 
   const generateMetadata: GenerateMetadata<Record<string, string | undefined>> = async ({ params }) => {

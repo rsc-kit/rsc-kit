@@ -18,7 +18,7 @@
  */
 import { ActionValidationError } from '@rsc-kit/core/action'
 import type { RecordChange } from './plugin.js'
-import { defineResource } from './resource.js'
+import { defineResource, WrittenError } from './resource.js'
 import type { DataSource, Format, FormSchema, ListQuery, Resource, SourceContext, Tenant } from './resource.js'
 import { newSecret, signedHeaders } from './signing.js'
 
@@ -531,7 +531,10 @@ export async function callPlugin(
   try {
     json = answer === '' ? null : JSON.parse(answer)
   } catch {
-    throw new Error(`[admin] the plugin ${name} answered ${response.status} with something that is not JSON`)
+    const message = `[admin] the plugin ${name} answered ${response.status} with something that is not JSON`
+
+    // A 2xx to a write is a write that happened, whatever came with it.
+    throw response.ok && (call.type === 'create' || call.type === 'update') ? new WrittenError(message) : new Error(message)
   }
 
   if (response.status === 422 && isObject(json) && isObject(json.errors)) {
@@ -557,6 +560,13 @@ const row = (value: unknown, plugin: string): Record<string, unknown> => {
 function remoteSource(installation: Installation, resource: string, allow: (url: URL) => boolean): DataSource<Record<string, unknown>, Record<string, unknown>> {
   const plugin = installation.manifest.name
   const call = (body: PluginCall, context: SourceContext) => callPlugin(installation, body, context, allow)
+  // Asked after the plugin answered 2xx to a save: the record is written, so
+  // an answer without its row is a save that happened, and its files stay.
+  const written = (answer: unknown) => {
+    if (isObject(answer) && isObject(answer.row)) return answer.row
+
+    throw new WrittenError(`[admin] the plugin ${plugin} saved, and answered without the row: { row: {...} }`)
+  }
 
   return {
     async list(query, context) {
@@ -581,10 +591,10 @@ function remoteSource(installation: Installation, resource: string, allow: (url:
       return isObject(answer) && answer.row !== undefined && answer.row !== null ? row(answer.row, plugin) : null
     },
     async create(values, context) {
-      return row(row(await call({ type: 'create', resource, values }, context), plugin).row, plugin)
+      return written(await call({ type: 'create', resource, values }, context))
     },
     async update(id, values, context) {
-      return row(row(await call({ type: 'update', resource, id, values }, context), plugin).row, plugin)
+      return written(await call({ type: 'update', resource, id, values }, context))
     },
     async delete(id, context) {
       await call({ type: 'delete', resource, id }, context)

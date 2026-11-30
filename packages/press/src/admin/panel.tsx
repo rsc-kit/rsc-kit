@@ -105,22 +105,22 @@ export function definePanel(definition: PanelDefinition) {
   const own = new Set(resources.map((resource) => resource.name))
 
   if (!/^(\/[a-z0-9-]+)+$/.test(path)) {
-    throw new Error(`[admin] a panel's path is where its routes are, with no trailing slash: ${JSON.stringify(path)}`)
+    throw new Error(`[press] a panel's path is where its routes are, with no trailing slash: ${JSON.stringify(path)}`)
   }
 
   const names = resources.map((resource) => resource.name)
   const twice = names.find((name, index) => names.indexOf(name) !== index)
 
-  if (twice) throw new Error(`[admin] two resources are named ${twice}; a name is a url segment`)
+  if (twice) throw new Error(`[press] two resources are named ${twice}; a name is a url segment`)
 
   const reserved = installs ? names.find((name) => RESERVED.includes(name)) : undefined
 
-  if (reserved) throw new Error(`[admin] a panel that takes installs has a plugins page, so no resource may be named ${reserved}`)
+  if (reserved) throw new Error(`[press] a panel that takes installs has a plugins page, so no resource may be named ${reserved}`)
 
   const pluginNames = plugins.map((plugin) => plugin.name)
   const pluginTwice = pluginNames.find((name, index) => pluginNames.indexOf(name) !== index)
 
-  if (pluginTwice) throw new Error(`[admin] the plugin ${pluginTwice} is installed twice`)
+  if (pluginTwice) throw new Error(`[press] the plugin ${pluginTwice} is installed twice`)
 
   // A relation names a resource by its url segment. Checked here, once every
   // resource is known, so a misspelt one fails at startup and not on the
@@ -130,7 +130,7 @@ export function definePanel(definition: PanelDefinition) {
 
     for (const relation of named) {
       if (relation !== undefined && !names.includes(relation)) {
-        throw new Error(`[admin] ${resource.name} relates to ${relation}, which is not a resource of this panel`)
+        throw new Error(`[press] ${resource.name} relates to ${relation}, which is not a resource of this panel`)
       }
     }
   }
@@ -368,7 +368,7 @@ export function definePanel(definition: PanelDefinition) {
         // leaves its card blank, not the dashboard broken.
         const total = await countOf(resource.source, context)
           .catch((error: unknown) => {
-            console.error(`[admin] counting ${resource.name} failed`, error)
+            console.error(`[press] counting ${resource.name} failed`, error)
 
             return null
           })

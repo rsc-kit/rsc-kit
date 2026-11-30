@@ -1,5 +1,6 @@
 import type { FormFields } from '@rsc-kit/core/form'
 import type { FieldOverride, FormSchema } from '../resource.js'
+import { standardSchema } from '../standard.js'
 
 /**
  * A form with no schema of its own: defineBlueprint({ actions: { create: contact.send } }), with
@@ -46,14 +47,7 @@ export function targetOf(action: HostAction): string | null {
  * the form first draws, by which time the server entry has run.
  */
 export function hostSchema(action: HostAction): FormSchema {
-  return {
-    '~standard': {
-      version: 1,
-      vendor: 'rsc-kit',
-      validate: (value: unknown) => ({ value: value as Record<string, unknown> }),
-      jsonSchema: { input: () => hostForms().inputs[targetOf(action) ?? ''] },
-    },
-  } as unknown as FormSchema
+  return standardSchema((value) => ({ value: value as Record<string, unknown> }), () => hostForms().inputs[targetOf(action) ?? ''])
 }
 
 /**
@@ -61,7 +55,7 @@ export function hostSchema(action: HostAction): FormSchema {
  * alone, or a panel's update, with the record's key after them.
  */
 export interface Caller {
-  /** How errors name it: "[forms] the form contact", "[admin] products' update". */
+  /** How errors name it: "[forms] the form contact", "[press] products' update". */
   name: string
   /** Called as update(values, id), so the backend must take the key second. */
   key: boolean

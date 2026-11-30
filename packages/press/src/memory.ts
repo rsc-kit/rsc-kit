@@ -62,7 +62,7 @@ export function memorySource<Row extends object, Values>(
     async update(id, values) {
       const index = at(id)
 
-      if (index === -1) throw new Error(`[admin] no row ${id} to update`)
+      if (index === -1) throw new Error(`[press] no row ${id} to update`)
 
       rows[index] = { ...rows[index]!, ...values }
 

@@ -287,6 +287,18 @@ function call(
   headers.delete('host')
 
   for (const name of [...headers.keys()]) if (name.startsWith('edge-')) headers.delete(name)
+
+  // Who the visitor is and which host they asked for is this worker's to
+  // say, not theirs: the origin believes these headers, so one a visitor
+  // sent would choose the host its guards, redirects and tenants see.
+  const asked = new URL(request.url)
+  const address = request.headers.get('cf-connecting-ip')
+
+  for (const name of ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-forwarded-port', 'x-forwarded-prefix', 'x-real-ip']) headers.delete(name)
+
+  headers.set('x-forwarded-host', asked.host)
+  headers.set('x-forwarded-proto', asked.protocol.slice(0, -1))
+  if (address) headers.set('x-forwarded-for', address)
   for (const [name, value] of Object.entries(init.headers ?? {})) headers.set(name, value)
 
   const method = init.method ?? request.method

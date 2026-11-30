@@ -26,25 +26,39 @@ as it ships no database:
 ```ts title="src/storage.ts"
 import type { Storage } from '@rsc-kit/press'
 
+// What the bucket may serve a file as. Anything else is a download.
+const served = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif', 'application/pdf']
+const typeOf = (file: File) => (served.includes(file.type) ? file.type : 'application/octet-stream')
+
 export const uploads: Storage = {
   async put(file, { field, tenant }) {
     const key = `uploads/${crypto.randomUUID()}`
 
-    await Bun.s3.write(key, file, { type: file.type })
+    await Bun.s3.write(key, file, { type: typeOf(file) })
 
     return `https://cdn.example.com/${key}`
+  },
+  async remove(url) {
+    await Bun.s3.delete(new URL(url).pathname.slice(1))
   },
 }
 ```
 
-What `put` answers is what the record saves. On a Worker the same function
-writes to an R2 binding:
+What `put` answers is what the record saves. `file.type` is what the browser
+said the file is, so store it only when it is a type you mean to serve: a
+bucket that serves whatever type it was told serves a page of HTML as one.
+
+`remove` is optional. It is given what `put` answered, for a file stored for
+a save that then did not happen - the source threw, or a backend refused a
+field. Without it that file stays in the bucket.
+
+On a Worker the same function writes to an R2 binding:
 
 ```ts
 async put(file, { tenant }) {
   const key = `${tenant?.id ?? 'shared'}/${crypto.randomUUID()}`
 
-  await env.UPLOADS.put(key, file.stream(), { httpMetadata: { contentType: file.type } })
+  await env.UPLOADS.put(key, file.stream(), { httpMetadata: { contentType: typeOf(file) } })
 
   return `https://files.example.com/${key}`
 },
@@ -72,11 +86,18 @@ your app.
 
 ## What is checked
 
-- **Upload last.** The form is checked first with the file still a file; only
-  when nothing else is wrong is it stored. A refused save leaves nothing in
-  the bucket.
+- **Upload last.** The form is checked first with the file still a file - a
+  [relation](/guides/admin/forms/#relations) too; only when nothing else is
+  wrong is it stored. A refused save leaves nothing in the bucket.
+- **Taken back.** A file stored for a save the source then threw on, or a
+  backend refused, is handed to the storage's `remove`, when it has one.
 - **Checked twice.** `accept` and `maxSize` are checked in the browser as the
   file is chosen and again on the server.
+- **Read, not believed.** A PNG, JPEG, GIF, WebP, AVIF or PDF is told by its
+  first bytes on the server. A file that says it is one of them, by its type
+  or its name, and is not, is refused. A type with no signature - CSV, text,
+  SVG - is taken at its word, so `accept` one only into a bucket that serves
+  it as a download.
 - **Kept values are checked.** A save that chooses nothing sends back what
   the field held, and the server keeps it only if the record already had it.
   A posted url is not an upload.

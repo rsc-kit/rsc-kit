@@ -18,7 +18,14 @@ const bucket = () => {
   return { kept, storage }
 }
 
-const png = (name = 'cover.png', bytes = 10) => new File([new Uint8Array(bytes)], name, { type: 'image/png' })
+/** A PNG as far as its first bytes say, which is as far as the check reads. */
+const png = (name = 'cover.png', bytes = 10) => {
+  const content = new Uint8Array(bytes)
+
+  content.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+
+  return new File([content], name, { type: 'image/png' })
+}
 const empty = () => new File([], '', { type: 'application/octet-stream' })
 
 const form = (entries: [string, string | File][]) => {

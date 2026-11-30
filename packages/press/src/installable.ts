@@ -458,9 +458,24 @@ export async function fetchManifest(manifestUrl: string, allow: (url: URL) => bo
   return { ...checked, endpoint: new URL(checked.endpoint, url).href }
 }
 
-/** A stable digest of a manifest: what was reviewed is what is installed, or the install is refused. */
+/** JSON with every object's keys in order, so two spellings of one manifest are one text. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
+  if (typeof value !== 'object' || value === null) return JSON.stringify(value) ?? 'null'
+
+  const record = value as Record<string, unknown>
+
+  return `{${Object.keys(record).filter((key) => record[key] !== undefined).sort().map((key) => `${JSON.stringify(key)}:${canonical(record[key])}`).join(',')}}`
+}
+
+/**
+ * A stable digest of a manifest: what was reviewed is what is installed, or
+ * the install is refused. Of what it says, not of how its server happened to
+ * order the keys that time - a manifest served from a map was otherwise
+ * "changed since you reviewed it" on a coin toss.
+ */
 export async function digestOf(manifest: PluginManifest): Promise<string> {
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(manifest))))
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical(manifest))))
 
   return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }

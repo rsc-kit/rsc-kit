@@ -136,6 +136,9 @@ export default async function Settings() {
   panel can save through it.
 - A blueprint may have `handle`, `update` or both. Drawing it for one it
   doesn't have says so.
+- **A file left alone is left out.** The page cannot know what the record
+  holds, so an edit that chooses no new file sends `update` no value for that
+  field rather than a url the browser posted. Removing it sends `null`.
 - `honeypot: false` drops the [bot trap](#stopping-bots) for a form only
   signed-in people reach.
 
@@ -213,7 +216,11 @@ export const people = defineResource<User>()({
 
 A blueprint that saves (a backend's `create` and `update`, or a schema's
 `handle` and `update`) saves the panel's records too, so the source only lists,
-finds and deletes. One that doesn't save leaves that to a whole
+finds and deletes. `handle` and `update` are given the context a source is,
+as their last argument - `handle(values, { tenant })`,
+`update(values, key, { tenant })` - so a panel with
+[tenants](/guides/admin/tenants/) saves into the one the visitor is working
+in. From a page the tenant is `null`. One that doesn't save leaves that to a whole
 [source](/guides/admin/). Say `fields` and `actions` on the blueprint, not again
 on the resource.
 

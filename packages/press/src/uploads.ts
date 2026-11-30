@@ -8,11 +8,19 @@ import type { Tenant } from './resource.js'
  *
  * The file has been checked against the field's accept and maxSize, and the
  * rest of the form has passed its schema, so a refused save does not leave
- * a file behind. Its name and type are the browser's word: name what you
- * keep yourself, and serve it with a type you chose.
+ * a file behind. Its name is the browser's word, and so is its type unless it
+ * is one press can read from the file itself - PNG, JPEG, GIF, WebP, AVIF,
+ * PDF - which has been checked against the bytes. Name what you keep
+ * yourself, and serve it with a type from a list you chose.
  */
 export interface Storage {
   put(file: File, context: StorageContext): Promise<string>
+  /**
+   * Takes back what `put` answered, for a save that did not happen after
+   * all: the source threw, or a backend refused a field once the file was
+   * already kept. Without it such a file stays, for a sweep to find.
+   */
+  remove?(stored: string, context: StorageContext): Promise<void>
 }
 
 export interface StorageContext {
@@ -30,18 +38,92 @@ export interface StorageContext {
  */
 export const IMAGE_TYPES = 'image/png,image/jpeg,image/webp,image/gif,image/avif'
 
-/** Whether a file is one the accept list names, as the attribute reads it: types, `type/*`, and `.extensions`. */
-export function accepts(accept: string | undefined, file: File): boolean {
+/** The types a file says about itself in its first bytes, by the extension that claims each. */
+const SIGNED: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+  '.pdf': 'application/pdf',
+}
+
+const SIGNED_TYPES = new Set(Object.values(SIGNED))
+
+/**
+ * What a file is by its first bytes, for the types that say: PNG, JPEG, GIF,
+ * WebP, AVIF and PDF. Null for anything else - a CSV, a text file and an
+ * HTML page have nothing to tell them apart by.
+ */
+export async function sniff(file: Blob): Promise<string | null> {
+  const bytes = new Uint8Array(await file.slice(0, 64).arrayBuffer())
+  const text = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to))
+  const starts = (...signature: number[]) => signature.every((byte, index) => bytes[index] === byte)
+
+  if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png'
+  if (starts(0xff, 0xd8, 0xff)) return 'image/jpeg'
+  if (text(0, 6) === 'GIF87a' || text(0, 6) === 'GIF89a') return 'image/gif'
+  if (text(0, 4) === 'RIFF' && text(8, 12) === 'WEBP') return 'image/webp'
+  if (text(0, 5) === '%PDF-') return 'application/pdf'
+
+  // An ISO media file names its brands in its first box: the major one, a
+  // version, then every brand it is compatible with, four bytes each.
+  if (text(4, 8) === 'ftyp') {
+    const size = Math.min(bytes.length, ((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) >>> 0)
+
+    for (let at = 8; at + 4 <= size; at += 4) {
+      if (at !== 12 && (text(at, at + 4) === 'avif' || text(at, at + 4) === 'avis')) return 'image/avif'
+    }
+  }
+
+  return null
+}
+
+/**
+ * Whether a file is one the accept list names, as the attribute reads it:
+ * types, `type/*`, and `.extensions`. The type and the name are whatever the
+ * sender wrote, so a file that passes as a type its bytes can prove - an
+ * image, a PDF - must be that inside: a page of HTML posted as image/png, or
+ * named photo.png, is refused. A type with no signature is taken at its word.
+ */
+export async function accepts(accept: string | undefined, file: File): Promise<boolean> {
   if (!accept) return true
 
   const type = file.type.toLowerCase()
   const name = file.name.toLowerCase()
-
-  return accept
+  // What the file claims to be, for each part of the list it satisfies.
+  const claims = accept
     .split(',')
     .map((token) => token.trim().toLowerCase())
     .filter(Boolean)
-    .some((token) => (token.startsWith('.') ? name.endsWith(token) : token.endsWith('/*') ? type.startsWith(token.slice(0, -1)) : type === token))
+    .flatMap((token) => {
+      if (token.startsWith('.')) return name.endsWith(token) ? [SIGNED[token] ?? null] : []
+
+      return (token.endsWith('/*') ? type.startsWith(token.slice(0, -1)) : type === token) ? [SIGNED_TYPES.has(type) ? type : null] : []
+    })
+
+  if (claims.length === 0) return false
+  if (claims.includes(null)) return true
+
+  const inside = await sniff(file)
+
+  return claims.includes(inside)
+}
+
+/**
+ * The last part of a stored url, for a person to read: "report 2.pdf" from
+ * .../report%202.pdf. A name that is not valid percent-encoding - 100%.pdf -
+ * is shown as it is rather than thrown on.
+ */
+export function fileName(url: string): string {
+  const last = url.split(/[?#]/)[0]!.split('/').filter(Boolean).pop() ?? url
+
+  try {
+    return decodeURIComponent(last)
+  } catch {
+    return last
+  }
 }
 
 /** 2097152 as "2 MB": what a person reads a size limit as. */

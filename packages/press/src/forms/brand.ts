@@ -1,4 +1,4 @@
-import type { Field, FormSchema } from '../resource.js'
+import type { Field, FormSchema, SourceContext } from '../resource.js'
 
 /**
  * What marks a blueprint, so a resource handed one in `form` can tell it from
@@ -21,9 +21,9 @@ export interface BlueprintParts {
   /** The resources its relation fields name. */
   relations: string[]
   /** Saves a new record, answering what was saved. Null when the blueprint only updates, or leaves saving to a resource's source. */
-  create: ((values: Record<string, unknown>) => Promise<unknown>) | null
+  create: ((values: Record<string, unknown>, context: SourceContext) => Promise<unknown>) | null
   /** Saves the record with this key. Null when the blueprint only creates, or leaves saving to a resource's source. */
-  update: ((values: Record<string, unknown>, key: string) => Promise<unknown>) | null
+  update: ((values: Record<string, unknown>, key: string, context: SourceContext) => Promise<unknown>) | null
 }
 
 export function isBlueprint(value: unknown): value is BlueprintParts {

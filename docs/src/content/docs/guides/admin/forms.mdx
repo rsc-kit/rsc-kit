@@ -56,15 +56,21 @@ fields: {
 
 | Key | What it does |
 | --- | --- |
-| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `date`, `file`, `image` or `blocks`. |
+| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `date`, `datetime`, `file`, `image` or `blocks`. |
 | `label` | The field's label, when the humanized name is not the word. |
 | `description` | Help under the field. |
 | `required` | Required, for a schema that cannot say so. |
 | `options` | A select's choices. See [below](#choices-that-read-as-words). |
 | `relation` | Another resource, offered as a select. See [Relations](#relations). |
 | `storage`, `accept`, `maxSize` | An upload. See [Files and images](/guides/admin/uploads/). |
+| `writeOnly` | Saved, and never told to a plugin: a password, a token. A schema says the same with `.meta({ writeOnly: true })`. |
 | `blocks` | The kinds a `blocks` field offers. See [Pages from blocks](/guides/pages/). |
 | `visible`, `from` | Shown only while another field has a value, or filled from another. See [Blueprints](/guides/blueprints/). |
+
+A schema's `z.iso.datetime()` (JSON Schema's `date-time`) is a `datetime`
+field without being told: a date and time control, read and shown in UTC. The
+browser sends it without a zone, the server cannot know the visitor's, and
+what is saved is the instant - `2026-11-30T10:30:00Z`.
 
 ## Checked in the browser first
 
@@ -120,7 +126,9 @@ the visitor - scoped to their tenant like any list - so a relation is for a
 resource with a select's worth of rows: categories, teams, plans. A save checks
 the id it was sent with that resource's `find`, as the visitor, so an id posted
 by hand from another tenant is refused under the field. A relation to a
-resource the panel does not have fails when the panel is defined.
+resource the panel does not have fails when the panel is defined. A relation
+field inside a [block](/guides/pages/) is offered, checked and refused the
+same way.
 
 ## The backend's actions as the form
 

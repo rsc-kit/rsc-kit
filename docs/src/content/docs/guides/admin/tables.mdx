@@ -106,7 +106,8 @@ bulkActions: [
 `run` is given the rows themselves, each found by the source's `find` as the
 visitor: an id the browser sent that is not theirs, or is already gone, never
 reaches it. It runs after `authorize`, like every save. A `destructive` action
-asks first, as Delete does.
+asks first, as Delete does. One action takes 1,000 rows at a time; a longer
+list of ids is refused before any is looked up.
 
 When it is done the table refreshes and a toast says "3 products published."
 from `done`, as Delete says "deleted". A string `run` returns is said instead:

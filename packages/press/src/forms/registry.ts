@@ -1,4 +1,4 @@
-import type { Field, FormSchema } from '../resource.js'
+import type { Field, FormSchema, SourceContext } from '../resource.js'
 
 export interface FormHandle {
   name: string
@@ -6,8 +6,8 @@ export interface FormHandle {
   editSchema: FormSchema
   fields: Field[]
   editFields: Field[]
-  create: ((values: Record<string, unknown>) => Promise<unknown>) | null
-  update: ((values: Record<string, unknown>, key: string) => Promise<unknown>) | null
+  create: ((values: Record<string, unknown>, context: SourceContext) => Promise<unknown>) | null
+  update: ((values: Record<string, unknown>, key: string, context: SourceContext) => Promise<unknown>) | null
   redirect: string | null
   /** Whether a filled bot trap drops the submission. */
   honeypot: boolean

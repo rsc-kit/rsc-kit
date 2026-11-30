@@ -22,7 +22,9 @@ export const panel = definePanel({
 
 `authorize` runs on every page, and on every save, delete and team switch -
 an action is reachable without the page that rendered it, so a guard on the
-pages alone would not be one. A refusal is a 404.
+pages alone would not be one. A refusal is a 404. It is asked once a
+request, however many parts of the page need the answer, and the sidebar and
+breadcrumbs name a resource only to a visitor it lets in.
 
 On a Laravel backend it is one `rpc()` call, so the policy stays where it is:
 

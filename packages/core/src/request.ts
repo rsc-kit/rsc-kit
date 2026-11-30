@@ -1273,6 +1273,36 @@ export function renderAsNobody(): void {
   if (store?.request) store.asNobody = true;
 }
 
+/**
+ * Run a render as nobody, leaving the request it runs in as it was: a render
+ * shared between visitors - a shared section - happens inside whichever
+ * visitor's request asked first, and must neither carry their session nor
+ * mark the rest of their request. Says what it read of the visitor and
+ * whether React reported a failure, either of which makes it not one to share.
+ */
+export async function renderedAsNobody<T>(run: () => Promise<T>): Promise<{ value: T; read: string[]; failed: boolean }> {
+  const store = slot();
+
+  if (!store.request) return { value: await run(), read: [], failed: false };
+
+  const own: Record<string | symbol, unknown> = { asNobody: true, perVisitor: [], failed: false };
+  const view = new Proxy(store, {
+    get: (target, key, receiver) => (key in own ? own[key] : Reflect.get(target, key, receiver)),
+    set: (target, key, value, receiver) => {
+      if (key in own) {
+        own[key] = value;
+
+        return true;
+      }
+
+      return Reflect.set(target, key, value, receiver);
+    },
+  });
+  const value = await scope()!.run(view, run);
+
+  return { value, read: own.perVisitor as string[], failed: own.failed === true };
+}
+
 /** Whether the render that is open is one renderAsNobody() marked. */
 export function renderingAsNobody(): boolean {
   return scope()?.getStore()?.asNobody === true;

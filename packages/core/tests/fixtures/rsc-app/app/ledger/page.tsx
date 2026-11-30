@@ -1,6 +1,7 @@
 import Orders from './orders.section'
 import Stock from './stock.section'
 import Board from './board.section'
+import Visitor from './visitor.section'
 
 /**
  * What the page as a whole depends on: a change refreshes the page.
@@ -15,6 +16,7 @@ export default function LedgerPage() {
       <Orders />
       <Stock />
       <Board />
+      <Visitor />
     </main>
   )
 }

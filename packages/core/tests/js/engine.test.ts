@@ -2090,6 +2090,31 @@ describe("a shared section, refreshed because of a change", () => {
     expect(byHand).toBeGreaterThan(next);
   });
 
+  // The render answers every tab, so it must be no one's: rendered in the
+  // first visitor's request, it carried their session to everyone after.
+  test("renders as nobody, whoever asked first", async () => {
+    const asAda = (await withRequest(new Request("https://x.test/ledger", { headers: { cookie: "session=ada" } }), () =>
+      engine.handleRscRevalidate("board", LEDGER, "/ledger board@40"),
+    )) as { rscPayload: string };
+
+    expect(asAda.rscPayload).toContain('"nobody"');
+    expect(asAda.rscPayload).not.toContain('"a visitor"');
+  });
+
+  test("one that reads the visitor anyway is not shared: each tab sees its own", async () => {
+    const as = (name: string) =>
+      withRequest(new Request("https://x.test/ledger", { headers: { cookie: `name=${name}` } }), () =>
+        engine.handleRscRevalidate("visitor", LEDGER, "/ledger visitor@1"),
+      ) as Promise<{ rscPayload: string }>;
+
+    const [ada, bob] = await Promise.all([as("ada"), as("bob")]);
+
+    expect(ada.rscPayload).toContain("ada");
+    expect(ada.rscPayload).not.toContain("bob");
+    expect(bob.rscPayload).toContain("bob");
+    expect(bob.rscPayload).not.toContain("ada");
+  });
+
   test("a section that is not shared renders for every tab, change or not", async () => {
     const orders = (payload: string) => {
       const found = /orders render #(?:",)?(\d+)/.exec(payload);

@@ -1,4 +1,5 @@
 import { section } from '@rsc-kit/core/section'
+import { renderingAsNobody } from '../../../../../src/request'
 
 let renders = 0
 
@@ -11,7 +12,8 @@ export default section(
   async function Board() {
     renders++
 
-    return <div id="board">board render #{renders}</div>
+    // Said, so a test can tell whose session the shared render carried.
+    return <div id="board">board render #{renders} as {renderingAsNobody() ? 'nobody' : 'a visitor'}</div>
   },
   { refreshOn, shared: true },
 )

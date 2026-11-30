@@ -5551,7 +5551,7 @@ ${
 import { shareRender } from ${JSON.stringify(join(packageDir, "sharedRenders"))}
 import { PathnameProvider } from ${JSON.stringify(join(packageDir, "js/PathnameProvider"))}
 import { DefaultRouteError } from ${JSON.stringify(join(packageDir, "js/DefaultRouteError"))}
-import { clientAddress, guardsPassed, markAction, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, "request"))}
+import { clientAddress, guardsPassed, markAction, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, renderedAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, "request"))}
 import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyError } from ${JSON.stringify(join(packageDir, "routeSchema"))}
 import { notFoundDigest, isNotFoundSignal, recordNotFound } from ${JSON.stringify(join(packageDir, "notFound"))}
 import { noteRequestRead, notePageProps, urlOf } from ${JSON.stringify(join(packageDir, "request"))}
@@ -8210,14 +8210,46 @@ export async function handleRscRevalidate(
   // A shared section, asked for because of a change: this tab's guards run
   // on its own request, and then the render for that change - done once,
   // for whichever tab asked first - answers it.
-  if (share && sharedSection(target, page)) {
+  //
+  // As nobody, as a page kept for everyone is: no cookie on its host calls,
+  // so it cannot show the first visitor's session to every tab after them.
+  // One that read the visitor anyway, or failed, is not shared: the tab
+  // renders its own, and so does every tab asking for that section after it.
+  const sharing = share && sharedSection(target, page) && !notShared.has(page.component + ' ' + target)
+
+  if (sharing) {
     await runMiddleware(page.component, page.props)
 
-    const rscPayload = await shareRender(page.component + ' ' + target + ' ' + share, async () =>
-      new Response(renderToReadableStream(await renderRevalidated(target, page, false, true), { onError: flightOnError })).text(),
-    )
+    const rscPayload = await shareRender(page.component + ' ' + target + ' ' + share, async () => {
+      const rendered = await renderedAsNobody(async () =>
+        new Response(renderToReadableStream(await renderRevalidated(target, page, false, true), { onError: flightOnError })).text(),
+      )
+      const { value, failed } = rendered
+      // connection() reads nothing of the visitor - it says "not at build",
+      // which a render per change is not, and every section's refreshOn
+      // wrapper calls it. Headers, cookies, the session are what can differ.
+      const read = rendered.read.filter((entry) => !entry.startsWith('connection()'))
 
-    return { rscPayload }
+      if (read.length > 0 || failed) {
+        if (read.length > 0 && !notShared.has(page.component + ' ' + target)) {
+          console.warn('[rsc-kit] ' + target + '.section is shared, and its render read the visitor (' + read[0] + '): each tab renders its own.')
+        }
+
+        if (read.length > 0) notShared.add(page.component + ' ' + target)
+
+        throw NOT_SHARED
+      }
+
+      return value
+    }).catch((error: unknown) => {
+      if (error === NOT_SHARED) return null
+
+      throw error
+    })
+
+    if (rscPayload !== null) return { rscPayload }
+
+    return { rscPayload: await new Response(renderToReadableStream(await renderRevalidated(target, page, false, true), { onError: flightOnError })).text() }
   }
 
   // A redirect the refreshed region reaches has to arrive as one - a region
@@ -8227,6 +8259,12 @@ export async function handleRscRevalidate(
 
   return { rscPayload: await new Response(flight).text() }
 }
+
+/** A shared render that could not be shared - see handleRscRevalidate. */
+const NOT_SHARED = Symbol('rsc-kit.not-shared')
+
+/** Shared sections whose render read the visitor: rendered per tab from then on. */
+const notShared = new Set<string>()
 
 /** Whether target names a section of this page declared shared. */
 function sharedSection(target: string, page: PageContext): boolean {

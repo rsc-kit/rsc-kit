@@ -51,6 +51,14 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
     },
+    // The internationalisation guide's app: its root layout is
+    // app/[locale]/layout.tsx, so it is built on its own (fixtures/i18n).
+    {
+      command: 'bun fixtures/i18n/.output/server/index.mjs',
+      port: 4630,
+      env: { PORT: '4630' },
+      reuseExistingServer: !process.env.CI,
+    },
     // The same app under `vite dev`, for the policy in development.
     {
       command: 'bunx vite --port 4620 --strictPort',

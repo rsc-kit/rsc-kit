@@ -2,7 +2,7 @@
 // machine, or wherever RSC_TRUST_FORWARDED=1 says one is in front.
 
 import { afterEach, expect, test } from 'bun:test'
-import { forwarded, forwardedTrusted } from '../../src/request'
+import { clientAddress, forwarded, forwardedTrusted, trustedHops } from '../../src/request'
 import { originAllowed } from '../../src/host'
 
 function from(ip: string | undefined, headers: Record<string, string>): Request {
@@ -41,4 +41,27 @@ test('an origin check compares against the host the request named, not one a str
 
   expect(originAllowed(from('203.0.113.9', headers), url)).toBe(false)
   expect(originAllowed(from('127.0.0.1', headers), url)).toBe(true)
+})
+
+test('RSC_TRUST_FORWARDED counts proxies: 1 or true is one, a number is that many, anything else none', () => {
+  for (const [value, hops] of [['1', 1], ['true', 1], ['2', 2], ['0', 0], ['yes', 0], ['', 0], ['-1', 0]] as const) {
+    process.env.RSC_TRUST_FORWARDED = value
+    expect(trustedHops()).toBe(hops)
+  }
+
+  process.env.RSC_TRUST_FORWARDED = '2'
+
+  expect(forwardedTrusted(from('203.0.113.9', {}))).toBe(true)
+})
+
+test('the client address is the hop the trusted proxy appended, not what the visitor wrote before it', () => {
+  const request = from('10.0.0.2', { 'x-forwarded-for': '6.6.6.6, 198.51.100.4' })
+
+  expect(clientAddress(request)).toBe('10.0.0.2')
+
+  process.env.RSC_TRUST_FORWARDED = '1'
+
+  expect(clientAddress(request)).toBe('198.51.100.4')
+  expect(clientAddress(from('10.0.0.2', { 'x-real-ip': '198.51.100.5' }))).toBe('198.51.100.5')
+  expect(clientAddress(from('10.0.0.2', {}))).toBe('10.0.0.2')
 })

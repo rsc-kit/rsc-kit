@@ -8,7 +8,7 @@ import { memorySource } from '../src/memory'
 import { definePanel } from '../src/admin/panel'
 import { theme } from './theme'
 import { allowedResource, panelAt, resourcesFor } from '../src/admin/registry'
-import { defineResource } from '../src/resource'
+import { defineResource, WrittenError } from '../src/resource'
 import type { Tenant } from '../src/resource'
 import { signedHeaders, verifyPluginRequest } from '../src/signing'
 
@@ -60,6 +60,8 @@ const server = Bun.serve({
       }
       case 'create': {
         if (String(call.values.author).toLowerCase() === 'spam') return Response.json({ errors: { author: ['That author is blocked.'] } }, { status: 422 })
+        // Saved, and answered without the row.
+        if (call.values.author === 'Quiet') return rows.push({ id: String(rows.length + 1), ...call.values } as Review), Response.json({})
 
         const row = { id: String(rows.length + 1), ...call.values } as Review
 
@@ -281,6 +283,13 @@ describe('an installed plugin', () => {
     const refused = await saveRecord('/installs', 'reviews', null, submit({ author: 'Bea', rating: '4', productId: '99' })).catch((error: unknown) => error)
 
     expect((refused as ActionValidationError).errors).toEqual({ productId: ['Choose one of the listed products.'] })
+  })
+
+  test('that saves and answers without the row is a save that happened, not one taken back', async () => {
+    const refused = await saveRecord('/installs', 'reviews', null, submit({ author: 'Quiet', rating: '4' })).catch((error: unknown) => error)
+
+    expect(refused).toBeInstanceOf(WrittenError)
+    expect((refused as Error).message).toContain('saved, and answered without the row')
   })
 
   test('its 422 lands under the form\'s fields, as Laravel\'s does', async () => {

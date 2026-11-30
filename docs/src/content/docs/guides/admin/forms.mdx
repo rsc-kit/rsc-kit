@@ -92,8 +92,17 @@ require the field: on an edit the panel checks the stored value in its place.
 A [blueprint](/guides/blueprints/) placed on a page of your own has no record
 to read, so give it an edit schema where the field is optional.
 
-Inside a [block](/guides/pages/) a write-only field is still kept from
-plugins, but it is sent to the edit form, because a block list is saved whole.
+Inside a [block](/guides/pages/) it works the same in the panel: the edit form
+is sent each block without its write-only values, and a block saved with one
+left empty keeps what it had - found by where the block stood when the form
+was drawn, so moving it up or down keeps it too. Since a block list is saved
+whole, that stored value is written back with the rest of the block, where a
+top-level field is left out. A theme of your own posts each block's `from`
+back as `name.i.from`, as the shipped one does; a block posted without it is
+new, and its write-only fields are what was typed.
+
+A blueprint on a page of your own has no record to read, so inside its blocks
+a write-only value is still sent to the form: one left out would be lost.
 
 ## Checked in the browser first
 

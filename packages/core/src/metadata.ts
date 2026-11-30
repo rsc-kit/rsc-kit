@@ -116,6 +116,23 @@ export interface AppleWebApp {
   startupImage?: string | URL | (string | URL | AppleStartupImage)[];
 }
 
+/**
+ * The other urls this page lives at: the one search engines should index, and
+ * its translations. Next's shape, so a port carries it across unchanged.
+ */
+export interface Alternates {
+  /** `<link rel="canonical">`. Absolute, or relative to `metadataBase`. */
+  canonical?: string | URL;
+  /**
+   * `<link rel="alternate" hreflang>`, one per language tag, `x-default` for
+   * the page a visitor whose language is none of them should get. Absolute,
+   * or relative to `metadataBase`.
+   *
+   *     languages: { en: '/en/about', fr: '/fr/about', 'x-default': '/en/about' }
+   */
+  languages?: Record<string, string | URL>;
+}
+
 export interface Metadata {
   /** A string on a page; a template on a layout, applied to the pages below it. */
   title?: string | TitleTemplate;
@@ -141,6 +158,8 @@ export interface Metadata {
    */
   metadataBase?: string | URL;
   icons?: IconURL | (IconURL | IconDescriptor)[] | Icons | null;
+  /** Canonical url and translations, as links; replaced whole by a nearer segment's. */
+  alternates?: Alternates;
   openGraph?: OpenGraph;
   twitter?: Twitter;
   /**

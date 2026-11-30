@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import Link from '@rsc-kit/core/Link'
 import { LayoutDashboard, Plus, Table2 } from 'lucide-react'
-import type { BrandProps, DashboardProps, FormProps, IndexProps, PluginsProps, ShellProps } from '../admin/theme.js'
+import type { BrandProps, CellProps, DashboardProps, FormProps, IndexProps, PluginsProps, ShellProps } from '../admin/theme.js'
 import { Badge } from './components/ui/badge.js'
 import { Button } from './components/ui/button.js'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './components/ui/card.js'
@@ -97,12 +97,12 @@ export function Dashboard({ description, counts, widgets }: DashboardProps) {
     <>
       <Heading title="Dashboard" description={description} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {counts.map(({ name, label, href, total, icon }) => (
+        {counts.map(({ name, label, href, total, locale, icon }) => (
           <Link key={name} href={href as never} className="rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
             <Card className="transition-colors hover:bg-muted/50">
               <CardHeader>
                 <CardDescription>{label}</CardDescription>
-                <CardTitle className="text-3xl font-semibold tabular-nums">{total === null ? '—' : total.toLocaleString('en')}</CardTitle>
+                <CardTitle className="text-3xl font-semibold tabular-nums">{total === null ? '—' : total.toLocaleString(locale ?? 'en')}</CardTitle>
                 <CardAction className="text-muted-foreground [&_svg]:size-4">{icon ?? <Table2 />}</CardAction>
               </CardHeader>
             </Card>
@@ -267,13 +267,23 @@ export function Plugins({ description, allowed, review, reviewing, installed }: 
   )
 }
 
-const money = new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' })
-const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium' })
+// One formatter per locale and currency, made the first time a cell asks:
+// a table of fifty prices is one Intl.NumberFormat, not fifty.
+const formats = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat>()
 
-export function Cell({ format, value }: { format: 'money' | 'badge' | 'boolean' | 'date'; value: unknown }) {
+function formatter<T extends Intl.NumberFormat | Intl.DateTimeFormat>(key: string, make: () => T): T {
+  if (!formats.has(key)) formats.set(key, make())
+
+  return formats.get(key) as T
+}
+
+const money = (locale: string, currency: string) => formatter(`money:${locale}:${currency}`, () => new Intl.NumberFormat(locale, { style: 'currency', currency }))
+const date = (locale: string) => formatter(`date:${locale}`, () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }))
+
+export function Cell({ format, value, locale = 'en', currency = 'USD' }: CellProps) {
   switch (format) {
     case 'money':
-      return <span className="tabular-nums">{money.format(Number(value))}</span>
+      return <span className="tabular-nums">{money(locale, currency).format(Number(value))}</span>
     case 'badge':
       return value === null || value === undefined || value === '' ? null : <Badge variant="outline">{String(value)}</Badge>
     case 'boolean':
@@ -281,7 +291,7 @@ export function Cell({ format, value }: { format: 'money' | 'badge' | 'boolean' 
     case 'date': {
       const at = value instanceof Date ? value : new Date(String(value))
 
-      return Number.isNaN(at.getTime()) ? String(value ?? '') : <time dateTime={at.toISOString()}>{date.format(at)}</time>
+      return Number.isNaN(at.getTime()) ? String(value ?? '') : <time dateTime={at.toISOString()}>{date(locale).format(at)}</time>
     }
   }
 }

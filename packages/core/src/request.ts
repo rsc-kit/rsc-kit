@@ -57,6 +57,8 @@ interface Slot {
   original: Request | null;
   /** The visitor's address, when the server knows it - see clientAddress(). */
   ip: string | null;
+  /** Whether the request's X-Forwarded-Host and -Proto are believed - see forwardedTrusted(). */
+  forwarded: boolean;
   /** The backend guard checks this request has passed - see guardsPassed(). */
   guards: Set<string>;
   /** This request's id on the backend's host calls - see requestRenderId(). */
@@ -849,8 +851,8 @@ export function requestPageUrl(): string | null {
 
   try {
     const url = new URL(store.url);
-    const host = store.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-    const forwarded = store.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+    const host = store.forwarded ? store.headers.get("x-forwarded-host")?.split(",")[0]?.trim() : undefined;
+    const forwarded = store.forwarded ? store.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() : undefined;
     const proto = forwarded === "http" || forwarded === "https" ? forwarded : url.protocol.slice(0, -1);
 
     // Rebuilt rather than assigned to url.host, which keeps this server's
@@ -878,6 +880,11 @@ function clientAddress(from: Exclude<RequestLike, null>): string | null {
     if (first) return first;
   }
 
+  return peerAddress(from);
+}
+
+/** The address the connection came from, as the server put it on the request, or null. */
+function peerAddress(from: Exclude<RequestLike, null>): string | null {
   let ip: unknown;
 
   try {
@@ -888,6 +895,36 @@ function clientAddress(from: Exclude<RequestLike, null>): string | null {
   }
 
   return typeof ip === "string" && ip !== "" ? ip : null;
+}
+
+/**
+ * Whether X-Forwarded-Host and X-Forwarded-Proto on this request are a
+ * proxy's word or a stranger's.
+ *
+ * A proxy's when RSC_TRUST_FORWARDED=1 says this deployment has one in
+ * front, or when the connection came from this machine: Laravel's
+ * RendererProxy, nginx beside the renderer, a dev server. From any other
+ * address they are the visitor's own, and believed they chose the host a
+ * redirect went to, the tenant a page was routed and kept for, and the scheme
+ * an origin check compared against.
+ *
+ * A request with no peer address - a unix socket, a test, a runtime that
+ * does not say - is believed as it always was: nothing here can tell it from
+ * a proxy, and a socket is reachable only from this machine.
+ */
+export function forwardedTrusted(from: Exclude<RequestLike, null>): boolean {
+  if (typeof process !== "undefined" && process.env.RSC_TRUST_FORWARDED === "1") return true;
+
+  const peer = peerAddress(from);
+
+  return peer === null || /^(127\.|::1$|::ffff:127\.)/.test(peer);
+}
+
+/** X-Forwarded-Host or -Proto, first value, when it is to be believed - see forwardedTrusted(). */
+export function forwarded(request: Request, name: "host" | "proto"): string | null {
+  if (!forwardedTrusted(request)) return null;
+
+  return request.headers.get("x-forwarded-" + name)?.split(",")[0]?.trim() || null;
 }
 
 /**
@@ -964,6 +1001,7 @@ export async function withRequest<T>(
       : new Headers(),
     original: isRequest ? from : null,
     ip: from ? clientAddress(from) : null,
+    forwarded: from ? forwardedTrusted(from) : false,
     guards: new Set(),
     read: false,
     readBy: [],

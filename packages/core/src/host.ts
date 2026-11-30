@@ -90,7 +90,7 @@ import { inlineFlight, inlineFlightStart } from "./inlineFlight.js";
 import { currentNotFound, withRedirect } from "./redirect.js";
 import { compressed } from "./compress.js";
 import { installedCacheStore, setCacheBuild, withCache } from "./cache.js";
-import { notFoundRowSent, renderAsNobody, takeAfterWork, withoutVisitorCookies, withRequest, withResponseDraft, withUrl } from "./request.js";
+import { forwarded, notFoundRowSent, renderAsNobody, takeAfterWork, withoutVisitorCookies, withRequest, withResponseDraft, withUrl } from "./request.js";
 import { criticalAssetsOf, linkHeader, mergeAssets, type CriticalAssets } from "./earlyHints.js";
 import type { Redirection } from "./redirect.js";
 /**
@@ -664,7 +664,7 @@ export function originAllowed(request: Request, url: URL, trusted: readonly stri
   if (!origin) return true;
 
   const expected =
-    request.headers.get("x-forwarded-host") ??
+    forwarded(request, "host") ??
     request.headers.get("host") ??
     url.host;
 
@@ -675,7 +675,7 @@ export function originAllowed(request: Request, url: URL, trusted: readonly stri
     // page anyone on the network could have rewritten, posting with the
     // cookies of the one they could not. Only that direction - a proxy that
     // ends TLS and does not say so leaves this side believing it is http.
-    const secure = (request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ?? url.protocol.slice(0, -1)) === "https";
+    const secure = (forwarded(request, "proto") ?? url.protocol.slice(0, -1)) === "https";
 
     return from.host === expected && !(secure && from.protocol === "http:");
   } catch {
@@ -1421,7 +1421,7 @@ export function createRscHandler(
 
     if (!response || subdomains.length === 0 || !location?.startsWith("/") || location.startsWith("//")) return response;
 
-    const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host;
+    const host = forwarded(request, "host") ?? request.headers.get("host") ?? new URL(request.url).host;
     const placed = subdomainHref(location, subdomains, siteFromRequest(host, siteHosts, subdomains), host);
 
     if (placed === location) return response;
@@ -1435,7 +1435,7 @@ export function createRscHandler(
 
   /** The host the visitor asked for. Behind a proxy the url names this process instead. */
   function requestHost(request: Request, url: URL): string {
-    const named = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host;
+    const named = forwarded(request, "host") ?? request.headers.get("host") ?? url.host;
     // A fully qualified name ends in a dot - acme.example.com. - and is the
     // same host: left on, the site's own name was routed as a tenant's.
     const host = named.replace(/\.(?=$|:)/, "");
@@ -1496,11 +1496,11 @@ export function createRscHandler(
       !request.headers.has(HEADER.rsc) &&
       pageForPayload(url.pathname) === null
     ) {
-      const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host;
+      const host = forwarded(request, "host") ?? request.headers.get("host") ?? url.host;
       const to = subdomainRedirect(host, url.pathname, siteHosts, subdomains);
 
       if (to !== null) {
-        const proto = request.headers.get("x-forwarded-proto")?.split(",")[0].trim() || url.protocol.replace(/:$/, "");
+        const proto = forwarded(request, "proto") || url.protocol.replace(/:$/, "");
 
         return new Response(null, {
           status: 301,

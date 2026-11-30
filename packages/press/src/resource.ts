@@ -476,29 +476,29 @@ export function defineResource<Row>() {
     },
   ): Resource<Row> {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(definition.name)) {
-      throw new Error(`[admin] a resource's name is its url segment, lowercase letters, digits and dashes: ${JSON.stringify(definition.name)}`)
+      throw new Error(`[press] a resource's name is its url segment, lowercase letters, digits and dashes: ${JSON.stringify(definition.name)}`)
     }
 
     const { actions } = definition
     const blueprint = isBlueprint(definition.form) ? definition.form : null
 
     if (blueprint && (actions !== undefined || definition.fields !== undefined)) {
-      throw new Error(`[admin] ${definition.name}'s form is the blueprint ${blueprint.name}, so its fields and actions are said there, not here`)
+      throw new Error(`[press] ${definition.name}'s form is the blueprint ${blueprint.name}, so its fields and actions are said there, not here`)
     }
 
     if (!blueprint && (actions === undefined) === (definition.form === undefined)) {
-      throw new Error(`[admin] ${definition.name} needs a form schema, or the backend's actions, and not both`)
+      throw new Error(`[press] ${definition.name} needs a form schema, or the backend's actions, and not both`)
     }
 
     if (actions !== undefined && (typeof actions.create !== 'function' || typeof actions.update !== 'function')) {
       throw new Error(
-        `[admin] ${definition.name}'s actions are { create, update }, each the action the build generated: ` +
+        `[press] ${definition.name}'s actions are { create, update }, each the action the build generated: ` +
           "import * as products from '../server-actions/products', then { create: products.store, update: products.update }",
       )
     }
 
     if (actions !== undefined && definition.readOnly) {
-      throw new Error(`[admin] ${definition.name} is read-only, so it has no actions to save with; list it with a source alone and a form schema`)
+      throw new Error(`[press] ${definition.name} is read-only, so it has no actions to save with; list it with a source alone and a form schema`)
     }
 
     const overrides = (definition.fields ?? {}) as Overrides
@@ -512,7 +512,7 @@ export function defineResource<Row>() {
     const drawn: { create?: Field[]; edit?: Field[]; filters?: Filter[] } = {}
     const createFields = (): Field[] => {
       if (blueprint) return blueprint.fields
-      if (host) requireDrawable({ name: `[admin] the ${definition.name} resource's create`, key: false }, host.create, overrides)
+      if (host) requireDrawable({ name: `[press] the ${definition.name} resource's create`, key: false }, host.create, overrides)
 
       return (drawn.create ??= fieldsOf(schema, overrides))
     }
@@ -520,7 +520,7 @@ export function defineResource<Row>() {
       if (blueprint) return blueprint.editFields
       if (!host) return createFields()
 
-      requireDrawable({ name: `[admin] the ${definition.name} resource's update`, key: true }, host.update, overrides)
+      requireDrawable({ name: `[press] the ${definition.name} resource's update`, key: true }, host.update, overrides)
 
       return (drawn.edit ??= fieldsOf(editSchema, overrides))
     }
@@ -528,7 +528,7 @@ export function defineResource<Row>() {
       (drawn.filters ??= (definition.filters ?? []).map((key) => {
         const field = createFields().find((candidate) => candidate.name === key)
 
-        if (!field?.options) throw new Error(`[admin] ${definition.name}: the filter ${key} needs an enum field in the form`)
+        if (!field?.options) throw new Error(`[press] ${definition.name}: the filter ${key} needs an enum field in the form`)
 
         return { key, label: field.label, options: field.options }
       }))
@@ -557,7 +557,7 @@ export function defineResource<Row>() {
 
     if (blueprint && !saves && !definition.readOnly && (typeof (definition.source as Partial<DataSource<Row, unknown>>).create !== 'function' || typeof (definition.source as Partial<DataSource<Row, unknown>>).update !== 'function')) {
       throw new Error(
-        `[admin] ${definition.name}'s blueprint ${blueprint.name} does not both create and update, and its source does not either. ` +
+        `[press] ${definition.name}'s blueprint ${blueprint.name} does not both create and update, and its source does not either. ` +
           'Give the blueprint both, or the source create and update, or make the resource readOnly.',
       )
     }
@@ -577,12 +577,12 @@ export function defineResource<Row>() {
     const bulkNames = bulkActions.map((action) => action.name)
 
     if (bulkActions.length > 0 && definition.readOnly) {
-      throw new Error(`[admin] ${definition.name} is read-only, so it has no bulk actions`)
+      throw new Error(`[press] ${definition.name} is read-only, so it has no bulk actions`)
     }
 
     for (const [index, name] of bulkNames.entries()) {
-      if (name === 'delete') throw new Error(`[admin] ${definition.name}: 'delete' is the panel's own bulk action`)
-      if (bulkNames.indexOf(name) !== index) throw new Error(`[admin] ${definition.name}: two bulk actions are named ${name}`)
+      if (name === 'delete') throw new Error(`[press] ${definition.name}: 'delete' is the panel's own bulk action`)
+      if (bulkNames.indexOf(name) !== index) throw new Error(`[press] ${definition.name}: two bulk actions are named ${name}`)
     }
 
     return {
@@ -807,7 +807,7 @@ export function fieldsOf(schema: FormSchema, overrides: Overrides = {}): Field[]
   if (!json?.properties) {
     if (Object.keys(overrides).length === 0) {
       throw new Error(
-        `[admin] this ${schema['~standard'].vendor} schema does not describe its fields as JSON Schema; list them in fields: { name: { type: 'text' }, ... }`,
+        `[press] this ${schema['~standard'].vendor} schema does not describe its fields as JSON Schema; list them in fields: { name: { type: 'text' }, ... }`,
       )
     }
 

@@ -1873,6 +1873,9 @@ and runs. One inside a <Suspense> hole, on a per-request page, or brought by a
 navigation is REFUSED - put CSS in a stylesheet and code in a module, or add
 'unsafe-inline' to style-src. Keep style-src-attr 'unsafe-inline': React's
 style={{...}} is an attribute, which no hash or nonce can allow.
+A stored or kept page is hashed AS WRITTEN: a <script> inside untrusted HTML
+printed with dangerouslySetInnerHTML is hashed and runs too. SANITIZE such
+HTML; the policy does not cover it there.
 
 A LIBRARY THAT TAKES A NONCE (next-themes, an analytics snippet): pass it
 useNonce() from '@rsc-kit/core/useNonce', a client hook - wrap the provider in

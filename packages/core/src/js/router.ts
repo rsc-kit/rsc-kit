@@ -14,7 +14,7 @@ export function visit(
   const nav = (window as any).__rsc_navigate;
 
   if (!nav) {
-    throw new Error("RSC navigation not initialized. Ensure createViteRscApp has been called.");
+    throw new Error("This runs in the browser, after the page has hydrated.");
   }
 
   return nav(url, opts);
@@ -31,7 +31,7 @@ export function prefetch(url: Route, cacheForMs?: number, opts?: { intent?: bool
   const fn = (window as any).__rsc_prefetch;
 
   if (!fn) {
-    throw new Error("RSC navigation not initialized. Ensure createViteRscApp has been called.");
+    throw new Error("This runs in the browser, after the page has hydrated.");
   }
 
   fn(url, cacheForMs, opts?.intent ?? false);
@@ -51,7 +51,7 @@ export function refresh(target?: RevalidateTarget): Promise<void> {
   const fn = (window as any).__rsc_refresh;
 
   if (!fn) {
-    throw new Error("RSC navigation not initialized. Ensure createViteRscApp has been called.");
+    throw new Error("This runs in the browser, after the page has hydrated.");
   }
 
   return fn(target);

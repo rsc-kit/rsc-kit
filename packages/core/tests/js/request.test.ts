@@ -209,4 +209,16 @@ describe('withUrl', () => {
       })
     })
   })
+
+  // The render inside is the request's render: a tag it reads and a failure
+  // it reports are the answer's, which is sent from outside.
+  test('what the render inside notes is noted on the request', async () => {
+    const { noteNotFoundRow, notFoundRowSent } = require('../../src/request') as typeof import('../../src/request')
+
+    await withRequest(new Request('http://x/_rsc/action', { method: 'POST' }), async () => {
+      await withUrl('http://x/agent/test?c=25', async () => noteNotFoundRow())
+
+      expect(notFoundRowSent()).toBe(true)
+    })
+  })
 })

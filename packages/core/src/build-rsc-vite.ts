@@ -8,11 +8,11 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { isBun } from './runtime.js'
 
 const projectRoot = resolve(process.env.RSC_PROJECT_ROOT || process.cwd())
 // Mirrors the plugin's default so the completion message names the
 // directory the build actually wrote to.
+const isBun = typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined'
 const outDir = resolve(process.env.RSC_OUT_DIR || join(projectRoot, '.rsc-kit'))
 
 function log(...args: unknown[]): void {

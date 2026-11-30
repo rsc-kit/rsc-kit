@@ -30,7 +30,7 @@
 // flight cannot see each other's headers.
 
 import { isCrawler } from "./crawler.js";
-import { noscriptRefresh, wantsWhole } from "./whole.js";
+import { wantsWhole } from "./whole.js";
 import { resolveScope } from "./revalidate.js";
 
 export type { ServedRequest } from "./served.js";
@@ -975,16 +975,6 @@ export function deliveringToCrawler(): boolean {
   return Boolean(store?.request && wantsWhole(store.headers));
 }
 
-/**
- * The tag a streamed document carries for a browser that runs no script -
- * see whole.ts - or null where there is no request to ask again.
- */
-export function refreshWithoutScript(): string | null {
-  const store = scope()?.getStore();
-
-  return store?.request && store.url ? noscriptRefresh(store.url) : null;
-}
-
 /** The url this request was made to, whichever way the host supplied it. */
 export async function url(): Promise<string | null> {
   const store = slot();
@@ -1096,7 +1086,15 @@ export async function withUrl<T>(href: string, run: () => Promise<T>): Promise<T
 
   if (!store.request) return await run();
 
-  return await scope()!.run({ ...store, url: href }, run);
+  // The same request with one field answered differently, not a copy of it:
+  // what the render inside notes - a failure, a tag, a read of the visitor -
+  // is noted on the request, where whoever sends the answer looks for it. A
+  // copy kept every field that was first written inside to itself.
+  const view = new Proxy(store, {
+    get: (target, key, receiver) => (key === "url" ? href : Reflect.get(target, key, receiver)),
+  });
+
+  return await scope()!.run(view, run);
 }
 
 /**

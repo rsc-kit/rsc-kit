@@ -42,8 +42,3 @@ export function shareRender(
 
   return payload;
 }
-
-/** For tests. */
-export function resetSharedRenders(): void {
-  held.clear();
-}

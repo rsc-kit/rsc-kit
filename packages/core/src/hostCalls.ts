@@ -360,7 +360,7 @@ export function httpHostCalls(
   const fixed = backendHeaders(options.headers ?? {})
 
   if (!secret) {
-    throw new Error('httpHostCalls requires a secret — see the note on the option.')
+    throw new Error('httpHostCalls needs a secret: the value the backend holds as RSC_HOST_CALL_SECRET. Without one, anyone who can reach the endpoint can call it.')
   }
 
   const forwarded = forwardHeaders.map((name) => name.toLowerCase())

@@ -2958,6 +2958,56 @@ that touches DOM React rendered, or an onLoad callback - is a client component
 with useEffect that creates the tag. Ten lines of the user's own.`,
   },
   {
+    topic: 'web-vitals',
+    summary: 'LCP, INP and CLS from real visitors: <WebVitals endpoint> in the root layout posts them when the tab is hidden; useWebVitals for an analytics tool',
+    body: `Field data (real visitors), not a lab score. Install the peer and put the
+component in the ROOT LAYOUT (it renders nothing):
+
+  bun add web-vitals
+
+  // src/app/layout.tsx
+  import { WebVitals } from '@rsc-kit/core/web-vitals'
+  <body><WebVitals endpoint="/api/vitals" />{children}</body>
+
+  // src/app/api/vitals/route.ts
+  import type { VitalsBatch } from '@rsc-kit/core/web-vitals'
+  export async function POST(request: Request) {
+    const { path, navigations, metrics } = (await request.json()) as VitalsBatch
+    // metrics: [{ name, value, rating, delta, id, navigationType }]
+    return new Response(null, { status: 204 })
+  }
+
+One POST (sendBeacon, else fetch keepalive, with cookies) each time the tab
+is HIDDEN, carrying every metric since the last. STORE BY id AND KEEP THE LAST
+VALUE: CLS and INP can be sent again for the same id. Values are ms, CLS has
+no unit. Judge each metric at the 75th PERCENTILE per path (good: LCP 2.5s,
+INP 200ms, CLS 0.1, FCP 1.8s, TTFB 0.8s), never an average.
+
+CLIENT NAVIGATIONS are not page loads: path is the page the document LOADED
+(as in Chrome's field data); LCP/FCP/TTFB describe that load; CLS and INP keep
+counting across client navigations, and navigations counts them - filter
+navigations = 0 for one page's own CLS/INP. Reports carry the path, not the
+route pattern (the browser router has no route table): group dynamic routes in
+the endpoint. Soft-navigation LCP is experimental and not used.
+
+An analytics tool instead: a client component of your own with
+  useWebVitals((metric, { path, navigations }) => gtag('event', metric.name, { value: metric.value, metric_id: metric.id, page_path: path }))
+Do NOT pass a function prop to <WebVitals> from a server layout; there is none.
+
+SAME ORIGIN only: a route.ts POST a browser sends cross-site is answered 403
+(Sec-Fetch-Site); a beacon to your own endpoint is same-origin and passes.
+The endpoint must not demand a CSRF token (a beacon cannot send one): on
+Laravel a route in routes/api.php (routes/web.php answers 419); on Go an
+ordinary POST handler decoding JSON.
+
+Costs nothing unless imported. Imported: ~1 KB with the layout, and
+web-vitals (~3.3 KB) as its own file requested after load + idle - never in
+hydration's way. A visit that leaves before load reports nothing. Do NOT
+write your own PerformanceObservers for this.
+
+Full guide: read_guide({ slug: 'web-vitals' }).`,
+  },
+  {
     topic: 'feature-flags',
     summary: 'OpenFeature in a server component; Pennant on Laravel and the OpenFeature Go SDK on Go, read with rpc()',
     body: `JS app: bun add @openfeature/server-sdk @openfeature/core. One module, src/server/flags.ts:

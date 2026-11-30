@@ -55,6 +55,7 @@ const nimbusConfig = defineNimbusConfig({
               { label: "ISR", link: "/guides/isr" },
               { label: "Edge caching", link: "/guides/edge-caching" },
               { label: "A page with no JavaScript", link: "/guides/no-javascript" },
+              { label: "Web vitals", link: "/guides/web-vitals" },
             ],
           },
           {

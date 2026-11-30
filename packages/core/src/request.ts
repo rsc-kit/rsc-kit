@@ -42,6 +42,8 @@ interface Slot {
   /** False during a build: there is nothing to answer with. */
   request: boolean;
   url: string | null;
+  /** True for a request that is not a read - a post, an action. Unknown is a read. */
+  writes?: boolean;
   /**
    * Held as Headers rather than as a Request.
    *
@@ -792,7 +794,10 @@ export function requestClientIp(): string | null {
 export function prefetching(): boolean {
   const store = scope()?.getStore();
 
-  return store?.request === true && store.headers.get("x-rsc-prefetch") === "1";
+  // Never an action. The header is the visitor's to send, and on a post it
+  // told the backend to put their session back as it was - after the action
+  // had run, so an attempt it counted there was an attempt that never happened.
+  return store?.request === true && !store.writes && !store.actionPage && store.headers.get("x-rsc-prefetch") === "1";
 }
 
 /**
@@ -951,6 +956,7 @@ export async function withRequest<T>(
   const store: Slot = {
     request: from !== null,
     url: from ? (isRequest ? from.url : from.url) : null,
+    writes: isRequest && from.method !== "GET" && from.method !== "HEAD",
     headers: from
       ? isRequest
         ? from.headers

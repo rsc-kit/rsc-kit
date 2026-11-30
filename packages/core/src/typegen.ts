@@ -93,7 +93,9 @@ export async function typegen(root = cwd(), check = false): Promise<string[]> {
 
     return [...before].filter(([f, text]) => !f.endsWith(".map") && (!existsSync(f) || !same(f, text))).map(([f]) => f);
   } finally {
-    for (const [f, text] of before) writeFileSync(f, text);
+    // Only what the run changed: writing all of them back bumped every
+    // generated file, and a dev server beside this reloads on those.
+    for (const [f, text] of before) if (!existsSync(f) || readFileSync(f, "utf-8") !== text) writeFileSync(f, text);
   }
 }
 

@@ -17,6 +17,12 @@
 // and carries no tag, so it is followed once. The marker is stripped before
 // the app sees the url (js/payloadKey.ts).
 //
+// A stored shell gets the tag where it is served, since one stored for a
+// pattern (`/docs/[slug]`) was written at build for no url: the renderer
+// writes it after the shell for the url asked, and the edge contract's page
+// endpoint after the shell it hands an edge for the path asked, which the
+// edge keeps per path. The build never writes it into the file.
+//
 // The cost is that visitor's alone: the page loads twice, and the second
 // answer waits for its slowest read. A different url is a different entry in
 // every cache, so the streamed copy a CDN keeps is never the whole one.

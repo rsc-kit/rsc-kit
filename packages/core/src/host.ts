@@ -30,7 +30,7 @@ import { bareHost, hostPath, hostSegment, routableHost, siteFromRequest, subdoma
 import type { FrozenApiResponse } from "./apiPrerender.js";
 import { withRevalidation } from "./revalidate.js";
 import { withoutPayloadKey } from "./js/payloadKey.js";
-import { cachingFor, createPageCache, finishCacheable, keptBodyOf, noteReadsSoFar, pageMemoryStore, type PageCache } from "./pageCache.js";
+import { cachingFor, createPageCache, finishCacheable, keptBodyOf, noteReadsSoFar, pageMemoryStore, payloadShape, type PageCache } from "./pageCache.js";
 import { inlineHashes, newNonce, policyHeaderName, policyValue, type InlineHashes } from "./csp.js";
 /**
  * @internal For a host adapter that embeds the engine. An app imports this
@@ -1128,7 +1128,13 @@ export function createRscHandler(
 
     request = withoutPayloadKey(request);
 
-    const page = matchPage(routes, new URL(request.url));
+    // Matched as the router will match it, host and all: read off the path
+    // alone, a tenant's page was judged by the page the site's own host has
+    // there - kept when it never asked to be, and by its settings.
+    const asked = new URL(request.url);
+    const askedHost = siteHosts.length > 0 && !asked.pathname.startsWith(HEADER.endpoints) ? requestHost(request, asked) : null;
+    const routedAs = askedHost === null ? asked : onHost(asked, askedHost);
+    const page = matchPage(routes, routedAs);
     const caching = cachingFor(arrived, page?.route.revalidate);
 
     if (caching && (page?.route.hostMiddleware?.length ?? 0) > 0) caching.refused ??= "host-middleware";
@@ -1148,9 +1154,14 @@ export function createRscHandler(
           : createPageCache(store ?? pageMemoryStore(typeof pageCacheOption === "object" ? pageCacheOption.maxBytes : undefined));
     }
 
-    // The url as it arrived names the answer whole: the host, the query, and
-    // the ?_rsc= key that tells a document from each payload.
-    const pageKey = pages && caching && !caching.refused ? `${version ?? ""}|${arrived.url}` : null;
+    // The url as it arrived names the answer whole - the query, and the
+    // ?_rsc= key that tells a document from each payload - except for the
+    // host behind a proxy, where the url names this process and the visitor's
+    // host is a header: two tenants at one url, and the second was served the
+    // first's page. So the host the route was matched on is in the key, and
+    // so is what the ?_rsc= key stands for: the key is a hash, and two
+    // payloads can be made to share one.
+    const pageKey = pages && caching && !caching.refused ? `${version ?? ""}|${hostOf.get(routedAs) ?? ""}|${arrived.url}|${payloadShape(arrived)}` : null;
 
     if (pages && pageKey) {
       const hit = await pages.lookup(pageKey, arrived);

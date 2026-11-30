@@ -11,6 +11,12 @@ export interface FormHandle {
   redirect: string | null
   /** Whether a filled bot trap drops the submission. */
   honeypot: boolean
+  /**
+   * Whether a page can draw it, and so whether a post may reach it: a
+   * blueprint with a theme. One without is a panel's form only, saved
+   * through the panel's own action and behind the panel's authorize.
+   */
+  drawn: boolean
 }
 
 /**

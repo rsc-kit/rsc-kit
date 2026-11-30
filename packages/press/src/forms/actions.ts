@@ -16,6 +16,12 @@ import { HONEYPOT } from './honeypot.js'
 export async function submitForm(name: string, key: string | null, form: FormData) {
   const definition = formNamed(name)
 
+  // An action is an endpoint, and its name and key are whatever was posted.
+  // A blueprint no page can draw is a panel's form: answering here ran its
+  // saves for anyone, past the panel's authorize, its tenant and its
+  // readOnly. Said as an unknown form is, so a name is not confirmed.
+  if (!definition.drawn) throw new Error(`[forms] no form named ${name}; defineBlueprint({ name: ${JSON.stringify(name)} }) has not run`)
+
   // Filled in, so not a person. Answered as a success, so a bot learns
   // nothing from the reply, and dropped. A theme that renders <Honeypot />
   // never gets here - the engine drops the post first - so this catches a

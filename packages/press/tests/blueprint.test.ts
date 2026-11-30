@@ -89,6 +89,18 @@ describe('a blueprint from a schema', () => {
     expect(sent).toEqual([{ name: 'Ada', email: 'ada@example.com' }])
   })
 
+  test('a blueprint no page can draw is not reachable by a post', async () => {
+    const calls: unknown[] = []
+
+    // A panel's form: no theme, so nothing binds submitForm to it - and a
+    // post naming it ran its saves for anyone, past the panel's authorize.
+    defineBlueprint({ name: 'b9', form: schema, handle: (values) => void calls.push(values), update: (values) => void calls.push(values) })
+
+    await expect(submitForm('b9', null, submit({ name: 'Ada', email: 'ada@example.com' }))).rejects.toThrow('no form named b9')
+    await expect(submitForm('b9', '7', submit({ name: 'Ada', email: 'ada@example.com' }))).rejects.toThrow('no form named b9')
+    expect(calls).toEqual([])
+  })
+
   test('says what it is missing when drawn for what it cannot do', () => {
     const createOnly = defineBlueprint({ name: 'b6', form: schema, theme, handle: () => {} })
     const editOnly = defineBlueprint({ name: 'b7', form: schema, theme, update: () => {} })

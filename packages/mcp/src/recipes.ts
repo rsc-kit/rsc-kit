@@ -1024,7 +1024,13 @@ blocking, and removing it makes React download the sheet after hydration.
 
 Do NOT restructure an app to chase this, and do NOT look for export const
 clientJs - it does not exist. The size column says what each route costs; a
-page that is 82 kB because of one <Link> is fine.`,
+page that is 82 kB because of one <Link> is fine.
+
+A VISITOR WITH JAVASCRIPT TURNED OFF sees only what renders outside every
+<Suspense> (loading.tsx included): React moves a streamed boundary into place
+with an inline script, which does not run, so the fallback stays - as in Next.
+Nothing detects it before the first request. Do NOT try to render a page whole
+for such a visitor; keep what must work without JavaScript outside any boundary.`,
   },
   {
     topic: 'api-routes',

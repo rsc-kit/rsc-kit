@@ -102,15 +102,19 @@ What it costs, and who pays:
   once.
 - The marked url is another url to every cache, and is sent
   `X-Robots-Tag: noindex`.
+- A [partially prerendered](/guides/ppr) shell carries the tag too, whether the
+  renderer serves it or an [edge](/reference/edge-contract) serves it from its
+  cache, and one stored for a pattern such as `/docs/[slug]` names the url it
+  was served at. A shell from an edge names the path without its query, since
+  an edge serves one only to a url whose query is empty or campaign tags such
+  as `utm_source`; those are not carried to the second load.
 
 A form posted without JavaScript is answered whole to begin with, so the
 refusal beside a field is there on the first load.
 
-Three things are not covered:
+Two things are not covered:
 
 - A browser or extension that blocks a meta refresh keeps the fallback.
-- A partially prerendered shell that a CDN serves from its own copy carries no
-  tag. The same shell served by the renderer does.
 - JavaScript that is on but failed to load. `<noscript>` does not apply.
 
 A page that must not load twice for these visitors keeps what matters outside

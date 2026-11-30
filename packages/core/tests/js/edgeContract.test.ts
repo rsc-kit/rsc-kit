@@ -174,6 +174,70 @@ describe('the shell', () => {
   })
 })
 
+describe('a browser that runs no script', () => {
+  // A shell whose hole is filled by script, as every real one is.
+  const PENDING = '<!DOCTYPE html><html><body><!--$?--><template id="B:0"></template><p>loading</p><!--/$-->'
+  const refresh = (to: string) => `<noscript><meta http-equiv="refresh" content="0;url='${to}'"></noscript>`
+
+  const withPending = async (run: () => Promise<void>) => {
+    const was = FILES['docs/_slug_.ppr.html']
+    FILES['docs/_slug_.ppr.html'] = PENDING
+
+    try {
+      await run()
+    } finally {
+      FILES['docs/_slug_.ppr.html'] = was!
+    }
+  }
+
+  test("a pattern's shell, stored for no url, is sent to the edge naming the path it was asked for", async () => {
+    process.env.EDGE_TOKEN = TOKEN
+
+    await withPending(async () => {
+      const intro = ((await (await shell('/docs/intro'))!.json()) as { html: string }).html
+      const other = ((await (await shell('/docs/other'))!.json()) as { html: string }).html
+
+      expect(intro).toBe(PENDING + refresh('/docs/intro?_nojs=1'))
+      expect(other).toBe(PENDING + refresh('/docs/other?_nojs=1'))
+    })
+  })
+
+  test('the path is written as a url, so one with a space or a quote stays inside the tag', async () => {
+    process.env.EDGE_TOKEN = TOKEN
+
+    await withPending(async () => {
+      const html = ((await (await shell("/docs/it's here"))!.json()) as { html: string }).html
+
+      expect(html).toEndWith(refresh('/docs/it%27s%20here?_nojs=1'))
+    })
+  })
+
+  test('a shell with nothing pending, and a static page, carry no tag', async () => {
+    process.env.EDGE_TOKEN = TOKEN
+
+    expect(((await (await shell('/pricing'))!.json()) as { html: string }).html).not.toContain('refresh')
+    expect(((await (await shell('/about'))!.json()) as { html: string }).html).not.toContain('refresh')
+  })
+
+  test('the marked url is never a shell: the page endpoint takes no query', async () => {
+    process.env.EDGE_TOKEN = TOKEN
+
+    await withPending(async () => {
+      expect((await shell('/docs/intro?_nojs=1'))?.status).toBe(404)
+    })
+  })
+
+  test('the renderer serving the same shell names each url with its own query', async () => {
+    await withPending(async () => {
+      const page = async (url: string) =>
+        await (await handler()(new Request(`https://x.test${url}`, { headers: { Accept: 'text/html' } })))!.text()
+
+      expect(await page('/docs/intro?q=a')).toContain(refresh('/docs/intro?q=a&amp;_nojs=1'))
+      expect(await page('/docs/other')).toContain(refresh('/docs/other?_nojs=1'))
+    })
+  })
+})
+
 describe('the resume', () => {
   test('is only the holes, with the build, rendered for the visitor\'s url and query', async () => {
     process.env.EDGE_TOKEN = TOKEN

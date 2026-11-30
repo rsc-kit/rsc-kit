@@ -164,3 +164,20 @@ test('a page answer it cannot trust is not kept', async () => {
     expect(entries.size).toBe(0)
   }
 })
+
+test("a pattern's shell is kept per path, so each carries the refresh the origin wrote for it, and the marked url is the origin's", async () => {
+  const marker = { ...MARKER, shells: ['/docs/[slug]'] }
+  const refresh = (path: string) => `<noscript><meta http-equiv="refresh" content="0;url='${path}?_nojs=1'"></noscript>`
+
+  page = (path) => ({ v: 2, build: BUILD, html: `${SHELL}<!--$?-->${refresh(path)}`, state: '' })
+
+  for (const path of ['/docs/a', '/docs/b']) await visit(path, { marker })
+
+  expect((await visit('/docs/a', { marker })).text).toBe(`${SHELL}<!--$?-->${refresh('/docs/a')}<p>HOLES</p>`)
+  expect((await visit('/docs/b', { marker })).text).toBe(`${SHELL}<!--$?-->${refresh('/docs/b')}<p>HOLES</p>`)
+
+  const marked = await visit('/docs/a?_nojs=1', { marker })
+
+  expect(marked.text).toBe('ORIGIN')
+  expect(marked.asked).toEqual(['GET /docs/a'])
+})

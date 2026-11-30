@@ -63,15 +63,22 @@ src/app/teams/[team]/members/[member]/page.tsx    /teams/:team/members/:member
 
 ### Catch-all segments
 
-`[...path]` captures the rest of the URL as an array:
+`[...path]` captures the rest of the URL as one string, slashes kept:
 
 ```tsx title="src/app/files/[...path]/page.tsx"
-export default async function FilePage({ params }: { params: Promise<{ path: string[] }> }) {
-  const { path } = await params;  // /files/a/b/c → ['a', 'b', 'c']
+export default async function FilePage({ params }: { params: Promise<{ path: string }> }) {
+  const { path } = await params;  // /files/a/b/c → 'a/b/c'
 
-  return <h1>{path.join('/')}</h1>;
+  return <h1>{path}</h1>;
 }
 ```
+
+It also matches the URL with nothing after it: `/files` is this page with
+`path` the empty string, unless a `files/page.tsx` is there to answer it. A
+catch-all comes last - a directory after it is refused by the build - and
+when two routes could answer a URL, the one that is more specific at the
+first segment where they differ wins: a named directory over `[param]`, and
+`[param]` over `[...rest]`.
 
 ### Query strings
 

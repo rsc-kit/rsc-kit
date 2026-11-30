@@ -350,7 +350,7 @@ export function definePanel(definition: PanelDefinition) {
         // leaves its card blank, not the dashboard broken.
         const total = await resource.source
           .list({ dir: 'asc', page: 1, perPage: 1, filters: {}, searchable: [] }, context)
-          .then(({ total: counted }) => counted as number | null)
+          .then(({ total: counted }) => (counted ?? null) as number | null)
           .catch((error: unknown) => {
             console.error(`[admin] counting ${resource.name} failed`, error)
 

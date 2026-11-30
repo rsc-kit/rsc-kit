@@ -78,7 +78,7 @@ import type { ClientLibraryImport } from "./clientImports.js";
 import type { AppAssets } from "./appAssets.js";
 import type { WebManifestOptions } from "./webManifest.js";
 import type { Plugin, PluginOption, ResolvedConfig, ViteDevServer } from "vite";
-import { backendHeaders, httpHostCalls } from "./hostCalls.js";
+import { backendFromEnv, backendHeaders, DEFAULT_HOST_CALL_PATH, hostCallPath, httpHostCalls } from "./hostCalls.js";
 import { BARE_COMMANDS_ENVIRONMENT, BARE_COMMANDS_MODULE_ID, type CommandEntryOptions, COMMANDS_MODULE_ID, bareCommandsModule, commandFiles, commandsEntry, commandsEntrySource, commandsModule, compileEntryWithCommands } from "./commandFiles.js";
 import type { CommandFile } from "./commandFiles.js";
 import { clientPackages, importsServerRenderer, packageDir as installedPackageDir, packageEntryInGraph, polyfillsToTrace, traceableByName } from "./clientPackages.js";
@@ -271,14 +271,14 @@ export interface RscKitOptions {
   /**
    * Where `rpc()` goes while `vite dev` is serving.
    *
-   * A built deployment installs this itself — the server that runs
-   * createRscHandler passes `hostCalls`. The dev server has no such server in
-   * front of it, so without this every rpc() during development is refused and
-   * any page whose data comes from the backend renders blank.
+   * Each part defaults to the environment: RSC_BACKEND, then APP_URL, for the
+   * backend; RSC_HOST_CALL_SECRET for the secret; RSC_HOST_CALL_PATH for the
+   * path. A Laravel app's .env already has the first two, which is the
+   * difference between "configure the dev server" and "it works".
    *
-   * Both halves default to the app's own .env, which for a Laravel app already
-   * has them: APP_URL for the backend and RSC_HOST_CALL_SECRET for the secret.
-   * That is the difference between "configure the dev server" and "it works".
+   * `endpoint` and `secret` are the dev server's alone: a built server reads
+   * its backend from the process it runs in, so a build carries no address
+   * and no secret. `path` is the backend's own route and is built in.
    */
   hostCall?: { endpoint?: string; secret?: string; path?: string };
 
@@ -295,11 +295,10 @@ export interface RscKitOptions {
    * waiting to be filed. `false` restores the plain 404.
    *
    * The built server forwards too — the entry that carries this is the one
-   * Nitro bundles — with the origin read at build time from the project's
-   * .env, while host calls read it from the process at runtime. A build on a
-   * machine whose .env names a different backend than production's sets
-   * RSC_BACKEND for the build. The name predates that: it was the dev server's
-   * alone before Nitro built the server from the same entry.
+   * Nitro bundles — and reads the origin from the process it runs in, as
+   * host calls do, so a build carries no address. The name predates that: it
+   * was the dev server's alone before Nitro built the server from the same
+   * entry.
    */
   devFallback?: string | false;
 
@@ -357,7 +356,7 @@ export interface RscKitOptions {
    */
   hostGlobal?: string;
   /**
-   * JSON file of `{urlPattern, slot}` entries naming the routes the client
+   * JSON file of `{pattern, slot}` entries naming the routes the client
    * router should intercept rather than navigate to. Written by the host,
    * which owns route discovery.
    */
@@ -1224,9 +1223,6 @@ export function normaliseBackendPaths(
   return out;
 }
 
-/** Where host calls go on the backend, unless `hostCall.path` or RSC_HOST_CALL_PATH says. */
-const DEFAULT_HOST_CALL_PATH = "/__rsc/host-call";
-
 /**
  * The prefixes a backend owns, as the route patterns the browser already reads
  * for a route.ts: the prefix, and everything under it.
@@ -1441,7 +1437,7 @@ function resolvePaths(options: RscKitOptions): void {
     options.packageDir || process.env.RSC_PACKAGE_DIR || thisDir(),
   );
   subdomains = normaliseSubdomains(options.subdomains);
-  backendPaths = normaliseBackendPaths(options.backendPaths, options.hostCall?.path ?? process.env.RSC_HOST_CALL_PATH ?? DEFAULT_HOST_CALL_PATH);
+  backendPaths = normaliseBackendPaths(options.backendPaths, hostCallPath(process.env, options.hostCall?.path));
   hostGlobal = options.hostGlobal || process.env.RSC_HOST_GLOBAL || "rpc";
   interceptManifestFile = resolve(
     options.interceptManifestFile ||
@@ -1672,7 +1668,7 @@ function writeGenerated(path: string, content: string): void {
 const HOST_SEGMENTS = new Set(["domain", "host"]);
 
 /** `[...path]` → catchAll, `[id]` → param, `[domain]` at the top → host, `(group)` → nothing at all. */
-function urlSegments(componentName: string): RouteSegment[] {
+export function urlSegments(componentName: string): RouteSegment[] {
   const parts = componentName.split("/").slice(1, -1);
   const segments: RouteSegment[] = [];
 
@@ -1705,7 +1701,16 @@ function urlSegments(componentName: string): RouteSegment[] {
     // An interception marker says which url this replaces, not what it is
     // called: (.)photo intercepts the sibling /photo. Left in place the
     // manifest would claim a route at /(.)photo, which nothing can navigate to.
-    segments.push({ type: "static", value: part.replace(/^\(\.{1,3}\)/, "") });
+    // And it says where that url starts: (..) one segment up from here, once
+    // for each time it is written, and (...) at the root. Every parent was
+    // kept, so feed/@modal/(..)photo intercepted /feed/photo - a url the
+    // app does not have - and never /photo.
+    const markers = /^(?:\(\.{1,3}\))+/.exec(part)?.[0] ?? "";
+
+    if (markers.includes("(...)")) segments.length = 0;
+    else segments.splice(Math.max(0, segments.length - (markers.match(/\(\.\.\)/g)?.length ?? 0)));
+
+    segments.push({ type: "static", value: part.slice(markers.length) });
   }
 
   return segments;
@@ -1921,7 +1926,8 @@ function routeManifest(): RouteManifest {
     });
   }
 
-  const clash = samePageUrl(routes) ?? sameRouteName([...routes.map((route) => ({ file: route.component, routeName: route.routeName })), ...[...apiRoutes.values()].map((api) => ({ file: api.name, routeName: api.routeName }))]) ?? pageUnderBackendPath(routes, backendPaths) ?? subdomainProblem(routes, subdomains, siteHosts.length > 0) ?? backendPathOnSubdomain(backendPaths, subdomains);
+  const ownApis = [...apiRoutes.values()].filter((api) => !api.generated).map((api) => ({ name: api.name, segments: urlSegments(api.name) }));
+  const clash = samePageUrl(routes) ?? sameApiUrl(routes, ownApis) ?? unroutableSegment([...routes.map((route) => ({ file: route.component, segments: route.segments })), ...ownApis.map((api) => ({ file: api.name, segments: api.segments })), ...intercepts.map((entry) => ({ file: entry.component, segments: entry.segments }))]) ?? sameRouteName([...routes.map((route) => ({ file: route.component, routeName: route.routeName })), ...[...apiRoutes.values()].map((api) => ({ file: api.name, routeName: api.routeName }))]) ?? pageUnderBackendPath(routes, backendPaths) ?? subdomainProblem(routes, subdomains, siteHosts.length > 0) ?? backendPathOnSubdomain(backendPaths, subdomains);
 
   if (clash) throw new Error(clash);
 
@@ -3719,6 +3725,66 @@ export function samePageUrl(routes: { component: string; segments: RouteSegment[
   return null;
 }
 
+/**
+ * A route.ts at a url a page has, or two route.ts at one. The api route is
+ * matched first, so the page was simply never reached - or the second
+ * route.ts was not - and the build said nothing, where the manifest's own
+ * description of an api route says a url cannot be both.
+ */
+export function sameApiUrl(
+  pages: { component: string; segments: RouteSegment[] }[],
+  apis: { name: string; segments: RouteSegment[] }[],
+): string | null {
+  const key = (segments: RouteSegment[]) =>
+    segments.map((segment) => (segment.type === "static" ? `s:${segment.value}` : segment.type)).join("/");
+  const seen = new Map(pages.map((page) => [key(page.segments), page.component]));
+
+  for (const api of apis) {
+    const first = seen.get(key(api.segments));
+
+    if (first) {
+      return (
+        `[rsc-kit] ${first} and ${api.name} both answer ${patternOf(api.segments.filter((segment) => segment.type !== "host"))}. ` +
+        "A url is a page or a route.ts, and only one of each: the route.ts would answer and the other would never be reached. Keep one."
+      );
+    }
+
+    seen.set(key(api.segments), api.name);
+  }
+
+  return null;
+}
+
+/**
+ * A directory name the router cannot honour: a catch-all with more path
+ * after it, which swallowed that path and matched urls it should not have;
+ * and an optional catch-all, `[[...name]]`, which was built as a parameter
+ * for one segment, named `[...name]`.
+ */
+export function unroutableSegment(entries: { file: string; segments: RouteSegment[] }[]): string | null {
+  for (const { file, segments } of entries) {
+    const optional = segments.find((segment) => segment.type !== "static" && /[[\]]/.test(segment.value));
+
+    if (optional) {
+      return (
+        `[rsc-kit] ${file} has an optional catch-all directory, [[...name]], which is not supported. ` +
+        "A catch-all, [...name], already matches the url with nothing after it - its value is then the empty string."
+      );
+    }
+
+    const at = segments.findIndex((segment) => segment.type === "catchAll");
+
+    if (at !== -1 && at !== segments.length - 1) {
+      return (
+        `[rsc-kit] ${file} has a directory after its catch-all, [...${segments[at].value}]. ` +
+        "A catch-all takes the rest of the url, so nothing can come after it: put the catch-all last."
+      );
+    }
+  }
+
+  return null;
+}
+
 /** `/posts/[slug]` — the pattern, in the shape the app writes its links in. */
 function patternOf(segments: RouteSegment[]): string {
   if (segments.length === 0) return "/";
@@ -5067,7 +5133,7 @@ function onBackendPath(pathname: string): boolean {
 // the backend, never through here. A browser asking for it here was handed on
 // like any url nothing owns, so the secret was all that stood in front of it.
 function isHostCallPath(pathname: string): boolean {
-  const path = (typeof process !== 'undefined' && process.env.RSC_HOST_CALL_PATH) || ${JSON.stringify(hostCallOptions?.path ?? DEFAULT_HOST_CALL_PATH)}
+  const path = hostCallPath(typeof process === 'undefined' ? {} : process.env, ${JSON.stringify(hostCallOptions?.path ?? "")})
   const asked = pathname.replace(/\\/+$/, '')
 
   return asked === path || asked.startsWith(path + '/')
@@ -5283,17 +5349,14 @@ function installHostCallsOnce(): void {
   // calls to a server that may not be running.
   if (currentHost) return
 
-  const origin = process.env.RSC_BACKEND ?? process.env.APP_URL
-  const secret = process.env.RSC_HOST_CALL_SECRET
+  // Both an address and a secret, or neither - decided where the dev server
+  // decides it. The path is the config's when it named one: the address and
+  // the secret are the deployment's and are never built in.
+  const backend = backendFromEnv(process.env, { path: __HOST_CALL_PATH__ })
 
-  // Both, or neither: a secret without a backend has nowhere to go, and a
-  // backend without one is refused at the door. See the dev server, which
-  // gates on exactly the same pair.
-  if (!origin || !secret) return
+  if (!backend) return
 
-  const path = process.env.RSC_HOST_CALL_PATH ?? '/__rsc/host-call'
-
-  installHostFn(httpHostCalls({ endpoint: origin.replace(/\\/$/, '') + path, secret, headers: backendHeaders(process.env.RSC_BACKEND_HEADERS) }))
+  installHostFn(httpHostCalls({ endpoint: backend.endpoint, secret: backend.secret, headers: backendHeaders(process.env.RSC_BACKEND_HEADERS) }))
 }
 
 `;
@@ -5511,7 +5574,7 @@ import { withoutPayloadKey } from ${JSON.stringify(join(packageDir, "js/payloadK
 import { cachingOf, finishCacheable, keptBodyOf } from ${JSON.stringify(join(packageDir, "pageCache"))}
 import { inlineHashes, newNonce, policyHeaderName, policyValue } from ${JSON.stringify(join(packageDir, "csp"))}
 import { createRscHandler, notFoundRouteOf, pageSaidNotFound, queryAndParams } from ${JSON.stringify(join(packageDir, "host"))}
-import { backendHeaders, backendTarget, httpHostCalls } from ${JSON.stringify(join(packageDir, "hostCalls"))}
+import { backendFromEnv, backendHeaders, backendTarget, hostCallPath, httpHostCalls } from ${JSON.stringify(join(packageDir, "hostCalls"))}
 import { answerAtBuild, awaitingBuildAnswer, buildAnswerer, buildBudget, onBuildAnswer } from ${JSON.stringify(join(packageDir, "buildScope"))}
 import { backendVersions, installBackendVersionSource } from ${JSON.stringify(join(packageDir, "changed"))}
 import { RefreshOn } from ${JSON.stringify(join(packageDir, "js/refreshOn"))}
@@ -7023,7 +7086,27 @@ async function runMiddleware(component: string, props: Record<string, unknown> =
     }
   }
 
-  for (const name of middlewareChains[component] ?? []) {
+  const chain = middlewareChains[component] ?? []
+
+  if (chain.length === 0) return
+
+  // Once per request, as the backend's guards above are. A host with a store
+  // of built pages asks before it looks in it, and when nothing is stored the
+  // render asked again: every middleware.ts ran twice, set its cookies twice
+  // and made its calls twice, on every page that was not stored. Keyed by the
+  // props as well, and never recorded for a chain that threw.
+  const passed = guardsPassed()
+  let asked: string | undefined
+
+  try {
+    asked = 'middleware.ts ' + component + ' ' + JSON.stringify(props)
+  } catch {
+    // Props that cannot be written down are simply checked each time.
+  }
+
+  if (asked !== undefined && passed?.has(asked)) return
+
+  for (const name of chain) {
     const guard = components[name]
 
     // A declared guard that is not in the bundle is not "no guard" — it is a
@@ -7052,6 +7135,8 @@ async function runMiddleware(component: string, props: Record<string, unknown> =
       await check(props)
     }
   }
+
+  if (asked !== undefined) passed?.add(asked)
 }
 
 // SPA-navigation Flight stream (worker: rsc-stream).
@@ -8384,7 +8469,7 @@ export async function handleRscPprShell(
  * server rendering live pages it had already frozen. The gate is the mode, not
  * the file.
  */
-${backendPathConsts()}${fallbackOrigin === false ? "" : FALLBACK_CONSTS.replace("__ORIGIN__", JSON.stringify(fallbackOrigin))}${NITRO_HOST_CALLS}
+${backendPathConsts()}${fallbackOrigin === false ? "" : FALLBACK_CONSTS.replace("__ORIGIN__", JSON.stringify(fallbackOrigin))}${NITRO_HOST_CALLS.replace("__HOST_CALL_PATH__", JSON.stringify(hostCallOptions?.path ?? ""))}
 let devHandler: ((request: Request) => Promise<Response | null>) | null = null
 
 export default async function handler(request: Request): Promise<Response> {
@@ -9068,16 +9153,29 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
  * an ordering that only worked because the two steps happened to be in the
  * right sequence.
  */
-function interceptManifest(): Array<{ urlPattern: string; slot: string }> {
-  return routeManifest().intercepts.map((entry) => ({
-    // The client writes [id] where a Laravel route writes {id}.
-    urlPattern:
-      "/" +
+export function interceptManifest(
+  intercepts: { segments: RouteSegment[]; slot: string }[] = routeManifest().intercepts,
+): Array<{ pattern: string; slot: string }> {
+  return intercepts.map((entry) => ({
+    // A regular expression's source, written here where a segment's kind is
+    // known. The client used to build one from the directory names, and
+    // could not: a catch-all reached it as [path] and matched one segment,
+    // [post-id] became a character class that threw on every navigation, and
+    // the dot in a directory name matched any character.
+    pattern:
+      "^" +
       entry.segments
         .map((seg) =>
-          seg.type === "static" ? seg.value : "[" + seg.value + "]",
+          seg.type === "static"
+            ? "/" + seg.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+            : seg.type === "catchAll"
+              ? "(?:/.*)?"
+              : seg.type === "host"
+                ? ""
+                : "/[^/]+",
         )
-        .join("/"),
+        .join("") +
+      "/?$",
     slot: entry.slot,
   }));
 }
@@ -10802,14 +10900,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       //
       // Naming devFallback explicitly opts in regardless: someone who wrote
       // the address down means it.
-      const backendSecret =
-        hostCallOptions?.secret ?? backendEnv.RSC_HOST_CALL_SECRET;
-      const detected = backendSecret
-        ? (hostCallOptions?.endpoint ??
-          backendEnv.RSC_BACKEND ??
-          backendEnv.APP_URL ??
-          "")
-        : "";
+      const detected = backendFromEnv(backendEnv, hostCallOptions)?.origin ?? "";
 
       // false turns forwarding off. A string from the config is fixed; what
       // the env says is only the dev server's - a build reads its backend at
@@ -11175,17 +11266,11 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // these, which is what makes this need no configuring: APP_URL is the
         // backend and RSC_HOST_CALL_SECRET is the secret it checks.
         const fromEnv = loadEnv(server.config.mode, projectRoot, "");
-        const secret = hostCallOptions?.secret ?? fromEnv.RSC_HOST_CALL_SECRET;
-        const origin =
-          hostCallOptions?.endpoint ?? fromEnv.RSC_BACKEND ?? fromEnv.APP_URL;
+        const backend = backendFromEnv(fromEnv, hostCallOptions);
 
-        if (!secret || !origin) return;
+        if (!backend) return;
 
-        const path =
-          hostCallOptions?.path ??
-          fromEnv.RSC_HOST_CALL_PATH ??
-          "/__rsc/host-call";
-        const endpoint = origin.replace(/\/$/, "") + path;
+        const { endpoint, secret } = backend;
 
         try {
           const entry = await env.runner.import(join(genDir, "entry.rsc.tsx"));

@@ -108,6 +108,7 @@ describe('what the server keeps', () => {
       name: 'c1',
       form: z.object({ type: z.enum(['person', 'business']), company: z.string().min(2).optional(), title: z.string(), slug: z.string().min(1) }),
       fields: { company: { visible: { when: 'type', is: 'business' } }, slug: { from: { field: 'title' } } },
+      theme: { BlueprintForm: () => null },
       handle: (values) => void saved.push(values),
     })
 

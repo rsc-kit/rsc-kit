@@ -111,6 +111,23 @@ describe('what the host is asked', () => {
     expect(asked).toHaveLength(2)
   })
 
+  // The same for a middleware.ts. A host with a store of built pages asks
+  // before it looks in it, and the render asked again when nothing was
+  // stored: two runs, and here two of each cookie, on every such page.
+  test('a middleware.ts runs once when the host has a store of built pages', async () => {
+    const { createRscHandler } = await import('../../src/host')
+    const cookiesFrom = async (options: Record<string, unknown>) => {
+      const handle = createRscHandler({ engine, manifest: engine.manifest(), ...options } as never)
+      const response = (await handle(new Request('http://app.test/writes')))!
+
+      await response.text()
+
+      return response.headers.getSetCookie()
+    }
+
+    expect(await cookiesFrom({ prerendered: async () => null })).toEqual(await cookiesFrom({}))
+  })
+
   test('a refusal is never remembered as a pass', async () => {
     let answer: unknown = 'no'
     const asked = hostAnswering(() => answer)

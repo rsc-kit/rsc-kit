@@ -219,6 +219,12 @@ Built from the visitor's own request:
   percent-encoded as a query value. The holes may read the query.
 - The visitor's headers and cookies, so the page's guards run as they would
   for the document, less `Accept-Encoding`.
+- **Not the visitor's `Forwarded`, `X-Forwarded-*` or `X-Real-IP`.** The
+  edge removes any that arrived and sets its own - `X-Forwarded-Host` and
+  `X-Forwarded-Proto` from the url it was asked, `X-Forwarded-For` from the
+  address it saw - on this call and on every other it makes to the origin.
+  The origin believes them: a visitor's copy would choose the host the
+  page's guards, redirects and tenants see.
 - `Edge-Token`, and `Edge-Build` set to the shell's build.
 - `Edge-Nonce`, for a shell from `nonceShells`: the nonce the edge put in the
   page's policy.

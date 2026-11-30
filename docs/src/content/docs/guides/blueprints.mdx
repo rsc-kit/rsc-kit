@@ -129,6 +129,11 @@ export default async function Settings() {
   post another. `update` must check the visitor may change that record: by
   comparing it with the session's user, or in Laravel, in the `FormRequest`'s
   `authorize()`.
+- **A blueprint with a `theme` is a public form.** Its `handle` and `update`
+  answer a post from anyone, whether or not a page draws it, and a panel
+  that uses the same blueprint does not put its `authorize` in front of
+  them. A blueprint only a panel uses takes no `theme`, and then only the
+  panel can save through it.
 - A blueprint may have `handle`, `update` or both. Drawing it for one it
   doesn't have says so.
 - `honeypot: false` drops the [bot trap](#stopping-bots) for a form only

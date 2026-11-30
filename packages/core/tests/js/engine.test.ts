@@ -1334,7 +1334,7 @@ describe("intercept manifest reaches the browser entry", () => {
 
     // Passed to the bootstrap, not merely present in the file.
     expect(entry).toContain(
-      'createViteRscApp(document, [{"urlPattern":"/shop/item/[id]","slot":"modal"}], ',
+      'createViteRscApp(document, [{"pattern":"^/shop/item/[^/]+/?$","slot":"modal"}], ',
     );
 
     cleanup();

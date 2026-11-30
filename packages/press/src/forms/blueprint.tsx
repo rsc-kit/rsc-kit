@@ -212,6 +212,7 @@ export function defineBlueprint(
     update,
     redirect: definition.redirect ?? null,
     honeypot: definition.honeypot !== false,
+    drawn: definition.theme !== undefined,
   })
 
   const { theme } = definition

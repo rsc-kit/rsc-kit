@@ -105,6 +105,8 @@ interface Slot {
   readVia: Map<string, unknown>;
   /** Work to run once the answer is on its way - see after(). */
   after: (() => unknown)[];
+  /** Set once the host has taken that work: where anything queued later goes - see takeAfterWork(). */
+  afterTaken?: (work: Promise<void>) => void;
   /** The props the page was rendered with - its params and searchParams - for a region rendered inside it to read. */
   pageProps?: Record<string, unknown>;
   /**
@@ -1309,6 +1311,16 @@ export function after(work: () => unknown): void {
     return;
   }
 
+  // The answer already exists and the host has taken what was queued for
+  // it: a component under a Suspense boundary, rendering as the body
+  // streams. Queued, it waited for a second taking that never came, and the
+  // audit row it was to write was dropped without a word.
+  if (store.afterTaken) {
+    store.afterTaken(Promise.resolve().then(work).then(() => {}, reportAfter));
+
+    return;
+  }
+
   store.after.push(work);
 }
 
@@ -1334,11 +1346,18 @@ function reportAfter(error: unknown): void {
 /**
  * @internal For the host: the work `after()` collected for this request, as
  * one promise that never rejects. Taken once; a second call has nothing.
+ * Work queued after this - the body is still streaming - is started as it is
+ * queued and given to `late`, which is where a Worker's waitUntil goes.
  */
-export function takeAfterWork(): Promise<void> | null {
+export function takeAfterWork(late: (work: Promise<void>) => void = () => {}): Promise<void> | null {
   const store = scope()?.getStore();
 
-  if (!store || store.after.length === 0) return null;
+  if (!store) return null;
+
+  // From here on after() runs its work at once and hands it to `late`.
+  store.afterTaken = late;
+
+  if (store.after.length === 0) return null;
 
   const work = store.after.splice(0);
 

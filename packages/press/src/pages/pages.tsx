@@ -51,7 +51,9 @@ export interface PagesDefinition {
   revalidate?: number | false
 }
 
-const SLUG = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/
+// The hyphen is escaped for the browser: it compiles a pattern with the v
+// flag, where a bare one in a class is an error, and the attribute was dropped.
+const SLUG = /^[a-z0-9\-]+(\/[a-z0-9\-]+)*$/
 
 type Issue = { message: string; path: string[] }
 
@@ -215,7 +217,12 @@ export function definePages(definition: PagesDefinition) {
    * however many ask, and kept between requests for `revalidate` seconds or
    * until a page is saved - so a visit does not ask the source at all.
    */
-  const find = revalidate === false ? cache(lookup) : cache(lookup, { key: `press.pages.${name}`, revalidate, tags: [tag] })
+  const kept = revalidate === false ? cache(lookup) : cache(lookup, { key: `press.pages.${name}`, revalidate, tags: [tag] })
+
+  // A catch-all is handed every url nothing else answers. One that could not
+  // be a slug is no page, said without asking the source or keeping the
+  // answer: a run of junk paths was a query each, and pushed real pages out.
+  const find = async (path: string): Promise<PageRow | null> => (path === '' || (path.length <= 200 && SLUG.test(path)) ? kept(path) : null)
 
   const pathOf = async (params: Promise<Record<string, string | undefined>>) => String(Object.values(await params)[0] ?? '')
 

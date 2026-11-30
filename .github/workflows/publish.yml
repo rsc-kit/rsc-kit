@@ -12,11 +12,25 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      # Everything this job runs is named by commit, not by a tag that can be
+      # moved: it is the one job that can stage a package.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
 
+      # A release is a commit main has, which is a commit CI passed. The tag
+      # ruleset says where a tag may be created, not what it points at.
+      - name: The tag is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      # No shared cache: any job of a CI run on main can write it, and what
+      # it holds would be installed here unchecked. The lockfile is the list.
       - uses: ./.github/actions/bun-setup
+        with:
+          cache: "false"
+          frozen: "true"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -35,8 +49,14 @@ jobs:
       - name: Set version from release tag
         run: node scripts/versions.mjs "${GITHUB_REF_NAME#v}"
 
+      # The five packages, and nothing else. `--filter "*"` built every
+      # example too - their whole dependency trees, and a `go run` - in the
+      # job that holds the token to stage with.
       - name: Build
-        run: bun run --filter "*" build
+        run: |
+          for package in core create cli mcp press; do
+            bun run --filter "./packages/$package" build
+          done
 
       # The one check worth repeating here. CI already ran it on main, but it
       # is the only thing that can see the difference between the repo and the
@@ -100,6 +120,15 @@ jobs:
       - name: Say how to ship them
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
+
+          # What was staged, for the person approving to hold against a
+          # build of the tag: `npm pack --dry-run --json` in each package.
+          {
+            echo "### Staged at $VERSION"
+            for package in core create mcp cli press; do
+              echo "- \`$package\` $(cd packages/$package && npm pack --dry-run --json --ignore-scripts 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s)[0].integrity))')"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
 
           echo "::notice::All five staged at $VERSION. Nothing is live yet."
           echo

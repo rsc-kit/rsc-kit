@@ -49,6 +49,18 @@ describe('a subdomain no route begins with', () => {
     expect(told).toEqual([])
   })
 
+  test("the site's own name with its closing dot is the site, and a header that is no host is not believed", async () => {
+    told.length = 0
+
+    // shop.test. is shop.test, fully qualified - it was routed as a tenant.
+    await ask({ host: 'shop.test.' })
+    await ask({ host: 'shop.test.:443' })
+    // A slash became a tenant segment with a slash in it.
+    await ask({ host: '127.0.0.1:3000', 'x-forwarded-host': 'a/b.shop.test' })
+
+    expect(told).toEqual([])
+  })
+
   test('the message names the folder to add', () => {
     expect(unroutedHostMessage('merchant.shop.test:443', 'merchant')).toBe(
       "[rsc-kit] merchant.shop.test has no app/merchant/ - served by path, as the site's own. Add app/merchant/ to route the subdomain there.",

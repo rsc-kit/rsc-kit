@@ -17,7 +17,8 @@
 //   out/docs/index.rsc
 //   out/assets/…              the browser bundle
 
-import { pathKey } from './prerender.js'
+import { pathKey, storedPayloadName } from './prerender.js'
+import { depthPayloadName } from './js/payloadKey.js'
 import type { PrerenderResult } from './prerender.js'
 import type { RouteManifest } from './manifest.js'
 import { inlineHashes, policyMeta, withPolicyMeta } from './csp.js'
@@ -183,7 +184,7 @@ export async function exportSite(options: ExportOptions): Promise<{ pages: numbe
     } else {
       await copy(`${key}.html`, `${dir}index.html`)
     }
-    await copy(`${key}.flight`, `${dir}${payloadName}`)
+    await copy(storedPayloadName(key), `${dir}${payloadName}`)
 
     // One file per depth a client might already hold, addressed by name
     // because a file server cannot vary on a header. Without these every
@@ -191,11 +192,11 @@ export async function exportSite(options: ExportOptions): Promise<{ pages: numbe
     // the pages retained behind it — so going back does not restore the form
     // you were filling in.
     for (let depth = 1; ; depth++) {
-      const variant = await read(`${key}.seg${depth}.flight`)
+      const variant = await read(storedPayloadName(key, depth))
 
       if (variant === null) break
 
-      await write(`${dir}${payloadName.replace(/^index\./, `index.seg${depth}.`)}`, variant)
+      await write(`${dir}${depthPayloadName(payloadName, depth)}`, variant)
     }
 
     pages++

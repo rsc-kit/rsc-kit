@@ -1425,6 +1425,41 @@ NewPrinter(tag).Sprintf, or a map.
 Guide: read_guide('guides/internationalisation').`,
   },
   {
+    topic: 'vite-config',
+    summary: 'The vite.config.ts an app needs - nitro() builds the server and a build without it is refused; Tailwind needs an @source covering the app tree',
+    body: `\`\`\`ts
+import { defineConfig } from 'vite'
+import { nitro } from 'nitro/vite'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { rscKit } from '@rsc-kit/core/vite'
+
+export default defineConfig({
+  plugins: [nitro({ preset: 'node', serveStatic: 'inline' }), rscKit(), react(), tailwindcss()],
+})
+\`\`\`
+
+nitro() is not optional: it builds the server around the route tree. A vite
+build without it is REFUSED ("vite build has no nitro() plugin") - add the
+plugin and install nitro at the pinned version (how_to bun). The preset is
+where it runs: node, bun, cloudflare_module, vercel.
+
+TAILWIND NEEDS @source over the app tree, in the stylesheet:
+
+\`\`\`css
+@import 'tailwindcss';
+@source '../';
+\`\`\`
+
+A server component never enters the browser bundle, so without it every class
+a server component uses is missing from the CSS, the build succeeds, and the
+page arrives unstyled. The build WARNS "imports Tailwind with no @source
+covering src/app" and names the line to add. In a Laravel app the styles.css
+init wrote imports resources/css/app.css and carries the @source itself.
+
+Full guide: read_guide({ slug: 'installation' }).`,
+  },
+  {
     topic: 'fonts',
     summary: 'Self-hosted fonts from npm, and porting next/font',
     body: `There is no font loader. Install the font from Fontsource, import its

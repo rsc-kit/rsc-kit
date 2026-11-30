@@ -217,6 +217,8 @@ const FACTS: Fact[] = [
   { fact: "useAction takes a backend's generated stub, and onSuccess gets what the backend returned", recipe: /A backend's generated stub takes useAction too/, guide: /A backend's generated stub works the same way/, boost: 'useAction(verification.send)' },
   { fact: 'a parameter name is used once per url, and never __proto__, constructor or prototype: the build refuses either', recipe: /Each \[param\] in a url needs its own name/, guide: /Each parameter needs its own name/, boost: null, why: 'about the app/ tree, which a Laravel app writes the same way as any other; the build error names the file and says what to do' },
   { fact: "the backend's actions are one \"use server\" module per class under server-actions/, an __invoke its default export", recipe: /import \* as\norders from '\.\/server-actions\/orders'/, guide: /import \* as orders from '\.\.\/\.\.\/server-actions\/orders'/, boost: "server-actions/orders" },
+  { fact: 'a vite build with no nitro() plugin is refused with the line to add, since it would write no server', recipe: /A vite\s+build without it is REFUSED/, guide: /`vite build` without it is refused/, boost: null, why: 'rsc:install writes nitro() into a Laravel app\'s vite.config.ts; it meets the refusal only by removing it, and the message names the line' },
+  { fact: 'a stylesheet importing Tailwind needs an @source covering the app tree, and the build warns when no stylesheet has one', recipe: /TAILWIND NEEDS @source over the app tree/, guide: /The build warns when a stylesheet\s+importing Tailwind has no `@source`/, boost: null, why: 'the styles.css rsc-kit init writes in a Laravel app already carries the @source, so a Laravel author does nothing' },
 ]
 
 describe('what agents are told', () => {

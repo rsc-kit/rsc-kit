@@ -45,7 +45,7 @@ interface StandardSchemaResult<Output> {
  * rather than any field, and goes under the empty string, which is where a
  * component that wants to render it can look.
  */
-function fieldOf(path: StandardSchemaResult<unknown>['issues'] extends undefined ? never : NonNullable<StandardSchemaResult<unknown>['issues']>[number]['path']): string {
+function fieldOf(path: NonNullable<StandardSchemaResult<unknown>['issues']>[number]['path']): string {
   if (!path || path.length === 0) return ''
 
   return path
@@ -53,7 +53,12 @@ function fieldOf(path: StandardSchemaResult<unknown>['issues'] extends undefined
     .join('.')
 }
 
-/** Issues grouped by field, in the shape the form already reports. */
+/**
+ * Issues grouped by field, in the shape the form already reports.
+ *
+ * The one copy: a page's `searchParams` and `body` schemas (`routeSchema.ts`)
+ * group their refusals with it too, so a field reads the same in both.
+ */
 export function issuesToErrors(
   issues: NonNullable<StandardSchemaResult<unknown>['issues']>,
 ): Record<string, string[]> {

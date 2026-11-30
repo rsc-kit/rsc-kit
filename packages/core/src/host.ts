@@ -23,7 +23,7 @@ import {
   retentionKey,
   sharedDepth,
 } from "./routing.js";
-import { PARAM_PLACEHOLDER, pathKey, patternKey } from "./prerender.js";
+import { PARAM_PLACEHOLDER, pathKey, patternKey, storedPayloadName } from "./prerender.js";
 import { apiKey } from "./apiPrerender.js";
 import { setPurgeSubdomains } from "./purge.js";
 import { bareHost, hostPath, hostSegment, routableHost, siteFromRequest, subdomainHref, subdomainRedirect } from "./hostRouting.js";
@@ -2794,8 +2794,8 @@ export function createRscHandler(
     // The variant for exactly this depth, or the whole document. Anything else
     // would be a payload for a boundary the client is not holding.
     const variant =
-      shared > 0 ? await read(`${key}.seg${shared}.flight`) : null;
-    const payload = variant ?? (await read(`${key}.flight`));
+      shared > 0 ? await read(storedPayloadName(key, shared)) : null;
+    const payload = variant ?? (await read(storedPayloadName(key)));
 
     if (payload === null) return null;
 
@@ -2816,7 +2816,7 @@ export function createRscHandler(
       }),
     });
 
-    storedAs.set(answer, variant ? `${key}.seg${shared}.flight` : `${key}.flight`);
+    storedAs.set(answer, storedPayloadName(key, variant ? shared : 0));
 
     return answer;
   }

@@ -13,7 +13,8 @@ interface Signature {
   params: JsonSchema[]
 }
 
-const isMap = (value: unknown): value is JsonSchema => typeof value === 'object' && value !== null && !Array.isArray(value)
+/** A JSON object: what a manifest's every map and schema has to be. */
+export const isMap = (value: unknown): value is JsonSchema => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 function resolved(schema: JsonSchema, defs: Record<string, JsonSchema>): JsonSchema {
   const ref = schema.$ref

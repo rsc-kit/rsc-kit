@@ -14,9 +14,9 @@ import {
 import { isUpdated, markStale } from "./updateStore.js";
 import { navigationAbandoned, navigationCommitted, navigationReached, navigationStarted } from "./perf.js";
 import { preloadChunks } from "./chunkPreload.js";
-import { isSafeRedirect } from "../safeUrl.js";
+import { isExternalUrl, isSafeRedirect } from "../safeUrl.js";
 import { isPayload, redirectedBack, reportClientFailure } from "./errors.js";
-import { keyedPayloadUrl } from "./payloadKey.js";
+import { depthPayloadName, keyedPayloadUrl } from "./payloadKey.js";
 import type { Route } from "../routes.js";
 import { reportReachable } from "./onlineStore.js";
 import { clearSlots, setSlot } from "./slotStore.js";
@@ -354,7 +354,7 @@ export function payloadUrl(url: string, held: string[] = heldLayouts): string {
   // root, and replacing the root throws away every page retained behind it.
   const name =
     segments && segments.depth > 0
-      ? staticPayloadSuffix.replace(/^index\./, `index.seg${segments.depth}.`)
+      ? depthPayloadName(staticPayloadSuffix, segments.depth)
       : staticPayloadSuffix;
 
   return `${path}/${name}${parsed.search}`;
@@ -803,16 +803,6 @@ export function placed(url: string, host = location.hostname): string {
   if (labels.includes(first)) return `//${first}.${site}${rest[0] == "/" ? rest : "/" + rest}`;
 
   return onLabel ? "//" + site + url : url;
-}
-
-function isExternalUrl(url: string): boolean {
-  try {
-    return (
-      new URL(url, window.location.origin).origin !== window.location.origin
-    );
-  } catch {
-    return false;
-  }
 }
 
 /**

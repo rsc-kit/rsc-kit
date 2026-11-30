@@ -5197,15 +5197,17 @@ const FALLBACK_BODY = `  const FALLBACK_ORIGIN = fallbackOrigin()
 
   // And never the visitor's own. The backend trusts this proxy, so an
   // X-Forwarded-For the browser wrote would be read as the client address -
-  // a visitor choosing their own IP for a throttle on /login. Nothing here
-  // knows the peer's address to put in its place, so the chain is dropped
-  // unless this server sits behind a proxy of its own that wrote it, which
-  // RSC_TRUST_FORWARDED=1 says.
-  if (!(typeof process !== 'undefined' && process.env.RSC_TRUST_FORWARDED === '1')) {
-    for (const name of ['x-forwarded-for', 'forwarded', 'x-real-ip', 'x-client-ip', 'x-forwarded-port', 'x-forwarded-prefix']) {
-      headers.delete(name)
-    }
+  // a visitor choosing their own IP for a throttle on /login. The chain is
+  // replaced by the one address the renderer itself derived - the peer, or
+  // the hop RSC_TRUST_FORWARDED says a proxy of this deployment appended -
+  // so the backend reads the same visitor here as in X-Rsc-Client-Ip.
+  for (const name of ['x-forwarded-for', 'forwarded', 'x-real-ip', 'x-client-ip', 'x-forwarded-port', 'x-forwarded-prefix']) {
+    headers.delete(name)
   }
+
+  const visitor = clientAddress(request)
+
+  if (visitor !== null) headers.set('x-forwarded-for', visitor)
 
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD'
 
@@ -5526,7 +5528,7 @@ ${
 import { shareRender } from ${JSON.stringify(join(packageDir, "sharedRenders"))}
 import { PathnameProvider } from ${JSON.stringify(join(packageDir, "js/PathnameProvider"))}
 import { DefaultRouteError } from ${JSON.stringify(join(packageDir, "js/DefaultRouteError"))}
-import { guardsPassed, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, "request"))}
+import { clientAddress, guardsPassed, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, "request"))}
 import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyError } from ${JSON.stringify(join(packageDir, "routeSchema"))}
 import { notFoundDigest, isNotFoundSignal, recordNotFound } from ${JSON.stringify(join(packageDir, "notFound"))}
 import { noteRequestRead, notePageProps, urlOf } from ${JSON.stringify(join(packageDir, "request"))}

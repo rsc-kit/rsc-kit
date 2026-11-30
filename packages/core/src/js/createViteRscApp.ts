@@ -85,7 +85,7 @@ function isRedirect(error: unknown): boolean {
 
 export async function createViteRscApp(
   container: Document | Element = document,
-  interceptEntries: { urlPattern: string; slot: string }[] = [],
+  interceptEntries: { pattern: string; slot: string }[] = [],
   options: { staticPayloads?: string | null; routes?: unknown[] | null; apiRoutes?: string[] } = {},
 ): Promise<void> {
   // The urls a route.ts answers: a link to one is an anchor, never a

@@ -108,7 +108,8 @@ interface CacheEntry {
 }
 
 interface InterceptEntry {
-  urlPattern: string;
+  /** A regular expression's source, written by the build. */
+  pattern: string;
   slot: string;
 }
 
@@ -595,18 +596,7 @@ function matchIntercept(url: string): string | null {
   }
 
   for (const entry of interceptManifest) {
-    // urlPattern already has a leading slash (e.g. "/docs/item/[id]")
-    const regex = new RegExp(
-      "^" +
-        entry.urlPattern
-          .replace(/\[\.\.\.(\w+)\]/g, "(.+)")
-          .replace(/\[(\w+)\]/g, "([^/]+)") +
-        "$",
-    );
-
-    if (regex.test(pathname)) {
-      return entry.slot;
-    }
+    if (new RegExp(entry.pattern).test(pathname)) return entry.slot;
   }
 
   return null;

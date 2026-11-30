@@ -356,7 +356,7 @@ export interface RscKitOptions {
    */
   hostGlobal?: string;
   /**
-   * JSON file of `{urlPattern, slot}` entries naming the routes the client
+   * JSON file of `{pattern, slot}` entries naming the routes the client
    * router should intercept rather than navigate to. Written by the host,
    * which owns route discovery.
    */
@@ -1668,7 +1668,7 @@ function writeGenerated(path: string, content: string): void {
 const HOST_SEGMENTS = new Set(["domain", "host"]);
 
 /** `[...path]` → catchAll, `[id]` → param, `[domain]` at the top → host, `(group)` → nothing at all. */
-function urlSegments(componentName: string): RouteSegment[] {
+export function urlSegments(componentName: string): RouteSegment[] {
   const parts = componentName.split("/").slice(1, -1);
   const segments: RouteSegment[] = [];
 
@@ -1701,7 +1701,16 @@ function urlSegments(componentName: string): RouteSegment[] {
     // An interception marker says which url this replaces, not what it is
     // called: (.)photo intercepts the sibling /photo. Left in place the
     // manifest would claim a route at /(.)photo, which nothing can navigate to.
-    segments.push({ type: "static", value: part.replace(/^\(\.{1,3}\)/, "") });
+    // And it says where that url starts: (..) one segment up from here, once
+    // for each time it is written, and (...) at the root. Every parent was
+    // kept, so feed/@modal/(..)photo intercepted /feed/photo - a url the
+    // app does not have - and never /photo.
+    const markers = /^(?:\(\.{1,3}\))+/.exec(part)?.[0] ?? "";
+
+    if (markers.includes("(...)")) segments.length = 0;
+    else segments.splice(Math.max(0, segments.length - (markers.match(/\(\.\.\)/g)?.length ?? 0)));
+
+    segments.push({ type: "static", value: part.slice(markers.length) });
   }
 
   return segments;
@@ -1917,7 +1926,8 @@ function routeManifest(): RouteManifest {
     });
   }
 
-  const clash = samePageUrl(routes) ?? sameRouteName([...routes.map((route) => ({ file: route.component, routeName: route.routeName })), ...[...apiRoutes.values()].map((api) => ({ file: api.name, routeName: api.routeName }))]) ?? pageUnderBackendPath(routes, backendPaths) ?? subdomainProblem(routes, subdomains, siteHosts.length > 0) ?? backendPathOnSubdomain(backendPaths, subdomains);
+  const ownApis = [...apiRoutes.values()].filter((api) => !api.generated).map((api) => ({ name: api.name, segments: urlSegments(api.name) }));
+  const clash = samePageUrl(routes) ?? sameApiUrl(routes, ownApis) ?? unroutableSegment([...routes.map((route) => ({ file: route.component, segments: route.segments })), ...ownApis.map((api) => ({ file: api.name, segments: api.segments })), ...intercepts.map((entry) => ({ file: entry.component, segments: entry.segments }))]) ?? sameRouteName([...routes.map((route) => ({ file: route.component, routeName: route.routeName })), ...[...apiRoutes.values()].map((api) => ({ file: api.name, routeName: api.routeName }))]) ?? pageUnderBackendPath(routes, backendPaths) ?? subdomainProblem(routes, subdomains, siteHosts.length > 0) ?? backendPathOnSubdomain(backendPaths, subdomains);
 
   if (clash) throw new Error(clash);
 
@@ -3710,6 +3720,66 @@ export function samePageUrl(routes: { component: string; segments: RouteSegment[
     }
 
     seen.set(key, route.component);
+  }
+
+  return null;
+}
+
+/**
+ * A route.ts at a url a page has, or two route.ts at one. The api route is
+ * matched first, so the page was simply never reached - or the second
+ * route.ts was not - and the build said nothing, where the manifest's own
+ * description of an api route says a url cannot be both.
+ */
+export function sameApiUrl(
+  pages: { component: string; segments: RouteSegment[] }[],
+  apis: { name: string; segments: RouteSegment[] }[],
+): string | null {
+  const key = (segments: RouteSegment[]) =>
+    segments.map((segment) => (segment.type === "static" ? `s:${segment.value}` : segment.type)).join("/");
+  const seen = new Map(pages.map((page) => [key(page.segments), page.component]));
+
+  for (const api of apis) {
+    const first = seen.get(key(api.segments));
+
+    if (first) {
+      return (
+        `[rsc-kit] ${first} and ${api.name} both answer ${patternOf(api.segments.filter((segment) => segment.type !== "host"))}. ` +
+        "A url is a page or a route.ts, and only one of each: the route.ts would answer and the other would never be reached. Keep one."
+      );
+    }
+
+    seen.set(key(api.segments), api.name);
+  }
+
+  return null;
+}
+
+/**
+ * A directory name the router cannot honour: a catch-all with more path
+ * after it, which swallowed that path and matched urls it should not have;
+ * and an optional catch-all, `[[...name]]`, which was built as a parameter
+ * for one segment, named `[...name]`.
+ */
+export function unroutableSegment(entries: { file: string; segments: RouteSegment[] }[]): string | null {
+  for (const { file, segments } of entries) {
+    const optional = segments.find((segment) => segment.type !== "static" && /[[\]]/.test(segment.value));
+
+    if (optional) {
+      return (
+        `[rsc-kit] ${file} has an optional catch-all directory, [[...name]], which is not supported. ` +
+        "A catch-all, [...name], already matches the url with nothing after it - its value is then the empty string."
+      );
+    }
+
+    const at = segments.findIndex((segment) => segment.type === "catchAll");
+
+    if (at !== -1 && at !== segments.length - 1) {
+      return (
+        `[rsc-kit] ${file} has a directory after its catch-all, [...${segments[at].value}]. ` +
+        "A catch-all takes the rest of the url, so nothing can come after it: put the catch-all last."
+      );
+    }
   }
 
   return null;
@@ -9083,16 +9153,29 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
  * an ordering that only worked because the two steps happened to be in the
  * right sequence.
  */
-function interceptManifest(): Array<{ urlPattern: string; slot: string }> {
-  return routeManifest().intercepts.map((entry) => ({
-    // The client writes [id] where a Laravel route writes {id}.
-    urlPattern:
-      "/" +
+export function interceptManifest(
+  intercepts: { segments: RouteSegment[]; slot: string }[] = routeManifest().intercepts,
+): Array<{ pattern: string; slot: string }> {
+  return intercepts.map((entry) => ({
+    // A regular expression's source, written here where a segment's kind is
+    // known. The client used to build one from the directory names, and
+    // could not: a catch-all reached it as [path] and matched one segment,
+    // [post-id] became a character class that threw on every navigation, and
+    // the dot in a directory name matched any character.
+    pattern:
+      "^" +
       entry.segments
         .map((seg) =>
-          seg.type === "static" ? seg.value : "[" + seg.value + "]",
+          seg.type === "static"
+            ? "/" + seg.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+            : seg.type === "catchAll"
+              ? "(?:/.*)?"
+              : seg.type === "host"
+                ? ""
+                : "/[^/]+",
         )
-        .join("/"),
+        .join("") +
+      "/?$",
     slot: entry.slot,
   }));
 }

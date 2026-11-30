@@ -58,8 +58,29 @@ export interface MatchedApiRoute {
  * swaps manifests gets a fresh index and a dropped one is collected.
  */
 interface Indexed<R extends { segments: RouteSegment[] }> {
-  scored: { route: R; score: number }[];
+  /** Most specific first: the first that binds is the match. */
+  ranked: R[];
   exact: Map<string, R>;
+}
+
+/**
+ * How specific a route is, as a string that sorts: a character a segment,
+ * static over a parameter over a catch-all, and the end of the route over
+ * all three. Compared position by position, so the first segment that
+ * differs decides.
+ *
+ * It was a sum - two for a static segment, one for a parameter - and a sum
+ * forgets where. /docs/x/y went to /[a]/[b]/[c], three parameters and a
+ * score of three, over /docs/[...path] and its two; /a/b/c between
+ * /a/[x]/c and /a/b/[y] went to whichever the manifest listed first.
+ */
+export function specificity(segments: readonly RouteSegment[]): string {
+  return segments.map((s) => (s.type === "static" ? "3" : s.type === "catchAll" ? "1" : "2")).join("") + "4";
+}
+
+function bySpecificity<R extends { segments: RouteSegment[] }>(routes: readonly R[]): R[] {
+  // Stable: two routes of one shape keep the order the manifest gave them.
+  return [...routes].sort((a, b) => specificity(b.segments).localeCompare(specificity(a.segments)));
 }
 
 const indexes = new WeakMap<object, Indexed<ManifestRoute>>();
@@ -68,25 +89,11 @@ const apiIndexes = new WeakMap<object, Indexed<ManifestApiRoute>>();
 function indexRoutes<R extends { segments: RouteSegment[] }>(
   routes: R[],
 ): Indexed<R> {
-  const scored: { route: R; score: number }[] = [];
   const exact = new Map<string, R>();
 
   for (const route of routes) {
-    const score = route.segments.reduce(
-      (n, s) =>
-        n +
-        (s.type === "static"
-          ? 2
-          : s.type === "param" || s.type === "host"
-            ? 1
-            : 0),
-      0,
-    );
-
-    scored.push({ route, score });
-
-    // An all-static route matches exactly one path, with the highest score any
-    // route can have for that path. First one in wins, as in the scan.
+    // An all-static route matches exactly one path, and nothing is more
+    // specific for that path. First one in wins, as in the scan.
     if (route.segments.every((s) => s.type === "static")) {
       const key = route.segments.map((s) => s.value).join("/");
 
@@ -94,7 +101,7 @@ function indexRoutes<R extends { segments: RouteSegment[] }>(
     }
   }
 
-  return { scored, exact };
+  return { ranked: bySpecificity(routes), exact };
 }
 
 function indexed(manifest: RouteManifest): Indexed<ManifestRoute> {
@@ -124,26 +131,18 @@ export function matchApiRoute(
   pathname: string,
 ): MatchedApiRoute | null {
   const parts = pathname.split("/").filter(Boolean);
-  const { scored, exact } = indexedApis(manifest);
+  const { ranked, exact } = indexedApis(manifest);
   const direct = exact.get(parts.join("/"));
 
   if (direct) return { route: direct, params: {} };
 
-  let best: MatchedApiRoute | null = null;
-  let bestScore = -1;
-
-  for (const { route, score } of scored) {
-    if (score <= bestScore) continue;
-
+  for (const route of ranked) {
     const bound = bindSegments(route.segments, parts);
 
-    if (!bound) continue;
-
-    best = { route, params: bound };
-    bestScore = score;
+    if (bound) return { route, params: bound };
   }
 
-  return best;
+  return null;
 }
 
 /**
@@ -166,28 +165,19 @@ export function matchRoute(
   host: string | null = null,
 ): MatchedRoute | null {
   const parts = pathname.split("/").filter(Boolean);
-  const { scored, exact } = indexed(manifest);
+  const { ranked, exact } = indexed(manifest);
   const direct = exact.get(parts.join("/"));
 
   if (direct) return { route: direct, params: {} };
 
-  let best: MatchedRoute | null = null;
-  let bestScore = -1;
-
-  // More static segments wins; a catch-all is the weakest possible match. A
-  // route that could not beat the best so far is not worth binding.
-  for (const { route, score } of scored) {
-    if (score <= bestScore) continue;
-
+  // Most specific first - see specificity() - so the first that binds is it.
+  for (const route of ranked) {
     const bound = bindSegments(route.segments, parts, host);
 
-    if (!bound) continue;
-
-    best = { route, params: bound };
-    bestScore = score;
+    if (bound) return { route, params: bound };
   }
 
-  return best;
+  return null;
 }
 
 /**
@@ -203,35 +193,19 @@ export function matchIntercept(
   slot: string,
 ): { component: string; params: Record<string, string> } | null {
   const parts = pathname.split("/").filter(Boolean);
-  let best: { component: string; params: Record<string, string> } | null = null;
-  let bestScore = -1;
-
-  for (const intercept of manifest.intercepts) {
-    if (intercept.slot !== slot) continue;
-
+  // Ordered exactly as matchRoute orders, and for the same reason: a static
+  // segment beats a dynamic one at the same position. Taking the first match
+  // instead made the two disagree about which route a url belongs to — and
+  // the guard is chosen by one while the content comes from the other, so a
+  // url could be checked against the unguarded route and rendered from the
+  // guarded one.
+  for (const intercept of bySpecificity(manifest.intercepts.filter((entry) => entry.slot === slot))) {
     const params = bindSegments(intercept.segments, parts);
 
-    if (!params) continue;
-
-    // Scored exactly as matchRoute scores, and for the same reason: a static
-    // segment beats a dynamic one at the same position. Taking the first match
-    // instead made the two disagree about which route a url belongs to — and
-    // the guard is chosen by one while the content comes from the other, so a
-    // url could be checked against the unguarded route and rendered from the
-    // guarded one.
-    const score = intercept.segments.reduce(
-      (n, segment) =>
-        n + (segment.type === "static" ? 2 : segment.type === "param" ? 1 : 0),
-      0,
-    );
-
-    if (score > bestScore) {
-      best = { component: intercept.component, params };
-      bestScore = score;
-    }
+    if (params) return { component: intercept.component, params };
   }
 
-  return best;
+  return null;
 }
 
 function bindSegments(
@@ -245,8 +219,14 @@ function bindSegments(
     const segment = segments[i];
 
     if (segment.type === "catchAll") {
-      // Swallows the rest, including none of it.
-      params[segment.value] = parts.slice(i).join("/");
+      // Swallows the rest, including none of it - as one string, slashes
+      // kept, and decoded part by part as a parameter is: /files/my%20notes
+      // arrived as 'my%20notes' here and as 'my notes' from [name].
+      const rest = parts.slice(i).map(decoded);
+
+      if (rest.includes(null)) return null;
+
+      params[segment.value] = rest.join("/");
 
       return params;
     }
@@ -260,7 +240,9 @@ function bindSegments(
     const fromHost = i === 0 && host !== null;
 
     if (segment.type === "static") {
-      if (parts[i] !== segment.value) return null;
+      // The url spells app/café as caf%C3%A9, and compared as it arrived a
+      // directory with a letter outside ASCII in its name matched nothing.
+      if (decoded(parts[i]) !== segment.value) return null;
       continue;
     }
 
@@ -273,16 +255,27 @@ function bindSegments(
 
     if (fromHost) return null;
 
-    // A part that is not a percent-encoding of anything - /docs/%E0%A4%A - is
-    // no page's: decoding it throws, and that was a 500 before any guard ran.
-    try {
-      params[segment.value] = decodeURIComponent(parts[i]);
-    } catch {
-      return null;
-    }
+    const value = decoded(parts[i]);
+
+    if (value === null) return null;
+
+    params[segment.value] = value;
   }
 
   return segments.length === parts.length ? params : null;
+}
+
+/**
+ * A part of the path as the text it spells, or null when it is not a
+ * percent-encoding of anything - /docs/%E0%A4%A - and so is no page's:
+ * decoding it throws, and that was a 500 before any guard ran.
+ */
+function decoded(part: string): string | null {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return null;
+  }
 }
 
 /**

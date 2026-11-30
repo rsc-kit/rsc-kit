@@ -258,3 +258,48 @@ describe('a blank text input', () => {
     expect(schema.safeParse(decoded).success).toBe(false)
   })
 })
+
+// The names are the visitor's. Each of these was posted to an action and did
+// its damage before the schema, a guard or the action had been asked anything.
+describe('a name a form cannot mean', () => {
+  const posted = (...names: string[]) => {
+    const data = new FormData()
+
+    for (const name of names) data.append(name, '1')
+
+    return formDataToObject(data)
+  }
+
+  test('nothing reaches the prototype every object shares', () => {
+    for (const name of ['__proto__[polluted]', '__proto__.polluted', 'a[__proto__][polluted]', 'constructor[prototype][polluted]', 'a.constructor.prototype.polluted']) {
+      posted(name, 'kept')
+
+      expect(({} as Record<string, unknown>).polluted).toBeUndefined()
+    }
+
+    const twice = posted('__proto__', '__proto__', 'kept')
+
+    expect(Object.getPrototypeOf(twice)).toBe(Object.prototype)
+    expect(twice).toEqual({ kept: '1' })
+  })
+
+  test('an inherited name is not mistaken for a container already there', () => {
+    expect(posted('toString[x]')).toEqual({ toString: { x: '1' } })
+  })
+
+  test('an index past any real list is left out, and one inside it is kept', () => {
+    expect(posted('items[30000000][n]', 'items[1][n]')).toEqual({ items: [undefined, { n: '1' }] })
+    expect((posted('items[9999]').items as unknown[]).length).toBe(10000)
+  })
+
+  test("a list's own properties are not fields", () => {
+    expect(posted('a[0]', 'a[length]')).toEqual({ a: ['1'] })
+    expect(posted('a[0][x]', 'a[length][x]')).toEqual({ a: [{ x: '1' }] })
+  })
+
+  test('names that disagree are left out rather than thrown on', () => {
+    expect(posted('')).toEqual({})
+    expect(posted('[]')).toEqual({})
+    expect(posted('a[b]', 'a[]')).toEqual({ a: { b: '1' } })
+  })
+})

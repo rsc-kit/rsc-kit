@@ -25,8 +25,9 @@ export function formArgs(args: unknown[], schemas: (Record<string, any> | null)[
   const out: Record<string, unknown> = {}
 
   for (const key of new Set(form.keys())) {
-    // React's own fields for a form action, not the form's.
-    if (key.startsWith('$ACTION_')) continue
+    // React's own fields for a form action, not the form's - and the one name
+    // that replaces this object's prototype where it meant to add a key.
+    if (key.startsWith('$ACTION_') || key === '__proto__') continue
 
     const values = form.getAll(key).filter((v): v is string => typeof v === 'string')
     const prop = props[key]

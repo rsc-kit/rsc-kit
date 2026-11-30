@@ -202,6 +202,9 @@ export function searchParamsToObject(search: URLSearchParams): Record<string, un
   const out: Record<string, unknown> = {}
 
   for (const key of new Set(search.keys())) {
+    // Assigning it is replacing this object's prototype, not adding a key.
+    if (key === '__proto__') continue
+
     const all = search.getAll(key)
 
     out[key] = all.length > 1 ? all : all[0]

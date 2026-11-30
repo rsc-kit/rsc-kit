@@ -24,7 +24,8 @@ If your origin is **another Worker on the same account**, an HTTP fetch between
 them is refused by Cloudflare with `error code: 1042` — and the body is a 20 kB
 HTML error page that looks enough like a real response to be mistaken for one.
 Use a service binding instead. When it is there the worker sends every call
-through it, and `ORIGIN` only names the cache keys:
+through it, and `ORIGIN` only names the cache keys, which are the origin, the
+marker's `build` and the path:
 
 ```toml
 [[services]]
@@ -60,7 +61,9 @@ but the marker's `build` can say a release has replaced it.
 | Cache hit, static page | the whole page from the edge; its scripts and payload are immutable assets, so the origin hears nothing of the visit |
 | Cache hit, shell | the shell streams from the edge; the origin renders only the holes and they arrive on the same response |
 | A cached entry from another build than the marker's | evicted, and the visitor goes to the origin |
-| Resume fails, or a deploy changed the build | the shell has already gone out; the cache entry is evicted and the holes are filled by the client as it hydrates |
+| Resume fails, the origin cannot be reached, or a deploy changed the build | the shell has already gone out and the response ends there; the cache entry is evicted and the holes are filled by the client as it hydrates |
+| A `HEAD` for a cached shell | the shell's headers, and no resume: there is no body for the holes to follow |
+| An `EDGE_MARKER` it cannot read: another `v`, or not JSON | every request goes to the origin, and nothing is served from the cache |
 | Not a `GET`, an `X-RSC` payload fetch, or a query other than campaign tags (`utm_*`, `gclid`, …) | passed to the origin untouched; the shell cannot depend on the query |
 
 The holes are placed by a small inline script React emits beside them, not by

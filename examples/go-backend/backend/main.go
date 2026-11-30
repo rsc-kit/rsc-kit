@@ -72,6 +72,10 @@ func main() {
 	})
 
 	// The guards app/admin/middleware.ts names.
+	//
+	// Demo only: "session=valid" is a cookie anyone can type, not a session, and
+	// "can" allows the ability for every caller. A real app verifies a signed or
+	// stored session here, and asks its own policy whether that user may.
 	reg.Middleware("auth", func(ctx context.Context, _ string) error {
 		if strings.Contains(rsckit.HeadersFrom(ctx).Get("Cookie"), "session=valid") {
 			return nil

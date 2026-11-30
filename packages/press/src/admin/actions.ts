@@ -5,8 +5,9 @@ import { flash } from '@rsc-kit/core/flash'
 import { redirect } from '@rsc-kit/core/redirect'
 import { revalidate } from '@rsc-kit/core/revalidate'
 import { digestOf, fetchManifest, newInstallation } from '../installable.js'
-import { allowOf, allowedResource, contextOf, panelAt, resourcesFor, tellAll } from './registry.js'
-import { bulkToast, parse } from '../resource.js'
+import { allowOf, allowedResource, BULK_LIMIT, contextOf, panelAt, tellAll } from './registry.js'
+import { bulkToast, discard, parse, relatedIn, tellable } from '../resource.js'
+import type { StoredUpload } from '../resource.js'
 
 /**
  * One save for every resource, bound by the page:
@@ -15,7 +16,7 @@ import { bulkToast, parse } from '../resource.js'
  * action is reachable without the page that rendered it.
  */
 export async function saveRecord(path: string, name: string, id: string | null, form: FormData) {
-  const { resource, context } = await allowedResource(path, name)
+  const { resource, context, resources } = await allowedResource(path, name)
   const current = id === null ? null : await resource.source.find(id, context)
 
   if (id !== null && !current) throw new Error(`[admin] no ${name} ${id} here`)
@@ -24,32 +25,50 @@ export async function saveRecord(path: string, name: string, id: string | null, 
   // A backend's create and update may take different fields: a password
   // required to create is optional to edit.
   const target = id === null ? resource : { schema: resource.editSchema, fields: resource.editFields }
-  const parsed = await parse(target, form, { current: current as Record<string, unknown> | null, tenant: context.tenant })
+  const stored: StoredUpload[] = []
+  const parsed = await parse(target, form, {
+    current: current as Record<string, unknown> | null,
+    tenant: context.tenant,
+    stored,
+    // A relation's value is an id the browser sent, so it is looked up as the
+    // visitor: one from another tenant, or none at all, is not one of theirs.
+    // Inside a block as at the top, and before a file is stored for a save
+    // this refuses.
+    also: async (values) => {
+      const unrelated: Record<string, string[]> = {}
+
+      for (const { path: at, relation, value } of relatedIn(target.fields, values)) {
+        const related = resources.find((candidate) => candidate.name === relation)
+
+        if (!related || !(await related.source.find(String(value), context))) unrelated[at] = [`Choose one of the listed ${(related?.label ?? relation).toLowerCase()}.`]
+      }
+
+      return unrelated
+    },
+  })
 
   if (!parsed.ok) return fieldErrors(parsed.errors)
 
-  // A relation's value is an id the browser sent, so it is looked up as the
-  // visitor: one from another tenant, or none at all, is not one of theirs.
-  const values = parsed.values as Record<string, unknown>
-  const unrelated: Record<string, string> = {}
+  const row = await (id === null ? resource.source.create(parsed.values, context) : resource.source.update(id, parsed.values, context)).catch(async (error: unknown) => {
+    // The source threw, or a backend refused a field: the save did not
+    // happen, and the files stored for it are taken back.
+    await discard(stored)
 
-  for (const field of target.fields) {
-    const value = values[field.name]
-
-    if (!field.relation || value === undefined || value === null || value === '') continue
-
-    const related = (await resourcesFor(panelAt(path), context)).find((candidate) => candidate.name === field.relation)!
-
-    if (!(await related.source.find(String(value), context))) unrelated[field.name] = `Choose one of the listed ${related.label.toLowerCase()}.`
-  }
-
-  if (Object.keys(unrelated).length > 0) return fieldErrors(unrelated)
-
-  const row = id === null ? await resource.source.create(parsed.values, context) : await resource.source.update(id, parsed.values, context)
+    throw error
+  })
 
   await tellAll(
     panelAt(path),
-    { panel: path, resource: name, id: id ?? String(row[resource.key] ?? ''), change: id === null ? 'created' : 'updated', values: parsed.values, tenant: context.tenant },
+    {
+      panel: path,
+      resource: name,
+      id: id ?? String(row[resource.key] ?? ''),
+      change: id === null ? 'created' : 'updated',
+      // Without what the form marks write-only: a plugin is told a user
+      // changed, not the password they were given.
+      values: tellable(target.fields, parsed.values as Record<string, unknown>),
+      tenant: context.tenant,
+    },
     context,
   )
 
@@ -83,7 +102,11 @@ export async function bulkRecords(path: string, name: string, action: string, id
 
   if (bulk === undefined) throw new Error(`[admin] ${name} has no bulk action ${action}`)
 
-  const found = await Promise.all([...new Set(ids.map(String))].map(async (id) => [id, await resource.source.find(id, context)] as const))
+  const asked = Array.isArray(ids) ? [...new Set(ids.map(String))] : []
+
+  if (asked.length > BULK_LIMIT) throw new Error(`[admin] a bulk action takes ${BULK_LIMIT} rows at a time, and this one was sent ${asked.length}`)
+
+  const found = await Promise.all(asked.map(async (id) => [id, await resource.source.find(id, context)] as const))
   const rows = found.filter(([, row]) => row !== null && row !== undefined)
   const noun = (count: number) => (count === 1 ? resource.singular : resource.label).toLowerCase()
 

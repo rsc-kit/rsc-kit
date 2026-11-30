@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { fieldsOf } from '../resource.js'
-import type { Field, FieldOverride, FormSchema, ValuesOf } from '../resource.js'
+import { fieldsOf, relationsIn } from '../resource.js'
+import type { Field, FieldOverride, FormSchema, SourceContext, ValuesOf } from '../resource.js'
 import { submitForm } from './actions.js'
 import { BLUEPRINT } from './brand.js'
 import type { BlueprintParts } from './brand.js'
@@ -36,11 +36,13 @@ export interface SchemaBlueprintDefinition<Schema extends FormSchema> extends Bl
   /**
    * What a new submission that passed the schema does: store it, send it,
    * call a backend. Throw an ActionValidationError - or let a backend's 422
-   * through - and its messages land under the fields.
+   * through - and its messages land under the fields. The context is whose
+   * record it is: the tenant a panel's visitor is working in, and null from
+   * a page or a panel without tenants.
    */
-  handle?: (values: ValuesOf<Schema>) => unknown
+  handle?: (values: ValuesOf<Schema>, context: SourceContext) => unknown
   /** What a submission of `<blueprint.Form id={...} />` does, with that key. */
-  update?: (values: ValuesOf<Schema>, key: string) => unknown
+  update?: (values: ValuesOf<Schema>, key: string, context: SourceContext) => unknown
 }
 
 export interface HostBlueprintDefinition<Create extends HostAction, Update extends HostAction> extends BlueprintOptions {
@@ -147,14 +149,14 @@ export function defineBlueprint(
       ? (values) => (host.create as (values: unknown) => Promise<unknown>)(values)
       : null
     : schemaDefinition.handle
-      ? async (values) => schemaDefinition.handle!(values as never)
+      ? async (values, context) => schemaDefinition.handle!(values as never, context)
       : null
   const update: BlueprintParts['update'] = host
     ? host.update
       ? (values, key) => (host.update as (values: unknown, key: string) => Promise<unknown>)(values, key)
       : null
     : schemaDefinition.update
-      ? async (values, key) => schemaDefinition.update!(values as never, key)
+      ? async (values, key, context) => schemaDefinition.update!(values as never, key, context)
       : null
 
   const drawn: { create?: Field[]; edit?: Field[] } = {}
@@ -196,7 +198,8 @@ export function defineBlueprint(
 
   const relations = Object.values(overrides).flatMap((override) => (override?.relation ? [override.relation] : []))
 
-  if (!host) for (const field of createFields()) if (field.relation && !relations.includes(field.relation)) relations.push(field.relation)
+  // The ones a schema's fields name too, inside its blocks as well.
+  if (!host) for (const relation of relationsIn(createFields())) if (!relations.includes(relation)) relations.push(relation)
 
   registerForm({
     name,

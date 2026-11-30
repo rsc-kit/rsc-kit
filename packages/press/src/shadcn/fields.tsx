@@ -6,7 +6,8 @@ import { shown, slugify } from '../conditions.js'
 import type { Read } from '../conditions.js'
 import { ArrowDown, ArrowUp, FileIcon, Plus, Trash2 } from 'lucide-react'
 import type { BlockSpec, Field as FieldSpec } from '../resource.js'
-import { sizeOf } from '../uploads.js'
+import { dayOf, localOf } from '../dates.js'
+import { fileName, sizeOf } from '../uploads.js'
 import { Button } from './components/ui/button.js'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './components/ui/dropdown-menu.js'
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from './components/ui/field.js'
@@ -380,7 +381,10 @@ function Control({ id, field, value, invalid }: { id: string; field: FieldSpec; 
     case 'email':
       return <Input {...shared} {...lengths} type="email" defaultValue={String(value ?? '')} />
     case 'date':
-      return <Input {...shared} type="date" defaultValue={String(value ?? '').slice(0, 10)} />
+      return <Input {...shared} type="date" defaultValue={dayOf(value)} />
+    case 'datetime':
+      // In UTC, both ways: the server that reads it back cannot know the visitor's zone.
+      return <Input {...shared} type="datetime-local" defaultValue={localOf(value)} />
     default:
       return <Input {...shared} {...lengths} pattern={field.pattern} defaultValue={String(value ?? '')} />
   }
@@ -423,7 +427,7 @@ function FileControl({ id, field, value, invalid }: { id: string; field: FieldSp
       {kept && !preview && field.type === 'file' && (
         <a href={kept} target="_blank" rel="noreferrer" className="flex w-fit items-center gap-2 text-sm underline-offset-4 hover:underline">
           <FileIcon className="size-4" />
-          {decodeURIComponent(kept.split(/[/?#]/).filter(Boolean).pop() ?? kept)}
+          {fileName(kept)}
         </a>
       )}
       <div className="flex items-center gap-2">

@@ -1,0 +1,486 @@
+import { describe, expect, test } from 'bun:test'
+import type { ReactElement } from 'react'
+import * as z from 'zod'
+import { fieldErrors, isActionValidationError } from '@rsc-kit/core/action'
+import { withCache } from '@rsc-kit/core/cache'
+import { withRequest } from '@rsc-kit/core/request'
+import { bulkRecords, saveRecord } from '../src/admin/actions'
+import { definePanel } from '../src/admin/panel'
+import { BULK_LIMIT } from '../src/admin/registry'
+import type { AdminTheme, NavItem } from '../src/admin/theme'
+import { defineBlock } from '../src/blocks'
+import { dayOf, localOf } from '../src/dates'
+import { submitForm } from '../src/forms/actions'
+import { defineBlueprint } from '../src/forms/blueprint'
+import type { FormProps } from '../src/forms/theme'
+import { digestOf, memoryInstallations } from '../src/installable'
+import type { PluginManifest } from '../src/installable'
+import { memorySource } from '../src/memory'
+import { definePlugin } from '../src/plugin'
+import type { RecordChange } from '../src/plugin'
+import { defineResource, fieldsOf, parse, valuesFrom } from '../src/resource'
+import type { Field, SourceContext, Tenant } from '../src/resource'
+import { accepts, fileName, sniff } from '../src/uploads'
+import type { Storage } from '../src/uploads'
+import { theme } from './theme'
+
+const acme: Tenant = { id: 'acme', name: 'Acme' }
+
+const form = (entries: [string, string | File][]) => {
+  const data = new FormData()
+
+  for (const [key, value] of entries) data.append(key, value)
+
+  return data
+}
+
+/** A save ends in redirect(), which throws its signal: run it and keep going. */
+const settle = (promise: Promise<unknown>) => promise.then(() => undefined, () => undefined)
+
+const refusal = (promise: Promise<unknown>) =>
+  promise.then(
+    () => null,
+    (error: unknown) => (isActionValidationError(error) ? error.errors : null),
+  )
+
+/** A file with these first bytes, whatever it is called and says it is. */
+const file = (bytes: number[] | string, name: string, type: string) =>
+  new File([typeof bytes === 'string' ? bytes : new Uint8Array(bytes)], name, { type })
+
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]
+const page = '<!doctype html><script>alert(1)</script>'
+
+/** Storage that lists what it holds, and can take a file back. */
+const bucket = (remove = true) => {
+  const kept: string[] = []
+  const storage: Storage = {
+    async put(upload) {
+      kept.push(`https://cdn.test/${upload.name}`)
+
+      return kept.at(-1)!
+    },
+    ...(remove ? { remove: async (stored) => void kept.splice(kept.indexOf(stored), 1) } : {}),
+  }
+
+  return { kept, storage }
+}
+
+type Row = { id: number; name: string }
+
+const categories = () =>
+  defineResource<Row>()({
+    name: 'categories',
+    key: 'id',
+    title: 'name',
+    source: memorySource<Row, { name: string }>([{ id: 1, name: 'Lighting' }], 'id', (id, values) => ({ id, ...values })),
+    table: (col) => [col.text('name')],
+    form: z.object({ name: z.string() }),
+  })
+
+describe('an upload is what its bytes say, not what the sender says', () => {
+  test('a type with a signature is read from the file', async () => {
+    expect(await sniff(file(PNG, 'a', ''))).toBe('image/png')
+    expect(await sniff(file([0xff, 0xd8, 0xff, 0xe0], 'a', ''))).toBe('image/jpeg')
+    expect(await sniff(file('GIF89a...', 'a', ''))).toBe('image/gif')
+    expect(await sniff(file('RIFF\0\0\0\0WEBPVP8 ', 'a', ''))).toBe('image/webp')
+    expect(await sniff(file('\0\0\0\x1cftypavif\0\0\0\0avifmif1miaf', 'a', ''))).toBe('image/avif')
+    expect(await sniff(file('\0\0\0\x1cftypmif1\0\0\0\0mif1avifmiaf', 'a', ''))).toBe('image/avif')
+    expect(await sniff(file('\0\0\0\x18ftypisom\0\0\0\0isomiso2', 'a', ''))).toBeNull()
+    expect(await sniff(file('%PDF-1.7', 'a', ''))).toBe('application/pdf')
+    expect(await sniff(file(page, 'a', 'image/png'))).toBeNull()
+  })
+
+  test('a page of HTML sent as an image, or named as a PDF, is refused', async () => {
+    expect(await accepts('image/png,image/jpeg', file(page, 'photo.png', 'image/png'))).toBe(false)
+    expect(await accepts('image/*', file(page, 'photo.png', 'image/png'))).toBe(false)
+    expect(await accepts('.pdf', file(page, 'report.pdf', 'text/html'))).toBe(false)
+    expect(await accepts('application/pdf', file(PNG, 'report.pdf', 'application/pdf'))).toBe(false)
+
+    expect(await accepts('image/png,image/jpeg', file(PNG, 'photo.png', 'image/png'))).toBe(true)
+    expect(await accepts('image/*', file(PNG, 'photo.png', 'image/png'))).toBe(true)
+    expect(await accepts('.pdf', file('%PDF-1.7', 'report.pdf', ''))).toBe(true)
+  })
+
+  test('a type with no signature is taken at its word, as the list asked', async () => {
+    expect(await accepts('.csv', file('a,b\n1,2', 'rows.csv', 'text/csv'))).toBe(true)
+    expect(await accepts('text/*', file('hello', 'notes.txt', 'text/plain'))).toBe(true)
+    expect(await accepts('image/svg+xml', file('<svg/>', 'mark.svg', 'image/svg+xml'))).toBe(true)
+    expect(await accepts('.csv', file('a,b', 'rows.txt', 'text/csv'))).toBe(false)
+  })
+
+  test('an image field refuses it under the field, and stores nothing', async () => {
+    const { kept, storage } = bucket()
+    const schema = z.object({ cover: z.url() })
+    const parsed = await parse({ schema, fields: fieldsOf(schema, { cover: { type: 'image', storage } }) }, form([['cover', file(page, 'cover.png', 'image/png')]]))
+
+    expect(parsed).toEqual({ ok: false, errors: { cover: ['Choose a PNG, JPEG, WebP, GIF or AVIF image.'] } })
+    expect(kept).toEqual([])
+  })
+
+  test('a stored name that is not percent-encoding is shown as it is', () => {
+    expect(fileName('https://cdn.test/files/report%202.pdf?v=1')).toBe('report 2.pdf')
+    expect(fileName('https://cdn.test/files/100%.pdf')).toBe('100%.pdf')
+  })
+})
+
+describe('a change told to a plugin', () => {
+  test('leaves out the fields the form marks write-only, in a block too', async () => {
+    const seen: RecordChange[] = []
+    const login = defineBlock({ name: 'login', form: z.object({ label: z.string(), token: z.string() }), fields: { token: { writeOnly: true } }, render: () => null })
+    const schema = z.object({ name: z.string(), password: z.string().meta({ writeOnly: true }), pin: z.string(), body: z.array(z.any()) })
+    const users = defineResource<Row>()({
+      name: 'users',
+      key: 'id',
+      title: 'name',
+      source: memorySource<Row, z.infer<typeof schema>>([], 'id', (id, values) => ({ id, name: values.name })),
+      table: (col) => [col.text('name')],
+      form: schema,
+      fields: { pin: { writeOnly: true }, body: { blocks: [login] } },
+    })
+
+    expect(users.fields.filter((field) => field.writeOnly).map((field) => field.name)).toEqual(['password', 'pin'])
+
+    definePanel({ theme, path: '/h-told', resources: [users], plugins: [definePlugin({ name: 'log', onChange: (change) => void seen.push(change) })] })
+    await settle(
+      saveRecord('/h-told', 'users', null, form([['name', 'Ada'], ['password', 'hunter2'], ['pin', '1234'], ['body.0.type', 'login'], ['body.0.label', 'API'], ['body.0.token', 'sk-1']])),
+    )
+
+    expect(seen.map((change) => change.values)).toEqual([{ name: 'Ada', body: [{ type: 'login', data: { label: 'API' } }] }])
+  })
+})
+
+describe('the layout', () => {
+  /** A theme whose Nav and Breadcrumbs can be read back from what the layout hands the shell. */
+  const reading: AdminTheme = { ...theme, Shell: (props) => props as never }
+
+  /** What an element in the shell draws once its boundary resolves. */
+  const resolved = async (element: unknown): Promise<ReactElement<Record<string, unknown>>> => {
+    const boundary = element as ReactElement<{ children: ReactElement }>
+    const inner = boundary.props.children
+
+    return (inner.type as (props: unknown) => Promise<ReactElement<Record<string, unknown>>>)(inner.props)
+  }
+
+  const visit = <T,>(run: () => Promise<T>) => withRequest(new Request('http://panel.test/admin'), () => withCache(run))
+
+  test('names no resource to a visitor authorize refuses, in a panel that takes no installs', async () => {
+    let allowed = false
+    const panel = definePanel({ theme: reading, path: '/h-nav', resources: [categories()], authorize: () => allowed })
+    const shell = (panel.Layout({ children: null }) as ReactElement).type === reading.Shell ? (panel.Layout({ children: null }) as ReactElement<{ nav: ReactElement<{ fallback: ReactElement }>; crumbs: ReactElement<{ fallback: ReactElement }> }>).props : null
+
+    // What shows before the answer names nothing either: it is sent to everyone.
+    expect(JSON.stringify(shell!.nav.props.fallback.props)).not.toContain('Categories')
+    expect(JSON.stringify(shell!.crumbs.props.fallback.props)).not.toContain('Categories')
+
+    const refused = await visit(async () => [await resolved(shell!.nav), await resolved(shell!.crumbs)])
+
+    expect(refused[0]!.props.items).toEqual([])
+    expect(refused[1]!.props.labels).toEqual({})
+
+    allowed = true
+
+    const let_in = await visit(async () => [await resolved(shell!.nav), await resolved(shell!.crumbs)])
+
+    expect((let_in[0]!.props.items as NavItem[]).map((item) => item.label)).toEqual(['Dashboard', 'Categories'])
+    expect(let_in[1]!.props.labels).toEqual({ categories: 'Categories' })
+  })
+
+  test('asks the app once per request who the visitor is and what is installed, however many parts draw', async () => {
+    const asked = { authorize: 0, current: 0, tenants: 0, installed: 0 }
+    const store = memoryInstallations('h-once')
+    const panel = definePanel({
+      theme: reading,
+      path: '/h-once',
+      resources: [categories()],
+      authorize: () => (asked.authorize++, true),
+      user: () => ({ name: 'Ada' }),
+      tenancy: { tenants: () => (asked.tenants++, [acme]), current: () => (asked.current++, acme), switch: () => {} },
+      installs: { store: { ...store, list: (tenant) => (asked.installed++, store.list(tenant)) } },
+    })
+    const shell = (panel.Layout({ children: null }) as ReactElement<Record<'nav' | 'crumbs' | 'brand' | 'user', ReactElement>>).props
+
+    await visit(async () => {
+      await panel.middleware({ resource: 'categories' })
+      await Promise.all([resolved(shell.brand), resolved(shell.nav), resolved(shell.crumbs), resolved(shell.user)])
+    })
+
+    // tenants() is also the switcher's list, asked for once more by the part that draws it.
+    expect(asked).toEqual({ authorize: 1, current: 1, tenants: 2, installed: 1 })
+  })
+})
+
+describe('a blueprint drawn in a page', () => {
+  const BlueprintForm = (_props: FormProps) => null
+
+  test('an edit that chooses no new file leaves the stored one alone', async () => {
+    const saved: unknown[] = []
+    const { storage } = bucket()
+
+    defineBlueprint({
+      name: 'h-profile',
+      theme: { BlueprintForm },
+      honeypot: false,
+      form: z.object({ name: z.string(), avatar: z.string().nullable().optional() }),
+      fields: { avatar: { type: 'image', storage } },
+      update: (values, key) => void saved.push([key, values]),
+    })
+
+    // What the file control posts when nothing new is chosen: an empty file, and the value it held.
+    await submitForm('h-profile', '7', form([['name', 'Ada'], ['avatar', new File([], '')], ['avatar', 'https://cdn.test/existing.png']]))
+    // Emptied on purpose still saves null.
+    await submitForm('h-profile', '7', form([['name', 'Ada'], ['avatar', new File([], '')], ['avatar', '']]))
+
+    expect(saved).toEqual([
+      ['7', { name: 'Ada' }],
+      ['7', { name: 'Ada', avatar: null }],
+    ])
+  })
+
+  test('its saves are told the tenant a panel\'s visitor is working in, and null from a page', async () => {
+    const told: [string, SourceContext][] = []
+    const note = defineBlueprint({
+      name: 'h-note',
+      theme: { BlueprintForm },
+      honeypot: false,
+      form: z.object({ name: z.string() }),
+      handle: (_values, context) => void told.push(['create', context]),
+      update: (_values, _key, context) => void told.push(['update', context]),
+    })
+    const notes = defineResource<Row>()({
+      name: 'notes',
+      key: 'id',
+      title: 'name',
+      source: memorySource<Row, never>([{ id: 1, name: 'one' }], 'id', () => ({ id: 0, name: '' })),
+      table: (col) => [col.text('name')],
+      form: note,
+    })
+
+    definePanel({ theme, path: '/h-ctx', resources: [notes], tenancy: { tenants: () => [acme], current: () => acme, switch: () => {} } })
+
+    await settle(saveRecord('/h-ctx', 'notes', null, form([['name', 'two']])))
+    await settle(saveRecord('/h-ctx', 'notes', '1', form([['name', 'uno']])))
+    await submitForm('h-note', null, form([['name', 'three']]))
+
+    expect(told).toEqual([
+      ['create', { tenant: acme }],
+      ['update', { tenant: acme }],
+      ['create', { tenant: null }],
+    ])
+  })
+})
+
+describe('a save that does not happen leaves no file behind', () => {
+  const schema = z.object({ name: z.string(), categoryId: z.number().int(), manual: z.url() })
+  const docs = (name: string, storage: Storage, create: () => Promise<Row>) =>
+    defineResource<Row>()({
+      name,
+      key: 'id',
+      title: 'name',
+      source: { ...memorySource<Row, z.infer<typeof schema>>([], 'id', (id, values) => ({ id, name: values.name })), create },
+      table: (col) => [col.text('name')],
+      form: schema,
+      fields: { categoryId: { relation: 'categories' }, manual: { type: 'file', storage, accept: '.pdf' } },
+    })
+  const sent = (category: string) => form([['name', 'Lamp'], ['categoryId', category], ['manual', file('%PDF-1.7', 'manual.pdf', 'application/pdf')]])
+
+  test('a relation that is not the visitor\'s is refused before the file is stored', async () => {
+    const { kept, storage } = bucket(false)
+
+    definePanel({ theme, path: '/h-rel', resources: [categories(), docs('docs', storage, async () => ({ id: 1, name: 'Lamp' }))] })
+
+    expect(await refusal(saveRecord('/h-rel', 'docs', null, sent('999')))).toEqual({ categoryId: ['Choose one of the listed categories.'] })
+    expect(kept).toEqual([])
+  })
+
+  test('a source that throws, or a backend that refuses a field, has its file taken back', async () => {
+    const { kept, storage } = bucket()
+
+    definePanel({
+      theme,
+      path: '/h-thrown',
+      resources: [
+        categories(),
+        docs('down', storage, async () => { throw new Error('db down') }),
+        docs('taken', storage, async () => fieldErrors({ name: ['Taken.'] })),
+        docs('fine', storage, async () => ({ id: 1, name: 'Lamp' })),
+      ],
+    })
+
+    await expect(saveRecord('/h-thrown', 'down', null, sent('1'))).rejects.toThrow('db down')
+    expect(await refusal(saveRecord('/h-thrown', 'taken', null, sent('1')))).toEqual({ name: ['Taken.'] })
+    expect(kept).toEqual([])
+
+    await settle(saveRecord('/h-thrown', 'fine', null, sent('1')))
+    expect(kept).toEqual(['https://cdn.test/manual.pdf'])
+  })
+
+  test('so has a file stored before storage failed on the next, or answered what the schema refuses', async () => {
+    const { kept, storage } = bucket()
+    const failing: Storage = { put: async () => { throw new Error('bucket full') } }
+    const two = z.object({ a: z.url(), b: z.url() })
+
+    await expect(parse({ schema: two, fields: fieldsOf(two, { a: { type: 'file', storage }, b: { type: 'file', storage: failing } }) }, form([['a', file('x', 'a.txt', '')], ['b', file('x', 'b.txt', '')]]))).rejects.toThrow('bucket full')
+    expect(kept).toEqual([])
+
+    const short = z.object({ a: z.string().max(5) })
+    const parsed = await parse({ schema: short, fields: fieldsOf(short, { a: { type: 'file', storage } }) }, form([['a', file('x', 'a.txt', '')]]))
+
+    expect(parsed.ok).toBe(false)
+    expect(kept).toEqual([])
+  })
+})
+
+describe('a date and time field', () => {
+  const schema = z.object({ at: z.iso.datetime(), on: z.iso.date() })
+  const fields = fieldsOf(schema)
+
+  test('is its own control, and what that control sends is saved as the instant the schema wants', async () => {
+    expect(fields.map((field) => field.type)).toEqual(['datetime', 'date'])
+    expect(await parse({ schema, fields }, form([['at', '2026-11-30T10:30'], ['on', '2026-11-30']]))).toEqual({
+      ok: true,
+      values: { at: '2026-11-30T10:30:00Z', on: '2026-11-30' },
+    })
+    expect(valuesFrom({ fields }, form([['at', '2026-11-30T10:30:15'], ['on', '2026-11-30']])).at).toBe('2026-11-30T10:30:15Z')
+    // Already an instant, or not a time at all: the schema's to judge.
+    expect(valuesFrom({ fields }, form([['at', '2026-11-30T10:30:00+02:00']])).at).toBe('2026-11-30T10:30:00+02:00')
+    expect(valuesFrom({ fields }, form([['at', 'tomorrow']])).at).toBe('tomorrow')
+  })
+
+  test('shows what was saved, in UTC, whatever it was saved as', () => {
+    expect(localOf('2026-11-30T10:30:00Z')).toBe('2026-11-30T10:30')
+    expect(localOf('2026-11-30T12:30:00+02:00')).toBe('2026-11-30T10:30')
+    expect(localOf(new Date('2026-11-30T10:30:00Z'))).toBe('2026-11-30T10:30')
+    expect(localOf('2026-11-30T10:30:00')).toBe('2026-11-30T10:30')
+    expect(localOf(null)).toBe('')
+    expect(dayOf(new Date('2026-11-30T10:30:00Z'))).toBe('2026-11-30')
+    expect(dayOf('2026-11-30T10:30:00Z')).toBe('2026-11-30')
+  })
+})
+
+describe('a relation field inside a block', () => {
+  const author = () => defineBlock({ name: 'quote', form: z.object({ text: z.string(), categoryId: z.number().int() }), fields: { categoryId: { relation: 'categories' } }, render: () => null })
+  const schema = z.object({ name: z.string(), body: z.array(z.any()) })
+  const posts = (block: ReturnType<typeof author>) =>
+    defineResource<Row>()({
+      name: 'posts',
+      key: 'id',
+      title: 'name',
+      source: memorySource<Row, z.infer<typeof schema>>([], 'id', (id, values) => ({ id, name: values.name })),
+      table: (col) => [col.text('name')],
+      form: schema,
+      fields: { body: { blocks: [block] } },
+    })
+  const sent = (category: string) => form([['name', 'Post'], ['body.0.type', 'quote'], ['body.0.text', 'Hello'], ['body.0.categoryId', category]])
+
+  test('must name a resource of the panel, as one at the top must', () => {
+    expect(posts(author()).relations).toEqual(['categories'])
+    expect(() => definePanel({ theme, path: '/h-block-0', resources: [posts(author())] })).toThrow('posts relates to categories, which is not a resource of this panel')
+  })
+
+  test('is given its choices, and takes only an id the visitor could have picked', async () => {
+    const resource = posts(author())
+    const drawn: Field[][] = []
+    const panel = definePanel({ theme: { ...theme, Form: (props) => (drawn.push(props.fields), null) }, path: '/h-block', resources: [categories(), resource] })
+    const create = panel.Create({ params: Promise.resolve({ resource: 'posts' }), searchParams: Promise.resolve(undefined as never) }) as ReactElement<{ children: ReactElement }>
+    const body = create.props.children
+    const page = await withRequest(new Request('http://panel.test/h-block/posts/new'), () => withCache(() => (body.type as (props: unknown) => Promise<ReactElement>)(body.props)))
+
+    ;(page.type as (props: unknown) => unknown)(page.props)
+
+    expect(drawn[0]!.find((field) => field.name === 'body')!.blocks![0]!.fields.find((field) => field.name === 'categoryId')!.options).toEqual([{ value: '1', label: 'Lighting' }])
+
+    expect(await refusal(saveRecord('/h-block', 'posts', null, sent('999')))).toEqual({ 'body.0.categoryId': ['Choose one of the listed categories.'] })
+    await settle(saveRecord('/h-block', 'posts', null, sent('1')))
+    expect((await resource.source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant: null })).rows).toHaveLength(1)
+  })
+})
+
+describe('a save with relations', () => {
+  test('asks what is installed once, however many relations it checks', async () => {
+    let listed = 0
+    const store = memoryInstallations('h-save')
+    const schema = z.object({ name: z.string(), a: z.number().int(), b: z.number().int() })
+    const things = defineResource<Row>()({
+      name: 'things',
+      key: 'id',
+      title: 'name',
+      source: memorySource<Row, z.infer<typeof schema>>([], 'id', (id, values) => ({ id, name: values.name })),
+      table: (col) => [col.text('name')],
+      form: schema,
+      fields: { a: { relation: 'categories' }, b: { relation: 'categories' } },
+    })
+
+    definePanel({ theme, path: '/h-save', resources: [categories(), things], installs: { store: { ...store, list: (tenant) => (listed++, store.list(tenant)) } } })
+    await settle(saveRecord('/h-save', 'things', null, form([['name', 'x'], ['a', '1'], ['b', '1']])))
+
+    // Once to find the resource and its relations, once to find who is told.
+    expect(listed).toBe(2)
+  })
+})
+
+describe('a bulk action', () => {
+  test('takes a table\'s worth of rows, and refuses a list no table could have sent', async () => {
+    const found: string[] = []
+    const source = memorySource<Row, { name: string }>([{ id: 1, name: 'one' }], 'id', (id, values) => ({ id, ...values }))
+    const things = defineResource<Row>()({
+      name: 'things',
+      key: 'id',
+      title: 'name',
+      source: { ...source, find: (id, context) => (found.push(id), source.find(id, context)) },
+      table: (col) => [col.text('name')],
+      form: z.object({ name: z.string() }),
+    })
+
+    definePanel({ theme, path: '/h-bulk', resources: [things] })
+
+    await expect(bulkRecords('/h-bulk', 'things', 'delete', Array.from({ length: BULK_LIMIT + 1 }, (_, index) => String(index + 2)))).rejects.toThrow(`takes ${BULK_LIMIT} rows at a time`)
+    expect(found).toEqual([])
+    expect(await source.find('1', { tenant: null })).not.toBeNull()
+
+    await settle(bulkRecords('/h-bulk', 'things', 'delete', ['1']))
+    expect(await source.find('1', { tenant: null })).toBeNull()
+  })
+})
+
+describe('small things', () => {
+  test('a number field takes a decimal number, and leaves anything else for the schema to refuse', () => {
+    const fields: Field[] = [{ name: 'n', label: 'N', type: 'number', required: true }]
+    const read = (value: string) => valuesFrom({ fields }, form([['n', value]])).n
+
+    expect([read('12'), read(' 12.5 '), read('-3'), read('1e3'), read('.5')]).toEqual([12, 12.5, -3, 1000, 0.5])
+    expect([read('0x1A'), read('0b11'), read('0o17'), read('Infinity'), read('twelve')]).toEqual(['0x1A', '0b11', '0o17', 'Infinity', 'twelve'])
+  })
+
+  test('memorySource never hands out an id a row already has', async () => {
+    const source = memorySource<Row, { name: string }>([{ id: 1, name: 'one' }, { id: 5, name: 'five' }], 'id', (id, values) => ({ id, ...values }))
+    const none = { tenant: null }
+
+    await source.delete('1', none)
+
+    const made = [await source.create({ name: 'a' }, none), await source.create({ name: 'b' }, none)]
+
+    expect(made.map((row) => row.id)).toEqual([6, 7])
+    expect((await source.find('5', none))?.name).toBe('five')
+  })
+
+  test('a manifest\'s digest is of what it says, not of the order its keys came in', async () => {
+    const manifest: PluginManifest = {
+      name: 'reviews',
+      label: 'Reviews',
+      endpoint: 'https://plugin.test/rpc',
+      scopes: ['read:products'],
+      resources: [{ name: 'reviews', key: 'id', title: 'author', columns: [{ key: 'author', sortable: true }], form: { type: 'object', properties: { author: { type: 'string' } } } }],
+    }
+    const reordered = {
+      resources: [{ form: { properties: { author: { type: 'string' } }, type: 'object' }, columns: [{ sortable: true, key: 'author' }], title: 'author', key: 'id', name: 'reviews' }],
+      scopes: ['read:products'],
+      endpoint: 'https://plugin.test/rpc',
+      label: 'Reviews',
+      name: 'reviews',
+    } as PluginManifest
+
+    expect(await digestOf(reordered)).toBe(await digestOf(manifest))
+    expect(await digestOf({ ...manifest, scopes: ['read:products', 'read:orders'] })).not.toBe(await digestOf(manifest))
+    expect(await digestOf({ ...manifest, scopes: [] })).not.toBe(await digestOf({ ...manifest, scopes: [], events: [] }))
+  })
+})

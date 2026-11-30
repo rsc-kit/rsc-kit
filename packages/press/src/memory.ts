@@ -10,9 +10,11 @@ export function memorySource<Row extends object, Values>(
   key: keyof Row & string,
   make: (id: number, values: Values) => Row,
 ): DataSource<Row, Values> {
-  let next = rows.length + 1
   const get = (row: Row, name: string) => (row as Record<string, unknown>)[name]
   const at = (id: string) => rows.findIndex((row) => String(get(row, key)) === id)
+  // One past the highest id there is, not one past how many: rows seeded as
+  // 1 and 5, or a table a row was deleted from, would hand out an id twice.
+  let next = rows.reduce((highest, row) => Math.max(highest, Number(get(row, key)) || 0), 0) + 1
 
   return {
     async list({ q, sort, dir, page, perPage, filters, searchable }) {
@@ -41,6 +43,8 @@ export function memorySource<Row extends object, Values>(
       return rows[at(id)] ?? null
     },
     async create(values) {
+      while (at(String(next)) !== -1) next++
+
       const row = make(next++, values)
 
       rows.push(row)

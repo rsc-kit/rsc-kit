@@ -76,6 +76,9 @@ an app writes `plugins: [auditLog({ keep: 500 })]`.
   logged and does not undo the change or fail the save - the person saving is
   not the plugin's audience. Do slow work (an email, a webhook) without making
   the save wait on it.
+- **`change.values`** is what was saved, without the fields the form marks
+  [`writeOnly`](/guides/admin/forms/): a plugin is told a user changed, not
+  the password they were given.
 - **`change.tenant`** is whose record it was, in a panel with tenants. Keep
   what you store split by it.
 - **Resources** a plugin adds are ordinary `defineResource` resources. A name

@@ -18,6 +18,7 @@ import { hostSchema, requireDrawable } from './forms/host.js'
 import type { HostAction, HostFields } from './forms/host.js'
 import { isBlueprint } from './forms/brand.js'
 import { shown, slugify } from './conditions.js'
+import { instantOf } from './dates.js'
 import type { Derivation, Read, Visibility } from './conditions.js'
 import type { BlueprintParts } from './forms/brand.js'
 import type { Storage } from './uploads.js'
@@ -113,7 +114,7 @@ function columns<Row>(): Columns<Row> {
   }
 }
 
-export type FieldType = 'text' | 'textarea' | 'number' | 'select' | 'toggle' | 'email' | 'date' | 'blocks' | 'file' | 'image'
+export type FieldType = 'text' | 'textarea' | 'number' | 'select' | 'toggle' | 'email' | 'date' | 'datetime' | 'blocks' | 'file' | 'image'
 
 /** A kind of block a blocks field offers, as the form needs it: plain data. */
 export interface BlockSpec {
@@ -180,6 +181,11 @@ export interface Field {
   visible?: Visibility
   /** Filled from another field while that is typed, until edited by hand: { field: 'title' } for a slug. */
   from?: Derivation
+  /**
+   * Taken by a save and never handed on: a password, a token. JSON Schema's
+   * own word for it. A plugin told of the change is not told this field.
+   */
+  writeOnly?: boolean
 }
 
 export interface Filter {
@@ -453,7 +459,7 @@ export function defineResource<Row>() {
       ? blueprint.relations
       : host
         ? Object.values(overrides).flatMap((override) => (override?.relation ? [override.relation] : []))
-        : createFields().flatMap((field) => (field.relation ? [field.relation] : []))
+        : relationsIn(createFields())
 
     // The saves: the backend's actions, the blueprint's own, or the source's.
     const saves = blueprint
@@ -461,7 +467,11 @@ export function defineResource<Row>() {
         ? { create: blueprint.create, update: blueprint.update }
         : null
       : host
-        ? { create: (values: Record<string, unknown>) => host.create(values as never), update: (values: Record<string, unknown>, id: string) => (host.update as (values: unknown, id: string) => Promise<unknown>)(values, id) }
+        ? {
+            // A backend's action takes what its function takes, and knows its own tenant: the context stops here.
+            create: (values: Record<string, unknown>, _context: SourceContext) => host.create(values as never),
+            update: (values: Record<string, unknown>, id: string, _context: SourceContext) => (host.update as (values: unknown, id: string) => Promise<unknown>)(values, id),
+          }
         : null
 
     if (blueprint && !saves && !definition.readOnly && (typeof (definition.source as Partial<DataSource<Row, unknown>>).create !== 'function' || typeof (definition.source as Partial<DataSource<Row, unknown>>).update !== 'function')) {
@@ -476,8 +486,9 @@ export function defineResource<Row>() {
           list: (query, context) => definition.source.list(query, context),
           find: (id, context) => definition.source.find(id, context),
           delete: (id, context) => definition.source.delete(id, context),
-          create: async (values) => ((await saves.create(values)) ?? {}) as Row,
-          update: async (id, values) => ((await saves.update(values, id)) ?? {}) as Row,
+          // A blueprint's saves are told whose record it is, as a source's are.
+          create: async (values, context) => ((await saves.create(values, context)) ?? {}) as Row,
+          update: async (id, values, context) => ((await saves.update(values, id, context)) ?? {}) as Row,
         }
       : (definition.source as DataSource<Row, Record<string, unknown>>)
     const bulkActions = definition.bulkActions ?? []
@@ -525,7 +536,7 @@ export function defineResource<Row>() {
 }
 
 /** A field as the app says it, over what the schema said. */
-export type FieldOverride = Partial<Pick<Field, 'type' | 'label' | 'description' | 'required' | 'relation' | 'visible' | 'from'>> & {
+export type FieldOverride = Partial<Pick<Field, 'type' | 'label' | 'description' | 'required' | 'relation' | 'visible' | 'from' | 'writeOnly'>> & {
   /** A bare value is labelled by humanizing it: 'in_stock' reads "In stock". */
   options?: (string | Option)[]
   /** The kinds a blocks field offers: { type: 'blocks', blocks: [hero, features] }. */
@@ -611,6 +622,7 @@ type JsonSchema = {
   minLength?: number
   maxLength?: number
   pattern?: string
+  writeOnly?: boolean
   /** A backend's conditional rule, as its host writes it: Laravel's required_if, Go's required_if tag. */
   'x-visible'?: Visibility & { required?: boolean }
 }
@@ -721,7 +733,8 @@ export function fieldsOf(schema: FormSchema, overrides: Overrides = {}): Field[]
       : types.includes('boolean') ? 'toggle'
       : types.includes('number') || types.includes('integer') ? 'number'
       : inner.format === 'email' ? 'email'
-      : inner.format === 'date' || inner.format === 'date-time' ? 'date'
+      : inner.format === 'date' ? 'date'
+      : inner.format === 'date-time' ? 'datetime'
       : 'text'
 
     const override = overrides[name]
@@ -738,6 +751,7 @@ export function fieldsOf(schema: FormSchema, overrides: Overrides = {}): Field[]
       required: (required.has(name) || conditional?.required === true) && !nullable,
       ...(conditional ? { visible: { when: conditional.when, ...(conditional.is !== undefined ? { is: conditional.is } : {}), ...(conditional.not !== undefined ? { not: conditional.not } : {}) } } : {}),
       ...(nullable ? { nullable: true } : {}),
+      ...(property.writeOnly === true || inner.writeOnly === true ? { writeOnly: true } : {}),
       ...(options ? { options } : {}),
       ...(numeric && final === 'select' ? { numeric: true } : {}),
       // Checked for the type the field ends up as: a string made a textarea keeps its lengths, loses its pattern.
@@ -770,6 +784,8 @@ function connected(fields: Field[]): Field[] {
  * FormData at all, so a toggle is whether its name arrived; an empty optional
  * field is left out rather than sent as "".
  */
+const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i
+
 export function valuesFrom(target: { fields: Field[] }, form: FormData): Record<string, unknown> {
   const types = new Map(target.fields.map((field) => [field.name, field.type]))
   const read: Read = (name) => (types.get(name) === 'toggle' ? form.has(name) : String(form.get(name) ?? ''))
@@ -803,9 +819,13 @@ export function valuesFrom(target: { fields: Field[] }, form: FormData): Record<
       // A number field arrives as text. Converted here, so the schema says
       // z.number() and not z.coerce.number() - the same schema an API would
       // use - and a field that is not a number stays text for it to refuse.
-      if ((field.type === 'number' || field.numeric) && typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) {
+      // A decimal number only, as a number input writes one: Number() alone
+      // would also read "0x1A" as 26 and "0b11" as 3.
+      if ((field.type === 'number' || field.numeric) && typeof value === 'string' && DECIMAL.test(value.trim()) && Number.isFinite(Number(value))) {
         return [[field.name, Number(value)]]
       }
+
+      if (field.type === 'datetime' && typeof value === 'string') return [[field.name, instantOf(value)]]
 
       return [[field.name, value]]
     }),
@@ -916,20 +936,26 @@ interface Upload {
  * does not accept, or too large, is refused under it. A kept value the
  * record did not have is dropped: anyone can post a string, and it would
  * otherwise save a url of their choosing as though it had been uploaded.
+ *
+ * `had` is null when nobody could say what the record had - a blueprint's
+ * form edited from a page, which has a key and no source to find it by. A
+ * kept value is then left out of the values altogether, neither trusted nor
+ * taken as "emptied": saving null there erased the file of every record
+ * edited without choosing a new one.
  */
-function uploadsIn(fields: Field[], values: Record<string, unknown>, had: Record<string, unknown>[], at: string, uploads: Upload[], refused: Record<string, string[]>) {
+async function uploadsIn(fields: Field[], values: Record<string, unknown>, had: Record<string, unknown>[] | null, at: string, uploads: Upload[], refused: Record<string, string[]>) {
   for (const field of fields) {
     const path = at + field.name
     const value = values[field.name]
 
     if (field.type === 'blocks') {
-      const before = Array.isArray(had[0]?.[field.name]) ? (had[0]![field.name] as { type?: string; data?: Record<string, unknown> }[]) : []
+      const before = Array.isArray(had?.[0]?.[field.name]) ? (had![0]![field.name] as { type?: string; data?: Record<string, unknown> }[]) : []
 
       for (const [index, item] of (Array.isArray(value) ? (value as { type: string; data: Record<string, unknown> }[]) : []).entries()) {
         const spec = field.blocks?.find((candidate) => candidate.name === item.type)
         const same = before.filter((block) => block?.type === item.type && block.data).map((block) => block.data!)
 
-        if (spec) uploadsIn(spec.fields, item.data, same, `${path}.${index}.`, uploads, refused)
+        if (spec) await uploadsIn(spec.fields, item.data, had && same, `${path}.${index}.`, uploads, refused)
       }
 
       continue
@@ -937,15 +963,15 @@ function uploadsIn(fields: Field[], values: Record<string, unknown>, had: Record
 
     if (field.type !== 'file' && field.type !== 'image') continue
 
-    if (typeof value === 'string' && !had.some((record) => record[field.name] === value)) {
-      if (field.nullable) values[field.name] = null
+    if (typeof value === 'string' && !had?.some((record) => record[field.name] === value)) {
+      if (field.nullable && had) values[field.name] = null
       else delete values[field.name]
     }
 
     if (value instanceof Blob) {
       const file = value as File
 
-      if (!accepts(field.accept, file)) refused[path] = [field.type === 'image' ? 'Choose a PNG, JPEG, WebP, GIF or AVIF image.' : 'That type of file is not accepted here.']
+      if (!(await accepts(field.accept, file))) refused[path] = [field.type === 'image' ? 'Choose a PNG, JPEG, WebP, GIF or AVIF image.' : 'That type of file is not accepted here.']
       else if (field.maxSize !== undefined && file.size > field.maxSize) refused[path] = [`Choose a file of ${sizeOf(field.maxSize)} or less.`]
       else uploads.push({ path, file, storage: storageOf.get(field)!, keep: (kept) => (values[field.name] = kept) })
 
@@ -966,11 +992,48 @@ async function check<Schema extends FormSchema>(target: { schema: Schema; fields
   return { ok: false, errors: { ...(result.issues ? issuesToErrors(result.issues) : {}), ...blocks } }
 }
 
+/** A file storage kept, and how to take it back. */
+export interface StoredUpload {
+  /** What storage answered: what the record was about to save. */
+  value: string
+  field: string
+  storage: Storage
+  tenant: Tenant | null
+}
+
 export interface ParseOptions {
-  /** The record being edited, as it was: the values a file field may keep without uploading again. */
+  /**
+   * The record being edited, as it was: the values a file field may keep
+   * without uploading again. Null for a new record. Left out when there is a
+   * record and nobody can say what it had, and a kept value is then left out
+   * of the values rather than believed.
+   */
   current?: Record<string, unknown> | null
   /** Handed to storage with each upload. */
   tenant?: Tenant | null
+  /**
+   * A check the schema cannot make - a relation that must be one of the
+   * visitor's - run once the form has passed and before any file is stored.
+   * What it refuses is answered under its fields, as the schema's are.
+   */
+  also?: (values: Record<string, unknown>) => Promise<Record<string, string[]>>
+  /** Filled with each file as it is stored, for discard() if the save that follows does not happen. */
+  stored?: StoredUpload[]
+}
+
+/**
+ * Takes back the files a save stored, where their storage can: the save
+ * they were stored for did not happen. A storage that fails at it is logged,
+ * not thrown - the refusal the visitor is owed is the save's.
+ */
+export async function discard(stored: StoredUpload[]): Promise<void> {
+  for (const upload of stored.splice(0)) {
+    try {
+      await upload.storage.remove?.(upload.value, { field: upload.field, tenant: upload.tenant })
+    } catch (error) {
+      console.error(`[press] the upload ${upload.value} was stored for a save that did not happen, and could not be removed`, error)
+    }
+  }
 }
 
 /**
@@ -988,10 +1051,19 @@ export async function parse<Schema extends FormSchema>(
   const values = valuesFrom(target, form)
   const uploads: Upload[] = []
   const refused: Record<string, string[]> = {}
+  const also = async (checked: Record<string, unknown>): Promise<Parsed<ValuesOf<Schema>> | null> => {
+    const errors = (await options.also?.(checked)) ?? {}
 
-  uploadsIn(target.fields, values, options.current ? [options.current] : [], '', uploads, refused)
+    return Object.keys(errors).length > 0 ? { ok: false, errors } : null
+  }
 
-  if (uploads.length === 0 && Object.keys(refused).length === 0) return check(target, values, true)
+  await uploadsIn(target.fields, values, options.current === undefined ? null : options.current ? [options.current] : [], '', uploads, refused)
+
+  if (uploads.length === 0 && Object.keys(refused).length === 0) {
+    const checked = await check(target, values, true)
+
+    return checked.ok ? ((await also(checked.values as Record<string, unknown>)) ?? checked) : checked
+  }
 
   const waiting = new Set(uploads.map((upload) => upload.path))
   const first = await check(target, values, false)
@@ -999,9 +1071,80 @@ export async function parse<Schema extends FormSchema>(
 
   if (Object.keys(others).length > 0 || Object.keys(refused).length > 0) return { ok: false, errors: { ...others, ...refused } }
 
-  for (const upload of uploads) upload.keep(await upload.storage.put(upload.file, { field: upload.path, tenant: options.tenant ?? null }))
+  const unrelated = await also(values)
 
-  return check(target, values, true)
+  if (unrelated) return unrelated
+
+  const tenant = options.tenant ?? null
+  const stored = options.stored ?? []
+
+  // A storage that fails part way, or answers what the schema then refuses,
+  // is a save that did not happen either.
+  try {
+    for (const upload of uploads) {
+      const value = await upload.storage.put(upload.file, { field: upload.path, tenant })
+
+      stored.push({ value, field: upload.path, storage: upload.storage, tenant })
+      upload.keep(value)
+    }
+  } catch (error) {
+    await discard(stored)
+
+    throw error
+  }
+
+  const checked = await check(target, values, true)
+
+  if (!checked.ok) await discard(stored)
+
+  return checked
+}
+
+/** The resources a form's relation fields name, the ones inside its blocks too. */
+export function relationsIn(fields: Field[]): string[] {
+  return [...new Set(fields.flatMap((field) => [...(field.relation ? [field.relation] : []), ...(field.blocks ?? []).flatMap((block) => relationsIn(block.fields))]))]
+}
+
+/**
+ * Each relation field with what was sent for it, here and inside blocks, at
+ * the name the form shows its error under: `category`, or `content.2.author`.
+ */
+export function relatedIn(fields: Field[], values: Record<string, unknown>, at = ''): { path: string; relation: string; value: unknown }[] {
+  return fields.flatMap((field) => {
+    const value = values[field.name]
+
+    if (field.blocks) {
+      return (Array.isArray(value) ? (value as { type?: string; data?: Record<string, unknown> }[]) : []).flatMap((item, index) => {
+        const spec = field.blocks!.find((candidate) => candidate.name === item?.type)
+
+        return spec && item.data ? relatedIn(spec.fields, item.data, `${at}${field.name}.${index}.`) : []
+      })
+    }
+
+    return field.relation && value !== undefined && value !== null && value !== '' ? [{ path: at + field.name, relation: field.relation, value }] : []
+  })
+}
+
+/**
+ * Saved values as a plugin may be told them: without the fields the form
+ * marks write-only, here and inside blocks. A password that was just saved
+ * is not something to hand to whoever listens for changes.
+ */
+export function tellable(fields: Field[], values: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(values).flatMap(([name, value]): [string, unknown][] => {
+      const field = fields.find((candidate) => candidate.name === name)
+
+      if (field?.writeOnly) return []
+      if (!field?.blocks || !Array.isArray(value)) return [[name, value]]
+
+      return [[name, (value as { type?: string; data?: Record<string, unknown> }[]).map((item) => {
+        const spec = field.blocks!.find((candidate) => candidate.name === item?.type)
+
+        return spec && item.data ? { ...item, data: tellable(spec.fields, item.data) } : item
+      })]]
+    }),
+  )
 }
 
 export function humanize(key: string): string {

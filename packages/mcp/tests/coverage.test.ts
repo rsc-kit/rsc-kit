@@ -47,6 +47,7 @@ interface Fact {
 }
 
 const FACTS: Fact[] = [
+  { fact: 'under vite dev every page has a badge saying how production will answer it and what the render read; read it, or X-RSC-Kit, before changing caching code; devOverlay: false turns it off', recipe: /READ THE BADGE \(or X-RSC-Kit\) BEFORE CHANGING CACHING CODE/, guide: /rscKit\(\{ devOverlay: false \}\)/, boost: 'devOverlay' },
   { fact: 'real-visitor web vitals are <WebVitals endpoint> from @rsc-kit/core/web-vitals in the root layout, with web-vitals installed; one same-origin POST per hidden tab, kept by id at its last value, read at p75; path is the page loaded and navigations counts the client navigations CLS and INP span', recipe: /STORE BY id AND KEEP THE LAST\s+VALUE/, guide: /filter on `navigations = 0`/, boost: '<WebVitals endpoint=' },
   { fact: 'an admin write-only field is shown empty on an edit, and leaving it empty keeps what is stored: update is not given it', recipe: /WRITE-ONLY FIELDS: /, guide: /Leave it empty and the\s+save keeps what is stored/, boost: 'writeOnly' },
   { fact: 'turning offline off needs nothing more: a build without it writes a /sw.js that removes the old worker and its caches', recipe: /TURNING IT OFF: remove offline and deploy/, guide: /a build without `offline` writes\s+a worker there that deletes the caches/, boost: null, why: 'no app code or Laravel side to it; the build does it' },

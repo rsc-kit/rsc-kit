@@ -107,6 +107,15 @@ export interface RscKitOptions {
    */
   identify?: boolean;
   /**
+   * In `vite dev`, a badge in the corner of every page saying how production
+   * will answer it - stored whole, a shell with holes streamed, kept by a
+   * shared cache, or private - and what this render read that decides it:
+   * `reads cookies() in Header`, `calls rpc("Shared.user")`. On by default;
+   * `false` removes it. Never in a build: the code is loaded only by the dev
+   * server.
+   */
+  devOverlay?: boolean;
+  /**
    * Response headers every page goes out with, fixed for the build - the
    * security headers an app would otherwise set in a root middleware:
    *
@@ -671,6 +680,8 @@ let siteHosts: string[] = [];
 let hostsOption: string[] = [];
 let barrelImports = true;
 let identify = true;
+/** Whether `vite dev` pages carry the render badge - see RscKitOptions.devOverlay. */
+let devOverlay = true;
 /** RscKitOptions.headers, checked against the edge contract's allow list. */
 let pageHeaders: Record<string, string> = {};
 let contentSecurityPolicy: ContentSecurityPolicy | undefined;
@@ -1404,6 +1415,7 @@ function resolvePaths(options: RscKitOptions): void {
   hostsOption = options.hosts ?? [];
   barrelImports = options.barrelImports !== false;
   identify = options.identify !== false;
+  devOverlay = options.devOverlay !== false;
   pageHeaders = normalisePageHeaders(options.headers);
   contentSecurityPolicy = normaliseContentSecurityPolicy(options.contentSecurityPolicy);
 
@@ -5014,6 +5026,33 @@ const BACKEND_HEADERS = backendHeaders(typeof process === 'undefined' ? undefine
 `;
 
 /**
+ * The render badge's server half (devRenders.ts), in the rsc entry `vite dev`
+ * writes and in no other: each page render is observed, and the badge's
+ * question answered. Behind import.meta.env.DEV as well, since under Nitro
+ * this file is the production entry too.
+ */
+function devOverlayServed(): string {
+  if (!devServer || !devOverlay) return "";
+
+  return `    if (import.meta.env.DEV) {
+      devRenders ??= await import(${JSON.stringify(join(packageDir, "devRenders"))})
+
+      return await devRenders.observeRender(request, serve, manifest)
+    }
+
+`;
+}
+
+/** Each backend call a dev render makes, for the badge: `rpc("Shared.user")`. */
+function devOverlayCall(): string {
+  if (!devServer || !devOverlay) return "";
+
+  return `    if (import.meta.env.DEV) devRenders?.noteCall(hostCallName(args))
+
+`;
+}
+
+/**
  * The urls the app said belong to the backend, tested before any page is
  * matched. Emitted in both variants: a test's stand-in backend is reached by
  * the same prefixes as the real one.
@@ -6064,7 +6103,7 @@ function applyHost() {
       )
     }
 
-    return fn(...args)
+${devOverlayCall()}    return fn(...args)
   }
 }
 
@@ -8388,7 +8427,7 @@ export async function handleRscPprShell(
  */
 ${backendPathConsts()}${fallbackOrigin === false ? "" : FALLBACK_CONSTS.replace("__ORIGIN__", JSON.stringify(fallbackOrigin))}${NITRO_HOST_CALLS.replace("__HOST_CALL_PATH__", JSON.stringify(hostCallOptions?.path ?? ""))}
 let devHandler: ((request: Request) => Promise<Response | null>) | null = null
-
+${devServer && devOverlay ? "let devRenders: typeof import(" + JSON.stringify(join(packageDir, "devRenders")) + ") | null = null\n" : ""}
 export default async function handler(request: Request): Promise<Response> {
   // instrumentation.ts's onRequest(), once each response is over - streamed to
   // the end, or cut off. Not for the startup probe: no visitor asked for it.
@@ -8401,7 +8440,7 @@ export default async function handler(request: Request): Promise<Response> {
 
 async function served(request: Request): Promise<Response> {
   try {
-    return await serve(request)
+${devOverlayServed()}    return await serve(request)
   } catch (error) {
     // Vite re-optimised a server pre-bundle under this render. The condition
     // is over already; the page is asked to load again.
@@ -8997,7 +9036,18 @@ if (import.meta.env.PROD) {
 if (import.meta.env.DEV) {
   void import(${JSON.stringify(devErrorOverlay)}).then((overlay) => overlay.installDevActionErrors())
 }
-
+${
+  devServer && devOverlay
+    ? `
+// How production will answer this page, and why: the badge in the corner.
+// Written only into the entry vite dev serves - rscKit({ devOverlay: false })
+// leaves it out there too - so a build has none of it.
+if (import.meta.env.DEV) {
+  void import(${JSON.stringify(join(packageDir, "js/devRenderOverlay"))}).then((badge) => badge.installDevRenderOverlay())
+}
+`
+    : ""
+}
 createViteRscApp(document, ${JSON.stringify(interceptManifest())}, ${JSON.stringify(
     {
       staticPayloads: staticPayloads || null,

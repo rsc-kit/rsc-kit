@@ -1209,6 +1209,16 @@ The build says which call did it, per route:
 That is usually correct — a page whose content depends on who is asking cannot
 be one stored file. Change it only when the read was accidental.
 
+READ THE BADGE (or X-RSC-Kit) BEFORE CHANGING CACHING CODE. Under vite dev every
+page has a badge in its bottom-right corner - "○ Stored whole", "◐ Not stored
+whole", "◐ Asks the backend", "○ Kept 60 s", "ƒ Private" - and clicking it lists
+what this render read, with the component: "reads cookies() in Header",
+"calls rpc("Shared.user")". Read it before adding connection(), moving a read
+under <Suspense> or exporting revalidate; on a built server X-RSC-Kit says
+stored | shell | rendered | cached. Outside a revalidate page it reports this
+dev render's reads, not the build's verdict (vite build prints that). Never in
+a build; rscKit({ devOverlay: false }) turns it off.
+
 For a parameterised route, \`generateStaticParams\` turns one shell into a page
 per url:
 

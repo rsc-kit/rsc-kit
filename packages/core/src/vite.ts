@@ -6770,10 +6770,21 @@ async function renderTree(
 
       // other is flattened in beside the named keys, because it is a place to put
       // meta tags rather than a meta tag by that name. A key at the top level
-      // still renders - the type no longer invites one, but an app written
-      // against the old shape must not silently lose its tags.
+      // still renders, except the flat share-card spellings, which were
+      // removed: dropped in silence, a page would lose its card and nothing
+      // would say so, so it is refused by name instead.
       const structured = new Set(['title', 'description', 'robots', 'metadataBase', 'openGraph', 'twitter', 'icons', 'appleWebApp', 'other'])
       const named = Object.entries(md).filter(([k]) => !structured.has(k))
+      const flat = named.find(([k]) => /^(og|twitter):/.test(k))
+
+      if (flat) {
+        const [group, field] = flat[0].split(':')
+
+        throw new Error(
+          "metadata['" + flat[0] + "'] was removed. Write it as " + (group === 'og' ? 'openGraph' : 'twitter') +
+            ': { … } (the ' + field + " field), or keep the tag as it is under other: { '" + flat[0] + "': … }.",
+        )
+      }
       const extra = Object.entries((md.other ?? {}) as Record<string, unknown>)
 
       for (const [k, v] of [...named, ...extra]) {

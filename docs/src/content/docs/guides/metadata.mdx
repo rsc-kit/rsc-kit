@@ -131,9 +131,10 @@ renders only part of the page still gets the title a full load would.
 | `other` | `<meta name="…">`, or `property=` for an `og:`, `fb:` or `article:` key |
 | anything else | `<meta name="…">` |
 
-The flat spellings, such as `'og:title'` and `'twitter:card'`, still work.
-Prefer the structured objects: they are typed, they take an image with a width
-and height, and they are what a Next app already has.
+The flat spellings, `'og:title'` and `'twitter:card'` at the top level, were
+removed: a page that still has one fails with an error that names the key. Write
+them as `openGraph` and `twitter`, which are typed and take an image with a
+width and height. A tag those objects have no field for goes under `other`.
 
 ## Charset and viewport
 

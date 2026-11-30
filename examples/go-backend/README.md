@@ -4,14 +4,20 @@ The JavaScript half is a scaffolded app: the config
 `bun create rsc-kit --backend=http://127.0.0.1:8080` writes, with
 `RSC_BACKEND` and `RSC_HOST_CALL_SECRET` in `.env`, plus `hostManifest` in
 `vite.config.ts`. The Go half is `backend/main.go`, on
-`github.com/rsc-kit/go` v0.22: the functions the pages call, the action the
+`github.com/rsc-kit/go` v0.25: the functions the pages call, the action the
 form posts to, the guards `middleware.ts` names, and the one endpoint the
 renderer posts to.
 
 ```sh
-bun run backend    # go run, on :8080 (or $PORT), with RSC_DEBUG=1: a failure says where in Go
+cp .env.example .env   # then set RSC_HOST_CALL_SECRET: openssl rand -base64 32
+bun run backend    # go run, on 127.0.0.1:8080 (or $PORT), with RSC_DEBUG=1: a failure says where in Go
 bun run dev        # vite: writes rsc-host.json from Go first, and wires rpc() to the backend
 ```
+
+`.env` is yours and stays out of git. The Go server refuses to start without
+`RSC_HOST_CALL_SECRET` rather than fall back to one everybody can read, and
+listens on loopback, where the renderer calls it; pass `-addr :8080` when a
+proxy on another machine sends backend urls straight to it.
 
 `vite.config.ts` runs `go run . -manifest ../rsc-host.json` in `backend/` as
 dev and every build start (`hostManifest`), and again under dev when anything

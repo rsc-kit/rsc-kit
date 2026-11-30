@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { basename as pathBasename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { spawnSync } from 'node:child_process'
+import { runTool } from './tool.js'
 import { insideRepository } from './git.js'
 import { randomBytes } from 'node:crypto'
 import { argv, exit, stdout } from 'node:process'
@@ -368,7 +368,7 @@ function write(o: Options): void {
 }
 
 function run(command: string, args: string[], cwd: string): boolean {
-  const result = spawnSync(command, args, { cwd, stdio: 'inherit' })
+  const result = runTool(command, args, { cwd, stdio: 'inherit' })
 
   return result.status === 0
 }

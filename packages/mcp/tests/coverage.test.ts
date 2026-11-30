@@ -47,6 +47,7 @@ interface Fact {
 }
 
 const FACTS: Fact[] = [
+  { fact: 'real-visitor web vitals are <WebVitals endpoint> from @rsc-kit/core/web-vitals in the root layout, with web-vitals installed; one same-origin POST per hidden tab, kept by id at its last value, read at p75; path is the page loaded and navigations counts the client navigations CLS and INP span', recipe: /STORE BY id AND KEEP THE LAST\s+VALUE/, guide: /filter on `navigations = 0`/, boost: '<WebVitals endpoint=' },
   { fact: 'an admin write-only field is shown empty on an edit, and leaving it empty keeps what is stored: update is not given it', recipe: /WRITE-ONLY FIELDS: /, guide: /Leave it empty and the\s+save keeps what is stored/, boost: 'writeOnly' },
   { fact: 'turning offline off needs nothing more: a build without it writes a /sw.js that removes the old worker and its caches', recipe: /TURNING IT OFF: remove offline and deploy/, guide: /a build without `offline` writes\s+a worker there that deletes the caches/, boost: null, why: 'no app code or Laravel side to it; the build does it' },
   { fact: 'a visitor with JavaScript off gets what is inside a Suspense: the streamed page sends them to ?_nojs=1, answered whole; the page never sees _nojs', recipe: /url='\/page\?_nojs=1'/, guide: /Your page never sees `_nojs`/, boost: '_nojs' },

@@ -16,7 +16,7 @@ import { navigationAbandoned, navigationCommitted, navigationReached, navigation
 import { preloadImages } from "./imagePreload.js";
 import { preloadChunks } from "./chunkPreload.js";
 import { isSafeRedirect } from "../safeUrl.js";
-import { redirectedBack } from "./errors.js";
+import { isPayload, redirectedBack, reportClientFailure } from "./errors.js";
 import { keyedPayloadUrl } from "./payloadKey.js";
 import type { Route } from "../routes.js";
 import { reportReachable } from "./onlineStore.js";
@@ -867,6 +867,69 @@ function claimedChain(interceptSlot: string | null): string[] {
  */
 const MAX_REDIRECTS = 8;
 
+/** The page this app last put under the address bar: path and query. */
+let shown: string | null = null;
+
+/**
+ * Follow the browser's own moves through history, from boot. Back and forward
+ * reveal the page you were on, with its state.
+ */
+export function watchHistory(): void {
+  if (shown !== null) return;
+
+  shown = retentionKey(window.location.href, null);
+  window.addEventListener("popstate", popped);
+  // A url written without this router - nuqs's shallow update - says so with
+  // the same event, and is what is showing from then on.
+  window.addEventListener("rsc-navigate", () => {
+    shown = retentionKey(window.location.href, null);
+  });
+}
+
+/**
+ * Write the history entry for a page that is now showing. A link to the url
+ * already in the address bar replaces its entry, as a browser does, rather
+ * than leaving two of them to go back through.
+ */
+function entered(url: string, replace?: boolean): void {
+  const same = url === window.location.pathname + window.location.search + window.location.hash;
+
+  history[replace || same ? "replaceState" : "pushState"](null, "", url);
+  shown = retentionKey(url, null);
+}
+
+/** Where a page arrived at by a link starts: its hash's element, or the top. Once React has committed. */
+function settle(url: string): void {
+  requestAnimationFrame(() => {
+    const at = url.indexOf("#");
+    let target: Element | null = null;
+
+    try {
+      if (at >= 0) target = document.getElementById(decodeURIComponent(url.slice(at + 1)));
+    } catch {
+      // A hash that is not an encoded id names nothing.
+    }
+
+    if (target) target.scrollIntoView();
+    else window.scrollTo(0, 0);
+  });
+}
+
+/**
+ * Back or forward. Between two places on one page it is the browser's alone:
+ * once the page was no longer held, a "#section" link fetched it again and
+ * threw the reader to the top.
+ */
+function popped(): void {
+  const to = retentionKey(window.location.href, null);
+
+  if (to === shown && interceptedOver === null) return;
+
+  shown = to;
+  // Wherever the browser just went; not a literal this app wrote.
+  void navigate(window.location.href as Route, { replace: true, restore: true });
+}
+
 /**
  * Go to a url, the way a Link does.
  *
@@ -935,9 +998,21 @@ export async function navigate(
     return;
   }
 
-  // Hash-only URLs — let the browser handle scrolling natively
-  if (url.startsWith("#")) {
-    window.location.hash = url;
+  // A place on the page already showing - "#x", or this url with a hash -
+  // is the browser's: it scrolls, and asks the server for nothing.
+  const at = url.indexOf("#");
+
+  if (
+    at >= 0 &&
+    !opts?.restore &&
+    interceptedOver === null &&
+    (at === 0 || retentionKey(url, null) === retentionKey(window.location.href, null))
+  ) {
+    const hash = url.slice(at);
+
+    if (opts?.replace) window.location.replace(hash);
+    else window.location.hash = hash;
+
     return;
   }
 
@@ -989,12 +1064,7 @@ export async function navigate(
     interceptedFrom = null;
     interceptedAtDepth = null;
 
-    if (opts?.replace) {
-      history.replaceState({ rscUrl: url }, "", url);
-    } else {
-      history.pushState({ rscUrl: url }, "", url);
-    }
-
+    entered(url, opts?.replace);
     window.dispatchEvent(new CustomEvent("rsc-navigate", { detail: url }));
     navigationCommitted();
 
@@ -1036,14 +1106,12 @@ export async function navigate(
 
     if (chain) heldLayouts = chain;
 
-    // opts?.replace, not opts.replace: this branch used to be reachable only
-    // with opts.restore set, so opts was always there. A link reaches it now
-    // with nothing passed at all.
-    if (opts?.replace) {
-      history.replaceState({ rscUrl: url }, "", url);
-    } else {
-      history.pushState({ rscUrl: url }, "", url);
-    }
+    entered(url, opts?.replace);
+
+    // A link to a page still held arrives at its top, as a link does: the
+    // window's scroll is the page being left's. Back and forward are the
+    // browser's to place.
+    if (!opts?.restore && !opts?.preserveScroll) settle(url);
 
     window.dispatchEvent(new CustomEvent("rsc-navigate", { detail: url }));
     navigationCommitted();
@@ -1230,11 +1298,7 @@ export async function navigate(
 
     if (controller.signal.aborted) return;
 
-    if (opts?.replace) {
-      history.replaceState({ rscUrl: url }, "", url);
-    } else {
-      history.pushState({ rscUrl: url }, "", url);
-    }
+    entered(url, opts?.replace);
 
     if (nextLayouts !== null) heldLayouts = nextLayouts;
     rememberChain(activityKey);
@@ -1276,13 +1340,10 @@ export async function navigate(
         : null;
     onNavigate?.(tree, activityKey, segmentDepth, inPlaceOf, !opts?.replace);
 
-    if (!opts?.preserveScroll && !interceptSlot) {
-      // Wait for React to commit the DOM update before scrolling.
-      // Intercepted navigations preserve scroll (e.g. modal over current page).
-      requestAnimationFrame(() => {
-        window.scrollTo(0, 0);
-      });
-    }
+    // Intercepted navigations preserve scroll (e.g. modal over current page),
+    // and a page come back to is where the browser left it: back to one no
+    // longer held was fetched, and then thrown to the top.
+    if (!opts?.preserveScroll && !opts?.restore && !interceptSlot) settle(url);
 
     window.dispatchEvent(new CustomEvent("rsc-navigate", { detail: url }));
   } catch (err) {
@@ -1350,7 +1411,7 @@ export function applyRevalidations(from: string, revalidated: Record<string, Rea
   forgetOtherPages();
 
   if (!stillShowing(from)) {
-    void refresh("all");
+    refresh("all").catch((error) => reportClientFailure("revalidate", error));
 
     return;
   }
@@ -1419,9 +1480,11 @@ export async function refresh(target = "page", changedBy?: string): Promise<void
     };
     const response = await fetch(keyed(payloadUrl(url), headers), { headers });
 
-    if (!response.ok) {
+    // A followed redirect to the login page, or a proxy's error page, is a
+    // 200 that is not a payload - and the decoder's confusion is not the news.
+    if (!response.ok || !isPayload(response)) {
       throw new Error(
-        `Could not revalidate ${target}: the server answered ${response.status}`,
+        `Could not revalidate ${target}: the server answered ${response.status}` + (response.ok ? " with something that is not a payload" : ""),
       );
     }
 
@@ -1825,7 +1888,8 @@ function prefetchUrl(
     })
     .catch(() => {
       entry.failed = true;
-      cache.delete(cacheKey);
+      // Only its own: a prefetch cancelled and asked again has a newer entry here.
+      if (cache.get(cacheKey) === entry) cache.delete(cacheKey);
       arriving(null);
       return null;
     })

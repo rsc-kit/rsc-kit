@@ -22,7 +22,24 @@ import { join } from 'node:path'
 // (X-RSC-Plain), so useAction hands a backend stub's result to onSuccess - +31 B.
 // 12,200 (#506): a check never speaks over a submit's answer, and back() to the
 // page a form is on keeps the scroll - +29 B.
-const LIMIT_GZIP = 12_200
+// 11,600: the measure became what an app ships - development-only code, about
+// 620 B of the 12,200 before, is dropped as Vite drops it - and the limit came
+// down by as much. Hash links, scroll on a held page and one history writer
+// went in under it.
+const LIMIT_GZIP = 11_600
+
+// What an app ships: Vite replaces import.meta.env.DEV with false and drops
+// what it guarded - the dev notice, the mixed-React check, the hints. A define
+// does not fold the `?.` form here, so the text is replaced as Vite would.
+const production = {
+  name: 'production',
+  setup(build) {
+    build.onLoad({ filter: /packages\/core\/dist\/.*\.js$/ }, async ({ path }) => ({
+      contents: (await Bun.file(path).text()).replace(/import\.meta\.env\??\.DEV/g, 'false'),
+      loader: 'js',
+    }))
+  },
+}
 
 const entry = join(import.meta.dir, '../packages/core/dist/js/createViteRscApp.js')
 const result = await Bun.build({
@@ -30,6 +47,7 @@ const result = await Bun.build({
   target: 'browser',
   minify: true,
   define: { 'process.env.NODE_ENV': '"production"' },
+  plugins: [production],
   external: ['react', 'react/*', 'react-dom', 'react-dom/*', 'react-server-dom-webpack*', '@vitejs/plugin-rsc*', 'virtual:*'],
 })
 
@@ -42,7 +60,7 @@ const code = new Uint8Array(await result.outputs[0].arrayBuffer())
 const gzip = gzipSync(code, { level: 9 }).length
 const kb = (n) => (n / 1000).toFixed(1) + ' kB'
 
-console.log(`rsc-kit client runtime: ${kb(code.length)} minified, ${kb(gzip)} gzipped (limit ${kb(LIMIT_GZIP)})`)
+console.log(`rsc-kit client runtime: ${kb(code.length)} minified, ${gzip} B gzipped (limit ${kb(LIMIT_GZIP)})`)
 
 if (gzip > LIMIT_GZIP) {
   console.error(

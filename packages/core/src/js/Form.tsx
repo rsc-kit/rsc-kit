@@ -1187,16 +1187,20 @@ export default function Form<
           // Awaited rather than raced: navigate() aborts whatever is in flight,
           // so starting the real one first would cancel the shell before it
           // could render. It is a cache hit, so this is a render, not a wait.
-          Promise.resolve(nav?.(shell, { replace, preserveScroll })).then(() =>
-            // Replaces, so the shell does not become a back-button stop of its
-            // own — the pair leaves exactly one entry behind.
-            nav?.(path, { replace: true, preserveScroll }),
-          );
+          // A navigation that fails says so itself - rsc-navigate-error -
+          // so there is nothing to add, only a rejection nobody held.
+          Promise.resolve(nav?.(shell, { replace, preserveScroll }))
+            .then(() =>
+              // Replaces, so the shell does not become a back-button stop of its
+              // own — the pair leaves exactly one entry behind.
+              nav?.(path, { replace: true, preserveScroll }),
+            )
+            .catch(() => {});
 
           return;
         }
 
-        nav?.(path, { replace, preserveScroll });
+        Promise.resolve(nav?.(path, { replace, preserveScroll })).catch(() => {});
         return;
       }
 

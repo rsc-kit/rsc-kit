@@ -3167,6 +3167,10 @@ export function createRscHandler(
         // was, and the one way to ask for them did nothing.
         if (to) return redirectResponse(to, true, marked());
 
+        // An id the build never registered: nothing of this app's, said the
+        // way a url nothing owns is.
+        if ((error as { unknownAction?: boolean } | null)?.unknownAction) return new Response("Not found", { status: 404 });
+
         throw error;
       }
 

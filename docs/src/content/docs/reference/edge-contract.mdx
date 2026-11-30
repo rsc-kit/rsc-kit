@@ -46,7 +46,9 @@ export writes none.
   what it cached with the live release by this value alone. A change that
   leaves every one of them byte-identical may keep it.
 - **`shells`** lists the paths an edge may answer from a shell.
-  - `[name]` matches one segment, a final `[...name]` one or more. List a
+  - `[name]` matches one segment, a final `[...name]` zero or more:
+    `/docs/[...slug]` matches `/docs` as well as `/docs/a/b`, and
+    `/[...slug]` matches `/`. List a
     pattern only if resuming at every path it matches gives that path's page.
     A pattern says which paths have a shell, not which shell: an edge fetches
     and caches one per requested path.

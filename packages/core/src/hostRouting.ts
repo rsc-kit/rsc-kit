@@ -28,9 +28,11 @@
 export function bareHost(host: string | null | undefined): string {
   const bare = (host ?? "").split(":")[0].toLowerCase().replace(/\.$/, "");
 
-  // A host is letters, digits, dots and hyphens. Anything else - a slash in
-  // a forwarded header - is no host, and was a tenant segment named `a/b`.
-  return /^[a-z0-9.-]*$/.test(bare) ? bare : "";
+  // A host is labels of letters, digits and hyphens joined by dots. Anything
+  // else - a slash in a forwarded header - is no host, and was a tenant
+  // segment named `a/b`. Nor is one with an empty label: `.example.com` was
+  // a tenant called "" and matched as `//settings`.
+  return /^(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*)?$/.test(bare) ? bare : "";
 }
 
 /**

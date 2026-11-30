@@ -532,7 +532,10 @@ export function setApiRoutes(patterns: string[]): void {
           pattern
             .split("/")
             .map((part) =>
-              part.startsWith("[...") ? ".+" : part.startsWith("[") ? "[^/]+" : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+              // A catch-all takes zero segments or more, as the server's
+              // does: /api/[...rest] answers /api too. The `?` makes the
+              // slash before it optional, and the group keeps /apix out.
+              part.startsWith("[...") ? "?(/.*)?" : part.startsWith("[") ? "[^/]+" : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
             )
             .join("/") +
           "/?$",
@@ -580,10 +583,15 @@ function matchIntercept(url: string): string | null {
   if (interceptManifest.length === 0) return null;
 
   let pathname: string;
+  // Decoded, as the server compares a static segment: /café arrives as
+  // /caf%C3%A9, and an interceptor under a directory spelled outside ASCII
+  // matched only on the server. A path that decodes to nothing is no
+  // interceptor's there either. The entries come most specific first, the
+  // order the server ranks them in, so the first that matches is the one.
   try {
-    pathname = new URL(url, window.location.origin).pathname;
+    pathname = decodeURI(new URL(url, window.location.origin).pathname);
   } catch {
-    pathname = url.split("?")[0];
+    return null;
   }
 
   for (const entry of interceptManifest) {

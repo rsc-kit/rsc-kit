@@ -70,6 +70,7 @@ import {
   rootFileType,
 } from "./metadataRoutes.js";
 import { ownHosts } from "./hostRouting.js";
+import { specificity } from "./routing.js";
 import { unrollBarrelImports } from "./barrelImports.js";
 import type { MetadataRouteKind } from "./metadataRoutes.js";
 import { shadowedRootFileMessage, shadowedRootFiles } from "./shadowedRootFiles.js";
@@ -3694,6 +3695,24 @@ export function unroutableSegment(entries: { file: string; segments: RouteSegmen
         `[rsc-kit] ${file} has a directory after its catch-all, [...${segments[at].value}]. ` +
         "A catch-all takes the rest of the url, so nothing can come after it: put the catch-all last."
       );
+    }
+
+    // A parameter is a key of the params object. [__proto__] set its
+    // prototype rather than a value, so the page saw none; [constructor] and
+    // [prototype] are on every object already, and a layout asking whether
+    // one was bound was told yes. And a name given twice keeps only the last
+    // segment's value, with nothing to say the first was dropped.
+    const names = segments.filter((segment) => segment.type !== "static").map((segment) => segment.value);
+    const reserved = names.find((name) => name === "__proto__" || name === "constructor" || name === "prototype");
+
+    if (reserved !== undefined) {
+      return `[rsc-kit] ${file} has a directory named [${reserved}], which is a name every JavaScript object already has. Rename it.`;
+    }
+
+    const twice = names.find((name, i) => names.indexOf(name) !== i);
+
+    if (twice !== undefined) {
+      return `[rsc-kit] ${file} names the parameter ${twice} twice, so the url's first ${twice} would be lost. Give each directory its own name.`;
     }
   }
 
@@ -9169,7 +9188,12 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 export function interceptManifest(
   intercepts: { segments: RouteSegment[]; slot: string }[] = routeManifest().intercepts,
 ): Array<{ pattern: string; slot: string }> {
-  return intercepts.map((entry) => ({
+  // Most specific first, as the server ranks them, since the client takes the
+  // first that matches: in manifest order, /(.)posts/[slug] could open where
+  // /(.)posts/new is the interceptor the server answers with.
+  const ranked = [...intercepts].sort((a, b) => specificity(b.segments).localeCompare(specificity(a.segments)));
+
+  return ranked.map((entry) => ({
     // A regular expression's source, written here where a segment's kind is
     // known. The client used to build one from the directory names, and
     // could not: a catch-all reached it as [path] and matched one segment,

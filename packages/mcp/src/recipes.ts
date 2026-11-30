@@ -1583,6 +1583,9 @@ route.ts, [slug], [...path], (group), @slot, (.)intercept. "use client" and
 A (group) adds nothing to the url, so two groups can hold the same page:
 (home)/page.tsx and (preview)/(home)/page.tsx are both / and stop the build
 with an error naming both. Give one a real directory: (preview)/home/page.tsx.
+Each [param] in a url needs its own name - app/p/[id]/[id] stops the build, as
+do [__proto__], [constructor] and [prototype]. A [...path] catch-all also
+answers the url with nothing after it, path then "".
 
 IMPORTS
   next/link                    -> @rsc-kit/core/Link (href typed; search typed by the page's schema)

@@ -159,6 +159,10 @@ const NOT_A_CALLER = new Set([
   "withHelper",
   "noteRequestRead",
   "recordRead",
+  "readVisitor",
+  "requestClientIp",
+  "requestFromCrawler",
+  "prefetching",
   "caller",
   "slot",
   "cookies",
@@ -769,21 +773,32 @@ export function requestSearch(): string | null {
 
 /**
  * The visitor's address, or null outside a request and when the server did not
- * say. Not a read of the request: it goes to the backend on every host call,
- * where `$request->ip()` and a throttle keyed on it are about the visitor
- * rather than about this renderer, which every visitor would otherwise share.
+ * say. It goes to the backend on every host call, where `$request->ip()` and a
+ * throttle keyed on it are about the visitor rather than about this renderer,
+ * which every visitor would otherwise share.
+ *
+ * A read of the visitor, like cookies(): a page that may be kept for everyone
+ * and asked whose address this is is not kept. The engine's own host calls do
+ * not ask in such a render.
  */
 export function requestClientIp(): string | null {
   const store = scope()?.getStore();
 
-  return store?.request ? store.ip : null;
+  if (!store?.request) return null;
+
+  readVisitor(store, "requestClientIp()");
+
+  return store.ip;
 }
 
 /**
  * Whether this request is a prefetch: the client fetching a page the visitor
  * has not opened yet, as a link comes into view or is hovered. False outside a
- * request. Not a read of the request - it goes to the backend on every host
- * call too, as `x-rsc-prefetch`.
+ * request. It goes to the backend on every host call too, as `x-rsc-prefetch`.
+ *
+ * A read of the visitor, like cookies(): a prefetch and the visit after it
+ * share one kept copy, so a page that may be kept for everyone and asked
+ * which of the two this is is not kept.
  *
  * A guard that remembers something about the visitor asks it first:
  *
@@ -799,7 +814,11 @@ export function prefetching(): boolean {
   // Never an action. The header is the visitor's to send, and on a post it
   // told the backend to put their session back as it was - after the action
   // had run, so an attempt it counted there was an attempt that never happened.
-  return store?.request === true && !store.writes && !store.actionPage && store.headers.get("x-rsc-prefetch") === "1";
+  if (!store?.request) return false;
+
+  readVisitor(store, "prefetching()");
+
+  return !store.writes && !store.actionPage && store.headers.get("x-rsc-prefetch") === "1";
 }
 
 /**
@@ -930,8 +949,25 @@ export function forwarded(request: Request, name: "host" | "proto"): string | nu
 /**
  * Whether the request being rendered is a crawler's, which is answered with
  * the finished document - see crawler.ts. False when there is no request.
+ *
+ * A read of the visitor, like headers(): a page that may be kept for everyone
+ * and shows a crawler something else is not kept.
  */
 export function requestFromCrawler(): boolean {
+  const store = scope()?.getStore();
+
+  if (!store?.request) return false;
+
+  readVisitor(store, "requestFromCrawler()");
+
+  return isCrawler(store.headers.get("user-agent"));
+}
+
+/**
+ * The same answer for the engine, which asks only how to deliver the page -
+ * streamed or finished - and not what is on it, so it is not a read.
+ */
+export function deliveringToCrawler(): boolean {
   const store = scope()?.getStore();
 
   return Boolean(store?.request && isCrawler(store.headers.get("user-agent")));

@@ -5564,7 +5564,7 @@ ${
 import { shareRender } from ${JSON.stringify(join(packageDir, "sharedRenders"))}
 import { PathnameProvider } from ${JSON.stringify(join(packageDir, "js/PathnameProvider"))}
 import { DefaultRouteError } from ${JSON.stringify(join(packageDir, "js/DefaultRouteError"))}
-import { guardsPassed, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, requestFromCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, "request"))}
+import { guardsPassed, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, "request"))}
 import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyError } from ${JSON.stringify(join(packageDir, "routeSchema"))}
 import { notFoundDigest, isNotFoundSignal, recordNotFound } from ${JSON.stringify(join(packageDir, "notFound"))}
 import { noteRequestRead, notePageProps, urlOf } from ${JSON.stringify(join(packageDir, "request"))}
@@ -7251,7 +7251,7 @@ export async function handleRscHtmlStream(
 
   // A page with no runtime hydrates nothing: straight into the HTML.
   if (!bootstrap) {
-    const htmlStream = await ssr.handleSsr(flight, nonce, undefined, bootstrap, undefined, requestSearch(), requestFromCrawler())
+    const htmlStream = await ssr.handleSsr(flight, nonce, undefined, bootstrap, undefined, requestSearch(), deliveringToCrawler())
     return { htmlStream, clientChunks: {} }
   }
 
@@ -7260,7 +7260,7 @@ export async function handleRscHtmlStream(
   // inlineFlight.ts. It used to be fetched by the browser, and that fetch
   // rendered the whole page again.
   const [forHtml, rscPayload] = flight.tee()
-  const htmlStream = await ssr.handleSsr(forHtml, nonce, undefined, bootstrap, undefined, requestSearch(), requestFromCrawler(), true)
+  const htmlStream = await ssr.handleSsr(forHtml, nonce, undefined, bootstrap, undefined, requestSearch(), deliveringToCrawler(), true)
   return { htmlStream, rscPayload, clientChunks: {} }
 }
 
@@ -7345,7 +7345,7 @@ export async function handleRscFormPost(
     { onError: flightOnError },
   )
   const ssr = await (import.meta as any).viteRsc.loadModule('ssr', 'index')
-  const htmlStream = await ssr.handleSsr(flight, nonce, undefined, bootstrap, formState, requestSearch(), requestFromCrawler())
+  const htmlStream = await ssr.handleSsr(flight, nonce, undefined, bootstrap, formState, requestSearch(), deliveringToCrawler())
 
   return { htmlStream }
 }
@@ -8847,6 +8847,11 @@ export async function handleSsr(
     // What a posted form's action returned, for the useActionState that
     // asked: React seats it in the form it belongs to.
     ...(formState !== undefined ? { formState: formState as any } : {}),
+    // Waiting for allReady is not enough to be whole: React still sends a
+    // boundary over its chunk size (12,800 bytes) as its fallback, with the
+    // content beside it and a script to swap them. A crawler that runs no
+    // script read the fallback.
+    ...(whole ? { progressiveChunkSize: Infinity } : {}),
   })
 
   if (whole) await html.allReady

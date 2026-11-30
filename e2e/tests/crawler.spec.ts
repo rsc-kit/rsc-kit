@@ -42,3 +42,16 @@ test('a crawler is told 404 for it, and reads the title in <head> of one that ex
   expect(html.slice(0, html.indexOf('</head>'))).toContain('<title>Product two</title>')
   expect(html).not.toContain('noindex')
 })
+
+// Finished is not the same as in place: React sends a large boundary as its
+// fallback and swaps the content in by script, which a crawler may not run.
+test('a crawler reads a long boundary where it belongs, with no fallback left to swap', async ({ request }) => {
+  const person = await (await request.get('/long')).text()
+
+  expect(person).toContain('id="long-loading"')
+
+  const html = await (await request.get('/long', { headers: { 'User-Agent': GOOGLEBOT } })).text()
+
+  expect(html).not.toContain('id="long-loading"')
+  expect(html).toMatch(/<h1>Long<\/h1>(<!--.*?-->)*<ul id="long">/)
+})

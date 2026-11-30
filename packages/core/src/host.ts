@@ -123,6 +123,7 @@ import {
 } from "./js/errors.js";
 import type { RouteManifest } from "./manifest.js";
 import { assertSigningSecret, serveChanges } from "./changed.js";
+import { sharedChange } from "./sharedRenders.js";
 import { purgeUrl } from "./purge.js";
 
 /** The built server bundle. Only the parts a host calls. */
@@ -2891,10 +2892,13 @@ export function createRscHandler(
       try {
         // A refresh a change triggered names the change. Tabs asking about
         // the same change, on the same url, ask for the same thing - which a
-        // shared section answers with one render.
+        // shared section answers with one render. Keyed on the versions as
+        // the engine reads them, never on the header's text - see
+        // sharedChange() - and on the host the page was routed for.
         const changedBy = request.headers.get(HEADER.changedBy);
         // Never a draft: that render is this visitor's alone.
-        const share = changedBy && !drafting() ? url.pathname + url.search + " " + changedBy : undefined;
+        const change = changedBy && !drafting() ? await sharedChange(changedBy) : null;
+        const share = change ? url.host + url.pathname + url.search + " " + change : undefined;
 
         ({ rscPayload } = await engine.handleRscRevalidate!(
           target,

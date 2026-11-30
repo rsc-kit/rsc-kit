@@ -2816,7 +2816,9 @@ sections.
 SHARED - section(name, C, { refreshOn, shared: true }) for a section that
 renders the same for everyone allowed to see the page: tabs refreshing
 because of the same change share ONE render (guards still run per tab).
-Never on per-visitor content - rpc() runs with the first visitor's session.
+The shared render runs as nobody (rpc() sends no cookie, auth()->user() is
+null); one that reads cookies()/headers() is not shared, each tab renders its
+own. Never on per-visitor content.
 LARAVEL - keep the default (versions in the cache; the renderer asks Laravel
 ~every 2s, ONE request per renderer process for all its tabs - negligible).
 Laravel stays the only thing talking to its database. RSC_VERSIONS=database

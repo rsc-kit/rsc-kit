@@ -226,9 +226,16 @@ The first tab's request renders it, and the others asking because of the same
 change get the same bytes. Each tab's guards still run on its own request, and
 a `refresh()` by hand or after an action always renders afresh.
 
-Never set `shared` on a section that shows anything per visitor: their name,
-their data, what they may do. Every tab is shown the first visitor's render,
-and its `rpc()` calls ran with the first visitor's session.
+The shared render is nobody's, the way a [kept page](/guides/caching) is: its
+`rpc()` calls go to the backend with no cookie, so `auth()->user()` is null
+there, and a section that should show something to a signed-in visitor only
+should not be shared. One that reads the visitor anyway - `cookies()`,
+`headers()` - is not shared: each tab renders its own, as if `shared` were
+not set, and the dev server says which read did it.
+
+The change a tab names is checked against the versions the engine reads, so
+a tab cannot name a version that has not happened yet and have its render
+answer the tabs that later ask about it: that tab renders alone.
 
 ## Testing what a page watches
 

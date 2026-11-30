@@ -552,6 +552,14 @@ describe("server actions", () => {
     expect(await text(stream)).toContain("Hi ada from a server action");
   });
 
+  test("an id the build never registered is not an action, whatever it finds", async () => {
+    // The build's table is a plain object and so is a module: these found
+    // Object's own functions, and one of them was called with the body.
+    for (const id of ["toString#constructor", "constructor#constructor", serverActionId("greet").split("#")[0] + "#toString", "nope#x", "__proto__#x"]) {
+      await expect(engine.handleAction(id, JSON.stringify(["echoed"]))).rejects.toMatchObject({ unknownAction: true });
+    }
+  });
+
   test("says which answers are a plain function's value, for useAction to hand to onSuccess", async () => {
     // A backend stub resolves with what the backend returned, an action built
     // on the client with an ActionResult. Both arrive as an object, so the

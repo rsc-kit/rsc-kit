@@ -103,6 +103,26 @@ describe('a form posted to the page', () => {
 })
 
 describe('a <Form> posted without a runtime', () => {
+  test('a plain action that refuses is an answer too, not a failure', async () => {
+    // fieldErrors() thrown by a function with no action client around it:
+    // converted on the way out when it is called with a runtime, and thrown
+    // straight through this path - a 500 for a handle that was taken.
+    const id = Object.keys(fields).find((name) => name.startsWith('$ACTION_ID_'))!.slice('$ACTION_ID_'.length).split('#')[0]
+    const response = await handle(
+      new Request('https://app.test/subscribe', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://app.test' },
+        body: new URLSearchParams({
+          $ACTION_REF_1: '',
+          '$ACTION_1:0': JSON.stringify({ id: `${id}#claim`, bound: '$@1' }),
+          '$ACTION_1:1': JSON.stringify(['taken']),
+        }),
+      }),
+    )
+
+    expect(response?.status).toBe(200)
+  })
+
   test('shows the refusal in the re-rendered page, seated in the form', async () => {
     // The action refused with a field error. With javascript that lands on
     // the field through the submit handler; without it the page renders

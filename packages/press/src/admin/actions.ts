@@ -7,7 +7,7 @@ import { redirect } from '@rsc-kit/core/redirect'
 import { revalidate } from '@rsc-kit/core/revalidate'
 import { digestOf, fetchManifest, newInstallation } from '../installable.js'
 import { allowOf, allowedResource, BULK_LIMIT, contextOf, panelAt, tellAll } from './registry.js'
-import { bulkToast, discard, parse, relatedIn, tellable } from '../resource.js'
+import { bulkToast, discard, parse, relatedIn, tellable, WrittenError } from '../resource.js'
 import type { StoredUpload } from '../resource.js'
 
 /**
@@ -71,7 +71,22 @@ export async function saveRecord(path: string, name: string, id: string | null, 
 
   if (!parsed.ok) return fieldErrors(parsed.errors)
 
+  // Without what the form marks write-only: a plugin is told a user
+  // changed, not the password they were given.
+  const values = tellable(target.fields, parsed.values as Record<string, unknown>)
+  const tell = (changed: string) =>
+    tellAll(panelAt(path), { panel: path, resource: name, id: changed, change: id === null ? 'created' : 'updated', values, tenant: context.tenant }, context)
+
   const row = await (id === null ? resource.source.create(parsed.values, context) : resource.source.update(id, parsed.values, context)).catch(async (error: unknown) => {
+    // Written, and then something failed: the record names the files now,
+    // so they stay. An edit is still told - its id is known; a new record's
+    // is not, and the editor reads the error.
+    if (error instanceof WrittenError) {
+      if (id !== null) await tell(id)
+
+      throw error
+    }
+
     // The source threw, or a backend refused a field: the save did not
     // happen, and the files stored for it are taken back.
     await discard(stored)
@@ -79,20 +94,7 @@ export async function saveRecord(path: string, name: string, id: string | null, 
     throw error
   })
 
-  await tellAll(
-    panelAt(path),
-    {
-      panel: path,
-      resource: name,
-      id: id ?? String(row[resource.key] ?? ''),
-      change: id === null ? 'created' : 'updated',
-      // Without what the form marks write-only: a plugin is told a user
-      // changed, not the password they were given.
-      values: tellable(target.fields, parsed.values as Record<string, unknown>),
-      tenant: context.tenant,
-    },
-    context,
-  )
+  await tell(id ?? String(row[resource.key] ?? ''))
 
   // The form is replaced by the list the redirect lands on, so the word
   // that it worked rides along to that page.

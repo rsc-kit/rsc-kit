@@ -13,7 +13,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import { issuesToErrors } from '@rsc-kit/core/standardSchema'
 import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema'
-import { accepts, IMAGE_TYPES, sizeOf } from './uploads.js'
+import { accepts, admitsNothing, IMAGE_TYPES, sizeOf } from './uploads.js'
 import { hostSchema, requireDrawable } from './forms/host.js'
 import type { HostAction, HostFields } from './forms/host.js'
 import { isBlueprint } from './forms/brand.js'
@@ -43,6 +43,10 @@ export interface Column {
   cell?: (value: any, row: any) => ReactNode | Promise<ReactNode>
   /** For a relation column: the resource whose row the value names, shown by its title. */
   relation?: string
+  /** The locale a money or date column is written in: the resource's, else 'en'. */
+  locale?: string
+  /** A money column's ISO 4217 currency: 'USD' unless said. */
+  currency?: string
 }
 
 /** A column, chained: text('name').searchable().sortable(). */
@@ -71,6 +75,18 @@ export class ColumnBuilder {
   /** In the Columns menu, unticked until the visitor shows it. */
   hidden(): this {
     this.#column.visible = false
+    return this
+  }
+
+  /** The locale its money or date is written in: .locale('de-DE'). The resource's locale, else 'en'. */
+  locale(locale: string): this {
+    this.#column.locale = locale
+    return this
+  }
+
+  /** A money column's currency, as ISO 4217: .currency('EUR'). 'USD' unless said. */
+  currency(currency: string): this {
+    this.#column.currency = currency
     return this
   }
 
@@ -363,6 +379,8 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   description?: string
   /** Where a record is seen on the site, or null where it is not - see ResourceDefinition.preview. */
   preview?: (row: Row) => string | null
+  /** The locale its numbers and dates are written in, where a column does not say its own. */
+  locale?: string
 }
 
 export interface ResourceDefinition<Row, Schema extends FormSchema> {
@@ -404,6 +422,11 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
    * draftMode().isEnabled. Null for a record with no page.
    */
   preview?: (row: Row) => string | null
+  /**
+   * The locale its money and date columns, and its dashboard count, are
+   * written in: 'de-DE'. A column's .locale() says its own. 'en' unless said.
+   */
+  locale?: string
 }
 
 /**
@@ -569,7 +592,10 @@ export function defineResource<Row>() {
       key: definition.key,
       title: definition.title,
       source: source as Resource<Row>['source'],
-      columns: definition.table(columns<Row>()).map((column) => column.build()),
+      columns: definition
+        .table(columns<Row>())
+        .map((column) => column.build())
+        .map((column) => (definition.locale && !column.locale ? { ...column, locale: definition.locale } : column)),
       get filters() {
         return filters()
       },
@@ -589,6 +615,7 @@ export function defineResource<Row>() {
       ...(definition.icon ? { icon: definition.icon } : {}),
       ...(definition.description ? { description: definition.description } : {}),
       ...(definition.preview ? { preview: definition.preview } : {}),
+      ...(definition.locale ? { locale: definition.locale } : {}),
     }
   }
 
@@ -653,6 +680,15 @@ function withSchemas(field: Field, override: FieldOverride | undefined): Field {
 
     storageOf.set(field, override.storage)
     if (field.type === 'image' && field.accept === undefined) field.accept = IMAGE_TYPES
+
+    const nothing = admitsNothing(field.accept ?? '')
+
+    if (nothing.length > 0) {
+      throw new Error(
+        `[press] the ${field.type} field ${field.name} accepts ${nothing.join(', ')}, and a wildcard takes only what press can read from the bytes - ` +
+          'PNG, JPEG, GIF, WebP, AVIF, PDF. Name the types: accept: \'text/csv,.csv\'',
+      )
+    }
 
     return field
   }
@@ -914,14 +950,21 @@ function fileFrom(field: Field, form: FormData): [string, unknown][] {
   return field.nullable && sent.length > 0 ? [[field.name, null]] : []
 }
 
-/** A blocks field's list, read from `name.0.type`, `name.0.heading`, ... until an index is missing. */
-function blocksFrom(field: Field, form: FormData): { type: string; data: Record<string, unknown> }[] {
-  const out: { type: string; data: Record<string, unknown> }[] = []
+/** A block as a form posts it: `from` is where it stood in the record when the edit form was drawn. */
+type PostedBlock = { type: string; data: Record<string, unknown>; from?: number }
+
+/**
+ * A blocks field's list, read from `name.0.type`, `name.0.heading`, ... until
+ * an index is missing, and `name.0.from` for a block the record already had.
+ */
+function blocksFrom(field: Field, form: FormData): PostedBlock[] {
+  const out: PostedBlock[] = []
 
   for (let index = 0; form.has(`${field.name}.${index}.type`); index++) {
     const prefix = `${field.name}.${index}.`
     const type = String(form.get(`${prefix}type`))
     const spec = field.blocks?.find((candidate) => candidate.name === type)
+    const from = String(form.get(`${prefix}from`) ?? '')
 
     if (!spec) {
       out.push({ type, data: {} })
@@ -940,7 +983,11 @@ function blocksFrom(field: Field, form: FormData): { type: string; data: Record<
       form,
     )
 
-    out.push({ type, data: Object.fromEntries(Object.entries(data).map(([name, value]) => [name.slice(prefix.length), value])) })
+    out.push({
+      type,
+      data: Object.fromEntries(Object.entries(data).map(([name, value]) => [name.slice(prefix.length), value])),
+      ...(/^\d{1,4}$/.test(from) ? { from: Number(from) } : {}),
+    })
   }
 
   return out
@@ -1085,6 +1132,17 @@ export interface ParseOptions {
 }
 
 /**
+ * A save that happened, and then failed: the row was written, and what came
+ * back could not be read - an installed plugin that answered 2xx with no row,
+ * or a source of your own whose write committed before something after it
+ * threw. Thrown from create or update, it keeps the files the save stored,
+ * since the record now names them, where any other error takes them back.
+ */
+export class WrittenError extends Error {
+  override name = 'WrittenError'
+}
+
+/**
  * Takes back the files a save stored, where their storage can: the save
  * they were stored for did not happen. A storage that fails at it is logged,
  * not thrown - the refusal the visitor is owed is the save's.
@@ -1114,6 +1172,8 @@ export async function parse<Schema extends FormSchema>(
   // Null is a new record; a record, or nobody able to say, is an edit.
   const values = valuesFrom(target, form, options.current !== null)
   const kept = keptWriteOnly(target.fields, values, options.current)
+
+  keptInBlocks(target.fields, values, options.current)
   const uploads: Upload[] = []
   const refused: Record<string, string[]> = {}
   const also = async (checked: Record<string, unknown>): Promise<Parsed<ValuesOf<Schema>> | null> => {
@@ -1189,6 +1249,41 @@ function keptWriteOnly(fields: Field[], values: Record<string, unknown>, current
   }
 
   return kept
+}
+
+/**
+ * The write-only fields inside blocks that an edit left empty, given what the
+ * block had. The edit form is not sent them, as it is not sent one at the top;
+ * but a block list is saved whole, so here the stored value is written back,
+ * found by the place the block stood in the record (`from`), and only for a
+ * block of the same kind. Nothing is filled when nobody can say what the
+ * record had. `from` itself is never saved.
+ */
+function keptInBlocks(fields: Field[], values: Record<string, unknown>, current: Record<string, unknown> | null | undefined): void {
+  for (const field of fields) {
+    const list = values[field.name]
+
+    if (!field.blocks || !Array.isArray(list)) continue
+
+    const before = current && Array.isArray(current[field.name]) ? (current[field.name] as { type?: string; data?: Record<string, unknown> }[]) : []
+
+    for (const item of list as PostedBlock[]) {
+      const had = item.from === undefined ? undefined : before[item.from]
+      const spec = field.blocks.find((candidate) => candidate.name === item.type)
+
+      delete item.from
+
+      if (!spec || !had || had.type !== item.type || !had.data) continue
+
+      for (const inner of spec.fields) {
+        const stored = had.data[inner.name]
+
+        if (inner.writeOnly && (item.data[inner.name] === undefined || item.data[inner.name] === '') && stored !== undefined && stored !== null && stored !== '') {
+          item.data[inner.name] = stored
+        }
+      }
+    }
+  }
 }
 
 function without<Values>(parsed: Parsed<Values>, kept: string[]): Parsed<Values> {

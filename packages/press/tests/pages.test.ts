@@ -165,6 +165,14 @@ describe('a page', () => {
     expect(await outcome({ path: 'nowhere' })).toBe('NotFoundSignal')
   })
 
+  test('is found by the catch-all when the route has params before it', async () => {
+    const { pages } = site([page({ slug: 'about' })])
+
+    // app/[locale]/[...path]: the catch-all comes last, and is the one that names the page.
+    expect(await pages.middleware({ locale: 'en', path: 'about' }).then(() => 'rendered')).toBe('rendered')
+    expect(await pages.generateMetadata({ params: Promise.resolve({ locale: 'en', path: 'about' }), searchParams: Promise.resolve(new URLSearchParams()) })).toMatchObject({ title: 'About' })
+  })
+
   test('is titled and described by what was saved', async () => {
     const { pages } = site([page({ description: 'Who we are.' })])
 

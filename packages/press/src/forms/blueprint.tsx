@@ -268,15 +268,40 @@ export function defineBlueprint(
  * Only the form's own fields go to the browser: a record handed over whole
  * would carry every column it has - a password's hash, a token - into the page.
  * And not the ones the form marks write-only: an edit shows those empty, and
- * saving one empty keeps what is stored. Inside a block they are still sent,
- * since a block list is saved whole and an empty one there would be lost.
+ * saving one empty keeps what is stored.
+ *
+ * Inside a block too, where the edit can say what the record had (`inBlocks`,
+ * the panel's): each block is sent with `from`, where it stands in the record,
+ * which the form posts back so the save can find what it held. A blueprint on
+ * a page of your own has a key and no record to read, so there a block's
+ * write-only value is still sent: a block list is saved whole, and one left
+ * out would be lost.
  */
-export function valuesFor(fields: Field[], values: object | undefined): Record<string, unknown> {
+export function valuesFor(fields: Field[], values: object | undefined, inBlocks = false): Record<string, unknown> {
   if (!values) return {}
 
   const record = values as Record<string, unknown>
 
-  return Object.fromEntries(fields.flatMap((field) => (field.name in record && !field.writeOnly ? [[field.name, record[field.name]]] : [])))
+  return Object.fromEntries(
+    fields.flatMap((field): [string, unknown][] => {
+      if (!(field.name in record) || field.writeOnly) return []
+
+      const value = record[field.name]
+
+      if (!inBlocks || !field.blocks || !Array.isArray(value)) return [[field.name, value]]
+
+      return [
+        [
+          field.name,
+          (value as { type?: string; data?: Record<string, unknown> }[]).map((item, from) => {
+            const spec = field.blocks!.find((candidate) => candidate.name === item?.type)
+
+            return spec && item.data ? { ...item, data: valuesFor(spec.fields, item.data), from } : item
+          }),
+        ],
+      ]
+    }),
+  )
 }
 
 /**
@@ -284,5 +309,9 @@ export function valuesFor(fields: Field[], values: object | undefined): Record<s
  * since leaving it empty is how it is kept.
  */
 export function editable(fields: Field[]): Field[] {
-  return fields.map((field) => (field.writeOnly && field.required ? { ...field, required: false } : field))
+  return fields.map((field) => {
+    if (field.blocks) return { ...field, blocks: field.blocks.map((block) => ({ ...block, fields: editable(block.fields) })) }
+
+    return field.writeOnly && field.required ? { ...field, required: false } : field
+  })
 }

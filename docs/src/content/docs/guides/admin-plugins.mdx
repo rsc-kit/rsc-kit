@@ -281,7 +281,9 @@ export async function POST(request: Request): Promise<Response> {
 
 Every call also has `tenant`. A 422 with `{ errors: { field: [message] } }`
 shows under the form's fields, as a Laravel backend's does. Anything else that
-is not a 2xx is an error with the plugin's name on it. `verifyPluginRequest`
+is not a 2xx is an error with the plugin's name on it. A 2xx to `create` or
+`update` without `{ row }` is a save that happened: the editor sees an error,
+and nothing the save stored is taken back. `verifyPluginRequest`
 answers `null` for a bad signature, an installation `secretOf` does not know,
 or a call older than `tolerance` seconds (300 unless said); otherwise
 `{ installation, body }`.

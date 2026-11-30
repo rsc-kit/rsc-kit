@@ -3314,6 +3314,8 @@ export const products = defineResource<Product>()({
     col.date('createdAt'),
     // col.text('image').cell((value, row) => <Avatar .../>) - a server component
   ],
+  // locale: 'de-DE',                  // money/date columns and the dashboard count; 'en' unless said
+  // col.money('price').currency('EUR') - 'USD' unless said; col.x(...).locale('en-GB') overrides
   filters: ['status'],
   form: z.object({ name: z.string().min(2), price: z.number().positive(), status: z.enum(['draft', 'active']), featured: z.boolean() }),
   fields: { description: { type: 'textarea', description: 'Help text' } },
@@ -3377,6 +3379,11 @@ count a table just to page it.
 The last argument of every call is the context { tenant } (null without
 tenancy). On a Laravel/Go backend the functions call rpc() and the backend
 validates again - the panel's check is the renderer's, the backend's counts.
+A WRITE THAT HAPPENED, THEN FAILED (committed, then reading the row back
+threw): throw new WrittenError(message) from create/update (import from
+'@rsc-kit/press'). The files the form uploaded stay (any other throw takes them
+back), the editor sees the error, and an edit is still told to plugins. An
+installed plugin answering 2xx to create/update without { row } is the same.
 A BACKEND 422 (unique:products,sku, a stock check) shows under the same fields
 as the schema's, values kept: do NOT catch it in create/update - let the rpc()
 call throw, and the panel's save answers it as field errors.
@@ -3419,7 +3426,13 @@ to the edit form: an edit shows it empty, leaving it empty keeps what is stored
 (update is NOT given the field - write update to change only what it is given),
 and a typed value replaces it. Do NOT prefill it, and do NOT hash an absent
 value. A blueprint on a page of your own needs an edit schema where it is
-optional. Inside a block it is still sent to the edit form.
+optional. INSIDE A BLOCK, in the panel, it is not sent either: each block comes
+with from (where it stood in the record), posted back as name.i.from, and a
+block saved with it empty keeps what that block had, moved or not - written
+back with the block, since a block list is saved whole. A theme of your own
+MUST post name.i.from for a block the record had. A blueprint on a page of
+your own still sends a block's write-only value (it has no record to restore
+it from).
 
 BULK ACTIONS: a resource that is not readOnly ticks rows and offers the
 panel's own Delete below the table. bulkActions: [{ name: 'publish', label:
@@ -3640,7 +3653,9 @@ Without the middleware, a draft or a typo answers 200: the route's shell has
 gone out before the page finds nothing. site.middleware does the lookup before
 anything is sent.
 
-A catch-all is the weakest route: every other page wins over it. The slug is
+A catch-all is the weakest route: every other page wins over it. Its param may
+have any name, with others before it (app/[locale]/[...path]): the last one,
+the catch-all, is read. The slug is
 the address (about, pricing/teams); the page with slug home is served at / when
 there is no app/page.tsx (definePages({ home }) renames it; /home itself 404s).
 
@@ -3670,7 +3685,10 @@ Works in a resource, a block and a public form. storage is
 string is what the record saves (a url). Write to S3/R2/disk from put; a
 Laravel/Go backend gets the url, not the file (rpc() carries JSON), so use the
 bucket its disk reads. Uploads are stored only after the rest of the form
-passes. Image fields refuse SVG unless accept says so. Make the property
+passes. Image fields refuse SVG unless accept NAMES it ('image/svg+xml' or
+'.svg'): a wildcard like 'image/*' takes only what the bytes prove (PNG, JPEG,
+GIF, WebP, AVIF, PDF), and one with nothing provable under it ('text/*',
+'video/*') throws when the field is defined - name the types ('text/csv,.csv'). Make the property
 .nullable() for a Remove button that saves null. Old files are not deleted.`,
   },
 ]

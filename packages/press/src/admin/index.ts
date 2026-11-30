@@ -6,6 +6,7 @@ export type {
   AdminTheme,
   BrandProps,
   BreadcrumbsProps,
+  CellProps,
   DashboardProps,
   FormProps,
   IndexProps,

@@ -33,8 +33,9 @@ export interface StorageContext {
 /**
  * What an image field takes unless it says otherwise: the formats a browser
  * draws. Not SVG - an SVG is a document that can run script, and served from
- * the app's own origin it runs as the app. A field that wants one says
- * accept: 'image/svg+xml' and serves it from somewhere else.
+ * the app's own origin it runs as the app. `image/*` does not take one either;
+ * a field that wants one says accept: 'image/svg+xml' and serves it from
+ * somewhere else.
  */
 export const IMAGE_TYPES = 'image/png,image/jpeg,image/webp,image/gif,image/avif'
 
@@ -85,12 +86,19 @@ export async function sniff(file: Blob): Promise<string | null> {
  * types, `type/*`, and `.extensions`. The type and the name are whatever the
  * sender wrote, so a file that passes as a type its bytes can prove - an
  * image, a PDF - must be that inside: a page of HTML posted as image/png, or
- * named photo.png, is refused. A type with no signature is taken at its word.
+ * named photo.png, is refused.
+ *
+ * A type named exactly, or an extension, with no signature - CSV, text, SVG -
+ * is taken at its word: the list chose it. A wildcard is not a choice of every
+ * type under it, and admits only the ones the bytes can prove: `image/*` takes
+ * a PNG and not an SVG, which can run script; `text/*` takes nothing, since
+ * text/html is under it too. Name such a type to take it.
  */
 export async function accepts(accept: string | undefined, file: File): Promise<boolean> {
   if (!accept) return true
 
-  const type = file.type.toLowerCase()
+  // Without its parameters: text/plain;charset=utf-8 is text/plain.
+  const type = file.type.toLowerCase().split(';')[0]!.trim()
   const name = file.name.toLowerCase()
   // What the file claims to be, for each part of the list it satisfies.
   const claims = accept
@@ -99,8 +107,9 @@ export async function accepts(accept: string | undefined, file: File): Promise<b
     .filter(Boolean)
     .flatMap((token) => {
       if (token.startsWith('.')) return name.endsWith(token) ? [SIGNED[token] ?? null] : []
+      if (token.endsWith('/*')) return type.startsWith(token.slice(0, -1)) && SIGNED_TYPES.has(type) ? [type] : []
 
-      return (token.endsWith('/*') ? type.startsWith(token.slice(0, -1)) : type === token) ? [SIGNED_TYPES.has(type) ? type : null] : []
+      return type === token ? [SIGNED_TYPES.has(type) ? type : null] : []
     })
 
   if (claims.length === 0) return false
@@ -109,6 +118,18 @@ export async function accepts(accept: string | undefined, file: File): Promise<b
   const inside = await sniff(file)
 
   return claims.includes(inside)
+}
+
+/**
+ * The parts of an accept list that can admit nothing: a wildcard with no type
+ * under it that the bytes can prove - `text/*`, `video/*`. Said when the
+ * field is defined, since every upload to it would be refused.
+ */
+export function admitsNothing(accept: string): string[] {
+  return accept
+    .split(',')
+    .map((token) => token.trim().toLowerCase())
+    .filter((token) => token.endsWith('/*') && ![...SIGNED_TYPES].some((type) => type.startsWith(token.slice(0, -1))))
 }
 
 /**

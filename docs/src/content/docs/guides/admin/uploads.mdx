@@ -82,7 +82,16 @@ fields: {
 
 An image field takes PNG, JPEG, WebP, GIF and AVIF unless it says `accept`.
 Not SVG: an SVG can carry script, and served from your own origin it runs as
-your app.
+your app. `accept: 'image/*'` does not take one either - a wildcard takes only
+the types press can read from the bytes. Name it to take it:
+
+```ts
+logo: { type: 'image', storage: uploads, accept: 'image/png,image/svg+xml' },
+```
+
+A wildcard with nothing under it press can read - `text/*`, `video/*` - would
+refuse every upload, so the field is refused when it is defined. Name the
+types instead: `accept: 'text/csv,.csv'`.
 
 ## What is checked
 
@@ -90,14 +99,16 @@ your app.
   [relation](/guides/admin/forms/#relations) too; only when nothing else is
   wrong is it stored. A refused save leaves nothing in the bucket.
 - **Taken back.** A file stored for a save the source then threw on, or a
-  backend refused, is handed to the storage's `remove`, when it has one.
+  backend refused, is handed to the storage's `remove`, when it has one. Not
+  for a [`WrittenError`](/guides/admin/data-sources/#a-write-that-happened-then-failed):
+  that save happened, and the record names the file.
 - **Checked twice.** `accept` and `maxSize` are checked in the browser as the
   file is chosen and again on the server.
 - **Read, not believed.** A PNG, JPEG, GIF, WebP, AVIF or PDF is told by its
   first bytes on the server. A file that says it is one of them, by its type
   or its name, and is not, is refused. A type with no signature - CSV, text,
-  SVG - is taken at its word, so `accept` one only into a bucket that serves
-  it as a download.
+  SVG - is taken at its word when `accept` names it, so name one only for a
+  bucket that serves it as a download. A wildcard never takes one.
 - **Kept values are checked.** A save that chooses nothing sends back what
   the field held, and the server keeps it only if the record already had it.
   A posted url is not an upload.

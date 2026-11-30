@@ -31,6 +31,7 @@ func main() {
 	secret := os.Getenv("RSC_HOST_CALL_SECRET")
 	if secret == "" {
 		secret = "change-me-before-anyone-can-reach-this" // matches ../.env
+		log.Print("RSC_HOST_CALL_SECRET is not set: using the example's own, which is public. Set one before this is reachable by anyone else.")
 	}
 
 	reg := rsckit.NewRegistry()

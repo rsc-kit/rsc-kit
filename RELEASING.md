@@ -19,7 +19,7 @@ Make sure `main` is green, then:
 gh release create v0.1.1 --generate-notes
 ```
 
-The workflow takes the version from the tag, writes it into all four packages,
+The workflow takes the version from the tag, writes it into all five packages,
 builds, verifies the packed shape, and **stages** them.
 
 Staging is not publishing. Nothing is on the registry until you approve it:
@@ -43,13 +43,13 @@ whatever it last had; the tag decides what ships. So the repo's own version
 number lags the registry, which is expected here rather than a mistake.
 
 `scripts/versions.mjs` applies the tag's version because a bump is never one
-number: the four packages release in lockstep and `rsc-kit` pins two of them,
+number: the five packages release in lockstep and `rsc-kit` pins two of them,
 so setting versions without rewriting those ranges publishes a CLI that depends
 on an engine version which does not exist. It installs for nobody and builds
 fine for us. The same script runs locally:
 
 ```sh
-bun run version:set 0.1.1    # set all four, and the cross-dependencies
+bun run version:set 0.1.1    # set all five, and the cross-dependencies
 bun run version:check        # verify they agree
 ```
 
@@ -63,7 +63,7 @@ Approve in the order they were staged: `@rsc-kit/core`, `create-rsc-kit`,
   approving it early leaves `bunx rsc-kit init` broken in the gap.
 
 If any package fails to stage, the job fails there and the rest never run — so
-a green release run means all four are staged, and a red one means approve
+a green release run means all five are staged, and a red one means approve
 nothing. There is no check for this beyond that, and there cannot be: `npm
 stage list`, `view`, `approve` and `reject` all require proof of presence and
 refuse an OIDC token, so a workflow asking `npm stage list` gets an empty
@@ -72,7 +72,7 @@ answer whatever is really staged.
 ## Approving
 
 Either from the CLI, as above, or on npmjs.com — the same 2FA either way.
-The website is usually easier for a release like this one, where four ids have
+The website is usually easier for a release like this one, where five ids have
 to be approved in a particular order and copying them between terminals is the
 part that goes wrong.
 
@@ -107,7 +107,7 @@ yet on the registry; given the tarballs, npm satisfies the range from them.
 
 ## Requirements
 
-There is **no npm token**. All four packages authenticate through npm trusted
+There is **no npm token**. All five packages authenticate through npm trusted
 publishing over OIDC, configured once per package on npmjs.com:
 
 | Field | Value |
@@ -128,8 +128,8 @@ no person involved, which is the thing being avoided.
 `environment:`. Fill one in without the other and npm refuses the token — at the
 publish step, after the release tag already exists.
 
-Each package needs its own connection. Miss one and a release stages three of
-four, which the workflow now catches rather than leaving you to notice at
+Each package needs its own connection. Miss one and a release stages four of
+five, which the workflow now catches rather than leaving you to notice at
 approval time.
 
 This is why the workflow carries no secret and does not pass `--provenance`:

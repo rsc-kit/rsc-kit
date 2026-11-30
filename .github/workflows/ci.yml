@@ -17,6 +17,10 @@ concurrency:
 env:
   RSC_SIGNING_SECRET: ci-signing-secret-0123456789abcdef0123456789abcdef
 
+# Nothing here writes to the repository.
+permissions:
+  contents: read
+
 jobs:
   check:
     name: Typecheck and unit tests

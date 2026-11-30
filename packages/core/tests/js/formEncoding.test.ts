@@ -303,3 +303,16 @@ describe('a name a form cannot mean', () => {
     expect(posted('a[b]', 'a[]')).toEqual({ a: { b: '1' } })
   })
 })
+
+test('a nested name used twice is a list, and a name is canonical with dots', async () => {
+  const { canonicalName, formDataToObject } = await import('../../src/js/formEncoding')
+  const form = new FormData()
+
+  form.append('filters.tags', 'x')
+  form.append('filters.tags', 'y')
+
+  expect(formDataToObject(form)).toEqual({ filters: { tags: ['x', 'y'] } })
+  expect(canonicalName('items[0][name]')).toBe('items.0.name')
+  expect(canonicalName('tags[]')).toBe('tags')
+  expect(canonicalName('email')).toBe('email')
+})

@@ -1,9 +1,17 @@
+import { coerceToSchema, formDataToObject } from './js/formEncoding.js'
+
 /**
  * A form posted to a backend action. React hands the action a FormData; on
  * the wire to the backend it is JSON, and JSON.stringify of a FormData is {} -
  * so a form posting straight to a backend action used to send nothing. Its
- * fields become one object, typed by the first parameter where the backend
- * described it: numbers and booleans coerced, a repeated name a list.
+ * fields become one object, read the way `<Form>` reads them for a schema:
+ * `address[city]` and `items[0].qty` nest, `tags[]` is a list, and each value
+ * is typed by the parameter the backend described - numbers and booleans
+ * coerced, a repeated name a list.
+ *
+ * What cannot be the type it should be is sent as it was typed. `"abc"` for
+ * an integer used to become NaN, which JSON writes as null, and a nullable
+ * column was saved empty where the backend should have refused the form.
  *
  * One copy, imported by every module the build writes under server-actions/.
  */
@@ -15,32 +23,41 @@ export function formArgs(args: unknown[], schemas: (Record<string, any> | null)[
 
   if (at < 0 || !(args[at] instanceof FormData)) return args
 
-  const form = args[at] as FormData
+  const fields = new FormData()
+
+  for (const [key, value] of (args[at] as FormData).entries()) {
+    // React's own fields for a form action are not the form's, and a file has
+    // no place in JSON.
+    if (!key.startsWith('$ACTION_') && typeof value === 'string') fields.append(key, value)
+  }
+
   const schema = schemas[at] ?? null
-  const props: Record<string, any> = schema?.properties ?? {}
-  const coerce = (type: unknown, v: string): unknown =>
-    type === 'integer' || type === 'number' ? (v === '' ? null : Number(v))
-      : type === 'boolean' ? v === 'on' || v === 'true' || v === '1'
-      : v
-  const out: Record<string, unknown> = {}
+  const out = formDataToObject(fields)
 
-  for (const key of new Set(form.keys())) {
-    // React's own fields for a form action, not the form's - and the one name
-    // that replaces this object's prototype where it meant to add a key.
-    if (key.startsWith('$ACTION_') || key === '__proto__') continue
+  if (!schema) return [...args.slice(0, at), out]
 
-    const values = form.getAll(key).filter((v): v is string => typeof v === 'string')
-    const prop = props[key]
+  // Blank is null for a number, where a schema-validated form drops it: the
+  // backend's parameter is there to be filled, and null is what it was sent
+  // before.
+  const blank = (value: unknown, prop: Record<string, any> | undefined): unknown =>
+    value === '' && (prop?.type === 'integer' || prop?.type === 'number') ? null : undefined
 
-    out[key] = prop?.type === 'array' || (!prop && values.length > 1)
-      ? values.map((v) => coerce(prop?.items?.type, v))
-      : coerce(prop?.type, values[0] ?? '')
+  const typed: Record<string, unknown> = { ...out }
+
+  for (const [key, prop] of Object.entries((schema.properties ?? {}) as Record<string, any>)) {
+    const empty = blank(typed[key], prop)
+
+    if (empty !== undefined) {
+      typed[key] = empty
+      continue
+    }
+
+    // Absent stays absent, except a checkbox: unchecked sends nothing, and
+    // that is false, not missing.
+    if (!(key in typed) && prop?.type !== 'boolean') continue
+
+    typed[key] = coerceToSchema(typed[key], prop)
   }
 
-  // An unchecked checkbox sends nothing: false, not missing.
-  for (const [key, prop] of Object.entries(props)) {
-    if (!(key in out) && prop?.type === 'boolean') out[key] = false
-  }
-
-  return [...args.slice(0, at), out]
+  return [...args.slice(0, at), typed]
 }

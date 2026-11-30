@@ -20,7 +20,8 @@ import {
 } from "react";
 import { submitForm } from "../formSubmit.js";
 import { ActionRefusedError, ServerValidationError, ServerDumpError, ServerRedirectError, redirectedTo, redirectedBack, type Redirected } from "./errors.js";
-import { buildFormData, decodeFormData } from "./formEncoding.js";
+import { buildFormData, canonicalName, decodeFormData } from "./formEncoding.js";
+import { TRAP_FIELD } from "./honeypotField.js";
 import { createFormStore } from "./formStore.js";
 import type { FormStore } from "./formStore.js";
 import { validateWith } from "./standardSchema.js";
@@ -606,11 +607,30 @@ function isThisPage(action: string): boolean {
   return new URL(action, window.location.origin).pathname === window.location.pathname;
 }
 
-/** One field's values as the form holds them, comparable as a string. */
+/** One field's values as the form holds them, comparable as a string. The name is canonical. */
 function valuesOf(data: FormData, name: string): string {
   return JSON.stringify(
-    data.getAll(name).map((value) => (typeof value === "string" ? value : "file:" + value.name + ":" + value.size)),
+    [...data.entries()]
+      .filter(([key]) => canonicalName(key) === name)
+      .map(([, value]) => (typeof value === "string" ? value : "file:" + (value as File).name + ":" + (value as File).size)),
   );
+}
+
+/**
+ * `<Honeypot />`'s two fields, taken out of what is validated and kept to be
+ * posted. They are the engine's, not the schema's: a strict schema refused a
+ * form for carrying them, and a `transform` that rebuilt the post left them
+ * out - so the trap a bot had filled in never reached the server.
+ */
+function trapOf(formData: FormData, data: Record<string, unknown>): [string, FormDataEntryValue][] {
+  const name = formData.get(TRAP_FIELD);
+
+  if (typeof name !== "string") return [];
+
+  delete data[TRAP_FIELD];
+  delete data[name];
+
+  return [[TRAP_FIELD, name], ...formData.getAll(name).map((value): [string, FormDataEntryValue] => [name, value])];
 }
 
 /**
@@ -708,6 +728,8 @@ export default function Form<
   // check begun before one - or a blur that would have begun one - has
   // nothing left to say once it starts.
   const submits = useRef(0);
+  // The newest submit whose answer has been shown - see handleSubmit.
+  const answered = useRef(0);
   // Read when a check runs rather than closed over: a stub bound in render
   // is a new function every time, and a check rebuilt with it would rebuild
   // touch, and with it the context every useField below subscribes through.
@@ -729,7 +751,10 @@ export default function Form<
    * through again.
    */
   const check = useCallback(
-    async (names: string[], asked: boolean): Promise<boolean> => {
+    async (given: string[], asked: boolean): Promise<boolean> => {
+      // As errors are keyed: a field named `items[0].name` or `address[city]`
+      // was looked up under that spelling, found nothing, and passed.
+      const names = given.map(canonicalName);
       const { action, transform, precognitive } = current.current;
       const schema = await schemaFor(current.current);
       const form = formRef.current;
@@ -744,6 +769,7 @@ export default function Form<
 
       const formData = new FormData(form);
       const data = decodeFormData<T>(formData, schema);
+      const trap = trapOf(formData, data);
       const begun = submits.current;
 
       const settle = (found: Record<string, string[]>): boolean => {
@@ -813,12 +839,13 @@ export default function Form<
         sent = new FormData();
 
         for (const [key, value] of buildFormData(transform(data))) sent.append(key, value);
+        for (const [key, value] of trap) sent.append(key, value);
       }
 
       // A file is sent only when its field is named: an upload is not
       // repeated on every blur for the sake of the email beside it.
       for (const [key, value] of [...sent.entries()]) {
-        if (typeof value !== "string" && !fieldMatches(key, names)) sent.delete(key);
+        if (typeof value !== "string" && !fieldMatches(canonicalName(key), names)) sent.delete(key);
       }
 
       sent.set(CHECK_FIELD, JSON.stringify(names));
@@ -1045,7 +1072,7 @@ export default function Form<
   );
 
   const error = useCallback(
-    (field: FieldPath<T>): string | undefined => errors[field]?.[0],
+    (field: FieldPath<T>): string | undefined => errors[canonicalName(field)]?.[0],
     [errors],
   );
 
@@ -1056,7 +1083,7 @@ export default function Form<
       setErrors((prev) => {
         const next = { ...prev };
         for (const f of fields) {
-          delete next[f];
+          delete next[canonicalName(f)];
         }
         return next;
       });
@@ -1095,13 +1122,22 @@ export default function Form<
   const handleSubmit = useCallback(
     async (e: FormEvent<HTMLFormElement>) => {
       e.preventDefault();
-      const formData = new FormData(e.currentTarget);
+      // With the button that was pressed: `<button name="intent" value="delete">`
+      // is a field of the post, and without it the same form sent one thing
+      // before hydration and another after.
+      const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+      const formData = new FormData(e.currentTarget, submitter);
+
+      // A browser older than the second argument ignores it.
+      if (submitter?.name && !formData.has(submitter.name)) formData.append(submitter.name, submitter.value);
+
       // The backend's, when the form was given none: loaded on the first
       // check, and a settled promise by now - unless this submit is the
       // first thing anyone did, which waits for it rather than posting
       // something the browser could have said was wrong.
       const schema = await schemaFor({ action, schema: given });
       const data = decodeFormData<T>(formData, schema);
+      const trap = trapOf(formData, data);
       setCurrentData(data);
 
       if (onSubmit?.(formData) === false) {
@@ -1110,9 +1146,14 @@ export default function Form<
 
       if (isGetForm && method === "get") {
         const url = new URL(action as string, window.location.origin);
+
+        // The form's fields replace the action's own of the same name, once;
+        // then every value is added, so two `tag` inputs are two tags.
+        for (const key of new Set(formData.keys())) url.searchParams.delete(key);
+
         for (const [key, value] of formData.entries()) {
           if (typeof value === "string" && value !== "") {
-            url.searchParams.set(key, value);
+            url.searchParams.append(key, value);
           }
         }
 
@@ -1169,6 +1210,8 @@ export default function Form<
         for (const [key, value] of buildFormData(transform(data))) {
           formData.append(key, value);
         }
+
+        for (const [key, value] of trap) formData.append(key, value);
       }
 
       // What was validated is what is posted. The backend's rules were the
@@ -1178,11 +1221,14 @@ export default function Form<
       // name: a nested one's absence is the decoder's to say, not a key's.
       if (!transform && isBackendSchema(schema)) {
         for (const [key, value] of [...formData.entries()]) {
-          if (value === "" && !/[[.]/.test(key) && !Object.hasOwn(data, key)) formData.delete(key);
+          if (value === "" && !/[[.]/.test(key) && !Object.hasOwn(data, key) && !trap.some(([name]) => name === key)) {
+            formData.delete(key);
+          }
         }
       }
 
-      submits.current++;
+      const mine = ++submits.current;
+
       setErrors({});
 
       // Before the transition, so a failure neither runs the optimistic
@@ -1215,6 +1261,12 @@ export default function Form<
           // went unread whenever the answer already said "redirected", and
           // stayed for the next form.
           const redirected = redirectedTo();
+
+          // An answer to a submit older than one already answered: what is on
+          // screen is the newer one's, and this would have written over it.
+          if (mine < answered.current) return;
+
+          answered.current = mine;
 
           // The action answered with somewhere to go, and callServer has
           // already started the navigation. Not an error for a form to
@@ -1267,6 +1319,9 @@ export default function Form<
           // performing it - but an action called through something older
           // than that still may.
           if (err instanceof ServerRedirectError) return;
+          if (mine < answered.current) return;
+
+          answered.current = mine;
 
           if (err instanceof ServerValidationError) {
             setErrors(err.errors);
@@ -1364,7 +1419,7 @@ export default function Form<
     reset: resetForm,
     validate: validate as FormRenderProps<T, RefusalOf<A>, FieldNameOf<T, A, F>>["validate"],
     validating: validating > 0,
-    valid: (name) => passed[name] === true && !errors[name],
+    valid: (name) => passed[canonicalName(name)] === true && !errors[canonicalName(name)],
   };
 
   return (

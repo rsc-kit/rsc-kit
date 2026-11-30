@@ -360,7 +360,9 @@ export async function createViteRscApp(
   // Apps that hydrate into an element get retention. Giving it to document-
   // rooted apps means SPA navigation returning only the changed segment rather
   // than a whole document, which is an engine change, not a client one.
-  const activityRouter = await activity;
+  // Not awaited where there is nothing to wait for: the document's path from
+  // its tree to hydrateRoot has no tick in it, as it never had.
+  const activityRouter = activity && (await activity);
 
   // A chunk the deploy no longer serves, as anywhere else: the document is
   // loaded again, and the new names come with it. Anything else is thrown,

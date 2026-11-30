@@ -233,6 +233,51 @@ describe('httpHostCalls', () => {
     ).rejects.toThrow(/timed out after 30ms/)
   })
 
+  // The clock stopped at the headers. A backend that streams a batch sends
+  // those before its first call runs, so one that then stalled held the
+  // render for good - and so did a single call whose body never finished.
+  test('the timeout covers the body, not only the headers', async () => {
+    const stalled = (type: string) =>
+      (async () => new Response(new ReadableStream({ start() {} }), { headers: { 'content-type': type } })) as unknown as typeof fetch
+    const single = httpHostCalls({ ...base, fetch: stalled('application/json'), timeoutMs: 30 })
+    const batch = httpHostCalls({ ...base, fetch: stalled('application/x-ndjson'), timeoutMs: 30 })
+
+    await expect(single('Slow.thing')).rejects.toThrow(/timed out after 30ms/)
+    await expect(Promise.all([batch('A.slow'), batch('B.slow')])).rejects.toThrow(/timed out after 30ms/)
+  })
+
+  test('a streamed batch keeps the answers that arrived before it stalled', async () => {
+    const fetchImpl = (async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('{"index":0,"status":200,"result":"quick"}\n'))
+          },
+        }),
+        { headers: { 'content-type': 'application/x-ndjson' } },
+      )) as unknown as typeof fetch
+    const call = httpHostCalls({ ...base, fetch: fetchImpl, timeoutMs: 30 })
+    const [quick, slow] = await Promise.allSettled([call('A.quick'), call('B.slow')])
+
+    expect(quick).toEqual({ status: 'fulfilled', value: 'quick' })
+    expect(slow.status).toBe('rejected')
+  })
+
+  test('a batch whose answer is lost part-way fails its calls, rather than nobody', async () => {
+    const fetchImpl = (async () =>
+      new Response(
+        new ReadableStream({
+          pull(controller) {
+            controller.error(new Error('ECONNRESET'))
+          },
+        }),
+        { headers: { 'content-type': 'application/json' } },
+      )) as unknown as typeof fetch
+    const call = httpHostCalls({ ...base, fetch: fetchImpl })
+
+    await expect(Promise.all([call('A'), call('B')])).rejects.toThrow(/lost its answer part-way: ECONNRESET/)
+  })
+
   // Parity with the socket channel, where a reply may report what it dirtied.
   test('a reply may report what it invalidated', async () => {
     const { fetchImpl } = stub({ result: 'ok', revalidate: ['orders', 'page'] })

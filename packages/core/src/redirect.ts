@@ -35,6 +35,7 @@ import { withSearch } from './routes.js'
 import type { Route, SearchFor } from './routes.js'
 import { resolveScope } from './revalidate.js'
 import { RedirectSignal } from './redirectDigest.js'
+import { isNotFoundSignal } from './notFound.js'
 import type { Redirection } from './redirectDigest.js'
 
 export { RedirectSignal, isRedirectSignal, redirectDigest, parseRedirectDigest } from './redirectDigest.js'
@@ -158,10 +159,12 @@ export function currentRedirect(): Redirection | null {
  *
  * Read rather than caught, for the reason the redirect above is: React
  * re-raises a component's error as its own, so the thrown signal does not
- * arrive intact at the host in production.
+ * arrive intact at the host in production. `caught` is what a host's own
+ * catch was handed: a signal thrown outside a render - by a guard, before
+ * anything rendered - is never React's to report, and arrives as it was thrown.
  */
-export function currentNotFound(): boolean {
-  return scope()?.getStore()?.notFound === true
+export function currentNotFound(caught?: unknown): boolean {
+  return scope()?.getStore()?.notFound === true || isNotFoundSignal(caught)
 }
 
 /**

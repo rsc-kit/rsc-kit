@@ -98,14 +98,16 @@ export function useAction<A extends AnyAction>(action: A, options: UseActionOpti
   const run = useCallback(async (args: ArgsOf<A>): Promise<Result> => {
     const { action, options } = latest.current;
 
-    options.optimistic?.(...args);
-
     const mine = ++calls.current;
 
     const from = window.location.pathname + window.location.search;
     let next: Result;
 
     try {
+      // Inside the try: an optimistic update that threw left executeAsync
+      // never settling, and it is a failure like any other on the way.
+      options.optimistic?.(...args);
+
       // Open only for the call itself: React reaches the transport
       // synchronously, so nothing else can take it - see openAnswer().
       const answer = openAnswer();

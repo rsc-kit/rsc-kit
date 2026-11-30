@@ -150,6 +150,10 @@ if (options.install) {
   installed = ok
 
   if (!ok) {
+    // Said to whatever ran this as well as to whoever reads it: a script
+    // that scaffolds and then builds went on to build an app with no modules.
+    process.exitCode = 1
+
     stdout.write(
       `\n${bold('Dependencies did not install.')} The files are written; run the install yourself.\n` +
         (options.core === publishedCore()

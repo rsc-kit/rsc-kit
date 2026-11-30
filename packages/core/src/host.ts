@@ -1619,7 +1619,7 @@ export function createRscHandler(
           const redirected = taken();
 
           if (redirected) return redirectResponse(redirected, false);
-          if (currentNotFound()) return new Response("Not found", { status: 404 });
+          if (currentNotFound(error)) return new Response("Not found", { status: 404 });
 
           throw error;
         }
@@ -1836,7 +1836,7 @@ export function createRscHandler(
           // path, so a page that calls notFound() and a url that matched no
           // route are indistinguishable to whoever is asking — which is the
           // point of a 404.
-          if (currentNotFound()) return saidNotFound(request, match.route.component);
+          if (currentNotFound(error)) return saidNotFound(request, match.route.component);
 
           // A guard refusing is not a failed render. Without this a visitor
           // who may not see the page gets a 500, which reads as the
@@ -1935,7 +1935,7 @@ export function createRscHandler(
 
         // Same answer the document path gives, so a client navigating to a
         // url and a browser loading it fresh agree about whether it exists.
-        if (currentNotFound()) return saidNotFound(request, match.route.component);
+        if (currentNotFound(error)) return saidNotFound(request, match.route.component);
 
         // A payload request is guarded exactly as the document is. Narrowing
         // a request must never narrow what is checked.
@@ -2811,7 +2811,7 @@ export function createRscHandler(
         // page, as a render that called it would tell them. It escaped as an
         // error here, while the same guard answered 404 on a page rendered
         // per request - the check held until the build stored the page.
-        if (currentNotFound()) return RENDER_NOT_FOUND;
+        if (currentNotFound(error)) return RENDER_NOT_FOUND;
 
         // A visitor who may not see this page has not caused a server
         // error. Answering 500 makes a guarded route indistinguishable from
@@ -3026,7 +3026,7 @@ export function createRscHandler(
         if (redirected) return apiRedirect(request, redirected);
 
         // notFound() from a guard: no such endpoint, for this caller.
-        if (currentNotFound()) return new Response("Not found", { status: 404 });
+        if (currentNotFound(error)) return new Response("Not found", { status: 404 });
 
         // A visitor who may not use this endpoint has not caused a server
         // error, and answering 500 makes a guarded route indistinguishable

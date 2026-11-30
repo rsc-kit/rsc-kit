@@ -287,6 +287,21 @@ function branchFor(branches: JsonSchema[], value: unknown): JsonSchema | null {
     if (byDiscriminator) return byDiscriminator;
   }
 
+  // What was typed is a string, and a union that takes a string takes it as
+  // typed: "007" for string-or-number was 7, and a postcode lost its zeros.
+  if (typeof value === "string") {
+    // A literal's branch takes only its own string: "on" beside
+    // z.literal('auto') is still the boolean's.
+    const asTyped = branches.find(
+      (branch) =>
+        hasType(branch, "string") &&
+        (branch.const === undefined || branch.const === value) &&
+        (branch.enum === undefined || branch.enum.includes(value)),
+    );
+
+    if (asTyped) return asTyped;
+  }
+
   return (
     branches.find((branch) =>
       typeof value === "string"
@@ -343,7 +358,7 @@ export function coerceToSchema(value: unknown, schema: JsonSchema | null | undef
   }
 
   if (hasType(schema, "number") || hasType(schema, "integer")) {
-    if (typeof value === "string") {
+    if (typeof value === "string" && !hasType(schema, "string")) {
       const v = value.trim();
 
       if (v === "") return undefined;

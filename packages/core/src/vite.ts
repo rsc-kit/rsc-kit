@@ -5566,7 +5566,7 @@ import { PathnameProvider } from ${JSON.stringify(join(packageDir, "js/PathnameP
 import { DefaultRouteError } from ${JSON.stringify(join(packageDir, "js/DefaultRouteError"))}
 import { guardsPassed, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, requestFromCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, "request"))}
 import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyError } from ${JSON.stringify(join(packageDir, "routeSchema"))}
-import { notFoundDigest, isNotFoundSignal } from ${JSON.stringify(join(packageDir, "notFound"))}
+import { notFoundDigest, isNotFoundSignal, recordNotFound } from ${JSON.stringify(join(packageDir, "notFound"))}
 import { noteRequestRead, notePageProps, urlOf } from ${JSON.stringify(join(packageDir, "request"))}
 import { redirectDigest } from ${JSON.stringify(join(packageDir, "redirectDigest"))}
 import { cancelledByConsumer } from ${JSON.stringify(join(packageDir, "js/fallbackReport"))}
@@ -7206,7 +7206,11 @@ function flightOnError(error: unknown): string | undefined {
   const digest = redirectDigest(error) ?? notFoundDigest(error)
 
   // A page kept for everyone that turned out to be not-found.tsx is kept as a 404 is.
-  if (digest && notFoundDigest(error)) noteNotFoundRow()
+  // And the render is told here, where the signal is known to be uncaught.
+  if (digest && notFoundDigest(error)) {
+    recordNotFound()
+    noteNotFoundRow()
+  }
 
   if (digest) return digest
 
@@ -8345,6 +8349,8 @@ export async function handleRscPprShell(
 
     // A redirect is a classification here, not a failure.
     if (digest) return digest
+
+    if (isNotFoundSignal(e)) recordNotFound()
 
     // A read the server could not answer, caught at a boundary: the fallback
     // there is what gets stored. Noted with its component so the build can

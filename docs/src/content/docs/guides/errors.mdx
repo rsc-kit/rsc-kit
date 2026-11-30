@@ -173,7 +173,10 @@ export default async function PostPage({ params }) {
 ```
 
 It throws, so nothing after it runs. If you wrap it in a `try`/`catch`, rethrow
-what you don't recognise, or the missing page becomes a blank region.
+what you don't recognise, or the missing page becomes a blank region. A
+backend's 404 is the same signal, so a read you mean to be optional can be
+caught on purpose: `await rpc('Posts.related', id).catch(() => null)` renders
+the page without it.
 
 ### Where you call it decides the status
 

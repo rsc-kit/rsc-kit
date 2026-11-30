@@ -93,3 +93,12 @@ test("useAction: an older call's answer does not replace a newer one's", async (
   expect(api.status).toBe("hasSucceeded");
 });
 
+
+test("useAction: an optimistic update that throws settles as a failure", async () => {
+  let api: any;
+  function C() { api = useAction((async () => ({ data: 1 })) as never, { optimistic: () => { throw new Error("boom"); } }); return null; }
+  await mount(<C />);
+  let settled: any = "never";
+  await act(async () => { api.executeAsync().then((r: unknown) => (settled = r)); await new Promise((r) => setTimeout(r, 30)); });
+  expect(settled).toEqual({ serverError: "boom" });
+});

@@ -8,7 +8,8 @@
 
 import { after, cookies } from '../../src/request'
 import { redirect } from '../../src/redirect'
-import { NotFoundSignal } from '../../src/notFound'
+import { recordNotFound } from '../../src/notFound'
+import { interpretReply } from '../../src/hostCalls'
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -1888,7 +1889,7 @@ describe('running where there is no filesystem', () => {
 
     engine.handleRscResume = (async () => {
       await new Promise((resolve) => setTimeout(resolve, 0))
-      new NotFoundSignal()
+      recordNotFound()
 
       return { htmlStream: new ReadableStream({ start: (c) => c.close() }) }
     }) as never
@@ -1911,7 +1912,7 @@ describe('running where there is no filesystem', () => {
         // Said by a component inside a boundary, after the shell resolved.
         const said = new Promise<void>((resolve) =>
           setTimeout(() => {
-            if (missing) new NotFoundSignal()
+            if (missing) recordNotFound()
             resolve()
           }, 5),
         )
@@ -2144,4 +2145,33 @@ describe('marking a component as the request, not the build', () => {
 
     expect(ran).toEqual(['before', 'after'])
   })
+})
+
+test('a page that catches a backend 404 for an optional read still renders', async () => {
+  const enc = new TextEncoder()
+  const body = () => new ReadableStream({ start(c) { c.enqueue(enc.encode('<html>page with a fallback</html>')); c.close() } })
+  const engine: any = {
+    installHostFn() {},
+    callHost() {},
+    async handleRscStream() { return { stream: body(), segmentDepth: 0 } },
+    async handleRscHtmlStream() {
+      // const related = await rpc('Posts.related', id).catch(() => null)
+      const related = await Promise.resolve()
+        .then(() => interpretReply('Posts.related', { status: 404, reply: { error: 'No related posts', refusalStatus: 404 } as never, text: '' }))
+        .catch(() => null)
+
+      expect(related).toBeNull()
+
+      return { htmlStream: body() }
+    },
+  }
+  const manifest: any = {
+    version: 1,
+    build: { output: 'server', exportPath: 'dist', payloadName: '' },
+    routes: [{ component: 'app/page', segments: [], layouts: [], loadings: [], middleware: [], slots: {}, sections: [], config: null, ancestorConfigs: [], staticParams: false }],
+    intercepts: [],
+  }
+  const response = await createRscHandler({ engine, manifest })(new Request('http://x/'))
+
+  expect(response?.status).toBe(200)
 })

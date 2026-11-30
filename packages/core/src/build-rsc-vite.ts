@@ -13,7 +13,7 @@ import { isBun } from './runtime.js'
 const projectRoot = resolve(process.env.RSC_PROJECT_ROOT || process.cwd())
 // Mirrors the plugin's default so the completion message names the
 // directory the build actually wrote to.
-const outDir = resolve(process.env.RSC_OUT_DIR || join(projectRoot, '.rsc'))
+const outDir = resolve(process.env.RSC_OUT_DIR || join(projectRoot, '.rsc-kit'))
 
 function log(...args: unknown[]): void {
   console.error('[rsc-kit]', ...args)

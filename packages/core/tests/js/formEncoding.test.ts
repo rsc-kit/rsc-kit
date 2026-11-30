@@ -316,3 +316,11 @@ test('a nested name used twice is a list, and a name is canonical with dots', as
   expect(canonicalName('tags[]')).toBe('tags')
   expect(canonicalName('email')).toBe('email')
 })
+
+test('a union that takes a string keeps what was typed', async () => {
+  const { coerceToSchema } = await import('../../src/js/formEncoding')
+
+  expect(coerceToSchema('007', { anyOf: [{ type: 'number' }, { type: 'string' }] })).toBe('007')
+  expect(coerceToSchema('007', { type: ['string', 'number'] })).toBe('007')
+  expect(coerceToSchema('7', { anyOf: [{ type: 'number' }, { type: 'null' }] })).toBe(7)
+})

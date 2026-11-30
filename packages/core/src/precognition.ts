@@ -45,6 +45,9 @@ export interface Checked {
  * A mark that cannot be read is still a mark: 'malformed', answered with
  * nothing and never run, because whatever sent it meant a check.
  */
+/** More names than any form has fields. */
+const MAX_CHECKED = 1000
+
 export function checkOf(args: unknown[]): string[] | 'malformed' | null {
   const form = args[args.length - 1]
   let raw: unknown
@@ -66,7 +69,17 @@ export function checkOf(args: unknown[]): string[] | 'malformed' | null {
   try {
     const fields = JSON.parse(String(raw)) as unknown
 
-    if (Array.isArray(fields) && fields.every((field) => typeof field === 'string')) return fields
+    // A `*` stands for one whole segment - items.*.name - and a pattern is
+    // matched as a regular expression. One that puts it anywhere else is
+    // malformed: a*a*a*a* against a long field name backtracks for seconds,
+    // and the visitor writes both.
+    if (
+      Array.isArray(fields) &&
+      fields.length <= MAX_CHECKED &&
+      fields.every((field) => typeof field === 'string' && field.split('.').every((part) => part === '*' || !part.includes('*')))
+    ) {
+      return fields
+    }
   } catch {
     // Malformed, below.
   }

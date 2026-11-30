@@ -30,6 +30,17 @@ describe('where a post is allowed to come from', () => {
     expect(originAllowed(from({ origin: 'https://evil.example', host: 'renderer.test' }), url)).toBe(false)
   })
 
+  test('the same name over http is not the origin of a page served over https', () => {
+    // A page anyone on the network could have rewritten, posting with the
+    // cookies of the one they could not.
+    expect(originAllowed(from({ origin: 'http://app.test', host: 'app.test', 'x-forwarded-proto': 'https' }), url)).toBe(false)
+    expect(originAllowed(from({ origin: 'http://app.test', host: 'app.test' }), new URL('https://app.test/_rsc/action'))).toBe(false)
+    expect(originAllowed(from({ origin: 'https://app.test', host: 'app.test', 'x-forwarded-proto': 'https' }), url)).toBe(true)
+    // A proxy that ends TLS and does not say so: this side believes it is
+    // http, and refusing would refuse every post it carries.
+    expect(originAllowed(from({ origin: 'https://app.test', host: 'app.test' }), url)).toBe(true)
+  })
+
   test('no origin at all is allowed', () => {
     // Absent on same-origin requests in some browsers, and on everything that
     // is not one. Refusing those breaks server-to-server callers to stop an

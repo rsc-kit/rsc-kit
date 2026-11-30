@@ -2,7 +2,8 @@
 
 import { fieldErrors } from '@rsc-kit/core/action'
 import { redirect } from '@rsc-kit/core/redirect'
-import { parse } from '../resource.js'
+import { discard, parse } from '../resource.js'
+import type { StoredUpload } from '../resource.js'
 import { formNamed } from './registry.js'
 import { HONEYPOT } from './honeypot.js'
 
@@ -28,16 +29,28 @@ export async function submitForm(name: string, key: string | null, form: FormDat
   // theme of its own that renders the bare field.
   if (definition.honeypot && String(form.get(HONEYPOT) ?? '') !== '') return
 
-  const save = key === null ? definition.create : definition.update
-
-  if (!save) throw new Error(`[forms] the blueprint ${name} has no ${key === null ? 'create' : 'update'}`)
+  if (!(key === null ? definition.create : definition.update)) throw new Error(`[forms] the blueprint ${name} has no ${key === null ? 'create' : 'update'}`)
 
   const target = key === null ? definition : { schema: definition.editSchema, fields: definition.editFields }
-  const parsed = await parse(target, form)
+  // A page hands the form a key and no way to find its record, so nobody
+  // here can say what a file field already held: parse leaves a kept value
+  // out of an edit's values, and the update leaves that column as it is.
+  const stored: StoredUpload[] = []
+  const parsed = await parse(target, form, { ...(key === null ? { current: null } : {}), stored })
 
   if (!parsed.ok) return fieldErrors(parsed.errors)
 
-  await save(parsed.values as Record<string, unknown>, key!)
+  // From a page there is no panel, and so no tenant.
+  const values = parsed.values as Record<string, unknown>
+
+  try {
+    await (key === null ? definition.create!(values, { tenant: null }) : definition.update!(values, key, { tenant: null }))
+  } catch (error) {
+    // Refused after all, with its files already kept.
+    await discard(stored)
+
+    throw error
+  }
 
   if (definition.redirect) redirect(definition.redirect as never)
 }

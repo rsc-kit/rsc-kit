@@ -89,6 +89,12 @@ export async function tellAll(panel: PanelHandle, change: RecordChange, context:
 }
 
 /**
+ * The most rows one bulk action takes. The ids are whatever was posted, and
+ * each one is a find: a table ticks a page of rows, or a small table whole.
+ */
+export const BULK_LIMIT = 1000
+
+/**
  * Panels by path. An action receives a path, not a panel - only what can be
  * serialised crosses to the browser and back - so the panel is looked up here.
  * On globalThis because a dev server can evaluate this module more than once,
@@ -126,8 +132,12 @@ export async function contextOf(panel: PanelHandle): Promise<SourceContext | nul
   return theirs.some((candidate) => candidate.id === tenant.id) ? { tenant } : null
 }
 
-/** The resource and its context, once the visitor is allowed into the panel - and allowed to change it. */
-export async function allowedResource(path: string, name: string): Promise<{ resource: Resource; context: SourceContext }> {
+/**
+ * The resource and its context, once the visitor is allowed into the panel -
+ * and allowed to change it. With every resource the visitor has, so an action
+ * that needs another - a relation's - does not ask what is installed again.
+ */
+export async function allowedResource(path: string, name: string): Promise<{ resource: Resource; context: SourceContext; resources: Resource[] }> {
   const panel = panelAt(path)
 
   if (!(await panel.authorize())) throw new Error('[admin] not allowed')
@@ -136,11 +146,12 @@ export async function allowedResource(path: string, name: string): Promise<{ res
 
   if (!context) throw new Error('[admin] no tenant chosen, or not one of this visitor\'s')
 
-  const resource = (await resourcesFor(panel, context)).find((candidate) => candidate.name === name)
+  const resources = await resourcesFor(panel, context)
+  const resource = resources.find((candidate) => candidate.name === name)
 
   if (!resource) throw new Error(`[admin] no resource ${name} in the panel at ${path}`)
 
   if (resource.readOnly) throw new Error(`[admin] ${name} is read-only`)
 
-  return { resource, context }
+  return { resource, context, resources }
 }

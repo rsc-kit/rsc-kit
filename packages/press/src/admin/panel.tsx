@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import type { ComponentType, ReactNode } from 'react'
+import { cache } from '@rsc-kit/core/cache'
 import { notFound } from '@rsc-kit/core/not-found'
 import { connection } from '@rsc-kit/core/request'
 import { section } from '@rsc-kit/core/section'
@@ -166,12 +167,31 @@ export function definePanel(definition: PanelDefinition) {
     }
   }
 
-  /** The form's fields, each relation given its choices: the create form's, or the edit form's. */
+  /** The form's fields, each relation given its choices - a block's too: the create form's, or the edit form's. */
   async function fieldsFor(resource: Resource, context: SourceContext, editing = false): Promise<Field[]> {
-    const of = choices(context, await resourcesFor(handle, context))
+    const of = choices(context, await available(context))
+    const filled = (fields: Field[]): Promise<Field[]> =>
+      Promise.all(
+        fields.map(async (field) => {
+          if (field.relation) return { ...field, options: await of(field.relation) }
+          if (field.blocks) return { ...field, blocks: await Promise.all(field.blocks.map(async (block) => ({ ...block, fields: await filled(block.fields) }))) }
 
-    return Promise.all((editing ? resource.editFields : resource.fields).map(async (field) => (field.relation ? { ...field, options: await of(field.relation) } : field)))
+          return field
+        }),
+      )
+
+    return filled(editing ? resource.editFields : resource.fields)
   }
+
+  // What every part of one visit asks: may this visitor be here, in which
+  // tenant, with which resources. The middleware, the layout's four parts,
+  // the page and its table each asked the app again; they share one answer
+  // per request now. An action asks for itself, through the registry, and
+  // the engine forgets what a request cached before it renders what an
+  // action changed - so a switch or an install is seen by the page after it.
+  const allowed = cache(async () => authorize())
+  const visitor = cache(async () => ((await allowed()) ? contextOf(handle) : null))
+  const available = cache((context: SourceContext) => resourcesFor(handle, context))
 
   /**
    * The panel's door: a refusal is a 404, so the panel's existence is not
@@ -183,13 +203,11 @@ export function definePanel(definition: PanelDefinition) {
   async function enter(name?: string) {
     await connection()
 
-    if (!(await authorize())) notFound()
-
-    const context = (await contextOf(handle)) ?? notFound()
+    const context = (await visitor()) ?? notFound()
 
     if (name === undefined) return context
 
-    return { resource: (await resourcesFor(handle, context)).find((resource) => resource.name === name) ?? notFound(), context }
+    return { resource: (await available(context)).find((resource) => resource.name === name) ?? notFound(), context }
   }
 
   /**
@@ -200,13 +218,11 @@ export function definePanel(definition: PanelDefinition) {
    * their boundaries, where a refusal can no longer change the status.
    */
   async function middleware(params: Record<string, string | undefined> = {}) {
-    if (!(await authorize())) notFound()
-
-    const context = (await contextOf(handle)) ?? notFound()
+    const context = (await visitor()) ?? notFound()
 
     if (params.resource === undefined) return
 
-    const resource = (await resourcesFor(handle, context)).find((candidate) => candidate.name === params.resource) ?? notFound()
+    const resource = (await available(context)).find((candidate) => candidate.name === params.resource) ?? notFound()
 
     // An edit page changes a record. A read-only resource's new page cannot
     // be told apart here - it has the list's params - so it refuses itself.
@@ -219,7 +235,7 @@ export function definePanel(definition: PanelDefinition) {
   async function Tenants() {
     await connection()
 
-    const context = (await authorize()) && tenancy ? await contextOf(handle) : null
+    const context = tenancy ? await visitor() : null
 
     if (!tenancy || !context?.tenant) return brand()
 
@@ -242,7 +258,7 @@ export function definePanel(definition: PanelDefinition) {
   async function User() {
     await connection()
 
-    const user = (await authorize()) ? await definition.user?.() : null
+    const user = (await allowed()) ? await definition.user?.() : null
 
     if (!user) return null
 
@@ -257,10 +273,10 @@ export function definePanel(definition: PanelDefinition) {
   }
 
   /** The sidebar's links: the panel's resources, then the tenant's installed ones, then Plugins. */
-  function navOf(shown: Resource[]): NavItem[] {
+  function navOf(listed: Resource[]): NavItem[] {
     return [
       { href: path, label: 'Dashboard', kind: 'dashboard', exact: true },
-      ...shown.map((resource): NavItem => ({
+      ...listed.map((resource): NavItem => ({
         href: to(resource.name),
         label: resource.label,
         kind: own.has(resource.name) ? 'resource' : 'installed',
@@ -270,31 +286,39 @@ export function definePanel(definition: PanelDefinition) {
     ]
   }
 
-  /** Installed resources are this tenant's and this request's, so the nav waits for them; the panel's own show meanwhile. */
-  async function InstalledNav() {
+  /**
+   * The sidebar's links, for a visitor the panel lets in. The middleware is
+   * the door, but a layout is also drawn around a not-found.tsx the app put
+   * beside it, and by an app that never mounted the middleware: a visitor
+   * authorize refuses is then shown a sidebar with no links, not the name of
+   * every resource. So the links wait for the answer, and nothing that names
+   * a resource is in what shows meanwhile.
+   */
+  async function Nav() {
     await connection()
 
-    const context = (await authorize()) ? await contextOf(handle) : null
+    const context = await visitor()
 
-    return <theme.Nav items={navOf(context ? await resourcesFor(handle, context) : resources)} />
+    return <theme.Nav items={context ? navOf(await available(context)) : []} />
   }
 
-  function crumbsOf(shown: Resource[]) {
+  function crumbsOf(listed: Resource[]) {
     return (
       <theme.Breadcrumbs
         root={path}
         title={title}
-        labels={{ ...(installs ? { plugins: 'Plugins' } : {}), ...Object.fromEntries(shown.map((resource) => [resource.name, resource.label])) }}
+        labels={{ ...(installs ? { plugins: 'Plugins' } : {}), ...Object.fromEntries(listed.map((resource) => [resource.name, resource.label])) }}
       />
     )
   }
 
-  async function InstalledCrumbs() {
+  /** The breadcrumbs name resources too, so they wait as the links do. */
+  async function Crumbs() {
     await connection()
 
-    const context = (await authorize()) ? await contextOf(handle) : null
+    const context = await visitor()
 
-    return crumbsOf(context ? await resourcesFor(handle, context) : resources)
+    return context ? crumbsOf(await available(context)) : <theme.Breadcrumbs root={path} title={title} labels={{}} />
   }
 
   function Layout({ children }: { children: ReactNode }) {
@@ -312,13 +336,9 @@ export function definePanel(definition: PanelDefinition) {
           )
         }
         nav={
-          installs ? (
-            <Suspense fallback={<theme.Nav items={navOf(resources)} />}>
-              <InstalledNav />
-            </Suspense>
-          ) : (
-            <theme.Nav items={navOf(resources)} />
-          )
+          <Suspense fallback={<theme.Loading kind="menu" />}>
+            <Nav />
+          </Suspense>
         }
         user={
           definition.user ? (
@@ -328,13 +348,9 @@ export function definePanel(definition: PanelDefinition) {
           ) : null
         }
         crumbs={
-          installs ? (
-            <Suspense fallback={crumbsOf(resources)}>
-              <InstalledCrumbs />
-            </Suspense>
-          ) : (
-            crumbsOf(resources)
-          )
+          <Suspense fallback={<theme.Breadcrumbs root={path} title={title} labels={{}} />}>
+            <Crumbs />
+          </Suspense>
         }
       >
         {children}
@@ -345,7 +361,7 @@ export function definePanel(definition: PanelDefinition) {
   async function DashboardBody() {
     const context = await enter()
     const counts = await Promise.all(
-      (await resourcesFor(handle, context)).map(async (resource) => {
+      (await available(context)).map(async (resource) => {
         // An installed plugin is somebody else's server: one that is down
         // leaves its card blank, not the dashboard broken.
         const total = await resource.source
@@ -420,7 +436,7 @@ export function definePanel(definition: PanelDefinition) {
 
     // A relation column shows the related row's title, and is searched and
     // sorted by it in the browser too: what the visitor reads is what they type.
-    const of = choices(context, await resourcesFor(handle, context))
+    const of = choices(context, await available(context))
     const titles = new Map(
       await Promise.all(
         resource.columns

@@ -57,8 +57,14 @@ The action receives the `File` itself, with its name, type and size:
 
 import { writeFile } from 'node:fs/promises';
 
+const extensions: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+
 export async function uploadAvatar(file: File): Promise<string> {
-  const name = `${crypto.randomUUID()}.${file.type.split('/')[1]}`;
+  const extension = extensions[file.type];
+
+  if (!extension) throw new Error('Not an image this app stores.');
+
+  const name = `${crypto.randomUUID()}.${extension}`;
 
   await writeFile(`./public/avatars/${name}`, new Uint8Array(await file.arrayBuffer()));
 
@@ -67,7 +73,9 @@ export async function uploadAvatar(file: File): Promise<string> {
 ```
 
 Name the stored file yourself. `file.name` comes from the visitor's computer and
-can be anything, `../` included.
+can be anything, `../` included. So can `file.type`: it is what the browser
+said, so take the extension from a list of your own, never from the type's
+text.
 
 ## Sending the whole form
 
@@ -149,6 +157,11 @@ export async function uploadAvatar(file: File) {
   // store it …
 }
 ```
+
+`file.type` is the sender's claim, not a fact about the bytes: a script can
+post HTML and call it `image/png`. Where the file is served back to other
+visitors, read its first bytes and compare them with the type's signature, and
+serve uploads with `X-Content-Type-Options: nosniff`.
 
 [Validation](/guides/validation) covers showing errors like these beside the
 field.

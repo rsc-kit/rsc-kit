@@ -123,7 +123,10 @@ arrives as a number, as a number field does.
 
 The choices are the related resource's `list` with `perPage: null`, asked as
 the visitor - scoped to their tenant like any list - so a relation is for a
-resource with a select's worth of rows: categories, teams, plans. A save checks
+resource with a select's worth of rows: categories, teams, plans. The column
+asks for less when the related source has a
+[`findMany`](/guides/admin/data-sources/#two-more-when-a-table-is-big): only
+the rows its page names. A save checks
 the id it was sent with that resource's `find`, as the visitor, so an id posted
 by hand from another tenant is refused under the field. A relation to a
 resource the panel does not have fails when the panel is defined. A relation

@@ -5,8 +5,9 @@ sidebar:
   order: 3
 ---
 
-A data source is five functions. The panel calls nothing else, so it is a
-database, an ORM, a REST API or a backend behind `rpc()` alike:
+A data source is five functions, and
+[two more it may have](#two-more-when-a-table-is-big). The panel calls nothing
+else, so it is a database, an ORM, a REST API or a backend behind `rpc()` alike:
 
 ```ts title="src/admin/resources/customers.ts"
 import type { DataSource } from '@rsc-kit/press'
@@ -27,7 +28,7 @@ const customersSource: DataSource<Customer, Values> = {
 
 | Function | Called for | Answers |
 | --- | --- | --- |
-| `list(query, context)` | A table's page, a relation's choices | `{ rows, total }`, or `{ rows, next, prev }` |
+| `list(query, context)` | A table's page, a relation field's choices | `{ rows, total }`, or `{ rows, next, prev }` |
 | `find(id, context)` | An edit page, and every save, delete and bulk action | The row, or `null` |
 | `create(values, context)` | A create form's save | The new row |
 | `update(id, values, context)` | An edit form's save | The saved row |
@@ -35,6 +36,36 @@ const customersSource: DataSource<Customer, Values> = {
 
 `find` answering `null` is a 404, for the page and for a save or delete of that
 id. The id is always a string, as it came from the url.
+
+## Two more, when a table is big
+
+Two functions are optional. Each saves the panel from asking `list` for more
+than it shows, and a source without one is asked `list` as before:
+
+```ts
+const categoriesSource: DataSource<Category, Values> = {
+  // list, find, create, update and delete, as above
+  findMany: (ids) => fetch(`${API}/categories?${new URLSearchParams({ ids: ids.join(',') })}`).then((r) => r.json()),
+  count: () => fetch(`${API}/categories/count`).then((r) => r.json()),
+}
+```
+
+| Function | Called for | Answers | Without it |
+| --- | --- | --- | --- |
+| `findMany(ids, context)` | A [relation column](/guides/admin/forms/#relations): the related rows one page of the table names | Those rows, in any order | `list` with `perPage: null`, every row |
+| `count(context)` | The dashboard's card | How many, or `null` for a dash | `list` with `perPage: 1`, and its `total` |
+
+`findMany` is asked once per related resource for each page of a table, with
+the keys that page's rows hold, as strings and each once. It is not asked when
+the page names none. It answers as `list` would: only rows this visitor, in
+this tenant, could have listed. A key that is not one of those is left out -
+its cell shows the key - and is not an error. A form's select still asks
+`list` for every row, since those are the choices.
+
+`count` is how many rows the visitor could list. A count that throws leaves
+its card a dash and the dashboard standing.
+
+`memorySource` has both, and `perTenant` asks the tenant's source for either.
 
 ## What a list is asked
 
@@ -115,7 +146,8 @@ A method returning a paginator is typed as Laravel encodes it - `data`,
 its rows unknown, which the cast names (`rsc-kit/laravel` 0.19).
 
 Each resource chooses for itself, so one panel can have both. The dashboard
-shows a dash for a resource it cannot count.
+shows a dash for a resource it cannot count - give its source a
+[`count`](#two-more-when-a-table-is-big) and it can.
 
 ## A Laravel or Go backend
 

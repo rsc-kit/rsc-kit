@@ -272,8 +272,10 @@ Request a PPR route and the document already contains its dynamic content: the
 origin writes the shell first, then the boundaries it couldn't finish, into the
 same response. A small inline script from React moves each hole into place as
 the HTML parses, so the content appears without waiting for the app bundle or
-hydration, and is in the HTML a crawler reads. With scripting off, the
-fallbacks stay.
+hydration, and is in the HTML a crawler reads. With scripting off, the page
+loads once more with everything in place, as [a page without
+JavaScript](/guides/no-javascript#a-visitor-with-javascript-turned-off) does,
+from an edge as from the origin.
 
 To serve the shell itself from a CDN, an edge speaks the
 [edge contract](/reference/edge-contract), the same one for every framework that

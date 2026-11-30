@@ -1181,14 +1181,31 @@ export function noteRequestRead(by: string): void {
  * has no use for. The first read is the one a refusal names.
  */
 function readVisitor(store: Slot, by: string): void {
-  if (!store.request || !store.asNobody) return;
+  const observe = globals[OBSERVED_READS] as ((read: string) => void) | undefined;
+
+  if (!store.request || !(store.asNobody || observe)) return;
+
+  const { name, nested } = caller(by.replace(/\(.*$/, ""));
+  const entry = name ? `${by} in ${name}` : by;
+
+  // `vite dev`'s badge, and only there: what this render read, for the page
+  // to say why it would not be stored. A read through another accessor is
+  // that accessor's - cookies() reads through headers().
+  if (observe && !nested) observe(entry);
+
+  if (!store.asNobody) return;
 
   const list = (store.perVisitor ??= []);
-  const { name } = caller(by.replace(/\(.*$/, ""));
-  const entry = name ? `${by} in ${name}` : by;
 
   if (!list.includes(entry)) list.push(entry);
 }
+
+/**
+ * Where `vite dev` listens for the reads above - see devRenders.ts. A global,
+ * because the engine's modules are bundled more than once, and unset in every
+ * other process, where a read costs this one property lookup.
+ */
+const OBSERVED_READS = Symbol.for("rsc-kit.observed-reads");
 
 /**
  * The request that is open, as one that arrived without the visitor's
@@ -1573,6 +1590,18 @@ export async function searchParams(): Promise<URLSearchParams> {
 
   if (!store.request && !store.readBy.includes("searchParams()")) {
     store.readBy.push("searchParams()");
+  }
+
+  // Not a read of the visitor - a kept page may vary by its query - but one a
+  // build cannot answer, which is what `vite dev`'s badge is asked about.
+  // React's development build awaits every promise a component is handed, to
+  // describe it to the devtools, and that is no read the page made.
+  if (store.request && globals[OBSERVED_READS] && !/\b(serializeDebugThenable|renderDebugModel)\b/.test(new Error().stack ?? "")) {
+    // An awaited prop is read from the job queue, where no component is on
+    // the stack, only the plumbing that started the read.
+    const { name } = caller("searchParams");
+
+    (globals[OBSERVED_READS] as (read: string) => void)(name && /^[A-Z]/.test(name) ? `searchParams in ${name}` : "searchParams");
   }
 
   const from = await url();

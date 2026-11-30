@@ -279,8 +279,9 @@ Request time
   flushed. A postponed one keeps a record of where it got to, which is what
   lets the boundaries be finished on the server and arrive with the document.
   The content is in the first response, before the app bundle or hydration,
-  and in the HTML a crawler reads. With JavaScript disabled, the fallbacks
-  stay.
+  and in the HTML a crawler reads. With JavaScript disabled, the page loads
+  once more with everything in place: see
+  [a page with no JavaScript](/guides/no-javascript#a-visitor-with-javascript-turned-off).
 - **A slower hole, never a wrong page.** If the resume fails, the shell is
   served on its own and the client fills the boundaries when it hydrates.
 - **Rendered once per visit.** The payload the browser hydrates from streams

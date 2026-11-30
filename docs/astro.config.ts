@@ -56,6 +56,7 @@ const nimbusConfig = defineNimbusConfig({
               { label: "Edge caching", link: "/guides/edge-caching" },
               { label: "Draft mode", link: "/guides/draft-mode" },
               { label: "A page with no JavaScript", link: "/guides/no-javascript" },
+              { label: "Web vitals", link: "/guides/web-vitals" },
             ],
           },
           {

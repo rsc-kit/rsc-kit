@@ -123,7 +123,12 @@ cookies.
 ```
 
 - **`html`** is a shell, or, with `complete: true`, the whole document. The
-  same for every visitor.
+  same for every visitor, and for `path` alone: a shell may name the path it
+  was asked for, so an edge serves it only for that path, even where a pattern
+  in `shells` matches others. rsc-kit ends a shell whose holes are filled by
+  script with a `<noscript>` refresh to `path` marked `?_nojs=1`, which a
+  browser without JavaScript follows and the origin answers whole. That url has
+  a query, so an edge never answers it from its cache.
 - **`complete`** is `true` only for a path in `static`. A shell leaves it out.
 - **`state`** is opaque to the edge, sent back raw as the resume's body: `""`
   when the framework needs none, and always `""` for a static page.

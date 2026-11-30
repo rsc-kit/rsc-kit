@@ -252,6 +252,10 @@
     "./PageTransition": {
       "types": "./dist/js/PageTransition.d.ts",
       "default": "./dist/js/PageTransition.js"
+    },
+    "./web-vitals": {
+      "types": "./dist/js/webVitals.d.ts",
+      "default": "./dist/js/webVitals.js"
     }
   },
   "peerDependencies": {
@@ -259,7 +263,8 @@
     "react-dom": "^19.2.3",
     "vite": "^8.0.0",
     "@vitejs/plugin-rsc": "^0.5.38",
-    "nuqs": ">=2.4.0"
+    "nuqs": ">=2.4.0",
+    "web-vitals": ">=4.0.0"
   },
   "peerDependenciesMeta": {
     "vite": {
@@ -269,6 +274,9 @@
       "optional": true
     },
     "nuqs": {
+      "optional": true
+    },
+    "web-vitals": {
       "optional": true
     }
   },
@@ -288,7 +296,8 @@
     "typescript": "^7.0.2",
     "vite": "^8.1.5",
     "zod": "^4.5.4",
-    "nuqs": "^2.10.1"
+    "nuqs": "^2.10.1",
+    "web-vitals": "^6.2.3"
   },
   "scripts": {
     "test": "bun test --isolate tests/js",

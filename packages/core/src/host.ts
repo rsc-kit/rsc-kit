@@ -2351,9 +2351,20 @@ export function createRscHandler(
 
       if (edgeNonce && !acceptsNonce(request)) return missing;
 
-      const html = complete ? await pageAt(pathname, read) : await shellAt(pathname, read);
+      const found = complete ? await pageAt(pathname, read) : await shellAt(pathname, read);
 
-      if (html instanceof Response) return html;
+      if (found instanceof Response) return found;
+
+      // A shell's holes are moved into place by script, so it carries the
+      // tag that sends a browser running none to this path's whole answer,
+      // as the renderer's own copy does - see whole.ts. Written here, not by
+      // the build, because a pattern's shell is stored for no url and this
+      // is the first place that knows one: the edge keeps the answer per
+      // path. Not per query, which is not known yet: an edge serves a shell
+      // only to a url whose query is empty or campaign tags, and the second
+      // load goes without those. The marked url has a query of its own, so
+      // no edge answers it from its cache.
+      const html = !complete && found.includes(PENDING_BOUNDARY) ? found + noscriptRefresh(pathname) : found;
 
       // The page's policy with its own hashes, as the app sends it - and for
       // a shell, the placeholder where the edge puts the nonce it mints.

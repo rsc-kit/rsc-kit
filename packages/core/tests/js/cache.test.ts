@@ -340,6 +340,25 @@ describe('across requests', () => {
     expect([store.get('a'), store.get('b'), store.get('c')]).toEqual(['1', undefined, '3'])
   })
 
+  test('the memory store holds no more than 64 MB, least recently used first', () => {
+    const store = memoryCacheStore()
+    // 24 MB apiece: two fit, a third pushes out the one used longest ago.
+    const big = (c: string) => c.repeat(24 * 1024 * 1024)
+    const size = (key: string) => (store.get(key) as string | undefined)?.length
+
+    store.set('a', big('a'), 60)
+    store.set('b', big('b'), 60)
+    store.get('a')
+    store.set('c', big('c'), 60)
+
+    expect([size('a'), size('b'), size('c')]).toEqual([24 * 1024 * 1024, undefined, 24 * 1024 * 1024])
+
+    // One answer larger than the whole budget is not kept, and evicts nothing.
+    store.set('huge', 'h'.repeat(65 * 1024 * 1024), 60)
+
+    expect([size('huge'), size('a')]).toEqual([undefined, 24 * 1024 * 1024])
+  })
+
   test('needs a key and a lifetime', () => {
     expect(() => cache(async () => 1, { key: '', revalidate: 60 })).toThrow('needs a key')
     expect(() => cache(async () => 1, { key: 'x', revalidate: 0 })).toThrow('above 0')

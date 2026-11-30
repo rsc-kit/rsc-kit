@@ -61,6 +61,7 @@ import {
   setReplaceRootHandler,
   setRestoreHandler,
   setVersion,
+  watchHistory,
 } from "./navigate.js";
 
 
@@ -437,7 +438,9 @@ export async function createViteRscApp(
         const stack = (errorInfo as { componentStack?: string } | null)
           ?.componentStack;
 
-        if (!caughtByLoading(stack)) return;
+        // Development only: a production build minifies the name the
+        // check reads the stack for, so there it never said anything.
+        if (!import.meta.env?.DEV || !caughtByLoading(stack)) return;
 
         const hint =
           "useSearchParams() was read on the server with nothing closer than a loading.tsx, so the " +
@@ -536,17 +539,7 @@ export async function createViteRscApp(
     prerenderSegment(segmentDepth, key, tree as ReactNode);
   });
 
-  window.addEventListener("popstate", () => {
-    // restore: back and forward reveal the page you were on, with its state.
-    // Wherever the browser just went; not a literal this app wrote.
-    navigate(window.location.href as Route, { replace: true, restore: true });
-  });
-
-  history.replaceState(
-    { rscUrl: window.location.href },
-    "",
-    window.location.href,
-  );
+  watchHistory();
 
   // A tap held by the bootstrap script, navigated to once hydration has
   // committed - not now: the runtime's script running is seconds before

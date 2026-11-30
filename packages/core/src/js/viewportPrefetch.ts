@@ -65,7 +65,7 @@ function budgetPerPage(): void {
     for (const element of inView) {
       const fire = fires.get(element)
 
-      if (fire && counted.has(element)) whenIdle(fire)
+      if (fire && counted.has(element)) later(element, fire)
     }
   })
 }
@@ -74,6 +74,13 @@ function savingData(): boolean {
   const connection = (navigator as { connection?: { saveData?: boolean } }).connection
 
   return connection?.saveData === true
+}
+
+/** A link's prefetch, once idle - unless it stopped being watched meanwhile: the page was left. */
+function later(element: Element, fire: () => void): void {
+  whenIdle(() => {
+    if (fires.get(element) === fire) fire()
+  })
 }
 
 function whenIdle(fn: () => void): void {
@@ -108,7 +115,7 @@ function observerFor(): IntersectionObserver | null {
           counted.add(target)
         }
 
-        whenIdle(fire)
+        later(target, fire)
       }
     },
     // A little ahead of the fold: a link about to scroll into view is one

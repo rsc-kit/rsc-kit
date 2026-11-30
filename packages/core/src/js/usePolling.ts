@@ -78,6 +78,15 @@ export function usePolling<T>(
   // refresh() or a change of inputs. Kept in a ref as well as state, so the
   // interval callback sees it without a re-render in between.
   const isSettled = useRef(false);
+  const alive = useRef(false);
+
+  useEffect(() => {
+    alive.current = true;
+
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   // One read, seeing the read function and callbacks of the latest render.
   // An Effect Event rather than a ref of the latest props: it is what React
@@ -87,6 +96,10 @@ export function usePolling<T>(
   const perform = useEffectEvent(async (): Promise<void> => {
     try {
       const next = await read();
+
+      // Left, or hidden, while the read was out: an answer for a page no
+      // longer showing, whose onSettled would have refreshed the one that is.
+      if (!alive.current) return;
 
       setData(next);
       setError(null);
@@ -99,6 +112,8 @@ export function usePolling<T>(
         options.onSettled?.(next);
       }
     } catch (e) {
+      if (!alive.current) return;
+
       failures.current += 1;
       setError(e);
       options.onError?.(e, { failures: failures.current });

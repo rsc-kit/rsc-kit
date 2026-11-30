@@ -18,6 +18,7 @@
  */
 
 import type { RouteSegment } from './manifest.js'
+import { DRAFT_COOKIE } from './headers.js'
 
 /** What an edge is promised, and what it can hold. */
 export const MAX_SHELLS = 200
@@ -29,7 +30,8 @@ export const MAX_STATIC = 200
  * The marker. `bypass` names this framework's own requests on a page's path
  * that are not a visitor's document: every payload fetch - a navigation, a
  * prefetch, a refresh - carries X-RSC, and an action is a POST, which an edge
- * never answers from a shell anyway.
+ * never answers from a shell anyway. And a visitor in draft mode: their
+ * document is rendered for them, never the one the edge holds for everyone.
  */
 export function edgeMarker(build: string, shells: string[], statics: string[], nonceShells?: string[]) {
   return {
@@ -41,7 +43,7 @@ export function edgeMarker(build: string, shells: string[], statics: string[], n
     // edge that mints one (Edge-Accept: nonce). An edge that does not reads
     // only `shells`, which is then empty, and sends these pages to the origin.
     ...(nonceShells ? { nonceShells } : {}),
-    bypass: { headers: ['X-RSC'] },
+    bypass: { headers: ['X-RSC'], cookies: [DRAFT_COOKIE] },
   }
 }
 

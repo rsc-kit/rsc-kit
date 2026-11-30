@@ -54,6 +54,7 @@ const nimbusConfig = defineNimbusConfig({
               { label: "Asking once per request", link: "/guides/caching" },
               { label: "ISR", link: "/guides/isr" },
               { label: "Edge caching", link: "/guides/edge-caching" },
+              { label: "Draft mode", link: "/guides/draft-mode" },
               { label: "A page with no JavaScript", link: "/guides/no-javascript" },
             ],
           },

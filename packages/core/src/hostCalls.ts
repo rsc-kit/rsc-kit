@@ -11,7 +11,7 @@
 // reply may still carry `revalidate` — a Go host that answers this endpoint
 // gets the same semantics the socket has, without the framing.
 
-import { actionPage, checkedCall, headers as incomingHeaders, passSetCookies, renderingAsNobody, requestClientIp, prefetching, requestRenderId } from './request.js'
+import { actionPage, checkedCall, drafting, headers as incomingHeaders, passSetCookies, renderingAsNobody, requestClientIp, prefetching, requestRenderId } from './request.js'
 import { revalidate } from './revalidate.js'
 import type { RevalidateTarget } from './routes.js'
 import { ActionRefusal, ActionValidationError } from './action.js'
@@ -113,6 +113,14 @@ export const RENDER_HEADER = 'x-rsc-render'
  * sign-in, no flash spent - and a cookie it sets anyway is dropped here.
  */
 export const PREFETCH_HEADER = 'x-rsc-prefetch'
+
+/**
+ * On a host call made for a visitor in draft mode - see `@rsc-kit/core/draft`.
+ * The backend may answer with what is not published yet; it is never a
+ * request a cache keeps. Absent otherwise, and on a page that renders as
+ * nobody, which is never a draft.
+ */
+export const DRAFT_HEADER = 'x-rsc-draft'
 
 export interface HostCallReply {
   result?: unknown
@@ -407,6 +415,11 @@ export function httpHostCalls(
     // logout, stored it as where to go after signing in - and the next
     // sign-in landed there instead of on the dashboard.
     if (prefetching()) headers[PREFETCH_HEADER] = '1'
+
+    // An editor previewing: the backend's preview is for them, and its
+    // answer may include what is not published. The engine checked their
+    // signed cookie; the backend need not.
+    if (drafting()) headers[DRAFT_HEADER] = '1'
 
     // Outside a render — a prerender pass, or a host calling one directly —
     // there is no request to forward from, and that is not an error. The call

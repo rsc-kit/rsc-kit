@@ -3,6 +3,7 @@ import * as z from 'zod'
 import { isActionValidationError } from '@rsc-kit/core/action'
 import { installCacheStore, memoryCacheStore } from '@rsc-kit/core/cache'
 import { changed, installVersionSource, memoryVersions } from '@rsc-kit/core/changed'
+import { markDraft, withRequest } from '@rsc-kit/core/request'
 import { defineBlock } from '../src/blocks'
 import { memorySource } from '../src/memory'
 import { definePages } from '../src/pages/pages'
@@ -131,6 +132,24 @@ describe('a page', () => {
     expect(await pages.find('home')).toBeNull()
     expect(await pages.find('draft')).toBeNull()
     expect(await pages.find('nowhere')).toBeNull()
+  })
+
+  test('unpublished, is shown to an editor in draft mode, and to nobody else', async () => {
+    const { pages } = site([page({ slug: 'about' }), page({ id: 2, slug: 'draft', title: 'Coming soon', published: false })])
+    const previewing = <T,>(run: () => Promise<T>) => withRequest(new Request('https://site.test/draft'), () => (markDraft(), run()))
+
+    expect(await pages.find('draft')).toBeNull()
+    expect((await previewing(() => pages.find('draft')))?.title).toBe('Coming soon')
+    // Not kept for the next visitor.
+    expect(await pages.find('draft')).toBeNull()
+    expect(await withRequest(new Request('https://site.test/draft'), () => pages.find('draft'))).toBeNull()
+  })
+
+  test('is previewed at its own address, the home page at the root', () => {
+    const { pages } = site()
+
+    expect(pages.resource.preview?.(page({ slug: 'pricing/teams' }))).toBe('/pricing/teams')
+    expect(pages.resource.preview?.(page({ slug: 'home' }))).toBe('/')
   })
 
   test('that is not there is refused by the middleware, before anything is sent', async () => {

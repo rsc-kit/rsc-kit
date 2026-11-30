@@ -361,6 +361,8 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   /** The sidebar's icon: a lucide icon, or any component. */
   icon?: ComponentType<{ className?: string }>
   description?: string
+  /** Where a record is seen on the site, or null where it is not - see ResourceDefinition.preview. */
+  preview?: (row: Row) => string | null
 }
 
 export interface ResourceDefinition<Row, Schema extends FormSchema> {
@@ -395,6 +397,13 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
   icon?: ComponentType<{ className?: string }>
   /** Under the page's heading. */
   description?: string
+  /**
+   * Where a record is seen on the site: '/blog/' + row.slug. Its edit page
+   * then offers Preview, which turns on draft mode for the editor and goes
+   * there - so the site must show an unpublished record when
+   * draftMode().isEnabled. Null for a record with no page.
+   */
+  preview?: (row: Row) => string | null
 }
 
 /**
@@ -579,6 +588,7 @@ export function defineResource<Row>() {
       bulkActions,
       ...(definition.icon ? { icon: definition.icon } : {}),
       ...(definition.description ? { description: definition.description } : {}),
+      ...(definition.preview ? { preview: definition.preview } : {}),
     }
   }
 

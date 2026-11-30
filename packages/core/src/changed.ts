@@ -751,9 +751,9 @@ export async function changed(...names: string[]): Promise<void> {
 export class MissingSigningSecret extends Error {
   constructor() {
     super(
-      "refreshOn needs a signing secret in production, the same on every instance: set RSC_SIGNING_SECRET " +
-        "to a long random string. Without one, each instance would sign with its own random key, and a tab " +
-        "served by one would be refused by the next.",
+      "refreshOn and draft mode need a signing secret in production, the same on every instance: set RSC_SIGNING_SECRET " +
+        "to a long random string. Without one, each instance would sign with its own random key, and a tab or a " +
+        "draft cookie signed by one would be refused by the next.",
     );
     this.name = "MissingSigningSecret";
   }
@@ -770,6 +770,8 @@ interface Keying {
   signatures: Map<string, Promise<string>>;
   /** The key RSC_SIGNING_SECRET_PREVIOUS makes, for checking only; null when there is none. */
   previous?: Promise<CryptoKey | null> | null;
+  /** Keys derived for a purpose other than names - see signFor(). */
+  derived?: Map<string, Promise<CryptoKey | null>>;
 }
 
 function keying(): Keying {
@@ -802,6 +804,7 @@ export function configureChanged(options: { secret?: string | null }): void {
   state.secret = options.secret ?? null;
   state.keyed = null;
   state.previous = null;
+  state.derived?.clear();
   state.signatures.clear();
 }
 
@@ -840,7 +843,7 @@ async function key(): Promise<CryptoKey> {
       if (!warnedRandom) {
         warnedRandom = true;
         console.warn(
-          "[rsc-kit] refreshOn is signing with a random key, which is fine for one dev server. " +
+          "[rsc-kit] refreshOn and draft mode are signing with a random key, which is fine for one dev server. " +
             "Set RSC_SIGNING_SECRET before running more than one instance.",
         );
       }
@@ -927,6 +930,53 @@ function sameSignature(expected: string, signature: string): boolean {
   return differ === 0;
 }
 
+/**
+ * A key of its own for one purpose, made from the signing key. Names are the
+ * app's to choose - `team:${id}`, with an id from a url - so a token signed
+ * with the same key as names could be had by asking a page to sign the right
+ * name. A derived key's 32 bytes never leave the server, and a name's
+ * signature is 16 bytes of a different MAC.
+ */
+function derivedKey(purpose: string, previous: boolean): Promise<CryptoKey | null> {
+  const state = keying();
+  const derived = (state.derived ??= new Map());
+  const id = (previous ? "previous " : "current ") + purpose;
+  let pending = derived.get(id);
+
+  if (!pending) {
+    pending = (async () => {
+      const base = previous ? await previousKey() : await key();
+
+      if (base === null) return null;
+
+      const raw = await crypto.subtle.sign("HMAC", base, new TextEncoder().encode("\0rsc-kit purpose " + purpose));
+
+      return await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    })();
+    derived.set(id, pending);
+  }
+
+  return pending;
+}
+
+/**
+ * A signature for `message` that is good for `purpose` alone - the draft-mode
+ * cookie's. Throws MissingSigningSecret where sign() would.
+ */
+export async function signFor(purpose: string, message: string): Promise<string> {
+  return await signWith((await derivedKey(purpose, false))!, message);
+}
+
+/** Whether `signature` is signFor(purpose, message)'s, under the secret or the previous one. */
+export async function verifyFor(purpose: string, message: string, signature: string): Promise<boolean> {
+  if (sameSignature(await signFor(purpose, message), signature)) return true;
+
+  const previous = await derivedKey(purpose, true);
+
+  return previous !== null && sameSignature(await signWith(previous, message), signature);
+}
+
+/** Whether `signature` is this name's, under the secret or the one a rotation is leaving. */
 async function verify(name: string, signature: string): Promise<boolean> {
   if (sameSignature(await sign(name), signature)) return true;
 

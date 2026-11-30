@@ -206,6 +206,11 @@ export interface FormProps {
   submit: string
   /** Where cancelling goes. */
   cancel: string
+  /**
+   * Turns on draft mode and goes to the record on the site. Only on an edit
+   * page, and only for a resource that says where its records are seen.
+   */
+  preview?: () => Promise<unknown>
 }
 
 export interface PluginsProps {

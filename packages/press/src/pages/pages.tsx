@@ -3,6 +3,7 @@ import { cache } from '@rsc-kit/core/cache'
 import type { ComponentType, ReactNode } from 'react'
 import { fieldErrors } from '@rsc-kit/core/action'
 import { changed } from '@rsc-kit/core/changed'
+import { draftMode } from '@rsc-kit/core/draft'
 import type { GenerateMetadata, Metadata } from '@rsc-kit/core/metadata'
 import { notFound } from '@rsc-kit/core/not-found'
 import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema'
@@ -191,6 +192,7 @@ export function definePages(definition: PagesDefinition) {
     title: 'title',
     ...(definition.icon ? { icon: definition.icon } : {}),
     description: 'Built from blocks, and live at their address once published.',
+    preview: (row) => '/' + (row.slug === home ? '' : row.slug),
     source: guarded,
     table: (col) => [col.text('title').searchable().sortable(), col.text('slug').searchable().sortable(), col.boolean('published').sortable()],
     form: pageSchema,
@@ -207,7 +209,9 @@ export function definePages(definition: PagesDefinition) {
 
     const page = await bySlug(path === '' ? home : path)
 
-    return page?.published ? page : null
+    // An editor previewing sees a page before it is published. Never kept:
+    // cache() runs this fresh in draft mode and stores nothing.
+    return page?.published || (page && (await draftMode()).isEnabled) ? page : null
   }
 
   const revalidate = definition.revalidate ?? 60

@@ -146,10 +146,16 @@ export function Index({ title, description, create, table }: IndexProps) {
   )
 }
 
-export function Form({ title, description, ...form }: FormProps) {
+export function Form({ title, description, preview, ...form }: FormProps) {
   return (
     <>
-      <Heading title={title} description={description} />
+      <Heading
+        title={title}
+        description={description}
+        // Beside the heading, apart from the form: it shows what is saved,
+        // so it is not a way to submit what is being typed.
+        action={preview && <ActionButton action={preview} label="Preview" busy="Opening…" variant="outline" />}
+      />
       <ResourceForm {...form} />
     </>
   )

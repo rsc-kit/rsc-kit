@@ -32,6 +32,7 @@
 import { isCrawler } from "./crawler.js";
 import { wantsWhole } from "./whole.js";
 import { resolveScope } from "./revalidate.js";
+import { DRAFT_COOKIE } from "./headers.js";
 
 export type { ServedRequest } from "./served.js";
 
@@ -137,6 +138,8 @@ interface Slot {
   checking?: { fields: string[]; target: string | null; sent: boolean };
   /** The page an action was posted from, while it runs - see actionPage(). */
   actionPage?: ActionPage;
+  /** The visitor arrived in draft mode, their cookie checked - see drafting(). */
+  draft?: boolean;
 }
 
 /** A page by its url and the params its route matched, for a backend to build its request from. */
@@ -841,6 +844,36 @@ export function requestRenderId(): string | null {
   if (!store?.request) return null;
 
   return (store.render ??= crypto.randomUUID());
+}
+
+/**
+ * @internal Mark the request that is open as one in draft mode. The host
+ * calls it once it has checked the visitor's signed cookie, before anything
+ * renders; an app turns draft mode on with `@rsc-kit/core/draft`.
+ */
+export function markDraft(): void {
+  const store = scope()?.getStore();
+
+  if (store?.request) store.draft = true;
+}
+
+/**
+ * Whether the request that is open is in draft mode: it arrived with a valid
+ * draft cookie, or this request has since turned it on or off - an action
+ * that enables it renders what it revalidated as a draft already. False
+ * outside a request, during a build and inside work kept for everyone
+ * (`cache()` across requests, withoutRequest).
+ *
+ * Not a read of the visitor. A stored or kept page is the published one by
+ * construction - a request in draft mode is never answered from one, nor
+ * kept - so asking cannot make a page dynamic.
+ */
+export function drafting(): boolean {
+  const written = draft()?.getStore()?.cookies.get(DRAFT_COOKIE);
+
+  if (written !== undefined) return written !== null;
+
+  return scope()?.getStore()?.draft === true;
 }
 
 /**

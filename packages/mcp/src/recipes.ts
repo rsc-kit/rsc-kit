@@ -867,7 +867,12 @@ build and the client loads the document; once the worker has announced a
 new build (useAppUpdate), the next navigation is a document load; a payload
 naming a client reference the page lacks reloads like a missing chunk. Do
 NOT add prefetch={false} or reload logic in the app for "client reference
-not found" - it is the package's, and fixed.`,
+not found" - it is the package's, and fixed.
+
+TURNING IT OFF: remove offline and deploy. A build without offline writes a
+/sw.js that deletes the caches, unregisters and reloads the pages the old
+worker held, so browsers that visited are cleaned up. Do NOT write an
+unregister script in the app. An app's own public/sw.js is left as it is.`,
   },
   {
     topic: 'pwa',

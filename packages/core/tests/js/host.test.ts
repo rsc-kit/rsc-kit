@@ -565,6 +565,54 @@ describe('server actions', () => {
     ).rejects.toThrow('orders table is missing')
   })
 
+  // The queue was taken once, when the answer existed. A component under a
+  // Suspense boundary renders after that, as the body streams, and what it
+  // queued waited for a second taking that never came.
+  test('after() from a component that renders as the body streams still runs, and a Worker waits for it', async () => {
+    const ran: string[] = []
+    const kept: Promise<unknown>[] = []
+    const pages = {
+      version: 1,
+      build: { output: 'server', exportPath: 'dist', payloadName: '' },
+      routes: [{ component: 'app/page', segments: [], layouts: [], loadings: [], middleware: [], slots: {}, sections: [], config: null, ancestorConfigs: [], staticParams: false }],
+      intercepts: [],
+    }
+    const streamed = () =>
+      new ReadableStream({
+        start(controller) {
+          after(() => void ran.push('shell'))
+          controller.enqueue(new TextEncoder().encode('shell'))
+
+          setTimeout(() => {
+            after(() => void ran.push('suspended'))
+            controller.enqueue(new TextEncoder().encode('late'))
+            controller.close()
+          }, 10)
+        },
+      })
+    const handle = createRscHandler({
+      engine: {
+        installHostFn() {},
+        callHost() {},
+        async handleRscStream() {
+          return { stream: streamed(), segmentDepth: 0 }
+        },
+        async handleRscHtmlStream() {
+          return { htmlStream: streamed() }
+        },
+      } as never,
+      manifest: pages as never,
+    })
+    const request = new Request('http://x/')
+    ;(request as Request & { context?: unknown }).context = { waitUntil: (p: Promise<unknown>) => kept.push(p) }
+
+    await (await handle(request))!.text()
+    await Promise.all(kept)
+
+    expect(ran).toEqual(['shell', 'suspended'])
+    expect(kept).toHaveLength(2)
+  })
+
   test('after() runs once the answer exists, and on a Worker is handed to waitUntil', async () => {
     // A detached promise runs to completion on a process and dies with the
     // isolate on a Worker unless the platform is told to wait. Nitro's

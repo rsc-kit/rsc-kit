@@ -138,6 +138,8 @@ interface Slot {
   checking?: { fields: string[]; target: string | null; sent: boolean };
   /** The page an action was posted from, while it runs - see actionPage(). */
   actionPage?: ActionPage;
+  /** An action is running - see inAction(). */
+  action?: boolean;
   /** The visitor arrived in draft mode, their cookie checked - see drafting(). */
   draft?: boolean;
 }
@@ -1308,7 +1310,35 @@ export function endCheck(): void {
 export function postedFrom(page: ActionPage | null): void {
   const store = scope()?.getStore();
 
-  if (store) store.actionPage = page ?? undefined;
+  if (!store) return;
+
+  store.actionPage = page ?? undefined;
+
+  // A page named is an action running. Clearing the page does not end the
+  // action - markAction(false) does.
+  if (page) store.action = true;
+}
+
+/**
+ * Mark the request as running an action, or as done with one.
+ *
+ * Apart from postedFrom(), because an action does not always know its page:
+ * a post that named none, and a form posted with no JavaScript, run an
+ * action all the same, and its host calls must go alone - see inAction().
+ */
+export function markAction(running: boolean): void {
+  const store = scope()?.getStore();
+
+  if (store) store.action = running || undefined;
+}
+
+/**
+ * Whether an action is running now. Its host calls are never batched: a
+ * batch cannot set a cookie, so an action that signs someone in, sharing one,
+ * signed nobody in.
+ */
+export function inAction(): boolean {
+  return scope()?.getStore()?.action === true;
 }
 
 /** The page the action running now was posted from, or null outside one. */

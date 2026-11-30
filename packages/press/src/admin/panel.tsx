@@ -26,7 +26,7 @@ import type { AdminTheme, NavItem, PanelUser, PluginsProps, TableRowData } from 
 import type { ListSearch, PluginsSearch } from './url.js'
 
 import { cursorHref } from './url.js'
-import { valuesFor } from '../forms/blueprint.js'
+import { editable, valuesFor } from '../forms/blueprint.js'
 export { listSearch, pluginsSearch, recordParams, resourceParams } from './url.js'
 
 export interface PanelDefinition {
@@ -569,7 +569,7 @@ export function definePanel(definition: PanelDefinition) {
         title={String(record[resource.title])}
         description={`Edit this ${resource.singular.toLowerCase()}.`}
         action={saveRecord.bind(null, path, resource.name, id)}
-        fields={editFields}
+        fields={editable(editFields)}
         values={valuesFor(editFields, record)}
         submit="Save changes"
         cancel={to(resource.name)}

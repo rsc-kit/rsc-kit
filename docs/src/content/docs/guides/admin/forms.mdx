@@ -63,7 +63,7 @@ fields: {
 | `options` | A select's choices. See [below](#choices-that-read-as-words). |
 | `relation` | Another resource, offered as a select. See [Relations](#relations). |
 | `storage`, `accept`, `maxSize` | An upload. See [Files and images](/guides/admin/uploads/). |
-| `writeOnly` | Saved, and never told to a plugin: a password, a token. A schema says the same with `.meta({ writeOnly: true })`. |
+| `writeOnly` | A password, a token: saved, never told to a plugin, and never sent back to the edit form. See [below](#fields-that-are-only-written). A schema says the same with `.meta({ writeOnly: true })`. |
 | `blocks` | The kinds a `blocks` field offers. See [Pages from blocks](/guides/pages/). |
 | `visible`, `from` | Shown only while another field has a value, or filled from another. See [Blueprints](/guides/blueprints/). |
 
@@ -71,6 +71,29 @@ A schema's `z.iso.datetime()` (JSON Schema's `date-time`) is a `datetime`
 field without being told: a date and time control, read and shown in UTC. The
 browser sends it without a zone, the server cannot know the visitor's, and
 what is saved is the instant - `2026-11-30T10:30:00Z`.
+
+
+## Fields that are only written
+
+A `writeOnly` field is shown empty when a record is edited: the stored value,
+a password's hash or a token, never reaches the browser. Leave it empty and the
+save keeps what is stored, so `update` is not given the field at all; type a
+value and it replaces the old one, checked by the schema as on create.
+
+```ts
+form: z.object({
+  name: z.string(),
+  password: z.string().min(8).meta({ writeOnly: true }),
+}),
+```
+
+So write `update` to change only the fields it is given. The schema may still
+require the field: on an edit the panel checks the stored value in its place.
+A [blueprint](/guides/blueprints/) placed on a page of your own has no record
+to read, so give it an edit schema where the field is optional.
+
+Inside a [block](/guides/pages/) a write-only field is still kept from
+plugins, but it is sent to the edit form, because a block list is saved whole.
 
 ## Checked in the browser first
 

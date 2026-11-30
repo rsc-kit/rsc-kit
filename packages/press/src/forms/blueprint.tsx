@@ -237,7 +237,7 @@ export function defineBlueprint(
     return (
       <Draw
         action={submitForm.bind(null, name, editing ? String(id) : null)}
-        fields={fields}
+        fields={editing ? editable(fields) : fields}
         values={valuesFor(fields, values)}
         submit={definition.submit ?? (editing ? 'Save' : 'Send')}
         {...(done === undefined ? {} : { done })}
@@ -267,11 +267,22 @@ export function defineBlueprint(
 /**
  * Only the form's own fields go to the browser: a record handed over whole
  * would carry every column it has - a password's hash, a token - into the page.
+ * And not the ones the form marks write-only: an edit shows those empty, and
+ * saving one empty keeps what is stored. Inside a block they are still sent,
+ * since a block list is saved whole and an empty one there would be lost.
  */
 export function valuesFor(fields: Field[], values: object | undefined): Record<string, unknown> {
   if (!values) return {}
 
   const record = values as Record<string, unknown>
 
-  return Object.fromEntries(fields.flatMap((field) => (field.name in record ? [[field.name, record[field.name]]] : [])))
+  return Object.fromEntries(fields.flatMap((field) => (field.name in record && !field.writeOnly ? [[field.name, record[field.name]]] : [])))
+}
+
+/**
+ * The fields as an edit draws them: a write-only one is not required there,
+ * since leaving it empty is how it is kept.
+ */
+export function editable(fields: Field[]): Field[] {
+  return fields.map((field) => (field.writeOnly && field.required ? { ...field, required: false } : field))
 }

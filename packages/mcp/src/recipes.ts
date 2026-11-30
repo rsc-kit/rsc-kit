@@ -3239,6 +3239,14 @@ id from another tenant is refused under the field ("Choose one of the listed
 categories."). A z.number() relation arrives as a number. A relation to a
 resource the panel does not have throws when the panel is defined.
 
+WRITE-ONLY FIELDS: fields: { password: { writeOnly: true } }, or
+.meta({ writeOnly: true }) in the schema. Never told to a plugin and never sent
+to the edit form: an edit shows it empty, leaving it empty keeps what is stored
+(update is NOT given the field - write update to change only what it is given),
+and a typed value replaces it. Do NOT prefill it, and do NOT hash an absent
+value. A blueprint on a page of your own needs an edit schema where it is
+optional. Inside a block it is still sent to the edit form.
+
 BULK ACTIONS: a resource that is not readOnly ticks rows and offers the
 panel's own Delete below the table. bulkActions: [{ name: 'publish', label:
 'Publish', destructive?: true, run: (rows, context) => ... }] adds more. run

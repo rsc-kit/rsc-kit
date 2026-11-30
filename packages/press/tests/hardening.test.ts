@@ -11,7 +11,7 @@ import type { AdminTheme, NavItem } from '../src/admin/theme'
 import { defineBlock } from '../src/blocks'
 import { dayOf, localOf } from '../src/dates'
 import { submitForm } from '../src/forms/actions'
-import { defineBlueprint } from '../src/forms/blueprint'
+import { defineBlueprint, editable, valuesFor } from '../src/forms/blueprint'
 import type { FormProps } from '../src/forms/theme'
 import { digestOf, memoryInstallations } from '../src/installable'
 import type { PluginManifest } from '../src/installable'
@@ -482,5 +482,39 @@ describe('small things', () => {
     expect(await digestOf(reordered)).toBe(await digestOf(manifest))
     expect(await digestOf({ ...manifest, scopes: ['read:products', 'read:orders'] })).not.toBe(await digestOf(manifest))
     expect(await digestOf({ ...manifest, scopes: [] })).not.toBe(await digestOf({ ...manifest, scopes: [], events: [] }))
+  })
+})
+
+describe('a write-only field on an edit', () => {
+  const schema = z.object({ name: z.string(), password: z.string().min(8).meta({ writeOnly: true }) })
+  const target = { schema, fields: fieldsOf(schema) }
+  const record = { id: '1', name: 'Ada', password: '$2y$10$storedhashstoredhash' }
+
+  test('is not sent to the form, and is not required there', () => {
+    expect(valuesFor(target.fields, record)).toEqual({ name: 'Ada' })
+    expect(editable(target.fields).find((field) => field.name === 'password')?.required).toBe(false)
+    expect(target.fields.find((field) => field.name === 'password')?.required).toBe(true)
+  })
+
+  test('left empty keeps what is stored: the save is not given it, though the schema requires it', async () => {
+    const parsed = await parse(target, form([['name', 'Grace'], ['password', '']]), { current: record })
+
+    expect<unknown>(parsed).toEqual({ ok: true, values: { name: 'Grace' } })
+  })
+
+  test('filled in replaces it, and is checked', async () => {
+    expect(await parse(target, form([['name', 'Ada'], ['password', 'new-password']]), { current: record })).toEqual({ ok: true, values: { name: 'Ada', password: 'new-password' } })
+    expect((await parse(target, form([['name', 'Ada'], ['password', 'short']]), { current: record })).ok).toBe(false)
+  })
+
+  test('left empty on a new record is still refused', async () => {
+    expect((await parse(target, form([['name', 'Ada'], ['password', '']]), { current: null })).ok).toBe(false)
+  })
+
+  test('left empty where nobody can say what the record had is left out for the schema to judge', async () => {
+    const loose = z.object({ name: z.string(), password: z.string().min(8).optional().meta({ writeOnly: true }) })
+
+    expect(await parse({ schema: loose, fields: fieldsOf(loose) }, form([['name', 'Ada'], ['password', '']]))).toEqual({ ok: true, values: { name: 'Ada' } })
+    expect((await parse(target, form([['name', 'Ada'], ['password', '']]))).ok).toBe(false)
   })
 })

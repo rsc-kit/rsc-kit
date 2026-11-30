@@ -357,7 +357,7 @@ export interface RscKitOptions {
    */
   hostGlobal?: string;
   /**
-   * JSON file of `{urlPattern, slot}` entries naming the routes the client
+   * JSON file of `{pattern, slot}` entries naming the routes the client
    * router should intercept rather than navigate to. Written by the host,
    * which owns route discovery.
    */
@@ -1672,7 +1672,7 @@ function writeGenerated(path: string, content: string): void {
 const HOST_SEGMENTS = new Set(["domain", "host"]);
 
 /** `[...path]` → catchAll, `[id]` → param, `[domain]` at the top → host, `(group)` → nothing at all. */
-function urlSegments(componentName: string): RouteSegment[] {
+export function urlSegments(componentName: string): RouteSegment[] {
   const parts = componentName.split("/").slice(1, -1);
   const segments: RouteSegment[] = [];
 
@@ -1705,7 +1705,16 @@ function urlSegments(componentName: string): RouteSegment[] {
     // An interception marker says which url this replaces, not what it is
     // called: (.)photo intercepts the sibling /photo. Left in place the
     // manifest would claim a route at /(.)photo, which nothing can navigate to.
-    segments.push({ type: "static", value: part.replace(/^\(\.{1,3}\)/, "") });
+    // And it says where that url starts: (..) one segment up from here, once
+    // for each time it is written, and (...) at the root. Every parent was
+    // kept, so feed/@modal/(..)photo intercepted /feed/photo - a url the
+    // app does not have - and never /photo.
+    const markers = /^(?:\(\.{1,3}\))+/.exec(part)?.[0] ?? "";
+
+    if (markers.includes("(...)")) segments.length = 0;
+    else segments.splice(Math.max(0, segments.length - (markers.match(/\(\.\.\)/g)?.length ?? 0)));
+
+    segments.push({ type: "static", value: part.slice(markers.length) });
   }
 
   return segments;
@@ -9024,16 +9033,29 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
  * an ordering that only worked because the two steps happened to be in the
  * right sequence.
  */
-function interceptManifest(): Array<{ urlPattern: string; slot: string }> {
-  return routeManifest().intercepts.map((entry) => ({
-    // The client writes [id] where a Laravel route writes {id}.
-    urlPattern:
-      "/" +
+export function interceptManifest(
+  intercepts: { segments: RouteSegment[]; slot: string }[] = routeManifest().intercepts,
+): Array<{ pattern: string; slot: string }> {
+  return intercepts.map((entry) => ({
+    // A regular expression's source, written here where a segment's kind is
+    // known. The client used to build one from the directory names, and
+    // could not: a catch-all reached it as [path] and matched one segment,
+    // [post-id] became a character class that threw on every navigation, and
+    // the dot in a directory name matched any character.
+    pattern:
+      "^" +
       entry.segments
         .map((seg) =>
-          seg.type === "static" ? seg.value : "[" + seg.value + "]",
+          seg.type === "static"
+            ? "/" + seg.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+            : seg.type === "catchAll"
+              ? "(?:/.*)?"
+              : seg.type === "host"
+                ? ""
+                : "/[^/]+",
         )
-        .join("/"),
+        .join("") +
+      "/?$",
     slot: entry.slot,
   }));
 }

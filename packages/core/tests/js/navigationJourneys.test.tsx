@@ -281,7 +281,7 @@ async function boot(url: string) {
   setPrerenderHandler((tree, key, depth) => prerenderSegment(depth, key, tree as ReactNode))
   setHeldHandlers(isHeld, dropHidden)
   ;(window as any).__rsc_navigate = navigate
-  setInterceptManifest([{ urlPattern: '/deep/item/[id]', slot: 'modal' }])
+  setInterceptManifest([{ pattern: '^/deep/item/[^/]+/?$', slot: 'modal' }])
   setHeldLayouts(ROUTES[url])
 
   await act(async () => {

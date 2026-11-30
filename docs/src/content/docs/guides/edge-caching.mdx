@@ -258,6 +258,9 @@ out as:
 Cache-Control: public, max-age=0, must-revalidate
 ```
 
+Each carries an `ETag` of its bytes, so the check costs a `304` with no body
+when nothing changed, from a CDN or from a browser coming back to the page.
+
 A CDN in front holds the bytes but still checks with the origin every time. To
 serve from the edge, add a cache rule for the paths you want held, with an edge
 TTL. On Cloudflare that is a Cache Rule with *Edge TTL → Override origin*.

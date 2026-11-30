@@ -397,6 +397,41 @@ describe('the request the browser makes', () => {
     )
   })
 
+  test('a stored answer carries an ETag of its bytes, and a visitor who holds them is answered 304', async () => {
+    // Sent max-age=0, must-revalidate, a stored page is asked for again on
+    // every visit; without a tag every one of those was the whole body.
+    const stored = '<html><head></head><body>one</body></html>'
+    const handler = createRscHandler({
+      engine: fakeEngine() as never,
+      manifest,
+      prerendered: (name: string) => (name === 'docs/routing.html' ? stored : null),
+    })
+
+    const first = (await handler(new Request('http://x/docs/routing')))!
+    const etag = first.headers.get('ETag')!
+
+    expect(first.headers.get('X-RSC-Kit')).toBe('stored')
+    expect(etag).toMatch(/^"[A-Za-z0-9+/=_-]+"$/)
+    expect(await first.text()).toBe(stored)
+
+    const again = (await handler(new Request('http://x/docs/routing', { headers: { 'If-None-Match': etag } })))!
+
+    expect(again.status).toBe(304)
+    expect(again.headers.get('ETag')).toBe(etag)
+    expect(again.headers.get('Vary')).toBe(first.headers.get('Vary'))
+    expect(await again.text()).toBe('')
+
+    const other = (await handler(new Request('http://x/docs/routing', { headers: { 'If-None-Match': '"nope"' } })))!
+
+    expect(other.status).toBe(200)
+    expect(await other.text()).toBe(stored)
+
+    // The payload is another file, with a tag of its own.
+    const payload = (await handler(new Request('http://x/docs/routing', { headers: { 'X-RSC': '1', 'If-None-Match': etag } })))!
+
+    expect(payload.status).not.toBe(304)
+  })
+
   test('both answers vary on the header that chose between them', async () => {
     // One url, two representations. Without Vary on *both* a cache serves the
     // Flight payload to a browser asking for the page, or the page to a

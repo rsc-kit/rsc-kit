@@ -30,7 +30,7 @@ import { bareHost, hostPath, hostSegment, routableHost, siteFromRequest, subdoma
 import type { FrozenApiResponse } from "./apiPrerender.js";
 import { withRevalidation } from "./revalidate.js";
 import { withoutPayloadKey } from "./js/payloadKey.js";
-import { cachingFor, createPageCache, finishCacheable, keptBodyOf, keptUrl, noteReadsSoFar, pageMemoryStore, payloadRefusal, payloadShape, type PageCache } from "./pageCache.js";
+import { cachingFor, createPageCache, etagOf, finishCacheable, keptBodyOf, keptUrl, matches, noteReadsSoFar, pageMemoryStore, payloadRefusal, payloadShape, type PageCache } from "./pageCache.js";
 import { inlineHashes, newNonce, policyHeaderName, policyValue, type InlineHashes } from "./csp.js";
 /**
  * @internal For a host adapter that embeds the engine. An app imports this
@@ -1092,6 +1092,10 @@ export function createRscHandler(
     }
   }
 
+  /** The ETag of each stored answer this process has served: a digest, worked out once per file. */
+  const storedTags = new Map<string, string>();
+  const STORED_TAGS_CAP = 10_000;
+
   /**
    * What a stored answer's compressed bytes are kept under.
    *
@@ -1397,6 +1401,43 @@ export function createRscHandler(
             const link = linkHeader(mergeAssets(hinted.get(response) ?? null, engine.criticalAssets?.() ?? null));
 
             if (link) response.headers.set("Link", link);
+          }
+
+          // A stored answer's ETag, and a 304 for a browser or a cache that
+          // already holds it. Sent `max-age=0, must-revalidate`, a stored page
+          // is asked for again on every visit, and every one was the whole
+          // body. The tag is a digest of the bytes, not the build's id: a
+          // change to server code alone keeps the id and changes the page.
+          // Not one sent no-store - nothing holds it to ask - and not one
+          // that carries an ETag of its own.
+          const stored = servedFrom.get(response) === "stored" && response.status === 200 ? storedKey(response) : undefined;
+
+          if (stored !== undefined && !response.headers.has("ETag") && !/\bno-store\b/i.test(response.headers.get("Cache-Control") ?? "")) {
+            let etag = storedTags.get(stored);
+
+            if (etag === undefined && response.body !== null) {
+              etag = await etagOf(await response.clone().arrayBuffer());
+
+              if (storedTags.size >= STORED_TAGS_CAP) storedTags.delete(storedTags.keys().next().value!);
+
+              storedTags.set(stored, etag);
+            }
+
+            if (etag !== undefined) {
+              response.headers.set("ETag", etag);
+
+              if (matches(request.headers.get("If-None-Match"), etag)) {
+                const headers = new Headers(response.headers);
+
+                headers.delete("Content-Length");
+
+                if (identify) headers.set("X-Powered-By", "rsc-kit");
+
+                runAfterWork();
+
+                return new Response(null, { status: 304, headers });
+              }
+            }
           }
 
           // Kept by the engine, when finishCacheable sent it public.

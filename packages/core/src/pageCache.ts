@@ -328,7 +328,7 @@ export function cacheTagHeader(tags: readonly string[]): string | null {
   return kept.length ? kept.join(",") : null;
 }
 
-async function etagOf(body: ArrayBuffer): Promise<string> {
+export async function etagOf(body: ArrayBuffer): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", body));
   let hex = "";
 
@@ -337,7 +337,7 @@ async function etagOf(body: ArrayBuffer): Promise<string> {
   return `"${hex}"`;
 }
 
-function matches(ifNoneMatch: string | null, etag: string): boolean {
+export function matches(ifNoneMatch: string | null, etag: string): boolean {
   if (!ifNoneMatch) return false;
 
   return ifNoneMatch

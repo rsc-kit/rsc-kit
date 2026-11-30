@@ -1985,9 +1985,10 @@ Full guide: read_guide({ slug: 'domains' }).`,
     summary: 'What a response says about itself - X-RSC-Kit (how it was served, always) and X-Powered-By + a generator tag (what built it, off with identify: false)',
     body: `Every response carries X-RSC-Kit: stored | rendered | shell - a page from a
 file the build wrote, rendered for this visitor, or a stored shell with its
-holes rendered now. The header to read when a page is slower than expected
-(like X-Nextjs-Cache); a CDN rule or health check can key on it. Names no
-product; always sent.
+holes rendered now. A stored answer also carries an ETag of its bytes, and
+If-None-Match with it is a 304 with no body. X-RSC-Kit is the header to read
+when a page is slower than expected (like X-Nextjs-Cache); a CDN rule or
+health check can key on it. Names no product; always sent.
 
 By default a response also says what built it: X-Powered-By: rsc-kit and
 <meta name="generator" content="rsc-kit"> in every document (BuiltWith,

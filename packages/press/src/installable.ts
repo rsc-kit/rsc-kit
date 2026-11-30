@@ -21,6 +21,9 @@ import type { RecordChange } from './plugin.js'
 import { defineResource, WrittenError } from './resource.js'
 import type { DataSource, Format, FormSchema, ListQuery, Resource, SourceContext, Tenant } from './resource.js'
 import { newSecret, signedHeaders } from './signing.js'
+import { hex } from './hex.js'
+import { standardSchema } from './standard.js'
+import type { Checked, Issue } from './standard.js'
 
 /** A plugin, as it describes itself at its manifest url. */
 export interface PluginManifest {
@@ -393,7 +396,7 @@ const ANSWER_BYTES = 5 * 1024 * 1024
 async function bounded(response: Response, limit: number): Promise<string> {
   const declared = Number(response.headers.get('content-length') ?? 0)
 
-  if (declared > limit) throw new Error(`[admin] the answer is ${declared} bytes, over ${limit}`)
+  if (declared > limit) throw new Error(`[press] the answer is ${declared} bytes, over ${limit}`)
 
   // Counted as it arrives, in bytes, and stopped at the limit: a length is
   // only what the sender said, and read whole first, a body with none was
@@ -416,7 +419,7 @@ async function bounded(response: Response, limit: number): Promise<string> {
     if (bytes > limit) {
       await reader.cancel().catch(() => {})
 
-      throw new Error(`[admin] the answer is over ${limit} bytes`)
+      throw new Error(`[press] the answer is over ${limit} bytes`)
     }
 
     body += decoder.decode(value, { stream: true })
@@ -477,7 +480,7 @@ function canonical(value: unknown): string {
 export async function digestOf(manifest: PluginManifest): Promise<string> {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical(manifest))))
 
-  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  return hex(bytes)
 }
 
 export function newInstallation(manifestUrl: string, manifest: PluginManifest): Installation {
@@ -512,7 +515,7 @@ export async function callPlugin(
   const name = installation.manifest.name
 
   // Checked again on every call: the rule can tighten after the install.
-  if (!allow(endpoint)) throw new Error(`[admin] the plugin ${name}'s endpoint is no longer allowed`)
+  if (!allow(endpoint)) throw new Error(`[press] the plugin ${name}'s endpoint is no longer allowed`)
 
   const body = JSON.stringify({ ...call, tenant: context.tenant ? { id: context.tenant.id, name: context.tenant.name } : null })
   const response = await fetch(endpoint, {
@@ -531,7 +534,7 @@ export async function callPlugin(
   try {
     json = answer === '' ? null : JSON.parse(answer)
   } catch {
-    const message = `[admin] the plugin ${name} answered ${response.status} with something that is not JSON`
+    const message = `[press] the plugin ${name} answered ${response.status} with something that is not JSON`
 
     // A 2xx to a write is a write that happened, whatever came with it.
     throw response.ok && (call.type === 'create' || call.type === 'update') ? new WrittenError(message) : new Error(message)
@@ -545,13 +548,13 @@ export async function callPlugin(
     throw new ActionValidationError(errors)
   }
 
-  if (!response.ok) throw new Error(`[admin] the plugin ${name} answered ${response.status}`)
+  if (!response.ok) throw new Error(`[press] the plugin ${name} answered ${response.status}`)
 
   return json
 }
 
 const row = (value: unknown, plugin: string): Record<string, unknown> => {
-  if (!isObject(value)) throw new Error(`[admin] the plugin ${plugin} answered a row that is not an object`)
+  if (!isObject(value)) throw new Error(`[press] the plugin ${plugin} answered a row that is not an object`)
 
   return value
 }
@@ -565,7 +568,7 @@ function remoteSource(installation: Installation, resource: string, allow: (url:
   const written = (answer: unknown) => {
     if (isObject(answer) && isObject(answer.row)) return answer.row
 
-    throw new WrittenError(`[admin] the plugin ${plugin} saved, and answered without the row: { row: {...} }`)
+    throw new WrittenError(`[press] the plugin ${plugin} saved, and answered without the row: { row: {...} }`)
   }
 
   return {
@@ -576,7 +579,7 @@ function remoteSource(installation: Installation, resource: string, allow: (url:
       const paged = isObject(answer) && 'next' in answer && cursor(answer.next) && cursor(answer.prev)
 
       if (!isObject(answer) || !Array.isArray(answer.rows) || (typeof answer.total !== 'number' && !paged)) {
-        throw new Error(`[admin] the plugin ${plugin} answered a list without { rows, total } or { rows, next }`)
+        throw new Error(`[press] the plugin ${plugin} answered a list without { rows, total } or { rows, next }`)
       }
 
       const rows = answer.rows.map((value) => row(value, plugin))
@@ -613,11 +616,11 @@ function remoteSource(installation: Installation, resource: string, allow: (url:
 export function jsonSchemaForm(form: ManifestResource['form']): FormSchema {
   const required = new Set(form.required ?? [])
 
-  const validate = (value: unknown): { value: Record<string, unknown> } | { issues: { message: string; path: string[] }[] } => {
+  const validate = (value: unknown): Checked<Record<string, unknown>> => {
     if (!isObject(value)) return { issues: [{ message: 'Expected an object', path: [] }] }
 
     const out: Record<string, unknown> = {}
-    const issues: { message: string; path: string[] }[] = []
+    const issues: Issue[] = []
 
     for (const [name, property] of Object.entries(form.properties)) {
       const given = value[name]
@@ -667,14 +670,7 @@ export function jsonSchemaForm(form: ManifestResource['form']): FormSchema {
     ),
   }
 
-  return {
-    '~standard': {
-      version: 1,
-      vendor: '@rsc-kit/press/plugin',
-      validate,
-      jsonSchema: { input: () => json, output: () => json },
-    },
-  } as unknown as FormSchema
+  return standardSchema(validate, () => json)
 }
 
 /** An installation's resources, as the panel's own. */

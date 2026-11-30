@@ -102,6 +102,15 @@ describe('flags', () => {
       replace: true,
     })
   })
+
+  // Unchecked here while the scaffold refused the same values: `../x` wrote
+  // outside the app, and a flag with no value left sourceDir undefined.
+  test('--source-dir is checked as the scaffold checks it', () => {
+    expect(agentsFlags(['--source-dir', './src/'])).toEqual({ sourceDir: 'src' })
+    expect(() => agentsFlags(['--source-dir=../elsewhere'])).toThrow('--source-dir must be a directory inside the app')
+    expect(() => agentsFlags(['--source-dir', '/etc'])).toThrow('--source-dir must be a directory inside the app')
+    expect(() => agentsFlags(['--source-dir'])).toThrow('--source-dir must be a directory inside the app')
+  })
 })
 
 describe('authorisation, by who owns the actions', () => {

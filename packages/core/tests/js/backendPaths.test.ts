@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, test } from 'bun:test'
-import { backendPathSource, backendPrefixes, normaliseBackendPaths, pageUnderBackendPath } from '../../src/vite'
+import { backendPathSource, backendPathType, backendPrefixes, normaliseBackendPaths, pageUnderBackendPath } from '../../src/vite'
 
 describe('backendPaths', () => {
   test('reads each as a prefix: a leading slash, no trailing one, no repeats', () => {
@@ -128,5 +128,24 @@ describe('a page a dynamic backend path would take', () => {
 
   test('a page that only might match is not one it takes', () => {
     expect(pageUnderBackendPath([page('app/[team]/[app]/page', '[team]', '[app]')], ['/login/[provider]'])).toBeNull()
+  })
+})
+
+// A backend path is written into routes.d.ts as a template literal type when
+// it has a dynamic segment, and the text around the segment went in raw: a
+// backtick ended the type, and `${` opened an expression.
+describe('a backend path as a type', () => {
+  /** The type's text read back as the template it is, ${string} filled with X. */
+  const read = (type: string) => new Function(`return ${type.replaceAll('${string}', '${"X"}')}`)() as string
+
+  test('keeps a backtick, a backslash and a ${ as text', () => {
+    for (const path of ['/a`b/[p]', '/a\\b/[p]', '/a${x}/[p]', '/a$/[p]/b$', '/login/[provider]']) {
+      expect(read(backendPathType(path))).toBe(path.replace(/\[[^\]]+\]/g, 'X'))
+    }
+  })
+
+  test('a path with no dynamic segment is a string literal', () => {
+    expect(backendPathType('/auth')).toBe('"/auth"')
+    expect(backendPathType('/a`b')).toBe('"/a`b"')
   })
 })

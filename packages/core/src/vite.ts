@@ -1172,6 +1172,18 @@ export function backendPrefixes(paths: readonly string[]): string[] {
   return paths.filter((path) => !path.includes("["));
 }
 
+/**
+ * A backend path as a TypeScript type: a string literal, or with a dynamic
+ * segment a template literal type, `/login/${string}`. The text between is
+ * escaped for the template - a backtick, a backslash or a `${` in a path was
+ * written as it was and ended the type early, so routes.d.ts did not parse.
+ */
+export function backendPathType(path: string): string {
+  if (!path.includes("[")) return JSON.stringify(path);
+
+  return "`" + path.split(/\[[^\]]+\]/).map((text) => text.replace(/[`\\]|\$(?=\{)/g, "\\$&")).join("${string}") + "`";
+}
+
 /** A backend path as the source of a RegExp: the prefix, at a segment boundary. */
 export function backendPathSource(path: string): string {
   return (
@@ -3838,12 +3850,7 @@ function renderRouteTypes(manifest: RouteManifest): string {
     backendPaths.length > 0
       ? "    paths:\n" +
         backendPaths
-          .map(
-            (p) =>
-              "      | " +
-              // A dynamic segment is any string there: `/login/${string}`.
-              (p.includes("[") ? "`" + p.replace(/\[[^\]]+\]/g, "${string}") + "`" : JSON.stringify(p)),
-          )
+          .map((p) => "      | " + backendPathType(p))
           .join("\n")
       : "    // No backendPaths named.\n    paths: never",
     "  }",
@@ -7287,6 +7294,34 @@ function refusalAsResult(error: unknown): Record<string, unknown> | null {
   return null
 }
 
+/**
+ * The ids a form post names for React's decodeAction: \`$ACTION_ID_<id>\`
+ * for an action with nothing bound, and \`$ACTION_REF_<n>\` beside the
+ * metadata in \`$ACTION_<n>:0\` for one bound to arguments. An entry whose
+ * metadata is not readable names an id nothing registered.
+ */
+function formActionIds(formData: FormData): string[] {
+  const ids: string[] = []
+
+  for (const key of new Set(formData.keys())) {
+    if (key.startsWith('$ACTION_ID_')) {
+      ids.push(key.slice('$ACTION_ID_'.length))
+    } else if (key.startsWith('$ACTION_REF_')) {
+      let id: unknown
+
+      try {
+        id = JSON.parse(String(formData.get('$ACTION_' + key.slice('$ACTION_REF_'.length) + ':0'))).id
+      } catch {
+        id = null
+      }
+
+      ids.push(typeof id === 'string' ? id : '')
+    }
+  }
+
+  return ids
+}
+
 export async function handleRscFormPost(
   component: string,
   props: Record<string, unknown> = {},
@@ -7307,6 +7342,12 @@ export async function handleRscFormPost(
   // never happened, and the action is not run. Taken out either way, so a
   // person's post reaches the action as their fields alone.
   const caught = sprungForm(formData)
+
+  // Every id the form names must be one the build registered, as on the
+  // action endpoint - see knownAction(). React's decoder loads whatever an
+  // id names and keeps the last: <module>#toString found Object's own, and
+  // it was called with the form. Throws unknownAction, which is a 404.
+  if (!caught) for (const id of formActionIds(formData)) await knownAction(id)
 
   // The function the form named, bound to what it posted. Nothing named -
   // a plain form posted here by mistake - and the page simply renders.

@@ -8,13 +8,12 @@ export const metadata: Metadata = {
   metadataBase: 'https://fixture.test',
   openGraph: {
     title: 'A page worth sharing',
+    type: 'article',
     url: '/share',
     images: [{ url: '/card.png', width: 1200, height: 630, alt: 'The card' }],
   },
   twitter: { card: 'summary_large_image', images: '/card.png' },
   icons: { icon: '/icon.svg', apple: [{ url: '/apple.png', sizes: '180x180' }] },
-  // The old flat spelling still renders, and renders correctly.
-  'og:type': 'article',
   other: { 'fb:app_id': '123', 'theme-color': '#000' },
   // Next's object, verbatim: the no- forms, a limit, and googlebot's own tag.
   robots: { index: false, follow: false, 'max-snippet': -1, googleBot: { index: false, noimageindex: true } },

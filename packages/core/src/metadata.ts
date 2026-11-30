@@ -159,29 +159,6 @@ export interface Metadata {
    * query for the device its size names - see the PWA guide.
    */
   appleWebApp?: boolean | AppleWebApp;
-  /** @deprecated Use `openGraph.title`. Still rendered, correctly, as `property=`. */
-  "og:title"?: string;
-  /** @deprecated Use `openGraph.description`. */
-  "og:description"?: string;
-  /** @deprecated Use `openGraph.images`. */
-  "og:image"?: string;
-  /** @deprecated Use `openGraph.url`. */
-  "og:url"?: string;
-  /** @deprecated Use `openGraph.type`. */
-  "og:type"?: string;
-  /** @deprecated Use `openGraph.siteName`. */
-  "og:site_name"?: string;
-  /** @deprecated Use `twitter.card`. */
-  "twitter:card"?: string;
-  /** @deprecated Use `twitter.title`. */
-  "twitter:title"?: string;
-  /** @deprecated Use `twitter.description`. */
-  "twitter:description"?: string;
-  /** @deprecated Use `twitter.images`. */
-  "twitter:image"?: string;
-  /** @deprecated Use `twitter.site`. */
-  "twitter:site"?: string;
-
   /**
    * Any other meta tag, by name.
    *

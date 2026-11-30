@@ -119,6 +119,31 @@ export function generateStaticParams() {
 A route that lists nothing is rendered on demand instead. That is a choice,
 not a failure.
 
+### Listing a param once, in its layout
+
+A layout can export `generateStaticParams` for the params of its own folder,
+and every page beneath it is built for each value:
+
+```tsx title="src/app/[locale]/layout.tsx"
+export function generateStaticParams() {
+  return [{ locale: 'en' }, { locale: 'fr' }];
+}
+```
+
+`/en/about` and `/fr/about` are both stored, and `about/page.tsx` lists
+nothing. A page with a param of its own still lists it, and receives the
+values chosen above it:
+
+```tsx title="src/app/[locale]/blog/[slug]/page.tsx"
+export async function generateStaticParams({ params }: { params: { locale: string } }) {
+  const posts = await postsIn(params.locale);
+
+  return posts.map((post) => ({ slug: post.slug }));
+}
+```
+
+It is called once per locale. See [Internationalisation](/guides/internationalisation).
+
 ## Keeping a page out of the build
 
 There is no switch that turns prerendering off for the app. A page that must

@@ -73,6 +73,18 @@ describe('icons', () => {
   })
 })
 
+describe('alternates', () => {
+  // Links, not meta, and absolute: a crawler reads hreflang off <link>, and a
+  // relative one is resolved against nothing it trusts.
+  test('canonical and every language are links, made absolute with metadataBase', () => {
+    expect(html).toContain('<link rel="canonical" href="https://fixture.test/share"/>')
+    expect(html).toContain('<link rel="alternate" hrefLang="fr" href="https://fixture.test/fr/share"/>')
+    expect(html).toContain('<link rel="alternate" hrefLang="de" href="https://de.fixture.test/share"/>')
+    expect(html).toContain('<link rel="alternate" hrefLang="x-default" href="https://fixture.test/share"/>')
+    expect(html).not.toContain('name="alternates"')
+  })
+})
+
 describe('other', () => {
   test('a property-shaped key is property, a plain one is name', () => {
     expect(tags('property', 'fb:')).toContainEqual(['fb:app_id', '123'])

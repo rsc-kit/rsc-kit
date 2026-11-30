@@ -1,0 +1,7 @@
+{
+  "home": { "title": "Welcome", "intro": "This page was stored at build time, once per language." },
+  "about": { "title": "About us" },
+  "nav": { "about": "About", "home": "Home" },
+  "counter": { "label": "Clicks" },
+  "switcher": { "label": "Language" }
+}

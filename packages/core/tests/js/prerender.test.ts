@@ -600,6 +600,58 @@ describe("which urls exist", () => {
     expect(asked).toEqual(["app/declared/[id]/page"]);
   });
 
+  test("a layout's list reaches every page beneath it, and a page's is asked once per value", async () => {
+    // app/[locale]/layout.tsx lists the locales; app/[locale]/posts/[slug]
+    // lists the slugs of the locale it is given, as Next passes them.
+    const asked: [string, Record<string, string>][] = [];
+    const route = (component: string, segments: { type: "static" | "param"; value: string }[]) => ({
+      component,
+      segments,
+      layouts: ["app/layout", "app/[locale]/layout"],
+      loadings: [],
+      middleware: [],
+      slots: {},
+      sections: [],
+      staticParams: true,
+    });
+    const lists: Record<string, (params: Record<string, string>) => Record<string, string>[]> = {
+      "app/[locale]/layout": () => [{ locale: "en" }, { locale: "fr" }],
+      "app/[locale]/posts/[slug]/page": ({ locale }) => [{ slug: `${locale}-one` }, { slug: `${locale}-two` }],
+    };
+
+    const entries = await urlsToBuild(
+      {
+        version: 1,
+        build: { output: "server", exportPath: "dist", payloadName: "" },
+        routes: [
+          route("app/[locale]/about/page", [{ type: "param", value: "locale" }, { type: "static", value: "about" }]),
+          route("app/[locale]/posts/[slug]/page", [{ type: "param", value: "locale" }, { type: "static", value: "posts" }, { type: "param", value: "slug" }]),
+        ],
+        intercepts: [],
+      },
+      {
+        getStaticParams: async (component: string, params: Record<string, string> = {}) => {
+          asked.push([component, params]);
+
+          return lists[component]?.(params) ?? null;
+        },
+      } as never,
+    );
+
+    expect(entries.map((e) => e.url)).toEqual([
+      "/en/about",
+      "/fr/about",
+      "/en/posts/en-one",
+      "/en/posts/en-two",
+      "/fr/posts/fr-one",
+      "/fr/posts/fr-two",
+    ]);
+    // The page is handed each locale the layout chose.
+    expect(asked.filter(([c]) => c.endsWith("[slug]/page")).map(([, p]) => p)).toEqual([{ locale: "en" }, { locale: "fr" }]);
+    // A file that lists nothing is asked once, not once per value above it.
+    expect(asked.filter(([c]) => c === "app/[locale]/about/page")).toHaveLength(1);
+  });
+
   test("interceptors are never urls of their own", async () => {
     const entries = await urlsToBuild(engine.manifest(), engine);
 

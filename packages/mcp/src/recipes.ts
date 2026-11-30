@@ -807,8 +807,11 @@ there, since a backend's change never passes through the engine. The host also k
 repeat request is answered from the kept copy (X-RSC-Kit: cached, Age); past
 revalidate the stale copy goes out at once while one render replaces it;
 changed(tag) makes the next request for a page that read that tag render, on
-every instance, never stale. Kept in installCacheStore's store or 64 MB of
-memory; off in dev, on Homeport, and with pageCache: false. Whether a CDN answered is its own
+every instance, never stale. Kept in installCacheStore's store or 64 MB /
+10,000 pages of memory, under the url with its query sorted and campaign tags
+(utm_*, gclid, fbclid...) dropped: a url with them is answered from the copy
+kept without them, and what it renders itself is never kept - read utm_source
+in the browser, not in a revalidate page. Off in dev, on Homeport, and with pageCache: false. Whether a CDN answered is its own
 entry in Cache-Status (hit), never X-RSC-Kit, which is stored with the copy. Homeport's entry, named
 homeport and last, comes with its next engine release: look for hit in that entry, not anywhere in
 the header; stored is no proof, the next request's hit is. A static page, shell or asset hit has no
@@ -817,7 +820,8 @@ Authorization, and a cookie the backend sets is dropped - do NOT export it on
 a page that shows who is signed in. Otherwise the page is sent private,
 no-store with Cache-Status: rsc-kit; fwd=bypass; detail=<reason> (cookies,
 headers, request, connection, host-middleware, set-cookie, nonce, status,
-failed-render, payload-url) and a log line naming what read the visitor. It is
+failed-render, payload-url, payload-shape: a payload whose X-RSC headers are
+not the router's for the page, an intercepted one included) and a log line naming what read the visitor. It is
 not prerendered.
 
 FOR A SERVER IN FRONT THAT SERVES THE FILES (nginx, a CDN, a PHP front
@@ -1320,6 +1324,11 @@ Use the structured objects: openGraph and twitter are typed, an image can be
 error naming the key; a tag with no field of its own goes under other. og: renders as property=, twitter: as name= -
 what each scraper reads.
 
+alternates: { canonical, languages: { en, fr, 'x-default' } } renders
+<link rel="canonical"> and <link rel="alternate" hreflang> per language, made
+absolute with metadataBase - Next's shape. For a site in several languages see
+how_to('i18n').
+
 An opengraph-image.png in app/ is found by name and needs no listing; it still
 needs metadataBase to go out absolute.
 
@@ -1348,6 +1357,72 @@ request fills it with the real values. A crawler is answered with the
 finished page, metadata in <head>. Static \`metadata\` alone is in the first
 bytes. Nothing to do in the app - do not move a lookup out of
 generateMetadata to "speed it up".`,
+  },
+  {
+    topic: 'i18n',
+    summary: 'A site in several languages: /en and /fr stored per locale, <html lang>, hreflang, / by Accept-Language, translations, backend data',
+    body: `The locale is the FIRST url segment. Every page lives under app/[locale]/,
+and that layout is the one that writes <html lang={locale}>:
+
+\`\`\`tsx
+// src/app/[locale]/layout.tsx
+import { notFound } from '@rsc-kit/core/not-found'
+import { isLocale, locales } from '../../i18n'
+
+export function generateStaticParams() {
+  return locales.map((locale) => ({ locale }))   // listed ONCE, here
+}
+
+export default async function LocaleLayout({ children, params }) {
+  const { locale } = await params
+  if (!isLocale(locale)) notFound()              // /de/about is a 404
+  return <html lang={locale}><body>{children}</body></html>
+}
+\`\`\`
+
+- A layout's generateStaticParams lists its own folder's params for EVERY page
+  beneath it: [locale]/about/page.tsx lists nothing and is stored as /en/about
+  and /fr/about. A page with a param of its own lists only that one and
+  receives the layout's: generateStaticParams({ params: { locale } }).
+- app/layout.tsx stays, WITHOUT <html>: it returns children and holds
+  metadataBase (the sitemap and hreflang links read it). app/not-found.tsx
+  renders inside it only, so it writes its own <html>.
+- / is app/route.ts, NOT a page: GET reads the locale cookie, else matches
+  Accept-Language against the list (the guide's negotiate(): q-values, then
+  the base tag, then the default), and answers 307 to /{locale} with
+  Vary: Accept-Language, Cookie. Do NOT read headers()/cookies() in a
+  [locale] layout or middleware to pick the language: every page would render
+  per visitor instead of being stored.
+- Translations: src/messages/{locale}.json, loaded in a SERVER component
+  through a map of imports - { en: () => import('./messages/en.json'), ... }.
+  Zero client bytes. A client component gets the strings it shows as props;
+  never import a catalogue into a 'use client' file. Dates and numbers:
+  new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }) and
+  Intl.NumberFormat - a stored page is formatted at build, so name the zone.
+- Links keep the prefix: localized(locale, '/about') returning
+  \`/\${Locale}\${P}\` keeps typed routes checking the href.
+- A switcher: a client form (usePathname for the current path) posting to a
+  server action that sets cookies().set('locale', ...) and redirects to the
+  same path in the chosen locale. / then remembers it.
+- hreflang: generateMetadata returns alternates: { canonical: '/fr/about',
+  languages: { en: '/en/about', fr: '/fr/about', 'x-default': '/en/about' } }.
+  sitemap.ts entries take alternates: { languages } the same way.
+
+BACKEND DATA (Laravel, Go): pass the locale as an ARGUMENT -
+rpc('Posts.show', locale, slug). A host call forwards Cookie and Authorization,
+not Accept-Language, and a stored page's calls are made at build as nobody, so
+the argument is the only thing that is there - and it keys what is stored.
+Laravel: public function show(string $locale, string $slug), check it against
+the supported list (abort_unless(..., 404)), App::setLocale($locale) in EVERY
+function that translates (a render's calls reach Laravel as one batch, so one
+that does not set it gets the previous call's), then __(), trans_choice() and
+Carbon ->translatedFormat(). The locale cookie is written by the renderer in
+plain text: $middleware->encryptCookies(except: ['locale']) if Laravel reads it.
+Go: func(ctx, locale, slug string), refuse an unknown one with
+rsckit.Refuse(404, ...), pick the catalogue - golang.org/x/text/message
+NewPrinter(tag).Sprintf, or a map.
+
+Guide: read_guide('guides/internationalisation').`,
   },
   {
     topic: 'fonts',
@@ -3517,7 +3592,9 @@ worth attacking. Every host call carries the visitor's address
 (X-Rsc-Client-Ip), so Laravel's throttle:5,1 on the action counts each
 visitor ($request->ip()), as Go's rsckit.ClientIP(ctx) does. Behind a load
 balancer or Cloudflare set RSC_TRUST_FORWARDED=1 on the renderer, or every
-visitor arrives as the balancer. The same flag has the renderer believe
+visitor arrives as the balancer; behind two in a row (Cloudflare in front of a
+balancer) set it to 2. The address is the X-Forwarded-For hop those proxies
+appended, counted from the right - never the leftmost, which the visitor wrote. The same flag has the renderer believe
 X-Forwarded-Host and X-Forwarded-Proto from a proxy on another machine; from
 its own machine it believes them without it, and from anywhere else not at all.
 The visitor's User-Agent rides along too (X-Rsc-Client-User-Agent):

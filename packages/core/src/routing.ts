@@ -79,10 +79,8 @@ export function specificity(segments: readonly RouteSegment[]): string {
 }
 
 function bySpecificity<R extends { segments: RouteSegment[] }>(routes: readonly R[]): R[] {
-  const ranks = new Map(routes.map((route) => [route, specificity(route.segments)]));
-
   // Stable: two routes of one shape keep the order the manifest gave them.
-  return [...routes].sort((a, b) => (ranks.get(a)! < ranks.get(b)! ? 1 : ranks.get(a)! > ranks.get(b)! ? -1 : 0));
+  return [...routes].sort((a, b) => specificity(b.segments).localeCompare(specificity(a.segments)));
 }
 
 const indexes = new WeakMap<object, Indexed<ManifestRoute>>();
@@ -244,7 +242,7 @@ function bindSegments(
     if (segment.type === "static") {
       // The url spells app/café as caf%C3%A9, and compared as it arrived a
       // directory with a letter outside ASCII in its name matched nothing.
-      if (parts[i] !== segment.value && (!parts[i].includes("%") || decoded(parts[i]) !== segment.value)) return null;
+      if (decoded(parts[i]) !== segment.value) return null;
       continue;
     }
 

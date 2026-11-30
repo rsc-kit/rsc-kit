@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { sameApiUrl, samePageUrl, unroutableSegment } from "../../src/vite";
+import { interceptManifest, sameApiUrl, samePageUrl, unroutableSegment, urlSegments } from "../../src/vite";
 
 const page = (component: string, segments: { type: "static" | "param" | "catchAll" | "host"; value: string }[]) => ({ component, segments });
 
@@ -58,5 +58,36 @@ describe("a url the router cannot give to one file", () => {
     // What [[...rest]] was built as: a parameter for one segment, named [...rest].
     expect(unroutableSegment([{ file: "app/docs/[[...rest]]/page", segments: [{ type: "param", value: "[...rest]" }] }])).toContain("optional catch-all");
     expect(unroutableSegment([{ file: "app/files/[...path]/page", segments: [{ type: "static", value: "files" }, { type: "catchAll", value: "path" }] }])).toBeNull();
+  });
+});
+
+describe("the interceptors the client is told about", () => {
+  const matches = (segments: { type: string; value: string }[], url: string) =>
+    new RegExp(interceptManifest([{ segments: segments as never, slot: "modal" }])[0].pattern).test(url);
+
+  test("a catch-all takes every segment, and a name is matched as it is written", () => {
+    const docs = [{ type: "static", value: "docs" }, { type: "catchAll", value: "path" }];
+
+    expect(matches(docs, "/docs/a/b")).toBe(true);
+    expect(matches(docs, "/docs")).toBe(true);
+    expect(matches(docs, "/docsx")).toBe(false);
+    // [post-id] was a character class out of order: it threw on every navigation.
+    expect(matches([{ type: "static", value: "u" }, { type: "param", value: "post-id" }], "/u/7")).toBe(true);
+    expect(matches([{ type: "static", value: "a.b" }], "/aXb")).toBe(false);
+    expect(matches([{ type: "static", value: "a.b" }], "/a.b/")).toBe(true);
+  });
+});
+
+describe("the url an interceptor replaces", () => {
+  const url = (file: string) => "/" + urlSegments(file).map((s) => (s.type === "static" ? s.value : `[${s.value}]`)).join("/");
+
+  test("starts where its marker says: here, a segment up, or the root", () => {
+    expect(url("app/feed/@modal/(.)photo/[id]/page")).toBe("/feed/photo/[id]");
+    // Both were /feed/photo/[id] and /dashboard/settings/photo/[id]: urls the app does not have.
+    expect(url("app/feed/@modal/(..)photo/[id]/page")).toBe("/photo/[id]");
+    expect(url("app/dashboard/settings/@drawer/(...)photo/[id]/page")).toBe("/photo/[id]");
+    expect(url("app/a/b/c/@modal/(..)(..)photo/page")).toBe("/a/photo");
+    // A group is not a segment, so it is not a level either.
+    expect(url("app/(shop)/feed/@modal/(..)photo/page")).toBe("/photo");
   });
 });

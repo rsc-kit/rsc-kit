@@ -62,6 +62,11 @@ describe('checkOf', () => {
   test('a mark it cannot read is still a check', () => {
     expect(checkOf([form({}, 'not json')])).toBe('malformed')
     expect(checkOf([form({}, '{"a":1}')])).toBe('malformed')
+    // A * is one whole segment. Anywhere else the pattern is a regular
+    // expression the visitor wrote, and a*a*a*a* backtracks for seconds.
+    expect(checkOf([form({}, JSON.stringify(['a*a*a*a*a*a*a*a*']))])).toBe('malformed')
+    expect(checkOf([form({}, JSON.stringify(['items.*.name', '*']))])).toEqual(['items.*.name', '*'])
+    expect(checkOf([form({}, JSON.stringify(Array(1001).fill('a')))])).toBe('malformed')
   })
 })
 

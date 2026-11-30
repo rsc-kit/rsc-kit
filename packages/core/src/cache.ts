@@ -362,7 +362,11 @@ function across<A extends unknown[], R>(
         if (Date.now() - kept.at < options.revalidate * 1000) return kept.v as R;
       }
 
-      const value = await withoutRequest(() => fn(...args));
+      // As nobody, with a memo table of its own: left in the visitor's, a
+      // per-request cache() it calls answered from what the page had already
+      // memoised for them - and that answer was kept for everyone.
+      const memo = scope();
+      const value = await withoutRequest(() => (memo ? memo.run(new Map(), () => fn(...args)) : fn(...args)));
       const kept: Kept = { at: Date.now() };
 
       if (value !== undefined) kept.v = value;

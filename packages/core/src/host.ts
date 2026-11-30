@@ -669,7 +669,15 @@ export function originAllowed(request: Request, url: URL, trusted: readonly stri
     url.host;
 
   try {
-    return new URL(origin).host === expected;
+    const from = new URL(origin);
+
+    // The same name over http is not the same origin as it over https: a
+    // page anyone on the network could have rewritten, posting with the
+    // cookies of the one they could not. Only that direction - a proxy that
+    // ends TLS and does not say so leaves this side believing it is http.
+    const secure = (request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ?? url.protocol.slice(0, -1)) === "https";
+
+    return from.host === expected && !(secure && from.protocol === "http:");
   } catch {
     // "null" - a sandboxed iframe, a redirected cross-site post - and anything
     // else that is not a url is not one this can vouch for.

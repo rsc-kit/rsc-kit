@@ -233,14 +233,6 @@ export interface SourceContext {
 }
 
 /**
- * Where a resource's rows live: five functions, and nothing about how. A
- * database (Drizzle, Prisma, SQL), a REST or GraphQL API, a Laravel app through
- * rpc(), a file, memory - the panel calls these and never anything else.
- *
- * In a panel with tenants, a source answers only for context.tenant. find()
- * returning null for another tenant's record is what makes its url a 404.
- */
-/**
  * One page of a list. Counted, { rows, total }, and the table numbers its
  * pages. By cursor, { rows, next, prev } - Laravel's cursorPaginate, a keyset
  * query, an API that hands back a cursor - and the table pages with Previous
@@ -248,16 +240,73 @@ export interface SourceContext {
  */
 export type ListPage<Row> = { rows: Row[]; total: number } | { rows: Row[]; next: string | null; prev?: string | null; total?: number }
 
+/**
+ * Where a resource's rows live: five functions, and nothing about how. A
+ * database (Drizzle, Prisma, SQL), a REST or GraphQL API, a Laravel app through
+ * rpc(), a file, memory - the panel calls these and never anything else.
+ *
+ * In a panel with tenants, a source answers only for context.tenant. find()
+ * returning null for another tenant's record is what makes its url a 404.
+ */
 export interface DataSource<Row, Values> {
   list(query: ListQuery, context: SourceContext): Promise<ListPage<Row>>
   find(id: string, context: SourceContext): Promise<Row | null>
   create(values: Values, context: SourceContext): Promise<Row>
   update(id: string, values: Values, context: SourceContext): Promise<Row>
   delete(id: string, context: SourceContext): Promise<void>
+  /**
+   * Optional. The rows with these keys, in any order, for a table whose
+   * relation column names them: a page of fifty products asks for the dozen
+   * categories it shows and not for every category. Without it the panel
+   * lists the whole resource, as a form's select always does.
+   *
+   * It answers what list would: only rows this visitor, in this tenant, could
+   * have listed. A key that is not one of those is left out, not an error.
+   */
+  findMany?(ids: string[], context: SourceContext): Promise<Row[]>
+  /**
+   * Optional. How many rows the visitor could list, for the dashboard's card.
+   * Without it the panel asks list for a page of one and reads its total.
+   * null is a source that cannot say, and the card shows a dash.
+   */
+  count?(context: SourceContext): Promise<number | null>
+}
+
+type Extras<Row> = Pick<DataSource<Row, never>, 'findMany' | 'count'>
+
+/**
+ * The two calls a source may have, for whatever wraps one to pass on. One it
+ * does not have is left out and not stubbed: the panel reads a missing
+ * findMany or count as "ask list", and a stub would answer for a source that
+ * never said it could.
+ */
+export function extrasOf<Row>(source: Extras<Row>): Extras<Row> {
+  return {
+    ...(source.findMany ? { findMany: (ids: string[], context: SourceContext) => source.findMany!(ids, context) } : {}),
+    ...(source.count ? { count: (context: SourceContext) => source.count!(context) } : {}),
+  }
+}
+
+/**
+ * The rows a table's relation column shows the titles of: the ones asked for,
+ * from a source that can find them, and every row from one that cannot. More
+ * rows than were asked for is fine - the caller looks each key up.
+ */
+export async function relatedRows<Row>(source: Pick<DataSource<Row, never>, 'list' | 'findMany'>, ids: string[], context: SourceContext): Promise<Row[]> {
+  if (source.findMany) return source.findMany(ids, context)
+
+  return (await source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, context)).rows
+}
+
+/** How many rows a source has for this visitor, or null when it cannot say: its count, or the total of a list of one. */
+export async function countOf<Row>(source: Pick<DataSource<Row, never>, 'list' | 'count'>, context: SourceContext): Promise<number | null> {
+  if (source.count) return source.count(context)
+
+  return (await source.list({ dir: 'asc', page: 1, perPage: 1, filters: {}, searchable: [] }, context)).total ?? null
 }
 
 /** A source for a resource whose saves are a backend's actions: it lists, finds and deletes. */
-export type ReadSource<Row> = Pick<DataSource<Row, never>, 'list' | 'find' | 'delete'>
+export type ReadSource<Row> = Pick<DataSource<Row, never>, 'list' | 'find' | 'delete' | 'findMany' | 'count'>
 
 /**
  * Where a table's search, filters, sort and paging happen.
@@ -486,6 +535,7 @@ export function defineResource<Row>() {
           list: (query, context) => definition.source.list(query, context),
           find: (id, context) => definition.source.find(id, context),
           delete: (id, context) => definition.source.delete(id, context),
+          ...extrasOf(definition.source),
           // A blueprint's saves are told whose record it is, as a source's are.
           create: async (values, context) => ((await saves.create(values, context)) ?? {}) as Row,
           update: async (id, values, context) => ((await saves.update(values, id, context)) ?? {}) as Row,

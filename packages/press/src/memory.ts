@@ -42,6 +42,14 @@ export function memorySource<Row extends object, Values>(
     async find(id) {
       return rows[at(id)] ?? null
     },
+    async findMany(ids) {
+      const asked = new Set(ids)
+
+      return rows.filter((row) => asked.has(String(get(row, key))))
+    },
+    async count() {
+      return rows.length
+    },
     async create(values) {
       while (at(String(next)) !== -1) next++
 

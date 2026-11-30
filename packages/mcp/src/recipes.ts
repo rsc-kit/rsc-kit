@@ -3173,6 +3173,17 @@ const source: DataSource<Customer, Values> = {
   delete: (id, { tenant }) => ...,
 }
 \`\`\`
+TWO OPTIONAL FUNCTIONS, for a big table - a source without one is asked list
+as before, so add them only where list is too much:
+  findMany: (ids, { tenant }) => ...   // rows with these keys (strings), any order
+  count: ({ tenant }) => ...           // a number, or null for a dash
+findMany serves a table's col.relation(): one call per related resource per
+page, with only the keys that page's rows hold, instead of list() with
+perPage: null. It MUST scope as list does - only rows this visitor, in this
+tenant, could have listed; a key that is not theirs is left out, not an
+error. A form's relation select still calls list() for every row. count
+serves the dashboard's card instead of list() with perPage: 1. memorySource
+has both; perTenant passes them to the tenant's source.
 PAGES BY COUNT OR BY CURSOR - list answers either, per resource:
   { rows, total }               counted: numbered pages, "12 orders"
   { rows, next, prev }          by cursor: Previous/Next links carrying ?cursor=,

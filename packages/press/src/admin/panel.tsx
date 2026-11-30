@@ -20,7 +20,7 @@ import type { Installs } from '../installable.js'
 import type { PanelPlugin } from '../plugin.js'
 import { allowOf, contextOf, registerPanel, resourcesFor } from './registry.js'
 import type { PanelHandle, Tenancy } from './registry.js'
-import { humanize } from '../resource.js'
+import { countOf, humanize, relatedRows } from '../resource.js'
 import type { Column, Field, Option, Resource, SourceContext } from '../resource.js'
 import type { AdminTheme, NavItem, PanelUser, PluginsProps, TableRowData } from './theme.js'
 import type { ListSearch, PluginsSearch } from './url.js'
@@ -145,8 +145,9 @@ export function definePanel(definition: PanelDefinition) {
    * A related resource's rows as choices: its key saved, its title shown.
    * Every row, scoped to the visitor's tenant like any list - so a belongsTo
    * is for a resource with a select's worth of rows: categories, teams,
-   * plans. Memoised per render, so a field and a column naming the same
-   * resource list it once.
+   * plans. Memoised per render, so two fields naming the same resource list
+   * it once. A table's column does not come here: it shows the titles of the
+   * rows on its page, and asks for those.
    */
   function choices(context: SourceContext, resources: Resource[]) {
     const listed = new Map<string, Promise<Option[]>>()
@@ -364,9 +365,7 @@ export function definePanel(definition: PanelDefinition) {
       (await available(context)).map(async (resource) => {
         // An installed plugin is somebody else's server: one that is down
         // leaves its card blank, not the dashboard broken.
-        const total = await resource.source
-          .list({ dir: 'asc', page: 1, perPage: 1, filters: {}, searchable: [] }, context)
-          .then(({ total: counted }) => (counted ?? null) as number | null)
+        const total = await countOf(resource.source, context)
           .catch((error: unknown) => {
             console.error(`[admin] counting ${resource.name} failed`, error)
 
@@ -436,16 +435,38 @@ export function definePanel(definition: PanelDefinition) {
 
     // A relation column shows the related row's title, and is searched and
     // sorted by it in the browser too: what the visitor reads is what they type.
-    const of = choices(context, await available(context))
+    // Only the related rows this page names are asked for, once per related
+    // resource however many columns name it. A source that cannot find many
+    // is listed whole, as it always was.
+    const relations = resource.columns.filter((column) => column.relation !== undefined)
+    const named = new Map<string, Set<string>>()
+
+    for (const column of relations) {
+      const ids = named.get(column.relation!) ?? new Set<string>()
+
+      for (const row of rows) {
+        const value: unknown = row[column.key]
+
+        if (value !== null && value !== undefined) ids.add(String(value))
+      }
+
+      named.set(column.relation!, ids)
+    }
+
+    const resources = await available(context)
     const titles = new Map(
       await Promise.all(
-        resource.columns
-          .filter((column) => column.relation !== undefined)
-          .map(async (column) => [column.key, new Map((await of(column.relation!)).map((option) => [option.value, option.label]))] as const),
+        [...named].map(async ([name, ids]) => {
+          const related = resources.find((candidate) => candidate.name === name)!
+          // No row names one, so there is nothing to find - and a query for no ids is one most databases refuse.
+          const found = related.source.findMany && ids.size === 0 ? [] : await relatedRows(related.source, [...ids], context)
+
+          return [name, new Map(found.map((row) => [String(row[related.key]), String(row[related.title])]))] as const
+        }),
       ),
     )
     const shown = (column: Column, value: unknown) => {
-      const title = value === null || value === undefined ? undefined : titles.get(column.key)?.get(String(value))
+      const title = value === null || value === undefined || column.relation === undefined ? undefined : titles.get(column.relation)?.get(String(value))
 
       return title ?? value
     }

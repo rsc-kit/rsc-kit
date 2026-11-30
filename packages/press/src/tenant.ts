@@ -1,3 +1,4 @@
+import { countOf, relatedRows } from './resource.js'
 import type { DataSource, SourceContext } from './resource.js'
 
 /**
@@ -28,5 +29,11 @@ export function perTenant<Row, Values>(make: (tenantId: string) => DataSource<Ro
     create: (values, context) => of(context).create(values, context),
     update: (id, values, context) => of(context).update(id, values, context),
     delete: (id, context) => of(context).delete(id, context),
+    // Which source this is is not known until a tenant is: whether it can
+    // find many or count cannot be said here, so both are always offered and
+    // each asks the tenant's source the way the panel would have - its own
+    // findMany or count, or the same list the panel asks one without.
+    findMany: (ids, context) => relatedRows(of(context), ids, context),
+    count: (context) => countOf(of(context), context),
   }
 }

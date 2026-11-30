@@ -1921,7 +1921,8 @@ function routeManifest(): RouteManifest {
     });
   }
 
-  const clash = samePageUrl(routes) ?? sameRouteName([...routes.map((route) => ({ file: route.component, routeName: route.routeName })), ...[...apiRoutes.values()].map((api) => ({ file: api.name, routeName: api.routeName }))]) ?? pageUnderBackendPath(routes, backendPaths) ?? subdomainProblem(routes, subdomains, siteHosts.length > 0) ?? backendPathOnSubdomain(backendPaths, subdomains);
+  const ownApis = [...apiRoutes.values()].filter((api) => !api.generated).map((api) => ({ name: api.name, segments: urlSegments(api.name) }));
+  const clash = samePageUrl(routes) ?? sameApiUrl(routes, ownApis) ?? unroutableSegment([...routes.map((route) => ({ file: route.component, segments: route.segments })), ...ownApis.map((api) => ({ file: api.name, segments: api.segments })), ...intercepts.map((entry) => ({ file: entry.component, segments: entry.segments }))]) ?? sameRouteName([...routes.map((route) => ({ file: route.component, routeName: route.routeName })), ...[...apiRoutes.values()].map((api) => ({ file: api.name, routeName: api.routeName }))]) ?? pageUnderBackendPath(routes, backendPaths) ?? subdomainProblem(routes, subdomains, siteHosts.length > 0) ?? backendPathOnSubdomain(backendPaths, subdomains);
 
   if (clash) throw new Error(clash);
 
@@ -3714,6 +3715,66 @@ export function samePageUrl(routes: { component: string; segments: RouteSegment[
     }
 
     seen.set(key, route.component);
+  }
+
+  return null;
+}
+
+/**
+ * A route.ts at a url a page has, or two route.ts at one. The api route is
+ * matched first, so the page was simply never reached - or the second
+ * route.ts was not - and the build said nothing, where the manifest's own
+ * description of an api route says a url cannot be both.
+ */
+export function sameApiUrl(
+  pages: { component: string; segments: RouteSegment[] }[],
+  apis: { name: string; segments: RouteSegment[] }[],
+): string | null {
+  const key = (segments: RouteSegment[]) =>
+    segments.map((segment) => (segment.type === "static" ? `s:${segment.value}` : segment.type)).join("/");
+  const seen = new Map(pages.map((page) => [key(page.segments), page.component]));
+
+  for (const api of apis) {
+    const first = seen.get(key(api.segments));
+
+    if (first) {
+      return (
+        `[rsc-kit] ${first} and ${api.name} both answer ${patternOf(api.segments.filter((segment) => segment.type !== "host"))}. ` +
+        "A url is a page or a route.ts, and only one of each: the route.ts would answer and the other would never be reached. Keep one."
+      );
+    }
+
+    seen.set(key(api.segments), api.name);
+  }
+
+  return null;
+}
+
+/**
+ * A directory name the router cannot honour: a catch-all with more path
+ * after it, which swallowed that path and matched urls it should not have;
+ * and an optional catch-all, `[[...name]]`, which was built as a parameter
+ * for one segment, named `[...name]`.
+ */
+export function unroutableSegment(entries: { file: string; segments: RouteSegment[] }[]): string | null {
+  for (const { file, segments } of entries) {
+    const optional = segments.find((segment) => segment.type !== "static" && /[[\]]/.test(segment.value));
+
+    if (optional) {
+      return (
+        `[rsc-kit] ${file} has an optional catch-all directory, [[...name]], which is not supported. ` +
+        "A catch-all, [...name], already matches the url with nothing after it - its value is then the empty string."
+      );
+    }
+
+    const at = segments.findIndex((segment) => segment.type === "catchAll");
+
+    if (at !== -1 && at !== segments.length - 1) {
+      return (
+        `[rsc-kit] ${file} has a directory after its catch-all, [...${segments[at].value}]. ` +
+        "A catch-all takes the rest of the url, so nothing can come after it: put the catch-all last."
+      );
+    }
   }
 
   return null;

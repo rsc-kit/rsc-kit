@@ -84,6 +84,26 @@ describe("matching a url to a route", () => {
     expect(matchRoute(m, "/nothing/here")).toBeNull();
   });
 
+  // It was a sum of points per segment, and a sum forgets where.
+  test("the first segment that differs decides, wherever the manifest lists them", () => {
+    for (const patterns of [["/[a]/[b]/[c]", "/docs/[...path]"], ["/docs/[...path]", "/[a]/[b]/[c]"]]) {
+      expect(matchRoute(manifest(...patterns), "/docs/x/y")?.route.component).toBe("app/docs/[...path]/page");
+    }
+
+    for (const patterns of [["/a/[x]/c", "/a/b/[y]"], ["/a/b/[y]", "/a/[x]/c"]]) {
+      expect(matchRoute(manifest(...patterns), "/a/b/c")?.route.component).toBe("app/a/b/[y]/page");
+    }
+
+    // A parameter that ends the route over a catch-all with nothing to take.
+    expect(matchRoute(manifest("/[x]/[...rest]", "/[x]"), "/hello")?.route.component).toBe("app/[x]/page");
+  });
+
+  test("a catch-all is decoded as a parameter is, and a directory is matched as the url spells it", () => {
+    expect(matchRoute(m, "/docs/my%20notes/a%2Fb")?.params).toEqual({ path: "my notes/a/b" });
+    expect(matchRoute(m, "/docs/%E0%A4%A")).toBeNull();
+    expect(matchRoute(manifest("/café/[id]"), "/caf%C3%A9/7")?.params).toEqual({ id: "7" });
+  });
+
   test("the index is per manifest object, so a swapped manifest is not answered from the old one", () => {
     const other = manifest("/only");
 

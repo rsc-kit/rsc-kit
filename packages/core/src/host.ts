@@ -1418,7 +1418,14 @@ export function createRscHandler(
 
   /** The host the visitor asked for. Behind a proxy the url names this process instead. */
   function requestHost(request: Request, url: URL): string {
-    return request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host;
+    const named = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host;
+    // A fully qualified name ends in a dot - acme.example.com. - and is the
+    // same host: left on, the site's own name was routed as a tenant's.
+    const host = named.replace(/\.(?=$|:)/, "");
+
+    // A header is a string anyone can send. One that is not a host - a slash
+    // in it became a tenant segment with a slash in it - is not believed.
+    return /^[\w.-]+(:\d+)?$|^\[[\da-f:.]+\](:\d+)?$/i.test(host) ? host : url.host;
   }
 
   /** The url the router matches for this path on this host: the host's segment in front, when a route begins with it. */

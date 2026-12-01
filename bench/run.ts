@@ -12,12 +12,16 @@ import { join } from 'node:path'
 
 const HERE = import.meta.dir
 
-type Target = { name: string; cwd: string; cmd: string[]; port: number; env?: Record<string, string> }
+// `gzip: false` measures without Accept-Encoding: TanStack Start sends its
+// pages uncompressed whatever the client asks, while Next and rsc-kit gzip
+// theirs, so this row is the like-for-like one beside Start.
+type Target = { name: string; cwd: string; cmd: string[]; port: number; env?: Record<string, string>; gzip?: false }
 
 const TARGETS: Target[] = [
   { name: 'Next 16 (next start, Node)', cwd: join(HERE, 'next'), cmd: ['npx', 'next', 'start', '-p', '4001'], port: 4001 },
   { name: 'TanStack Start (Nitro, Node)', cwd: join(HERE, 'start'), cmd: ['node', '.output/server/index.mjs'], port: 4002, env: { PORT: '4002' } },
   { name: 'rsc-kit (Nitro, Node)', cwd: join(HERE, 'rsc-kit'), cmd: ['node', '.output/server/index.mjs'], port: 4003, env: { PORT: '4003' } },
+  { name: 'rsc-kit, gzip off (Node)', cwd: join(HERE, 'rsc-kit'), cmd: ['node', '.output/server/index.mjs'], port: 4006, env: { PORT: '4006' }, gzip: false },
   { name: 'rsc-kit (Nitro, Bun)', cwd: join(HERE, 'rsc-kit-bun'), cmd: ['bun', '.output/server/index.mjs'], port: 4005, env: { PORT: '4005' } },
   { name: 'rsc-kit, prerender off (Node)', cwd: join(HERE, 'rsc-kit-live'), cmd: ['node', '.output/server/index.mjs'], port: 4004, env: { PORT: '4004' } },
 ]
@@ -79,8 +83,8 @@ function usage(root: number): { rssMb: number; cpuS: number } {
   return { rssMb: rss, cpuS: cpu }
 }
 
-async function oha(url: string) {
-  const proc = Bun.spawn(['oha', '-z', DURATION, '-c', CONNECTIONS, '--no-tui', '--output-format', 'json', url], { stdout: 'pipe', stderr: 'pipe' })
+async function oha(url: string, gzip = true) {
+  const proc = Bun.spawn(['oha', '-z', DURATION, '-c', CONNECTIONS, '--no-tui', ...(gzip ? [] : ['--disable-compression']), '--output-format', 'json', url], { stdout: 'pipe', stderr: 'pipe' })
   const out = await new Response(proc.stdout).text()
   await proc.exited
   const j = JSON.parse(out)
@@ -115,7 +119,7 @@ for (const t of TARGETS) {
     const before = usage(child.pid!)
     let peak = before.rssMb
     const sampler = setInterval(() => { peak = Math.max(peak, usage(child.pid!).rssMb) }, 500)
-    const r = await oha(base + page)
+    const r = await oha(base + page, t.gzip !== false)
     clearInterval(sampler)
     const after = usage(child.pid!)
     const cpuMsPerK = ((after.cpuS - before.cpuS) / r.total) * 1000 * 1000

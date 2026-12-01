@@ -56,6 +56,9 @@ rendered whole per request.
 | rsc-kit (Nitro, Node) | `/static` | 16,048 | 3.0 | 6.0 | 0.9 | 0.0 (0) | 88 | 131 | 65 |
 | rsc-kit (Nitro, Node) | `/dynamic` | 1,873 | 6.6 | 11.4 | 3.7 | 89.1 (10) | 88 | 261 | 893 |
 | rsc-kit (Nitro, Node) | `/dynamic-ppr` | 2,365 | 5.9 | 11.9 | 3.6 | 88.9 (9) | 88 | 269 | 701 |
+| rsc-kit, gzip off (Node) | `/static` | 12,669 | 3.6 | 7.8 | 0.9 | 0.0 (0) | 89 | 148 | 82 |
+| rsc-kit, gzip off (Node) | `/dynamic` | 2,233 | 9.9 | 39.6 | 3.7 | 89.1 (10) | 89 | 248 | 493 |
+| rsc-kit, gzip off (Node) | `/dynamic-ppr` | 2,751 | 7.9 | 32.2 | 3.6 | 88.9 (9) | 89 | 261 | 372 |
 | rsc-kit (Nitro, Bun) | `/static` | 30,657 | 1.5 | 3.3 | 0.9 | 0.0 (0) | 101 | 111 | 33 |
 | rsc-kit (Nitro, Bun) | `/dynamic` | 2,932 | 11.9 | 19.6 | 3.7 | 89.1 (10) | 101 | 151 | 642 |
 | rsc-kit (Nitro, Bun) | `/dynamic-ppr` | 3,333 | 8.8 | 20.4 | 3.6 | 88.9 (9) | 101 | 125 | 560 |
@@ -86,11 +89,24 @@ throughput - one SSR pass where an RSC framework makes two, flight and then
 HTML - while rsc-kit's first byte is the sooner: 6 ms to 8, and 12 to 19 at
 p99.
 
+Start sends its pages uncompressed whatever the client asks; Next and
+rsc-kit gzip theirs. The `gzip off` row is rsc-kit measured the way Start is
+served, without `Accept-Encoding`: 2,751 req/s on `/dynamic-ppr` at 372 ms of
+CPU per thousand, against 701 with gzip - compression is about half of what a
+rendered page costs. The static row goes the other way, 12,669 against
+16,048, because a stored page is kept gzipped and served as it is, and
+without it more bytes go out.
+
 **Since 0.16 the per-request rows have slowed.** `/dynamic-ppr` on Node was
 4,000 req/s at 257 ms of CPU per thousand requests, and is 2,400 at 701; the
 page went from 81 kB in four files to 89 in nine. The first byte went the
-other way, 11.5 ms to 5.9. The static rows did not move. What took it is
-not yet known, and this file will say when it is.
+other way, 11.5 ms to 5.9. The static rows did not move. Two changes took
+it, both on purpose. 0.19 gzips every response, which the load generator
+asks for: about 4,200 to 3,450 req/s, with the HTML byte for byte the same.
+0.30 puts the page's payload in the document, so a visit is one request where
+it was two - the HTML doubled, and gzip has twice as much to do, about 3,250
+to 2,400. Counted per visit, the second request included, 0.30 costs less
+CPU than 0.29 did; this table times only the first.
 
 **Opting out of the build costs 8× on the page that could have been
 stored.** With prerendering off the static page renders live at 2,000 req/s

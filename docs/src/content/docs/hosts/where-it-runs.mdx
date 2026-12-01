@@ -314,7 +314,8 @@ kilobyte, and Nitro serves whichever the request accepts — a 147 kB stylesheet
 is 18 kB on the wire. The host gzips what it answers itself — documents,
 streamed pages, RSC payloads, stored pages, api routes — for a request that
 accepts it, flushing every chunk so a streamed shell still reaches the browser
-before the holes fill; a stored page is compressed once and kept.
+before the holes fill; a stored page, and each copy of a page the engine
+keeps for `revalidate`, is compressed once and kept, up to 32 MB of them.
 
 A port measured what this is worth: with every byte raw, first paint on a
 throttled phone was 3.8 s where 1.2 s was the baseline. That was the whole

@@ -52,6 +52,7 @@ renders can be, and that one is fine.
 | `useSearchParams()` | `@rsc-kit/core/useSearchParams`, or [nuqs](/guides/routing#search-params-as-state) with our adapter |
 | `useParams()` | the page's `params` prop, passed down |
 | `cookies()`, `headers()` from `next/headers` | the same names and shapes from `@rsc-kit/core/request` — `cookies().get(name)` is `{ name, value }`, `getAll()` a list, `set()` takes either call form |
+| `draftMode()` from `next/headers` | `@rsc-kit/core/draft`, the same `isEnabled`, `enable()` and `disable()` - but the last two return a promise, so `await (await draftMode()).enable()`; [Draft mode](/guides/draft-mode) |
 | `redirect()` from `next/navigation` | `@rsc-kit/core/redirect` |
 | `after()` from `next/server` | `after()` from `@rsc-kit/core/request` — handed to `waitUntil` on a Worker, detached on a process; [server actions](/guides/server-actions#work-the-visitor-should-not-wait-for) |
 | `notFound()` | `@rsc-kit/core/not-found` |

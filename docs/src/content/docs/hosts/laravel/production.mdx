@@ -92,6 +92,9 @@ Laravel's proxy and an nginx beside it connect from, so nothing needs setting
 there. From any other address they are ignored unless `RSC_TRUST_FORWARDED=1`:
 a balancer on another machine needs the flag, or redirects and host routing use
 the name the balancer connected to rather than the one the visitor asked for.
+Like the address, they are counted from the right: a proxy that appends to
+them rather than replacing them leaves what the visitor sent on the left, and
+that is never read.
 
 ## Urls Laravel answers under a page route
 

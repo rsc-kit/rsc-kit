@@ -561,9 +561,23 @@ function pageStoreFailed(error: unknown): void {
   console.warn("[rsc-kit] the page cache's store failed, so pages are being rendered each time instead:", error);
 }
 
+/**
+ * How long a page whose last render was not kept is believed to be one that
+ * will not be: a burst for it renders side by side, rather than queueing
+ * behind a render whose answer it cannot have.
+ */
+const UNKEPT_MS = 10_000;
+
+/** The pages remembered as not kept, at most. */
+const UNKEPT_CAP = 1000;
+
 /** The engine's page cache, over a store: the app's, or one of its own in memory. */
 export function createPageCache(store: CacheStore): PageCache {
   const inFlight = new Map<string, Promise<unknown>>();
+  // A page that read cookies() is sent private every time, and the burst
+  // behind its first render waited for that render, found nothing kept, and
+  // only then rendered itself: each request took two renders' time.
+  const unkept = new Map<string, number>();
 
   return {
     async lookup(key, request) {
@@ -637,7 +651,16 @@ export function createPageCache(store: CacheStore): PageCache {
     async keep(key, answer) {
       const kept = keepable.get(answer);
 
-      if (!kept) return;
+      if (!kept) {
+        unkept.delete(key);
+        unkept.set(key, Date.now() + UNKEPT_MS);
+
+        if (unkept.size > UNKEPT_CAP) unkept.delete(unkept.keys().next().value!);
+
+        return;
+      }
+
+      unkept.delete(key);
 
       let body: string;
 
@@ -668,6 +691,14 @@ export function createPageCache(store: CacheStore): PageCache {
     },
 
     async once(key, render) {
+      const until = unkept.get(key);
+
+      if (until !== undefined) {
+        if (until > Date.now()) return { led: true, value: await render() };
+
+        unkept.delete(key);
+      }
+
       const pending = inFlight.get(key);
 
       if (pending) {

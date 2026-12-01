@@ -116,8 +116,8 @@ answer expires, after at most `revalidate` seconds.
 
 ### Where answers are kept
 
-By default answers are kept in memory: the 1,000 most recently used, one copy
-per instance. To share them across instances, install a store. It needs only a
+By default answers are kept in memory: the 1,000 most recently used, up to
+64 MB of them, one copy per instance. To share them across instances, install a store. It needs only a
 `get` and a `set`:
 
 ```ts title="src/instrumentation.ts"

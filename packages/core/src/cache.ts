@@ -216,35 +216,57 @@ const LOCAL_STORE = Symbol.for("@rsc-kit/core.cache-store-local");
 const BUILD = Symbol.for("@rsc-kit/core.cache-build");
 const IN_FLIGHT = Symbol.for("@rsc-kit/core.cache-in-flight");
 
+/** What the memory store holds at most, in UTF-16 code units: the measure a string's length gives. */
+const MEMORY_STORE_BYTES = 64 * 1024 * 1024;
+
 /**
  * Answers kept in this process, the most recently used `max` of them (1,000
- * by default). The store without one installed: fast, and one copy per
- * instance, so a change on another instance is seen when the answer expires.
+ * by default), and no more than 64 MB of them. The store without one
+ * installed: fast, and one copy per instance, so a change on another
+ * instance is seen when the answer expires.
+ *
+ * By size as well as count: an answer can be a whole product list, and a
+ * thousand of those was memory without a ceiling.
  */
 export function memoryCacheStore(options: { max?: number } = {}): CacheStore {
   const max = options.max ?? 1000;
+  const maxBytes = MEMORY_STORE_BYTES;
   const entries = new Map<string, { value: string; until: number }>();
+  let bytes = 0;
+
+  const drop = (key: string) => {
+    const entry = entries.get(key);
+
+    if (!entry) return undefined;
+
+    entries.delete(key);
+    bytes -= key.length + entry.value.length;
+
+    return entry;
+  };
 
   return {
     get(key) {
-      const entry = entries.get(key);
+      const entry = drop(key);
 
       if (!entry) return undefined;
-
-      entries.delete(key);
-
       if (entry.until <= Date.now()) return undefined;
 
       // Re-inserted, so the Map's order is least recently used first.
       entries.set(key, entry);
+      bytes += key.length + entry.value.length;
 
       return entry.value;
     },
     set(key, value, ttl) {
-      entries.delete(key);
-      entries.set(key, { value, until: Date.now() + ttl * 1000 });
+      drop(key);
 
-      while (entries.size > max) entries.delete(entries.keys().next().value!);
+      if (key.length + value.length > maxBytes) return;
+
+      entries.set(key, { value, until: Date.now() + ttl * 1000 });
+      bytes += key.length + value.length;
+
+      while (entries.size > max || bytes > maxBytes) drop(entries.keys().next().value!);
     },
   };
 }

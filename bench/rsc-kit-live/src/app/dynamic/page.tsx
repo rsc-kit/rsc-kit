@@ -2,7 +2,7 @@ import { cookies } from '@rsc-kit/core/request'
 import { PRODUCTS } from '../../data'
 
 export default async function DynamicPage() {
-  const user = (await cookies()).get('user') ?? 'stranger'
+  const user = (await cookies()).get('user')?.value ?? 'stranger'
 
   return (
     <main>

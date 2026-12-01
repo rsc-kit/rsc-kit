@@ -2,7 +2,14 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { rscKit } from '@rsc-kit/core/vite'
 import { nitro } from 'nitro/vite'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+
+// The version the page names is the one it was built with, read from the
+// installed package: written by hand, it said 0.20 for thirty releases.
+const { version } = JSON.parse(
+  readFileSync(fileURLToPath(new URL('./node_modules/@rsc-kit/core/package.json', import.meta.url)), 'utf8'),
+) as { version: string }
 
 // The documentation lived at rsc-kit.dev before it moved to docs.rsc-kit.dev,
 // and every one of its urls is in someone's bookmarks, an AGENTS.md, a
@@ -56,6 +63,9 @@ export default defineConfig({
     }),
     react(),
   ],
+  define: {
+    __RSC_KIT_VERSION__: JSON.stringify(version.split('.').slice(0, 2).join('.')),
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

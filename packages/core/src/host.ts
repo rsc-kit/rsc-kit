@@ -1101,24 +1101,23 @@ export function createRscHandler(
    * request found the document's bytes waiting and hydration decoded HTML
    * as Flight, silently, on every stored page in production.
    */
-  function storedKey(request: Request, response: Response): string | undefined {
+  function storedKey(response: Response): string | undefined {
     // The file that was served, not the url that asked for it. Keyed by url,
     // two hosts routed to different pages - admin.example.com/ and
     // example.com/ - shared one entry, and whichever was compressed first was
     // what both got: the admin page, to anyone. And every distinct query was
     // a new entry, so a thousand ?x= requests emptied the cache on demand.
+    //
+    // The file alone, and not the values of the headers the answer varies
+    // on: the file is what tells the document from its payload and one
+    // segment depth from another, and its bytes are the whole body. With the
+    // values in the key, every X-RSC-Segments or X-RSC-Referer a client
+    // chose was an entry of its own, compressed again.
     const file = storedAs.get(response);
 
     if (file === undefined) return undefined;
 
-    const varies = (response.headers.get("Vary") ?? "")
-      .split(",")
-      .map((name) => name.trim().toLowerCase())
-      .filter((name) => name && name !== "*" && name !== "accept-encoding")
-      .sort()
-      .map((name) => `${name}=${request.headers.get(name) ?? ""}`);
-
-    return [version ?? "", file, ...varies].join("\n");
+    return `stored\n${version ?? ""}\n${file}`;
   }
 
   return async function handle(request: Request): Promise<Response | null> {
@@ -1195,7 +1194,7 @@ export function createRscHandler(
         // Refreshed as the url it was kept for, never with this visitor's tags.
         if (hit.stale && !kept.campaign) refreshKept(pages, pageKey, arrived, page!.route);
 
-        return await finishKept(request, hit.response);
+        return await finishKept(request, hit.response, pageKey);
       }
 
       // Rendered for the tags it carries, so not the copy every url without
@@ -1209,7 +1208,7 @@ export function createRscHandler(
       // Another request rendered it while this one waited.
       const after = await pages.lookup(pageKey, arrived);
 
-      if (after) return await finishKept(request, after.response);
+      if (after) return await finishKept(request, after.response, pageKey);
     }
 
     return await answer(request, caching, pageKey, draft);
@@ -1252,15 +1251,19 @@ export function createRscHandler(
   }
 
   /** A page the engine kept, sent the way a rendered one would be. */
-  async function finishKept(request: Request, response: Response): Promise<Response> {
+  async function finishKept(request: Request, response: Response, pageKey: string): Promise<Response> {
     response.headers.set("X-RSC-Kit", "cached");
 
     if (identify) response.headers.set("X-Powered-By", "rsc-kit");
 
     if (compress) {
-      const answer = await compressed(request, response, undefined);
+      // Compressed once per copy, like a stored page: the ETag is a digest of
+      // the body, so the page and its ETag name these bytes and no others.
+      // Gzipped again on every hit, a 100 kB page cost three times what
+      // serving it uncompressed did.
+      const etag = response.headers.get("ETag");
 
-      return answer;
+      return await compressed(request, response, etag ? `kept\n${pageKey}\n${etag}` : undefined);
     }
 
     return response;
@@ -1418,7 +1421,7 @@ export function createRscHandler(
             const answer = await compressed(
               request,
               response,
-              servedFrom.get(response) === "stored" ? storedKey(request, response) : undefined,
+              servedFrom.get(response) === "stored" ? storedKey(response) : undefined,
             );
 
             const from = servedFrom.get(response);

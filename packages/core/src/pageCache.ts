@@ -452,14 +452,20 @@ export function keptBodyOf(answer: Response): ArrayBuffer | undefined {
   return keepable.get(answer)?.body;
 }
 
-/** A kept page, as the store holds it. */
+/**
+ * A kept page, as the store holds it: this as JSON, a newline, and the body
+ * as text - HTML and Flight both are.
+ *
+ * The body beside the JSON rather than in it: a hit parsed the whole page
+ * out of a JSON string to read a dozen headers, and on a 100 kB page that
+ * parse was most of what the hit cost. JSON.stringify never writes a raw
+ * newline, so the first one ends the head.
+ */
 interface KeptPage {
   /** Status. */
   s: number;
   /** Headers, as name and value pairs. */
   h: [string, string][];
-  /** Body, as text: HTML and Flight both are. */
-  b: string;
   /** Tag versions it was rendered under. */
   v: Record<string, number>;
   /** When it was rendered, in ms. */
@@ -587,13 +593,20 @@ export function createPageCache(store: CacheStore): PageCache {
 
       if (!raw) return null;
 
+      const head = raw.indexOf("\n");
+
+      // Not a page this engine wrote, or one an older one wrote whole as JSON.
+      if (head < 0) return null;
+
       let kept: KeptPage;
 
       try {
-        kept = JSON.parse(raw);
+        kept = JSON.parse(raw.slice(0, head));
       } catch {
         return null;
       }
+
+      const body = raw.slice(head + 1);
 
       const now = Date.now();
       const age = now - kept.at;
@@ -628,7 +641,7 @@ export function createPageCache(store: CacheStore): PageCache {
         return { response: new Response(null, { status: 304, headers }), stale };
       }
 
-      return { response: new Response(request.method === "HEAD" ? null : kept.b, { status: kept.s, headers }), stale };
+      return { response: new Response(request.method === "HEAD" ? null : body, { status: kept.s, headers }), stale };
     },
 
     busy(key) {
@@ -668,10 +681,10 @@ export function createPageCache(store: CacheStore): PageCache {
       const revalidate = notFound ? Math.min(kept.revalidate, NOT_FOUND_LIMIT) : kept.revalidate;
       // The same windows the answer's Cache-Control gives a CDN.
       const window = notFound ? NOT_FOUND_LIMIT : STALE_WINDOW;
-      const page: KeptPage = { s: kept.status, h: headers, b: body, v: kept.versions, at: Date.now(), r: revalidate, w: window };
+      const page: KeptPage = { s: kept.status, h: headers, v: kept.versions, at: Date.now(), r: revalidate, w: window };
 
       try {
-        await store.set(`rsc-page|${key}`, JSON.stringify(page), Math.ceil(revalidate + window));
+        await store.set(`rsc-page|${key}`, `${JSON.stringify(page)}\n${body}`, Math.ceil(revalidate + window));
       } catch (error) {
         pageStoreFailed(error);
       }

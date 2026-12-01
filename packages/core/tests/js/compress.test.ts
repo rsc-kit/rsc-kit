@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from 'bun:test'
 import { gunzipSync } from 'node:zlib'
-import { compressed, forgetCompressed, shouldCompress } from '../../src/compress'
+import { compressed, compressedHeld, forgetCompressed, shouldCompress } from '../../src/compress'
 import { createRscHandler } from '../../src/host'
 import { assertServerRuntime } from './serverRuntime'
 
@@ -218,6 +218,89 @@ describe('the compressed answer', () => {
   })
 })
 
+describe('what is compressed once', () => {
+  test('is reused without reading the answer again, so a held one never builds its body', async () => {
+    forgetCompressed()
+
+    const body = 'held '.repeat(1000)
+
+    await compressed(accepting(), new Response(body, { headers: { 'content-type': 'text/html' } }), 'v1\nheld')
+
+    // On Node a Response is srvx's, and reading its body is what builds the
+    // real one: a stored page's bytes are in hand, so nothing asks.
+    const untouchable = {
+      status: 200,
+      statusText: '',
+      headers: new Headers({ 'content-type': 'text/html' }),
+      get body(): never {
+        throw new Error('the body was read')
+      },
+      arrayBuffer(): never {
+        throw new Error('the body was read')
+      },
+    } as unknown as Response
+    const answer = await compressed(accepting(), untouchable, 'v1\nheld')
+
+    expect(answer.headers.get('content-encoding')).toBe('gzip')
+    expect(gunzipSync(new Uint8Array(await answer.arrayBuffer())).toString()).toBe(body)
+  })
+
+  test('is still not compressed for a HEAD, a 304 or a request that does not accept it', async () => {
+    forgetCompressed()
+
+    const body = 'held '.repeat(1000)
+    const make = (status = 200) => new Response(status === 304 ? null : body, { status, headers: { 'content-type': 'text/html' } })
+
+    await compressed(accepting(), make(), 'k')
+
+    expect((await compressed(accepting('https://x.test/', { method: 'HEAD' }), make(), 'k')).headers.get('content-encoding')).toBeNull()
+    expect((await compressed(accepting(), make(304), 'k')).headers.get('content-encoding')).toBeNull()
+    expect((await compressed(new Request('https://x.test/'), make(), 'k')).headers.get('content-encoding')).toBeNull()
+  })
+
+  test('is held by its size, least recently used first, and never cleared wholesale', async () => {
+    forgetCompressed()
+
+    // Random bytes, so each compresses to about its own size: 4 MB apiece.
+    const big = () => new Response(Buffer.from(crypto.getRandomValues(new Uint8Array(65536))).toString('base64').repeat(48), { headers: { 'content-type': 'text/plain' } })
+
+    for (let i = 0; i < 6; i++) await compressed(accepting(), big(), `big-${i}`)
+
+    const six = compressedHeld()
+
+    expect(six.entries).toBe(6)
+
+    // Asked for again, the first is the most recently used.
+    await compressed(accepting(), big(), 'big-0')
+
+    for (let i = 6; i < 14; i++) await compressed(accepting(), big(), `big-${i}`)
+
+    const after = compressedHeld()
+
+    expect(after.bytes).toBeLessThanOrEqual(32 * 1024 * 1024)
+    expect(after.entries).toBeGreaterThan(1)
+
+    // big-0 survived the ones written before it was asked for again: a
+    // second request for it reuses the bytes, so the count does not move.
+    const before = compressedHeld().entries
+    const untouchable = { status: 200, headers: new Headers({ 'content-type': 'text/plain' }), get body(): never { throw new Error('evicted') } } as unknown as Response
+
+    await compressed(accepting(), untouchable, 'big-13')
+    expect(compressedHeld().entries).toBe(before)
+    await expect(compressed(accepting(), untouchable, 'big-1')).rejects.toThrow('evicted')
+  })
+
+  test('takes a thousand small answers and more without starting again', async () => {
+    forgetCompressed()
+
+    const page = 'small page '.repeat(200)
+
+    for (let i = 0; i < 1500; i++) await compressed(accepting(), new Response(page, { headers: { 'content-type': 'text/html' } }), `page-${i}`)
+
+    expect(compressedHeld().entries).toBe(1500)
+  })
+})
+
 describe('through the host', () => {
   const manifest = {
     version: 'b1',
@@ -319,6 +402,18 @@ describe('a stored page and its payload', () => {
     expect(payload!.headers.get('cache-control')).not.toContain('no-store')
     expect(gunzipSync(new Uint8Array(await document!.arrayBuffer())).toString()).toBe(html)
     expect(gunzipSync(new Uint8Array(await payload!.arrayBuffer())).toString()).toBe(flight)
+
+    // One entry per file, whatever the request's headers say: a client that
+    // names its own X-RSC-Segments is not a new answer to compress.
+    const held = compressedHeld().entries
+
+    for (const segments of ['app/layout', 'nonsense', 'x'.repeat(40)]) {
+      const again = await handle(accepting('https://x.test/login', { headers: { 'X-RSC': '1', 'X-RSC-Segments': segments } }))
+
+      expect(gunzipSync(new Uint8Array(await again!.arrayBuffer())).toString()).toBe(flight)
+    }
+
+    expect(compressedHeld().entries).toBe(held)
   })
 })
 

@@ -741,13 +741,13 @@ function fetchRscPayload(
       if (speculative) {
         markStale();
 
-        throw new Error("This page is from an earlier build; the next navigation loads the document");
+        throw new Error("Page from an earlier build; the next navigation reloads");
       }
 
       throw new Error(
         loadDocumentOnce(to)
-          ? "This page is from an earlier build; loading the document from the current one"
-          : "This page is from an earlier build, and loading the document did not bring the current one",
+          ? "Page from an earlier build; reloading"
+          : "Page from an earlier build, even after reloading",
       );
     }
 
@@ -1459,11 +1459,11 @@ export function applyRevalidated(target: string, tree: ReactNode): void {
 export async function refresh(target = "page", changedBy?: string): Promise<void> {
   const url = window.location.pathname + window.location.search;
 
-  // Asked because the data moved on; what was fetched or held before is
-  // from before.
-  forgetOtherPages();
-
   if (target !== "page" && target !== "all") {
+    // One section moved, not everything: the pages held behind this one and
+    // what a hover prefetched stay. A polled or watched section refreshes on
+    // every tick, and each tick dropped them - back() became a request and a
+    // lost form on any page with a live table.
     const headers: Record<string, string> = {
       "X-RSC": "true",
       "X-RSC-Version": version,
@@ -1486,6 +1486,10 @@ export async function refresh(target = "page", changedBy?: string): Promise<void
 
     return;
   }
+
+  // Asked because the data moved on; what was fetched or held before is
+  // from before.
+  forgetOtherPages();
 
   const interceptSlot = matchIntercept(url);
   const cacheKey = retentionKeyFor(url, interceptSlot);

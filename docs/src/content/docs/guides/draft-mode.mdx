@@ -115,22 +115,37 @@ stored copy is the published one.
 
 ## Reading it in a backend
 
-A host call made for a visitor in draft mode carries the header
-`X-RSC-Draft: 1`. A Laravel or Go function can read it to answer with what is
-not published yet:
+A Laravel function asks `$request->draft()`, beside Laravel's own
+`$request->prefetch()`, and may answer with what is not published yet:
 
 ```php
 // app/Rsc/Posts.php
-public function find(string $slug): Post
+public function find(Request $request, string $slug): Post
 {
-    $query = request()->header('X-RSC-Draft') === '1' ? Post::query() : Post::published();
+    $query = $request->draft() ? Post::query() : Post::published();
 
     return $query->where('slug', $slug)->firstOrFail();
 }
 ```
 
-The renderer checks the visitor's cookie before it sends the header, and never
-forwards one the browser sent. Without draft mode, the header is absent.
+On Go, `rsckit.Drafting(ctx)` is the same question:
+
+```go
+func (p *Posts) Find(ctx context.Context, slug string) (*Post, error) {
+	if rsckit.Drafting(ctx) {
+		return p.store.Latest(ctx, slug)
+	}
+
+	return p.store.Published(ctx, slug)
+}
+```
+
+Both are true only on a host call the renderer made for a visitor in draft
+mode, and a page's guards are asked the same. On the wire it is the header
+`X-RSC-Draft: 1`: the renderer checks the visitor's cookie before it sends it,
+never forwards one the browser sent, and the adapters believe it only past the
+host-call secret - a visitor who sends it to one of the app's own routes gets
+false.
 
 ## In production
 

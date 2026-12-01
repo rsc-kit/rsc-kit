@@ -342,8 +342,9 @@ so no published copy shows after enable and no draft after disable.
 The cookie (rsc-draft, HttpOnly, Lax) is signed with a key derived from
 RSC_SIGNING_SECRET - required in production, or draft mode stays off. A
 forged or expired one is ignored. A BACKEND is told on every host call:
-X-RSC-Draft: 1 (Laravel: request()->header('X-RSC-Draft'); the header is never
-forwarded from the browser). A CDN other than Homeport's edge / the edge
+X-RSC-Draft: 1, read as $request->draft() on Laravel and rsckit.Drafting(ctx)
+on Go - never request()->header(), which a visitor could send to an app route;
+the renderer never forwards the browser's. A CDN other than Homeport's edge / the edge
 worker (which read edge.json bypass.cookies) must bypass its cache on the
 rsc-draft cookie for pages that export revalidate.`,
   },

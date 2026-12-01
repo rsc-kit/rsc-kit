@@ -49,6 +49,34 @@ describe("a page for a browser that runs no script", () => {
     );
   });
 
+  test("the first flush and the tag leave as one chunk, so a compressor flushes once for them", async () => {
+    // Its own gap between flushes, long enough that a slow first run cannot
+    // land the second flush before the tag is decided.
+    const encoder = new TextEncoder();
+    const source = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(encoder.encode("<body><!--$?-->"));
+        controller.enqueue(encoder.encode("<i>wait</i><!--/$-->"));
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        controller.enqueue(encoder.encode("late"));
+        controller.close();
+      },
+    });
+    const reader = withNoscriptRefresh(source, TAG).getReader();
+    const decoder = new TextDecoder();
+    const chunks: string[] = [];
+
+    while (true) {
+      const { done, value } = await reader.read();
+
+      if (done) break;
+
+      chunks.push(decoder.decode(value));
+    }
+
+    expect(chunks).toEqual([`<body><!--$?--><i>wait</i><!--/$-->${TAG}`, "late"]);
+  });
+
   test("finds the mark when a flush's pieces split it", async () => {
     const html = await new Response(withNoscriptRefresh(flushes(["<body><!--$", "?--><i>wait</i><!--/$-->"], ["late"]), TAG)).text();
 

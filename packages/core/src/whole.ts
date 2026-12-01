@@ -67,12 +67,17 @@ export function noscriptRefresh(url: string): string {
  *
  * React writes one flush's pieces in one task and they can end mid-tag, so
  * the tag is written on the next task, as a payload block is (inlineFlight.ts).
+ * The first flush is held until then and goes out with the tag as one chunk:
+ * a compressor flushes on every chunk (compress.ts), and the tag as a chunk
+ * of its own was one more flush on every streamed page - about 5% of what a
+ * rendered page could serve.
  */
 export function withNoscriptRefresh(html: ReadableStream<Uint8Array>, tag: string): ReadableStream<Uint8Array> {
   const reader = html.getReader();
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let first: string | null = "";
+  let held: Uint8Array[] = [];
   let closed = false;
 
   return new ReadableStream<Uint8Array>({
@@ -82,9 +87,23 @@ export function withNoscriptRefresh(html: ReadableStream<Uint8Array>, tag: strin
       const decide = () =>
         new Promise<void>((resolve) => {
           setTimeout(() => {
-            if (!closed && first !== null && first.includes(PENDING_BOUNDARY)) controller.enqueue(encoder.encode(tag));
+            if (!closed) {
+              if (first !== null && first.includes(PENDING_BOUNDARY)) held.push(encoder.encode(tag));
+
+              const size = held.reduce((total, chunk) => total + chunk.byteLength, 0);
+              const out = new Uint8Array(size);
+              let at = 0;
+
+              for (const chunk of held) {
+                out.set(chunk, at);
+                at += chunk.byteLength;
+              }
+
+              if (size > 0) controller.enqueue(out);
+            }
 
             first = null;
+            held = [];
             resolve();
           }, 0);
         });
@@ -99,7 +118,9 @@ export function withNoscriptRefresh(html: ReadableStream<Uint8Array>, tag: strin
 
             if (first !== null) {
               first += decoder.decode(value, { stream: true });
+              held.push(value);
               decided ??= decide();
+              continue;
             }
 
             controller.enqueue(value);

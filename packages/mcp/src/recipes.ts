@@ -2792,7 +2792,9 @@ transition: the section keeps what it showed until the new content is ready,
 never its skeleton, so do NOT add a cache or a held copy to avoid the blink.
 What a refresh rendered lasts
 as long as the layout: a visit to another page under it keeps it, so a rename's
-new name stays in the frame after the form navigates. The active tab is usePathname()
+new name stays in the frame after the form navigates. refresh('<section>') keeps the
+pages held for Back and what was prefetched; refresh() and refresh('all') drop them,
+so poll a section by name, not the page, where Back should stay instant. The active tab is usePathname()
 in a client component, not a refresh. Do NOT draw the header in each tab's page
 inside its Suspense: a tab switch mounts a new page, and its fallback replaces
 the header until the data arrives.

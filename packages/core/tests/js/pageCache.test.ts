@@ -468,6 +468,62 @@ describe("the engine's own copy", () => {
     expect(answers.filter((a) => a!.headers.get("x-rsc-kit") === "cached").length).toBe(9);
   });
 
+  test("a burst for a page it did not keep renders side by side, not one behind another", async () => {
+    const pages = createPageCache(pageMemoryStore());
+    const request = new Request("https://fixture.test/");
+    const privately = () => new Response("<p>mine</p>", { headers: { "Content-Type": "text/html", "Cache-Control": "private, no-store" } });
+    let running = 0;
+    let most = 0;
+    const render = async () => {
+      running++;
+      most = Math.max(most, running);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      running--;
+
+      const answer = privately();
+
+      await pages.keep("k", answer);
+
+      return answer;
+    };
+
+    // The first burst cannot know: one leads, the rest wait for it.
+    const first = await Promise.all(Array.from({ length: 5 }, () => pages.once("k", render)));
+
+    expect(first.filter((run) => run.led).length).toBe(1);
+    expect(await pages.lookup("k", request)).toBeNull();
+
+    // The next one does: its first render kept nothing.
+    most = 0;
+
+    const second = await Promise.all(Array.from({ length: 5 }, () => pages.once("k", render)));
+
+    expect(second.every((run) => run.led)).toBe(true);
+    expect(most).toBe(5);
+  });
+
+  test("a page kept again after it was not is led by one render again", async () => {
+    const pages = createPageCache(pageMemoryStore());
+    const request = new Request("https://fixture.test/posts/1");
+    const entry = { revalidate: 60, path: "/posts/1", refused: null };
+
+    await pages.keep("k", new Response("<p>mine</p>", { headers: { "Content-Type": "text/html" } }));
+
+    const kept = await withRequest(request, async () => {
+      renderAsNobody();
+
+      return finishCacheable(request, new Response("<h1>Post</h1>", { headers: { "Content-Type": "text/html" } }), entry);
+    });
+
+    await pages.keep("k", kept);
+
+    const runs = await Promise.all(
+      Array.from({ length: 3 }, () => pages.once("k", () => new Promise((resolve) => setTimeout(resolve, 10)))),
+    );
+
+    expect(runs.filter((run) => run.led).length).toBe(1);
+  });
+
   test("past revalidate, sends the stale copy at once and renders the next one behind it", async () => {
     const h = handler({ "app/page": 60 });
     const start = Date.now();

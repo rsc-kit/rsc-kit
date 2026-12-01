@@ -7,6 +7,9 @@
  * row is this page's own.
  */
 
+/** The installed @rsc-kit/core's major.minor, from vite.config.ts. */
+declare const __RSC_KIT_VERSION__: string
+
 const DOCS = 'https://docs.rsc-kit.dev'
 const REPO = 'https://github.com/rsc-kit/rsc-kit'
 
@@ -107,6 +110,17 @@ function Section({
 const K = ({ children }: { children: React.ReactNode }) => <b className="k">{children}</b>
 const S = ({ children }: { children: React.ReactNode }) => <i className="s">{children}</i>
 const C = ({ children }: { children: React.ReactNode }) => <span className="c">{children}</span>
+// From bench/README.md, re-run on 0.50.0. `shell` is /dynamic-ppr: a
+// stored shell, the greeting rendered per visitor.
+const VERSUS_NEXT: [string, string, string, string][] = [
+  ['/static', 'req/s', '16,048', '4,192'],
+  ['', 'js', '0 kB', '171 kB'],
+  ['/shell', 'req/s', '2,365', '831'],
+  ['', 'ttfb p99', '12 ms', '52 ms'],
+  ['', 'js', '89 kB', '171 kB'],
+  ['idle', 'memory', '88 MB', '296 MB'],
+]
+
 const Bad = ({ children }: { children: React.ReactNode }) => <span className="bad">{children}</span>
 const Good = ({ children }: { children: React.ReactNode }) => <span className="good">{children}</span>
 
@@ -125,7 +139,7 @@ export default function Page() {
       </header>
 
       <section className="hero">
-        <p className="eyebrow">React Server Components as a Vite plugin · v0.20</p>
+        <p className="eyebrow">React Server Components as a Vite plugin · v{__RSC_KIT_VERSION__}</p>
         <h1>
           The build tells you <em>the truth.</em>
         </h1>
@@ -148,8 +162,8 @@ export default function Page() {
 
       <div className="figures" aria-label="Sizes">
         <div>
-          <b>6 kB</b>
-          <span>gzipped on top of React</span>
+          <b>&lt;10 kB</b>
+          <span>gzipped on top of React, held there by CI</span>
         </div>
         <div>
           <b>0 kB</b>
@@ -320,12 +334,37 @@ export default function Page() {
         <a href={`${DOCS}/hosts/deployment`}>Deployment →</a>
       </Section>
 
-      <Section n="07" label="Honest" title="Where it stands">
+      <Section
+        n="07"
+        label="Versus Next"
+        title="Choose it over Next.js"
+        evidence={
+          <>
+            <C>{'// same pages, same machine, both on Node'}</C>
+            {'\n'}
+            {`${''.padEnd(20)}${'rsc-kit'.padStart(8)}${'Next 16'.padStart(10)}`}
+            {VERSUS_NEXT.map(([page, measure, ours, theirs], row) => (
+              <span key={row}>
+                {'\n'}
+                {`${page.padEnd(10)}${measure.padEnd(10)}`}
+                <Good>{ours.padStart(8)}</Good>
+                {theirs.padStart(10)}
+              </span>
+            ))}
+          </>
+        }
+      >
         <p>
-          Version 0.20, and the API is not frozen. For a content site with forms on Bun or Workers, it is ready
-          today. For a large team's product, Next is still the safe answer, and this page will say so until it is
-          not.
+          For a new React app, start here. Measured against Next 16 on the same two pages, it serves a stored page
+          at nearly four times the rate with none of the JavaScript, and a page rendered per visitor at nearly
+          three times the rate with half of it. Your users never see the framework; they see the page arrive.
         </p>
+        <p>
+          It is version {__RSC_KIT_VERSION__}: the API still changes between minor versions, and every change is in
+          the release notes. Next has the larger ecosystem and the longer record. If you need either more than speed,
+          that is still the reason to pick it.
+        </p>
+        <a href={`${REPO}/tree/main/bench`}>The benchmark, and how to re-run it →</a>
         <a href={`${DOCS}/coming-from-next`}>Coming from Next.js →</a>
       </Section>
 

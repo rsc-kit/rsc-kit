@@ -6,7 +6,7 @@ import { PRODUCTS } from '../../data'
 // everyone and lives in the stored shell; only the greeting reads the
 // request, so only the greeting is rendered per visitor.
 async function Greeting() {
-  const user = (await cookies()).get('user') ?? 'stranger'
+  const user = (await cookies()).get('user')?.value ?? 'stranger'
   return <p>Hello, {user}</p>
 }
 

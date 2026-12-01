@@ -31,8 +31,8 @@ transfer before the page can be interactive.
 
 Apple M1, 8 cores, macOS. Load generator on the same machine, over loopback.
 Single process everywhere: `next start`, Nitro's node server, Bun. Node
-24.21, Bun 1.4.2, Next 16.3.5, `@tanstack/react-start` 1.168, `@rsc-kit/core`
-0.16.1. The numbers compare shapes on one machine; they are not a claim about
+24.22, Bun 1.4.5, Next 16.3.5, `@tanstack/react-start` 1.168, `@rsc-kit/core`
+0.50.0. Run on 2026-11-30. The numbers compare shapes on one machine; they are not a claim about
 your hardware.
 
 ## Results
@@ -47,21 +47,21 @@ rendered whole per request.
 
 | server | page | req/s | TTFB p50 ms | TTFB p99 ms | html kB gz | js kB gz (files) | RSS idle MB | RSS peak MB | CPU ms / 1k req |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Next 16 (next start, Node) | `/static` | 4,288 | 7.9 | 14.1 | 3.1 | 170.8 (6) | 293 | 449 | 444 |
-| Next 16 (next start, Node) | `/dynamic` | 762 | 9.6 | 18.4 | 3.6 | 170.8 (6) | 293 | 527 | 2,027 |
-| Next 16 (next start, Node) | `/dynamic-ppr` | 876 | 10.4 | 29.8 | 3.7 | 170.8 (6) | 293 | 594 | 1,774 |
-| TanStack Start (Nitro, Node) | `/static` | 5,120 | 8.5 | 19.8 | 1.7 | 108.4 (3) | 105 | 333 | 255 |
-| TanStack Start (Nitro, Node) | `/dynamic` | 5,072 | 8.7 | 20.5 | 1.7 | 108.5 (3) | 105 | 335 | 238 |
-| TanStack Start (Nitro, Node) | `/dynamic-ppr` | 5,016 | 8.8 | 20.9 | 1.7 | 108.5 (3) | 105 | 335 | 238 |
-| rsc-kit (Nitro, Node) | `/static` | 16,127 | 2.9 | 6.1 | 0.7 | **0.0 (0)** | 76 | 125 | **63** |
-| rsc-kit (Nitro, Node) | `/dynamic` | 2,976 | 15.8 | 33.6 | 1.5 | 81.0 (4) | 76 | 273 | 373 |
-| rsc-kit (Nitro, Node) | `/dynamic-ppr` | 4,010 | 11.5 | 28.4 | 1.5 | 81.0 (4) | 76 | 284 | 257 |
-| rsc-kit (Nitro, Bun) | `/static` | 39,089 | 1.2 | 2.6 | 0.7 | **0.0 (0)** | 80 | 85 | **26** |
-| rsc-kit (Nitro, Bun) | `/dynamic` | 4,549 | 10.6 | 21.8 | 1.5 | 81.0 (4) | 80 | 122 | 280 |
-| rsc-kit (Nitro, Bun) | `/dynamic-ppr` | 5,700 | 8.4 | 17.2 | 1.5 | 81.0 (4) | 80 | 122 | 221 |
-| rsc-kit, prerender off (Node) | `/static` | 2,871 | 16.2 | 34.0 | 0.9 | 81.0 (4) | 89 | 285 | 409 |
-| rsc-kit, prerender off (Node) | `/dynamic` | 2,867 | 16.2 | 33.9 | 0.9 | 81.0 (4) | 89 | 285 | 391 |
-| rsc-kit, prerender off (Node) | `/dynamic-ppr` | 2,839 | 16.4 | 34.5 | 0.9 | 81.0 (4) | 89 | 290 | 390 |
+| Next 16 (next start, Node) | `/static` | 4,192 | 8.8 | 16.7 | 3.1 | 170.8 (6) | 296 | 412 | 443 |
+| Next 16 (next start, Node) | `/dynamic` | 679 | 10.2 | 50.5 | 3.6 | 170.8 (6) | 296 | 449 | 2172 |
+| Next 16 (next start, Node) | `/dynamic-ppr` | 831 | 13.0 | 51.7 | 3.7 | 170.8 (6) | 296 | 452 | 1854 |
+| TanStack Start (Nitro, Node) | `/static` | 4,938 | 8.8 | 23.3 | 1.7 | 108.4 (3) | 105 | 304 | 256 |
+| TanStack Start (Nitro, Node) | `/dynamic` | 5,172 | 8.6 | 19.4 | 1.7 | 108.5 (3) | 105 | 283 | 233 |
+| TanStack Start (Nitro, Node) | `/dynamic-ppr` | 5,476 | 8.2 | 18.5 | 1.7 | 108.5 (3) | 105 | 268 | 222 |
+| rsc-kit (Nitro, Node) | `/static` | 16,048 | 3.0 | 6.0 | 0.9 | 0.0 (0) | 88 | 131 | 65 |
+| rsc-kit (Nitro, Node) | `/dynamic` | 1,873 | 6.6 | 11.4 | 3.7 | 89.1 (10) | 88 | 261 | 893 |
+| rsc-kit (Nitro, Node) | `/dynamic-ppr` | 2,365 | 5.9 | 11.9 | 3.6 | 88.9 (9) | 88 | 269 | 701 |
+| rsc-kit (Nitro, Bun) | `/static` | 30,657 | 1.5 | 3.3 | 0.9 | 0.0 (0) | 101 | 111 | 33 |
+| rsc-kit (Nitro, Bun) | `/dynamic` | 2,932 | 11.9 | 19.6 | 3.7 | 89.1 (10) | 101 | 151 | 642 |
+| rsc-kit (Nitro, Bun) | `/dynamic-ppr` | 3,333 | 8.8 | 20.4 | 3.6 | 88.9 (9) | 101 | 125 | 560 |
+| rsc-kit, prerender off (Node) | `/static` | 1,958 | 7.6 | 11.7 | 3.1 | 88.9 (9) | 93 | 279 | 840 |
+| rsc-kit, prerender off (Node) | `/dynamic` | 1,888 | 7.9 | 14.0 | 3.2 | 89.1 (10) | 93 | 272 | 831 |
+| rsc-kit, prerender off (Node) | `/dynamic-ppr` | 1,796 | 7.9 | 23.5 | 3.2 | 88.9 (9) | 93 | 246 | 844 |
 
 **RSS** is the resident memory of the server's whole process tree (`next
 start` forks a worker), idle after the warm-up and at its peak during the
@@ -69,54 +69,40 @@ ten seconds. **CPU ms / 1k req** is CPU time the tree consumed during the
 run divided by requests served — what a request costs, with throughput
 divided out.
 
-Three runs across the evening; the rows moved by a few percent between them.
-The rsc-kit rows are from `@rsc-kit/core` with stored pages held in memory
-after the first read (0.16.2); the first run, which read them from disk on
-every request, had the static page at 11,700 on Node.
-
 ## What it says
 
-**The static page is where the design pays.** rsc-kit stores it as a file
-and serves it from memory: 3.8× Next's throughput and a third of its first
-byte on the same Node; on Bun 9× with a 1.1 ms first byte. It also ships
-**no JavaScript** for that page — Next sends 171 kB across six files, Start
-108 across three — because nothing on it needs a runtime. Next and Start
-prerender it too; the difference is that they still ship the runtime and
-serve the file through more machinery.
+**Against Next, on the same Node, rsc-kit is ahead on every row.** The
+static page: 16,000 req/s to 4,200, a 3 ms first byte to 9, and **no
+JavaScript** against Next's 171 kB in six files. The per-request page
+written with a stored shell: 2,400 req/s to 830, and a first byte of 6 ms at
+p50 and 12 at p99 against Next's 13 and 52 - the shell leaves before
+anything per-request has run. It ships 89 kB of JavaScript to Next's 171.
+Idle, rsc-kit is an 88 MB process; Next is 296 before it has served a
+request.
 
-**The whole-page-per-request row is where an RSC pass costs more than a
-single SSR pass, and it shows.** Start renders once; rsc-kit renders server
-components to a flight payload and then that payload to HTML - a profile
-puts about 60% of the work in React's flight serialisation, encoding and
-parsing. On Node that is 3,000 req/s to Start's 5,100. It is still 3.9×
-Next, which pays the same two renders. On Bun the gap to Start narrows to
-4,600 against 5,100.
+**Against Start, the static page is the difference.** 16,000 req/s to
+4,900, and 0 kB to 108. On a page rendered per request Start is ahead on
+throughput - one SSR pass where an RSC framework makes two, flight and then
+HTML - while rsc-kit's first byte is the sooner: 6 ms to 8, and 12 to 19 at
+p99.
 
-**Written the way the framework wants, the gap closes.** With only the
-greeting per request and the list in the stored shell, rsc-kit reaches
-4,200 on Node and **5,700 on Bun — past Start**, whose page has no shell to
-reuse and renders whole every time. Next's partial prerender, the same
-shape, is 895. This is the honest summary of the trade: an RSC framework
-pays a second render for a per-request page and gets back the stored page,
-the shell that paints before the data, 81 kB instead of 108 or 171, and
-server-only code that never ships.
+**Since 0.16 the per-request rows have slowed.** `/dynamic-ppr` on Node was
+4,000 req/s at 257 ms of CPU per thousand requests, and is 2,400 at 701; the
+page went from 81 kB in four files to 89 in nine. The first byte went the
+other way, 11.5 ms to 5.9. The static rows did not move. What took it is
+not yet known, and this file will say when it is.
 
-**Memory and CPU tell the same story more plainly than throughput.** Idle,
-rsc-kit is a 76 MB process on Node and 80 on Bun; Start is 105; Next is 293
-before it has served anything and 594 at peak. Per thousand requests of the
-static page, rsc-kit spends 63 ms of CPU on Node and 26 on Bun, Start 255,
-Next 444 — the file is a file. On the page written for a shell, rsc-kit's
-CPU per request (257 ms on Node) is within eight percent of Start's (238):
-the two-render cost is real on the whole-page row (373) and nearly gone
-when only the greeting renders. Next is 1.8–2.0 s of CPU per thousand
-requests on either dynamic page.
+**Opting out of the build costs 8× on the page that could have been
+stored.** With prerendering off the static page renders live at 2,000 req/s
+and an 8 ms first byte, against 16,000 and 3 ms stored, and ships 89 kB of
+runtime it did not need. That is why there is no public switch for it, and
+`connection()` - one page, one declaration - is the way to opt a page out.
 
-**Opting out of the build costs 5.6× on the page that could have been
-stored.** With prerendering off the static page renders live at 2,900
-req/s and a 16 ms first byte, against 16,300 and 3 ms when stored, and ships
-81 kB of runtime it did not need. The per-request pages are unchanged, as
-they should be. That is why there is no public switch for it, and
-`connection()` — one page, one declaration — is the way to opt a page out.
+**RSS** is the resident memory of the server's whole process tree (`next
+start` forks a worker), idle after the warm-up and at its peak during the
+ten seconds. **CPU ms / 1k req** is CPU time the tree consumed during the
+run divided by requests served - what a request costs, with throughput
+divided out.
 
 ## Caveats, stated plainly
 

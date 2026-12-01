@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@rsc-kit/core": "^0.50.0",
+    "@rsc-kit/core": "^0.51.0",
     "react": "^19.2.5",
     "react-dom": "^19.2.5"
   },

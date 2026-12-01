@@ -3641,7 +3641,9 @@ visitor arrives as the balancer; behind two in a row (Cloudflare in front of a
 balancer) set it to 2. The address is the X-Forwarded-For hop those proxies
 appended, counted from the right - never the leftmost, which the visitor wrote. The same flag has the renderer believe
 X-Forwarded-Host and X-Forwarded-Proto from a proxy on another machine; from
-its own machine it believes them without it, and from anywhere else not at all.
+its own machine it believes them without it, and from anywhere else not at all;
+like the address they are counted from the right, so a visitor's value ahead
+of an appending proxy's is never read.
 The visitor's User-Agent rides along too (X-Rsc-Client-User-Agent):
 Laravel's $request->userAgent() and Go's rsckit.ClientUserAgent(ctx) are the
 visitor's browser, for a log or an audit entry - never r.UserAgent() in Go,

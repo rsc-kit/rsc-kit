@@ -19,8 +19,23 @@ afterEach(() => {
 
 test('believed from this machine, and from a request with no peer address', () => {
   for (const ip of ['127.0.0.1', '::1', '::ffff:127.0.0.1', undefined]) {
-    expect(forwarded(from(ip, { 'x-forwarded-host': 'example.com, proxy' }), 'host')).toBe('example.com')
+    expect(forwarded(from(ip, { 'x-forwarded-host': 'example.com' }), 'host')).toBe('example.com')
   }
+})
+
+test('a proxy that appends leaves the visitor\'s value on the left, and the one it wrote is read', () => {
+  // From this machine: the proxy beside the renderer appended last.
+  expect(forwarded(from('127.0.0.1', { 'x-forwarded-host': 'evil.test, example.com', 'x-forwarded-proto': 'http, https' }), 'host')).toBe('example.com')
+  expect(forwarded(from('127.0.0.1', { 'x-forwarded-proto': 'http, https' }), 'proto')).toBe('https')
+
+  // Two trusted proxies: the outer one's, second from the right.
+  process.env.RSC_TRUST_FORWARDED = '2'
+  const chained = from('10.0.0.2', { 'x-forwarded-host': 'evil.test, example.com, internal.lb' })
+
+  expect(forwarded(chained, 'host')).toBe('example.com')
+
+  // A proxy that replaces writes one value, and fewer hops than trusted is still a proxy's.
+  expect(forwarded(from('10.0.0.2', { 'x-forwarded-host': 'example.com' }), 'host')).toBe('example.com')
 })
 
 test('a stranger\'s are not believed, until the deployment says a proxy is in front', () => {

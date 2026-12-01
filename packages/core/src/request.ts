@@ -906,8 +906,8 @@ export function requestPageUrl(): string | null {
 
   try {
     const url = new URL(store.url);
-    const host = store.forwarded ? store.headers.get("x-forwarded-host")?.split(",")[0]?.trim() : undefined;
-    const forwarded = store.forwarded ? store.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() : undefined;
+    const host = store.forwarded ? trustedHop(store.headers.get("x-forwarded-host")) ?? undefined : undefined;
+    const forwarded = store.forwarded ? trustedHop(store.headers.get("x-forwarded-proto")) ?? undefined : undefined;
     const proto = forwarded === "http" || forwarded === "https" ? forwarded : url.protocol.slice(0, -1);
 
     // Rebuilt rather than assigned to url.host, which keeps this server's
@@ -1001,11 +1001,29 @@ export function forwardedTrusted(from: Exclude<RequestLike, null>): boolean {
   return peer === null || /^(127\.|::1$|::ffff:127\.)/.test(peer);
 }
 
-/** X-Forwarded-Host or -Proto, first value, when it is to be believed - see forwardedTrusted(). */
+/** X-Forwarded-Host or -Proto, when it is to be believed - see forwardedTrusted() and trustedHop(). */
 export function forwarded(request: Request, name: "host" | "proto"): string | null {
   if (!forwardedTrusted(request)) return null;
 
-  return request.headers.get("x-forwarded-" + name)?.split(",")[0]?.trim() || null;
+  return trustedHop(request.headers.get("x-forwarded-" + name));
+}
+
+/**
+ * The value a trusted proxy wrote into a forwarded header, counted from the
+ * right as clientAddress() counts X-Forwarded-For: a proxy that appends
+ * rather than replaces leaves whatever the visitor sent on the left, and
+ * that would choose the host a redirect goes to and the tenant a page is kept
+ * for. With N proxies trusted it is the Nth from the right - the nearest one
+ * from this machine, where none is counted - and a shorter list is clamped to
+ * its leftmost, still a proxy's. A proxy that replaces the header, as most
+ * do, writes one value, and that is the answer either way.
+ */
+function trustedHop(value: string | null | undefined): string | null {
+  const chain = (value ?? "").split(",").map((hop) => hop.trim()).filter(Boolean);
+
+  if (chain.length === 0) return null;
+
+  return chain[Math.max(0, chain.length - Math.max(1, trustedHops()))] ?? null;
 }
 
 /**

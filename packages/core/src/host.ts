@@ -2745,18 +2745,16 @@ export function createRscHandler(
       const resumed = inline ?? htmlStream;
       const body = new ReadableStream({
         async start(controller) {
-          controller.enqueue(new TextEncoder().encode(shell));
-
-          // A stored shell has holes by definition, filled by script.
-          if (shell.includes(PENDING_BOUNDARY)) {
-            controller.enqueue(new TextEncoder().encode(noscriptRefresh(url.pathname + url.search)));
-          }
-
-          if (inline) {
-            controller.enqueue(
-              new TextEncoder().encode(inlineFlightStart(layoutChain(route.route.layouts, route.params).join(","))),
-            );
-          }
+          // One chunk, not three: a compressor flushes on every chunk, and
+          // each flush is paid on every request.
+          controller.enqueue(
+            new TextEncoder().encode(
+              shell +
+                // A stored shell has holes by definition, filled by script.
+                (shell.includes(PENDING_BOUNDARY) ? noscriptRefresh(url.pathname + url.search) : "") +
+                (inline ? inlineFlightStart(layoutChain(route.route.layouts, route.params).join(",")) : ""),
+            ),
+          );
 
           const reader = resumed.getReader();
 

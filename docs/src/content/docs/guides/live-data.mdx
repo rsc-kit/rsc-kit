@@ -166,6 +166,17 @@ reg.Changed(ctx, "conversation:42", "inbox:"+ben.ID, "inbox:"+ada.ID)
   gets the name. The renderer signs the names a page hands out, and refuses a
   name a browser makes up.
 
+A signed name expires after a day. A tab still open then renders its regions
+again, as its visitor, and is handed fresh names - nobody notices. Someone who
+has since lost access, removed from the team, is refused that render, and
+their tab stops hearing; a name copied out of the page stops working with it.
+
+A page or section that ends in `notFound()` hands out no names, so a name made
+from the url, `build:${params.build}`, is not signed for a build that isn't
+there. Only its own `notFound()` counts: a record looked up in a child
+component is past what the engine can see, so look it up in `refreshOn` or in
+the page itself.
+
 ### Changing a child changes its parent's list
 
 Renaming an app changes the app's page and the team's list of apps. Name both

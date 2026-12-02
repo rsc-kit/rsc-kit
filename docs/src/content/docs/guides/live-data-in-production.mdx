@@ -465,8 +465,9 @@ What it costs, and its limits:
   versions: D1, your database or your backend still keeps them, so a hub that
   restarts loses nothing.
 
-The forwarded requests carry a proof signed with `RSC_SIGNING_SECRET`, so a
-browser cannot reach the hub's side of the endpoint directly. The Cloudflare
+The forwarded requests carry a proof signed with a key made from
+`RSC_SIGNING_SECRET` for that alone, so a browser cannot reach the hub's side
+of the endpoint directly, and no page can be made to sign one. The Cloudflare
 example runs this way, and was checked on `wrangler dev`: three tabs' streams
 held by the hub, one webhook, and all three hearing the change.
 
@@ -669,6 +670,10 @@ is fine, and is what you get.
 
 How to generate it, where to keep it, and what rotating it does:
 [Secrets](/hosts/deployment/secrets/).
+
+Each signature carries the hour it expires, a day after the page was served.
+A tab open longer renders its regions again for fresh ones, so nothing stops
+refreshing, and a name copied out of a page is good for a day at most.
 
 Names are signed when the page is served, never at build: a page stored at
 build keeps everything else stored, and the part that carries the names is

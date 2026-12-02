@@ -117,6 +117,21 @@ describe("watching", () => {
     expect(refreshed.length).toBe(2);
   });
 
+  test("a name whose signature expired is reported at -1: its regions render again, once, and get fresh names", async () => {
+    register({ target: "repos", names: { "team:1:repos": [3, "old"] } });
+    await settle();
+
+    FakeSource.instances[0].send({ name: "team:1:repos", version: -1 });
+    await settle();
+    expect(refreshed).toEqual(["repos"]);
+
+    // Until that render lands the stream reopens with the old signature, is
+    // told the same again, and does not ask twice.
+    FakeSource.instances.at(-1)!.send({ name: "team:1:repos", version: -1 });
+    await settle();
+    expect(refreshed).toEqual(["repos"]);
+  });
+
   test("the page refreshing covers its sections, so only the page is asked for", async () => {
     register({ target: "page", names: { "team:1": [0, "p"] } });
     register({ target: "repos", names: { "team:1": [0, "p"] } });

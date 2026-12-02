@@ -2002,10 +2002,10 @@ describe("a section: a named region of a page", () => {
 
     // The section's names, one computed from its props, and the page's own.
     expect(rscPayload).toContain('"target":"stock"');
-    expect(rscPayload).toMatch(/"stock":\[\d+,"[A-Za-z0-9_-]+"\]/);
-    expect(rscPayload).toMatch(/"warehouse:main":\[\d+,"[A-Za-z0-9_-]+"\]/);
+    expect(rscPayload).toMatch(/"stock":\[\d+,"[0-9a-z]+\.[A-Za-z0-9_-]+"\]/);
+    expect(rscPayload).toMatch(/"warehouse:main":\[\d+,"[0-9a-z]+\.[A-Za-z0-9_-]+"\]/);
     expect(rscPayload).toContain('"target":"page"');
-    expect(rscPayload).toMatch(/"ledger":\[\d+,"[A-Za-z0-9_-]+"\]/);
+    expect(rscPayload).toMatch(/"ledger":\[\d+,"[0-9a-z]+\.[A-Za-z0-9_-]+"\]/);
   });
 
   test("a refresh carries the versions that render saw", async () => {

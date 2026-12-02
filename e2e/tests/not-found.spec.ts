@@ -157,3 +157,15 @@ test('the layouts around a 404 know the url that was asked for', async ({ page }
   await expect(page).toHaveURL(/\/gone$/)
   await expect(page.locator('#where:visible')).toHaveText('/gone')
 })
+
+// A page that names what it watches from its url - `watched:${params.id}` -
+// and then finds no such record. Its name was signed and in the payload all
+// the same, so a visitor could watch a record they cannot open: not its data,
+// but every time it changed.
+test('a page that ends in notFound() hands out no names to watch', async ({ request }) => {
+  const found = await (await request.get('/watched/1', { headers: { Accept: 'text/html' } })).text()
+  const missing = await (await request.get('/watched/2', { headers: { Accept: 'text/html' } })).text()
+
+  expect(found).toContain('watched:1')
+  expect(missing).not.toContain('watched:2')
+})

@@ -47,6 +47,7 @@ interface Fact {
 }
 
 const FACTS: Fact[] = [
+  { fact: 'a refreshOn name is signed for a day: an open tab then renders its regions again as its visitor for fresh names, so someone removed stops hearing; a page or section that ends in notFound() hands out no names', recipe: /a name is signed for a day[\s\S]*ends in notFound\(\) hands out\s+no names/, guide: /A signed name expires after a day[\s\S]*ends in `notFound\(\)` hands out no names/, boost: 'hands out no names' },
   { fact: 'a layout\'s generateStaticParams lists its own folder\'s params for every page beneath it, and a page under it is asked once per value with { params }', recipe: /lists its own folder's params for EVERY page\s+beneath it/, guide: /A layout can export `generateStaticParams` for the params of its own folder/, boost: '[locale]/layout.tsx' },
   { fact: 'metadata.alternates renders <link rel="canonical"> and <link rel="alternate" hreflang> per language, absolute with metadataBase', recipe: /alternates: \{ canonical, languages: \{ en, fr, 'x-default' \} \}/, guide: /\| `alternates` \| `<link rel="canonical">`/, boost: 'alternates:' },
   { fact: 'a site in several languages picks the locale at / (a route.ts reading Accept-Language and a locale cookie) and keeps the [locale] pages stored; the [locale] layout writes <html lang>', recipe: /\/ is app\/route\.ts, NOT a page/, guide: /`\/` picks a locale and redirects\. A `route\.ts` does it/, boost: 'Accept-Language' },

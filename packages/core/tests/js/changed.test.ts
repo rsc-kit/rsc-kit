@@ -162,8 +162,8 @@ describe("signed names", () => {
 
     expect(await sign("team:1:repos")).toBe(a);
     expect(await sign("team:2:repos")).not.toBe(a);
-    expect(a.length).toBeLessThanOrEqual(24);
-    expect(a).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(a.length).toBeLessThanOrEqual(32);
+    expect(a).toMatch(/^[0-9a-z]+\.[A-Za-z0-9_-]+$/);
 
     configureChanged({ secret: "another" });
     expect(await sign("team:1:repos")).not.toBe(a);
@@ -300,6 +300,73 @@ describe("the watch stream", () => {
   });
 });
 
+describe("names that expire", () => {
+  const realNow = Date.now;
+  const DAY = 24 * 60 * 60 * 1000;
+
+  afterEach(() => {
+    Date.now = realNow;
+  });
+
+  /** Signed as a page rendered `ago` ms before now would have signed it. */
+  const signedAgo = async (name: string, ago: number) => {
+    Date.now = () => realNow() - ago;
+
+    try {
+      return await sign(name);
+    } finally {
+      Date.now = realNow;
+    }
+  };
+
+  const watch = (entries: [string, number, string][]) =>
+    changes(new Request("https://app.test/_rsc/changes?w=" + encodeURIComponent(JSON.stringify(entries))));
+
+  test("a name signed today is watched; one signed two days ago is reported at -1 and not watched", async () => {
+    // Copied out of a page by someone since removed: the tab is told to render
+    // again, as its visitor, which is what decides whether they still may.
+    const fresh = await signedAgo("team:1", 60 * 60 * 1000);
+    const stale = await signedAgo("team:2", 2 * DAY);
+    const response = await watch([
+      ["team:1", 0, fresh],
+      ["team:2", 0, stale],
+    ]);
+
+    expect(response.status).toBe(200);
+
+    setTimeout(() => void changed("team:1", "team:2"), 30);
+
+    const text = await read(response, (t) => t.includes('"team:1"'));
+
+    expect(text).toContain('{"name":"team:2","version":-1}');
+    expect(text).toMatch(/\{"name":"team:1","version":\d{13}\}/);
+    expect(text).not.toMatch(/"team:2","version":\d{13}/);
+  });
+
+  test("an expiry pushed later, or a made-up signature with one, is refused rather than renewed", async () => {
+    const real = await sign("team:1");
+    const [, mac] = real.split(".");
+    const later = (parseInt(real.split(".")[0]!, 36) + 24 * 365).toString(36);
+
+    expect((await watch([["team:1", 0, `${later}.${mac}`]])).status).toBe(403);
+    expect((await watch([["team:1", 0, "0.AAAAAAAAAAAAAAAAAAAAAA"]])).status).toBe(403);
+    expect((await watch([["team:1", 0, "zz!.AAAA"]])).status).toBe(403);
+  });
+
+  test("a name signed before names expired renews when genuine, and is refused when not", async () => {
+    // A tab open across the upgrade holds the old form: an HMAC of the name alone.
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("test-secret"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode("orders"))).slice(0, 16);
+    const legacy = btoa(String.fromCharCode(...mac)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+    const renewed = await watch([["orders", 0, legacy]]);
+
+    expect(renewed.status).toBe(200);
+    expect(await read(renewed, (t) => t.includes("data:"))).toContain('{"name":"orders","version":-1}');
+    expect((await watch([["orders", 0, "AAAAAAAAAAAAAAAAAAAAAA"]])).status).toBe(403);
+  });
+});
+
 // ── The signing key ──────────────────────────────────────────────────────────
 
 describe("the signing key", () => {
@@ -366,7 +433,7 @@ describe("the signing key", () => {
     process.env.NODE_ENV = "development";
 
     expect(() => assertSigningSecret()).not.toThrow();
-    expect(await sign("team:1:repos")).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(await sign("team:1:repos")).toMatch(/^[0-9a-z]+\.[A-Za-z0-9_-]+$/);
   });
 
   test("configured in one copy of the module is the key every copy signs with", async () => {
@@ -1162,11 +1229,15 @@ describe("one hub on Workers", () => {
     const response = await serveChanges(new Request(await watchUrl("orders")));
     const started = Date.now();
 
-    setTimeout(() => void changed("orders"), 50);
+    let changing: Promise<void> = Promise.resolve();
+
+    setTimeout(() => void (changing = changed("orders")), 50);
 
     await read(response, (t) => t.includes('"orders"'));
 
     expect(Date.now() - started).toBeLessThan(1_500);
+    // The poke is the last thing changed() does; the tab may hear first.
+    await changing;
     expect(forwarded.some((r) => r.method === "POST")).toBe(true);
   });
 
@@ -1179,6 +1250,12 @@ describe("one hub on Workers", () => {
     const forged = new Request(await watchUrl("orders"), { headers: { "x-rsc-changes-hub": "made-up" } });
 
     expect((await serveChanges(forged)).status).toBe(403);
+
+    // Nor with the proof's text signed as a name - which a page whose
+    // refreshOn takes a name from its url would sign for anyone who asked.
+    const asName = new Request(await watchUrl("orders"), { headers: { "x-rsc-changes-hub": await sign("rsc-kit:changes-hub") } });
+
+    expect((await serveChanges(asName)).status).toBe(403);
     expect((await serveChanges(new Request("https://app.test/_rsc/changes", { method: "POST" }))).status).toBe(405);
     expect(forwarded).toHaveLength(0);
   });

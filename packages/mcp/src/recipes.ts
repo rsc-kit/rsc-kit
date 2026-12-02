@@ -2815,6 +2815,14 @@ PARENT AND CHILD - a change to a child changes its parent's list: say both
 where the write is - changed(\`app:\${id}\`, \`team:\${teamId}:apps\`) - and let each
 region name only what it shows. Never make a list watch every child's name.
 NOTHING ANNOUNCES IT (a host's logs, a third-party status) - usePolling, not refreshOn.
+WHO MAY WATCH - a name is signed for a day, so a tab can watch only what its page
+was rendered with; past that the tab renders its regions again as its visitor and
+gets fresh names, and someone who lost access (removed from the team) is refused
+that render and stops hearing. A page or section that ends in notFound() hands out
+no names, so build:\${params.build} from the url is not signed for a build that is
+not there - but only notFound() from the page's or section's own function: a
+record looked up in a child component is past that, so look it up in refreshOn
+or the page itself. Never put a secret in a name; ids only.
 TEST IT - (await createTestApp()).watched('/teams/acme') -> { page: [...], apps: [...] },
 the names each region is handed; [] means refreshOn gave none (also warned in dev).
 SAY IT CHANGED - wherever the change happens, not only in an action:

@@ -5564,7 +5564,7 @@ import { createRscHandler, notFoundRouteOf, pageSaidNotFound, queryAndParams } f
 import { asksForHostCall, backendFromEnv, backendHeaders, backendTarget, hostCallPath, httpHostCalls, withoutProtocolHeaders } from ${JSON.stringify(join(packageDir, "hostCalls"))}
 import { answerAtBuild, awaitingBuildAnswer, buildAnswerer, buildBudget, onBuildAnswer } from ${JSON.stringify(join(packageDir, "buildScope"))}
 import { backendVersions, installBackendVersionSource } from ${JSON.stringify(join(packageDir, "changed"))}
-import { RefreshOn } from ${JSON.stringify(join(packageDir, "js/refreshOn"))}
+import { RefreshOn, watchRender } from ${JSON.stringify(join(packageDir, "js/refreshOn"))}
 import { prerenderedBeside } from ${JSON.stringify(join(packageDir, "files"))}
 import { observeServed } from ${JSON.stringify(join(packageDir, "served"))}
 import { renderToReadableStream, decodeReply, decodeAction, decodeFormState, loadServerAction } from '@vitejs/plugin-rsc/rsc'
@@ -6391,13 +6391,16 @@ function buildElement(
   let element = createElement(Component, pageProps)
 
   // What the page itself refreshes on, rendered beside it: when one of its
-  // names is said to have changed, the tab asks for the page again.
+  // names is said to have changed, the tab asks for the page again. Not for a
+  // page that ends in notFound() - see watchRender.
   if (schemas?.refreshOn) {
+    const { Region, rendered } = watchRender(Component)
+
     element = createElement(
       Fragment,
       null,
-      createElement(RefreshOn, { key: 'refreshOn', target: 'page', refreshOn: schemas.refreshOn, props: pageProps }),
-      createElement(Fragment, { key: 'page' }, element),
+      createElement(RefreshOn, { key: 'refreshOn', target: 'page', refreshOn: schemas.refreshOn, props: pageProps, rendered }),
+      createElement(Fragment, { key: 'page' }, createElement(Region, pageProps)),
     )
   }
 

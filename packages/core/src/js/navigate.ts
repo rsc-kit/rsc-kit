@@ -18,7 +18,7 @@ import { isExternalUrl, isSafeRedirect } from "../safeUrl.js";
 import { isPayload, redirectedBack, reportClientFailure } from "./errors.js";
 import { depthPayloadName, keyedPayloadUrl } from "./payloadKey.js";
 import type { Route } from "../routes.js";
-import { reportReachable } from "./onlineStore.js";
+import { isReachable, reportReachable } from "./onlineStore.js";
 import { clearSlots, setSlot } from "./slotStore.js";
 // Shared with the host: it stores a page under this key and the client looks
 // under it, so the format cannot live in two places.
@@ -1349,6 +1349,18 @@ export async function navigate(
     // document, and the new names with it. Do what it would have done.
     if (isStaleAssetError(err)) {
       loadDocument(url, `stale-asset:${String((err as Error)?.message ?? err).slice(0, 120)}`, opts?.replace);
+
+      return;
+    }
+
+    // Nothing answered, and the browser says it is online: the server is
+    // down, not the visitor's connection - a stopped dev server, a deploy
+    // restarting. The browser would have loaded the document and shown its
+    // own error, as a plain link does and as Next does, so do that: a click
+    // that does nothing reads as a broken link. Offline, the page stays, so
+    // a visitor on a train keeps what they had, with useOnline() false.
+    if (!isReachable() && navigator.onLine) {
+      loadDocument(url, "unreachable", opts?.replace);
 
       return;
     }

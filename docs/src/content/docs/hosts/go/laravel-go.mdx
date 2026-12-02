@@ -1,0 +1,214 @@
+---
+title: Laravel Go
+description: rsc-kit in front of a Laravel Go app - its session, its users, its login.
+sidebar:
+  order: 7
+---
+
+A [Laravel Go](https://github.com/laravel/go) app answers the renderer with the
+same package as any Go server, mounted on its router by one more:
+
+```go title="routes/web.go"
+laravelgo.Mount(route, func(ctx context.Context) http.Handler { return services.From(ctx).RSC })
+```
+
+A page then reads Laravel Go's user, a form logs someone in with Laravel Go's
+`auth.Attempt`, and a `middleware.ts` guard asks `auth.Check`. Everything else
+on the [Go pages](/hosts/go) - functions, actions, guards, refusals - is the
+same.
+
+## Installing
+
+```sh
+go get github.com/rsc-kit/go github.com/rsc-kit/go/laravelgo
+```
+
+The adapter is a module of its own, so an app on plain `net/http` never
+downloads Laravel Go. It needs Go 1.27, Laravel Go's minimum.
+
+Put the secret in the Laravel Go app's `.env`, the same value as the renderer's:
+
+```ini title=".env"
+RSC_HOST_CALL_SECRET=… # openssl rand -base64 32
+```
+
+## Wiring the endpoint
+
+Laravel Go reads `.env` into its config, not into the process environment, so
+`os.Getenv` finds no secret. Build the endpoint in the app's services, where
+`env` is:
+
+```go title="services/services.go"
+type Services struct {
+    RSC http.Handler
+}
+
+func New(env *config.Env, app *laravel.App) Services {
+    endpoint, err := rsckit.NewCallbackHandler(rsc.Registry(), env.String("RSC_HOST_CALL_SECRET", ""))
+    if err != nil {
+        panic(err) // refuses to exist without a secret
+    }
+
+    return Services{RSC: endpoint}
+}
+```
+
+and mount it in `routes/web.go`, ahead of the app's own routes:
+
+```go title="routes/web.go"
+func Web(route *routing.Router, cfg *config.Config) {
+    laravelgo.Mount(route, func(ctx context.Context) http.Handler { return services.From(ctx).RSC })
+
+    route.Get("/", welcome.Show)
+}
+```
+
+`Mount` registers `POST /__rsc/host-call` in the web group, so a call runs with
+the visitor's session and user. It leaves out `ValidateCSRFToken`, which would
+refuse every call: the renderer proves itself with the shared secret, which a
+browser cannot be made to send. The app's own forms keep their CSRF check.
+
+## Writing the manifest
+
+`rsc-host.json` types `rpc()` and writes the `"use server"` modules. Have the
+app write it when asked, before it boots:
+
+```go title="main.go"
+func main() {
+    if len(os.Args) == 3 && os.Args[1] == "-manifest" {
+        if err := rsc.Registry().WriteManifest(os.Args[2]); err != nil {
+            log.Fatal(err)
+        }
+        return
+    }
+
+    laravel.Run(bootstrap.Options())
+}
+```
+
+and let Vite run it on every dev start and build. With the renderer in
+`front/` beside the Laravel Go app in `backend/`:
+
+```ts title="vite.config.ts"
+rscKit({
+  hostManifest: { command: ['go', 'run', '.', '-manifest', '../front/rsc-host.json'], cwd: '../backend', watch: ['../backend/rsc'] },
+})
+```
+
+## Reading the user
+
+`auth.User` reads the context, as in any Laravel Go handler:
+
+```go title="rsc/rsc.go"
+reg.Handle("Shared.user", func(ctx context.Context) *models.User {
+    return auth.User[models.User](ctx)
+})
+```
+
+```tsx title="app/page.tsx"
+const user = await rpc('Shared.user')
+```
+
+## Logging in and out
+
+What needs Laravel Go's request rather than a context - `auth.Attempt`,
+`auth.Logout`, the session - gets it from `laravelgo.Request(ctx)`:
+
+```go title="rsc/rsc.go"
+type Credentials struct {
+    Email    string `json:"email" validate:"required,email"`
+    Password string `json:"password" validate:"required"`
+}
+
+reg.HandleAction("Auth.login", func(ctx context.Context, in Credentials) error {
+    if err := auth.Attempt(laravelgo.Request(ctx), in.Email, in.Password, false); err != nil {
+        return rsckit.InvalidField("email", "These credentials do not match our records.")
+    }
+
+    return rsckit.Redirect("/dashboard")
+})
+
+reg.HandleAction("Auth.logout", func(ctx context.Context) error {
+    if err := auth.Logout(laravelgo.Request(ctx)); err != nil {
+        return err
+    }
+
+    return rsckit.Redirect("/")
+})
+```
+
+```tsx title="app/login/login-form.tsx"
+'use client'
+import { Form } from '@rsc-kit/core/form'
+import { login } from '@/server-actions/auth'
+
+export function LoginForm() {
+  return (
+    <Form action={login}>
+      {({ pending, error }) => (
+        <>
+          <input name="email" type="email" />
+          <p>{error('email')}</p>
+          <input name="password" type="password" />
+          <button disabled={pending}>Log in</button>
+        </>
+      )}
+    </Form>
+  )
+}
+```
+
+The session cookie Laravel Go sets on login reaches the browser on the
+renderer's response, and the next page is rendered for the user.
+
+## Reading and writing the session
+
+```go
+reg.HandleAction("Cart.add", func(ctx context.Context, id int) int {
+    session := laravelgo.Request(ctx).Session()
+    items, _ := session.Value[[]int]("cart")
+    session.Put("cart", append(items, id))
+
+    return len(items) + 1
+})
+```
+
+An action's writes are saved. A read can see the session but should not write
+to it: reads a page makes together arrive as one batch, answered after the
+session is saved.
+
+## Guarding pages
+
+```ts title="app/dashboard/middleware.ts"
+export const middleware = ['auth']
+```
+
+```go title="rsc/rsc.go"
+reg.Middleware("auth", func(ctx context.Context, _ string) error {
+    if !auth.Check(ctx) {
+        return rsckit.Redirect("/login")
+    }
+
+    return nil
+})
+```
+
+See [Route middleware](/hosts/go/middleware) for parameters and the page a
+guard is asked about.
+
+## Why not `route.Handle`
+
+Laravel Go mounts a standard `http.Handler` with `route.Handle`, and the
+endpoint is one, but it must not be mounted that way. A standard handler runs
+after Laravel Go's middleware has returned, when the session has already been
+saved: a login answers 200 with a redirect, and the visitor is still a guest.
+Nothing fails; the write is just gone.
+
+`Mount` runs the endpoint inside a Laravel Go handler and hands its response
+back once the endpoint has decided its status and headers. A single call has
+finished by then, so what it wrote is saved and its cookies go out. A batch
+decides its headers before its calls run, and streams each answer as it
+finishes - the reason a read in a batch cannot write to the session.
+
+To register the route yourself, use `laravelgo.Handler(endpoint)` with
+`route.Post` and `.Without(middleware.ValidateCSRFToken{})`.

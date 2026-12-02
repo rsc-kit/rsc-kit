@@ -1,5 +1,5 @@
 import { Suspense, createElement } from "react";
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { connection, currentPageProps } from "../request.js";
 import { sign, versionSource } from "../changed.js";
 import type { SignedName } from "../changed.js";
@@ -53,16 +53,68 @@ export function RefreshOn<P>({
   target,
   refreshOn,
   props,
+  rendered,
 }: {
   target: string;
   refreshOn: RefreshOnList<P>;
   props: P;
+  /** The region's own render: false when it ended in notFound(), and its names are not handed out. */
+  rendered?: Promise<boolean>;
 }): ReactNode {
   return createElement(
     Suspense,
     { fallback: null },
-    createElement(Resolve as never, { target, refreshOn, props }),
+    createElement(Resolve as never, { target, refreshOn, props, rendered }),
   );
+}
+
+/**
+ * The region's component, rendered exactly as it would be, and a promise of
+ * how its own function ended: false for a notFound().
+ *
+ * A name is often made from the url - `build:${params.build}` - before the
+ * page has looked the record up. Signed beside a page that then says there is
+ * no such build, it was still in the payload, and a visitor could watch a
+ * record they cannot open: not its data, but when it changed. The names wait
+ * for the component's own function, so a page or section that throws
+ * notFound() hands out none. One deeper down, in a child of its own, is past
+ * what this sees - look the record up in refreshOn, or in the page itself.
+ */
+export function watchRender<P>(Component: ComponentType<P>): {
+  Region: ComponentType<P>;
+  rendered: Promise<boolean>;
+} {
+  const plain = Component as unknown as ((props: P) => unknown) & {
+    $$typeof?: unknown;
+    prototype?: { isReactComponent?: unknown };
+  };
+
+  // A client component, or a class: nothing this side can call.
+  if (typeof plain !== "function" || plain.$$typeof !== undefined || plain.prototype?.isReactComponent)
+    return { Region: Component, rendered: Promise.resolve(true) };
+
+  let settle: (ok: boolean) => void = () => {};
+  const rendered = new Promise<boolean>((resolve) => (settle = resolve));
+  const ended = (error: unknown) => settle(!isNotFoundSignal(error));
+
+  function Region(props: P): unknown {
+    let out: unknown;
+
+    try {
+      out = plain(props);
+    } catch (error) {
+      ended(error);
+      throw error;
+    }
+
+    Promise.resolve(out).then(() => settle(true), ended);
+
+    return out;
+  }
+
+  Object.defineProperty(Region, "name", { value: plain.name });
+
+  return { Region: Region as unknown as ComponentType<P>, rendered };
 }
 
 /** Where createTestApp's watched() collects what a render's regions refresh on. */
@@ -81,10 +133,12 @@ async function Resolve<P>({
   target,
   refreshOn,
   props,
+  rendered,
 }: {
   target: string;
   refreshOn: RefreshOnList<P>;
   props: P;
+  rendered?: Promise<boolean>;
 }): Promise<ReactNode> {
   try {
     // Per request, never at build. A version read at build is stale by the
@@ -112,6 +166,9 @@ async function Resolve<P>({
         new URLSearchParams()) as URLSearchParams,
     } as RefreshOnInput<P>;
     const unique = await namesFor(target, refreshOn, input);
+
+    // A region that said there is no such record watches nothing.
+    if (rendered && !(await rendered)) return null;
 
     // A test asking what this page watches - createTestApp's watched() - is
     // told here, rather than left to dig the signed names out of the payload.

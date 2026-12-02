@@ -1,7 +1,7 @@
 import { Fragment, createElement } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { SlotBoundary } from "./SlotBoundary.js";
-import { RefreshOn } from "./refreshOn.js";
+import { RefreshOn, watchRender } from "./refreshOn.js";
 import type { RefreshOnList } from "./refreshOn.js";
 import type { ApiParams, PageProps } from "../routeSchema.js";
 import type { RoutePattern } from "../routes.js";
@@ -91,15 +91,17 @@ export function section<P extends Record<string, unknown>>(
   // which renders the inside alone - carries the versions it saw.
   const Inner: ComponentType<P> = refreshOn
     ? function RefreshOnSection(props: P): ReactNode {
+        const { Region, rendered } = watchRender(Component);
+
         return createElement(
           Fragment,
           null,
           createElement(
             RefreshOn as ComponentType<never>,
-            { key: "refreshOn", target: name, refreshOn, props } as never,
+            { key: "refreshOn", target: name, refreshOn, props, rendered } as never,
           ),
           createElement(
-            Component as ComponentType<never>,
+            Region as ComponentType<never>,
             { key: "section", ...(props as object) } as never,
           ),
         );

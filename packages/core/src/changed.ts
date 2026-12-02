@@ -861,25 +861,36 @@ async function key(): Promise<CryptoKey> {
   })());
 }
 
-/** A name's signature: the first 16 bytes of an HMAC, base64url, which is what rides in a url. */
+/**
+ * How long a signed name may be watched. A name copied out of a page - by
+ * someone since removed from the team it names - otherwise stayed watchable
+ * until the secret was rotated: no data, but when the team deployed, for as
+ * long as they cared to ask. A tab whose names expire is told so on its
+ * stream, renders the regions again as its visitor, and is handed fresh ones;
+ * a visitor who may no longer see the page is refused that render, and stops.
+ */
+export const NAMES_VALID_MS = 24 * 60 * 60 * 1000;
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * A name's signature, `<expiry>.<mac>`: the hour it expires in, base 36, and
+ * the first 16 bytes of an HMAC of that hour and the name, base64url - what
+ * rides in a url. Rounded up to the hour, so a name signed twice in an hour
+ * is signed once, and a shared render's bytes are the same for every tab.
+ */
 export function sign(name: string): Promise<string> {
+  const expires = Math.ceil((Date.now() + NAMES_VALID_MS) / HOUR_MS).toString(36);
   const { signatures } = keying();
-  let pending = signatures.get(name);
+  const id = expires + "\0" + name;
+  let pending = signatures.get(id);
 
   if (!pending) {
-    pending = (async () => {
-      const mac = await crypto.subtle.sign(
-        "HMAC",
-        await key(),
-        new TextEncoder().encode(name),
-      );
-
-      return base64url(new Uint8Array(mac).slice(0, 16));
-    })();
+    pending = (async () => expires + "." + (await signWith(await key(), id)))();
 
     // Bounded: a name with a visitor's id in it is a new entry per visitor.
     if (signatures.size > 10_000) signatures.clear();
-    signatures.set(name, pending);
+    signatures.set(id, pending);
   }
 
   return pending;
@@ -976,14 +987,33 @@ export async function verifyFor(purpose: string, message: string, signature: str
   return previous !== null && sameSignature(await signWith(previous, message), signature);
 }
 
-/** Whether `signature` is this name's, under the secret or the one a rotation is leaving. */
-async function verify(name: string, signature: string): Promise<boolean> {
-  if (sameSignature(await sign(name), signature)) return true;
+/**
+ * Whether `signature` is this name's, under the secret or the one a rotation
+ * is leaving - and if it is, whether it has expired. The expiry is checked
+ * only once the signature is, so a made-up name is refused rather than told
+ * to renew. A signature from before names expired - no expiry in it - is
+ * treated as expired when it is genuine: an open tab renews rather than stops.
+ */
+async function verify(name: string, signature: string): Promise<"valid" | "expired" | "refused"> {
+  const dot = signature.indexOf(".");
+  const expires = dot === -1 ? "" : signature.slice(0, dot);
+  const message = dot === -1 ? name : expires + "\0" + name;
+  const mac = signature.slice(dot + 1);
 
-  // Signed before a rotation: the old secret, if it is still accepted.
-  const previous = await previousKey();
+  if (dot !== -1 && !/^[0-9a-z]{1,8}$/.test(expires)) return "refused";
 
-  return previous !== null && sameSignature(await signWith(previous, name), signature);
+  let genuine = sameSignature(await signWith(await key(), message), mac);
+
+  if (!genuine) {
+    // Signed before a rotation: the old secret, if it is still accepted.
+    const previous = await previousKey();
+
+    genuine = previous !== null && sameSignature(await signWith(previous, message), mac);
+  }
+
+  if (!genuine) return "refused";
+
+  return dot !== -1 && parseInt(expires, 36) * HOUR_MS > Date.now() ? "valid" : "expired";
 }
 
 function base64url(bytes: Uint8Array): string {
@@ -1296,17 +1326,21 @@ export async function changes(request: Request): Promise<Response> {
 
   if (!entries) return new Response("Bad watch request.", { status: 400 });
 
-  for (const { name, signature } of entries) {
-    if (!(await verify(name, signature))) {
+  const since: Record<string, number> = {};
+  const expired: string[] = [];
+
+  for (const { name, version, signature } of entries) {
+    const verdict = await verify(name, signature);
+
+    if (verdict === "refused") {
       return new Response("Not a name this page was rendered with.", {
         status: 403,
       });
     }
+
+    if (verdict === "expired") expired.push(name);
+    else since[name] = version;
   }
-
-  const since: Record<string, number> = {};
-
-  for (const { name, version } of entries) since[name] = version;
 
   const encoder = new TextEncoder();
   let stream: Stream | null = null;
@@ -1334,6 +1368,12 @@ export async function changes(request: Request): Promise<Response> {
         names: new Set(Object.keys(since)),
         send: (name, version) => write(frame({ name, version })),
       };
+
+      // An expired name is not watched. It is reported at a version nothing
+      // is at, so the tab renders its regions again as its visitor - the
+      // render that decides whether they may still watch it - and the new
+      // render's names are signed afresh.
+      for (const name of expired) write(frame({ name, version: -1 }));
 
       stream = me;
       streams.add(me);
@@ -1424,7 +1464,10 @@ export const CHANGES_PATH = HEADER.changesPath;
 const HUB_HEADER = "x-rsc-changes-hub";
 /** The one instance every isolate's streams go to. */
 const HUB_INSTANCE = "rsc-kit-changes";
-/** What the header's value is the signature of. */
+/**
+ * What the header's value is the signature of, under a key of its own: signed as
+ * a name, any page whose refreshOn took it from a url would hand it out.
+ */
 const HUB_PROOF = "rsc-kit:changes-hub";
 
 interface HubNamespace {
@@ -1484,7 +1527,7 @@ async function hubStub(
 async function fromIsolate(request: Request): Promise<boolean> {
   const proof = request.headers.get(HUB_HEADER);
 
-  return proof !== null && (await verify(HUB_PROOF, proof));
+  return proof !== null && (await verifyFor("changes-hub", HUB_PROOF, proof));
 }
 
 /** Tell the hub something changed, so the tabs it holds hear at once. */
@@ -1503,7 +1546,7 @@ async function pokeHub(): Promise<void> {
     await stub.fetch(
       new Request("https://hub" + HEADER.changesPath, {
         method: "POST",
-        headers: { [HUB_HEADER]: await sign(HUB_PROOF) },
+        headers: { [HUB_HEADER]: await signFor("changes-hub", HUB_PROOF) },
       }),
     );
   } catch (error) {
@@ -1548,7 +1591,7 @@ export async function serveChanges(request: Request): Promise<Response> {
 
   const headers = new Headers(request.headers);
 
-  headers.set(HUB_HEADER, await sign(HUB_PROOF));
+  headers.set(HUB_HEADER, await signFor("changes-hub", HUB_PROOF));
 
   const held = await stub.fetch(new Request(request.url, { method: "GET", headers, signal: request.signal }));
 

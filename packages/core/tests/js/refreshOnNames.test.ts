@@ -73,3 +73,48 @@ test('a missing page is not a warning, and any other failure still is', async ()
   expect(warnings).toHaveLength(1)
   expect(warnings[0]).toContain('the version store is down')
 })
+
+// A name made from the url - `build:${params.build}` - signed beside a page
+// that then finds no such build was still in the payload: a visitor could
+// watch, by its timing, a record they cannot open.
+test('a region whose own render ends in notFound() hands out no names', async () => {
+  const { withRequest } = await import('../../src/request')
+  const { notFound } = await import('../../src/notFound')
+  const { RefreshOn, watchRender } = await import('../../src/js/refreshOn')
+
+  const namesBeside = async (Component: (props: object) => unknown) => {
+    const { Region, rendered } = watchRender(Component as never)
+    const element = RefreshOn({ target: 'page', refreshOn: ['build:9'], props: {} as never, rendered }) as unknown as {
+      props: { children: { type: (props: unknown) => Promise<unknown>; props: unknown } }
+    }
+    const { type, props } = element.props.children
+
+    return await withRequest(new Request('http://x/'), async () => {
+      const names = type(props)
+
+      try {
+        await (Region as unknown as (p: object) => unknown)({})
+      } catch {
+        // The page's own answer, rendered by its boundary.
+      }
+
+      return await names
+    })
+  }
+
+  expect(await namesBeside(async () => notFound())).toBeNull()
+  expect(await namesBeside(() => notFound())).toBeNull()
+  expect(await namesBeside(async () => 'the build')).not.toBeNull()
+
+  // Anything else is the page failing, not saying there is no record.
+  expect(await namesBeside(async () => { throw new Error('down') })).not.toBeNull()
+})
+
+test('a client component is passed through as it is: nothing this side can call', async () => {
+  const { watchRender } = await import('../../src/js/refreshOn')
+  const client = Object.assign(() => null, { $$typeof: Symbol.for('react.client.reference') })
+  const { Region, rendered } = watchRender(client as never)
+
+  expect(Region).toBe(client as never)
+  expect(await rendered).toBe(true)
+})

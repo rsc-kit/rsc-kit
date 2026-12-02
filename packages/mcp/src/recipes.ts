@@ -2109,6 +2109,12 @@ project's first package.json if it has none - and .env (RSC_BACKEND + a
 generated secret) and prints the Go wiring; go get github.com/rsc-kit/go.
 A new app: bun create rsc-kit --backend=<url>, or rsc-kit init in an empty
 directory, which starts one there.
+Laravel Go: laravelgo.Mount(route, func(ctx) http.Handler { return services.From(ctx).RSC })
+from github.com/rsc-kit/go/laravelgo, NOT route.Handle - a standard handler runs
+after Laravel Go saved the session, so a login is lost while answering 200.
+Build the endpoint in services with env.String("RSC_HOST_CALL_SECRET", "")
+(Laravel Go's .env is not in os.Getenv); auth.Attempt/auth.Logout/Session() take
+laravelgo.Request(ctx). Guide: /hosts/go/laravel-go.
 
 The backend writes rsc-host.json at the project root (beside vite.config.ts):
 { "actions": { module: { export: "Function.name" } }, "functions": ["Function.name", ...] }.

@@ -116,19 +116,54 @@ describe('what counts as unreachable', () => {
 })
 
 describe('a navigation that fails is not silent', () => {
-  test('it announces the failure rather than doing nothing at all', async () => {
-    // Before this the click cleared its own pending state and the page stayed
-    // as it was: no error, no fallback, nothing an app could react to.
+  function onLine(value: boolean) {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => value })
+  }
+
+  function heard(event: string, run: () => Promise<unknown>) {
+    const seen: unknown[] = []
+    const on = (e: Event) => seen.push((e as CustomEvent).detail)
+    window.addEventListener(event, on)
+
+    return run().finally(() => window.removeEventListener(event, on)).then(() => seen)
+  }
+
+  afterEach(() => onLine(true))
+
+  test('online, nothing answering is the server down: the document is loaded, as a link would', async () => {
+    // A stopped dev server or a restarting deploy. Before this the click
+    // did nothing at all; the browser's own error page says what happened.
     serverThat('unreachable')
+    onLine(true)
 
-    const seen: string[] = []
-    const onError = (e: Event) => seen.push((e as CustomEvent).detail.url)
-    window.addEventListener('rsc-navigate-error', onError)
+    const loads = await heard('rsc-kit:document-load', () => navigate('/nowhere').catch(() => {}))
 
-    await navigate('/nowhere').catch(() => {})
-    window.removeEventListener('rsc-navigate-error', onError)
+    expect(loads).toEqual([{ url: '/nowhere', reason: 'unreachable' }])
+  })
 
-    expect(seen).toEqual(['/nowhere'])
+  test('offline, the page stays and the failure is announced', async () => {
+    // A visitor on a train keeps the page they have: no browser error page,
+    // useOnline() false, and an event an app can show something for.
+    serverThat('unreachable')
+    onLine(false)
+
+    let loads: unknown[] = []
+    const errors = await heard('rsc-navigate-error', async () => {
+      loads = await heard('rsc-kit:document-load', () => navigate('/nowhere').catch(() => {}))
+    })
+
+    expect(loads).toEqual([])
+    expect(errors.map((e) => (e as { url: string }).url)).toEqual(['/nowhere'])
+  })
+
+  test('a server that answers with an error is not taken for one that is down', async () => {
+    // Something answered: the error is the page's to show, not the browser's.
+    serverThat('errors')
+    onLine(true)
+
+    const loads = await heard('rsc-kit:document-load', () => navigate('/broken').catch(() => {}))
+
+    expect(loads).toEqual([])
   })
 })
 

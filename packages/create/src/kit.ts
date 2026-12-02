@@ -25,7 +25,7 @@ export interface Kit {
 }
 
 export const KITS: Record<string, Kit> = {
-  // Bun or Node, whichever ran create: its setup builds for that runtime.
+  // Bun or Node, whichever ran create: its setup installs with that one.
   js: {
     repository: 'rsc-kit/js-starter-kit',
     packageManager: (bun) => (bun ? 'bun' : 'npm'),
@@ -144,9 +144,10 @@ export async function createFromKit(o: KitOptions): Promise<string[]> {
   // Not inside a repository that is already there: see index.ts.
   if (o.git && !insideRepository(o.dir)) run('git init --quiet')
 
-  // The kit's setup writes .env with fresh secrets and builds the app.
+  // The kit's setup writes .env with fresh secrets and installs; dev writes
+  // the server-action stubs as it starts, so there is no build to wait for.
   if (o.install) {
-    o.log('Setting up: dependencies, .env and a first build…')
+    o.log('Setting up: dependencies and .env…')
 
     if (!setup.every(run)) {
       o.log('Setup did not finish; the files are there. Run it again yourself:')

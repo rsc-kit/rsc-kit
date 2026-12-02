@@ -53,6 +53,22 @@ So the value only changes when something is tried. A tab sitting idle on a
 dead connection reports online until the next navigation, prefetch or action
 fails.
 
+### When a link can't reach the server
+
+A navigation that gets no answer at all does one of two things, depending on
+what the browser says about its own connection:
+
+- **The browser is offline** (`navigator.onLine` is `false`): the page stays as
+  it was, `useOnline()` turns `false`, and an `rsc-navigate-error` event is
+  dispatched on `window` with the url. Nothing is lost from the screen.
+- **The browser is online**: the server is down, not the connection - a
+  stopped dev server, a deploy that is restarting. The url is loaded as a
+  document, as a plain link would be, and the browser shows its own error
+  page. A click that did nothing would look like a broken link.
+
+A server that answers with an error is neither: the page's error boundary
+shows it.
+
 ### During a server render
 
 `useOffline()` returns `false` on the server, and `useOnline()` returns `true`.

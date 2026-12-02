@@ -896,6 +896,12 @@ import { useOnline } from '@rsc-kit/core/useOnline'
 const online = useOnline()
 \`\`\`
 
+A navigation nothing answers: offline (navigator.onLine false) the page stays,
+useOnline() is false and window gets an rsc-navigate-error event; online it is
+the server that is down, and the url is loaded as a document so the browser
+shows its error. Do NOT add a fetch wrapper or a "server unreachable" reload
+in the app for it.
+
 There is no push and no background sync. Push needs a subscription endpoint and
 a sender; background sync needs idempotent replay. Both are the app's decisions.
 

@@ -7,7 +7,7 @@
 // however many regions, reopened only when the set of names changes, closed
 // while the tab is hidden and caught up when it is seen again.
 
-import { refresh, refreshOnChange } from "./router.js";
+import { refreshOnChange } from "./router.js";
 
 /** The names a region is live on, as the server rendered them: version at render and signature. */
 export interface Registration {
@@ -42,7 +42,7 @@ function listen(): void {
 
   listening = true;
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) return schedule();
+    if (!document.hidden) return schedule(), retryOwed(true);
 
     // Hidden tabs do not hold a connection. Nothing is missed: seen again,
     // the stream reopens at the versions this tab holds and every name that
@@ -53,7 +53,7 @@ function listen(): void {
       );
     close();
   });
-  window.addEventListener("online", schedule);
+  window.addEventListener("online", () => (schedule(), retryOwed(true)));
 }
 
 /** Many regions register in one commit; one reconcile serves them all. */
@@ -207,23 +207,59 @@ function apply(name: string, version: number): void {
     const targets = pending;
 
     pending = null;
-    if (!targets) return;
-
-    // The page re-renders its sections with it, so refreshing both is twice.
-    if (targets.has("page")) {
-      void refresh("page").catch(() => {});
-
-      return;
-    }
-
-    // Saying which change asked lets every tab asking about the same one
-    // share a single render of a shared section.
-    for (const [target, changes] of targets) {
-      void refreshOnChange(target, [...changes].sort().join(",")).catch(
-        () => {},
-      );
-    }
+    if (targets) run(targets);
   });
+}
+
+/** Regions whose refresh failed, with the changes they still owe the reader. */
+const owed = new Map<string, Set<string>>();
+let owedRetry: ReturnType<typeof setTimeout> | undefined;
+let owedFailures = 0;
+
+function run(targets: Map<string, Set<string>>): void {
+  // The page re-renders its sections with it, so refreshing both is twice.
+  const page = targets.get("page");
+
+  // Saying which change asked lets every tab asking about the same one
+  // share a single render of a shared section - and marks the refresh as
+  // the page's own, not the visitor's: it is applied whole, and a failure
+  // leaves the page as it was rather than in its error boundary.
+  for (const [target, changes] of page ? [["page", page] as const] : targets) {
+    refreshOnChange(target, [...changes].sort().join(",")).then(
+      () => {
+        owedFailures = 0;
+        owed.delete(target);
+      },
+      () => {
+        // A dropped connection on a train or flaky Wi-Fi: the page keeps
+        // what it showed and asks again, backing off, and at once when the
+        // browser is online or the tab is shown again.
+        const held = owed.get(target) ?? new Set<string>();
+
+        for (const change of changes) held.add(change);
+        owed.set(target, held);
+        clearTimeout(owedRetry);
+        if (++owedFailures <= 5)
+          owedRetry = setTimeout(retryOwed, 1000 * 2 ** (owedFailures - 1));
+      },
+    );
+  }
+}
+
+/** Ask again for what failed, if the region is still on the page. */
+function retryOwed(fresh?: boolean): void {
+  if (fresh) owedFailures = 0;
+  clearTimeout(owedRetry);
+  if (document.hidden) return;
+
+  const targets = new Map(
+    [...owed].filter(([target]) =>
+      [...registrations].some((entry) => entry.target === target),
+    ),
+  );
+
+  owed.clear();
+  if (targets.size) run(targets);
 }
 
 /** For tests. */
@@ -232,4 +268,7 @@ export function resetChanges(): void {
   close();
   failures = 0;
   pending = null;
+  owed.clear();
+  owedFailures = 0;
+  clearTimeout(owedRetry);
 }

@@ -763,8 +763,15 @@ function fetchRscPayload(
  * resolves client references through its own browser runtime, and React 19
  * hoists document metadata into <head>. Nothing needs injecting from headers.
  */
-function deserializeResponse(response: Response): Promise<ReactNode> {
-  return deserializeStream(response.body!);
+function deserializeResponse(response: Response, whole?: boolean): Promise<ReactNode> {
+  // A refresh nobody asked for is applied whole or not at all. React takes the
+  // tree at its first row, and a connection that drops after that rejects the
+  // rows still owed inside the page - "network error" in the route's error
+  // boundary, over a page that was fine. Read to the end first, and a drop is
+  // a failed refresh the page never sees.
+  return whole
+    ? response.arrayBuffer().then((bytes) => deserializeStream(new Response(bytes).body!))
+    : deserializeStream(response.body!);
 }
 
 function deserializeStream(stream: ReadableStream): Promise<ReactNode> {
@@ -951,6 +958,8 @@ export async function navigate(
      * and the history entry stay; what a prefetch kept is not the answer.
      */
     notFound?: boolean;
+    /** Internal: a refresh a change asked for, not the visitor - see deserializeResponse. */
+    background?: boolean;
   },
 ): Promise<void> {
   const redirectsFollowed = opts?.redirectsFollowed ?? 0;
@@ -1250,7 +1259,7 @@ export async function navigate(
         nextLayouts = served.chain;
       }
 
-      treePromise = deserializeResponse(response);
+      treePromise = deserializeResponse(response, opts?.background);
     }
 
     let tree: ReactNode;
@@ -1352,6 +1361,10 @@ export async function navigate(
 
       return;
     }
+
+    // A refresh a change asked for is not the visitor's to hear about: the
+    // page they are reading stays, and the watcher asks again.
+    if (opts?.background) throw err;
 
     // Nothing answered, and the browser says it is online: the server is
     // down, not the visitor's connection - a stopped dev server, a deploy
@@ -1494,7 +1507,7 @@ export async function refresh(target = "page", changedBy?: string): Promise<void
       );
     }
 
-    setSlot(target, await deserializeResponse(response));
+    setSlot(target, await deserializeResponse(response, changedBy !== undefined));
 
     return;
   }
@@ -1526,7 +1539,7 @@ export async function refresh(target = "page", changedBy?: string): Promise<void
   // looks fine until a page has a second scroller in it.
   const positions = scrollPositions();
 
-  await navigate(url as Route, { replace: true, preserveScroll: true });
+  await navigate(url as Route, { replace: true, preserveScroll: true, background: changedBy !== undefined });
 
   restoreScroll(positions);
 }

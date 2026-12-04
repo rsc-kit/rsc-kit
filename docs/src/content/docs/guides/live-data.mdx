@@ -285,6 +285,11 @@ region:
   and the server's log says why.
 - **The tab is in the background.** A hidden tab stops watching and the
   console says so. When it's shown again it catches up on whatever changed.
+- **The connection dropped during a refresh.** A refresh a change asked for
+  is applied once all of it has arrived, so a connection lost partway leaves
+  the page as it was, never in its error boundary. It asks again after a
+  second, then backing off, and at once when the browser is back online or
+  the tab is shown.
 - **It works locally but not in production.** There is more than one instance;
   see [running more than one server](#running-more-than-one-server).
 - **The change was made outside your code.** See

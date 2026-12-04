@@ -141,6 +141,7 @@ describe("watching", () => {
     await settle();
 
     expect(refreshed).toEqual(["page"]);
+    expect(asked).toEqual(["page team:1@1"]);
   });
 
   test("a region re-registering at a new version does not reopen the stream for nothing; a new name does", async () => {
@@ -228,5 +229,77 @@ describe("watching", () => {
 
     // Both changes in one tick: one refresh, naming both, in a stable order.
     expect(asked).toEqual(["repos team:1:members@2,team:1:repos@4"]);
+  });
+});
+
+describe("a refresh that fails", () => {
+  /** __rsc_refresh failing the first `times` calls, as a dropped connection does. */
+  function failing(times: number) {
+    let calls = 0;
+
+    (
+      window as unknown as {
+        __rsc_refresh: (t: string, c?: string) => Promise<void>;
+      }
+    ).__rsc_refresh = async (target, changedBy) => {
+      refreshed.push(target);
+      if (changedBy) asked.push(target + " " + changedBy);
+      if (++calls <= times) throw new TypeError("network error");
+    };
+  }
+
+  test("is asked again with backoff, for the same changes, until it lands", async () => {
+    failing(2);
+    register({ target: "repos", names: { "team:1:repos": [3, "a"] } });
+    await settle();
+
+    FakeSource.instances[0].send({ name: "team:1:repos", version: 4 });
+    await settle();
+    expect(refreshed).toEqual(["repos"]);
+
+    await new Promise((r) => setTimeout(r, 1_050));
+    expect(refreshed).toEqual(["repos", "repos"]);
+
+    await new Promise((r) => setTimeout(r, 2_050));
+    expect(asked).toEqual([
+      "repos team:1:repos@4",
+      "repos team:1:repos@4",
+      "repos team:1:repos@4",
+    ]);
+
+    // It landed: nothing more is owed.
+    await new Promise((r) => setTimeout(r, 4_100));
+    expect(refreshed.length).toBe(3);
+  }, 15_000);
+
+  test("is asked again at once when the browser comes back online", async () => {
+    failing(1);
+    register({ target: "page", names: { "team:1": [0, "p"] } });
+    await settle();
+
+    FakeSource.instances[0].send({ name: "team:1", version: 1 });
+    await settle();
+    window.dispatchEvent(new Event("online"));
+    await settle();
+
+    // The page's refresh says it is a change's, so it is applied whole.
+    expect(asked).toEqual(["page team:1@1", "page team:1@1"]);
+  });
+
+  test("is not asked again for a region no longer on the page", async () => {
+    failing(1);
+    const forget = register({
+      target: "repos",
+      names: { "team:1:repos": [3, "a"] },
+    });
+    await settle();
+
+    FakeSource.instances[0].send({ name: "team:1:repos", version: 4 });
+    await settle();
+    forget();
+    window.dispatchEvent(new Event("online"));
+    await settle();
+
+    expect(refreshed).toEqual(["repos"]);
   });
 });

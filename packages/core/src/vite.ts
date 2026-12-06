@@ -5566,7 +5566,7 @@ import { answerAtBuild, awaitingBuildAnswer, buildAnswerer, buildBudget, onBuild
 import { backendVersions, installBackendVersionSource } from ${JSON.stringify(join(packageDir, "changed"))}
 import { RefreshOn, watchRender } from ${JSON.stringify(join(packageDir, "js/refreshOn"))}
 import { prerenderedBeside } from ${JSON.stringify(join(packageDir, "files"))}
-import { observeServed } from ${JSON.stringify(join(packageDir, "served"))}
+import { observeServed, quietAllowed } from ${JSON.stringify(join(packageDir, "served"))}
 import { renderToReadableStream, decodeReply, decodeAction, decodeFormState, loadServerAction } from '@vitejs/plugin-rsc/rsc'
 import { isQuery, queryCacheControl, isQueryValidationError, queryRefusal } from ${JSON.stringify(join(packageDir, "query"))}
 import { isActionValidationError, isActionRefusal, isClientBuilt, turnedAwayStatus } from ${JSON.stringify(join(packageDir, "action"))}
@@ -8578,6 +8578,11 @@ ${backendPathConsts()}${fallbackOrigin === false ? "" : FALLBACK_CONSTS.replace(
 let devHandler: ((request: Request) => Promise<Response | null>) | null = null
 ${devServer && devOverlay ? "let devRenders: typeof import(" + JSON.stringify(join(packageDir, "devRenders")) + ") | null = null\n" : ""}
 export default async function handler(request: Request): Promise<Response> {
+  // Bun.serve() would cut a quiet stream at 10 s; see quietAllowed.
+  return quietAllowed(request, observed)
+}
+
+async function observed(request: Request): Promise<Response> {
   // instrumentation.ts's onRequest(), once each response is over - streamed to
   // the end, or cut off. Not for the startup probe: no visitor asked for it.
   if (__instrumentation.onRequest && request.headers.get('x-rsc-kit-startup') === null) {

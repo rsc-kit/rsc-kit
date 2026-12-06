@@ -118,3 +118,93 @@ function pickHeaders(headers: Headers, names: readonly string[]): Readonly<Recor
 function failed(error: unknown): void {
   console.error("[rsc-kit] instrumentation.ts onRequest() failed:", error);
 }
+
+/** What srvx puts on a request under Bun: the server that took it. */
+type BunTimeout = { timeout(request: Request, seconds: number): void };
+
+/**
+ * Bun's own idle timeout, which a connection goes back to once its response
+ * is over. Nothing sets another: not Nitro's bun preset, not srvx.
+ */
+const BUN_IDLE_SECONDS = 10;
+
+/**
+ * Let a response be quiet for as long as its render takes, under Bun.
+ *
+ * Bun.serve() closes a connection that has written nothing for its
+ * idleTimeout - 10 s - and mid-response too. A page whose shell had gone out
+ * and whose Suspense boundary waited on a slow backend call lost the rest of
+ * it: the browser read a cut stream, and the route's error boundary replaced
+ * a page Node would have finished late. A render decides how long it takes,
+ * and each host call has its own timeout, so the timer is off while the
+ * response is open.
+ *
+ * Only while: Bun keeps a per-request timeout for the connection after the
+ * response, and 0 left a kept-alive socket that nobody used open forever. The
+ * timer goes back to Bun's own when the body ends, or the client leaves.
+ *
+ * Not under Node, whose server does not time a response out, and not when
+ * the request did not come through srvx.
+ */
+export async function quietAllowed(
+  request: Request,
+  serve: (request: Request) => Promise<Response>,
+): Promise<Response> {
+  const server = (request as { runtime?: { bun?: { server?: Partial<BunTimeout> } } }).runtime?.bun?.server;
+
+  if (typeof server?.timeout !== "function") return serve(request);
+
+  const timer = server as BunTimeout;
+  let restored = false;
+  const restore = () => {
+    if (restored) return;
+    restored = true;
+
+    try {
+      timer.timeout(request, BUN_IDLE_SECONDS);
+    } catch {
+      // The socket is gone already: nothing is left to time.
+    }
+  };
+
+  timer.timeout(request, 0);
+
+  let response: Response;
+
+  try {
+    response = await serve(request);
+  } catch (error) {
+    restore();
+    throw error;
+  }
+
+  if (!response.body) {
+    restore();
+    return response;
+  }
+
+  const reader = response.body.getReader();
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+
+        if (done) {
+          restore();
+          controller.close();
+        } else {
+          controller.enqueue(value);
+        }
+      } catch (error) {
+        restore();
+        controller.error(error);
+      }
+    },
+    cancel(reason) {
+      restore();
+      return reader.cancel(reason);
+    },
+  });
+
+  return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+}

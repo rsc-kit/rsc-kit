@@ -6,7 +6,7 @@
  * body, so these are the cases it has to tell apart: finished, cut off, failed.
  */
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
-import { observeServed, type ServedRequest } from '../../src/served'
+import { observeServed, quietAllowed, type ServedRequest } from '../../src/served'
 
 const encoder = new TextEncoder()
 
@@ -171,5 +171,69 @@ describe('a logger that fails does not fail the page', () => {
     expect(await response.text()).toBe('the page')
     await Bun.sleep(20)
     expect(consoleError).toHaveBeenCalled()
+  })
+})
+
+/**
+ * Bun.serve() closes a connection that has written nothing for 10 s, mid-
+ * response too, and cut a page whose Suspense boundary waited on a slow call.
+ * The timer is off while the response is open, and back once it is over: Bun
+ * keeps the setting for the connection, and a kept-alive socket left at 0
+ * would never close.
+ */
+describe('a response may be quiet for as long as it takes, under Bun', () => {
+  function underBun(): { request: Request; set: number[] } {
+    const set: number[] = []
+    const request = new Request('https://app.test/orders')
+    const server = { timeout: (r: Request, seconds: number) => void (r === request && set.push(seconds)) }
+    Object.defineProperty(request, 'runtime', { value: { name: 'bun', bun: { server } } })
+
+    return { request, set }
+  }
+
+  test('off while the page streams, back to Bun’s own when it ends', async () => {
+    const { request, set } = underBun()
+    const page = held()
+
+    const response = await quietAllowed(request, async () => page.response)
+    expect(set).toEqual([0])
+
+    const text = response.text()
+    page.push('<p>shell</p>')
+    page.push('<p>late</p>')
+    page.end()
+
+    expect(await text).toBe('<p>shell</p><p>late</p>')
+    expect(set).toEqual([0, 10])
+  })
+
+  test('back when the visitor leaves, or the body fails', async () => {
+    const left = underBun()
+    const leaving = await quietAllowed(left.request, async () => held().response)
+    await leaving.body!.cancel()
+    expect(left.set).toEqual([0, 10])
+
+    const broke = underBun()
+    const page = held()
+    const failing = await quietAllowed(broke.request, async () => page.response)
+    const read = failing.text()
+    page.fail(new Error('render failed'))
+    await expect(read).rejects.toThrow('render failed')
+    expect(broke.set).toEqual([0, 10])
+  })
+
+  test('back at once for a response with no body, and for a handler that throws', async () => {
+    const redirect = underBun()
+    await quietAllowed(redirect.request, async () => new Response(null, { status: 303, headers: { location: '/' } }))
+    expect(redirect.set).toEqual([0, 10])
+
+    const threw = underBun()
+    await expect(quietAllowed(threw.request, async () => { throw new Error('boom') })).rejects.toThrow('boom')
+    expect(threw.set).toEqual([0, 10])
+  })
+
+  test('anywhere else the response is the handler’s own, untouched', async () => {
+    const page = new Response('hello')
+    expect(await quietAllowed(new Request('https://app.test/'), async () => page)).toBe(page)
   })
 })

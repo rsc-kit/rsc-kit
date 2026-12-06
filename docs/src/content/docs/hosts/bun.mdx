@@ -91,6 +91,13 @@ line.
   ```ts
   const unique = (error.code ?? error.errno) === '23505';
   ```
+- **`Bun.serve()` closes a connection that has written nothing for 10 seconds**,
+  mid-response too. A built app is not cut: while a page streams, a Suspense
+  boundary may wait on a slow call for as long as it takes, as it can on Node,
+  and the connection goes back to Bun's 10 seconds once the page is over.
+  A server you start yourself around `createRscHandler()` sets
+  [`idleTimeout`](https://bun.sh/docs/api/http) to the longest render it allows
+  (at most 255; `0` turns it off).
 - **Bun's `setTimeout(0)` is a real millisecond**, as Node's is. Nothing to
   do; worth knowing when a test counts ticks.
 

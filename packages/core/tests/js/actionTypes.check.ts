@@ -173,6 +173,15 @@ export async function postedForm(form: FormData) {
   return id
 }
 
+// A backend's refusal data is unchecked, so unknown: the caller narrows it.
+export async function blockedOrder(form: FormData) {
+  const order = await storeOrder(form)
+  // @ts-expect-error - unknown until narrowed
+  order.refusal?.blockers
+  const refusal: unknown = order.refusal
+  return refusal
+}
+
 // useAction's onSuccess gets the data, as for an action built on the client.
 export function stubAsHookAction() {
   return useAction(storeOrder, {
@@ -192,6 +201,12 @@ export const stubSuccess: NonNullable<StubFormProps['onSuccess']> = (order) => {
   const id: number | undefined = order.data?.id
   return id
 }
+
+// formRefusal on a stub's form is unknown in the same way.
+type StubRenderProps = Parameters<Extract<StubFormProps['children'], (...args: never[]) => unknown>>[0]
+export const stubRefusal = (props: StubRenderProps): unknown => props.formRefusal
+// @ts-expect-error - unknown, not the shape of any schema
+export const stubRefusalShape = (props: StubRenderProps) => props.formRefusal.blockers
 
 type JsFormProps = ComponentProps<typeof Form<Record<string, unknown>, typeof create>>
 

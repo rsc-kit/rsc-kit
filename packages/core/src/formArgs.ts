@@ -86,8 +86,10 @@ export function markHostAction<F extends Function>(fn: F, target: string): F {
  * validationErrors, each message written for the person asking. Anything else
  * is a failure, and a redirect is an instruction: both are thrown on.
  *
- * A refusal's data is not sent: a stub has no .refusal(schema) to check it
- * against.
+ * A refusal's data (Rsc::refuse('Still in use', $data), RefuseWith) is the
+ * result's refusal, as the backend wrote it. It is not checked against a
+ * schema - a stub has no .refusal() - any more than the backend's value is:
+ * the backend chose to send both. Typed unknown, for the caller to narrow.
  */
 export async function hostAction(
   global: string,
@@ -103,13 +105,7 @@ export async function hostAction(
     if (isActionValidationError(error)) return hostResult({ validationErrors: error.errors }, error)
 
     if (isActionRefusal(error)) {
-      if (error.data !== undefined) {
-        console.error(
-          '[rsc-kit] ' + target + ' refused with data, and a backend stub has no .refusal(schema) to check it - the message was sent, the data was not: ' + error.message,
-        )
-      }
-
-      return hostResult({ serverError: error.message }, error)
+      return hostResult(error.data === undefined ? { serverError: error.message } : { serverError: error.message, refusal: error.data }, error)
     }
 
     if (turnedAwayStatus(error) !== null) return hostResult({ serverError: (error as Error).message }, error)

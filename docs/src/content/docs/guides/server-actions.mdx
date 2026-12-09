@@ -381,6 +381,10 @@ if (result.serverError) toast.error(result.serverError)
   action's own `notFound()`). An action has no not-found
   page, so a 404 is the message, never a 500. The status itself isn't passed
   on.
+- What the backend refused with beside its message (Laravel's
+  `Rsc::refuse('Still in use', $data)`, Go's `RefuseWith`) is `result.refusal`,
+  and a form's `formRefusal`. A stub has no `.refusal(schema)` to check it
+  against, so it is typed `unknown`: narrow it before reading it.
 - Input the backend refused, with `fieldErrors()` or a `ValidationException`,
   is `result.validationErrors`.
 - A redirect is `result.redirected`, as for any action.
@@ -389,9 +393,10 @@ if (result.serverError) toast.error(result.serverError)
 Through a generated stub, `<Form action={orders.delete}>` and `useAction` read
 the result as they read any action's: the refusal as `formError` or `serverError`, the fields under
 their inputs. Check `serverError` and `redirected` before a success toast or a
-navigation after an `await`. A refusal's data isn't sent, since there is no
-`.refusal(schema)` to check it against. To act on it, call the backend with
-`rpc()` from an action built with `createActionClient()` that declares one.
+navigation after an `await`. A refusal's data is `formRefusal` or
+`result.refusal`, typed `unknown` since there is no `.refusal(schema)` to check
+it against. For it typed and checked, call the backend with `rpc()` from an
+action built with `createActionClient()` that declares one.
 
 ## Setting a cookie
 

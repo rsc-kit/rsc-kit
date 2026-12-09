@@ -64,6 +64,9 @@ const backend: Record<string, (...args: unknown[]) => Promise<unknown>> = {
   // A record the platform could not find: Refuse(404, ...), as Go answers for
   // a cron job that was deleted.
   'Crons.run': async () => platform('Crons.run', 7),
+  // Refused with something to act on: Laravel's Rsc::refuse('Still in use',
+  // ['blockers' => ...]), Go's RefuseWith - as the endpoint answers it.
+  'Projects.delete': async () => blocked('Projects.delete', 7),
   // Failed there - see notifyMe.
   Notification: async () => failing('Notification', { email: 'a@b.c' }),
 }
@@ -92,6 +95,22 @@ const platform = httpHostCalls({
       headers: { 'Content-Type': 'application/json' },
     })) as never,
 })
+
+const blocked = httpHostCalls({
+  endpoint: 'http://platform.test/_rsc/call',
+  secret: 's',
+  fetch: (async () =>
+    new Response(
+      JSON.stringify({ error: 'Still in use', refusalStatus: 409, refusalData: { blockers: [{ id: 7, href: '/orders/7' }] } }),
+      { status: 409, headers: { 'Content-Type': 'application/json' } },
+    )) as never,
+})
+
+export async function deleteProject(...args: unknown[]) {
+  return await hostAction('__e2eBackend', 'Projects.delete', args, [])
+}
+
+markHostAction(deleteProject, 'Projects.delete')
 
 export async function runCron(...args: unknown[]) {
   return await hostAction('__e2eBackend', 'Crons.run', args, [])

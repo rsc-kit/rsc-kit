@@ -593,9 +593,11 @@ page's own list - a refusal decided at the moment of the write knows what is
 blocking it now. A backend refuses the same way (Laravel Rsc::refuse(), Go
 RefuseWith) and arrives as the same result.refusal. Data from an action with
 no .refusal(schema) is not sent. Through a generated stub (<Form
-action={ordersDelete}>) only the MESSAGE arrives, as formError: a stub has no
-.refusal(schema), so the data is left out and the log says so -
-to act on it, call rpc() from a createActionClient action with .refusal(schema).
+action={ordersDelete}>) the message is formError and the data formRefusal (a
+direct await: result.refusal), sent as the backend wrote it and typed unknown -
+a stub has no .refusal(schema) - so narrow it: (formRefusal as Blockers |
+undefined)?.blockers. For it typed and checked, call rpc() from a
+createActionClient action with .refusal(schema).
 Awaited DIRECTLY, a stub RESOLVES { serverError: message } for a refusal - check
 result.serverError (and result.redirected) before a success toast or a
 navigation; the status is not passed on. <Form> shows it as formError, useAction

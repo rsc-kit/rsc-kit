@@ -84,6 +84,9 @@ if (result.serverError) toast.error(result.serverError)
 - **A refusal resolves.** A call the backend refuses
   (`rsckit.Refuse(429, "slow down")`) resolves with `{ serverError }`, the
   message, and `<Form>` shows it as `formError`. The status isn't passed on.
+  `rsckit.RefuseWith(409, "still in use", data)` adds the data, which is
+  `result.refusal` (a form's `formRefusal`), typed `unknown` since nothing
+  checks it on the way.
 - **Invalid input resolves.** An input the backend refuses (`rsckit.Invalid`)
   is `result.validationErrors`, the messages under each field.
 - **Only a failure rejects:** a 500, a backend that is down, a network error.

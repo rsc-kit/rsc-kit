@@ -26,7 +26,7 @@ afterEach(() => {
 // What a generated stub is: typed HostResult, which a handler unwraps.
 const stub = (args: unknown[] = []) => hostAction('__testBackend', 'Orders.cancel', args, [])
 // Read as the ActionResult it is at runtime: the brand is a type, never a key.
-const call = (args: unknown[] = []): Promise<ActionResult<unknown>> => stub(args)
+const call = (args: unknown[] = []): Promise<ActionResult<unknown, unknown>> => stub(args)
 
 describe('hostAction', () => {
   test("the backend's value is the data, and it is called with the function's name and arguments", async () => {
@@ -52,6 +52,14 @@ describe('hostAction', () => {
     answering(async () => refuse('Already shipped', undefined, { status: 409 }))
 
     expect(await call()).toEqual({ serverError: 'Already shipped' })
+  })
+
+  test("a refusal with data carries it as the refusal, as the backend wrote it", async () => {
+    const blockers = [{ id: 7, href: '/orders/7' }]
+
+    answering(async () => refuse('Still in use', { blockers }))
+
+    expect(await call()).toEqual({ serverError: 'Still in use', refusal: { blockers } })
   })
 
   test('invalid fields are the validationErrors', async () => {

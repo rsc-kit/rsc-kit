@@ -62,3 +62,16 @@ test('a backend 404 behind a plain action reaches the form as its message, not a
   await page.locator('#gone-direct').click()
   await expect(page.locator('#gone-direct')).toHaveText('refused: That cron job no longer exists')
 })
+
+// Laravel's Rsc::refuse('Still in use', $data), Go's RefuseWith: the message
+// is the form's error and the data its formRefusal, for the page to act on.
+test("a backend's refusal with data reaches the form as formRefusal", async ({ page }) => {
+  await page.goto('/refusal')
+  await hydrated(page)
+
+  await page.locator('#blocked-submit').click()
+
+  await expect(page.locator('#blocked-error')).toHaveText('Still in use')
+  await expect(page.locator('.blocker')).toHaveText(['Order 7'])
+  await expect(page.locator('.blocker')).toHaveAttribute('href', '/orders/7')
+})

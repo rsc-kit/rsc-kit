@@ -52,7 +52,9 @@ func main() {
 	})
 
 	// What the browser calls: a server action, create in server-actions/orders. A
-	// form posting to it sends its fields as NewOrder.
+	// form posting to it sends its fields as NewOrder. The form is on the public
+	// home page, so anyone may call it: rsckit.Public says so. An action behind a
+	// sign-in is rsckit.Guarded(signedIn), its check run before the fields bind.
 	reg.HandleAction("Orders.create", func(ctx context.Context, in NewOrder) (Created, error) {
 		if strings.TrimSpace(in.Name) == "" {
 			return Created{}, rsckit.InvalidField("name", "The name field is required.")
@@ -62,7 +64,7 @@ func main() {
 		rsckit.Revalidate(ctx, "page")
 
 		return Created{Created: in.Name}, nil
-	})
+	}, rsckit.Public)
 
 	// The guards app/admin/middleware.ts names.
 	//

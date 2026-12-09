@@ -1,2 +1,4 @@
 github.com/rsc-kit/go v0.25.0 h1:DvaQdEPvS8LwIcgmdF2Bsknf0rODHnSnraTTPVNijBM=
 github.com/rsc-kit/go v0.25.0/go.mod h1:54RVxufIdgRy6wBfhW7zUqqmcsiCAP6PGD510W3fLdc=
+github.com/rsc-kit/go v0.27.0 h1:Ov3xlg+p6wmQ0kH2V5ZS7vM4X1jqxoKg3pxwtyb7OW4=
+github.com/rsc-kit/go v0.27.0/go.mod h1:54RVxufIdgRy6wBfhW7zUqqmcsiCAP6PGD510W3fLdc=

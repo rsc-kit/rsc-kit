@@ -850,6 +850,42 @@ describe('what the app imports but nobody writes', () => {
     rmSync(root, { recursive: true, force: true })
   }, 120_000)
 
+  // A dev server holds the app's lock, and an agent or CI runs a typecheck
+  // beside it. typegen is no second dev server: it writes the types and
+  // returns, rather than waiting - forever - for the server to stop.
+  test('typegen beside a running dev server writes the types and returns, and leaves its lock alone', async () => {
+    const root = mkdtempSync(join(tmpRoot(), 'beside-'))
+
+    mkdirSync(join(root, 'src', 'app', 'orders'), { recursive: true })
+    writeFileSync(join(root, 'src', 'app', 'page.tsx'), 'export default function P() { return null }')
+    writeFileSync(join(root, 'src', 'app', 'orders', 'page.tsx'), 'export default function P() { return null }')
+    writeFileSync(join(root, 'package.json'), '{"type":"module"}')
+    writeFileSync(
+      join(root, 'vite.config.mjs'),
+      `import { rscKit } from ${JSON.stringify(join(packageRoot, 'src/vite.ts'))}\n` +
+        `export default { plugins: [rscKit({ projectRoot: ${JSON.stringify(root)} })] }\n`,
+    )
+
+    // The dev server: a live process that is not this one.
+    const lock = join(root, 'node_modules', '.vite', 'rsc-kit-dev.json')
+    const held = JSON.stringify({ pid: process.ppid, url: 'http://localhost:5173' })
+
+    mkdirSync(join(root, 'node_modules', '.vite'), { recursive: true })
+    writeFileSync(lock, held)
+
+    const { typegen } = await import('../../src/typegen')
+    const waited = await Promise.race([
+      typegen(root).then(() => false),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 20_000)),
+    ])
+
+    expect(waited).toBe(false)
+    expect(readFileSync(join(root, '.rsc-kit', 'rsc-routes.d.ts'), 'utf-8')).toContain('/orders')
+    expect(readFileSync(lock, 'utf-8')).toBe(held)
+
+    rmSync(root, { recursive: true, force: true })
+  }, 60_000)
+
   test('make:form takes the name rpc() uses, and imports the action from its class module', async () => {
     const root = mkdtempSync(join(tmpRoot(), 'form-'))
     const manifest = {

@@ -23,6 +23,16 @@ export const searchParams = schema<{ page: number }>((value) => {
     : { issues: [{ message: 'must be a positive integer', path: ['page'] }] }
 })
 
+// Given the parsed params, as the page is: refusing the url is its 404, and
+// the raw "banana" never reaches the lookup the type promised it a number for.
+export async function generateMetadata({ params: p }: PageProps<typeof params>) {
+  const { id } = await p
+
+  if (typeof id !== 'number') throw new Error('generateMetadata was given ' + JSON.stringify(id))
+
+  return { title: `Item ${id + 1}` }
+}
+
 export default async function TypedPage({ params: p, searchParams: s }: PageProps<typeof params, typeof searchParams>) {
   const { id } = await p
   const { page } = await s

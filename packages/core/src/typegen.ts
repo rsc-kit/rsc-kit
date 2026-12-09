@@ -20,7 +20,7 @@ import { withoutSources } from "./hostSources.js";
 
 interface PluginLike {
   name?: string;
-  config?: (config: object, env: { command: string; mode: string }) => unknown;
+  config?: (config: object, env: { command: string; mode: string; rscKitTypegen?: boolean }) => unknown;
   api?: { generatedFiles?: () => string[]; info?: () => Record<string, unknown>; sourceDir?: () => string };
 }
 
@@ -63,6 +63,9 @@ export async function typegen(root = cwd(), check = false): Promise<string[]> {
   // warning, when the question is whether what is committed is current.
   const env = check ? { command: "build", mode: "production" } : { command: "serve", mode: "development" };
   const loaded = await vite.loadConfigFromFile(env, undefined, root);
+  // Said, so the plugin does not take this for a second dev server and wait
+  // for the first to stop - see devLock.ts.
+  const hook = { ...env, rscKitTypegen: true };
 
   if (!loaded) throw new Error("No vite.config found in " + root + ".");
 
@@ -71,7 +74,7 @@ export async function typegen(root = cwd(), check = false): Promise<string[]> {
   if (!plugin?.config) throw new Error("The vite.config in " + root + " does not use rscKit().");
 
   if (!check) {
-    await plugin.config({}, env);
+    await plugin.config({}, hook);
 
     return [];
   }
@@ -89,7 +92,7 @@ export async function typegen(root = cwd(), check = false): Promise<string[]> {
   };
 
   try {
-    await plugin.config({}, env);
+    await plugin.config({}, hook);
 
     return [...before].filter(([f, text]) => !f.endsWith(".map") && (!existsSync(f) || !same(f, text))).map(([f]) => f);
   } finally {

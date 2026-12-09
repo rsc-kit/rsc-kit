@@ -5567,6 +5567,7 @@ import { backendVersions, installBackendVersionSource } from ${JSON.stringify(jo
 import { RefreshOn, watchRender } from ${JSON.stringify(join(packageDir, "js/refreshOn"))}
 import { prerenderedBeside } from ${JSON.stringify(join(packageDir, "files"))}
 import { observeServed, quietAllowed } from ${JSON.stringify(join(packageDir, "served"))}
+import { inlineFlight, inlineFlightStart } from ${JSON.stringify(join(packageDir, "inlineFlight"))}
 import { renderToReadableStream, decodeReply, decodeAction, decodeFormState, loadServerAction } from '@vitejs/plugin-rsc/rsc'
 import { isQuery, queryCacheControl, isQueryValidationError, queryRefusal } from ${JSON.stringify(join(packageDir, "query"))}
 import { isActionValidationError, isActionRefusal, isClientBuilt, turnedAwayStatus } from ${JSON.stringify(join(packageDir, "action"))}
@@ -7980,9 +7981,14 @@ export async function resolveMetadata(
 
     if (!entry.generate) return entry.static ? { ...entry.static } : {}
 
+    // Through the page's own schemas, as the page gets them: a params schema
+    // that refuses the url is that url's 404, and generateMetadata ran first
+    // with the raw value - "boardroom" where the type said TrackId - and threw
+    // on a lookup the page itself would never have made.
+    const schemas = urlSchemas[component]
     const generated = entry.generate({
-      params: params ?? Promise.resolve(props),
-      searchParams: pageSearchParams(),
+      params: checkedParams(schemas, params ?? Promise.resolve(props)),
+      searchParams: checkedSearchParams(schemas, pageSearchParams()),
     })
 
     const settled = params && !streamed
@@ -8789,10 +8795,11 @@ async function renderNotFound(request: Request, nonce?: string): Promise<Respons
   try {
     if (!target) throw new Error('no not-found.tsx')
 
-    const { htmlStream } = await handleRscHtmlStream(
+    const layouts = NOT_FOUND_LAYOUTS[target] ?? []
+    const { htmlStream, rscPayload } = await handleRscHtmlStream(
       target,
       {},
-      (NOT_FOUND_LAYOUTS[target] ?? []).map((component) => ({ component, props: {} })),
+      layouts.map((component) => ({ component, props: {} })),
       [],
       {},
       {},
@@ -8800,7 +8807,13 @@ async function renderNotFound(request: Request, nonce?: string): Promise<Respons
       new URL(request.url).pathname,
     )
 
-    return new Response(htmlStream, {
+    // The document says its payload streams in with it, as a page's does,
+    // and the runtime reads it from there. Left out, the runtime decoded an
+    // empty stream: "Connection closed." in development, React's #412 in a
+    // build, on every 404 - over a page that looked right.
+    const body = rscPayload ? inlineFlight(htmlStream, rscPayload, inlineFlightStart(layouts.join(','))) : htmlStream
+
+    return new Response(body, {
       status: 404,
       headers: { 'Content-Type': 'text/html; charset=utf-8' },
     })
@@ -10941,7 +10954,11 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       // around it - Nitro imported the entries before plugin-rsc had its
       // server, and the failed import answered every request with a 500
       // once this one started. Before any environment exists nothing runs.
-      if (env.command === "serve" && !env.isPreview) {
+      // Not for rsc-kit-typegen, which runs this hook to write the types and
+      // is no dev server: it shares no pre-bundle and no hot file with one.
+      // Behind the lock it waited for the running server to stop - forever,
+      // to an agent or CI running a typecheck beside `vite dev`.
+      if (env.command === "serve" && !env.isPreview && !(env as { rscKitTypegen?: boolean }).rscKitTypegen) {
         const lockDir = join(projectRoot, "node_modules", ".vite");
         const holder = claimDevServer(lockDir);
 

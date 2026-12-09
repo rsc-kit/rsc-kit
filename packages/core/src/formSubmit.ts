@@ -9,11 +9,17 @@
 // with this, bound to its real action, and this is the pair-shaped function
 // React calls. The action is a server reference travelling as a bound
 // argument, decoded back to itself on the way in.
+//
+// The engine's, not the app's: neither guarded nor public, because it does
+// nothing but forward to the action bound to it, which is checked in its turn
+// - the endpoint only runs one the build registered and declared.
 
-export async function submitForm(
+import { engineAction } from "./engineAction.js";
+
+export const submitForm = engineAction(async function submitForm(
   action: (formData: FormData) => Promise<unknown>,
   _previous: unknown,
   formData: FormData,
 ): Promise<unknown> {
   return await action(formData);
-}
+});

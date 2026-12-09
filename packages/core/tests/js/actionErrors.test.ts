@@ -157,7 +157,7 @@ describe('a refusal raised by another copy of the module', () => {
       throw foreign
     })
 
-    expect(await run({})).toEqual({ validationErrors: { name: ['Already taken.'] } })
+    expect(await run()).toEqual({ validationErrors: { name: ['Already taken.'] } })
   })
 
   test('an ordinary error is still an ordinary error', async () => {

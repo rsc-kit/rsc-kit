@@ -18,9 +18,10 @@
 
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { extname, join, resolve, sep } from 'node:path'
+import { dirname, extname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { httpHostCalls } from './hostCalls.js'
+import { backendFromEnv, httpHostCalls, probeHostAction } from './hostCalls.js'
+import { ACTIONS_FILE, type ActionsFile } from './buildReport.js'
 import { configureChanged } from './changed.js'
 import { testHostFetch, type TestHost } from './testHost.js'
 
@@ -57,8 +58,46 @@ export interface TestApp {
    * server sent it.
    */
   markup(path: string, init?: RequestInit): Promise<string>
+  /**
+   * Every action the app has and who may call it, backend ones included
+   * (their `file` is `"backend"`, their name the backend's own). Pins the
+   * public surface, so an action that became public is a failing test:
+   *
+   *     expect((await app.actions()).filter((a) => a.standing === 'public').map((a) => a.name))
+   *       .toEqual(['subscribe'])
+   */
+  actions(): Promise<TestAction[]>
+  /**
+   * Whether a stranger - no cookie, no Authorization header - gets past each
+   * guarded action's checks. The checks run; the input is not validated and
+   * the body never runs, so nothing is written. Each action lands in one list:
+   *
+   *     const probe = await app.anonymous()
+   *     expect(probe.passed).toEqual([])
+   *
+   * `refused` is a real refusal (a 401, a 403, a redirect, `refuse()`);
+   * `errored` is a check that threw something else - one that read `args`
+   * and found none, say - which cannot pass for a check that refused. What
+   * this does not prove: that the check is the right one. An owner check or a
+   * role is logic, and tested as logic. A backend's actions are asked of
+   * `host`, or of the backend the environment names; with neither, errored.
+   */
+  anonymous(): Promise<{ passed: string[]; refused: string[]; errored: string[] }>
   /** Where the build was read from, for a test that wants to look. */
   bundle: string
+}
+
+/** One action, as `actions()` lists it. */
+export interface TestAction {
+  name: string
+  /** Where it is written, from the project root; `"backend"` for a backend's. */
+  file: string
+  /** `guarded`: a check runs before it. `public`: anyone may call it, on purpose. */
+  standing: 'guarded' | 'public'
+  /** Declared its input with `.input()`. */
+  input: boolean
+  /** Declared bound arguments with `.args()`. */
+  args: boolean
 }
 
 export interface TestAppOptions {
@@ -340,6 +379,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     default: (request: Request) => Promise<Response>
     installHostFn?: (fn: (name: string, ...args: unknown[]) => Promise<unknown>) => () => void
     installBackendForward?: (fn: ((request: Request) => Response | Promise<Response>) | null) => void
+    probeActions?: (ids: string[]) => Promise<Record<string, 'passed' | 'refused' | 'errored'>>
   }
 
   if (typeof entry.default !== 'function') {
@@ -368,9 +408,50 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     return staticFile(root, request) ?? entry.default(request)
   }
 
+  const listed = (): ActionsFile['actions'] => {
+    const path = join(dirname(bundle), ACTIONS_FILE)
+
+    if (!existsSync(path)) {
+      throw new Error(`[rsc-kit] ${path} is not there: the build that wrote ${bundle} predates it, or could not check its actions. Build again.`)
+    }
+
+    return (JSON.parse(readFileSync(path, 'utf-8')) as ActionsFile).actions
+  }
+
   return {
     bundle,
     fetch,
+    actions: async () =>
+      listed()
+        .filter((a) => a.standing === 'guarded' || a.standing === 'public')
+        .map(({ name, file, standing, input, args }) => ({ name, file, standing: standing as TestAction['standing'], input, args })),
+    anonymous: async () => {
+      const guarded = listed().filter((a) => a.standing === 'guarded')
+      const own = guarded.filter((a) => a.file !== 'backend')
+
+      if (own.length > 0 && !entry.probeActions) {
+        throw new Error(`[rsc-kit] ${bundle} cannot probe its actions. Rebuild against the current @rsc-kit/core.`)
+      }
+
+      const probed = own.length > 0 ? await entry.probeActions!(own.map((a) => a.id)) : {}
+      const backend = options.host
+        ? { endpoint: 'http://test-host/__rsc/host-call', secret: 'test', fetch: testHostFetch(options.host) }
+        : backendFromEnv(process.env)
+      const out = { passed: [] as string[], refused: [] as string[], errored: [] as string[] }
+
+      for (const action of guarded) {
+        const outcome =
+          action.file === 'backend'
+            ? backend
+              ? await probeHostAction(backend, action.name)
+              : 'errored'
+            : (probed[action.id] ?? 'errored')
+
+        out[outcome].push(action.name)
+      }
+
+      return out
+    },
     markup: async (path, init) => {
       const html = await (await fetch(path, init)).text()
 

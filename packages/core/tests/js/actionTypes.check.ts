@@ -48,7 +48,8 @@ async function check() {
 void check
 
 // The caller's side follows the schema too: what the schema takes, or the
-// FormData a form sends. Without a schema, anything.
+// FormData a form sends. Without a schema, nothing but the form a <form>
+// always posts, which the handler never sees.
 async function callers() {
   await create({ title: 'x', count: 1 })
   await create(new FormData())
@@ -59,6 +60,8 @@ async function callers() {
 
   const bare = action.handler(async () => 1)
   await bare()
+  await bare(new FormData())
+  // @ts-expect-error no schema, no input
   await bare({ anything: true })
 }
 void callers

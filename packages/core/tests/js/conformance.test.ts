@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { CASES, conformance, conformsTo, runConformance, type ArrivedPurge, type PurgeInbox } from '../../src/conformance'
 import { cdnPurge } from '../../src/purge'
-import { httpHostCalls } from '../../src/hostCalls'
+import { httpHostCalls, probeHostAction } from '../../src/hostCalls'
 import { hostReply, testHostFetch, testChanges, type TestHost } from '../../src/testHost'
 
 const tags = testChanges()
@@ -31,9 +31,24 @@ function flashing(headers: Headers, attributes: string) {
   return hostReply.settingCookies('ok', `rsc-flash=${encodeURIComponent(JSON.stringify([...messages, { message: 'Saved.', kind: 'success' }]))}; ${attributes}`)
 }
 
+/** How many times Conformance.guardedAction's body ran. */
+let guardedRuns = 0
+
 /** Every Conformance function, answered the way the test host lets a test answer it. */
 const reference: TestHost = {
   ...tags.host,
+  // The guard first, then - unless this is a probe - the body.
+  'Conformance.guardedAction': ({ args, headers, probe }) => {
+    if (headers.get('authorization') !== 'Bearer conformance') return hostReply.unauthenticated()
+    if (probe) return true
+    if (typeof args[0] !== 'string') return hostReply.fail('Expected a string.')
+
+    guardedRuns++
+
+    return args[0]
+  },
+  'Conformance.publicAction': () => 'ok',
+  'Conformance.ranGuarded': () => guardedRuns,
   'Conformance.change': () => {
     tags.changed('conformance:changed')
     // After the change, and after the answer: the way the engine's changed() purges.
@@ -112,7 +127,11 @@ const run = (host: TestHost, manifest?: Parameters<typeof conformance>[1]['manif
     onRevalidate: (targets) => revalidated.push(targets),
   })
 
-  return conformance(call, { revalidated, manifest, purges: inbox })
+  const fetch = testHostFetch(host)
+  const probe = (name: string, headers: Record<string, string>) =>
+    probeHostAction({ endpoint: 'http://test-host/__rsc/host-call', secret: 'test', fetch, headers }, name)
+
+  return conformance(call, { revalidated, manifest, purges: inbox, probe })
 }
 
 describe('the test host', () => {

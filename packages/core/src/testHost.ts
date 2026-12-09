@@ -61,6 +61,12 @@ export interface HostCallInput {
   args: unknown[]
   /** The visitor's request headers the renderer passed on - the cookie, the Accept-Language. */
   headers: Headers
+  /**
+   * Asked by `createTestApp().anonymous()`: answer as the action's guards
+   * would, with no arguments, and do nothing else. A handler that checks
+   * first and acts after can return before acting when this is set.
+   */
+  probe?: boolean
 }
 
 /** Answers one function. Return a value for its result, or one of `hostReply`'s answers. */
@@ -150,7 +156,7 @@ function isReply(value: unknown): value is Reply {
   return typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[REPLY] === true
 }
 
-async function answer(host: TestHost, name: string, args: unknown[], headers: Headers): Promise<HostCallReply> {
+async function answer(host: TestHost, name: string, args: unknown[], headers: Headers, probe = false): Promise<HostCallReply> {
   // By a name only known at runtime: a typed host has no index signature.
   const handler = (host as Record<string, HostHandler | undefined>)[name]
 
@@ -165,7 +171,7 @@ async function answer(host: TestHost, name: string, args: unknown[], headers: He
     }
   }
 
-  const value = await handler({ args, headers })
+  const value = await handler(probe ? { args, headers, probe } : { args, headers })
 
   if (isReply(value)) {
     // Symbol keys survive the rest spread; COOKIES is read off by the fetch
@@ -186,7 +192,7 @@ export function testHostFetch(host: TestHost): typeof fetch {
   return (async (_input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers)
     const body = JSON.parse(String(init?.body ?? '{}')) as
-      | { function: string; args?: unknown[] }
+      | { function: string; args?: unknown[]; probe?: boolean }
       | { calls: { function: string; args?: unknown[] }[] }
 
     // The renderer's own headers are not the visitor's.
@@ -200,6 +206,19 @@ export function testHostFetch(host: TestHost): typeof fetch {
       return json({
         replies: await Promise.all(body.calls.map((c) => answer(host, c.function, c.args ?? [], headers))),
       })
+    }
+
+    // A probe is answered as the guards would: a refusal as itself, with its
+    // status, and anything else as having got past them.
+    if (body.probe) {
+      const probed = await answer(host, body.function, [], headers, true)
+
+      if (probed.unauthenticated) return new Response(JSON.stringify(probed), { status: 401 })
+      if (probed.unauthorized) return new Response(JSON.stringify(probed), { status: 403 })
+      if (probed.redirect) return json(probed)
+      if (probed.error !== undefined) return new Response(JSON.stringify(probed), { status: probed.refusalStatus ?? 500 })
+
+      return json({ probe: 'passed' })
     }
 
     const single = await answer(host, body.function, body.args ?? [], headers)

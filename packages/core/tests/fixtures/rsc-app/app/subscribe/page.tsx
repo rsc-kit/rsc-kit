@@ -5,7 +5,7 @@ import { subscribe } from '../../actions'
 // yet posts here.
 export default function SubscribePage() {
   return (
-    <form action={subscribe}>
+    <form action={subscribe as never}>
       <input name="email" />
       <input name="then" />
       <button type="submit">Subscribe</button>

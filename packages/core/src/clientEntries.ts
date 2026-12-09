@@ -40,6 +40,20 @@ function head(file: string): string | null {
 }
 
 export function clientEntries(sourceDir: string): string[] {
+  return modulesWith(sourceDir, CLIENT);
+}
+
+/** The app's "use server" modules: every export of each is an action. */
+export function serverModules(sourceDir: string): string[] {
+  return modulesWith(sourceDir, SERVER);
+}
+
+/** Whether a module's source opens with "use server". */
+export function opensUseServer(source: string): boolean {
+  return SERVER.test(source.slice(0, 2048));
+}
+
+function modulesWith(sourceDir: string, directive: RegExp): string[] {
   const found: string[] = [];
 
   const walk = (dir: string): void => {
@@ -66,7 +80,7 @@ export function clientEntries(sourceDir: string): string[] {
 
       const source = head(path);
 
-      if (source !== null && CLIENT.test(source)) found.push(path);
+      if (source !== null && directive.test(source)) found.push(path);
     }
   };
 

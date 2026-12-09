@@ -6,7 +6,8 @@
 // its whole body is `callServer(id, args)`, which is all a real stub's body is.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { isQuery, query, queryCacheControl } from '../../src/query'
+import { isQuery, queryCacheControl } from '../../src/query'
+import { createActionClient } from '../../src/action'
 import { claimRead, fetchQuery, setQueryCodec } from '../../src/js/queryClient'
 import { createRscHandler } from '../../src/host'
 import { HEADER } from '../../src/headers'
@@ -15,9 +16,11 @@ import { assertServerRuntime } from './serverRuntime'
 
 assertServerRuntime('query.test.ts')
 
+const open = createActionClient().public()
+
 describe('declaring a read', () => {
   test('a query is marked and a bare function is not', () => {
-    expect(isQuery(query(async () => 'ok'))).toBe(true)
+    expect(isQuery(open.query(async () => 'ok'))).toBe(true)
     expect(isQuery(async () => 'ok')).toBe(false)
     expect(isQuery(null)).toBe(false)
   })
@@ -36,11 +39,11 @@ describe('declaring a read', () => {
   })
 
   test('the default is the one that cannot leak', () => {
-    expect(queryCacheControl(query(async () => 1))).toBe('private, no-store')
+    expect(queryCacheControl(open.query(async () => 1))).toBe('private, no-store')
   })
 
   test('a query may widen, per query', () => {
-    expect(queryCacheControl(query(async () => 1, { cache: 'public', maxAge: 60 }))).toBe(
+    expect(queryCacheControl(open.query(async () => 1, { cache: 'public', maxAge: 60 }))).toBe(
       'public, max-age=60',
     )
   })

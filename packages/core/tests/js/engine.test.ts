@@ -560,19 +560,19 @@ describe("server actions", () => {
     }
   });
 
-  test("says which answers are a plain function's value, for useAction to hand to onSuccess", async () => {
+  test("says an action built on the client answers with an ActionResult, for useAction to unwrap", async () => {
     // A backend stub resolves with what the backend returned, an action built
     // on the client with an ActionResult. Both arrive as an object, so the
     // browser is told - a stub that returned a page, { data, next_cursor },
-    // reached onSuccess as its rows.
-    const plain = await engine.handleAction(serverActionId("greet"), JSON.stringify(["ada"]));
+    // reached onSuccess as its rows. The stub's side: generic-host.test.ts.
     const built = await engine.handleAction(serverActionId("rename"), JSON.stringify([{ name: "Ada" }]));
+    const bound = await engine.handleAction(serverActionId("greet"), JSON.stringify(["ada"]));
 
-    expect(plain.plain).toBe(true);
     expect(built.plain).toBe(false);
+    expect(bound.plain).toBe(false);
   });
 
-  test("a plain action that throws fieldErrors answers { validationErrors }", async () => {
+  test("an action whose handler throws fieldErrors answers { validationErrors }", async () => {
     const { stream } = await engine.handleAction(
       serverActionId("claim"),
       JSON.stringify(["taken"]),
@@ -638,20 +638,21 @@ describe("server actions", () => {
     expect(chunks.length).toBeGreaterThan(2);
   });
 
-  test("the bundle says which actions a client built", async () => {
-    // createOrder is built from createActionClient; greet is a bare export.
+  test("the bundle says who may call each action, and what it takes", async () => {
     // The mark is on the loaded function, which is why the build asks the
-    // bundle rather than reading the source.
+    // bundle rather than reading the source. An undeclared one fails the
+    // build, so this bundle has none: declaredActions.build.test.ts.
     const audit = (
       engine as {
         auditActions(
           ids: string[],
-        ): Promise<{ id: string; client: boolean; query: boolean }[]>;
+        ): Promise<{ id: string; client: boolean; query: boolean; standing: string; input: boolean; args: boolean; target: string | null }[]>;
       }
     ).auditActions;
     const ids = [
       serverActionId("createOrder"),
       serverActionId("greet"),
+      serverActionId("ask"),
       "nope#missing",
     ];
     const out = await audit(ids);
@@ -659,11 +660,13 @@ describe("server actions", () => {
     expect(out.find((a) => a.id.endsWith("#createOrder"))).toMatchObject({
       client: true,
       query: false,
+      standing: "public",
+      input: true,
+      args: false,
+      target: null,
     });
-    expect(out.find((a) => a.id.endsWith("#greet"))).toMatchObject({
-      client: false,
-      query: false,
-    });
+    expect(out.find((a) => a.id.endsWith("#greet"))).toMatchObject({ standing: "public", input: false, args: true });
+    expect(out.find((a) => a.id.endsWith("#ask"))).toMatchObject({ standing: "public", input: false, args: false });
     expect(out.some((a) => a.id === "nope#missing")).toBe(false);
   });
 

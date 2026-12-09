@@ -7,21 +7,50 @@ import { renderCard } from './ssrRender'
 
 const action = createActionClient({ onError: () => 'Something went wrong.' })
 
-// No action client at all. The engine converts the throw on the way out, so a
-// plain function reports a field error the same way a handler does.
-export async function claim(handle: string) {
+// Every action here is open: the fixture tests what an action does, not who
+// may call it. The standings have tests of their own (declaredActions.test.ts).
+const open = action.public()
+
+// The arguments an action takes, checked by type. Hand-written to the Standard
+// Schema contract, so the fixture depends on no library.
+type Kind = 'string' | 'number' | 'file'
+type Of<K extends Kind> = K extends 'string' ? string : K extends 'number' ? number : File
+
+function tuple<const K extends Kind[]>(...kinds: K) {
+  return {
+    '~standard': {
+      version: 1 as const,
+      vendor: 'fixture',
+      validate: (value: unknown) => {
+        const fits =
+          Array.isArray(value) &&
+          value.length === kinds.length &&
+          kinds.every((kind, i) => (kind === 'file' ? value[i] instanceof File : typeof value[i] === kind))
+
+        return fits
+          ? { value: value as { [I in keyof K]: Of<K[I]> } }
+          : { issues: [{ message: `Expected (${kinds.join(', ')})` }] }
+      },
+      types: undefined as unknown as { input: { [I in keyof K]: Of<K[I]> }; output: { [I in keyof K]: Of<K[I]> } },
+    },
+  }
+}
+
+// fieldErrors() thrown by a handler is a refusal, answered the way a schema's
+// is - bound here, as a form beside each handle would bind it.
+export const claim = open.args(tuple('string')).handler(async ({ args: [handle] }) => {
   if (handle === 'taken') return fieldErrors({ handle: 'Already taken' })
 
   return { handle }
-}
+})
 
-export async function greet(name: string) {
+export const greet = open.args(tuple('string')).handler(async ({ args: [name] }) => {
   return { message: `Hi ${name} from a server action`, ranAt: 'server' }
-}
+})
 
 // Exercises the multipart path: a File argument only survives if the worker
 // rebuilds FormData from the raw bytes PHP forwarded.
-export async function upload(file: File, label: string) {
+export const upload = open.args(tuple('file', 'string')).handler(async ({ args: [file, label] }) => {
   const bytes = new Uint8Array(await file.arrayBuffer())
 
   return {
@@ -31,17 +60,17 @@ export async function upload(file: File, label: string) {
     size: bytes.length,
     firstBytes: Array.from(bytes.slice(0, 4)),
   }
-}
+})
 
 // Calls back into the host, so a test can answer with a refusal and see what
 // the worker puts on the wire. PHP turns those frames into a 422, a redirect
 // or a 401 — none of which is reachable from an action that never asks.
-export async function needsHost(name: string) {
+export const needsHost = open.args(tuple('string')).handler(async ({ args: [name] }) => {
   return await (globalThis as never as { rpc: (fn: string, ...a: unknown[]) => Promise<unknown> }).rpc(
     'checkAccess',
     name,
   )
-}
+})
 
 // Reports how many copies of itself were running at once.
 //
@@ -51,7 +80,7 @@ export async function needsHost(name: string) {
 let running = 0
 let peak = 0
 
-export async function overlapping(label: string, ms: number) {
+export const overlapping = open.args(tuple('string', 'number')).handler(async ({ args: [label, ms] }) => {
   running++
   peak = Math.max(peak, running)
 
@@ -60,7 +89,7 @@ export async function overlapping(label: string, ms: number) {
   running--
 
   return { label, peak }
-}
+})
 
 // A form submission validated by the host, not by this process.
 //
@@ -71,7 +100,11 @@ export async function overlapping(label: string, ms: number) {
 // some would get wrong by throwing instead of returning — React serialises a
 // rejected server action opaquely, so a thrown validation error reaches the
 // browser as "an error occurred" with every field it named gone.
-export const createOrder = action.handler(async ({ input }) => {
+const anyOrder = {
+  '~standard': { version: 1, vendor: 'fixture', validate: (value: unknown) => ({ value }) },
+} as const
+
+export const createOrder = open.input(anyOrder as never).handler(async ({ input }) => {
   const form = input as unknown as FormData | Record<string, unknown>
 
   // FormData or a plain object, because which one arrives is not the action's
@@ -111,23 +144,35 @@ const named = {
   },
 } as const
 
-export const rename = action.input(named as never).handler(async ({ input }) => ({
+export const rename = open.input(named as never).handler(async ({ input }) => ({
   renamed: (input as { name: string }).name,
 }))
 
 // HTML rendered by react-dom/server, from an action: the module that renders
 // carries "use ssr", and this call crosses into the ssr environment.
-export async function card(title: string) {
+export const card = open.args(tuple('string')).handler(async ({ args: [title] }) => {
   return { html: await renderCard(title) }
-}
+})
 
 // Posted by a form before the page had a runtime: the fields arrive as a
 // FormData, the cookie it sets must land, and the redirect it throws must
 // be followed. What the guide promises a javascript-free form.
-export async function subscribe(formData: FormData): Promise<void> {
+const subscription = {
+  '~standard': {
+    version: 1,
+    vendor: 'fixture',
+    validate: (value: unknown) => {
+      const { email, then } = (value ?? {}) as { email?: unknown; then?: unknown }
+
+      return { value: { email: String(email ?? ''), then: then === undefined ? undefined : String(then) } }
+    },
+  },
+} as const
+
+export const subscribe = open.input(subscription as never).handler(async ({ input }): Promise<void> => {
   const { cookies } = await import('../../../src/request')
   const { redirect } = await import('../../../src/redirect')
-  const email = String(formData.get('email') ?? '')
+  const { email, then } = input as { email: string; then?: string }
 
   if (!email.includes('@')) return
 
@@ -135,12 +180,12 @@ export async function subscribe(formData: FormData): Promise<void> {
 
   jar.set('subscribed', email, { path: '/' })
 
-  if (formData.get('then') === 'go') redirect('/subscribed' as never)
-}
+  if (then === 'go') redirect('/subscribed' as never)
+})
 
 // A <Form> action that refuses, for a browser posting without a runtime:
 // the refusal has to come back seated in the form on the re-rendered page.
-export const signup = action
+export const signup = open
   .input({
     '~standard': {
       version: 1,
@@ -158,7 +203,7 @@ export const signup = action
 
 // Reads the row through cache() before writing it, as a guard would have,
 // then asks for the page again. The re-render must see the write.
-export async function renameAfterRead(next: string) {
+export const renameAfterRead = open.args(tuple('string')).handler(async ({ args: [next] }) => {
   const { currentName, setName } = await import('./renamed')
   const { revalidate } = await import('../../../src/revalidate')
 
@@ -168,20 +213,20 @@ export async function renameAfterRead(next: string) {
   revalidate('page')
 
   return { was, now: next }
-}
+})
 
 /** The page this action was posted from, as a host call would carry it. */
-export async function postedFromPage() {
+export const postedFromPage = open.handler(async () => {
   const { actionPage } = await import('../../../src/request')
 
   return { page: actionPage() }
-}
+})
 
 /** Two host calls in one tick, as an action that reads and writes at once makes them. */
-export async function twoCallsAtOnce() {
+export const twoCallsAtOnce = open.handler(async () => {
   const rpc = (globalThis as never as { rpc: (fn: string, ...a: unknown[]) => Promise<unknown> }).rpc
 
   await Promise.all([rpc('Registration.store'), rpc('Audit.write')])
 
   return { done: true }
-}
+})

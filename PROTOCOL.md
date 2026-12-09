@@ -240,6 +240,24 @@ Absent otherwise, including on a page rendered as nobody. The conformance case
 is `Conformance.drafting` (Laravel: `$request->draft()`; Go:
 `rsckit.Drafting(ctx)`).
 
+**Every action has a standing, in the manifest.** `rsc-host.json` lists each
+action target under `standings` as `"guarded"` or `"public"`, and the build
+refuses a manifest that leaves one out: an action nobody declared is an
+endpoint nobody decided about. Guarded means a guard runs before the body -
+Laravel's `#[Authorize]`/`#[Middleware]` or a guard class, Go's
+`rsckit.Guarded(...)`; public means anyone may call it and someone said so -
+`#[PublicAction]`, `rsckit.Public`.
+
+**A probe runs the guards and nothing else.** `{ "function", "args": [],
+"probe": true }` asks whether the guards let this caller through, with the
+call's headers as they are - `createTestApp().anonymous()` sends one with no
+cookie to list the guarded actions that let a stranger in. The host runs the
+action's guards and stops: no validation, no binding, no body. A pass is
+`200 { "probe": "passed" }`; a refusal is what the guard would have answered
+on a real call - 401, 403, a 200 with `redirect`, or an `abort()` with
+`refusalStatus`. Anything else, a 422 included, is the probe failing, and a
+probe that ran the body is the one wrong answer that looks right.
+
 **Outside a render there is no cookie, and that is not an error.** A build-time
 render has no visitor and must not acquire one.
 
@@ -453,3 +471,12 @@ each invariant has a test that fails when the behaviour is removed.
 A new host is best checked against the same shape: render a page, hydrate it,
 navigate without a reload, run an action, and take the worker away to see that
 something is reported.
+
+A backend runs `rsc-kit-conformance` (`src/conformance.ts`) against its
+host-call endpoint. Declared actions are `Conformance.guardedAction` (guarded
+by `Authorization: Bearer conformance`, counting its runs),
+`Conformance.publicAction` and `Conformance.ranGuarded`: the suite checks
+their standings in the manifest, that the guarded one runs for the session
+and is refused 401 without one with its body not run, and that a probe of
+each - with and without the session - passes or is refused without running a
+body or validating its argument.

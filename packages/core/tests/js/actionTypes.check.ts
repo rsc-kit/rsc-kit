@@ -10,10 +10,8 @@
  * `bun run typecheck` is what runs it.
  */
 import { z } from 'zod'
-import { createActionClient } from '../../src/action'
+import { createActionClient, type HostResult } from '../../src/action'
 import type { ComponentProps, FormHTMLAttributes } from 'react'
-import type { Redirected } from '../../src/js/errors'
-import { isRedirected } from '../../src/js/errors'
 import { Form, type FormFields } from '../../src/js/Form'
 import { useAction } from '../../src/js/useAction'
 
@@ -104,25 +102,29 @@ async function checkRefusal() {
 
 void checkRefusal
 
-// A generated stub is typed `T | Redirected` for the browser. Returned from a
-// handler it runs on the server, where a redirect is thrown, so `data` is `T`.
-declare function stubText(): Promise<string | Redirected>
-declare function stubNothing(): Promise<void | Redirected>
-declare function stubShaped(): Promise<{ redirected: string; count: number } | Redirected>
+// A generated stub resolves with a HostResult. Returned from a handler, it is
+// the backend's answer handed on as the action's own, so `data` is `T`.
+declare function stubText(): Promise<HostResult<string>>
+declare function stubNothing(): Promise<HostResult<void>>
+declare function stubShaped(): Promise<HostResult<{ redirected: string; count: number }>>
+// Another action's result is not a stub's, and stays the data it is.
+declare function jsResult(): Promise<{ data?: string; serverError?: string }>
 
 export const fromStub = action.handler(async () => await stubText())
 export const fromVoidStub = action.handler(async () => await stubNothing())
 export const fromShapedStub = action.handler(async () => await stubShaped())
+export const fromJsResult = action.handler(async () => await jsResult())
 
 async function stubData() {
   const text: string | undefined = (await fromStub()).data
-  // @ts-expect-error the redirect is the client's, set beside data and never inside it
-  const leaked: Redirected | undefined = (await fromStub()).data
+  // @ts-expect-error the stub's result is unwrapped, not nested in data
+  const nested: HostResult<string> | undefined = (await fromStub()).data
   const nothing: void | undefined = (await fromVoidStub()).data
   // Data that merely has a `redirected` field is data, and stays.
   const shaped: { redirected: string; count: number } | undefined = (await fromShapedStub()).data
+  const js: { data?: string; serverError?: string } | undefined = (await fromJsResult()).data
 
-  return { text, leaked, nothing, shaped }
+  return { text, nested, nothing, shaped, js }
 }
 
 export const readFromStub = action.query(async () => await stubText())
@@ -150,15 +152,15 @@ export const anything = action.query(async () => 1)
 export const bareRead: Promise<number> = anything()
 
 // A backend's stub, as the build writes it, is a plain <form action> - React
-// takes a function resolving with nothing, and a stub resolves with a value.
-// Awaited, called with a form, the value is still the method's. Declared as
+// takes a function resolving with nothing, and a stub resolves with a result.
+// Awaited, called with a form, the result is still the method's. Declared as
 // the build writes it - an async implementation behind the overloads - since
 // an async overload could not carry that type (TS1064) and a bare declare
 // never showed it.
-export async function storeOrder(arg1: { name: string }): Promise<{ id: number } | Redirected>
-export function storeOrder(form: FormFields<'name'>): Promise<void> & Promise<{ id: number } | Redirected>
+export async function storeOrder(arg1: { name: string }): Promise<HostResult<{ id: number }>>
+export function storeOrder(form: FormFields<'name'>): Promise<void> & Promise<HostResult<{ id: number }>>
 export async function storeOrder(..._args: unknown[]) {
-  return { id: 1 } as { id: number } | Redirected
+  return { data: { id: 1 } } as HostResult<{ id: number }>
 }
 
 export const formAction: NonNullable<FormHTMLAttributes<HTMLFormElement>['action']> = storeOrder
@@ -166,29 +168,28 @@ export const boundFormAction: NonNullable<FormHTMLAttributes<HTMLFormElement>['a
 
 export async function postedForm(form: FormData) {
   const order = await storeOrder(form)
-  if (isRedirected(order)) return
-  const id: number = order.id
+  if (!order.data) return order.serverError
+  const id: number = order.data.id
   return id
 }
 
+// useAction's onSuccess gets the data, as for an action built on the client.
 export function stubAsHookAction() {
   return useAction(storeOrder, {
     onSuccess: (order) => {
-      if (isRedirected(order)) return
       const id: number = order.id
       void id
     },
   })
 }
 
-// <Form>'s onSuccess gets what the action resolved with: a stub's value,
-// typed from the method - not void, which its form signature also says, and
-// not a redirect, as useAction's is not - and
-// a JavaScript action's whole result.
+// <Form>'s onSuccess gets what the action resolved with: its whole result,
+// a stub's as a JavaScript action's - not void, which a stub's form signature
+// also says.
 type StubFormProps = ComponentProps<typeof Form<Record<string, unknown>, typeof storeOrder>>
 
 export const stubSuccess: NonNullable<StubFormProps['onSuccess']> = (order) => {
-  const id: number = order.id
+  const id: number | undefined = order.data?.id
   return id
 }
 

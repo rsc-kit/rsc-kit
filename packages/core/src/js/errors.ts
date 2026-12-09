@@ -47,99 +47,6 @@ export class ServerValidationError extends Error {
 }
 
 /**
- * What a call to a server action resolves with when the answer was a
- * redirect: not the action's result, and never `T`.
- *
- * Resolved rather than thrown. The navigation is already under way, and a
- * caller that awaits inside `startTransition` with no catch would have its
- * rejection reach React and unmount the root - a white page on every logout.
- * So the type says what the value can be, and `isRedirected` narrows it.
- */
-export interface Redirected {
-  /** Where the visitor is being taken. */
-  redirected: string;
-}
-
-/**
- * Whether this is the answer to a redirect, rather than the result you asked
- * for.
- *
- *     const secret = await databasesReveal(id);
- *     if (isRedirected(secret)) return;   // the page is on its way to /login
- *     copy(secret.Password);
- *
- * A void action needs it too: `await stub(); toast.success()` runs after the
- * redirect has started, and shows success for a write that never happened.
- */
-export function isRedirected(value: unknown): value is Redirected {
-  return typeof value === "object" && value !== null && typeof (value as Redirected).redirected === "string";
-}
-
-/**
- * A backend turned a call to a server action down, and said why.
- *
- * Thrown to whoever awaited the stub, so the code after the await - a success
- * toast, a navigation to the id it expected - does not run for a write that did
- * not happen. Not for a redirect, which resolves: that is the page being taken
- * somewhere, and a rejection inside a transition with no catch unmounts the root.
- *
- * Built in the browser from an answer the server returned, because React strips
- * the message of anything a server action throws. `<Form>` shows it as
- * `formError`, and `useAction` as `serverError`.
- */
-export class ActionRefusedError extends Error {
-  /** Whichever copy of this module threw it; see KIND. */
-  static [Symbol.hasInstance](value: unknown): boolean {
-    return isKind(value, "ActionRefusedError");
-  }
-
-  /** The status the backend gave it: 429 for a throttle, 503 for maintenance. */
-  public readonly status: number;
-
-  constructor(message: string, status: number = 409) {
-    super(message);
-    this.name = "ActionRefusedError";
-    mark(this, "ActionRefusedError");
-    this.status = status;
-  }
-}
-
-/** Marks an answer that is a refusal, so a plain function's result is not mistaken for one. */
-export const REFUSED = "__rscRefused";
-
-/**
- * The refusal a server action answered with, or null for a result.
- *
- * Only a plain `"use server"` function is answered this way - the stub the build
- * writes for a backend action is one. An action built with `createActionClient()`
- * returns its failures as its result and is never thrown for.
- */
-export function refusalOf(
-  value: unknown,
-): { message: string; status: number; errors?: Record<string, string[]> } | null {
-  if (typeof value !== "object" || value === null) return null;
-
-  const answer = value as { [REFUSED]?: unknown; serverError?: unknown; validationErrors?: unknown };
-
-  if (typeof answer[REFUSED] !== "number") return null;
-
-  // The input was refused field by field: fieldErrors() in a plain function, a
-  // ValidationException behind a backend stub.
-  if (typeof answer.validationErrors === "object" && answer.validationErrors !== null) {
-    return {
-      message: "Validation failed",
-      status: answer[REFUSED],
-      errors: answer.validationErrors as Record<string, string[]>,
-    };
-  }
-
-  if (typeof answer.serverError !== "string") return null;
-
-  return { message: answer.serverError, status: answer[REFUSED] };
-}
-
-/** An action answered with a location instead of a result. */
-/**
  * The redirect the last action answered with, for the one caller that asks.
  *
  * An action that redirects resolves - the navigation is already under way
@@ -168,34 +75,6 @@ export function redirectedBack(location: string, from: string): boolean {
   const to = new URL(location, window.location.href);
 
   return to.origin === window.location.origin && to.pathname + to.search === from;
-}
-
-/**
- * Whether what an action resolved with is its value or an ActionResult.
- *
- * A backend stub is a plain "use server" function and resolves with what the
- * backend returned; an action built on the client resolves with
- * `{ data, serverError, validationErrors }`. Both arrive as an object, and only
- * the server knows which function ran, so it says so on the answer
- * (X-RSC-Plain). useAction opens a slot, calls the reference and closes it:
- * React reaches callServer synchronously, so the one call that reads the slot
- * is that action's own, whatever else is in flight. On globalThis because this
- * module can be loaded more than once, and the transport and the hook must find
- * the same slot. The transport reads `globalThis.__rscAnswer` itself, to keep
- * this out of every page's runtime.
- */
-export interface Answer {
-  plain?: boolean;
-}
-
-type Slotted = { __rscAnswer?: Answer | null };
-
-export function openAnswer(): Answer {
-  return ((globalThis as Slotted).__rscAnswer = {});
-}
-
-export function closeAnswer(): void {
-  (globalThis as Slotted).__rscAnswer = null;
 }
 
 /** The redirect the action just performed, if it did - read once. */

@@ -1232,10 +1232,10 @@ export function oxlintConfig(o: Options): string {
           'typescript/no-explicit-any': 'error',
           'typescript/ban-ts-comment': 'error',
           'typescript/no-unsafe-function-type': 'error',
-          // Type-aware, and here for one reason: a call to a backend action
-          // is typed `T | Redirected`, and a redirected call resolves with
-          // `{ redirected }`. Read as text - `/t/${id}`, `String(id)`, `id + x`
-          // - it is "[object Object]", and the page navigates there.
+          // Type-aware, and here for one reason: an action resolves with an
+          // ActionResult, not its value. Read as text without `.data` -
+          // `/t/${result}`, `String(result)`, `result + x` - it is
+          // "[object Object]", and the page navigates there.
           'typescript/restrict-template-expressions': 'error',
           'typescript/no-base-to-string': 'error',
           'typescript/restrict-plus-operands': 'error',
@@ -1370,11 +1370,12 @@ ${
 }
 ${
   o.host === 'laravel' || o.backend
-    ? `- **A call to a backend action can be redirected** (an expired session, a guard),
-  and then resolves \`{ redirected }\` instead of its result. Narrow with
-  \`isRedirected\` from \`@rsc-kit/core/errors\` before reading the value, and before
-  any success toast or navigation after an \`await\` of a stub that returns nothing.
-  \`<Form>\` and \`useAction\` already skip \`onSuccess\` for it.
+    ? `- **A call to a backend action resolves with an \`ActionResult\`**, as any action does:
+  the value is \`result.data\`, a refusal \`result.serverError\`, invalid fields
+  \`result.validationErrors\`, a redirect (an expired session, a guard) \`result.redirected\`.
+  Nothing it answers throws, so no \`try\`/\`catch\`: check \`serverError\` and \`redirected\`
+  before any success toast or navigation after an \`await\` of a stub.
+  \`<Form>\` and \`useAction\` already skip \`onSuccess\` for both.
 `
     : ''
 }- **Links and redirects are typed**: \`\`<Link href={\`/posts/\${slug}\`}>\`\`, a template

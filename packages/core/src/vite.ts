@@ -4215,11 +4215,11 @@ function renderHostActions(module: string): string {
     // Typed where the backend described it: its own parameters, or the form
     // that posts to it, and what it returns. Untyped otherwise, as before.
     if (sig) {
-      // Never just the result: the backend can answer any call with a
-      // redirect (an expired session, a guard), and the call then resolves
-      // with where the visitor is going. A type that said T let callers read
-      // it as data.
-      const result = "Promise<" + (sig.result ? tsOf(sig.result) : "void") + " | Redirected>";
+      // An ActionResult, as an action built on createActionClient() answers -
+      // a HostResult, which is one marked as the backend's:
+      // the method's value is its data, a refusal its serverError, invalid
+      // fields its validationErrors, a redirect its redirected.
+      const result = "Promise<HostResult<" + (sig.result ? tsOf(sig.result) : "void") + ">>";
 
       lines.push(declare + name + "(" + tsParams(sig) + "): " + result + ";");
 
@@ -4231,10 +4231,10 @@ function renderHostActions(module: string): string {
       const leading = at > 0 ? sig.params.slice(0, at).map((p, i) => "arg" + (i + 1) + ": " + tsOf(p)) : [];
 
       // A plain <form action> takes a function returning void or
-      // Promise<void>, and a stub resolves with a value - so one of these was
+      // Promise<void>, and a stub resolves with a result - so one of these was
       // never a form's action, though it is called exactly as React calls one.
       // Also a Promise<void> for that check alone: awaited, the value is still
-      // the method's. Not `async`: an async function's declared return must be
+      // the result. Not `async`: an async function's declared return must be
       // Promise<T> itself, and the intersection is not (TS1064).
       lines.push(
         declare.replace("async ", "") + name + "(" + [...leading, "form: " + formType(sig)].join(", ") + "): Promise<void> & " + result + ";",
@@ -4243,13 +4243,13 @@ function renderHostActions(module: string): string {
 
     lines.push(declare + name + "(...args: unknown[]) {");
     lines.push(
-      "  return await (globalThis as any)." +
-        hostGlobal +
-        "(" +
+      "  return await hostAction(" +
+        JSON.stringify(hostGlobal) +
+        ", " +
         JSON.stringify(target) +
-        ", ...formArgs(args, " +
+        ", args, " +
         JSON.stringify((sig?.params ?? []).map(resolveParam)) +
-        "));",
+        ");",
     );
     lines.push("}");
     // Marked with the backend function it calls: the backend declared it
@@ -4262,9 +4262,9 @@ function renderHostActions(module: string): string {
 
   const stubs = lines.slice(importsAt).join("\n");
   // Imported, not exported: what "use server" allows out is functions.
-  const imports = ['import { formArgs, markHostAction } from "@rsc-kit/core/internal/form-args";'];
+  const imports = ['import { hostAction, markHostAction } from "@rsc-kit/core/internal/form-args";'];
 
-  if (/\| Redirected>/.test(stubs)) imports.push('import type { Redirected } from "@rsc-kit/core/errors";');
+  if (stubs.includes("Promise<HostResult<")) imports.push('import type { HostResult } from "@rsc-kit/core/action";');
   if (stubs.includes("form: FormFields<")) imports.push('import type { FormFields } from "@rsc-kit/core/form";');
 
   lines.splice(importsAt, 0, ...imports, "");
@@ -5716,7 +5716,7 @@ import { observeServed, quietAllowed } from ${JSON.stringify(join(packageDir, "s
 import { inlineFlight, inlineFlightStart } from ${JSON.stringify(join(packageDir, "inlineFlight"))}
 import { renderToReadableStream, decodeReply, decodeAction, decodeFormState, loadServerAction } from '@vitejs/plugin-rsc/rsc'
 import { isQuery, queryCacheControl, isQueryValidationError, queryRefusal } from ${JSON.stringify(join(packageDir, "query"))}
-import { isActionValidationError, isActionRefusal, isClientBuilt, turnedAwayStatus, actionStanding, takesArgs, hostTarget, probeAction, declaresInput } from ${JSON.stringify(join(packageDir, "action"))}
+import { isClientBuilt, actionStanding, takesArgs, hostTarget, probeAction, declaresInput } from ${JSON.stringify(join(packageDir, "action"))}
 import { checkOf, checkOnly } from ${JSON.stringify(join(packageDir, "precognition"))}
 import { sprung, sprungForm } from ${JSON.stringify(join(packageDir, "honeypot"))}
 import { forgetCached } from ${JSON.stringify(join(packageDir, "cache"))}
@@ -7471,28 +7471,6 @@ export async function handleRscHtmlStream(
  * page's would, and a cookie it set is on the answer.
  */
 /**
- * What an action threw to refuse, as the result a form reads - or null for
- * anything else, which is a failure and is thrown on.
- */
-function refusalAsResult(error: unknown): Record<string, unknown> | null {
-  // Marked, so the browser rejects with it when a stub is awaited directly:
-  // a refusal resolved as a result is taken for the success it is typed as.
-  if (isActionRefusal(error)) return { serverError: error.message, __rscRefused: error.refusalStatus }
-
-  // Marked for the same reason: a stub awaited directly rejects with the
-  // fields, so a caller does not take a refusal of its input for its result.
-  if (isActionValidationError(error)) return { validationErrors: error.errors, __rscRefused: 422 }
-
-  // Not signed in, not allowed, or no such record - Refuse(404), abort(403),
-  // a notFound() of the action's own. Each message was written for the
-  // person, and an action has no not-found page to show instead. Rethrown,
-  // it was a 500 and "Something went wrong." on every action it reached.
-  if (turnedAwayStatus(error) !== null) return { serverError: (error as Error).message, __rscRefused: turnedAwayStatus(error) }
-
-  return null
-}
-
-/**
  * The ids a form post names for React's decodeAction: \`$ACTION_ID_<id>\`
  * for an action with nothing bound, and \`$ACTION_REF_<n>\` beside the
  * metadata in \`$ACTION_<n>:0\` for one bound to arguments. An entry whose
@@ -7555,19 +7533,13 @@ export async function handleRscFormPost(
   if (action) {
     let result: unknown
 
-    // A refusal is the answer, as it is to the same action called with a
-    // runtime: left thrown, a taken handle posted before the page hydrated
-    // was a 500 where the form's own error belonged.
-    // An action, so its host calls go alone - see inAction(). The page
+    // A refusal is in the result, as it is to the same action called with a
+    // runtime. An action, so its host calls go alone - see inAction(). The page
     // rendered after it is not, and batches as any render does.
     markAction(true)
 
     try {
       result = await action()
-    } catch (error) {
-      result = refusalAsResult(error)
-
-      if (result === null) throw error
     } finally {
       markAction(false)
     }
@@ -8030,11 +8002,6 @@ export async function handleAction(
 
   const args = (await decodeReply(decodable)) as unknown[]
   const action = await knownAction(actionId)
-  // Said on the answer, because the browser cannot tell: a stub resolves with
-  // its value, an action built on the client with an ActionResult, and both
-  // arrive as an object.
-  const plain = !isClientBuilt(action)
-
   // The page it was posted from, for the backend's guards on the action - see
   // postedFrom(). Its url as the page's own guards were shown it: on the
   // visitor's host, the query string included, since a signature is in it.
@@ -8077,41 +8044,19 @@ export async function handleAction(
     )
   }
 
-  // A plain "use server" function that threw fieldErrors() gets the same
-  // treatment createActionClient gives its handlers: the throw becomes the
-  // returned { validationErrors } that <Form> reads. Left thrown, React
-  // serialises the rejection opaquely — production strips the message — and the
-  // fields it named never reach the browser.
-  //
-  // A refusal is the same: the stub the build writes for a backend action is a
-  // plain function, and when the backend turns the call down (Refuse(503, ...),
-  // abort(429, ...), Rsc::refuse) it throws a refusal whose message was written
-  // for the person asking. Its message is the result's serverError, which is
-  // where a form's formError reads. Its data is not sent: there is no
-  // .refusal(schema) on a plain function to check it against. Turned away -
-  // 401, 403, 404 - is answered the same way.
+  // Every action answers with an ActionResult and keeps its refusals in it:
+  // one built on createActionClient() catches its own, a backend stub's
+  // hostAction() catches the backend's. What is thrown here is a failure, or
+  // a redirect, and leaves as one.
   let result: unknown
 
   try {
     result = await (action as (...a: unknown[]) => unknown)(...args)
-  } catch (error) {
+  } finally {
+    // What re-renders next is the page, not the action: its reads are its own.
     postedFrom(null)
     markAction(false)
-
-    if (isActionRefusal(error) && error.data !== undefined) {
-      console.error(
-        '[rsc-kit] ' + actionId + ' refused with data, and is a plain function with no .refusal(schema) to check it - the message was sent, the data was not: ' + error.message,
-      )
-    }
-
-    result = refusalAsResult(error)
-
-    if (result === null) throw error
   }
-
-  // What re-renders next is the page, not the action: its reads are its own.
-  postedFrom(null)
-  markAction(false)
 
   // Read after the action has run: what it invalidated is only known once its
   // host calls have been made. Rendering here rather than telling the browser
@@ -8125,7 +8070,7 @@ export async function handleAction(
   // anonymous error, and the boundary showed the error page instead of
   // following it.
   if (targets.length === 0 || !page) {
-    return { stream: renderToReadableStream(result, { onError: flightOnError }), plain }
+    return { stream: renderToReadableStream(result, { onError: flightOnError }) }
   }
 
   // The render is of the world after the write. Everything cache() answered
@@ -8150,7 +8095,7 @@ export async function handleAction(
 
     // Marked, so an action whose own result happens to be an object with a
     // 'result' key is not mistaken for this envelope.
-    return { stream: renderToReadableStream({ __rscRevalidated: revalidated, result }, { onError: flightOnError }), plain }
+    return { stream: renderToReadableStream({ __rscRevalidated: revalidated, result }, { onError: flightOnError }) }
   }
 
   return page.href ? await withUrl(page.href, render) : await render()

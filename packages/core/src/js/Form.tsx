@@ -19,7 +19,7 @@ import {
   useTransition,
 } from "react";
 import { submitForm } from "../formSubmit.js";
-import { ActionRefusedError, ServerValidationError, ServerDumpError, ServerRedirectError, redirectedTo, redirectedBack, type Redirected } from "./errors.js";
+import { ServerValidationError, ServerDumpError, ServerRedirectError, redirectedTo, redirectedBack } from "./errors.js";
 import { buildFormData, canonicalName, decodeFormData } from "./formEncoding.js";
 import { TRAP_FIELD } from "./honeypotField.js";
 import { createFormStore } from "./formStore.js";
@@ -293,17 +293,13 @@ type RefusalOf<A> = A extends (...args: never[]) => Promise<infer R>
   : unknown;
 
 /**
- * What the action resolves with, for `onSuccess`: a JavaScript action's whole
- * result, a backend stub's value. Read off the first signature, where a stub
- * has two - its last also says Promise<void>, which is what lets it be a plain
- * <form action>, and awaited would read void into the value. Without the
- * redirect, as useAction's onSuccess is: a form that went elsewhere settles
- * nothing. Unknown for a url.
+ * What the action resolves with, for `onSuccess`: its ActionResult, whoever
+ * wrote it. Read off the first signature, where a stub has two - its last also
+ * says Promise<void>, which is what lets it be a plain <form action>, and
+ * awaited would read void into the result. Unknown for a url.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type SuccessOf<A> = A extends { (...args: any[]): Promise<infer R>; (...args: any[]): unknown }
-  ? Exclude<R, Redirected>
-  : unknown;
+type SuccessOf<A> = A extends { (...args: any[]): Promise<infer R>; (...args: any[]): unknown } ? R : unknown;
 
 interface FormProps<
   T extends Record<string, unknown> = Record<string, unknown>,
@@ -1330,12 +1326,6 @@ export default function Form<
           if (err instanceof ServerValidationError) {
             setErrors(err.errors);
             onError?.(err.errors);
-          } else if (err instanceof ActionRefusedError) {
-            // A backend turned a generated stub down: its message, written for
-            // the person asking, is the form's error.
-            setErrors({ "": [err.message] });
-            setRefusal(null);
-            onError?.({}, err);
           } else if (err instanceof ServerDumpError) {
             // Dump overlay is already shown — silently swallow
           } else if (onError) {

@@ -735,9 +735,9 @@ describe('what the app imports but nobody writes', () => {
 
     const stub = readFileSync(join(root, 'src', 'server-actions', 'orders.ts'), 'utf-8')
 
-    expect(stub).toContain('export async function create(arg1: RscHost.NewOrder): Promise<RscHost.Order | Redirected>;')
+    expect(stub).toContain('export async function create(arg1: RscHost.NewOrder): Promise<HostResult<RscHost.Order>>;')
     // The form overload names the struct's fields, so a form's action closes error() to them.
-    expect(stub).toContain('export function create(form: FormFields<"name" | "qty" | "gift" | "tags" | `tags.${number}`>): Promise<void> & Promise<RscHost.Order | Redirected>;')
+    expect(stub).toContain('export function create(form: FormFields<"name" | "qty" | "gift" | "tags" | `tags.${number}`>): Promise<void> & Promise<HostResult<RscHost.Order>>;')
 
     // Run it: a form becomes the first parameter, coerced by its schema.
     const calls: unknown[][] = []
@@ -752,7 +752,8 @@ describe('what the app imports but nobody writes', () => {
     form.append('tags', 'b')
     form.append('$ACTION_ID_x', '')
 
-    await module.create(form)
+    // Answered as an action built on the client is: the value is the data.
+    expect(await module.create(form)).toEqual({ data: { id: 1 } })
     await module.create({ name: 'direct', qty: 1 })
 
     expect(calls[0]).toEqual(['Orders.create', { name: 'crate', qty: 3, tags: ['a', 'b'], gift: false }])
@@ -793,10 +794,10 @@ describe('what the app imports but nobody writes', () => {
     const stub = readFileSync(join(root, 'src', 'server-actions', 'apps.ts'), 'utf-8')
 
     // Typed, positional.
-    expect(stub).toContain('export async function create(arg1: string, arg2: RscHost.NewApp): Promise<string | Redirected>;')
+    expect(stub).toContain('export async function create(arg1: string, arg2: RscHost.NewApp): Promise<HostResult<string>>;')
     // The overload bind() reads is last: the leading parameter, then the form.
     expect(stub).toContain(
-      'export function create(arg1: string, form: FormFields<"name" | "replicas" | "repo" | "repo.url">): Promise<void> & Promise<string | Redirected>;',
+      'export function create(arg1: string, form: FormFields<"name" | "replicas" | "repo" | "repo.url">): Promise<void> & Promise<HostResult<string>>;',
     )
 
     const calls: unknown[][] = []
@@ -937,7 +938,7 @@ describe('what the app imports but nobody writes', () => {
     rmSync(root, { recursive: true, force: true })
   }, 120_000)
 
-  test('every module imports the one formArgs, and only the types its stubs name', async () => {
+  test('every module imports the one hostAction, and only the types its stubs name', async () => {
     const root = appWith({ 'src/app/page.tsx': 'export default function P() { return null }' })
 
     await configFor({
@@ -950,8 +951,8 @@ describe('what the app imports but nobody writes', () => {
       const stub = readFileSync(join(root, 'src', 'server-actions', module + '.ts'), 'utf-8')
 
       expect(stub.startsWith('// @generated')).toBe(true)
-      expect(stub).toContain('"use server";\n\nimport { formArgs, markHostAction } from "@rsc-kit/core/internal/form-args";')
-      expect(stub).not.toContain('function formArgs')
+      expect(stub).toContain('"use server";\n\nimport { hostAction, markHostAction } from "@rsc-kit/core/internal/form-args";')
+      expect(stub).not.toContain('function hostAction')
       // Nothing described, so no stub names a type; an unused import fails
       // an app that typechecks with noUnusedLocals.
       expect(stub).not.toContain('import type')
@@ -996,7 +997,7 @@ describe('what the app imports but nobody writes', () => {
     await configFor({ projectRoot: root, hostGlobal: 'callHost', hostActions: { a: { default: 'A' } }, hostStandings: { A: 'public' } })
 
     expect(readFileSync(join(root, 'src', 'server-actions', 'a.ts'), 'utf-8')).toContain(
-      '(globalThis as any).callHost("A", ...formArgs(args, []))',
+      'return await hostAction("callHost", "A", args, []);',
     )
     expect(readFileSync(join(root, '.rsc-kit', 'rsc-env.d.ts'), 'utf-8')).toContain(
       'declare function callHost<T = unknown>',

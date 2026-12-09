@@ -281,9 +281,10 @@ new and the sidebar is stale until a reload.
 
 SAYING IT WORKED ("Password updated." after a save that stays on the page):
 the action RETURNS the message and the form shows it - <Form action={x}
-onSuccess={(message) => toast.success(message)}>, or useAction's onSuccess.
-onSuccess is typed from the method (core 0.45.4), so a Laravel method declared
-": string" hands a string. NOT a flash and back(): nothing needs to render for
+onSuccess={(result) => toast.success(result.data)}>, or useAction's onSuccess
+(which gets result.data itself). <Form>'s onSuccess gets the whole ActionResult,
+a backend stub's as a JS action's; data is typed from the method, so a Laravel
+method declared ": string" makes result.data a string. NOT a flash and back(): nothing needs to render for
 it, and a kept page never toasts twice. Rsc::revalidate() first when the save
 changed what the page shows.
 
@@ -565,12 +566,12 @@ _errors nesting.
 A helper the handler calls imports the same thing, untyped, from
 '@rsc-kit/core/action'. Same rule: return fieldErrors(...). <Form>
 shows the fields as error('name') and the "" key as formError, and useAction
-returns them as validationErrors; AWAITED DIRECTLY it rejects with
-ServerValidationError (@rsc-kit/core/errors: .errors, .fieldErrors, .formErrors)
-- as does a backend stub whose input was refused - so code after the await does
-not take a refused input for its result. One rule for a stub: anything that did
-not happen REJECTS (ActionRefusedError, ServerValidationError); only a redirect
-resolves ({ redirected }), and isRedirected is the one check on a resolved value.
+returns them as validationErrors; AWAITED DIRECTLY the action resolves with
+{ validationErrors } - as does a backend stub whose input was refused - so read
+the result before using its data. One rule for every action, a backend stub
+included: it RESOLVES WITH AN ActionResult ({ data } | { serverError } |
+{ validationErrors } | { redirected }), and nothing it answers throws; only a
+real failure (a 500, a dead backend, the network) rejects. No try/catch.
 
 When the INPUT is fine and the answer is still no - a project with orders
 attached, a plan without the feature - that is a refusal, not a field error.
@@ -592,19 +593,25 @@ page's own list - a refusal decided at the moment of the write knows what is
 blocking it now. A backend refuses the same way (Laravel Rsc::refuse(), Go
 RefuseWith) and arrives as the same result.refusal. Data from an action with
 no .refusal(schema) is not sent. Through a generated stub (<Form
-action={ordersDelete}>) only the MESSAGE arrives, as formError: a plain
-function has no .refusal(schema), so the data is left out and the log says so -
+action={ordersDelete}>) only the MESSAGE arrives, as formError: a stub has no
+.refusal(schema), so the data is left out and the log says so -
 to act on it, call rpc() from a createActionClient action with .refusal(schema).
-Awaited DIRECTLY, a stub REJECTS with ActionRefusedError (@rsc-kit/core/errors:
-.message, .status), so code after the await does not run for a refused write -
-only a redirect resolves. <Form> shows it as formError, useAction as serverError.
+Awaited DIRECTLY, a stub RESOLVES { serverError: message } for a refusal - check
+result.serverError (and result.redirected) before a success toast or a
+navigation; the status is not passed on. <Form> shows it as formError, useAction
+as serverError.
 A query built with .input(schema) takes that schema's input (a wrong key fails
 tsc); a query cannot redirect - throw ServerAuthenticationError (401) instead. Any backend refusal with a status, data or
 not (Go Refuse(503, "busy"), Laravel abort(429)), and a backend's 401, 403 or
 404, arrive as result.serverError with the backend's message - never onError's.
-Through a generated stub they are formError, and awaited directly an
-ActionRefusedError with .status 401, 403 or 404 - a backend 404 in an action
+Through a generated stub they are formError, and awaited directly
+{ serverError } - a backend 404 in an action
 is its message, never a 500 (an action has no not-found page).
+A JS action whose handler RETURNS a stub's result hands it on as its own:
+.handler(async ({ ctx }) => orders.cancel(ctx.order)) answers { serverError }
+when the backend refuses, and its data is the backend's value. A handler that
+awaits a stub and goes on checks it: const r = await orders.cancel(x);
+if (r.serverError) refuse(r.serverError).
 Do NOT write an onError that unwraps those; only a real failure reaches it. A
 .query() read rejects with the same message, and fetchQuery's error carries
 .status and .refusal.
@@ -1600,27 +1607,29 @@ data / validationErrors / serverError / redirected is set), so reading any
 field of it is safe. Do NOT wrap actions in a hook to catch
 ServerRedirectError; nothing throws.
 
-A generated backend stub (Go/Laravel actions in src/server-actions/<class>.ts) is
-typed Promise<T | Redirected>, not an ActionResult: the redirect answer is
-{ redirected } in place of T. Narrow with isRedirected from
-'@rsc-kit/core/errors' before reading it, and also before any "success" that
-follows an await of a void stub:
-  const secret = await databases.reveal(id)
-  if (isRedirected(secret)) return
-Reading secret.Password first is a type error on purpose. A <Form> or
-useAction already skips onSuccess on a redirect - except one back to the page
+A generated backend stub (Go/Laravel actions in src/server-actions/<class>.ts)
+resolves with an ActionResult too, exactly like a createActionClient action
+(typed Promise<HostResult<T>>, from @rsc-kit/core/action): the backend's value
+is result.data, a refusal result.serverError, invalid fields
+result.validationErrors, a redirect result.redirected. Check before reading:
+  const result = await databases.reveal(id)
+  if (result.redirected) return
+  if (result.data) copy(result.data.Password)
+A <Form> or useAction already skips onSuccess on a redirect - except one back to the page
 it was called from (Laravel's back(), Fortify's 2FA enable), which is the
 save succeeding: onSuccess runs and resetOnSuccess resets.
 
-tsc does NOT see a redirect read as text: a template literal around a
-string | Redirected compiles and goes to /t/[object Object]. The type-aware oxlint rules
+tsc does NOT see a result read as text: a template literal around the result
+itself (\`/t/\${result}\`, forgetting .data) compiles and goes to
+/t/[object Object]. The type-aware oxlint rules
 typescript/restrict-template-expressions, no-base-to-string and
 restrict-plus-operands do (a create-rsc-kit --lint project has them; run
 oxlint src --type-aware, with oxlint-tsgolint installed). Nothing flags
-"await stub(); toast.success()" - check isRedirected there, and test a click:
+"await stub(); toast.success()" - check result.redirected and
+result.serverError there, and test a click:
 mount the component with happy-dom + react-dom/client + act, replace the stubs
-module (mock.module / vi.mock), and assert the redirected case shows no
-success. Register happy-dom IN THAT TEST FILE and GlobalRegistrator.unregister()
+module (mock.module / vi.mock), and assert the redirected and refused cases
+show no success. Register happy-dom IN THAT TEST FILE and GlobalRegistrator.unregister()
 after it, from a module the file imports FIRST (import './dom'), not a beforeAll:
 a library checks for a DOM when it is imported (Base UI picks its layout effect
 from typeof document once), so a component imported earlier never opens its

@@ -111,8 +111,8 @@ tell an invalid form from a broken server:
 ### What each becomes in the app
 
 - **`redirect`** resolves the browser's call with `{ redirected }` after the
-  navigation starts, which is why every generated stub is typed
-  `Promise<T | Redirected>`. It travels the path every other redirect travels
+  navigation starts, as for any action: every generated stub resolves with an
+  `ActionResult`. It travels the path every other redirect travels
   — a real 3xx above a Suspense boundary, a digest below one.
 - **`validationErrors`** reaches the form that submitted, each message under
   its input. A nested field's name is dot-joined, and a message about the form

@@ -1,6 +1,6 @@
 # One action result: a backend stub answers as a JavaScript action does
 
-Status: proposed design, not implemented. One repository changes:
+Status: approved design, not implemented. One repository changes:
 
 | Repo | Path | Package |
 |---|---|---|
@@ -173,6 +173,37 @@ A test that used to assert a stub rejects with `ActionRefusedError` asserts
   still not sent to a stub's caller, as today: there is no `.refusal(schema)`
   on a stub to check it against, and `formRefusal` stays a client action's.
 
+## A stub called by server code
+
+A stub is also called from server code: a JavaScript action's handler, a
+server component. It answers there as everywhere, with an `ActionResult`.
+
+The common case is a handler that hands the backend's answer back:
+
+```ts
+export const cancelOrder = client
+  .use(/* checks the order belongs to ctx.user */)
+  .handler(async ({ ctx }) => orders.cancel(ctx.order))
+```
+
+Taken literally, a refusal would become `{ data: { serverError } }`: a
+success. So `hostAction` marks the result it builds (a non-enumerable symbol,
+`Symbol.for('@rsc-kit/core.host-result')`), and `createActionClient`'s
+handler wrapper, when the handler returns a marked result, makes it the
+action's own: its `serverError`, `validationErrors` and `data` are the outer
+action's. `Delivered<T>` types it the same way: a handler returning
+`ActionResult<T>` from a stub has `data: T`.
+
+A handler that awaits a stub and goes on reads the result itself:
+
+```ts
+const r = await orders.cancel(ctx.order)
+if (r.serverError) refuse(r.serverError)
+```
+
+as it would calling any action. The docs say so where they show the first
+form.
+
 ## The no-JavaScript form
 
 A form posted before the runtime loads gets the action's result as React's
@@ -199,6 +230,9 @@ In the same PR:
 
 - `hostAction` (unit): each row of the table above, including void, a 401
   and a redirect rethrown.
+- A handler returning a stub's refusal resolves `{ serverError }`, its
+  invalid fields `{ validationErrors }`, its value `{ data }`; the type check
+  file says `data` is `T`.
 - The generated stub file (`vite.ts` stub tests): a typed stub declares
   `Promise<ActionResult<T>>`, imports `ActionResult`, and no longer mentions
   `Redirected`.

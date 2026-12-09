@@ -40,6 +40,9 @@ import { join } from 'node:path'
 // Activity router (-449 B), the service worker's listeners (-340 B), the image
 // preloader until the first prefetch (-273 B), placing a url on a subdomain
 // (-141 B).
+// 0.53: a backend stub resolves with an ActionResult on the server, so the
+// transport no longer reads X-RSC-Plain or rethrows a refusal - -196 B, the
+// limit unchanged.
 const LIMIT_GZIP = 9_790
 
 // What an app ships: Vite replaces import.meta.env.DEV with false and drops

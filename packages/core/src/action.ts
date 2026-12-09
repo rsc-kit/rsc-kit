@@ -26,7 +26,7 @@ import { markQuery, QueryValidationError, type QueryOptions } from './query.js'
 import { isRedirectSignal } from './redirectDigest.js'
 import { isNotFoundSignal } from './notFound.js'
 import { checkingOnly } from './request.js'
-import { ServerAuthenticationError, ServerAuthorizationError, type Redirected } from './js/errors.js'
+import { ServerAuthenticationError, ServerAuthorizationError } from './js/errors.js'
 
 /**
  * What an action answers with. One of `data`, `validationErrors`,
@@ -246,17 +246,56 @@ export type FieldErrorsFor<Input> = Partial<
 
 const REFUSAL_MARK = Symbol.for('@rsc-kit/core.action-refusal')
 
+const HOST_RESULT = Symbol.for('@rsc-kit/core.host-result')
+
+declare const hostBrand: unique symbol
+
 /**
- * What a handler's data is, without the redirect a generated stub's type adds.
+ * What a generated stub for a backend action resolves with: an ActionResult,
+ * as an action built here answers, marked as the backend's.
  *
- * A stub is typed `Promise<T | Redirected>` for the browser, where a redirected
- * call resolves with `{ redirected }`. Called from a handler it runs on the
- * server, where the redirect is thrown and travels as one, so its result is
- * only ever `T` - and `data` would say `T | Redirected`, a case the client
- * reports beside `data` and never inside it. Only a member that is exactly
- * `Redirected` goes: data that merely has a `redirected` field stays.
+ * The mark is how a handler that returns one hands the backend's answer on
+ * as its own - see fromHost().
  */
-export type Delivered<T> = T extends Redirected ? (Redirected extends T ? never : T) : T
+export interface HostResult<Data> extends ActionResult<Data> {
+  readonly [hostBrand]: true
+}
+
+/**
+ * Mark a stub's result with what the backend threw for it - a refusal, invalid
+ * fields, turned away - or with true when it answered. Non-enumerable, so it
+ * never reaches the browser: Flight writes only an object's own enumerable
+ * keys.
+ */
+export function hostResult<Data>(result: ActionResult<Data>, thrown: unknown = true): HostResult<Data> {
+  return Object.defineProperty(result, HOST_RESULT, { value: thrown }) as HostResult<Data>
+}
+
+/**
+ * A handler's return, with a stub's result turned back into what it carried.
+ *
+ *     .handler(async ({ ctx }) => orders.cancel(ctx.order))
+ *
+ * returns the backend's answer as the action's own: its data as data, and the
+ * refusal it carried thrown again, so the action answers { serverError } as it
+ * would for a refusal of its own. Left alone it was { data: { serverError } },
+ * a refusal reported as a success.
+ */
+function fromHost(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null || !(HOST_RESULT in value)) return value
+
+  const thrown = (value as Record<symbol, unknown>)[HOST_RESULT]
+
+  if (thrown !== true) throw thrown
+
+  return (value as ActionResult<unknown>).data
+}
+
+/**
+ * What a handler's data is: a stub's result is the backend's data - see
+ * fromHost() - and anything else is itself.
+ */
+export type Delivered<T> = T extends HostResult<infer Data> ? Data : T
 
 /**
  * An action declining to do what it was asked, on purpose, with a message for
@@ -829,11 +868,11 @@ export function createActionClient(
         return build({ ...built, refusalSchema: next }) as never
       },
       handler(fn) {
-        // Delivered is a type-only difference from what the body returns:
-        // the value is passed through as it is.
+        // Delivered is what fromHost() does to the body's return: a stub's
+        // result is the backend's data, anything else passes through.
         const action = declare(async (...raw: unknown[]) => {
           try {
-            return { data: (await pipeline(raw, fn)) as Awaited<ReturnType<typeof fn>> }
+            return { data: fromHost(await pipeline(raw, fn)) as Awaited<ReturnType<typeof fn>> }
           } catch (error) {
             // Past onError deliberately — see ActionMisuse.
             if (error instanceof ActionMisuse) throw error
@@ -871,7 +910,7 @@ export function createActionClient(
       query(fn, options) {
         const read = async (...raw: unknown[]) => {
           try {
-            return await pipeline(raw, fn)
+            return fromHost(await pipeline(raw, fn))
           } catch (error) {
             if (error instanceof ActionMisuse) throw error
             if (isRedirectSignal(error)) throw error

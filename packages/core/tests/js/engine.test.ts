@@ -560,18 +560,6 @@ describe("server actions", () => {
     }
   });
 
-  test("says an action built on the client answers with an ActionResult, for useAction to unwrap", async () => {
-    // A backend stub resolves with what the backend returned, an action built
-    // on the client with an ActionResult. Both arrive as an object, so the
-    // browser is told - a stub that returned a page, { data, next_cursor },
-    // reached onSuccess as its rows. The stub's side: generic-host.test.ts.
-    const built = await engine.handleAction(serverActionId("rename"), JSON.stringify([{ name: "Ada" }]));
-    const bound = await engine.handleAction(serverActionId("greet"), JSON.stringify(["ada"]));
-
-    expect(built.plain).toBe(false);
-    expect(bound.plain).toBe(false);
-  });
-
   test("an action whose handler throws fieldErrors answers { validationErrors }", async () => {
     const { stream } = await engine.handleAction(
       serverActionId("claim"),

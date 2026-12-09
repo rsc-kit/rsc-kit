@@ -173,11 +173,5 @@ const result = await createPost({ title, body });
 if (result.validationErrors) setErrors(result.validationErrors);
 ```
 
-A backend's generated stub has no result to read: awaited directly, a refused
-input rejects with `ServerValidationError` from `@rsc-kit/core/errors`, whose
-`.errors` are the same fields.
-
-| Member | Type | What it holds |
-| --- | --- | --- |
-| `errors` | `Record<string, string[]>` | Field name to messages. |
-| `message` | `string` | A summary, for when there is nowhere to put field errors. |
+A backend's generated stub answers the same way: a refused input is
+`result.validationErrors`, with the same fields.

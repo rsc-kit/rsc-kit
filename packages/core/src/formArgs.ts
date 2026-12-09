@@ -1,3 +1,4 @@
+import { hostResult, isActionRefusal, isActionValidationError, turnedAwayStatus, type HostResult } from './action.js'
 import { coerceToSchema, formDataToObject } from './js/formEncoding.js'
 
 /**
@@ -73,4 +74,46 @@ export function markHostAction<F extends Function>(fn: F, target: string): F {
   Object.defineProperty(fn, Symbol.for('@rsc-kit/core.action-host'), { value: target })
 
   return fn
+}
+
+/**
+ * The body of every stub the build writes for a backend action: the call to
+ * the backend, answered as an action built on createActionClient() answers.
+ *
+ * The backend's value is the result's data. What it refused with - a refusal
+ * (Rsc::refuse, abort(429, ...), Refuse(503, ...)), invalid fields, not signed
+ * in, not allowed, not found - is the result's serverError or
+ * validationErrors, each message written for the person asking. Anything else
+ * is a failure, and a redirect is an instruction: both are thrown on.
+ *
+ * A refusal's data is not sent: a stub has no .refusal(schema) to check it
+ * against.
+ */
+export async function hostAction(
+  global: string,
+  target: string,
+  args: unknown[],
+  schemas: (Record<string, any> | null)[],
+): Promise<HostResult<unknown>> {
+  try {
+    const call = (globalThis as unknown as Record<string, (name: string, ...a: unknown[]) => Promise<unknown>>)[global]
+
+    return hostResult({ data: await call(target, ...formArgs(args, schemas)) })
+  } catch (error) {
+    if (isActionValidationError(error)) return hostResult({ validationErrors: error.errors }, error)
+
+    if (isActionRefusal(error)) {
+      if (error.data !== undefined) {
+        console.error(
+          '[rsc-kit] ' + target + ' refused with data, and a backend stub has no .refusal(schema) to check it - the message was sent, the data was not: ' + error.message,
+        )
+      }
+
+      return hostResult({ serverError: error.message }, error)
+    }
+
+    if (turnedAwayStatus(error) !== null) return hostResult({ serverError: (error as Error).message }, error)
+
+    throw error
+  }
 }

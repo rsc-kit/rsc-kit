@@ -398,6 +398,14 @@ export interface RscKitOptions {
    */
   hostActions?: HostActions;
   /**
+   * Who may call each of `hostActions`, by target: `"guarded"` (a check runs
+   * before it, on the host) or `"public"` (anyone, on purpose). Required for
+   * every target, as the manifest's `standings` is: an action that is
+   * neither fails the build. Added to the manifest's, so a host whose stubs
+   * are not the build's says here what each is.
+   */
+  hostStandings?: Record<string, HostStanding>;
+  /**
    * The backend's command that writes its manifest, run as dev or a build
    * starts so the manifest cannot go stale:
    *
@@ -983,18 +991,25 @@ export function checkHostSchemas(raw: unknown, functions: string[] | null): Reco
 export type HostStanding = "guarded" | "public";
 
 /** @internal */
-export function hostStandings(actions: HostActions, raw: unknown): Record<string, HostStanding> {
+export function hostStandings(
+  actions: HostActions,
+  raw: unknown,
+  source: "manifest" | "option" = "manifest",
+): Record<string, HostStanding> {
+  const where = source === "manifest" ? HOST_FILE : "rscKit({ hostStandings })";
   const targets = [...new Set(Object.values(actions).flatMap((exports) => Object.values(exports)))].sort();
 
   if (raw !== undefined && !isMap(raw)) {
-    throw new Error(`[rsc-kit] ${HOST_FILE}: "standings" must be an object of action names to "guarded" or "public".`);
+    throw new Error(
+      `[rsc-kit] ${where}: ${source === "manifest" ? '"standings" ' : ""}must be an object of action names to "guarded" or "public".`,
+    );
   }
 
   const standings = (raw ?? {}) as Record<string, unknown>;
 
   for (const [name, standing] of Object.entries(standings)) {
     if (standing !== "guarded" && standing !== "public") {
-      throw new Error(`[rsc-kit] ${HOST_FILE}: ${name} is ${JSON.stringify(standing)}; a standing is "guarded" or "public".`);
+      throw new Error(`[rsc-kit] ${where}: ${name} is ${JSON.stringify(standing)}; a standing is "guarded" or "public".`);
     }
   }
 
@@ -1002,13 +1017,15 @@ export function hostStandings(actions: HostActions, raw: unknown): Record<string
 
   if (missing.length > 0) {
     throw new Error(
-      `[rsc-kit] ${HOST_FILE} has no standing for ${missing.join(", ")}. Every backend action is guarded - a check ` +
-        "runs before it - or public, said where it is written. Update rsc-kit/laravel or rsc-kit/go and run its " +
-        "manifest command; an action that is neither is refused there.",
+      `[rsc-kit] ${where} has no standing for ${missing.join(", ")}. Every backend action is guarded - a check ` +
+        "runs before it - or public, said where it is written. " +
+        (source === "manifest"
+          ? "Update rsc-kit/laravel or rsc-kit/go and run its manifest command; an action that is neither is refused there."
+          : 'Give each of hostActions\' targets one in hostStandings: "guarded" or "public".'),
     );
   }
 
-  return Object.fromEntries(targets.map((name) => [name, standings[name] as HostStanding]));
+  return standings as Record<string, HostStanding>;
 }
 
 function fileHostManifest(root: string): {
@@ -1556,8 +1573,11 @@ function loadHostManifest(options: RscKitOptions, before = false): void {
     manifest = { actions: {}, functions: null, types: {}, defs: {}, validates: [], schemas: {}, sources: {}, calls: null, standings: {} };
   }
 
-  hostActionStandings = manifest.standings;
   hostActions = options.hostActions ? checkHostActions(options.hostActions, "rscKit({ hostActions })") : manifest.actions;
+  hostActionStandings = {
+    ...manifest.standings,
+    ...hostStandings(options.hostActions ? hostActions : {}, options.hostStandings ?? {}, "option"),
+  };
   hostFunctions = manifest.functions;
   hostTypes = manifest.types;
   hostDefs = manifest.defs;

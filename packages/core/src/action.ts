@@ -888,3 +888,14 @@ export function createActionClient(
 
   return build({ middlewares: [], schema: null, refusalSchema: null, argsSchema: null, isPublic: false })
 }
+
+// A declared action is a form's action: `<form action={save}>`, `formAction`
+// on a button. React types one as returning nothing, and these return what
+// happened - which React ignores, and a caller awaiting it reads. Only this
+// shape is added: a function returning anything else is still refused, and
+// one with bound arguments is still refused until they are bound.
+declare module 'react' {
+  interface DO_NOT_USE_OR_YOU_WILL_BE_FIRED_EXPERIMENTAL_FORM_ACTIONS {
+    rscKitAction: (formData: FormData) => Promise<ActionResult<unknown, unknown>>
+  }
+}

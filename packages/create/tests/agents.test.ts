@@ -150,7 +150,9 @@ describe('the scaffold', () => {
     const app = scaffold()
     const client = readFileSync(join(app, 'src/server/client.ts'), 'utf-8')
 
-    expect(client).toContain('export const authedClient = publicClient.use(')
+    expect(client).toContain('export const authedClient = client.use(')
+    // Public because it says so: a bare client is neither, and the build refuses it.
+    expect(client).toContain('export const publicClient = client.public()')
     expect(readStamp(readFileSync(join(app, 'AGENTS.md'), 'utf-8'))).toMatchObject({ host: 'bun', backend: false })
   })
 

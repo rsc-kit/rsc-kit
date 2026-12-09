@@ -12,7 +12,7 @@ runner works: Bun's, Vitest or Jest. The examples use `bun:test`.
 import { placeOrder } from '../src/actions'
 
 test('placeOrder accepts an item', async () => {
-  expect(await placeOrder('a rubber duck')).toEqual({ ok: true })
+  expect((await placeOrder('a rubber duck')).data).toEqual({ ok: true })
 })
 ```
 
@@ -35,7 +35,7 @@ import { placeOrder } from '../src/actions'
 import { getListings } from '../src/queries'
 
 test('placeOrder accepts an item', async () => {
-  expect(await placeOrder('a rubber duck')).toEqual({ ok: true })
+  expect((await placeOrder('a rubber duck')).data).toEqual({ ok: true })
 })
 
 test('getListings answers with a list', async () => {
@@ -43,9 +43,9 @@ test('getListings answers with a list', async () => {
 })
 ```
 
-An action built on the [action client](/guides/authorization/) runs its whole
-middleware chain when called, so a check that refuses a stranger is tested by
-calling it as one. It **returns** its failures, so assert on the result:
+An action runs its whole middleware chain when called, so a check that refuses
+a stranger is tested by calling it as one. It **returns** its failures, so
+assert on the result:
 
 ```ts
 const result = await createPost({ title: '' })
@@ -62,6 +62,24 @@ const result = await withRequest(
   () => createPost({ title: 'Hello' }),
 )
 ```
+
+### Who may call each action
+
+`createTestApp()` reads every action the build found, with who may call it.
+`.anonymous()` runs each guarded action's checks as a visitor with no session -
+never its body - and says who got past:
+
+```ts
+const app = await createTestApp()
+
+expect((await app.anonymous()).passed).toEqual([])
+expect((await app.actions()).filter((a) => a.standing === 'public').map((a) => a.name))
+  .toEqual(['subscribe'])
+```
+
+A guarded action that lets a stranger through, or an action that became public,
+is then a failing test. See [Testing who gets
+past](/guides/authorization#testing-who-gets-past).
 
 ## Testing an API route
 

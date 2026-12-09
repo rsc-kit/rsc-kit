@@ -9,14 +9,17 @@ import CodeFromFile from "@/components/CodeFromFile.astro";
 
 A server action is an async function that a client component calls like any
 other function. It runs on the server. Mark its module `"use server"`, and
-every export can be called from the browser.
+every export can be called from the browser, so every export says who may
+call it: it is built from an action client with a check, or from one that
+said `.public()`.
 
 ## Writing one
 
 <CodeFromFile file="examples/app/src/actions.ts" title="src/actions.ts" />
 
 Nothing is registered and nothing is generated. The build turns each export
-into a reference.
+into a reference, and refuses one that is neither guarded nor public - see
+[Guarded or public](#guarded-or-public).
 
 ## Calling one
 
@@ -41,8 +44,8 @@ await orders.create(form)
 
 <Aside type="danger" title="An action is a public endpoint">
   Anything exported from a `"use server"` module can be called by anyone who
-  can reach your server, without your page. Check who is calling **inside the
-  action**. Hiding the button is not a check. See
+  can reach your server, without your page. Check who is calling **in the
+  action's middleware**. Hiding the button is not a check. See
   [Authorization](/guides/authorization#protect-a-server-action).
 </Aside>
 
@@ -125,6 +128,67 @@ export const createPost = action
 
 This is a different thing from `middleware.ts`, which decides whether a page
 may render. An action can be called without any page, so it defends itself.
+
+### Guarded or public
+
+Every export of a `"use server"` module is one or the other:
+
+- **guarded**: built from a client with a `.use()`. The check runs before the
+  body, on every call.
+- **public**: built from a client that said `.public()`. Anyone may call it,
+  and you wrote down that they may: a contact form, a sign-up, signing out.
+
+```ts
+const base = createActionClient();
+
+export const authed = base.use(requireUser);
+export const open = base.public();
+```
+
+A plain `async function`, or an action from a client that said neither, fails
+the build with the file and the name. In development it is a warning, and the
+export answers 404 until it is declared. If it was never meant to be called
+from the browser, move it to a module without `"use server"`.
+
+The build lists the public ones each time:
+
+```text
+ℹ  2 public, callable by anyone: subscribe (src/actions.ts); signOut (src/session.ts)
+```
+
+### No schema, no input
+
+A handler receives only what a schema checked:
+
+| Declared with | The handler gets |
+| --- | --- |
+| `.input(schema)` | `input`: the last argument, parsed |
+| `.args(schema)` | `args`: the arguments `.bind()` fixed, parsed |
+| `.input(formData)` | `input`: the posted `FormData`, unread |
+| neither | nothing; a form's `FormData` is dropped |
+
+`formData` comes from `@rsc-kit/core/action`, for a handler that reads its own
+fields. Binding arguments to an action without `.args()` is refused, so an id
+a page fixed cannot reach the handler unchecked:
+
+```ts
+export const deletePost = authed
+  .args(z.tuple([z.string()]))
+  .use(async ({ args, ctx, next }) => {
+    if (!(await ownsPost(ctx.user, args?.[0]))) throw new ServerAuthorizationError();
+
+    return next({ ctx });
+  })
+  .handler(async ({ args: [id] }) => posts.delete(id));
+```
+
+```tsx
+<form action={deletePost.bind(null, post.id)}>
+```
+
+Middleware sees `args` and `input` before the body, so an ownership check goes
+there. Both are `undefined` when [a test asks who gets
+past](/guides/authorization#testing-who-gets-past).
 
 ### Reading the result
 
@@ -299,10 +363,9 @@ In a form, `formRefusal` carries the data beside `formError`:
   further down reads it with `useForm<Values, Refusal>()`, and `useAction`
   returns the whole result, `refusal` included.
 
-### Plain functions and generated actions
+### Generated actions
 
-A plain `"use server"` function, or a backend's generated action, has no result
-object. **Anything that didn't happen rejects, and only a redirect resolves:**
+A backend's generated action has no result object. **Anything that didn't happen rejects, and only a redirect resolves:**
 
 - A refusal rejects with an `ActionRefusedError` carrying the message and the
   backend's `status`. A backend that turns the caller away answers 401 (not
@@ -330,8 +393,8 @@ on what resolved. A refusal's data isn't sent, since there is no
 
 import { cookies } from '@rsc-kit/core/request';
 
-export async function login(formData: FormData) {
-  const session = await authenticate(formData);
+export const login = open.input(credentials).handler(async ({ input }) => {
+  const session = await authenticate(input);
 
   (await cookies()).set('session', session.token, {
     httpOnly: true,
@@ -339,7 +402,7 @@ export async function login(formData: FormData) {
     sameSite: 'lax',
     maxAge: 60 * 60 * 24 * 7,
   });
-}
+});
 ```
 
 The cookie is set on the action's response, so the next navigation carries it.
@@ -359,12 +422,12 @@ the page it lands on, flash a one-time message:
 import { flash } from '@rsc-kit/core/flash';
 import { redirect } from '@rsc-kit/core/redirect';
 
-export async function saveProduct(formData: FormData) {
-  await products.save(formData);
+export const saveProduct = authed.input(product).handler(async ({ input }) => {
+  await products.save(input);
   await flash('Product saved.');
 
   redirect('/products');
-}
+});
 ```
 
 Show it with `useFlash`, in a component you render once in the root layout:
@@ -405,14 +468,14 @@ welcome email:
 
 import { after } from '@rsc-kit/core/request';
 
-export async function signup(formData: FormData) {
-  const user = await createUser(formData);
+export const signup = open.input(newUser).handler(async ({ input }) => {
+  const user = await createUser(input);
 
   after(() => sendWelcomeEmail(user));
   after(() => audit('signup', user.id));
 
   redirect('/welcome');
-}
+});
 ```
 
 Don't use a promise you never await instead. On a Worker, the isolate is torn
@@ -434,17 +497,15 @@ components and Suspense boundaries. The caller gets React elements to render:
 import { Suspense } from 'react';
 import { Counter } from './Counter';
 
-export async function renderCard(name: string) {
-  return (
-    <section>
-      <h2>{name}</h2>
-      <Counter />
-      <Suspense fallback={<p>loading…</p>}>
-        <Related to={name} />
-      </Suspense>
-    </section>
-  );
-}
+export const renderCard = open.input(z.string()).handler(async ({ input: name }) => (
+  <section>
+    <h2>{name}</h2>
+    <Counter />
+    <Suspense fallback={<p>loading…</p>}>
+      <Related to={name} />
+    </Suspense>
+  </section>
+));
 ```
 
 ```tsx title="src/CardButton.tsx"
@@ -452,7 +513,7 @@ export async function renderCard(name: string) {
 
 const [ui, setUi] = useState<ReactNode>(null);
 
-<button onClick={async () => setUi(await renderCard('ada'))}>card</button>
+<button onClick={async () => setUi((await renderCard('ada')).data)}>card</button>
 {ui}
 ```
 
@@ -468,7 +529,7 @@ answer token by token:
 ```tsx title="src/actions.tsx"
 'use server';
 
-export async function ask(prompt: string) {
+export const ask = authed.input(z.string()).handler(async ({ input: prompt }) => {
   const tokens = model.stream(prompt);   // an AsyncIterator<string>
 
   return (
@@ -476,7 +537,7 @@ export async function ask(prompt: string) {
       <Tokens from={tokens[Symbol.asyncIterator]()} />
     </Suspense>
   );
-}
+});
 
 async function Tokens({ from }: { from: AsyncIterator<string> }) {
   const { value, done } = await from.next();
@@ -526,6 +587,9 @@ button, or a double-click sends two requests.
 
 ## Handling errors
 
+An action of your own [returns its failures](#reading-the-result). A
+backend's generated stub rejects instead:
+
 | The action | The call |
 | --- | --- |
 | redirected | **resolves** with `{ redirected }` and starts the navigation. Nothing to catch. |
@@ -536,10 +600,10 @@ button, or a double-click sends two requests.
 "use client";
 
 import { ServerValidationError } from '@rsc-kit/core/errors';
-import { createPost } from '../actions';
+import * as posts from '../server-actions/posts';
 
 try {
-  await createPost(title, body);
+  await posts.create(form);
 } catch (error) {
   if (error instanceof ServerValidationError) {
     // error.errors — { title: ['Too short'], body: ['Required'] }

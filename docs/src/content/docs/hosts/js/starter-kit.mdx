@@ -91,22 +91,23 @@ The guards are named after Laravel's: `requireUser`, `requireGuest`,
 
 ## Handling a form
 
-A form submits to a function in a `"use server"` module. It validates,
-writes, and returns what the form shows:
+A form submits to an action in a `"use server"` module, built from the kit's
+`authed` client, whose check runs first. Its schema validates, and it writes
+and returns what the form shows:
 
 ```ts title="src/server-actions/settings/profile.ts"
 'use server'
 
-export async function update(form: FormFields<'name' | 'email'>): Promise<string> {
-  const input = await validate(profile, form)
-  const user = await requireUser()
-
-  await db().update(users).set({ name: input.name.trim() }).where(eq(users.id, user.id))
+export const update = authed.input(profile).handler(async ({ input, ctx }) => {
+  await db().update(users).set({ name: input.name.trim() }).where(eq(users.id, ctx.user.id))
   revalidate('user-menu')
 
   return 'Profile updated.'
-}
+})
 ```
+
+Sign-in, registration and the password reset are built from `guest`, a
+`.public()` client: anyone may call them, and the build lists them as such.
 
 A message for the next page, such as "Your password has been reset.", is a
 [flash](/guides/server-actions#a-message-for-the-next-page): the action calls `flash()`, and the page shows it in

@@ -258,22 +258,23 @@ redirects:
 ```ts title="src/actions.ts"
 'use server';
 
+import { z } from 'zod';
+import { createActionClient } from '@rsc-kit/core/action';
 import { cookies } from '@rsc-kit/core/request';
 import { redirect } from '@rsc-kit/core/redirect';
-import { isLocale, locales } from './i18n';
+import { locales } from './i18n';
 
-export async function chooseLocale(form: FormData): Promise<void> {
-  const locale = String(form.get('locale'));
+const choice = z.object({ locale: z.enum(locales), path: z.string() });
 
-  if (!isLocale(locale)) return;
-
-  (await cookies()).set('locale', locale, { path: '/', maxAge: 60 * 60 * 24 * 365, sameSite: 'lax' });
+// Anyone may choose their language.
+export const chooseLocale = createActionClient().public().input(choice).handler(async ({ input }) => {
+  (await cookies()).set('locale', input.locale, { path: '/', maxAge: 60 * 60 * 24 * 365, sameSite: 'lax' });
 
   // The path without its locale: /fr/about → /about.
-  const rest = String(form.get('path')).replace(new RegExp(`^/(${locales.join('|')})(?=/|$)`), '');
+  const rest = input.path.replace(new RegExp(`^/(${locales.join('|')})(?=/|$)`), '');
 
-  redirect(`/${locale}${rest.startsWith('/') ? rest : ''}` as never);
-}
+  redirect(`/${input.locale}${rest.startsWith('/') ? rest : ''}` as never);
+});
 ```
 
 ```tsx title="src/components/LanguageSwitcher.tsx"

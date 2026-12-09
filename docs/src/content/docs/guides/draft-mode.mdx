@@ -17,16 +17,17 @@ Turn it on from a server action:
 'use server'
 import { draftMode } from '@rsc-kit/core/draft'
 import { redirect } from '@rsc-kit/core/redirect'
+import { editor, open } from '../../server/client'
 
-export async function preview(slug: string) {
-  // Check the visitor may see drafts first: this is a switch, not a guard.
+// editor's .use() checks the visitor may see drafts: this is a switch, not a guard.
+export const preview = editor.input(z.string()).handler(async ({ input: slug }) => {
   await (await draftMode()).enable()
   redirect(`/posts/${slug}`)
-}
+})
 
-export async function stopPreviewing() {
+export const stopPreviewing = open.handler(async () => {
   await (await draftMode()).disable()
-}
+})
 ```
 
 And read it in the page:

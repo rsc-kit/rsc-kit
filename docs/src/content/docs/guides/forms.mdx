@@ -153,20 +153,18 @@ Return `fieldErrors()`:
 ```ts
 'use server';
 
-import { fieldErrors } from '@rsc-kit/core/action';
+import { client } from './server/client';
 
-export async function addTodo(formData: FormData) {
-  const title = String(formData.get('title'));
+export const addTodo = client.input(todo).handler(async ({ input, fieldErrors }) => {
+  if (await exists(input.title)) return fieldErrors({ title: 'Already on the list' });
 
-  if (await exists(title)) return fieldErrors({ title: 'Already on the list' });
-
-  await save(title);
-}
+  await save(input.title);
+});
 ```
 
-The form shows it under that field, the same as a schema failure. Through the
-[action client](/guides/server-actions#failing-on-something-a-schema-cannot-know),
-`fieldErrors` arrives with the handler's arguments, typed to its input.
+The form shows it under that field, the same as a schema failure.
+`fieldErrors` arrives with the handler's arguments, typed to its input - see
+[Failing on something a schema cannot know](/guides/server-actions#failing-on-something-a-schema-cannot-know).
 
 ## Field names
 
@@ -193,23 +191,28 @@ The names come from:
 - `createActionClient()`'s `.input(schema)`.
 - `defaultValues` on the form.
 
-When the action says nothing about its input - a function of `FormData`, a URL,
-a cast - any name is accepted. A name the backend reports that its input
+When the action says nothing about its input - `.input(formData)`, a URL, a
+cast - any name is accepted. A name the backend reports that its input
 doesn't have, such as a key it computes, is a type error: add it to
 `defaultValues`.
 
 ### Typing a wrapper around an action
 
-A function of `FormData` could read anything, so it names no fields. Declare
-them on its parameter with `FormFields`:
+A client component that wraps a backend's action in a function of its own -
+to add a field, or to run something after it - names no fields, since a
+function of `FormData` could read anything. Declare them on its parameter
+with `FormFields`:
 
 ```tsx
+'use client'
+
 import type { FormFields } from '@rsc-kit/core/form'
 import * as apps from './server-actions/apps'
 
-export async function renameApp(form: FormFields<'id' | 'name'>) {
-  'use server'
-  await apps.rename(String(form.get('id')), String(form.get('name')))
+async function renameApp(form: FormFields<'id' | 'name'>) {
+  form.set('name', form.get('name')!.toString().trim())
+
+  return apps.rename(form)
 }
 ```
 
@@ -217,6 +220,10 @@ export async function renameApp(form: FormFields<'id' | 'name'>) {
 whatever `defaultValues` adds. A `FormFields` is a `FormData`: the names are
 types only, and nothing is checked in the browser. Include a field the backend
 may refuse that the form doesn't post, such as `redirect`.
+
+The wrapper runs in the browser. A server function written inline, with
+`'use server'` inside a component, is refused by the build: it cannot say who
+may call it. Put it in a `"use server"` module, built from an action client.
 
 ### Binding an argument first
 
@@ -396,9 +403,9 @@ The actions that can be asked:
   that is any action whose first parameter is a form request: its
   `authorize()` and `rules()` run, filtered to the field, as Laravel's
   Precognition does.
-- nothing else. A plain `"use server"` function can't be stopped before its
-  body, so it is never called to check, and the form stops asking after the
-  first answer says so.
+- nothing else. An action with no input schema has nothing to check, so it is
+  never called to check, and the form stops asking after the first answer says
+  so.
 
 A field the browser's schema already refuses isn't sent. A field left without
 being changed isn't asked about again. A field left for the form's own submit
@@ -632,8 +639,8 @@ fills that one too. Its post is answered as though it worked and dropped before
 the action runs, so the action never sees it and the bot learns nothing.
 
 - It works in any form that posts to a server action: `<Form>`, a plain
-  `<form action={…}>`, with JavaScript or without, and for a `"use server"`
-  function or a Laravel or Go action. The check happens in the renderer,
+  `<form action={…}>`, with JavaScript or without, and for an action of your
+  own or a Laravel or Go action. The check happens in the renderer,
   before the call reaches the backend.
 - The trap is taken out of the form either way, so the action sees only the
   fields a person filled in.

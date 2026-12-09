@@ -392,6 +392,24 @@ first action can commit after a fast second one, and its tree is then the newer
 state, so rejecting it as stale shows older data. Only the server knows which
 write won.
 
+### Every Action Is Declared, and an Undeclared One Is Unknown
+
+Each export of a `"use server"` module is a public endpoint, so each one says
+who may call it: `guarded` (a client with `.use()`) or `public` (`.public()`),
+read from marks on the function (`actionStanding` in `action.ts`), never from
+source text. A backend's stub stands as `rsc-host.json`'s `standings` say. The
+build fails on anything else; the runtime answers it exactly as an unknown id
+(404), so a bundle that got past the build leaks nothing about which ids are
+real. Design: `design/declared-actions.md`.
+
+Two ways to break this silently. A new engine-owned action needs
+`ENGINE_MARK`, or every app's build fails on it. And a handler only receives
+what a schema checked - `.input()`, `.args()` - so a new way into an action
+(a new endpoint, a no-JS path) must go through `split()` in `action.ts`, not
+call the handler with raw arguments: that is how a bound id reaches a body
+unchecked. A probe (`PROBE_MARK`) runs middleware only; `args` and `input`
+are undefined there, and a body that runs on a probe writes for a stranger.
+
 ### The Build Stamps Its Own Mode, So No Script Has To
 
 Vite substitutes `process.env.NODE_ENV` in a **client** build and leaves it

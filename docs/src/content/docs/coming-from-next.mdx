@@ -137,8 +137,10 @@ export const createPost = client.input(schema).handler(async ({ input, ctx, fiel
 `returnValidationErrors(schema, { email: { _errors: [...] } })` becomes
 `return fieldErrors({ email: 'Account not found' })`. `useAction` from
 next-safe-action is `useActionState`, or a `<Form action={createPost}>` that
-reads the returned errors on its own. The build lists any action not built
-from a client, because nothing checks who calls those.
+reads the returned errors on its own. Unlike Next, every action is declared:
+built from a client with a `.use()` check, or from one that said `.public()`.
+A plain exported `async function` in a `"use server"` module fails the build
+and answers 404 - see [Guarded or public](/guides/server-actions#guarded-or-public).
 
 ### Revalidation is targeted
 

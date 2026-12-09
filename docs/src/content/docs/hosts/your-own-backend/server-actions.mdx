@@ -12,7 +12,8 @@ to you. Your backend lists them in `rsc-host.json`, at the project root beside
 ```json title="rsc-host.json"
 {
   "actions": { "orders": { "cancel": "Orders.cancel" }, "profile": { "update": "Profile.update" } },
-  "functions": ["Orders.cancel", "Orders.recent", "Profile.update"]
+  "functions": ["Orders.cancel", "Orders.recent", "Profile.update"],
+  "standings": { "Orders.cancel": "guarded", "Profile.update": "guarded" }
 }
 ```
 
@@ -33,6 +34,10 @@ export function CancelButton({ id }: { id: number }) {
   to the names it exports, each to whatever your side dispatches on.
 - A class's single action, an `__invoke`, is the module's `default`.
 - `functions` lists every name `rpc()` may call.
+- `standings` says who may call each action: `"guarded"` when a check of
+  yours runs before it, `"public"` when anyone may and you decided so. The
+  build refuses a manifest that leaves an action out - see [Who may call
+  each action](#who-may-call-each-action).
 
 The build writes a module per class under `server-actions/` in the source
 directory: `server-actions/orders.ts` exporting `cancel`. A client component
@@ -50,6 +55,29 @@ Have Vite run the command that writes the manifest,
 names a method since renamed, and nothing fails until the browser calls it.
 Laravel's `rsc:host-manifest` is this step; a Go registry's `WriteManifest`
 writes the same file. (The command above is an example for your own backend.)
+
+### Who may call each action
+
+Every action in `actions` has a standing in `standings`, as every action
+written in JavaScript does. Write it where the action is declared in your
+backend - Laravel's `#[PublicAction]` and Go's `rsckit.Public` are the
+shape - and have the manifest say what that declaration says, so an action
+nobody decided about cannot reach the browser.
+
+`createTestApp().anonymous()` asks your backend about each guarded one with a
+**probe**: a host call with `"probe": true`, sent with no cookie. Run the
+action's guards and stop - no validation, no body:
+
+```jsonc
+renderer → { "function": "Orders.cancel", "args": [], "probe": true }
+host     → 200 { "probe": "passed" }            // the guards let this caller through
+host     → 401 { "error": "Unauthenticated." }  // what the guard answers on a real call
+```
+
+A probe that runs the body is the one wrong answer that looks right. The
+[conformance suite](/hosts/your-own-backend/conformance) checks it with
+`Conformance.guardedAction`, `Conformance.publicAction` and
+`Conformance.ranGuarded`; the full rule is in `PROTOCOL.md`.
 
 ## Typing the functions
 

@@ -208,12 +208,6 @@ export function heaviestRoutes(
 }
 
 /**
- * The actions, and the one fact about each that nothing else states: whether
- * anything checks who calls it. A bare "use server" export runs with no
- * middleware; an agent adding a delete button needs to know that before it
- * trusts the id it was handed.
- */
-/**
  * Server files still importing cache from React. React's dedupes only inside
  * a component render; in a guard, an action or an api route it calls straight
  * through, silently - the helper runs twice and nothing says so but this.

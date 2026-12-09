@@ -122,7 +122,7 @@ let checks through in the limiter (Laravel: $request->isPrecognitive() ?
 Limit::none() : Limit::perMinute(5)->by($request->ip())). It asks only an action that can stop before its body: createActionClient() with
 .input(schema), or a backend function listed in rsc-host.json "validates"
 (Laravel: one whose first parameter is a FormRequest - Precognition's rules,
-filtered to the field). A plain "use server" function is never called to check.
+filtered to the field). An action with no .input(schema) is never called to check.
 For a wizard step or any other moment, the render prop / useForm() has:
   validate('email', 'name')  ask now about these (none = every field); resolves
                              true when they pass. '*' is one segment: 'items.*.sku'.
@@ -134,7 +134,7 @@ it is typed is validate() in onChange - debounce it yourself.
 
 STOPPING BOTS: put <Honeypot /> (import { Honeypot } from '@rsc-kit/core/honeypot')
 inside any form that posts to a server action - <Form>, a plain <form action>,
-with or without JS, a "use server" function or a Laravel/Go action. A post with
+with or without JS, a declared action or a Laravel/Go action. A post with
 its hidden field filled is answered as a success and dropped BEFORE the action
 runs; the trap is stripped otherwise, so the action never sees it. The field is
 'homepage'; <Honeypot name="website" /> renames it. Forms without it are not
@@ -320,13 +320,14 @@ NOT add connection(), a query param or a second route for previews.
 'use server'
 import { draftMode } from '@rsc-kit/core/draft'
 import { redirect } from '@rsc-kit/core/redirect'
+import { editor, open } from '../server/client'   // editor: a client whose .use() checks the role
 
-export async function preview(slug: string) {
-  // authorize FIRST: draft mode is a switch, not a guard
+// authorize FIRST: draft mode is a switch, not a guard
+export const preview = editor.input(z.string()).handler(async ({ input: slug }) => {
   await (await draftMode()).enable()          // enable({ maxAge: 600 }); an hour by default
   redirect(\`/posts/\${slug}\`)
-}
-export async function stopPreviewing() { await (await draftMode()).disable() }
+})
+export const stopPreviewing = open.handler(async () => { await (await draftMode()).disable() })
 \`\`\`
 
 In the page: \`const { isEnabled } = await draftMode()\` and read the draft
@@ -494,26 +495,55 @@ deleted.`,
 'use server'
 import { createActionClient } from '@rsc-kit/core/action'
 
-export const client = createActionClient({ onError: report })
-  .use(async ({ next }) => {
-    const user = await currentUser()
+const base = createActionClient({ onError: report })
 
-    if (!user) throw new ServerAuthenticationError()
+export const client = base.use(async ({ next }) => {
+  const user = await currentUser()
 
-    return next({ ctx: { user } })
-  })
+  if (!user) throw new ServerAuthenticationError()
+
+  return next({ ctx: { user } })
+})
+
+export const open = base.public()   // anyone may call it, on purpose
 \`\`\`
 
 \`\`\`ts title="src/server/posts.ts"
 'use server'
-import { client } from './client'
+import { client, open } from './client'
 
 export const createPost = client.input(schema).handler(async ({ input, ctx }) => …)
 export const getPosts   = client.query(async ({ ctx }) => …)
+export const subscribe  = open.input(email).handler(async ({ input }) => …)
 \`\`\`
 
 \`.handler()\` is a mutation (POST). \`.query()\` is a read (GET). Both run the
 chain, so \`ctx.user\` is typed and non-null inside them.
+
+EVERY ACTION IS DECLARED: guarded (built from a client with a .use()) or public
+(.public()). Any other export of a "use server" module - a plain async
+function, or one from a bare createActionClient() - FAILS THE BUILD, warns in
+dev, and answers 404. There is no escape hatch: give it a check, say .public(),
+or stop exporting it (a helper goes in a module without "use server"). The
+build prints the public ones: "ℹ  N public, callable by anyone: …".
+
+NO SCHEMA, NO INPUT. A handler receives only what a schema checked:
+  .input(schema)   what the caller sends (the last argument)
+  .args(schema)    what .bind() fixes: save.bind(null, id) needs
+                   .args(z.tuple([z.string()])); binding without it is refused
+  .input(formData) (from '@rsc-kit/core/action') the posted FormData itself,
+                   for a handler that reads its own fields
+Without .input(), a <form>'s FormData is dropped and input is undefined.
+Middleware gets { ctx, input, args, next }: check ownership of args[0] there.
+A built action is a <form action> as it is - no cast.
+
+The standalone query() is gone: a read is client.query() or open.query(),
+with the same options (client.query(fn, { cache: 'public', maxAge })).
+
+TESTING WHO MAY CALL WHAT: createTestApp() (from '@rsc-kit/core/testing')
+.anonymous() lists the guarded actions a stranger gets past - expect it to be
+empty - and .actions() lists every action with its standing. Each runs the
+guards only (a probe), never the body.
 
 For a failure the schema cannot know - an account not found, a slug taken -
 the handler is given \`fieldErrors\`, typed to its own input so a field the
@@ -532,8 +562,8 @@ validationErrors on that field, the same place a schema refusal does. This is
 next-safe-action's returnValidationErrors with no schema argument and no
 _errors nesting.
 
-A plain "use server" function with no action client imports the same thing,
-untyped, from '@rsc-kit/core/action'. Same rule: return fieldErrors(...). <Form>
+A helper the handler calls imports the same thing, untyped, from
+'@rsc-kit/core/action'. Same rule: return fieldErrors(...). <Form>
 shows the fields as error('name') and the "" key as formError, and useAction
 returns them as validationErrors; AWAITED DIRECTLY it rejects with
 ServerValidationError (@rsc-kit/core/errors: .errors, .fieldErrors, .formErrors)
@@ -672,7 +702,7 @@ is what a fetcher needs. It will never cache, dedupe or batch: a client
 cache is the library's job, and a batch would lose the per-read cache key a
 GET has. The ladder, most reads stopping on the first rung:
   1. the value now: fetchQuery + setState
-  2. survive a reload / let a CDN serve it: query(fn, { cache: 'public', maxAge })
+  2. survive a reload / let a CDN serve it: client.query(fn, { cache: 'public', maxAge })
      - HTTP caching, no code in the page
   3. staleness, background refresh, optimistic updates, shared across
      components: TanStack or SWR with fetchQuery as the fetcher

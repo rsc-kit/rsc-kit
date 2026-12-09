@@ -135,46 +135,25 @@ The backend writes the input's JSON Schema, with its own messages, under
 
 ## Validating in a server action
 
-Validate with the same schema in the action, and **return** the failure rather
-than throwing it:
+Give the action the same schema with `.input()`. It runs before the handler,
+and a failure comes back as the action's `validationErrors` instead of
+reaching it:
 
 ```ts title="src/actions.ts"
 'use server'
 
+import { client } from './server/client';
 import { schema } from './schema';
 
-export async function createPost(title: string, body: string) {
-  const parsed = await schema['~standard'].validate({ title, body });
-
-  if (parsed.issues) {
-    return { ok: false as const, issues: parsed.issues };
-  }
-
-  return { ok: true as const, post: await savePost(parsed.value) };
-}
+export const createPost = client.input(schema).handler(async ({ input }) => savePost(input));
 ```
 
-Then turn the issues into the error `<Form>` understands with
-`issuesToErrors`:
+`<Form action={createPost}>` shows each one beside its field. An action is
+given only what a schema checked, so there is no unchecked input to forget.
 
-```tsx title="src/components/PostForm.tsx"
-import { ServerValidationError } from '@rsc-kit/core/errors';
-import { issuesToErrors } from '@rsc-kit/core/standardSchema';
-
-async function submit(formData: FormData) {
-  const result = await createPost(
-    formData.get('title') as string,
-    formData.get('body') as string,
-  );
-
-  if (!result.ok) throw new ServerValidationError('Validation failed', issuesToErrors(result.issues));
-
-  return result.post;
-}
-```
-
-`issuesToErrors` is the mapping the browser-side check uses, so field names
-match whichever side found the error.
+For your own mapping, `issuesToErrors` from `@rsc-kit/core/standardSchema`
+turns a Standard Schema's issues into the same shape, with the field names the
+browser-side check uses.
 
 rsc-kit has no validation rules of its own. Deciding what is invalid is your
 code's job, or your backend's: a Laravel `FormRequest`'s 422 arrives as the
@@ -182,22 +161,21 @@ same errors.
 
 ## Catching errors outside a form
 
-Anywhere else, catch `ServerValidationError`:
+Anywhere else, read them from the result:
 
 ```tsx
 "use client";
 
-import { ServerValidationError } from '@rsc-kit/core/errors';
 import { createPost } from '../actions';
 
-try {
-  await createPost(title, body);
-} catch (error) {
-  if (error instanceof ServerValidationError) {
-    setErrors(error.errors);
-  }
-}
+const result = await createPost({ title, body });
+
+if (result.validationErrors) setErrors(result.validationErrors);
 ```
+
+A backend's generated stub has no result to read: awaited directly, a refused
+input rejects with `ServerValidationError` from `@rsc-kit/core/errors`, whose
+`.errors` are the same fields.
 
 | Member | Type | What it holds |
 | --- | --- | --- |

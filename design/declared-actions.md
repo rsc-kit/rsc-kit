@@ -153,6 +153,31 @@ actions the manifest marks public.
   imported exports do not carry the marks, stop and report; do not fall back
   to reading source.
 
+### As built (deviations and additions)
+
+- **`host` stubs a hand-written module stands in for** (e2e's, an app's own
+  `markHostAction(fn, 'Queue.busy')` from `@rsc-kit/core/internal/form-args`):
+  their standing comes from `rscKit({ hostStandings })`, merged over the
+  manifest's `standings`. With `hostActions` given, each target must have one.
+- **`engine`** is a fifth standing (`actionStanding` returns it); it is
+  declared and never listed.
+- **`.input()` is marked** (`INPUT_MARK`, `declaresInput`), so the audit and
+  `createTestApp().actions()` say whether an action takes input.
+- **`rsc-actions.json`** is written beside the bundle, before the build fails,
+  for `createTestApp()` and for looking at a failed build.
+- **`.input(formData)`** (`formData` from `@rsc-kit/core/action`) hands the
+  handler the posted `FormData` unread, for a handler that parses its own
+  fields (press's `parse`). Anything else as its input is refused.
+- **A built action is a `<form action>`**: `action.ts` augments React's
+  form-action union with `(formData: FormData) => Promise<ActionResult>`, so
+  no cast.
+- **`NO_INPUT` is exported** (`@internal`): a library that exports a client
+  (press's `pressAction`) otherwise fails declaration emit.
+- **An inline `"use server"` function** (`$$hoist_<n>_<name>` from plugin-rsc)
+  cannot be declared. The build, and the runtime's refusal, name it by its own
+  name and say to move it into a module, passing what it closed over with
+  `.bind()` and `.args()`.
+
 ## Tests an app gets (`createTestApp`)
 
 `app.actions()` → `{ name, file, standing, input: boolean, args: boolean }[]`

@@ -143,6 +143,36 @@ console.log(JSON.stringify({
   }, 180_000)
 })
 
+describe('an inline "use server" function', () => {
+  test('fails the build by the name it was written with, and says to move it into a module', () => {
+    const { exitCode, out } = buildApp(
+      `'use server'
+
+import { createActionClient } from ${client}
+
+export const subscribe = createActionClient().public().handler(async () => ({ ok: true }))
+`,
+      {
+        manifest: { functions: [], actions: {}, standings: {} },
+        page: `export default function P() {
+  async function rename(form: FormData) {
+    'use server'
+    console.log(form.get('name'))
+  }
+
+  return <form action={rename}><input name="name" /></form>
+}
+`,
+      },
+    )
+
+    expect(exitCode).not.toBe(0)
+    expect(out).toMatch(/rename, an inline "use server" function \([^)]*page\.tsx\)/)
+    expect(out).toContain('move it into a "use server" module')
+    expect(out).not.toContain('$$hoist')
+  }, 180_000)
+})
+
 describe('actions that are all declared', () => {
   test('build, and the public ones are listed', () => {
     const { exitCode, out } = buildApp(`'use server'

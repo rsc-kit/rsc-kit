@@ -3154,6 +3154,17 @@ async function auditActions(
  * public ones, which anyone may call, and throws naming each undeclared one.
  * Its own function so a build that stores nothing checks the same way.
  */
+/**
+ * The name a "use server" function written inside another function had, or
+ * null for a module's own export. plugin-rsc hoists one to an export named
+ * $$hoist_<n>_<name>, which is what the audit sees.
+ */
+export function inlineName(name: string): string | null {
+  const hoisted = /^\$\$hoist_\d+(?:_(.+))?$/.exec(name);
+
+  return hoisted ? (hoisted[1] ?? "(anonymous)") : null;
+}
+
 function reportActions(audited: AuditedAction[], bundle: string): Error | null {
   // For the app's own tests (createTestApp().actions()); written before any
   // failure, as the report is, so the failing build can be looked at.
@@ -3184,11 +3195,23 @@ function reportActions(audited: AuditedAction[], bundle: string): Error | null {
       ? "export of a \"use server\" module is not declared an action"
       : "exports of \"use server\" modules are not declared actions";
 
+  const inline = undeclared.some((a) => inlineName(a.name) !== null);
+
   return new Error(
     `[rsc-kit] ${undeclared.length} ${word}:\n` +
-      undeclared.map((a) => `       ${a.name} (${a.file})`).join("\n") +
+      undeclared
+        .map((a) => {
+          const named = inlineName(a.name);
+
+          return named === null ? `       ${a.name} (${a.file})` : `       ${named}, an inline "use server" function (${a.file})`;
+        })
+        .join("\n") +
       "\n     Every export of a \"use server\" module is a public endpoint. Build it from an action client:\n" +
       "     with a check (.use), or .public() if anyone may call it. Or stop exporting it.\n" +
+      (inline
+        ? "     An inline \"use server\" function cannot say who may call it: move it into a \"use server\" module,\n" +
+          "     built from an action client, and pass what it closed over with .bind() and .args(schema).\n"
+        : "") +
       "     A backend action is declared where it is written: a guard, or #[PublicAction] / rsckit.Public.",
   );
 }
@@ -7928,6 +7951,13 @@ const saidUndeclared = new Set<string>()
  * way. Unknown rather than forbidden, so the answer says nothing about which
  * ids are real. The server log names it once.
  */
+function inlineAdvice(actionId: string): string {
+  return actionId.includes('#$$hoist_')
+    ? ' It is an inline "use server" function, which cannot say who may call it: move it into a "use server" module, ' +
+        'built from an action client, and pass what it closed over with .bind() and .args(schema).'
+    : ''
+}
+
 function refuseUndeclared(actionId: string, fn: unknown): void {
   if (actionStanding(fn) !== 'undeclared') return
 
@@ -7935,7 +7965,8 @@ function refuseUndeclared(actionId: string, fn: unknown): void {
     saidUndeclared.add(actionId)
     console.error(
       '[rsc-kit] ' + actionId + ' was called and is not declared an action, so it was answered as unknown. ' +
-        'Build it from an action client: with a check (.use), or .public() if anyone may call it. Or stop exporting it.',
+        'Build it from an action client: with a check (.use), or .public() if anyone may call it. Or stop exporting it.' +
+        inlineAdvice(actionId),
     )
   }
 
@@ -7944,7 +7975,8 @@ function refuseUndeclared(actionId: string, fn: unknown): void {
   if (import.meta.env?.DEV) {
     throw new Error(
       actionId + ' is not declared an action. Every export of a "use server" module is a public endpoint: ' +
-        'build it from an action client with a check (.use), or .public() if anyone may call it, or stop exporting it.',
+        'build it from an action client with a check (.use), or .public() if anyone may call it, or stop exporting it.' +
+        inlineAdvice(actionId),
     )
   }
 

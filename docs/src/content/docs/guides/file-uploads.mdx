@@ -5,16 +5,22 @@ sidebar:
   order: 5
 ---
 
-A server action can take a `File` as an argument. It travels as binary, so
+A server action can take a `File` as its input. It travels as binary, so
 there is nothing to encode in the browser and nothing to decode on the server:
 
 ```ts title="src/actions.ts"
 'use server'
 
-export async function uploadAvatar(file: File) {
+import { z } from 'zod'
+import { client } from './server/client'
+
+export const uploadAvatar = client.input(z.instanceof(File)).handler(async ({ input: file }) => {
   console.log(file.name, file.type, file.size)
-}
+})
 ```
+
+`client` is your [action client](/guides/authorization#protect-a-server-action):
+an upload is an action like any other, guarded or public.
 
 It is the same call and the same round trip as [any other server
 action](/guides/server-actions).
@@ -37,7 +43,7 @@ export function AvatarUpload() {
 
     if (!file || file.size === 0) return;
 
-    setUrl(await uploadAvatar(file));
+    setUrl((await uploadAvatar(file)).data ?? null);
   }
 
   return (
@@ -56,20 +62,22 @@ The action receives the `File` itself, with its name, type and size:
 'use server'
 
 import { writeFile } from 'node:fs/promises';
+import { z } from 'zod';
+import { client } from './server/client';
 
 const extensions: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 
-export async function uploadAvatar(file: File): Promise<string> {
+export const uploadAvatar = client.input(z.instanceof(File)).handler(async ({ input: file, fieldErrors }) => {
   const extension = extensions[file.type];
 
-  if (!extension) throw new Error('Not an image this app stores.');
+  if (!extension) return fieldErrors({ '': 'Not an image this app stores.' });
 
   const name = `${crypto.randomUUID()}.${extension}`;
 
   await writeFile(`./public/avatars/${name}`, new Uint8Array(await file.arrayBuffer()));
 
   return `/avatars/${name}`;
-}
+});
 ```
 
 Name the stored file yourself. `file.name` comes from the visitor's computer and
@@ -80,7 +88,7 @@ text.
 ## Sending the whole form
 
 An action can take the `FormData` instead. That is simpler when the form mixes
-files and fields:
+files and fields. A schema reads the form into its fields, a file among them:
 
 ```tsx
 "use client";
@@ -102,13 +110,16 @@ export function NewPost() {
 ```ts title="src/actions.ts"
 'use server'
 
-export async function createPost(formData: FormData) {
-  const title = formData.get('title') as string;
-  const cover = formData.get('cover') as File;
+const post = z.object({ title: z.string().min(1), body: z.string(), cover: z.instanceof(File) });
 
-  // …
-}
+export const createPost = client.input(post).handler(async ({ input }) => {
+  // input.title, input.cover …
+});
 ```
+
+To read the form yourself, `.input(formData)` (from `@rsc-kit/core/action`)
+hands the handler the posted `FormData` as it is. Without an `.input()`, an
+action is given no input at all, and the form it was posted is dropped.
 
 ## Uploading several files
 
@@ -128,11 +139,11 @@ await uploadPhotos(files);
 ```ts title="src/actions.ts"
 'use server'
 
-export async function uploadPhotos(files: File[]) {
+export const uploadPhotos = client.input(z.array(z.instanceof(File))).handler(async ({ input: files }) => {
   for (const file of files) {
     // …
   }
-}
+});
 ```
 
 ## Checking the file
@@ -143,19 +154,16 @@ action, where it can't be skipped:
 ```ts title="src/actions.ts"
 'use server'
 
-const allowed = ['image/png', 'image/jpeg', 'image/webp'];
+const avatar = z.object({
+  avatar: z
+    .instanceof(File)
+    .refine((file) => ['image/png', 'image/jpeg', 'image/webp'].includes(file.type), 'Choose a PNG, JPEG or WebP image.')
+    .refine((file) => file.size <= 2 * 1024 * 1024, 'The image must be under 2 MB.'),
+});
 
-export async function uploadAvatar(file: File) {
-  if (!allowed.includes(file.type)) {
-    return { error: 'Choose a PNG, JPEG or WebP image.' };
-  }
-
-  if (file.size > 2 * 1024 * 1024) {
-    return { error: 'The image must be under 2 MB.' };
-  }
-
-  // store it …
-}
+export const uploadAvatar = client.input(avatar).handler(async ({ input }) => {
+  // store input.avatar …
+});
 ```
 
 `file.type` is the sender's claim, not a fact about the bytes: a script can
@@ -193,12 +201,12 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 const s3 = new S3Client({});
 
-export async function uploadUrl(type: string) {
+export const uploadUrl = client.input(z.string()).handler(async ({ input: type }) => {
   const key = `videos/${crypto.randomUUID()}`;
   const url = await getSignedUrl(s3, new PutObjectCommand({ Bucket: 'uploads', Key: key, ContentType: type }), { expiresIn: 300 });
 
   return { key, url };
-}
+});
 ```
 
 ```tsx
@@ -207,7 +215,11 @@ export async function uploadUrl(type: string) {
 import { uploadUrl } from '../actions';
 
 async function upload(file: File) {
-  const { key, url } = await uploadUrl(file.type);
+  const { data } = await uploadUrl(file.type);
+
+  if (!data) throw new Error('Not allowed to upload.');
+
+  const { key, url } = data;
 
   await fetch(url, { method: 'PUT', body: file, headers: { 'Content-Type': file.type } });
 

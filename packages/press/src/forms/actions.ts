@@ -1,6 +1,7 @@
 'use server'
 
-import { fieldErrors } from '@rsc-kit/core/action'
+import { fieldErrors, formData } from '@rsc-kit/core/action'
+import { args, pressAction } from '../actionClient.js'
 import { redirect } from '@rsc-kit/core/redirect'
 import { discard, parse, WrittenError } from '../resource.js'
 import type { StoredUpload } from '../resource.js'
@@ -12,9 +13,15 @@ import { HONEYPOT } from './honeypot.js'
  * submitForm.bind(null, 'contact', null) to create, or with the record's key
  * to update it. The blueprint's own schema - or the backend - is the check,
  * on the server, every time: the browser's checks are a courtesy to the
- * visitor, and anyone can post without them, with any key.
+ * visitor, and anyone can post without them, with any key. Public: a page's
+ * form is for anyone who can see the page, and its blueprint's own create
+ * and update decide what a post may do.
  */
-export async function submitForm(name: string, key: string | null, form: FormData) {
+export const submitForm = pressAction
+  .public()
+  .args(args('string', 'string?'))
+  .input(formData)
+  .handler(async ({ args: [name, key], input: form }) => {
   const definition = formNamed(name)
 
   // An action is an endpoint, and its name and key are whatever was posted.
@@ -54,4 +61,4 @@ export async function submitForm(name: string, key: string | null, form: FormDat
   }
 
   if (definition.redirect) redirect(definition.redirect as never)
-}
+})

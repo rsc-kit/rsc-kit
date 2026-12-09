@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import * as z from 'zod'
 import { ActionValidationError, isActionValidationError } from '@rsc-kit/core/action'
-import { submitForm } from '../src/forms/actions'
+import { submitForm } from './acting'
 import { defineBlueprint } from '../src/forms/blueprint'
 import type { FormsTheme } from '../src/forms/theme'
 

@@ -1,14 +1,55 @@
 'use server'
 
-import { fieldErrors } from '@rsc-kit/core/action'
+import { fieldErrors, formData } from '@rsc-kit/core/action'
 import { draftMode } from '@rsc-kit/core/draft'
+import { ServerAuthorizationError } from '@rsc-kit/core/errors'
 import { flash } from '@rsc-kit/core/flash'
 import { redirect } from '@rsc-kit/core/redirect'
 import { revalidate } from '@rsc-kit/core/revalidate'
 import { digestOf, fetchManifest, newInstallation } from '../installable.js'
-import { allowOf, allowedResource, BULK_LIMIT, contextOf, panelAt, tellAll } from './registry.js'
+import { args, one, pressAction } from '../actionClient.js'
+import { allowOf, BULK_LIMIT, contextOf, panelAt, resourceIn, tellAll } from './registry.js'
 import { bulkToast, discard, parse, relatedIn, tellable, WrittenError } from '../resource.js'
 import type { StoredUpload } from '../resource.js'
+
+// Every action here is bound by a page to the panel it is in - the panel's
+// path first - and is guarded: the panel's authorize runs before the body, on
+// every call, because an action is reachable without the page that rendered
+// it. A probe has no arguments, so no panel to ask, and is refused.
+
+/** Into the panel the first bound argument names, once its authorize says yes. */
+const inPanel = pressAction.use(async ({ args: bound, next }) => {
+  const path = (bound as unknown[] | undefined)?.[0]
+
+  if (typeof path !== 'string') throw new ServerAuthorizationError('[press] not allowed')
+
+  const panel = panelAt(path)
+
+  if (!(await panel.authorize())) throw new ServerAuthorizationError('[press] not allowed')
+
+  return next({ ctx: { panel } })
+})
+
+/** And at the resource the second names, with the visitor's tenant: one they may change. */
+const onResource = inPanel.use(async ({ args: bound, ctx, next }) => {
+  const name = (bound as unknown[])[1] as string
+
+  return next({ ctx: await resourceIn(ctx.panel, name) })
+})
+
+/** The panel, once this visitor may install and uninstall there. */
+const managing = inPanel.use(async ({ ctx, next }) => {
+  const { panel } = ctx
+
+  if (!panel.installs) throw new ServerAuthorizationError('[press] not allowed')
+  if (panel.installs.manage && !(await panel.installs.manage())) throw new ServerAuthorizationError('[press] not allowed to manage plugins')
+
+  const context = await contextOf(panel)
+
+  if (!context) throw new ServerAuthorizationError('[press] no tenant chosen, or not one of this visitor\'s')
+
+  return next({ ctx: { installs: panel.installs, context } })
+})
 
 /**
  * Preview a record on the site: draft mode on for this editor, then the
@@ -16,8 +57,8 @@ import type { StoredUpload } from '../resource.js'
  * other visitor still gets the stored copy. The panel's authorize runs first,
  * as for a save: draft mode is a switch, not a guard.
  */
-export async function previewRecord(path: string, name: string, id: string) {
-  const { resource, context } = await allowedResource(path, name)
+export const previewRecord = onResource.args(args('string', 'string', 'string')).handler(async ({ args: [, name, id], ctx }) => {
+  const { resource, context } = ctx
   const row = await resource.source.find(id, context)
 
   if (!row) throw new Error(`[press] no ${name} ${id} here`)
@@ -29,7 +70,7 @@ export async function previewRecord(path: string, name: string, id: string) {
   await (await draftMode()).enable()
 
   redirect(at as never)
-}
+})
 
 /**
  * One save for every resource, bound by the page:
@@ -37,8 +78,11 @@ export async function previewRecord(path: string, name: string, id: string) {
  * is the check, and the panel's authorize runs first, on every call - an
  * action is reachable without the page that rendered it.
  */
-export async function saveRecord(path: string, name: string, id: string | null, form: FormData) {
-  const { resource, context, resources } = await allowedResource(path, name)
+export const saveRecord = onResource
+  .args(args('string', 'string', 'string?'))
+  .input(formData)
+  .handler(async ({ args: [path, name, id], input: form, ctx }) => {
+  const { resource, context, resources } = ctx
   const current = id === null ? null : await resource.source.find(id, context)
 
   if (id !== null && !current) throw new Error(`[press] no ${name} ${id} here`)
@@ -101,7 +145,7 @@ export async function saveRecord(path: string, name: string, id: string | null, 
   await flash(`${resource.singular} ${id === null ? 'created' : 'saved'}.`)
 
   redirect(`${path}/${name}` as never)
-}
+})
 
 /**
  * Deleting from the table refreshes the table, and nothing else on the page.
@@ -109,29 +153,32 @@ export async function saveRecord(path: string, name: string, id: string | null, 
  * id is the visitor's to write: it is found as the visitor first, like a bulk
  * action's, and one from another tenant, or already gone, deletes nothing.
  */
-export async function deleteRecord(path: string, name: string, id: string) {
-  const { resource, context } = await allowedResource(path, name)
+export const deleteRecord = onResource.args(args('string', 'string')).input(one('string')).handler(async ({ args: [path, name], input: id, ctx }) => {
+  const { resource, context } = ctx
 
-  if (typeof id !== 'string' || !(await resource.source.find(id, context))) return
+  if (!(await resource.source.find(id, context))) return
 
   await resource.source.delete(id, context)
   await tellAll(panelAt(path), { panel: path, resource: name, id, change: 'deleted', tenant: context.tenant }, context)
   await flash(`${resource.singular} deleted.`)
   revalidate('admin-table' as never)
-}
+})
 
 /**
  * The rows ticked in the table, deleted or handed to one of the resource's
  * bulk actions. Each id is found as the visitor first, so one from another
  * tenant, or already gone, is left out rather than acted on.
  */
-export async function bulkRecords(path: string, name: string, action: string, ids: string[]) {
-  const { resource, context } = await allowedResource(path, name)
+export const bulkRecords = onResource
+  .args(args('string', 'string', 'string'))
+  .input(one('strings'))
+  .handler(async ({ args: [path, name, action], input: ids, ctx }) => {
+  const { resource, context } = ctx
   const bulk = action === 'delete' ? null : resource.bulkActions.find((candidate) => candidate.name === action)
 
   if (bulk === undefined) throw new Error(`[press] ${name} has no bulk action ${action}`)
 
-  const asked = Array.isArray(ids) ? [...new Set(ids.map(String))] : []
+  const asked = [...new Set(ids)]
 
   if (asked.length > BULK_LIMIT) throw new Error(`[press] a bulk action takes ${BULK_LIMIT} rows at a time, and this one was sent ${asked.length}`)
 
@@ -153,13 +200,11 @@ export async function bulkRecords(path: string, name: string, action: string, id
   }
 
   revalidate('admin-table' as never)
-}
+})
 
 /** The switcher's choice, checked against the visitor's own tenants, then the dashboard. */
-export async function switchTenant(path: string, id: string) {
-  const panel = panelAt(path)
-
-  if (!(await panel.authorize()) || !panel.tenancy) throw new Error('[press] not allowed')
+export const switchTenant = inPanel.args(args('string')).input(one('string')).handler(async ({ args: [path], input: id, ctx: { panel } }) => {
+  if (!panel.tenancy) throw new ServerAuthorizationError('[press] not allowed')
 
   const theirs = await panel.tenancy.tenants()
 
@@ -170,32 +215,23 @@ export async function switchTenant(path: string, id: string) {
   // was unless the action says what it changed.
   revalidate('all' as never)
   redirect(path as never)
-}
+})
 
-export async function signOut(path: string) {
-  const panel = panelAt(path)
-
-  await panel.signOut?.()
-  redirect('/' as never)
-}
-
-/** The panel, once this visitor may install and uninstall there. */
-async function managed(path: string) {
-  const panel = panelAt(path)
-
-  if (!panel.installs || !(await panel.authorize())) throw new Error('[press] not allowed')
-  if (panel.installs.manage && !(await panel.installs.manage())) throw new Error('[press] not allowed to manage plugins')
-
-  const context = await contextOf(panel)
-
-  if (!context) throw new Error('[press] no tenant chosen, or not one of this visitor\'s')
-
-  return { panel, installs: panel.installs, context }
-}
+/**
+ * Signing yourself out is anyone's to do: it ends the session of whoever
+ * calls it, and asks nothing of the panel's authorize - a visitor it has
+ * stopped letting in can still leave.
+ */
+export const signOut = pressAction
+  .public()
+  .args(args('string'))
+  .handler(async ({ args: [path] }) => {
+    await panelAt(path).signOut?.()
+    redirect('/' as never)
+  })
 
 /** A manifest url, fetched and checked, then shown for review. Nothing is installed yet. */
-export async function reviewPlugin(path: string, form: FormData) {
-  const { panel } = await managed(path)
+export const reviewPlugin = managing.args(args('string')).input(formData).handler(async ({ args: [path], input: form, ctx: { panel } }) => {
   const url = String(form.get('manifest') ?? '').trim()
 
   try {
@@ -205,15 +241,15 @@ export async function reviewPlugin(path: string, form: FormData) {
   }
 
   redirect(`${path}/plugins?review=${encodeURIComponent(url)}` as never)
-}
+})
 
 /**
  * Install what was reviewed. The manifest is fetched again and must match the
  * digest the review page showed: a plugin that changed its scopes between the
  * review and the click is refused, not installed with scopes nobody read.
  */
-export async function installPlugin(path: string, url: string, digest: string) {
-  const { panel, installs, context } = await managed(path)
+export const installPlugin = managing.args(args('string', 'string', 'string')).handler(async ({ args: [path, url, digest], ctx }) => {
+  const { panel, installs, context } = ctx
   const host = panel.resources.map((resource) => resource.name)
   const manifest = await fetchManifest(url, allowOf(panel), host)
 
@@ -243,11 +279,10 @@ export async function installPlugin(path: string, url: string, digest: string) {
   // which is in a layout a redirect keeps mounted from before the install.
   // The review it came from closes itself once the manifest is installed.
   revalidate('all' as never)
-}
+})
 
 /** Uninstalled: its secret goes with it, so every call it could have answered stops at once. */
-export async function uninstallPlugin(path: string, id: string) {
-  const { installs, context } = await managed(path)
+export const uninstallPlugin = managing.args(args('string', 'string')).handler(async ({ args: [, id], ctx: { installs, context } }) => {
   const installation = (await installs.store.list(context.tenant)).find((candidate) => candidate.id === id)
 
   if (!installation) return
@@ -255,12 +290,10 @@ export async function uninstallPlugin(path: string, id: string) {
   await installs.store.remove(context.tenant, id)
   await flash(`${installation.manifest.label} uninstalled.`)
   revalidate('all' as never)
-}
+})
 
 /** The secret was copied into the plugin; the plugins page stops showing it. */
-export async function secretCopied(path: string, id: string) {
-  const { installs, context } = await managed(path)
-
+export const secretCopied = managing.args(args('string', 'string')).handler(async ({ args: [path, id], ctx: { installs, context } }) => {
   await installs.store.seen(context.tenant, id)
   redirect(`${path}/plugins` as never)
-}
+})

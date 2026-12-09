@@ -1,3 +1,4 @@
+import { ServerAuthorizationError } from '@rsc-kit/core/errors'
 import { callPlugin, manifestProblems, publicHttps, resourcesOf, wantsChange } from '../installable.js'
 import type { Installs } from '../installable.js'
 import type { PanelPlugin, RecordChange } from '../plugin.js'
@@ -140,18 +141,26 @@ export async function contextOf(panel: PanelHandle): Promise<SourceContext | nul
 export async function allowedResource(path: string, name: string): Promise<{ resource: Resource; context: SourceContext; resources: Resource[] }> {
   const panel = panelAt(path)
 
-  if (!(await panel.authorize())) throw new Error('[press] not allowed')
+  if (!(await panel.authorize())) throw new ServerAuthorizationError('[press] not allowed')
 
+  return resourceIn(panel, name)
+}
+
+/**
+ * The same, for a panel whose authorize has already said yes - an action's
+ * guard asks it once. Each refusal is one: the visitor may not change this.
+ */
+export async function resourceIn(panel: PanelHandle, name: string): Promise<{ resource: Resource; context: SourceContext; resources: Resource[] }> {
   const context = await contextOf(panel)
 
-  if (!context) throw new Error('[press] no tenant chosen, or not one of this visitor\'s')
+  if (!context) throw new ServerAuthorizationError('[press] no tenant chosen, or not one of this visitor\'s')
 
   const resources = await resourcesFor(panel, context)
   const resource = resources.find((candidate) => candidate.name === name)
 
-  if (!resource) throw new Error(`[press] no resource ${name} in the panel at ${path}`)
+  if (!resource) throw new ServerAuthorizationError(`[press] no resource ${name} in the panel at ${panel.path}`)
 
-  if (resource.readOnly) throw new Error(`[press] ${name} is read-only`)
+  if (resource.readOnly) throw new ServerAuthorizationError(`[press] ${name} is read-only`)
 
   return { resource, context, resources }
 }

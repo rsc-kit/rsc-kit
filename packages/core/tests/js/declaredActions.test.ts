@@ -11,6 +11,7 @@ import { z } from 'zod'
 import {
   actionStanding,
   createActionClient,
+  formData,
   hostTarget,
   probeAction,
   refuse,
@@ -169,6 +170,35 @@ describe('bound arguments are declared and checked', () => {
     const remove = authed.args(z.tuple([z.string()])).handler(async ({ args, input }) => ({ args, input }))
 
     expect(await remove.bind(null, 'r1')(new FormData())).toEqual({ data: { args: ['r1'], input: undefined } })
+  })
+})
+
+describe('.input(formData): the posted form, unread', () => {
+  const kept = open.args(z.tuple([z.string()])).input(formData).handler(async ({ args, input }) => ({
+    to: args[0],
+    form: input instanceof FormData,
+    file: (input.get('photo') as File).name,
+    tags: input.getAll('tags'),
+  }))
+
+  test('arrives as the FormData itself, files and repeated names as posted', async () => {
+    const form = new FormData()
+
+    form.append('photo', new File(['x'], 'a.png', { type: 'image/png' }))
+    form.append('tags', 'a')
+    form.append('tags', 'b')
+
+    expect((await kept('/admin', form)).data).toEqual({ to: '/admin', form: true, file: 'a.png', tags: ['a', 'b'] })
+  })
+
+  test('anything that is not a form is refused, and the body does not run', async () => {
+    let ran = false
+    const save = open.input(formData).handler(async () => {
+      ran = true
+    })
+
+    expect((await save({ photo: 'x' } as never)).validationErrors).toBeDefined()
+    expect(ran).toBe(false)
   })
 })
 

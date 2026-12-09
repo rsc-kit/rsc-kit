@@ -402,7 +402,8 @@ type Output<S> = S extends StandardSchemaV1<unknown, infer O> ? O : never
 /** What a caller may pass, before the schema parses it. */
 type InputOf<S> = S extends StandardSchemaV1<infer I, unknown> ? I : unknown
 
-declare const NO_INPUT: unique symbol
+/** @internal The brand of NoInput; exported so a declaration that names a client can say it. */
+export declare const NO_INPUT: unique symbol
 
 /**
  * What a builder with no `.input()` takes: nothing. Its own type, so a schema
@@ -579,6 +580,28 @@ export function turnedAwayStatus(error: unknown): 401 | 403 | 404 | null {
  */
 const fromFormData = (body: FormData, schema: unknown): Record<string, unknown> => decodeFormData(body, schema)
 
+const WHOLE_FORM = Symbol.for('@rsc-kit/core.action-whole-form')
+
+/**
+ * The input is the posted form itself, unread: `.input(formData)`, for a
+ * handler that parses its own fields - files, repeated blocks, names a
+ * schema cannot describe. Anything else is refused, as any schema refuses
+ * what does not fit, so the handler is never handed what nobody checked was
+ * a form; what is in it is the handler's to check.
+ */
+export const formData: StandardSchemaV1<FormData, FormData> = Object.defineProperty(
+  {
+    '~standard': {
+      version: 1 as const,
+      vendor: 'rsc-kit',
+      validate: (value: unknown) =>
+        value instanceof FormData ? { value } : { issues: [{ message: 'Expected the form a <form> posts.' }] },
+    },
+  },
+  WHOLE_FORM,
+  { value: true },
+)
+
 export function createActionClient(
   options: ActionClientOptions = {},
 ): ActionBuilder<Record<never, never>, undefined> {
@@ -682,7 +705,8 @@ export function createActionClient(
       fn: (args: HandlerArgs<never, never>) => unknown,
     ): Promise<unknown> => {
       const { bound, input: rawInput } = split(raw)
-      const value = rawInput instanceof FormData ? fromFormData(rawInput, schema) : rawInput
+      const value =
+        rawInput instanceof FormData && !(schema && WHOLE_FORM in (schema as object)) ? fromFormData(rawInput, schema) : rawInput
 
       let parsedArgs: unknown[] = []
 

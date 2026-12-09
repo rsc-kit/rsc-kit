@@ -1,0 +1,26 @@
+// press's actions, called the way the tests were written against them: a
+// refusal or a failure rejects, the data resolves. Each is the real action -
+// declared, guarded or public, its checks run - with its result read back.
+import { ActionValidationError } from '@rsc-kit/core/action'
+import * as admin from '../src/admin/actions'
+import * as forms from '../src/forms/actions'
+
+type Result = { data?: unknown; validationErrors?: Record<string, string[]>; serverError?: string }
+
+function thrown<A extends unknown[]>(action: (...args: A) => Promise<Result>) {
+  return async (...args: A): Promise<unknown> => {
+    const result = await action(...args)
+
+    if (result.validationErrors) throw new ActionValidationError(result.validationErrors)
+    if (result.serverError !== undefined) throw new Error(result.serverError)
+
+    return result.data
+  }
+}
+
+export const saveRecord = thrown(admin.saveRecord)
+export const deleteRecord = thrown(admin.deleteRecord)
+export const bulkRecords = thrown(admin.bulkRecords)
+export const previewRecord = thrown(admin.previewRecord)
+export const switchTenant = thrown(admin.switchTenant)
+export const submitForm = thrown(forms.submitForm)

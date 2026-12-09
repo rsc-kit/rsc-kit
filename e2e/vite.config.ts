@@ -22,7 +22,7 @@ export default defineConfig({
       contentSecurityPolicy: {},
       // The backend stubs src/actions.ts writes by hand, standing in for the
       // ones a build writes: what the backend would say of each.
-      hostStandings: { 'Queue.busy': 'guarded', 'Projects.create': 'guarded', 'Crons.run': 'guarded', Notification: 'public' },
+      hostStandings: { 'Queue.busy': 'guarded', 'Projects.create': 'guarded', 'Crons.run': 'guarded', 'Projects.delete': 'guarded', Notification: 'public' },
     }),
     react(),
   ],

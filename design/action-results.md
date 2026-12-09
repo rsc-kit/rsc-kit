@@ -169,9 +169,12 @@ A test that used to assert a stub rejects with `ActionRefusedError` asserts
   `ActionResult` has no status and a JavaScript action never had one; the
   message is what the visitor reads. If a real case needs it, it is a field
   on `ActionResult` for both, not a stub-only one, and is asked about first.
-- **Nothing else.** A backend refusal's data (`Rsc::refuse('…', $data)`) is
-  still not sent to a stub's caller, as today: there is no `.refusal(schema)`
-  on a stub to check it against, and `formRefusal` stays a client action's.
+- **A refusal's data is `result.refusal`.** A backend refusal's data
+  (`Rsc::refuse('…', $data)`, `RefuseWith`) is sent to a stub's caller as the
+  backend wrote it, and a form's `formRefusal`. There is no `.refusal(schema)`
+  on a stub to check it against - nor is the backend's value checked - so it
+  is typed `unknown`, for the caller to narrow. Added after 0.53's first cut:
+  without it, `Rsc::refuse()`'s data reached nobody but an `rpc()` read.
 
 ## A stub called by server code
 

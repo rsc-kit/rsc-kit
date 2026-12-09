@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Form } from '@rsc-kit/core/form'
 import { useAction } from '@rsc-kit/core/useAction'
-import { busy, invalid, runCron } from '../actions'
+import { busy, deleteProject, invalid, runCron } from '../actions'
 
 // A form posting to an action the backend turns down.
 export function BusyForm() {
@@ -110,5 +110,25 @@ export function GoneDirect() {
     >
       {said}
     </button>
+  )
+}
+
+// A backend refusal with data: the message is formError, the data formRefusal,
+// as the backend wrote it - unknown, so narrowed here.
+type Blockers = { blockers: { id: number; href: string }[] }
+
+export function BlockedForm() {
+  return (
+    <Form action={deleteProject}>
+      {({ formError, formRefusal }) => (
+        <>
+          <button type="submit" id="blocked-submit">delete</button>
+          {formError && <p id="blocked-error" role="alert">{formError}</p>}
+          {(formRefusal as Blockers | undefined)?.blockers.map((b) => (
+            <a key={b.id} className="blocker" href={b.href}>Order {b.id}</a>
+          ))}
+        </>
+      )}
+    </Form>
   )
 }

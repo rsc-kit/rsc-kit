@@ -1,4 +1,4 @@
-import { BusyDirect, BusyForm, GoneDirect, GoneForm, InvalidAction, InvalidDirect, InvalidForm } from '../../components/BusyForm'
+import { BlockedForm, BusyDirect, BusyForm, GoneDirect, GoneForm, InvalidAction, InvalidDirect, InvalidForm } from '../../components/BusyForm'
 
 export default function RefusalPage() {
   return (
@@ -11,6 +11,7 @@ export default function RefusalPage() {
       <InvalidAction />
       <GoneForm />
       <GoneDirect />
+      <BlockedForm />
     </main>
   )
 }

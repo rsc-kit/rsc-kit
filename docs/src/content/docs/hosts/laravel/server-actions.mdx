@@ -339,9 +339,13 @@ if (result.serverError) toast.error(result.serverError)
   `{ redirected }` once the browser is on its way. Check `result.redirected`
   before reading a value or reporting success;
   [Redirects](/guides/redirects) has the pattern.
-- **A refusal** resolves. A call Laravel refuses (`abort(429, 'Slow down')`,
-  `Rsc::refuse()`) resolves with `{ serverError }`, the message, and `<Form>`
-  shows it as `formError`. The status isn't passed on.
+- **A refusal** resolves. A call Laravel refuses with `abort(429, 'Slow down')`
+  resolves with `{ serverError }`, the message, and `<Form>` shows it as
+  `formError`. The status isn't passed on.
+- **A refusal with data** is `Rsc::refuse('Still in use', ['blockers' => $links])`:
+  the message is `serverError`, the data `result.refusal` (a form's
+  `formRefusal`), typed `unknown` since nothing checks it on the way. For a
+  message alone, `abort()` is enough.
 - **A `ValidationException`** is `result.validationErrors`, the messages under
   each field.
 - **Only a failure rejects:** a 500, a backend that is down, a network error.

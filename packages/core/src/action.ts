@@ -47,7 +47,8 @@ export interface ActionResult<Data, Refusal = never> {
   /**
    * What a refusal said beside its message - the things blocking a delete,
    * say - checked against the schema the action declared with `.refusal()`
-   * and typed from it. Set only by `refuse()`, here or on the backend.
+   * and typed from it. Set only by `refuse()`, here or on the backend: a
+   * backend stub's is what the backend sent, unchecked, typed unknown.
    */
   refusal?: Refusal
   /**
@@ -252,12 +253,13 @@ declare const hostBrand: unique symbol
 
 /**
  * What a generated stub for a backend action resolves with: an ActionResult,
- * as an action built here answers, marked as the backend's.
+ * as an action built here answers, marked as the backend's. Its refusal is
+ * the data the backend refused with, unchecked and so unknown.
  *
  * The mark is how a handler that returns one hands the backend's answer on
  * as its own - see fromHost().
  */
-export interface HostResult<Data> extends ActionResult<Data> {
+export interface HostResult<Data> extends ActionResult<Data, unknown> {
   readonly [hostBrand]: true
 }
 
@@ -267,7 +269,7 @@ export interface HostResult<Data> extends ActionResult<Data> {
  * never reaches the browser: Flight writes only an object's own enumerable
  * keys.
  */
-export function hostResult<Data>(result: ActionResult<Data>, thrown: unknown = true): HostResult<Data> {
+export function hostResult<Data>(result: ActionResult<Data, unknown>, thrown: unknown = true): HostResult<Data> {
   return Object.defineProperty(result, HOST_RESULT, { value: thrown }) as HostResult<Data>
 }
 

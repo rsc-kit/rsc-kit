@@ -5,7 +5,7 @@
 // the plumbing — a schema that is detected and then never reached looks
 // exactly like a schema that passed.
 
-import { beforeAll, describe, expect, test } from 'bun:test'
+import { beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import {
   isSearchParamsError,
   parseParams,
@@ -151,6 +151,21 @@ describe('against the real fixture bundle', () => {
     // Null is how this host says "not mine", and the caller answers it with
     // not-found and a 404.
     expect(await render('/typed/banana')).toBeNull()
+  })
+
+  test('generateMetadata is given the parsed params, and never the ones the schema refused', async () => {
+    expect(await (await render('/typed/7'))!.text()).toContain('<title>Item 8 · RSC</title>')
+
+    const errors: unknown[] = []
+    const spy = spyOn(console, 'error').mockImplementation((...args: unknown[]) => void errors.push(args))
+
+    try {
+      expect(await render('/typed/banana')).toBeNull()
+    } finally {
+      spy.mockRestore()
+    }
+
+    expect(JSON.stringify(errors.map(String))).not.toContain('generateMetadata was given')
   })
 
   test('a query the schema refuses is still this page', async () => {

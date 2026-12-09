@@ -19,6 +19,22 @@ test('the not-found page reads the request it is answering', async ({ request })
   }
 })
 
+// The 404 document is hydrated like any page, from the payload streamed in
+// with it. That payload was left out: the runtime decoded an empty stream and
+// threw "Connection closed." - React's #412 in a build - on every 404, over a
+// page that looked right.
+test('a url no route owns hydrates, with nothing thrown', async ({ page }) => {
+  const thrown: string[] = []
+  page.on('pageerror', (error) => thrown.push(error.message))
+
+  const answer = await page.goto('/nope-nothing-here')
+
+  expect(answer?.status()).toBe(404)
+  await expect(page.locator('#not-found')).toHaveText('Nothing here')
+  await hydrated(page)
+  expect(thrown).toEqual([])
+})
+
 // A request that cannot show a page - an image, a script - is answered at
 // once, without rendering not-found.tsx and every layout above it.
 test('a missing asset is a plain 404, not a rendered page', async ({ request }) => {

@@ -324,19 +324,27 @@ For a wizard's step, ask at that moment with `validate()`:
 
 ## What the stub resolves with
 
-The stub's type is the method's return type plus `Redirected`.
+The stub resolves with an `ActionResult`, as any action does, its `data` typed
+from the method's return type. Nothing Laravel answers throws:
 
+```tsx
+const result = await orders.cancel(id)
+if (result.redirected) return   // the browser is already on its way
+if (result.serverError) toast.error(result.serverError)
+```
+
+- **A value** is `result.data`.
 - **A redirect** resolves. A method that returns `redirect()`, `to_route()` or
   `back()`, or a guard that redirects an expired session, resolves the call with
-  `{ redirected }` once the browser is on its way. Narrow with `isRedirected`
-  from `@rsc-kit/core/errors` before reading a value or reporting success;
+  `{ redirected }` once the browser is on its way. Check `result.redirected`
+  before reading a value or reporting success;
   [Redirects](/guides/redirects) has the pattern.
-- **A refusal** rejects. Awaited directly, a call Laravel refuses
-  (`abort(429, 'Slow down')`, `Rsc::refuse()`) rejects with an
-  `ActionRefusedError` carrying the message and the status, and `<Form>` shows
-  it as `formError`.
-- **A `ValidationException`** rejects with a `ServerValidationError`, whose
-  `.fieldErrors` and `.formErrors` are the messages.
+- **A refusal** resolves. A call Laravel refuses (`abort(429, 'Slow down')`,
+  `Rsc::refuse()`) resolves with `{ serverError }`, the message, and `<Form>`
+  shows it as `formError`. The status isn't passed on.
+- **A `ValidationException`** is `result.validationErrors`, the messages under
+  each field.
+- **Only a failure rejects:** a 500, a backend that is down, a network error.
 
 ```php
 public function store(StoreOrder $request): RedirectResponse
@@ -401,10 +409,11 @@ public function update(PasswordUpdateRequest $request): string
 ```
 
 ```tsx
-<Form action={password.update} onSuccess={(message) => toast.success(message)}>
+<Form action={password.update} onSuccess={(result) => toast.success(result.data)}>
 ```
 
-`onSuccess` is typed from the method, so `message` is a `string`. Nothing is
+`onSuccess` gets the action's result, typed from the method, so `result.data`
+is a `string`. Nothing is
 flashed and nothing renders for it, and a page the router kept shows no toast
 a second time. When the save changed what the page shows, call
 `Rsc::revalidate()` before returning, and the answer carries the page with it.

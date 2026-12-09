@@ -222,6 +222,11 @@ export const cancelOrder = client
   .handler(async ({ ctx }) => orders.cancel(ctx.order))
 ```
 
+When `orders.cancel` is a backend's generated stub, the handler that returns
+its result hands it on as the action's own, so a refusal from the backend is
+this action's `serverError`. A handler that awaits a stub and carries on checks the
+result first: `if (r.serverError) refuse(r.serverError)`.
+
 ### Testing who gets past
 
 `createTestApp()` runs each action's guards without its body. `.anonymous()`

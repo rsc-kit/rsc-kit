@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { Form } from '@rsc-kit/core/form'
 import { useAction } from '@rsc-kit/core/useAction'
-import { ActionRefusedError, ServerValidationError } from '@rsc-kit/core/errors'
 import { busy, invalid, runCron } from '../actions'
 
 // A form posting to an action the backend turns down.
@@ -20,8 +19,8 @@ export function BusyForm() {
   )
 }
 
-// The same stub awaited directly, as a button's handler does. What follows the
-// await must not run for a write the backend turned down.
+// The same stub awaited directly, as a button's handler does. The refusal is
+// in the result, as an action built on the client answers one.
 export function BusyDirect() {
   const [said, setSaid] = useState('idle')
 
@@ -29,12 +28,9 @@ export function BusyDirect() {
     <button
       id="direct"
       onClick={async () => {
-        try {
-          await busy()
-          setSaid('success')
-        } catch (error) {
-          setSaid(error instanceof ActionRefusedError ? `refused ${error.status}: ${error.message}` : 'something else')
-        }
+        const result = await busy()
+
+        setSaid(result.serverError === undefined ? 'success' : `refused: ${result.serverError}`)
       }}
     >
       {said}
@@ -43,8 +39,7 @@ export function BusyDirect() {
 }
 
 // The same for an input the backend refused: in a form, awaited directly, and
-// through useAction. Each must see the fields, and the direct await must not
-// take it for the result it is typed as.
+// through useAction. Each must see the fields.
 export function InvalidForm() {
   return (
     <Form action={invalid}>
@@ -67,16 +62,9 @@ export function InvalidDirect() {
     <button
       id="invalid-direct"
       onClick={async () => {
-        try {
-          await invalid()
-          setSaid('success')
-        } catch (error) {
-          setSaid(
-            error instanceof ServerValidationError
-              ? `invalid: ${error.fieldErrors.name?.[0]} / ${error.formErrors[0]}`
-              : 'something else',
-          )
-        }
+        const { validationErrors } = await invalid()
+
+        setSaid(validationErrors ? `invalid: ${validationErrors.name?.[0]} / ${validationErrors['']?.[0]}` : 'success')
       }}
     >
       {said}
@@ -85,11 +73,11 @@ export function InvalidDirect() {
 }
 
 export function InvalidAction() {
-  const { execute, result } = useAction(invalid as never)
+  const { execute, result } = useAction(invalid)
 
   return (
-    <button id="invalid-action" onClick={() => (execute as () => void)()}>
-      {(result as { validationErrors?: Record<string, string[]> }).validationErrors?.name?.[0] ?? 'idle'}
+    <button id="invalid-action" onClick={() => execute()}>
+      {result.validationErrors?.name?.[0] ?? 'idle'}
     </button>
   )
 }
@@ -115,12 +103,9 @@ export function GoneDirect() {
     <button
       id="gone-direct"
       onClick={async () => {
-        try {
-          await runCron()
-          setSaid('success')
-        } catch (error) {
-          setSaid(error instanceof ActionRefusedError ? `refused ${error.status}: ${error.message}` : 'something else')
-        }
+        const result = await runCron()
+
+        setSaid(result.serverError === undefined ? 'success' : `refused: ${result.serverError}`)
       }}
     >
       {said}

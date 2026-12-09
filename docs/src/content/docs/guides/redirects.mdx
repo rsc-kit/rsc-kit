@@ -136,35 +136,30 @@ have to match. A different query, such as `?page=2`, counts as another page.
 ### Checking for a redirect in the caller
 
 A redirected action **resolves** with `{ redirected: '/where' }` instead of
-its result. It doesn't throw, so a `startTransition` with no `catch` can't
+its `data`. It doesn't throw, so a `startTransition` with no `catch` can't
 unmount the page.
 
-A stub generated for a backend action is typed `Promise<T | Redirected>`.
-Narrow it with `isRedirected` before reading the value:
+Every action resolves with an `ActionResult`, a stub generated for a backend
+action included, so a redirect is `result.redirected` on all of them. Check it
+before reading the value:
 
 ```ts
-import { isRedirected } from '@rsc-kit/core/errors'
+const result = await databases.reveal(id)
 
-const secret = await databases.reveal(id)
+if (result.redirected) return // on its way to /login
 
-if (isRedirected(secret)) return // on its way to /login
-
-copy(secret.Password)
+if (result.data) copy(result.data.Password)
 ```
-
-An action built on `createActionClient()` always resolves to an object with
-`redirected` among its fields. A plain `"use server"` function is typed as what
-it returns, so check `isRedirected` on its result, or build it on
-`createActionClient()`.
 
 An action that returns nothing needs the check too: in
 `await stub(); toast.success('Saved')` the toast runs after the redirect has
-started, for a write that never happened. No type or lint rule catches that,
+started, or after a refusal, for a write that never happened. Check
+`result.redirected` and `result.serverError` first. No type or lint rule catches that,
 so cover it in review and with a [test](/guides/testing#components) that
 clicks it.
 
-`tsc` also misses a redirect read as text: `` visit(`/t/${id}`) `` on a
-`string | Redirected` compiles and goes to `/t/[object Object]`. Three
+`tsc` also misses a result read as text: `` visit(`/t/${result}`) `` compiles
+and goes to `/t/[object Object]`. Three
 type-aware lint rules catch it, and a project from `create-rsc-kit` with
 `--lint` has them on. Elsewhere:
 

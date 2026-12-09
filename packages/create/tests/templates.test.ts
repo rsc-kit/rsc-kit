@@ -210,10 +210,10 @@ describe('oxlint', () => {
     expect(config({ compiler: 'oxc' }).rules['react/exhaustive-deps']).toBe('off')
   })
 
-  test('catches a redirected call read as text', () => {
-    // `T | Redirected` in a template literal compiles and navigates to
-    // /t/[object Object]. Only type-aware rules see it, so the scripts that
-    // run them ask for it.
+  test('catches an action result read as text', () => {
+    // An ActionResult in a template literal, `.data` forgotten, compiles and
+    // navigates to /t/[object Object]. Only type-aware rules see it, so the
+    // scripts that run them ask for it.
     const rules = config().rules
 
     for (const rule of ['restrict-template-expressions', 'no-base-to-string', 'restrict-plus-operands']) {
@@ -507,10 +507,16 @@ describe('AGENTS.md', () => {
     expect(t.agents(app())).toContain('.mcp.json')
   })
 
-  test('tells a project with a backend to check a redirected call', () => {
-    expect(t.agents(app({ host: 'laravel' }))).toContain('isRedirected')
-    expect(t.agents(app({ host: 'node', backend: 'go' }))).toContain('isRedirected')
-    expect(t.agents(app({ host: 'node', backend: undefined }))).not.toContain('isRedirected')
+  test('tells a project with a backend that a stub resolves with an ActionResult', () => {
+    const said = 'A call to a backend action resolves with an `ActionResult`'
+
+    for (const agents of [t.agents(app({ host: 'laravel' })), t.agents(app({ host: 'node', backend: 'go' }))]) {
+      expect(agents).toContain(said)
+      expect(agents).toContain('result.serverError')
+      expect(agents).not.toContain('isRedirected')
+    }
+
+    expect(t.agents(app({ host: 'node', backend: undefined }))).not.toContain(said)
   })
 })
 

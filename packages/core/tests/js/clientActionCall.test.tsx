@@ -11,10 +11,9 @@ import './domBeforeImports'
 import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { beforeEach, describe, expect, mock, test } from 'bun:test'
-import { isRedirected } from '../../src/js/errors'
 
-let appsPause: (id: string) => Promise<unknown> = async () => {}
-let invitesAccept: (token: string) => Promise<unknown> = async () => ''
+let appsPause: (id: string) => Promise<unknown> = async () => ({})
+let invitesAccept: (token: string) => Promise<unknown> = async () => ({ data: '' })
 const visited: string[] = []
 
 mock.module('./redirectedStubs.fixture', () => ({
@@ -30,9 +29,11 @@ function Pause() {
   return (
     <button
       onClick={async () => {
-        if (isRedirected(await stubPause('a1'))) return
+        const result = await stubPause('a1')
 
-        setStatus('paused')
+        if (result.redirected) return
+
+        setStatus(result.serverError ?? 'paused')
       }}
     >
       {status}
@@ -44,9 +45,9 @@ function Accept() {
   return (
     <button
       onClick={async () => {
-        const id = await stubAccept('tok')
+        const { data: id } = await stubAccept('tok')
 
-        if (isRedirected(id)) return
+        if (id === undefined) return
 
         visited.push(`/t/${id}`)
       }}
@@ -79,9 +80,15 @@ beforeEach(() => {
 
 describe('a component calling a stub', () => {
   test('reports success when the call did what it asked', async () => {
-    appsPause = async () => {}
+    appsPause = async () => ({})
 
     expect((await click(<Pause />)).textContent).toBe('paused')
+  })
+
+  test('shows a refusal, which resolves rather than throws', async () => {
+    appsPause = async () => ({ serverError: 'Already paused' })
+
+    expect((await click(<Pause />)).textContent).toBe('Already paused')
   })
 
   test('reports nothing when the call was redirected', async () => {
@@ -91,7 +98,7 @@ describe('a component calling a stub', () => {
   })
 
   test('navigates to what it was given, and not to a redirect read as text', async () => {
-    invitesAccept = async () => 'team-9'
+    invitesAccept = async () => ({ data: 'team-9' })
     await click(<Accept />)
 
     invitesAccept = async () => ({ redirected: '/login' })

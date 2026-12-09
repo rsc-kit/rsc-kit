@@ -6,7 +6,7 @@ import { revalidate } from '@rsc-kit/core/revalidate'
 import { redirect } from '@rsc-kit/core/redirect'
 import { createActionClient, fieldErrors, refuse } from '@rsc-kit/core/action'
 import { httpHostCalls } from '@rsc-kit/core/adapter/host-calls'
-import { markHostAction } from '@rsc-kit/core/internal/form-args'
+import { hostAction, markHostAction } from '@rsc-kit/core/internal/form-args'
 
 /** A Standard Schema, as much of one as these need. */
 type Schema<Out> = {
@@ -53,26 +53,36 @@ export const renameProject = open.input(fields).handler(async ({ input }) => {
   revalidate('page')
 })
 
-// What a stub the build generated for a backend action does when the backend
-// refuses it (Go's Refuse(503, ...), Laravel's abort(429, ...)): throws, from a
-// stub, marked the way the build marks one. The message was written for the
-// person asking.
-export async function busy(): Promise<void> {
-  refuse('The queue is busy, try again in a minute', undefined, { status: 503 })
+// The backend these stubs call, standing in for Laravel's or Go's: the build's
+// stubs call the host global with the function's name, and so do these.
+const backend: Record<string, (...args: unknown[]) => Promise<unknown>> = {
+  // Refused (Go's Refuse(503, ...), Laravel's abort(429, ...)), with a
+  // message written for the person asking.
+  'Queue.busy': async () => refuse('The queue is busy, try again in a minute', undefined, { status: 503 }),
+  // Its INPUT refused (Laravel's ValidationException, a Go Invalid).
+  'Projects.create': async () => fieldErrors({ name: 'Name is required', '': 'Check the form' }),
+  // A record the platform could not find: Refuse(404, ...), as Go answers for
+  // a cron job that was deleted.
+  'Crons.run': async () => platform('Crons.run', 7),
+  // Failed there - see notifyMe.
+  Notification: async () => failing('Notification', { email: 'a@b.c' }),
+}
+
+;(globalThis as { __e2eBackend?: unknown }).__e2eBackend = (name: string, ...args: unknown[]) => backend[name]!(...args)
+
+// Stubs as the build writes them for a backend action.
+export async function busy(...args: unknown[]) {
+  return await hostAction('__e2eBackend', 'Queue.busy', args, [])
 }
 
 markHostAction(busy, 'Queue.busy')
 
-// What a stub for a backend action does when the backend refuses its INPUT
-// (Laravel's ValidationException, a Go Invalid): throws, from the stub.
-export async function invalid(): Promise<void> {
-  fieldErrors({ name: 'Name is required', '': 'Check the form' })
+export async function invalid(...args: unknown[]) {
+  return await hostAction('__e2eBackend', 'Projects.create', args, [])
 }
 
 markHostAction(invalid, 'Projects.create')
 
-// A stub for a backend action whose record the platform could not find: the
-// host call answers Refuse(404, ...), as Go does for a cron job that was deleted.
 const platform = httpHostCalls({
   endpoint: 'http://platform.test/_rsc/call',
   secret: 's',
@@ -83,8 +93,8 @@ const platform = httpHostCalls({
     })) as never,
 })
 
-export async function runCron(): Promise<void> {
-  await platform('Crons.run', 7)
+export async function runCron(...args: unknown[]) {
+  return await hostAction('__e2eBackend', 'Crons.run', args, [])
 }
 
 markHostAction(runCron, 'Crons.run')
@@ -119,8 +129,8 @@ const failing = httpHostCalls({
     )) as never,
 })
 
-export async function notifyMe(): Promise<void> {
-  await failing('Notification', { email: 'a@b.c' })
+export async function notifyMe(...args: unknown[]) {
+  return await hostAction('__e2eBackend', 'Notification', args, [])
 }
 
 markHostAction(notifyMe, 'Notification')

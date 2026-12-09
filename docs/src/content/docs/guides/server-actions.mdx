@@ -259,8 +259,8 @@ export function Posts({ posts }) {
   `serverError`, or the first validation message. `onSettled` runs after
   either.
 - A backend's generated stub works the same way:
-  `useAction(verification.send)`. `onSuccess` gets what the backend returned,
-  and a refusal reaches `onError`.
+  `useAction(verification.send)`. `onSuccess` gets what the backend returned
+  (`result.data`), and a refusal reaches `onError`.
 - `optimistic` runs inside the transition, before the call. A failed action
   undoes it on its own, because the optimistic state ends with the transition.
 - Neither call throws. Anything thrown on the way, the network included,
@@ -365,24 +365,31 @@ In a form, `formRefusal` carries the data beside `formError`:
 
 ### Generated actions
 
-A backend's generated action has no result object. **Anything that didn't happen rejects, and only a redirect resolves:**
+A backend's generated action resolves with the same result as an action built
+on `createActionClient()`. **Nothing the backend answers throws:**
 
-- A refusal rejects with an `ActionRefusedError` carrying the message and the
-  backend's `status`. A backend that turns the caller away answers 401 (not
-  signed in), 403 (not allowed) or 404 (nothing there: Go's
-  `Refuse(404, ...)`, Laravel's `abort(404)`, or the action's own
-  `notFound()`). An action has no not-found
-  page, so a 404 is the message, never a 500.
+```ts
+const result = await orders.cancel(id)
+
+if (result.serverError) toast.error(result.serverError)
+```
+
+- The backend's value is `result.data`, typed from the method or function.
+- A refusal is `result.serverError`, the backend's message. A backend that
+  turns the caller away answers 401 (not signed in), 403 (not allowed) or 404
+  (nothing there: Go's `Refuse(404, ...)`, Laravel's `abort(404)`, or the
+  action's own `notFound()`). An action has no not-found
+  page, so a 404 is the message, never a 500. The status itself isn't passed
+  on.
 - Input the backend refused, with `fieldErrors()` or a `ValidationException`,
-  rejects with a `ServerValidationError` with `.fieldErrors` and `.formErrors`.
-  Both errors come from `@rsc-kit/core/errors`.
-- Through a generated stub, `<Form action={orders.delete}>` shows either as it
-  always does, the refusal as `formError`, and `useAction` reports it as
-  `serverError`.
+  is `result.validationErrors`.
+- A redirect is `result.redirected`, as for any action.
+- Only a real failure rejects: a backend that is down, a 500, a network error.
 
-So a success toast or a navigation to an id that never came back doesn't run
-for a write that didn't happen, and `isRedirected` is the only check you need
-on what resolved. A refusal's data isn't sent, since there is no
+Through a generated stub, `<Form action={orders.delete}>` and `useAction` read
+the result as they read any action's: the refusal as `formError` or `serverError`, the fields under
+their inputs. Check `serverError` and `redirected` before a success toast or a
+navigation after an `await`. A refusal's data isn't sent, since there is no
 `.refusal(schema)` to check it against. To act on it, call the backend with
 `rpc()` from an action built with `createActionClient()` that declares one.
 
@@ -587,33 +594,32 @@ button, or a double-click sends two requests.
 
 ## Handling errors
 
-An action of your own [returns its failures](#reading-the-result). A
-backend's generated stub rejects instead:
+Every action [returns its failures](#reading-the-result), a backend's
+generated stub included, so there is nothing to catch:
 
-| The action | The call |
+| The action | The call resolves with |
 | --- | --- |
-| redirected | **resolves** with `{ redirected }` and starts the navigation. Nothing to catch. |
-| answered 422 | throws `ServerValidationError`, with the messages in `errors`. `<Form>` shows them. |
-| failed any other way | throws an `Error` naming the status. |
+| redirected | `{ redirected }`, and the navigation has started |
+| refused | `{ serverError }`, with its message |
+| answered 422 | `{ validationErrors }`. `<Form>` shows them. |
 
 ```tsx
 "use client";
 
-import { ServerValidationError } from '@rsc-kit/core/errors';
 import * as posts from '../server-actions/posts';
 
-try {
-  await posts.create(form);
-} catch (error) {
-  if (error instanceof ServerValidationError) {
-    // error.errors — { title: ['Too short'], body: ['Required'] }
-  }
+const result = await posts.create(form);
+
+if (result.validationErrors) {
+  // { title: ['Too short'], body: ['Required'] }
 }
 ```
 
+Only a call that failed another way rejects, with an `Error` naming the status.
+
 An expired session answers with a redirect, so the visitor lands on the login
 page rather than seeing a message about it. [Validation](/guides/validation)
-shows the same flow in a form, with no `try`/`catch`.
+shows the same flow in a form.
 
 ## How a call travels
 

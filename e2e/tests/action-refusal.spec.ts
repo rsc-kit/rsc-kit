@@ -16,24 +16,21 @@ test('a refusal thrown from a plain action reaches the form as its message', asy
   await expect(page.getByText('An error occurred')).toHaveCount(0)
 })
 
-// The same stub awaited directly, typed Promise<void | Redirected>. It resolved
-// the refusal as an object, so every caller took the success branch: a toast for
-// a write that did not happen, a navigation to an id that never came back. It
-// rejects now, with the backend's message and status.
-test('a refusal awaited directly rejects with its message and status, and the success path does not run', async ({ page }) => {
+// The same stub awaited directly. It resolves with the refusal as its result's
+// serverError, as an action built on the client does - nothing thrown, and the
+// success path does not run.
+test('a refusal awaited directly resolves with its message, and the success path does not run', async ({ page }) => {
   await page.goto('/refusal')
   await hydrated(page)
 
   await page.locator('#direct').click()
 
-  await expect(page.locator('#direct')).toHaveText('refused 503: The queue is busy, try again in a minute')
+  await expect(page.locator('#direct')).toHaveText('refused: The queue is busy, try again in a minute')
 })
 
-// An input the backend refused, from a stub, resolved { validationErrors } typed
-// as the result: a caller that navigated on what it got went to an undefined path
-// on bad input. It rejects like a refusal does, with the fields on the error, and
-// a form and useAction read it as they always did.
-test('a stub whose input was refused rejects with its fields; the form and useAction still show them', async ({ page }) => {
+// An input the backend refused, from a stub: { validationErrors }, read the same
+// way awaited directly, in a form and through useAction.
+test('a stub whose input was refused resolves with its fields; the form and useAction show them', async ({ page }) => {
   await page.goto('/refusal')
   await hydrated(page)
 
@@ -51,7 +48,7 @@ test('a stub whose input was refused rejects with its fields; the form and useAc
 // A backend that cannot find the record - Go's Refuse(404), Laravel's abort(404)
 // - is raised as notFound(), and a plain function's notFound() was rethrown: the
 // action answered 500 and the form said "Something went wrong.". The backend's
-// message reaches the form, and a direct await rejects with it and the 404.
+// message reaches the form, and a direct await resolves with it.
 test('a backend 404 behind a plain action reaches the form as its message, not a 500', async ({ page }) => {
   await page.goto('/refusal')
   await hydrated(page)
@@ -63,5 +60,5 @@ test('a backend 404 behind a plain action reaches the form as its message, not a
   await expect(page.locator('#gone-error')).toHaveText('That cron job no longer exists')
 
   await page.locator('#gone-direct').click()
-  await expect(page.locator('#gone-direct')).toHaveText('refused 404: That cron job no longer exists')
+  await expect(page.locator('#gone-direct')).toHaveText('refused: That cron job no longer exists')
 })

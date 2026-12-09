@@ -28,14 +28,7 @@ import { createElement, startTransition } from "react";
 import "react/jsx-runtime";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { activityMarkersIn } from "./activityMarkers.js";
-import {
-  ActionRefusedError,
-  ServerRedirectError,
-  ServerValidationError,
-  noteRedirected,
-  refusalOf,
-  throwForFailedAction,
-} from "./errors.js";
+import { ServerRedirectError, noteRedirected, throwForFailedAction } from "./errors.js";
 import { fetchPagePayload } from "./pagePayload.js";
 import { inlinePayload } from "./inlinePayload.js";
 import { claimRead, setQueryCodec } from "./queryClient.js";
@@ -128,9 +121,6 @@ export async function createViteRscApp(
     const read = claimRead(id, args);
 
     if (read) return await read;
-
-    // Read before the first await, so it is this call's: see openAnswer().
-    const answered = (globalThis as { __rscAnswer?: { plain?: boolean } | null }).__rscAnswer;
 
     const encoded = await encodeReply(args);
 
@@ -227,20 +217,9 @@ export async function createViteRscApp(
       throw err;
     }
 
-    if (answered) answered.plain = res.headers.has("X-RSC-Plain");
-
     const answer = await createFromReadableStream(res.body!, { callServer });
-    const result = unwrapRevalidated(answer, from);
 
-    // The backend turned the call down. Thrown, so the code after the await
-    // does not take it for what it asked for; the message came in the answer
-    // because React strips the message of anything the server throws.
-    const refused = refusalOf(result);
-
-    if (refused?.errors) throw new ServerValidationError(refused.message, refused.errors);
-    if (refused) throw new ActionRefusedError(refused.message, refused.status);
-
-    return result;
+    return unwrapRevalidated(answer, from);
   }
 
   /**

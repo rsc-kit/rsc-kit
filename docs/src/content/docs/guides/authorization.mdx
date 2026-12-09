@@ -111,21 +111,42 @@ export default async function adminsOnly() {
 
 ## Protect a server action
 
-Check inside the action:
+Build the action from a client that checks first:
 
-```ts title="src/actions.ts"
+```ts title="src/server/client.ts"
 'use server'
 
-import { currentUser } from './auth';
+import { createActionClient } from '@rsc-kit/core/action'
+import { ServerAuthenticationError } from '@rsc-kit/core/errors'
 
-export async function placeOrder(item: string) {
-  const user = await currentUser();
+const base = createActionClient()
 
-  if (!user) throw new Error('Not signed in');
+export const client = base.use(async ({ next }) => {
+  const user = await currentUser()
 
-  // …
-}
+  if (!user) throw new ServerAuthenticationError()
+
+  return next({ ctx: { user } })
+})
+
+export const open = base.public()
 ```
+
+```ts title="src/server/orders.ts"
+'use server'
+
+import { client } from './client'
+
+export const placeOrder = client.input(schema).handler(async ({ input, ctx }) =>
+  orders.create(ctx.user.id, input),
+)
+
+export const listOrders = client.query(async ({ ctx }) => orders.forUser(ctx.user.id))
+```
+
+`ctx.user` is typed and never null inside the handler. `.handler()` makes an
+action and `.query()` makes a [read](/guides/queries/); both run the same
+chain.
 
 An action is a public endpoint, and its id isn't a secret. Anyone can call it
 without your page:
@@ -142,40 +163,32 @@ curl -X POST /_rsc/action \
   none of it runs.
 </Aside>
 
-### Writing the check once
+### Every action says who may call it
 
-Put the check on an action client, and build every action from it:
+Each export of a `"use server"` module is **guarded** - built from a client
+with a `.use()` - or **public** - built from one that said `.public()`. Anything
+else, a plain `async function` or an action from a bare `createActionClient()`,
+fails the build:
 
-```ts title="src/server/client.ts"
-'use server'
-
-import { createActionClient } from '@rsc-kit/core/action'
-
-export const client = createActionClient()
-  .use(async ({ next }) => {
-    const user = await currentUser()
-
-    if (!user) throw new ServerAuthenticationError()
-
-    return next({ ctx: { user } })
-  })
+```text
+[rsc-kit] 1 export of a "use server" module is not declared an action:
+  placeOrder (src/server/orders.ts)
 ```
 
-```ts title="src/server/orders.ts"
-'use server'
+In development it is a warning, and the export answers 404 until it is
+declared. There is no way to opt out. If a function was never meant to be
+called from the browser, move it to a module without `"use server"`.
 
-import { client } from './client'
+`.public()` is a decision you write down: a contact form, a newsletter
+sign-up, signing out. The build lists them on every run:
 
-export const placeOrder = client.input(schema).handler(async ({ input, ctx }) =>
-  orders.create(ctx.user.id, input),
-)
-
-export const listOrders = client.query(async ({ ctx }) => orders.forUser(ctx.user.id))
+```text
+ℹ  2 public, callable by anyone: subscribe (src/server/news.ts); signOut (src/server/session.ts)
 ```
 
-`ctx.user` is typed and never null inside the handler, and an action built
-from `client` can't skip the check. `.handler()` makes an action and
-`.query()` makes a [read](/guides/queries/); both run the same chain.
+A backend's actions are declared the same way: in Laravel a guard
+(`#[Middleware('auth')]`, `#[Authorize]`) or `#[PublicAction]`, in Go
+`rsckit.Guarded(...)` or `rsckit.Public`.
 
 Add another `.use()` for a role, and it applies to everything built from it:
 
@@ -192,6 +205,47 @@ export const admin = client.use(async ({ ctx, next }) => {
 Authorize on **identity, not arguments**. The caller chooses the id they send
 to `cancelOrder(id)`, so the handler has to check that the order belongs to
 `ctx.user`. Trusting the id is an IDOR.
+
+An id fixed with `.bind()` is chosen by the caller too. Declare it with
+`.args(schema)`, and check it in middleware, which sees it before the body:
+
+```ts
+export const cancelOrder = client
+  .args(z.tuple([z.string()]))
+  .use(async ({ args, ctx, next }) => {
+    const order = await orders.find(args?.[0])
+
+    if (order?.userId !== ctx.user.id) throw new ServerAuthorizationError()
+
+    return next({ ctx: { order } })
+  })
+  .handler(async ({ ctx }) => orders.cancel(ctx.order))
+```
+
+### Testing who gets past
+
+`createTestApp()` runs each action's guards without its body. `.anonymous()`
+lists the guarded actions a visitor with no session gets past:
+
+```ts
+import { createTestApp } from '@rsc-kit/core/testing'
+
+test('a stranger is turned away from every guarded action', async () => {
+  const app = await createTestApp()
+
+  expect((await app.anonymous()).passed).toEqual([])
+})
+```
+
+Each guarded action lands in `passed`, `refused` (a 401, a 403, a redirect,
+`refuse()`) or `errored` (a check that threw anything else). Nothing is
+validated and no body runs, so nothing is written. `.actions()` lists every
+action with its standing, for a test that pins the public ones:
+
+```ts
+expect((await app.actions()).filter((a) => a.standing === 'public').map((a) => a.name))
+  .toEqual(['subscribe'])
+```
 
 ## Protect an API route
 

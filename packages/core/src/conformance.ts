@@ -43,7 +43,7 @@ import { readFileSync } from 'node:fs'
 import { argv, exit, stderr, stdout } from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { buildConformance } from './conformanceBuild.js'
-import { httpHostCalls } from './hostCalls.js'
+import { httpHostCalls, probeHostAction } from './hostCalls.js'
 import { formInputs } from './hostInputs.js'
 import { isNotFoundSignal } from './notFound.js'
 import { isActionRefusal } from './action.js'
@@ -163,6 +163,12 @@ export const CASES = {
     'the action was posted from - the x-rsc-page header, { url, params } - not the call (Laravel: #[Middleware] on the method; ' +
     'Go: rsckit.PageFrom(ctx)). From no page it is refused.',
   'Conformance.change': 'Say the name "conformance:changed" changed, the way the adapter does from a webhook, and return "ok".',
+  'Conformance.guardedAction':
+    'An action (in the manifest\'s actions), guarded: its guard lets a call through only when the request carries ' +
+    '"Authorization: Bearer conformance", and refuses any other as not signed in (401). Takes one string, records ' +
+    'that its body ran - somewhere that outlives the request - and returns the string.',
+  'Conformance.publicAction': 'An action (in the manifest\'s actions), public: anyone may call it. Returns "ok".',
+  'Conformance.ranGuarded': "How many times Conformance.guardedAction's body has run, as an integer.",
   '__rsc.changed':
     'Given { since: { name: version }, wait }: answer { versions } with every name whose version differs from since now, ' +
     'and no other. A name never changed is at 0. A change moves a version to the larger of one past it and the time in ' +
@@ -174,7 +180,12 @@ export const CASES = {
  * suite from main, so a new case is skipped where a manifest leaves it out
  * until the adapters ship it, then leaves this set.
  */
-const NEW: readonly string[] = ['Conformance.drafting']
+const NEW: readonly string[] = [
+  'Conformance.drafting',
+  'Conformance.guardedAction',
+  'Conformance.publicAction',
+  'Conformance.ranGuarded',
+]
 
 /**
  * Cases a backend leaves out when its framework already does the job: an
@@ -232,9 +243,15 @@ export async function conformance(
     purges?: PurgeInbox
     /** The adapter was started with its debug on, so a failure carries where it happened. */
     debug?: boolean
+    /**
+     * A host call with `probe: true`, sent with these headers: the backend's
+     * answer as hostCalls' probeHostAction reads it. Without one, the probe
+     * cases fail: every adapter answers a probe.
+     */
+    probe?: (name: string, headers: Record<string, string>) => Promise<'passed' | 'refused' | 'errored'>
   },
 ): Promise<ConformanceResult[]> {
-  const { revalidated, manifest, wrongSecret, previousSecret, raw, purges, debug } = options
+  const { revalidated, manifest, wrongSecret, previousSecret, raw, purges, debug, probe } = options
   const results: ConformanceResult[] = []
   const types = typeof manifest === 'string' ? JSON.parse(readFileSync(manifest, 'utf-8')) : manifest
 
@@ -888,6 +905,82 @@ export async function conformance(
     expect(took < 3_000, 'took ' + took + 'ms')
   })
 
+  // Declared actions: who may call each, and a probe that runs the guards
+  // alone. Skipped where the manifest leaves the functions out (NEW).
+  if (!types || types.functions?.includes('Conformance.guardedAction')) {
+    const session = { authorization: 'Bearer conformance' }
+    const signedIn = <T>(run: () => Promise<T>) => withRequest(new Request('https://app.test/', { headers: session }), run)
+    const ran = async () => {
+      const count = await call('Conformance.ranGuarded')
+
+      expect(Number.isInteger(count), 'Conformance.ranGuarded answered ' + JSON.stringify(count) + ', not an integer')
+
+      return count as number
+    }
+    const probed = async (name: string, headers: Record<string, string>) => {
+      expect(probe !== undefined, 'nothing to send a probe with')
+
+      return await probe!(name, headers)
+    }
+
+    await check('the manifest gives every action a standing, guarded or public', async () => {
+      if (!types) return
+
+      const targets = Object.values((types.actions ?? {}) as Record<string, Record<string, string>>).flatMap((e) =>
+        Object.values(e),
+      )
+      const standings = (types.standings ?? {}) as Record<string, unknown>
+      const wrong = targets.filter((t) => standings[t] !== 'guarded' && standings[t] !== 'public')
+
+      expect(wrong.length === 0, 'no standing, or not guarded or public: ' + wrong.join(', '))
+      expect(standings['Conformance.guardedAction'] === 'guarded', 'Conformance.guardedAction is ' + JSON.stringify(standings['Conformance.guardedAction']))
+      expect(standings['Conformance.publicAction'] === 'public', 'Conformance.publicAction is ' + JSON.stringify(standings['Conformance.publicAction']))
+    })
+
+    await check('a guarded action runs for a caller its guard lets through', async () => {
+      const before = await ran()
+
+      expect((await signedIn(() => call('Conformance.guardedAction', 'kept'))) === 'kept', 'did not answer its argument')
+      expect((await ran()) === before + 1, 'Conformance.ranGuarded did not count the run')
+    })
+
+    await check('a guarded action called with no session is refused 401, and its body does not run', async () => {
+      const before = await ran()
+      const error = await rejection(() => call('Conformance.guardedAction', 'stranger'))
+
+      expect(error instanceof ServerAuthenticationError, 'not the engine\'s ServerAuthenticationError: ' + String(error))
+      expect((await ran()) === before, 'its body ran')
+    })
+
+    await check('a public action runs for a caller with no session', async () => {
+      expect((await call('Conformance.publicAction')) === 'ok', 'did not answer "ok"')
+    })
+
+    await check('a probe of a guarded action with no session is refused, and its body does not run', async () => {
+      const before = await ran()
+      const outcome = await probed('Conformance.guardedAction', {})
+
+      expect(outcome === 'refused', 'the probe was ' + outcome)
+      expect((await ran()) === before, 'its body ran')
+    })
+
+    await check('a probe of a guarded action with a session passes, and its body does not run', async () => {
+      const before = await ran()
+      const outcome = await probed('Conformance.guardedAction', session)
+
+      // With no arguments, and the action takes one: a probe that validated
+      // would answer 422, and one that bound them would fail.
+      expect(outcome === 'passed', 'the probe was ' + outcome + ' - a probe runs the guards alone, not the validation')
+      expect((await ran()) === before, 'its body ran')
+    })
+
+    await check('a probe of a public action passes', async () => {
+      const outcome = await probed('Conformance.publicAction', {})
+
+      expect(outcome === 'passed', 'the probe was ' + outcome)
+    })
+  }
+
   if (raw) {
     const statusOf = async (body: string, secret = true) => (await raw(body, { secret })).status
 
@@ -1058,6 +1151,7 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
     wrongSecret: client(options.secret + '-wrong'),
     previousSecret: options.previousSecret ? client(options.previousSecret) : null,
     debug: options.debug,
+    probe: (name, headers) => probeHostAction({ endpoint: options.endpoint, secret: options.secret, fetch: doFetch, headers }, name),
     raw: (body, { secret = true } = {}) =>
       doFetch(options.endpoint, {
         method: 'POST',

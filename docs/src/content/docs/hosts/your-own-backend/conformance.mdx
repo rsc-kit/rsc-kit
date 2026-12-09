@@ -51,6 +51,14 @@ API, the way an app would write them:
 Then `Conformance.ip`, returning the visitor's address as your request reports
 it.
 
+And three actions, each in your manifest's `actions` and `standings`:
+
+| Action | Must |
+| --- | --- |
+| `Conformance.guardedAction` | be guarded: refuse with 401 unless the call carries `Authorization: Bearer conformance`; past the guard, take one string, count the run, and return the string |
+| `Conformance.publicAction` | be public, and return `"ok"` |
+| `Conformance.ranGuarded` | return how many times `Conformance.guardedAction`'s body has run |
+
 And four guards:
 
 | Guard | Must |
@@ -101,6 +109,10 @@ It checks the whole contract in these pages:
   malformed body 400;
 - **batches** - every call answered, a refusal only its own, and more than 50
   refused with 413 before any runs;
+- **standings** - each action guarded or public in the manifest, a guarded
+  action refusing a caller with no session without running, and a probe
+  running the guards and nothing else: refused without the session, passed
+  with it, and the body's count unchanged either way;
 - **guards** - in the order named, stopping at the first that does not pass,
   a redirect from one, a name nobody registered refusing, and a guard reading
   the page it is asked about rather than the call;

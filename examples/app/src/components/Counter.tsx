@@ -13,7 +13,7 @@ export function Counter() {
   return (
     <div className="counter">
       <button onClick={() => setCount((c) => c + 1)}>Count: {count}</button>
-      <button onClick={async () => setTotal(await addToTotal(count))}>
+      <button onClick={async () => setTotal((await addToTotal(count)).data ?? null)}>
         {total === null ? 'Send to server' : `Server total: ${total}`}
       </button>
     </div>

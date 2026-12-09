@@ -75,10 +75,10 @@ export const findPost = cache(
 'use server'
 import { changed } from '@rsc-kit/core/changed'
 
-export async function savePost(slug: string, values: PostValues) {
-  await db.posts.save(slug, values)
+export const savePost = editor.args(z.tuple([z.string()])).input(postSchema).handler(async ({ args: [slug], input }) => {
+  await db.posts.save(slug, input)
   await changed(`post:${slug}`)
-}
+})
 ```
 
 ### With Laravel

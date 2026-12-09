@@ -2,10 +2,15 @@
 //
 //     // listings.ts
 //     "use server"
-//     import { query } from '@rsc-kit/core/query'
+//     import { open } from './client'   // createActionClient().public()
 //
-//     export const getListings = query(async (filters: Filters) =>
-//       listingService.getFiltered(filters))
+//     export const getListings = open.input(filters).query(async ({ input }) =>
+//       listingService.getFiltered(input))
+//
+// Declared on an action client, as every action is: a read is reachable by
+// anyone who can reach the server, so it is guarded or public like one, and
+// its arguments are checked like an action's input. This module is the mark
+// the GET endpoint reads; there is no bare query() any more.
 //
 // A server function is a POST, and a POST is cacheable by nothing: not an HTTP
 // cache, not a CDN, not the service worker this package generates. Routing
@@ -55,33 +60,11 @@ export interface QueryOptions {
   maxAge?: number
 }
 
-/** A function that may be read over GET. */
-export type QueryFn<Args extends unknown[], Data> = (...args: Args) => Promise<Data>
-
-/**
- * Declare a read.
- *
- * The wrapper is what gets registered and what the id points at, so the mark
- * travels with the thing the endpoint actually loads. Wrapping rather than
- * annotating the original also keeps `query(fn)` honest when someone exports
- * the raw `fn` beside it: that export is an action, not a query, and the GET
- * endpoint will refuse it.
- */
-export function query<Args extends unknown[], Data>(
-  fn: (...args: Args) => Promise<Data> | Data,
-  options: QueryOptions = {},
-): QueryFn<Args, Data> {
-  const read = async (...args: Args): Promise<Data> => await fn(...args)
-
-  return markQuery(read, options)
-}
-
 /**
  * Mark a function a read, without wrapping it again.
  *
- * For a builder that has already assembled the function it wants registered —
- * `createActionClient().query()` — where wrapping once more would only add a
- * frame to every stack trace.
+ * For the builder, `createActionClient().query()`, which has assembled the
+ * function it registers.
  */
 export function markQuery<F extends (...args: never[]) => unknown>(
   fn: F,

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import * as z from 'zod'
 import { ActionValidationError } from '@rsc-kit/core/action'
-import { saveRecord } from '../src/admin/actions'
+import { saveRecord } from './acting'
 import { definePanel } from '../src/admin/panel'
 import { defineResource } from '../src/resource'
 import { memorySource } from '../src/memory'

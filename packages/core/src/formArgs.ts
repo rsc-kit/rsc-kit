@@ -61,3 +61,16 @@ export function formArgs(args: unknown[], schemas: (Record<string, any> | null)[
 
   return [...args.slice(0, at), typed]
 }
+
+/**
+ * Mark a stub the build wrote for a backend action, with the backend function
+ * it calls. Its checks run there - Laravel's guards, Go's - and the backend
+ * says in rsc-host.json whether it is guarded or public (action.ts,
+ * ActionStanding). Here, not on @rsc-kit/core/action, because only the
+ * build's stubs import this module: an app's own function is not a backend's.
+ */
+export function markHostAction<F extends Function>(fn: F, target: string): F {
+  Object.defineProperty(fn, Symbol.for('@rsc-kit/core.action-host'), { value: target })
+
+  return fn
+}

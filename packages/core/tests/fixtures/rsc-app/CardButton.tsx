@@ -8,8 +8,8 @@ export function CardButton() {
 
   return (
     <>
-      <button id="card-button" onClick={async () => setUi(await renderCard('ada'))}>card</button>
-      <button id="ask" onClick={async () => setUi(await ask())}>ask</button>
+      <button id="card-button" onClick={async () => setUi((await renderCard('ada')).data)}>card</button>
+      <button id="ask" onClick={async () => setUi((await ask()).data)}>ask</button>
       {ui}
     </>
   )

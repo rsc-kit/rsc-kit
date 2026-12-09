@@ -91,17 +91,18 @@ Call `redirect()` in the action:
 'use server'
 
 import { redirect } from '@rsc-kit/core/redirect';
+import { client } from './server/client';
 
-export async function createPost(title: string) {
-  const post = await savePost(title);
+export const createPost = client.input(postSchema).handler(async ({ input }) => {
+  const post = await savePost(input);
 
   redirect(`/posts/${post.slug}`);
-}
+});
 ```
 
 The client follows it as a navigation, and the form's history entry is
-replaced, so Back doesn't return to the submitted form. This works for a plain
-`"use server"` function and for one built with `createActionClient()`.
+replaced, so Back doesn't return to the submitted form. This works for an
+action of your own and for a backend's.
 
 The layouts aren't rendered again, as on any navigation. When the action
 changed something a layout shows - a team switch, a sign-in, a count in the
@@ -111,11 +112,11 @@ the destination whole, layouts included:
 ```ts
 'use server'
 
-export async function switchTeam(id: string) {
+export const switchTeam = client.input(z.string()).handler(async ({ input: id }) => {
   await setCurrentTeam(id)
   revalidate('all')
   redirect('/dashboard')
-}
+})
 ```
 
 Without it, the page shows the new team and the sidebar the old one until a

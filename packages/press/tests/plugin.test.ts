@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import * as z from 'zod'
-import { deleteRecord, saveRecord } from '../src/admin/actions'
+import { deleteRecord, saveRecord } from './acting'
 import { definePanel } from '../src/admin/panel'
 import { theme } from './theme'
 import { definePlugin } from '../src/plugin'

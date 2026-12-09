@@ -1,28 +1,31 @@
 'use server'
 
-import { query } from '@rsc-kit/core/query'
+import { createActionClient } from '@rsc-kit/core/action'
+import { z } from 'zod'
 
-// Reads, not writes. Declared with query() so they are reachable over GET —
+// Reads, not writes. Declared with .query() so they are reachable over GET —
 // which is what lets an HTTP cache, a CDN or the service worker keep them, and
 // what a POST to /_rsc/action could never offer.
 //
 // The module still carries 'use server': that is what registers them and gives
-// each an id. query() adds the mark the GET endpoint checks before invoking
-// anything, so the ordinary actions beside these stay POST-only.
+// each an id. .query() adds the mark the GET endpoint checks before invoking
+// anything, so the ordinary actions beside these stay POST-only. A listing is
+// anyone's to read, so the client they are built on is public.
+const read = createActionClient().public()
 
 const catalogue = new Map([
   ['stay', ['Blue Lagoon cottage', 'Treasure Beach shack', 'Port Antonio villa']],
   ['experience', ['Rafting on the Rio Grande', 'Blue Mountain sunrise', 'Kingston food walk']],
 ])
 
-export const getListings = query(async (kind: string): Promise<string[]> => {
+export const getListings = read.input(z.string()).query(async ({ input: kind }): Promise<string[]> => {
   // Where a real app would await its database.
   await new Promise((resolve) => setTimeout(resolve, 20))
 
   return catalogue.get(kind) ?? []
 })
 
-export const getListingCount = query(async (): Promise<number> => {
+export const getListingCount = read.query(async (): Promise<number> => {
   await new Promise((resolve) => setTimeout(resolve, 20))
 
   return [...catalogue.values()].reduce((total, list) => total + list.length, 0)
@@ -35,7 +38,7 @@ export const getListingCount = query(async (): Promise<number> => {
  * fills late — it is that each fills on its own, in the same response, without
  * the slow one holding up the fast one or the shell.
  */
-export const getRegion = query(async (region: string): Promise<string[]> => {
+export const getRegion = read.input(z.string()).query(async ({ input: region }): Promise<string[]> => {
   const delay = region === 'north' ? 600 : 1_800
 
   await new Promise((resolve) => setTimeout(resolve, delay))
@@ -66,7 +69,7 @@ export interface Page {
  * each page is its own read, under its own key, cached and cacheable on its
  * own. `nextCursor: null` is what ends it.
  */
-export const getFeed = query(async (cursor: number | null): Promise<Page> => {
+export const getFeed = read.input(z.number().nullable()).query(async ({ input: cursor }): Promise<Page> => {
   await new Promise((resolve) => setTimeout(resolve, 300))
 
   const start = cursor ?? 0
@@ -83,7 +86,7 @@ export interface NumberedPage {
 }
 
 /** Offset-paged, for page numbers. */
-export const getPage = query(async (page: number): Promise<NumberedPage> => {
+export const getPage = read.input(z.number()).query(async ({ input: page }): Promise<NumberedPage> => {
   await new Promise((resolve) => setTimeout(resolve, 300))
 
   const perPage = 8
@@ -105,7 +108,7 @@ let watched = 0
  * repeated already covers data that moves, and polling is what a cache library
  * does with refetchInterval.
  */
-export const getSeatsLeft = query(async (): Promise<{ left: number; readAt: string }> => {
+export const getSeatsLeft = read.query(async (): Promise<{ left: number; readAt: string }> => {
   watched += 1
 
   return { left: Math.max(0, 40 - watched), readAt: new Date().toISOString().slice(11, 23) }

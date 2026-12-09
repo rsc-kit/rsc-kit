@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import * as z from 'zod'
 import { shown, slugify } from '../src/conditions'
-import { submitForm } from '../src/forms/actions'
+import { submitForm } from './acting'
 import { defineBlueprint } from '../src/forms/blueprint'
 import { fieldsOf, valuesFrom } from '../src/resource'
 import type { FormSchema } from '../src/resource'

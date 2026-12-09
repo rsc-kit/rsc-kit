@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import * as z from 'zod'
 import { isNotFoundSignal } from '@rsc-kit/core/not-found'
-import { deleteRecord, saveRecord, switchTenant } from '../src/admin/actions'
+import { deleteRecord, saveRecord, switchTenant } from './acting'
 import { memorySource } from '../src/memory'
 import { definePanel } from '../src/admin/panel'
 import { theme } from './theme'

@@ -120,6 +120,100 @@ function markClientBuilt<F extends Function>(fn: F): F {
   return fn
 }
 
+/**
+ * An action's standing: who may call it, as its author declared.
+ *
+ * Every export of a "use server" module is an HTTP endpoint, whether or not
+ * anything in the app calls it - a helper exported for a sibling file is
+ * callable by anyone, with any arguments. So every one has to say which it
+ * is: `guarded` (a client with a check, `.use()`), `public` (a client that
+ * said `.public()`), or `host` (a stub the build wrote for a backend action,
+ * whose standing the backend declared in rsc-host.json). Anything else is
+ * `undeclared`, and does not build and does not run.
+ *
+ * `engine` is the engine's own action - the form a page posts before its
+ * runtime loads - which forwards to an action that is checked in its turn.
+ * Never listed, and nothing an app can import sets it.
+ *
+ * Read from marks on the loaded function, never from the source: a name, a
+ * comment or a file layout says nothing about what runs.
+ */
+export type ActionStanding = 'guarded' | 'public' | 'host' | 'engine' | 'undeclared'
+
+/** A client with at least one `.use()` and no `.public()` built it. */
+const GUARDED_MARK = Symbol.for('@rsc-kit/core.action-guarded')
+/** A client that said `.public()` built it: anyone may call it, on purpose. */
+const PUBLIC_MARK = Symbol.for('@rsc-kit/core.action-public')
+/** The build wrote it, for a backend action - see markHostAction(). */
+const HOST_MARK = Symbol.for('@rsc-kit/core.action-host')
+/** The engine's own - see engineAction.ts. */
+const ENGINE_MARK = Symbol.for('@rsc-kit/core.action-engine')
+/** Declared bound arguments with `.args()`. */
+const ARGS_MARK = Symbol.for('@rsc-kit/core.action-args')
+/** Declared its input with `.input()`. */
+const INPUT_MARK = Symbol.for('@rsc-kit/core.action-input')
+/** Runs the action's checks alone, as a stranger - see probeAction(). */
+const PROBE_MARK = Symbol.for('@rsc-kit/core.action-probe')
+
+function marked(fn: unknown, mark: symbol): boolean {
+  return typeof fn === 'function' && (fn as unknown as Record<symbol, unknown>)[mark] === true
+}
+
+/** Who may call this action, as declared - see ActionStanding. */
+export function actionStanding(fn: unknown): ActionStanding {
+  if (marked(fn, ENGINE_MARK)) return 'engine'
+  if (hostTarget(fn) !== null) return 'host'
+  if (marked(fn, PUBLIC_MARK)) return 'public'
+  if (marked(fn, GUARDED_MARK)) return 'guarded'
+
+  return 'undeclared'
+}
+
+/** Whether the action declared bound arguments with `.args()`. */
+export function takesArgs(fn: unknown): boolean {
+  return marked(fn, ARGS_MARK)
+}
+
+/** Whether the action declared its input with `.input()`: without one it takes none. */
+export function declaresInput(fn: unknown): boolean {
+  return marked(fn, INPUT_MARK)
+}
+
+/**
+ * The backend function a stub the build wrote calls, or null for anything
+ * else. Set by markHostAction() in formArgs.ts, which only the build's own
+ * stubs import; the backend's rsc-host.json says whether that function is
+ * guarded or public.
+ */
+export function hostTarget(fn: unknown): string | null {
+  if (typeof fn !== 'function') return null
+
+  const target = (fn as unknown as Record<symbol, unknown>)[HOST_MARK]
+
+  return typeof target === 'string' ? target : null
+}
+
+/**
+ * What a stranger gets from an action's checks: `passed` (they reached the
+ * body), `refused` (turned away: a refusal, 401, 403, not found, a redirect)
+ * or `errored` (a check threw something that is not a refusal, so it cannot
+ * be told which). A crash is not a refusal.
+ */
+export type ProbeOutcome = 'passed' | 'refused' | 'errored'
+
+/**
+ * Run a client-built action's middleware as the request in scope, with no
+ * input and no arguments, and never its body. Null for an action no client
+ * built: there are no checks here to run.
+ */
+export function probeAction(fn: unknown): Promise<ProbeOutcome> | null {
+  if (typeof fn !== 'function') return null
+
+  const probe = (fn as unknown as Record<symbol, unknown>)[PROBE_MARK]
+
+  return typeof probe === 'function' ? (probe as () => Promise<ProbeOutcome>)() : null
+}
+
 export class ActionValidationError extends Error {
   public readonly errors: Record<string, string[]>
 
@@ -217,8 +311,14 @@ export function refuse(message: string, data?: unknown, options: { status?: numb
  * The bare export takes any string, for the rare check that runs outside a
  * handler.
  */
-export interface HandlerArgs<Input, Ctx, Refusal = never> {
+export interface HandlerArgs<Input, Ctx, Refusal = never, Args extends readonly unknown[] = []> {
   input: Input
+  /**
+   * The bound arguments - `save.bind(null, team, id)` - as `.args(schema)`
+   * parsed them. Empty without one: an action with no `.args()` is never
+   * handed any.
+   */
+  args: Args
   ctx: Ctx
   /**
    * Decline, with a message and the data the action declared with
@@ -280,8 +380,18 @@ export interface MiddlewareResult<Extra> {
  * adds shows up in the handler's types. Returning without calling `next` — or
  * throwing — stops the action, which is how a check refuses.
  */
-export type ActionMiddleware<Ctx, Extra extends Record<string, unknown>> = (args: {
+export type ActionMiddleware<Ctx, Extra extends Record<string, unknown>, Input = unknown, Args = unknown> = (args: {
   ctx: Ctx
+  /**
+   * What `.input(schema)` parsed, so a check can depend on it: may this
+   * person touch the record they named? Validation runs before any
+   * middleware. Undefined when the action declares no input, and when the
+   * action is being probed (see `probeAction`): a check that reads it must
+   * refuse what it does not have.
+   */
+  input: Input | undefined
+  /** What `.args(schema)` parsed, the same way. */
+  args: Args | undefined
   next: <E extends Record<string, unknown> = Record<string, never>>(
     opts?: { ctx?: E },
   ) => Promise<MiddlewareResult<E>>
@@ -292,18 +402,31 @@ type Output<S> = S extends StandardSchemaV1<unknown, infer O> ? O : never
 /** What a caller may pass, before the schema parses it. */
 type InputOf<S> = S extends StandardSchemaV1<infer I, unknown> ? I : unknown
 
+/** @internal The brand of NoInput; exported so a declaration that names a client can say it. */
+export declare const NO_INPUT: unique symbol
+
 /**
- * A built action, as its callers see it.
+ * What a builder with no `.input()` takes: nothing. Its own type, so a schema
+ * whose input type is `unknown` - a hand-written Standard Schema - is still a
+ * schema, and still takes what it checks.
+ */
+export type NoInput = typeof NO_INPUT
+
+/**
+ * A built action, as its callers see it: the bound arguments `.args()`
+ * declared, then the input.
  *
  * Typed from the schema's input when there is one, so a call with the wrong
  * shape fails the typecheck rather than the validation - and FormData beside
- * it, which is how a form calls the same action. Without a schema, anything.
+ * it, which is how a form calls the same action. Without a schema, nothing
+ * but the FormData a form always posts, which the action does not receive:
+ * what no schema checked is never delivered.
  */
-export type Action<Raw, Data, Refusal = never> = unknown extends Raw
-  ? (input?: unknown) => Promise<ActionResult<Data, Refusal>>
+export type Action<Raw, Data, Refusal = never, RawArgs extends readonly unknown[] = []> = [Raw] extends [NoInput]
+  ? (...args: [...RawArgs, form?: FormData]) => Promise<ActionResult<Data, Refusal>>
   : undefined extends Raw
-    ? (input?: Raw | FormData) => Promise<ActionResult<Data, Refusal>>
-    : (input: Raw | FormData) => Promise<ActionResult<Data, Refusal>>
+    ? (...args: [...RawArgs, input?: Raw | FormData]) => Promise<ActionResult<Data, Refusal>>
+    : (...args: [...RawArgs, input: Raw | FormData]) => Promise<ActionResult<Data, Refusal>>
 
 /**
  * What `.query()` returns: the same three cases as an action, without the
@@ -311,30 +434,67 @@ export type Action<Raw, Data, Refusal = never> = unknown extends Raw
  * does not have fails the typecheck rather than the read - it was
  * `(input?: unknown)`, and `getLogs({ team: 1, nonsense: true })` compiled.
  */
-export type Query<Raw, Data> = unknown extends Raw
-  ? (input?: unknown) => Promise<Data>
+export type Query<Raw, Data, RawArgs extends readonly unknown[] = []> = [Raw] extends [NoInput]
+  ? (...args: RawArgs) => Promise<Data>
   : undefined extends Raw
-    ? (input?: Raw) => Promise<Data>
-    : (input: Raw) => Promise<Data>
+    ? (...args: [...RawArgs, input?: Raw]) => Promise<Data>
+    : (...args: [...RawArgs, input: Raw]) => Promise<Data>
 
-export interface ActionBuilder<Ctx extends Record<string, unknown>, Input, Raw = unknown, Refusal = never> {
-  /** Add a step, and whatever context it contributes. */
+export interface ActionBuilder<
+  Ctx extends Record<string, unknown>,
+  Input,
+  Raw = NoInput,
+  Refusal = never,
+  Args extends readonly unknown[] = [],
+  RawArgs extends readonly unknown[] = [],
+> {
+  /**
+   * Add a step, and whatever context it contributes. An action built from a
+   * client with at least one step is `guarded`: something checks who is
+   * calling before the body runs.
+   */
   use<Extra extends Record<string, unknown> = Record<string, never>>(
     middleware: (args: {
       ctx: Ctx
+      input: Input | undefined
+      args: Args | undefined
       next: <E extends Record<string, unknown> = Record<string, never>>(
         opts?: { ctx?: E },
       ) => Promise<MiddlewareResult<E>>
     }) => Promise<MiddlewareResult<Extra>>,
-  ): ActionBuilder<Ctx & Extra, Input, Raw, Refusal>
+  ): ActionBuilder<Ctx & Extra, Input, Raw, Refusal, Args, RawArgs>
+  /**
+   * Declare that anyone may call what this builds - a sign-up, a newsletter,
+   * a public search. Every action is `guarded` or `public`; one that is
+   * neither does not build. The build lists every public action, and so does
+   * `createTestApp().actions()`.
+   */
+  public(): ActionBuilder<Ctx, Input, Raw, Refusal, Args, RawArgs>
   /** Parse and check what the caller sent. The handler's `input` follows. */
-  input<S extends StandardSchemaV1>(schema: S): ActionBuilder<Ctx, Output<S>, InputOf<S>, Refusal>
+  input<S extends StandardSchemaV1>(schema: S): ActionBuilder<Ctx, Output<S>, InputOf<S>, Refusal, Args, RawArgs>
+  /**
+   * Parse and check the bound arguments - what `action.bind(null, team, id)`
+   * fixes before the input. A tuple schema: `z.tuple([z.string(), z.number()])`.
+   * The handler's `args` follows. They arrive from the browser like the
+   * input, so they are checked like it; an action without `.args()` that is
+   * called with any is refused.
+   */
+  args<S extends StandardSchemaV1>(
+    schema: S,
+  ): ActionBuilder<
+    Ctx,
+    Input,
+    Raw,
+    Refusal,
+    Output<S> extends readonly unknown[] ? Output<S> : never,
+    InputOf<S> extends readonly unknown[] ? InputOf<S> : never
+  >
   /**
    * The shape of what a refusal may carry - see `refuse()`. The page gets
    * `result.refusal` typed from it, and only data that matches it: data that
    * does not is a bug in the server, answered as one.
    */
-  refusal<S extends StandardSchemaV1>(schema: S): ActionBuilder<Ctx, Input, Raw, Output<S>>
+  refusal<S extends StandardSchemaV1>(schema: S): ActionBuilder<Ctx, Input, Raw, Output<S>, Args, RawArgs>
   /**
    * The body.
    *
@@ -345,8 +505,8 @@ export interface ActionBuilder<Ctx extends Record<string, unknown>, Input, Raw =
    * not a TypeError inside a transition, which unmounts the root.
    */
   handler<Data>(
-    fn: (args: HandlerArgs<Input, Ctx, Refusal>) => Promise<Data> | Data,
-  ): Action<Raw, Delivered<Data>, Refusal>
+    fn: (args: HandlerArgs<Input, Ctx, Refusal, Args>) => Promise<Data> | Data,
+  ): Action<Raw, Delivered<Data>, Refusal, RawArgs>
   /**
    * The body of a READ, sharing this client's middleware and schema.
    *
@@ -364,9 +524,9 @@ export interface ActionBuilder<Ctx extends Record<string, unknown>, Input, Raw =
    * the endpoint carries the message across for it.
    */
   query<Data>(
-    fn: (args: { input: Input; ctx: Ctx }) => Promise<Data> | Data,
+    fn: (args: { input: Input; args: Args; ctx: Ctx }) => Promise<Data> | Data,
     options?: QueryOptions,
-  ): Query<Raw, Delivered<Data>>
+  ): Query<Raw, Delivered<Data>, RawArgs>
 }
 
 export interface ActionClientOptions {
@@ -420,40 +580,78 @@ export function turnedAwayStatus(error: unknown): 401 | 403 | 404 | null {
  */
 const fromFormData = (body: FormData, schema: unknown): Record<string, unknown> => decodeFormData(body, schema)
 
+const WHOLE_FORM = Symbol.for('@rsc-kit/core.action-whole-form')
+
+/**
+ * The input is the posted form itself, unread: `.input(formData)`, for a
+ * handler that parses its own fields - files, repeated blocks, names a
+ * schema cannot describe. Anything else is refused, as any schema refuses
+ * what does not fit, so the handler is never handed what nobody checked was
+ * a form; what is in it is the handler's to check.
+ */
+export const formData: StandardSchemaV1<FormData, FormData> = Object.defineProperty(
+  {
+    '~standard': {
+      version: 1 as const,
+      vendor: 'rsc-kit',
+      validate: (value: unknown) =>
+        value instanceof FormData ? { value } : { issues: [{ message: 'Expected the form a <form> posts.' }] },
+    },
+  },
+  WHOLE_FORM,
+  { value: true },
+)
+
 export function createActionClient(
   options: ActionClientOptions = {},
 ): ActionBuilder<Record<never, never>, undefined> {
   const report = options.onError ?? (() => GENERIC)
 
-  function build<Ctx extends Record<string, unknown>, Input>(
-    middlewares: ActionMiddleware<never, never>[],
-    schema: StandardSchemaV1 | null,
-    refusalSchema: StandardSchemaV1 | null = null,
-  ): ActionBuilder<Ctx, Input> {
-      /**
-       * Validate, run the chain, call the body.
-       *
-       * Shared by both terminals, which is the point of putting a read on this
-       * builder at all: one set of middleware, one schema, one place the auth
-       * check lives. Refusals leave by throwing, and each terminal decides what
-       * that should look like from the outside.
-       */
-    const pipeline = async (
-      raw: unknown,
-      fn: (args: HandlerArgs<never, never>) => unknown,
-    ): Promise<unknown> => {
-      const value = raw instanceof FormData ? fromFormData(raw, schema) : raw
+  interface Built {
+    middlewares: ActionMiddleware<never, never>[]
+    schema: StandardSchemaV1 | null
+    refusalSchema: StandardSchemaV1 | null
+    argsSchema: StandardSchemaV1 | null
+    isPublic: boolean
+  }
+
+  function build<Ctx extends Record<string, unknown>, Input>(built: Built): ActionBuilder<Ctx, Input> {
+    const { middlewares, schema, refusalSchema, argsSchema, isPublic } = built
+
+    /**
+     * The call as the caller made it - `(...bound, input)` - split into its
+     * two parts. With `.input()`, the last argument is the input. Without
+     * one, a trailing FormData is the form a <form> always posts, and is
+     * dropped: what no schema checked is never delivered.
+     */
+    const split = (raw: unknown[]): { bound: unknown[]; input: unknown } => {
+      const bound = [...raw]
+      let input: unknown
 
       if (schema) {
-        const invalid = await validateWith(schema, value)
-
-        if (invalid) throw new ActionValidationError(invalid)
+        input = bound.pop()
+      } else if (bound[bound.length - 1] instanceof FormData) {
+        bound.pop()
       }
 
-      const parsed = schema
-        ? ((await schema['~standard'].validate(value)).value as Input)
-        : (value as Input)
+      // `action()` and `action(undefined)` are the same call.
+      while (bound.length > 0 && bound[bound.length - 1] === undefined) bound.pop()
 
+      if (bound.length > 0 && !argsSchema) {
+        throw new ActionMisuse(
+          'An action was called with arguments it does not declare. Declare them with .input(schema) - what the ' +
+            'caller sends - or .args(schema) - what .bind() fixes - or send none.',
+        )
+      }
+
+      return { bound, input }
+    }
+
+    /**
+     * Run the middleware, outermost first, then `end` with the context they
+     * built. The checks a probe runs alone, and the run a call makes.
+     */
+    const chain = async (args: unknown, input: unknown, end: (ctx: Ctx) => Promise<unknown>): Promise<unknown> => {
       // Composed inside-out so the first `use` is the outermost — it sees the
       // others run, which is what makes timing and cleanup possible rather
       // than only checks.
@@ -463,25 +661,14 @@ export function createActionClient(
       const run = async (): Promise<unknown> => {
         const middleware = middlewares[index++]
 
-        if (!middleware) {
-          // Checked, not run: the input passed and every middleware let it
-          // through, which is the whole answer a check wants.
-          if (checkingOnly()) return undefined
-
-          return await fn({
-            input: parsed as never,
-            ctx: ctx as never,
-            // The same function as the export; the type on the way in is what
-            // is different, and the type is the handler's input.
-            fieldErrors: fieldErrors as never,
-            refuse: refuse as never,
-          })
-        }
+        if (!middleware) return await end(ctx)
 
         let continued = false
 
         const result = await (middleware as unknown as ActionMiddleware<Ctx, Record<string, unknown>>)({
           ctx,
+          args,
+          input,
           next: (async (opts?: { ctx?: Record<string, unknown> }) => {
             continued = true
             ctx = { ...ctx, ...(opts?.ctx ?? {}) } as Ctx
@@ -503,6 +690,97 @@ export function createActionClient(
       }
 
       return await run()
+    }
+
+    /**
+     * Validate, run the chain, call the body.
+     *
+     * Shared by both terminals, which is the point of putting a read on this
+     * builder at all: one set of middleware, one schema, one place the auth
+     * check lives. Refusals leave by throwing, and each terminal decides what
+     * that should look like from the outside.
+     */
+    const pipeline = async (
+      raw: unknown[],
+      fn: (args: HandlerArgs<never, never>) => unknown,
+    ): Promise<unknown> => {
+      const { bound, input: rawInput } = split(raw)
+      const value =
+        rawInput instanceof FormData && !(schema && WHOLE_FORM in (schema as object)) ? fromFormData(rawInput, schema) : rawInput
+
+      let parsedArgs: unknown[] = []
+
+      if (argsSchema) {
+        const checked = await argsSchema['~standard'].validate(bound)
+
+        // Not a field the visitor filled in: bound arguments are the page's,
+        // and one that does not fit is a page out of date or a hand-made
+        // request. Said once, for the whole form.
+        if (checked.issues) {
+          throw new ActionValidationError({ '': checked.issues.map((issue) => issue.message) })
+        }
+
+        parsedArgs = checked.value as unknown[]
+      }
+
+      if (schema) {
+        const invalid = await validateWith(schema, value)
+
+        if (invalid) throw new ActionValidationError(invalid)
+      }
+
+      const parsed = schema
+        ? ((await schema['~standard'].validate(value)).value as Input)
+        : (undefined as Input)
+
+      return await chain(argsSchema ? parsedArgs : undefined, schema ? parsed : undefined, async (ctx) => {
+        // Checked, not run: the input passed and every middleware let it
+        // through, which is the whole answer a check wants.
+        if (checkingOnly()) return undefined
+
+        return await fn({
+          input: parsed as never,
+          args: parsedArgs as never,
+          ctx: ctx as never,
+          // The same function as the export; the type on the way in is what
+          // is different, and the type is the handler's input.
+          fieldErrors: fieldErrors as never,
+          refuse: refuse as never,
+        })
+      })
+    }
+
+    /**
+     * The checks alone, as whoever the request in scope is, with no input and
+     * no arguments, and never the body - see probeAction().
+     */
+    const probe = async (): Promise<ProbeOutcome> => {
+      try {
+        await chain(undefined, undefined, async () => undefined)
+
+        return 'passed'
+      } catch (error) {
+        if (error instanceof ActionMisuse) return 'errored'
+
+        return isActionRefusal(error) || isRedirectSignal(error) || turnedAway(error) || isActionValidationError(error)
+          ? 'refused'
+          : 'errored'
+      }
+    }
+
+    /** What every function this builder makes carries - see ActionStanding. */
+    const declare = <F extends Function>(fn: F): F => {
+      markClientBuilt(fn)
+
+      if (isPublic) Object.defineProperty(fn, PUBLIC_MARK, { value: true })
+      else if (middlewares.length > 0) Object.defineProperty(fn, GUARDED_MARK, { value: true })
+
+      if (argsSchema) Object.defineProperty(fn, ARGS_MARK, { value: true })
+      if (schema) Object.defineProperty(fn, INPUT_MARK, { value: true })
+
+      Object.defineProperty(fn, PROBE_MARK, { value: probe })
+
+      return fn
     }
 
     /**
@@ -536,18 +814,24 @@ export function createActionClient(
 
     return {
       use(middleware) {
-        return build([...middlewares, middleware as never], schema, refusalSchema) as never
+        return build({ ...built, middlewares: [...middlewares, middleware as never] }) as never
+      },
+      public() {
+        return build({ ...built, isPublic: true }) as never
       },
       input(next) {
-        return build(middlewares, next, refusalSchema) as never
+        return build({ ...built, schema: next }) as never
+      },
+      args(next) {
+        return build({ ...built, argsSchema: next }) as never
       },
       refusal(next) {
-        return build(middlewares, schema, next) as never
+        return build({ ...built, refusalSchema: next }) as never
       },
       handler(fn) {
         // Delivered is a type-only difference from what the body returns:
         // the value is passed through as it is.
-        const action = markClientBuilt(async (raw?: unknown) => {
+        const action = declare(async (...raw: unknown[]) => {
           try {
             return { data: (await pipeline(raw, fn)) as Awaited<ReturnType<typeof fn>> }
           } catch (error) {
@@ -585,7 +869,7 @@ export function createActionClient(
         return action as never
       },
       query(fn, options) {
-        const read = async (raw?: unknown) => {
+        const read = async (...raw: unknown[]) => {
           try {
             return await pipeline(raw, fn)
           } catch (error) {
@@ -621,10 +905,21 @@ export function createActionClient(
           }
         }
 
-        return markClientBuilt(markQuery(read, options)) as never
+        return declare(markQuery(read, options)) as never
       },
     }
   }
 
-  return build([], null)
+  return build({ middlewares: [], schema: null, refusalSchema: null, argsSchema: null, isPublic: false })
+}
+
+// A declared action is a form's action: `<form action={save}>`, `formAction`
+// on a button. React types one as returning nothing, and these return what
+// happened - which React ignores, and a caller awaiting it reads. Only this
+// shape is added: a function returning anything else is still refused, and
+// one with bound arguments is still refused until they are bound.
+declare module 'react' {
+  interface DO_NOT_USE_OR_YOU_WILL_BE_FIRED_EXPERIMENTAL_FORM_ACTIONS {
+    rscKitAction: (formData: FormData) => Promise<ActionResult<unknown, unknown>>
+  }
 }

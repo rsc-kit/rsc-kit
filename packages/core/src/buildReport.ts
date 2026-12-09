@@ -27,15 +27,27 @@ export interface ReportedRoute {
   clientJs: number | null;
 }
 
-/** A server action, and whether anything checks who calls it. */
+/** A server action: where it is, and who may call it. */
 export interface ReportedAction {
   id: string;
+  /** The export's name; a backend action's own, as Orders.create. */
   name: string;
+  /** Where it is written, from the project root; "backend" for a backend's. */
   file: string;
   /** Built by createActionClient, so its middleware ran. */
   client: boolean;
   /** A read (GET) rather than a mutation. */
   query: boolean;
+  /**
+   * Who may call it: `guarded` (a check runs first), `public` (anyone, on
+   * purpose) or `undeclared` (neither - the build failed on it). A backend
+   * action's is the one its backend declared.
+   */
+  standing: "guarded" | "public" | "engine" | "undeclared";
+  /** Declared its input with `.input()`: without one it takes none. */
+  input: boolean;
+  /** Declared bound arguments with `.args()`. */
+  args: boolean;
 }
 
 export interface ReportedApiRoute {
@@ -69,6 +81,18 @@ export interface BuildReport {
 
 /** The name the report is written under, inside the build's own directory. */
 export const REPORT_FILE = "build-report.json";
+
+/**
+ * Every action the build found and who may call it, written beside the rsc
+ * bundle whether or not the build prerendered: what `createTestApp().actions()`
+ * reads, so a test can pin the public surface.
+ */
+export const ACTIONS_FILE = "rsc-actions.json";
+
+export interface ActionsFile {
+  version: 1;
+  actions: ReportedAction[];
+}
 
 export function buildReport(
   routes: ReportedRoute[],

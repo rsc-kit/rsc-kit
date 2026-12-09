@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import * as z from 'zod'
 import { ActionValidationError } from '@rsc-kit/core/action'
-import { saveRecord } from '../src/admin/actions'
+import { saveRecord } from './acting'
 import { definePanel } from '../src/admin/panel'
 import { theme } from './theme'
 import { defineResource } from '../src/resource'
@@ -56,6 +56,7 @@ describe('a backend that refuses a save', () => {
   test('any other failure is still a failure', async () => {
     definePanel({ theme, path: '/b2', resources: [users(new Error('backend down'))] })
 
-    await expect(saveRecord('/b2', 'users', null, submit('b@x.test'))).rejects.toThrow('backend down')
+    // What failed is the server log's; the editor is told it did not save.
+    await expect(saveRecord('/b2', 'users', null, submit('b@x.test'))).rejects.toThrow('Something went wrong.')
   })
 })

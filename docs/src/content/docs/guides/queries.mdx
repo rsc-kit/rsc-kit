@@ -5,15 +5,17 @@ sidebar:
   order: 3
 ---
 
-A query is a server function that only reads. Wrap it in `query()` and the
-browser calls it with a GET instead of a POST:
+A query is a server function that only reads. Build it with `.query()` on an
+[action client](/guides/authorization#protect-a-server-action) and the browser
+calls it with a GET instead of a POST:
 
 ```ts title="src/queries.ts"
 "use server"
 
-import { query } from "@rsc-kit/core/query"
+import { z } from "zod"
+import { open } from "./server/client"   // createActionClient().public()
 
-export const getListings = query(async (kind: string) => {
+export const getListings = open.input(z.string()).query(async ({ input: kind }) => {
   return db.listings.where({ kind })
 })
 ```
@@ -24,9 +26,13 @@ already do those, and a query works as their fetcher.
 
 ## Defining a query
 
-Put it in a `"use server"` module and wrap it in `query()`. The directive lets
-the browser call the function; `query()` says the call only reads. Export the
-wrapped value, not the bare function beside it.
+Put it in a `"use server"` module and build it with `.query()`. The directive
+lets the browser call the function; `.query()` says the call only reads. Like
+an action, a query is declared: built from a client with a check (`.use()`) or
+from one that said `.public()`. A plain exported function fails the build.
+
+A query receives only what a schema checked: `.input(schema)` declares its
+argument, and one without takes none.
 
 A GET is what lets the read be told apart from a write. Access logs and rate
 limiters stop counting it as a mutation, a browser cache or a CDN can keep the
@@ -46,9 +52,9 @@ fetchQuery(getListings, [kind])    // GET, and [kind] is typed from getListings
 In development the server warns when a query arrives as a POST, so a forgotten
 `fetchQuery` shows up.
 
-A plain server action also works as a cache library's fetcher. It's a fine
-place to start; switch to `query()` once a read is hot enough to show up in a
-rate limiter, or public enough to cache.
+An action also works as a cache library's fetcher. It's a fine place to start;
+switch to `.query()` once a read is hot enough to show up in a rate limiter, or
+public enough to cache.
 
 ## Reading a query in a server component
 
@@ -359,39 +365,26 @@ usePolling(() => fetchQuery(getSeats), {
 
 A query is a public GET endpoint. `middleware.ts` guards a route, and a query
 has no route, so a query behind a guarded page is not guarded. The visitor's
-cookies and session are there for the call, so the query checks for itself:
-
-```ts
-export const getOrders = query(async () => {
-  const user = await currentUser()
-
-  if (!user) throw new Error("Not signed in")
-
-  return db.orders.forUser(user.id)
-})
-```
-
-Check identity, not arguments. A `getOrder(id)` that trusts the id lets the
-caller read any order.
-
-### Sharing a check across reads
-
-Instead of repeating the check, put it on the client you use for actions and
-build every query from it:
+cookies and session are there for the call, so the check goes on the client
+the query is built from, the same one your actions use:
 
 ```ts title="src/server/client.ts"
 'use server'
 
 import { createActionClient } from '@rsc-kit/core/action'
+import { ServerAuthenticationError } from '@rsc-kit/core/errors'
 
-export const client = createActionClient({ onError: report })
-  .use(async ({ next }) => {
-    const user = await currentUser()
+const base = createActionClient({ onError: report })
 
-    if (!user) throw new Error('Not signed in')
+export const client = base.use(async ({ next }) => {
+  const user = await currentUser()
 
-    return next({ ctx: { user } })
-  })
+  if (!user) throw new ServerAuthenticationError()
+
+  return next({ ctx: { user } })
+})
+
+export const open = base.public()
 ```
 
 ```ts title="src/server/orders.ts"
@@ -404,8 +397,8 @@ export const getOrders   = client.query(async ({ ctx }) => db.orders.forUser(ctx
 ```
 
 `ctx.user` is typed and never null, because the only way into the handler is
-through the middleware. A query built this way can't be added without the
-check.
+through the middleware. Check identity, not arguments: a `getOrder(id)` that
+trusts the id lets the caller read any order.
 
 A query built from `.input(schema)` takes that schema's input and nothing else:
 `getLogs({ team: 1, nonsense: true })` and `getLogs()` both fail the
@@ -413,7 +406,7 @@ typecheck. One without a schema takes no argument.
 
 ### What the endpoint does for you
 
-- **Only `query()` is reachable.** Every other server function is refused, so
+- **Only a `.query()` is reachable.** Every other server function is refused, so
   no action can be called over GET. An unknown id and a real action's id get
   the same 404, so ids can't be probed.
 - **It requires the `X-RSC-Query` header.** Without it, any site could trigger
@@ -464,7 +457,7 @@ Answers default to `private, no-store`, since a query may read the session. To
 let the browser and a CDN keep a public answer, set `cache`:
 
 ```ts
-export const getPricing = query(async () => tiers(), { cache: "public", maxAge: 300 })
+export const getPricing = open.query(async () => tiers(), { cache: "public", maxAge: 300 })
 ```
 
 You probably don't need it. There are two caches:

@@ -362,6 +362,7 @@ describe('what the app imports but nobody writes', () => {
         todos: { add: 'Todos.add', remove: 'Todos.remove' },
         'billing/invoices': { create: 'Invoices.create' },
       },
+      hostStandings: { 'Todos.add': 'guarded', 'Todos.remove': 'guarded', 'Invoices.create': 'guarded' },
     })
 
     const module = readFileSync(join(root, 'src', 'server-actions', 'todos.ts'), 'utf-8')
@@ -383,6 +384,7 @@ describe('what the app imports but nobody writes', () => {
     await configFor({
       projectRoot: root,
       hostActions: { 'send-invite': { default: 'SendInvite' }, orders: { delete: 'Orders.delete', new: 'Orders.new' } },
+      hostStandings: { SendInvite: 'guarded', 'Orders.delete': 'guarded', 'Orders.new': 'guarded' },
     })
 
     const invite = readFileSync(join(root, 'src', 'server-actions', 'send-invite.ts'), 'utf-8')
@@ -470,7 +472,7 @@ describe('what the app imports but nobody writes', () => {
       'src/app/page.tsx': 'export default function P() { return null }',
       'rsc-host.json': JSON.stringify({ actions: { ordersCreate: 'Orders.create' }, functions: ['Orders.create'] }),
     })
-    const write = `require('fs').writeFileSync('rsc-host.json', JSON.stringify({ actions: { orders: { create: 'Orders.create' } }, functions: ['Orders.create'] }))`
+    const write = `require('fs').writeFileSync('rsc-host.json', JSON.stringify({ actions: { orders: { create: 'Orders.create' } }, functions: ['Orders.create'], standings: { 'Orders.create': 'guarded' } }))`
 
     await configFor({ projectRoot: root, hostManifest: { command: [process.execPath, '-e', write] } })
 
@@ -488,7 +490,7 @@ describe('what the app imports but nobody writes', () => {
       'src/server-actions/mine.ts': '"use server";\nexport async function mine() {}',
     })
 
-    await configFor({ projectRoot: root, hostActions: { orders: { create: 'Orders.create' } } })
+    await configFor({ projectRoot: root, hostActions: { orders: { create: 'Orders.create' } }, hostStandings: { 'Orders.create': 'guarded' } })
 
     expect(existsSync(join(root, 'src', 'server-actions.generated.ts'))).toBe(false)
     expect(existsSync(join(root, 'src', 'server-actions', 'gone.ts'))).toBe(false)
@@ -497,7 +499,14 @@ describe('what the app imports but nobody writes', () => {
     expect(existsSync(join(root, 'src', 'server-actions', 'orders.ts'))).toBe(true)
 
     // In the way of one the backend has: named, not written over.
-    await expect(configFor({ projectRoot: root, hostActions: { mine: { go: 'Mine.go' } } })).rejects.toThrow(/is the app's/)
+    await expect(
+      configFor({ projectRoot: root, hostActions: { mine: { go: 'Mine.go' } }, hostStandings: { 'Mine.go': 'public' } }),
+    ).rejects.toThrow(/is the app's/)
+
+    // And one with no standing is not written at all.
+    await expect(configFor({ projectRoot: root, hostActions: { orders: { create: 'Orders.create' } } })).rejects.toThrow(
+      /rscKit\(\{ hostStandings \}\) has no standing for Orders.create/,
+    )
 
     rmSync(root, { recursive: true, force: true })
   })
@@ -507,6 +516,7 @@ describe('what the app imports but nobody writes', () => {
       'src/app/page.tsx': 'export default function P() { return null }',
       'rsc-host.json': JSON.stringify({
         actions: { orders: { create: 'Orders.create' } },
+        standings: { 'Orders.create': 'guarded' },
         functions: ['Orders.recent', 'Orders.create', '__rsc.middleware'],
       }),
     })
@@ -530,6 +540,7 @@ describe('what the app imports but nobody writes', () => {
       'src/app/page.tsx': 'export default function P() { return null }',
       'rsc-host.json': JSON.stringify({
         actions: { signup: { store: 'Signup.store', update: 'Signup.update' } },
+        standings: { 'Signup.store': 'guarded', 'Signup.update': 'public' },
         functions: ['Signup.store', 'Signup.update'],
         schemas: { 'Signup.store': { schema, messages: { name: { required: 'The name field is required.' } } } },
       }),
@@ -563,7 +574,7 @@ describe('what the app imports but nobody writes', () => {
   test('an app whose backend described nothing has the entry it had', async () => {
     const root = appWith({
       'src/app/page.tsx': 'export default function P() { return null }',
-      'rsc-host.json': JSON.stringify({ actions: { signup: { store: 'Signup.store' } }, functions: ['Signup.store'], schemas: [] }),
+      'rsc-host.json': JSON.stringify({ actions: { signup: { store: 'Signup.store' } }, standings: { 'Signup.store': 'guarded' }, functions: ['Signup.store'], schemas: [] }),
     })
 
     await configFor({ projectRoot: root })
@@ -581,7 +592,7 @@ describe('what the app imports but nobody writes', () => {
   ])('a schema the browser could not check is refused: %j', (schemas, message) => {
     const root = appWith({
       'src/app/page.tsx': 'export default function P() { return null }',
-      'rsc-host.json': JSON.stringify({ actions: { signup: { store: 'Signup.store' } }, functions: ['Signup.store'], schemas }),
+      'rsc-host.json': JSON.stringify({ actions: { signup: { store: 'Signup.store' } }, standings: { 'Signup.store': 'guarded' }, functions: ['Signup.store'], schemas }),
     })
 
     expect(() => rscKitFor({ projectRoot: root })).toThrow(message)
@@ -665,7 +676,7 @@ describe('what the app imports but nobody writes', () => {
 
   test('hostManifest runs the backend\'s command first, and a build fails when it does', async () => {
     const root = appWith({ 'src/app/page.tsx': 'export default function P() { return null }' })
-    const write = `require('fs').writeFileSync('rsc-host.json', JSON.stringify({ actions: { ping: { it: 'Ping.it' } }, functions: ['Ping.it'] }))`
+    const write = `require('fs').writeFileSync('rsc-host.json', JSON.stringify({ actions: { ping: { it: 'Ping.it' } }, functions: ['Ping.it'], standings: { 'Ping.it': 'guarded' } }))`
 
     await configFor({ projectRoot: root, hostManifest: { command: [process.execPath, '-e', write] } })
 
@@ -684,6 +695,7 @@ describe('what the app imports but nobody writes', () => {
       'src/app/page.tsx': 'export default function P() { return null }',
       'rsc-host.json': JSON.stringify({
         actions: { orders: { create: 'Orders.create' } },
+        standings: { 'Orders.create': 'guarded' },
         functions: ['Orders.create', 'Orders.recent', 'Legacy.read'],
         types: {
           'Orders.create': {
@@ -758,6 +770,7 @@ describe('what the app imports but nobody writes', () => {
       'src/app/page.tsx': 'export default function P() { return null }',
       'rsc-host.json': JSON.stringify({
         actions: { apps: { create: 'Apps.create' } },
+        standings: { 'Apps.create': 'guarded' },
         functions: ['Apps.create'],
         types: {
           'Apps.create': { params: [{ type: 'string' }, { $ref: '#/defs/NewApp' }], optional: 0, result: { type: 'string' } },
@@ -890,6 +903,7 @@ describe('what the app imports but nobody writes', () => {
     const root = mkdtempSync(join(tmpRoot(), 'form-'))
     const manifest = {
       actions: { contact: { send: 'Contact.send' }, orders: { delete: 'Orders.delete' }, 'send-invite': { default: 'SendInvite' } },
+      standings: { 'Contact.send': 'public', 'Orders.delete': 'guarded', SendInvite: 'guarded' },
       functions: ['Contact.send', 'Orders.delete', 'SendInvite'],
     }
 
@@ -926,13 +940,17 @@ describe('what the app imports but nobody writes', () => {
   test('every module imports the one formArgs, and only the types its stubs name', async () => {
     const root = appWith({ 'src/app/page.tsx': 'export default function P() { return null }' })
 
-    await configFor({ projectRoot: root, hostActions: { a: { default: 'A' }, b: { save: 'B.save', drop: 'B.drop' } } })
+    await configFor({
+      projectRoot: root,
+      hostActions: { a: { default: 'A' }, b: { save: 'B.save', drop: 'B.drop' } },
+      hostStandings: { A: 'public', 'B.save': 'guarded', 'B.drop': 'guarded' },
+    })
 
     for (const module of ['a', 'b']) {
       const stub = readFileSync(join(root, 'src', 'server-actions', module + '.ts'), 'utf-8')
 
       expect(stub.startsWith('// @generated')).toBe(true)
-      expect(stub).toContain('"use server";\n\nimport { formArgs } from "@rsc-kit/core/internal/form-args";')
+      expect(stub).toContain('"use server";\n\nimport { formArgs, markHostAction } from "@rsc-kit/core/internal/form-args";')
       expect(stub).not.toContain('function formArgs')
       // Nothing described, so no stub names a type; an unused import fails
       // an app that typechecks with noUnusedLocals.
@@ -975,7 +993,7 @@ describe('what the app imports but nobody writes', () => {
     // the old name and only the browser finds out. One name, one place.
     const root = appWith({ 'src/app/page.tsx': 'export default function P() { return null }' })
 
-    await configFor({ projectRoot: root, hostGlobal: 'callHost', hostActions: { a: { default: 'A' } } })
+    await configFor({ projectRoot: root, hostGlobal: 'callHost', hostActions: { a: { default: 'A' } }, hostStandings: { A: 'public' } })
 
     expect(readFileSync(join(root, 'src', 'server-actions', 'a.ts'), 'utf-8')).toContain(
       '(globalThis as any).callHost("A", ...formArgs(args, []))',

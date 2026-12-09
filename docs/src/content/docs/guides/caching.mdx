@@ -90,10 +90,10 @@ and the next ask misses at once:
 'use server'
 import { changed } from '@rsc-kit/core/changed'
 
-export async function savePage(values: PageValues) {
-  await db.pages.save(values)
+export const savePage = editor.input(pageSchema).handler(async ({ input }) => {
+  await db.pages.save(input)
   await changed('pages')
-}
+})
 ```
 
 `tags` can also be a function of the arguments, for a tag per record:

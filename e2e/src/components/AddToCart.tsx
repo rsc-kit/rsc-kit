@@ -4,7 +4,10 @@ import { useActionState } from 'react'
 import { addToCart } from '../actions'
 
 export function AddToCart({ product }: { product: string }) {
-  const [message, action, pending] = useActionState(addToCart, null)
+  const [message, action, pending] = useActionState(
+    async (_: string | null, form: FormData) => (await addToCart(form)).data ?? null,
+    null,
+  )
 
   return (
     <form action={action}>

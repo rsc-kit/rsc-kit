@@ -64,12 +64,13 @@ An action names what it changed, and only that section is rendered again:
 'use server'
 
 import { revalidate } from '@rsc-kit/core/revalidate'
+import { client } from '../server/client'
 
-export async function placeOrder(form: FormData) {
-  await db.orders.create({ reference: String(form.get('reference')) })
+export const placeOrder = client.input(order).handler(async ({ input }) => {
+  await db.orders.create({ reference: input.reference })
 
   revalidate('orders')
-}
+})
 ```
 
 The rest of the page is not rendered or fetched again, so state outside the

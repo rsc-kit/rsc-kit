@@ -412,6 +412,50 @@ export function backendHeaders(value: string | Record<string, string> | undefine
   return headers
 }
 
+/**
+ * Whether a caller with no session gets past a backend action's guards: a
+ * host call with `probe: true`, which runs the guards and nothing else - no
+ * validation, never the body. What `createTestApp().anonymous()` asks of a
+ * backend's actions. Answered `{ probe: "passed" }`, or as the guards would
+ * refuse: 401, 403, a redirect. Anything else - a 422 from a backend that
+ * validated anyway, a 500, an answer that is neither - is `errored`, so a
+ * backend that does not know the probe cannot pass for one whose guards ran.
+ */
+export async function probeHostAction(
+  options: { endpoint: string; secret: string; fetch?: typeof fetch; headers?: Record<string, string> },
+  name: string,
+): Promise<'passed' | 'refused' | 'errored'> {
+  let response: Response
+
+  try {
+    response = await (options.fetch ?? globalThis.fetch)(options.endpoint, {
+      method: 'POST',
+      headers: { ...options.headers, 'content-type': 'application/json', 'x-rsc-host-secret': options.secret },
+      body: JSON.stringify({ function: name, args: [], probe: true }),
+    })
+  } catch {
+    return 'errored'
+  }
+
+  let reply: (HostCallReply & { probe?: unknown }) | null = null
+
+  try {
+    reply = (await response.json()) as HostCallReply & { probe?: unknown }
+  } catch {
+    reply = null
+  }
+
+  if (response.status === 401 || response.status === 403) return 'refused'
+  if (response.status === 200 && typeof reply?.redirect === 'string') return 'refused'
+  if (response.status === 200 && reply?.probe === 'passed') return 'passed'
+  // A guard that aborted with a status of its own - a 404 for what this
+  // caller may not know exists. Not 422: a probe is never validated.
+  if (response.status >= 400 && response.status < 500 && response.status !== 422 && typeof reply?.refusalStatus === 'number')
+    return 'refused'
+
+  return 'errored'
+}
+
 export function httpHostCalls(
   options: HttpHostCallsOptions,
 ): (name: string, ...args: unknown[]) => Promise<unknown> {

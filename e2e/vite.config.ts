@@ -15,7 +15,15 @@ export default defineConfig({
     // RSC_BACKEND says (playwright.config.ts) and is a plain 404 where it is unset.
     // Enforced, the default policy: every journey runs under it, so an inline
     // script or style the engine writes without a hash or nonce fails one.
-    rscKit({ sourceDir: 'src', backendPaths: ['/gitlab'], devFallback: '', contentSecurityPolicy: {} }),
+    rscKit({
+      sourceDir: 'src',
+      backendPaths: ['/gitlab'],
+      devFallback: '',
+      contentSecurityPolicy: {},
+      // The backend stubs src/actions.ts writes by hand, standing in for the
+      // ones a build writes: what the backend would say of each.
+      hostStandings: { 'Queue.busy': 'guarded', 'Projects.create': 'guarded', 'Crons.run': 'guarded', Notification: 'public' },
+    }),
     react(),
   ],
 })

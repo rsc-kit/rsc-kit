@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import * as z from 'zod'
-import { bulkRecords } from '../src/admin/actions'
+import { bulkRecords } from './acting'
 import { memorySource } from '../src/memory'
 import { definePanel } from '../src/admin/panel'
 import { theme } from './theme'

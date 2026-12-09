@@ -1,0 +1,72 @@
+import { createActionClient } from '@rsc-kit/core/action'
+import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema'
+import { WrittenError } from './resource.js'
+
+/**
+ * Press's own action client. Every action press exports is built on it, and
+ * declared: guarded where a panel's checks run first (admin/actions.ts), or
+ * public where anyone may call it - a public form, signing yourself out.
+ */
+export const pressAction = createActionClient({
+  // What failed is said in the server's log, where whoever runs the panel
+  // looks; the browser is told press's own messages - written to be read,
+  // naming only what the request named - and nothing about anything else.
+  //
+  // A save written and then failed is said as one: the record is there, and
+  // an editor told only that something went wrong saves it again.
+  onError: (error) => {
+    console.error(error)
+
+    if (error instanceof Error && error.message.startsWith('[')) return error.message
+    if (error instanceof WrittenError) return 'Saved, but something failed after it. Reload before saving again.'
+
+    return 'Something went wrong.'
+  },
+})
+
+type Kind = 'string' | 'string?' | 'strings'
+type Of<K extends Kind> = K extends 'string' ? string : K extends 'string?' ? string | null : string[]
+type Tuple<K extends readonly Kind[]> = { [I in keyof K]: K[I] extends Kind ? Of<K[I]> : never }
+
+/**
+ * The arguments a page binds - `save.bind(null, path, name, id)` - checked
+ * by position. A string, a string or null, a list of strings: what press's
+ * pages bind and its tables send. One that does not fit is a page out of
+ * date or a hand-made request, refused before any check or body runs.
+ */
+export function args<const K extends readonly Kind[]>(...kinds: K): StandardSchemaV1<Tuple<K>, Tuple<K>> {
+  const fits = (kind: Kind, value: unknown) =>
+    kind === 'string'
+      ? typeof value === 'string'
+      : kind === 'string?'
+        ? value === null || typeof value === 'string'
+        : Array.isArray(value) && value.every((item) => typeof item === 'string')
+
+  return {
+    '~standard': {
+      version: 1,
+      vendor: 'press',
+      validate: (value) =>
+        Array.isArray(value) && value.length === kinds.length && kinds.every((kind, i) => fits(kind, value[i]))
+          ? { value: value as unknown as Tuple<K> }
+          : { issues: [{ message: 'This page is out of date. Reload it and try again.' }] },
+    },
+  }
+}
+
+/** The one value sent after them: a row's id, a list of ids. */
+export function one<K extends Kind>(kind: K): StandardSchemaV1<Of<K>, Of<K>> {
+  const tuple = args(kind)
+
+  return {
+    '~standard': {
+      version: 1,
+      vendor: 'press',
+      validate: (value) => {
+        const checked = tuple['~standard'].validate([value]) as { value?: unknown[]; issues?: readonly { message: string }[] }
+
+        return checked.issues ? { issues: checked.issues } : { value: checked.value![0] as Of<K> }
+      },
+    },
+  }
+}

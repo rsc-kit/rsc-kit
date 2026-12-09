@@ -28,7 +28,7 @@ import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import rsc, { getPluginApi } from "@vitejs/plugin-rsc";
 import { loadEnv, parseAst } from "vite";
@@ -37,7 +37,7 @@ import { formInputs, isMap } from "./hostInputs.js";
 import { tailwindSourceWarnings } from "./tailwindSource.js";
 import { stampDisplayNames } from "./stableNames.js";
 import type { PrerenderResult } from "./prerender.js";
-import { REPORT_FILE, buildReport } from "./buildReport.js";
+import { ACTIONS_FILE, REPORT_FILE, buildReport, type ActionsFile } from "./buildReport.js";
 import { contractPath, edgeGuarded, edgeMarker, edgeShells, edgeStatic } from "./edgeShells.js";
 import { EDGE, EDGE_HEADERS } from "./headers.js";
 import { claimDevServer, recordDevServerUrl, releaseDevServer, secondDevServerMessage, startedAtATerminal, waitForDevServer } from "./devLock.js";
@@ -62,6 +62,8 @@ import {
   clientEntries,
   clientScanPlugin,
   engineClientEntries,
+  opensUseServer,
+  serverModules,
 } from "./clientEntries.js";
 import { serverImportsOfClientPackages } from "./clientImports.js";
 import {
@@ -396,6 +398,14 @@ export interface RscKitOptions {
    */
   hostActions?: HostActions;
   /**
+   * Who may call each of `hostActions`, by target: `"guarded"` (a check runs
+   * before it, on the host) or `"public"` (anyone, on purpose). Required for
+   * every target, as the manifest's `standings` is: an action that is
+   * neither fails the build. Added to the manifest's, so a host whose stubs
+   * are not the build's says here what each is.
+   */
+  hostStandings?: Record<string, HostStanding>;
+  /**
    * The backend's command that writes its manifest, run as dev or a build
    * starts so the manifest cannot go stale:
    *
@@ -724,6 +734,8 @@ let hostDefs: Record<string, JsonSchema> = {};
  * sent a check - a backend that has never heard of one would run the call.
  */
 let hostValidates: string[] = [];
+/** Who may call each backend action, from rsc-host.json - see hostStandings(). */
+let hostActionStandings: Record<string, HostStanding> = {};
 /**
  * Each action's input as JSON Schema, with the backend's own messages, by
  * function: what `<Form>` checks in the browser - see js/formSchemas.ts.
@@ -969,6 +981,53 @@ export function checkHostSchemas(raw: unknown, functions: string[] | null): Reco
   );
 }
 
+/**
+ * Who may call each backend action, as the backend declared it: `guarded` (a
+ * check runs before it - Laravel's guards, Go's) or `public` (anyone, on
+ * purpose). Every action has one, the rule the engine holds its own actions
+ * to (action.ts, ActionStanding): a backend that does not say is one from
+ * before the rule, and its actions are not built rather than assumed safe.
+ */
+export type HostStanding = "guarded" | "public";
+
+/** @internal */
+export function hostStandings(
+  actions: HostActions,
+  raw: unknown,
+  source: "manifest" | "option" = "manifest",
+): Record<string, HostStanding> {
+  const where = source === "manifest" ? HOST_FILE : "rscKit({ hostStandings })";
+  const targets = [...new Set(Object.values(actions).flatMap((exports) => Object.values(exports)))].sort();
+
+  if (raw !== undefined && !isMap(raw)) {
+    throw new Error(
+      `[rsc-kit] ${where}: ${source === "manifest" ? '"standings" ' : ""}must be an object of action names to "guarded" or "public".`,
+    );
+  }
+
+  const standings = (raw ?? {}) as Record<string, unknown>;
+
+  for (const [name, standing] of Object.entries(standings)) {
+    if (standing !== "guarded" && standing !== "public") {
+      throw new Error(`[rsc-kit] ${where}: ${name} is ${JSON.stringify(standing)}; a standing is "guarded" or "public".`);
+    }
+  }
+
+  const missing = targets.filter((name) => standings[name] === undefined);
+
+  if (missing.length > 0) {
+    throw new Error(
+      `[rsc-kit] ${where} has no standing for ${missing.join(", ")}. Every backend action is guarded - a check ` +
+        "runs before it - or public, said where it is written. " +
+        (source === "manifest"
+          ? "Update rsc-kit/laravel or rsc-kit/go and run its manifest command; an action that is neither is refused there."
+          : 'Give each of hostActions\' targets one in hostStandings: "guarded" or "public".'),
+    );
+  }
+
+  return standings as Record<string, HostStanding>;
+}
+
 function fileHostManifest(root: string): {
   actions: HostActions;
   functions: string[] | null;
@@ -978,6 +1037,7 @@ function fileHostManifest(root: string): {
   schemas: Record<string, HostFormSchema>;
   sources: Record<string, HostSource>;
   calls: string[] | null;
+  standings: Record<string, HostStanding>;
 } {
   const path = join(root, HOST_FILE);
 
@@ -989,10 +1049,10 @@ function fileHostManifest(root: string): {
       );
     }
 
-    return { actions: {}, functions: null, types: {}, defs: {}, validates: [], schemas: {}, sources: {}, calls: null };
+    return { actions: {}, functions: null, types: {}, defs: {}, validates: [], schemas: {}, sources: {}, calls: null, standings: {} };
   }
 
-  let parsed: { actions?: unknown; functions?: unknown; types?: unknown; defs?: unknown; validates?: unknown; schemas?: unknown; sources?: unknown; calls?: unknown };
+  let parsed: { actions?: unknown; functions?: unknown; types?: unknown; defs?: unknown; validates?: unknown; schemas?: unknown; sources?: unknown; calls?: unknown; standings?: unknown };
 
   try {
     parsed = JSON.parse(readFileSync(path, "utf-8")) as typeof parsed;
@@ -1006,6 +1066,8 @@ function fileHostManifest(root: string): {
     Array.isArray(parsed?.actions) && parsed.actions.length === 0 ? {} : parsed?.actions ?? {},
     HOST_FILE,
   );
+
+  const standings = hostStandings(actions, parsed?.standings);
 
   const functions = parsed?.functions;
 
@@ -1027,6 +1089,7 @@ function fileHostManifest(root: string): {
 
   return {
     calls: (calls as string[] | undefined) ?? null,
+    standings,
     types: isMap(parsed?.types) ? (parsed.types as Record<string, HostSignature>) : {},
     defs: isMap(parsed?.defs) ? (parsed.defs as Record<string, JsonSchema>) : {},
     actions,
@@ -1507,10 +1570,14 @@ function loadHostManifest(options: RscKitOptions, before = false): void {
     // checked when it lands.
     if (!before || !options.hostManifest) throw error;
 
-    manifest = { actions: {}, functions: null, types: {}, defs: {}, validates: [], schemas: {}, sources: {}, calls: null };
+    manifest = { actions: {}, functions: null, types: {}, defs: {}, validates: [], schemas: {}, sources: {}, calls: null, standings: {} };
   }
 
   hostActions = options.hostActions ? checkHostActions(options.hostActions, "rscKit({ hostActions })") : manifest.actions;
+  hostActionStandings = {
+    ...manifest.standings,
+    ...hostStandings(options.hostActions ? hostActions : {}, options.hostStandings ?? {}, "option"),
+  };
   hostFunctions = manifest.functions;
   hostTypes = manifest.types;
   hostDefs = manifest.defs;
@@ -3027,17 +3094,30 @@ function knownActionsOf(
   return out;
 }
 
+/** One action as the build found it: where it is, and who may call it. */
+export interface AuditedAction {
+  id: string;
+  name: string;
+  file: string;
+  client: boolean;
+  query: boolean;
+  /** action.ts's ActionStanding, with a backend action's own read from rsc-host.json. */
+  standing: "guarded" | "public" | "engine" | "undeclared";
+  /** Declared its input with `.input()`. */
+  input: boolean;
+  /** Declared bound arguments with `.args()`. */
+  args: boolean;
+}
+
 async function auditActions(
   engine: unknown,
   known: KnownAction[],
-): Promise<
-  { id: string; name: string; file: string; client: boolean; query: boolean }[]
-> {
+): Promise<AuditedAction[]> {
   const audit = (
     engine as {
       auditActions?: (
         ids: string[],
-      ) => Promise<{ id: string; client: boolean; query: boolean }[]>;
+      ) => Promise<{ id: string; client: boolean; query: boolean; standing: string; input: boolean; args: boolean; target: string | null }[]>;
     }
   ).auditActions;
 
@@ -3045,11 +3125,95 @@ async function auditActions(
 
   const byId = new Map(known.map((k) => [k.id, k]));
 
-  return (await audit(known.map((k) => k.id))).map((a) => ({
-    ...byId.get(a.id)!,
-    client: a.client,
-    query: a.query,
-  }));
+  // The engine's own action is never the app's to be told about.
+  return (await audit(known.map((k) => k.id))).filter((a) => a.standing !== "engine").map((a) => {
+    const at = byId.get(a.id)!;
+    // A backend's stub stands as the backend declared it. One rsc-host.json
+    // does not name - written by hand, or from an option - is not declared.
+    const standing =
+      a.standing === "host"
+        ? (a.target !== null ? hostActionStandings[a.target] : undefined) ?? "undeclared"
+        : (a.standing as AuditedAction["standing"]);
+
+    return {
+      ...at,
+      // The backend's own name, which is what its author knows it by.
+      name: a.standing === "host" && a.target !== null ? a.target : at.name,
+      file: a.standing === "host" ? "backend" : at.file,
+      client: a.client,
+      query: a.query,
+      standing,
+      input: a.input,
+      args: a.args,
+    };
+  });
+}
+
+/**
+ * Every action is guarded or public (action.ts, ActionStanding). Prints the
+ * public ones, which anyone may call, and throws naming each undeclared one.
+ * Its own function so a build that stores nothing checks the same way.
+ */
+/**
+ * The name a "use server" function written inside another function had, or
+ * null for a module's own export. plugin-rsc hoists one to an export named
+ * $$hoist_<n>_<name>, which is what the audit sees.
+ */
+export function inlineName(name: string): string | null {
+  const hoisted = /^\$\$hoist_\d+(?:_(.+))?$/.exec(name);
+
+  return hoisted ? (hoisted[1] ?? "(anonymous)") : null;
+}
+
+function reportActions(audited: AuditedAction[], bundle: string): Error | null {
+  // For the app's own tests (createTestApp().actions()); written before any
+  // failure, as the report is, so the failing build can be looked at.
+  const file: ActionsFile = { version: 1, actions: audited };
+
+  writeFileSync(join(dirname(bundle), ACTIONS_FILE), JSON.stringify(file, null, 2) + "\n");
+
+  const listed = (actions: AuditedAction[]) => {
+    const byFile = new Map<string, string[]>();
+
+    for (const a of actions) byFile.set(a.file, [...(byFile.get(a.file) ?? []), a.name]);
+
+    return [...byFile].map(([file, names]) => `${names.join(", ")} (${file})`).join("; ");
+  };
+
+  const open = audited.filter((a) => a.standing === "public");
+
+  if (open.length > 0) {
+    console.log(`\n  \u2139  ${open.length} public, callable by anyone: ${listed(open)}`);
+  }
+
+  const undeclared = audited.filter((a) => a.standing === "undeclared");
+
+  if (undeclared.length === 0) return null;
+
+  const word =
+    undeclared.length === 1
+      ? "export of a \"use server\" module is not declared an action"
+      : "exports of \"use server\" modules are not declared actions";
+
+  const inline = undeclared.some((a) => inlineName(a.name) !== null);
+
+  return new Error(
+    `[rsc-kit] ${undeclared.length} ${word}:\n` +
+      undeclared
+        .map((a) => {
+          const named = inlineName(a.name);
+
+          return named === null ? `       ${a.name} (${a.file})` : `       ${named}, an inline "use server" function (${a.file})`;
+        })
+        .join("\n") +
+      "\n     Every export of a \"use server\" module is a public endpoint. Build it from an action client:\n" +
+      "     with a check (.use), or .public() if anyone may call it. Or stop exporting it.\n" +
+      (inline
+        ? "     An inline \"use server\" function cannot say who may call it: move it into a \"use server\" module,\n" +
+          "     built from an action client, and pass what it closed over with .bind() and .args(schema).\n"
+        : "") +
+      "     A backend action is declared where it is written: a guard, or #[PublicAction] / rsckit.Public.",
+  );
 }
 
 /**
@@ -3322,34 +3486,11 @@ async function prerenderBundles(
 
   const count = (type: string) => results.filter((r) => r.type === type).length;
 
-  // The actions, after the routes. Which ones a client built is a mark on the
-  // loaded function, so the bundle is asked; the answer is the one fact about
-  // an action nothing else in the app states — whether anything checks who
-  // calls it.
+  // The actions, after the routes. Who may call each is a mark on the loaded
+  // function, so the bundle is asked; the answer is the one fact about an
+  // action nothing else in the app states. Thrown once the report is written.
   const audited = await auditActions(engine, knownActions);
-  // Not the host's stubs. Each forwards to a backend function, and the check
-  // on who calls it runs there - Laravel's guards, Go's middleware - where
-  // this build cannot see it. Counted, they made every backend action look
-  // unguarded: "11 actions run no middleware" for an API that checks them all.
-  const bare = audited.filter((a) => !a.client && !/(^|[\\/])server-actions[\\/]/.test(a.file));
-
-  if (bare.length > 0) {
-    const byFile = new Map<string, string[]>();
-
-    for (const a of bare)
-      byFile.set(a.file, [...(byFile.get(a.file) ?? []), a.name]);
-
-    console.log(
-      `\n  \u26a0  ${bare.length} ${bare.length === 1 ? "action runs" : "actions run"} no middleware: ` +
-        [...byFile]
-          .map(([file, names]) => `${names.join(", ")} (${file})`)
-          .join("; "),
-    );
-    console.log(
-      "     Nothing checks who calls them. Fine for a public one; otherwise build it\n" +
-        "     from an action client, so the check cannot be forgotten.",
-    );
-  }
+  const undeclared = reportActions(audited, bundle);
 
   // Server files importing cache from React. Its cache() memoises on the
   // dispatcher a render installs, so in a guard, an action, an api route or
@@ -3425,6 +3566,8 @@ ${legend(counted)}
 
   // The table and the report are on disk. Now the refusal, in its own words.
   if (refusal) throw new Error(refusal.message);
+
+  if (undeclared) throw undeclared;
 
   if (failed > 0) {
     throw new Error(
@@ -4109,6 +4252,9 @@ function renderHostActions(module: string): string {
         "));",
     );
     lines.push("}");
+    // Marked with the backend function it calls: the backend declared it
+    // guarded or public in rsc-host.json, and the engine reads that from here.
+    lines.push("markHostAction(" + name + ", " + JSON.stringify(target) + ");");
     lines.push("");
   }
 
@@ -4116,7 +4262,7 @@ function renderHostActions(module: string): string {
 
   const stubs = lines.slice(importsAt).join("\n");
   // Imported, not exported: what "use server" allows out is functions.
-  const imports = ['import { formArgs } from "@rsc-kit/core/internal/form-args";'];
+  const imports = ['import { formArgs, markHostAction } from "@rsc-kit/core/internal/form-args";'];
 
   if (/\| Redirected>/.test(stubs)) imports.push('import type { Redirected } from "@rsc-kit/core/errors";');
   if (stubs.includes("form: FormFields<")) imports.push('import type { FormFields } from "@rsc-kit/core/form";');
@@ -5570,7 +5716,7 @@ import { observeServed, quietAllowed } from ${JSON.stringify(join(packageDir, "s
 import { inlineFlight, inlineFlightStart } from ${JSON.stringify(join(packageDir, "inlineFlight"))}
 import { renderToReadableStream, decodeReply, decodeAction, decodeFormState, loadServerAction } from '@vitejs/plugin-rsc/rsc'
 import { isQuery, queryCacheControl, isQueryValidationError, queryRefusal } from ${JSON.stringify(join(packageDir, "query"))}
-import { isActionValidationError, isActionRefusal, isClientBuilt, turnedAwayStatus } from ${JSON.stringify(join(packageDir, "action"))}
+import { isActionValidationError, isActionRefusal, isClientBuilt, turnedAwayStatus, actionStanding, takesArgs, hostTarget, probeAction, declaresInput } from ${JSON.stringify(join(packageDir, "action"))}
 import { checkOf, checkOnly } from ${JSON.stringify(join(packageDir, "precognition"))}
 import { sprung, sprungForm } from ${JSON.stringify(join(packageDir, "honeypot"))}
 import { forgetCached } from ${JSON.stringify(join(packageDir, "cache"))}
@@ -5907,12 +6053,36 @@ export async function buildId(): Promise<string> {
 }
 
 /**
- * For each server action id, whether a client built it. The build asks after
- * the bundle exists, because the answer is a mark on the loaded function and
- * nothing static could tell a wrapped export from a bare one.
+ * For each server action id, who may call it (action.ts, ActionStanding) and
+ * what it takes. The build asks after the bundle exists, because the answer
+ * is a mark on the loaded function and nothing static could tell a wrapped
+ * export from a bare one.
  */
-export async function auditActions(ids: string[]): Promise<{ id: string; client: boolean; query: boolean }[]> {
-  const out: { id: string; client: boolean; query: boolean }[] = []
+export async function probeActions(ids: string[]): Promise<Record<string, 'passed' | 'refused' | 'errored'>> {
+  // createTestApp().anonymous(): each action's checks, run as a caller with
+  // no cookie and no Authorization header, the body never reached. An action
+  // with no checks of its own to run (a backend's, the engine's) is not here.
+  const out: Record<string, 'passed' | 'refused' | 'errored'> = {}
+
+  for (const id of ids) {
+    let fn: unknown = null
+
+    try {
+      fn = await loadServerAction(id)
+    } catch {
+      continue
+    }
+
+    const probed = await withRequest({ url: 'http://anonymous.test/_rsc/action', headers: {} }, async () => probeAction(fn))
+
+    if (probed !== null) out[id] = probed
+  }
+
+  return out
+}
+
+export async function auditActions(ids: string[]): Promise<{ id: string; client: boolean; query: boolean; standing: string; input: boolean; args: boolean; target: string | null }[]> {
+  const out: { id: string; client: boolean; query: boolean; standing: string; input: boolean; args: boolean; target: string | null }[] = []
 
   for (const id of ids) {
     let fn: unknown = null
@@ -5925,7 +6095,15 @@ export async function auditActions(ids: string[]): Promise<{ id: string; client:
 
     if (typeof fn !== 'function') continue
 
-    out.push({ id, client: isClientBuilt(fn), query: isQuery(fn) })
+    out.push({
+      id,
+      client: isClientBuilt(fn),
+      query: isQuery(fn),
+      standing: actionStanding(fn),
+      input: declaresInput(fn),
+      args: takesArgs(fn),
+      target: hostTarget(fn),
+    })
   }
 
   return out
@@ -7692,6 +7870,14 @@ export async function handleQuery(
   // are stable across a build.
   if (!isQuery(fn)) return null
 
+  // And null for a read nobody declared, as an action is answered - see
+  // refuseUndeclared().
+  try {
+    refuseUndeclared(id, fn)
+  } catch {
+    return null
+  }
+
   const decoded = (await decodeReply(args)) as unknown[]
 
   // Awaited here rather than handed to the renderer as a promise, so a refusal
@@ -7749,7 +7935,52 @@ async function knownAction(actionId: string): Promise<(...args: unknown[]) => un
     throw Object.assign(new Error('Unknown server action'), { unknownAction: true })
   }
 
+  refuseUndeclared(actionId, found)
+
   return found as (...args: unknown[]) => unknown
+}
+
+const saidUndeclared = new Set<string>()
+
+/**
+ * An action that is neither guarded nor public is answered as one that does
+ * not exist (action.ts, ActionStanding). Every export of a "use server"
+ * module is reachable, and one nobody declared is most often a helper
+ * exported for a sibling file - getSession(id), callable by anyone. The build
+ * refuses it first; this is for a bundle that got past the build some other
+ * way. Unknown rather than forbidden, so the answer says nothing about which
+ * ids are real. The server log names it once.
+ */
+function inlineAdvice(actionId: string): string {
+  return actionId.includes('#$$hoist_')
+    ? ' It is an inline "use server" function, which cannot say who may call it: move it into a "use server" module, ' +
+        'built from an action client, and pass what it closed over with .bind() and .args(schema).'
+    : ''
+}
+
+function refuseUndeclared(actionId: string, fn: unknown): void {
+  if (actionStanding(fn) !== 'undeclared') return
+
+  if (!saidUndeclared.has(actionId)) {
+    saidUndeclared.add(actionId)
+    console.error(
+      '[rsc-kit] ' + actionId + ' was called and is not declared an action, so it was answered as unknown. ' +
+        'Build it from an action client: with a check (.use), or .public() if anyone may call it. Or stop exporting it.' +
+        inlineAdvice(actionId),
+    )
+  }
+
+  // In development, the developer is the caller: thrown as a failure, it
+  // reaches the browser's error overlay with what to do (devActionError.ts).
+  if (import.meta.env?.DEV) {
+    throw new Error(
+      actionId + ' is not declared an action. Every export of a "use server" module is a public endpoint: ' +
+        'build it from an action client with a check (.use), or .public() if anyone may call it, or stop exporting it.' +
+        inlineAdvice(actionId),
+    )
+  }
+
+  throw Object.assign(new Error('Unknown server action'), { unknownAction: true })
 }
 
 export async function handleAction(
@@ -11556,6 +11787,73 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       server.watcher.on("add", restart);
       server.watcher.on("unlink", restart);
 
+      // An undeclared action, said as the dev server starts and each time a
+      // "use server" file is saved - not first when the build fails or the
+      // action answers 404. Read off the loaded exports, through the rsc
+      // environment, because the standing is a mark on the function.
+      const said = new Map<string, string>();
+      const checkActions = async (files: string[]): Promise<void> => {
+        const env = server.environments?.rsc as
+          | { runner?: { import(id: string): Promise<Record<string, unknown>> } }
+          | undefined;
+
+        if (!env?.runner || files.length === 0) return;
+
+        const { actionStanding } = await import("./action.js");
+
+        for (const file of files) {
+          let module: Record<string, unknown>;
+
+          try {
+            module = await env.runner.import(file);
+          } catch {
+            // Mid-edit and not loading: the page that imports it says why.
+            continue;
+          }
+
+          const undeclared = Object.entries(module)
+            .filter(([, value]) => typeof value === "function" && actionStanding(value) === "undeclared")
+            .map(([name]) => name)
+            .sort()
+            .join(", ");
+
+          if (undeclared === (said.get(file) ?? "")) continue;
+
+          said.set(file, undeclared);
+
+          if (undeclared === "") continue;
+
+          server.config.logger.warn(
+            `[rsc-kit] ${relative(projectRoot, file)}: ${undeclared} ` +
+              (undeclared.includes(",") ? "are not declared actions" : "is not declared an action") +
+              ". Every export of a \"use server\" module is a public endpoint: build it from an action client " +
+              "with a check (.use), or .public() if anyone may call it, or stop exporting it. The build fails on it, " +
+              "and it answers 404 until then.",
+          );
+        }
+      };
+
+      server.httpServer?.once("listening", () => {
+        void checkActions(serverModules(sourceDir)).catch(() => {});
+      });
+
+      server.watcher.on("change", (file) => {
+        if (!file.startsWith(sourceDir) || file.includes(`${sep}node_modules${sep}`)) return;
+
+        let source: string;
+
+        try {
+          source = readFileSync(file, "utf-8");
+        } catch {
+          return;
+        }
+
+        if (!opensUseServer(source)) return;
+
+        // After Vite has invalidated the module, so the runner loads the edit.
+        setTimeout(() => void checkActions([file]).catch(() => {}), 50);
+      });
+
       // A page or route.ts whose declared name changed. A file mid-edit that
       // does not parse, or names nothing readable, waits for the next save:
       // the restart that reads it would only fail on it.
@@ -11668,12 +11966,6 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       // exactly like a build that had not got to that step. Every route renders
       // per visitor now, which is a thing worth being told rather than left to
       // infer from an absence.
-      if (!prerenderAfterBuild) {
-        reportAllDynamic();
-
-        return;
-      }
-
       // Asked of the build rather than assumed from `outDir`. The two layouts
       // differ — <outDir>/dist/rsc on its own, node_modules/.nitro/… under
       // Nitro — and hard-coding the first is what silently skipped the second.
@@ -11682,6 +11974,35 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         builder?.environments?.rsc?.config?.build?.outDir ??
         join(outDir, "dist/rsc");
       const bundle = resolveRscBundle(rscOut);
+
+      if (!prerenderAfterBuild) {
+        reportAllDynamic();
+
+        // The actions are checked all the same: storing nothing is not a
+        // reason to ship one nobody declared. A bundle that cannot be loaded
+        // here - a Worker's, importing what only the platform has - is checked
+        // as it serves instead, where an undeclared action is answered as
+        // unknown; said, so the check is not taken to have run.
+        const known = builder ? knownActionsOf(builder.config, projectRoot) : [];
+        let audited: AuditedAction[] | null = null;
+
+        if (bundle && known.length > 0) {
+          try {
+            audited = await auditActions(await import(pathToFileURL(bundle).href), known);
+          } catch (error) {
+            console.warn(
+              `\n  \u26a0  The actions could not be checked here (${(error as Error).message}). ` +
+                "An undeclared one is answered as unknown when it is called.",
+            );
+          }
+        }
+
+        const undeclared = audited && bundle ? reportActions(audited, bundle) : null;
+
+        if (undeclared) throw undeclared;
+
+        return;
+      }
 
       // Where the frozen pages go, which is not the same question.
       //

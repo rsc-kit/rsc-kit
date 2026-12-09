@@ -4,13 +4,13 @@ import * as z from 'zod'
 import { fieldErrors, isActionValidationError } from '@rsc-kit/core/action'
 import { withCache } from '@rsc-kit/core/cache'
 import { withRequest } from '@rsc-kit/core/request'
-import { bulkRecords, saveRecord } from '../src/admin/actions'
+import { bulkRecords, saveRecord } from './acting'
 import { definePanel } from '../src/admin/panel'
 import { BULK_LIMIT } from '../src/admin/registry'
 import type { AdminTheme, FormProps, NavItem } from '../src/admin/theme'
 import { defineBlock } from '../src/blocks'
 import { dayOf, localOf } from '../src/dates'
-import { submitForm } from '../src/forms/actions'
+import { submitForm } from './acting'
 import { defineBlueprint, editable, valuesFor } from '../src/forms/blueprint'
 import type { FormProps as BlueprintFormProps } from '../src/forms/theme'
 import { digestOf, memoryInstallations } from '../src/installable'
@@ -323,7 +323,8 @@ describe('a save that does not happen leaves no file behind', () => {
       ],
     })
 
-    await expect(saveRecord('/h-thrown', 'down', null, sent('1'))).rejects.toThrow('db down')
+    // What failed is the server log's; the editor is told it did not save.
+    await expect(saveRecord('/h-thrown', 'down', null, sent('1'))).rejects.toThrow('Something went wrong.')
     expect(await refusal(saveRecord('/h-thrown', 'taken', null, sent('1')))).toEqual({ name: ['Taken.'] })
     expect(kept).toEqual([])
 
@@ -561,12 +562,13 @@ describe('a save that was written, and then failed', () => {
       plugins: [definePlugin({ name: 'log', onChange: (change) => void seen.push(change) })],
     })
 
-    await expect(saveRecord('/h-written', 'docs', '1', sent())).rejects.toBeInstanceOf(WrittenError)
+    // Said to the editor as saved, so they do not save it twice.
+    await expect(saveRecord('/h-written', 'docs', '1', sent())).rejects.toThrow('Saved, but something failed after it')
     expect(kept).toEqual(['https://cdn.test/manual.pdf'])
     expect(seen.map((change) => [change.id, change.change])).toEqual([['1', 'updated']])
 
     // A new record's id is not known, so nobody is told; its file still stays.
-    await expect(saveRecord('/h-written', 'docs', null, sent())).rejects.toBeInstanceOf(WrittenError)
+    await expect(saveRecord('/h-written', 'docs', null, sent())).rejects.toThrow('Saved, but something failed after it')
     expect(kept).toHaveLength(2)
     expect(seen).toHaveLength(1)
   })

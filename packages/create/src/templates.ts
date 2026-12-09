@@ -1359,10 +1359,14 @@ ${
   o.host === 'laravel' || o.backend
     ? `- **Authorisation lives in the backend**, in the function the call reaches${
         o.host === 'laravel' ? ' - \`#[Middleware(\'auth\')]\`, \`#[Authorize]\`, a policy' : ' - its guard or the handler'
-      } - never only in the component that shows the button.`
+      } - never only in the component that shows the button. Every backend action is
+  declared guarded or public${
+        o.host === 'laravel' ? ' (\`#[PublicAction]\`)' : ' (\`rsckit.Guarded(...)\` or \`rsckit.Public\`)'
+      }, and the build fails on one that is neither.`
     : `- **Every action and query is built from the client in \`${o.sourceDir}/server/client.ts\`**,
   and authorisation is its \`.use()\` middleware - never a check written in a
-  component, and never a bare \`'use server'\` function for anything that writes.`
+  component. A bare \`'use server'\` function fails the build and answers 404:
+  every export is guarded (\`.use()\`) or public (\`.public()\`), on purpose.`
 }
 ${
   o.host === 'laravel' || o.backend
@@ -1444,7 +1448,7 @@ whose exports may be **called from** the browser — a server action.
 
 \`\`\`ts
 'use server'
-export async function createPost(input) { … }   // callable from a client component
+export const createPost = client.input(schema).handler(async ({ input }) => …)   // callable from a client component
 \`\`\`
 
 Do not put \`"use server"\` at the top of a page to make it a server component.
@@ -1544,13 +1548,18 @@ An action is a public endpoint. Anyone can call it directly, so the
 authorisation check belongs **inside the action**, never in the component that
 renders the button.
 
-Build actions from a client so the check cannot be forgotten:
+Every action is **declared**: built from a client with a check (\`.use()\`) -
+guarded - or one that said \`.public()\` - anyone may call it, on purpose. A
+plain exported function, or one from a client that said neither, fails the
+build, warns in dev, and answers 404:
 
 \`\`\`ts
 'use server'
 import { createActionClient } from '@rsc-kit/core/action'
 
-export const client = createActionClient().use(async ({ next }) => {
+const client = createActionClient()
+
+export const authed = client.use(async ({ next }) => {
   const user = await currentUser()
 
   if (!user) throw new ServerAuthenticationError()
@@ -1558,12 +1567,23 @@ export const client = createActionClient().use(async ({ next }) => {
   return next({ ctx: { user } })
 })
 
-export const createPost = client.input(schema).handler(async ({ input, ctx }) => …)
-export const listPosts  = client.query(async ({ ctx }) => …)
+export const createPost = authed.input(schema).handler(async ({ input, ctx }) => …)
+export const listPosts  = authed.query(async ({ ctx }) => …)
+export const subscribe  = client.public().input(email).handler(async ({ input }) => …)
 \`\`\`
 
 \`.handler()\` is a mutation, \`.query()\` is a read sent as a GET. Both run
 the middleware, so \`ctx.user\` is typed and non-null inside them.
+
+**No schema, no input.** An action receives only what a schema checked:
+\`.input(schema)\` for what the caller sends, \`.args(schema)\` for what
+\`.bind()\` fixes (\`save.bind(null, id)\`). Without \`.input()\`, the
+FormData a \`<form>\` posts is dropped; \`.input(formData)\` hands over the form
+itself, for a handler that reads its own fields. The standalone \`query()\` is
+gone: a read is \`client.query()\`.
+
+\`createTestApp().anonymous()\` lists the guarded actions a stranger gets
+past; \`.actions()\` lists them all, with who may call each.
 
 Authorise on **identity, not arguments**. \`deletePost(id)\` that trusts the id
 is an IDOR — the caller chooses the id.
@@ -1904,12 +1924,16 @@ import { ServerAuthenticationError } from '@rsc-kit/core/errors'
 //
 // An action is a public endpoint - anyone can call it, with any arguments -
 // so the check belongs here, never in the component that shows the button.
+// Every action is built on one or the other, and the build fails on an export
+// that is neither - publicClient is public because it says so, not by default.
+
+const client = createActionClient()
 
 /** Anyone may call it: public reads, a contact form. */
-export const publicClient = createActionClient()
+export const publicClient = client.public()
 
 /** Only someone signed in; ctx.user is theirs inside the action. */
-export const authedClient = publicClient.use(async ({ next }) => {
+export const authedClient = client.use(async ({ next }) => {
   const user = await currentUser()
 
   if (!user) throw new ServerAuthenticationError()

@@ -32,7 +32,7 @@ types `rpc()` from Go. Both files are generated and ignored by git.
 
 - `reg.Handle("Orders.recent", …)` — a read. The page's
   `rpc('Orders.recent', 5)` is `Order[]` without a type argument.
-- `reg.HandleAction("Orders.create", …)` — a server action
+- `reg.HandleAction("Orders.create", …, rsckit.Public)` — a server action anyone may call; one behind a sign-in is `rsckit.Guarded(check)`
   taking `NewOrder` and answering `Created`. An empty name is a field error;
   success revalidates the page.
 - `reg.Middleware("auth", …)` and `reg.Middleware("can", …)` — the guards.

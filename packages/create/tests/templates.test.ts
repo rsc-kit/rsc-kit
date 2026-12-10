@@ -88,6 +88,13 @@ describe('every host', () => {
     expect(t.viteConfig(app({ host: 'bun' }))).not.toContain('hostManifest')
   })
 
+  test('a Content-Security-Policy is the default, and --no-csp leaves it out', () => {
+    expect(t.viteConfig(app({ csp: true }))).toContain('contentSecurityPolicy: {}')
+    expect(t.viteConfig(app({ csp: false }))).not.toContain('contentSecurityPolicy')
+    expect(parseArgs(['app', '--csp']).csp).toBe(true)
+    expect(parseArgs(['app', '--no-csp']).csp).toBe(false)
+  })
+
   test('laravel runs on node, which the app already has, with its .env read', () => {
     expect(t.viteConfig(app({ host: 'laravel' }))).toContain('nitro({ preset: "node", serveStatic: \'inline\' })')
     expect(t.scripts(app({ host: 'laravel' })).start).toBe('node --env-file-if-exists=.env .output/server/index.mjs')

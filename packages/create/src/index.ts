@@ -190,6 +190,7 @@ async function collect(): Promise<Options> {
       validation: flags.validation ?? 'zod',
       env: flags.env ?? (flags.validation ?? 'zod') !== 'none',
       pwa: flags.pwa ?? false,
+      csp: flags.csp ?? true,
       shadcn: flags.shadcn ?? false,
       sourceDir: flags.sourceDir ?? 'src',
       install: flags.install ?? true,
@@ -233,6 +234,8 @@ async function collect(): Promise<Options> {
         : (flags.env ?? (await p.confirm('Typed environment variables (@t3-oss/env-core)', true)))
     // No by default: a service worker outlives the code that installed it.
     const pwa = flags.pwa ?? (await p.confirm('Installable app - works offline, adds to the home screen', false))
+    // Yes by default: a new app has no inline code the policy would refuse.
+    const csp = flags.csp ?? (await p.confirm('Content Security Policy - refuses scripts the app did not write', true))
 
     return {
       dir: resolve(dir),
@@ -244,6 +247,7 @@ async function collect(): Promise<Options> {
       validation,
       env,
       pwa,
+      csp,
       shadcn,
       sourceDir: flags.sourceDir ?? 'src',
       install: flags.install ?? (await p.confirm('Install dependencies now', true)),

@@ -63,6 +63,13 @@ export interface Options {
    */
   pwa: boolean
   /**
+   * A Content-Security-Policy on every page: `contentSecurityPolicy: {}`,
+   * which the engine fills with the hash or nonce each page's own inline code
+   * needs. On by default - a new app has nothing it would refuse, and the day
+   * a third-party script arrives the browser names the directive to extend.
+   */
+  csp: boolean
+  /**
    * shadcn/ui, set up by its own CLI once dependencies are installed, then
    * told this is an RSC app - it sees a plain Vite project and writes
    * `"rsc": false`, and its interactive components then lack "use client".
@@ -252,6 +259,8 @@ export function parseArgs(argv: string[]): Flags {
     else if (arg === '--shadcn') out.shadcn = true
     else if (arg === '--pwa') out.pwa = true
     else if (arg === '--no-pwa') out.pwa = false
+    else if (arg === '--csp') out.csp = true
+    else if (arg === '--no-csp') out.csp = false
     else if (arg === '--env') out.env = true
     else if (arg === '--no-env') out.env = false
     else if (arg.startsWith('--core=')) out.core = arg.slice(7)
@@ -339,6 +348,7 @@ export const HELP = `
                                   the schema library; forms, actions and env use it
     --env / --no-env              typed environment variables (@t3-oss/env-core)
     --pwa / --no-pwa              installable: offline, a manifest, starter icons (default: no)
+    --csp / --no-csp              a Content-Security-Policy on every page (default: yes)
     --shadcn                      shadcn/ui, initialised for RSC; needs Tailwind
     --source-dir <dir>            where app/ lives (default: src)
     --backend=<url>               a backend answering host calls — a Go server, say,

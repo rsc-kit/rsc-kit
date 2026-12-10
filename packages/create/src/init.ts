@@ -1063,6 +1063,8 @@ export async function runInit(args: string[]): Promise<void> {
     // Adding to a project writes no service worker; that is a decision for
     // the app, and create --pwa is where it is offered.
     pwa: false,
+    // Nor a policy: an existing project may load scripts it would refuse.
+    csp: false,
     sourceDir: flags.sourceDir ?? found.sourceDir ?? 'src',
     install: false,
     git: false,

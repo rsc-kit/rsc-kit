@@ -281,12 +281,6 @@ its new content arrives, no skeletons, the scroll stays:
 await visit(\`/\${team.slug}/settings\`, { replace: true, moved: true })
 \`\`\`
 
-Return the new slug from the action and visit it - do NOT redirect() from the
-backend for a rename: a redirect from an action is always a new page (it cannot
-tell a rename from a team switch), so every section shows its skeleton. A layout
-ABOVE the record's own that shows its name (a root sidebar) is not re-rendered
-by a slug change: await refresh('all') after the visit, also in place.
-
 ONLY for the same record. Another team at a url of the same shape (a team
 switcher) is a page of its own: with moved, the first team's sections - and
 their buttons - stay on screen under the second's url until replaced. A url

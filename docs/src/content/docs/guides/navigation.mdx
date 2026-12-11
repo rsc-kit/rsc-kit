@@ -53,21 +53,6 @@ Each section keeps what it shows until its new content arrives, the page stays
 scrolled where it was, and `replace` leaves the old address out of the
 history - it only redirects to the new one now.
 
-The action returns the new address rather than redirecting to it. A redirect
-from an action is a new page whatever it points at: a rename and a switch to
-another team are urls of the same shape, and only the code that called the
-action knows which this is. A redirect is still right for everything else an
-action finishes with.
-
-If a layout above the record's own shows its name - a sidebar in the root
-layout, say - a slug change does not render that layout again. Refresh it
-after the visit, and it is rendered in place as well:
-
-```ts
-await visit(`/${saved.data.slug}/settings`, { replace: true, moved: true })
-await refresh('all')
-```
-
 Use `moved` only for the same record. Another team's settings page has a url
 of the same shape, and moving to it in place would leave the first team's
 sections, and their buttons, on screen under the second team's url until each

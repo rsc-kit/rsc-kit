@@ -124,6 +124,11 @@ reload. A named section counts too, since it can live in a layout. For a
 backend action it is `Rsc::revalidate('all')` before the redirect. A `<Form>`
 shows nothing for a redirect: arriving is the success.
 
+A rename that changes the url - a team's slug - is a redirect like any other:
+to the record's new address, with `revalidate('all')` first if a layout shows
+its name. The destination is a new url, so it loads as any page does, its
+loading states included.
+
 ### Back to the same page
 
 A redirect back to the page the action was called from is the action

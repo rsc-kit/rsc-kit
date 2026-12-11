@@ -132,12 +132,12 @@ describe('middleware', () => {
     const whoami = action
       .input(z.object({ id: z.number().optional() }))
       .use(async ({ input, next }) => {
-        const { id } = input as { id?: number }
+        const id = input?.id
         await new Promise((resolve) => setTimeout(resolve, Math.random() * 5))
 
-        return id === undefined ? next() : next({ ctx: { user: { id } } })
+        return next({ ctx: { user: id === undefined ? null : { id } } })
       })
-      .handler(async ({ ctx }) => (ctx as { user?: { id: number } }).user?.id ?? null)
+      .handler(async ({ ctx }) => ctx.user?.id ?? null)
 
     const ids = Array.from({ length: 50 }, (_, i) => i + 1)
     const answers = await Promise.all(ids.map((id) => whoami({ id })))

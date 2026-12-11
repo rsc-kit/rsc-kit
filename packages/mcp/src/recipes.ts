@@ -272,6 +272,20 @@ router.replace or a Suspense key: the form already does this. It is the form
 only - a <Link> or visit() to the same path with another query is a page of its
 own. A search to ANOTHER page still shows that page's shell first.
 
+A PAGE THAT MOVED: renaming a record whose slug is in the url (a team at
+/acme/settings becomes /acme-labs/settings) is the same page at a new address.
+Say so, and it is rendered in place - every section keeps what it shows until
+its new content arrives, no skeletons, the scroll stays:
+
+\`\`\`ts
+await visit(\`/\${team.slug}/settings\`, { replace: true, moved: true })
+\`\`\`
+
+ONLY for the same record. Another team at a url of the same shape (a team
+switcher) is a page of its own: with moved, the first team's sections - and
+their buttons - stay on screen under the second's url until replaced. A url
+change without moved always mounts a new page.
+
 A REDIRECT FROM AN ACTION keeps the layouts as they were, like a link: right
 for save-then-list. If the action changed what a LAYOUT reads (team switch,
 sign-in, a count in the sidebar), call revalidate('all') BEFORE redirect() -

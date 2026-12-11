@@ -141,16 +141,6 @@ function retain(
   };
 }
 
-/**
- * The identity a page that moved was mounted under, by depth and its new key:
- * what a boundary below the move mounts it as, until the store holds it.
- */
-const movedIdentity = new Map<string, string>();
-
-export function movedIdentityOf(depth: number, key: string): string | undefined {
-  return movedIdentity.get(`${depth} ${key}`);
-}
-
 function put(depth: number, key: string, tree: Tree, identity?: string): void {
   const state = depths.get(depth);
   // The same page again keeps the identity it is mounted under.
@@ -211,19 +201,6 @@ export function setSegment(
   put(depth, key, tree, replaced ? (replaced.identity ?? replaced.key) : undefined);
 
   const stale = [...depths.keys()].filter((d) => d > depth);
-
-  // A page that moved to another path - a team renamed, its slug with it -
-  // is keyed by its new url in every boundary below this one, and a new key
-  // remounted them: each section in the page showed its skeleton again. Each
-  // takes the identity the page had there, so React updates what it has.
-  if (replaced && replaced.key !== key) {
-    for (const d of stale) {
-      const below = depths.get(d);
-      const mounted = below?.entries.find((entry) => entry.key === below.activeKey);
-
-      if (mounted) movedIdentity.set(`${d} ${key}`, mounted.identity ?? mounted.key);
-    }
-  }
   for (const d of stale) depths.delete(d);
 
   notify(depth);
@@ -322,8 +299,6 @@ export function seedSegment(depth: number, key: string, tree: Tree, identity?: s
   const state = depths.get(depth);
 
   if (state?.entries.some((entry) => entry.key === key)) return;
-
-  movedIdentity.delete(`${depth} ${key}`);
 
   if (!state) {
     put(depth, key, tree, identity);
@@ -476,7 +451,6 @@ export function restoreSegments(key: string, maxAge?: number): boolean {
 export function clearSegments(): void {
   const all = [...depths.keys()];
   depths.clear();
-  movedIdentity.clear();
   for (const depth of all) notify(depth);
 }
 

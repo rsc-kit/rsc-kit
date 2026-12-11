@@ -33,46 +33,6 @@ await visit('/dashboard', { replace: true })   // no new history entry
 
 A default export is available too, if you prefer `router.visit('/about')`.
 
-### A page that moved
-
-Renaming a team whose slug is in the url puts the same page at a new address:
-`/acme/settings` becomes `/acme-labs/settings`. A new url is a new page, so
-every section in it would show its skeleton again while it loads. Say that the
-page moved, and it is rendered in place:
-
-```tsx
-'use client'
-import { visit } from '@rsc-kit/core/router'
-
-const saved = await rename(formData)
-
-if (saved.data) await visit(`/${saved.data.slug}/settings`, { replace: true, moved: true })
-```
-
-Each section keeps what it shows until its new content arrives, the page stays
-scrolled where it was, and `replace` leaves the old address out of the
-history - it only redirects to the new one now.
-
-The action returns the new address rather than redirecting to it. A redirect
-from an action is a new page whatever it points at: a rename and a switch to
-another team are urls of the same shape, and only the code that called the
-action knows which this is. A redirect is still right for everything else an
-action finishes with.
-
-If a layout above the record's own shows its name - a sidebar in the root
-layout, say - a slug change does not render that layout again. Refresh it
-after the visit, and it is rendered in place as well:
-
-```ts
-await visit(`/${saved.data.slug}/settings`, { replace: true, moved: true })
-await refresh('all')
-```
-
-Use `moved` only for the same record. Another team's settings page has a url
-of the same shape, and moving to it in place would leave the first team's
-sections, and their buttons, on screen under the second team's url until each
-was replaced. A url change without `moved` always mounts a new page.
-
 ## What a navigation keeps
 
 Going from `/posts/one` to `/posts/two`, the root layout and the posts layout

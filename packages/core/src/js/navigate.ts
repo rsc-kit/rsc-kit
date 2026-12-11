@@ -950,6 +950,14 @@ export async function navigate(
      * fallback showing. Back still returns to the one it left.
      */
     inPlace?: boolean;
+    /**
+     * This url is the page on screen at a new address - a team renamed, and
+     * its slug with it. Rendered where the page is, as a same-path replace
+     * is: what each section shows stays until its new content arrives. Only
+     * the app can say so - a rename and a switch to another team have urls of
+     * the same shape - so the path is not compared.
+     */
+    moved?: boolean;
     /** Internal: how many redirects led here. */
     redirectsFollowed?: number;
     /**
@@ -1337,8 +1345,14 @@ export async function navigate(
     // redirects /chat to /chat?c=25 this way. A push keeps its own page, so
     // Back still restores the one it came from - except a search on the page
     // it is on, which asks for the same place and keeps the old page behind it.
+    //
+    // A page that moved says so (`moved`): a rename puts the same team at a
+    // new slug. The path cannot decide it - switching to another team is a
+    // url of the same shape, and rendering that in place would leave the
+    // first team's sections, and their buttons, on screen under the second.
+    const samePath = new URL(url, window.location.origin).pathname === new URL(previousUrl, window.location.origin).pathname;
     const inPlaceOf =
-      (opts?.replace || opts?.inPlace) && !interceptSlot && new URL(url, window.location.origin).pathname === new URL(previousUrl, window.location.origin).pathname
+      !interceptSlot && (opts?.moved || ((opts?.replace || opts?.inPlace) && samePath))
         ? retentionKey(previousUrl, null)
         : null;
     onNavigate?.(tree, activityKey, segmentDepth, inPlaceOf, !opts?.replace);

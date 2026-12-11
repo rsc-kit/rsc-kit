@@ -9,7 +9,19 @@ import type { Route, RevalidateTarget } from "../routes.js";
 
 export function visit(
   url: Route,
-  opts?: { replace?: boolean; notFound?: boolean }
+  opts?: {
+    replace?: boolean;
+    notFound?: boolean;
+    /**
+     * The page on screen, at a new address: a team renamed, and its slug
+     * with it. It is rendered where it is, scrolled where it was, and each
+     * section keeps what it shows until its new content arrives - no
+     * skeletons. Only for the same record: a link to another team is a page
+     * of its own, or the first team's sections stay on screen under the
+     * second's url until they are replaced.
+     */
+    moved?: boolean;
+  }
 ): Promise<void> {
   const nav = (window as any).__rsc_navigate;
 
@@ -17,7 +29,7 @@ export function visit(
     throw new Error("This runs in the browser, after the page has hydrated.");
   }
 
-  return nav(url, opts);
+  return nav(url, opts?.moved ? { preserveScroll: true, ...opts } : opts);
 }
 
 /**

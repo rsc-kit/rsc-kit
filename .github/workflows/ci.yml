@@ -315,7 +315,7 @@ jobs:
       # a list of fixed bugs. What it checks for the module is go.sum's.
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache-dependency-path: examples/go-backend/backend/go.sum
       # Only what main.go actually calls: govulncheck follows the call graph,
       # so a vulnerable function the example never reaches does not fail it.

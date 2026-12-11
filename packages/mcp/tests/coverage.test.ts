@@ -229,7 +229,6 @@ const FACTS: Fact[] = [
   { fact: "the backend's actions are one \"use server\" module per class under server-actions/, an __invoke its default export", recipe: /import \* as\norders from '\.\/server-actions\/orders'/, guide: /import \* as orders from '\.\.\/\.\.\/server-actions\/orders'/, boost: "server-actions/orders" },
   { fact: 'a vite build with no nitro() plugin is refused with the line to add, since it would write no server', recipe: /A vite\s+build without it is REFUSED/, guide: /`vite build` without it is refused/, boost: null, why: 'rsc:install writes nitro() into a Laravel app\'s vite.config.ts; it meets the refusal only by removing it, and the message names the line' },
   { fact: 'a stylesheet importing Tailwind needs an @source covering the app tree, and the build warns when no stylesheet has one', recipe: /TAILWIND NEEDS @source over the app tree/, guide: /The build warns when a stylesheet\s+importing Tailwind has no `@source`/, boost: null, why: 'the styles.css rsc-kit init writes in a Laravel app already carries the @source, so a Laravel author does nothing' },
-  { fact: 'visit(url, { moved: true }) renders the same record at a new address in place, sections kept, only for the same record', recipe: /A PAGE THAT MOVED[\s\S]*ONLY for the same record/, guide: /### A page that moved[\s\S]*Use `moved` only for the same record/, boost: 'moved: true' },
 ]
 
 describe('what agents are told', () => {

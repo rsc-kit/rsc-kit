@@ -65,22 +65,6 @@ describe('navigating in place', () => {
     expect(shown).toEqual([{ key: '/lookup?q=beta', inPlaceOf: null, keepsPrevious: true }])
   })
 
-  // A team renamed is the same page at a new slug. The app says so: a switch
-  // to another team has a url of the same shape, and is a page of its own.
-  test('a page that moved is rendered in place at its new path', async () => {
-    history.replaceState({}, '', '/acme/settings')
-    await navigate('/acme-labs/settings' as never, { moved: true, replace: true })
-
-    expect(shown).toEqual([{ key: '/acme-labs/settings', inPlaceOf: '/acme/settings', keepsPrevious: false }])
-  })
-
-  test('the same shape of url, not said to have moved, is a page of its own', async () => {
-    history.replaceState({}, '', '/acme/settings')
-    await navigate('/globex/settings' as never, { replace: true })
-
-    expect(shown.map((s) => s.inPlaceOf)).toEqual([null])
-  })
-
   test('another path is another page, whatever was asked', async () => {
     await navigate('/orders?q=beta' as never, { inPlace: true })
 

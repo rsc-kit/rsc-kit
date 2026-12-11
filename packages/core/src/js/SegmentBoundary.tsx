@@ -58,7 +58,6 @@ import {
   navigatedOnce,
   seedSegment,
   subscribeToSegment,
-  movedIdentityOf,
 } from "./segmentStore.js";
 
 /**
@@ -135,8 +134,7 @@ export function SegmentBoundary({
     // pathname the shell was frozen with. Seeded under the server's alone,
     // the first refresh of a page loaded at ?c=25 found nothing, mounted a
     // second copy, and showed every fallback in it.
-    // A page that moved keeps the identity it had here - see setSegment.
-    else if (key) seedSegment(depth, seedKey(key), children, movedIdentityOf(depth, seedKey(key)) ?? key);
+    else if (key) seedSegment(depth, seedKey(key), children, key);
   }, [depth, key, children]);
 
   // Wrapped here rather than around the whole app because this is the closest
@@ -169,7 +167,7 @@ export function SegmentBoundary({
   return (
     <SegmentDepthContext value={depth}>
       {!state ? (
-        <Activity key={(key && movedIdentityOf(depth, seedKey(key))) || key} mode="visible">
+        <Activity key={key} mode="visible">
           <RedirectBoundary>{children}</RedirectBoundary>
         </Activity>
       ) : state.entries.map((entry) => (

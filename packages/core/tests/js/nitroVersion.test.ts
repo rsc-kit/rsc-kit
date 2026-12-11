@@ -18,7 +18,7 @@ describe('the Nitro an app builds with', () => {
   })
 
   test('is taken when it is the one, or newer', () => {
-    for (const version of [NITRO_VERSION, '3.0.261201-rc', '3.0.261201', '3.1.0', '4.0.0', undefined]) {
+    for (const version of [NITRO_VERSION, '3.0.270101-rc', '3.0.270101', '3.1.0', '4.0.0', undefined]) {
       expect(nitroVersionProblem(version)).toBeNull()
     }
   })

@@ -82,10 +82,12 @@ There is nothing to write. A rollout sends the old process `SIGTERM` (or
 `SIGINT`), and the built server:
 
 1. Stops taking connections and gives in-flight requests
-   `SERVER_SHUTDOWN_TIMEOUT` seconds to finish (5 by default).
-2. Calls `shutdown()` from [`instrumentation.ts`](/guides/instrumentation/), if
-   you export one, to close what you opened: a database pool, a queue client,
-   a telemetry exporter. It gets `RSC_SHUTDOWN_TIMEOUT` seconds (10). One that
+   `SERVER_SHUTDOWN_TIMEOUT` seconds to finish (5 by default). Running Nitro
+   tasks get the same window.
+2. As soon as they have finished, calls `shutdown()` from
+   [`instrumentation.ts`](/guides/instrumentation/), if you export one, to
+   close what you opened: a database pool, a queue client, a telemetry
+   exporter. It gets `RSC_SHUTDOWN_TIMEOUT` seconds (10). One that
    hangs or throws is reported and does not hold the process.
 3. Exits with code 0.
 

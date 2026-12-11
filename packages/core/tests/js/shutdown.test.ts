@@ -1,8 +1,9 @@
 /**
  * A built server stopped by a rollout. srvx drains in-flight requests on
- * SIGTERM but never exits, and an app holding a pool open waited for its
- * SIGKILL. The shutdown plugin waits out the drain, calls the app's
- * shutdown(), and exits.
+ * SIGTERM and Nitro then calls its `close` hooks, but neither exits, and an
+ * app holding a pool open waited for its SIGKILL. The shutdown plugin calls
+ * the app's shutdown() on `close` and exits - or, where nothing closes the
+ * server on a signal, once the drain window has passed.
  */
 
 import { describe, expect, test } from 'bun:test'
@@ -10,59 +11,77 @@ import { SHUTDOWN_PLUGIN } from '../../src/vite'
 
 function plugin(env: Record<string, string> = {}) {
   const listeners: Record<string, () => void> = {}
+  const closeHooks: (() => unknown)[] = []
   const events: string[] = []
-  let exited: number | null = null
   const fakeProcess = {
     env,
     once: (signal: string, fn: () => void) => void (listeners[signal] = fn),
-    exit: (code: number) => {
-      exited = code
-      events.push('exit ' + code)
-    },
+    exit: (code: number) => void events.push('exit ' + code),
+  }
+  const nitroApp = {
+    hooks: { hook: (name: string, fn: () => unknown) => void (name === 'close' && closeHooks.push(fn)) },
   }
   const run = new Function('process', 'globalThis', 'console', SHUTDOWN_PLUGIN.replace('export default function', 'return function'))(
     fakeProcess,
     globalThis,
     { error: (...args: unknown[]) => events.push('error ' + String(args[1])) },
-  ) as () => void
+  ) as (app: typeof nitroApp) => void
 
-  run()
+  run(nitroApp)
 
-  return { listeners, events, exited: () => exited }
+  return { listeners, events, close: () => closeHooks.forEach((fn) => fn()) }
 }
 
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const shutdownHook = (fn: () => unknown) => void ((globalThis as { __rscKitShutdown?: () => unknown }).__rscKitShutdown = fn)
+
 describe('stopping a built server', () => {
-  test('waits out the drain, calls shutdown(), and exits 0', async () => {
-    const { listeners, events } = plugin({ SERVER_SHUTDOWN_TIMEOUT: '0.05' })
-    ;(globalThis as { __rscKitShutdown?: () => unknown }).__rscKitShutdown = async () => void events.push('shutdown')
+  test("on Nitro's close, after the drain: calls shutdown() and exits 0", async () => {
+    const { listeners, events, close } = plugin()
+    shutdownHook(async () => void events.push('shutdown'))
 
     expect(Object.keys(listeners).sort()).toEqual(['SIGINT', 'SIGTERM'])
 
     listeners.SIGTERM!()
-    listeners.SIGINT!() // a second signal does not start a second stop
-    expect(events).toEqual([]) // nothing before the drain window
+    await wait(20)
+    expect(events).toEqual([]) // the signal alone waits for the drain
 
-    await new Promise((r) => setTimeout(r, 450))
+    close()
+    close() // a second close does not start a second stop
+    await wait(20)
+    expect(events).toEqual(['shutdown', 'exit 0'])
+  })
+
+  test('without a close - srvx leaves signals alone under CI - the drain window is waited out', async () => {
+    const { listeners, events } = plugin({ SERVER_SHUTDOWN_TIMEOUT: '0.05' })
+    shutdownHook(async () => void events.push('shutdown'))
+
+    listeners.SIGTERM!()
+    listeners.SIGINT!() // a second signal does not start a second wait
+    await wait(400)
+    expect(events).toEqual([])
+
+    await wait(900)
     expect(events).toEqual(['shutdown', 'exit 0'])
   })
 
   test('a shutdown() that hangs cannot hold the process', async () => {
-    const { listeners, events } = plugin({ SERVER_SHUTDOWN_TIMEOUT: '0.05', RSC_SHUTDOWN_TIMEOUT: '0.1' })
-    ;(globalThis as { __rscKitShutdown?: () => unknown }).__rscKitShutdown = () => new Promise(() => {})
+    const { events, close } = plugin({ RSC_SHUTDOWN_TIMEOUT: '0.1' })
+    shutdownHook(() => new Promise(() => {}))
 
-    listeners.SIGTERM!()
-    await new Promise((r) => setTimeout(r, 550))
+    close()
+    await wait(250)
     expect(events).toEqual(['exit 0'])
   })
 
   test('a shutdown() that throws is reported, and the process still exits', async () => {
-    const { listeners, events } = plugin({ SERVER_SHUTDOWN_TIMEOUT: '0.05' })
-    ;(globalThis as { __rscKitShutdown?: () => unknown }).__rscKitShutdown = () => {
+    const { events, close } = plugin()
+    shutdownHook(() => {
       throw new Error('pool already closed')
-    }
+    })
 
-    listeners.SIGTERM!()
-    await new Promise((r) => setTimeout(r, 450))
+    close()
+    await wait(20)
     expect(events).toEqual(['error Error: pool already closed', 'exit 0'])
   })
 })

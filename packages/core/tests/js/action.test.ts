@@ -125,6 +125,27 @@ describe('middleware', () => {
     expect(await run()).toEqual({ data: 'user:7' })
   })
 
+  // What a middleware found is that call's alone. Calls overlap - each
+  // awaits its lookup - and every handler sees its own caller; a later call
+  // whose middleware found nobody does not see the last one's.
+  test('is the call\'s own, however many run at once', async () => {
+    const whoami = action
+      .input(z.object({ id: z.number().optional() }))
+      .use(async ({ input, next }) => {
+        const { id } = input as { id?: number }
+        await new Promise((resolve) => setTimeout(resolve, Math.random() * 5))
+
+        return id === undefined ? next() : next({ ctx: { user: { id } } })
+      })
+      .handler(async ({ ctx }) => (ctx as { user?: { id: number } }).user?.id ?? null)
+
+    const ids = Array.from({ length: 50 }, (_, i) => i + 1)
+    const answers = await Promise.all(ids.map((id) => whoami({ id })))
+
+    expect(answers).toEqual(ids.map((id) => ({ data: id })))
+    expect(await whoami({})).toEqual({ data: null })
+  })
+
   test('one that throws stops the action', async () => {
     let ran = false
     const run = action

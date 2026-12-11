@@ -10431,26 +10431,6 @@ export default function rscKitStartup() {
 `;
 
 /**
- * A Nitro runtime plugin, so a rollout stops a server cleanly.
- *
- * On SIGTERM - a rollout, docker stop - srvx stops taking connections and
- * gives in-flight requests SERVER_SHUTDOWN_TIMEOUT seconds (5) to finish. It
- * does not exit: the process ends only once nothing holds it open, and an app
- * with a database pool or a queue client always has something, so it waited
- * for its SIGKILL and lost the log lines written meanwhile. This waits out the
- * same window, calls instrumentation.ts's shutdown() if the app has one -
- * bounded, so a close that hangs cannot hold the pod - and exits.
- *
- * Two variables, and neither is a spelling of the other: SERVER_SHUTDOWN_TIMEOUT
- * is srvx's own drain, read here only to wait the same window out, and
- * RSC_SHUTDOWN_TIMEOUT bounds shutdown(), as it bounds a command's.
- *
- * Unref'd throughout: an app with nothing open exits the moment srvx has
- * drained, as it did before. Built servers only - not a Worker, which has no
- * process to signal, and not the dev server or the build, where Ctrl+C should
- * stop at once.
- */
-/**
  * The process's NODE_ENV, when nobody set one: the mode the build baked in.
  *
  * The build replaces the expression `process.env.NODE_ENV` in the bundle, and
@@ -10472,7 +10452,32 @@ export default () => {};
 `;
 }
 
-export const SHUTDOWN_PLUGIN = `export default function rscKitShutdown() {
+/**
+ * A Nitro runtime plugin, so a rollout stops a server cleanly.
+ *
+ * On SIGTERM - a rollout, docker stop - srvx stops taking connections and
+ * gives in-flight requests SERVER_SHUTDOWN_TIMEOUT seconds (5) to finish, and
+ * Nitro waits the same window for its own shutdown work, running tasks
+ * included, then calls its `close` hooks. Neither exits: the process ends only
+ * once nothing holds it open, and an app with a database pool or a queue
+ * client always has something, so it waited for its SIGKILL and lost the log
+ * lines written meanwhile. On `close` this calls instrumentation.ts's
+ * shutdown() if the app has one - bounded, so a close that hangs cannot hold
+ * the pod - and exits.
+ *
+ * The signal is still listened for, as a fallback: srvx leaves the signals
+ * alone when CI or TEST is set, and a preset that does not run Nitro's close
+ * hooks never calls them. Then the drain window is waited out, as before Nitro
+ * had the hook. Whichever comes first stops the server, once.
+ *
+ * RSC_SHUTDOWN_TIMEOUT bounds shutdown(), as it bounds a command's;
+ * SERVER_SHUTDOWN_TIMEOUT is srvx's and Nitro's, read here only for the
+ * fallback. Unref'd throughout: an app with nothing open exits the moment the
+ * drain ends. Built servers only - not a Worker, which has no process to
+ * signal, and not the dev server or the build, where Ctrl+C should stop at
+ * once.
+ */
+export const SHUTDOWN_PLUGIN = `export default function rscKitShutdown(nitroApp) {
   if (typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers') return
   if (typeof process === 'undefined' || typeof process.once !== 'function') return
 
@@ -10483,32 +10488,37 @@ export const SHUTDOWN_PLUGIN = `export default function rscKitShutdown() {
     if (stopping) return
     stopping = true
 
-    const drain = (Number(process.env.SERVER_SHUTDOWN_TIMEOUT) || 5) * 1000
+    const hook = globalThis.__rscKitShutdown
     const limit = (Number(process.env.RSC_SHUTDOWN_TIMEOUT) || 10) * 1000
 
-    unref(setTimeout(() => {
-      const hook = globalThis.__rscKitShutdown
-
-      Promise.race([
-        Promise.resolve().then(() => (typeof hook === 'function' ? hook() : undefined)),
-        new Promise((resolve) => unref(setTimeout(resolve, limit))),
-      ])
-        .catch((error) => console.error('[rsc-kit] instrumentation.ts shutdown() failed:', error))
-        .finally(() => process.exit(0))
-    }, drain + 250))
+    Promise.race([
+      Promise.resolve().then(() => (typeof hook === 'function' ? hook() : undefined)),
+      new Promise((resolve) => unref(setTimeout(resolve, limit))),
+    ])
+      .catch((error) => console.error('[rsc-kit] instrumentation.ts shutdown() failed:', error))
+      .finally(() => process.exit(0))
   }
 
-  process.once('SIGTERM', stop)
-  process.once('SIGINT', stop)
+  nitroApp?.hooks?.hook('close', stop)
+
+  let signalled = false
+  const fallback = () => {
+    if (signalled) return
+    signalled = true
+    unref(setTimeout(stop, (Number(process.env.SERVER_SHUTDOWN_TIMEOUT) || 5) * 1000 + 1000))
+  }
+
+  process.once('SIGTERM', fallback)
+  process.once('SIGINT', fallback)
 }
 `;
 
 /**
  * The Nitro rsc-kit is built against, and the oldest it runs on. Nitro 3
  * numbers its prereleases by date (3.0.YYMMDD-tag), and a semver peer range
- * cannot hold that: `>=3.0.261103-rc` refuses every later rc as a mismatch.
+ * cannot hold that: `>=3.0.261211-rc` refuses every later rc as a mismatch.
  */
-export const NITRO_VERSION = "3.0.261103-rc";
+export const NITRO_VERSION = "3.0.261211-rc";
 
 /** What to say when an app's Nitro is older than NITRO_VERSION, or null. */
 export function nitroVersionProblem(version: string | undefined): string | null {

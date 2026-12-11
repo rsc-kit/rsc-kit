@@ -25,6 +25,7 @@ bun create rsc-kit@latest my-app --host=bun --compiler=oxc --tailwind --yes
 | `--validation=zod\|valibot\|arktype\|none` | The schema library forms, actions and env use |
 | `--env`, `--no-env` | Typed environment variables |
 | `--pwa`, `--no-pwa` | Installable: offline, a manifest, starter icons (off by default) |
+| `--csp`, `--no-csp` | A Content-Security-Policy on every page (on by default) |
 | `--source-dir=<dir>` | Where `app/` lives (default `src`) |
 | `--backend=<url>` | A backend answering `rpc()`, such as a Go server; writes `.env` with a secret |
 | `--no-install`, `--no-git` | Skip installing dependencies, or `git init` |

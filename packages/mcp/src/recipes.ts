@@ -1735,7 +1735,9 @@ DIFFERENT ON PURPOSE
 SCAFFOLD FLAGS: --host=bun|node|worker --validation=zod|valibot|arktype|none
 --env/--no-env (typed env vars via @t3-oss/env-core in src/env.ts, in the
 chosen library; server vars never reach the browser, VITE_ prefix for ones
-that may). Pick the library the Next app already uses.
+that may). Pick the library the Next app already uses. --csp is the default
+(contentSecurityPolicy: {} in vite.config.ts): a third-party script the Next
+app loads needs its origin in extend: { 'script-src': ... }, or --no-csp.
 
 ORDER: scaffold -> copy src/app -> fix imports -> build (it typechecks first,
 so a Link to a route that does not exist fails here) and READ the output: a

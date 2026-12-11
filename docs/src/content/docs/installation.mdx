@@ -22,7 +22,9 @@ It asks where it will run (Bun, Node or Cloudflare Workers), whether you want th
 React Compiler and which implementation, whether to include Tailwind and, if
 so, shadcn/ui, and
 whether the app should be installable — offline, a manifest and starter icons
-([`--pwa`](/guides/pwa#starting-one-installable)). Every answer has a flag, so it
+([`--pwa`](/guides/pwa#starting-one-installable)), and whether every page gets a
+[Content Security Policy](/guides/content-security-policy), which it does unless
+you say no. Every answer has a flag, so it
 also runs unattended:
 
 ```sh
@@ -38,6 +40,7 @@ bun create rsc-kit@latest my-app --host=bun --compiler=oxc --tailwind
 | `--validation=zod\|valibot\|arktype\|none` | The schema library forms, actions and env use. |
 | `--env`, `--no-env` | Typed environment variables. |
 | `--pwa`, `--no-pwa` | Installable: offline, a manifest and starter icons. Off by default. |
+| `--csp`, `--no-csp` | A [Content Security Policy](/guides/content-security-policy) on every page. On by default. |
 | `--shadcn` | shadcn/ui, set up for RSC. Needs Tailwind. See below. |
 | `--source-dir <dir>` | Where `app/` lives. Default `src`. |
 | `--backend=<url>` | A backend answering `rpc()`, such as a Go server. Writes `.env` with a secret. |

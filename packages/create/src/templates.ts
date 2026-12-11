@@ -327,6 +327,10 @@ export function viteConfig(o: Options): string {
     // A service worker: the app survives a reload with no network. Off
     // unless asked for, because it outlives the code that installed it.
     ...(o.pwa ? ['offline: true'] : []),
+    // The policy, composed per page: a hash for each inline script a stored
+    // page carries, a nonce where a response streams. Extend it for a
+    // third-party script: contentSecurityPolicy: { extend: { 'script-src': '...' } }.
+    ...(o.csp ? ['contentSecurityPolicy: {}'] : []),
   ]
 
   // Nitro leads: it builds the server around the rsc entry's default export,

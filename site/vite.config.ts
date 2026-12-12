@@ -44,19 +44,6 @@ export default defineConfig({
       ),
       cloudflare: {
         wrangler: {
-          // Pinned. Left out, Nitro gives the Worker the day it was built as
-          // its compatibility date, so every deploy moved the site onto
-          // whatever the Workers runtime changed that day: the deploy of
-          // 2026-12-12, the same code as the day before, answered every page
-          // with a 500 until it was rolled back to the 2026-12-11 version.
-          // Moved on purpose, with a deploy that is checked, not by the
-          // calendar.
-          //
-          // Here rather than as Nitro's compatibilityDate, which it parses
-          // into a Date and formats back in local time: west of UTC each round
-          // trip loses a day, and a build there wrote 2026-12-05 for
-          // 2026-12-11. This is copied to wrangler.json as written.
-          compatibility_date: '2026-12-11',
           routes: [
             { pattern: 'rsc-kit.dev', custom_domain: true },
             { pattern: 'www.rsc-kit.dev', custom_domain: true },

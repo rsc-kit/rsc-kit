@@ -46,11 +46,12 @@ export default defineConfig({
         wrangler: {
           // Pinned. Left out, Nitro gives the Worker the day it was built as
           // its compatibility date, so every deploy moved the site onto
-          // whatever the Workers runtime changed that day: the deploy of
-          // 2026-12-12, the same code as the day before, answered every page
-          // with a 500 until it was rolled back to the 2026-12-11 version.
-          // Moved on purpose, with a deploy that is checked, not by the
-          // calendar.
+          // whatever the Workers runtime changed that day. Moved on purpose,
+          // with a deploy that is checked, not by the calendar.
+          //
+          // Not the cause of the 2026-12-12 outage, though it was pinned
+          // because of it: the same build renders on Cloudflare's runtime
+          // under both 2026-12-11 and 2026-12-12 (wrangler dev --remote).
           //
           // Here rather than as Nitro's compatibilityDate, which it parses
           // into a Date and formats back in local time: west of UTC each round

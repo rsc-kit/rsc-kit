@@ -153,18 +153,22 @@ export interface ApiPrerenderResult {
 /**
  * Try to answer every api route once, at build time, and store what can be.
  *
- * Sequential rather than parallel: there are usually few of them, each is a
- * function call rather than a React render, and the ones that are going to be
- * dynamic spend the whole budget waiting — which is time, not work.
+ * All at once rather than one after another. The ones that are going to be
+ * dynamic spend the whole budget waiting - which is time, not work - and in
+ * a row those waits added up: six routes reading headers or cookies were
+ * twelve seconds of a thirty-second build, the machine idle for all of it.
+ * Each is a function call rather than a React render, and each runs in its
+ * own scope - request, draft, build calls - so they cannot see each other's.
+ * The results keep the manifest's order, whichever answered first.
  */
 export async function prerenderApiRoutes(
   engine: { handleApiRoute?: (n: string, r: Request, p: Record<string, string>, a: string) => Promise<Response> },
   manifest: RouteManifest,
   write: (name: string, contents: string) => Promise<void>,
 ): Promise<ApiPrerenderResult[]> {
-  if (!engine.handleApiRoute || !manifest.apis?.length) return []
+  const apis = manifest.apis ?? []
 
-  const results: ApiPrerenderResult[] = []
+  if (!engine.handleApiRoute || !apis.length) return []
 
   // Date.now() and friends are watched for the length of the loop, the way
   // the page prerender watches them; whileRendering records what each route
@@ -172,29 +176,30 @@ export async function prerenderApiRoutes(
   const unwatch = watchNondeterminism()
 
   try {
-  for (const route of manifest.apis) {
-    const said = (type: 'frozen' | 'dynamic', reason: string | null) => {
-      results.push({ url: labelFor(route), name: route.name, type, reason })
-    }
+    return await Promise.all(apis.map((route) => prerenderApiRoute(route)))
+  } finally {
+    unwatch()
+  }
+
+  async function prerenderApiRoute(route: ManifestApiRoute): Promise<ApiPrerenderResult> {
+    const said = (type: 'frozen' | 'dynamic', reason: string | null): ApiPrerenderResult =>
+      ({ url: labelFor(route), name: route.name, type, reason })
 
     if (!route.methods.includes('GET')) {
-      said('dynamic', 'no GET to store')
-      continue
+      return said('dynamic', 'no GET to store')
     }
 
     // A guarded route answers differently depending on who is asking, which is
     // the whole purpose of the guard. Storing one answer and serving it to
     // everyone is how a guard is silently removed.
     if (route.middleware.length > 0 || (route.hostMiddleware?.length ?? 0) > 0) {
-      said('dynamic', 'guarded by middleware')
-      continue
+      return said('dynamic', 'guarded by middleware')
     }
 
     const url = urlFor(route)
 
     if (!url) {
-      said('dynamic', 'one url per param value, and none are listed')
-      continue
+      return said('dynamic', 'one url per param value, and none are listed')
     }
 
     const touched = new Set<string>()
@@ -238,29 +243,25 @@ export async function prerenderApiRoutes(
         ? 'dynamic — called ' + called.join(', ')
         : 'did not answer within the build budget'
 
-      said('dynamic', why)
-      continue
+      return said('dynamic', why)
     }
 
     if ('error' in answered.response) {
       // Not a build failure. A route that throws with no request may be doing
       // exactly the right thing — refusing a caller it cannot identify — and
       // refusing the build over it would make that route unbuildable.
-      said('dynamic', answered.made.failed.length ? answered.made.failed.join('; ') : 'threw without a request')
-      continue
+      return said('dynamic', answered.made.failed.length ? answered.made.failed.join('; ') : 'threw without a request')
     }
 
     // Caught by the route, whose answer is then about a backend that was down.
     if (answered.made.failed.length) {
-      said('dynamic', answered.made.failed.join('; '))
-      continue
+      return said('dynamic', answered.made.failed.join('; '))
     }
 
     if (touched.size > 0) {
       const hint = touched.has('url') ? ' (await searchParams to read the query and keep the bare url stored)' : ''
 
-      said('dynamic', 'reads the request — ' + [...touched].sort().join(', ') + hint)
-      continue
+      return said('dynamic', 'reads the request — ' + [...touched].sort().join(', ') + hint)
     }
 
     // Awaiting the query string is not a reason to give up on the route — the
@@ -275,22 +276,19 @@ export async function prerenderApiRoutes(
     // usually checking something the probe cannot see, and a stored 403 was
     // once every webhook handshake's answer. Left to run, and said so.
     if (response.status >= 400) {
-      said('dynamic', `answered ${response.status} to the build — a refusal is not an answer to store`)
-      continue
+      return said('dynamic', `answered ${response.status} to the build — a refusal is not an answer to store`)
     }
 
     // A cookie is an answer for one visitor, whatever the route read to
     // decide on it. Stored, the build's cookie would be handed to everyone.
     if (response.headers.has('set-cookie') || answered.drafted.has('set-cookie')) {
-      said('dynamic', 'sets a cookie — an answer for one visitor, not one to store')
-      continue
+      return said('dynamic', 'sets a cookie — an answer for one visitor, not one to store')
     }
 
     const body = asText(new Uint8Array(await response.arrayBuffer()))
 
     if (body === null) {
-      said('dynamic', 'answers with bytes rather than text')
-      continue
+      return said('dynamic', 'answers with bytes rather than text')
     }
 
     await write(
@@ -313,7 +311,7 @@ export async function prerenderApiRoutes(
     const stores = answered.made.answered.length ? storedAnswers(answered.made.answered) : null
     const reasons = [varies ? 'stored for the bare url — it reads the query string' : null, stores].filter(Boolean)
 
-    said('frozen', reasons.length ? reasons.join('; ') : null)
+    const result = said('frozen', reasons.length ? reasons.join('; ') : null)
 
     // The same warning a page gets: a stored answer keeps whatever Date.now()
     // or Math.random() returned at build time, and a json body has no browser
@@ -321,14 +319,11 @@ export async function prerenderApiRoutes(
     const reached = answered.response.reached
 
     if (reached.length > 0) {
-      results[results.length - 1]!.warning =
+      result.warning =
         `froze ${reached.join(' and ')}${route.source ? ' in ' + route.source : ''} — a stored answer keeps whatever that returned at build time. ` +
         'If it should differ per call, read the request (await connection()) so the route runs on demand.'
     }
-  }
-  } finally {
-    unwatch()
-  }
 
-  return results
+    return result
+  }
 }

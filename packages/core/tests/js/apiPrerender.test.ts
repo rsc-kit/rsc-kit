@@ -308,3 +308,36 @@ describe('robots.txt, sitemap.xml and llms.txt from a file beside the root layou
     expect(await llms!.text()).toContain('# Fixture\n\n> A fixture app, described for a model.')
   })
 })
+
+describe('routes that wait out the budget', () => {
+  // Waiting is time, not work: one after another, six routes reading the
+  // request were twelve seconds of an app's thirty-second build.
+  test('wait it out together, and their lines keep the manifest order', async () => {
+    const route = (name: string) => ({
+      name,
+      segments: [{ type: 'static', value: 'api' }, { type: 'static', value: name }],
+      methods: ['GET'],
+      middleware: [],
+    })
+    const names = ['a', 'b', 'c', 'quick']
+    const engine = {
+      // Never answers, like a route awaiting headers() with no request - but
+      // the last one answers at once, so order is not just start order.
+      handleApiRoute: (name: string) =>
+        name === 'quick' ? Promise.resolve(new Response('ok')) : new Promise<Response>(() => {}),
+    }
+
+    const started = performance.now()
+    const results = await prerenderApiRoutes(
+      engine,
+      { routes: [], apis: names.map(route) } as never,
+      async () => {},
+    )
+    const took = performance.now() - started
+
+    expect(results.map((r) => r.url)).toEqual(['/api/a', '/api/b', '/api/c', '/api/quick'])
+    expect(results.map((r) => r.type)).toEqual(['dynamic', 'dynamic', 'dynamic', 'frozen'])
+    // One budget (2 s), not three.
+    expect(took).toBeLessThan(3_000)
+  }, 10_000)
+})

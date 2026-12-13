@@ -402,6 +402,8 @@ one that skips WebKit (and reduced motion), and ships its own CSS - a
 120 ms cross-fade with pointer-events off on the overlay; nothing to add to
 the stylesheet. Props: duration (ms, 0 = instant swap), webkit="run" for a
 one-screen page that measured fine. See read_guide view-transitions.
+React 19.3 is @rsc-kit/core's floor (ViewTransition arrived there); an app
+on 19.2 upgrades react and react-dom together.
 
 \`\`\`tsx
 import Link from '@rsc-kit/core/Link'

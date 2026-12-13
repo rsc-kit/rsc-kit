@@ -20,6 +20,7 @@ import {
   useTransition,
 } from "react";
 import { submitForm } from "../formSubmit.js";
+import type { PostedAnswer } from "../formSubmit.js";
 import { ServerValidationError, ServerDumpError, ServerRedirectError, redirectedTo, redirectedBack } from "./errors.js";
 import { buildFormData, canonicalName, decodeFormData } from "./formEncoding.js";
 import { TRAP_FIELD } from "./honeypotField.js";
@@ -175,7 +176,13 @@ interface FormRenderProps<
   Name extends string = FieldPath<T>,
 > {
   pending: boolean;
-  /** What is being submitted, while it is. */
+  /**
+   * What was submitted: while it is, and after a refusal until the form is
+   * reset. Posted without javascript and refused, it is what was typed -
+   * text only, never a password - so an uncontrolled field keeps it:
+   *
+   *     <input name="email" defaultValue={data.email} />
+   */
   data: T;
   /**
    * A field's error, or undefined: the one way to read one.
@@ -442,6 +449,19 @@ function resultOf(
   if (typeof result.redirected === "string") return { redirected: result.redirected };
 
   return null;
+}
+
+/** The answer submitForm seated, or null before anything was posted. */
+function answerOf(value: unknown): PostedAnswer | null {
+  return typeof value === "object" && value !== null && (value as PostedAnswer).posted === true ? (value as PostedAnswer) : null;
+}
+
+function formDataOf(entries: [string, string][]): FormData {
+  const formData = new FormData();
+
+  for (const [name, value] of entries) formData.append(name, value);
+
+  return formData;
 }
 
 const FormStatusContext = createContext<FormRenderProps>({
@@ -718,7 +738,12 @@ export default function Form<
     bindable ? boundSubmit(action as (formData: FormData) => Promise<unknown>) : async () => null,
     null as unknown,
   );
-  const postedRefusal = resultOf(posted);
+  // What came back, and - on a refusal - what was typed: a page rendered
+  // after a post with no javascript starts the form from it, so the visitor
+  // sees what they sent rather than empty fields, and a success says so.
+  const answer = answerOf(posted);
+  const postedRefusal = resultOf(answer?.result);
+  const keptValues = () => (answer?.kept ? decodeFormData<T>(formDataOf(answer.kept)) : undefined);
   const [errors, setErrors] = useState<Record<string, string[]>>(() => postedRefusal?.errors ?? {});
   // A refusal's data, tied to the exact form-level error it came with: when
   // that entry is cleared or replaced - the next submit, a success,
@@ -924,7 +949,7 @@ export default function Form<
     [check],
   );
 
-  const [succeeded, setSucceeded] = useState(false);
+  const [succeeded, setSucceeded] = useState(() => answer !== null && postedRefusal === null);
   const [recentlySucceeded, setRecentlySucceeded] = useState(false);
   const recentTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
@@ -942,6 +967,7 @@ export default function Form<
 
   storeRef.current ??= createFormStore({
     ...(defaultValues as Record<string, unknown> | undefined),
+    ...keptValues(),
   });
 
   const store = providedStore ?? storeRef.current;
@@ -960,7 +986,7 @@ export default function Form<
       }),
     [store],
   );
-  const [currentData, setCurrentData] = useState<T>({} as T);
+  const [currentData, setCurrentData] = useState<T>(() => keptValues() ?? ({} as T));
   const [isPending, startTransition] = useTransition();
   const formRef = useRef<HTMLFormElement>(null);
   // Read by the delayed blur check, which runs after the render that set it:

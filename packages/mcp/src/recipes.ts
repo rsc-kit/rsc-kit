@@ -224,7 +224,10 @@ A submit from outside the form is html, not a second api:
 
 It works before hydration. The action is on the form element as well as in the
 submit handler, so the markup is submittable on its own; a refusal shows on its
-fields through error() even with no javascript.
+fields through error() even with no javascript, and what was typed comes back
+in data - give an uncontrolled field defaultValue={data.email} (files and any
+name containing "password" are never handed back). succeeded is true on the
+page after an accepted post.
 
 **components.json needs "rsc": true.** shadcn's init sees a plain Vite
 project and writes false, and then a dialog or dropdown it adds has no
@@ -1648,7 +1651,9 @@ the Cookie header, and createTestApp then refuses to run. Run bun test
 Before hydration a submit is a native POST to the page's url (React's hidden
 $ACTION_ fields); the host runs the action and re-renders the page with the
 result seated in the <Form> that posted - a refusal shows on its fields
-without javascript; a redirect() is followed, a cookie lands. Nothing to
+without javascript, what was typed is in data (defaultValue={data.email}),
+and succeeded is true after an accepted post; a redirect() is followed, a
+cookie lands. Nothing to
 configure; <Form> uses useActionState under a wrapper so the action keeps
 its (formData) signature.
 A blank control is absent for any optional field (z.email().optional()

@@ -802,8 +802,31 @@ There is nothing to turn on.
 
 - The action runs as it would have otherwise, and a refusal shows on its
   fields, `error('email')` included, for a visitor with no JavaScript at all.
+- What was typed comes back with a refusal, in `data`. Give an uncontrolled
+  field it as its `defaultValue`, and the visitor does not type it twice.
+  Files do not come back, and neither does a field whose name contains
+  `password`, as with Laravel's `withInput()`. A field bound with `field()`
+  gets it without asking.
+- `succeeded` is true on the page after an accepted post, so the form can say
+  it went through.
 - A `redirect()` from the action is followed, and a cookie it sets is kept.
 - It is same origin only, as an action is, and the answer is never stored.
+
+```tsx
+<Form action={subscribe}>
+  {({ error, data, succeeded }) =>
+    succeeded ? (
+      <p>Check your inbox.</p>
+    ) : (
+      <>
+        <input name="email" defaultValue={data.email} />
+        {error('email') && <p>{error('email')}</p>}
+        <button>Subscribe</button>
+      </>
+    )
+  }
+</Form>
+```
 
 A stored page is the one most likely to be submitted this way, since it shows
 before its JavaScript arrives. It is also why fields are real `name` attributes

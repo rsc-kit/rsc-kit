@@ -90,12 +90,6 @@ export async function tellAll(panel: PanelHandle, change: RecordChange, context:
 }
 
 /**
- * The most rows one bulk action takes. The ids are whatever was posted, and
- * each one is a find: a table ticks a page of rows, or a small table whole.
- */
-export const BULK_LIMIT = 1000
-
-/**
  * Panels by path. An action receives a path, not a panel - only what can be
  * serialised crosses to the browser and back - so the panel is looked up here.
  * On globalThis because a dev server can evaluate this module more than once,

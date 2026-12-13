@@ -6,7 +6,7 @@ import { withCache } from '@rsc-kit/core/cache'
 import { withRequest } from '@rsc-kit/core/request'
 import { bulkRecords, saveRecord } from './acting'
 import { definePanel } from '../src/admin/panel'
-import { BULK_LIMIT } from '../src/admin/registry'
+import { BULK_LIMIT } from '../src/resource'
 import type { AdminTheme, FormProps, NavItem } from '../src/admin/theme'
 import { defineBlock } from '../src/blocks'
 import { dayOf, localOf } from '../src/dates'
@@ -457,6 +457,46 @@ describe('a bulk action', () => {
 
     await settle(bulkRecords('/h-bulk', 'things', 'delete', ['1']))
     expect(await source.find('1', { tenant: null })).toBeNull()
+  })
+
+  test('takes as many as the resource says, and still no more', async () => {
+    const found: string[] = []
+    const source = memorySource<Row, { name: string }>([{ id: 1, name: 'one' }], 'id', (id, values) => ({ id, ...values }))
+    const many = defineResource<Row>()({
+      name: 'many',
+      key: 'id',
+      title: 'name',
+      source: { ...source, find: (id, context) => (found.push(id), source.find(id, context)) },
+      table: (col) => [col.text('name')],
+      form: z.object({ name: z.string() }),
+      bulkLimit: 5000,
+    })
+
+    definePanel({ theme, path: '/h-bulk-many', resources: [many] })
+
+    await settle(bulkRecords('/h-bulk-many', 'many', 'delete', Array.from({ length: 4000 }, (_, index) => String(index + 1))))
+    expect(found).toHaveLength(4000)
+    expect(await source.find('1', { tenant: null })).toBeNull()
+
+    found.length = 0
+    await expect(bulkRecords('/h-bulk-many', 'many', 'delete', Array.from({ length: 5001 }, (_, index) => String(index + 2)))).rejects.toThrow('takes 5000 rows at a time')
+    expect(found).toEqual([])
+  })
+
+  test('a bulkLimit that is not a whole number of rows is refused where it is written', () => {
+    const define = (bulkLimit: number) =>
+      defineResource<Row>()({
+        name: 'odd',
+        key: 'id',
+        title: 'name',
+        source: memorySource<Row, { name: string }>([], 'id', (id, values) => ({ id, ...values })),
+        table: (col) => [col.text('name')],
+        form: z.object({ name: z.string() }),
+        bulkLimit,
+      })
+
+    for (const bad of [0, -1, 2.5, Number.NaN]) expect(() => define(bad)).toThrow('bulkLimit is a whole number')
+    expect(define(1).bulkLimit).toBe(1)
   })
 })
 

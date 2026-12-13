@@ -125,7 +125,9 @@ bulkActions: [
 visitor: an id the browser sent that is not theirs, or is already gone, never
 reaches it. It runs after `authorize`, like every save. A `destructive` action
 asks first, as Delete does. One action takes 1,000 rows at a time; a longer
-list of ids is refused before any is looked up.
+list of ids is refused before any is looked up. A resource sets its own with
+`bulkLimit: 5000`. Each id is a `find`, so the limit is how many one click may
+cost.
 
 When it is done the table refreshes and a toast says "3 products published."
 from `done`, as Delete says "deleted". A string `run` returns is said instead:

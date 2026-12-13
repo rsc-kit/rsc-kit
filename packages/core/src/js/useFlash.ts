@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { FLASH_COOKIE, readFlash, type FlashMessage } from "../flashCookie.js";
 
 export type { FlashKind, FlashMessage } from "../flashCookie.js";
@@ -17,13 +17,13 @@ export type { FlashKind, FlashMessage } from "../flashCookie.js";
  * anything on the domain.
  */
 export function useFlash(onMessage: (message: FlashMessage) => void): void {
-  const latest = useRef(onMessage);
-
-  latest.current = onMessage;
+  // The newest onMessage, read from the listeners without re-registering
+  // them each render - and without writing a ref while rendering.
+  const onEach = useEffectEvent(onMessage);
 
   useEffect(() => {
     const take = () => {
-      for (const message of takeFlash()) latest.current(message);
+      for (const message of takeFlash()) onEach(message);
     };
 
     take();

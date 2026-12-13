@@ -1111,12 +1111,24 @@ export default function Form<
   // Both handles, one element. React 19 hands a function component its ref
   // as a prop, and spread after the form's own it replaced it - every
   // FormData read then found null. A caller's ref is filled beside ours.
+  // A cleanup the caller's ref returns is run, as React would have run it,
+  // rather than dropped with null handed in its place.
   const attachForm = useCallback(
-    (element: HTMLFormElement | null) => {
+    (element: HTMLFormElement) => {
       formRef.current = element;
+      let release: (() => void) | void;
 
-      if (typeof callerRef === "function") callerRef(element);
+      if (typeof callerRef === "function") release = callerRef(element) as (() => void) | void;
       else if (callerRef) callerRef.current = element;
+
+      return () => {
+        formRef.current = null;
+
+        if (typeof callerRef === "function") {
+          if (typeof release === "function") release();
+          else callerRef(null);
+        } else if (callerRef) callerRef.current = null;
+      };
     },
     [callerRef],
   );

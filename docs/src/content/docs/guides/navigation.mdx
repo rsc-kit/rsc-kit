@@ -106,7 +106,9 @@ function Spinner() {
 }
 ```
 
-A `Link` also has a `data-pending` attribute while it loads. For what the new
+A `Link` also has a `data-pending` attribute while it loads. Both last until
+the new page is on screen, including a page that waits on its code or a
+Suspense read, not just until its payload arrives. For what the new
 page shows while its data arrives, see
 [showing a loading state](/guides/routing#showing-a-loading-state).
 

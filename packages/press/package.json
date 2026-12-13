@@ -51,8 +51,8 @@
   },
   "peerDependencies": {
     "@rsc-kit/core": "^0.1.0",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
     "tailwindcss": "^4.0.0"
   },
   "devDependencies": {

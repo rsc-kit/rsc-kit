@@ -1,6 +1,7 @@
 "use client";
 
 import type { Route } from "../routes.js";
+import type { ActionResult } from "../action.js";
 import {
   type FormHTMLAttributes,
   type FormEvent,
@@ -299,7 +300,27 @@ type RefusalOf<A> = A extends (...args: never[]) => Promise<infer R>
  * awaited would read void into the result. Unknown for a url.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type SuccessOf<A> = A extends { (...args: any[]): Promise<infer R>; (...args: any[]): unknown } ? R : unknown;
+type SuccessOf<A> = A extends { (...args: any[]): Promise<infer R>; (...args: any[]): unknown } ? Succeeded<R> : unknown;
+
+/**
+ * An ActionResult as onSuccess sees it: what the action returned, or - when it
+ * sent the visitor back to this page, as back() after a save does - where it
+ * sent them, and no data. Split on `redirected`, so once a callback has ruled
+ * that out, `data` is the action's own type. It was `T | undefined` on every
+ * success, a refusal's shape read into one that never carries it.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Succeeded<R> = R extends ActionResult<infer D, any>
+  ? (R & { data: D; redirected?: undefined }) | (R & { data?: undefined; redirected: Destination })
+  : R;
+
+/**
+ * A redirect's destination: a path, or an absolute url. Never empty - an empty
+ * X-RSC-Redirect is no redirect - and typed so, because a plain string could
+ * be "", and `if (result.redirected) return` would then leave `data` possibly
+ * undefined after it.
+ */
+type Destination = `/${string}` | `${string}:${string}`;
 
 interface FormProps<
   T extends Record<string, unknown> = Record<string, unknown>,

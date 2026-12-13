@@ -1269,6 +1269,27 @@ layout or backend call runs, so a dynamic /[team] route does not run its guard
 for /favicon.ico. A route.ts still answers such a request - an image endpoint
 is a route, not a page - and a navigation or fetch() gets the page as always.
 
+**Signing in**: rsc-kit has NO LOGIN OF ITS OWN - bring a library. Sign-in is
+a <Form> posting to a public server action, never a client fetch, and needs no
+CSRF token (a cross-site POST is refused by Sec-Fetch-Site).
+- JS-only, email and password: ideal-auth. createAuth({ secret, cookie, hash,
+  resolveUser, resolveUserByCredentials }), the cookie bridge over cookies()
+  from @rsc-kit/core/request: get: (n) => (await cookies()).get(n)?.value, set
+  and delete likewise. auth().attempt({ email, password }, { remember }) signs
+  in (false on bad credentials), auth().logout() signs out, and
+  currentUser = cache(() => auth().user()) with cache from @rsc-kit/core/cache
+  (once per request, middleware included - React's cache() is not).
+- OAuth providers, organizations, two-factor: Better Auth. Mount it at
+  src/app/api/auth/[...all]/route.ts: GET = (r) => auth.handler(r), POST = GET.
+  Read with auth.api.getSession({ headers: await headers() }). In an action,
+  auth.api.signInEmail({ body, headers: await headers(), returnHeaders: true })
+  and then passSetCookies(result.headers.getSetCookie()) from
+  @rsc-kit/core/request - WITHOUT IT THE SESSION COOKIE IS LOST. Same for
+  signOut. Only in an action or middleware: a component is too late.
+- A Laravel or Go backend: its own login. The visitor's cookie is forwarded on
+  every call; Auth::attempt() / rsckit.SetCookie in an action.
+- A press panel asks the app's login: definePanel({ authorize, user, signOut }).
+
 **An action or a query**: middleware does NOT run — they render no route. Build
 them from an action client so the check cannot be forgotten. See the
 \`action-client\` topic.

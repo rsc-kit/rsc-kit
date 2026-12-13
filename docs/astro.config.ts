@@ -38,6 +38,7 @@ const nimbusConfig = defineNimbusConfig({
               { label: "Forms", link: "/guides/forms" },
               { label: "Validation", link: "/guides/validation" },
               { label: "Errors and 404s", link: "/guides/errors" },
+              { label: "Authentication", link: "/guides/authentication" },
               { label: "Authorization", link: "/guides/authorization" },
               { label: "Redirects", link: "/guides/redirects" },
               { label: "Page metadata", link: "/guides/metadata" },

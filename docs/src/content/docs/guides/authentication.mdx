@@ -1,0 +1,365 @@
+---
+title: Authentication
+description: Signing people in and out, with ideal-auth, Better Auth or your backend's own login.
+sidebar:
+  order: 11
+---
+
+rsc-kit has no login of its own. It gives an auth library what one needs: the
+request's cookies, a response to write a cookie on, server actions for the
+forms, and `middleware.ts` to keep a page from people who are not signed in.
+Bring the library.
+
+| Your app | Use |
+| --- | --- |
+| JavaScript only, email and password | [ideal-auth](#ideal-auth) |
+| JavaScript only, OAuth providers, organizations or two-factor | [Better Auth](#better-auth) |
+| Laravel or Go behind the renderer | [The backend's own login](#a-laravel-or-go-backend) |
+
+Signing in is a `<Form>` posting to a server action. Nothing fetches from the
+browser, and it works before the page's JavaScript has loaded.
+
+## ideal-auth
+
+[ideal-auth](https://github.com/ramonmalcolm10/ideal-auth) keeps the session in
+an encrypted cookie. There is no session table: a user table with a password
+hash is all it needs.
+
+```bash
+bun add ideal-auth bcryptjs
+bunx ideal-auth secret
+```
+
+The second command prints `IDEAL_AUTH_SECRET=…`. Put it in `.env`; it must be at
+least 32 characters.
+
+### Setting it up
+
+`createAuth()` takes three cookie functions, and `cookies()` from
+`@rsc-kit/core/request` has the shape they expect:
+
+```ts title="src/auth.ts"
+import { createAuth, createHash } from 'ideal-auth';
+import { cache } from '@rsc-kit/core/cache';
+import { cookies } from '@rsc-kit/core/request';
+import { db } from './db';
+
+export const hash = createHash({ rounds: 12 });
+
+export const auth = createAuth({
+  secret: process.env.IDEAL_AUTH_SECRET!,
+
+  cookie: {
+    get: async (name) => (await cookies()).get(name)?.value,
+    set: async (name, value, options) => (await cookies()).set(name, value, options),
+    delete: async (name) => (await cookies()).delete(name),
+  },
+
+  hash,
+
+  resolveUser: (id) => db.user.find(Number(id)),
+  resolveUserByCredentials: (credentials) => db.user.findByEmail(credentials.email),
+});
+
+/** The signed-in user, or null. Looked up once per request. */
+export const currentUser = cache(() => auth().user());
+```
+
+`cache()` from `@rsc-kit/core/cache` runs the lookup once per request, however
+many of middleware, the layout and the page ask. It works in middleware and
+actions as well as in components, where React's `cache()` does not.
+
+Store passwords with `await hash.make(password)` when someone signs up.
+
+### Signing in
+
+`attempt()` looks the user up, checks the password and writes the cookie. It
+returns `false` when the credentials are wrong:
+
+```ts title="src/server/session.ts"
+'use server';
+
+import { z } from 'zod';
+import { redirect } from '@rsc-kit/core/redirect';
+import { auth } from '../auth';
+import { open } from './client';
+
+const credentials = z.object({
+  email: z.string().email(),
+  password: z.string().min(1),
+  remember: z.coerce.boolean().optional(),
+});
+
+export const signIn = open.input(credentials).handler(async ({ input, fieldErrors }) => {
+  const { remember, ...creds } = input;
+
+  if (!(await auth().attempt(creds, { remember }))) {
+    return fieldErrors({ email: 'These credentials do not match our records.' });
+  }
+
+  redirect('/dashboard');
+});
+
+export const signOut = open.handler(async () => {
+  await auth().logout();
+
+  redirect('/');
+});
+```
+
+`open` is `createActionClient().public()`: signing in and out are actions
+anyone may call, and the build lists them as public. See
+[Guarded or public](/guides/server-actions#guarded-or-public).
+
+The form posts to it:
+
+```tsx title="src/app/login/LoginForm.tsx"
+'use client';
+
+import { Form } from '@rsc-kit/core/form';
+import { signIn } from '../../server/session';
+
+export function LoginForm() {
+  return (
+    <Form action={signIn}>
+      {({ pending, error }) => (
+        <>
+          <input name="email" type="email" autoComplete="email" />
+          {error('email') && <p>{error('email')}</p>}
+          <input name="password" type="password" autoComplete="current-password" />
+          <label>
+            <input name="remember" type="checkbox" /> Remember me
+          </label>
+          <button disabled={pending}>Sign in</button>
+        </>
+      )}
+    </Form>
+  );
+}
+```
+
+The cookie is set on the action's response, and the redirect carries it to
+`/dashboard`. Signing out is a form with a button:
+
+```tsx
+<Form action={signOut}>
+  {({ pending }) => <button disabled={pending}>Sign out</button>}
+</Form>
+```
+
+### Reading the user
+
+Call `currentUser()` in any server component:
+
+```tsx title="src/app/dashboard/page.tsx"
+import { currentUser } from '../../auth';
+
+export default async function Dashboard() {
+  const user = await currentUser();
+
+  return <h1>Hello, {user?.name}</h1>;
+}
+```
+
+A page that reads the session is rendered per visitor. Put the part that reads
+it in its own component under `<Suspense>`, and the rest of the page can still
+be stored - see [Partial prerendering](/guides/ppr/).
+
+### Guarding pages
+
+A `middleware.ts` keeps everything in its folder from a visitor who is not
+signed in:
+
+```ts title="src/app/dashboard/middleware.ts"
+import { redirect } from '@rsc-kit/core/redirect';
+import { currentUser } from '../../auth';
+
+export default async function middleware() {
+  if (!(await currentUser())) redirect('/login');
+}
+```
+
+An action is not covered by it: build guarded actions from a client whose
+`.use()` checks `currentUser()`. [Authorization](/guides/authorization/) has
+both, and a `requireUser()` helper that types the user as signed in.
+
+ideal-auth also has password resets, email verification, TOTP two-factor and a
+rate limiter. Each is a function you call from an action; see
+[its README](https://github.com/ramonmalcolm10/ideal-auth#readme).
+
+## Better Auth
+
+[Better Auth](https://www.better-auth.com) stores sessions in your database and
+has plugins: OAuth providers, organizations, two-factor, passkeys. Follow its
+[installation guide](https://www.better-auth.com/docs/installation) for the
+`auth` instance, the database and `BETTER_AUTH_SECRET`, then mount it.
+
+### Mounting it
+
+Better Auth answers its own endpoints under `/api/auth/*`. A catch-all
+[API route](/guides/api-routes/) hands it every request there:
+
+```ts title="src/app/api/auth/[...all]/route.ts"
+import { auth } from '../../../../auth';
+
+export const GET = (request: Request) => auth.handler(request);
+export const POST = GET;
+```
+
+An OAuth sign-in, a callback, and Better Auth's browser client all reach it
+here. An app that signs in with `authClient` from `better-auth/react` needs
+nothing else for cookies: the browser calls the route, and the route's response
+sets them.
+
+### Reading the session
+
+`auth.api.getSession()` reads the cookie from the headers you pass it. Pass the
+request's:
+
+```ts title="src/session.ts"
+import { cache } from '@rsc-kit/core/cache';
+import { headers } from '@rsc-kit/core/request';
+import { auth } from './auth';
+
+export const currentSession = cache(async () =>
+  auth.api.getSession({ headers: await headers() }),
+);
+```
+
+It returns `{ session, user }`, or `null`. Use it in middleware, pages and
+actions as `currentUser()` is used [above](#guarding-pages):
+
+```ts title="src/app/dashboard/middleware.ts"
+import { redirect } from '@rsc-kit/core/redirect';
+import { currentSession } from '../../session';
+
+export default async function middleware() {
+  if (!(await currentSession())) redirect('/login');
+}
+```
+
+### Signing in from a server action
+
+A call through `auth.api` returns data, not a response, so the cookie it set
+would be lost. Ask for the headers with `returnHeaders: true`, and hand its
+cookies to the response with `passSetCookies()`:
+
+```ts title="src/server/session.ts"
+'use server';
+
+import { z } from 'zod';
+import { redirect } from '@rsc-kit/core/redirect';
+import { headers, passSetCookies } from '@rsc-kit/core/request';
+import { auth } from '../auth';
+import { open } from './client';
+
+export const signIn = open
+  .input(z.object({ email: z.string().email(), password: z.string().min(1) }))
+  .handler(async ({ input, fieldErrors }) => {
+    try {
+      const { headers: answer } = await auth.api.signInEmail({
+        body: input,
+        headers: await headers(),
+        returnHeaders: true,
+      });
+
+      passSetCookies(answer.getSetCookie());
+    } catch {
+      return fieldErrors({ email: 'These credentials do not match our records.' });
+    }
+
+    redirect('/dashboard');
+  });
+
+export const signOut = open.handler(async () => {
+  const { headers: answer } = await auth.api.signOut({
+    headers: await headers(),
+    returnHeaders: true,
+  });
+
+  passSetCookies(answer.getSetCookie());
+
+  redirect('/');
+});
+```
+
+`passSetCookies()` puts each `Set-Cookie` on the response as if the action had
+written it, and a `cookies()` read later in the same request sees them. It
+works while the response is still open: in an action or middleware. A
+component renders after the headers are sent, so it cannot sign
+anyone in.
+
+The form is the same `<Form action={signIn}>` as [above](#signing-in).
+
+<Aside type="caution" title="A provider that posts back">
+  rsc-kit answers a cross-site `POST` with **403**, the route under
+  `/api/auth` included. Most OAuth providers return with a `GET` and are not
+  affected. One that posts its callback, such as Sign in with Apple, has to
+  be named in `rscKit({ trustedOrigins: ['https://appleid.apple.com'] })`.
+</Aside>
+
+## A Laravel or Go backend
+
+When a backend sits behind the renderer, it owns the session, and its own login
+is the one to use. The renderer forwards the visitor's cookie on every call, so
+the backend sees the person the page is rendered for, and a cookie the backend
+sets in an action reaches the browser.
+
+- **Laravel**: `auth()->user()` is the visitor in any [PHP call](/hosts/laravel/calling-php/).
+  Sign in with `Auth::attempt()` in [an action](/hosts/laravel/server-actions#signing-someone-in),
+  and guard pages with `export const middleware = ['auth']`
+  ([Route middleware](/hosts/laravel/middleware#requiring-a-signed-in-visitor)).
+  The [starter kit](/hosts/laravel/starter-kit/) has the whole flow, with
+  two-factor and passkeys.
+- **Go**: the forwarded `Cookie` is in `rsckit.HeadersFrom(ctx)`
+  ([Reading from Go](/hosts/go/reading-from-go/)), an action signs in with
+  `rsckit.SetCookie` ([Server actions](/hosts/go/server-actions/)), and a guard
+  is a [route middleware](/hosts/go/middleware/). On Laravel Go,
+  [its own session and login](/hosts/go/laravel-go#logging-in-and-out) work as
+  they do in any handler.
+
+There is no JavaScript session to keep beside the backend's.
+
+## The admin panel
+
+An [admin panel](/guides/admin/) has no login either. It asks yours through
+three options on `definePanel()`:
+
+```ts title="src/admin/panel.ts"
+import { definePanel } from '@rsc-kit/press/admin';
+import { shadcn } from '@rsc-kit/press/shadcn';
+import { auth, currentUser } from '../auth';
+
+export const panel = definePanel({
+  theme: shadcn,
+  resources: [/* … */],
+  authorize: async () => (await currentUser())?.isAdmin === true,
+  user: async () => {
+    const user = await currentUser();
+
+    return user && { name: user.name, email: user.email };
+  },
+  signOut: () => auth().logout(),
+});
+```
+
+- `authorize` runs on every panel page and every save, delete and switch. A
+  refusal is a 404.
+- `user` is shown in the sidebar's footer: a `name`, and an optional `email`
+  and `avatar`.
+- `signOut` adds **Sign out** to its menu. It runs in a server action, and the
+  visitor lands on `/`.
+
+With Better Auth, `authorize` and `user` read `currentSession()`, and `signOut`
+calls `auth.api.signOut()` and `passSetCookies()` as in
+[the action above](#signing-in-from-a-server-action). See
+[Users and tenants](/guides/admin/tenants/) for more.
+
+## CSRF
+
+There is no CSRF token to add. rsc-kit refuses a cross-site browser `POST` to
+an action, a form or an API route by its `Sec-Fetch-Site` header, or by
+`Origin` in an older browser, before any of your code runs. A caller that is
+not a browser - a webhook, a cron job - sends neither and is let through. See
+[API routes](/guides/api-routes/) for `trustedOrigins`, which lets a browser
+app on another origin post.

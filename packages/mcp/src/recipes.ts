@@ -284,7 +284,9 @@ the action RETURNS the message and the form shows it - <Form action={x}
 onSuccess={(result) => toast.success(result.data)}>, or useAction's onSuccess
 (which gets result.data itself). <Form>'s onSuccess gets the whole ActionResult,
 a backend stub's as a JS action's; data is typed from the method, so a Laravel
-method declared ": string" makes result.data a string. NOT a flash and back(): nothing needs to render for
+method declared ": string" makes result.data a string AFTER
+\`if (result.redirected) return\` - a redirect back to the page (back()) is a
+success with no data, and before that check data is string | undefined. NOT a flash and back(): nothing needs to render for
 it, and a kept page never toasts twice. Rsc::revalidate() first when the save
 changed what the page shows.
 

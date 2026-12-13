@@ -138,6 +138,10 @@ renders again, and the `<Form>` or `useAction` that called it settles as a
 success: `onSuccess` runs and `resetOnSuccess` resets. The path and the query
 have to match. A different query, such as `?page=2`, counts as another page.
 
+There is no `data` then, only where it went. A `<Form>`'s `onSuccess` is typed
+that way: `result.data` is the action's own type once `result.redirected` is
+ruled out.
+
 ### Checking for a redirect in the caller
 
 A redirected action **resolves** with `{ redirected: '/where' }` instead of

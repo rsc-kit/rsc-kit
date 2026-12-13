@@ -417,7 +417,19 @@ public function update(PasswordUpdateRequest $request): string
 ```
 
 `onSuccess` gets the action's result, typed from the method, so `result.data`
-is a `string`. Nothing is
+is a `string`, once `result.redirected` is ruled out. That is the one success
+without data: an action that sent the visitor [back to this
+page](/guides/redirects#back-to-the-same-page).
+
+```tsx
+onSuccess={(result) => {
+  if (result.redirected) return
+
+  toast.success(result.data) // string
+}}
+```
+
+Nothing is
 flashed and nothing renders for it, and a page the router kept shows no toast
 a second time. When the save changed what the page shows, call
 `Rsc::revalidate()` before returning, and the answer carries the page with it.

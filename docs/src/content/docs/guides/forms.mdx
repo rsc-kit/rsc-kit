@@ -802,6 +802,8 @@ There is nothing to turn on.
 
 - The action runs as it would have otherwise, and a refusal shows on its
   fields, `error('email')` included, for a visitor with no JavaScript at all.
+  A refusal that is not about a field - `refuse()`, a `serverError` - is
+  `formError`, as it is after a JavaScript submit.
 - What was typed comes back with a refusal, in `data`. Give an uncontrolled
   field it as its `defaultValue`, and the visitor does not type it twice.
   Files do not come back, and neither does a field whose name contains

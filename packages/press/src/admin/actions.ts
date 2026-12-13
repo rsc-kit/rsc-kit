@@ -9,7 +9,8 @@ import { revalidate } from '@rsc-kit/core/revalidate'
 import { digestOf, fetchManifest, newInstallation } from '../installable.js'
 import { args, one, pressAction } from '../actionClient.js'
 import { allowOf, contextOf, panelAt, resourceIn, tellAll } from './registry.js'
-import { bulkToast, discard, parse, relatedIn, tellable, WrittenError } from '../resource.js'
+import { allows, bulkToast, discard, granted, parse, relatedIn, tellable, WrittenError } from '../resource.js'
+import type { Operation, Resource, SourceContext } from '../resource.js'
 import type { StoredUpload } from '../resource.js'
 
 // Every action here is bound by a page to the panel it is in - the panel's
@@ -37,6 +38,13 @@ const onResource = inPanel.use(async ({ args: bound, ctx, next }) => {
   return next({ ctx: await resourceIn(ctx.panel, name) })
 })
 
+/** Refused unless this visitor may: the button not being drawn is not the guard. */
+async function mustBeAllowed(resource: Resource, operation: Operation, context: SourceContext): Promise<void> {
+  if (!(await allows(resource, operation, context))) {
+    throw new ServerAuthorizationError(`[press] not allowed to ${operation === 'update' ? 'edit' : operation} ${resource.label.toLowerCase()}`)
+  }
+}
+
 /** The panel, once this visitor may install and uninstall there. */
 const managing = inPanel.use(async ({ ctx, next }) => {
   const { panel } = ctx
@@ -59,6 +67,10 @@ const managing = inPanel.use(async ({ ctx, next }) => {
  */
 export const previewRecord = onResource.args(args('string', 'string', 'string')).handler(async ({ args: [, name, id], ctx }) => {
   const { resource, context } = ctx
+
+  // Preview is offered on the edit page, which only an editor reaches.
+  await mustBeAllowed(resource, 'update', context)
+
   const row = await resource.source.find(id, context)
 
   if (!row) throw new Error(`[press] no ${name} ${id} here`)
@@ -83,6 +95,9 @@ export const saveRecord = onResource
   .input(formData)
   .handler(async ({ args: [path, name, id], input: form, ctx }) => {
   const { resource, context, resources } = ctx
+
+  await mustBeAllowed(resource, id === null ? 'create' : 'update', context)
+
   const current = id === null ? null : await resource.source.find(id, context)
 
   if (id !== null && !current) throw new Error(`[press] no ${name} ${id} here`)
@@ -156,6 +171,8 @@ export const saveRecord = onResource
 export const deleteRecord = onResource.args(args('string', 'string')).input(one('string')).handler(async ({ args: [path, name], input: id, ctx }) => {
   const { resource, context } = ctx
 
+  await mustBeAllowed(resource, 'delete', context)
+
   if (!(await resource.source.find(id, context))) return
 
   await resource.source.delete(id, context)
@@ -177,6 +194,9 @@ export const bulkRecords = onResource
   const bulk = action === 'delete' ? null : resource.bulkActions.find((candidate) => candidate.name === action)
 
   if (bulk === undefined) throw new Error(`[press] ${name} has no bulk action ${action}`)
+
+  if (bulk === null) await mustBeAllowed(resource, 'delete', context)
+  else if (!(await granted(bulk.can, context))) throw new ServerAuthorizationError(`[press] not allowed to ${bulk.label}`)
 
   const asked = [...new Set(ids)]
 

@@ -3594,6 +3594,14 @@ reserved, and a readOnly resource with bulkActions throws. One action takes
 1000 ids (each a find()), refused before any lookup; bulkLimit: 5000 on the
 resource raises it.
 
+WHO MAY: can: { create?, update?, delete? } on a resource, each true, false
+or (context) => boolean | Promise<boolean> - the source's context, so tenant
+and the visitor. Left out is allowed. A bulk action takes can the same way.
+What is not allowed is not drawn (New button, edit link, Delete, the bulk
+action), its pages 404, and the action is refused when it runs - the button
+is not the guard. readOnly and can together throw: readOnly is everyone
+refused all three.
+
 TABLE MODE: 'server' - each search/filter/sort/page is a request, list() gets
 one page (perPage a number), state is in the url (links, back button, works
 without JS); for data that grows. 'client' - list() is called once with

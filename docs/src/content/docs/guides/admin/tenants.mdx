@@ -57,7 +57,44 @@ signOut: async () => (await cookies()).delete('session'),
 ## Tenants
 
 A panel with tenants shows one team's - or store's, or workspace's - records at
-a time:
+a time. The simplest place to keep the team is the url: mount the panel under
+a segment that names it, and say which segment that is:
+
+```ts
+export const panel = definePanel({
+  path: '/[team]/admin',
+  tenancy: {
+    label: 'Teams',
+    tenants: () => teamsOf(currentUser()),
+    param: 'team',
+  },
+  // ...
+})
+```
+
+```txt
+src/app/[team]/admin/middleware.ts     export default panel.middleware
+src/app/[team]/admin/layout.tsx        export default panel.Layout
+src/app/[team]/admin/page.tsx          export default panel.Dashboard
+src/app/[team]/admin/[resource]/...    as under src/app/admin
+```
+
+`/acme/admin` is Acme's panel and `/globex/admin` Globex's, so a link to one
+team's records is a link, two tabs can hold two teams, and the switcher goes
+to the other team's url - there is nothing to remember. The sidebar gets a team
+switcher, and every data source call is told the
+tenant as its last argument - `list(query, { tenant })`.
+
+A team in the url is a claim, like any other the browser makes. One that is
+not one of the visitor's own - `/initech/admin` typed by someone outside
+Initech - is a 404 on every page, and every save, delete and switch checks it
+again from the url the form was drawn under. `authorize` is handed the url's
+segments too, `authorize: ({ team }) => ...`, for a role that differs by team.
+
+### Remembered instead of in the url
+
+A panel at a fixed path can keep the team in the session instead. `current`
+names it and `switch` remembers the visitor's choice:
 
 ```ts
 tenancy: {
@@ -68,11 +105,12 @@ tenancy: {
 },
 ```
 
-The sidebar gets a team switcher, and every data source call is told the
-tenant as its last argument - `list(query, { tenant })`. A current tenant that
-is not one of the visitor's own - a cookie naming someone else's team - is
-refused, so `current` reads the session and the panel checks membership.
-`current` answering `null` - none chosen yet, or no longer theirs - is a 404.
+A current tenant that is not one of the visitor's own - a cookie naming
+someone else's team - is refused, so `current` reads the session and the panel
+checks membership. `current` answering `null` - none chosen yet, or no longer
+theirs - is a 404. A tenancy takes `param` or `current` and `switch`, never
+both; `param` naming a segment the path does not have throws when the panel is
+defined.
 
 `switch` runs in a server action, so it may set a cookie:
 

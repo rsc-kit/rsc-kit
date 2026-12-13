@@ -3625,6 +3625,14 @@ export const panel = definePanel({
   plugins: [auditLog()],
 })
 \`\`\`
+TENANT IN THE URL: path: '/[team]/admin' with tenancy: { tenants, param:
+'team' } (no current/switch) mounts the panel under src/app/[team]/admin/ -
+/acme/admin is Acme's. The url's team is a claim: one not in tenants() is a
+404, and every action re-checks it from the url it was bound under. The
+switcher navigates to the other team's url. authorize is handed the segments:
+authorize: ({ team }) => ... Giving param AND current/switch throws, as does a
+param the path lacks. Prefer it to a cookie; a cookie (current + switch) suits
+a panel at a fixed path.
 AUTH: the panel has no login of its own; authorize asks the app's. It runs on
 every page AND every save, delete and tenant switch (actions are public
 endpoints). A refusal is a 404. Do NOT guard only the pages.

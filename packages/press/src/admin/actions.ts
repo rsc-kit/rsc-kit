@@ -8,7 +8,7 @@ import { redirect } from '@rsc-kit/core/redirect'
 import { revalidate } from '@rsc-kit/core/revalidate'
 import { digestOf, fetchManifest, newInstallation } from '../installable.js'
 import { args, one, pressAction } from '../actionClient.js'
-import { allowOf, contextOf, panelAt, resourceIn, tellAll } from './registry.js'
+import { allowOf, contextOf, panelAt, pathAt, resourceIn, tellAll } from './registry.js'
 import { allows, bulkToast, discard, granted, parse, relatedIn, tellable, WrittenError } from '../resource.js'
 import type { Operation, Resource, SourceContext } from '../resource.js'
 import type { StoredUpload } from '../resource.js'
@@ -26,7 +26,7 @@ const inPanel = pressAction.use(async ({ args: bound, next }) => {
 
   const panel = panelAt(path)
 
-  if (!(await panel.authorize())) throw new ServerAuthorizationError('[press] not allowed')
+  if (!(await panel.authorize(panel.params))) throw new ServerAuthorizationError('[press] not allowed')
 
   return next({ ctx: { panel } })
 })
@@ -232,11 +232,16 @@ export const switchTenant = inPanel.args(args('string')).input(one('string')).ha
 
   if (!theirs.some((tenant) => tenant.id === id)) throw new Error('[press] not one of this visitor\'s tenants')
 
-  await panel.tenancy.switch(id)
+  // A tenant the url names is switched by going to its url; one the app
+  // remembers is told, and the dashboard drawn again.
+  const to = panel.tenancy.param === undefined ? path : pathAt(panel.path, { ...panel.params, [panel.tenancy.param]: id })
+
+  if (to === null) throw new Error(`[press] ${JSON.stringify(id)} cannot be a url segment`)
+  if (panel.tenancy.param === undefined) await panel.tenancy.switch(id)
   // The team's name and nav are in the layout, which a redirect keeps as it
   // was unless the action says what it changed.
   revalidate('all' as never)
-  redirect(path as never)
+  redirect(to as never)
 })
 
 /**

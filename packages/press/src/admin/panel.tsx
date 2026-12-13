@@ -19,8 +19,8 @@ import {
 import { digestOf, fetchManifest, RESERVED, scopeWords } from '../installable.js'
 import type { Installs } from '../installable.js'
 import type { PanelPlugin } from '../plugin.js'
-import { allowOf, contextOf, registerPanel, resourcesFor } from './registry.js'
-import type { PanelHandle, Tenancy } from './registry.js'
+import { allowOf, contextOf, paramsAt, pathAt, registerPanel, resourcesFor, segmentsOf } from './registry.js'
+import type { PanelHandle, PanelParams, PanelVisit, Tenancy } from './registry.js'
 import { allows, countOf, granted, humanize, relatedRows } from '../resource.js'
 import type { Column, Field, Option, Resource, SourceContext } from '../resource.js'
 import type { AdminTheme, NavItem, PanelUser, PluginsProps, TableRowData } from './theme.js'
@@ -31,7 +31,11 @@ import { editable, valuesFor } from '../forms/blueprint.js'
 export { listSearch, pluginsSearch, recordParams, resourceParams } from './url.js'
 
 export interface PanelDefinition {
-  /** Where the panel's routes are: the folder under src/app it is mounted in. */
+  /**
+   * Where the panel's routes are: the folder under src/app it is mounted in.
+   * A segment in brackets is the url's - '/[team]/admin' - and is handed to
+   * authorize, and to tenancy, which can take the tenant from it.
+   */
   path?: string
   title?: string
   /** The sidebar's mark beside the title, in a panel without tenants. */
@@ -49,7 +53,7 @@ export interface PanelDefinition {
    * rendered it, so a guard on the pages alone would not be one. A refusal is
    * a 404. The panel has no login of its own: this asks the app's.
    */
-  authorize?: () => boolean | Promise<boolean>
+  authorize?: (params: PanelParams) => boolean | Promise<boolean>
   /** Who is signed in, for the sidebar's footer. */
   user?: () => PanelUser | null | Promise<PanelUser | null>
   /** Sign the visitor out. Runs in a server action; the visitor lands on /. */
@@ -104,8 +108,29 @@ export function definePanel(definition: PanelDefinition) {
   /** The panel's own resources and its plugins'; any other is one a tenant installed. */
   const own = new Set(resources.map((resource) => resource.name))
 
-  if (!/^(\/[a-z0-9-]+)+$/.test(path)) {
+  if (!/^(\/([a-z0-9-]+|\[[a-z][a-zA-Z0-9]*\]))+$/.test(path)) {
     throw new Error(`[press] a panel's path is where its routes are, with no trailing slash: ${JSON.stringify(path)}`)
+  }
+
+  const segments = segmentsOf(path)
+  // The panel's own pages are under [resource] and [id]: a segment of the
+  // same name above them would be one param for two things.
+  const clash = segments.find((name, index) => name === 'resource' || name === 'id' || segments.indexOf(name) !== index)
+
+  if (clash) throw new Error(`[press] a panel's path cannot have a second [${clash}]; [resource] and [id] are the panel's own`)
+
+  if (tenancy) {
+    const remembered = tenancy.param === undefined
+
+    if (!remembered && (tenancy.current !== undefined || tenancy.switch !== undefined)) {
+      throw new Error(`[press] a tenancy whose param names the tenant has no current() or switch(): the url is both; say one or the other`)
+    }
+    if (!remembered && !segments.includes(tenancy.param)) {
+      throw new Error(`[press] tenancy.param is ${JSON.stringify(tenancy.param)}, which is not a segment of the panel's path ${path}`)
+    }
+    if (remembered && (typeof tenancy.current !== 'function' || typeof tenancy.switch !== 'function')) {
+      throw new Error(`[press] a tenancy takes param - the url segment that names the tenant - or current() and switch()`)
+    }
   }
 
   const names = resources.map((resource) => resource.name)
@@ -139,8 +164,22 @@ export function definePanel(definition: PanelDefinition) {
 
   registerPanel(handle)
 
-  /** A url of the panel. Typed routes are the app's; the panel's are its own. */
-  const to = (...parts: string[]) => [path, ...parts].join('/')
+  /** A url of the panel, under where this visit is. Typed routes are the app's; the panel's are its own. */
+  const to = (base: string, ...parts: string[]) => [base, ...parts].join('/')
+
+  /**
+   * Where this visit is: the panel's path with the url's segments filled in.
+   * Every page, the layout and the middleware are handed the params, and each
+   * asks this - a url whose segments do not make a path is not the panel's.
+   */
+  async function baseOf(params?: Promise<Record<string, unknown>> | Record<string, unknown>): Promise<string> {
+    if (segments.length === 0) return path
+
+    return pathAt(path, (await params) ?? {}) ?? notFound()
+  }
+
+  /** The panel as this visit reached it, for the registry's checks. */
+  const visitAt = (base: string): PanelVisit => ({ ...handle, at: base, params: paramsAt(path, base) ?? {} })
 
   /**
    * A related resource's rows as choices: its key saved, its title shown.
@@ -191,8 +230,8 @@ export function definePanel(definition: PanelDefinition) {
   // per request now. An action asks for itself, through the registry, and
   // the engine forgets what a request cached before it renders what an
   // action changed - so a switch or an install is seen by the page after it.
-  const allowed = cache(async () => authorize())
-  const visitor = cache(async () => ((await allowed()) ? contextOf(handle) : null))
+  const allowed = cache(async (base: string) => authorize(visitAt(base).params))
+  const visitor = cache(async (base: string) => ((await allowed(base)) ? contextOf(visitAt(base)) : null))
   const available = cache((context: SourceContext) => resourcesFor(handle, context))
 
   /**
@@ -200,12 +239,12 @@ export function definePanel(definition: PanelDefinition) {
    * shown. Per request, always - authorize is about this visitor and the rows
    * are live - so the build stores the skeleton and never runs either.
    */
-  async function enter(): Promise<SourceContext>
-  async function enter(name: string): Promise<{ resource: Resource; context: SourceContext }>
-  async function enter(name?: string) {
+  async function enter(base: string): Promise<SourceContext>
+  async function enter(base: string, name: string): Promise<{ resource: Resource; context: SourceContext }>
+  async function enter(base: string, name?: string) {
     await connection()
 
-    const context = (await visitor()) ?? notFound()
+    const context = (await visitor(base)) ?? notFound()
 
     if (name === undefined) return context
 
@@ -220,7 +259,7 @@ export function definePanel(definition: PanelDefinition) {
    * their boundaries, where a refusal can no longer change the status.
    */
   async function middleware(params: Record<string, string | undefined> = {}) {
-    const context = (await visitor()) ?? notFound()
+    const context = (await visitor(await baseOf(params))) ?? notFound()
 
     if (params.resource === undefined) return
 
@@ -234,38 +273,47 @@ export function definePanel(definition: PanelDefinition) {
     if (params.id !== undefined && !(await resource.source.find(params.id, context))) notFound()
   }
 
-    /** The sidebar's header: the tenant switcher, or the panel's name. */
-  async function Tenants() {
+  /** What the layout hands each of its parts: the url's params, still to come. */
+  type Place = { place: Promise<Record<string, unknown>> | undefined }
+
+  /** The sidebar's header: the tenant switcher, or the panel's name. */
+  async function Tenants({ place }: Place) {
     await connection()
 
-    const context = tenancy ? await visitor() : null
+    const base = await baseOf(place)
+    const context = tenancy ? await visitor(base) : null
 
-    if (!tenancy || !context?.tenant) return brand()
+    if (!tenancy || !context?.tenant) return brand(base)
 
     return (
       <theme.TenantSwitcher
         tenants={await tenancy.tenants()}
         current={context.tenant}
         label={tenancy.label ?? 'Teams'}
-        choose={switchTenant.bind(null, path)}
+        choose={switchTenant.bind(null, base)}
       />
     )
   }
 
-  function brand() {
+  function brand(base: string) {
     const Logo = definition.logo
 
-    return <theme.Brand href={path} title={title} {...(Logo ? { logo: <Logo /> } : {})} />
+    return <theme.Brand href={base} title={title} {...(Logo ? { logo: <Logo /> } : {})} />
   }
 
-  async function User() {
+  async function Brand({ place }: Place) {
+    return brand(await baseOf(place))
+  }
+
+  async function User({ place }: Place) {
     await connection()
 
-    const user = (await allowed()) ? await definition.user?.() : null
+    const base = await baseOf(place)
+    const user = (await allowed(base)) ? await definition.user?.() : null
 
     if (!user) return null
 
-    return <theme.UserMenu user={user} {...(definition.signOut ? { signOut: signOut.bind(null, path) } : {})} />
+    return <theme.UserMenu user={user} {...(definition.signOut ? { signOut: signOut.bind(null, base) } : {})} />
   }
 
   /** A resource's own icon, drawn; the theme draws a default for one without. */
@@ -276,16 +324,16 @@ export function definePanel(definition: PanelDefinition) {
   }
 
   /** The sidebar's links: the panel's resources, then the tenant's installed ones, then Plugins. */
-  function navOf(listed: Resource[]): NavItem[] {
+  function navOf(listed: Resource[], base: string): NavItem[] {
     return [
-      { href: path, label: 'Dashboard', kind: 'dashboard', exact: true },
+      { href: base, label: 'Dashboard', kind: 'dashboard', exact: true },
       ...listed.map((resource): NavItem => ({
-        href: to(resource.name),
+        href: to(base, resource.name),
         label: resource.label,
         kind: own.has(resource.name) ? 'resource' : 'installed',
         ...iconOf(resource),
       })),
-      ...(installs ? [{ href: to('plugins'), label: 'Plugins', kind: 'plugins' } as const] : []),
+      ...(installs ? [{ href: to(base, 'plugins'), label: 'Plugins', kind: 'plugins' } as const] : []),
     ]
   }
 
@@ -297,18 +345,19 @@ export function definePanel(definition: PanelDefinition) {
    * every resource. So the links wait for the answer, and nothing that names
    * a resource is in what shows meanwhile.
    */
-  async function Nav() {
+  async function Nav({ place }: Place) {
     await connection()
 
-    const context = await visitor()
+    const base = await baseOf(place)
+    const context = await visitor(base)
 
-    return <theme.Nav items={context ? navOf(await available(context)) : []} />
+    return <theme.Nav items={context ? navOf(await available(context), base) : []} />
   }
 
-  function crumbsOf(listed: Resource[]) {
+  function crumbsOf(listed: Resource[], base: string) {
     return (
       <theme.Breadcrumbs
-        root={path}
+        root={base}
         title={title}
         labels={{ ...(installs ? { plugins: 'Plugins' } : {}), ...Object.fromEntries(listed.map((resource) => [resource.name, resource.label])) }}
       />
@@ -316,15 +365,20 @@ export function definePanel(definition: PanelDefinition) {
   }
 
   /** The breadcrumbs name resources too, so they wait as the links do. */
-  async function Crumbs() {
+  async function Crumbs({ place }: Place) {
     await connection()
 
-    const context = await visitor()
+    const base = await baseOf(place)
+    const context = await visitor(base)
 
-    return context ? crumbsOf(await available(context)) : <theme.Breadcrumbs root={path} title={title} labels={{}} />
+    return context ? crumbsOf(await available(context), base) : <theme.Breadcrumbs root={base} title={title} labels={{}} />
   }
 
-  function Layout({ children }: { children: ReactNode }) {
+  // The crumbs before they know the resources. A path with a segment has no
+  // root to link until the params are read, so it shows none meanwhile.
+  const crumbsMeanwhile = segments.length === 0 ? <theme.Breadcrumbs root={path} title={title} labels={{}} /> : null
+
+  function Layout({ children, params }: { children: ReactNode; params?: Promise<Record<string, unknown>> }) {
     return (
       <theme.Shell
         title={title}
@@ -332,27 +386,33 @@ export function definePanel(definition: PanelDefinition) {
         brand={
           tenancy ? (
             <Suspense fallback={<theme.Loading kind="menu" />}>
-              <Tenants />
+              <Tenants place={params} />
             </Suspense>
           ) : (
-            brand()
+            segments.length === 0 ? (
+              brand(path)
+            ) : (
+              <Suspense fallback={<theme.Loading kind="menu" />}>
+                <Brand place={params} />
+              </Suspense>
+            )
           )
         }
         nav={
           <Suspense fallback={<theme.Loading kind="menu" />}>
-            <Nav />
+            <Nav place={params} />
           </Suspense>
         }
         user={
           definition.user ? (
             <Suspense fallback={<theme.Loading kind="menu" />}>
-              <User />
+              <User place={params} />
             </Suspense>
           ) : null
         }
         crumbs={
-          <Suspense fallback={<theme.Breadcrumbs root={path} title={title} labels={{}} />}>
-            <Crumbs />
+          <Suspense fallback={crumbsMeanwhile}>
+            <Crumbs place={params} />
           </Suspense>
         }
       >
@@ -361,8 +421,9 @@ export function definePanel(definition: PanelDefinition) {
     )
   }
 
-  async function DashboardBody() {
-    const context = await enter()
+  async function DashboardBody({ params }: { params?: Promise<Record<string, unknown>> }) {
+    const base = await baseOf(params)
+    const context = await enter(base)
     const counts = await Promise.all(
       (await available(context)).map(async (resource) => {
         // An installed plugin is somebody else's server: one that is down
@@ -374,7 +435,7 @@ export function definePanel(definition: PanelDefinition) {
             return null
           })
 
-        return { name: resource.name, label: resource.label, href: to(resource.name), total, ...(resource.locale ? { locale: resource.locale } : {}), ...iconOf(resource) }
+        return { name: resource.name, label: resource.label, href: to(base, resource.name), total, ...(resource.locale ? { locale: resource.locale } : {}), ...iconOf(resource) }
       }),
     )
 
@@ -401,7 +462,8 @@ export function definePanel(definition: PanelDefinition) {
    * as a prop.
    */
   async function TableBody({ params, searchParams }: Props<{ resource: string }, ListSearch>) {
-    const { resource, context } = await enter((await params).resource)
+    const base = await baseOf(params)
+    const { resource, context } = await enter(base, (await params).resource)
     const search = await searchParams
     const { q, sort, dir, page, cursor, ...rest } = search
     const filters: Record<string, string> = Object.fromEntries(
@@ -443,7 +505,7 @@ export function definePanel(definition: PanelDefinition) {
     // A page of a list paged by cursor: the pager asks for the cursor it was
     // handed, with the search, filters and sort the visitor is on.
     const cursorUrl = (at: string | null | undefined) =>
-      at ? cursorHref(to(resource.name), { ...(q ? { q } : {}), ...(sortable ? { sort: sortable } : {}), dir, filters }, at) : null
+      at ? cursorHref(to(base, resource.name), { ...(q ? { q } : {}), ...(sortable ? { sort: sortable } : {}), dir, filters }, at) : null
     const cursors = server && 'next' in listed ? { prev: cursorUrl(listed.prev), next: cursorUrl(listed.next) } : undefined
 
     // A relation column shows the related row's title, and is searched and
@@ -494,7 +556,7 @@ export function definePanel(definition: PanelDefinition) {
             await Promise.all(resource.columns.map(async (column) => [column.key, await draw(theme, column, shown(column, row[column.key]), row)] as const)),
           ),
           values: Object.fromEntries(resource.columns.map((column) => [column.key, plain(shown(column, row[column.key]))])),
-          ...(mayEdit ? { edit: to(resource.name, encodeURIComponent(id)) } : {}),
+          ...(mayEdit ? { edit: to(base, resource.name, encodeURIComponent(id)) } : {}),
         }
       }),
     )
@@ -502,7 +564,7 @@ export function definePanel(definition: PanelDefinition) {
     return (
       <theme.Table
         mode={resource.mode}
-        href={to(resource.name)}
+        href={to(base, resource.name)}
         columns={resource.columns.map(({ key, label, sortable: canSort, searchable: canSearch, visible }) => ({
           key,
           label,
@@ -517,8 +579,8 @@ export function definePanel(definition: PanelDefinition) {
         query={{ q: q ?? '', ...(sortable ? { sort: sortable } : {}), dir, page, filters }}
         filters={resource.filters}
         noun={{ one: resource.singular, many: resource.label }}
-        {...(bulkShown.length > 0 ? { bulk: { actions: bulkShown, run: bulkRecords.bind(null, path, resource.name) } } : {})}
-        {...(mayDelete ? { remove: deleteRecord.bind(null, path, resource.name) } : {})}
+        {...(bulkShown.length > 0 ? { bulk: { actions: bulkShown, run: bulkRecords.bind(null, base, resource.name) } } : {})}
+        {...(mayDelete ? { remove: deleteRecord.bind(null, base, resource.name) } : {})}
       />
     )
   }
@@ -526,21 +588,23 @@ export function definePanel(definition: PanelDefinition) {
   const Table = section('admin-table', TableBody)
 
   async function IndexBody({ params, searchParams }: Props<{ resource: string }, ListSearch>) {
-    const { resource, context } = await enter((await params).resource)
+    const base = await baseOf(params)
+    const { resource, context } = await enter(base, (await params).resource)
     const mayCreate = await allows(resource, 'create', context)
 
     return (
       <theme.Index
         title={resource.label}
         {...(resource.description ? { description: resource.description } : {})}
-        {...(mayCreate ? { create: { href: to(resource.name, 'new'), label: `New ${resource.singular.toLowerCase()}` } } : {})}
+        {...(mayCreate ? { create: { href: to(base, resource.name, 'new'), label: `New ${resource.singular.toLowerCase()}` } } : {})}
         table={<Table params={params} searchParams={searchParams} />}
       />
     )
   }
 
   async function CreateBody({ params }: Props<{ resource: string }>) {
-    const { resource, context } = await enter((await params).resource)
+    const base = await baseOf(params)
+    const { resource, context } = await enter(base, (await params).resource)
 
     if (!(await allows(resource, 'create', context))) notFound()
 
@@ -548,18 +612,19 @@ export function definePanel(definition: PanelDefinition) {
       <theme.Form
         title={`New ${resource.singular.toLowerCase()}`}
         description={`Add a ${resource.singular.toLowerCase()} to ${resource.label.toLowerCase()}.`}
-        action={saveRecord.bind(null, path, resource.name, null)}
+        action={saveRecord.bind(null, base, resource.name, null)}
         fields={await fieldsFor(resource, context)}
         values={{}}
         submit={`Create ${resource.singular.toLowerCase()}`}
-        cancel={to(resource.name)}
+        cancel={to(base, resource.name)}
       />
     )
   }
 
   async function EditBody({ params }: Props<{ resource: string; id: string }>) {
     const { resource: name, id } = await params
-    const { resource, context } = await enter(name)
+    const base = await baseOf(params)
+    const { resource, context } = await enter(base, name)
     const record = (await allows(resource, 'update', context)) ? await resource.source.find(id, context) : null
 
     if (!record) notFound()
@@ -571,19 +636,20 @@ export function definePanel(definition: PanelDefinition) {
       <theme.Form
         title={String(record[resource.title])}
         description={`Edit this ${resource.singular.toLowerCase()}.`}
-        action={saveRecord.bind(null, path, resource.name, id)}
+        action={saveRecord.bind(null, base, resource.name, id)}
         fields={editable(editFields)}
         values={valuesFor(editFields, record, true)}
         submit="Save changes"
-        cancel={to(resource.name)}
-        {...(resource.preview?.(record) ? { preview: previewRecord.bind(null, path, resource.name, id) } : {})}
+        cancel={to(base, resource.name)}
+        {...(resource.preview?.(record) ? { preview: previewRecord.bind(null, base, resource.name, id) } : {})}
       />
     )
   }
 
   /** The installed plugins, a manifest under review, and the form to start one. */
-  async function PluginsBody({ searchParams }: { searchParams: Promise<PluginsSearch> }) {
-    const context = await enter()
+  async function PluginsBody({ params, searchParams }: { params?: Promise<Record<string, unknown>>; searchParams: Promise<PluginsSearch> }) {
+    const base = await baseOf(params)
+    const context = await enter(base)
 
     if (!installs) notFound()
 
@@ -605,8 +671,8 @@ export function definePanel(definition: PanelDefinition) {
           adds: manifest.resources.map((resource) => resource.label ?? humanize(resource.name)),
           can: manifest.scopes.length === 0 ? [] : scopeWords(manifest, labelOf),
           endpoint: manifest.endpoint,
-          install: installPlugin.bind(null, path, review, await digestOf(manifest)),
-          cancel: to('plugins'),
+          install: installPlugin.bind(null, base, review, await digestOf(manifest)),
+          cancel: to(base, 'plugins'),
         }
       } catch (error) {
         reviewing = { problem: error instanceof Error ? error.message : 'The manifest could not be read.' }
@@ -617,7 +683,7 @@ export function definePanel(definition: PanelDefinition) {
       <theme.Plugins
         description={`Installed for ${context.tenant ? context.tenant.name : 'this panel'}. A plugin runs on its own server; it sees what you grant it here and nothing else.`}
         allowed={allowed}
-        review={reviewPlugin.bind(null, path)}
+        review={reviewPlugin.bind(null, base)}
         reviewing={reviewing}
         installed={installed.map((installation) => ({
           id: installation.id,
@@ -625,9 +691,9 @@ export function definePanel(definition: PanelDefinition) {
           description: installation.manifest.description ?? new URL(installation.manifest.endpoint).host,
           resources: installation.manifest.resources.map((resource) => resource.label ?? humanize(resource.name)),
           scopes: installation.manifest.scopes,
-          ...(allowed ? { uninstall: uninstallPlugin.bind(null, path, installation.id) } : {}),
+          ...(allowed ? { uninstall: uninstallPlugin.bind(null, base, installation.id) } : {}),
           ...(allowed && !installation.secretSeen
-            ? { secret: { installation: installation.id, secret: installation.secret, copied: secretCopied.bind(null, path, installation.id) } }
+            ? { secret: { installation: installation.id, secret: installation.secret, copied: secretCopied.bind(null, base, installation.id) } }
             : {}),
         }))}
       />
@@ -638,10 +704,10 @@ export function definePanel(definition: PanelDefinition) {
   // a boundary of its own: the build stores the theme's Loading as the page's
   // shell, and a page that awaited params above every boundary would fail it.
   // A panel cannot put a loading.tsx beside the app's route files; this is that.
-  function Dashboard() {
+  function Dashboard(props: { params?: Promise<Record<string, unknown>> } = {}) {
     return (
       <Suspense fallback={<theme.Loading kind="dashboard" />}>
-        <DashboardBody />
+        <DashboardBody {...props} />
       </Suspense>
     )
   }
@@ -670,7 +736,7 @@ export function definePanel(definition: PanelDefinition) {
     )
   }
 
-  function Plugins(props: { searchParams: Promise<PluginsSearch> }) {
+  function Plugins(props: { params?: Promise<Record<string, unknown>>; searchParams: Promise<PluginsSearch> }) {
     return (
       <Suspense fallback={<theme.Loading kind="form" />}>
         <PluginsBody {...props} />

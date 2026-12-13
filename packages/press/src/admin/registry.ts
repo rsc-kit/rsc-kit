@@ -6,31 +6,129 @@ import { tell } from '../plugin.js'
 import type { Resource, SourceContext, Tenant } from '../resource.js'
 
 /**
- * Tenants: whose records the panel is showing. The panel never stores which
- * one is current - the app already knows, in its session, a cookie, the
- * user's row - so it asks, and tells the app when the visitor switches.
+ * The url's own segments a panel was reached under: a panel at '/[team]/admin'
+ * visited at /acme/admin has { team: 'acme' }. Empty for a panel whose path
+ * has none.
  */
-export interface Tenancy {
+export type PanelParams = Record<string, string>
+
+interface TenancyOf {
   /** What a tenant is called in the switcher: 'Team', 'Store', 'Workspace'. */
   label?: string
   /** The tenants this visitor belongs to. */
   tenants: () => Tenant[] | Promise<Tenant[]>
-  /** The one they are working in. Null - none chosen, or no longer theirs - is a 404. */
-  current: () => Tenant | null | Promise<Tenant | null>
-  /** Remember the visitor's choice. Runs in a server action, so it may set a cookie. */
-  switch: (id: string) => void | Promise<void>
 }
+
+/**
+ * Tenants: whose records the panel is showing. Either the url says - the
+ * panel's path has the segment, and `param` names it - or the app remembers,
+ * in its session or a cookie, and the panel asks it. A tenant the url names
+ * is a claim like any other: it is one of `tenants()` or the panel is a 404.
+ */
+export type Tenancy = TenancyOf &
+  (
+    | {
+        /**
+         * The path segment that is the tenant's id: 'team' in '/[team]/admin'.
+         * The switcher goes to the other tenant's url; there is nothing to remember.
+         */
+        param: string
+        current?: never
+        switch?: never
+      }
+    | {
+        param?: never
+        /** The one they are working in. Null - none chosen, or no longer theirs - is a 404. */
+        current: (params: PanelParams) => Tenant | null | Promise<Tenant | null>
+        /** Remember the visitor's choice. Runs in a server action, so it may set a cookie. */
+        switch: (id: string) => void | Promise<void>
+      }
+  )
 
 /** What an action needs of a panel: its resources, who may use them, and whose rows they are. */
 export interface PanelHandle {
+  /** As defined: '/admin', or '/[team]/admin'. */
   path: string
   resources: Resource[]
-  authorize: () => boolean | Promise<boolean>
+  authorize: (params: PanelParams) => boolean | Promise<boolean>
   plugins: PanelPlugin[]
   tenancy: Tenancy | null
   signOut: (() => void | Promise<void>) | null
   /** Plugins installed while it runs, or null when the panel takes none. */
   installs: Installs | null
+}
+
+/** A panel as one request reached it: where, and the url's segments there. */
+export interface PanelVisit extends PanelHandle {
+  /** The path with its segments filled in: '/acme/admin'. */
+  at: string
+  params: PanelParams
+}
+
+const SEGMENT = /^\[([a-z][a-zA-Z0-9]*)\]$/
+
+/** The names of a path's dynamic segments: ['team'] for '/[team]/admin'. */
+export function segmentsOf(path: string): string[] {
+  return path.split('/').flatMap((part) => {
+    const named = SEGMENT.exec(part)
+
+    return named ? [named[1]!] : []
+  })
+}
+
+/**
+ * The path with its segments filled in, or null when one is missing or could
+ * not be a segment - empty, or holding a slash that would make it two.
+ */
+export function pathAt(path: string, params: Record<string, unknown>): string | null {
+  const parts: string[] = []
+
+  for (const part of path.split('/')) {
+    const named = SEGMENT.exec(part)
+
+    if (!named) {
+      parts.push(part)
+      continue
+    }
+
+    const value = params[named[1]!]
+
+    if (typeof value !== 'string' || value === '' || value.includes('/')) return null
+
+    parts.push(encodeURIComponent(value))
+  }
+
+  return parts.join('/')
+}
+
+/** The segments a concrete path fills a panel's path with, or null when it is not that panel's. */
+export function paramsAt(path: string, at: string): PanelParams | null {
+  const pattern = path.split('/')
+  const given = at.split('/')
+
+  if (pattern.length !== given.length) return null
+
+  const params: PanelParams = {}
+
+  for (const [index, part] of pattern.entries()) {
+    const named = SEGMENT.exec(part)
+    const value = given[index]!
+
+    if (!named) {
+      if (part !== value) return null
+      continue
+    }
+
+    try {
+      params[named[1]!] = decodeURIComponent(value)
+    } catch {
+      return null
+    }
+
+    if (params[named[1]!] === '') return null
+  }
+
+  return params
 }
 
 /** Where a panel may send a plugin's calls: the app's rule, or https to a public name. */
@@ -102,12 +200,24 @@ export function registerPanel(panel: PanelHandle): void {
   panels.set(panel.path, panel)
 }
 
-export function panelAt(path: string): PanelHandle {
-  const panel = panels.get(path)
+/**
+ * The panel an action was bound under. A panel at '/[team]/admin' binds its
+ * actions to the url it was visited at - /acme/admin - so the action knows
+ * which team without asking anything the browser could change unseen: the
+ * tenant it names is checked against the visitor's own, as on a page.
+ */
+export function panelAt(at: string): PanelVisit {
+  const exact = panels.get(at)
 
-  if (!panel) throw new Error(`[press] no panel at ${path}; definePanel({ path: ${JSON.stringify(path)} }) has not run`)
+  if (exact && segmentsOf(exact.path).length === 0) return { ...exact, at, params: {} }
 
-  return panel
+  for (const panel of panels.values()) {
+    const params = segmentsOf(panel.path).length > 0 ? paramsAt(panel.path, at) : null
+
+    if (params) return { ...panel, at, params }
+  }
+
+  throw new Error(`[press] no panel at ${at}; definePanel({ path: ${JSON.stringify(at)} }) has not run`)
 }
 
 /**
@@ -115,14 +225,23 @@ export function panelAt(path: string): PanelHandle {
  * current tenant must be one of the visitor's - an app whose current() reads
  * a cookie would otherwise hand anyone the tenant the cookie names.
  */
-export async function contextOf(panel: PanelHandle): Promise<SourceContext | null> {
-  if (!panel.tenancy) return { tenant: null }
+export async function contextOf(panel: PanelVisit): Promise<SourceContext | null> {
+  const { tenancy } = panel
 
-  const tenant = await panel.tenancy.current()
+  if (!tenancy) return { tenant: null }
+
+  if (tenancy.param !== undefined) {
+    const named = panel.params[tenancy.param]
+    const tenant = (await tenancy.tenants()).find((candidate) => candidate.id === named)
+
+    return tenant ? { tenant } : null
+  }
+
+  const tenant = await tenancy.current(panel.params)
 
   if (!tenant) return null
 
-  const theirs = await panel.tenancy.tenants()
+  const theirs = await tenancy.tenants()
 
   return theirs.some((candidate) => candidate.id === tenant.id) ? { tenant } : null
 }
@@ -135,7 +254,7 @@ export async function contextOf(panel: PanelHandle): Promise<SourceContext | nul
 export async function allowedResource(path: string, name: string): Promise<{ resource: Resource; context: SourceContext; resources: Resource[] }> {
   const panel = panelAt(path)
 
-  if (!(await panel.authorize())) throw new ServerAuthorizationError('[press] not allowed')
+  if (!(await panel.authorize(panel.params))) throw new ServerAuthorizationError('[press] not allowed')
 
   return resourceIn(panel, name)
 }
@@ -144,7 +263,7 @@ export async function allowedResource(path: string, name: string): Promise<{ res
  * The same, for a panel whose authorize has already said yes - an action's
  * guard asks it once. Each refusal is one: the visitor may not change this.
  */
-export async function resourceIn(panel: PanelHandle, name: string): Promise<{ resource: Resource; context: SourceContext; resources: Resource[] }> {
+export async function resourceIn(panel: PanelVisit, name: string): Promise<{ resource: Resource; context: SourceContext; resources: Resource[] }> {
   const context = await contextOf(panel)
 
   if (!context) throw new ServerAuthorizationError('[press] no tenant chosen, or not one of this visitor\'s')

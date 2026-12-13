@@ -72,7 +72,15 @@ const params = <K extends string>(...keys: K[]) =>
 
     if (missing.length) return { issues: missing.map((key) => ({ message: 'Required', path: [key] })) }
 
-    return { value: Object.fromEntries(keys.map((key) => [key, text(value[key])!])) as Record<K, string> }
+    // The rest are kept: a panel at '/[team]/admin' reads its own segment
+    // from the same params its pages are given.
+    const kept = Object.entries(value).flatMap(([key, raw]) => {
+      const given = text(raw)
+
+      return given === undefined ? [] : [[key, given] as const]
+    })
+
+    return { value: Object.fromEntries(kept) as Record<K, string> }
   })
 
 export const resourceParams = params('resource')

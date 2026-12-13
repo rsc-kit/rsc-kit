@@ -22,7 +22,7 @@ export function BlueprintForm({ action, fields, values, submit, done, honeypot }
 
   return (
     <Form action={action} ref={form}>
-      {({ pending, error: server, formError, succeeded }) => {
+      {({ pending, error: server, formError, succeeded, data }) => {
         if (succeeded && done !== undefined) {
           return (
             <p role="status" className="flex items-center gap-2 text-sm">
@@ -36,7 +36,7 @@ export function BlueprintForm({ action, fields, values, submit, done, honeypot }
 
         return (
           <FieldGroup>
-            <FieldList fields={fields} values={values} error={error} hidden={hidden} />
+            <FieldList fields={fields} values={{ ...values, ...typed(fields, data) }} error={error} hidden={hidden} />
             {/* For bots: the engine drops a post with it filled before the action runs. */}
             {honeypot !== undefined && <Honeypot name={honeypot} />}
             {formError && (
@@ -54,4 +54,22 @@ export function BlueprintForm({ action, fields, values, submit, done, honeypot }
       }}
     </Form>
   )
+}
+
+/**
+ * What was sent, for the fields it can go back into: after a refusal with no
+ * javascript the page renders again, and the form hands back what was typed
+ * so the visitor does not type it twice. A file cannot be put back in an
+ * input, and blocks are drawn from their own value; with javascript the
+ * fields are already holding it, and a new default changes nothing.
+ */
+function typed(fields: FormProps['fields'], data: Record<string, unknown>): Record<string, unknown> {
+  const kept: Record<string, unknown> = {}
+
+  for (const field of fields) {
+    if (field.type === 'file' || field.type === 'image' || field.type === 'blocks') continue
+    if (data[field.name] !== undefined) kept[field.name] = data[field.name]
+  }
+
+  return kept
 }

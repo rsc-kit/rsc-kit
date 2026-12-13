@@ -123,11 +123,7 @@ describe('a <Form> posted without a runtime', () => {
     expect(response?.status).toBe(200)
   })
 
-  test('shows the refusal in the re-rendered page, seated in the form', async () => {
-    // The action refused with a field error. With javascript that lands on
-    // the field through the submit handler; without it the page renders
-    // again and React seats the answer into the form that posted - which
-    // is what the render props read.
+  async function signUp(typed: Record<string, string>): Promise<{ status: number; html: string }> {
     const html = await (await handle(new Request('https://app.test/signup')))!.text()
     const posted = Object.fromEntries(
       [...html.matchAll(/<input type="hidden" name="([^"]+)"(?: value="([^"]*)")?/g)].map((m) => [
@@ -142,13 +138,43 @@ describe('a <Form> posted without a runtime', () => {
       new Request('https://app.test/signup', {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://app.test' },
-        body: new URLSearchParams({ ...posted, email: 'not-an-email' }),
+        body: new URLSearchParams({ ...posted, ...typed }),
       }),
     )
-    const rendered = await response!.text()
 
-    expect(response!.status).toBe(200)
-    expect(rendered).toContain('<p id="email-error">Needs an @</p>')
+    return { status: response!.status, html: await response!.text() }
+  }
+
+  test('shows the refusal in the re-rendered page, seated in the form', async () => {
+    // The action refused with a field error. With javascript that lands on
+    // the field through the submit handler; without it the page renders
+    // again and React seats the answer into the form that posted - which
+    // is what the render props read.
+    const { status, html } = await signUp({ email: 'not-an-email', password: 'hunter2' })
+
+    expect(status).toBe(200)
+    expect(html).toContain('<p id="email-error">Needs an @</p>')
+  })
+
+  test('keeps what was typed beside the refusal, but never a password', async () => {
+    // A refused email came back as an empty field with an error under it:
+    // the visitor typed it again from memory. The page after the post starts
+    // the field from what was sent - and the password from nothing, as
+    // Laravel's withInput() does.
+    const { html } = await signUp({ email: 'not-an-email', password: 'hunter2' })
+
+    expect(html).toContain('value="not-an-email"')
+    expect(html).not.toContain('hunter2')
+  })
+
+  test('says it went through when the action accepted it', async () => {
+    // It rendered the empty form again, as though nothing had happened:
+    // succeeded was client state that only a submit with javascript set.
+    const { status, html } = await signUp({ email: 'ada@example.com', password: 'hunter2' })
+
+    expect(status).toBe(200)
+    expect(html).toContain('<p id="signed-up">Check your inbox.</p>')
+    expect(html).not.toContain('hunter2')
   })
 })
 

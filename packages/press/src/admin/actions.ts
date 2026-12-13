@@ -8,7 +8,7 @@ import { redirect } from '@rsc-kit/core/redirect'
 import { revalidate } from '@rsc-kit/core/revalidate'
 import { digestOf, fetchManifest, newInstallation } from '../installable.js'
 import { args, one, pressAction } from '../actionClient.js'
-import { allowOf, BULK_LIMIT, contextOf, panelAt, resourceIn, tellAll } from './registry.js'
+import { allowOf, contextOf, panelAt, resourceIn, tellAll } from './registry.js'
 import { bulkToast, discard, parse, relatedIn, tellable, WrittenError } from '../resource.js'
 import type { StoredUpload } from '../resource.js'
 
@@ -180,7 +180,9 @@ export const bulkRecords = onResource
 
   const asked = [...new Set(ids)]
 
-  if (asked.length > BULK_LIMIT) throw new Error(`[press] a bulk action takes ${BULK_LIMIT} rows at a time, and this one was sent ${asked.length}`)
+  if (asked.length > resource.bulkLimit) {
+    throw new Error(`[press] a bulk action on ${name} takes ${resource.bulkLimit} rows at a time, and this one was sent ${asked.length}`)
+  }
 
   const found = await Promise.all(asked.map(async (id) => [id, await resource.source.find(id, context)] as const))
   const rows = found.filter(([, row]) => row !== null && row !== undefined)

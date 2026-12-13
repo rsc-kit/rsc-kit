@@ -224,7 +224,8 @@ A submit from outside the form is html, not a second api:
 
 It works before hydration. The action is on the form element as well as in the
 submit handler, so the markup is submittable on its own; a refusal shows on its
-fields through error() even with no javascript, and what was typed comes back
+fields through error() even with no javascript (a refusal not about a field
+- refuse(), serverError - is formError, the same), and what was typed comes back
 in data - give an uncontrolled field defaultValue={data.email} (files and any
 name containing "password" are never handed back). succeeded is true on the
 page after an accepted post.

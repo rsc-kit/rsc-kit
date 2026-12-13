@@ -167,6 +167,17 @@ describe('a <Form> posted without a runtime', () => {
     expect(html).not.toContain('hunter2')
   })
 
+  test('shows a refusal about the whole form as formError, with what was typed', async () => {
+    // A refusal with no field - refuse(), an action's serverError - reached
+    // formError after a javascript submit, and nowhere without one: the
+    // visitor saw their form again with no word of why.
+    const { html } = await signUp({ email: 'taken@example.com', password: 'hunter2' })
+
+    expect(html).toContain('<p id="form-error">That address already has an account.</p>')
+    expect(html).toContain('value="taken@example.com"')
+    expect(html).not.toContain('signed-up')
+  })
+
   test('says it went through when the action accepted it', async () => {
     // It rendered the empty form again, as though nothing had happened:
     // succeeded was client state that only a submit with javascript set.

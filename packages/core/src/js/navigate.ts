@@ -483,7 +483,7 @@ export async function followActionRedirect(location: string, revalidated: string
   const back = redirectedBack(location, window.location.pathname + window.location.search);
   const positions = back && scrollPositions();
 
-  await navigate(location as Route, { replace: true, preserveScroll: back });
+  await go(location as Route, { replace: true, preserveScroll: back });
 
   if (positions) restoreScroll(positions);
 }
@@ -738,17 +738,17 @@ function fetchRscPayload(
       // updateStore.ts for why the test is written out.
       if (typeof __RSC_OFFLINE__ == "undefined" || __RSC_OFFLINE__) await tellWorkerServerBuild(served);
 
-      if (speculative) {
-        markStale();
+      // The server's word is the confirmation, whoever asked: from here a
+      // navigation is a document load, without asking again. A tap on
+      // another link while this one's document loads goes there, rather
+      // than being told 409 and refused by the once-per-url guard.
+      markStale();
 
-        throw new Error("Page from an earlier build; the next navigation reloads");
-      }
+      if (speculative) throw new Error("Page from an earlier build; the next navigation reloads");
 
-      throw new Error(
-        loadDocumentOnce(to)
-          ? "Page from an earlier build; reloading"
-          : "Page from an earlier build, even after reloading",
-      );
+      if (loadDocumentOnce(to)) throw LEAVING;
+
+      throw new Error("Page from an earlier build, even after reloading");
     }
 
     return response;
@@ -928,16 +928,65 @@ function popped(): void {
 
   shown = to;
   // Wherever the browser just went; not a literal this app wrote.
-  void navigate(window.location.href as Route, { replace: true, restore: true });
+  void go(window.location.href as Route, { replace: true, restore: true });
 }
+
+/** fetchRscPayload's word that it has sent the page to load the document. */
+const LEAVING = new Error("Page from an earlier build; reloading");
+
+/**
+ * Until the document this page was sent to replaces it.
+ *
+ * A load the router started is the navigation, still going. Settled at
+ * once, the tapped link stopped showing it was busy while the next page
+ * was still on its way - and an installed app has no address bar and no
+ * spinner, so the page looked like it had ignored the tap, and was tapped
+ * again. Ten seconds, the once-per-url guard's window (staleAssets.ts),
+ * or until this page shows again: a load can be stopped, or gone back from.
+ */
+function leaving(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 10_000);
+    addEventListener("pageshow", () => resolve());
+    addEventListener("popstate", () => resolve());
+  });
+}
+
+/** The navigation in flight, and where to. */
+let going: { url: string; done: Promise<void> } | null = null;
 
 /**
  * Go to a url, the way a Link does.
  *
  * `url` is typed to the routes the build found; cast with `as Route` when the
  * destination is computed rather than written.
+ *
+ * Asked again for where it is already going, it is the same navigation. A
+ * second tap on a link that has not answered yet used to abort the first
+ * request and send another, and a browser answers one url one request at a
+ * time: the second waited out the first, abandoned, before starting its own.
+ * On a phone, four taps after a deploy put the page three round trips further
+ * away than one did.
+ *
+ * Only for a caller from outside - a Link, visit(). The router's own
+ * navigations - back, a redirect followed, a refresh after a change - call
+ * go(), and are never answered by one that started before them.
  */
-export async function navigate(
+export function navigate(url: Route, opts?: Parameters<typeof go>[1]): Promise<void> {
+  if (going?.url === url) return going.done;
+
+  const done = go(url, opts);
+  const now = (going = { url, done });
+  const clear = () => {
+    if (going === now) going = null;
+  };
+
+  done.then(clear, clear);
+
+  return done;
+}
+
+async function go(
   url: Route,
   opts?: {
     replace?: boolean;
@@ -977,7 +1026,7 @@ export async function navigate(
   if (!opts?.restore && isUpdated()) {
     loadDocument(url, "newer-build", opts?.replace);
 
-    return;
+    return leaving();
   }
 
   if (redirectsFollowed > MAX_REDIRECTS) {
@@ -1221,7 +1270,7 @@ export async function navigate(
         // this navigation's own mode. `replace: true` here replaced the page
         // the visitor was ON, and Back from the login page skipped home.
         // Chosen by the server, not written here.
-        await navigate(redirectTo as Route, {
+        await go(redirectTo as Route, {
           replace: opts?.replace,
           redirectsFollowed: redirectsFollowed + 1,
         });
@@ -1289,7 +1338,7 @@ export async function navigate(
       // guard redirects before anything renders, and the destination the
       // prefetch warmed is still here, so this is one short round trip.
       if (reused.redirectTo || reused.failed) {
-        await navigate(url, opts);
+        await go(url, opts);
 
         return;
       }
@@ -1354,12 +1403,15 @@ export async function navigate(
 
     if (err instanceof DOMException && err.name === "AbortError") return;
 
+    // Told 409, and the document load has begun: not a failure.
+    if (err === LEAVING) return leaving();
+
     // A chunk the deploy no longer serves: the browser would have loaded the
     // document, and the new names with it. Do what it would have done.
     if (isStaleAssetError(err)) {
       loadDocument(url, `stale-asset:${String((err as Error)?.message ?? err).slice(0, 120)}`, opts?.replace);
 
-      return;
+      return leaving();
     }
 
     // A refresh a change asked for is not the visitor's to hear about: the
@@ -1539,7 +1591,7 @@ export async function refresh(target = "page", changedBy?: string): Promise<void
   // looks fine until a page has a second scroller in it.
   const positions = scrollPositions();
 
-  await navigate(url as Route, { replace: true, preserveScroll: true, background: changedBy !== undefined });
+  await go(url as Route, { replace: true, preserveScroll: true, background: changedBy !== undefined });
 
   restoreScroll(positions);
 }

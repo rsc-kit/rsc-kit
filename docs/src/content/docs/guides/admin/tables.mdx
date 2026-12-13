@@ -155,6 +155,39 @@ export const messages = defineResource<Message>()({
 })
 ```
 
+## Who may create, edit and delete
+
+`readOnly` takes all three away from everyone. `can` gives each to whom it
+should go - a viewer who only looks, a member who edits but does not delete:
+
+```ts
+export const invoices = defineResource<Invoice>()({
+  name: 'invoices',
+  // ...
+  can: {
+    create: ({ user }) => user.role !== 'viewer',
+    update: ({ user }) => user.role !== 'viewer',
+    delete: ({ user }) => user.role === 'owner',
+  },
+  bulkActions: [
+    { name: 'void', label: 'Void', destructive: true, can: ({ user }) => user.role === 'owner', run: voidAll },
+  ],
+})
+```
+
+Each is `true`, `false` or a function of the visitor's context - what the
+source is given, so the tenant and whatever `visitor` resolved - and one left
+out is allowed. What a visitor may not do is not drawn: no **New** button, no
+edit link, no Delete in the bulk menu, no bulk action whose own `can` says no.
+An edit page they may not use is a 404, and so is the new page.
+
+Hiding a button is not the guard. Every save, delete and bulk action asks again
+when it runs and is refused if the answer is no, so a request sent without the
+page is turned away the same.
+
+`can` and `readOnly` are one or the other: a read-only resource already says
+nobody may, and saying both throws.
+
 ## In the sidebar
 
 ```ts

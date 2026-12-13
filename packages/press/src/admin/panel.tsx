@@ -21,7 +21,7 @@ import type { Installs } from '../installable.js'
 import type { PanelPlugin } from '../plugin.js'
 import { allowOf, contextOf, registerPanel, resourcesFor } from './registry.js'
 import type { PanelHandle, Tenancy } from './registry.js'
-import { countOf, humanize, relatedRows } from '../resource.js'
+import { allows, countOf, granted, humanize, relatedRows } from '../resource.js'
 import type { Column, Field, Option, Resource, SourceContext } from '../resource.js'
 import type { AdminTheme, NavItem, PanelUser, PluginsProps, TableRowData } from './theme.js'
 import type { ListSearch, PluginsSearch } from './url.js'
@@ -226,9 +226,10 @@ export function definePanel(definition: PanelDefinition) {
 
     const resource = (await available(context)).find((candidate) => candidate.name === params.resource) ?? notFound()
 
-    // An edit page changes a record. A read-only resource's new page cannot
-    // be told apart here - it has the list's params - so it refuses itself.
-    if (resource.readOnly && params.id !== undefined) notFound()
+    // An edit page changes a record: one this visitor may not edit is not
+    // theirs to open. A new page cannot be told apart here - it has the
+    // list's params - so it refuses itself.
+    if (params.id !== undefined && !(await allows(resource, 'update', context))) notFound()
 
     if (params.id !== undefined && !(await resource.source.find(params.id, context))) notFound()
   }
@@ -428,6 +429,17 @@ export function definePanel(definition: PanelDefinition) {
     )
     const { rows } = listed
     const total = typeof listed.total === 'number' ? listed.total : null
+    // What this visitor may do here, asked once for the page: what they may
+    // not is not drawn, and is refused if it is sent anyway.
+    const [mayEdit, mayDelete, bulkOffered] = await Promise.all([
+      allows(resource, 'update', context),
+      allows(resource, 'delete', context),
+      resource.readOnly ? [] : Promise.all(resource.bulkActions.map(async (action) => ((await granted(action.can, context)) ? [action] : []))).then((each) => each.flat()),
+    ])
+    const bulkShown = [
+      ...bulkOffered.map(({ name, label, destructive }) => ({ name, label, destructive: destructive ?? false })),
+      ...(mayDelete ? [{ name: 'delete', label: 'Delete', destructive: true }] : []),
+    ]
     // A page of a list paged by cursor: the pager asks for the cursor it was
     // handed, with the search, filters and sort the visitor is on.
     const cursorUrl = (at: string | null | undefined) =>
@@ -482,7 +494,7 @@ export function definePanel(definition: PanelDefinition) {
             await Promise.all(resource.columns.map(async (column) => [column.key, await draw(theme, column, shown(column, row[column.key]), row)] as const)),
           ),
           values: Object.fromEntries(resource.columns.map((column) => [column.key, plain(shown(column, row[column.key]))])),
-          ...(resource.readOnly ? {} : { edit: to(resource.name, encodeURIComponent(id)) }),
+          ...(mayEdit ? { edit: to(resource.name, encodeURIComponent(id)) } : {}),
         }
       }),
     )
@@ -505,18 +517,8 @@ export function definePanel(definition: PanelDefinition) {
         query={{ q: q ?? '', ...(sortable ? { sort: sortable } : {}), dir, page, filters }}
         filters={resource.filters}
         noun={{ one: resource.singular, many: resource.label }}
-        {...(resource.readOnly
-          ? {}
-          : {
-              bulk: {
-                actions: [
-                  ...resource.bulkActions.map(({ name, label, destructive }) => ({ name, label, destructive: destructive ?? false })),
-                  { name: 'delete', label: 'Delete', destructive: true },
-                ],
-                run: bulkRecords.bind(null, path, resource.name),
-              },
-              remove: deleteRecord.bind(null, path, resource.name),
-            })}
+        {...(bulkShown.length > 0 ? { bulk: { actions: bulkShown, run: bulkRecords.bind(null, path, resource.name) } } : {})}
+        {...(mayDelete ? { remove: deleteRecord.bind(null, path, resource.name) } : {})}
       />
     )
   }
@@ -524,13 +526,14 @@ export function definePanel(definition: PanelDefinition) {
   const Table = section('admin-table', TableBody)
 
   async function IndexBody({ params, searchParams }: Props<{ resource: string }, ListSearch>) {
-    const { resource } = await enter((await params).resource)
+    const { resource, context } = await enter((await params).resource)
+    const mayCreate = await allows(resource, 'create', context)
 
     return (
       <theme.Index
         title={resource.label}
         {...(resource.description ? { description: resource.description } : {})}
-        {...(resource.readOnly ? {} : { create: { href: to(resource.name, 'new'), label: `New ${resource.singular.toLowerCase()}` } })}
+        {...(mayCreate ? { create: { href: to(resource.name, 'new'), label: `New ${resource.singular.toLowerCase()}` } } : {})}
         table={<Table params={params} searchParams={searchParams} />}
       />
     )
@@ -539,7 +542,7 @@ export function definePanel(definition: PanelDefinition) {
   async function CreateBody({ params }: Props<{ resource: string }>) {
     const { resource, context } = await enter((await params).resource)
 
-    if (resource.readOnly) notFound()
+    if (!(await allows(resource, 'create', context))) notFound()
 
     return (
       <theme.Form
@@ -557,7 +560,7 @@ export function definePanel(definition: PanelDefinition) {
   async function EditBody({ params }: Props<{ resource: string; id: string }>) {
     const { resource: name, id } = await params
     const { resource, context } = await enter(name)
-    const record = resource.readOnly ? null : await resource.source.find(id, context)
+    const record = (await allows(resource, 'update', context)) ? await resource.source.find(id, context) : null
 
     if (!record) notFound()
 

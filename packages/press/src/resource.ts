@@ -340,6 +340,17 @@ export type TableMode = 'server' | 'client'
  * `run` is given the rows themselves, each found by the source as the
  * visitor - an id the browser sent that is not theirs never reaches it.
  */
+/**
+ * Whether the visitor may do something: yes, no, or asked on each request -
+ * a role the app reads from its own session, for the tenant being worked in.
+ *
+ *     can: { delete: ({ tenant }) => roleIn(tenant) === 'owner' }
+ */
+export type Permission = boolean | ((context: SourceContext) => boolean | Promise<boolean>)
+
+/** What a resource's `can` decides, each on its own. */
+export type Operation = 'create' | 'update' | 'delete'
+
 export interface BulkAction<Row = any> {
   /** Identifies it in the call; 'delete' is the panel's own. */
   name: string
@@ -350,6 +361,8 @@ export interface BulkAction<Row = any> {
   done?: string
   /** Returns its own words for the toast, or leaves them to `done`. */
   run: (rows: Row[], context: SourceContext) => void | string | Promise<void | string>
+  /** Who may run it: everyone the panel lets in, unless said. Not offered, and refused, where it says no. */
+  can?: Permission
 }
 
 export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
@@ -373,6 +386,8 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   mode: TableMode
   /** Listed and searched, never created, edited or deleted from the panel. */
   readOnly: boolean
+  /** Who may create, edit and delete - see allows(). */
+  can: Partial<Record<Operation, Permission>>
   bulkActions: BulkAction<Row>[]
   /** The sidebar's icon: a lucide icon, or any component. */
   icon?: ComponentType<{ className?: string }>
@@ -409,6 +424,16 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
   mode?: TableMode
   /** Listed and searched, never created, edited or deleted from the panel: a log, a feed, a plugin's own records. */
   readOnly?: boolean
+  /**
+   * Who may create, edit and delete, each on its own: a viewer who may only
+   * look, a member who may edit but not delete. Each is true unless said,
+   * and a function is asked on every request, as the visitor. Where it says
+   * no, the button is not drawn and the action is refused - a page's
+   * buttons are not a guard. The panel's authorize still runs first.
+   *
+   *     can: { create: false, delete: ({ tenant }) => isOwner(tenant) }
+   */
+  can?: Partial<Record<Operation, Permission>>
   /** Offered when rows are ticked, beside the panel's own Delete. */
   bulkActions?: BulkAction<Row>[]
   /** The sidebar's icon: import { Package } from 'lucide-react'. */
@@ -580,6 +605,23 @@ export function defineResource<Row>() {
       throw new Error(`[press] ${definition.name} is read-only, so it has no bulk actions`)
     }
 
+    const can = (definition as { can?: Partial<Record<Operation, Permission>> }).can ?? {}
+
+    if (definition.readOnly && Object.keys(can).length > 0) {
+      throw new Error(`[press] ${definition.name} is read-only, so nobody may create, edit or delete it; say one or the other`)
+    }
+
+    for (const [operation, permission] of Object.entries(can)) {
+      if (!['create', 'update', 'delete'].includes(operation)) throw new Error(`[press] ${definition.name}: can.${operation} is not one of create, update, delete`)
+      if (typeof permission !== 'boolean' && typeof permission !== 'function') throw new Error(`[press] ${definition.name}: can.${operation} is true, false or a function`)
+    }
+
+    for (const action of bulkActions) {
+      if (action.can !== undefined && typeof action.can !== 'boolean' && typeof action.can !== 'function') {
+        throw new Error(`[press] ${definition.name}: the bulk action ${action.name}'s can is true, false or a function`)
+      }
+    }
+
     for (const [index, name] of bulkNames.entries()) {
       if (name === 'delete') throw new Error(`[press] ${definition.name}: 'delete' is the panel's own bulk action`)
       if (bulkNames.indexOf(name) !== index) throw new Error(`[press] ${definition.name}: two bulk actions are named ${name}`)
@@ -611,6 +653,7 @@ export function defineResource<Row>() {
       perPage: definition.perPage ?? 10,
       mode: definition.mode ?? 'server',
       readOnly: definition.readOnly ?? false,
+      can,
       bulkActions,
       ...(definition.icon ? { icon: definition.icon } : {}),
       ...(definition.description ? { description: definition.description } : {}),
@@ -1348,4 +1391,23 @@ export function humanize(key: string): string {
 /** What a bulk action's toast says: "3 products published." with `done`, else "Publish: 3 products.". */
 export function bulkToast(bulk: Pick<BulkAction, 'label' | 'done'>, count: number, noun: string): string {
   return bulk.done ? `${count} ${noun} ${bulk.done}.` : `${bulk.label}: ${count} ${noun}.`
+}
+
+/**
+ * Whether this visitor may create, edit or delete the resource's records -
+ * never on a read-only one. Asked where a button is drawn and again where
+ * the action runs.
+ */
+export async function allows(resource: Pick<Resource, 'readOnly' | 'can'>, operation: Operation, context: SourceContext): Promise<boolean> {
+  if (resource.readOnly) return false
+
+  return granted(resource.can[operation], context)
+}
+
+/** Whether a permission, said or not, lets this visitor in. */
+export async function granted(permission: Permission | undefined, context: SourceContext): Promise<boolean> {
+  if (permission === undefined) return true
+  if (typeof permission === 'boolean') return permission
+
+  return (await permission(context)) === true
 }

@@ -11,7 +11,7 @@ import {
   useCallback,
   useEffect,
   useRef,
-  useState,
+  useTransition,
   useSyncExternalStore,
 } from "react";
 
@@ -98,7 +98,11 @@ export default function Link<H extends Route>({
   // has no host to render it with, and the anchor has to hydrate as sent.
   const host = useSyncExternalStore(noSubscription, browserHost, noHost);
   const href = placeHref(search ? withSearch(path, search as object) : path, host) as Route;
-  const [pending, setPending] = useState(false);
+  // A transition rather than a flag: the router's own transition, started
+  // while this async action runs, joins it, so pending lasts until the page
+  // is on screen - navigate() resolves when the tree is handed to React,
+  // and a page that suspends commits after that.
+  const [pending, startPending] = useTransition();
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const prefetchStrategy =
@@ -128,14 +132,29 @@ export default function Link<H extends Route>({
   }, [prefetchStrategy, doPrefetch]);
 
   // The link prefetches as it comes into view - the bytes, so a click finds
-  // them however quick it is. See viewportPrefetch.
-  const anchor = useRef<HTMLAnchorElement | null>(null);
+  // them however quick it is. See viewportPrefetch. The caller's ref still
+  // fills - a dialog moving focus to its link needs the element as much as
+  // the observer does - and a cleanup it returns is run, as React would
+  // have: a wrapper that dropped it left the caller's listeners attached.
+  const attach = useCallback(
+    (node: HTMLAnchorElement) => {
+      const watching = prefetchStrategy === "hover" ? prefetchWhenVisible(node, () => doPrefetch()) : undefined;
+      let release: (() => void) | void;
 
-  useEffect(() => {
-    if (prefetchStrategy !== "hover") return;
+      if (typeof callerRef === "function") release = callerRef(node) as (() => void) | void;
+      else if (callerRef) (callerRef as { current: HTMLAnchorElement | null }).current = node;
 
-    return prefetchWhenVisible(anchor.current, () => doPrefetch());
-  }, [prefetchStrategy, doPrefetch]);
+      return () => {
+        watching?.();
+
+        if (typeof callerRef === "function") {
+          if (typeof release === "function") release();
+          else callerRef(null);
+        } else if (callerRef) (callerRef as { current: HTMLAnchorElement | null }).current = null;
+      };
+    },
+    [prefetchStrategy, doPrefetch, callerRef],
+  );
 
   const handleClick = useCallback(
     (e: MouseEvent<HTMLAnchorElement>) => {
@@ -151,7 +170,6 @@ export default function Link<H extends Route>({
       if (href.startsWith("#")) return;
 
       e.preventDefault();
-      setPending(true);
 
       // A hover that had not yet prefetched: the click is the navigation, and
       // a prefetch of the page being left for, firing after it, is a request
@@ -162,13 +180,12 @@ export default function Link<H extends Route>({
         hoverTimer.current = null;
       }
 
-      // navigate() returns a Promise — clear pending when it resolves or rejects
       const nav = (window as any).__rsc_navigate;
-      const promise = nav?.(href, { replace, preserveScroll });
-      promise?.then(
-        () => setPending(false),
-        () => setPending(false),
-      );
+      startPending(async () => {
+        // A failed navigation is the router's to report; the link is only
+        // no longer pending.
+        await nav?.(href, { replace, preserveScroll })?.catch(() => {});
+      });
     },
     [href, replace, preserveScroll, onClick],
   );
@@ -243,14 +260,7 @@ export default function Link<H extends Route>({
   return (
     <LinkStatusContext.Provider value={{ pending }}>
       <a
-        // The caller's ref still fills: a dialog moving focus to its link
-        // needs the element as much as the observer above does.
-        ref={(node) => {
-          anchor.current = node;
-
-          if (typeof callerRef === "function") callerRef(node);
-          else if (callerRef) (callerRef as { current: HTMLAnchorElement | null }).current = node;
-        }}
+        ref={attach}
         href={href}
         // The mark the bootstrap script's click listener looks for: a tap
         // on this before the router exists is held for it. See earlyClicks.

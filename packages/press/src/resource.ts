@@ -351,6 +351,13 @@ export type Permission = boolean | ((context: SourceContext) => boolean | Promis
 /** What a resource's `can` decides, each on its own. */
 export type Operation = 'create' | 'update' | 'delete'
 
+/**
+ * The most rows one bulk action takes, unless a resource says its own
+ * bulkLimit. The ids are whatever was posted, and each one is a find: a table
+ * ticks a page of rows, or a small table whole.
+ */
+export const BULK_LIMIT = 1000
+
 export interface BulkAction<Row = any> {
   /** Identifies it in the call; 'delete' is the panel's own. */
   name: string
@@ -389,6 +396,8 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   /** Who may create, edit and delete - see allows(). */
   can: Partial<Record<Operation, Permission>>
   bulkActions: BulkAction<Row>[]
+  /** The most rows one bulk action, Delete included, is sent at a time. */
+  bulkLimit: number
   /** The sidebar's icon: a lucide icon, or any component. */
   icon?: ComponentType<{ className?: string }>
   description?: string
@@ -436,6 +445,11 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
   can?: Partial<Record<Operation, Permission>>
   /** Offered when rows are ticked, beside the panel's own Delete. */
   bulkActions?: BulkAction<Row>[]
+  /**
+   * The most rows one bulk action, Delete included, is sent at a time: 1000
+   * unless said. Each id is a find, so this is how many a click may cost.
+   */
+  bulkLimit?: number
   /** The sidebar's icon: import { Package } from 'lucide-react'. */
   icon?: ComponentType<{ className?: string }>
   /** Under the page's heading. */
@@ -622,6 +636,10 @@ export function defineResource<Row>() {
       }
     }
 
+    if (definition.bulkLimit !== undefined && !(Number.isInteger(definition.bulkLimit) && definition.bulkLimit > 0)) {
+      throw new Error(`[press] ${definition.name}: bulkLimit is a whole number of rows, 1 or more`)
+    }
+
     for (const [index, name] of bulkNames.entries()) {
       if (name === 'delete') throw new Error(`[press] ${definition.name}: 'delete' is the panel's own bulk action`)
       if (bulkNames.indexOf(name) !== index) throw new Error(`[press] ${definition.name}: two bulk actions are named ${name}`)
@@ -655,6 +673,7 @@ export function defineResource<Row>() {
       readOnly: definition.readOnly ?? false,
       can,
       bulkActions,
+      bulkLimit: definition.bulkLimit ?? BULK_LIMIT,
       ...(definition.icon ? { icon: definition.icon } : {}),
       ...(definition.description ? { description: definition.description } : {}),
       ...(definition.preview ? { preview: definition.preview } : {}),

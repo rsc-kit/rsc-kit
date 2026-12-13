@@ -2,7 +2,7 @@
 
 // Relative, not '@rsc-kit/core/action': the plugin's alias maps the package
 // specifier onto src/js/, and this module is src/action.ts.
-import { createActionClient, fieldErrors } from '../../../src/action'
+import { createActionClient, fieldErrors, refuse } from '../../../src/action'
 import { renderCard } from './ssrRender'
 
 const action = createActionClient({ onError: () => 'Something went wrong.' })
@@ -199,7 +199,14 @@ export const signup = open
       },
     },
   } as never)
-  .handler(async ({ input }) => ({ welcomed: (input as { email: string }).email }))
+  .handler(async ({ input }) => {
+    const { email } = input as { email: string }
+
+    // A refusal about the form, not a field: what formError shows.
+    if (email === 'taken@example.com') refuse('That address already has an account.')
+
+    return { welcomed: email }
+  })
 
 // Reads the row through cache() before writing it, as a guard would have,
 // then asks for the page again. The re-render must see the write.

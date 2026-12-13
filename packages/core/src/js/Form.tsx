@@ -744,12 +744,19 @@ export default function Form<
   const answer = answerOf(posted);
   const postedRefusal = resultOf(answer?.result);
   const keptValues = () => (answer?.kept ? decodeFormData<T>(formDataOf(answer.kept)) : undefined);
-  const [errors, setErrors] = useState<Record<string, string[]>>(() => postedRefusal?.errors ?? {});
+  // A refusal not about a field sits under the form's own key, as it does
+  // after a javascript submit, so formError shows it either way.
+  const postedFormLevel = postedRefusal?.serverError === undefined ? null : [postedRefusal.serverError];
+  const [errors, setErrors] = useState<Record<string, string[]>>(
+    () => postedRefusal?.errors ?? (postedFormLevel ? { "": postedFormLevel } : {}),
+  );
   // A refusal's data, tied to the exact form-level error it came with: when
   // that entry is cleared or replaced - the next submit, a success,
   // clearErrors() - the data goes with it, without every place that touches
   // the errors having to know.
-  const [refusal, setRefusal] = useState<{ for: string[]; data: unknown } | null>(null);
+  const [refusal, setRefusal] = useState<{ for: string[]; data: unknown } | null>(() =>
+    postedFormLevel && postedRefusal?.refusal !== undefined ? { for: postedFormLevel, data: postedRefusal.refusal } : null,
+  );
   const [touched, setTouched] = useState<Record<string, boolean>>({});
 
   const [validating, setValidating] = useState(0);

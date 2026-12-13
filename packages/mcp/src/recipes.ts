@@ -3566,7 +3566,9 @@ gets ROWS, each found with the source's find() as the visitor - an id that is
 not theirs never reaches it - after authorize. destructive asks first. The
 toast says "3 products published." with done: 'published' (else "Publish: 3
 products."), or run's own string. 'delete' is
-reserved, and a readOnly resource with bulkActions throws.
+reserved, and a readOnly resource with bulkActions throws. One action takes
+1000 ids (each a find()), refused before any lookup; bulkLimit: 5000 on the
+resource raises it.
 
 TABLE MODE: 'server' - each search/filter/sort/page is a request, list() gets
 one page (perPage a number), state is in the url (links, back button, works

@@ -188,8 +188,8 @@ function testScripts(o: Options): Record<string, string> {
 export function packageJson(o: Options): string {
   const deps: Record<string, string> = {
     '@rsc-kit/core': o.core,
-    react: '^19.2.5',
-    'react-dom': '^19.2.5',
+    react: '^19.3.1',
+    'react-dom': '^19.3.1',
   }
 
 

@@ -958,6 +958,10 @@ new build (useAppUpdate), the next navigation is a document load; a payload
 naming a client reference the page lacks reloads like a missing chunk. Do
 NOT add prefetch={false} or reload logic in the app for "client reference
 not found" - it is the package's, and fixed.
+The tapped Link stays pending (data-pending, useLinkStatus) until that
+document arrives, and tapping it again waits on the same navigation rather
+than asking again. A standalone PWA shows no browser spinner, so style
+a[data-pending] for the feedback; do NOT debounce or disable links in the app.
 
 TURNING IT OFF: remove offline and deploy. A build without offline writes a
 /sw.js that deletes the caches, unregisters and reloads the pages the old

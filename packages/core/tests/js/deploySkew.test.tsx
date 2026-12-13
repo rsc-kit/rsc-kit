@@ -34,6 +34,18 @@ let loaded: string[] = []
 let unkeyed: string[] = []
 const realFetch = globalThis.fetch
 
+/**
+ * Whether a navigation has settled within a moment. One that sent the page
+ * to load the document does not: the page is leaving, and the tapped link
+ * keeps showing it is busy until the next one replaces it.
+ */
+function settles(navigation: Promise<void>): Promise<'settled' | 'pending'> {
+  return Promise.race([
+    navigation.then(() => 'settled' as const, () => 'settled' as const),
+    new Promise<'pending'>((resolve) => setTimeout(() => resolve('pending'), 50)),
+  ])
+}
+
 /** A host on build B, answering 409 to a client that says it is another build. */
 function installServer() {
   ;(globalThis as { fetch: unknown }).fetch = async (input: unknown, init?: { headers?: Record<string, string> }) => {
@@ -107,7 +119,7 @@ describe('a client of the last build', () => {
     // Seeded from the document, which is build A's.
     setVersion('build-a')
 
-    await navigate('/login?next=%2Fagent' as never).catch(() => {})
+    expect(await settles(navigate('/login?next=%2Fagent' as never))).toBe('pending')
 
     expect(requests).toEqual([{ url: '/login?next=%2Fagent', version: 'build-a' }])
     expect(loaded).toEqual(['/login?next=%2Fagent'])
@@ -147,12 +159,11 @@ describe('a client of the last build', () => {
     try {
       const before = seen()
 
-      await navigate('/login' as never).catch(() => {})
-      await new Promise((r) => setTimeout(r, 10))
+      await settles(navigate('/told' as never))
 
       expect(told).toEqual([{ type: 'rsc-kit:server-build', version: 'build-b' }])
       expect(order).toEqual(['told'])
-      expect(recorded.slice(before)).toEqual(['/login'])
+      expect(recorded.slice(before)).toEqual(['/told'])
       expect(updated).toBe(1)
     } finally {
       delete (navigator as { serviceWorker?: unknown }).serviceWorker
@@ -177,11 +188,10 @@ describe('a client of the last build', () => {
     ;(globalThis as { __RSC_OFFLINE__?: boolean }).__RSC_OFFLINE__ = false
 
     try {
-      await navigate('/login' as never).catch(() => {})
-      await new Promise((r) => setTimeout(r, 10))
+      await settles(navigate('/untold' as never))
 
       expect(told).toEqual([])
-      expect(loaded).toEqual(['/login'])
+      expect(loaded).toEqual(['/untold'])
     } finally {
       delete (globalThis as { __RSC_OFFLINE__?: boolean }).__RSC_OFFLINE__
       delete (navigator as { serviceWorker?: unknown }).serviceWorker
@@ -192,19 +202,75 @@ describe('a client of the last build', () => {
     setVersion('build-a')
     updated = true
 
-    await navigate('/login' as never)
+    expect(await settles(navigate('/announced' as never))).toBe('pending')
 
     expect(requests).toEqual([])
-    expect(loaded).toEqual(['/login'])
+    expect(loaded).toEqual(['/announced'])
   })
 
   test('the same build is answered with the payload', async () => {
     setVersion('build-b')
 
-    await navigate('/login' as never)
+    await navigate('/current' as never)
 
-    expect(requests).toEqual([{ url: '/login', version: 'build-b' }])
+    expect(requests).toEqual([{ url: '/current', version: 'build-b' }])
     expect(loaded).toEqual([])
+  })
+})
+
+describe('taps while the next page is on its way', () => {
+  test('a second tap on the link is the same navigation: one request, one document load', async () => {
+    // Four taps after a deploy, on a phone, were four requests for one url,
+    // each aborted by the next - and a browser answers one url one request
+    // at a time, so each waited out the one before it.
+    setVersion('build-a')
+
+    const first = navigate('/again' as never)
+    const second = navigate('/again' as never)
+
+    expect(second).toBe(first)
+    expect(await settles(second)).toBe('pending')
+    expect(requests).toEqual([{ url: '/again', version: 'build-a' }])
+    expect(loaded).toEqual(['/again'])
+  })
+
+  test('told 409, the document load is not reported as a failed navigation', async () => {
+    setVersion('build-a')
+
+    const failures: unknown[] = []
+    const heard = (event: Event) => failures.push((event as CustomEvent).detail)
+
+    window.addEventListener('rsc-navigate-error', heard)
+
+    try {
+      expect(await settles(navigate('/quiet' as never))).toBe('pending')
+      expect(failures).toEqual([])
+    } finally {
+      window.removeEventListener('rsc-navigate-error', heard)
+    }
+  })
+
+  test('after a 409, a tap on another link loads that document without asking', async () => {
+    // The once-per-url guard refused a second load from the same page, so
+    // the other link was told 409 and went nowhere.
+    setVersion('build-a')
+
+    void navigate('/first' as never)
+    await settles(navigate('/first' as never))
+    void navigate('/second' as never)
+    await new Promise((r) => setTimeout(r, 10))
+
+    expect(requests).toEqual([{ url: '/first', version: 'build-a' }])
+    expect(loaded).toEqual(['/first', '/second'])
+  })
+
+  test('the same build: a second tap after the first landed asks again', async () => {
+    setVersion('build-b')
+
+    await navigate('/twice' as never)
+    await navigate('/twice' as never)
+
+    expect(requests).toHaveLength(2)
   })
 })
 
@@ -224,7 +290,7 @@ describe('a prefetch from the last build', () => {
     expect(updated).toBe(true)
 
     // The tap the visitor does make, then, is one document load.
-    await navigate('/agent' as never)
+    expect(await settles(navigate('/agent' as never))).toBe('pending')
 
     expect(loaded).toEqual(['/agent'])
     expect(requests).toHaveLength(1)

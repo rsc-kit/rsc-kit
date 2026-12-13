@@ -229,6 +229,11 @@ newer build is live, the next navigation is a document load from the new build.
   worker serves the previous build's document from its cache while the new one
   installs. Without it, that navigation ended on the route's error boundary
   with "client reference not found".
+- **The link stays pending through the reload.** The `Link` tapped keeps its
+  `data-pending` attribute, and `useLinkStatus()` its `pending`, until the new
+  document arrives, and tapping it again waits on the same navigation rather
+  than asking again. An installed app shows no browser spinner, so style
+  `a[data-pending]` if a tap needs to look answered.
 - **Why there is no fallback to `/`.** Answering an unknown url with the cached
   home page was tried. The document *is* the page here, so the visitor got the
   home page's markup under the address they asked for, and it didn't hydrate.

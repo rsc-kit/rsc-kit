@@ -191,8 +191,8 @@ export async function POST(request: Request): Promise<Response> {
 ## More than one server
 
 `memory()` counts in one process, and each process counts on its own: behind
-three servers, five a minute is fifteen. Give the limiter a store they share,
-here on Redis 7:
+three servers, five a minute is fifteen. Give the limiter a store they share.
+On Redis 7:
 
 ```ts title="src/lib/rate-limit-store.ts"
 import type { Store } from './rate-limit'
@@ -218,6 +218,50 @@ export const shared: Store = {
 ```ts
 limiter(5, 60_000, shared)
 ```
+
+### On Postgres
+
+One statement counts, so two requests at the same moment never get the same
+count:
+
+```sql
+create unlogged table rate_limits (
+  key text primary key,
+  count integer not null,
+  reset_at timestamptz not null
+);
+```
+
+```ts title="src/lib/rate-limit-store.ts"
+import type { Store } from './rate-limit'
+import { sql } from './db' // postgres.js, or Bun.sql
+
+export const shared: Store = {
+  async increment(key, windowMs) {
+    const [row] = await sql`
+      insert into rate_limits (key, count, reset_at)
+      values (${key}, 1, now() + ${windowMs} * interval '1 millisecond')
+      on conflict (key) do update set
+        count    = case when rate_limits.reset_at > now() then rate_limits.count + 1 else 1 end,
+        reset_at = case when rate_limits.reset_at > now() then rate_limits.reset_at else excluded.reset_at end
+      returning count, reset_at`
+
+    return { count: row.count, resetAt: row.reset_at }
+  },
+  async reset(key) {
+    await sql`delete from rate_limits where key = ${key}`
+  },
+}
+```
+
+- `unlogged` skips the write-ahead log, which a count that lasts a minute does
+  not need. A crash empties the table, and every count starts again.
+- A key whose window has ended starts again at 1 in place, so expired rows are
+  only clutter. Clear them now and then:
+  `delete from rate_limits where reset_at < now()`.
+
+A store has the same shape as ideal-auth's `RateLimitStore`, so an app on
+ideal-auth hands this one to `createRateLimiter` as it is.
 
 On Cloudflare Workers, the
 [Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)

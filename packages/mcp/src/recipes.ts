@@ -1315,7 +1315,9 @@ answers 429 with Retry-After. BETTER AUTH'S rateLimit COVERS ONLY ITS
 /api/auth HANDLER: auth.api calls from an action are NOT counted - limit that
 action yourself. More than one process: give the limiter a shared store
 (Store: increment(key, windowMs) -> { count, resetAt }, reset(key)),
-e.g. Redis. Laravel/Go: throttle middleware on the action (#[Middleware
+e.g. Redis, or Postgres: one INSERT ... ON CONFLICT (key) DO UPDATE that
+restarts the count at 1 once reset_at has passed, RETURNING count, reset_at
+(an unlogged table). Laravel/Go: throttle middleware on the action (#[Middleware
 ('throttle:5,1')], a Go "throttle" on rsckit.ClientIP(ctx)) or 'throttle:60,1'
 in middleware.ts. Floods: the CDN's rate limiting, not the app. Do NOT key on
 X-Forwarded-For yourself - the visitor writes it.

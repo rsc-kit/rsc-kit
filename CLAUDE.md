@@ -488,8 +488,14 @@ What the build refuses and what it leaves to the first visit are deliberately
 apart. Reading the visitor fails the build - no copy can be kept for everyone.
 `connection()` alone is the page saying it is per request: not a failure. No
 backend at build (a Laravel or Go app whose CI builds JS alone), a redirect,
-`notFound()`, a timeout, a boundary fallback: a `dynamic` result with a reason,
-and the page renders on first visit exactly as before. `export const prerender
+`notFound()`, a timeout, a boundary fallback, a render that threw: a `dynamic`
+result with a reason, and the page renders on first visit exactly as before.
+The throw is the one that differs from a frozen page, which fails the build:
+a revalidate page was a first visit until this rendered it at build, so a host
+that builds without the app's `DATABASE_URL` - homeport does, by design - would
+otherwise have stopped building every app with one. `RSC_PRERENDER_REVALIDATE=0`
+skips them all, for a host whose one build serves many deployments (previews,
+apps made from a template) and would bake its environment into each. `export const prerender
 = false` on the page or a layout skips the render for output only the server
 can produce; a guarded route and an unlisted `[param]` route are skipped too,
 since the probe runs no middleware and a pattern shell is no copy of any page.

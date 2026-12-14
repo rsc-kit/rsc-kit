@@ -1954,10 +1954,28 @@ describe("a revalidate page", () => {
     expect(files.size).toBe(0);
   });
 
-  test("that failed to render fails the build", async () => {
-    const { results } = await build([route()], () => shell({ error: "boom", renderFailure: "db down" }));
+  test("that throws at build is left to its first visit, saying why: the build may have no database", async () => {
+    const thrown = await build([route()], () => shell({ error: "boom" }));
+    const caught = await build([route()], () => shell({ renderFailure: "connect ECONNREFUSED 127.0.0.1:5432" }));
 
-    expect(results[0]).toMatchObject({ type: "error", reason: "db down" });
+    expect(thrown.results[0]).toMatchObject({ type: "dynamic", revalidate: 60 });
+    expect(thrown.results[0].reason).toContain("threw at build (boom)");
+    expect(caught.results[0].reason).toContain("threw at build (connect ECONNREFUSED 127.0.0.1:5432)");
+    expect(caught.results[0].reason).toContain("first visit");
+    expect(thrown.files.size + caught.files.size).toBe(0);
+  });
+
+  test("RSC_PRERENDER_REVALIDATE=0 leaves every revalidate page to its first visit", async () => {
+    process.env.RSC_PRERENDER_REVALIDATE = "0";
+
+    try {
+      const { results, files } = await build([route()]);
+
+      expect(results).toEqual([]);
+      expect(files.size).toBe(0);
+    } finally {
+      delete process.env.RSC_PRERENDER_REVALIDATE;
+    }
   });
 
   test("is not part of a static export, which has no server to refresh it", async () => {

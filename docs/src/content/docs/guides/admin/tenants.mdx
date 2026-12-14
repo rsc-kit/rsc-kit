@@ -39,6 +39,52 @@ public function allowed(): bool
 }
 ```
 
+## One policy for every resource
+
+`authorize` is also asked about each resource, with a second argument: the
+resource and what the visitor would do with it.
+
+```ts
+authorize: async (params, ask) => {
+  const user = await currentUser()
+
+  if (!user?.isAdmin) return false
+
+  return !ask || user.may(ask.operation, ask.resource)
+},
+```
+
+`ask` is absent for the panel itself, and otherwise one of:
+
+| `ask.operation` | Asked before |
+| --- | --- |
+| `'view'` | The resource is in the panel at all: its link, its pages, its dashboard card. A no is a 404, and every action on it is refused. |
+| `'create'`, `'update'`, `'delete'` | The New button, the edit link and page, Delete alone and in bulk |
+| `'export'` | The Download button and the CSV route |
+| `'action'` | A bulk, row or resource action, named in `ask.action` |
+
+It is asked first, and a resource's own [`can`](/guides/admin/tables/) after,
+so either can refuse. Each question is asked once a request. An `authorize`
+that takes no second argument answers the same for both, so nothing changes
+for one written before. A relation still shows the titles and choices of a
+resource the visitor may not view: a product names its category whether or not
+categories has a link.
+
+With Laravel, hand both to a Gate:
+
+```ts
+authorize: (params, ask) => rpc('Admin.allowed', ask ?? null),
+```
+
+```php title="app/Rsc/Admin.php"
+public function allowed(?array $ask): bool
+{
+    return $ask === null
+        ? Gate::allows('viewAdmin')
+        : Gate::allows("{$ask['operation']}-{$ask['resource']}");
+}
+```
+
 ## The signed-in user
 
 `user` fills the sidebar's footer: a name, and an email and avatar if it has

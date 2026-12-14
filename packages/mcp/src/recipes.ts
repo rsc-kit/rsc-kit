@@ -3624,6 +3624,13 @@ action), its pages 404, and the action is refused when it runs - the button
 is not the guard. readOnly and can together throw: readOnly is everyone
 refused all three.
 
+ONE POLICY: the panel's authorize(params, ask?) is also asked about each
+resource, before its can: ask is { resource, operation: 'view' | 'create' |
+'update' | 'delete' | 'export' } or { resource, operation: 'action', action }.
+No ask is the panel itself. 'view' false hides the resource (no link, 404,
+every action on it refused); relations still show its titles. Asked once per
+question per request; an authorize ignoring ask answers the same for both.
+
 TABLE MODE: 'server' - each search/filter/sort/page is a request, list() gets
 one page (perPage a number), state is in the url (links, back button, works
 without JS); for data that grows. 'client' - list() is called once with

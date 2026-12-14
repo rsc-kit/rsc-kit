@@ -7,7 +7,7 @@ import type { PluginManifest, PluginRequest } from '../src/installable'
 import { memorySource } from '../src/memory'
 import { definePanel } from '../src/admin/panel'
 import { theme } from './theme'
-import { allowedResource, panelAt, resourcesFor } from '../src/admin/registry'
+import { allowedResource, panelAt, unguarded } from '../src/admin/registry'
 import { defineResource, WrittenError } from '../src/resource'
 import type { Tenant } from '../src/resource'
 import { signedHeaders, verifyPluginRequest } from '../src/signing'
@@ -251,7 +251,7 @@ describe('an installed plugin', () => {
     await install(acme)
 
     expect((await allowedResource('/installs', 'reviews')).resource.label).toBe('Reviews')
-    expect((await resourcesFor(panelAt('/installs'), { tenant: globex })).map((resource) => resource.name)).toEqual(['products'])
+    expect((await unguarded(panelAt('/installs'), { tenant: globex })).map((resource) => resource.name)).toEqual(['products'])
 
     current = globex
     await expect(allowedResource('/installs', 'reviews')).rejects.toThrow('no resource reviews')

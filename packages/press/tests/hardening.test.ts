@@ -203,13 +203,13 @@ describe('the layout', () => {
   })
 
   test('asks the app once per request who the visitor is and what is installed, however many parts draw', async () => {
-    const asked = { authorize: 0, current: 0, tenants: 0, installed: 0 }
+    const asked = { authorize: 0, about: 0, current: 0, tenants: 0, installed: 0 }
     const store = memoryInstallations('h-once')
     const panel = definePanel({
       theme: reading,
       path: '/h-once',
       resources: [categories()],
-      authorize: () => (asked.authorize++, true),
+      authorize: (_, ask) => (ask ? asked.about++ : asked.authorize++, true),
       user: () => ({ name: 'Ada' }),
       tenancy: { tenants: () => (asked.tenants++, [acme]), current: () => (asked.current++, acme), switch: () => {} },
       installs: { store: { ...store, list: (tenant) => (asked.installed++, store.list(tenant)) } },
@@ -221,8 +221,9 @@ describe('the layout', () => {
       await Promise.all([resolved(shell.brand), resolved(shell.nav), resolved(shell.crumbs), resolved(shell.user)])
     })
 
-    // tenants() is also the switcher's list, asked for once more by the part that draws it.
-    expect(asked).toEqual({ authorize: 1, current: 1, tenants: 2, installed: 1 })
+    // tenants() is also the switcher's list, asked for once more by the part
+    // that draws it. The one resource is asked about once: may they see it.
+    expect(asked).toEqual({ authorize: 1, about: 1, current: 1, tenants: 2, installed: 1 })
   })
 })
 

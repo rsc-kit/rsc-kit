@@ -21,7 +21,8 @@ import {
 import { digestOf, fetchManifest, RESERVED, scopeWords } from '../installable.js'
 import type { Installs } from '../installable.js'
 import type { PanelPlugin } from '../plugin.js'
-import { allowOf, contextOf, paramsAt, pathAt, registerPanel, resourcesFor, segmentsOf } from './registry.js'
+import { allowOf, askerOf, contextOf, paramsAt, pathAt, registerPanel, resourcesFor, segmentsOf, unguarded, viewable } from './registry.js'
+import type { Asker, Authorize } from './registry.js'
 import type { PanelHandle, PanelParams, PanelVisit, Tenancy } from './registry.js'
 import { allows, countOf, filterQuery, granted, humanize, relatedRows } from '../resource.js'
 import type { Column, Field, Filter, Option, Resource, SourceContext } from '../resource.js'
@@ -54,8 +55,20 @@ export interface PanelDefinition {
    * save, delete and switch - an action is reachable without the page that
    * rendered it, so a guard on the pages alone would not be one. A refusal is
    * a 404. The panel has no login of its own: this asks the app's.
+   *
+   * Asked again with a second argument about one resource - { resource,
+   * operation: 'view' | 'create' | 'update' | 'delete' | 'export' } or
+   * { resource, operation: 'action', action } - before that resource's own
+   * can. One policy for every resource:
+   *
+   *     authorize: async (params, ask) => {
+   *       const user = await currentUser()
+   *       return !!user && (!ask || user.may(ask.operation, ask.resource))
+   *     }
+   *
+   * An authorize that takes no second argument answers the same for both.
    */
-  authorize?: (params: PanelParams) => boolean | Promise<boolean>
+  authorize?: Authorize
   /** Who is signed in, for the sidebar's footer. */
   user?: () => PanelUser | null | Promise<PanelUser | null>
   /** Sign the visitor out. Runs in a server action; the visitor lands on /. */
@@ -212,7 +225,7 @@ export function definePanel(definition: PanelDefinition) {
 
   /** The form's fields, each relation given its choices - a block's too: the create form's, or the edit form's. */
   async function fieldsFor(resource: Resource, context: SourceContext, editing = false): Promise<Field[]> {
-    const of = choices(context, await available(context))
+    const of = choices(context, await related(context))
     const filled = (fields: Field[]): Promise<Field[]> =>
       Promise.all(
         fields.map(async (field) => {
@@ -234,7 +247,23 @@ export function definePanel(definition: PanelDefinition) {
   // action changed - so a switch or an install is seen by the page after it.
   const allowed = cache(async (base: string) => authorize(visitAt(base).params))
   const visitor = cache(async (base: string) => ((await allowed(base)) ? contextOf(visitAt(base)) : null))
-  const available = cache((context: SourceContext) => resourcesFor(handle, context))
+  // The panel's authorize, asked about one resource: once per question per request.
+  const asker = cache((base: string): Asker => {
+    const ask = askerOf(visitAt(base))
+    const asked = new Map<string, Promise<boolean>>()
+
+    return (question) => {
+      const key = JSON.stringify(question)
+
+      if (!asked.has(key)) asked.set(key, ask(question))
+
+      return asked.get(key)!
+    }
+  })
+  // The resources this visitor may see, each permission behind authorize.
+  const available = cache(async (base: string, context: SourceContext) => viewable(await resourcesFor(handle, context, asker(base)), asker(base)))
+  // Every resource, for a relation's choices and titles.
+  const related = cache((context: SourceContext) => unguarded(handle, context))
 
   /**
    * The panel's door: a refusal is a 404, so the panel's existence is not
@@ -250,7 +279,7 @@ export function definePanel(definition: PanelDefinition) {
 
     if (name === undefined) return context
 
-    return { resource: (await available(context)).find((resource) => resource.name === name) ?? notFound(), context }
+    return { resource: (await available(base, context)).find((resource) => resource.name === name) ?? notFound(), context }
   }
 
   /**
@@ -261,11 +290,12 @@ export function definePanel(definition: PanelDefinition) {
    * their boundaries, where a refusal can no longer change the status.
    */
   async function middleware(params: Record<string, string | undefined> = {}) {
-    const context = (await visitor(await baseOf(params))) ?? notFound()
+    const base = await baseOf(params)
+    const context = (await visitor(base)) ?? notFound()
 
     if (params.resource === undefined) return
 
-    const resource = (await available(context)).find((candidate) => candidate.name === params.resource) ?? notFound()
+    const resource = (await available(base, context)).find((candidate) => candidate.name === params.resource) ?? notFound()
 
     // An edit page changes a record: one this visitor may not edit is not
     // theirs to open. A new page cannot be told apart here - it has the
@@ -353,7 +383,7 @@ export function definePanel(definition: PanelDefinition) {
     const base = await baseOf(place)
     const context = await visitor(base)
 
-    return <theme.Nav items={context ? navOf(await available(context), base) : []} />
+    return <theme.Nav items={context ? navOf(await available(base, context), base) : []} />
   }
 
   function crumbsOf(listed: Resource[], base: string) {
@@ -373,7 +403,7 @@ export function definePanel(definition: PanelDefinition) {
     const base = await baseOf(place)
     const context = await visitor(base)
 
-    return context ? crumbsOf(await available(context), base) : <theme.Breadcrumbs root={base} title={title} labels={{}} />
+    return context ? crumbsOf(await available(base, context), base) : <theme.Breadcrumbs root={base} title={title} labels={{}} />
   }
 
   // The crumbs before they know the resources. A path with a segment has no
@@ -427,7 +457,7 @@ export function definePanel(definition: PanelDefinition) {
     const base = await baseOf(params)
     const context = await enter(base)
     const counts = await Promise.all(
-      (await available(context)).map(async (resource) => {
+      (await available(base, context)).map(async (resource) => {
         // An installed plugin is somebody else's server: one that is down
         // leaves its card blank, not the dashboard broken.
         const total = await countOf(resource.source, context)
@@ -485,7 +515,7 @@ export function definePanel(definition: PanelDefinition) {
       named.set(column.relation!, ids)
     }
 
-    const resources = await available(context)
+    const resources = await related(context)
     const titles = new Map(
       await Promise.all(
         [...named].map(async ([name, ids]) => {
@@ -515,13 +545,13 @@ export function definePanel(definition: PanelDefinition) {
       resource.filters.map(async (filter) => {
         if (filter.type !== 'select' || !filter.relation) return filter
 
-        const related = (await available(context)).find((candidate) => candidate.name === filter.relation)
+        const relation = (await related(context)).find((candidate) => candidate.name === filter.relation)
 
-        if (!related) throw new Error(`[press] ${resource.name}: the filter ${filter.key} names ${filter.relation}, which is not a resource of this panel`)
+        if (!relation) throw new Error(`[press] ${resource.name}: the filter ${filter.key} names ${filter.relation}, which is not a resource of this panel`)
 
-        const { rows } = await related.source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, context)
+        const { rows } = await relation.source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, context)
 
-        return { ...filter, options: rows.map((row) => ({ value: String(row[related.key]), label: String(row[related.title]) })) }
+        return { ...filter, options: rows.map((row) => ({ value: String(row[relation.key]), label: String(row[relation.title]) })) }
       }),
     )
   }

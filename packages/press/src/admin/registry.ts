@@ -3,7 +3,8 @@ import { callPlugin, manifestProblems, publicHttps, resourcesOf, wantsChange } f
 import type { Installs } from '../installable.js'
 import type { PanelPlugin, RecordChange } from '../plugin.js'
 import { tell } from '../plugin.js'
-import type { Resource, SourceContext, Tenant } from '../resource.js'
+import { granted } from '../resource.js'
+import type { Operation, Permission, Resource, SourceContext, Tenant } from '../resource.js'
 
 /**
  * The url's own segments a panel was reached under: a panel at '/[team]/admin'
@@ -45,12 +46,74 @@ export type Tenancy = TenancyOf &
       }
   )
 
+/**
+ * What the panel's authorize is asked beside the panel itself: one resource,
+ * and what the visitor would do with it. 'view' is the resource being in the
+ * panel at all - its link, its pages, its dashboard card; 'action' is a bulk,
+ * row or resource action, by name.
+ */
+export type PanelAsk =
+  | { resource: string; operation: 'view' | Operation | 'export' }
+  | { resource: string; operation: 'action'; action: string }
+
+/**
+ * Whether this request may use the panel - asked with no ask on every page
+ * and action - and, with one, whether it may do that to that resource. An
+ * authorize that ignores the second argument answers the same for both.
+ */
+export type Authorize = (params: PanelParams, ask?: PanelAsk) => boolean | Promise<boolean>
+
+/** One visit's authorize, its params filled in: true only for a literal true. */
+export type Asker = (ask: PanelAsk) => Promise<boolean>
+
+export function askerOf(panel: Pick<PanelVisit, 'authorize' | 'params'>): Asker {
+  return async (ask) => (await panel.authorize(panel.params, ask)) === true
+}
+
+/**
+ * The resource with the panel's authorize put in front of each of its own
+ * permissions: create, update and delete, each action's, export's. Every place
+ * that draws a button or runs one already asks those, so this is the one
+ * place the panel's answer goes in - and it is asked first, so a resource's
+ * can is never reached for a visitor the panel turned away.
+ */
+export function guarded(resource: Resource, ask: Asker): Resource {
+  const name = resource.name
+  const behind = (own: Permission | undefined, question: PanelAsk): Permission => async (context) =>
+    (await ask(question)) && (await granted(own, context))
+  const action = (named: string): PanelAsk => ({ resource: name, operation: 'action', action: named })
+
+  return {
+    ...resource,
+    can: {
+      create: behind(resource.can.create, { resource: name, operation: 'create' }),
+      update: behind(resource.can.update, { resource: name, operation: 'update' }),
+      delete: behind(resource.can.delete, { resource: name, operation: 'delete' }),
+    },
+    // The panel's own Delete is a delete, asked as one.
+    bulkActions: resource.bulkActions.map((bulk) => ({
+      ...bulk,
+      can: behind(bulk.can, bulk.name === 'delete' ? { resource: name, operation: 'delete' } : action(bulk.name)),
+    })),
+    rowActions: resource.rowActions.map((row) => ({ ...row, can: behind(row.can, action(row.name)) })),
+    resourceActions: resource.resourceActions.map((each) => ({ ...each, can: behind(each.can, action(each.name)) })),
+    export: resource.export && { ...resource.export, can: behind(resource.export.can, { resource: name, operation: 'export' }) },
+  }
+}
+
+/** The resources this visitor may see: authorize asked { operation: 'view' } of each. */
+export async function viewable(resources: Resource[], ask: Asker): Promise<Resource[]> {
+  const seen = await Promise.all(resources.map((resource) => ask({ resource: resource.name, operation: 'view' })))
+
+  return resources.filter((_, index) => seen[index])
+}
+
 /** What an action needs of a panel: its resources, who may use them, and whose rows they are. */
 export interface PanelHandle {
   /** As defined: '/admin', or '/[team]/admin'. */
   path: string
   resources: Resource[]
-  authorize: (params: PanelParams) => boolean | Promise<boolean>
+  authorize: Authorize
   plugins: PanelPlugin[]
   tenancy: Tenancy | null
   signOut: (() => void | Promise<void>) | null
@@ -142,7 +205,16 @@ export function allowOf(panel: PanelHandle): (url: URL) => boolean {
  * renamed a resource it reads, or added one with its name - is left out and
  * said so, rather than failing every page.
  */
-export async function resourcesFor(panel: PanelHandle, context: SourceContext): Promise<Resource[]> {
+export async function resourcesFor(panel: PanelHandle, context: SourceContext, ask: Asker): Promise<Resource[]> {
+  return (await unguarded(panel, context)).map((resource) => guarded(resource, ask))
+}
+
+/**
+ * The same, with no one's permissions in front: what a relation reads its
+ * choices and titles from. A resource the visitor may not open still names
+ * the category a product is in.
+ */
+export async function unguarded(panel: PanelHandle, context: SourceContext): Promise<Resource[]> {
   if (!panel.installs) return panel.resources
 
   const host = panel.resources.map((resource) => resource.name)
@@ -268,10 +340,14 @@ export async function resourceIn(panel: PanelVisit, name: string, { acting = fal
 
   if (!context) throw new ServerAuthorizationError('[press] no tenant chosen, or not one of this visitor\'s')
 
-  const resources = await resourcesFor(panel, context)
+  const ask = askerOf(panel)
+  const resources = await resourcesFor(panel, context, ask)
   const resource = resources.find((candidate) => candidate.name === name)
 
   if (!resource) throw new ServerAuthorizationError(`[press] no resource ${name} in the panel at ${panel.path}`)
+
+  // One the visitor may not see is one they may not change - whatever its own can says.
+  if (!(await ask({ resource: name, operation: 'view' }))) throw new ServerAuthorizationError(`[press] not allowed to use ${name}`)
 
   // A row or resource action is not an edit: a read-only list may have them.
   if (resource.readOnly && !acting) throw new ServerAuthorizationError(`[press] ${name} is read-only`)

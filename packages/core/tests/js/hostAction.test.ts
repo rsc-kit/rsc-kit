@@ -6,7 +6,7 @@
 // redirect do.
 
 import { afterEach, describe, expect, test } from 'bun:test'
-import { createActionClient, fieldErrors, refuse, type ActionResult } from '../../src/action'
+import { createActionClient, fieldErrors, limitOf, refuse, type ActionResult } from '../../src/action'
 import { hostAction } from '../../src/formArgs'
 import { ServerAuthenticationError } from '../../src/js/errors'
 import { notFound } from '../../src/notFound'
@@ -52,6 +52,24 @@ describe('hostAction', () => {
     answering(async () => refuse('Already shipped', undefined, { status: 409 }))
 
     expect(await call()).toEqual({ serverError: 'Already shipped' })
+  })
+
+  test("a backend's 429 is a rate limit, with its wait, for the host to answer with", async () => {
+    answering(async () => refuse('Too Many Attempts.', undefined, { status: 429, retryAfter: 42 }))
+
+    const result = await call()
+
+    expect(result).toEqual({ serverError: 'Too Many Attempts.' })
+    expect(limitOf(result)).toBe(42)
+    expect(Object.keys(result)).toEqual(['serverError'])
+  })
+
+  test("a backend's 429 without a wait is still a rate limit; another refusal is not", async () => {
+    answering(async () => refuse('Slow down.', undefined, { status: 429 }))
+    expect(limitOf(await call())).toBeNull()
+
+    answering(async () => refuse('Already shipped', undefined, { status: 409 }))
+    expect(limitOf(await call())).toBeUndefined()
   })
 
   test("a refusal with data carries it as the refusal, as the backend wrote it", async () => {
@@ -114,6 +132,12 @@ describe('a handler returning a stub result', () => {
     answering(async () => 'Cancelled')
 
     expect(await cancel()).toEqual({ data: 'Cancelled' })
+  })
+
+  test("hands a backend's 429 on as a rate limit of its own", async () => {
+    answering(async () => refuse('Too Many Attempts.', undefined, { status: 429, retryAfter: 42 }))
+
+    expect(limitOf(await cancel())).toBe(42)
   })
 
   test('hands a refusal on as its own, not as data', async () => {

@@ -361,6 +361,13 @@ export async function conformance(
     expect(isActionRefusal(error), 'raised as ' + String(error) + ', not as a refusal - is refusalStatus in the reply?')
     expect(error.refusalStatus === 429, 'status ' + String(error.refusalStatus))
     expect(String(error.message).includes('Slow down.'), 'message ' + JSON.stringify(error.message))
+
+    // Its Retry-After, as refusalRetryAfter, is what the renderer answers the
+    // action's own 429 with. Not required yet - a backend that sends none
+    // still refuses - but one that sends it sends seconds: abort(429, …,
+    // ['Retry-After' => 30]).
+    const wait = (error as Error & { retryAfter?: number }).retryAfter
+    expect(wait === undefined || wait === 30, 'retryAfter ' + String(wait) + ', not the 30 seconds Retry-After said')
   })
 
   await check('a refusal carries its data, its message and its status', async () => {

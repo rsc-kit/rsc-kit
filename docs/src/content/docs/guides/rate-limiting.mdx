@@ -331,6 +331,11 @@ class Contact
 - A `middleware.ts` that says `throttle:60,1` limits the pages and API routes
   below it. One page load asks once, so a throttle counts it once.
 - A refused call keeps its 429, and a form shows the message as `formError`.
+  The action answers 429 with the throttle's `Retry-After` and
+  `Vary: X-RSC-Action`, as a `refuse()` with `status: 429` does here. The
+  backend sends the wait as `refusalRetryAfter`; rsc-kit/laravel does from
+  0.39. Before that, and from a backend that sends none, the action answers
+  429 without `Retry-After`.
 
 ## Floods
 

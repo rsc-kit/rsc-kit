@@ -382,7 +382,12 @@ export function limitOf(result: unknown): number | null | undefined {
   return typeof result === 'object' && result !== null ? ((result as Record<symbol, number | null | undefined>)[LIMITED]) : undefined
 }
 
-function limited<R extends object>(result: R, error: ActionRefusal): R {
+/**
+ * Mark a result refused with a 429 as a rate limit, for the host to answer
+ * with: an action of the app's own, or a backend's whose reply said 429 -
+ * Laravel's throttle, Go's Refuse(429).
+ */
+export function limited<R extends object>(result: R, error: ActionRefusal): R {
   if (error.refusalStatus !== 429) return result
 
   return Object.defineProperty(result, LIMITED, { value: error.retryAfter ?? null })

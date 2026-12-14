@@ -803,6 +803,7 @@ export function definePanel(definition: PanelDefinition) {
         action={saveRecord.bind(null, base, resource.name, null)}
         fields={await fieldsFor(resource, context)}
         values={{}}
+        record={null}
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
         submit={format(messages.createSubmit, named)}
         cancel={to(base, resource.name)}
@@ -830,6 +831,7 @@ export function definePanel(definition: PanelDefinition) {
         action={saveRecord.bind(null, base, resource.name, id)}
         fields={editable(editFields)}
         values={valuesFor(editFields, record, true)}
+        record={id}
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
         submit={messages.saveChanges}
         cancel={to(base, resource.name)}

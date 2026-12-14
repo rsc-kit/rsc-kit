@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 import { Maximize2 } from 'lucide-react'
 import type { Field as FieldSpec } from '../resource.js'
@@ -6,6 +6,7 @@ import { format } from '../admin/messages.js'
 import { Button } from './components/ui/button.js'
 import { Field, FieldDescription, FieldError, FieldLabel } from './components/ui/field.js'
 import { useMessages } from './messages.js'
+import { RecordKey } from './record-key.js'
 
 /**
  * A field the app draws itself: its component edits the value, and press
@@ -27,6 +28,7 @@ export function CustomField({ id, field, value: stored, error }: { id: string; f
   const [open, setOpen] = useState(false)
   const { pending } = useFormStatus()
   const messages = useMessages()
+  const record = useContext(RecordKey)
   const invalid = error !== undefined
 
   // Escape closes the editor, as a dialog's does - unless the editor used it.
@@ -51,6 +53,7 @@ export function CustomField({ id, field, value: stored, error }: { id: string; f
       required={field.required}
       error={error}
       disabled={pending}
+      record={record}
     />
   )
 

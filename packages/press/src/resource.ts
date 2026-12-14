@@ -151,6 +151,11 @@ export interface CustomFieldProps<Value = unknown> {
   error: string | undefined
   /** True while the form is saving. */
   disabled: boolean
+  /**
+   * The key of the record being edited, as its url has it; null on a new
+   * record, and on a form that is not a resource's.
+   */
+  record: string | null
 }
 
 /**

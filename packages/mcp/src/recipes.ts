@@ -3960,7 +3960,8 @@ GIF, WebP, AVIF, PDF), and one with nothing provable under it ('text/*',
 A FIELD THE APP DRAWS (a page editor like Puck, a map): fields: { layout: {
 type: 'custom', component: Editor, layout: 'full' } } where Editor is a
 'use client' component taking CustomFieldProps<Value> from @rsc-kit/press:
-{ value, onChange, name, label, required, error, disabled }. The value is any
+{ value, onChange, name, label, required, error, disabled, record } (record:
+the edited record's key, null on create). The value is any
 JSON, posted as JSON and checked by the form schema; a nested refusal lands on
 the field as "path: message". layout: 'full' opens it over the whole screen
 from a button (drawn only once opened). The stored value is in the server-sent

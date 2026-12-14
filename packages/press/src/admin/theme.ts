@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from 'react'
-import type { Field, Filter, Format, TableMode, Tenant } from '../resource.js'
+import type { Field, Filter, Format, FormSection, TableMode, Tenant } from '../resource.js'
 
 /**
  * What a theme draws for an admin panel. The panel decides everything else:
@@ -225,6 +225,8 @@ export interface FormProps {
   fields: Field[]
   /** The record's values; empty on a create page. */
   values: Record<string, unknown>
+  /** Headings over the fields, as the resource says them; absent for one plain list. */
+  sections?: FormSection[]
   /** The submit button's words: Create product, Save changes. */
   submit: string
   /** Where cancelling goes. */

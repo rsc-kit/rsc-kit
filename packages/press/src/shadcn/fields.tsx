@@ -28,20 +28,33 @@ const FileControl = lazy(() => import('./field-file.js').then((module) => ({ def
  * panel's forms and the public ones, so a field looks and checks the same in
  * both.
  */
+/** The controls too wide to share a row. */
+const WIDE: ReadonlySet<FieldSpec['type']> = new Set(['textarea', 'blocks', 'file', 'image'])
+
 export function FieldList({
   fields,
   values,
   error,
   hidden,
+  columns,
 }: {
   fields: FieldSpec[]
   values: Record<string, unknown>
   error: (name: string) => string | undefined
   /** The fields whose condition hides them now, from useConditions. */
   hidden?: ReadonlySet<string>
+  /** Laid out two to a row: a textarea, blocks or file field still takes the whole row. */
+  columns?: 1 | 2
 }) {
   return fields.map((field) => {
-    const control = fieldOf(field, values, error)
+    const drawn = fieldOf(field, values, error)
+    const control = columns === 2 && WIDE.has(field.type) ? (
+      <div key={field.name} className="sm:col-span-2">
+        {drawn}
+      </div>
+    ) : (
+      drawn
+    )
 
     if (!field.visible) return control
 
@@ -192,7 +205,12 @@ export function useBrowserErrors(form: React.RefObject<HTMLFormElement | null>):
         focusing = true
         setTimeout(() => {
           focusing = false
-          element.querySelector<Control>(':invalid')?.focus()
+          const first = element.querySelector<Control>(':invalid')
+          const section = first?.closest('details')
+
+          // A collapsed section's control cannot take focus until it is open.
+          if (section) section.open = true
+          first?.focus()
         })
       }
     }

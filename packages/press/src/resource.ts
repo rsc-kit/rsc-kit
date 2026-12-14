@@ -132,6 +132,22 @@ function columns<Row>(): Columns<Row> {
 
 export type FieldType = 'text' | 'textarea' | 'number' | 'select' | 'toggle' | 'email' | 'date' | 'datetime' | 'blocks' | 'file' | 'image'
 
+/**
+ * A heading over some of a form's fields: Details, Pricing, SEO. Layout only -
+ * validation, saving and permissions are the same with or without them.
+ */
+export interface FormSection {
+  title: string
+  /** Under the heading. */
+  description?: string
+  /** The fields it holds, in the order drawn. A field named nowhere goes in a last section with no heading. */
+  fields: string[]
+  /** Two puts short fields side by side; a textarea, blocks or file field still takes the whole row. 1 unless said. */
+  columns?: 1 | 2
+  /** Closed until opened - for fields rarely touched. It opens itself when one of its fields is refused. */
+  collapsed?: boolean
+}
+
 /** A kind of block a blocks field offers, as the form needs it: plain data. */
 export interface BlockSpec {
   name: string
@@ -445,6 +461,8 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   /** The edit form's: the update action's, for a resource saved by a backend. */
   editFields: Field[]
   editSchema: FormSchema
+  /** Headings over the form's fields; empty for one plain list. */
+  sections: FormSection[]
   /** The resources its fields name, known before the fields are: a backend's arrive with the server entry. */
   relations: string[]
   perPage: number
@@ -494,6 +512,18 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
    * Schema - a field missing here is then missing from the form.
    */
   fields?: Partial<Record<keyof ValuesOf<Schema> & string, FieldOverride>>
+  /**
+   * The form's fields under headings, each a card of its own:
+   *
+   *     sections: [
+   *       { title: 'Details', fields: ['name', 'description'] },
+   *       { title: 'Pricing', fields: ['price', 'compareAt'], columns: 2 },
+   *       { title: 'SEO', fields: ['seoTitle', 'seoDescription'], collapsed: true },
+   *     ]
+   *
+   * A field named in no section is drawn after them, so none is lost.
+   */
+  sections?: FormSection[]
   perPage?: number
   /** Where search, filters, sort and paging happen. 'server' unless said. */
   mode?: TableMode
@@ -764,6 +794,28 @@ export function defineResource<Row>() {
       if (bulkNames.indexOf(name) !== index) throw new Error(`[press] ${definition.name}: two bulk actions are named ${name}`)
     }
 
+    const sections = definition.sections ?? []
+    const sectioned = sections.flatMap((section) => (Array.isArray(section?.fields) ? section.fields : []))
+
+    for (const section of sections) {
+      if (typeof section?.title !== 'string' || section.title === '') throw new Error(`[press] ${definition.name}: every section has a title`)
+      if (!Array.isArray(section.fields) || section.fields.length === 0) throw new Error(`[press] ${definition.name}: the section ${section.title} names no fields`)
+      if (section.columns !== undefined && section.columns !== 1 && section.columns !== 2) throw new Error(`[press] ${definition.name}: the section ${section.title}'s columns is 1 or 2`)
+    }
+
+    for (const [index, name] of sectioned.entries()) {
+      if (sectioned.indexOf(name) !== index) throw new Error(`[press] ${definition.name}: the field ${name} is in two sections`)
+    }
+
+    // A schema's fields are known now; a backend's arrive later, and a name
+    // the form lacks then is one the edit form alone may have.
+    if (!host && !blueprint) {
+      const known = new Set(createFields().map((field) => field.name))
+      const unknown = sectioned.find((name) => !known.has(name))
+
+      if (unknown) throw new Error(`[press] ${definition.name}: a section names ${unknown}, which the form does not have`)
+    }
+
     return {
       name: definition.name,
       label: definition.label ?? humanize(definition.name),
@@ -786,6 +838,7 @@ export function defineResource<Row>() {
         return editFields()
       },
       editSchema,
+      sections,
       relations,
       perPage: definition.perPage ?? 10,
       mode: definition.mode ?? 'server',

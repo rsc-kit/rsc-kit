@@ -75,6 +75,12 @@ export const products = defineResource<Product>()({
     description: { type: 'textarea', description: 'Shown on the product page. Up to 500 characters.' },
     photo: { type: 'image', storage: inlineStorage, maxSize: 1024 * 1024 },
   },
+  // Headings over the form: a card each, the rarely touched ones closed.
+  sections: [
+    { title: 'Details', fields: ['name', 'description', 'photo'] },
+    { title: 'Inventory', description: 'What it costs and how many are left.', fields: ['sku', 'price', 'stock', 'categoryId'], columns: 2 },
+    { title: 'Visibility', fields: ['status', 'featured'], collapsed: true },
+  ],
   perPage: 8,
   // Ticked rows, changed together. Each is the row the source found for this
   // team, so an id posted by hand from another team never arrives here.

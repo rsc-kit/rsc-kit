@@ -12026,23 +12026,29 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       // inline module counts against the script's size limit, and a port's
       // 571 stored pages were 69 MB of one. See the Nitro module's compiled
       // hook.
-      if (clientOut && existsSync(staticDir) && !nitroPreset?.startsWith("cloudflare")) {
+      if (clientOut && !nitroPreset?.startsWith("cloudflare")) {
         const { inlineModuleName, inlineModuleSource, compileEntrySource } =
           await import("./files.js");
+        const stored = existsSync(staticDir);
 
-        writeFileSync(
-          join(dirname(staticDir), inlineModuleName(NITRO_STATIC_DIR)),
-          await inlineModuleSource(staticDir),
-        );
+        if (stored) {
+          writeFileSync(
+            join(dirname(staticDir), inlineModuleName(NITRO_STATIC_DIR)),
+            await inlineModuleSource(staticDir),
+          );
+        }
 
         // And the entry a binary is compiled from, so the pages above end up
         // inside it rather than rendered live: bun build --compile
         // .output/server/compile.mjs. The scaffold's script names it.
+        // Written when nothing was stored too: an app whose every page
+        // renders per visitor still compiles to a binary, and until this it
+        // found no entry and failed with ModuleNotFound.
         writeFileSync(
           join(dirname(staticDir), "compile.mjs"),
           buildCommands().length > 0
-            ? compileEntryWithCommands(NITRO_STATIC_DIR, commandEntryOptions())
-            : compileEntrySource(NITRO_STATIC_DIR),
+            ? compileEntryWithCommands(stored ? NITRO_STATIC_DIR : null, commandEntryOptions())
+            : compileEntrySource(stored ? NITRO_STATIC_DIR : null),
         );
       }
 

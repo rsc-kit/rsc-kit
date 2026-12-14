@@ -309,7 +309,7 @@ function safeUrl(relative: string, base: string): string | null {
  * whose other Nitro app compiled with it asked why this one could not.
  * `bun build --compile --bytecode .output/server/compile.mjs` works now.
  */
-export function compileEntrySource(dirName: string): string {
+export function compileEntrySource(dirName: string | null): string {
   return (
     '// The entry to compile into one binary:\n' +
     '//   bun build --compile .output/server/compile.mjs --outfile dist/app\n' +
@@ -320,7 +320,8 @@ export function compileEntrySource(dirName: string): string {
     '// travel inside the binary and are handed to the server before it starts.\n' +
     '// Two static imports in this order, and no top-level await: imports evaluate\n' +
     '// in order, and an await here is what stopped --bytecode from applying.\n' +
-    `import "./${inlineModuleName(dirName)}";\n` +
+    // An app that stored no pages has no inline module: the server alone.
+    (dirName ? `import "./${inlineModuleName(dirName)}";\n` : '') +
     'import "./index.mjs";\n'
   )
 }

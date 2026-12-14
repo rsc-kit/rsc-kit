@@ -397,7 +397,7 @@ export function commandsEntrySource(options: CommandEntryOptions): string {
  * Any argument is a command, and an unknown one is refused (exit 2) rather
  * than ignored by a server that starts.
  */
-export function compileEntryWithCommands(dirName: string, options: CommandEntryOptions): string {
+export function compileEntryWithCommands(dirName: string | null, options: CommandEntryOptions): string {
   // One after another, the polyfills before the entry that needs them.
   // Both literal, so Bun embeds both; which one runs is the command's.
   const app = `(BARE_COMMANDS.includes(argv[0]) ? import("./_ssr/${BARE_COMMANDS_ENVIRONMENT}.mjs") : import("./_ssr/rsc.mjs"))`
@@ -423,7 +423,7 @@ export function compileEntryWithCommands(dirName: string, options: CommandEntryO
     '// import would start it, and bind its port, before argv could be read. Not\n' +
     '// awaited, since a top-level await is what stopped --bytecode from applying.\n' +
     'import { basename } from "node:path";\n' +
-    `import "./${inlineModuleName(dirName)}";\n` +
+    (dirName ? `import "./${inlineModuleName(dirName)}";\n` : '') +
     '\n' +
     nodeEnvSource(options.nodeEnv) +
     '\n' +

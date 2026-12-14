@@ -427,6 +427,10 @@ import, which a compile cannot see, and this entry imports them by name and
 hands them over before starting the server. Compile `index.mjs` instead and
 the binary still works — it renders those pages live.
 
+Every build writes it, one that stored no pages included: an app whose pages
+all render per visitor, or on their first visit with `revalidate`, gets an
+entry that is the server alone, and compiles the same way.
+
 Partially prerendered pages are resumed inside the binary exactly as they are
 by the built server. Compiling merges every module into one scope and renames
 whatever collides — `--keep-names` does not prevent that — so the build pins

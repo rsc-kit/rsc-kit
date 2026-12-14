@@ -2709,7 +2709,7 @@ half-written chunk is cached by the runtime (ENOENT 500s until restart).
 Single binary (Bun): bun build --compile .output/server/compile.mjs
 --outfile dist/app (the scaffold's "compile" script). With src/commands the same
 binary is also ./app migrate (how_to commands). compile.mjs is written
-by the build and embeds the frozen pages; with serveStatic: 'inline' in the
+by every build - one that stored no pages too, as the server alone - and embeds the frozen pages; with serveStatic: 'inline' in the
 Nitro plugin the assets (and their .br/.gz) are inside too. Ship dist/app
 alone - a Dockerfile copies nothing else, not .output/public. --bytecode
 compiles the JS ahead of time (cold boot 275 ms -> 72 ms measured, for an

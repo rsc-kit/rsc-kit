@@ -326,6 +326,18 @@ test('a binary with commands is the server with no arguments, and a command with
   expect(source.indexOf('Symbol.for("rsc-kit.command")')).toBeLessThan(source.indexOf('import("./_ssr/rsc.mjs")'))
 })
 
+test('an app that stored no pages compiles the server alone, with or without commands', () => {
+  // Every page rendered per visitor: the build stores nothing and writes no
+  // inline module, and an entry importing one failed the compile.
+  expect(compileEntrySource(null)).toBe(compileEntrySource('rsc-static').replace('import "./rsc-static-inline.mjs";\n', ''))
+  expect(compileEntrySource(null)).not.toContain('-inline.mjs')
+
+  const commands = compileEntryWithCommands(null, options())
+
+  expect(commands).not.toContain('-inline.mjs')
+  expect(commands).toContain('import("./index.mjs")')
+})
+
 test('the binary loads the polyfills only for a command, one after another, before the entry', () => {
   const source = compileEntryWithCommands('rsc-static', options(['reflect-metadata']))
 

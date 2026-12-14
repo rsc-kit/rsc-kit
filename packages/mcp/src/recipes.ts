@@ -1305,13 +1305,15 @@ CSRF token (a cross-site POST is refused by Sec-Fetch-Site).
 
 **RATE LIMITS**: the app owns a small limiter (guides/rate-limiting: a
 src/lib/rate-limit.ts with limiter(most, windowMs, store?) over a bounded
-memory() store) - do NOT install an auth library for its limiter; an
+memory() store that, when full, FORGETS THE OLDEST window - never refuses a new key, or
+a flood of made-up addresses locks everyone out) - do NOT install an auth library for its limiter; an
 ideal-auth app may use its createRateLimiter instead. Keyed on
-requestClientIp() from @rsc-kit/core/request (null when the server did not
+rateKey(requestClientIp()) - an IPv6 address counted by its /64 - with requestClientIp from @rsc-kit/core/request (null when the server did not
 say; RSC_TRUST_FORWARDED=1 behind a balancer or Cloudflare, 2 behind both, or
-every visitor shares one count). On an action: an action client whose .use()
+every visitor shares one count; a host that sets it, homeport, is left as set). On an action: an action client whose .use()
 calls attempt(key) and refuse(message, undefined, { status: 429 }) when
-!allowed - the refusal is formError. A login keys on email + address and calls
+!allowed - the refusal is formError. A login limits email + address tightly AND the email alone loosely (guesses spread
+over addresses), and calls
 reset(key) after a success, so only failures count. An API route
 answers 429 with Retry-After. BETTER AUTH'S rateLimit COVERS ONLY ITS
 /api/auth HANDLER: auth.api calls from an action are NOT counted - limit that

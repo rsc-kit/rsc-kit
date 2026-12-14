@@ -57,6 +57,15 @@ export interface ActionResult<Data, Refusal = never> {
    * nothing for the caller to do. Never set on the server side of the call.
    */
   redirected?: string
+  /**
+   * Set when something in front of the app - a CDN's rate limit, a proxy,
+   * the host's edge - answered 429 for it: seconds until trying again may
+   * work, null when it did not say. `serverError` is then English ("Too many
+   * attempts. Try again in 40 seconds."), for a form with words of its own
+   * to replace. Set by the client; an app's own refuse() never sets it, its
+   * message already says what it means.
+   */
+  retryAfter?: number | null
 }
 
 /**
@@ -314,12 +323,15 @@ export class ActionRefusal extends Error {
   public readonly data: unknown
   /** The status a request that is not an action - a page, a form posted without javascript - answers with. */
   public readonly refusalStatus: number
+  /** Seconds until asking again may succeed, sent as `Retry-After`. */
+  public readonly retryAfter: number | undefined
 
-  constructor(message: string, data?: unknown, status = 409) {
+  constructor(message: string, data?: unknown, status = 409, retryAfter?: number) {
     super(message)
     this.name = 'ActionRefusal'
     this.data = data
     this.refusalStatus = status
+    this.retryAfter = retryAfter
     ;(this as unknown as Record<symbol, boolean>)[REFUSAL_MARK] = true
   }
 }
@@ -339,8 +351,41 @@ export function isActionRefusal(error: unknown): error is ActionRefusal {
  * only once it matches - see ActionResult.refusal. Inside a handler, the
  * `refuse` it is given is typed to that schema; this one takes anything.
  */
-export function refuse(message: string, data?: unknown, options: { status?: number } = {}): never {
-  throw new ActionRefusal(message, data, options.status)
+export function refuse(message: string, data?: unknown, options: RefuseOptions = {}): never {
+  throw new ActionRefusal(message, data, options.status, options.retryAfter)
+}
+
+/**
+ * How a refusal answers, beside its message.
+ *
+ * `status: 429` with `retryAfter` is a rate limit: the answer carries
+ * `Retry-After`, and an action called from the browser answers 429 with
+ * `Vary: X-RSC-Action`, so something in front that holds a client after a
+ * 429 holds that action alone - every action posts to one url.
+ */
+export interface RefuseOptions {
+  /** The status a page, a form posted without javascript or a 429'd action answers with. Default 409. */
+  status?: number
+  /** Seconds until asking again may succeed, sent as `Retry-After`. */
+  retryAfter?: number
+}
+
+const LIMITED = Symbol.for('@rsc-kit/core.action-limited')
+
+/**
+ * The 429 an action's result was refused with, for the host to answer with:
+ * its `Retry-After` in seconds, or null when the refusal gave none. Undefined
+ * when the result is not a 429. Carried off the result rather than in it, so
+ * nothing of it reaches the payload.
+ */
+export function limitOf(result: unknown): number | null | undefined {
+  return typeof result === 'object' && result !== null ? ((result as Record<symbol, number | null | undefined>)[LIMITED]) : undefined
+}
+
+function limited<R extends object>(result: R, error: ActionRefusal): R {
+  if (error.refusalStatus !== 429) return result
+
+  return Object.defineProperty(result, LIMITED, { value: error.retryAfter ?? null })
 }
 
 /**
@@ -367,8 +412,8 @@ export interface HandlerArgs<Input, Ctx, Refusal = never, Args extends readonly 
    * fieldErrors.
    */
   refuse: [Refusal] extends [never]
-    ? (message: string) => never
-    : (message: string, data: Refusal, options?: { status?: number }) => never
+    ? (message: string, data?: undefined, options?: RefuseOptions) => never
+    : (message: string, data: Refusal, options?: RefuseOptions) => never
   /**
    * Fail with errors on this input's fields. Throws; nothing after it runs.
    *
@@ -892,7 +937,7 @@ export function createActionClient(
             if (isActionRefusal(error)) {
               const refused = await refusalResult(error)
 
-              return (refused instanceof Error ? { serverError: report(refused) } : refused) as ActionResult<never>
+              return limited(refused instanceof Error ? { serverError: report(refused) } : refused, error) as ActionResult<never>
             }
 
             // Turned away by the backend - not signed in, not allowed, no such

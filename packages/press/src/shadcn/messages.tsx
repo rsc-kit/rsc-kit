@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useMemo } from 'react'
 import type { ReactNode } from 'react'
-import { english, merged } from '../admin/messages.js'
+import { english, format, merged } from '../admin/messages.js'
 import type { Messages } from '../admin/messages.js'
 
 const Words = createContext<Messages>(english)
@@ -27,6 +27,17 @@ export function PressMessages({ messages, children }: { messages: Partial<Messag
 /** The words for this part of the page: the nearest PressMessages', else English. */
 export function useMessages(): Messages {
   return useContext(Words)
+}
+
+/**
+ * A form's refusal in the panel's words: the app's own message as it wrote
+ * it, and a 429 from something in front of the app - which only says it in
+ * English - as tooManyAttempts.
+ */
+export function refusedIn(messages: Messages, formError: string | undefined, retryAfter: number | null | undefined): string | undefined {
+  if (formError === undefined || retryAfter === undefined) return formError
+
+  return retryAfter === null ? messages.tooManyAttemptsLater : format(messages.tooManyAttempts, { seconds: retryAfter })
 }
 
 /** A region that is loading, labelled in the panel's words: Loading is drawn before the panel knows them, inside the Shell that does. */

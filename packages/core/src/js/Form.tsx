@@ -217,6 +217,14 @@ interface FormRenderProps<
    * Goes when `formError` does.
    */
   formRefusal: Refusal | undefined;
+  /**
+   * Set beside `formError` when something in front of the app - a CDN's
+   * rate limit, a proxy, the host's edge - answered 429: seconds until
+   * trying again may work, null when it did not say. `formError` is then
+   * English; a form with words of its own draws them from this instead.
+   * Goes when `formError` does.
+   */
+  formRetryAfter: number | null | undefined;
   clearErrors: (...fields: Name[]) => void;
   reset: () => void;
   /**
@@ -434,18 +442,19 @@ interface FormProps<
  */
 function resultOf(
   value: unknown,
-): { errors?: Record<string, string[]>; serverError?: string; refusal?: unknown; redirected?: string } | null {
+): { errors?: Record<string, string[]>; serverError?: string; refusal?: unknown; retryAfter?: number | null; redirected?: string } | null {
   if (typeof value !== "object" || value === null) return null;
 
   const result = value as {
     validationErrors?: Record<string, string[]>;
     serverError?: string;
     refusal?: unknown;
+    retryAfter?: number | null;
     redirected?: string;
   };
 
   if (result.validationErrors) return { errors: result.validationErrors };
-  if (result.serverError) return { serverError: result.serverError, refusal: result.refusal };
+  if (result.serverError) return { serverError: result.serverError, refusal: result.refusal, retryAfter: result.retryAfter };
   if (typeof result.redirected === "string") return { redirected: result.redirected };
 
   return null;
@@ -471,6 +480,7 @@ const FormStatusContext = createContext<FormRenderProps>({
   error: () => undefined,
   formError: undefined,
   formRefusal: undefined,
+  formRetryAfter: undefined,
   clearErrors: () => {},
   reset: () => {},
   succeeded: false,
@@ -754,7 +764,7 @@ export default function Form<
   // that entry is cleared or replaced - the next submit, a success,
   // clearErrors() - the data goes with it, without every place that touches
   // the errors having to know.
-  const [refusal, setRefusal] = useState<{ for: string[]; data: unknown } | null>(() =>
+  const [refusal, setRefusal] = useState<{ for: string[]; data: unknown; retryAfter?: number | null } | null>(() =>
     postedFormLevel && postedRefusal?.refusal !== undefined ? { for: postedFormLevel, data: postedRefusal.refusal } : null,
   );
   const [touched, setTouched] = useState<Record<string, boolean>>({});
@@ -1353,7 +1363,11 @@ export default function Form<
               const formLevel = [refused.serverError ?? "The action was refused."];
 
               setErrors({ "": formLevel });
-              setRefusal(refused.refusal === undefined ? null : { for: formLevel, data: refused.refusal });
+              setRefusal(
+                refused.refusal === undefined && refused.retryAfter === undefined
+                  ? null
+                  : { for: formLevel, data: refused.refusal, retryAfter: refused.retryAfter },
+              );
               onError?.({}, new Error(refused.serverError));
             }
 
@@ -1475,6 +1489,7 @@ export default function Form<
     error,
     formError: errors[""]?.[0],
     formRefusal: (refusal && errors[""] === refusal.for ? refusal.data : undefined) as RefusalOf<A> | undefined,
+    formRetryAfter: refusal && errors[""] === refusal.for ? refusal.retryAfter : undefined,
     clearErrors,
     reset: resetForm,
     validate: validate as FormRenderProps<T, RefusalOf<A>, FieldNameOf<T, A, F>>["validate"],

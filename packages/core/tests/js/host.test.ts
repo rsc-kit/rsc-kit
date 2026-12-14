@@ -6,6 +6,8 @@
 // without a build and assert on what the adapter decided rather than on
 // rendered output.
 
+import { ActionRefusal, createActionClient, limitOf, refuse } from '../../src/action'
+import { limitedResult, throwForFailedAction } from '../../src/js/errors'
 import { after, cookies } from '../../src/request'
 import { redirect } from '../../src/redirect'
 import { recordNotFound } from '../../src/notFound'
@@ -2198,4 +2200,96 @@ test('a page that catches a backend 404 for an optional read still renders', asy
   const response = await createRscHandler({ engine, manifest })(new Request('http://x/'))
 
   expect(response?.status).toBe(200)
+})
+
+describe('a refusal with status 429', () => {
+  const manifest = manifestOf({ '/login': [] })
+  const action = createActionClient({ onError: () => 'Something went wrong.' })
+  const post = (engine: ReturnType<typeof fakeEngine>) =>
+    createRscHandler({ engine: engine as never, manifest })(
+      new Request('http://x/_rsc/action', { method: 'POST', headers: { 'X-RSC-Action': 'file#signIn' }, body: '[]' }),
+    )
+  const limitedBy = (limit: number | null | undefined) =>
+    Object.assign(fakeEngine(), { handleAction: async () => ({ stream: new ReadableStream({ start: (c) => c.close() }), limit }) })
+
+  test('is marked on the action result, off the payload', async () => {
+    const signIn = action.public().handler(async () => refuse('Too many login attempts.', undefined, { status: 429, retryAfter: 39.2 }))
+    const busy = action.public().handler(async () => refuse('Still in use'))
+    const vague = action.public().handler(async () => refuse('Slow down', undefined, { status: 429 }))
+
+    const limited = await signIn()
+
+    expect(limited).toEqual({ serverError: 'Too many login attempts.' })
+    expect(JSON.stringify(limited)).toBe('{"serverError":"Too many login attempts."}')
+    expect(limitOf(limited)).toBe(39.2)
+    expect(limitOf(await vague())).toBeNull()
+    expect(limitOf(await busy())).toBeUndefined()
+  })
+
+  test('answers an action 429, with Retry-After, varied on the action', async () => {
+    // Every action posts to one url: a hold in front of the app keyed on the
+    // path alone would stop signing out because signing in was refused.
+    const response = (await post(limitedBy(39.2)))!
+
+    expect(response.status).toBe(429)
+    expect(response.headers.get('Retry-After')).toBe('40')
+    expect(response.headers.get('Vary')).toBe('X-RSC-Action')
+    expect(response.headers.get('Content-Type')).toStartWith('text/x-component')
+  })
+
+  test('gives no Retry-After it was not given, and leaves other refusals at 200', async () => {
+    const vague = (await post(limitedBy(null)))!
+    const other = (await post(limitedBy(undefined)))!
+
+    expect(vague.status).toBe(429)
+    expect(vague.headers.get('Retry-After')).toBeNull()
+    expect(vague.headers.get('Vary')).toBe('X-RSC-Action')
+    expect(other.status).toBe(200)
+    expect(other.headers.get('Vary')).toBeNull()
+  })
+
+  test('answers a form posted without javascript 429, with Retry-After', async () => {
+    const engine = Object.assign(fakeEngine(), {
+      handleRscFormPost: async () => ({ htmlStream: new ReadableStream({ start: (c) => c.close() }), limit: 40 }),
+    })
+    const response = (await createRscHandler({ engine: engine as never, manifest })(
+      new Request('http://x/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'http://x' },
+        body: 'email=a%40b.c',
+      }),
+    ))!
+
+    expect(response.status).toBe(429)
+    expect(response.headers.get('Retry-After')).toBe('40')
+    expect(response.headers.get('Content-Type')).toStartWith('text/html')
+  })
+
+  test('refusing a page carries its Retry-After', async () => {
+    const engine = Object.assign(fakeEngine(), {
+      handleRscHtmlStream: async () => {
+        throw new ActionRefusal('Slow down', undefined, 429, 30)
+      },
+    })
+    const response = (await createRscHandler({ engine: engine as never, manifest })(new Request('http://x/login')))!
+
+    expect(response.status).toBe(429)
+    expect(response.headers.get('Retry-After')).toBe('30')
+    expect(await response.text()).toBe('Slow down')
+  })
+
+  test('reaches the browser as the refusal it is, decoded whatever the status', async () => {
+    const payload = new Response('0:{}', { status: 429, headers: { 'Content-Type': 'text/x-component; charset=utf-8' } })
+
+    expect(await throwForFailedAction(payload)).toBeUndefined()
+  })
+
+  test('from something in front of the app is a refusal for the form, with its wait', () => {
+    const edge = (retryAfter?: string) => limitedResult(new Response('Too Many Requests', { status: 429, headers: retryAfter === undefined ? {} : { 'Retry-After': retryAfter } }))
+
+    expect(edge('40')).toEqual({ serverError: 'Too many attempts. Try again in 40 seconds.', retryAfter: 40 })
+    expect(edge('1')).toEqual({ serverError: 'Too many attempts. Try again in 1 second.', retryAfter: 1 })
+    expect(edge()).toEqual({ serverError: 'Too many attempts. Try again later.', retryAfter: null })
+    expect(edge('Wed, 21 Oct 2026 07:28:00 GMT')).toEqual({ serverError: 'Too many attempts. Try again later.', retryAfter: null })
+  })
 })

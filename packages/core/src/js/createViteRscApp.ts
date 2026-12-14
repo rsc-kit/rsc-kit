@@ -28,7 +28,7 @@ import { createElement, startTransition } from "react";
 import "react/jsx-runtime";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { activityMarkersIn } from "./activityMarkers.js";
-import { ServerRedirectError, noteRedirected, throwForFailedAction } from "./errors.js";
+import { ServerRedirectError, isPayload, limitedResult, noteRedirected, throwForFailedAction } from "./errors.js";
 import { fetchPagePayload } from "./pagePayload.js";
 import { inlinePayload } from "./inlinePayload.js";
 import { claimRead, setQueryCodec } from "./queryClient.js";
@@ -162,6 +162,10 @@ export async function createViteRscApp(
       },
       body,
     });
+
+    // Rate limited by something in front of the app, which answers in its
+    // own words: a refusal for the form to show, not a failure.
+    if (res.status === 429 && !isPayload(res)) return limitedResult(res);
 
     // A failed action does not answer with a Flight stream, and the decoder
     // cannot tell — it reports its own parse failure instead of what the

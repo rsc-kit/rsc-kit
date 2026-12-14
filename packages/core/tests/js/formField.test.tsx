@@ -284,6 +284,42 @@ describe("after a successful submit", () => {
     expect(seen).toEqual({ formError: undefined, formRefusal: undefined });
   });
 
+  test("a 429 from something in front of the app is formRetryAfter, beside its English", async () => {
+    // What callServer resolves with when a CDN or the host's edge answers 429:
+    // the form shows it as a refusal, and a form with words of its own reads
+    // the wait to draw them.
+    let answer: unknown = { serverError: "Too many attempts. Try again in 40 seconds.", retryAfter: 40 };
+    let seen: { formError?: string; formRetryAfter?: number | null } = {};
+
+    const host = await mount(
+      <Form action={async () => answer}>
+        {(form) => {
+          seen = { formError: form.formError, formRetryAfter: form.formRetryAfter };
+
+          return <input name="email" defaultValue="a@b.c" />;
+        }}
+      </Form>,
+    );
+    const submit = () =>
+      act(async () => {
+        host.querySelector("form")!.dispatchEvent(
+          new (window as never as { Event: typeof Event }).Event("submit", { bubbles: true, cancelable: true }),
+        );
+      });
+
+    await submit();
+    expect(seen).toEqual({ formError: "Too many attempts. Try again in 40 seconds.", formRetryAfter: 40 });
+
+    // The app's own refusal says it in its own words, and has none.
+    answer = { serverError: "Too many login attempts." };
+    await submit();
+    expect(seen).toEqual({ formError: "Too many login attempts.", formRetryAfter: undefined });
+
+    answer = { serverError: "Too many attempts. Try again later.", retryAfter: null };
+    await submit();
+    expect(seen).toEqual({ formError: "Too many attempts. Try again later.", formRetryAfter: null });
+  });
+
   test("an action that redirected is not an error for the form to show", async () => {
     // callServer throws ServerRedirectError once it has started the
     // navigation; a form that treated it as a failure toasted "Something

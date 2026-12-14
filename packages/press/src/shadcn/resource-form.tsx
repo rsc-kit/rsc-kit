@@ -9,7 +9,7 @@ import { Button } from './components/ui/button.js'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './components/ui/card.js'
 import { FieldGroup } from './components/ui/field.js'
 import { FieldList, useBrowserErrors, useConditions } from './fields.js'
-import { useMessages } from './messages.js'
+import { refusedIn, useMessages } from './messages.js'
 
 /**
  * Every resource's create and edit form, drawn from its fields. Uncontrolled:
@@ -47,9 +47,10 @@ export function ResourceForm({
 
   return (
     <Form action={action} ref={form}>
-      {({ pending, error: server, formError }) => {
+      {({ pending, error: server, formError: given, formRetryAfter }) => {
         // The browser's message while the field is still wrong, else the server's.
         const error = (name: string) => browser[name] ?? server(name)
+        const formError = refusedIn(messages, given, formRetryAfter)
         const buttons = (
           <>
             <Button variant="outline" nativeButton={false} render={<Link href={cancel as never} />}>

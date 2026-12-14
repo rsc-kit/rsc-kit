@@ -73,6 +73,7 @@ What the render function receives:
 | --- | --- |
 | `error(name)` | The field's message, or `undefined`. |
 | `formError` | A refusal that isn't about one field. |
+| `formRetryAfter` | The wait, in seconds, when a CDN or the host's edge answered 429. |
 | `field(name)` | A binding to spread onto a control you need to hold. |
 | `pending` | `true` while the submit is running. |
 | `dirty` | Whether any value differs from what the form started with. |
@@ -139,6 +140,11 @@ There's no `try`/`catch` to write and no state to hold.
 - **`formError`** is a refusal that isn't about one field: the action's
   `serverError`, such as a payment required or a slot just taken, or a message
   for the whole form. It clears with the field errors.
+- **`formRetryAfter`** is set beside `formError` when something in front of the
+  app, a CDN's rate limit or the host's edge, answered **429** itself:
+  `formError` is then "Too many attempts. Try again in 40 seconds.", in
+  English, and this is the 40 (null when it gave no wait), for a form that
+  says it in another language. See [Rate limiting](/guides/rate-limiting/#floods).
 - A failure on the way, such as the network, goes to `onError` instead.
 
 Errors come from the schema in the browser and from the server, and `error()`

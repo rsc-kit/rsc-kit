@@ -1312,8 +1312,13 @@ ideal-auth app may use its createRateLimiter instead. Keyed on
 rateKey(requestClientIp()) - an IPv6 address counted by its /64 - with requestClientIp from @rsc-kit/core/request (null when the server did not
 say; RSC_TRUST_FORWARDED=1 behind a balancer or Cloudflare, 2 behind both, or
 every visitor shares one count; a host that sets it, homeport, is left as set). On an action: an action client whose .use()
-calls attempt(key) and refuse(message, undefined, { status: 429 }) when
-!allowed - the refusal is formError. A login limits email + address tightly AND the email alone loosely (guesses spread
+calls attempt(key) and refuse(message, undefined, { status: 429, retryAfter: seconds }) when
+!allowed - the refusal is formError. WITH status 429 THE ACTION ANSWERS 429 + Retry-After + Vary: X-RSC-Action
+(every action posts to one url; Vary keeps a CDN/edge hold to that action), the payload still the body; a no-JS
+post answers 429 + Retry-After too. A PLAIN 429 from a CDN or the host's edge resolves the action as
+{ serverError: 'Too many attempts. Try again in N seconds.', retryAfter: N } - a <Form> shows it as formError,
+never 'Something went wrong'; formRetryAfter (null = no wait given) is for drawing it in another language;
+press's forms use their tooManyAttempts / tooManyAttemptsLater messages. A login limits email + address tightly AND the email alone loosely (guesses spread
 over addresses), and calls
 reset(key) after a success, so only failures count. An API route
 answers 429 with Retry-After. BETTER AUTH'S rateLimit COVERS ONLY ITS

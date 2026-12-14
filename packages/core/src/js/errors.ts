@@ -183,7 +183,9 @@ export async function throwForFailedAction(response: Response): Promise<void> {
     );
   }
 
-  if (response.ok) return;
+  // A refusal is a payload whatever its status - a rate limit's is a 429 -
+  // and the decoder reads it as the action's answer.
+  if (response.ok || isPayload(response)) return;
 
   if (response.status === 422) {
     const payload = (await response.json().catch(() => null)) as
@@ -206,6 +208,29 @@ export async function throwForFailedAction(response: Response): Promise<void> {
   await (globalThis as { __rscKitDevActionError?: (r: Response) => Promise<void> }).__rscKitDevActionError?.(response);
 
   throw new Error(`Server action failed with ${response.status}`);
+}
+
+/**
+ * A 429 that is not the app's answer - a CDN's rate limit, a proxy's, a
+ * host's edge holding a client the app refused - as the refusal it is:
+ * shown on the form, never as "Something went wrong". `retryAfter` is its
+ * `Retry-After` in seconds, null when it gave none, and is what tells it
+ * apart from an app's own refusal: words drawn in a language of their own
+ * (press's tooManyAttempts) replace this English with it.
+ */
+export function limitedResult(response: Response): { serverError: string; retryAfter: number | null } {
+  // Seconds, as every CDN sends it. An HTTP date is read as no wait given.
+  const header = response.headers.get("Retry-After");
+  const seconds = Number(header);
+  const retryAfter = header && seconds >= 0 ? Math.ceil(seconds) : null;
+
+  return {
+    serverError:
+      retryAfter === null
+        ? "Too many attempts. Try again later."
+        : `Too many attempts. Try again in ${retryAfter} second${retryAfter === 1 ? "" : "s"}.`,
+    retryAfter,
+  };
 }
 
 /**

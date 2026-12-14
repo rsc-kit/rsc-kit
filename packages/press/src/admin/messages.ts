@@ -76,6 +76,11 @@ export const english = {
   saving: 'Saving…',
   sending: 'Sending…',
   working: 'Working…',
+
+  // A form refused by something in front of the app - a CDN's rate limit,
+  // the host's edge - rather than by the app, which says it in its own words.
+  tooManyAttempts: 'Too many attempts. Try again in {seconds} seconds.',
+  tooManyAttemptsLater: 'Too many attempts. Try again later.',
   deleting: 'Deleting…',
   remove: 'Remove',
   /** A yes or no column. */

@@ -162,6 +162,8 @@ export interface RscEngine {
     htmlStream: ReadableStream;
     /** The same render as the payload the browser hydrates from, streamed into the document. */
     rscPayload?: ReadableStream;
+    /** Never set: only a post's action can refuse with 429. */
+    limit?: undefined;
   }>;
   /**
    * A form posted to the page's own url before the page had a runtime to
@@ -180,7 +182,7 @@ export interface RscEngine {
     pageKey: string,
     bootstrap: boolean,
     formData: FormData,
-  ): Promise<{ htmlStream: ReadableStream; rscPayload?: ReadableStream }>;
+  ): Promise<{ htmlStream: ReadableStream; rscPayload?: ReadableStream; limit?: number | null }>;
   /**
    * Finish a shell frozen at build time, against data that exists now.
    *
@@ -242,7 +244,7 @@ export interface RscEngine {
     contentType?: string,
     page?: unknown,
     takeRevalidated?: () => string[],
-  ): Promise<{ stream: ReadableStream }>;
+  ): Promise<{ stream: ReadableStream; limit?: number | null }>;
   /**
    * Answer one read declared with `query()`, or null if that id is not one.
    *
@@ -624,6 +626,19 @@ function refusalStatus(error: unknown): number | null {
     return carried;
 
   return null;
+}
+
+/** A refusal's own answer: its message, its status, and its Retry-After when it gave one. */
+function refusedWith(error: unknown, status: number): Response {
+  return new Response(refusalMessage(error), {
+    status,
+    headers: retryAfter((error as { retryAfter?: number } | null)?.retryAfter),
+  });
+}
+
+/** `Retry-After`, in whole seconds, or nothing: a wait the refusal did not give is not invented. */
+function retryAfter(seconds: number | null | undefined): Record<string, string> {
+  return typeof seconds === "number" && seconds >= 0 ? { "Retry-After": String(Math.ceil(seconds)) } : {};
 }
 
 function refusalMessage(error: unknown): string {
@@ -2013,10 +2028,12 @@ export function createRscHandler(
         // The payload the browser hydrates from: streamed into the document
         // when it goes out as a 200, let go on every other exit.
         let rscPayload: ReadableStream | undefined;
+        // A form posted without javascript whose action refused with 429.
+        let limit: number | null | undefined;
         const letGo = () => void rscPayload?.cancel().catch(() => {});
 
         try {
-          ({ htmlStream, rscPayload } = formPost
+          ({ htmlStream, rscPayload, limit } = formPost
             ? await engine.handleRscFormPost!(
                 match.route.component,
                 props,
@@ -2072,7 +2089,7 @@ export function createRscHandler(
           // engine asks before it renders anything.
           const status = refusalStatus(error);
 
-          if (status) return new Response(refusalMessage(error), { status });
+          if (status) return refusedWith(error, status);
 
           // A form that named an action the build never registered: nothing
           // of this app's, answered as the action endpoint answers it.
@@ -2114,7 +2131,9 @@ export function createRscHandler(
           : htmlStream;
 
         const answered = new Response(appendLateRedirect(body, taken, missing, nonces.get(request)), {
+          ...(limit !== undefined ? { status: 429 } : {}),
           headers: withVersion({
+            ...retryAfter(limit),
             "Content-Type": HTML_TYPE,
             [HEADER.layouts]: chain.join(","),
             Vary: VARY_ON_RSC,
@@ -2183,7 +2202,7 @@ export function createRscHandler(
         // a request must never narrow what is checked.
         const status = refusalStatus(error);
 
-        if (status) return new Response(refusalMessage(error), { status });
+        if (status) return refusedWith(error, status);
         throw error;
       }
 
@@ -3076,7 +3095,7 @@ export function createRscHandler(
         // a broken one, in the logs and to the person looking at it.
         const status = refusalStatus(error);
 
-        if (status) return new Response(refusalMessage(error), { status });
+        if (status) return refusedWith(error, status);
 
         throw error;
       }
@@ -3429,10 +3448,11 @@ export function createRscHandler(
     // already knows how to read.
     return await withRedirect(async (redirected) => {
       let stream: ReadableStream;
+      let limit: number | null | undefined;
       let marked: () => string[] = () => [];
 
       try {
-        ({ stream } = await withRevalidation((taken) => {
+        ({ stream, limit } = await withRevalidation((taken) => {
           marked = taken;
 
           return engine.handleAction(actionId, body, contentType, page, taken);
@@ -3452,9 +3472,16 @@ export function createRscHandler(
         throw error;
       }
 
+      // Refused with 429: answered as one, so whatever is in front can see a
+      // rate limit - the payload is still the body, and the client decodes
+      // it whatever the status. Vary, because every action posts to this one
+      // url: something that holds a client after a 429 holds this action
+      // alone, not signing out with signing in.
       return new Response(stream, {
+        ...(limit !== undefined ? { status: 429 } : {}),
         headers: withVersion({
           "Content-Type": "text/x-component; charset=utf-8",
+          ...(limit !== undefined ? { Vary: HEADER.action, ...retryAfter(limit) } : {}),
         }),
       });
     });

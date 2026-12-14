@@ -172,6 +172,12 @@ export interface HostCallReply {
    * against the schema the action declared - see `refuse()`.
    */
   refusalData?: unknown
+  /**
+   * Seconds until asking again may succeed, for a 429: what Laravel's
+   * throttle puts in `Retry-After`. Answered as the action's own
+   * `Retry-After`, so something in front of the app can read the limit.
+   */
+  refusalRetryAfter?: number
 }
 
 /**
@@ -987,7 +993,14 @@ export function interpretReply(
   // onError never replaces it. Only refusals carried data at first, and
   // Refuse(503, "busy") reached the form as "Something went wrong.".
   if (reply?.error !== undefined && (reply.refusalStatus !== undefined || reply.refusalData !== undefined)) {
-    throw new ActionRefusal(reply.error, reply.refusalData, reply.refusalStatus ?? 409)
+    const wait = reply.refusalRetryAfter
+
+    throw new ActionRefusal(
+      reply.error,
+      reply.refusalData,
+      reply.refusalStatus ?? 409,
+      typeof wait === 'number' && Number.isFinite(wait) && wait >= 0 ? wait : undefined,
+    )
   }
 
   if (reply?.error !== undefined) {

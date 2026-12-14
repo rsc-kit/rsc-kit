@@ -96,6 +96,22 @@ describe('a backend refusal with data', () => {
     })
   })
 
+  test("a 429's refusalRetryAfter is the refusal's retryAfter; anything but a wait in seconds is dropped", async () => {
+    const refusalOf = async (body: Record<string, unknown>) => {
+      const call = httpHostCalls({ endpoint: 'http://backend.test/_rsc/call', secret: 's', fetch: reply(body, 429) })
+
+      return (await call('Login.attempt').catch((error) => error)) as { refusalStatus?: number; retryAfter?: number }
+    }
+
+    const limited = await refusalOf({ error: 'Too Many Attempts.', refusalStatus: 429, refusalRetryAfter: 42 })
+    expect(limited.refusalStatus).toBe(429)
+    expect(limited.retryAfter).toBe(42)
+
+    expect((await refusalOf({ error: 'Too Many Attempts.', refusalStatus: 429 })).retryAfter).toBeUndefined()
+    expect((await refusalOf({ error: 'x', refusalStatus: 429, refusalRetryAfter: 'soon' })).retryAfter).toBeUndefined()
+    expect((await refusalOf({ error: 'x', refusalStatus: 429, refusalRetryAfter: -1 })).retryAfter).toBeUndefined()
+  })
+
   test('without data, its message still reaches the form', async () => {
     const call = httpHostCalls({
       endpoint: 'http://backend.test/_rsc/call',

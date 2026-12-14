@@ -129,6 +129,10 @@ export const english = {
   moveDown: 'Move down',
   addBlock: 'Add block',
 
+  // A custom field laid out full: the button that opens it over the window, and the one that closes it.
+  openEditor: 'Open {label}',
+  closeEditor: 'Done',
+
   // The frame: the sidebar, the light and dark switch, the user menu.
   toggleSidebar: 'Toggle Sidebar',
   sidebar: 'Sidebar',

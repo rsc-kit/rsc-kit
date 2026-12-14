@@ -10,6 +10,7 @@ export type {
   BlockSpec,
   Field,
   FieldType,
+  CustomFieldProps,
   Filter,
   FieldOverride,
   FormSchema,

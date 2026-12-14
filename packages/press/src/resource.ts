@@ -132,7 +132,26 @@ function columns<Row>(): Columns<Row> {
   }
 }
 
-export type FieldType = 'text' | 'textarea' | 'number' | 'select' | 'toggle' | 'email' | 'date' | 'datetime' | 'blocks' | 'file' | 'image'
+export type FieldType = 'text' | 'textarea' | 'number' | 'select' | 'toggle' | 'email' | 'date' | 'datetime' | 'blocks' | 'file' | 'image' | 'custom'
+
+/**
+ * What a custom field's component is given. Its value is any JSON - an
+ * object, a list - and whatever it hands to onChange is what the form posts.
+ */
+export interface CustomFieldProps<Value = unknown> {
+  /** What the record holds, or what the editor last chose. Undefined on a new record. */
+  value: Value | undefined
+  /** Change the value. The form posts the last one, as JSON. */
+  onChange: (value: Value) => void
+  /** The field's name, as the form posts it. */
+  name: string
+  label: string
+  required: boolean
+  /** The server's refusal of the value, or one of its parts. */
+  error: string | undefined
+  /** True while the form is saving. */
+  disabled: boolean
+}
 
 /**
  * A heading over some of a form's fields: Details, Pricing, SEO. Layout only -
@@ -220,6 +239,17 @@ export interface Field {
    * own word for it. A plugin told of the change is not told this field.
    */
   writeOnly?: boolean
+  /**
+   * A custom field's control: a "use client" component, which crosses to
+   * the browser as a reference, as any client component does.
+   */
+  component?: ComponentType<CustomFieldProps<any>>
+  /**
+   * A custom field that needs the screen - a page editor. The form shows it
+   * with a button that opens it over the whole window; closing it keeps
+   * what was done, for the form's save.
+   */
+  layout?: 'full'
 }
 
 /**
@@ -862,7 +892,7 @@ export function defineResource<Row>() {
 }
 
 /** A field as the app says it, over what the schema said. */
-export type FieldOverride = Partial<Pick<Field, 'type' | 'label' | 'description' | 'required' | 'relation' | 'visible' | 'from' | 'writeOnly'>> & {
+export type FieldOverride = Partial<Pick<Field, 'type' | 'label' | 'description' | 'required' | 'relation' | 'visible' | 'from' | 'writeOnly' | 'component' | 'layout'>> & {
   /** A bare value is labelled by humanizing it: 'in_stock' reads "In stock". */
   options?: (string | Option)[]
   /** The kinds a blocks field offers: { type: 'blocks', blocks: [hero, features] }. */
@@ -930,6 +960,14 @@ function withSchemas(field: Field, override: FieldOverride | undefined): Field {
     }
 
     return field
+  }
+
+  if (field.type === 'custom' && typeof field.component !== 'function' && typeof field.component !== 'object') {
+    throw new Error(`[press] the custom field ${field.name} needs component: the "use client" component that edits it`)
+  }
+
+  if (field.layout !== undefined && field.type !== 'custom') {
+    throw new Error(`[press] layout: 'full' is for a custom field, and ${field.name} is a ${field.type} field`)
   }
 
   if (field.type !== 'blocks') return field
@@ -1146,6 +1184,7 @@ export function valuesFrom(target: { fields: Field[] }, form: FormData, editing 
       if (field.type === 'toggle') return [[field.name, form.has(field.name)]]
       if (field.type === 'blocks') return [[field.name, blocksFrom(field, form)]]
       if (field.type === 'file' || field.type === 'image') return fileFrom(field, form)
+      if (field.type === 'custom') return customFrom(field, form)
 
       const value = made.get(field.name) ?? form.get(field.name)
 
@@ -1168,6 +1207,23 @@ export function valuesFrom(target: { fields: Field[] }, form: FormData, editing 
       return [[field.name, value]]
     }),
   )
+}
+
+/**
+ * A custom field's value, posted as JSON. Not posted at all - an edit whose
+ * field was never drawn - leaves it out, and the save keeps what is stored.
+ * Text that is not JSON goes to the schema as it is, for it to refuse.
+ */
+function customFrom(field: Field, form: FormData): [string, unknown][] {
+  const sent = form.get(field.name)
+
+  if (typeof sent !== 'string' || sent === '') return []
+
+  try {
+    return [[field.name, JSON.parse(sent)]]
+  } catch {
+    return [[field.name, sent]]
+  }
 }
 
 /**
@@ -1349,7 +1405,30 @@ async function check<Schema extends FormSchema>(target: { schema: Schema; fields
 
   if (!result.issues && Object.keys(blocks).length === 0) return { ok: true, values: result.value as ValuesOf<Schema> }
 
-  return { ok: false, errors: { ...(result.issues ? issuesToErrors(result.issues) : {}), ...blocks } }
+  return { ok: false, errors: { ...(result.issues ? onCustom(target.fields, issuesToErrors(result.issues)) : {}), ...blocks } }
+}
+
+/**
+ * A custom field's refusals under its own name. The schema refuses a part of
+ * the value - `content.root.props.title` - and the form has one control for
+ * all of it, so the part's path goes in front of its message.
+ */
+function onCustom(fields: Field[], errors: Record<string, string[]>): Record<string, string[]> {
+  const custom = fields.filter((field) => field.type === 'custom').map((field) => field.name)
+
+  if (custom.length === 0) return errors
+
+  const out: Record<string, string[]> = {}
+
+  for (const [path, messages] of Object.entries(errors)) {
+    const owner = custom.find((name) => path.startsWith(`${name}.`))
+    const key = owner ?? path
+    const said = owner ? messages.map((message) => `${path.slice(owner.length + 1)}: ${message}`) : messages
+
+    out[key] = [...(out[key] ?? []), ...said]
+  }
+
+  return out
 }
 
 /** A file storage kept, and how to take it back. */
@@ -1494,7 +1573,9 @@ function keptWriteOnly(fields: Field[], values: Record<string, unknown>, current
   for (const field of fields) {
     const had = current[field.name]
 
-    if (!field.writeOnly || field.name in values || had === undefined || had === null || had === '') continue
+    // A custom field an edit did not post - its editor never ran - is kept
+    // the same way: checked as stored, and left out of the save.
+    if (!(field.writeOnly || field.type === 'custom') || field.name in values || had === undefined || had === null || had === '') continue
 
     values[field.name] = had
     kept.push(field.name)

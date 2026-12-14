@@ -3955,7 +3955,17 @@ passes. Image fields refuse SVG unless accept NAMES it ('image/svg+xml' or
 '.svg'): a wildcard like 'image/*' takes only what the bytes prove (PNG, JPEG,
 GIF, WebP, AVIF, PDF), and one with nothing provable under it ('text/*',
 'video/*') throws when the field is defined - name the types ('text/csv,.csv'). Make the property
-.nullable() for a Remove button that saves null. Old files are not deleted.`,
+.nullable() for a Remove button that saves null. Old files are not deleted.
+
+A FIELD THE APP DRAWS (a page editor like Puck, a map): fields: { layout: {
+type: 'custom', component: Editor, layout: 'full' } } where Editor is a
+'use client' component taking CustomFieldProps<Value> from @rsc-kit/press:
+{ value, onChange, name, label, required, error, disabled }. The value is any
+JSON, posted as JSON and checked by the form schema; a nested refusal lands on
+the field as "path: message". layout: 'full' opens it over the whole screen
+from a button (drawn only once opened). The stored value is in the server-sent
+form, so a no-JS save keeps it; an edit that does not post the field keeps it.
+Size is capped by rscKit({ maxActionBody }), 8 MB by default.`,
   },
 ]
 

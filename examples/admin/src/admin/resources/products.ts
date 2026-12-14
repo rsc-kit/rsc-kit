@@ -3,6 +3,7 @@ import { Package } from 'lucide-react'
 import { defineResource, memorySource, perTenant } from '@rsc-kit/press'
 import type { SourceContext } from '@rsc-kit/press'
 import { inlineStorage } from '@/storage'
+import { SpecsEditor, type Specs } from '../fields/specs-editor'
 
 export interface Product {
   id: number
@@ -15,6 +16,7 @@ export interface Product {
   categoryId: number
   description?: string
   photo?: string | null
+  specs?: Specs
 }
 
 const form = z.object({
@@ -27,6 +29,7 @@ const form = z.object({
   categoryId: z.number().int(),
   description: z.string().max(500).optional(),
   photo: z.string().nullable().optional(),
+  specs: z.array(z.object({ label: z.string().min(1, 'Name it'), value: z.string() })).optional(),
 })
 
 const names = ['Desk lamp', 'Standing desk', 'Office chair', 'Monitor arm', 'Keyboard', 'Mouse', 'Webcam', 'Headphones', 'Notebook', 'Pen set', 'Bookshelf', 'Plant pot', 'Cable tray', 'Footrest', 'Whiteboard', 'Coat rack', 'Desk mat', 'USB hub', 'Speaker', 'Wall clock']
@@ -74,6 +77,7 @@ export const products = defineResource<Product>()({
     categoryId: { relation: 'categories' },
     description: { type: 'textarea', description: 'Shown on the product page. Up to 500 characters.' },
     photo: { type: 'image', storage: inlineStorage, maxSize: 1024 * 1024 },
+    specs: { type: 'custom', component: SpecsEditor, layout: 'full', description: 'Rows of a label and a value, edited in a component of the app\'s own.' },
   },
   // Headings over the form: a card each, the rarely touched ones closed.
   sections: [

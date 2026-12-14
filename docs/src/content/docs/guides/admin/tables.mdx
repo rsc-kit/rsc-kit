@@ -91,6 +91,33 @@ filters: ['status'],
 The data source is told the choice as `query.filters`:
 `{ status: 'active' }`.
 
+A filter can say more than an enum's name:
+
+```ts
+filters: [
+  'status',
+  { key: 'categoryId', type: 'relation' },  // a select of the categories, by title
+  { key: 'name', type: 'text' },            // a box: the name contains it
+  { key: 'createdAt', type: 'dateRange' },  // a from and a to, either open
+],
+```
+
+- **`relation`** offers the related resource's rows, listed as the visitor
+  (a tenant sees their own). It finds the resource from the field's
+  `relation`, a relation column, or `relation` on the filter. The source is
+  told the chosen key in `filters`, like an enum's value.
+- **`text`** is told as `query.contains`: `{ name: 'lamp' }`. Match it however
+  your store does: `ILIKE`, a full-text index, `LIKE` on MySQL.
+- **`dateRange`** is told as `query.between`: `{ createdAt: { from: '2026-12-01', to: '2026-12-31' } }`.
+  Each end is a day, `YYYY-MM-DD`, and either can be missing. `to` includes the
+  whole day.
+
+`memorySource` handles all three. A source that only ever had enum filters
+needs no change: `contains` and `between` arrive only for a resource that
+declares those filters. In the url a range is one param, `?createdAt=2026-12-01..2026-12-31`,
+so a filtered table is still a link, and [export](#resource-actions-and-export)
+writes the same rows.
+
 ## Server or client tables
 
 ```ts

@@ -1,4 +1,5 @@
 import type { DataSource } from './resource.js'
+import { inRange } from './resource.js'
 
 /**
  * Rows held in memory, searched, filtered, sorted and paged the way a database
@@ -17,8 +18,13 @@ export function memorySource<Row extends object, Values>(
   let next = rows.reduce((highest, row) => Math.max(highest, Number(get(row, key)) || 0), 0) + 1
 
   return {
-    async list({ q, sort, dir, page, perPage, filters, searchable }) {
-      let found = rows.filter((row) => Object.entries(filters).every(([name, value]) => String(get(row, name)) === value))
+    async list({ q, sort, dir, page, perPage, filters, contains = {}, between = {}, searchable }) {
+      let found = rows.filter(
+        (row) =>
+          Object.entries(filters).every(([name, value]) => String(get(row, name)) === value) &&
+          Object.entries(contains).every(([name, value]) => String(get(row, name) ?? '').toLowerCase().includes(value.toLowerCase())) &&
+          Object.entries(between).every(([name, range]) => inRange(get(row, name), range)),
+      )
 
       if (q) {
         const needle = q.toLowerCase()

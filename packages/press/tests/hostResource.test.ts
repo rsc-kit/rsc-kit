@@ -125,7 +125,7 @@ describe('a resource saved by the backend\'s actions', () => {
       ['role', true],
     ])
     expect(resource.fields.find((field) => field.name === 'team_id')?.relation).toBe('teams')
-    expect(resource.filters).toEqual([{ key: 'role', label: 'Role', options: [{ value: 'admin', label: 'Admin' }, { value: 'member', label: 'Member' }] }])
+    expect(resource.filters).toEqual([{ key: 'role', label: 'Role', type: 'select', options: [{ value: 'admin', label: 'Admin' }, { value: 'member', label: 'Member' }] }])
   })
 
   test('creates with the values alone, and updates with the record\'s key after them', async () => {

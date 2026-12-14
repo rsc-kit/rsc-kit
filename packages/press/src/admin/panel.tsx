@@ -23,8 +23,8 @@ import type { Installs } from '../installable.js'
 import type { PanelPlugin } from '../plugin.js'
 import { allowOf, contextOf, paramsAt, pathAt, registerPanel, resourcesFor, segmentsOf } from './registry.js'
 import type { PanelHandle, PanelParams, PanelVisit, Tenancy } from './registry.js'
-import { allows, countOf, granted, humanize, relatedRows } from '../resource.js'
-import type { Column, Field, Option, Resource, SourceContext } from '../resource.js'
+import { allows, countOf, filterQuery, granted, humanize, relatedRows } from '../resource.js'
+import type { Column, Field, Filter, Option, Resource, SourceContext } from '../resource.js'
 import type { AdminTheme, NavItem, PanelUser, PluginsProps, TableRowData } from './theme.js'
 import type { ListSearch, PluginsSearch } from './url.js'
 
@@ -506,6 +506,27 @@ export function definePanel(definition: PanelDefinition) {
   }
 
   /**
+   * The resource's filters with a relation's choices filled in: the related
+   * resource's rows, listed as the visitor, by title - the same rows its form's
+   * select offers.
+   */
+  async function filtersFor(resource: Resource, context: SourceContext): Promise<Filter[]> {
+    return Promise.all(
+      resource.filters.map(async (filter) => {
+        if (filter.type !== 'select' || !filter.relation) return filter
+
+        const related = (await available(context)).find((candidate) => candidate.name === filter.relation)
+
+        if (!related) throw new Error(`[press] ${resource.name}: the filter ${filter.key} names ${filter.relation}, which is not a resource of this panel`)
+
+        const { rows } = await related.source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, context)
+
+        return { ...filter, options: rows.map((row) => ({ value: String(row[related.key]), label: String(row[related.title]) })) }
+      }),
+    )
+  }
+
+  /**
    * A resource's list as CSV, mounted as src/app/admin/[resource]/export/route.ts:
    * export const GET = panel.export. Every row the list's search, filters
    * and sort match, not one page. It runs the panel's middleware as the
@@ -521,7 +542,6 @@ export function definePanel(definition: PanelDefinition) {
     const asked = new URL(request.url).searchParams
     const q = asked.get('q') || undefined
     const sort = resource.columns.some((column) => column.sortable && column.key === asked.get('sort')) ? asked.get('sort')! : undefined
-    const filters = Object.fromEntries(resource.filters.flatMap((filter) => (asked.get(filter.key) ? [[filter.key, asked.get(filter.key)!]] : [])))
     const { rows } = await resource.source.list(
       {
         ...(q ? { q } : {}),
@@ -529,7 +549,7 @@ export function definePanel(definition: PanelDefinition) {
         dir: asked.get('dir') === 'desc' ? 'desc' : 'asc',
         page: 1,
         perPage: null,
-        filters,
+        ...filterQuery(resource.filters, Object.fromEntries(asked)),
         searchable: resource.columns.filter((column) => column.searchable).map((column) => column.key),
       },
       context,
@@ -556,11 +576,13 @@ export function definePanel(definition: PanelDefinition) {
     const { resource, context } = await enter(base, (await params).resource)
     const search = await searchParams
     const { q, sort, dir, page, cursor, ...rest } = search
+    // The url's values, as the table shows them; the source is told them by type.
     const filters: Record<string, string> = Object.fromEntries(
       Object.entries(rest).flatMap(([key, value]) =>
         typeof value === 'string' && value !== '' && resource.filters.some((filter) => filter.key === key) ? [[key, value]] : [],
       ),
     )
+    const told = filterQuery(resource.filters, filters)
     const sortable = resource.columns.some((column) => column.sortable && column.key === sort) ? sort : undefined
     const server = resource.mode === 'server'
     const searchable = resource.columns.filter((column) => column.searchable).map((column) => column.key)
@@ -573,7 +595,7 @@ export function definePanel(definition: PanelDefinition) {
             page,
             ...(cursor ? { cursor } : {}),
             perPage: resource.perPage,
-            filters,
+            ...told,
             searchable,
           }
         : { dir: 'asc', page: 1, perPage: null, filters: {}, searchable },
@@ -639,7 +661,7 @@ export function definePanel(definition: PanelDefinition) {
         {...(cursors ? { cursors } : {})}
         perPage={resource.perPage}
         query={{ q: q ?? '', ...(sortable ? { sort: sortable } : {}), dir, page, filters }}
-        filters={resource.filters}
+        filters={await filtersFor(resource, context)}
         noun={{ one: resource.singular, many: resource.label }}
         {...(bulkShown.length > 0 ? { bulk: { actions: bulkShown, run: bulkRecords.bind(null, base, resource.name) } } : {})}
         {...(mayDelete ? { remove: deleteRecord.bind(null, base, resource.name) } : {})}

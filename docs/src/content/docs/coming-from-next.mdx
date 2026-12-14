@@ -96,8 +96,10 @@ which, and why:
 `await connection()` is the one explicit mark, for a page that must render per
 visitor and does not happen to read anything. A frozen page changes when you
 build, and a dynamic one on every request. [ISR](/guides/isr) is the middle, and
-it works as you expect: `export const revalidate = 60`, with `changed(tag)` in
-the place of `revalidateTag`.
+it works as you expect: `export const revalidate = 60` is rendered at build and
+refreshed behind a visitor, with `changed(tag)` in the place of `revalidateTag`.
+`export const prerender = false` beside it leaves the page to its first visit,
+for output the build machine cannot produce.
 
 ### Middleware is per directory, not one file at the edge
 

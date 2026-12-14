@@ -81,7 +81,7 @@ What it can say depends on the page:
 | `○ Stored whole` | Nothing in this render read the request, so the build stores the page whole, as long as its data arrives within the 2 second budget. |
 | `◐ Not stored whole` | Something read the request, and each read is listed with the component that made it. |
 | `◐ Asks the backend` | The page calls `rpc()` and reads nothing else. The build asks the backend: an answer that is the same for everyone is stored, and a call that reads the visitor streams. |
-| `○ Kept 60 s` / `ƒ Private` | The page exports [`revalidate`](/guides/isr). Development judges each render with the same check production makes, so this is the verdict itself, with the read or header that made it private. |
+| `○ Kept 60 s` / `ƒ Private` | The page exports [`revalidate`](/guides/isr). Development judges each render with the same check production makes, so this is the verdict itself, with the read or header that made it private. The build renders a kept page ahead of its first visit, and fails one sent private for a read of the visitor. |
 
 Development renders every page per request and runs no build, so outside a
 `revalidate` page the badge reports what this render read, and says so. The

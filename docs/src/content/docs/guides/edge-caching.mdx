@@ -38,9 +38,10 @@ when the render read nothing that belongs to one visitor, it goes out public:
 
 The value must be a number literal the build can read. A layout can export it
 too: the smallest value on the way down to the page wins, and `0` anywhere
-means the page is rendered per request. The page is not prerendered:
-`revalidate` says its data changes, so a frozen copy would be wrong from the
-first change.
+means the page is rendered per request. The build renders the page into a copy
+served for `revalidate` seconds, never frozen until the next deploy:
+`revalidate` says its data changes. [`export const prerender = false`](/guides/isr#rendering-on-first-visit-instead)
+leaves it to its first visit instead.
 
 rsc-kit sends `CDN-Cache-Control` (RFC 9213), so a CDN that reads it can cache
 pages. Cloudflare does. Homeport's edge caches on nothing else, and strips it
@@ -191,8 +192,9 @@ The host keeps a public `revalidate` page itself, with a CDN in front or not,
 so it is served without a render on every host: a single server, several pods,
 a Worker.
 
-- A second request is answered from the kept copy, with `X-RSC-Kit: cached`
-  and an `Age` header. A document and each navigation's payload are kept apart,
+- A page the build rendered is answered from that copy from the first request;
+  any other, from the second. Both say `X-RSC-Kit: cached`, with an `Age`
+  header. A document and each navigation's payload are kept apart,
   and so are hosts and query strings.
 - Past `revalidate`, the next visitor still gets the kept copy at once, and one
   render replaces it behind them. The stale copy is served for the same day

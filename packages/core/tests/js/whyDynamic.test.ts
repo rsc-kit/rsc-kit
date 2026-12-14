@@ -125,7 +125,7 @@ describe('the report the build leaves behind', () => {
     const apis = [{ url: '/api/h', name: 'app/api/h/route', type: 'frozen', reason: null }]
     const report = JSON.parse(buildReport(routes, apis))
 
-    expect(report.totals).toEqual({ static: 2, partial: 1, dynamic: 0, failed: 0 })
+    expect(report.totals).toEqual({ static: 2, kept: 0, partial: 1, dynamic: 0, failed: 0 })
     expect(report.version).toBe(1)
   })
 
@@ -141,7 +141,7 @@ describe('the report the build leaves behind', () => {
       ),
     )
 
-    expect(report.totals).toEqual({ static: 0, partial: 0, dynamic: 0, failed: 1 })
+    expect(report.totals).toEqual({ static: 0, kept: 0, partial: 0, dynamic: 0, failed: 1 })
   })
 
   test('orders by what someone looking for a problem reads first', async () => {

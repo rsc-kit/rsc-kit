@@ -76,6 +76,17 @@ describe('explaining one route', () => {
     expect(explainRoute(report, '/', builtAt, NOW)).toContain('Nothing to fix')
   })
 
+  test('a page the build rendered for revalidate says how it is refreshed, and is not dynamic', () => {
+    const withKept: BuildReport = {
+      ...report,
+      routes: [...report.routes, { url: '/news', component: 'app/news/page', type: 'kept', reason: null, warning: null, clientJs: 80_000 }],
+    }
+
+    expect(explainRoute(withKept, '/news', builtAt, NOW)).toContain('rendered at build time (revalidate)')
+    expect(explainRoute(withKept, '/news', builtAt, NOW)).toContain('export const prerender = false')
+    expect(whatIsDynamic(withKept, builtAt, NOW)).not.toContain('/news')
+  })
+
   test('an unknown url hands back the ones that exist', () => {
     const answer = explainRoute(report, '/nope', builtAt, NOW)
 

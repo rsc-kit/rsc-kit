@@ -11,6 +11,7 @@ import { defineResource, parse } from '../src/resource'
 import type { CustomFieldProps } from '../src/resource'
 import { memorySource } from '../src/memory'
 import { CustomField } from '../src/shadcn/field-custom'
+import { RecordKey } from '../src/shadcn/record-key'
 
 type Layout = { root: { props: { title: string } }; content: { type: string }[] }
 type Page = { id: number; title: string; layout: Layout }
@@ -18,8 +19,8 @@ type Page = { id: number; title: string; layout: Layout }
 const layout = z.object({ root: z.object({ props: z.object({ title: z.string().min(1) }) }), content: z.array(z.object({ type: z.string() })) })
 const form = z.object({ title: z.string(), layout })
 
-function Editor({ value, onChange, name, disabled }: CustomFieldProps<Layout>) {
-  return <div data-editor={name} data-disabled={String(disabled)} data-title={value?.root.props.title ?? ''} onClick={() => onChange(value!)} />
+function Editor({ value, onChange, name, disabled, record }: CustomFieldProps<Layout>) {
+  return <div data-editor={name} data-record={String(record)} data-disabled={String(disabled)} data-title={value?.root.props.title ?? ''} onClick={() => onChange(value!)} />
 }
 
 const stored: Layout = { root: { props: { title: 'Home' } }, content: [{ type: 'Hero' }] }
@@ -118,6 +119,19 @@ describe('the form', () => {
     expect(html).toContain('data-title="Home"')
     expect(html).toContain('data-disabled="false"')
     expect(html).toContain(`name="layout" value="${JSON.stringify(stored).replaceAll('"', '&quot;')}"`)
+  })
+
+  test("is handed the record's key inside a resource's form, and null outside one", () => {
+    const inside = renderToStaticMarkup(
+      <RecordKey value="42">
+        <form>
+          <CustomField id="field-layout" field={field()} value={stored} error={undefined} />
+        </form>
+      </RecordKey>,
+    )
+
+    expect(inside).toContain('data-record="42"')
+    expect(draw()).toContain('data-record="null"')
   })
 
   test('posts nothing on a new record, and shows a refusal', () => {

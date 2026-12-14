@@ -186,9 +186,11 @@ nearer the cause.
 | `name`, `label`, `required` | The field's. |
 | `error` | The schema's message, while the field is refused. |
 | `disabled` | `true` while the form is saving. |
+| `record` | The key of the record being edited, `null` on a create page - what an upload inside the editor files its pictures under. |
 
 `layout: 'full'` is for an editor that needs the room: the form shows a button,
-and the editor opens over the whole screen until it is closed. It is drawn only
+and the editor opens over the whole screen until it is closed. Closing it -
+its button or Escape - keeps what was done; the form's save is what saves it. It is drawn only
 once opened, so a heavy editor costs nothing until someone uses it.
 
 The form is sent with the stored value already in it, so a form saved without

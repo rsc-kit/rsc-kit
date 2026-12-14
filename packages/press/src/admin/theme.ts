@@ -244,6 +244,8 @@ export interface FormProps extends Worded {
   fields: Field[]
   /** The record's values; empty on a create page. */
   values: Record<string, unknown>
+  /** The key of the record being edited; null on a create page. A custom field is handed it. */
+  record: string | null
   /** Headings over the fields, as the resource says them; absent for one plain list. */
   sections?: FormSection[]
   /** The submit button's words: Create product, Save changes. */

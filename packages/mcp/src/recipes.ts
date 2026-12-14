@@ -3608,6 +3608,20 @@ lacks, or one in two sections, throws at definition. collapsed opens itself
 when a field in it is refused; keep a required field with no default out of a
 collapsed section (no-JS cannot show it).
 
+WORDS (translating): definePanel({ messages }) replaces the words press draws
+of its own - buttons, "New product", toasts, the search placeholder, the pager,
+confirms, "None" - one key at a time over English (keys and English in
+\`english\` from @rsc-kit/press/admin, typed Messages). Under '/[locale]/admin'
+pass a function of the url's params: messages: async ({ locale }) => (await
+import(\`../messages/\${locale}.json\`)).default.press. Values are plain strings
+with {singular}/{plural} (lowercased), {Singular}/{Plural} (as written),
+{count}/{noun}, {label}, {page}/{pages}. Its locale key formats money and dates
+where a column has none. Resource, field and action labels are the app's own
+and stay as written; [press] errors stay English. A theme's components get
+messages (all but Loading); shadcn's client parts read useMessages(), and a
+blueprint form outside the panel takes them from <PressMessages messages>.
+Read params only: a cookie-chosen language makes the panel's shell unstorable.
+
 WRITE-ONLY FIELDS: fields: { password: { writeOnly: true } }, or
 .meta({ writeOnly: true }) in the schema. Never told to a plugin and never sent
 to the edit form: an edit shows it empty, leaving it empty keeps what is stored

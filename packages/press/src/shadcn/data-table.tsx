@@ -21,6 +21,8 @@ import {
 } from './components/ui/dropdown-menu.js'
 import { Input } from './components/ui/input.js'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table.js'
+import { counted, format, nouns } from '../admin/messages.js'
+import type { Messages } from '../admin/messages.js'
 
 // What only some tables use loads when one does: a filter's select for a
 // resource with filters, the confirmation the first time something asks for
@@ -61,8 +63,10 @@ export function DataTable({
   remove,
   rowActions,
   export: exported,
+  messages,
 }: TableProps) {
   const server = mode === 'server'
+  const named = nouns(noun.one, noun.many)
   const [q, setQ] = useState(query.q)
   const [chosen, setChosen] = useState<Record<string, string>>(query.filters)
   // Read in client mode only, where it starts from the url's: a server-mode table's sort is the url's alone.
@@ -195,8 +199,8 @@ export function DataTable({
             <Input
               name="q"
               type="search"
-              placeholder={`Search ${noun.many.toLowerCase()}…`}
-              aria-label={`Search ${noun.many.toLowerCase()}`}
+              placeholder={format(messages.search, named)}
+              aria-label={format(messages.searchLabel, named)}
               className="pl-8"
               value={q}
               onChange={(event) => {
@@ -212,6 +216,7 @@ export function DataTable({
             key={filter.key}
             filter={filter}
             value={chosen[filter.key] ?? ''}
+            messages={messages}
             onChange={(value) => {
               const next = { ...chosen, [filter.key]: value }
 
@@ -224,11 +229,11 @@ export function DataTable({
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="outline" className="ml-auto" />}>
             <Columns3 />
-            <span className="hidden sm:inline">Columns</span>
+            <span className="hidden sm:inline">{messages.columns}</span>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-44">
             <DropdownMenuGroup>
-              <DropdownMenuLabel>Show columns</DropdownMenuLabel>
+              <DropdownMenuLabel>{messages.showColumns}</DropdownMenuLabel>
               {columns.map((column) => (
                 <DropdownMenuCheckboxItem
                   key={column.key}
@@ -253,7 +258,7 @@ export function DataTable({
           // A plain link: it is a download, which a client-side visit cannot be.
           <Button variant="outline" nativeButton={false} render={<a href={exported} download />}>
             <Download />
-            <span className="hidden sm:inline">Export</span>
+            <span className="hidden sm:inline">{messages.export}</span>
           </Button>
         )}
       </div>
@@ -265,7 +270,7 @@ export function DataTable({
               {bulk && (
                 <TableHead className="w-10">
                   <Checkbox
-                    aria-label={`Select every ${noun.one.toLowerCase()} on this page`}
+                    aria-label={format(messages.selectPage, named)}
                     checked={allTicked}
                     indeterminate={ticked.length > 0 && !allTicked}
                     disabled={onPage.length === 0}
@@ -311,7 +316,7 @@ export function DataTable({
               })}
               {hasActions && (
                 <TableHead className="w-12">
-                  <span className="sr-only">Actions</span>
+                  <span className="sr-only">{messages.actions}</span>
                 </TableHead>
               )}
             </TableRow>
@@ -322,7 +327,7 @@ export function DataTable({
                 <TableRow key={row.id} data-state={selected.has(row.id) ? 'selected' : undefined}>
                   {bulk && (
                     <TableCell>
-                      <Checkbox aria-label="Select row" checked={selected.has(row.id)} onCheckedChange={(on) => tick([row.id], on)} />
+                      <Checkbox aria-label={messages.selectRow} checked={selected.has(row.id)} onCheckedChange={(on) => tick([row.id], on)} />
                     </TableCell>
                   )}
                   {shownColumns.map((column) => (
@@ -334,6 +339,7 @@ export function DataTable({
                         row={row}
                         actions={offeredTo(row)}
                         busy={running}
+                        messages={messages}
                         onAction={(action) => (action.destructive ? confirm({ action, row: row.id }) : runRow(action, row.id))}
                         {...(remove ? { onDelete: () => confirm({ id: row.id }) } : {})}
                       />
@@ -344,7 +350,7 @@ export function DataTable({
             ) : (
               <TableRow>
                 <TableCell colSpan={shownColumns.length + (hasActions ? 1 : 0) + (bulk ? 1 : 0)} className="h-24 text-center text-muted-foreground">
-                  No {noun.many.toLowerCase()} found.
+                  {format(messages.noRecords, named)}
                 </TableCell>
               </TableRow>
             )}
@@ -356,8 +362,8 @@ export function DataTable({
         {/* The ticked rows' actions take the count's place, below the table:
             above it they would push the rows down under the next click. */}
         {bulk && ticked.length > 0 ? (
-          <div role="toolbar" aria-label="Selected rows" className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium">{ticked.length} selected</span>
+          <div role="toolbar" aria-label={messages.selectedRows} className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium">{format(messages.selected, { count: ticked.length })}</span>
             {bulk.actions.map((action) => (
               <Button
                 key={action.name}
@@ -370,7 +376,7 @@ export function DataTable({
                 {action.label}
               </Button>
             ))}
-            <Button size="icon-sm" variant="ghost" aria-label="Clear selection" disabled={running} onClick={() => setSelected(new Set())}>
+            <Button size="icon-sm" variant="ghost" aria-label={messages.clearSelection} disabled={running} onClick={() => setSelected(new Set())}>
               <X />
             </Button>
           </div>
@@ -378,39 +384,39 @@ export function DataTable({
           <span />
         ) : (
           <p className="text-sm text-muted-foreground">
-            {count} {count === 1 ? noun.one.toLowerCase() : noun.many.toLowerCase()}
+            {format(messages.count, counted(count, noun.one, noun.many))}
           </p>
         )}
         <div className="flex items-center gap-2">
           {!cursors && (
             <span className="text-sm text-muted-foreground">
-              Page {page} of {pageCount}
+              {format(messages.page, { page, pages: pageCount })}
             </span>
           )}
           {server && cursors ? (
             <>
-              <Pager to={cursors.prev} label="Previous page">
+              <Pager to={cursors.prev} label={messages.previousPage}>
                 <ChevronLeft />
               </Pager>
-              <Pager to={cursors.next} label="Next page">
+              <Pager to={cursors.next} label={messages.nextPage}>
                 <ChevronRight />
               </Pager>
             </>
           ) : server ? (
             <>
-              <Pager to={page > 1 ? urlFor({ page: page - 1 }) : null} label="Previous page">
+              <Pager to={page > 1 ? urlFor({ page: page - 1 }) : null} label={messages.previousPage}>
                 <ChevronLeft />
               </Pager>
-              <Pager to={page < pageCount ? urlFor({ page: page + 1 }) : null} label="Next page">
+              <Pager to={page < pageCount ? urlFor({ page: page + 1 }) : null} label={messages.nextPage}>
                 <ChevronRight />
               </Pager>
             </>
           ) : (
             <>
-              <Button variant="outline" size="icon-sm" aria-label="Previous page" disabled={index === 0} onClick={() => setPageIndex(index - 1)}>
+              <Button variant="outline" size="icon-sm" aria-label={messages.previousPage} disabled={index === 0} onClick={() => setPageIndex(index - 1)}>
                 <ChevronLeft />
               </Button>
-              <Button variant="outline" size="icon-sm" aria-label="Next page" disabled={index >= pageCount - 1} onClick={() => setPageIndex(index + 1)}>
+              <Button variant="outline" size="icon-sm" aria-label={messages.nextPage} disabled={index >= pageCount - 1} onClick={() => setPageIndex(index + 1)}>
                 <ChevronRight />
               </Button>
             </>
@@ -424,6 +430,7 @@ export function DataTable({
             confirming={confirming}
             noun={noun}
             busy={deleting || running}
+            messages={messages}
             onCancel={() => setConfirming(null)}
             onConfirm={() => {
               if (confirming && 'ids' in confirming) return runBulk(confirming.action, confirming.ids)
@@ -457,25 +464,27 @@ function RowActions({
   row,
   actions,
   busy,
+  messages,
   onAction,
   onDelete,
 }: {
   row: TableRowData
   actions: TableBulkAction[]
   busy: boolean
+  messages: Messages
   onAction: (action: TableBulkAction) => void
   onDelete?: () => void
 }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Actions" />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={messages.actions} />}>
         <MoreHorizontal />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
         {row.edit && (
           <DropdownMenuItem render={<Link href={row.edit as never} />}>
             <Pencil />
-            Edit
+            {messages.edit}
           </DropdownMenuItem>
         )}
         {actions.map((action) => (
@@ -487,7 +496,7 @@ function RowActions({
         {onDelete && (
           <DropdownMenuItem variant="destructive" onClick={onDelete}>
             <Trash2 />
-            Delete
+            {messages.delete}
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>

@@ -18,6 +18,8 @@ import { hostSchema, requireDrawable } from './forms/host.js'
 import type { HostAction, HostFields } from './forms/host.js'
 import { isBlueprint } from './forms/brand.js'
 import { shown, slugify } from './conditions.js'
+import { english, format } from './admin/messages.js'
+import type { Messages } from './admin/messages.js'
 import { instantOf } from './dates.js'
 import type { Derivation, Read, Visibility } from './conditions.js'
 import type { BlueprintParts } from './forms/brand.js'
@@ -1270,6 +1272,9 @@ async function checkBlocks(fields: Field[], values: Record<string, unknown>, app
 
 export type Parsed<Values> = { ok: true; values: Values } | { ok: false; errors: Record<string, string[]> }
 
+/** What an upload is refused with: a panel's messages, or English. */
+type UploadWords = Pick<Messages, 'chooseFile' | 'chooseImage' | 'fileNotAccepted' | 'fileTooLarge'>
+
 /** An upload waiting for the rest of the form to pass. */
 interface Upload {
   path: string
@@ -1290,7 +1295,15 @@ interface Upload {
  * taken as "emptied": saving null there erased the file of every record
  * edited without choosing a new one.
  */
-async function uploadsIn(fields: Field[], values: Record<string, unknown>, had: Record<string, unknown>[] | null, at: string, uploads: Upload[], refused: Record<string, string[]>) {
+async function uploadsIn(
+  fields: Field[],
+  values: Record<string, unknown>,
+  had: Record<string, unknown>[] | null,
+  at: string,
+  uploads: Upload[],
+  refused: Record<string, string[]>,
+  words: UploadWords,
+) {
   for (const field of fields) {
     const path = at + field.name
     const value = values[field.name]
@@ -1302,7 +1315,7 @@ async function uploadsIn(fields: Field[], values: Record<string, unknown>, had: 
         const spec = field.blocks?.find((candidate) => candidate.name === item.type)
         const same = before.filter((block) => block?.type === item.type && block.data).map((block) => block.data!)
 
-        if (spec) await uploadsIn(spec.fields, item.data, had && same, `${path}.${index}.`, uploads, refused)
+        if (spec) await uploadsIn(spec.fields, item.data, had && same, `${path}.${index}.`, uploads, refused, words)
       }
 
       continue
@@ -1318,14 +1331,14 @@ async function uploadsIn(fields: Field[], values: Record<string, unknown>, had: 
     if (value instanceof Blob) {
       const file = value as File
 
-      if (!(await accepts(field.accept, file))) refused[path] = [field.type === 'image' ? 'Choose a PNG, JPEG, WebP, GIF or AVIF image.' : 'That type of file is not accepted here.']
-      else if (field.maxSize !== undefined && file.size > field.maxSize) refused[path] = [`Choose a file of ${sizeOf(field.maxSize)} or less.`]
+      if (!(await accepts(field.accept, file))) refused[path] = [field.type === 'image' ? words.chooseImage : words.fileNotAccepted]
+      else if (field.maxSize !== undefined && file.size > field.maxSize) refused[path] = [format(words.fileTooLarge, { size: sizeOf(field.maxSize) })]
       else uploads.push({ path, file, storage: storageOf.get(field)!, keep: (kept) => (values[field.name] = kept) })
 
       continue
     }
 
-    if (field.required && (values[field.name] === undefined || values[field.name] === null)) refused[path] = ['Choose a file.']
+    if (field.required && (values[field.name] === undefined || values[field.name] === null)) refused[path] = [words.chooseFile]
   }
 }
 
@@ -1366,6 +1379,8 @@ export interface ParseOptions {
   also?: (values: Record<string, unknown>) => Promise<Record<string, string[]>>
   /** Filled with each file as it is stored, for discard() if the save that follows does not happen. */
   stored?: StoredUpload[]
+  /** What a refused file is told, in the panel's words. English unless given. */
+  messages?: UploadWords
 }
 
 /**
@@ -1419,7 +1434,7 @@ export async function parse<Schema extends FormSchema>(
     return Object.keys(errors).length > 0 ? { ok: false, errors } : null
   }
 
-  await uploadsIn(target.fields, values, options.current === undefined ? null : options.current ? [options.current] : [], '', uploads, refused)
+  await uploadsIn(target.fields, values, options.current === undefined ? null : options.current ? [options.current] : [], '', uploads, refused, options.messages ?? english)
 
   if (uploads.length === 0 && Object.keys(refused).length === 0) {
     const checked = without(await check(target, values, true), kept)
@@ -1633,8 +1648,8 @@ export function inRange(value: unknown, { from, to }: { from?: string; to?: stri
 }
 
 /** What a bulk action's toast says: "3 products published." with `done`, else "Publish: 3 products.". */
-export function bulkToast(bulk: Pick<BulkAction, 'label' | 'done'>, count: number, noun: string): string {
-  return bulk.done ? `${count} ${noun} ${bulk.done}.` : `${bulk.label}: ${count} ${noun}.`
+export function bulkToast(bulk: Pick<BulkAction, 'label' | 'done'>, count: number, noun: string, words: Pick<Messages, 'bulkDone' | 'bulkRan'> = english): string {
+  return bulk.done ? format(words.bulkDone, { count, noun, done: bulk.done }) : format(words.bulkRan, { label: bulk.label, count, noun })
 }
 
 /**

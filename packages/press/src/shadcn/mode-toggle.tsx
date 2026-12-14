@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Monitor, Moon, Sun } from 'lucide-react'
 import { Button } from './components/ui/button.js'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from './components/ui/dropdown-menu.js'
+import { useMessages } from './messages.js'
 
 import { THEME_KEY as KEY } from './theme-script.js'
 
@@ -24,6 +25,7 @@ function apply(theme: Theme) {
  */
 export function ModeToggle() {
   const [theme, setTheme] = useState<Theme>('system')
+  const messages = useMessages()
 
   useEffect(() => {
     let stored: string | null = null
@@ -59,20 +61,20 @@ export function ModeToggle() {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Theme" />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={messages.theme} />}>
         <Sun className="scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
         <Moon className="absolute scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuRadioGroup value={theme} onValueChange={(value) => choose(value as Theme)}>
           <DropdownMenuRadioItem value="light">
-            <Sun /> Light
+            <Sun /> {messages.light}
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="dark">
-            <Moon /> Dark
+            <Moon /> {messages.dark}
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="system">
-            <Monitor /> System
+            <Monitor /> {messages.system}
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>

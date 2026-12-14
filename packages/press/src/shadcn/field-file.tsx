@@ -4,6 +4,8 @@ import type { Field as FieldSpec } from '../resource.js'
 import { fileName, sizeOf } from '../uploads.js'
 import { Button } from './components/ui/button.js'
 import { Input } from './components/ui/input.js'
+import { format } from '../admin/messages.js'
+import { useMessages } from './messages.js'
 
 /**
  * A file or image field: what it holds now, and a file input to replace it.
@@ -16,6 +18,7 @@ import { Input } from './components/ui/input.js'
 export function FileControl({ id, field, value, invalid }: { id: string; field: FieldSpec; value: unknown; invalid: boolean }) {
   const [kept, setKept] = useState(typeof value === 'string' ? value : '')
   const [preview, setPreview] = useState<string | null>(null)
+  const messages = useMessages()
 
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview)
@@ -25,7 +28,7 @@ export function FileControl({ id, field, value, invalid }: { id: string; field: 
     const input = event.currentTarget
     const file = input.files?.[0]
 
-    input.setCustomValidity(file && field.maxSize !== undefined && file.size > field.maxSize ? `Choose a file of ${sizeOf(field.maxSize)} or less.` : '')
+    input.setCustomValidity(file && field.maxSize !== undefined && file.size > field.maxSize ? format(messages.fileTooLarge, { size: sizeOf(field.maxSize) }) : '')
     setPreview(file && field.type === 'image' && input.validity.valid ? URL.createObjectURL(file) : null)
   }
 
@@ -52,7 +55,7 @@ export function FileControl({ id, field, value, invalid }: { id: string; field: 
         />
         {kept && field.nullable && (
           <Button type="button" variant="outline" onClick={() => setKept('')}>
-            Remove
+            {messages.remove}
           </Button>
         )}
       </div>

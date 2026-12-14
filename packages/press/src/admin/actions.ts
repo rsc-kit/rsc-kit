@@ -12,6 +12,8 @@ import { allowOf, contextOf, panelAt, pathAt, resourceIn, tellAll } from './regi
 import { allows, bulkToast, discard, granted, parse, relatedIn, tellable, WrittenError } from '../resource.js'
 import type { Operation, Resource, SourceContext } from '../resource.js'
 import type { StoredUpload } from '../resource.js'
+import { counted, format, nouns } from './messages.js'
+import type { Messages } from './messages.js'
 
 // Every action here is bound by a page to the panel it is in - the panel's
 // path first - and is guarded: the panel's authorize runs before the body, on
@@ -44,6 +46,13 @@ const acting = inPanel.use(async ({ args: bound, ctx, next }) => {
 
   return next({ ctx: await resourceIn(ctx.panel, name, { acting: true }) })
 })
+
+/** The panel's words for the visit this action was bound under: its toasts, and a refused field's. */
+function wordsAt(path: string): Promise<Messages> {
+  const panel = panelAt(path)
+
+  return panel.messages(panel.params)
+}
 
 /** Refused unless this visitor may: the button not being drawn is not the guard. */
 async function mustBeAllowed(resource: Resource, operation: Operation, context: SourceContext): Promise<void> {
@@ -105,6 +114,7 @@ export const saveRecord = onResource
 
   await mustBeAllowed(resource, id === null ? 'create' : 'update', context)
 
+  const messages = await wordsAt(path)
   const current = id === null ? null : await resource.source.find(id, context)
 
   if (id !== null && !current) throw new Error(`[press] no ${name} ${id} here`)
@@ -118,6 +128,7 @@ export const saveRecord = onResource
     current: current as Record<string, unknown> | null,
     tenant: context.tenant,
     stored,
+    messages,
     // A relation's value is an id the browser sent, so it is looked up as the
     // visitor: one from another tenant, or none at all, is not one of theirs.
     // Inside a block as at the top, and before a file is stored for a save
@@ -128,7 +139,9 @@ export const saveRecord = onResource
       for (const { path: at, relation, value } of relatedIn(target.fields, values)) {
         const related = resources.find((candidate) => candidate.name === relation)
 
-        if (!related || !(await related.source.find(String(value), context))) unrelated[at] = [`Choose one of the listed ${(related?.label ?? relation).toLowerCase()}.`]
+        if (!related || !(await related.source.find(String(value), context))) {
+          unrelated[at] = [format(messages.relationUnlisted, nouns(related?.singular ?? relation, related?.label ?? relation))]
+        }
       }
 
       return unrelated
@@ -164,7 +177,7 @@ export const saveRecord = onResource
 
   // The form is replaced by the list the redirect lands on, so the word
   // that it worked rides along to that page.
-  await flash(`${resource.singular} ${id === null ? 'created' : 'saved'}.`)
+  await flash(format(id === null ? messages.created : messages.saved, nouns(resource.singular, resource.label)))
 
   redirect(`${path}/${name}` as never)
 })
@@ -184,7 +197,7 @@ export const deleteRecord = onResource.args(args('string', 'string')).input(one(
 
   await resource.source.delete(id, context)
   await tellAll(panelAt(path), { panel: path, resource: name, id, change: 'deleted', tenant: context.tenant }, context)
-  await flash(`${resource.singular} deleted.`)
+  await flash(format((await wordsAt(path)).deleted, nouns(resource.singular, resource.label)))
   revalidate('admin-table' as never)
 })
 
@@ -213,7 +226,7 @@ export const bulkRecords = onResource
 
   const found = await Promise.all(asked.map(async (id) => [id, await resource.source.find(id, context)] as const))
   const rows = found.filter(([, row]) => row !== null && row !== undefined)
-  const noun = (count: number) => (count === 1 ? resource.singular : resource.label).toLowerCase()
+  const messages = await wordsAt(path)
 
   if (bulk === null) {
     for (const [id] of rows) {
@@ -221,11 +234,13 @@ export const bulkRecords = onResource
       await tellAll(panelAt(path), { panel: path, resource: name, id, change: 'deleted', tenant: context.tenant }, context)
     }
 
-    await flash(bulkToast({ label: 'Delete', done: 'deleted' }, rows.length, noun(rows.length)))
+    await flash(format(messages.bulkDeleted, counted(rows.length, resource.singular, resource.label)))
   } else {
     const said = await bulk.run(rows.map(([, row]) => row), context)
 
-    await flash(typeof said === 'string' ? said : bulkToast(bulk, rows.length, noun(rows.length)))
+    const { count, noun } = counted(rows.length, resource.singular, resource.label)
+
+    await flash(typeof said === 'string' ? said : bulkToast(bulk, count, noun, messages))
   }
 
   revalidate('admin-table' as never)
@@ -239,7 +254,7 @@ export const bulkRecords = onResource
 export const rowAction = acting
   .args(args('string', 'string', 'string'))
   .input(one('string'))
-  .handler(async ({ args: [, name, action], input: id, ctx }) => {
+  .handler(async ({ args: [path, name, action], input: id, ctx }) => {
     const { resource, context } = ctx
     const offered = resource.rowActions.find((candidate) => candidate.name === action)
 
@@ -253,7 +268,15 @@ export const rowAction = acting
 
     const said = await offered.run(row, context)
 
-    await flash(typeof said === 'string' ? said : offered.done ? `${resource.singular} ${offered.done}.` : `${offered.label}: ${String(row[resource.title])}.`)
+    const messages = await wordsAt(path)
+
+    await flash(
+      typeof said === 'string'
+        ? said
+        : offered.done
+          ? format(messages.rowDone, { ...nouns(resource.singular, resource.label), done: offered.done })
+          : format(messages.rowRan, { label: offered.label, title: String(row[resource.title]) }),
+    )
     revalidate('admin-table' as never)
   })
 
@@ -261,7 +284,7 @@ export const rowAction = acting
 export const resourceAction = acting
   .args(args('string', 'string'))
   .input(one('string'))
-  .handler(async ({ args: [, name], input: action, ctx }) => {
+  .handler(async ({ args: [path, name], input: action, ctx }) => {
     const { resource, context } = ctx
     const offered = resource.resourceActions.find((candidate) => candidate.name === action)
 
@@ -270,7 +293,7 @@ export const resourceAction = acting
 
     const said = await offered.run(context)
 
-    await flash(typeof said === 'string' ? said : `${offered.label}: done.`)
+    await flash(typeof said === 'string' ? said : format((await wordsAt(path)).resourceRan, { label: offered.label }))
     revalidate('admin-table' as never)
   })
 
@@ -314,7 +337,7 @@ export const reviewPlugin = managing.args(args('string')).input(formData).handle
   try {
     await fetchManifest(url, allowOf(panel), panel.resources.map((resource) => resource.name))
   } catch (error) {
-    return fieldErrors({ manifest: error instanceof Error ? error.message : 'The manifest could not be read.' })
+    return fieldErrors({ manifest: error instanceof Error ? error.message : (await wordsAt(path)).manifestUnreadable })
   }
 
   redirect(`${path}/plugins?review=${encodeURIComponent(url)}` as never)
@@ -329,9 +352,10 @@ export const installPlugin = managing.args(args('string', 'string', 'string')).h
   const { panel, installs, context } = ctx
   const host = panel.resources.map((resource) => resource.name)
   const manifest = await fetchManifest(url, allowOf(panel), host)
+  const messages = await wordsAt(path)
 
   if ((await digestOf(manifest)) !== digest) {
-    await flash('The plugin changed since you reviewed it. Review it again.', 'error')
+    await flash(messages.pluginChanged, 'error')
     redirect(`${path}/plugins?review=${encodeURIComponent(url)}` as never)
   }
 
@@ -339,19 +363,19 @@ export const installPlugin = managing.args(args('string', 'string', 'string')).h
   const taken = new Set([...host, ...installed.flatMap((installation) => installation.manifest.resources.map((resource) => resource.name))])
 
   if (installed.some((installation) => installation.manifest.name === manifest.name)) {
-    await flash(`${manifest.label} is already installed.`, 'error')
+    await flash(format(messages.pluginAlreadyInstalled, { plugin: manifest.label }), 'error')
     redirect(`${path}/plugins` as never)
   }
 
   const clash = manifest.resources.find((resource) => taken.has(resource.name))
 
   if (clash) {
-    await flash(`Another plugin already adds ${clash.name}.`, 'error')
+    await flash(format(messages.pluginClash, { resource: clash.name }), 'error')
     redirect(`${path}/plugins` as never)
   }
 
   await installs.store.add(context.tenant, newInstallation(url, manifest))
-  await flash(`${manifest.label} installed. Copy its secret into the plugin.`)
+  await flash(format(messages.pluginInstalled, { plugin: manifest.label }))
   // Re-rendered in place, not redirected: its resources join the sidebar,
   // which is in a layout a redirect keeps mounted from before the install.
   // The review it came from closes itself once the manifest is installed.
@@ -359,13 +383,13 @@ export const installPlugin = managing.args(args('string', 'string', 'string')).h
 })
 
 /** Uninstalled: its secret goes with it, so every call it could have answered stops at once. */
-export const uninstallPlugin = managing.args(args('string', 'string')).handler(async ({ args: [, id], ctx: { installs, context } }) => {
+export const uninstallPlugin = managing.args(args('string', 'string')).handler(async ({ args: [path, id], ctx: { installs, context } }) => {
   const installation = (await installs.store.list(context.tenant)).find((candidate) => candidate.id === id)
 
   if (!installation) return
 
   await installs.store.remove(context.tenant, id)
-  await flash(`${installation.manifest.label} uninstalled.`)
+  await flash(format((await wordsAt(path)).pluginUninstalled, { plugin: installation.manifest.label }))
   revalidate('all' as never)
 })
 

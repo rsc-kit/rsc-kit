@@ -1,0 +1,173 @@
+---
+title: Translating
+description: The words a panel draws of its own - buttons, headings, toasts, the table's search and pager - in your app's language, or in one per locale.
+sidebar:
+  order: 7
+---
+
+Give the panel `messages` and the words it draws of its own are yours:
+
+```ts title="src/admin/panel.ts"
+import { definePanel } from '@rsc-kit/press/admin'
+import { shadcn } from '@rsc-kit/press/shadcn'
+
+export const panel = definePanel({
+  theme: shadcn,
+  resources: [products],
+  messages: {
+    locale: 'fr',
+    newRecord: 'Nouveau {singular}',
+    saveChanges: 'Enregistrer',
+    cancel: 'Annuler',
+    search: 'Rechercher des {plural}…',
+    page: 'Page {page} sur {pages}',
+    saved: '{Singular} enregistré.',
+  },
+})
+```
+
+A key you leave out stays English, so a catalogue can grow one key at a time.
+
+## A panel in several languages
+
+Put the locale in the url, as the [internationalisation guide](/guides/internationalisation/)
+does for the rest of the site, and pass a function. It is handed the url's
+params:
+
+```text
+src/
+  messages/
+    en.json
+    fr.json
+  app/
+    [locale]/
+      layout.tsx         <html lang={locale}>, and generateStaticParams
+      admin/
+        middleware.ts    export default panel.middleware
+        layout.tsx       export default panel.Layout
+        page.tsx         export default panel.Dashboard
+        [resource]/...   as under src/app/admin
+```
+
+```ts title="src/admin/panel.ts"
+export const panel = definePanel({
+  path: '/[locale]/admin',
+  theme: shadcn,
+  resources: [products],
+  messages: async ({ locale }) => (await import(`../messages/${locale}.json`)).default.press,
+})
+```
+
+```json title="src/messages/fr.json"
+{
+  "home": { "title": "Bienvenue" },
+  "press": {
+    "locale": "fr",
+    "dashboard": "Tableau de bord",
+    "newRecord": "Nouveau {singular}",
+    "createSubmit": "Créer",
+    "saveChanges": "Enregistrer",
+    "cancel": "Annuler",
+    "delete": "Supprimer",
+    "search": "Rechercher des {plural}…",
+    "noRecords": "Aucun {singular} trouvé.",
+    "page": "Page {page} sur {pages}",
+    "saved": "{Singular} enregistré."
+  }
+}
+```
+
+- **It's asked once per request**, and once per save, delete or action, with
+  the params of the url the page was at - so a toast is in the language of the
+  page it was sent from.
+- **The layout waits for it**, because the sidebar and the light and dark
+  switch are drawn outside every boundary. So it reads the params and nothing
+  else: a language read from a cookie or `Accept-Language` makes the panel's
+  shell something the build cannot store. The `[locale]` layout's
+  `generateStaticParams` lists the locales, and each is stored.
+- **Any library works.** press takes an object, so the function can read
+  i18next's resources, a Laravel lang file through `rpc()`, or plain JSON.
+
+## The words
+
+`english`, exported from `@rsc-kit/press/admin`, is every key with its
+English, and `Messages` is its type. Write your catalogue against it:
+
+```ts
+import { english } from '@rsc-kit/press/admin'
+import type { Messages } from '@rsc-kit/press/admin'
+
+const fr: Partial<Messages> = { cancel: 'Annuler' }
+```
+
+Every value is a plain string with `{name}` where something is filled in:
+
+| Placeholder | Is | In |
+| --- | --- | --- |
+| `{singular}`, `{plural}` | The resource's names, lowercased: `product`, `products` | `newRecord`, `search`, `noRecords`, `confirmDelete` |
+| `{Singular}`, `{Plural}` | As the resource says them: `Product`, `Products` | `created`, `saved`, `deleted`, `rowDone` |
+| `{count}` and `{noun}` | A number, and the singular when it is one, the label otherwise | `count`, `bulkDone`, `confirmBulkDelete` |
+| `{label}` | An action's label, or a filter's | `bulkRan`, `confirmRowAction`, `filterAll` |
+| `{page}`, `{pages}` | Where the pager is | `page` |
+| `{tenant}`, `{plugin}`, `{size}` | A tenant's name, a plugin's, a file size limit | `dashboardTenantDescription`, `pluginInstalled`, `fileTooLarge` |
+
+A language that capitalises its nouns uses the second row: `"newRecord":
+"Neues {Singular}"`. A resource has two forms, its `singular` and its
+`label`, so `{noun}` chooses between those two; there is no plural machinery
+beyond that.
+
+`locale` is not a word but the language the words are in. Money, dates and
+the dashboard's counts are written in it, through `Intl`, wherever the column
+or its resource does not name a `locale` of its own.
+
+`format(template, values)` fills a template the way the panel does, for a
+theme of your own.
+
+## What is yours already
+
+A resource's label, its fields' labels, its actions' labels, a filter's, a
+section's title: you wrote those, and the panel draws them as written. A
+resource is defined once, so they are in one language however many the panel
+speaks; press's own words around them follow the url.
+
+The `[press] ...` errors thrown when a definition is wrong are for you, not
+the visitor, and stay English. So do the refusals of a request the page never
+offered - a delete sent for a row the visitor may not delete, the button for
+which was never drawn - and the problems found in an installed plugin's
+manifest, which are its author's to read.
+
+## A blueprint's form in your own page
+
+A form from `defineBlueprint` drawn in one of your pages is outside any panel.
+Its field labels are the blueprint's; the theme's words around them - an
+optional select's `None`, a file's `Remove`, `Sending…` on the button - come
+from `PressMessages`:
+
+```tsx title="src/app/[locale]/contact/page.tsx"
+import { PressMessages } from '@rsc-kit/press/shadcn'
+
+export default async function Contact({ params }: { params: Promise<{ locale: Locale }> }) {
+  const t = await messages((await params).locale)
+
+  return (
+    <PressMessages messages={t.press}>
+      <contact.Form />
+    </PressMessages>
+  )
+}
+```
+
+What the form says once it is sent is the blueprint's own `done`.
+
+## In a theme
+
+Every component of a theme is handed `messages`, the whole set already merged
+over English, except `Loading`: it is drawn before the url is read, so before
+the panel knows the language. It always sits inside the `Shell`, which is
+handed them, so a theme that labels it reads them from wherever its Shell put
+them.
+
+The shadcn theme's Shell mounts `PressMessages` with them, and its client
+components - the fields, the confirmation, the mode switch - read them with
+`useMessages()`. A theme of your own that draws no words of its own ignores
+them. See [Themes](/guides/admin/themes/).

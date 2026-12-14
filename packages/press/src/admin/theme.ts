@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { Field, Filter, Format, FormSection, TableMode, Tenant } from '../resource.js'
+import type { Messages } from './messages.js'
 
 /**
  * What a theme draws for an admin panel. The panel decides everything else:
@@ -13,6 +14,14 @@ import type { Field, Filter, Format, FormSection, TableMode, Tenant } from '../r
  *
  * The panel owns the Suspense boundaries, because it knows which parts read
  * the request; a theme draws what shows meanwhile, as `Loading`.
+ *
+ * Every word a theme draws of its own - Cancel, Delete, Page 2 of 5 - is in
+ * `messages`, which every component is handed but Loading: English, or the
+ * app's language when it gave the panel one. Loading is drawn before the
+ * url is read, so before the panel can know which language; it is always
+ * inside the Shell, which is handed them, and a theme that labels it reads
+ * them from wherever its Shell put them - shadcn's, a context its client
+ * components read. A theme that draws no words of its own ignores them.
  */
 export interface AdminTheme {
   /** The frame every page sits in: navigation, header, the page itself. */
@@ -21,7 +30,7 @@ export interface AdminTheme {
   Brand: ComponentType<BrandProps>
   TenantSwitcher: ComponentType<TenantSwitcherProps>
   /** The panel's links, lit up for the page the visitor is on - which only the browser knows. */
-  Nav: ComponentType<{ items: NavItem[] }>
+  Nav: ComponentType<{ items: NavItem[]; messages: Messages }>
   /** Where the visitor is, read from the url: Admin / Products / Edit. */
   Breadcrumbs: ComponentType<BreadcrumbsProps>
   UserMenu: ComponentType<UserMenuProps>
@@ -38,10 +47,20 @@ export interface AdminTheme {
   /** A value in a column with a format: money, a badge, yes or no, a date. A column's own cell() is drawn instead. */
   Cell: ComponentType<CellProps>
   /** What shows while a page, or a part of the shell, waits for the request. */
-  Loading: ComponentType<{ kind: 'dashboard' | 'table' | 'form' | 'menu' }>
+  Loading: ComponentType<LoadingProps>
 }
 
-export interface ShellProps {
+/** What a theme's own words are, for this visit: every component is handed them but Loading. */
+export interface Worded {
+  messages: Messages
+}
+
+/** What shows while a page, or a part of the shell, waits for the request. No messages: see AdminTheme. */
+export interface LoadingProps {
+  kind: 'dashboard' | 'table' | 'form' | 'menu'
+}
+
+export interface ShellProps extends Worded {
   title: string
   /** The Brand, or the TenantSwitcher. */
   brand: ReactNode
@@ -56,17 +75,17 @@ export interface ShellProps {
   children: ReactNode
 }
 
-export interface BrandProps {
+export interface BrandProps extends Worded {
   href: string
   title: string
   /** The app's mark, drawn; absent when the panel was given none. */
   logo?: ReactNode
 }
 
-export interface TenantSwitcherProps {
+export interface TenantSwitcherProps extends Worded {
   tenants: Tenant[]
   current: Tenant
-  /** What the tenants are called: Teams. */
+  /** What the tenants are called: the tenancy's label, else messages.tenants. */
   label: string
   choose: (id: string) => Promise<unknown>
 }
@@ -85,7 +104,7 @@ export interface NavItem {
   exact?: boolean
 }
 
-export interface BreadcrumbsProps {
+export interface BreadcrumbsProps extends Worded {
   /** The panel's path. */
   root: string
   title: string
@@ -99,21 +118,21 @@ export interface PanelUser {
   avatar?: string
 }
 
-export interface UserMenuProps {
+export interface UserMenuProps extends Worded {
   user: PanelUser
   signOut?: () => Promise<unknown>
 }
 
-export interface CellProps {
+export interface CellProps extends Worded {
   format: Exclude<Format, 'text' | 'relation'>
   value: unknown
-  /** The column's, or its resource's: write money and dates in it. 'en' when neither says. */
+  /** The column's, or its resource's, else messages.locale: write money and dates in it. */
   locale?: string
   /** A money column's ISO 4217 currency. 'USD' when it does not say. */
   currency?: string
 }
 
-export interface DashboardProps {
+export interface DashboardProps extends Worded {
   description: string
   counts: {
     name: string
@@ -121,7 +140,7 @@ export interface DashboardProps {
     href: string
     /** Null when the source could not be counted: an installed plugin's server that is down. */
     total: number | null
-    /** The resource's locale, to write the count in. */
+    /** The resource's locale, else messages.locale: to write the count in. */
     locale?: string
     icon?: ReactNode
   }[]
@@ -129,7 +148,7 @@ export interface DashboardProps {
   widgets: { key: string; title: string; description?: string; content: ReactNode }[]
 }
 
-export interface IndexProps {
+export interface IndexProps extends Worded {
   title: string
   description?: string
   /** The new-record link, absent for a read-only resource. */
@@ -179,7 +198,7 @@ export interface TableQuery {
   filters: Record<string, string>
 }
 
-export interface TableProps {
+export interface TableProps extends Worded {
   /**
    *   server  the url is the state. Typing, a filter, a header and the pager
    *           each visit a url, the page asks the source for one page, and a
@@ -216,7 +235,7 @@ export interface TableProps {
   export?: string
 }
 
-export interface FormProps {
+export interface FormProps extends Worded {
   title: string
   description: string
   /** Saves the record. A refusal is a 422 whose messages belong under their fields. */
@@ -238,7 +257,7 @@ export interface FormProps {
   preview?: () => Promise<unknown>
 }
 
-export interface PluginsProps {
+export interface PluginsProps extends Worded {
   description: string
   /** Whether this visitor may install and uninstall; one who may not sees what is installed. */
   allowed: boolean

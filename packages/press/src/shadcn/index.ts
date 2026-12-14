@@ -8,6 +8,8 @@ import { Brand, Cell, Dashboard, Form, Index, Loading, Plugins, Shell } from './
 import { TenantSwitcher } from './tenant-switcher.js'
 import { UserMenu } from './user-menu.js'
 
+export { PressMessages, useMessages } from './messages.js'
+
 /**
  * Panels and blueprints' forms drawn with shadcn/ui: its sidebar layout, data table, fields and
  * cards, in the app's own theme variables, so it follows the app's colours,

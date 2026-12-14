@@ -234,6 +234,12 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
   `January 15, 2026` and `€1,234.50` on `/en`. A stored page is formatted at
   build, so name the `timeZone` rather than taking the build machine's.
 
+### An admin panel
+
+A panel from `@rsc-kit/press` mounted at `/[locale]/admin` takes its words
+from the same catalogues: `messages: async ({ locale }) => ...` in
+`definePanel`. See [Translating an admin panel](/guides/admin/translating/).
+
 ## Links
 
 A link stays in the current locale. Build its href with a helper whose return

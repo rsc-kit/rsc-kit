@@ -2,6 +2,7 @@ import { ServerAuthorizationError } from '@rsc-kit/core/errors'
 import { callPlugin, manifestProblems, publicHttps, resourcesOf, wantsChange } from '../installable.js'
 import type { Installs } from '../installable.js'
 import type { PanelPlugin, RecordChange } from '../plugin.js'
+import type { Messages } from './messages.js'
 import { tell } from '../plugin.js'
 import { granted } from '../resource.js'
 import type { Operation, Permission, Resource, SourceContext, Tenant } from '../resource.js'
@@ -119,6 +120,8 @@ export interface PanelHandle {
   signOut: (() => void | Promise<void>) | null
   /** Plugins installed while it runs, or null when the panel takes none. */
   installs: Installs | null
+  /** The words it draws for a visit with these params: English, with the app's over it. */
+  messages: (params: PanelParams) => Promise<Messages>
 }
 
 /** A panel as one request reached it: where, and the url's segments there. */

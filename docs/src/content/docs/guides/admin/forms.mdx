@@ -73,6 +73,37 @@ browser sends it without a zone, the server cannot know the visitor's, and
 what is saved is the instant - `2026-11-30T10:30:00Z`.
 
 
+## Sections
+
+A long form reads better in parts. `sections` puts the fields under headings,
+each in a card of its own:
+
+```ts
+sections: [
+  { title: 'Details', fields: ['name', 'description', 'photo'] },
+  { title: 'Inventory', description: 'What it costs and how many are left.', fields: ['sku', 'price', 'stock'], columns: 2 },
+  { title: 'Visibility', fields: ['status', 'featured'], collapsed: true },
+],
+```
+
+| Key | What it does |
+| --- | --- |
+| `title` | The heading. |
+| `description` | A line under it. |
+| `fields` | The fields it holds, in the order drawn. |
+| `columns` | `2` puts short fields side by side. A textarea, blocks, file or image field still takes the whole row. |
+| `collapsed` | Closed until opened, for fields rarely touched. It opens itself when one of its fields is refused. |
+
+A field no section names is drawn in a last card with no heading, so adding a
+field to the schema never hides it. Sections are layout only: the same fields
+are checked and saved with or without them. A section that names a field the
+form doesn't have, or two that name the same field, throws when the resource
+is defined.
+
+A collapsed section's fields are still sent. Leave a required field with no
+default out of one: without JavaScript, the browser can't show its message
+inside a closed section.
+
 ## Fields that are only written
 
 A `writeOnly` field is shown empty when a record is edited: the stored value,

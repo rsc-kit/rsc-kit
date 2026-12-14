@@ -13,6 +13,7 @@ export type {
   Filter,
   FieldOverride,
   FormSchema,
+  FormSection,
   Format,
   ListPage,
   ListQuery,

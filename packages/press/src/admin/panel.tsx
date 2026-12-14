@@ -742,6 +742,7 @@ export function definePanel(definition: PanelDefinition) {
         action={saveRecord.bind(null, base, resource.name, null)}
         fields={await fieldsFor(resource, context)}
         values={{}}
+        {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
         submit={`Create ${resource.singular.toLowerCase()}`}
         cancel={to(base, resource.name)}
       />
@@ -766,6 +767,7 @@ export function definePanel(definition: PanelDefinition) {
         action={saveRecord.bind(null, base, resource.name, id)}
         fields={editable(editFields)}
         values={valuesFor(editFields, record, true)}
+        {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
         submit="Save changes"
         cancel={to(base, resource.name)}
         {...(resource.preview?.(record) ? { preview: previewRecord.bind(null, base, resource.name, id) } : {})}

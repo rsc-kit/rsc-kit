@@ -3569,6 +3569,15 @@ id from another tenant is refused under the field ("Choose one of the listed
 categories."). A z.number() relation arrives as a number. A relation to a
 resource the panel does not have throws when the panel is defined.
 
+SECTIONS: sections: [{ title: 'Details', fields: ['name', 'description'] },
+{ title: 'Pricing', description?, fields: ['price', 'stock'], columns: 2 },
+{ title: 'SEO', fields: ['seoTitle'], collapsed: true }] puts the form's fields
+under headings, a card each. Layout only - checks and saves are unchanged. A
+field no section names goes in a last card with no heading; a name the form
+lacks, or one in two sections, throws at definition. collapsed opens itself
+when a field in it is refused; keep a required field with no default out of a
+collapsed section (no-JS cannot show it).
+
 WRITE-ONLY FIELDS: fields: { password: { writeOnly: true } }, or
 .meta({ writeOnly: true }) in the schema. Never told to a plugin and never sent
 to the edit form: an edit shows it empty, leaving it empty keeps what is stored

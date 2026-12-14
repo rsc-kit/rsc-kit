@@ -124,6 +124,8 @@ interface Slot {
   perVisitor?: string[];
   /** The tags of every cache() answer the render used, for the answer's Cache-Tag. */
   tags?: string[];
+  /** A build rendering a revalidate page, which keeps the tags it read with the copy it writes - see keepTagsAtBuild(). */
+  buildTags?: boolean;
   /** The version each of those tags had when it was first read, for a kept page to be checked against. */
   tagVersions?: Record<string, number>;
   /** React reported a failure inside the payload: the answer is not a page to keep. */
@@ -1321,6 +1323,17 @@ export async function renderedAsNobody<T>(run: () => Promise<T>): Promise<{ valu
   return { value, read: own.perVisitor as string[], failed: own.failed === true };
 }
 
+/**
+ * Collect cache() tags in the build's scope, which has no request: a
+ * revalidate page rendered at build keeps the tags it read beside its copy,
+ * so a changed(tag) since the build is a miss. A no-op in a request's scope.
+ */
+export function keepTagsAtBuild(): void {
+  const store = scope()?.getStore();
+
+  if (store && !store.request) store.buildTags = true;
+}
+
 /** Whether the render that is open is one renderAsNobody() marked. */
 export function renderingAsNobody(): boolean {
   return scope()?.getStore()?.asNobody === true;
@@ -1426,7 +1439,7 @@ export function checkedCall(name: string): string[] | null {
 export function noteCacheTags(tags: readonly string[], versions: Record<string, number> = {}): void {
   const store = scope()?.getStore();
 
-  if (!store?.request || !store.asNobody || tags.length === 0) return;
+  if (!store || !(store.request ? store.asNobody : store.buildTags) || tags.length === 0) return;
 
   const list = (store.tags ??= []);
   const seen = (store.tagVersions ??= {});

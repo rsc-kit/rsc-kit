@@ -5,7 +5,7 @@ import { cacheTagHeader, cachingOf, cdnCacheControl, createPageCache, finishCach
 import { installVersionSource, memoryVersions, signFor, versionSource } from "../../src/changed";
 import { cache } from "../../src/cache";
 import { cacheTagsRead, deliveringToCrawler, prefetching, renderAsNobody, renderingAsNobody, requestClientIp, requestFromCrawler, withRequest } from "../../src/request";
-import { revalidateOf } from "../../src/vite";
+import { prerenderOf, revalidateOf } from "../../src/vite";
 import { installPurge } from "../../src/purge";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -377,6 +377,18 @@ describe("the value", () => {
     expect(revalidateOf(files({ "page.tsx": prose }))).toEqual({});
     expect(revalidateOf(files({ "page.tsx": `${prose}\nexport const revalidate: number = 1_800 as const` }))).toEqual({ revalidate: 1800 });
     expect(() => revalidateOf(files({ "page.tsx": `${prose}\nexport const revalidate = 60 * 5` }))).toThrow("Found: 60 * 5");
+  });
+
+  test("prerender = false anywhere above a revalidate page leaves it to its first visit", () => {
+    expect(prerenderOf(files({ "layout.tsx": "export const prerender = false", "page.tsx": "export const revalidate = 60" }))).toEqual({ prerender: false });
+    expect(prerenderOf(files({ "layout.tsx": "export const prerender = true", "page.tsx": "export const revalidate = 60\nexport const prerender = false" }))).toEqual({ prerender: false });
+    expect(prerenderOf(files({ "page.tsx": "export const revalidate = 60\nexport const prerender = true" }))).toEqual({});
+    expect(prerenderOf(files({ "page.tsx": "export const revalidate = 60" }))).toEqual({});
+  });
+
+  test("prerender must be a literal, and only means something beside revalidate", () => {
+    expect(() => prerenderOf(files({ "page.tsx": "export const revalidate = 60\nexport const prerender = process.env.X" }))).toThrow("true or false");
+    expect(() => prerenderOf(files({ "page.tsx": "export const prerender = false" }))).toThrow("connection()");
   });
 });
 
@@ -790,5 +802,158 @@ describe("a kept page and its tags", () => {
     expect(store.get("a")).toBe("1");
     expect(store.get("b")).toBeUndefined();
     expect(store.get("c")).toBe("1");
+  });
+});
+
+describe("a revalidate page's build copy", () => {
+  beforeAll(() => installVersionSource(memoryVersions()));
+  afterAll(() => {
+    installVersionSource(null);
+    setSystemTime();
+  });
+
+  const built = Date.now();
+
+  /** What `vite build` wrote for app/page, under its .isr names, as `read` serves it. */
+  const copy = async (meta: Record<string, unknown> = {}) => {
+    const files = new Map<string, string>([
+      ["index.isr.html", "<html><body>built copy</body></html>"],
+      ["index.isr.flight", "whole payload"],
+      ["index.isr.seg1.flight", "payload below app/layout"],
+      [
+        "index.isr.json",
+        JSON.stringify({
+          revalidate: 60,
+          builtAt: built,
+          tags: [],
+          version: await engine.buildId(),
+          layouts: ["app/layout"],
+          component: "app/page",
+          ...meta,
+        }),
+      ],
+    ]);
+
+    return (name: string) => files.get(name) ?? null;
+  };
+
+  const serving = async (meta: Record<string, unknown> = {}, options: Record<string, unknown> = {}) =>
+    createRscHandler({
+      engine: { ...engine, manifest: engine.manifest },
+      manifest: {
+        ...manifest,
+        routes: manifest.routes.map((route: any) => ({ ...route, revalidate: route.component === "app/page" ? 60 : route.revalidate })),
+      },
+      prerendered: await copy(meta),
+      ...options,
+    } as never);
+
+  const at = (ms: number) => setSystemTime(new Date(built + ms));
+
+  test("is the first visitor's answer, public, aged from the build", async () => {
+    at(5_000);
+
+    const response = (await (await serving())(new Request("https://fixture.test/")))!;
+
+    expect(await response.text()).toBe("<html><body>built copy</body></html>");
+    expect(response.headers.get("x-rsc-kit")).toBe("cached");
+    expect(response.headers.get("age")).toBe("5");
+    expect(response.headers.get("cache-control")).toBe("public, max-age=0, s-maxage=60, stale-while-revalidate=86400, stale-if-error=86400");
+    expect(response.headers.get("etag")).toMatch(/^"[0-9a-f]{24}"$/);
+    expect(response.headers.get("content-type")).toContain("text/html");
+  });
+
+  test("answers a navigation with the payload for the layouts the client holds", async () => {
+    at(5_000);
+
+    const h = await serving();
+    const below = (await h(navigation("/")))!;
+
+    expect(await below.text()).toBe("payload below app/layout");
+    expect(below.headers.get("x-rsc-segment-depth")).toBe("1");
+    expect(below.headers.get("content-type")).toContain("text/x-component");
+
+    const fresh = { "X-RSC": "1" };
+    const whole = (await h(new Request(`https://fixture.test/?_rsc=${payloadKey(fresh)}`, { headers: fresh })))!;
+
+    expect(await whole.text()).toBe("whole payload");
+  });
+
+  test("answers 304 to a cache that holds it", async () => {
+    at(5_000);
+
+    const h = await serving();
+    const etag = (await h(new Request("https://fixture.test/")))!.headers.get("etag")!;
+    const again = (await h(new Request("https://fixture.test/", { headers: { "If-None-Match": etag } })))!;
+
+    expect(again.status).toBe(304);
+  });
+
+  test("past its revalidate, is sent once more and replaced behind the visitor", async () => {
+    at(61_000);
+
+    const h = await serving();
+    const stale = (await h(new Request("https://fixture.test/")))!;
+
+    expect(await stale.text()).toContain("built copy");
+
+    // The refresh runs behind it; the next visitor gets what it kept.
+    for (let i = 0; i < 50; i++) {
+      const next = (await h(new Request("https://fixture.test/")))!;
+      const body = await next.text();
+
+      if (!body.includes("built copy")) {
+        expect(body).toContain("Ada</h1>");
+
+        return;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+
+    throw new Error("the build copy was never replaced");
+  });
+
+  test("past its revalidate and the stale window, is not sent at all", async () => {
+    at((60 + 86_400) * 1000);
+
+    expect(await (await (await serving())(new Request("https://fixture.test/")))!.text()).toContain("Ada</h1>");
+  });
+
+  test("is not sent once a tag it read changed after the build", async () => {
+    at(5_000);
+    await versionSource().bump(["isr-unrelated"]);
+
+    expect(await (await (await serving({ tags: ["isr-posts"] }))(new Request("https://fixture.test/")))!.text()).toContain("built copy");
+
+    await versionSource().bump(["isr-posts"]);
+
+    expect(await (await (await serving({ tags: ["isr-posts"] }))(new Request("https://fixture.test/")))!.text()).toContain("Ada</h1>");
+  });
+
+  test("is another build's, and not sent", async () => {
+    at(5_000);
+
+    expect(await (await (await serving({ version: "an-older-build" }))(new Request("https://fixture.test/")))!.text()).toContain("Ada</h1>");
+  });
+
+  test("is not an answer for a query the build never rendered", async () => {
+    at(5_000);
+
+    expect(await (await (await serving())(new Request("https://fixture.test/?page=2")))!.text()).not.toContain("built copy");
+  });
+
+  test("is not sent where the app turned the page cache off", async () => {
+    at(5_000);
+
+    expect(await (await (await serving({}, { pageCache: false }))(new Request("https://fixture.test/")))!.text()).toContain("Ada</h1>");
+  });
+
+  test("is never served at a url naming the file", async () => {
+    at(5_000);
+
+    const response = await (await serving())(new Request("https://fixture.test/index.isr"));
+
+    expect(response === null || !(await response.text()).includes("built copy")).toBe(true);
   });
 });

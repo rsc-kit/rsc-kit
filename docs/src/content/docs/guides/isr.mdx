@@ -5,10 +5,10 @@ sidebar:
   order: 13
 ---
 
-ISR is one line. A page that exports `revalidate` is rendered once and served
-to everyone from a kept copy, then replaced in the background. It needs no CDN:
-the host keeps the copy itself, on every platform, and with a Laravel or Go
-backend the page is the same.
+ISR is one line. A page that exports `revalidate` is rendered by `vite build`
+and served to everyone from that copy, then replaced in the background. It
+needs no CDN: the host keeps the copy itself, on every platform, and with a
+Laravel or Go backend the page is the same.
 
 ```tsx title="src/app/posts/[slug]/page.tsx"
 export const revalidate = 60
@@ -27,10 +27,14 @@ turns it off. With Laravel the page lives under `resources/js/app`.
 
 | Request | What happens |
 | --- | --- |
-| The first | The page renders, and the copy is kept. A burst of visitors renders it once. |
-| Within `revalidate` | The kept copy is served, with no render. |
+| The first | The copy the build rendered is served, with no render. |
+| Within `revalidate` of the build | The same copy, counted from when the build rendered it. |
 | Past `revalidate` | The kept copy is still served at once, and one render replaces it behind the visitor. This lasts up to a day; after that, the page renders while the visitor waits. |
 | After `changed(tag)` | The page renders, on every instance, and is never served stale. |
+
+A page the build did not render - one that [opted out](#rendering-on-first-visit-instead),
+a `[slug]` the build did not list - renders on its first request instead, and is
+kept from there. A burst of visitors renders it once.
 
 A 404 is kept for a minute at most, so a scanner walking random urls cannot
 hold your pages out.
@@ -38,7 +42,7 @@ hold your pages out.
 ## Checking that a page is kept
 
 Pages are never kept in development, so build and start the app first. Ask for
-a page twice:
+a page twice (with a page the build rendered, the first answer is already kept):
 
 ```sh
 curl -sI http://localhost:3000/posts/hello | grep -iE 'x-rsc-kit|^age|cache-status'
@@ -55,6 +59,51 @@ naming what read the visitor:
 ```
 [rsc-kit] /posts/[slug] exports revalidate, and was sent private: cookies() in Header
 ```
+
+The first answer after a deploy is the build's copy, so it already has
+`X-RSC-Kit: cached`, and an `Age` counted from the build.
+
+## What the build renders
+
+`vite build` renders every page that exports `revalidate` with no visitor, as
+it renders a static page, and lists it with `↻`:
+
+```
+  ↻ /posts/hello   kept 60 s, then refreshed behind a visitor, or when posts, post:hello changes
+```
+
+A `[slug]` page is rendered for the urls its `generateStaticParams` lists; the
+rest render on their first visit. A page behind a `middleware.ts` is left to
+its first visit too, since the build has no visitor to guard it for.
+
+The build fails a page that reads the visitor - `cookies()`, `headers()`, a
+`rpc()` that reads the session - because no copy of it can be kept for all of
+them. Take `revalidate` off and put `await connection()` where it reads, and it
+renders per request instead.
+
+A page the build cannot finish for reasons of its own is not a failure: with no
+backend to ask (a Laravel or Go app whose CI builds the JavaScript alone), a
+`redirect()` or `notFound()`, or data slower than the build's budget, the build
+says so and leaves the page to its first visit.
+
+The copy is good for one deploy: the next build's copy replaces it, and a
+`changed(tag)` since the build is a miss, the same as for a kept page.
+
+## Rendering on first visit instead
+
+A page whose output depends on where it runs - an environment variable the
+server sets, a database only the server can reach - should not be rendered by
+the build. Say so beside `revalidate`:
+
+```tsx title="src/app/status/page.tsx"
+export const revalidate = 60
+export const prerender = false
+```
+
+The page then renders on its first request and is kept from there, as before.
+`prerender = false` in a layout applies to every page below it. It must be the
+literal `true` or `false`, and means nothing on a page without `revalidate`,
+where the build says so.
 
 ## Refresh it the moment the data changes
 

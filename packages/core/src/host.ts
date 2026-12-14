@@ -23,14 +23,14 @@ import {
   retentionKey,
   sharedDepth,
 } from "./routing.js";
-import { PARAM_PLACEHOLDER, pathKey, patternKey, storedPayloadName } from "./prerender.js";
+import { PARAM_PLACEHOLDER, keptAtBuildName, pathKey, patternKey, storedPayloadName, type KeptAtBuildMeta } from "./prerender.js";
 import { apiKey } from "./apiPrerender.js";
 import { setPurgeSubdomains } from "./purge.js";
 import { bareHost, hostPath, hostSegment, routableHost, siteFromRequest, subdomainHref, subdomainRedirect } from "./hostRouting.js";
 import type { FrozenApiResponse } from "./apiPrerender.js";
 import { withRevalidation } from "./revalidate.js";
 import { withoutPayloadKey } from "./js/payloadKey.js";
-import { cachingFor, createPageCache, etagOf, finishCacheable, keptBodyOf, keptUrl, matches, noteReadsSoFar, pageMemoryStore, payloadRefusal, payloadShape, type PageCache } from "./pageCache.js";
+import { cachingFor, createPageCache, etagOf, finishCacheable, keptAtBuildAge, keptBodyOf, keptUrl, matches, noteReadsSoFar, pageMemoryStore, payloadRefusal, payloadShape, setPublicHeaders, type KeptAnswer, type PageCache } from "./pageCache.js";
 import { inlineHashes, newNonce, policyHeaderName, policyValue, type InlineHashes } from "./csp.js";
 /**
  * @internal For a host adapter that embeds the engine. An app imports this
@@ -819,7 +819,7 @@ function isGuarded(match: { route: { middleware?: string[]; hostMiddleware?: str
 }
 
 /** What a stored file's name may end in beyond its url, which a url must not name itself. */
-const STORED_SUFFIX = /\.(?:ppr|seg\d+|redirect|postponed|ppr-meta|meta)$/;
+const STORED_SUFFIX = /\.(?:ppr|seg\d+|redirect|postponed|ppr-meta|meta|isr)$/;
 
 /**
  * The name a url's stored files are under, or null when it may not read any.
@@ -875,6 +875,9 @@ export function createRscHandler(
   // register(), which runs after the handler is made.
   let pages: PageCache | null | undefined;
   const pageCacheOption = edgeKeepsPages() ? false : (options.pageCache ?? true);
+  // A revalidate page's build copy is served wherever pages are kept: by the
+  // engine, or by an edge in front. Not where the app said pageCache: false.
+  const keepsBuildCopies = options.pageCache !== false;
   // Annotated rather than inferred: the narrowing below is lost inside the
   // closures that use it, and every one of them runs after the throw.
   const manifest: RouteManifest | undefined =
@@ -1092,6 +1095,10 @@ export function createRscHandler(
     }
   }
 
+  /** Build copies' meta by key, misses included, at most KEPT_METAS_CAP: a url per key, and urls are made up freely. */
+  const keptMetas = new Map<string, KeptAtBuildMeta | null>();
+  const KEPT_METAS_CAP = 10_000;
+
   /** The ETag of each stored answer this process has served: a digest, worked out once per file. */
   const storedTags = new Map<string, string>();
   const STORED_TAGS_CAP = 10_000;
@@ -1201,6 +1208,18 @@ export function createRscHandler(
         return await finishKept(request, hit.response, pageKey);
       }
 
+      // Nothing kept from a visit yet: the copy the build rendered, while it
+      // is young enough. Stale, it is sent and replaced behind the visitor
+      // the same way - and what replaces it is kept in the store, never the
+      // copy itself, so no instance can put an older page over a newer one.
+      const built = await keptAtBuild(arrived, routedAs, page!, keptUrl(request.url).url);
+
+      if (built) {
+        if (built.stale && !kept.campaign) refreshKept(pages, pageKey, arrived, page!.route);
+
+        return await finishKept(request, built.response, `built|${pageKey}`);
+      }
+
       // Rendered for the tags it carries, so not the copy every url without
       // them is answered from.
       if (kept.campaign) return await answer(request, caching, null, draft);
@@ -1215,8 +1234,142 @@ export function createRscHandler(
       if (after) return await finishKept(request, after.response, pageKey);
     }
 
+    // An edge in front keeps the page, so there is no store here to refresh
+    // into: the build's copy while it is fresh, and a render after that,
+    // which the edge keeps. Never when the app turned the page cache off.
+    if (!pages && keepsBuildCopies && caching && !caching.refused && page) {
+      const built = await keptAtBuild(arrived, routedAs, page, keptUrl(request.url).url);
+
+      if (built && !built.stale) {
+        return await finishKept(request, built.response, `built|${version ?? ""}|${hostOf.get(routedAs) ?? ""}|${kept.url}|${payloadShape(arrived)}`);
+      }
+    }
+
     return await answer(request, caching, pageKey, draft);
   };
+
+  /**
+   * A revalidate page's build copy, as the answer a visit would have kept:
+   * the same headers, its Age counted from the build. Null when there is
+   * none to serve - another build's, too old, a tag changed since, a query
+   * the build never rendered, or no copy at all.
+   *
+   * Only for a url with no query left once campaign tags and the payload key
+   * are off: the build
+   * rendered each page at its bare url, and a page reading its query renders
+   * something else for one.
+   */
+  async function keptAtBuild(arrived: Request, url: URL, match: MatchedRoute, keptHref: string): Promise<KeptAnswer | null> {
+    const read = options.prerendered;
+
+    if (!read || new URL(keptHref).search !== "") return null;
+    // The router asking for not-found.tsx's payload: the build kept no such thing.
+    if (arrived.headers.get(HEADER.notFound) !== null) return null;
+
+    const key = storedKeyFor(url.pathname, match);
+
+    if (key === null) return null;
+
+    const meta = await keptMetaOf(key, read);
+
+    // Another build's copy names components this bundle may call otherwise.
+    if (!meta || meta.version !== (version ?? null)) return null;
+
+    const age = await keptAtBuildAge(meta);
+
+    if (!age) return null;
+
+    const payload = arrived.headers.get(HEADER.rsc) !== null;
+    let name = keptAtBuildName(key, "html");
+    let body: string | null;
+    let headers: Headers;
+
+    if (payload) {
+      // The variant for the depth this client holds, as for a frozen page.
+      const chain = layoutChain(meta.layouts, match.params);
+      const shared = sharedDepth(arrived.headers.get(HEADER.segments), chain);
+      const variant = shared > 0 ? await read(keptAtBuildName(key, shared)) : null;
+
+      name = keptAtBuildName(key, variant !== null ? shared : 0);
+      body = variant ?? (await read(name));
+      headers = new Headers(
+        withVersion({
+          "Content-Type": FLIGHT_TYPE,
+          [HEADER.segmentDepth]: String(variant !== null ? shared : 0),
+          [HEADER.layouts]: chain.join(","),
+          Vary: VARY_ON_RSC,
+        }),
+      );
+    } else {
+      body = await read(name);
+      headers = new Headers(withVersion({ "Content-Type": HTML_TYPE, Vary: VARY_ON_RSC }));
+    }
+
+    if (body === null) return null;
+
+    for (const [header, value] of Object.entries(pageHeaders)) {
+      if (!headers.has(header)) headers.set(header, value);
+    }
+
+    // A digest of the bytes, worked out once per file: the file is the same
+    // until the next deploy.
+    const tagKey = `built\n${version ?? ""}\n${name}`;
+    let etag = storedTags.get(tagKey);
+
+    if (etag === undefined) {
+      etag = await etagOf(new TextEncoder().encode(body).buffer as ArrayBuffer);
+
+      if (storedTags.size >= STORED_TAGS_CAP) storedTags.delete(storedTags.keys().next().value!);
+
+      storedTags.set(tagKey, etag);
+    }
+
+    setPublicHeaders(headers, meta.revalidate, 200, meta.tags, etag);
+    headers.set("Age", String(Math.floor(age.age / 1000)));
+
+    if (!payload) {
+      // Hashes, never a nonce: the copy is the same for everyone.
+      if (policy) headers.set(policyName, policyValue(policy, { hashes: await hashesOfFile(name, body) }));
+
+      let found = hintsByKey.get(name);
+
+      if (!found) {
+        found = criticalAssetsOf(body);
+        hintsByKey.set(name, found);
+      }
+
+      const link = linkHeader(mergeAssets(found, engine.criticalAssets?.() ?? null));
+
+      if (link) headers.set("Link", link);
+    }
+
+    if (matches(arrived.headers.get("If-None-Match"), etag)) {
+      return { response: new Response(null, { status: 304, headers }), stale: age.stale };
+    }
+
+    return { response: new Response(arrived.method === "HEAD" ? null : body, { status: 200, headers }), stale: age.stale };
+  }
+
+  /** A build copy's meta, parsed once per key - a miss too, which is most urls. */
+  async function keptMetaOf(key: string, read: NonNullable<RscHostOptions["prerendered"]>): Promise<KeptAtBuildMeta | null> {
+    if (keptMetas.has(key)) return keptMetas.get(key)!;
+
+    let meta: KeptAtBuildMeta | null = null;
+
+    try {
+      const raw = await read(keptAtBuildName(key, "meta"));
+
+      meta = raw === null ? null : (JSON.parse(raw) as KeptAtBuildMeta);
+    } catch {
+      // A copy this build wrote and cannot read back is no copy.
+    }
+
+    if (keptMetas.size >= KEPT_METAS_CAP) keptMetas.delete(keptMetas.keys().next().value!);
+
+    keptMetas.set(key, meta);
+
+    return meta;
+  }
 
   /**
    * Render a kept page again behind a visitor who was just sent the stale

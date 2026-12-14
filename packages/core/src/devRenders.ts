@@ -144,6 +144,7 @@ async function answer(url: URL, manifest: RouteManifest): Promise<Response> {
       ? {
           component: route.component,
           revalidate: route.revalidate,
+          ...(route.prerender === false ? { prerender: false as const } : {}),
           unlisted: route.segments.some((segment) => segment.type !== "static") && !route.staticParams,
         }
       : null,

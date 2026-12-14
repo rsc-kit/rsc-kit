@@ -49,7 +49,7 @@ export interface PageCaching {
 const NOT_FOUND_LIMIT = 60;
 
 /** How long a cache may serve a stale page while one request refreshes it, or while the origin is failing. */
-const STALE_WINDOW = 86_400;
+export const STALE_WINDOW = 86_400;
 
 const caching = new WeakMap<Request, PageCaching>();
 
@@ -328,6 +328,64 @@ export function cacheTagHeader(tags: readonly string[]): string | null {
   return kept.length ? kept.join(",") : null;
 }
 
+/**
+ * The headers of an answer every shared cache may keep: a page rendered and
+ * judged public, and a build's copy of one. One place, so the two can never
+ * tell a CDN different things about the same page.
+ */
+export function setPublicHeaders(headers: Headers, revalidate: number, status: number, tags: readonly string[], etag: string): void {
+  headers.set("Cache-Control", publicCacheControl(revalidate, status));
+  // Only where a purge can reach the CDN. An edge that keeps a page on this
+  // header alone keeps it until max-age, and changed() could not take it back
+  // sooner; Cache-Control's s-maxage still says the same lifetime to a cache
+  // that decides for itself.
+  if (installedPurge()) headers.set("CDN-Cache-Control", cdnCacheControl(revalidate, status));
+  else headers.delete("CDN-Cache-Control");
+  headers.set("ETag", etag);
+
+  const tagged = cacheTagHeader(tags);
+
+  if (tagged) headers.set("Cache-Tag", tagged);
+}
+
+/**
+ * How old a revalidate page's build copy is, and whether it is past its
+ * revalidate - or null when it may not be served at all: older than its
+ * revalidate and the stale window together, or a tag it read has changed
+ * since the build. A tag's version is the time it last moved (nextVersion),
+ * so one newer than the copy's builtAt is a change the copy never saw.
+ * Asked only after the engine's own store missed: a copy kept from a visit
+ * is always the newer of the two.
+ */
+/**
+ * How much older than its builtAt a tag's version may be and still count as
+ * a change the copy never saw. A tag's version is a time - see nextVersion() -
+ * stamped by whichever machine called changed(), and one whose clock runs
+ * ahead of the build's would otherwise land a change before the copy and still
+ * look older than it. A minute is more skew than any clock a deployment keeps;
+ * the cost of the margin is a render, never a stale page.
+ */
+export const BUILT_AT_SKEW_MS = 60_000;
+
+export async function keptAtBuildAge(meta: { revalidate: number; builtAt: number; tags: readonly string[] }, now = Date.now()): Promise<{ age: number; stale: boolean } | null> {
+  const age = Math.max(0, now - meta.builtAt);
+
+  if (!(meta.revalidate > 0) || age >= (meta.revalidate + STALE_WINDOW) * 1000) return null;
+
+  if (meta.tags.length > 0) {
+    try {
+      const moved = await versionSource().changed(Object.fromEntries(meta.tags.map((tag) => [tag, 0])), 0);
+
+      if (Object.values(moved).some((version) => version > meta.builtAt - BUILT_AT_SKEW_MS)) return null;
+    } catch {
+      // Not knowing whether it changed is not knowing it did not.
+      return null;
+    }
+  }
+
+  return { age, stale: age >= meta.revalidate * 1000 };
+}
+
 export async function etagOf(body: ArrayBuffer): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", body));
   let hex = "";
@@ -389,18 +447,7 @@ export async function finishCacheable(
 
   const status = saidNotFound() ? 404 : response.status;
 
-  headers.set("Cache-Control", publicCacheControl(entry.revalidate, status));
-  // Only where a purge can reach the CDN. An edge that keeps a page on this
-  // header alone keeps it until max-age, and changed() could not take it back
-  // sooner; Cache-Control's s-maxage still says the same lifetime to a cache
-  // that decides for itself.
-  if (installedPurge()) headers.set("CDN-Cache-Control", cdnCacheControl(entry.revalidate, status));
-  else headers.delete("CDN-Cache-Control");
-  headers.set("ETag", etag);
-
-  const tags = cacheTagHeader(cacheTagsRead());
-
-  if (tags) headers.set("Cache-Tag", tags);
+  setPublicHeaders(headers, entry.revalidate, status, cacheTagsRead(), etag);
 
   const kept: Keepable = { status: response.status, body, versions: cacheTagVersionsRead(), revalidate: entry.revalidate, notFound: saidNotFound() };
 

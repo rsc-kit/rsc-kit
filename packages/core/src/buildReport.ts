@@ -15,7 +15,7 @@ import type { ClientLibraryImport } from "./clientImports.js";
 export interface ReportedRoute {
   url: string;
   component: string;
-  /** frozen | shell | blocked | dynamic | error — see PrerenderResult. blocked and error failed the build. */
+  /** frozen | kept | shell | blocked | dynamic | error — see PrerenderResult. blocked and error failed the build. */
   type: string;
   /** Why it is not frozen, in the words the build printed. */
   reason: string | null;
@@ -73,6 +73,8 @@ export interface BuildReport {
   clientImports?: ClientLibraryImport[];
   totals: {
     static: number;
+    /** Revalidate pages rendered at build, then refreshed. Absent from older reports. */
+    kept?: number;
     partial: number;
     dynamic: number;
     failed: number;
@@ -114,6 +116,7 @@ export function buildReport(
     clientImports,
     totals: {
       static: count("frozen"),
+      kept: count("kept"),
       partial: count("shell"),
       dynamic: count("dynamic"),
       // Blocked is refused, not dynamic: a page that painted nothing before it
@@ -138,7 +141,8 @@ export function byInterest(routes: ReportedRoute[]): ReportedRoute[] {
     blocked: 1,
     shell: 2,
     dynamic: 3,
-    frozen: 4,
+    kept: 4,
+    frozen: 5,
   };
 
   return [...routes].sort(

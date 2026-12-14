@@ -83,9 +83,18 @@ export interface ManifestRoute {
    * Seconds a shared cache may keep this page: the smallest
    * `export const revalidate` across its layouts and the page itself, as Next
    * takes it. Absent when none says, or one says 0 - rendered per request, as
-   * before. A page with it is not frozen at build; see pageCache.ts.
+   * before. A page with it is rendered at build into a copy served until it
+   * is `revalidate` seconds old, then refreshed like any kept page; see
+   * prerender.ts and pageCache.ts.
    */
   revalidate?: number;
+  /**
+   * `export const prerender = false` on the page or a layout above it: a
+   * revalidate page the build leaves alone, rendered on its first visit
+   * instead - for output that depends on the environment the server runs in.
+   * Absent otherwise; any false in the chain wins.
+   */
+  prerender?: false;
   /**
    * `export const name = 'verification.verify'` in the page: the name a host
    * that names its routes gives this one. Absent when the page declares

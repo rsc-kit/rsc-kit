@@ -76,7 +76,7 @@ export function listRoutes(
 
   lines.push(
     "",
-    `${report.totals.static} static, ${report.totals.partial} partial prerender, ${report.totals.dynamic} dynamic` +
+    `${report.totals.static} static, ${report.totals.kept ? `${report.totals.kept} isr, ` : ""}${report.totals.partial} partial prerender, ${report.totals.dynamic} dynamic` +
       (report.totals.failed ? `, ${report.totals.failed} failed` : ""),
   );
 
@@ -136,6 +136,13 @@ export function explainRoute(
     );
   }
 
+  if (route.type === "kept") {
+    lines.push(
+      "",
+      "Nothing to fix. It exports revalidate: rendered at build time, served from that copy until it is revalidate seconds old or a cache() tag it read changes, then rendered again behind a visitor. `export const prerender = false` leaves it to its first visit instead.",
+    );
+  }
+
   return lines.join("\n");
 }
 
@@ -151,7 +158,7 @@ export function whatIsDynamic(
   builtAt: Date,
   now: number,
 ): string {
-  const pages = report.routes.filter((r) => r.type !== "frozen");
+  const pages = report.routes.filter((r) => r.type !== "frozen" && r.type !== "kept");
   const apis = report.apis.filter((a) => a.type !== "frozen");
 
   if (pages.length === 0 && apis.length === 0) {

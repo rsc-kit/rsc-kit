@@ -57,6 +57,12 @@ describe('edgeBuildId', () => {
     expect(edgeBuildId('c1', stored({ ...BUILD, 'about.html': '<html>Changed</html>' }))).not.toBe(edgeBuildId('c1', stored(BUILD)))
   })
 
+  test("a revalidate page's build copy does not: its bytes are data, refreshed on its own clock", () => {
+    expect(edgeBuildId('c1', stored({ ...BUILD, 'news.isr.html': '<html>Monday</html>' }))).toBe(
+      edgeBuildId('c1', stored({ ...BUILD, 'news.isr.html': '<html>Tuesday</html>' })),
+    )
+  })
+
   test('a stored payload alone does not: a static page names its own by hash, in its document', () => {
     expect(edgeBuildId('c1', stored({ ...BUILD, 'about.flight': 'changed' }))).toBe(edgeBuildId('c1', stored({ ...BUILD, 'about.flight': 'before' })))
   })

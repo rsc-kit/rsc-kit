@@ -1907,6 +1907,7 @@ function routeManifest(): RouteManifest {
       hostMiddleware: hostMiddleware(dirOf(name)),
       staticParams: listsItsUrls(name, layouts, (n) => components.get(n)!.absPath),
       ...revalidateOf([...layouts, name].map((n) => components.get(n)!.absPath)),
+      ...prerenderOf([...layouts, name].map((n) => components.get(n)!.absPath)),
       ...declaredName(components.get(name)!.absPath),
     });
   }
@@ -2880,7 +2881,10 @@ export function workerVersion(precache: string[], storedDir: string | null): str
         const path = join(dir, entry.name);
 
         if (entry.isDirectory()) walkStored(path);
-        else stored.push(path);
+        // Not a revalidate page's build copy: the worker never serves one
+        // cache-first, and its bytes - its builtAt above all - change on
+        // every build, which made every build a new worker.
+        else if (!entry.name.includes(".isr.")) stored.push(path);
       }
     };
 
@@ -2918,7 +2922,9 @@ export function edgeBuildId(clientBuild: string, storedDir: string): string {
       const path = join(dir, entry.name);
 
       if (entry.isDirectory()) walk(path);
-      else if (/\.(?:html|postponed\.json)$/.test(entry.name)) pages.push(path);
+      // A revalidate page's build copy is data the edge refreshes on its own
+      // clock, not the build's shape: its bytes change with the data.
+      else if (/\.(?:html|postponed\.json)$/.test(entry.name) && !entry.name.includes(".isr.")) pages.push(path);
     }
   };
 
@@ -3331,6 +3337,7 @@ async function prerenderBundles(
   const engine = (await import(pathToFileURL(bundle).href)) as never;
   const mark: Record<string, string> = {
     frozen: "○",
+    kept: "↻",
     shell: "◐",
     blocked: "✗",
     error: "✗",
@@ -3379,7 +3386,7 @@ async function prerenderBundles(
         if (r.type === "error" || r.type === "blocked") failed++;
 
         const key = pathKeyOf(r.url);
-        const file = [`${key}.html`, `${key}.ppr.html`]
+        const file = [`${key}.html`, `${key}.isr.html`, `${key}.ppr.html`]
           .map((name) => join(staticDir, name))
           .find((path) => existsSync(path));
 
@@ -5070,6 +5077,44 @@ export function revalidateOf(files: string[]): { revalidate?: number } {
   }
 
   return smallest ? { revalidate: smallest } : {};
+}
+
+/**
+ * `export const prerender = false` across a page's layouts and the page: a
+ * revalidate page the build does not render, rendered on its first visit
+ * instead. Any false wins, as the smallest revalidate does. A boolean literal
+ * only, and only on a route with a revalidate in its chain - a page rendered
+ * per request is never stored by the build, so false there opts out of
+ * nothing, and the way to say a page is per request is `await connection()`.
+ */
+export function prerenderOf(files: string[]): { prerender?: false } {
+  let off: string | null = null;
+
+  for (const file of files) {
+    const declared = exportedConst(file, "prerender");
+
+    if (!declared) continue;
+
+    const value = unwrapTypes(declared.init);
+
+    if (value?.type !== "Literal" || typeof value.value !== "boolean") {
+      throw new Error(`${file}: export const prerender must be true or false, as a literal the build can read. Found: ${declared.source}`);
+    }
+
+    if (value.value === false) off ??= file;
+  }
+
+  if (off === null) return {};
+
+  if (!revalidateOf(files).revalidate) {
+    throw new Error(
+      `${off}: export const prerender = false is for a page that exports revalidate, which the build renders ahead of its first visit. ` +
+        "This page has no revalidate, so the build stores it only when it reads nothing of the request. " +
+        "To render it per request, put `await connection()` in it.",
+    );
+  }
+
+  return { prerender: false };
 }
 
 type AstNode = { type: string; start: number; end: number; [key: string]: any };

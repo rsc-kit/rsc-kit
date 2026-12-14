@@ -61,7 +61,7 @@ export interface BuildReport {
    * before it, which listed every server file importing a React package.
    */
   clientImports?: { file: string; packages: string[]; calls?: string[]; from: string | null }[];
-  totals: { static: number; partial: number; dynamic: number; failed: number };
+  totals: { static: number; kept?: number; partial: number; dynamic: number; failed: number };
 }
 
 /** Where a build leaves its report, in the order worth looking. */
@@ -106,6 +106,7 @@ export function loadReport(root: string): {
 /** What each classification means, in one line, for an answer that has to stand alone. */
 export const MEANING: Record<string, string> = {
   frozen: "stored whole at build time and served as a file",
+  kept: "rendered at build time (revalidate), served until it is revalidate seconds old, then refreshed behind a visitor",
   shell: "a stored shell, with the rest rendered per request",
   blocked:
     "REFUSED — nothing could paint before it read the request, so the build did not finish",

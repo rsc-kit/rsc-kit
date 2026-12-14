@@ -468,6 +468,18 @@ export interface KeptAtBuildMeta {
  * as its revalidate. One spelling, for the build that writes these and the
  * host that reads them.
  */
+/**
+ * Whether this build renders revalidate pages at all. RSC_PRERENDER_REVALIDATE=0
+ * leaves every one to its first visit: for a host whose one build serves many
+ * deployments - previews, every app made from a template - where a page that
+ * reads its environment would otherwise carry the build's values into all of
+ * them until each refreshed. The page's own `prerender = false` says it for one
+ * page; this says it for the build, so no author has to remember.
+ */
+export function renderRevalidateAtBuild(): boolean {
+  return process.env.RSC_PRERENDER_REVALIDATE !== "0";
+}
+
 export function keptAtBuildName(key: string, what: "html" | "meta" | number): string {
   if (what === "html") return `${key}.isr.html`;
   if (what === "meta") return `${key}.isr.json`;
@@ -868,7 +880,7 @@ export async function urlsToBuild(
     // no copy of any one page, so the rest render on first visit, as in Next.
     // A static export has no server to refresh one, and leaves them out.
     if ((route.revalidate ?? 0) > 0) {
-      if (route.prerender === false || manifest.build?.output === "export") continue;
+      if (route.prerender === false || manifest.build?.output === "export" || !renderRevalidateAtBuild()) continue;
       if ((route.middleware?.length ?? 0) > 0 || (route.hostMiddleware?.length ?? 0) > 0) continue;
       if (parameterised && !route.staticParams) continue;
     }
@@ -1612,10 +1624,16 @@ export async function prerender(
     if (probe.redirected) return firstVisit(`redirects to ${probe.redirected.location} at build time`);
     if (probe.missing) return firstVisit("said notFound() at build time");
     if (!shell) return said("error", "refused before it rendered");
-    if (shell.error) return said("error", shell.renderFailure ?? shell.error);
 
-    if (shell.renderFailure) {
-      return said("blocked", `could not be rendered at build time: ${shell.renderFailure}`);
+    // Thrown at build: most often a database or service only the server is
+    // given - a host that builds without the app's DATABASE_URL, a CI with no
+    // network. Not the build's to fail: until this rendered at build, every
+    // revalidate page was a first visit, and an app that built yesterday has
+    // to build today. A page that is really broken throws on its first visit
+    // too, where its error has a request to belong to; the build says why
+    // here, and the render's own error was printed as it happened.
+    if (shell.error || shell.renderFailure) {
+      return firstVisit(`threw at build (${shell.renderFailure ?? shell.error})`);
     }
 
     // connection() is the page saying it is per request: never kept, so

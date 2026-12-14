@@ -3465,7 +3465,7 @@ export const products = defineResource<Product>()({
   ],
   // locale: 'de-DE',                  // money/date columns and the dashboard count; 'en' unless said
   // col.money('price').currency('EUR') - 'USD' unless said; col.x(...).locale('en-GB') overrides
-  filters: ['status'],
+  filters: ['status'],                 // or { key, type: 'relation' | 'text' | 'dateRange' } - see FILTERS
   form: z.object({ name: z.string().min(2), price: z.number().positive(), status: z.enum(['draft', 'active']), featured: z.boolean() }),
   fields: { description: { type: 'textarea', description: 'Help text' } },
   perPage: 10,
@@ -3593,6 +3593,15 @@ products."), or run's own string. 'delete' is
 reserved, and a readOnly resource with bulkActions throws. One action takes
 1000 ids (each a find()), refused before any lookup; bulkLimit: 5000 on the
 resource raises it.
+
+FILTERS: filters: ['status', { key: 'categoryId', type: 'relation' }, { key:
+'name', type: 'text' }, { key: 'createdAt', type: 'dateRange' }]. An enum's value
+and a relation's chosen key come in query.filters; text in query.contains
+({ name: 'lamp' }); a range in query.between ({ createdAt: { from?, to? } },
+YYYY-MM-DD days, to inclusive). contains/between arrive only for resources that
+declare them, so an enum-only source is unchanged; memorySource does all three.
+A relation filter's choices are the related resource's rows listed as the
+visitor. The url holds a range as one param: ?createdAt=2026-12-01..2026-12-31.
 
 ROW ACTIONS: rowActions: [{ name, label, run: (row, context) => ..., when?:
 (row) => boolean, can?, destructive?, done? }] go in each row's menu (Pause,

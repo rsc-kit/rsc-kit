@@ -64,7 +64,7 @@ describe('a resource', () => {
       ['price', 'money', true, false],
       ['status', 'badge', false, false],
     ])
-    expect(resource.filters).toEqual([{ key: 'status', label: 'Status', options: [{ value: 'draft', label: 'Draft' }, { value: 'active', label: 'Active' }] }])
+    expect(resource.filters).toEqual([{ key: 'status', label: 'Status', type: 'select', options: [{ value: 'draft', label: 'Draft' }, { value: 'active', label: 'Active' }] }])
   })
 
   test('a filter on a field that is not an enum is refused when defined', () => {

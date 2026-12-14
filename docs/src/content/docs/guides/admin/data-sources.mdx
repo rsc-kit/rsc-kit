@@ -99,7 +99,9 @@ list: async ({ q, filters, sort, dir, page, perPage, searchable }) => { /* ... *
 ```
 
 - `q` - the search box, absent when empty.
-- `filters` - the chosen [filters](/guides/admin/tables/#filtering-by-a-field): `{ status: 'active' }`.
+- `filters` - the chosen enum and relation [filters](/guides/admin/tables/#filtering-by-a-field): `{ status: 'active' }`.
+- `contains` and `between` - a text filter's value and a date range's ends, only
+  for a resource that declares them: `{ name: 'lamp' }`, `{ createdAt: { from: '2026-12-01' } }`.
 - `sort` and `dir` - the column sorted on, and `'asc'` or `'desc'`.
 - `page` and `perPage` - which page, counted from 1. `perPage` is `null` for a
   [client table](/guides/admin/tables/#server-or-client-tables) or a

@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import Link from '@rsc-kit/core/Link'
 import { visit } from '@rsc-kit/core/router'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Download, MoreHorizontal, Pencil, Search, Trash2, X } from 'lucide-react'
+import type { Filter } from '../resource.js'
 import type { TableBulkAction, TableProps, TableQuery, TableRowData } from '../admin/theme.js'
 import { Button } from './components/ui/button.js'
 import { Checkbox } from './components/ui/checkbox.js'
@@ -123,7 +124,7 @@ export function DataTable({
     const searchable = columns.filter((column) => column.searchable).map((column) => column.key)
     const found = rows.filter(
       (row) =>
-        Object.entries(chosen).every(([key, value]) => !value || String(row.values[key]) === value) &&
+        Object.entries(chosen).every(([key, value]) => !value || matches(filters.find((filter) => filter.key === key), row.values[key], value)) &&
         (!needle || searchable.some((key) => String(row.values[key] ?? '').toLowerCase().includes(needle))),
     )
 
@@ -132,7 +133,7 @@ export function DataTable({
     const { key, desc } = sorting
 
     return found.sort((a, b) => (desc ? -1 : 1) * compare(a.values[key], b.values[key]))
-  }, [server, rows, q, chosen, columns, sorting])
+  }, [server, rows, q, chosen, columns, sorting, filters])
 
   const pageCount = server ? Math.max(1, Math.ceil((total ?? 0) / perPage)) : Math.max(1, Math.ceil(visible.length / perPage))
   // A search that leaves fewer pages than the one being shown shows the last.
@@ -492,6 +493,27 @@ function RowActions({
       </DropdownMenuContent>
     </DropdownMenu>
   )
+}
+
+/**
+ * A client-mode table's filter, in the browser, as a source would on the
+ * server. A relation's cell holds the related row's title, so its choice is
+ * matched by the option's label.
+ */
+function matches(filter: Filter | undefined, cell: unknown, value: string): boolean {
+  if (!filter) return true
+  if (filter.type === 'text') return String(cell ?? '').toLowerCase().includes(value.toLowerCase())
+
+  if (filter.type === 'dateRange') {
+    const day = typeof cell === 'string' && /^\d{4}-\d{2}-\d{2}/.test(cell) ? cell.slice(0, 10) : null
+    const [from = '', to = ''] = value.split('..')
+
+    return day !== null && (!from || day >= from) && (!to || day <= to)
+  }
+
+  const expected = filter.relation ? filter.options.find((option) => option.value === value)?.label : value
+
+  return String(cell) === expected
 }
 
 function compare(a: unknown, b: unknown): number {

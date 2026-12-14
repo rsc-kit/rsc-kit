@@ -204,10 +204,27 @@ export interface Field {
   writeOnly?: boolean
 }
 
-export interface Filter {
-  key: string
-  label: string
-  options: Option[]
+/**
+ * A filter above the table, as the theme draws it:
+ *
+ *   select     one of a list: an enum field's values, or - with relation - a
+ *              related resource's rows by title. The source is told the value.
+ *   text       a free-text match on one column, told as contains[key].
+ *   dateRange  a from and a to, either open, told as between[key].
+ */
+export type Filter =
+  | { key: string; label: string; type: 'select'; options: Option[]; relation?: string }
+  | { key: string; label: string; type: 'text' }
+  | { key: string; label: string; type: 'dateRange' }
+
+/** A filter as a resource declares one beyond an enum field's name. */
+export interface FilterDefinition<Row> {
+  key: keyof Row & string
+  /** 'select' is an enum field's values; 'relation' a related resource's rows, from the field's relation unless said. */
+  type: 'select' | 'relation' | 'text' | 'dateRange'
+  label?: string
+  /** For a relation filter whose field does not name its resource. */
+  relation?: string
 }
 
 export interface ListQuery {
@@ -226,8 +243,15 @@ export interface ListQuery {
    * (mode: 'client') is loaded whole, and searched, sorted and paged there.
    */
   perPage: number | null
-  /** Only the resource's declared filters, each with a value. */
+  /** Only the resource's declared select and relation filters, each with a value: equal to it. */
   filters: Record<string, string>
+  /** Its text filters with a value: the column contains it, in any case. */
+  contains?: Record<string, string>
+  /**
+   * Its date range filters with a value: the column's day is on or after
+   * from and on or before to, each YYYY-MM-DD, either left out for open.
+   */
+  between?: Record<string, { from?: string; to?: string }>
   /** The columns marked searchable: what q is matched against. */
   searchable: string[]
 }
@@ -456,8 +480,12 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
   title: keyof Row & string
   source: DataSource<Row, ValuesOf<Schema>>
   table: (col: Columns<Row>) => ColumnBuilder[]
-  /** Enum fields of the form, offered as a select above the table. */
-  filters?: (keyof Row & string)[]
+  /**
+   * Above the table: an enum field's name is a select of its values, and
+   * { key, type } says more - 'relation' a select of a related resource's
+   * rows, 'text' a match on one column, 'dateRange' a from and a to.
+   */
+  filters?: ((keyof Row & string) | FilterDefinition<Row>)[]
   /** Any Standard Schema of an object: z.object(), v.object(), type({...}). */
   form: Schema
   /**
@@ -616,12 +644,27 @@ export function defineResource<Row>() {
       return (drawn.edit ??= fieldsOf(editSchema, overrides))
     }
     const filters = (): Filter[] =>
-      (drawn.filters ??= (definition.filters ?? []).map((key) => {
+      (drawn.filters ??= (definition.filters ?? []).map((declared): Filter => {
+        const said: FilterDefinition<Row> = typeof declared === 'string' ? { key: declared as keyof Row & string, type: 'select' } : declared
+        const { key } = said
         const field = createFields().find((candidate) => candidate.name === key)
+        const column = definition.table(columns<Row>()).map((built) => built.build()).find((candidate) => candidate.key === key)
+        const label = said.label ?? field?.label ?? column?.label ?? humanize(key)
 
+        if (said.type === 'text' || said.type === 'dateRange') return { key, label, type: said.type }
+
+        if (said.type === 'relation') {
+          const relation = said.relation ?? (overrides[key]?.relation as string | undefined) ?? column?.relation
+
+          if (!relation) throw new Error(`[press] ${definition.name}: the relation filter ${key} needs a relation - fields: { ${key}: { relation } }, a relation column, or relation on the filter`)
+
+          return { key, label: said.label ?? humanize(key.replace(/_?[iI]d$/, '')), type: 'select', options: [], relation }
+        }
+
+        if (said.type !== 'select') throw new Error(`[press] ${definition.name}: the filter ${key}'s type is select, relation, text or dateRange`)
         if (!field?.options) throw new Error(`[press] ${definition.name}: the filter ${key} needs an enum field in the form`)
 
-        return { key, label: field.label, options: field.options }
+        return { key, label: field.label, type: 'select', options: field.options }
       }))
 
     // A blueprint's are checked when the panel first draws, as a backend's are.
@@ -1484,6 +1527,56 @@ export function humanize(key: string): string {
   const words = key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ')
 
   return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase()
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * The url's filter values as a source is told them: a select's as it is, a
+ * text filter's under contains, a date range's - 'from..to', either side
+ * empty - under between. A value that is not a day is left out.
+ */
+export function filterQuery(filters: Filter[], given: Record<string, unknown>): Pick<ListQuery, 'filters' | 'contains' | 'between'> {
+  const equal: Record<string, string> = {}
+  const contains: Record<string, string> = {}
+  const between: Record<string, { from?: string; to?: string }> = {}
+
+  for (const filter of filters) {
+    const value = given[filter.key]
+
+    if (typeof value !== 'string' || value === '') continue
+
+    if (filter.type === 'select') equal[filter.key] = value
+    else if (filter.type === 'text') contains[filter.key] = value
+    else {
+      const [from = '', to = ''] = value.split('..')
+      const range = { ...(DAY.test(from) ? { from } : {}), ...(DAY.test(to) ? { to } : {}) }
+
+      if (range.from || range.to) between[filter.key] = range
+    }
+  }
+
+  return {
+    filters: equal,
+    ...(Object.keys(contains).length > 0 ? { contains } : {}),
+    ...(Object.keys(between).length > 0 ? { between } : {}),
+  }
+}
+
+/** The day a value falls on, YYYY-MM-DD, for a date range: a Date, an ISO string, or a timestamp. */
+export function dayOf(value: unknown): string | null {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10)
+  if (typeof value === 'number') return new Date(value).toISOString().slice(0, 10)
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10)
+
+  return null
+}
+
+/** Whether a row's value is inside a date range, its ends included. */
+export function inRange(value: unknown, { from, to }: { from?: string; to?: string }): boolean {
+  const day = dayOf(value)
+
+  return day !== null && (!from || day >= from) && (!to || day <= to)
 }
 
 /** What a bulk action's toast says: "3 products published." with `done`, else "Publish: 3 products.". */

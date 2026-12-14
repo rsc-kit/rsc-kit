@@ -7,29 +7,85 @@ sidebar:
 
 A form worth attacking gets attacked: a login guessed at, a contact form used
 to send spam, a signup used to fill a list. A rate limit lets each visitor do a
-thing a few times a minute and refuses the rest:
+thing a few times a minute and refuses the rest.
+
+A limiter is a counter per key that empties when its window ends. It is short
+enough to own, so no library is needed, whichever way the app signs people in:
+
+```ts title="src/lib/rate-limit.ts"
+export interface Store {
+  increment(key: string, windowMs: number): Promise<{ count: number; resetAt: Date }>
+  reset(key: string): Promise<void>
+}
+
+/** Counts in this process's memory, holding at most `most` keys. */
+export function memory(most = 10_000): Store {
+  const counts = new Map<string, { count: number; resetAt: number }>()
+
+  return {
+    async increment(key, windowMs) {
+      const now = Date.now()
+      const held = counts.get(key)
+
+      if (held && held.resetAt > now) {
+        held.count++
+
+        return { count: held.count, resetAt: new Date(held.resetAt) }
+      }
+
+      counts.delete(key)
+
+      // A Map keeps the order keys were set in, so the front ends first.
+      for (const [oldest, entry] of counts) {
+        if (counts.size < most || entry.resetAt > now) break
+        counts.delete(oldest)
+      }
+
+      // Full of open windows: refuse a new key rather than forget a counted one.
+      if (counts.size >= most) return { count: Infinity, resetAt: new Date(now + windowMs) }
+
+      counts.set(key, { count: 1, resetAt: now + windowMs })
+
+      return { count: 1, resetAt: new Date(now + windowMs) }
+    },
+    async reset(key) {
+      counts.delete(key)
+    },
+  }
+}
+
+export function limiter(most: number, windowMs = 60_000, store: Store = memory()) {
+  return {
+    async attempt(key: string) {
+      const { count, resetAt } = await store.increment(key, windowMs)
+      const seconds = Math.max(1, Math.ceil((resetAt.getTime() - Date.now()) / 1000))
+
+      return { allowed: count <= most, seconds }
+    },
+    reset: (key: string) => store.reset(key),
+  }
+}
+```
+
+Put it on an action client, and every action built from it is limited:
 
 ```ts title="src/server/throttled.ts"
 'use server'
 
 import { createActionClient, refuse } from '@rsc-kit/core/action'
 import { requestClientIp } from '@rsc-kit/core/request'
-import { createRateLimiter } from 'ideal-auth'
+import { limiter } from '../lib/rate-limit'
 
 const base = createActionClient()
 
 /** An action client that lets each visitor call it `most` times a window. */
 export function throttled(most: number, windowMs = 60_000) {
-  const limiter = createRateLimiter({ maxAttempts: most, windowMs })
+  const limit = limiter(most, windowMs)
 
   return base.use(async ({ next }) => {
-    const { allowed, resetAt } = await limiter.attempt(requestClientIp() ?? 'unknown')
+    const { allowed, seconds } = await limit.attempt(requestClientIp() ?? 'unknown')
 
-    if (!allowed) {
-      const seconds = Math.max(1, Math.ceil((resetAt.getTime() - Date.now()) / 1000))
-
-      refuse(`Too many attempts. Try again in ${seconds} seconds.`, undefined, { status: 429 })
-    }
+    if (!allowed) refuse(`Too many attempts. Try again in ${seconds} seconds.`, undefined, { status: 429 })
 
     return next()
   })
@@ -52,13 +108,10 @@ The sixth message in a minute is refused before the handler runs. In a
 `<Form>` the refusal is `formError`, like any other; called directly, it is
 `result.serverError`.
 
-## The limiter
-
-The examples use `createRateLimiter` from
-[ideal-auth](https://github.com/ramonmalcolm10/ideal-auth). It is a function,
-not a sign-in system: an app that signs people in with Better Auth or its
-backend uses it all the same, and the [JavaScript starter kit](/hosts/js/starter-kit/)
-limits its login, two-factor and password resets with it.
+An app on [ideal-auth](https://github.com/ramonmalcolm10/ideal-auth) already
+has this: its `createRateLimiter` takes the same store, and the
+[JavaScript starter kit](/hosts/js/starter-kit/) limits its login with it.
+Don't install an auth library for its limiter.
 
 ## What to count by
 
@@ -85,11 +138,11 @@ again. Count every attempt, and clear the count when one succeeds:
 import { refuse } from '@rsc-kit/core/action'
 import { redirect } from '@rsc-kit/core/redirect'
 import { requestClientIp } from '@rsc-kit/core/request'
-import { createRateLimiter } from 'ideal-auth'
+import { limiter } from '../lib/rate-limit'
 import { attempt } from '../auth'
 import { open } from './client'
 
-const logins = createRateLimiter({ maxAttempts: 5, windowMs: 60_000 })
+const logins = limiter(5)
 
 export const signIn = open.input(credentials).handler(async ({ input, fieldErrors }) => {
   const key = `${input.email.toLowerCase()}|${requestClientIp()}`
@@ -120,16 +173,14 @@ wait:
 
 ```ts title="src/app/api/subscribe/route.ts"
 import { requestClientIp } from '@rsc-kit/core/request'
-import { createRateLimiter } from 'ideal-auth'
+import { limiter } from '../../../lib/rate-limit'
 
-const subscribes = createRateLimiter({ maxAttempts: 10, windowMs: 60_000 })
+const subscribes = limiter(10)
 
 export async function POST(request: Request): Promise<Response> {
-  const { allowed, resetAt } = await subscribes.attempt(requestClientIp() ?? 'unknown')
+  const { allowed, seconds } = await subscribes.attempt(requestClientIp() ?? 'unknown')
 
   if (!allowed) {
-    const seconds = Math.max(1, Math.ceil((resetAt.getTime() - Date.now()) / 1000))
-
     return new Response('Too many requests', { status: 429, headers: { 'Retry-After': String(seconds) } })
   }
 
@@ -139,15 +190,15 @@ export async function POST(request: Request): Promise<Response> {
 
 ## More than one server
 
-A limiter keeps its counts in memory unless told otherwise, and each process
-counts on its own: behind three servers, five a minute is fifteen. Give it a
-store they share. ideal-auth's is two functions, here on Redis 7:
+`memory()` counts in one process, and each process counts on its own: behind
+three servers, five a minute is fifteen. Give the limiter a store they share,
+here on Redis 7:
 
 ```ts title="src/lib/rate-limit-store.ts"
-import type { RateLimitStore } from 'ideal-auth'
+import type { Store } from './rate-limit'
 import { redis } from './redis'
 
-export const shared: RateLimitStore = {
+export const shared: Store = {
   async increment(key, windowMs) {
     const [[, count], , [, left]] = (await redis
       .multi()
@@ -165,7 +216,7 @@ export const shared: RateLimitStore = {
 ```
 
 ```ts
-createRateLimiter({ maxAttempts: 5, windowMs: 60_000, store: shared })
+limiter(5, 60_000, shared)
 ```
 
 On Cloudflare Workers, the

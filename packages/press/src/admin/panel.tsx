@@ -27,6 +27,8 @@ import type { PanelHandle, PanelParams, PanelVisit, Tenancy } from './registry.j
 import { allows, countOf, filterQuery, granted, humanize, relatedRows } from '../resource.js'
 import type { Column, Field, Filter, Option, Resource, SourceContext } from '../resource.js'
 import type { AdminTheme, NavItem, PanelUser, PluginsProps, TableRowData } from './theme.js'
+import { format, merged, nouns } from './messages.js'
+import type { Messages } from './messages.js'
 import type { ListSearch, PluginsSearch } from './url.js'
 
 import { cursorHref } from './url.js'
@@ -86,6 +88,23 @@ export interface PanelDefinition {
   installs?: Installs
   /** The light/dark switch in the header. On unless the app has its own. */
   modeToggle?: boolean
+  /**
+   * The words the panel draws of its own - New product, Save changes, the
+   * table's Search and Page 1 of 3, every toast - in the app's language.
+   * Any of `english`'s keys; a key left out stays English. What the app
+   * named, a resource's label or a field's, is already the app's.
+   *
+   * Or a function of the url's params, for a panel under a locale segment:
+   *
+   *     path: '/[locale]/admin',
+   *     messages: async ({ locale }) => (await import(`../messages/${locale}.json`)).default.press,
+   *
+   * Asked once per request and once per action. The layout waits for it, so
+   * it reads the params and nothing of the request: a panel whose language
+   * follows a cookie has a shell the build cannot store. Put the locale in
+   * the url, as the internationalisation guide does.
+   */
+  messages?: Partial<Messages> | ((params: PanelParams) => Partial<Messages> | Promise<Partial<Messages>>)
 }
 
 /** A type, not an interface: section() takes props that are a record, and an interface has no index signature. */
@@ -175,7 +194,13 @@ export function definePanel(definition: PanelDefinition) {
     }
   }
 
-  const handle: PanelHandle = { path, resources, authorize, plugins, tenancy, signOut: definition.signOut ?? null, installs }
+  // The words: fixed when the panel was given an object or nothing, so the
+  // layout draws at once; asked per visit when it was given a function.
+  const given = definition.messages
+  const fixed = typeof given === 'function' ? null : merged(given)
+  const wordsAt = async (params: PanelParams): Promise<Messages> => fixed ?? merged(await (given as Exclude<typeof given, Partial<Messages> | undefined>)(params))
+
+  const handle: PanelHandle = { path, resources, authorize, plugins, tenancy, signOut: definition.signOut ?? null, installs, messages: wordsAt }
 
   registerPanel(handle)
 
@@ -264,6 +289,8 @@ export function definePanel(definition: PanelDefinition) {
   const available = cache(async (base: string, context: SourceContext) => viewable(await resourcesFor(handle, context, asker(base)), asker(base)))
   // Every resource, for a relation's choices and titles.
   const related = cache((context: SourceContext) => unguarded(handle, context))
+  // The words for this visit, asked once per request however many parts draw.
+  const words = cache(async (base: string) => wordsAt(visitAt(base).params))
 
   /**
    * The panel's door: a refusal is a 404, so the panel's existence is not
@@ -314,27 +341,31 @@ export function definePanel(definition: PanelDefinition) {
 
     const base = await baseOf(place)
     const context = tenancy ? await visitor(base) : null
+    const messages = await words(base)
 
-    if (!tenancy || !context?.tenant) return brand(base)
+    if (!tenancy || !context?.tenant) return brand(base, messages)
 
     return (
       <theme.TenantSwitcher
         tenants={await tenancy.tenants()}
         current={context.tenant}
-        label={tenancy.label ?? 'Teams'}
+        label={tenancy.label ?? messages.tenants}
         choose={switchTenant.bind(null, base)}
+        messages={messages}
       />
     )
   }
 
-  function brand(base: string) {
+  function brand(base: string, messages: Messages) {
     const Logo = definition.logo
 
-    return <theme.Brand href={base} title={title} {...(Logo ? { logo: <Logo /> } : {})} />
+    return <theme.Brand href={base} title={title} messages={messages} {...(Logo ? { logo: <Logo /> } : {})} />
   }
 
   async function Brand({ place }: Place) {
-    return brand(await baseOf(place))
+    const base = await baseOf(place)
+
+    return brand(base, await words(base))
   }
 
   async function User({ place }: Place) {
@@ -345,7 +376,7 @@ export function definePanel(definition: PanelDefinition) {
 
     if (!user) return null
 
-    return <theme.UserMenu user={user} {...(definition.signOut ? { signOut: signOut.bind(null, base) } : {})} />
+    return <theme.UserMenu user={user} messages={await words(base)} {...(definition.signOut ? { signOut: signOut.bind(null, base) } : {})} />
   }
 
   /** A resource's own icon, drawn; the theme draws a default for one without. */
@@ -356,16 +387,16 @@ export function definePanel(definition: PanelDefinition) {
   }
 
   /** The sidebar's links: the panel's resources, then the tenant's installed ones, then Plugins. */
-  function navOf(listed: Resource[], base: string): NavItem[] {
+  function navOf(listed: Resource[], base: string, messages: Messages): NavItem[] {
     return [
-      { href: base, label: 'Dashboard', kind: 'dashboard', exact: true },
+      { href: base, label: messages.dashboard, kind: 'dashboard', exact: true },
       ...listed.map((resource): NavItem => ({
         href: to(base, resource.name),
         label: resource.label,
         kind: own.has(resource.name) ? 'resource' : 'installed',
         ...iconOf(resource),
       })),
-      ...(installs ? [{ href: to(base, 'plugins'), label: 'Plugins', kind: 'plugins' } as const] : []),
+      ...(installs ? [{ href: to(base, 'plugins'), label: messages.plugins, kind: 'plugins' } as const] : []),
     ]
   }
 
@@ -382,16 +413,18 @@ export function definePanel(definition: PanelDefinition) {
 
     const base = await baseOf(place)
     const context = await visitor(base)
+    const messages = await words(base)
 
-    return <theme.Nav items={context ? navOf(await available(base, context), base) : []} />
+    return <theme.Nav items={context ? navOf(await available(base, context), base, messages) : []} messages={messages} />
   }
 
-  function crumbsOf(listed: Resource[], base: string) {
+  function crumbsOf(listed: Resource[], base: string, messages: Messages) {
     return (
       <theme.Breadcrumbs
         root={base}
         title={title}
-        labels={{ ...(installs ? { plugins: 'Plugins' } : {}), ...Object.fromEntries(listed.map((resource) => [resource.name, resource.label])) }}
+        labels={{ ...(installs ? { plugins: messages.plugins } : {}), ...Object.fromEntries(listed.map((resource) => [resource.name, resource.label])) }}
+        messages={messages}
       />
     )
   }
@@ -402,19 +435,37 @@ export function definePanel(definition: PanelDefinition) {
 
     const base = await baseOf(place)
     const context = await visitor(base)
+    const messages = await words(base)
 
-    return context ? crumbsOf(await available(base, context), base) : <theme.Breadcrumbs root={base} title={title} labels={{}} />
+    return context ? crumbsOf(await available(base, context), base, messages) : <theme.Breadcrumbs root={base} title={title} labels={{}} messages={messages} />
   }
 
-  // The crumbs before they know the resources. A path with a segment has no
-  // root to link until the params are read, so it shows none meanwhile.
-  const crumbsMeanwhile = segments.length === 0 ? <theme.Breadcrumbs root={path} title={title} labels={{}} /> : null
+  type Framed = { children: ReactNode; params?: Promise<Record<string, unknown>> }
 
-  function Layout({ children, params }: { children: ReactNode; params?: Promise<Record<string, unknown>> }) {
+  /**
+   * The layout. With words the panel was given as they are, it draws at
+   * once, as it always has; with a function of the params it waits for
+   * them, since the Shell's own words - the sidebar's, the mode switch's -
+   * are outside every boundary.
+   */
+  function Layout(props: Framed) {
+    return fixed ? frame(props, fixed) : <Translated {...props} />
+  }
+
+  async function Translated(props: Framed) {
+    return frame(props, await words(await baseOf(props.params)))
+  }
+
+  function frame({ children, params }: Framed, messages: Messages) {
+    // The crumbs before they know the resources. A path with a segment has no
+    // root to link until the params are read, so it shows none meanwhile.
+    const crumbsMeanwhile = segments.length === 0 ? <theme.Breadcrumbs root={path} title={title} labels={{}} messages={messages} /> : null
+
     return (
       <theme.Shell
         title={title}
         modeToggle={definition.modeToggle !== false}
+        messages={messages}
         brand={
           tenancy ? (
             <Suspense fallback={<theme.Loading kind="menu" />}>
@@ -422,7 +473,7 @@ export function definePanel(definition: PanelDefinition) {
             </Suspense>
           ) : (
             segments.length === 0 ? (
-              brand(path)
+              brand(path, messages)
             ) : (
               <Suspense fallback={<theme.Loading kind="menu" />}>
                 <Brand place={params} />
@@ -456,6 +507,7 @@ export function definePanel(definition: PanelDefinition) {
   async function DashboardBody({ params }: { params?: Promise<Record<string, unknown>> }) {
     const base = await baseOf(params)
     const context = await enter(base)
+    const messages = await words(base)
     const counts = await Promise.all(
       (await available(base, context)).map(async (resource) => {
         // An installed plugin is somebody else's server: one that is down
@@ -467,14 +519,15 @@ export function definePanel(definition: PanelDefinition) {
             return null
           })
 
-        return { name: resource.name, label: resource.label, href: to(base, resource.name), total, ...(resource.locale ? { locale: resource.locale } : {}), ...iconOf(resource) }
+        return { name: resource.name, label: resource.label, href: to(base, resource.name), total, locale: resource.locale ?? messages.locale, ...iconOf(resource) }
       }),
     )
 
     return (
       <theme.Dashboard
-        description={context.tenant ? `Everything in ${context.tenant.name}.` : 'Everything in the panel, at a glance.'}
+        description={context.tenant ? format(messages.dashboardTenantDescription, { tenant: context.tenant.name }) : messages.dashboardDescription}
         counts={counts}
+        messages={messages}
         widgets={plugins.flatMap((plugin) =>
           (plugin.widgets ?? []).map(({ title: widgetTitle, description, component: Widget }, index) => ({
             key: `${plugin.name}:${index}`,
@@ -604,6 +657,7 @@ export function definePanel(definition: PanelDefinition) {
   async function TableBody({ params, searchParams }: Props<{ resource: string }, ListSearch>) {
     const base = await baseOf(params)
     const { resource, context } = await enter(base, (await params).resource)
+    const messages = await words(base)
     const search = await searchParams
     const { q, sort, dir, page, cursor, ...rest } = search
     // The url's values, as the table shows them; the source is told them by type.
@@ -642,7 +696,7 @@ export function definePanel(definition: PanelDefinition) {
     ])
     const bulkShown = [
       ...bulkOffered.map(({ name, label, destructive }) => ({ name, label, destructive: destructive ?? false })),
-      ...(mayDelete ? [{ name: 'delete', label: 'Delete', destructive: true }] : []),
+      ...(mayDelete ? [{ name: 'delete', label: messages.delete, destructive: true }] : []),
     ]
     // A page of a list paged by cursor: the pager asks for the cursor it was
     // handed, with the search, filters and sort the visitor is on.
@@ -663,7 +717,7 @@ export function definePanel(definition: PanelDefinition) {
         return {
           id,
           cells: Object.fromEntries(
-            await Promise.all(resource.columns.map(async (column) => [column.key, await draw(theme, column, shown(column, row[column.key]), row)] as const)),
+            await Promise.all(resource.columns.map(async (column) => [column.key, await draw(theme, column, shown(column, row[column.key]), row, messages)] as const)),
           ),
           values: Object.fromEntries(resource.columns.map((column) => [column.key, plain(shown(column, row[column.key]))])),
           ...(mayEdit ? { edit: to(base, resource.name, encodeURIComponent(id)) } : {}),
@@ -693,6 +747,7 @@ export function definePanel(definition: PanelDefinition) {
         query={{ q: q ?? '', ...(sortable ? { sort: sortable } : {}), dir, page, filters }}
         filters={await filtersFor(resource, context)}
         noun={{ one: resource.singular, many: resource.label }}
+        messages={messages}
         {...(bulkShown.length > 0 ? { bulk: { actions: bulkShown, run: bulkRecords.bind(null, base, resource.name) } } : {})}
         {...(mayDelete ? { remove: deleteRecord.bind(null, base, resource.name) } : {})}
         {...(rowOffered.length > 0
@@ -714,17 +769,20 @@ export function definePanel(definition: PanelDefinition) {
     const base = await baseOf(params)
     const { resource, context } = await enter(base, (await params).resource)
     const mayCreate = await allows(resource, 'create', context)
+    const messages = await words(base)
+    const named = nouns(resource.singular, resource.label)
     const actionsOffered = (await Promise.all(resource.resourceActions.map(async (action) => ((await granted(action.can, context)) ? [action] : [])))).flat()
 
     return (
       <theme.Index
         title={resource.label}
         {...(resource.description ? { description: resource.description } : {})}
-        {...(mayCreate ? { create: { href: to(base, resource.name, 'new'), label: `New ${resource.singular.toLowerCase()}` } } : {})}
+        {...(mayCreate ? { create: { href: to(base, resource.name, 'new'), label: format(messages.newRecord, named) } } : {})}
         {...(actionsOffered.length > 0
           ? { actions: { actions: actionsOffered.map(({ name, label }) => ({ name, label })), run: resourceAction.bind(null, base, resource.name) } }
           : {})}
         table={<Table params={params} searchParams={searchParams} />}
+        messages={messages}
       />
     )
   }
@@ -735,16 +793,20 @@ export function definePanel(definition: PanelDefinition) {
 
     if (!(await allows(resource, 'create', context))) notFound()
 
+    const messages = await words(base)
+    const named = nouns(resource.singular, resource.label)
+
     return (
       <theme.Form
-        title={`New ${resource.singular.toLowerCase()}`}
-        description={`Add a ${resource.singular.toLowerCase()} to ${resource.label.toLowerCase()}.`}
+        title={format(messages.newRecord, named)}
+        description={format(messages.createDescription, named)}
         action={saveRecord.bind(null, base, resource.name, null)}
         fields={await fieldsFor(resource, context)}
         values={{}}
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
-        submit={`Create ${resource.singular.toLowerCase()}`}
+        submit={format(messages.createSubmit, named)}
         cancel={to(base, resource.name)}
+        messages={messages}
       />
     )
   }
@@ -759,17 +821,19 @@ export function definePanel(definition: PanelDefinition) {
 
     // Only the form's fields reach the browser, not every column the record has.
     const editFields = await fieldsFor(resource, context, true)
+    const messages = await words(base)
 
     return (
       <theme.Form
         title={String(record[resource.title])}
-        description={`Edit this ${resource.singular.toLowerCase()}.`}
+        description={format(messages.editDescription, nouns(resource.singular, resource.label))}
         action={saveRecord.bind(null, base, resource.name, id)}
         fields={editable(editFields)}
         values={valuesFor(editFields, record, true)}
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
-        submit="Save changes"
+        submit={messages.saveChanges}
         cancel={to(base, resource.name)}
+        messages={messages}
         {...(resource.preview?.(record) ? { preview: previewRecord.bind(null, base, resource.name, id) } : {})}
       />
     )
@@ -783,6 +847,7 @@ export function definePanel(definition: PanelDefinition) {
     if (!installs) notFound()
 
     const allowed = !installs.manage || (await installs.manage())
+    const messages = await words(base)
     const { review } = await searchParams
     const installed = await installs.store.list(context.tenant)
     const labelOf = (name: string) => resources.find((resource) => resource.name === name)?.label ?? name
@@ -798,20 +863,21 @@ export function definePanel(definition: PanelDefinition) {
           ...(manifest.version ? { version: manifest.version } : {}),
           description: manifest.description ?? new URL(manifest.endpoint).host,
           adds: manifest.resources.map((resource) => resource.label ?? humanize(resource.name)),
-          can: manifest.scopes.length === 0 ? [] : scopeWords(manifest, labelOf),
+          can: manifest.scopes.length === 0 ? [] : scopeWords(manifest, labelOf, messages.pluginScopeRead),
           endpoint: manifest.endpoint,
           install: installPlugin.bind(null, base, review, await digestOf(manifest)),
           cancel: to(base, 'plugins'),
         }
       } catch (error) {
-        reviewing = { problem: error instanceof Error ? error.message : 'The manifest could not be read.' }
+        reviewing = { problem: error instanceof Error ? error.message : messages.manifestUnreadable }
       }
     }
 
     return (
       <theme.Plugins
-        description={`Installed for ${context.tenant ? context.tenant.name : 'this panel'}. A plugin runs on its own server; it sees what you grant it here and nothing else.`}
+        description={context.tenant ? format(messages.pluginsTenantDescription, { tenant: context.tenant.name }) : messages.pluginsDescription}
         allowed={allowed}
+        messages={messages}
         review={reviewPlugin.bind(null, base)}
         reviewing={reviewing}
         installed={installed.map((installation) => ({
@@ -879,11 +945,11 @@ export function definePanel(definition: PanelDefinition) {
 export type Panel = ReturnType<typeof definePanel>
 
 /** A cell: the column's own cell(), the theme's drawing of its format, or the value as text. */
-async function draw(theme: AdminTheme, column: Column, value: unknown, row: unknown): Promise<ReactNode> {
+async function draw(theme: AdminTheme, column: Column, value: unknown, row: unknown, messages: Messages): Promise<ReactNode> {
   if (column.cell) return column.cell(value, row)
   if (column.format === 'text' || column.format === 'relation') return String(value ?? '')
 
-  return <theme.Cell format={column.format} value={value} {...(column.locale ? { locale: column.locale } : {})} {...(column.currency ? { currency: column.currency } : {})} />
+  return <theme.Cell format={column.format} value={value} locale={column.locale ?? messages.locale} messages={messages} {...(column.currency ? { currency: column.currency } : {})} />
 }
 
 /** A value the browser can sort and search by. */

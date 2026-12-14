@@ -40,7 +40,7 @@ function Who({ user }: { user: PanelUser }) {
 }
 
 /** The sidebar's footer: who is signed in, and a way out when the app gave one. */
-export function UserMenu({ user, signOut }: UserMenuProps) {
+export function UserMenu({ user, signOut, messages }: UserMenuProps) {
   const { isMobile } = useSidebar()
 
   return (
@@ -68,7 +68,7 @@ export function UserMenu({ user, signOut }: UserMenuProps) {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => void signOut()}>
                   <LogOut />
-                  Sign out
+                  {messages.signOut}
                 </DropdownMenuItem>
               </>
             )}

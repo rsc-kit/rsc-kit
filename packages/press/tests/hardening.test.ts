@@ -720,16 +720,17 @@ describe('a money or date column', () => {
 describe('the shadcn theme\'s cells', () => {
   test('write money and dates in the locale and currency they are given, en and USD when not', async () => {
     const { Cell } = await import('../src/shadcn/pages')
+    const { english: messages } = await import('../src/admin/messages')
     const text = (element: unknown) => {
       const props = (element as ReactElement<{ children: unknown }>).props
 
       return String(props.children).replace(/\s/g, ' ')
     }
 
-    expect(text(Cell({ format: 'money', value: 1234.5 }))).toBe('$1,234.50')
-    expect(text(Cell({ format: 'money', value: 1234.5, locale: 'de-DE', currency: 'EUR' }))).toBe('1.234,50 €')
-    expect(text(Cell({ format: 'date', value: '2026-11-30T10:30:00Z' }))).toBe('Nov 30, 2026')
-    expect(text(Cell({ format: 'date', value: '2026-11-30T10:30:00Z', locale: 'de-DE' }))).toBe('30.11.2026')
+    expect(text(Cell({ format: 'money', value: 1234.5, messages }))).toBe('$1,234.50')
+    expect(text(Cell({ format: 'money', value: 1234.5, locale: 'de-DE', currency: 'EUR', messages }))).toBe('1.234,50 €')
+    expect(text(Cell({ format: 'date', value: '2026-11-30T10:30:00Z', messages }))).toBe('Nov 30, 2026')
+    expect(text(Cell({ format: 'date', value: '2026-11-30T10:30:00Z', locale: 'de-DE', messages }))).toBe('30.11.2026')
   })
 })
 

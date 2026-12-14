@@ -17,6 +17,7 @@
  * reasoning and what is left out.
  */
 import { ActionValidationError } from '@rsc-kit/core/action'
+import { english, format } from './admin/messages.js'
 import type { RecordChange } from './plugin.js'
 import { defineResource, WrittenError } from './resource.js'
 import type { DataSource, Format, FormSchema, ListQuery, Resource, SourceContext, Tenant } from './resource.js'
@@ -365,11 +366,11 @@ export function manifestProblems(manifest: unknown, manifestUrl: string, host: s
 }
 
 /** The scopes, as the person installing reads them. */
-export function scopeWords(manifest: PluginManifest, labelOf: (resource: string) => string): string[] {
+export function scopeWords(manifest: PluginManifest, labelOf: (resource: string) => string, template: string = english.pluginScopeRead): string[] {
   return manifest.scopes.map((scope) => {
-    const resource = labelOf(scope.slice('read:'.length)).toLowerCase()
+    const label = labelOf(scope.slice('read:'.length))
 
-    return `See your ${resource}: be told when one changes, and which one its own records point to.`
+    return format(template, { plural: label.toLowerCase(), Plural: label })
   })
 }
 

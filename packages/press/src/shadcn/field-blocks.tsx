@@ -5,6 +5,8 @@ import { Button } from './components/ui/button.js'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './components/ui/dropdown-menu.js'
 import { FieldDescription, FieldError, FieldGroup, FieldLegend, FieldSet } from './components/ui/field.js'
 import { FieldList } from './fields.js'
+import { format } from '../admin/messages.js'
+import { useMessages } from './messages.js'
 
 interface Item {
   key: string
@@ -23,6 +25,7 @@ interface Item {
  */
 export function BlocksField({ field, value, error }: { field: FieldSpec; value: unknown; error: (name: string) => string | undefined }) {
   const kinds = field.blocks ?? []
+  const messages = useMessages()
   const prefix = useId()
   const saved = Array.isArray(value) ? (value as { type: string; data?: Record<string, unknown>; from?: number }[]) : []
   // A kind the app no longer offers has no fields to draw; it is left out,
@@ -60,11 +63,9 @@ export function BlocksField({ field, value, error }: { field: FieldSpec; value: 
     <FieldSet>
       <FieldLegend variant="label">{field.label}</FieldLegend>
       {field.description && <FieldDescription>{field.description}</FieldDescription>}
-      {items.length === 0 && <p className="text-sm text-muted-foreground">No blocks yet.</p>}
+      {items.length === 0 && <p className="text-sm text-muted-foreground">{messages.noBlocks}</p>}
       {retired > 0 && (
-        <p className="text-sm text-muted-foreground">
-          {retired === 1 ? 'One block is' : `${retired} blocks are`} of a kind no longer offered, and saving removes {retired === 1 ? 'it' : 'them'}.
-        </p>
+        <p className="text-sm text-muted-foreground">{retired === 1 ? messages.retiredBlock : format(messages.retiredBlocks, { count: retired })}</p>
       )}
       {items.map((item, index) => {
         const kind = kinds.find((candidate) => candidate.name === item.type)!
@@ -77,20 +78,20 @@ export function BlocksField({ field, value, error }: { field: FieldSpec; value: 
               <input type="hidden" name={`${base}type`} value={item.type} />
               {item.from !== undefined && <input type="hidden" name={`${base}from`} value={item.from} />}
               <div className="ml-auto flex gap-1">
-                <Button type="button" variant="ghost" size="icon-sm" aria-label="Move up" disabled={index === 0} onClick={() => move(index, index - 1)}>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={messages.moveUp} disabled={index === 0} onClick={() => move(index, index - 1)}>
                   <ArrowUp />
                 </Button>
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Move down"
+                  aria-label={messages.moveDown}
                   disabled={index === items.length - 1}
                   onClick={() => move(index, index + 1)}
                 >
                   <ArrowDown />
                 </Button>
-                <Button type="button" variant="ghost" size="icon-sm" aria-label="Remove" onClick={() => remove(index)}>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={messages.remove} onClick={() => remove(index)}>
                   <Trash2 />
                 </Button>
               </div>
@@ -112,7 +113,7 @@ export function BlocksField({ field, value, error }: { field: FieldSpec; value: 
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button type="button" variant="outline" />}>
             <Plus />
-            Add block
+            {messages.addBlock}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             {kinds.map((kind) => (

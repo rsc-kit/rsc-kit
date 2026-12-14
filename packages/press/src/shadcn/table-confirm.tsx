@@ -9,6 +9,8 @@ import {
   AlertDialogTitle,
 } from './components/ui/alert-dialog.js'
 import type { Confirming } from './data-table.js'
+import { counted, format, nouns } from '../admin/messages.js'
+import type { Messages } from '../admin/messages.js'
 
 /**
  * What the table asks before a row's delete or a destructive bulk action.
@@ -19,12 +21,14 @@ export function ConfirmDialog({
   confirming,
   noun,
   busy,
+  messages,
   onCancel,
   onConfirm,
 }: {
   confirming: Confirming | null
   noun: { one: string; many: string }
   busy: boolean
+  messages: Messages
   onCancel: () => void
   onConfirm: () => void
 }) {
@@ -34,13 +38,13 @@ export function ConfirmDialog({
     <AlertDialog open={confirming !== null} onOpenChange={(open) => !open && !busy && onCancel()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{confirmTitle(confirming, noun)}</AlertDialogTitle>
-          <AlertDialogDescription>{confirmDescription(confirming)}</AlertDialogDescription>
+          <AlertDialogTitle>{confirmTitle(confirming, noun, messages)}</AlertDialogTitle>
+          <AlertDialogDescription>{confirmDescription(confirming, messages)}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>{messages.cancel}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" disabled={busy} onClick={onConfirm}>
-            {acting ? (busy ? 'Working…' : confirming.action.label) : busy ? 'Deleting…' : 'Delete'}
+            {acting ? (busy ? messages.working : confirming.action.label) : busy ? messages.deleting : messages.delete}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -48,21 +52,23 @@ export function ConfirmDialog({
   )
 }
 
-function confirmTitle(confirming: Confirming | null, noun: { one: string; many: string }): string {
-  if (!confirming || 'id' in confirming) return `Delete this ${noun.one.toLowerCase()}?`
-  if ('row' in confirming) return `${confirming.action.label} this ${noun.one.toLowerCase()}?`
+function confirmTitle(confirming: Confirming | null, noun: { one: string; many: string }, messages: Messages): string {
+  const named = nouns(noun.one, noun.many)
+
+  if (!confirming || 'id' in confirming) return format(messages.confirmDelete, named)
+  if ('row' in confirming) return format(messages.confirmRowAction, { ...named, label: confirming.action.label })
 
   const { action, ids } = confirming
-  const counted = `${ids.length} ${(ids.length === 1 ? noun.one : noun.many).toLowerCase()}`
+  const many = counted(ids.length, noun.one, noun.many)
 
-  return action.name === 'delete' ? `Delete ${counted}?` : `${action.label}: ${counted}?`
+  return action.name === 'delete' ? format(messages.confirmBulkDelete, many) : format(messages.confirmBulkAction, { ...many, label: action.label })
 }
 
-function confirmDescription(confirming: Confirming | null): string {
-  if (confirming && 'row' in confirming) return 'This cannot be undone.'
-  if (confirming && 'ids' in confirming && confirming.action.name !== 'delete') return 'This cannot be undone.'
+function confirmDescription(confirming: Confirming | null, messages: Messages): string {
+  if (confirming && 'row' in confirming) return messages.confirmUndone
+  if (confirming && 'ids' in confirming && confirming.action.name !== 'delete') return messages.confirmUndone
 
   const many = confirming !== null && 'ids' in confirming && confirming.ids.length > 1
 
-  return `${many ? 'They are' : 'It is'} removed for good. This cannot be undone.`
+  return many ? messages.confirmDeleteMany : messages.confirmDeleteOne
 }

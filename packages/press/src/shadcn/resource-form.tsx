@@ -9,6 +9,7 @@ import { Button } from './components/ui/button.js'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './components/ui/card.js'
 import { FieldGroup } from './components/ui/field.js'
 import { FieldList, useBrowserErrors, useConditions } from './fields.js'
+import { useMessages } from './messages.js'
 
 /**
  * Every resource's create and edit form, drawn from its fields. Uncontrolled:
@@ -42,6 +43,7 @@ export function ResourceForm({
   const form = useRef<HTMLFormElement>(null)
   const browser = useBrowserErrors(form)
   const hidden = useConditions(form, fields, values)
+  const messages = useMessages()
 
   return (
     <Form action={action} ref={form}>
@@ -51,10 +53,10 @@ export function ResourceForm({
         const buttons = (
           <>
             <Button variant="outline" nativeButton={false} render={<Link href={cancel as never} />}>
-              Cancel
+              {messages.cancel}
             </Button>
             <Button type="submit" disabled={pending}>
-              {pending ? 'Saving…' : submit}
+              {pending ? messages.saving : submit}
             </Button>
           </>
         )

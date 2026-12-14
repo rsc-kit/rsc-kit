@@ -8,6 +8,7 @@ import type { FormProps } from '../forms/theme.js'
 import { Button } from './components/ui/button.js'
 import { FieldGroup } from './components/ui/field.js'
 import { FieldList, useBrowserErrors, useConditions } from './fields.js'
+import { useMessages } from './messages.js'
 
 /**
  * A blueprint's form in a page, drawn with the same fields as the panel's:
@@ -19,6 +20,7 @@ export function BlueprintForm({ action, fields, values, submit, done, honeypot }
   const form = useRef<HTMLFormElement>(null)
   const browser = useBrowserErrors(form)
   const hidden = useConditions(form, fields, values)
+  const messages = useMessages()
 
   return (
     <Form action={action} ref={form}>
@@ -46,7 +48,7 @@ export function BlueprintForm({ action, fields, values, submit, done, honeypot }
             )}
             <div>
               <Button type="submit" disabled={pending}>
-                {pending ? 'Sending…' : submit}
+                {pending ? messages.sending : submit}
               </Button>
             </div>
           </FieldGroup>

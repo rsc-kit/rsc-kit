@@ -52,5 +52,10 @@ drawn - never a component - so any of them may be a client component. The
 panel keeps the Suspense boundaries, because it knows which parts read the
 request; a theme only draws what shows meanwhile.
 
+Every component but `Loading` is also handed `messages`: the words a theme
+draws of its own - Cancel, Delete, Page 2 of 5 - in the app's language, or
+English. The shadcn theme's Shell puts them in a context its client
+components read with `useMessages()`. See [Translating](/guides/admin/translating/).
+
 A whole theme of your own fulfils `AdminTheme`, and TypeScript names each
 component it is missing.

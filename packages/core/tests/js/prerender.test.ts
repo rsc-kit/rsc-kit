@@ -17,7 +17,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { prerender, pathKey, urlFor, urlsToBuild } from "../../src/prerender";
+import { prerender, pathKey, renderFailureAdvice, urlFor, urlsToBuild } from "../../src/prerender";
 import { exportSite } from "../../src/export";
 import { normaliseContentSecurityPolicy } from "../../src/csp";
 import { createHash } from "node:crypto";
@@ -1954,28 +1954,20 @@ describe("a revalidate page", () => {
     expect(files.size).toBe(0);
   });
 
-  test("that throws at build is left to its first visit, saying why: the build may have no database", async () => {
-    const thrown = await build([route()], () => shell({ error: "boom" }));
+  test("that failed to render fails the build, as a page without revalidate does", async () => {
+    const thrown = await build([route()], () => shell({ error: "boom", renderFailure: "db down" }));
     const caught = await build([route()], () => shell({ renderFailure: "connect ECONNREFUSED 127.0.0.1:5432" }));
 
-    expect(thrown.results[0]).toMatchObject({ type: "dynamic", revalidate: 60 });
-    expect(thrown.results[0].reason).toContain("threw at build (boom)");
-    expect(caught.results[0].reason).toContain("threw at build (connect ECONNREFUSED 127.0.0.1:5432)");
-    expect(caught.results[0].reason).toContain("first visit");
-    expect(thrown.files.size + caught.files.size).toBe(0);
+    expect(thrown.results[0]).toMatchObject({ type: "error", reason: "db down" });
+    expect(caught.results[0]).toMatchObject({ type: "blocked", revalidate: 60 });
   });
 
-  test("RSC_PRERENDER_REVALIDATE=0 leaves every revalidate page to its first visit", async () => {
-    process.env.RSC_PRERENDER_REVALIDATE = "0";
+  test("that failed to render is told prerender = false, not connection()", () => {
+    const advice = renderFailureAdvice([{ url: "/news", reason: "connect ECONNREFUSED 127.0.0.1:5432", revalidate: 60 }]);
 
-    try {
-      const { results, files } = await build([route()]);
-
-      expect(results).toEqual([]);
-      expect(files.size).toBe(0);
-    } finally {
-      delete process.env.RSC_PRERENDER_REVALIDATE;
-    }
+    expect(advice).toContain("/news: exports revalidate");
+    expect(advice).toContain("export const prerender = false");
+    expect(advice).toContain("RSC_PRERENDER=0");
   });
 
   test("is not part of a static export, which has no server to refresh it", async () => {

@@ -857,9 +857,10 @@ host serves from the FIRST request (X-RSC-Kit: cached, Age counted from the buil
 cache() tag it read changes; a [slug] page only for the urls generateStaticParams lists, the rest on first visit; a
 page behind middleware.ts on first visit. The build FAILS a revalidate page that reads the visitor (cookies(),
 headers(), a session-reading rpc()) - take revalidate off and await connection() for per request. No backend at
-build, redirect(), notFound(), a slow render (RSC_PPR_TIMEOUT_MS, 2 s, waits run together) or a render that THREW (no
-DATABASE_URL at build): left to its first visit, not a failure. RSC_PRERENDER_REVALIDATE=0 skips every revalidate
-page at build (a host whose one build serves previews / template apps). export const prerender =
+build, redirect(), notFound() or a slow render (RSC_PPR_TIMEOUT_MS, 2 s, waits run together): left to its first
+visit, not a failure. A render that THROWS (database unreachable at build) FAILS the build, as in Next - fix: make
+it reachable, or export const prerender = false (NOT connection(), which makes it per request, never kept). A host
+whose builds never get the database sets RSC_PRERENDER=0: nothing renders at build. export const prerender =
 false (literal; on the page or any layout above, any false wins; refused without revalidate) skips the build for
 output only the server can produce (its env, a private database): rendered on first visit, then kept. Not in a
 static export. A page not built: a repeat request is answered from the kept copy (X-RSC-Kit: cached, Age); past

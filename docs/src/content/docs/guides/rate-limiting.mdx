@@ -35,14 +35,10 @@ export function memory(most = 10_000): Store {
 
       counts.delete(key)
 
-      // A Map keeps the order keys were set in, so the front ends first.
-      for (const [oldest, entry] of counts) {
-        if (counts.size < most || entry.resetAt > now) break
-        counts.delete(oldest)
-      }
-
-      // Full of open windows: refuse a new key rather than forget a counted one.
-      if (counts.size >= most) return { count: Infinity, resetAt: new Date(now + windowMs) }
+      // Full: forget the window that ends first - a Map keeps the order its
+      // keys were set in. Never refuse the new key instead, or a flood of
+      // made-up addresses locks every real visitor out.
+      if (counts.size >= most) counts.delete(counts.keys().next().value!)
 
       counts.set(key, { count: 1, resetAt: now + windowMs })
 
@@ -52,6 +48,28 @@ export function memory(most = 10_000): Store {
       counts.delete(key)
     },
   }
+}
+
+/**
+ * What to count a visitor by. An IPv6 connection is usually given a whole /64,
+ * so its addresses are counted together: one visitor cannot switch to a new
+ * address for every attempt.
+ */
+export function rateKey(ip: string | null): string {
+  if (!ip) return 'unknown'
+  if (!ip.includes(':')) return ip
+
+  const address = ip.split('%')[0].toLowerCase()
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(address)
+
+  if (mapped) return mapped[1]
+
+  const [head, tail] = address.split('::')
+  const left = head ? head.split(':') : []
+  const right = tail ? tail.split(':') : []
+  const groups = tail === undefined ? left : [...left, ...Array(8 - left.length - right.length).fill('0'), ...right]
+
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':')}::/64`
 }
 
 export function limiter(most: number, windowMs = 60_000, store: Store = memory()) {
@@ -74,7 +92,7 @@ Put it on an action client, and every action built from it is limited:
 
 import { createActionClient, refuse } from '@rsc-kit/core/action'
 import { requestClientIp } from '@rsc-kit/core/request'
-import { limiter } from '../lib/rate-limit'
+import { limiter, rateKey } from '../lib/rate-limit'
 
 const base = createActionClient()
 
@@ -83,7 +101,7 @@ export function throttled(most: number, windowMs = 60_000) {
   const limit = limiter(most, windowMs)
 
   return base.use(async ({ next }) => {
-    const { allowed, seconds } = await limit.attempt(requestClientIp() ?? 'unknown')
+    const { allowed, seconds } = await limit.attempt(rateKey(requestClientIp()))
 
     if (!allowed) refuse(`Too many attempts. Try again in ${seconds} seconds.`, undefined, { status: 429 })
 
@@ -117,20 +135,33 @@ Don't install an auth library for its limiter.
 
 | Key | Limits |
 | --- | --- |
-| `requestClientIp()` | Each visitor's address. The usual choice for a public form. |
+| `rateKey(requestClientIp())` | Each visitor's address, an IPv6 one by its /64. The usual choice for a public form. |
 | The signed-in user's id | Each account, wherever they sign in from. |
-| The email and the address together | A login: guesses at one account from one place. |
+| The email, alone and with the address | A login: guesses at one account, from one place and from anywhere. |
 
-`requestClientIp()` is the visitor's address, never one the visitor wrote. It
-is `null` when the server did not say, and those visitors share the
-`'unknown'` count above. Behind a load balancer or Cloudflare, set
-`RSC_TRUST_FORWARDED=1`, or every visitor arrives as the balancer and they all
-share one count. Behind two in a row (Cloudflare in front of a balancer), `2`.
+`requestClientIp()` is the visitor's address, never one the visitor wrote.
+
+- **Behind a load balancer or Cloudflare**, set `RSC_TRUST_FORWARDED=1`, or
+  every visitor arrives as the balancer and they all share one count. Behind
+  two in a row (Cloudflare in front of a balancer), `2`.
+- **Some hosts set it for you**, Homeport among them, and already find the
+  visitor behind Cloudflare. Leave it as the host set it: a number higher than
+  the proxies really in front lets a visitor write the address they are counted
+  by.
+- **`null`** means the server did not say. Every such visitor shares the one
+  `'unknown'` count, so a few of them block each other. In production that is
+  a setup to fix, not a visitor to throttle.
+
+The window is fixed: it starts at the first attempt and empties all at once,
+so a visitor can fit up to twice the limit around its end. That is fine for a
+form. A limit that must hold exactly wants a sliding window.
 
 ## Counting only failures
 
 A login should limit wrong guesses, not someone who signs in, out and in
-again. Count every attempt, and clear the count when one succeeds:
+again. Count every attempt, and clear the count when one succeeds. Count by
+the email twice: with the address, tightly, and alone, loosely, since guesses
+at one account spread over many addresses never reach the first limit:
 
 ```ts title="src/server/session.ts"
 'use server'
@@ -138,22 +169,25 @@ again. Count every attempt, and clear the count when one succeeds:
 import { refuse } from '@rsc-kit/core/action'
 import { redirect } from '@rsc-kit/core/redirect'
 import { requestClientIp } from '@rsc-kit/core/request'
-import { limiter } from '../lib/rate-limit'
+import { limiter, rateKey } from '../lib/rate-limit'
 import { attempt } from '../auth'
 import { open } from './client'
 
-const logins = limiter(5)
+const fromHere = limiter(5)                // one account, from one place
+const anywhere = limiter(20, 15 * 60_000)  // one account, from anywhere
 
 export const signIn = open.input(credentials).handler(async ({ input, fieldErrors }) => {
-  const key = `${input.email.toLowerCase()}|${requestClientIp()}`
+  const email = input.email.toLowerCase()
+  const here = `${email}|${rateKey(requestClientIp())}`
+  const [a, b] = await Promise.all([fromHere.attempt(here), anywhere.attempt(email)])
 
-  if (!(await logins.attempt(key)).allowed) {
-    refuse('Too many login attempts. Try again in a minute.', undefined, { status: 429 })
-  }
+  const wait = Math.max(...[a, b].filter((r) => !r.allowed).map((r) => r.seconds), 0)
+
+  if (wait > 0) refuse(`Too many login attempts. Try again in ${wait} seconds.`, undefined, { status: 429 })
 
   if (!(await attempt(input))) return fieldErrors({ email: 'These credentials do not match our records.' })
 
-  await logins.reset(key)
+  await Promise.all([fromHere.reset(here), anywhere.reset(email)])
   redirect('/dashboard')
 })
 ```
@@ -173,12 +207,12 @@ wait:
 
 ```ts title="src/app/api/subscribe/route.ts"
 import { requestClientIp } from '@rsc-kit/core/request'
-import { limiter } from '../../../lib/rate-limit'
+import { limiter, rateKey } from '../../../lib/rate-limit'
 
 const subscribes = limiter(10)
 
 export async function POST(request: Request): Promise<Response> {
-  const { allowed, seconds } = await subscribes.attempt(requestClientIp() ?? 'unknown')
+  const { allowed, seconds } = await subscribes.attempt(rateKey(requestClientIp()))
 
   if (!allowed) {
     return new Response('Too many requests', { status: 429, headers: { 'Retry-After': String(seconds) } })

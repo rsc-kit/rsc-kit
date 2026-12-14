@@ -103,7 +103,9 @@ export function throttled(most: number, windowMs = 60_000) {
   return base.use(async ({ next }) => {
     const { allowed, seconds } = await limit.attempt(rateKey(requestClientIp()))
 
-    if (!allowed) refuse(`Too many attempts. Try again in ${seconds} seconds.`, undefined, { status: 429 })
+    if (!allowed) {
+      refuse(`Too many attempts. Try again in ${seconds} seconds.`, undefined, { status: 429, retryAfter: seconds })
+    }
 
     return next()
   })
@@ -125,6 +127,13 @@ export const sendMessage = throttled(5)
 The sixth message in a minute is refused before the handler runs. In a
 `<Form>` the refusal is `formError`, like any other; called directly, it is
 `result.serverError`.
+
+`status: 429` with `retryAfter` makes it a rate limit anything in front of the
+app can read: the action answers **429** with `Retry-After`, and with
+`Vary: X-RSC-Action`, since every action posts to one url and a hold on that
+url alone would stop signing out because signing in was refused. The form
+still shows your message; the browser reads it whatever the status. A form
+posted without JavaScript answers 429 with `Retry-After` too.
 
 An app on [ideal-auth](https://github.com/ramonmalcolm10/ideal-auth) already
 has this: its `createRateLimiter` takes the same store, and the
@@ -183,7 +192,7 @@ export const signIn = open.input(credentials).handler(async ({ input, fieldError
 
   const wait = Math.max(...[a, b].filter((r) => !r.allowed).map((r) => r.seconds), 0)
 
-  if (wait > 0) refuse(`Too many login attempts. Try again in ${wait} seconds.`, undefined, { status: 429 })
+  if (wait > 0) refuse(`Too many login attempts. Try again in ${wait} seconds.`, undefined, { status: 429, retryAfter: wait })
 
   if (!(await attempt(input))) return fieldErrors({ email: 'These credentials do not match our records.' })
 
@@ -329,6 +338,33 @@ A limiter in the app counts requests the app has already been sent. That is
 right for a form, and too late for a flood. Turn on your CDN's rate limiting
 for that: it refuses before anything reaches a server. Most CDNs have it,
 Cloudflare included.
+
+When a CDN, a proxy or the host's edge answers an action 429 itself, it answers
+in its own words, which the browser can't read as an action's answer. A
+`<Form>` shows it as a refusal anyway - "Too many attempts. Try again in 40
+seconds.", the wait taken from its `Retry-After` - never as "Something went
+wrong". That message is English; `formRetryAfter` is the wait (null when none
+was given), set only for such a 429, so a form in another language draws its
+own words:
+
+```tsx
+<Form action={signIn}>
+  {({ formError, formRetryAfter }) =>
+    formError && (
+      <p role="alert">
+        {formRetryAfter === undefined
+          ? formError
+          : formRetryAfter === null
+            ? t('tryAgainLater')
+            : t('tryAgainIn', { seconds: formRetryAfter })}
+      </p>
+    )
+  }
+</Form>
+```
+
+press's forms do this with their `tooManyAttempts` and `tooManyAttemptsLater`
+messages.
 
 A page has no limit of its own here. A stored page costs nothing to serve
 again, and a page that read the visitor's address to count them could not be

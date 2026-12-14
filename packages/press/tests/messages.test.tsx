@@ -20,7 +20,7 @@ import type { AdminTheme, FormProps, IndexProps, ShellProps, TableProps } from '
 import { memorySource } from '../src/memory'
 import { defineResource } from '../src/resource'
 import { DataTable } from '../src/shadcn/data-table'
-import { PressMessages } from '../src/shadcn/messages'
+import { PressMessages, refusedIn } from '../src/shadcn/messages'
 import { ResourceForm } from '../src/shadcn/resource-form'
 import { theme } from './theme'
 
@@ -256,5 +256,19 @@ describe('format', () => {
     expect(format('New {singular}', { singular: 'product' })).toBe('New product')
     expect(format('{count} selected', { count: 3 })).toBe('3 selected')
     expect(format('Page {page} of {pages}', { page: 2 })).toBe('Page 2 of {pages}')
+  })
+})
+
+describe('a form refused by something in front of the app', () => {
+  const german = { ...english, tooManyAttempts: 'Zu viele Versuche. In {seconds} Sekunden erneut versuchen.', tooManyAttemptsLater: 'Zu viele Versuche. Später erneut versuchen.' }
+
+  test("is said in the panel's words, with its wait", () => {
+    expect(refusedIn(german, 'Too many attempts. Try again in 40 seconds.', 40)).toBe('Zu viele Versuche. In 40 Sekunden erneut versuchen.')
+    expect(refusedIn(german, 'Too many attempts. Try again later.', null)).toBe('Zu viele Versuche. Später erneut versuchen.')
+  })
+
+  test("leaves the app's own refusal in the words the app wrote", () => {
+    expect(refusedIn(german, 'Zu viele Anmeldeversuche.', undefined)).toBe('Zu viele Anmeldeversuche.')
+    expect(refusedIn(german, undefined, undefined)).toBeUndefined()
   })
 })

@@ -5761,7 +5761,7 @@ import { observeServed, quietAllowed } from ${JSON.stringify(join(packageDir, "s
 import { inlineFlight, inlineFlightStart } from ${JSON.stringify(join(packageDir, "inlineFlight"))}
 import { renderToReadableStream, decodeReply, decodeAction, decodeFormState, loadServerAction } from '@vitejs/plugin-rsc/rsc'
 import { isQuery, queryCacheControl, isQueryValidationError, queryRefusal } from ${JSON.stringify(join(packageDir, "query"))}
-import { isClientBuilt, actionStanding, takesArgs, hostTarget, probeAction, declaresInput } from ${JSON.stringify(join(packageDir, "action"))}
+import { isClientBuilt, actionStanding, takesArgs, hostTarget, probeAction, declaresInput, limitOf } from ${JSON.stringify(join(packageDir, "action"))}
 import { checkOf, checkOnly } from ${JSON.stringify(join(packageDir, "precognition"))}
 import { sprung, sprungForm } from ${JSON.stringify(join(packageDir, "honeypot"))}
 import { forgetCached } from ${JSON.stringify(join(packageDir, "cache"))}
@@ -7554,7 +7554,7 @@ export async function handleRscFormPost(
   pageKey = '',
   bootstrap = true,
   formData: FormData = new FormData(),
-): Promise<{ htmlStream: ReadableStream }> {
+): Promise<{ htmlStream: ReadableStream; limit?: number | null }> {
   await instrumented()
   applyHost()
   await runMiddleware(component, props)
@@ -7574,6 +7574,7 @@ export async function handleRscFormPost(
   // a plain form posted here by mistake - and the page simply renders.
   const action = caught ? null : await decodeAction(formData)
   let formState: unknown
+  let limit: number | null | undefined
 
   if (action) {
     let result: unknown
@@ -7589,6 +7590,7 @@ export async function handleRscFormPost(
       markAction(false)
     }
 
+    limit = limitOf(result)
     formState = await decodeFormState(result, formData)
   }
 
@@ -7601,7 +7603,7 @@ export async function handleRscFormPost(
   // runtime, and a boundary swapped in by script may never be swapped there.
   const htmlStream = await ssr.handleSsr(flight, nonce, undefined, bootstrap, formState, requestSearch(), true)
 
-  return { htmlStream }
+  return { htmlStream, limit }
 }
 
 /**
@@ -8006,7 +8008,7 @@ export async function handleAction(
   contentType = 'text/plain',
   page?: PageContext,
   takeRevalidated?: () => string[],
-): Promise<{ stream: ReadableStream }> {
+): Promise<{ stream: ReadableStream; limit?: number | null }> {
   await instrumented()
   applyHost()
 
@@ -8108,6 +8110,9 @@ export async function handleAction(
   // to ask is the whole point — the answer carries what went stale with it.
   const targets = takeRevalidated?.() ?? []
 
+  // A refusal with status 429: the host answers it as one - see limitOf().
+  const limit = limitOf(result)
+
   // flightOnError on both, as on every other render: it is what turns a
   // redirect() or notFound() into the digest the client's boundaries read.
   // Without it a re-render that reached a redirect inside a Suspense
@@ -8115,7 +8120,7 @@ export async function handleAction(
   // anonymous error, and the boundary showed the error page instead of
   // following it.
   if (targets.length === 0 || !page) {
-    return { stream: renderToReadableStream(result, { onError: flightOnError }) }
+    return { stream: renderToReadableStream(result, { onError: flightOnError }), limit }
   }
 
   // The render is of the world after the write. Everything cache() answered
@@ -8140,7 +8145,7 @@ export async function handleAction(
 
     // Marked, so an action whose own result happens to be an object with a
     // 'result' key is not mistaken for this envelope.
-    return { stream: renderToReadableStream({ __rscRevalidated: revalidated, result }, { onError: flightOnError }) }
+    return { stream: renderToReadableStream({ __rscRevalidated: revalidated, result }, { onError: flightOnError }), limit }
   }
 
   return page.href ? await withUrl(page.href, render) : await render()

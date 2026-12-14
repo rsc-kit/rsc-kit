@@ -8,7 +8,7 @@ import type { FormProps } from '../forms/theme.js'
 import { Button } from './components/ui/button.js'
 import { FieldGroup } from './components/ui/field.js'
 import { FieldList, useBrowserErrors, useConditions } from './fields.js'
-import { useMessages } from './messages.js'
+import { refusedIn, useMessages } from './messages.js'
 
 /**
  * A blueprint's form in a page, drawn with the same fields as the panel's:
@@ -24,7 +24,7 @@ export function BlueprintForm({ action, fields, values, submit, done, honeypot }
 
   return (
     <Form action={action} ref={form}>
-      {({ pending, error: server, formError, succeeded, data }) => {
+      {({ pending, error: server, formError: given, formRetryAfter, succeeded, data }) => {
         if (succeeded && done !== undefined) {
           return (
             <p role="status" className="flex items-center gap-2 text-sm">
@@ -35,6 +35,7 @@ export function BlueprintForm({ action, fields, values, submit, done, honeypot }
         }
 
         const error = (name: string) => browser[name] ?? server(name)
+        const formError = refusedIn(messages, given, formRetryAfter)
 
         return (
           <FieldGroup>

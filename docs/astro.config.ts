@@ -40,6 +40,7 @@ const nimbusConfig = defineNimbusConfig({
               { label: "Errors and 404s", link: "/guides/errors" },
               { label: "Authentication", link: "/guides/authentication" },
               { label: "Authorization", link: "/guides/authorization" },
+              { label: "Rate limiting", link: "/guides/rate-limiting" },
               { label: "Redirects", link: "/guides/redirects" },
               { label: "Page metadata", link: "/guides/metadata" },
               { label: "Internationalisation", link: "/guides/internationalisation" },

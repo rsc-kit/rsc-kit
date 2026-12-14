@@ -372,6 +372,40 @@ export interface BulkAction<Row = any> {
   can?: Permission
 }
 
+/** One row's action, in its menu beside Edit and Delete: Pause, Redeploy, Resend. */
+export interface RowAction<Row = any> {
+  /** Identifies it in the call. */
+  name: string
+  label: string
+  /** Asked about first, as a delete is. */
+  destructive?: boolean
+  /** What happened to the row, for the toast: 'paused' says "Product paused.". */
+  done?: string
+  /** Offered for this row only where it says yes: Pause on a running one, Resume on a paused one. Asked again when it runs. */
+  when?: (row: Row, context: SourceContext) => boolean | Promise<boolean>
+  /** Returns its own words for the toast, or leaves them to `done`. */
+  run: (row: Row, context: SourceContext) => void | string | Promise<void | string>
+  /** Who may run it: everyone the panel lets in, unless said. */
+  can?: Permission
+}
+
+/** An action of the whole resource, a button above its table: Sync now, Recount. */
+export interface ResourceAction {
+  name: string
+  label: string
+  /** Returns its own words for the toast, or leaves it to say "<label>: done.". */
+  run: (context: SourceContext) => void | string | Promise<void | string>
+  can?: Permission
+}
+
+/** The table's rows as a CSV file, from the list's own search, filters and sort. */
+export interface ResourceExport {
+  /** Who may download it: everyone the panel lets in, unless said. */
+  can?: Permission
+  /** The file's name, without .csv: the resource's name unless said. */
+  filename?: string
+}
+
 export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   name: string
   label: string
@@ -398,6 +432,10 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   bulkActions: BulkAction<Row>[]
   /** The most rows one bulk action, Delete included, is sent at a time. */
   bulkLimit: number
+  rowActions: RowAction<Row>[]
+  resourceActions: ResourceAction[]
+  /** Null where the resource offers no CSV. */
+  export: ResourceExport | null
   /** The sidebar's icon: a lucide icon, or any component. */
   icon?: ComponentType<{ className?: string }>
   description?: string
@@ -450,6 +488,20 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
    * unless said. Each id is a find, so this is how many a click may cost.
    */
   bulkLimit?: number
+  /**
+   * Each row's own actions, in its menu: Pause, Redeploy. A read-only
+   * resource may have them - an action is not an edit. `when` offers one
+   * only on the rows it fits, and is asked again when it runs.
+   */
+  rowActions?: RowAction<Row>[]
+  /** Buttons above the table that act on the resource, not a row: Sync now. */
+  resourceActions?: ResourceAction[]
+  /**
+   * An Export button that downloads the list as CSV - its search, filters and
+   * sort, every page. Served by the panel's export route,
+   * src/app/admin/[resource]/export/route.ts. True, or { can, filename }.
+   */
+  export?: boolean | ResourceExport
   /** The sidebar's icon: import { Package } from 'lucide-react'. */
   icon?: ComponentType<{ className?: string }>
   /** Under the page's heading. */
@@ -636,6 +688,30 @@ export function defineResource<Row>() {
       }
     }
 
+    const rowActions = definition.rowActions ?? []
+    const resourceActions = definition.resourceActions ?? []
+    const permitted = (permission: unknown) => permission === undefined || typeof permission === 'boolean' || typeof permission === 'function'
+
+    for (const [kind, list] of [['row action', rowActions], ['resource action', resourceActions]] as const) {
+      const names = (list as { name: string }[]).map((action) => action.name)
+
+      for (const [index, action] of list.entries()) {
+        if (typeof action.name !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(action.name)) {
+          throw new Error(`[press] ${definition.name}: a ${kind}'s name is a word: ${JSON.stringify(action.name)}`)
+        }
+        if (names.indexOf(action.name) !== index) throw new Error(`[press] ${definition.name}: two ${kind}s are named ${action.name}`)
+        if (typeof action.run !== 'function') throw new Error(`[press] ${definition.name}: the ${kind} ${action.name} has no run()`)
+        if (!permitted(action.can)) throw new Error(`[press] ${definition.name}: the ${kind} ${action.name}'s can is true, false or a function`)
+        if ('when' in action && action.when !== undefined && typeof action.when !== 'function') {
+          throw new Error(`[press] ${definition.name}: the row action ${action.name}'s when is a function of the row`)
+        }
+      }
+    }
+
+    const exported = definition.export === true ? {} : definition.export === false || definition.export === undefined ? null : definition.export
+
+    if (exported && !permitted(exported.can)) throw new Error(`[press] ${definition.name}: export's can is true, false or a function`)
+
     if (definition.bulkLimit !== undefined && !(Number.isInteger(definition.bulkLimit) && definition.bulkLimit > 0)) {
       throw new Error(`[press] ${definition.name}: bulkLimit is a whole number of rows, 1 or more`)
     }
@@ -674,6 +750,9 @@ export function defineResource<Row>() {
       can,
       bulkActions,
       bulkLimit: definition.bulkLimit ?? BULK_LIMIT,
+      rowActions,
+      resourceActions,
+      export: exported,
       ...(definition.icon ? { icon: definition.icon } : {}),
       ...(definition.description ? { description: definition.description } : {}),
       ...(definition.preview ? { preview: definition.preview } : {}),

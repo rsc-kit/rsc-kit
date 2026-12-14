@@ -28,7 +28,7 @@ export function ConfirmDialog({
   onCancel: () => void
   onConfirm: () => void
 }) {
-  const bulk = confirming !== null && 'ids' in confirming
+  const acting = confirming !== null && 'action' in confirming
 
   return (
     <AlertDialog open={confirming !== null} onOpenChange={(open) => !open && !busy && onCancel()}>
@@ -40,7 +40,7 @@ export function ConfirmDialog({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
           <AlertDialogAction variant="destructive" disabled={busy} onClick={onConfirm}>
-            {bulk ? (busy ? 'Working…' : confirming.action.label) : busy ? 'Deleting…' : 'Delete'}
+            {acting ? (busy ? 'Working…' : confirming.action.label) : busy ? 'Deleting…' : 'Delete'}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -50,6 +50,7 @@ export function ConfirmDialog({
 
 function confirmTitle(confirming: Confirming | null, noun: { one: string; many: string }): string {
   if (!confirming || 'id' in confirming) return `Delete this ${noun.one.toLowerCase()}?`
+  if ('row' in confirming) return `${confirming.action.label} this ${noun.one.toLowerCase()}?`
 
   const { action, ids } = confirming
   const counted = `${ids.length} ${(ids.length === 1 ? noun.one : noun.many).toLowerCase()}`
@@ -58,6 +59,7 @@ function confirmTitle(confirming: Confirming | null, noun: { one: string; many: 
 }
 
 function confirmDescription(confirming: Confirming | null): string {
+  if (confirming && 'row' in confirming) return 'This cannot be undone.'
   if (confirming && 'ids' in confirming && confirming.action.name !== 'delete') return 'This cannot be undone.'
 
   const many = confirming !== null && 'ids' in confirming && confirming.ids.length > 1

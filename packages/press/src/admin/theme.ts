@@ -136,6 +136,8 @@ export interface IndexProps {
   create?: { href: string; label: string }
   /** The Table, as a section the panel refreshes on its own. */
   table: ReactNode
+  /** Buttons for the resource's own actions, beside New. */
+  actions?: { actions: { name: string; label: string }[]; run: (action: string) => Promise<unknown> }
 }
 
 /** A column as the browser needs it: what to call it, and what it may do. The cells come drawn. */
@@ -157,6 +159,8 @@ export interface TableRowData {
   cells: Record<string, ReactNode>
   values: Record<string, string | number | boolean | null>
   edit?: string
+  /** The names of the table's rowActions this row is offered: those whose when says yes. */
+  actions?: string[]
 }
 
 /** A bulk action as the table offers it; the work is the server's. */
@@ -206,6 +210,10 @@ export interface TableProps {
    * per row, so a page of rows sends one reference. Absent for a read-only resource.
    */
   remove?: (id: string) => Promise<unknown>
+  /** A row's own actions: each row's `actions` names which of these it is offered. */
+  rowActions?: { actions: TableBulkAction[]; run: (action: string, id: string) => Promise<unknown> }
+  /** The CSV of this list as it is filtered, searched and sorted: a plain link, it is a download. */
+  export?: string
 }
 
 export interface FormProps {

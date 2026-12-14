@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, useTransition } f
 import type { ReactNode } from 'react'
 import Link from '@rsc-kit/core/Link'
 import { visit } from '@rsc-kit/core/router'
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, MoreHorizontal, Pencil, Search, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Download, MoreHorizontal, Pencil, Search, Trash2, X } from 'lucide-react'
 import type { TableBulkAction, TableProps, TableQuery, TableRowData } from '../admin/theme.js'
 import { Button } from './components/ui/button.js'
 import { Checkbox } from './components/ui/checkbox.js'
@@ -29,7 +29,7 @@ const TableFilter = lazy(() => import('./table-filter.js').then((module) => ({ d
 const ConfirmDialog = lazy(() => import('./table-confirm.js').then((module) => ({ default: module.ConfirmDialog })))
 
 /** What is asked before it happens: one row's delete, or an action over the ticked rows. */
-export type Confirming = { id: string } | { action: TableBulkAction; ids: string[] }
+export type Confirming = { id: string } | { action: TableBulkAction; ids: string[] } | { action: TableBulkAction; row: string }
 
 /**
  * Every resource's table. One component for both modes, so a table looks and
@@ -58,6 +58,8 @@ export function DataTable({
   noun,
   bulk,
   remove,
+  rowActions,
+  export: exported,
 }: TableProps) {
   const server = mode === 'server'
   const [q, setQ] = useState(query.q)
@@ -158,8 +160,17 @@ export function DataTable({
       setConfirming(null)
     })
 
+  const runRow = (action: TableBulkAction, id: string) =>
+    startRun(async () => {
+      await rowActions?.run(action.name, id)
+      setConfirming(null)
+    })
+
+  /** The row's own actions, in the order the resource lists them. */
+  const offeredTo = (row: TableRowData) => (rowActions?.actions ?? []).filter((action) => row.actions?.includes(action.name))
+
   const searchable = columns.some((column) => column.searchable)
-  const hasActions = rows.some((row) => row.edit || remove)
+  const hasActions = rows.some((row) => row.edit || remove || offeredTo(row).length > 0)
   const page = server ? query.page : index + 1
   // A list paged by cursor may not be counted: then it says nothing of how many.
   const count = server ? total : visible.length
@@ -237,6 +248,13 @@ export function DataTable({
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+        {exported && (
+          // A plain link: it is a download, which a client-side visit cannot be.
+          <Button variant="outline" nativeButton={false} render={<a href={exported} download />}>
+            <Download />
+            <span className="hidden sm:inline">Export</span>
+          </Button>
+        )}
       </div>
 
       <div className="overflow-hidden rounded-lg border">
@@ -311,7 +329,13 @@ export function DataTable({
                   ))}
                   {hasActions && (
                     <TableCell className="text-right">
-                      <RowActions row={row} {...(remove ? { onDelete: () => confirm({ id: row.id }) } : {})} />
+                      <RowActions
+                        row={row}
+                        actions={offeredTo(row)}
+                        busy={running}
+                        onAction={(action) => (action.destructive ? confirm({ action, row: row.id }) : runRow(action, row.id))}
+                        {...(remove ? { onDelete: () => confirm({ id: row.id }) } : {})}
+                      />
                     </TableCell>
                   )}
                 </TableRow>
@@ -402,6 +426,7 @@ export function DataTable({
             onCancel={() => setConfirming(null)}
             onConfirm={() => {
               if (confirming && 'ids' in confirming) return runBulk(confirming.action, confirming.ids)
+              if (confirming && 'row' in confirming) return runRow(confirming.action, confirming.row)
 
               startDelete(async () => {
                 if (confirming) await remove?.(confirming.id)
@@ -427,20 +452,37 @@ function Pager({ to, label, children }: { to: string | null; label: string; chil
   return <Button variant="outline" size="icon-sm" aria-label={label} nativeButton={false} render={<Link href={to as never} replace />}>{children}</Button>
 }
 
-function RowActions({ row, onDelete }: { row: TableRowData; onDelete?: () => void }) {
+function RowActions({
+  row,
+  actions,
+  busy,
+  onAction,
+  onDelete,
+}: {
+  row: TableRowData
+  actions: TableBulkAction[]
+  busy: boolean
+  onAction: (action: TableBulkAction) => void
+  onDelete?: () => void
+}) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Actions" />}>
         <MoreHorizontal />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-36">
+      <DropdownMenuContent align="end" className="w-44">
         {row.edit && (
           <DropdownMenuItem render={<Link href={row.edit as never} />}>
             <Pencil />
             Edit
           </DropdownMenuItem>
         )}
-        {row.edit && onDelete && <DropdownMenuSeparator />}
+        {actions.map((action) => (
+          <DropdownMenuItem key={action.name} disabled={busy} {...(action.destructive ? { variant: 'destructive' as const } : {})} onClick={() => onAction(action)}>
+            {action.label}
+          </DropdownMenuItem>
+        ))}
+        {(row.edit || actions.length > 0) && onDelete && <DropdownMenuSeparator />}
         {onDelete && (
           <DropdownMenuItem variant="destructive" onClick={onDelete}>
             <Trash2 />

@@ -9,7 +9,9 @@ import {
   deleteRecord,
   installPlugin,
   previewRecord,
+  resourceAction,
   reviewPlugin,
+  rowAction,
   saveRecord,
   secretCopied,
   signOut,
@@ -461,6 +463,94 @@ export function definePanel(definition: PanelDefinition) {
    * else - which is why it is bound to the panel here rather than handed one
    * as a prop.
    */
+  /**
+   * What a row's cells show: a relation column the related row's title, so
+   * what the visitor reads is what they search, sort and export. Only the
+   * related rows these rows name are asked for, once per related resource
+   * however many columns name it. A source that cannot find many is listed
+   * whole, as it always was.
+   */
+  async function titlesFor(resource: Resource, rows: Record<string, unknown>[], context: SourceContext): Promise<(column: Column, value: unknown) => unknown> {
+    const named = new Map<string, Set<string>>()
+
+    for (const column of resource.columns.filter((candidate) => candidate.relation !== undefined)) {
+      const ids = named.get(column.relation!) ?? new Set<string>()
+
+      for (const row of rows) {
+        const value: unknown = row[column.key]
+
+        if (value !== null && value !== undefined) ids.add(String(value))
+      }
+
+      named.set(column.relation!, ids)
+    }
+
+    const resources = await available(context)
+    const titles = new Map(
+      await Promise.all(
+        [...named].map(async ([name, ids]) => {
+          const related = resources.find((candidate) => candidate.name === name)!
+          // No row names one, so there is nothing to find - and a query for no ids is one most databases refuse.
+          const found = related.source.findMany && ids.size === 0 ? [] : await relatedRows(related.source, [...ids], context)
+
+          return [name, new Map(found.map((row) => [String(row[related.key]), String(row[related.title])]))] as const
+        }),
+      ),
+    )
+
+    return (column, value) => {
+      const title = value === null || value === undefined || column.relation === undefined ? undefined : titles.get(column.relation)?.get(String(value))
+
+      return title ?? value
+    }
+  }
+
+  /**
+   * A resource's list as CSV, mounted as src/app/admin/[resource]/export/route.ts:
+   * export const GET = panel.export. Every row the list's search, filters
+   * and sort match, not one page. It runs the panel's middleware as the
+   * pages do, and asks again here: a refusal, or a resource with no export,
+   * is a 404.
+   */
+  async function exportList(request: Request, { params }: { params: Promise<Record<string, unknown>> }): Promise<Response> {
+    const base = await baseOf(params)
+    const { resource, context } = await enter(base, String((await params).resource))
+
+    if (!resource.export || !(await granted(resource.export.can, context))) notFound()
+
+    const asked = new URL(request.url).searchParams
+    const q = asked.get('q') || undefined
+    const sort = resource.columns.some((column) => column.sortable && column.key === asked.get('sort')) ? asked.get('sort')! : undefined
+    const filters = Object.fromEntries(resource.filters.flatMap((filter) => (asked.get(filter.key) ? [[filter.key, asked.get(filter.key)!]] : [])))
+    const { rows } = await resource.source.list(
+      {
+        ...(q ? { q } : {}),
+        ...(sort ? { sort } : {}),
+        dir: asked.get('dir') === 'desc' ? 'desc' : 'asc',
+        page: 1,
+        perPage: null,
+        filters,
+        searchable: resource.columns.filter((column) => column.searchable).map((column) => column.key),
+      },
+      context,
+    )
+    const shown = await titlesFor(resource, rows, context)
+    const lines = [
+      resource.columns.map((column) => csvCell(column.label)),
+      ...rows.map((row) => resource.columns.map((column) => csvCell(plain(shown(column, row[column.key]))))),
+    ]
+    const filename = (resource.export.filename ?? resource.name).replace(/[^\w.-]+/g, '-')
+
+    // A byte-order mark, so a spreadsheet reads it as UTF-8 rather than guessing.
+    return new Response(`\uFEFF${lines.map((line) => line.join(',')).join('\r\n')}\r\n`, {
+      headers: {
+        'content-type': 'text/csv; charset=utf-8',
+        'content-disposition': `attachment; filename="${filename}.csv"`,
+        'cache-control': 'private, no-store',
+      },
+    })
+  }
+
   async function TableBody({ params, searchParams }: Props<{ resource: string }, ListSearch>) {
     const base = await baseOf(params)
     const { resource, context } = await enter(base, (await params).resource)
@@ -508,43 +598,11 @@ export function definePanel(definition: PanelDefinition) {
       at ? cursorHref(to(base, resource.name), { ...(q ? { q } : {}), ...(sortable ? { sort: sortable } : {}), dir, filters }, at) : null
     const cursors = server && 'next' in listed ? { prev: cursorUrl(listed.prev), next: cursorUrl(listed.next) } : undefined
 
-    // A relation column shows the related row's title, and is searched and
-    // sorted by it in the browser too: what the visitor reads is what they type.
-    // Only the related rows this page names are asked for, once per related
-    // resource however many columns name it. A source that cannot find many
-    // is listed whole, as it always was.
-    const relations = resource.columns.filter((column) => column.relation !== undefined)
-    const named = new Map<string, Set<string>>()
-
-    for (const column of relations) {
-      const ids = named.get(column.relation!) ?? new Set<string>()
-
-      for (const row of rows) {
-        const value: unknown = row[column.key]
-
-        if (value !== null && value !== undefined) ids.add(String(value))
-      }
-
-      named.set(column.relation!, ids)
-    }
-
-    const resources = await available(context)
-    const titles = new Map(
-      await Promise.all(
-        [...named].map(async ([name, ids]) => {
-          const related = resources.find((candidate) => candidate.name === name)!
-          // No row names one, so there is nothing to find - and a query for no ids is one most databases refuse.
-          const found = related.source.findMany && ids.size === 0 ? [] : await relatedRows(related.source, [...ids], context)
-
-          return [name, new Map(found.map((row) => [String(row[related.key]), String(row[related.title])]))] as const
-        }),
-      ),
-    )
-    const shown = (column: Column, value: unknown) => {
-      const title = value === null || value === undefined || column.relation === undefined ? undefined : titles.get(column.relation)?.get(String(value))
-
-      return title ?? value
-    }
+    const shown = await titlesFor(resource, rows, context)
+    // Each row's own actions: those this visitor may run, and whose when says
+    // yes for the row. Asked again when one runs.
+    const rowOffered = (await Promise.all(resource.rowActions.map(async (action) => ((await granted(action.can, context)) ? [action] : [])))).flat()
+    const mayExport = resource.export !== null && (await granted(resource.export.can, context))
 
     const drawn: TableRowData[] = await Promise.all(
       rows.map(async (row) => {
@@ -557,9 +615,13 @@ export function definePanel(definition: PanelDefinition) {
           ),
           values: Object.fromEntries(resource.columns.map((column) => [column.key, plain(shown(column, row[column.key]))])),
           ...(mayEdit ? { edit: to(base, resource.name, encodeURIComponent(id)) } : {}),
+          ...(rowOffered.length > 0
+            ? { actions: (await Promise.all(rowOffered.map(async (action) => (!action.when || (await action.when(row, context)) ? [action.name] : [])))).flat() }
+            : {}),
         }
       }),
     )
+    const listQuery = new URLSearchParams({ ...(q ? { q } : {}), ...(sortable ? { sort: sortable } : {}), dir, ...filters }).toString()
 
     return (
       <theme.Table
@@ -581,6 +643,15 @@ export function definePanel(definition: PanelDefinition) {
         noun={{ one: resource.singular, many: resource.label }}
         {...(bulkShown.length > 0 ? { bulk: { actions: bulkShown, run: bulkRecords.bind(null, base, resource.name) } } : {})}
         {...(mayDelete ? { remove: deleteRecord.bind(null, base, resource.name) } : {})}
+        {...(rowOffered.length > 0
+          ? {
+              rowActions: {
+                actions: rowOffered.map(({ name, label, destructive }) => ({ name, label, destructive: destructive ?? false })),
+                run: rowAction.bind(null, base, resource.name),
+              },
+            }
+          : {})}
+        {...(mayExport ? { export: `${to(base, resource.name, 'export')}?${listQuery}` } : {})}
       />
     )
   }
@@ -591,12 +662,16 @@ export function definePanel(definition: PanelDefinition) {
     const base = await baseOf(params)
     const { resource, context } = await enter(base, (await params).resource)
     const mayCreate = await allows(resource, 'create', context)
+    const actionsOffered = (await Promise.all(resource.resourceActions.map(async (action) => ((await granted(action.can, context)) ? [action] : [])))).flat()
 
     return (
       <theme.Index
         title={resource.label}
         {...(resource.description ? { description: resource.description } : {})}
         {...(mayCreate ? { create: { href: to(base, resource.name, 'new'), label: `New ${resource.singular.toLowerCase()}` } } : {})}
+        {...(actionsOffered.length > 0
+          ? { actions: { actions: actionsOffered.map(({ name, label }) => ({ name, label })), run: resourceAction.bind(null, base, resource.name) } }
+          : {})}
         table={<Table params={params} searchParams={searchParams} />}
       />
     )
@@ -744,7 +819,7 @@ export function definePanel(definition: PanelDefinition) {
     )
   }
 
-  return { path, resources, middleware, Layout, Dashboard, Index, Table, Create, Edit, Plugins }
+  return { path, resources, middleware, export: exportList, Layout, Dashboard, Index, Table, Create, Edit, Plugins }
 }
 
 export type Panel = ReturnType<typeof definePanel>
@@ -758,6 +833,20 @@ async function draw(theme: AdminTheme, column: Column, value: unknown, row: unkn
 }
 
 /** A value the browser can sort and search by. */
+/**
+ * One CSV cell. Quoted where it has to be; and a cell a spreadsheet would run
+ * as a formula - starting =, +, -, @ - is written as text, since a record's
+ * values are whatever someone typed.
+ */
+function csvCell(value: string | number | boolean | null): string {
+  if (value === null) return ''
+  if (typeof value !== 'string') return String(value)
+
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
+
+  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
+}
+
 function plain(value: unknown): string | number | boolean | null {
   if (value === null || value === undefined) return null
   if (value instanceof Date) return value.toISOString()

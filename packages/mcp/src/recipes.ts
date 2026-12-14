@@ -851,8 +851,16 @@ installPurge(async ({ tags }) => ...) from @rsc-kit/core/purge, after the
 answer has gone - one hook, any CDN's API; a failure is logged, never fails
 the change. With CDN_PURGE_URL set it is cdnPurge() with nothing to install;
 CDN_PURGE_URL is the ONLY name read (RSC_PURGE_URL and HOMEPORT_PURGE_URL no longer are; homeportPurge() is now cdnPurge(), no alias). Rsc::changed() and reg.Changed() post their own purge
-there, since a backend's change never passes through the engine. The host also keeps the page itself - ISR on every host: a
-repeat request is answered from the kept copy (X-RSC-Kit: cached, Age); past
+there, since a backend's change never passes through the engine. The host also keeps the page itself - ISR on every host.
+vite build RENDERS a revalidate page (Next-style ISR; printed with ↻, type kept in build-report.json) into a copy the
+host serves from the FIRST request (X-RSC-Kit: cached, Age counted from the build) until revalidate passes or a
+cache() tag it read changes; a [slug] page only for the urls generateStaticParams lists, the rest on first visit; a
+page behind middleware.ts on first visit. The build FAILS a revalidate page that reads the visitor (cookies(),
+headers(), a session-reading rpc()) - take revalidate off and await connection() for per request. No backend at
+build, redirect(), notFound() or a slow render: left to its first visit, not a failure. export const prerender =
+false (literal; on the page or any layout above, any false wins; refused without revalidate) skips the build for
+output only the server can produce (its env, a private database): rendered on first visit, then kept. Not in a
+static export. A page not built: a repeat request is answered from the kept copy (X-RSC-Kit: cached, Age); past
 revalidate the stale copy goes out at once while one render replaces it;
 changed(tag) makes the next request for a page that read that tag render, on
 every instance, never stale. Kept in installCacheStore's store or 64 MB /
@@ -1337,7 +1345,8 @@ page has a badge in its bottom-right corner - "○ Stored whole", "◐ Not store
 whole", "◐ Asks the backend", "○ Kept 60 s", "ƒ Private" - and clicking it lists
 what this render read, with the component: "reads cookies() in Header",
 "calls rpc("Shared.user")". Read it before adding connection(), moving a read
-under <Suspense> or exporting revalidate; on a built server X-RSC-Kit says
+under <Suspense> or exporting revalidate (vite build renders a revalidate page and fails one sent private for a
+read of the visitor; export const prerender = false opts out); on a built server X-RSC-Kit says
 stored | shell | rendered | cached. Outside a revalidate page it reports this
 dev render's reads, not the build's verdict (vite build prints that). Never in
 a build; rscKit({ devOverlay: false }) turns it off.
@@ -1748,7 +1757,8 @@ IMPORTS
 DIFFERENT ON PURPOSE
 - No export const dynamic. A page is frozen unless it READS the request; await
   connection() is the explicit mark. export const revalidate = 60 keeps a page
-  that reads nothing of the visitor - ISR, in the engine and at a CDN.
+  that reads nothing of the visitor - ISR, in the engine and at a CDN, rendered
+  at build like Next; export const prerender = false leaves it to first visit.
 - middleware.ts is per directory, on the server, full API; not one edge file.
   It does not run for actions - the check goes in the action.
 - Actions return failures ({ validationErrors }, { serverError }), not throw.
@@ -2220,7 +2230,8 @@ visitor (session, cookie, header, auth, address) or answers 401/403 is noticed
 and streams per request, so it needs a <Suspense> above it as before. A stored
 answer lasts until the next build - no tag, Rsc::changed or cache() refreshes it:
 await connection() before the call asks per request, export const revalidate = 60
-keeps it for a time. The build then needs the backend's database; a function that
+keeps it for a time (the build renders that page too, and with no backend leaves
+it to its first visit). The build then needs the backend's database; a function that
 throws fails the build; a function that writes, called from a render, writes at
 build. Not noticed: raw $_COOKIE, state kept outside the framework (Go: outside
 ctx) - await connection() there. No database in CI: hostManifest: { calls: false }.

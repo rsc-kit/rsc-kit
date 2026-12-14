@@ -1787,3 +1787,185 @@ describe("a build with a backend to ask", () => {
     expect(result).toMatchObject({ type: "shell", reason: 'rpc("slowData") streams per request; the rest is stored' });
   });
 });
+
+describe("a revalidate page", () => {
+  const route = (extra: Record<string, unknown> = {}) => ({
+    component: "app/news/page",
+    segments: [{ type: "static", value: "news" }],
+    layouts: ["app/layout"],
+    loadings: [],
+    middleware: [],
+    slots: {},
+    sections: [],
+    staticParams: false,
+    revalidate: 60,
+    ...extra,
+  });
+
+  const manifest = (...routes: unknown[]) =>
+    ({
+      version: 1,
+      build: { output: "server", exportPath: "dist", payloadName: "" },
+      routes,
+      intercepts: [],
+    }) as never;
+
+  const shell = (over: Record<string, unknown> = {}) => ({
+    shellHtml: "<p>news</p>",
+    timedOut: false,
+    usedDynamicApis: false,
+    ...over,
+  });
+
+  const build = async (routes: unknown[], probe: () => unknown = () => shell()) => {
+    const files = new Map<string, string>();
+    const results = await prerender({
+      engine: {
+        handleRscPprShell: async () => probe(),
+        handleRsc: async () => ({
+          body: "<html>news</html>",
+          rscPayload: "whole",
+          clientChunks: {},
+          usedDynamicApis: false,
+          clientComponents: [],
+        }),
+        handleRscPayload: async (_c: string, _p: unknown, _l: unknown, _lo: unknown, _s: unknown, depth: number) => ({
+          rscPayload: `depth ${depth}`,
+        }),
+        getStaticParams: async () => [{ slug: "a" }],
+      } as never,
+      write: async (name, content) => {
+        files.set(name, String(content));
+      },
+      version: "build-1",
+      manifest: manifest(...routes),
+    }).catch((error: { routes?: PrerenderResult[] }) => {
+      if (!error.routes) throw error;
+
+      return error.routes;
+    });
+
+    return { results, files };
+  };
+
+  test("is rendered at build into a copy beside what it read and when", async () => {
+    const before = Date.now();
+    const { results, files } = await build([route()]);
+
+    expect(results[0]).toMatchObject({ url: "/news", type: "kept", revalidate: 60 });
+    expect(files.get("news.isr.html")).toBe("<html>news</html>");
+    expect(files.get("news.isr.flight")).toBe("whole");
+    expect(files.get("news.isr.seg1.flight")).toBe("depth 1");
+    // Never as a frozen page: that is served until the next deploy.
+    expect(files.has("news.html")).toBe(false);
+    expect(files.has("news.flight")).toBe(false);
+
+    const meta = JSON.parse(files.get("news.isr.json")!);
+
+    expect(meta).toMatchObject({ revalidate: 60, tags: [], version: "build-1", layouts: ["app/layout"], component: "app/news/page" });
+    expect(meta.builtAt).toBeGreaterThanOrEqual(before);
+    expect(meta.builtAt).toBeLessThanOrEqual(Date.now());
+  });
+
+  test("keeps the tags of every cache() answer it used, so a changed(tag) after the build is a miss", async () => {
+    const { noteCacheTags } = await import("../../src/request");
+    const { results, files } = await build([route()], () => {
+      noteCacheTags(["posts", "authors"]);
+
+      return shell();
+    });
+
+    expect(results[0].note).toContain("posts, authors");
+    expect(JSON.parse(files.get("news.isr.json")!).tags).toEqual(["posts", "authors"]);
+  });
+
+  test("that says prerender = false is left to its first visit", async () => {
+    const { results, files } = await build([route({ prerender: false })]);
+
+    expect(results).toEqual([]);
+    expect(files.size).toBe(0);
+  });
+
+  test("behind middleware is left to its first visit: the build has no visitor to guard", async () => {
+    const { results } = await build([route({ middleware: ["app/news/middleware"] })]);
+
+    expect(results).toEqual([]);
+  });
+
+  test("with [params] is built for the urls it lists, and the rest are first visits", async () => {
+    const params = { segments: [{ type: "static", value: "news" }, { type: "dynamic", value: "slug" }] };
+
+    expect((await build([route({ ...params, component: "app/news/[slug]/page" })])).results).toEqual([]);
+
+    const { results, files } = await build([route({ ...params, component: "app/news/[slug]/page", staticParams: true })]);
+
+    expect(results.map((r) => [r.url, r.type])).toEqual([["/news/a", "kept"]]);
+    expect(files.has("news/a.isr.html")).toBe(true);
+  });
+
+  test("that reads the visitor fails the build, naming both ways out", async () => {
+    const { cookies } = await import("../../src/request");
+    const { results, files } = await build([route()], () => {
+      void cookies();
+
+      return shell({ timedOut: true });
+    });
+
+    expect(results[0]).toMatchObject({ type: "blocked", revalidate: 60 });
+    expect(results[0].reason).toContain("cookies()");
+    expect(files.size).toBe(0);
+
+    const { NotPrerenderable } = await import("../../src/prerender");
+    const error = new NotPrerenderable(results as PrerenderResult[]);
+
+    expect(error.message).toContain("export const prerender = false");
+    expect(error.message).toContain("await connection()");
+  });
+
+  test("that calls connection() is per request, never kept, and not refused", async () => {
+    const { connection } = await import("../../src/request");
+    const { results, files } = await build([route()], () => {
+      void connection();
+
+      return shell({ timedOut: true });
+    });
+
+    expect(results[0]).toMatchObject({ type: "dynamic" });
+    expect(files.size).toBe(0);
+  });
+
+  test("that asks a backend the build does not have is rendered on its first visit", async () => {
+    const { results, files } = await build([route()], () =>
+      shell({ timedOut: true, usedDynamicApis: true, dynamicBecause: ['rpc("News.latest")'] }),
+    );
+
+    expect(results[0]).toMatchObject({ type: "dynamic", revalidate: 60 });
+    expect(results[0].reason).toContain("no backend to ask");
+    expect(results[0].reason).toContain("first visit");
+    expect(files.size).toBe(0);
+  });
+
+  test("that redirects at build stores nothing, not even the redirect", async () => {
+    const { redirect } = await import("../../src/redirect");
+    const { results, files } = await build([route()], () => redirect("/elsewhere" as never));
+
+    expect(results[0]).toMatchObject({ type: "dynamic" });
+    expect(results[0].reason).toContain("/elsewhere");
+    expect(files.size).toBe(0);
+  });
+
+  test("that failed to render fails the build", async () => {
+    const { results } = await build([route()], () => shell({ error: "boom", renderFailure: "db down" }));
+
+    expect(results[0]).toMatchObject({ type: "error", reason: "db down" });
+  });
+
+  test("is not part of a static export, which has no server to refresh it", async () => {
+    const exported = await urlsToBuild(
+      { ...(manifest(route()) as object), build: { output: "export", exportPath: "dist", payloadName: "" } } as never,
+      {} as never,
+    );
+
+    expect(exported).toEqual([]);
+  });
+});

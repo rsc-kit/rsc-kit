@@ -24,6 +24,8 @@ export interface DevRenderFacts {
     component: string;
     /** `export const revalidate`, when the page or a layout above it has one. */
     revalidate?: number;
+    /** `export const prerender = false`: a revalidate page left to its first visit. */
+    prerender?: false;
     /** A `[param]` route that lists no urls with generateStaticParams. */
     unlisted: boolean;
   } | null;
@@ -127,11 +129,17 @@ export function describeRender(facts: DevRenderFacts): DevRenderReport {
     const revalidate = `revalidate: ${route.revalidate}`;
 
     if (facts.cache?.kept) {
+      const when = route.prerender === false
+        ? "Rendered on its first visit (export const prerender = false)"
+        : route.unlisted
+          ? "Rendered on its first visit - the build renders only the urls generateStaticParams lists -"
+          : "Rendered at build";
+
       return report(
         "kept",
         "○",
         `Kept ${route.revalidate} s`,
-        `Rendered once and kept by a shared cache for ${route.revalidate} s, then refreshed behind the visitor. Not stored by the build.`,
+        `${when}, then kept by a shared cache and refreshed every ${route.revalidate} s behind a visitor.`,
         [revalidate, ...calls.map((call) => `${call}, sent with no session`)],
         JUDGED,
       );
@@ -146,7 +154,10 @@ export function describeRender(facts: DevRenderFacts): DevRenderReport {
       "private",
       "ƒ",
       "Private",
-      "Sent private on every request despite revalidate: rendered for each visitor and kept by nothing.",
+      "Sent private on every request despite revalidate: rendered for each visitor and kept by nothing." +
+        (route.prerender === false || route.unlisted || !named.length
+          ? ""
+          : " `vite build` renders this page, and a read of the visitor fails it: take revalidate off for a per-request page, or say `export const prerender = false` if what it reads is the server's own."),
       [revalidate, ...why],
       facts.cache ? JUDGED : `${JUDGED} This answer carried no verdict - it was not a 200 or a 404.`,
     );

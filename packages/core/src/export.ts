@@ -77,7 +77,7 @@ function describe(type: PrerenderResult['type']): string {
 }
 
 export async function exportSite(options: ExportOptions): Promise<{ pages: number; refused: PrerenderResult[] }> {
-  const { results, read, write, manifest, assets, force = false } = options
+  const { results: built, read, write, manifest, assets, force = false } = options
 
   // A guarded route is frozen on purpose — the content is the same for
   // everyone allowed to see it — but the guard runs when the page is served,
@@ -90,6 +90,11 @@ export async function exportSite(options: ExportOptions): Promise<{ pages: numbe
       .filter((route) => route.middleware?.length || route.hostMiddleware?.length)
       .map((route) => route.component),
   )
+
+  // A revalidate page's copy is good for its revalidate, and a static host
+  // would serve it for ever: an export leaves those pages out, as it always
+  // has. Its outcome - kept, or left to its first visit - is a server's.
+  const results = built.filter((r) => !r.revalidate)
 
   const refused = results
     .filter((r) => r.type !== 'frozen' || guarded.has(r.component))

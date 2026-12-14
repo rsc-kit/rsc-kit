@@ -80,6 +80,22 @@ describe('describeRender', () => {
     expect(report.basis).toContain('same check production makes')
   })
 
+  test('a revalidate page says the build renders it, unless it opted out', () => {
+    const kept = (route: Record<string, unknown>) =>
+      describeRender(facts({ route: { ...page, revalidate: 60, ...route }, cache: { kept: true, detail: null } })).production
+
+    expect(kept({})).toContain('Rendered at build')
+    expect(kept({ prerender: false })).toContain('first visit (export const prerender = false)')
+    expect(kept({ unlisted: true })).toContain('generateStaticParams')
+  })
+
+  test('a revalidate page sent private for a read says the build will refuse it, and the way out', () => {
+    const report = describeRender(facts({ route: { ...page, revalidate: 60 }, cache: { kept: false, detail: 'cookies' }, reads: ['cookies() in Header'] }))
+
+    expect(report.production).toContain('`vite build`')
+    expect(report.production).toContain('export const prerender = false')
+  })
+
   test('a revalidate page sent private names the read the check refused it for', () => {
     const report = describeRender(
       facts({ route: { ...page, revalidate: 60 }, cache: { kept: false, detail: 'cookies' }, reads: ['searchParams', 'cookies() in Header'] }),

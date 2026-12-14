@@ -472,6 +472,28 @@ A route that throws fails the build, which is right and is the wrong thing to
 be stuck with when the cause is the build machine rather than the page. Off in
 watch mode regardless.
 
+A page that exports `revalidate` is rendered too, as Next does ISR, but never
+frozen: `prerenderKept()` writes `{key}.isr.html`, `.isr.flight`, one
+`.isr.seg{n}.flight` per depth and `.isr.json` (revalidate, builtAt, the
+`cache()` tags the probe read, the build id, the layouts). The host serves that
+copy only after its own page store missed, only for a url with no query, only
+from the build that wrote it, and only while `builtAt + revalidate + the stale
+window` has not passed and no tag it read has a version newer than `builtAt` -
+a tag's version is a time, compared a minute early for clock skew. A
+stale copy is served once and refreshed into the store, never written back, so
+an instance cannot put an older page over a newer one. `.isr` is in
+`STORED_SUFFIX`, so `/x.isr` never reads the file.
+
+What the build refuses and what it leaves to the first visit are deliberately
+apart. Reading the visitor fails the build - no copy can be kept for everyone.
+`connection()` alone is the page saying it is per request: not a failure. No
+backend at build (a Laravel or Go app whose CI builds JS alone), a redirect,
+`notFound()`, a timeout, a boundary fallback: a `dynamic` result with a reason,
+and the page renders on first visit exactly as before. `export const prerender
+= false` on the page or a layout skips the render for output only the server
+can produce; a guarded route and an unlisted `[param]` route are skipped too,
+since the probe runs no middleware and a pattern shell is no copy of any page.
+
 ### Dev Mode Has Two Update Paths, and Only One Preserves State
 
 A client component is a module the browser holds, so Vite replaces it and React

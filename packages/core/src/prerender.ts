@@ -19,6 +19,8 @@ import type { ManifestRoute, RouteManifest } from "./manifest.js";
 import { withRedirect } from "./redirect.js";
 import { withCache } from "./cache.js";
 import {
+  cacheTagsRead,
+  keepTagsAtBuild,
   requestFallbacks,
   requestReadBy,
   requestReadWhere,
@@ -368,14 +370,27 @@ export class NotPrerenderable extends Error {
     // Two different problems arrive here, and the advice for one is useless for
     // the other. A page that reads the request above every boundary needs a
     // boundary; a page whose render threw needs whatever it was reaching for.
+    // A revalidate page is refused for its own reason - what it read cannot
+    // be kept for everyone - and the way out is not a boundary.
+    const kept = routes.filter((r) => r.revalidate);
     const threw = routes.filter((r) =>
-      r.reason?.startsWith("could not be rendered"),
+      !r.revalidate && r.reason?.startsWith("could not be rendered"),
     );
     const unpaintable = routes.filter(
-      (r) => !r.reason?.startsWith("could not be rendered"),
+      (r) => !r.revalidate && !r.reason?.startsWith("could not be rendered"),
     );
 
     const advice: string[] = [];
+
+    if (kept.length > 0) {
+      advice.push(
+        "These export revalidate, so the build renders each one and serves that copy to\n" +
+          "every visitor until it is revalidate seconds old:\n\n" +
+          kept.map((r) => `  ${r.url} — ${r.reason}`).join("\n") +
+          "\n\n" +
+          KEPT_ADVICE,
+      );
+    }
 
     if (unpaintable.length > 0) {
       advice.push(
@@ -417,16 +432,64 @@ export class NotPrerenderable extends Error {
   }
 }
 
+/**
+ * What a revalidate page the build refused can do about it. Two ways out,
+ * because there are two reasons a page lands here: it belongs to one visitor,
+ * or it belongs to the server it runs on.
+ */
+export const KEPT_ADVICE =
+  "A page that is different for each visitor cannot be kept for all of them: take revalidate\n" +
+  "off and put `await connection()` where it reads, and it renders per request. A page whose\n" +
+  "output depends on where it runs - an environment variable the server sets, a database or\n" +
+  "a backend only the server can reach - can skip the build with `export const prerender = false`:\n" +
+  "it is rendered on its first visit instead, then kept as before.";
+
+/** What a revalidate page's build copy says about itself, beside it. */
+export interface KeptAtBuildMeta {
+  /** Seconds it is fresh for, from builtAt. */
+  revalidate: number;
+  /** When its render started, in ms: its Age counts from here. */
+  builtAt: number;
+  /** The tags of every cache() answer it used: a version newer than builtAt is a change it has not seen. */
+  tags: string[];
+  /** The build that wrote it, which is the only one that may serve it. */
+  version: string | null;
+  /** The layouts it was rendered under, outermost first: which payload variant fits a client. */
+  layouts: string[];
+  component: string;
+}
+
+/**
+ * The build copy of a revalidate page: its document, its payload whole
+ * (depth 0) or for a client holding `depth` layouts, and its meta.
+ *
+ * `.isr` and never `.html` or `.flight` alone: those are a frozen page, served
+ * as they are until the next deploy, and this copy is only good for as long
+ * as its revalidate. One spelling, for the build that writes these and the
+ * host that reads them.
+ */
+export function keptAtBuildName(key: string, what: "html" | "meta" | number): string {
+  if (what === "html") return `${key}.isr.html`;
+  if (what === "meta") return `${key}.isr.json`;
+
+  return what > 0 ? `${key}.isr.seg${what}.flight` : `${key}.isr.flight`;
+}
+
 export interface PrerenderResult {
   url: string;
   component: string;
   /**
    * frozen — the whole page is on disk.
+   * kept — a revalidate page, rendered whole into a copy served until it is
+   *   revalidate seconds old, then refreshed like any page the engine keeps.
    * shell — the chrome is on disk and the rest is rendered per request.
    * blocked — nothing could be stored. Fails the build.
    * error — the render itself failed, or the build refused what it produced.
    *
-   * dynamic — answered per request, and correctly so. Api routes only.
+   * dynamic — answered per request, and correctly so. An api route; or a
+   *   revalidate page the build could not render for everyone without
+   *   failing it - no backend to ask, a redirect, notFound() - which is then
+   *   rendered on its first visit and kept from there, as before.
    *
    * There is no such outcome for a PAGE. A page that cannot be stored has its
    * boundary in the wrong place, and the fix is to move it — not to declare
@@ -434,8 +497,13 @@ export interface PrerenderResult {
    * has no boundary to move: it either depends on the request or it does not,
    * and depending on it is the ordinary case rather than a mistake.
    */
-  type: "frozen" | "shell" | "blocked" | "error" | "dynamic";
+  type: "frozen" | "kept" | "shell" | "blocked" | "error" | "dynamic";
   reason: string | null;
+  /**
+   * The page's revalidate, when it has one: its outcome is the kept copy's,
+   * never a frozen page's. Absent for every other route.
+   */
+  revalidate?: number;
   /**
    * Something worth knowing that is not a failure.
    *
@@ -511,6 +579,10 @@ export function legend(results: { type: string }[]): string {
     lines.push("  \u25CB  (Static)             prerendered as static content");
   }
 
+  if (has("kept")) {
+    lines.push("  \u21BB  (ISR)                prerendered, then refreshed every revalidate seconds");
+  }
+
   if (has("shell")) {
     lines.push(
       "  \u25D0  (Partial Prerender)  prerendered as static HTML with dynamic server-streamed content",
@@ -578,7 +650,7 @@ export function notes(
 
   if (
     pages.length > 1 &&
-    !pages.some((r) => r.type === "frozen") &&
+    !pages.some((r) => r.type === "frozen" || r.type === "kept") &&
     reasons.size === 1
   ) {
     const [reason] = reasons;
@@ -631,6 +703,7 @@ export function summary(results: { type: string }[]): string {
   const parts: string[] = [];
 
   if (count("frozen")) parts.push(`${count("frozen")} static`);
+  if (count("kept")) parts.push(`${count("kept")} isr`);
   if (count("shell")) parts.push(`${count("shell")} partial prerender`);
   if (count("dynamic")) parts.push(`${count("dynamic")} dynamic`);
   if (count("error") + count("blocked"))
@@ -784,11 +857,21 @@ export async function urlsToBuild(
   }[] = [];
 
   for (const route of manifest.routes) {
-    // Kept by a shared cache and refreshed every N seconds instead: frozen
-    // here, it would be the same until the next deploy, whatever it says.
-    if ((route.revalidate ?? 0) > 0) continue;
-
     const parameterised = route.segments.some((s) => s.type !== "static");
+
+    // A revalidate page is rendered here into a copy served until it is N
+    // seconds old, then refreshed - not frozen until the next deploy. Unless
+    // it said `export const prerender = false`, and is left to its first
+    // visit. A guarded one is left there too: the build has no visitor to
+    // run a guard for, and host middleware keeps every answer private. And a
+    // [param] route only for the urls it lists: a shell for the pattern is
+    // no copy of any one page, so the rest render on first visit, as in Next.
+    // A static export has no server to refresh one, and leaves them out.
+    if ((route.revalidate ?? 0) > 0) {
+      if (route.prerender === false || manifest.build?.output === "export") continue;
+      if ((route.middleware?.length ?? 0) > 0 || (route.hostMiddleware?.length ?? 0) > 0) continue;
+      if (parameterised && !route.staticParams) continue;
+    }
 
     if (!parameterised) {
       entries.push({ route, params: {}, url: urlFor(route, {}) });
@@ -898,7 +981,7 @@ export async function prerender(
 
           // What the backend answered is in what was stored, until the next
           // build. Said, so the line shows what a page will keep.
-          if (answered.length && (result.type === "frozen" || result.type === "shell")) {
+          if (answered.length && (result.type === "frozen" || result.type === "shell" || result.type === "kept")) {
             result.note = [result.note, storedAnswers(answered)].filter(Boolean).join("; ");
           }
 
@@ -940,6 +1023,8 @@ export async function prerender(
     // Hands this route's slot back once its render is only waiting.
     quiet: () => void = () => {},
   ): Promise<PrerenderResult> {
+    if ((route.revalidate ?? 0) > 0) return await prerenderKept(route, params, url, quiet);
+
     const props = options.props ? options.props(route, params) : params;
     const layouts = route.layouts.map((component) => ({
       component,
@@ -1435,6 +1520,187 @@ export async function prerender(
     );
 
     return note ? { ...frozen, note } : frozen;
+  }
+
+
+  /**
+   * A revalidate page, rendered whole into the copy a host serves until it is
+   * `revalidate` seconds old - then refreshed behind a visitor, exactly as a
+   * page the engine kept from a visit. ISR, as Next does it: the first visitor
+   * after a deploy is not the one who pays for the render.
+   *
+   * Only a render that finished for everyone is written. A page that read the
+   * visitor fails the build, since no copy of it can be kept for all of them;
+   * one the build cannot finish for reasons of its own - no backend to ask, a
+   * redirect, notFound(), data slower than the budget - is left to its first
+   * visit, as every revalidate page was before.
+   *
+   * The copy is never a frozen page: it is written under .isr names, beside
+   * the time it was rendered and the cache() tags it read, and the host
+   * stops serving it at revalidate + the stale window, or the moment one of
+   * those tags changes.
+   */
+  async function prerenderKept(
+    route: ManifestRoute,
+    params: Record<string, string>,
+    url: string,
+    quiet: () => void,
+  ): Promise<PrerenderResult> {
+    const revalidate = route.revalidate!;
+    const props = options.props ? options.props(route, params) : params;
+    const layouts = route.layouts.map((component) => ({ component, props: {} }));
+    const said = (type: PrerenderResult["type"], reason: string | null): PrerenderResult => ({
+      url,
+      component: route.component,
+      type,
+      reason,
+      revalidate,
+    });
+    const firstVisit = (why: string) =>
+      said("dynamic", `${why}, so it is rendered on its first visit and kept ${revalidate} s from there`);
+    // Before the render, so a changed(tag) that lands while it runs is newer
+    // than the copy and a host misses on it.
+    const builtAt = Date.now();
+
+    const probe = await withRequest(null, () =>
+      withCache(() =>
+        withRedirect(async (taken, missing) => {
+          // The tags it reads go beside the copy: a changed(tag) after the
+          // build is a miss, as it is for a page kept from a visit.
+          keepTagsAtBuild();
+
+          const scope = () => ({
+            redirected: taken(),
+            missing: missing(),
+            readRequest: requestWasRead(),
+            readBy: requestReadBy(),
+            readWhere: requestReadWhere(),
+            fallbacks: requestFallbacks(),
+            tags: [...cacheTagsRead()],
+          });
+
+          try {
+            const shell = await engine.handleRscPprShell(
+              route.component,
+              props,
+              layouts,
+              route.loadings,
+              route.slots,
+              url,
+              undefined,
+              undefined,
+              quiet,
+            );
+
+            return { shell, ...scope() };
+          } catch (error) {
+            // A guard has no visitor to refuse at build, but a redirect
+            // thrown above the render arrives this way too.
+            if (!taken()) throw error;
+
+            return { shell: null, ...scope() };
+          }
+        }),
+      ),
+    );
+
+    const { shell } = probe;
+    const reads = probe.readWhere.length ? probe.readWhere : probe.readBy;
+
+    // Leaving, at build, is no page to keep - and freezing the redirect would
+    // outlive the revalidate the page asked for. Decided again per request.
+    if (probe.redirected) return firstVisit(`redirects to ${probe.redirected.location} at build time`);
+    if (probe.missing) return firstVisit("said notFound() at build time");
+    if (!shell) return said("error", "refused before it rendered");
+    if (shell.error) return said("error", shell.renderFailure ?? shell.error);
+
+    if (shell.renderFailure) {
+      return said("blocked", `could not be rendered at build time: ${shell.renderFailure}`);
+    }
+
+    // connection() is the page saying it is per request: never kept, so
+    // there is nothing to render ahead of it, and nothing to refuse.
+    if (probe.readRequest && probe.readBy.every((read) => read.startsWith("connection()"))) {
+      return firstVisit("calls connection(), which keeps every answer private,");
+    }
+
+    if (probe.readRequest) {
+      return said("blocked", `reads ${reads.join(", ")}, which belongs to one visitor`);
+    }
+
+    if (shell.usedDynamicApis) {
+      const calls = shell.dynamicBecause?.length ? shell.dynamicBecause.join(", ") : "the backend";
+
+      // Ordinary for a backend built apart from its renderer - a Laravel or
+      // Go app whose CI builds the JavaScript alone. Not a fault of the page.
+      if (!buildAnswerer()) return firstVisit(`calls ${calls}, and this build has no backend to ask`);
+
+      return said("blocked", `calls ${calls}, which the backend answered for a visitor`);
+    }
+
+    if (shell.timedOut) return firstVisit("took longer than the build's budget");
+
+    // A read caught at a boundary - useSearchParams() - stores its fallback,
+    // and a visit renders the value: the copy would not be what a visit sends.
+    if (probe.fallbacks.length) return firstVisit(`reads ${probe.fallbacks.join(", ")}`);
+
+    // The document a visit renders - with the runtime, whatever is in the
+    // tree - so a refresh replaces the copy with the same kind of page.
+    const rendered = await engine.handleRsc(
+      route.component,
+      props,
+      null,
+      layouts,
+      route.loadings,
+      route.slots,
+      0,
+      url,
+      true,
+      false,
+    );
+
+    if (rendered.usedDynamicApis) {
+      return buildAnswerer()
+        ? said("blocked", "reaches the backend for a visitor")
+        : firstVisit("reaches the backend, and this build has none to ask");
+    }
+
+    const key = pathKey(url);
+
+    await write(keptAtBuildName(key, "html"), rendered.body);
+    await write(keptAtBuildName(key, 0), rendered.rscPayload);
+
+    // One payload per depth a client may hold, as for a frozen page.
+    for (let depth = 1; depth <= route.layouts.length; depth++) {
+      const { rscPayload } = await engine.handleRscPayload(
+        route.component,
+        props,
+        layouts,
+        route.loadings,
+        route.slots,
+        depth,
+        url,
+      );
+
+      await write(keptAtBuildName(key, depth), rscPayload);
+    }
+
+    const meta: KeptAtBuildMeta = {
+      revalidate,
+      builtAt,
+      tags: probe.tags,
+      version: version ?? null,
+      layouts: route.layouts,
+      component: route.component,
+    };
+
+    // Last: a host reads the meta first, and finds no copy until it is whole.
+    await write(keptAtBuildName(key, "meta"), JSON.stringify(meta, null, 2));
+
+    return {
+      ...said("kept", null),
+      note: `kept ${revalidate} s, then refreshed behind a visitor` + (probe.tags.length ? `, or when ${probe.tags.join(", ")} changes` : ""),
+    };
   }
 
   /**

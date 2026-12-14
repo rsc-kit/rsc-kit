@@ -83,11 +83,14 @@ renders per request instead.
 
 A page the build cannot finish for reasons of its own is not a failure: with no
 backend to ask (a Laravel or Go app whose CI builds the JavaScript alone), a
-`redirect()` or `notFound()`, data slower than the build's budget, or an error
-thrown while rendering - a database the build machine is not given - the build
+`redirect()` or `notFound()`, or data slower than the build's budget, the build
 says so and leaves the page to its first visit. The budget is two seconds a
 page (`RSC_PPR_TIMEOUT_MS`), and pages that are only waiting wait together, so
 ten slow pages cost about two seconds, not twenty.
+
+A page that throws while rendering fails the build, as it does in Next: a
+database the page reads has to be reachable while you build, or the page says
+`prerender = false` (below).
 
 The copy is good for one deploy: the next build's copy replaces it, and a
 `changed(tag)` since the build is a miss, the same as for a kept page.
@@ -108,10 +111,9 @@ The page then renders on its first request and is kept from there, as before.
 literal `true` or `false`, and means nothing on a page without `revalidate`,
 where the build says so.
 
-`RSC_PRERENDER_REVALIDATE=0` in the build's environment does the same for every
-page. It is for a host whose one build serves many deployments - previews, or
-every app made from a template - where a page reading its environment would
-carry the build's values into all of them until each refreshed.
+A host whose builds are never given the app's database, or whose one build
+serves many deployments, sets `RSC_PRERENDER=0` in the build's environment:
+nothing is rendered at build, and every page renders on its first visit.
 
 ## Refresh it the moment the data changes
 

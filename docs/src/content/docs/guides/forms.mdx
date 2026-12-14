@@ -649,10 +649,8 @@ the action runs, so the action never sees it and the bot learns nothing.
   `<Honeypot />` are not checked, so a `homepage` field elsewhere is ordinary.
 
 It stops the crudest spam, not a determined attacker. A form worth attacking
-wants a rate limit on its action as well, such as Laravel's `throttle`
-middleware on the action class. [Blueprints](/guides/blueprints/#stopping-bots)
-show it, and [protecting a server action](/guides/authorization/#protect-a-server-action)
-covers guarding one written in JavaScript.
+wants a rate limit on its action as well: see [Rate limiting](/guides/rate-limiting/),
+for an action written in JavaScript or one a Laravel or Go backend answers.
 
 ## Search and filter forms
 

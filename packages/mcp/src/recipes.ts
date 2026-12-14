@@ -138,8 +138,8 @@ with or without JS, a declared action or a Laravel/Go action. A post with
 its hidden field filled is answered as a success and dropped BEFORE the action
 runs; the trap is stripped otherwise, so the action never sees it. The field is
 'homepage'; <Honeypot name="website" /> renames it. Forms without it are not
-checked. Crude spam only - add a rate limit (Laravel: throttle middleware on
-the action class) for a form worth attacking. Do NOT hand-roll a hidden input
+checked. Crude spam only - add a rate limit for a form worth attacking (see
+RATE LIMITS in the auth topic). Do NOT hand-roll a hidden input
 and check it in the action.
 
 Values are uncontrolled, so an initial one is React's own \`defaultValue\`. A
@@ -1300,6 +1300,23 @@ CSRF token (a cross-site POST is refused by Sec-Fetch-Site).
 - A Laravel or Go backend: its own login. The visitor's cookie is forwarded on
   every call; Auth::attempt() / rsckit.SetCookie in an action.
 - A press panel asks the app's login: definePanel({ authorize, user, signOut }).
+
+**RATE LIMITS**: one limiter for every JS app, whatever signs people in -
+createRateLimiter({ maxAttempts, windowMs, store? }) from ideal-auth, keyed on
+requestClientIp() from @rsc-kit/core/request (null when the server did not
+say; RSC_TRUST_FORWARDED=1 behind a balancer or Cloudflare, 2 behind both, or
+every visitor shares one count). On an action: an action client whose .use()
+calls limiter.attempt(key) and refuse(message, undefined, { status: 429 }) when
+!allowed - the refusal is formError. A login keys on email + address and calls
+limiter.reset(key) after a success, so only failures count. An API route
+answers 429 with Retry-After. BETTER AUTH'S rateLimit COVERS ONLY ITS
+/api/auth HANDLER: auth.api calls from an action are NOT counted - limit that
+action yourself. More than one process: give the limiter a shared store
+(RateLimitStore: increment(key, windowMs) -> { count, resetAt }, reset(key)),
+e.g. Redis. Laravel/Go: throttle middleware on the action (#[Middleware
+('throttle:5,1')], a Go "throttle" on rsckit.ClientIP(ctx)) or 'throttle:60,1'
+in middleware.ts. Floods: the CDN's rate limiting, not the app. Do NOT key on
+X-Forwarded-For yourself - the visitor writes it.
 
 **An action or a query**: middleware does NOT run — they render no route. Build
 them from an action client so the check cannot be forgotten. See the

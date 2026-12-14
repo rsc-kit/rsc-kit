@@ -184,7 +184,8 @@ An action is not covered by it: build guarded actions from a client whose
 both, and a `requireUser()` helper that types the user as signed in.
 
 ideal-auth also has password resets, email verification, TOTP two-factor and a
-rate limiter. Each is a function you call from an action; see
+rate limiter, which [Rate limiting](/guides/rate-limiting/) uses for any
+action. Each is a function you call from an action; see
 [its README](https://github.com/ramonmalcolm10/ideal-auth#readme).
 
 ## Better Auth
@@ -282,6 +283,11 @@ export const signOut = open.handler(async () => {
   redirect('/');
 });
 ```
+
+Better Auth's own rate limit doesn't count this call: it limits requests to
+its handler, and a call through `auth.api` isn't one. Limit the action
+yourself, by email and address, as [Rate limiting](/guides/rate-limiting/#counting-only-failures)
+shows.
 
 `passSetCookies()` puts each `Set-Cookie` on the response as if the action had
 written it, and a `cookies()` read later in the same request sees them. It

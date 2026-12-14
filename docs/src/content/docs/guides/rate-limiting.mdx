@@ -1,0 +1,206 @@
+---
+title: Rate limiting
+description: Limiting how often one visitor can call an action or an API route, with any backend or none.
+sidebar:
+  order: 13
+---
+
+A form worth attacking gets attacked: a login guessed at, a contact form used
+to send spam, a signup used to fill a list. A rate limit lets each visitor do a
+thing a few times a minute and refuses the rest:
+
+```ts title="src/server/throttled.ts"
+'use server'
+
+import { createActionClient, refuse } from '@rsc-kit/core/action'
+import { requestClientIp } from '@rsc-kit/core/request'
+import { createRateLimiter } from 'ideal-auth'
+
+const base = createActionClient()
+
+/** An action client that lets each visitor call it `most` times a window. */
+export function throttled(most: number, windowMs = 60_000) {
+  const limiter = createRateLimiter({ maxAttempts: most, windowMs })
+
+  return base.use(async ({ next }) => {
+    const { allowed, resetAt } = await limiter.attempt(requestClientIp() ?? 'unknown')
+
+    if (!allowed) {
+      const seconds = Math.max(1, Math.ceil((resetAt.getTime() - Date.now()) / 1000))
+
+      refuse(`Too many attempts. Try again in ${seconds} seconds.`, undefined, { status: 429 })
+    }
+
+    return next()
+  })
+}
+```
+
+```ts title="src/server/contact.ts"
+'use server'
+
+import { throttled } from './throttled'
+
+export const sendMessage = throttled(5)
+  .input(message)
+  .handler(async ({ input }) => {
+    await mail(input)
+  })
+```
+
+The sixth message in a minute is refused before the handler runs. In a
+`<Form>` the refusal is `formError`, like any other; called directly, it is
+`result.serverError`.
+
+## The limiter
+
+The examples use `createRateLimiter` from
+[ideal-auth](https://github.com/ramonmalcolm10/ideal-auth). It is a function,
+not a sign-in system: an app that signs people in with Better Auth or its
+backend uses it all the same, and the [JavaScript starter kit](/hosts/js/starter-kit/)
+limits its login, two-factor and password resets with it.
+
+## What to count by
+
+| Key | Limits |
+| --- | --- |
+| `requestClientIp()` | Each visitor's address. The usual choice for a public form. |
+| The signed-in user's id | Each account, wherever they sign in from. |
+| The email and the address together | A login: guesses at one account from one place. |
+
+`requestClientIp()` is the visitor's address, never one the visitor wrote. It
+is `null` when the server did not say, and those visitors share the
+`'unknown'` count above. Behind a load balancer or Cloudflare, set
+`RSC_TRUST_FORWARDED=1`, or every visitor arrives as the balancer and they all
+share one count. Behind two in a row (Cloudflare in front of a balancer), `2`.
+
+## Counting only failures
+
+A login should limit wrong guesses, not someone who signs in, out and in
+again. Count every attempt, and clear the count when one succeeds:
+
+```ts title="src/server/session.ts"
+'use server'
+
+import { refuse } from '@rsc-kit/core/action'
+import { redirect } from '@rsc-kit/core/redirect'
+import { requestClientIp } from '@rsc-kit/core/request'
+import { createRateLimiter } from 'ideal-auth'
+import { attempt } from '../auth'
+import { open } from './client'
+
+const logins = createRateLimiter({ maxAttempts: 5, windowMs: 60_000 })
+
+export const signIn = open.input(credentials).handler(async ({ input, fieldErrors }) => {
+  const key = `${input.email.toLowerCase()}|${requestClientIp()}`
+
+  if (!(await logins.attempt(key)).allowed) {
+    refuse('Too many login attempts. Try again in a minute.', undefined, { status: 429 })
+  }
+
+  if (!(await attempt(input))) return fieldErrors({ email: 'These credentials do not match our records.' })
+
+  await logins.reset(key)
+  redirect('/dashboard')
+})
+```
+
+<Aside type="caution" title="Better Auth's own limit does not cover this">
+  Better Auth limits requests to its handler under `/api/auth`. A call through
+  `auth.api`, as a [server action signs in](/guides/authentication/#signing-in-from-a-server-action),
+  is not counted: its docs say server-side calls aren't rate limited. Limit
+  that action as above. Its limiter is for its own endpoints, so an app's other
+  actions need one of their own whichever way people sign in.
+</Aside>
+
+## An API route
+
+Check the same limiter inside the handler, and answer **429** with how long to
+wait:
+
+```ts title="src/app/api/subscribe/route.ts"
+import { requestClientIp } from '@rsc-kit/core/request'
+import { createRateLimiter } from 'ideal-auth'
+
+const subscribes = createRateLimiter({ maxAttempts: 10, windowMs: 60_000 })
+
+export async function POST(request: Request): Promise<Response> {
+  const { allowed, resetAt } = await subscribes.attempt(requestClientIp() ?? 'unknown')
+
+  if (!allowed) {
+    const seconds = Math.max(1, Math.ceil((resetAt.getTime() - Date.now()) / 1000))
+
+    return new Response('Too many requests', { status: 429, headers: { 'Retry-After': String(seconds) } })
+  }
+
+  return Response.json(await subscribe(await request.json()))
+}
+```
+
+## More than one server
+
+A limiter keeps its counts in memory unless told otherwise, and each process
+counts on its own: behind three servers, five a minute is fifteen. Give it a
+store they share. ideal-auth's is two functions, here on Redis 7:
+
+```ts title="src/lib/rate-limit-store.ts"
+import type { RateLimitStore } from 'ideal-auth'
+import { redis } from './redis'
+
+export const shared: RateLimitStore = {
+  async increment(key, windowMs) {
+    const [[, count], , [, left]] = (await redis
+      .multi()
+      .incr(`limit:${key}`)
+      .pexpire(`limit:${key}`, windowMs, 'NX') // the window starts at the first attempt
+      .pttl(`limit:${key}`)
+      .exec()) as [unknown, number][]
+
+    return { count, resetAt: new Date(Date.now() + Math.max(0, left)) }
+  },
+  async reset(key) {
+    await redis.del(`limit:${key}`)
+  },
+}
+```
+
+```ts
+createRateLimiter({ maxAttempts: 5, windowMs: 60_000, store: shared })
+```
+
+On Cloudflare Workers, the
+[Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+counts across every location without a store of your own.
+
+## With a Laravel or Go backend
+
+An action the backend answers is limited there, with the throttle the backend
+already has. The visitor's address reaches it on every call:
+
+```php title="app/Rsc/Actions/Contact.php"
+use Illuminate\Routing\Attributes\Controllers\Middleware;
+
+#[Middleware('throttle:5,1')]
+class Contact
+{
+    public function send(SendContact $request): void { … }
+}
+```
+
+- `$request->ip()` in Laravel and `rsckit.ClientIP(ctx)` in Go are the
+  visitor's, not the renderer's. See
+  [Go middleware](/hosts/go/middleware/#rate-limiting) for a `throttle` there.
+- A `middleware.ts` that says `throttle:60,1` limits the pages and API routes
+  below it. One page load asks once, so a throttle counts it once.
+- A refused call keeps its 429, and a form shows the message as `formError`.
+
+## Floods
+
+A limiter in the app counts requests the app has already been sent. That is
+right for a form, and too late for a flood. Turn on your CDN's rate limiting
+for that: it refuses before anything reaches a server. Most CDNs have it,
+Cloudflare included.
+
+A page has no limit of its own here. A stored page costs nothing to serve
+again, and a page that read the visitor's address to count them could not be
+stored for anyone.

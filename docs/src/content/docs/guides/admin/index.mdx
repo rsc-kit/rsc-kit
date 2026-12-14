@@ -123,6 +123,9 @@ src/app/admin/[resource]/[id]/page.tsx           export const params = recordPar
                                                  export default panel.Edit
 ```
 
+A resource with `export` needs an eighth, `src/app/admin/[resource]/export/route.ts`,
+exporting `GET = panel.export` - see [Resource actions and export](/guides/admin/tables/#resource-actions-and-export).
+
 The list page in full:
 
 ```tsx title="src/app/admin/[resource]/page.tsx"

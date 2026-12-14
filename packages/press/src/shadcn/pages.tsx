@@ -126,18 +126,28 @@ export function Dashboard({ description, counts, widgets }: DashboardProps) {
   )
 }
 
-export function Index({ title, description, create, table }: IndexProps) {
+export function Index({ title, description, create, table, actions }: IndexProps) {
+  const offered = actions?.actions ?? []
+
   return (
     <>
       <Heading
         title={title}
         description={description}
         action={
-          create && (
-            <Button nativeButton={false} render={<Link href={create.href as never} />}>
-              <Plus />
-              {create.label}
-            </Button>
+          (create || offered.length > 0) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {offered.map((action) => (
+                // A form each, so it runs before the page has javascript.
+                <ActionButton key={action.name} action={actions!.run.bind(null, action.name)} label={action.label} busy="Working…" variant="outline" />
+              ))}
+              {create && (
+                <Button nativeButton={false} render={<Link href={create.href as never} />}>
+                  <Plus />
+                  {create.label}
+                </Button>
+              )}
+            </div>
           )
         }
       />

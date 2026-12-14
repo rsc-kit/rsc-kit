@@ -263,7 +263,7 @@ export async function allowedResource(path: string, name: string): Promise<{ res
  * The same, for a panel whose authorize has already said yes - an action's
  * guard asks it once. Each refusal is one: the visitor may not change this.
  */
-export async function resourceIn(panel: PanelVisit, name: string): Promise<{ resource: Resource; context: SourceContext; resources: Resource[] }> {
+export async function resourceIn(panel: PanelVisit, name: string, { acting = false }: { acting?: boolean } = {}): Promise<{ resource: Resource; context: SourceContext; resources: Resource[] }> {
   const context = await contextOf(panel)
 
   if (!context) throw new ServerAuthorizationError('[press] no tenant chosen, or not one of this visitor\'s')
@@ -273,7 +273,8 @@ export async function resourceIn(panel: PanelVisit, name: string): Promise<{ res
 
   if (!resource) throw new ServerAuthorizationError(`[press] no resource ${name} in the panel at ${panel.path}`)
 
-  if (resource.readOnly) throw new ServerAuthorizationError(`[press] ${name} is read-only`)
+  // A row or resource action is not an edit: a read-only list may have them.
+  if (resource.readOnly && !acting) throw new ServerAuthorizationError(`[press] ${name} is read-only`)
 
   return { resource, context, resources }
 }

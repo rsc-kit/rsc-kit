@@ -38,6 +38,13 @@ const onResource = inPanel.use(async ({ args: bound, ctx, next }) => {
   return next({ ctx: await resourceIn(ctx.panel, name) })
 })
 
+/** At a resource to act on, not edit: a read-only one too. */
+const acting = inPanel.use(async ({ args: bound, ctx, next }) => {
+  const name = (bound as unknown[])[1] as string
+
+  return next({ ctx: await resourceIn(ctx.panel, name, { acting: true }) })
+})
+
 /** Refused unless this visitor may: the button not being drawn is not the guard. */
 async function mustBeAllowed(resource: Resource, operation: Operation, context: SourceContext): Promise<void> {
   if (!(await allows(resource, operation, context))) {
@@ -223,6 +230,49 @@ export const bulkRecords = onResource
 
   revalidate('admin-table' as never)
 })
+
+/**
+ * One row's action. The row is found as the visitor, so an id from another
+ * tenant is not there; `can` and `when` are asked again, since what the menu
+ * offered is only what it offered.
+ */
+export const rowAction = acting
+  .args(args('string', 'string', 'string'))
+  .input(one('string'))
+  .handler(async ({ args: [, name, action], input: id, ctx }) => {
+    const { resource, context } = ctx
+    const offered = resource.rowActions.find((candidate) => candidate.name === action)
+
+    if (!offered) throw new Error(`[press] ${name} has no row action ${action}`)
+    if (!(await granted(offered.can, context))) throw new ServerAuthorizationError(`[press] not allowed to ${offered.label}`)
+
+    const row = await resource.source.find(id, context)
+
+    if (row === null || row === undefined) throw new Error(`[press] no ${resource.singular.toLowerCase()} ${id}`)
+    if (offered.when && !(await offered.when(row, context))) throw new Error(`[press] ${offered.label} is not offered for this ${resource.singular.toLowerCase()}`)
+
+    const said = await offered.run(row, context)
+
+    await flash(typeof said === 'string' ? said : offered.done ? `${resource.singular} ${offered.done}.` : `${offered.label}: ${String(row[resource.title])}.`)
+    revalidate('admin-table' as never)
+  })
+
+/** An action of the whole resource: a button above its table. */
+export const resourceAction = acting
+  .args(args('string', 'string'))
+  .input(one('string'))
+  .handler(async ({ args: [, name], input: action, ctx }) => {
+    const { resource, context } = ctx
+    const offered = resource.resourceActions.find((candidate) => candidate.name === action)
+
+    if (!offered) throw new Error(`[press] ${name} has no action ${action}`)
+    if (!(await granted(offered.can, context))) throw new ServerAuthorizationError(`[press] not allowed to ${offered.label}`)
+
+    const said = await offered.run(context)
+
+    await flash(typeof said === 'string' ? said : `${offered.label}: done.`)
+    revalidate('admin-table' as never)
+  })
 
 /** The switcher's choice, checked against the visitor's own tenants, then the dashboard. */
 export const switchTenant = inPanel.args(args('string')).input(one('string')).handler(async ({ args: [path], input: id, ctx: { panel } }) => {

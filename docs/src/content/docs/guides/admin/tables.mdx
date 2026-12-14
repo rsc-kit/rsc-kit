@@ -140,6 +140,59 @@ run: async (rows, { tenant }) => {
 },
 ```
 
+## Row actions
+
+`rowActions` go in each row's menu, beside Edit and Delete - for what is done
+to one record rather than to its fields:
+
+```ts
+rowActions: [
+  { name: 'pause', label: 'Pause', done: 'paused', when: (site) => site.state === 'running', run: (site) => rpc('Sites.pause', site.id) },
+  { name: 'resume', label: 'Resume', done: 'resumed', when: (site) => site.state === 'paused', run: (site) => rpc('Sites.resume', site.id) },
+  { name: 'destroy', label: 'Destroy', destructive: true, can: ({ tenant }) => isOwner(tenant), run: destroySite },
+],
+```
+
+`when` offers an action only on the rows it fits, so a running site shows
+Pause and a paused one Resume. `run` is given the row found by the source's
+`find` as the visitor, and `when` and `can` are asked again before it runs - a
+menu offering it is not a guard. The toast says "Site paused." from `done`, or
+whatever string `run` returns. A `destructive` action asks first.
+
+A `readOnly` resource may have row actions: an action is not an edit, so a
+list of deployments can offer Redeploy without being editable.
+
+## Resource actions and export
+
+`resourceActions` are buttons above the table, for the resource as a whole:
+
+```ts
+resourceActions: [{ name: 'sync', label: 'Sync now', run: async ({ tenant }) => `${await syncSites(tenant)} sites synced.` }],
+```
+
+Each is a form, so it works before the page has JavaScript, and takes `can`
+as a row action does.
+
+`export: true` adds **Export**, which downloads the list as CSV: every row
+its search, filters and sort match, not just the page shown. It is a route
+the panel provides; mount it beside the list:
+
+```ts title="src/app/admin/[resource]/export/route.ts"
+import { panel } from '@/admin/panel'
+
+export const GET = panel.export
+```
+
+It runs the panel's `middleware.ts` as the pages do and checks again itself,
+so a visitor `authorize` refuses, or a resource without `export`, is a 404.
+`export: { can, filename }` limits who may download it and names the file.
+The cells are what the table shows, a relation's title rather than its id,
+and a value a spreadsheet would run as a formula - one starting `=`, `+`, `-`
+or `@` - is written as text.
+
+A record whose id is `export` is shadowed by the route on its edit url, as
+one whose id is `new` is by the create page.
+
 ## A table that only lists
 
 `readOnly: true` lists and searches a resource, and never creates, edits or

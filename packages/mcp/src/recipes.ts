@@ -3594,6 +3594,19 @@ reserved, and a readOnly resource with bulkActions throws. One action takes
 1000 ids (each a find()), refused before any lookup; bulkLimit: 5000 on the
 resource raises it.
 
+ROW ACTIONS: rowActions: [{ name, label, run: (row, context) => ..., when?:
+(row) => boolean, can?, destructive?, done? }] go in each row's menu (Pause,
+Redeploy). when offers one only on rows it fits; run gets the row found as
+the visitor, and when + can are asked AGAIN before it runs. Allowed on a
+readOnly resource (an action is not an edit). resourceActions: [{ name,
+label, run: (context) => ..., can? }] are buttons above the table, each a
+form (works without JS).
+EXPORT (CSV): export: true | { can?, filename? } on a resource adds an
+Export link; mount src/app/admin/[resource]/export/route.ts with
+\`export const GET = panel.export\`. It is every row the list's search,
+filters and sort match (not one page), relation titles not ids, formula-like
+cells (= + - @) written as text; a refusal or no export is a 404.
+
 WHO MAY: can: { create?, update?, delete? } on a resource, each true, false
 or (context) => boolean | Promise<boolean> - the source's context, so tenant
 and the visitor. Left out is allowed. A bulk action takes can the same way.

@@ -21,6 +21,7 @@ const SelectControl = lazy(() => import('./field-select.js').then((module) => ({
 const SwitchControl = lazy(() => import('./field-switch.js').then((module) => ({ default: module.SwitchControl })))
 const BlocksField = lazy(() => import('./field-blocks.js').then((module) => ({ default: module.BlocksField })))
 const FileControl = lazy(() => import('./field-file.js').then((module) => ({ default: module.FileControl })))
+const CustomField = lazy(() => import('./field-custom.js').then((module) => ({ default: module.CustomField })))
 
 /**
  * Each field as its shadcn control, labelled, with its message under it: the
@@ -29,7 +30,7 @@ const FileControl = lazy(() => import('./field-file.js').then((module) => ({ def
  * both.
  */
 /** The controls too wide to share a row. */
-const WIDE: ReadonlySet<FieldSpec['type']> = new Set(['textarea', 'blocks', 'file', 'image'])
+const WIDE: ReadonlySet<FieldSpec['type']> = new Set(['textarea', 'blocks', 'file', 'image', 'custom'])
 
 export function FieldList({
   fields,
@@ -136,6 +137,10 @@ function fieldOf(field: FieldSpec, values: Record<string, unknown>, error: (name
 
   if (field.type === 'blocks') {
     return <BlocksField key={field.name} field={field} value={values[field.name]} error={error} />
+  }
+
+  if (field.type === 'custom') {
+    return <CustomField key={field.name} id={id} field={field} value={values[field.name]} error={error(field.name)} />
   }
 
   if (field.type === 'toggle') {

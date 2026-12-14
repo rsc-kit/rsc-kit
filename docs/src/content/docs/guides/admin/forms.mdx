@@ -56,7 +56,7 @@ fields: {
 
 | Key | What it does |
 | --- | --- |
-| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `date`, `datetime`, `file`, `image` or `blocks`. |
+| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `date`, `datetime`, `file`, `image`, `blocks` or `custom`. |
 | `label` | The field's label, when the humanized name is not the word. |
 | `description` | Help under the field. |
 | `required` | Required, for a schema that cannot say so. |
@@ -64,6 +64,7 @@ fields: {
 | `relation` | Another resource, offered as a select. See [Relations](#relations). |
 | `storage`, `accept`, `maxSize` | An upload. See [Files and images](/guides/admin/uploads/). |
 | `writeOnly` | A password, a token: saved, never told to a plugin, and never sent back to the edit form. See [below](#fields-that-are-only-written). A schema says the same with `.meta({ writeOnly: true })`. |
+| `component`, `layout` | A field you draw yourself. See [below](#a-field-you-draw-yourself). |
 | `blocks` | The kinds a `blocks` field offers. See [Pages from blocks](/guides/pages/). |
 | `visible`, `from` | Shown only while another field has a value, or filled from another. See [Blueprints](/guides/blueprints/). |
 
@@ -91,7 +92,7 @@ sections: [
 | `title` | The heading. |
 | `description` | A line under it. |
 | `fields` | The fields it holds, in the order drawn. |
-| `columns` | `2` puts short fields side by side. A textarea, blocks, file or image field still takes the whole row. |
+| `columns` | `2` puts short fields side by side. A textarea, blocks, custom, file or image field still takes the whole row. |
 | `collapsed` | Closed until opened, for fields rarely touched. It opens itself when one of its fields is refused. |
 
 A field no section names is drawn in a last card with no heading, so adding a
@@ -134,6 +135,68 @@ new, and its write-only fields are what was typed.
 
 A blueprint on a page of your own has no record to read, so inside its blocks
 a write-only value is still sent to the form: one left out would be lost.
+
+## A field you draw yourself
+
+When no control fits - a page editor, a map, a colour picker - write one. A
+`custom` field draws your client component in the form, hands it the value,
+and posts whatever it hands back:
+
+```tsx title="src/admin/fields/specs-editor.tsx"
+'use client'
+
+import type { CustomFieldProps } from '@rsc-kit/press'
+
+type Specs = { label: string; value: string }[]
+
+export function SpecsEditor({ value, onChange, disabled }: CustomFieldProps<Specs>) {
+  const rows = value ?? []
+
+  return (
+    <div>
+      {rows.map((row, index) => (
+        <input key={index} value={row.label} disabled={disabled}
+          onChange={(event) => onChange(rows.map((other, at) => (at === index ? { ...other, label: event.target.value } : other)))} />
+      ))}
+      <button type="button" onClick={() => onChange([...rows, { label: '', value: '' }])}>Add</button>
+    </div>
+  )
+}
+```
+
+```ts
+form: z.object({
+  specs: z.array(z.object({ label: z.string().min(1), value: z.string() })),
+}),
+fields: {
+  specs: { type: 'custom', component: SpecsEditor },
+},
+```
+
+The value is any JSON. It is posted as JSON and checked by the schema like any
+other field, so the schema is where you say what a good value is. A refusal
+inside it lands on the field, prefixed with where it was: `0.label: Too short`.
+`error` is passed to your component too, if it wants to show the message
+nearer the cause.
+
+| Prop | What it is |
+| --- | --- |
+| `value` | The stored value on an edit, the last one handed back after that. `undefined` on a new record. |
+| `onChange` | Hand back the next value. |
+| `name`, `label`, `required` | The field's. |
+| `error` | The schema's message, while the field is refused. |
+| `disabled` | `true` while the form is saving. |
+
+`layout: 'full'` is for an editor that needs the room: the form shows a button,
+and the editor opens over the whole screen until it is closed. It is drawn only
+once opened, so a heavy editor costs nothing until someone uses it.
+
+The form is sent with the stored value already in it, so a form saved without
+JavaScript - or before the editor has loaded - keeps what is stored. An edit
+that did not post the field at all keeps it too, as a write-only field does.
+
+A value is limited by the size of the whole post: 8 MB by default, and
+`rscKit({ maxActionBody })` says more.
 
 ## Checked in the browser first
 

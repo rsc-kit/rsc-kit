@@ -14,6 +14,7 @@ import { withRequest } from '@rsc-kit/core/request'
 import { sectionComponent } from '@rsc-kit/core/section'
 import { bulkRecords, deleteRecord, saveRecord } from './acting'
 import { definePanel } from '../src/admin/panel'
+import type { Authorize, PanelAsk } from '../src/admin/registry'
 import type { AdminTheme } from '../src/admin/theme'
 import { theme } from './theme'
 import { defineResource } from '../src/resource'
@@ -79,7 +80,7 @@ async function drawnBy(node: ReactNode, drawn: Map<string, Record<string, unknow
   for (const value of Object.values(props)) await drawnBy(value as ReactNode, drawn, themed)
 }
 
-async function page(path: string, resource: ReturnType<typeof things>['resource'], render: 'Index' | 'Create' | 'Edit', params: Record<string, string>) {
+async function page(path: string, resource: ReturnType<typeof things>['resource'], render: 'Index' | 'Create' | 'Edit', params: Record<string, string>, authorize?: Authorize) {
   const captured: AdminTheme = { ...theme }
   const themed = new Map<unknown, string>()
 
@@ -89,7 +90,7 @@ async function page(path: string, resource: ReturnType<typeof things>['resource'
     themed.set(named, key)
   }
 
-  const panel = definePanel({ theme: captured, path, resources: [resource] })
+  const panel = definePanel({ theme: captured, path, resources: [resource], ...(authorize ? { authorize } : {}) })
   const drawn = new Map<string, Record<string, unknown>>()
   const Page = panel[render] as (props: unknown) => ReactNode
 
@@ -193,5 +194,60 @@ describe("a resource's can", () => {
     expect(define({ can: { publish: false } })).toThrow('can.publish is not one of create, update, delete')
     expect(define({ can: { delete: 'owner' } })).toThrow('can.delete is true, false or a function')
     expect(define({ bulkActions: [{ name: 'a', label: 'A', can: 'yes', run: () => {} }] })).toThrow("the bulk action a's can is true, false or a function")
+  })
+})
+
+describe("the panel's authorize, asked about one resource", () => {
+  // One policy for the whole panel - a role table, Laravel's Gate - instead
+  // of a can on every resource. It is asked first; a resource's can after.
+  const policy = (refuse: (ask: PanelAsk) => boolean, asked: PanelAsk[] = []): Authorize => (_, ask) => (ask ? (asked.push(ask), !refuse(ask)) : true)
+
+  test('is asked about each operation, and its no is a no however the resource says yes', async () => {
+    const asked: PanelAsk[] = []
+    const { source, resource } = things({}, [{ name: 'archive', label: 'Archive', run: () => {} }])
+
+    definePanel({ theme, path: '/pa-ops', resources: [resource], authorize: policy((ask) => ask.operation === 'delete' || ask.operation === 'action', asked) })
+
+    await expect(visit(() => deleteRecord('/pa-ops', 'things', '1'))).rejects.toThrow('not allowed to delete things')
+    await expect(visit(() => bulkRecords('/pa-ops', 'things', 'delete', ['1']))).rejects.toThrow('not allowed to delete things')
+    await expect(visit(() => bulkRecords('/pa-ops', 'things', 'archive', ['1']))).rejects.toThrow('not allowed to Archive')
+    expect(await names(source)).toEqual(['one', 'two'])
+
+    await settle(visit(() => saveRecord('/pa-ops', 'things', '1', post({ name: 'uno' }))))
+    expect(await names(source)).toEqual(['uno', 'two'])
+    expect(asked).toContainEqual({ resource: 'things', operation: 'delete' })
+    expect(asked).toContainEqual({ resource: 'things', operation: 'action', action: 'archive' })
+    expect(asked).toContainEqual({ resource: 'things', operation: 'update' })
+  })
+
+  test('what it refuses is not drawn', async () => {
+    const { resource } = things({}, [{ name: 'archive', label: 'Archive', run: () => {} }])
+    const { drawn } = await page('/pa-ui', resource, 'Index', { resource: 'things' }, policy((ask) => ask.operation !== 'view' && ask.operation !== 'action'))
+    const table = drawn.get('Table')!
+
+    expect(drawn.get('Index')!.create).toBeUndefined()
+    expect((table.rows as { edit?: string }[]).map((row) => row.edit)).toEqual([undefined, undefined])
+    expect(table.remove).toBeUndefined()
+    expect((table.bulk as { actions: { name: string }[] }).actions.map((action) => action.name)).toEqual(['archive'])
+  })
+
+  test('a resource it may not view is gone: no link, a 404, and no action on it', async () => {
+    const { source, resource } = things({})
+    const shown = defineResource<Thing>()({ name: 'others', key: 'id', title: 'name', source: memorySource<Thing, z.infer<typeof form>>([], 'id', (id, values) => ({ id, ...values })), table: (col) => [col.text('name')], form })
+    const panel = definePanel({ theme, path: '/pa-view', resources: [resource, shown], authorize: policy((ask) => ask.resource === 'things' && ask.operation === 'view') })
+    const refused = (run: () => unknown) => Promise.resolve().then(run).then(() => false, (error) => isNotFoundSignal(error))
+
+    expect(await refused(() => visit(() => panel.middleware({ resource: 'things' })))).toBe(true)
+    expect(await refused(() => visit(() => panel.middleware({ resource: 'others' })))).toBe(false)
+    await expect(visit(() => deleteRecord('/pa-view', 'things', '1'))).rejects.toThrow('not allowed to use things')
+    expect(await names(source)).toEqual(['one', 'two'])
+  })
+
+  test('an authorize that takes no second argument lets in what it let in before', async () => {
+    const { resource } = things({})
+    const { drawn } = await page('/pa-plain', resource, 'Index', { resource: 'things' }, () => true)
+
+    expect(drawn.get('Index')!.create).toEqual({ href: '/pa-plain/things/new', label: 'New thing' })
+    expect((drawn.get('Table')!.bulk as { actions: { name: string }[] }).actions.map((action) => action.name)).toEqual(['delete'])
   })
 })

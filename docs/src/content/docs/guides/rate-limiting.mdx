@@ -333,9 +333,10 @@ class Contact
 - A refused call keeps its 429, and a form shows the message as `formError`.
   The action answers 429 with the throttle's `Retry-After` and
   `Vary: X-RSC-Action`, as a `refuse()` with `status: 429` does here. The
-  backend sends the wait as `refusalRetryAfter`; rsc-kit/laravel does from
-  0.39. Before that, and from a backend that sends none, the action answers
-  429 without `Retry-After`.
+  backend sends the wait as `refusalRetryAfter`: rsc-kit/laravel does from
+  0.39, and Go from 0.29 when the limit refuses with
+  `rsckit.RefuseFor(wait, "Too many attempts.")`. Without it the action
+  answers 429 with no `Retry-After`.
 
 ## Floods
 

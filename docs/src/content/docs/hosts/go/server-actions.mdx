@@ -83,7 +83,9 @@ if (result.serverError) toast.error(result.serverError)
   a value or reporting success.
 - **A refusal resolves.** A call the backend refuses
   (`rsckit.Refuse(429, "slow down")`) resolves with `{ serverError }`, the
-  message, and `<Form>` shows it as `formError`. The status isn't passed on.
+  message, and `<Form>` shows it as `formError`. The status isn't passed on,
+  except a 429: the action answers 429 too, with `Retry-After` when Go refused
+  with `rsckit.RefuseFor(wait, "slow down")`.
   `rsckit.RefuseWith(409, "still in use", data)` adds the data, which is
   `result.refusal` (a form's `formRefusal`), typed `unknown` since nothing
   checks it on the way.

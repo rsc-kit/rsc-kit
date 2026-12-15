@@ -1330,7 +1330,8 @@ restarts the count at 1 once reset_at has passed, RETURNING count, reset_at
 (an unlogged table). Laravel/Go: throttle middleware on the action (#[Middleware
 ('throttle:5,1')], a Go "throttle" on rsckit.ClientIP(ctx)) or 'throttle:60,1'
 in middleware.ts; A BACKEND'S 429 ANSWERS THE ACTION 429 too, with Retry-After from the reply's
-refusalRetryAfter (rsc-kit/laravel 0.39 sends the throttle's). Floods: the CDN's rate limiting, not the app. Do NOT key on
+refusalRetryAfter (rsc-kit/laravel 0.39 sends the throttle's; Go 0.29: return
+rsckit.RefuseFor(wait, "Too many attempts.") instead of Refuse(429, ...)). Floods: the CDN's rate limiting, not the app. Do NOT key on
 X-Forwarded-For yourself - the visitor writes it.
 
 **An action or a query**: middleware does NOT run — they render no route. Build

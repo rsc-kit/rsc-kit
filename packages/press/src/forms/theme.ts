@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import type { Field } from '../resource.js'
+import type { UploadActions } from '../uploads.js'
 
 /**
  * What a theme draws for a blueprint's form. As with a panel, every prop is
@@ -17,6 +18,11 @@ export interface FormProps {
   fields: Field[]
   /** What each field starts as: the record being edited, or nothing. */
   values: Record<string, unknown>
+  /**
+   * For a control that uploads as a file is chosen - a field with `direct`, a
+   * custom field's `upload`. Absent when the form has none.
+   */
+  uploads?: UploadActions
   /** The submit button's words: Send message, Save. */
   submit: string
   /**

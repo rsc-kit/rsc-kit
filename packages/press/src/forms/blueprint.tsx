@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { fieldsOf, relationsIn } from '../resource.js'
+import { fieldsOf, relationsIn, uploadsItself } from '../resource.js'
 import type { Field, FieldOverride, FormSchema, SourceContext, ValuesOf } from '../resource.js'
-import { submitForm } from './actions.js'
+import { keepFormUpload, signFormUpload, submitForm } from './actions.js'
 import { BLUEPRINT } from './brand.js'
 import type { BlueprintParts } from './brand.js'
 import { hostSchema, requireDrawable } from './host.js'
@@ -232,14 +232,16 @@ export function defineBlueprint(
 
     const fields = editing ? editFields() : createFields()
     const Draw = theme.BlueprintForm
+    const key = editing ? String(id) : null
     const done = definition.redirect === undefined ? (definition.done ?? (editing ? 'Saved.' : 'Thank you. It was sent.')) : undefined
 
     return (
       <Draw
-        action={submitForm.bind(null, name, editing ? String(id) : null)}
+        action={submitForm.bind(null, name, key)}
         fields={editing ? editable(fields) : fields}
         values={valuesFor(fields, values)}
         submit={definition.submit ?? (editing ? 'Save' : 'Send')}
+        {...(uploadsItself(fields) ? { uploads: { sign: signFormUpload.bind(null, name, key), keep: keepFormUpload.bind(null, name, key) } } : {})}
         {...(done === undefined ? {} : { done })}
         {...(definition.honeypot === false ? {} : { honeypot: HONEYPOT })}
       />

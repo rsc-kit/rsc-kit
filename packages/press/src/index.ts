@@ -28,8 +28,8 @@ export type {
   ValuesOf,
   Tenant,
 } from './resource.js'
-export { IMAGE_TYPES } from './uploads.js'
-export type { Storage, StorageContext } from './uploads.js'
+export { IMAGE_TYPES, sniff } from './uploads.js'
+export type { ClaimContext, DirectStorage, PresignContext, PresignedUpload, ServerStorage, Storage, StorageContext, UploadActions } from './uploads.js'
 export { Blocks, defineBlock } from './blocks.js'
 export type { Block, BlockDefinition, BlockValue } from './blocks.js'
 export { memorySource } from './memory.js'

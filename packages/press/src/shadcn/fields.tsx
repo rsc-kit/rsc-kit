@@ -1,6 +1,6 @@
 'use client'
 
-import { lazy, useEffect, useState } from 'react'
+import { Fragment, lazy, useEffect, useState } from 'react'
 import type { RefObject } from 'react'
 import { shown, slugify } from '../conditions.js'
 import type { Read } from '../conditions.js'
@@ -38,6 +38,7 @@ export function FieldList({
   error,
   hidden,
   columns,
+  base = '',
 }: {
   fields: FieldSpec[]
   values: Record<string, unknown>
@@ -46,24 +47,21 @@ export function FieldList({
   hidden?: ReadonlySet<string>
   /** Laid out two to a row: a textarea, blocks or file field still takes the whole row. */
   columns?: 1 | 2
+  /** What the names start with inside a block: `content.2.`. It changes as the block moves, and the controls must not be made again for that, so it is left out of their keys. */
+  base?: string
 }) {
   return fields.map((field) => {
+    const key = field.name.slice(base.length)
     const drawn = fieldOf(field, values, error)
-    const control = columns === 2 && WIDE.has(field.type) ? (
-      <div key={field.name} className="sm:col-span-2">
-        {drawn}
-      </div>
-    ) : (
-      drawn
-    )
+    const control = columns === 2 && WIDE.has(field.type) ? <div className="sm:col-span-2">{drawn}</div> : drawn
 
-    if (!field.visible) return control
+    if (!field.visible) return <Fragment key={key}>{control}</Fragment>
 
     // Disabled, a hidden field's controls are neither sent nor checked by the browser.
     const off = hidden?.has(field.name) ?? false
 
     return (
-      <fieldset key={field.name} disabled={off} hidden={off} className={off ? 'hidden' : 'contents'}>
+      <fieldset key={key} disabled={off} hidden={off} className={off ? 'hidden' : 'contents'}>
         {control}
       </fieldset>
     )
@@ -136,16 +134,16 @@ function fieldOf(field: FieldSpec, values: Record<string, unknown>, error: (name
   const invalid = !!error(field.name)
 
   if (field.type === 'blocks') {
-    return <BlocksField key={field.name} field={field} value={values[field.name]} error={error} />
+    return <BlocksField field={field} value={values[field.name]} error={error} />
   }
 
   if (field.type === 'custom') {
-    return <CustomField key={field.name} id={id} field={field} value={values[field.name]} error={error(field.name)} />
+    return <CustomField id={id} field={field} value={values[field.name]} error={error(field.name)} />
   }
 
   if (field.type === 'toggle') {
     return (
-      <Field key={field.name} orientation="horizontal" data-invalid={invalid || undefined}>
+      <Field orientation="horizontal" data-invalid={invalid || undefined}>
         <FieldContent>
           <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
           {field.description && <FieldDescription>{field.description}</FieldDescription>}
@@ -157,7 +155,7 @@ function fieldOf(field: FieldSpec, values: Record<string, unknown>, error: (name
   }
 
   return (
-    <Field key={field.name} data-invalid={invalid || undefined}>
+    <Field data-invalid={invalid || undefined}>
       <FieldLabel htmlFor={id}>
         {field.label}
         {field.required && <span className="text-destructive">*</span>}

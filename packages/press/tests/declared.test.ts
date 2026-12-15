@@ -18,7 +18,7 @@ describe('press\'s actions', () => {
     )
 
     expect(Object.values(standings)).not.toContain('undeclared')
-    expect(Object.keys(standings).filter((name) => standings[name] === 'public').sort()).toEqual(['signOut', 'submitForm'])
+    expect(Object.keys(standings).filter((name) => standings[name] === 'public').sort()).toEqual(['keepFormUpload', 'signFormUpload', 'signOut', 'submitForm'])
   })
 
   test('a probe of a panel action, with nothing to say which panel, is refused', async () => {

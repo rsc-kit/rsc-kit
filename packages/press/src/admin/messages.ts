@@ -66,6 +66,8 @@ export const english = {
   fileNotAccepted: 'That type of file is not accepted here.',
   /** `{size}` is the limit, written '2 MB'. */
   fileTooLarge: 'Choose a file of {size} or less.',
+  uploadExpired: 'That upload has expired. Choose the file again.',
+  uploadNeedsScript: 'Uploading here needs JavaScript. Turn it on and choose the file again.',
 
   // Buttons and what they say while they work.
   cancel: 'Cancel',
@@ -132,6 +134,11 @@ export const english = {
   // A custom field laid out full: the button that opens it over the window, and the one that closes it.
   openEditor: 'Open {label}',
   closeEditor: 'Done',
+
+  // A file on its way straight to storage.
+  uploading: 'Uploading…',
+  uploadUnfinished: 'Wait for the upload to finish.',
+  uploadFailed: 'The upload did not finish. Choose the file again.',
 
   // The frame: the sidebar, the light and dark switch, the user menu.
   toggleSidebar: 'Toggle Sidebar',

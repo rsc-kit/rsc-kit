@@ -751,9 +751,9 @@ export async function changed(...names: string[]): Promise<void> {
 export class MissingSigningSecret extends Error {
   constructor() {
     super(
-      "refreshOn and draft mode need a signing secret in production, the same on every instance: set RSC_SIGNING_SECRET " +
-        "to a long random string. Without one, each instance would sign with its own random key, and a tab or a " +
-        "draft cookie signed by one would be refused by the next.",
+      "refreshOn, draft mode and press's direct uploads need a signing secret in production, the same on every instance: set RSC_SIGNING_SECRET " +
+        "to a long random string. Without one, each instance would sign with its own random key, and a tab, a " +
+        "draft cookie or an upload signed by one would be refused by the next.",
     );
     this.name = "MissingSigningSecret";
   }
@@ -843,7 +843,7 @@ async function key(): Promise<CryptoKey> {
       if (!warnedRandom) {
         warnedRandom = true;
         console.warn(
-          "[rsc-kit] refreshOn and draft mode are signing with a random key, which is fine for one dev server. " +
+          "[rsc-kit] refreshOn, draft mode and press's direct uploads are signing with a random key, which is fine for one dev server. " +
             "Set RSC_SIGNING_SECRET before running more than one instance.",
         );
       }

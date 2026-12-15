@@ -3957,11 +3957,28 @@ GIF, WebP, AVIF, PDF), and one with nothing provable under it ('text/*',
 'video/*') throws when the field is defined - name the types ('text/csv,.csv'). Make the property
 .nullable() for a Remove button that saves null. Old files are not deleted.
 
+UPLOADS STRAIGHT TO THE BUCKET (presigned): storage is { presign, claim, put? }
+instead of { put }. The app's choice and the app's code; press ships no signing.
+  presign({ field, tenant, record, name, type, size, accept, maxSize }) =>
+    { url, key, method?, headers?, fields? }   asked as the file is chosen; PUT,
+    or a POST form when there are fields. Laravel: return ['key' => $key,
+    ...Storage::disk('s3')->temporaryUploadUrl($key, now()->addMinutes(10))].
+  claim(key, { field, tenant, record, accept, maxSize }) => what the record saves
+claim runs on save, after the rest of the form passes. It must check the bytes
+(sniff(blob) from @rsc-kit/press) and the size itself, refuse with an
+ActionValidationError under field, and COPY out of the temporary prefix, never
+move: a save refused later sends the same key again. Needs the bucket's CORS to
+allow the site, connect-src if there is a CSP, RSC_SIGNING_SECRET in production,
+and a lifecycle rule on the temporary prefix. put is the fallback without
+JavaScript; left out, such a form is refused under the field.
+
 A FIELD THE APP DRAWS (a page editor like Puck, a map): fields: { layout: {
 type: 'custom', component: Editor, layout: 'full' } } where Editor is a
 'use client' component taking CustomFieldProps<Value> from @rsc-kit/press:
-{ value, onChange, name, label, required, error, disabled, record } (record:
-the edited record's key, null on create). The value is any
+{ value, onChange, name, label, required, error, disabled, record, upload }
+(record: the edited record's key, null on create). upload(file) => { url } uses
+the field's own storage ({ type: 'custom', component, storage }), server or
+direct, and keeps the file at once, not on save. The value is any
 JSON, posted as JSON and checked by the form schema; a nested refusal lands on
 the field as "path: message". layout: 'full' opens it over the whole screen
 from a button (drawn only once opened). The stored value is in the server-sent

@@ -7,6 +7,7 @@ import { Button } from './components/ui/button.js'
 import { Field, FieldDescription, FieldError, FieldLabel } from './components/ui/field.js'
 import { useMessages } from './messages.js'
 import { RecordKey } from './record-key.js'
+import { BlockKind, Uploads, uploadNow } from './upload.js'
 
 /**
  * A field the app draws itself: its component edits the value, and press
@@ -29,6 +30,8 @@ export function CustomField({ id, field, value: stored, error }: { id: string; f
   const { pending } = useFormStatus()
   const messages = useMessages()
   const record = useContext(RecordKey)
+  const uploads = useContext(Uploads)
+  const block = useContext(BlockKind)
   const invalid = error !== undefined
 
   // Escape closes the editor, as a dialog's does - unless the editor used it.
@@ -44,6 +47,12 @@ export function CustomField({ id, field, value: stored, error }: { id: string; f
     return () => document.removeEventListener('keydown', close)
   }, [open])
 
+  const upload = async (file: File): Promise<{ url: string }> => {
+    if (!uploads) throw new Error(`[press] the custom field ${field.name} has no storage to upload to: { type: 'custom', component, storage }`)
+
+    return uploadNow(uploads, { field: field.name, block, file, failed: messages.uploadFailed })
+  }
+
   const control = (
     <Component
       value={value}
@@ -54,6 +63,7 @@ export function CustomField({ id, field, value: stored, error }: { id: string; f
       error={error}
       disabled={pending}
       record={record}
+      upload={upload}
     />
   )
 

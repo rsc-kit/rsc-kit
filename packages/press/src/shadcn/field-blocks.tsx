@@ -7,6 +7,7 @@ import { FieldDescription, FieldError, FieldGroup, FieldLegend, FieldSet } from 
 import { FieldList } from './fields.js'
 import { format } from '../admin/messages.js'
 import { useMessages } from './messages.js'
+import { BlockKind } from './upload.js'
 
 interface Item {
   key: string
@@ -98,11 +99,14 @@ export function BlocksField({ field, value, error }: { field: FieldSpec; value: 
             </div>
             <div className="p-3">
               <FieldGroup>
-                <FieldList
-                  fields={kind.fields.map((inner) => ({ ...inner, name: base + inner.name }))}
-                  values={Object.fromEntries(Object.entries(item.data).map(([name, data]) => [base + name, data]))}
-                  error={error}
-                />
+                <BlockKind value={kind.name}>
+                  <FieldList
+                    base={base}
+                    fields={kind.fields.map((inner) => ({ ...inner, name: base + inner.name }))}
+                    values={Object.fromEntries(Object.entries(item.data).map(([name, data]) => [base + name, data]))}
+                    error={error}
+                  />
+                </BlockKind>
               </FieldGroup>
             </div>
             {error(`${field.name}.${index}`) && <FieldError className="px-3 pb-3">{error(`${field.name}.${index}`)}</FieldError>}

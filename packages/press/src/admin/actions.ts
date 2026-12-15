@@ -7,11 +7,12 @@ import { flash } from '@rsc-kit/core/flash'
 import { redirect } from '@rsc-kit/core/redirect'
 import { revalidate } from '@rsc-kit/core/revalidate'
 import { digestOf, fetchManifest, newInstallation } from '../installable.js'
-import { args, one, pressAction } from '../actionClient.js'
+import { args, one, pressAction, uploadRequest } from '../actionClient.js'
 import { allowOf, contextOf, panelAt, pathAt, resourceIn, tellAll } from './registry.js'
-import { allows, bulkToast, discard, granted, parse, relatedIn, tellable, WrittenError } from '../resource.js'
+import { allows, bulkToast, discard, granted, parse, relatedIn, tellable, uploadSlot, WrittenError } from '../resource.js'
 import type { Operation, Resource, SourceContext } from '../resource.js'
 import type { StoredUpload } from '../resource.js'
+import { keepUpload, signUpload } from '../uploading.js'
 import { counted, format, nouns } from './messages.js'
 import type { Messages } from './messages.js'
 
@@ -100,6 +101,45 @@ export const previewRecord = onResource.args(args('string', 'string', 'string'))
   redirect(at as never)
 })
 
+/** What a resource's uploads are signed for: one panel's resource, so not another's field of the same name. */
+const uploadForm = (path: string, name: string) => `panel:${path}/${name}`
+
+/** At a field of the resource's form that takes uploads, for a visitor who may save that form. */
+async function uploadAt(ctx: { resource: Resource; context: SourceContext }, [path, name, id]: readonly [string, string, string | null], field: string, block: string | null) {
+  const { resource, context } = ctx
+
+  await mustBeAllowed(resource, id === null ? 'create' : 'update', context)
+
+  // An edit's uploads are filed under its record, so it must be one of theirs.
+  if (id !== null && !(await resource.source.find(id, context))) throw new Error(`[press] no ${name} ${id} here`)
+
+  const slot = uploadSlot(id === null ? resource.fields : resource.editFields, field, block)
+
+  if (!slot) throw new Error(`[press] ${name} has no field ${field} that takes uploads`)
+
+  return { slot, scope: { form: uploadForm(path, name), tenant: context.tenant, record: id }, words: await wordsAt(path) }
+}
+
+/** A file chosen in the form, about to go straight to storage: the app signs where, for whoever may save the form. */
+export const signRecordUpload = onResource
+  .args(args('string', 'string', 'string?'))
+  .input(uploadRequest)
+  .handler(async ({ args: bound, input, ctx }) => {
+    const { slot, scope, words } = await uploadAt(ctx, bound, input.field, input.block)
+
+    return signUpload(slot, input, scope, words)
+  })
+
+/** A custom field's upload, kept now: its editor shows it before the form is saved. */
+export const keepRecordUpload = onResource
+  .args(args('string', 'string', 'string?'))
+  .input(formData)
+  .handler(async ({ args: bound, input: form, ctx }) => {
+    const { slot, scope, words } = await uploadAt(ctx, bound, String(form.get('field')), form.has('block') ? String(form.get('block')) : null)
+
+    return keepUpload(slot, form, scope, words)
+  })
+
 /**
  * One save for every resource, bound by the page:
  * saveRecord.bind(null, '/admin', 'products', id). The resource's own schema
@@ -127,6 +167,8 @@ export const saveRecord = onResource
   const parsed = await parse(target, form, {
     current: current as Record<string, unknown> | null,
     tenant: context.tenant,
+    record: id,
+    form: uploadForm(path, name),
     stored,
     messages,
     // A relation's value is an id the browser sent, so it is looked up as the

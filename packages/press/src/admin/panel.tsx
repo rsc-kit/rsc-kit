@@ -8,6 +8,7 @@ import {
   bulkRecords,
   deleteRecord,
   installPlugin,
+  keepRecordUpload,
   previewRecord,
   resourceAction,
   reviewPlugin,
@@ -15,6 +16,7 @@ import {
   saveRecord,
   secretCopied,
   signOut,
+  signRecordUpload,
   switchTenant,
   uninstallPlugin,
 } from './actions.js'
@@ -24,8 +26,9 @@ import type { PanelPlugin } from '../plugin.js'
 import { allowOf, askerOf, contextOf, paramsAt, pathAt, registerPanel, resourcesFor, segmentsOf, unguarded, viewable } from './registry.js'
 import type { Asker, Authorize } from './registry.js'
 import type { PanelHandle, PanelParams, PanelVisit, Tenancy } from './registry.js'
-import { allows, countOf, filterQuery, granted, humanize, relatedRows } from '../resource.js'
+import { allows, countOf, filterQuery, granted, humanize, relatedRows, uploadsItself } from '../resource.js'
 import type { Column, Field, Filter, Option, Resource, SourceContext } from '../resource.js'
+import type { UploadActions } from '../uploads.js'
 import type { AdminTheme, NavItem, PanelUser, PluginsProps, TableRowData } from './theme.js'
 import { format, merged, nouns } from './messages.js'
 import type { Messages } from './messages.js'
@@ -262,6 +265,13 @@ export function definePanel(definition: PanelDefinition) {
       )
 
     return filled(editing ? resource.editFields : resource.fields)
+  }
+
+  /** The actions a form's controls upload with, for a form with a field that does. */
+  function uploadsOf(base: string, resource: Resource, id: string | null): { uploads?: UploadActions } {
+    if (!uploadsItself(id === null ? resource.fields : resource.editFields)) return {}
+
+    return { uploads: { sign: signRecordUpload.bind(null, base, resource.name, id), keep: keepRecordUpload.bind(null, base, resource.name, id) } }
   }
 
   // What every part of one visit asks: may this visitor be here, in which
@@ -804,6 +814,7 @@ export function definePanel(definition: PanelDefinition) {
         fields={await fieldsFor(resource, context)}
         values={{}}
         record={null}
+        {...uploadsOf(base, resource, null)}
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
         submit={format(messages.createSubmit, named)}
         cancel={to(base, resource.name)}
@@ -832,6 +843,7 @@ export function definePanel(definition: PanelDefinition) {
         fields={editable(editFields)}
         values={valuesFor(editFields, record, true)}
         record={id}
+        {...uploadsOf(base, resource, id)}
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
         submit={messages.saveChanges}
         cancel={to(base, resource.name)}

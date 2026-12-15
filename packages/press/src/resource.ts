@@ -19,6 +19,8 @@ import type { HostAction, HostFields } from './forms/host.js'
 import { isBlueprint } from './forms/brand.js'
 import { shown, slugify } from './conditions.js'
 import { english, format } from './admin/messages.js'
+import { claiming, isToken, keyIn, refusalOf } from './uploading.js'
+import type { UploadScope, UploadSlot, UploadWords } from './uploading.js'
 import type { Messages } from './admin/messages.js'
 import { instantOf } from './dates.js'
 import type { Derivation, Read, Visibility } from './conditions.js'
@@ -156,6 +158,14 @@ export interface CustomFieldProps<Value = unknown> {
    * record, and on a form that is not a resource's.
    */
   record: string | null
+  /**
+   * Uploads a file to the field's `storage` and answers the url to put in the
+   * value: straight to the bucket where the storage has `presign`, through
+   * the server where it has `put`. Rejects with a message to show. The file
+   * is kept at once - the form may never be saved - so a sweep for urls no
+   * record names is the app's.
+   */
+  upload: (file: File) => Promise<{ url: string }>
 }
 
 /**
@@ -229,6 +239,8 @@ export interface Field {
   accept?: string
   /** A file or image field's largest file, in bytes. */
   maxSize?: number
+  /** Set by press on a file or image field whose storage has `presign`: the browser sends the file there as it is chosen. */
+  direct?: boolean
   /** The schema allows null: a file field that is emptied saves null, so the source clears it. */
   nullable?: boolean
   /**
@@ -902,9 +914,9 @@ export type FieldOverride = Partial<Pick<Field, 'type' | 'label' | 'description'
   options?: (string | Option)[]
   /** The kinds a blocks field offers: { type: 'blocks', blocks: [hero, features] }. */
   blocks?: BlockLike[]
-  /** Where a file or image field keeps what is uploaded. Required for one. */
+  /** Where a file or image field keeps what is uploaded - required for one - and where a custom field's `upload` does. */
   storage?: Storage
-  /** A file or image field's types. An image field takes PNG, JPEG, WebP, GIF and AVIF unless it says. */
+  /** The types uploads may be. An image field, and a custom field's `upload`, take PNG, JPEG, WebP, GIF and AVIF unless they say. */
   accept?: string
   /** A file or image field's largest file, in bytes. */
   maxSize?: number
@@ -926,6 +938,26 @@ const schemasOf = new WeakMap<Field, Map<string, FormSchema>>()
 
 /** A file field's storage, kept beside it for the same reason. */
 const storageOf = new WeakMap<Field, Storage>()
+
+/**
+ * The field a form's control names for an upload - `cover`, or
+ * `content.2.image` in a block of the kind it says - or null when it is not
+ * one that takes uploads. The name is the browser's, so it is looked up.
+ */
+export function uploadSlot(fields: Field[], path: string, block: string | null): UploadSlot | null {
+  const inside = block === null ? null : /^(.+)\.\d{1,4}\.([^.]+)$/.exec(path)
+  const name = inside ? inside[2]! : path
+  const held = inside ? fields.find((field) => field.name === inside[1])?.blocks?.find((kind) => kind.name === block)?.fields : fields
+  const field = held?.find((candidate) => candidate.name === name)
+  const storage = field && storageOf.get(field)
+
+  return field && storage ? { field, storage, path, place: inside ? `${inside[1]}/${block}/${name}` : name } : null
+}
+
+/** Whether a form has a field whose control uploads for itself, at the top or in a block. */
+export function uploadsItself(fields: Field[]): boolean {
+  return fields.some((field) => field.direct || (field.type === 'custom' && storageOf.has(field)) || field.blocks?.some((block) => uploadsItself(block.fields)))
+}
 
 /** A bare option labelled for reading, or one the app labelled itself. */
 function optionOf(option: string | Option): Option {
@@ -949,11 +981,19 @@ function applied(override: FieldOverride | undefined): Partial<Field> {
 
 /** Keeps a blocks field's schemas, and a file field's storage, where parse() finds them. */
 function withSchemas(field: Field, override: FieldOverride | undefined): Field {
-  if (field.type === 'file' || field.type === 'image') {
+  const uploads = field.type === 'file' || field.type === 'image'
+
+  if (uploads || (field.type === 'custom' && override?.storage)) {
     if (!override?.storage) throw new Error(`[press] the ${field.type} field ${field.name} needs storage: where an upload is kept`)
 
+    const { put, presign, claim } = override.storage as { put?: unknown; presign?: unknown; claim?: unknown }
+
+    if (!put && !presign) throw new Error(`[press] the storage of ${field.name} needs put, or presign and claim: how an upload is kept`)
+    if (!presign !== !claim) throw new Error(`[press] the storage of ${field.name} has ${presign ? 'presign and no claim' : 'claim and no presign'}; an upload is signed by one and kept by the other`)
+
     storageOf.set(field, override.storage)
-    if (field.type === 'image' && field.accept === undefined) field.accept = IMAGE_TYPES
+    if (presign && uploads) field.direct = true
+    if (field.type !== 'file' && field.accept === undefined) field.accept = IMAGE_TYPES
 
     const nothing = admitsNothing(field.accept ?? '')
 
@@ -963,8 +1003,6 @@ function withSchemas(field: Field, override: FieldOverride | undefined): Field {
           'PNG, JPEG, GIF, WebP, AVIF, PDF. Name the types: accept: \'text/csv,.csv\'',
       )
     }
-
-    return field
   }
 
   if (field.type === 'custom' && typeof field.component !== 'function' && typeof field.component !== 'object') {
@@ -1239,6 +1277,11 @@ function customFrom(field: Field, form: FormData): [string, unknown][] {
  */
 function fileFrom(field: Field, form: FormData): [string, unknown][] {
   const sent = form.getAll(field.name)
+  const uploaded = field.direct && sent.find((entry) => typeof entry === 'string' && isToken(entry))
+
+  // Already in the bucket: the file, if the input posted it too, is the same one.
+  if (uploaded) return [[field.name, uploaded]]
+
   const chosen = sent.find((entry): entry is File => typeof entry !== 'string' && entry.size > 0)
 
   if (chosen) return [[field.name, chosen]]
@@ -1333,14 +1376,12 @@ async function checkBlocks(fields: Field[], values: Record<string, unknown>, app
 
 export type Parsed<Values> = { ok: true; values: Values } | { ok: false; errors: Record<string, string[]> }
 
-/** What an upload is refused with: a panel's messages, or English. */
-type UploadWords = Pick<Messages, 'chooseFile' | 'chooseImage' | 'fileNotAccepted' | 'fileTooLarge'>
-
 /** An upload waiting for the rest of the form to pass. */
 interface Upload {
   path: string
-  file: File
   storage: Storage
+  /** Keeps it: put() for a file that came with the form, claim() for one already in the bucket. */
+  store: () => Promise<string>
   keep: (value: string) => void
 }
 
@@ -1364,6 +1405,8 @@ async function uploadsIn(
   uploads: Upload[],
   refused: Record<string, string[]>,
   words: UploadWords,
+  scope: UploadScope,
+  place = '',
 ) {
   for (const field of fields) {
     const path = at + field.name
@@ -1376,13 +1419,25 @@ async function uploadsIn(
         const spec = field.blocks?.find((candidate) => candidate.name === item.type)
         const same = before.filter((block) => block?.type === item.type && block.data).map((block) => block.data!)
 
-        if (spec) await uploadsIn(spec.fields, item.data, had && same, `${path}.${index}.`, uploads, refused, words)
+        if (spec) await uploadsIn(spec.fields, item.data, had && same, `${path}.${index}.`, uploads, refused, words, scope, `${place}${field.name}/${item.type}/`)
       }
 
       continue
     }
 
     if (field.type !== 'file' && field.type !== 'image') continue
+
+    const storage = storageOf.get(field)!
+    const keep = (kept: string) => (values[field.name] = kept)
+
+    if (typeof value === 'string' && storage.claim && isToken(value)) {
+      const key = await keyIn(value, place + field.name, scope)
+
+      if (key === null) refused[path] = [words.uploadExpired]
+      else uploads.push({ path, storage, keep, store: () => storage.claim(key, claiming(field, path, scope)) })
+
+      continue
+    }
 
     if (typeof value === 'string' && !had?.some((record) => record[field.name] === value)) {
       if (field.nullable && had) values[field.name] = null
@@ -1391,10 +1446,10 @@ async function uploadsIn(
 
     if (value instanceof Blob) {
       const file = value as File
+      const refusal = storage.put ? await refusalOf(field, file, words) : words.uploadNeedsScript
 
-      if (!(await accepts(field.accept, file))) refused[path] = [field.type === 'image' ? words.chooseImage : words.fileNotAccepted]
-      else if (field.maxSize !== undefined && file.size > field.maxSize) refused[path] = [format(words.fileTooLarge, { size: sizeOf(field.maxSize) })]
-      else uploads.push({ path, file, storage: storageOf.get(field)!, keep: (kept) => (values[field.name] = kept) })
+      if (refusal !== null) refused[path] = [refusal]
+      else uploads.push({ path, storage, keep, store: () => storage.put!(file, { field: path, tenant: scope.tenant, record: scope.record }) })
 
       continue
     }
@@ -1443,6 +1498,7 @@ export interface StoredUpload {
   field: string
   storage: Storage
   tenant: Tenant | null
+  record: string | null
 }
 
 export interface ParseOptions {
@@ -1455,6 +1511,10 @@ export interface ParseOptions {
   current?: Record<string, unknown> | null
   /** Handed to storage with each upload. */
   tenant?: Tenant | null
+  /** And the key of the record being edited. */
+  record?: string | null
+  /** Which form this is, as its uploads were signed for: one signed for another form is refused. */
+  form?: string
   /**
    * A check the schema cannot make - a relation that must be one of the
    * visitor's - run once the form has passed and before any file is stored.
@@ -1486,7 +1546,7 @@ export class WrittenError extends Error {
 export async function discard(stored: StoredUpload[]): Promise<void> {
   for (const upload of stored.splice(0)) {
     try {
-      await upload.storage.remove?.(upload.value, { field: upload.field, tenant: upload.tenant })
+      await upload.storage.remove?.(upload.value, { field: upload.field, tenant: upload.tenant, record: upload.record })
     } catch (error) {
       console.error(`[press] the upload ${upload.value} was stored for a save that did not happen, and could not be removed`, error)
     }
@@ -1510,6 +1570,7 @@ export async function parse<Schema extends FormSchema>(
   const kept = keptWriteOnly(target.fields, values, options.current)
 
   keptInBlocks(target.fields, values, options.current)
+  const scope: UploadScope = { form: options.form ?? '', tenant: options.tenant ?? null, record: options.record ?? null }
   const uploads: Upload[] = []
   const refused: Record<string, string[]> = {}
   const also = async (checked: Record<string, unknown>): Promise<Parsed<ValuesOf<Schema>> | null> => {
@@ -1518,7 +1579,7 @@ export async function parse<Schema extends FormSchema>(
     return Object.keys(errors).length > 0 ? { ok: false, errors } : null
   }
 
-  await uploadsIn(target.fields, values, options.current === undefined ? null : options.current ? [options.current] : [], '', uploads, refused, options.messages ?? english)
+  await uploadsIn(target.fields, values, options.current === undefined ? null : options.current ? [options.current] : [], '', uploads, refused, options.messages ?? english, scope)
 
   if (uploads.length === 0 && Object.keys(refused).length === 0) {
     const checked = without(await check(target, values, true), kept)
@@ -1536,16 +1597,15 @@ export async function parse<Schema extends FormSchema>(
 
   if (unrelated) return unrelated
 
-  const tenant = options.tenant ?? null
   const stored = options.stored ?? []
 
   // A storage that fails part way, or answers what the schema then refuses,
   // is a save that did not happen either.
   try {
     for (const upload of uploads) {
-      const value = await upload.storage.put(upload.file, { field: upload.path, tenant })
+      const value = await upload.store()
 
-      stored.push({ value, field: upload.path, storage: upload.storage, tenant })
+      stored.push({ value, field: upload.path, storage: upload.storage, tenant: scope.tenant, record: scope.record })
       upload.keep(value)
     }
   } catch (error) {

@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { Field, Filter, Format, FormSection, TableMode, Tenant } from '../resource.js'
+import type { UploadActions } from '../uploads.js'
 import type { Messages } from './messages.js'
 
 /**
@@ -246,6 +247,11 @@ export interface FormProps extends Worded {
   values: Record<string, unknown>
   /** The key of the record being edited; null on a create page. A custom field is handed it. */
   record: string | null
+  /**
+   * For a control that uploads as a file is chosen - a field with `direct`, a
+   * custom field's `upload`. Absent when the form has none.
+   */
+  uploads?: UploadActions
   /** Headings over the fields, as the resource says them; absent for one plain list. */
   sections?: FormSection[]
   /** The submit button's words: Create product, Save changes. */

@@ -10,7 +10,9 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { FieldGroup } from './components/ui/field.js'
 import { FieldList, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
+import type { UploadActions } from '../uploads.js'
 import { RecordKey } from './record-key.js'
+import { Uploads } from './upload.js'
 
 /**
  * Every resource's create and edit form, drawn from its fields. Uncontrolled:
@@ -31,6 +33,7 @@ export function ResourceForm({
   fields,
   values,
   record = null,
+  uploads = null,
   sections,
   submit,
   cancel,
@@ -40,6 +43,8 @@ export function ResourceForm({
   values: Record<string, unknown>
   /** The key of the record being edited, for a custom field; null on a create page. */
   record?: string | null
+  /** For a control that uploads a file itself; null when the form has none. */
+  uploads?: UploadActions | null
   sections?: FormSection[]
   submit: string
   cancel: string
@@ -51,56 +56,58 @@ export function ResourceForm({
 
   return (
     <RecordKey value={record}>
-      <Form action={action} ref={form}>
-        {({ pending, error: server, formError: given, formRetryAfter }) => {
-          // The browser's message while the field is still wrong, else the server's.
-          const error = (name: string) => browser[name] ?? server(name)
-          const formError = refusedIn(messages, given, formRetryAfter)
-          const buttons = (
-            <>
-              <Button variant="outline" nativeButton={false} render={<Link href={cancel as never} />}>
-                {messages.cancel}
-              </Button>
-              <Button type="submit" disabled={pending}>
-                {pending ? messages.saving : submit}
-              </Button>
-            </>
-          )
-          const refused = formError && (
-            <p role="alert" className="text-sm text-destructive">
-              {formError}
-            </p>
-          )
-
-          if (sections && sections.length > 0) {
-            return (
-              <div className="flex max-w-2xl flex-col gap-6">
-                {groupsOf(sections, fields).map(({ section, fields: held }, index) => (
-                  <Section key={section?.title ?? `rest-${index}`} section={section} erred={held.some((field) => error(field.name) !== undefined)}>
-                    <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
-                      <FieldList fields={held} values={values} error={error} hidden={hidden} {...(section?.columns ? { columns: section.columns } : {})} />
-                    </FieldGroup>
-                  </Section>
-                ))}
-                {refused}
-                <div className="flex justify-end gap-2">{buttons}</div>
-              </div>
+      <Uploads value={uploads}>
+        <Form action={action} ref={form}>
+          {({ pending, error: server, formError: given, formRetryAfter }) => {
+            // The browser's message while the field is still wrong, else the server's.
+            const error = (name: string) => browser[name] ?? server(name)
+            const formError = refusedIn(messages, given, formRetryAfter)
+            const buttons = (
+              <>
+                <Button variant="outline" nativeButton={false} render={<Link href={cancel as never} />}>
+                  {messages.cancel}
+                </Button>
+                <Button type="submit" disabled={pending}>
+                  {pending ? messages.saving : submit}
+                </Button>
+              </>
             )
-          }
+            const refused = formError && (
+              <p role="alert" className="text-sm text-destructive">
+                {formError}
+              </p>
+            )
 
-          return (
-            <Card className="max-w-2xl">
-              <CardContent>
-                <FieldGroup>
-                  <FieldList fields={fields} values={values} error={error} hidden={hidden} />
+            if (sections && sections.length > 0) {
+              return (
+                <div className="flex max-w-2xl flex-col gap-6">
+                  {groupsOf(sections, fields).map(({ section, fields: held }, index) => (
+                    <Section key={section?.title ?? `rest-${index}`} section={section} erred={held.some((field) => error(field.name) !== undefined)}>
+                      <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
+                        <FieldList fields={held} values={values} error={error} hidden={hidden} {...(section?.columns ? { columns: section.columns } : {})} />
+                      </FieldGroup>
+                    </Section>
+                  ))}
                   {refused}
-                </FieldGroup>
-              </CardContent>
-              <CardFooter className="justify-end gap-2 border-t">{buttons}</CardFooter>
-            </Card>
-          )
-        }}
-      </Form>
+                  <div className="flex justify-end gap-2">{buttons}</div>
+                </div>
+              )
+            }
+
+            return (
+              <Card className="max-w-2xl">
+                <CardContent>
+                  <FieldGroup>
+                    <FieldList fields={fields} values={values} error={error} hidden={hidden} />
+                    {refused}
+                  </FieldGroup>
+                </CardContent>
+                <CardFooter className="justify-end gap-2 border-t">{buttons}</CardFooter>
+              </Card>
+            )
+          }}
+        </Form>
+      </Uploads>
     </RecordKey>
   )
 }

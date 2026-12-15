@@ -1,6 +1,7 @@
 import { createActionClient } from '@rsc-kit/core/action'
 import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema'
 import { WrittenError } from './resource.js'
+import type { UploadRequest } from './uploads.js'
 
 /**
  * Press's own action client. Every action press exports is built on it, and
@@ -52,6 +53,24 @@ export function args<const K extends readonly Kind[]>(...kinds: K): StandardSche
           : { issues: [{ message: 'This page is out of date. Reload it and try again.' }] },
     },
   }
+}
+
+/** What a form's control sends to have an upload signed. */
+export const uploadRequest: StandardSchemaV1<UploadRequest, UploadRequest> = {
+  '~standard': {
+    version: 1,
+    vendor: 'press',
+    validate: (value) => {
+      const { field, block = null, name, type, size } = (typeof value === 'object' && value !== null ? value : {}) as Partial<UploadRequest>
+      const fits =
+        [field, name, type].every((part) => typeof part === 'string' && part.length <= 1024) &&
+        (block === null || typeof block === 'string') &&
+        Number.isSafeInteger(size) &&
+        size! >= 0
+
+      return fits ? { value: { field, block, name, type, size } as UploadRequest } : { issues: [{ message: 'This page is out of date. Reload it and try again.' }] }
+    },
+  },
 }
 
 /** The one value sent after them: a row's id, a list of ids. */

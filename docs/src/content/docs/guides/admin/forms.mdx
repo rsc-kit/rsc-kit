@@ -187,6 +187,7 @@ nearer the cause.
 | `error` | The schema's message, while the field is refused. |
 | `disabled` | `true` while the form is saving. |
 | `record` | The key of the record being edited, `null` on a create page - what an upload inside the editor files its pictures under. |
+| `upload` | Sends a file to the field's `storage` and answers `{ url }`. [Uploads inside a custom field](/guides/admin/uploads/#uploads-inside-a-custom-field). |
 
 `layout: 'full'` is for an editor that needs the room: the form shows a button,
 and the editor opens over the whole screen until it is closed. Closing it -

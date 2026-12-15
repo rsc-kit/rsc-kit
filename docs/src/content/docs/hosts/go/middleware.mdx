@@ -63,12 +63,18 @@ reg.Middleware("owns-order", func(ctx context.Context, _ string) error {
 
 ```go
 reg.Middleware("throttle", func(ctx context.Context, rule string) error {
-    if !limiter.Allow(rsckit.ClientIP(ctx), rule) { // the visitor's address, not the renderer's
-        return rsckit.Refuse(429, "slow down")
+    // the visitor's address, not the renderer's
+    if wait := limiter.Wait(rsckit.ClientIP(ctx), rule); wait > 0 {
+        return rsckit.RefuseFor(wait, "slow down")
     }
     return nil
 })
 ```
+
+`limiter` is your own. `RefuseFor` refuses with a 429 that says how long to
+wait. When an action is refused with it, the response has `Retry-After`, which
+a CDN in front of the app can read. `rsckit.Refuse(429, "slow down")` is the
+same without a wait.
 
 `ClientIP` is read only once the secret matched, and is empty when there is no
 visitor. One page load asks once, so a throttle counts it once.

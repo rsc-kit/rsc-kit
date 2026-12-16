@@ -133,7 +133,8 @@ app can read: the action answers **429** with `Retry-After`, and with
 `Vary: X-RSC-Action`, since every action posts to one url and a hold on that
 url alone would stop signing out because signing in was refused. The form
 still shows your message; the browser reads it whatever the status. A form
-posted without JavaScript answers 429 with `Retry-After` too.
+posted without JavaScript answers 429 with `Retry-After` too. Give
+`retryAfter`: without it a CDN or edge has no wait to hold the client for.
 
 An app on [ideal-auth](https://github.com/ramonmalcolm10/ideal-auth) already
 has this: its `createRateLimiter` takes the same store, and the

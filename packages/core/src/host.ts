@@ -2136,7 +2136,11 @@ export function createRscHandler(
             ...retryAfter(limit),
             "Content-Type": HTML_TYPE,
             [HEADER.layouts]: chain.join(","),
-            Vary: VARY_ON_RSC,
+            // A refused form post is never a payload, and what holds a client
+            // after a 429 may read only a few names here. The one that counts
+            // is the one a browser's action carries and this post does not:
+            // with it, a hold on this form is not a hold on those.
+            Vary: limit !== undefined ? HEADER.action : VARY_ON_RSC,
             // The page's second url, for one kind of browser: not one to index.
             ...(askedWithoutScript(request.headers) ? { "X-Robots-Tag": "noindex" } : {}),
             // The answer to a post is the result of something that happened

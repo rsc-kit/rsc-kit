@@ -81,28 +81,41 @@ server carries every byte of it. With `presign` and `claim` the browser sends
 it to the bucket itself:
 
 ```ts title="src/storage.ts"
+import { CopyObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { ActionValidationError } from '@rsc-kit/core/action'
-import { sniff, type Storage } from '@rsc-kit/press'
+import { acceptsStored, sniff, type Storage } from '@rsc-kit/press'
+
+const bucket = process.env.AWS_BUCKET!
+const s3 = new S3Client({ region: process.env.AWS_REGION, endpoint: process.env.AWS_ENDPOINT })
 
 export const uploads: Storage = {
   // A file was chosen: where the browser sends it.
   presign() {
-    const key = `tmp/${crypto.randomUUID()}`
+    const key = `rsc-tmp/${crypto.randomUUID()}`
 
     return { key, url: Bun.s3.presign(key, { method: 'PUT', expiresIn: 600 }) }
   },
   // The form was saved: keep it, and answer what the record saves.
-  async claim(key, { field, maxSize }) {
+  async claim(key, { field, accept, maxSize }) {
     const sent = Bun.s3.file(key)
-    const type = await sniff(sent)
+    const start = new Blob([await sent.slice(0, 64).arrayBuffer()])
 
-    if (!type || (maxSize && (await sent.stat()).size > maxSize)) {
+    if (!(await acceptsStored(accept, start)) || (maxSize && (await sent.stat()).size > maxSize)) {
       throw new ActionValidationError({ [field]: ['Choose another file.'] })
     }
 
     const kept = `uploads/${crypto.randomUUID()}`
 
-    await Bun.s3.write(kept, sent, { type })
+    // The bucket copies it: none of the file comes through your server.
+    await s3.send(
+      new CopyObjectCommand({
+        Bucket: bucket,
+        CopySource: `${bucket}/${key}`,
+        Key: kept,
+        MetadataDirective: 'REPLACE',
+        ContentType: (await sniff(start)) ?? 'application/octet-stream',
+      }),
+    )
 
     return `https://cdn.example.com/${kept}`
   },
@@ -124,13 +137,20 @@ Four things are yours to set up:
   by that form, in that tenant, in the last day.
   [Secrets](/hosts/deployment/secrets/) says how to make one.
 - **The temporary prefix empties itself.** A form may never be saved, so give
-  `tmp/` a lifecycle rule that deletes what is older than a day or two.
+  `rsc-tmp/` a lifecycle rule that deletes what is older than a day or two.
 
 In `claim`, **check the file** - press compared what the browser said about it
 with `accept` and `maxSize` before asking for a url, but never saw the bytes,
-and a signed `PUT` does not limit the size. And **copy it, do not move it**: if
-the save is refused after that, the visitor sends the form again with the same
-key.
+and a signed `PUT` does not limit the size. `acceptsStored(accept, blob)` reads
+the first 64 bytes: an image or a PDF has to be one `accept` names, and a file
+with nothing to tell it by, such as a CSV or an SVG, passes only where `accept`
+names such a type. Serve those with a type you choose, never the one the
+browser sent.
+
+And **copy it, do not move it**: if the save is refused after that, the visitor
+sends the form again with the same key. Use your bucket's own copy, S3's
+`CopyObject`. `Bun.s3` has none, and `Bun.s3.write(kept, sent)` downloads the
+file and uploads it again.
 
 `presign` is given the file's `name`, `type` and `size`, and both are given
 `field`, `tenant`, `record`, `accept` and `maxSize`. It may also answer
@@ -154,18 +174,19 @@ class Uploads
 {
     public function presign(): array
     {
-        $key = 'tmp/'.Str::uuid();
+        $key = 'rsc-tmp/'.Str::uuid();
 
         // ['url' => …, 'headers' => …], which is what press reads.
         return ['key' => $key, ...Storage::disk('s3')->temporaryUploadUrl($key, now()->addMinutes(10))];
     }
 
-    public function claim(string $key, string $field, ?int $maxSize): string
+    public function claim(string $key, string $field, ?string $accept, ?int $maxSize): string
     {
         $disk = Storage::disk('s3');
+        $types = explode(',', $accept ?? 'image/png,image/jpeg,image/webp');
         $type = (new \finfo(FILEINFO_MIME_TYPE))->buffer(fread($disk->readStream($key), 1024));
 
-        if (! in_array($type, ['image/png', 'image/jpeg', 'image/webp']) || ($maxSize && $disk->size($key) > $maxSize)) {
+        if (! in_array($type, $types) || ($maxSize && $disk->size($key) > $maxSize)) {
             throw ValidationException::withMessages([$field => 'Choose another file.']);
         }
 
@@ -180,9 +201,12 @@ class Uploads
 ```ts title="src/storage.ts"
 export const uploads: Storage = {
   presign: () => rpc('Uploads.presign'),
-  claim: (key, { field, maxSize }) => rpc('Uploads.claim', key, field, maxSize ?? null),
+  claim: (key, { field, accept, maxSize }) => rpc('Uploads.claim', key, field, accept ?? null, maxSize ?? null),
 }
 ```
+
+This `claim` compares types, so it needs an `accept` that lists them, as an
+image field's does: `application/pdf`, not `.pdf` or `image/*`.
 
 ## With a Laravel or Go backend
 

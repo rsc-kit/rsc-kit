@@ -81,7 +81,7 @@ server carries every byte of it. With `presign` and `claim` the browser sends
 it to the bucket itself:
 
 ```ts title="src/storage.ts"
-import { CopyObjectCommand, S3Client } from '@aws-sdk/client-s3'
+import { CopyObjectCommand, GetObjectCommand, S3Client, type S3ServiceException } from '@aws-sdk/client-s3'
 import { ActionValidationError } from '@rsc-kit/core/action'
 import { acceptsStored, sniff, type Storage } from '@rsc-kit/press'
 
@@ -97,25 +97,39 @@ export const uploads: Storage = {
   },
   // The form was saved: keep it, and answer what the record saves.
   async claim(key, { field, accept, maxSize }) {
-    const sent = Bun.s3.file(key)
-    const start = new Blob([await sent.slice(0, 64).arrayBuffer()])
-
-    if (!(await acceptsStored(accept, start)) || (maxSize && (await sent.stat()).size > maxSize)) {
-      throw new ActionValidationError({ [field]: ['Choose another file.'] })
-    }
-
+    const refused = () => new ActionValidationError({ [field]: ['Choose another file.'] })
     const kept = `uploads/${crypto.randomUUID()}`
 
-    // The bucket copies it: none of the file comes through your server.
-    await s3.send(
-      new CopyObjectCommand({
-        Bucket: bucket,
-        CopySource: `${bucket}/${key}`,
-        Key: kept,
-        MetadataDirective: 'REPLACE',
-        ContentType: (await sniff(start)) ?? 'application/octet-stream',
-      }),
-    )
+    try {
+      // One request, so the bytes, the size and the ETag are the same file's.
+      const sent = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key, Range: 'bytes=0-63' }))
+      const start = new Blob([new Uint8Array(await sent.Body!.transformToByteArray())])
+      const size = Number(sent.ContentRange!.split('/')[1])
+
+      if (!(await acceptsStored(accept, start)) || (maxSize && size > maxSize)) throw refused()
+
+      // The bucket copies it: none of the file comes through your server.
+      await s3.send(
+        new CopyObjectCommand({
+          Bucket: bucket,
+          CopySource: `${bucket}/${key}`,
+          // Only the file that was checked: the signed url still works.
+          CopySourceIfMatch: sent.ETag,
+          Key: kept,
+          MetadataDirective: 'REPLACE',
+          // Never the type the browser sent. A CSV field lets HTML through,
+          // and served as HTML it is a page on your domain.
+          ContentType: (await sniff(start)) ?? 'application/octet-stream',
+          // For files anyone may see. The key is never written to again.
+          CacheControl: 'public, max-age=31536000, immutable',
+        }),
+      )
+    } catch (error) {
+      // Gone, changed since it was checked, or empty.
+      if ([404, 412, 416].includes((error as S3ServiceException).$metadata?.httpStatusCode ?? 0)) throw refused()
+
+      throw error
+    }
 
     return `https://cdn.example.com/${kept}`
   },
@@ -152,6 +166,11 @@ sends the form again with the same key. Use your bucket's own copy, S3's
 `CopyObject`. `Bun.s3` has none, and `Bun.s3.write(kept, sent)` downloads the
 file and uploads it again.
 
+**Copy only the file you checked.** The signed url works until it expires, so
+someone can send another file to the same key after the check. Read the start,
+the size and the `ETag` in one request, and give the copy that `ETag` as
+`CopySourceIfMatch`: the bucket answers 412 if the file has changed.
+
 `presign` is given the file's `name`, `type` and `size`, and both are given
 `field`, `tenant`, `record`, `accept` and `maxSize`. It may also answer
 `headers` the browser must send, or `fields` for a bucket that takes a signed
@@ -166,6 +185,7 @@ Laravel signs uploads for any S3 disk, so `presign` and `claim` can be two
 functions of yours there:
 
 ```php title="app/Rsc/Uploads.php"
+use Aws\S3\Exception\S3Exception;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -183,15 +203,37 @@ class Uploads
     public function claim(string $key, string $field, ?string $accept, ?int $maxSize): string
     {
         $disk = Storage::disk('s3');
-        $types = explode(',', $accept ?? 'image/png,image/jpeg,image/webp');
-        $type = (new \finfo(FILEINFO_MIME_TYPE))->buffer(fread($disk->readStream($key), 1024));
-
-        if (! in_array($type, $types) || ($maxSize && $disk->size($key) > $maxSize)) {
-            throw ValidationException::withMessages([$field => 'Choose another file.']);
-        }
-
+        $s3 = $disk->getClient();
+        $bucket = $disk->getConfig()['bucket'];
+        $source = $disk->path($key);
         $kept = 'uploads/'.Str::uuid();
-        $disk->copy($key, $kept);
+        $refused = ValidationException::withMessages([$field => 'Choose another file.']);
+
+        try {
+            // One request, so the bytes, the size and the ETag are the same file's.
+            $sent = $s3->getObject(['Bucket' => $bucket, 'Key' => $source, 'Range' => 'bytes=0-1023']);
+            $type = (new \finfo(FILEINFO_MIME_TYPE))->buffer((string) $sent['Body']);
+            $size = (int) Str::afterLast($sent['ContentRange'], '/');
+
+            if (! in_array($type, explode(',', $accept ?? 'image/png,image/jpeg,image/webp')) || ($maxSize && $size > $maxSize)) {
+                throw $refused;
+            }
+
+            // Not $disk->copy(): it keeps the type the browser sent, and
+            // copies whatever the key holds by now.
+            $s3->copyObject([
+                'Bucket' => $bucket,
+                'CopySource' => $bucket.'/'.$source,
+                'CopySourceIfMatch' => $sent['ETag'],
+                'Key' => $disk->path($kept),
+                'MetadataDirective' => 'REPLACE',
+                'ContentType' => $type,
+                'CacheControl' => 'public, max-age=31536000, immutable',
+            ]);
+        } catch (S3Exception $e) {
+            // Gone, changed since it was checked, or empty.
+            throw in_array($e->getStatusCode(), [404, 412, 416]) ? $refused : $e;
+        }
 
         return $disk->url($kept);
     }

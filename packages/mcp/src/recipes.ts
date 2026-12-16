@@ -3980,9 +3980,13 @@ claim runs on save, after the rest of the form passes. It must check the bytes
 (acceptsStored(accept, blob) from @rsc-kit/press; the first 64 are enough) and the
 size itself, refuse with an ActionValidationError under field, and COPY out of the
 temporary prefix (rsc-tmp/), never move: a save refused later sends the same key
-again. Copy INSIDE the bucket - CopyObject, Storage::copy() - not Bun.s3.write(kept,
-file), which downloads and re-uploads it; set the type from sniff(blob), else one
-you choose, never the one it was sent with. Needs the bucket's CORS to
+again. Copy INSIDE the bucket - CopyObject - not Bun.s3.write(kept, file), which
+downloads and re-uploads it, and not Laravel's $disk->copy(), which keeps the
+type the browser sent: MetadataDirective REPLACE with the type from sniff(blob),
+else one you choose. The signed url still works while claim runs, so another file
+can take the key after the check: read the first bytes, ContentRange's size and
+the ETag in ONE ranged GetObject, copy with CopySourceIfMatch: that ETag, and
+refuse on a 412. Needs the bucket's CORS to
 allow the site, connect-src if there is a CSP, RSC_SIGNING_SECRET in production,
 and a lifecycle rule on the temporary prefix. put is the fallback without
 JavaScript; left out, such a form is refused under the field.

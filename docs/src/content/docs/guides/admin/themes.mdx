@@ -58,8 +58,9 @@ English. The shadcn theme's Shell puts them in a context its client
 components read with `useMessages()`. See [Translating](/guides/admin/translating/).
 
 `Form` is handed `unsavedChanges`: whether to ask before what was typed is
-lost. Render [`<UnsavedChanges />`](/guides/forms/#warning-about-unsaved-changes)
-inside your form when it is `true`.
+lost. Pass it to your form as
+[`warnUnsaved`](/guides/forms/#warning-about-unsaved-changes), or draw the
+dialog yourself.
 
 A whole theme of your own fulfils `AdminTheme`, and TypeScript names each
 component it is missing.

@@ -106,3 +106,55 @@ test("the app's own dialog, for a link and for a button", async ({ page }) => {
   await expect(heading(page)).toHaveText('About')
   expect(seen).toEqual([])
 })
+
+/** The page opened, changed while its javascript is held back, and then hydrated. */
+async function changedEarly(page: Page, path: string, change: () => Promise<unknown>) {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+
+  await page.route('**/assets/*.js', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto(path, { waitUntil: 'commit' })
+  await page.locator('form').waitFor()
+  await change()
+  release()
+  await hydrated(page)
+  // The form hydrates a moment after the page says it has.
+  await page.waitForTimeout(500)
+}
+
+test('typed before the javascript arrived is unsaved too', async ({ page }) => {
+  const { seen } = dialogs(page)
+
+  await changedEarly(page, '/unsaved', () => page.locator('#title').fill('Lamps'))
+  await expect(page.locator('#title:visible')).toHaveValue('Lamps')
+  await tapLink(page, '/about')
+  await expect.poll(() => seen).toEqual([{ type: 'confirm', message: 'Leave the lamp?' }])
+  await expect(page).toHaveURL(/\/unsaved$/)
+})
+
+const early: [string, (page: Page) => Promise<unknown>, boolean][] = [
+  ['nothing', async () => {}, false],
+  ['a checkbox', (page) => page.locator('#live').uncheck(), true],
+  ['a radio', (page) => page.locator('#large').check(), true],
+  // An empty one: React puts a prefilled textarea back as it was sent.
+  ['a textarea', (page) => page.locator('#note').fill('three'), true],
+  ['a select', (page) => page.locator('#room').selectOption('den'), true],
+  ['a multiple select', (page) => page.locator('#tags').selectOption(['x', 'y']), true],
+]
+
+for (const [what, change, asks] of early) {
+  test(`changed before the javascript arrived: ${what}`, async ({ page }) => {
+    const { seen } = dialogs(page)
+
+    await changedEarly(page, '/unsaved/controls', () => change(page))
+    await tapLink(page, '/about')
+
+    if (asks) await expect.poll(() => seen).toHaveLength(1)
+    else await expect(heading(page)).toHaveText('About')
+
+    expect(seen).toHaveLength(asks ? 1 : 0)
+  })
+}

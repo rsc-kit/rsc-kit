@@ -45,6 +45,8 @@ const type = (value: string) =>
 
     input.value = value
     input.dispatchEvent(new window.Event('input', { bubbles: true }) as never)
+    // What asks is loaded, not bundled.
+    await new Promise((resolve) => setTimeout(resolve, 5))
   })
 
 const click = (selector: string, init: MouseEventInit = {}) =>
@@ -67,17 +69,17 @@ const closing = () => {
   return event.defaultPrevented
 }
 
-const page = (action: (form: FormData) => Promise<unknown> = async () => ({}), guard = <UnsavedChanges message="Leave?" />) => (
+const page = (action: (form: FormData) => Promise<unknown> = async () => ({}), dialog?: React.ReactNode) => (
   <>
-    <Form action={action}>
+    <Form action={action} warnUnsaved={dialog ? false : 'Leave?'}>
       <input name="title" defaultValue="Lamp" />
-      {guard}
+      {dialog}
     </Form>
     <Link href={'/next' as never}>next</Link>
   </>
 )
 
-describe('<UnsavedChanges />', () => {
+describe('<Form warnUnsaved>', () => {
   test('asks nothing until something differs, and nothing once it matches again', async () => {
     await render(page())
     expect(closing()).toBe(false)
@@ -144,6 +146,62 @@ describe('<UnsavedChanges />', () => {
     expect(closing()).toBe(true)
   })
 
+  test('asks in its own words when it is given none, and is no attribute of the form', async () => {
+    await render(
+      <>
+        <Form action={async () => ({})} warnUnsaved>
+          <input name="title" defaultValue="Lamp" />
+        </Form>
+        <Link href={'/next' as never}>next</Link>
+      </>,
+    )
+    await type('Lamps')
+    await click('a')
+    expect(asked).toEqual(['Leave without saving? Your changes will be lost.'])
+    expect(host.querySelector('form')!.hasAttribute('warnunsaved')).toBe(false)
+  })
+
+  // The page as the server sent it, changed by hand, and then hydrated. Every
+  // other control is in e2e/tests/unsaved.spec.ts: happy-dom copies them its own way.
+  const hydrated = async (before: () => void) => {
+    const form = (
+      <Form action={async () => ({})} warnUnsaved>
+        <input name="title" defaultValue="Lamp" />
+        <input name="live" type="checkbox" defaultChecked />
+      </Form>
+    )
+    const { renderToString } = await import('react-dom/server')
+    const { hydrateRoot } = await import('react-dom/client')
+
+    host.innerHTML = renderToString(form)
+    before()
+
+    const root = hydrateRoot(host, form)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    const asks = closing()
+    root.unmount()
+
+    return asks
+  }
+
+  test('what was typed before it hydrated is unsaved, and a form nobody touched is not', async () => {
+    expect(await hydrated(() => {})).toBe(false)
+    expect(await hydrated(() => void (host.querySelector('input')!.value = 'Lamps'))).toBe(true)
+    expect(await hydrated(() => void (host.querySelector<HTMLInputElement>('[name=live]')!.checked = false))).toBe(true)
+  })
+
+  test('a form without it asks nothing', async () => {
+    await render(
+      <Form action={async () => ({})}>
+        <input name="title" defaultValue="Lamp" />
+      </Form>,
+    )
+    await type('Lamps')
+    expect(closing()).toBe(false)
+  })
+})
+
+describe('<UnsavedChanges>', () => {
   test("draws the app's own dialog", async () => {
     let request!: LeaveRequest
     const guard = <UnsavedChanges>{(given) => ((request = given), given.open ? <p id="ask">sure?</p> : null)}</UnsavedChanges>

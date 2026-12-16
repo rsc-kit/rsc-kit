@@ -1731,11 +1731,13 @@ Render props also carry dirty (anything differs from mount, uncontrolled
 fields included; baseline moves on a successful submit; reset() clears it):
 {({ dirty, reset }) => <Button disabled={!dirty}>Save</Button>} - the RHF
 isDirty gate for Save/Discard.
-UNSAVED CHANGES: <UnsavedChanges /> from '@rsc-kit/core/unsaved-changes' inside
-the <Form> asks before a <Link>, a reload or a closed tab loses what was typed.
-Works in a server component (window.confirm); a child function ({ open, stay,
-leave }) draws your own dialog for links. askToLeave(() => signOut()) asks for
-a way out that is not a link; when={...} for an editor outside a <Form>. Back
+UNSAVED CHANGES: <Form warnUnsaved> (or warnUnsaved="Leave this post?") asks
+before a <Link>, a reload or a closed tab loses what was typed. Works in a
+server component; a link asks with window.confirm. From
+'@rsc-kit/core/unsaved-changes': <UnsavedChanges>{({ open, stay, leave }) =>
+...}</UnsavedChanges> inside the <Form> INSTEAD of warnUnsaved draws your own
+dialog for links; <UnsavedChanges when={...} /> is for an editor that is not a
+<Form>; askToLeave(() => signOut()) asks for a way out that is not a link. Back
 does not ask: the router holds the page with its state. Do NOT write a
 beforeunload listener or a navigation blocker by hand.
 

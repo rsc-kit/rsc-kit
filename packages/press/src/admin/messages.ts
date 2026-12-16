@@ -91,6 +91,12 @@ export const english = {
   /** An optional select's empty choice. */
   none: 'None',
 
+  // What a form asks before a link, or signing out, loses what was typed.
+  leaveUnsaved: 'Leave without saving?',
+  leaveUnsavedDescription: 'What you changed on this page has not been saved.',
+  leave: 'Leave',
+  stay: 'Stay',
+
   // The table.
   search: 'Search {plural}…',
   searchLabel: 'Search {plural}',

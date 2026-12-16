@@ -1731,6 +1731,13 @@ Render props also carry dirty (anything differs from mount, uncontrolled
 fields included; baseline moves on a successful submit; reset() clears it):
 {({ dirty, reset }) => <Button disabled={!dirty}>Save</Button>} - the RHF
 isDirty gate for Save/Discard.
+UNSAVED CHANGES: <UnsavedChanges /> from '@rsc-kit/core/unsaved-changes' inside
+the <Form> asks before a <Link>, a reload or a closed tab loses what was typed.
+Works in a server component (window.confirm); a child function ({ open, stay,
+leave }) draws your own dialog for links. askToLeave(() => signOut()) asks for
+a way out that is not a link; when={...} for an editor outside a <Form>. Back
+does not ask: the router holds the page with its state. Do NOT write a
+beforeunload listener or a navigation blocker by hand.
 
 Full guide: read_guide({ slug: 'fonts' }).`,
   },
@@ -3533,6 +3540,8 @@ schema run.
 THEME: the header menu is Light/Dark/System (System default, follows the OS);
 it sets class="dark" on <html> before paint, so the root layout's <html> gets
 suppressHydrationWarning. modeToggle: false hides it.
+UNSAVED: a record's form asks before a link, sign-out or closed tab loses what
+was typed. unsavedChanges: false on definePanel turns it off.
 
 A DATA SOURCE is five functions, and the panel calls nothing else - a
 database, ORM, REST API or rpc() into Laravel/Go alike:

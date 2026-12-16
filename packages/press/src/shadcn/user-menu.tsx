@@ -1,5 +1,6 @@
 'use client'
 
+import { askToLeave } from '@rsc-kit/core/unsaved-changes'
 import { ChevronsUpDown, LogOut } from 'lucide-react'
 import type { PanelUser, UserMenuProps } from '../admin/theme.js'
 import { Avatar, AvatarFallback, AvatarImage } from './components/ui/avatar.js'
@@ -66,7 +67,7 @@ export function UserMenu({ user, signOut, messages }: UserMenuProps) {
             {signOut && (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => void signOut()}>
+                <DropdownMenuItem onClick={() => askToLeave(() => void signOut())}>
                   <LogOut />
                   {messages.signOut}
                 </DropdownMenuItem>

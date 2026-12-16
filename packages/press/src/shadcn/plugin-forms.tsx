@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import Form from '@rsc-kit/core/form'
+import { askToLeave } from '@rsc-kit/core/unsaved-changes'
 import { Check, Copy } from 'lucide-react'
 import { Button } from './components/ui/button.js'
 import { Field, FieldDescription, FieldError, FieldLabel } from './components/ui/field.js'
@@ -38,16 +39,32 @@ export function ActionButton({
   label,
   busy,
   variant = 'default',
+  leaves = false,
 }: {
   action: () => Promise<unknown>
   label: string
   busy: string
   variant?: 'default' | 'outline' | 'destructive' | 'ghost'
+  /** Whether it goes to another page: a form with unsaved changes beside it asks first. */
+  leaves?: boolean
 }) {
   return (
     <Form action={action}>
       {({ pending }) => (
-        <Button type="submit" variant={variant} size="sm" disabled={pending}>
+        <Button
+          type="submit"
+          variant={variant}
+          size="sm"
+          disabled={pending}
+          onClick={(event) => {
+            const { form } = event.currentTarget as HTMLButtonElement
+
+            if (!leaves || !form) return
+
+            event.preventDefault()
+            askToLeave(() => form.requestSubmit())
+          }}
+        >
           {pending ? busy : label}
         </Button>
       )}

@@ -49,6 +49,10 @@
       "types": "./dist/js/Link.d.ts",
       "default": "./dist/js/Link.js"
     },
+    "./unsaved-changes": {
+      "types": "./dist/js/UnsavedChanges.d.ts",
+      "default": "./dist/js/UnsavedChanges.js"
+    },
     "./honeypot": {
       "types": "./dist/js/Honeypot.d.ts",
       "default": "./dist/js/Honeypot.js"

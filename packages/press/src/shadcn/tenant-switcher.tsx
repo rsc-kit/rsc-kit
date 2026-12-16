@@ -1,6 +1,7 @@
 'use client'
 
 import { useTransition } from 'react'
+import { askToLeave } from '@rsc-kit/core/unsaved-changes'
 import { Check, ChevronsUpDown } from 'lucide-react'
 import type { TenantSwitcherProps } from '../admin/theme.js'
 import type { Tenant } from '../resource.js'
@@ -64,7 +65,7 @@ export function TenantSwitcher({
                   key={tenant.id}
                   className="gap-2 p-2"
                   disabled={pending}
-                  onClick={() => tenant.id !== current.id && start(async () => void (await choose(tenant.id)))}
+                  onClick={() => tenant.id !== current.id && askToLeave(() => start(async () => void (await choose(tenant.id))))}
                 >
                   <TenantAvatar tenant={tenant} />
                   <span className="flex-1 truncate">{tenant.name}</span>

@@ -352,6 +352,18 @@ lands on, and a delete says "Product deleted." in place, as a toast. Both use
 the source refuses - a backend's 422 - shows under the fields instead. See
 [A Laravel or Go backend](/guides/admin/data-sources/#a-laravel-or-go-backend).
 
+## Leaving with unsaved changes
+
+A form with something typed in it asks before a link, Preview, signing out or
+switching tenant leaves it, and before the tab is closed or reloaded. What was
+done in a custom field counts too, a `layout: 'full'` one included, once it has
+handed back a value with `onChange`. An editor that calls `onChange` as it
+loads, with a value that differs from the stored one, counts as a change.
+
+`definePanel({ unsavedChanges: false })` turns it off. For a form of your own,
+[`<UnsavedChanges />`](/guides/forms/#warning-about-unsaved-changes) does the
+same.
+
 ## Previewing a record on the site
 
 Say where a record is seen on the site, and its edit page offers **Preview**:

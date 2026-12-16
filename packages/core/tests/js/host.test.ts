@@ -2262,6 +2262,8 @@ describe('a refusal with status 429', () => {
 
     expect(response.status).toBe(429)
     expect(response.headers.get('Retry-After')).toBe('40')
+    // One name: an edge that reads a few ignores a 429 listing the five a page varies on.
+    expect(response.headers.get('Vary')).toBe('X-RSC-Action')
     expect(response.headers.get('Content-Type')).toStartWith('text/html')
   })
 

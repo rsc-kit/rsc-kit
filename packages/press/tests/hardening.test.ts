@@ -20,7 +20,7 @@ import { definePlugin } from '../src/plugin'
 import type { RecordChange } from '../src/plugin'
 import { defineResource, fieldsOf, parse, valuesFrom, WrittenError } from '../src/resource'
 import type { Field, SourceContext, Tenant } from '../src/resource'
-import { accepts, admitsNothing, fileName, sniff } from '../src/uploads'
+import { accepts, acceptsStored, admitsNothing, fileName, IMAGE_TYPES, sniff } from '../src/uploads'
 import type { Storage } from '../src/uploads'
 import { theme } from './theme'
 
@@ -114,6 +114,30 @@ describe('an upload is what its bytes say, not what the sender says', () => {
     expect(await accepts('text/*', file(page, 'notes.html', 'text/html'))).toBe(false)
     expect(await accepts('text/*', file('hello', 'notes.txt', 'text/plain'))).toBe(false)
     expect(await accepts('application/*', file('%PDF-1.7', 'report.pdf', 'application/pdf'))).toBe(true)
+  })
+
+  test('an object in the bucket is checked by its bytes alone, whatever it was sent as', async () => {
+    const pdf = file('%PDF-1.7', 'photo.png', 'image/png')
+    const csv = file('a,b\n1,2', 'photo.png', 'image/png')
+    const png = file(PNG, 'rows.csv', 'text/csv')
+
+    expect(await acceptsStored(IMAGE_TYPES, png)).toBe(true)
+    expect(await acceptsStored(IMAGE_TYPES, pdf)).toBe(false)
+    expect(await acceptsStored(IMAGE_TYPES, csv)).toBe(false)
+    expect(await acceptsStored('image/*', png)).toBe(true)
+    expect(await acceptsStored('image/*', pdf)).toBe(false)
+    expect(await acceptsStored('image/*', csv)).toBe(false)
+    expect(await acceptsStored('.pdf', pdf)).toBe(true)
+    expect(await acceptsStored('.jpg', png)).toBe(false)
+
+    // Nothing to prove it by, and the list chose such a type.
+    for (const accept of ['.csv', 'text/csv', 'image/svg+xml', 'image/png, .CSV']) expect(await acceptsStored(accept, csv)).toBe(true)
+
+    // A type it does prove still has to be listed.
+    expect(await acceptsStored('.csv', png)).toBe(false)
+    expect(await acceptsStored('image/png,.csv', pdf)).toBe(false)
+    expect(await acceptsStored(undefined, pdf)).toBe(true)
+    expect(await acceptsStored(IMAGE_TYPES, new Blob([]))).toBe(false)
   })
 
   test('a field whose wildcard can take nothing is refused when it is defined', () => {

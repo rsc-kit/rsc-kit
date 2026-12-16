@@ -51,8 +51,8 @@ export interface DirectStorage {
    * On save, what the record keeps for a key `presign` made: copy the object
    * out of the temporary prefix and answer its url. Press has checked that
    * the key is one it was given for this field and tenant, and not what was
-   * sent to it - press never saw the bytes - so check them here. Refuse with an
-   * ActionValidationError under `field`.
+   * sent to it - press never saw the bytes - so check them here, with
+   * acceptsStored(). Refuse with an ActionValidationError under `field`.
    *
    * Copy rather than move: a save refused after this is sent again with the
    * same key.
@@ -203,6 +203,32 @@ export async function accepts(accept: string | undefined, file: File): Promise<b
   const inside = await sniff(file)
 
   return claims.includes(inside)
+}
+
+/**
+ * The same for an object already in the bucket, for `claim` to ask: its bytes,
+ * or the first 64 of them, against the field's accept list.
+ *
+ * An object has no file name, and its type is whatever was sent with it, so
+ * only the bytes are read. A type they prove - an image, a PDF - must be one
+ * the list names. Bytes that prove nothing pass only where the list names a
+ * type that has no signature: CSV, text, SVG. Then which of them it is stays
+ * unknown, so serve it with a type you chose, never the one it was sent with.
+ */
+export async function acceptsStored(accept: string | undefined, file: Blob): Promise<boolean> {
+  if (!accept) return true
+
+  const inside = await sniff(file)
+
+  return accept
+    .split(',')
+    .map((token) => token.trim().toLowerCase())
+    .filter(Boolean)
+    .some((token) => {
+      if (token.endsWith('/*')) return inside !== null && inside.startsWith(token.slice(0, -1))
+
+      return (token.startsWith('.') ? (SIGNED[token] ?? null) : SIGNED_TYPES.has(token) ? token : null) === inside
+    })
 }
 
 /**

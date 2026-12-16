@@ -1315,7 +1315,7 @@ every visitor shares one count; a host that sets it, homeport, is left as set). 
 calls attempt(key) and refuse(message, undefined, { status: 429, retryAfter: seconds }) when
 !allowed - the refusal is formError. WITH status 429 THE ACTION ANSWERS 429 + Retry-After + Vary: X-RSC-Action
 (every action posts to one url; Vary keeps a CDN/edge hold to that action), the payload still the body; a no-JS
-post answers 429 + Retry-After too. A PLAIN 429 from a CDN or the host's edge resolves the action as
+post answers 429 + Retry-After + the same Vary. A PLAIN 429 from a CDN or the host's edge resolves the action as
 { serverError: 'Too many attempts. Try again in N seconds.', retryAfter: N } - a <Form> shows it as formError,
 never 'Something went wrong'; formRetryAfter (null = no wait given) is for drawing it in another language;
 press's forms use their tooManyAttempts / tooManyAttemptsLater messages. A login limits email + address tightly AND the email alone loosely (guesses spread
@@ -3966,9 +3966,12 @@ instead of { put }. The app's choice and the app's code; press ships no signing.
     ...Storage::disk('s3')->temporaryUploadUrl($key, now()->addMinutes(10))].
   claim(key, { field, tenant, record, accept, maxSize }) => what the record saves
 claim runs on save, after the rest of the form passes. It must check the bytes
-(sniff(blob) from @rsc-kit/press) and the size itself, refuse with an
-ActionValidationError under field, and COPY out of the temporary prefix, never
-move: a save refused later sends the same key again. Needs the bucket's CORS to
+(acceptsStored(accept, blob) from @rsc-kit/press; the first 64 are enough) and the
+size itself, refuse with an ActionValidationError under field, and COPY out of the
+temporary prefix (rsc-tmp/), never move: a save refused later sends the same key
+again. Copy INSIDE the bucket - CopyObject, Storage::copy() - not Bun.s3.write(kept,
+file), which downloads and re-uploads it; set the type from sniff(blob), else one
+you choose, never the one it was sent with. Needs the bucket's CORS to
 allow the site, connect-src if there is a CSP, RSC_SIGNING_SECRET in production,
 and a lifecycle rule on the temporary prefix. put is the fallback without
 JavaScript; left out, such a form is refused under the field.

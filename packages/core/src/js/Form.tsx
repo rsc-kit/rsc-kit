@@ -473,7 +473,7 @@ function formDataOf(entries: [string, string][]): FormData {
   return formData;
 }
 
-const FormStatusContext = createContext<FormRenderProps>({
+export const FormStatusContext = createContext<FormRenderProps>({
   pending: false,
   data: {},
   dirty: false,
@@ -1047,7 +1047,11 @@ export default function Form<
     setDirty((was) => (was === now ? was : now));
   }, []);
 
-  useEffect(snapshot, [snapshot]);
+  // Once, not each time the effect runs: a page gone back to runs its effects
+  // again with what was typed still in it, and that is not what is saved.
+  useEffect(() => {
+    if (baseline.current === null) snapshot();
+  }, [snapshot]);
 
   // A bound control with no native element behind it changes through the
   // store, not through an input event - a Radix select - so the store is
@@ -1352,7 +1356,12 @@ export default function Form<
           const went = refused?.redirected ?? redirected;
 
           if (went != null) {
-            if (!redirectedBack(went, from)) return;
+            if (!redirectedBack(went, from)) {
+              // Saved, so the page left behind has nothing unsaved in it.
+              snapshot();
+
+              return;
+            }
           } else if (refused) {
             if (refused.errors) {
               setErrors(refused.errors);

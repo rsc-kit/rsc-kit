@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { FieldGroup } from './components/ui/field.js'
 import { FieldList, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
+import { AskBeforeLeaving } from './unsaved.js'
 import type { UploadActions } from '../uploads.js'
 import { RecordKey } from './record-key.js'
 import { Uploads } from './upload.js'
@@ -37,6 +38,7 @@ export function ResourceForm({
   sections,
   submit,
   cancel,
+  unsavedChanges = false,
 }: {
   action: (form: FormData) => Promise<unknown>
   fields: FieldSpec[]
@@ -48,6 +50,7 @@ export function ResourceForm({
   sections?: FormSection[]
   submit: string
   cancel: string
+  unsavedChanges?: boolean
 }) {
   const form = useRef<HTMLFormElement>(null)
   const browser = useBrowserErrors(form)
@@ -72,6 +75,7 @@ export function ResourceForm({
                 </Button>
               </>
             )
+            const asks = unsavedChanges && <AskBeforeLeaving />
             const refused = formError && (
               <p role="alert" className="text-sm text-destructive">
                 {formError}
@@ -89,6 +93,7 @@ export function ResourceForm({
                     </Section>
                   ))}
                   {refused}
+                  {asks}
                   <div className="flex justify-end gap-2">{buttons}</div>
                 </div>
               )
@@ -100,6 +105,7 @@ export function ResourceForm({
                   <FieldGroup>
                     <FieldList fields={fields} values={values} error={error} hidden={hidden} />
                     {refused}
+                    {asks}
                   </FieldGroup>
                 </CardContent>
                 <CardFooter className="justify-end gap-2 border-t">{buttons}</CardFooter>

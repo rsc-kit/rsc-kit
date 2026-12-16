@@ -92,6 +92,11 @@ export interface PanelDefinition {
   /** The light/dark switch in the header. On unless the app has its own. */
   modeToggle?: boolean
   /**
+   * Ask before a link, signing out or a closed tab loses what was typed in a
+   * record's form. On unless `false`.
+   */
+  unsavedChanges?: boolean
+  /**
    * The words the panel draws of its own - New product, Save changes, the
    * table's Search and Page 1 of 3, every toast - in the app's language.
    * Any of `english`'s keys; a key left out stays English. What the app
@@ -818,6 +823,7 @@ export function definePanel(definition: PanelDefinition) {
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
         submit={format(messages.createSubmit, named)}
         cancel={to(base, resource.name)}
+        unsavedChanges={definition.unsavedChanges !== false}
         messages={messages}
       />
     )
@@ -847,6 +853,7 @@ export function definePanel(definition: PanelDefinition) {
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
         submit={messages.saveChanges}
         cancel={to(base, resource.name)}
+        unsavedChanges={definition.unsavedChanges !== false}
         messages={messages}
         {...(resource.preview?.(record) ? { preview: previewRecord.bind(null, base, resource.name, id) } : {})}
       />

@@ -493,6 +493,78 @@ new starting point, and `reset()` goes back to the first one.
 A form only measures `dirty` when something reads it, and it renders once when
 the value first differs, not on every keystroke after.
 
+## Warning about unsaved changes
+
+Put `<UnsavedChanges />` inside the form, and a visitor who has typed something
+is asked before it is lost:
+
+```tsx
+import Form from '@rsc-kit/core/form'
+import { UnsavedChanges } from '@rsc-kit/core/unsaved-changes'
+
+<Form action={updatePost}>
+  <input name="title" defaultValue={post.title} />
+  <UnsavedChanges />
+  <button type="submit">Save</button>
+</Form>
+```
+
+That works in a server component. It asks on a `<Link>`, a reload and the tab
+closing, and stops asking once the form is saved or back to what it started
+with. `message` changes the question a link asks.
+
+Going back doesn't ask. The router holds the last few pages with what was typed
+in them, so going forward again has it. It holds them only for a while, and not
+once the tab is closed or an action refreshes the page, which is why the rest
+do ask.
+
+### With your own dialog
+
+A link asks with the browser's `confirm()` unless you draw the dialog yourself,
+in a client component:
+
+```tsx
+'use client'
+
+<UnsavedChanges>
+  {({ open, stay, leave }) => (
+    <AlertDialog open={open} onOpenChange={(next) => !next && stay()}>
+      <AlertDialogContent>
+        <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Stay</AlertDialogCancel>
+          <AlertDialogAction onClick={leave}>Leave</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )}
+</UnsavedChanges>
+```
+
+A reload or a closed tab always shows the browser's own dialog, in its own
+words; no page can change that one. Safari on an iPhone or iPad may close
+without asking.
+
+### A way out that isn't a link
+
+A sign-out button or a call to `navigate()` asks when you wrap it:
+
+```tsx
+import { askToLeave } from '@rsc-kit/core/unsaved-changes'
+
+<button onClick={() => askToLeave(() => signOut())}>Sign out</button>
+```
+
+With nothing unsaved, it runs straight away.
+
+### An editor that isn't a form
+
+Outside a `<Form>`, say when there is something to lose:
+
+```tsx
+<UnsavedChanges when={draft !== saved} />
+```
+
 ## Controlling one field
 
 Bind a field with `field(name)` when it has no native element behind it, or

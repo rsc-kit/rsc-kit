@@ -172,7 +172,7 @@ export function Form({ title, description, preview, messages, ...form }: FormPro
         description={description}
         // Beside the heading, apart from the form: it shows what is saved,
         // so it is not a way to submit what is being typed.
-        action={preview && <ActionButton action={preview} label={messages.preview} busy={messages.opening} variant="outline" />}
+        action={preview && <ActionButton action={preview} label={messages.preview} busy={messages.opening} variant="outline" leaves />}
       />
       <ResourceForm {...form} />
     </>

@@ -258,6 +258,8 @@ export interface FormProps extends Worded {
   submit: string
   /** Where cancelling goes. */
   cancel: string
+  /** Whether to ask before a link or a closed tab loses what was typed. Off when the panel says so. */
+  unsavedChanges: boolean
   /**
    * Turns on draft mode and goes to the record on the site. Only on an edit
    * page, and only for a resource that says where its records are seen.

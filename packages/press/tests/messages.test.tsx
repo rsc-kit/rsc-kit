@@ -114,6 +114,14 @@ describe('a panel given no messages', () => {
     expect(form.messages).toEqual(english)
   })
 
+  test('asks the theme to warn about unsaved changes, unless it is told not to', async () => {
+    const asks = definePanel({ theme: captured, path: '/m-asks', resources: [products(), categories()] })
+    const silent = definePanel({ theme: captured, path: '/m-silent', resources: [products(), categories()], unsavedChanges: false })
+
+    expect((await createdAt(asks, '/m-asks/products/new', { resource: 'products' })).unsavedChanges).toBe(true)
+    expect((await createdAt(silent, '/m-silent/products/new', { resource: 'products' })).unsavedChanges).toBe(false)
+  })
+
   test('the layout draws at once, its Shell handed English', () => {
     const shell = definePanel({ theme, path: '/m-shell', resources: [products(), categories()] }).Layout({ children: null }) as ReactElement<ShellProps>
 

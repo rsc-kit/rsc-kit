@@ -166,7 +166,7 @@ export const leaveDraft = open.handler(async () => {
   await (await draftMode()).disable()
 })
 
-// Saves, and goes to another page: what a form with <UnsavedChanges /> in it does most.
+// Saves, and goes to another page: what a form that warns does most.
 export const saveAndLeave = open.input(fields).handler(async () => {
   redirect('/about' as never)
 })

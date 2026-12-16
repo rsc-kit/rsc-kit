@@ -91,6 +91,7 @@ What the render function receives:
 | `defaultValues` | Starting values for bound fields. |
 | `fields` | Field names, for a form whose values aren't posted fields. |
 | `resetOnSuccess` | Reset the form after a successful submit. Default `true`. |
+| `warnUnsaved` | [Asks before what was typed is lost](#warning-about-unsaved-changes). `true`, or the question a link asks. |
 | `optimistic` | Called inside the transition, for [optimistic updates](#optimistic-updates). |
 | `onSuccess` | Called with the action's result. Not after a redirect, unless it [came back to this page](/guides/redirects#back-to-the-same-page). |
 | `onError` | Called with the validation errors on a 422. |
@@ -495,23 +496,20 @@ the value first differs, not on every keystroke after.
 
 ## Warning about unsaved changes
 
-Put `<UnsavedChanges />` inside the form, and a visitor who has typed something
-is asked before it is lost:
+Add `warnUnsaved`, and a visitor who has typed something is asked before it is
+lost:
 
 ```tsx
-import Form from '@rsc-kit/core/form'
-import { UnsavedChanges } from '@rsc-kit/core/unsaved-changes'
-
-<Form action={updatePost}>
+<Form action={updatePost} warnUnsaved>
   <input name="title" defaultValue={post.title} />
-  <UnsavedChanges />
   <button type="submit">Save</button>
 </Form>
 ```
 
 That works in a server component. It asks on a `<Link>`, a reload and the tab
 closing, and stops asking once the form is saved or back to what it started
-with. `message` changes the question a link asks.
+with. Give it a string to change the question a link asks:
+`warnUnsaved="Leave without saving this post?"`.
 
 Going back doesn't ask. The router holds the last few pages with what was typed
 in them, so going forward again has it. It holds them only for a while, and not
@@ -520,25 +518,31 @@ do ask.
 
 ### With your own dialog
 
-A link asks with the browser's `confirm()` unless you draw the dialog yourself,
-in a client component:
+A link asks with the browser's `confirm()`. To draw the dialog yourself, put
+`<UnsavedChanges>` inside the form in place of `warnUnsaved`, in a client
+component:
 
 ```tsx
 'use client'
 
-<UnsavedChanges>
-  {({ open, stay, leave }) => (
-    <AlertDialog open={open} onOpenChange={(next) => !next && stay()}>
-      <AlertDialogContent>
-        <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Stay</AlertDialogCancel>
-          <AlertDialogAction onClick={leave}>Leave</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  )}
-</UnsavedChanges>
+import { UnsavedChanges } from '@rsc-kit/core/unsaved-changes'
+
+<Form action={updatePost}>
+  <input name="title" defaultValue={post.title} />
+  <UnsavedChanges>
+    {({ open, stay, leave }) => (
+      <AlertDialog open={open} onOpenChange={(next) => !next && stay()}>
+        <AlertDialogContent>
+          <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Stay</AlertDialogCancel>
+            <AlertDialogAction onClick={leave}>Leave</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    )}
+  </UnsavedChanges>
+</Form>
 ```
 
 A reload or a closed tab always shows the browser's own dialog, in its own
@@ -562,7 +566,7 @@ With nothing unsaved, it runs straight away.
 Outside a `<Form>`, say when there is something to lose:
 
 ```tsx
-<UnsavedChanges when={draft !== saved} />
+<UnsavedChanges when={draft !== saved} message="Leave without saving this draft?" />
 ```
 
 ## Controlling one field

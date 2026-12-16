@@ -390,6 +390,12 @@ interface FormProps<
   preserveScroll?: boolean;
   resetOnSuccess?: boolean;
   /**
+   * Ask before a link, a reload or a closed tab loses what was typed. A string
+   * is what a link asks; a reload or a close is always in the browser's words.
+   * For a dialog of your own, see `<UnsavedChanges>`.
+   */
+  warnUnsaved?: boolean | string;
+  /**
    * Ask the server about a field when it is left, as Laravel's Precognition
    * does - the action's validation, filtered to that field, without running
    * it. Off by default: without it the server hears from this form only when
@@ -471,6 +477,36 @@ function formDataOf(entries: [string, string][]): FormData {
   for (const [name, value] of entries) formData.append(name, value);
 
   return formData;
+}
+
+const never = () => () => {};
+const inBrowser = () => false;
+const onServer = () => true;
+
+/**
+ * The form as its HTML has it, whatever was typed since: a copy, put back. Copied
+ * into a document that loads nothing, so its images are not fetched again.
+ * Null where a copy would not read the same - a control outside the form that
+ * names it, or a custom element, whose value is its own.
+ */
+function serializeAsSent(form: HTMLFormElement): string | null {
+  for (const control of form.elements) {
+    if (!form.contains(control) || control.localName.includes("-")) return null;
+  }
+
+  const copy = document.implementation.createHTMLDocument("").importNode(form, true);
+
+  // By hand: Chrome's reset() does nothing to a form that is in no window.
+  for (const control of copy.elements as Iterable<any>) {
+    // A box's value is not what was changed, and writing one with none gives it one.
+    if (control.type === "checkbox" || control.type === "radio") control.checked = control.defaultChecked;
+    else if (control.type === "file") control.value = "";
+    else if ("defaultValue" in control) control.value = control.defaultValue;
+
+    for (const option of control.options ?? []) option.selected = option.defaultSelected;
+  }
+
+  return serializeForm(copy);
 }
 
 export const FormStatusContext = createContext<FormRenderProps>({
@@ -719,6 +755,7 @@ export default function Form<
   replace = false,
   preserveScroll = false,
   resetOnSuccess = true,
+  warnUnsaved = false,
   precognitive = false,
   schema: given,
   transform,
@@ -1047,11 +1084,56 @@ export default function Form<
     setDirty((was) => (was === now ? was : now));
   }, []);
 
+  const hydrating = useSyncExternalStore(never, inBrowser, onServer);
+
   // Once, not each time the effect runs: a page gone back to runs its effects
   // again with what was typed still in it, and that is not what is saved.
   useEffect(() => {
-    if (baseline.current === null) snapshot();
+    if (baseline.current !== null) return;
+
+    snapshot();
+
+    // Typed into before its javascript arrived: measured against what the
+    // server sent, or that text is taken for what is saved.
+    if (hydrating && dirtyRead.current && formRef.current) {
+      baseline.current = serializeAsSent(formRef.current) ?? baseline.current;
+      measureDirty();
+    }
   }, [snapshot]);
+
+  // warnUnsaved. Loaded as the form mounts rather than when it is first
+  // needed: by then the network, or the build it came from, may be gone.
+  const warns = warnUnsaved !== false;
+  const question = useRef(warnUnsaved);
+
+  question.current = warnUnsaved;
+  if (warns) dirtyRead.current = true;
+
+  // Not while it saves: the save's own redirect may load a document.
+  const atRisk = warns && dirty && !isPending;
+
+  useEffect(() => {
+    if (warns) import("./leaving.js").catch(() => {});
+  }, [warns]);
+
+  useEffect(() => {
+    if (!atRisk) return;
+
+    let over = false;
+    let release: (() => void) | undefined;
+
+    import("./leaving.js").then(
+      ({ guard, confirming, LEAVE_MESSAGE }) => {
+        if (!over) release = guard(confirming(() => (typeof question.current === "string" ? question.current : LEAVE_MESSAGE)));
+      },
+      (error) => console.error("[rsc-kit] warnUnsaved did not load, so this form leaves without asking", error),
+    );
+
+    return () => {
+      over = true;
+      release?.();
+    };
+  }, [atRisk]);
 
   // A bound control with no native element behind it changes through the
   // store, not through an input event - a Radix select - so the store is

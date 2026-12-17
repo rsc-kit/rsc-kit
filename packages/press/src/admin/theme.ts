@@ -98,7 +98,7 @@ export interface NavItem {
    * What the link leads to, for the theme's default icon. `installed` is a
    * resource a plugin installed while the panel ran.
    */
-  kind: 'dashboard' | 'resource' | 'installed' | 'plugins'
+  kind: 'dashboard' | 'resource' | 'installed' | 'plugins' | 'link'
   /** The resource's own icon, drawn. */
   icon?: ReactNode
   /** Exact for the dashboard, so it is not lit up on every page below it. */

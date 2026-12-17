@@ -226,6 +226,37 @@ describe('the layout', () => {
     expect(let_in[1]!.props.labels).toEqual({ categories: 'Categories' })
   })
 
+  test("lists the app's own links after the resources, under the panel unless they say otherwise, and names their page in the crumbs", async () => {
+    let allowed = true
+    const panel = definePanel({
+      theme: reading,
+      path: '/h-links',
+      resources: [categories()],
+      authorize: () => allowed,
+      nav: [
+        { label: 'Settings', href: 'settings' },
+        { label: 'Help', href: '/help' },
+        { label: 'Status', href: 'https://status.example.com' },
+      ],
+    })
+    const shell = (panel.Layout({ children: null }) as ReactElement<{ nav: ReactElement; crumbs: ReactElement }>).props
+    const [nav, crumbs] = await visit(async () => [await resolved(shell.nav), await resolved(shell.crumbs)])
+
+    expect((nav!.props.items as NavItem[]).map(({ label, href, kind }) => [label, href, kind])).toEqual([
+      ['Dashboard', '/h-links', 'dashboard'],
+      ['Categories', '/h-links/categories', 'resource'],
+      ['Settings', '/h-links/settings', 'link'],
+      ['Help', '/help', 'link'],
+      ['Status', 'https://status.example.com', 'link'],
+    ])
+    expect(crumbs!.props.labels).toEqual({ settings: 'Settings', categories: 'Categories' })
+
+    // Nobody the panel refuses is shown them either.
+    allowed = false
+
+    expect((await visit(() => resolved(shell.nav))).props.items).toEqual([])
+  })
+
   test('asks the app once per request who the visitor is and what is installed, however many parts draw', async () => {
     const asked = { authorize: 0, about: 0, current: 0, tenants: 0, installed: 0 }
     const store = memoryInstallations('h-once')

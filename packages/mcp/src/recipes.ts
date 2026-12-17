@@ -3748,6 +3748,13 @@ switcher navigates to the other team's url. authorize is handed the segments:
 authorize: ({ team }) => ... Giving param AND current/switch throws, as does a
 param the path lacks. Prefer it to a cookie; a cookie (current + switch) suits
 a panel at a fixed path.
+OWN PAGES: a settings page or report is a page of the app's own in the
+panel's folder - src/app/admin/settings/page.tsx, built with <Form> - which
+panel.Layout and panel.middleware already cover. Link it with definePanel({
+nav: [{ label: 'Settings', href: 'settings', icon: Settings }] }): after the
+resources, a relative href under the panel (at the url's team), / or a scheme
+as written. Its action guards itself; authorize covers only press's actions.
+Press has no settings resource: do not fake one with a one-row resource.
 AUTH: the panel has no login of its own; authorize asks the app's. It runs on
 every page AND every save, delete and tenant switch (actions are public
 endpoints). A refusal is a 404. Do NOT guard only the pages.

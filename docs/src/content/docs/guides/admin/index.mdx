@@ -148,6 +148,56 @@ A panel with [`installs`](/guides/admin-plugins/#a-plugin-installed-while-the-pa
 has an eighth, `src/app/admin/plugins/page.tsx`, exporting
 `searchParams = pluginsSearch` and `panel.Plugins`.
 
+## Pages of your own
+
+A settings page, a report, anything that is not a table of records: put it
+in the panel's folder and link it from the sidebar.
+
+```ts title="src/admin/panel.ts"
+import { Settings } from 'lucide-react'
+
+export const panel = definePanel({
+  // ...
+  nav: [{ label: 'Settings', href: 'settings', icon: Settings }],
+})
+```
+
+```tsx title="src/app/admin/settings/page.tsx"
+export default function SettingsPage() {
+  return (
+    <>
+      <h1>Settings</h1>
+      <Suspense fallback={<Skeleton className="h-40 max-w-md" />}>
+        <TeamSettings />
+      </Suspense>
+    </>
+  )
+}
+
+async function TeamSettings() {
+  return <SettingsForm settings={await settingsOf(await currentTeam())} />
+}
+```
+
+The settings are read under `<Suspense>`, because they depend on who is
+asking: the heading is a shell the build stores, and the form streams in. A
+page that reads the request before anything paints fails the build, naming
+what it read.
+
+The page is yours, built with [`<Form>`](/guides/forms/) like any other; the
+panel's layout draws the sidebar around it, its middleware guards it, and the
+breadcrumbs read "Admin / Settings". The link goes after the resources, and a
+visitor `authorize` refuses sees none. A named folder wins over
+`[resource]`, so `settings` never reaches a resource of that name.
+
+An `href` that does not start with `/` is under the panel - at the visitor's
+team in a panel under `/[team]/admin`. One starting with `/`, or a full url, is
+used as written: `{ label: 'Help', href: 'https://help.example.com' }`.
+
+The page's action is a public endpoint like any other, so it checks who is
+calling itself: the panel's `authorize` guards the panel's own actions, not
+yours.
+
 ## Light and dark
 
 The header's theme menu is Light, Dark or System, and System - the default -

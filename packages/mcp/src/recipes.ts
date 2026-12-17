@@ -3943,6 +3943,12 @@ UNIQUE: { picks: { fields: { productId: { relation: 'products', unique: true
 } } } } offers each value to one row: a row's select leaves out what the
 others picked, and a save sending it twice is refused under the later row
 (messages.alreadyChosen). Only for a select in a list's rows.
+DUPLICATE: defineResource({ duplicate: { except: ['sku'] } }) (or true) puts
+Duplicate in each row's menu and on the edit page: /admin/products/new?from=1,
+the create form filled from the record as the visitor finds it, saved only on
+Create. except is what must be unique; files, images and write-only fields are
+never copied, and related records are not. Only for a visitor who may create;
+new/page.tsx needs no change.
 when and field name another field of the form, or startup fails, however deep
 in all or any.
 SETUP is the panel's: bun add @rsc-kit/press, and

@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, useTransition } f
 import type { ReactNode } from 'react'
 import Link from '@rsc-kit/core/Link'
 import { visit } from '@rsc-kit/core/router'
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Download, MoreHorizontal, Pencil, Search, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Copy, Download, MoreHorizontal, Pencil, Search, Trash2, X } from 'lucide-react'
 import type { Filter } from '../resource.js'
 import type { TableBulkAction, TableProps, TableQuery, TableRowData } from '../admin/theme.js'
 import { Button } from './components/ui/button.js'
@@ -176,7 +176,7 @@ export function DataTable({
   const offeredTo = (row: TableRowData) => (rowActions?.actions ?? []).filter((action) => row.actions?.includes(action.name))
 
   const searchable = columns.some((column) => column.searchable)
-  const hasActions = rows.some((row) => row.edit || remove || offeredTo(row).length > 0)
+  const hasActions = rows.some((row) => row.edit || row.duplicate || remove || offeredTo(row).length > 0)
   const page = server ? query.page : index + 1
   // A list paged by cursor may not be counted: then it says nothing of how many.
   const count = server ? total : visible.length
@@ -488,12 +488,18 @@ function RowActions({
             {messages.edit}
           </DropdownMenuItem>
         )}
+        {row.duplicate && (
+          <DropdownMenuItem render={<Link href={row.duplicate as never} />}>
+            <Copy />
+            {messages.duplicate}
+          </DropdownMenuItem>
+        )}
         {actions.map((action) => (
           <DropdownMenuItem key={action.name} disabled={busy} {...(action.destructive ? { variant: 'destructive' as const } : {})} onClick={() => onAction(action)}>
             {action.label}
           </DropdownMenuItem>
         ))}
-        {(row.edit || actions.length > 0) && onDelete && <DropdownMenuSeparator />}
+        {(row.edit || row.duplicate || actions.length > 0) && onDelete && <DropdownMenuSeparator />}
         {onDelete && (
           <DropdownMenuItem variant="destructive" onClick={onDelete}>
             <Trash2 />

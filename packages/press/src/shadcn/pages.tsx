@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import Link from '@rsc-kit/core/Link'
-import { LayoutDashboard, Plus, Table2 } from 'lucide-react'
+import { Copy, LayoutDashboard, Plus, Table2 } from 'lucide-react'
 import { format } from '../admin/messages.js'
 import type { BrandProps, CellProps, DashboardProps, FormProps, IndexProps, LoadingProps, PluginsProps, ShellProps } from '../admin/theme.js'
 import { Badge } from './components/ui/badge.js'
@@ -164,7 +164,7 @@ export function Index({ title, description, create, table, actions, messages }: 
   )
 }
 
-export function Form({ title, description, preview, messages, ...form }: FormProps) {
+export function Form({ title, description, preview, duplicate, messages, ...form }: FormProps) {
   return (
     <>
       <Heading
@@ -172,7 +172,19 @@ export function Form({ title, description, preview, messages, ...form }: FormPro
         description={description}
         // Beside the heading, apart from the form: it shows what is saved,
         // so it is not a way to submit what is being typed.
-        action={preview && <ActionButton action={preview} label={messages.preview} busy={messages.opening} variant="outline" leaves />}
+        action={
+          (preview || duplicate) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {duplicate && (
+                <Button variant="outline" nativeButton={false} render={<Link href={duplicate as never} />}>
+                  <Copy />
+                  {messages.duplicate}
+                </Button>
+              )}
+              {preview && <ActionButton action={preview} label={messages.preview} busy={messages.opening} variant="outline" leaves />}
+            </div>
+          )
+        }
       />
       <ResourceForm {...form} />
     </>

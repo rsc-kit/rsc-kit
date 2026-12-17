@@ -35,6 +35,10 @@ export const english = {
   tenants: 'Teams',
   newRecord: 'New {singular}',
   createDescription: 'Add a {singular} to {plural}.',
+  /** A create form filled from another record. */
+  duplicateDescription: 'A copy of {title}. Nothing is saved until you create it.',
+  /** The row menu's and the edit page's Duplicate. */
+  duplicate: 'Duplicate',
   createSubmit: 'Create {singular}',
   editDescription: 'Edit this {singular}.',
   saveChanges: 'Save changes',

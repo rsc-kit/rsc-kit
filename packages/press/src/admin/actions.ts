@@ -9,7 +9,7 @@ import { revalidate } from '@rsc-kit/core/revalidate'
 import { digestOf, fetchManifest, newInstallation } from '../installable.js'
 import { args, one, pressAction, uploadRequest } from '../actionClient.js'
 import { allowOf, contextOf, panelAt, pathAt, resourceIn, tellAll } from './registry.js'
-import { allows, bulkToast, discard, granted, parse, relatedIn, tellable, uploadSlot, WrittenError } from '../resource.js'
+import { allows, bulkToast, discard, granted, narrowedBy, narrowedChoices, parse, relatedIn, tellable, uploadSlot, WrittenError } from '../resource.js'
 import type { Operation, Resource, SourceContext } from '../resource.js'
 import type { StoredUpload } from '../resource.js'
 import { keepUpload, signUpload } from '../uploading.js'
@@ -119,6 +119,27 @@ async function uploadAt(ctx: { resource: Resource; context: SourceContext }, [pa
 
   return { slot, scope: { form: uploadForm(path, name), tenant: context.tenant, record: id }, words: await wordsAt(path) }
 }
+
+/**
+ * A relation's rows, narrowed by the fields it follows, as they change: for
+ * whoever may fill in the form it is on, and only for a field that is
+ * narrowed - not any resource's rows by any column.
+ */
+export const relationChoices = onResource
+  .args(args('string', 'string', 'string', 'string'))
+  .input(one('strings'))
+  .handler(async ({ args: [, name, field, form], input: values, ctx }) => {
+    const { resource, context, resources } = ctx
+
+    await mustBeAllowed(resource, form === 'edit' ? 'update' : 'create', context)
+
+    const spec = (form === 'edit' ? resource.editFields : resource.fields).find((candidate) => candidate.name === field)
+    const related = spec ? narrowedBy(spec, resources, name) : null
+
+    if (!spec || !related) throw new Error(`[press] ${name} has no field ${field} narrowed from the server`)
+
+    return narrowedChoices(spec, related, values, context)
+  })
 
 /** A file chosen in the form, about to go straight to storage: the app signs where, for whoever may save the form. */
 export const signRecordUpload = onResource

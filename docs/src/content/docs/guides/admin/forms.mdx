@@ -281,8 +281,25 @@ fields: { cityId: { relation: 'cities', where: { country_id: 'country' } } },
   [option's `visible`](/guides/blueprints/#fields-that-depend-on-others).
 - A save checks the row it was sent: a Boston posted with Germany is refused
   under the field, as an id from another tenant is.
-- Every row is sent with the form, as for any relation, so a list that is too
-  long for one select is too long for this too.
+- How the rows arrive depends on the related resource. One loaded whole
+  (`mode: 'client'`) sends every row with the form and the browser narrows
+  them. One that pages on the server, the default, sends only the rows for
+  the values the form opens with, and asks for the matching rows each time a
+  field it follows changes, so a long table never reaches the page whole.
+- A resource asked this way finds its rows through its own filters, so it
+  declares each column in `where` as one. The form says so when it is drawn
+  if one is missing:
+
+```ts
+defineResource<City>()({
+  name: 'cities',
+  filters: ['country_id'],
+  // ...
+})
+```
+
+- Only a field of the form itself is asked for. In a list's rows or a block,
+  every row is sent and the browser narrows them.
 
 ## Rows of the same fields
 

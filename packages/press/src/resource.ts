@@ -23,7 +23,7 @@ import type { UploadScope, UploadSlot, UploadWords } from './uploading.js'
 import type { Messages } from './admin/messages.js'
 import { instantOf } from './dates.js'
 import type { Condition, Derivation, Facts, Read, Situation } from './conditions.js'
-import { fieldsRead, holds, resolved, settle, slugify, within } from './conditions.js'
+import { fieldsRead, holds, inBlock, resolved, settle, slugify } from './conditions.js'
 import type { BlueprintParts } from './forms/brand.js'
 import type { Storage } from './uploads.js'
 
@@ -1381,14 +1381,7 @@ function blocksFrom(field: Field, form: FormData): PostedBlock[] {
 
     const data = valuesFrom(
       {
-        fields: spec.fields.map((inner) => ({
-          ...inner,
-          name: prefix + inner.name,
-          ...(inner.visible ? { visible: within(inner.visible, prefix) } : {}),
-          ...(inner.disabled ? { disabled: within(inner.disabled, prefix) } : {}),
-          ...(inner.requiredWhen ? { requiredWhen: within(inner.requiredWhen, prefix) } : {}),
-          ...(inner.from ? { from: { ...inner.from, field: prefix + inner.from.field } } : {}),
-        })),
+        fields: spec.fields.map((inner) => inBlock(inner, prefix)),
       },
       form,
     )
@@ -1728,8 +1721,8 @@ function keptDisabled(fields: Field[], form: FormData, values: Record<string, un
  * disabled field is not asked for: the browser could not have sent it.
  */
 function unmet(fields: Field[], form: FormData, prefix: string, words: Pick<Messages, 'fillIn'>): Record<string, string[]> {
-  const named = fields.map((field) => ({ ...field, name: prefix + field.name }))
-  const { read, off } = resolved(named.map((field) => prefixed(field, prefix)), readerOf(named, form))
+  const named = fields.map((field) => inBlock(field, prefix))
+  const { read, off } = resolved(named, readerOf(named, form))
   const refused: Record<string, string[]> = {}
 
   for (const [index, field] of named.entries()) {
@@ -1745,23 +1738,10 @@ function unmet(fields: Field[], form: FormData, prefix: string, words: Pick<Mess
       }
     }
 
-    const when = spec.requiredWhen && (prefix === '' ? spec.requiredWhen : within(spec.requiredWhen, prefix))
-
-    if (when && holds(when, read) && missing(field, form)) refused[field.name] = [words.fillIn]
+    if (field.requiredWhen && holds(field.requiredWhen, read) && missing(field, form)) refused[field.name] = [words.fillIn]
   }
 
   return refused
-}
-
-/** A field's conditions, named as its block's fields are. */
-function prefixed(field: Field, prefix: string): Field {
-  if (prefix === '') return field
-
-  return {
-    ...field,
-    ...(field.visible ? { visible: within(field.visible, prefix) } : {}),
-    ...(field.disabled ? { disabled: within(field.disabled, prefix) } : {}),
-  }
 }
 
 /** Whether a post left a field empty, as its control would send it. */

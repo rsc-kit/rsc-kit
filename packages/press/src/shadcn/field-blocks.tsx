@@ -1,10 +1,11 @@
-import { startTransition, useId, useState } from 'react'
+import { startTransition, useId, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
+import { inBlock } from '../conditions.js'
 import type { BlockSpec, Field as FieldSpec } from '../resource.js'
 import { Button } from './components/ui/button.js'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './components/ui/dropdown-menu.js'
 import { FieldDescription, FieldError, FieldGroup, FieldLegend, FieldSet } from './components/ui/field.js'
-import { FieldList } from './fields.js'
+import { FieldList, useConditions } from './fields.js'
 import { format } from '../admin/messages.js'
 import { useMessages } from './messages.js'
 import { BlockKind } from './upload.js'
@@ -100,12 +101,7 @@ export function BlocksField({ field, value, error }: { field: FieldSpec; value: 
             <div className="p-3">
               <FieldGroup>
                 <BlockKind value={kind.name}>
-                  <FieldList
-                    base={base}
-                    fields={kind.fields.map((inner) => ({ ...inner, name: base + inner.name }))}
-                    values={Object.fromEntries(Object.entries(item.data).map(([name, data]) => [base + name, data]))}
-                    error={error}
-                  />
+                  <BlockFields kind={kind} base={base} data={item.data} error={error} />
                 </BlockKind>
               </FieldGroup>
             </div>
@@ -132,3 +128,21 @@ export function BlocksField({ field, value, error }: { field: FieldSpec; value: 
   )
 }
 
+
+/**
+ * One block's fields, with their conditions applied as the editor types:
+ * read from this block's own controls, so a block's `visible: { when:
+ * 'style' }` follows its own style and not another block's.
+ */
+function BlockFields({ kind, base, data, error }: { kind: BlockSpec; base: string; data: Record<string, unknown>; error: (name: string) => string | undefined }) {
+  const box = useRef<HTMLDivElement>(null)
+  const fields = useMemo(() => kind.fields.map((inner) => inBlock(inner, base)), [kind, base])
+  const values = useMemo(() => Object.fromEntries(Object.entries(data).map(([name, value]) => [base + name, value])), [data, base])
+  const states = useConditions(box, fields, values)
+
+  return (
+    <div ref={box} className="contents">
+      <FieldList base={base} fields={fields} values={values} error={error} states={states} />
+    </div>
+  )
+}

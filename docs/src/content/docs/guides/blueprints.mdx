@@ -201,6 +201,10 @@ A field that is hidden or disabled counts as empty to every other field's
 conditions, as it is not sent: a featured switch disabled while the product
 is archived no longer makes the description required.
 
+In a [block](/guides/pages/#defining-a-block), `when` and `from` name a field of
+the same block, and each block reads its own: of two heroes, only the one
+whose button has words asks where it goes.
+
 **`all`** and **`any`** combine conditions, and nest:
 
 ```ts

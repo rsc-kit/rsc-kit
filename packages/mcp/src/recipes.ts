@@ -3901,6 +3901,9 @@ FACTS: { fact: 'mode', is: 'test' } reads defineBlueprint({ facts: async () =>
 ({ mode }) }) or definePanel({ facts: ({ tenant }) => ({ ... }) }), asked when
 the form is drawn and when it is sent; { editing: true } holds on an edit.
 Both are decided on the server and never reach the browser.
+IN A BLOCK: defineBlock({ fields: { href: { visible: { when: 'action' } } } })
+names a field of the same block; each block reads its own, in the browser and
+on save, and keeps doing so when it is moved.
 when and field name another field of the form, or startup fails, however deep
 in all or any.
 SETUP is the panel's: bun add @rsc-kit/press, and

@@ -1,0 +1,162 @@
+/**
+ * Reading a form's values by its fields, as a save reads them. Kept apart
+ * from resource.ts, with nothing of the server in it, because the browser
+ * reads a form the same way: useFormValues() is this, while the visitor
+ * types.
+ */
+import type { Field } from './resource.js'
+import type { Read } from './conditions.js'
+import { inBlock, resolved, slugify } from './conditions.js'
+import { instantOf } from './dates.js'
+
+/** Whether a posted value is an upload's token, rather than the value a field already had. */
+export const isToken = (value: string): boolean => value.startsWith(UPLOAD_TOKEN)
+
+/** What an upload's token starts with. */
+export const UPLOAD_TOKEN = 'press-upload:'
+
+/**
+ * A submitted form's values as the schema expects them, by its fields: a
+ * resource's, a public form's, a block's. A checkbox that is off is not in
+ * FormData at all, so a toggle is whether its name arrived; an empty optional
+ * field is left out rather than sent as "".
+ */
+const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i
+
+/** A posted form's fields as a condition reads them. */
+export function readerOf(fields: Field[], form: FormData): Read {
+  const types = new Map(fields.map((field) => [field.name, field.type]))
+
+  return (name) => (types.get(name) === 'toggle' ? form.has(name) : String(form.get(name) ?? ''))
+}
+
+export function valuesFrom(target: { fields: Field[] }, form: FormData, editing = false): Record<string, unknown> {
+  const raw = readerOf(target.fields, form)
+  const { off } = resolved(target.fields, raw)
+
+  // A slug left empty is made here as the browser would have: with
+  // JavaScript off, or posted by something that is not a browser.
+  const made = new Map<string, string>()
+
+  for (const field of target.fields) {
+    if (field.from && String(form.get(field.name) ?? '') === '') {
+      const slug = slugify(String(raw(field.from.field)))
+
+      if (slug !== '') made.set(field.name, slug)
+    }
+  }
+
+  return Object.fromEntries(
+    target.fields.flatMap((field): [string, unknown][] => {
+      // Hidden or disabled by its condition: what a post sent for it anyway
+      // is dropped, as the browser would not have sent it.
+      if (off.has(field.name)) return []
+
+      if (field.type === 'toggle') return [[field.name, form.has(field.name)]]
+      if (field.type === 'blocks') return [[field.name, blocksFrom(field, form)]]
+      if (field.type === 'list') return [[field.name, blocksFrom(field, form).map((row) => row.data)]]
+      if (field.type === 'file' || field.type === 'image') return fileFrom(field, form)
+      if (field.type === 'custom') return customFrom(field, form)
+
+      const value = made.get(field.name) ?? form.get(field.name)
+
+      // A write-only field is never sent to the edit form, so one that comes
+      // back empty from an edit was left alone, not emptied: it is left out,
+      // required or not, and the save keeps what is stored.
+      if (value === null || (value === '' && (!field.required || (editing && field.writeOnly)))) return []
+
+      // A number field arrives as text. Converted here, so the schema says
+      // z.number() and not z.coerce.number() - the same schema an API would
+      // use - and a field that is not a number stays text for it to refuse.
+      // A decimal number only, as a number input writes one: Number() alone
+      // would also read "0x1A" as 26 and "0b11" as 3.
+      if ((field.type === 'number' || field.numeric) && typeof value === 'string' && DECIMAL.test(value.trim()) && Number.isFinite(Number(value))) {
+        return [[field.name, Number(value)]]
+      }
+
+      if (field.type === 'datetime' && typeof value === 'string') return [[field.name, instantOf(value)]]
+
+      return [[field.name, value]]
+    }),
+  )
+}
+
+/**
+ * A custom field's value, posted as JSON. Not posted at all - an edit whose
+ * field was never drawn - leaves it out, and the save keeps what is stored.
+ * Text that is not JSON goes to the schema as it is, for it to refuse.
+ */
+function customFrom(field: Field, form: FormData): [string, unknown][] {
+  const sent = form.get(field.name)
+
+  if (typeof sent !== 'string' || sent === '') return []
+
+  try {
+    return [[field.name, JSON.parse(sent)]]
+  } catch {
+    return [[field.name, sent]]
+  }
+}
+
+/**
+ * A file field's value: the file chosen, else the value it already had
+ * (sent back by the form beside the file input), else nothing - or null
+ * when it was emptied and may be. A kept value is the browser's word, so
+ * parse() takes it only if the record already had it.
+ */
+function fileFrom(field: Field, form: FormData): [string, unknown][] {
+  const sent = form.getAll(field.name)
+  const uploaded = field.direct && sent.find((entry) => typeof entry === 'string' && isToken(entry))
+
+  // Already in the bucket: the file, if the input posted it too, is the same one.
+  if (uploaded) return [[field.name, uploaded]]
+
+  const chosen = sent.find((entry): entry is File => typeof entry !== 'string' && entry.size > 0)
+
+  if (chosen) return [[field.name, chosen]]
+
+  const kept = sent.find((entry) => typeof entry === 'string' && entry !== '')
+
+  if (kept !== undefined) return [[field.name, kept]]
+
+  return field.nullable && sent.length > 0 ? [[field.name, null]] : []
+}
+
+/** A block as a form posts it: `from` is where it stood in the record when the edit form was drawn. */
+export type PostedBlock = { type: string; data: Record<string, unknown>; from?: number }
+
+/**
+ * A blocks field's list, read from `name.0.type`, `name.0.heading`, ... until
+ * an index is missing, and `name.0.from` for a block the record already had.
+ */
+function blocksFrom(field: Field, form: FormData): PostedBlock[] {
+  const out: PostedBlock[] = []
+
+  for (let index = 0; form.has(`${field.name}.${index}.type`); index++) {
+    const prefix = `${field.name}.${index}.`
+    const type = String(form.get(`${prefix}type`))
+    const spec = field.blocks?.find((candidate) => candidate.name === type)
+    const from = String(form.get(`${prefix}from`) ?? '')
+
+    if (!spec) {
+      out.push({ type, data: {} })
+      continue
+    }
+
+    const data = valuesFrom(
+      {
+        fields: spec.fields.map((inner) => inBlock(inner, prefix)),
+      },
+      form,
+    )
+
+    out.push({
+      type,
+      data: Object.fromEntries(Object.entries(data).map(([name, value]) => [name.slice(prefix.length), value])),
+      ...(/^\d{1,4}$/.test(from) ? { from: Number(from) } : {}),
+    })
+  }
+
+  return out
+}
+

@@ -1196,3 +1196,101 @@ describe("dirty", () => {
     expect(input.value).toBe("saved text");
   });
 });
+
+describe("values", () => {
+  const fire = (el: Element, type: string) =>
+    act(async () => {
+      el.dispatchEvent(new (window as never as { Event: typeof Event }).Event(type, { bubbles: true }));
+    });
+
+  test("is null before the form is in the page, then what the form would post, as it changes", async () => {
+    const seen: (Record<string, string | string[]> | null)[] = [];
+
+    const host = await mount(
+      <Form action={async () => ({})}>
+        {({ values }) => {
+          seen.push(values);
+
+          return (
+            <>
+              <input name="title" defaultValue="Desk lamp" />
+              <input type="checkbox" name="tags" value="new" defaultChecked />
+              <input type="checkbox" name="tags" value="sale" defaultChecked />
+              <input type="checkbox" name="featured" />
+              <input type="file" name="photo" />
+            </>
+          );
+        }}
+      </Form>,
+    );
+
+    expect(seen[0]).toBeNull();
+    expect(seen.at(-1)).toEqual({ title: "Desk lamp", tags: ["new", "sale"] });
+
+    const title = host.querySelector<HTMLInputElement>('[name="title"]')!;
+
+    title.value = "Brass lamp";
+    await fire(title, "input");
+    expect(seen.at(-1)).toEqual({ title: "Brass lamp", tags: ["new", "sale"] });
+
+    // The same object while nothing changed, so a memo on it holds.
+    const last = seen.at(-1);
+
+    await fire(title, "input");
+    expect(seen.at(-1)).toBe(last);
+  });
+
+  test("follows a control set with no event, as a select or a custom field sets its hidden input", async () => {
+    const seen: { values: Record<string, string | string[]> | null } = { values: null };
+
+    function Silent() {
+      const [value, setValue] = React.useState("a");
+
+      return (
+        <>
+          <button type="button" onClick={() => setValue("b")} />
+          <input type="hidden" name="kind" value={value} />
+        </>
+      );
+    }
+
+    const host = await mount(
+      <Form action={async () => ({})}>
+        {({ values }) => {
+          seen.values = values;
+
+          return <Silent />;
+        }}
+      </Form>,
+    );
+
+    expect(seen.values).toEqual({ kind: "a" });
+
+    await act(async () => {
+      host.querySelector("button")!.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(seen.values).toEqual({ kind: "b" });
+  });
+
+  test("is not watched in a form that never reads it", async () => {
+    let renders = 0;
+
+    const host = await mount(
+      <Form action={async () => ({})}>
+        {() => {
+          renders++;
+
+          return <input name="title" defaultValue="x" />;
+        }}
+      </Form>,
+    );
+    const before = renders;
+    const input = host.querySelector("input")!;
+
+    input.value = "y";
+    await fire(input, "input");
+    expect(renders).toBe(before);
+  });
+});

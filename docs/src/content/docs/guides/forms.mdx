@@ -77,6 +77,7 @@ What the render function receives:
 | `field(name)` | A binding to spread onto a control you need to hold. |
 | `pending` | `true` while the submit is running. |
 | `dirty` | Whether any value differs from what the form started with. |
+| `values` | The form's values now, as it would post them; `null` until it is in the page. |
 | `succeeded`, `recentlySucceeded` | Whether the last submit succeeded; the second for two seconds only. |
 | `reset()`, `clearErrors()` | Go back to the starting values; clear the errors. |
 | `validate()`, `validating`, `valid(name)` | Ask the server to check fields now. |
@@ -493,6 +494,30 @@ new starting point, and `reset()` goes back to the first one.
 
 A form only measures `dirty` when something reads it, and it renders once when
 the value first differs, not on every keystroke after.
+
+## Showing what is typed as it is typed
+
+```tsx
+<Form action={createPost}>
+  {({ values }) => (
+    <>
+      <Textarea name="body" />
+      <p>{String(values?.body ?? '').length} / 280</p>
+    </>
+  )}
+</Form>
+```
+
+`values` is what the form would post now: a name sent once is a string, a
+name sent more than once - checkboxes sharing it - an array, and a file is
+left out. It follows every field, uncontrolled ones included, and a value a
+component sets with no event of its own, such as a select's hidden input.
+
+It is `null` until the form is in the page, so the server's render and the
+browser's first one agree. Like `dirty`, a form only watches its values when
+something reads them, and each change is then a render of the whole form.
+Nothing in them is checked: what must be right - a price that is charged - is
+worked out again by the action.
 
 ## Warning about unsaved changes
 

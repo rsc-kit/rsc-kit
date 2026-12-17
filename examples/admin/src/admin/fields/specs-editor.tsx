@@ -8,13 +8,16 @@ export type Specs = { label: string; value: string }[]
  * A custom field: the product's specifications, as rows of a label and a
  * value. Any client component can be one - a page editor, a map, a colour
  * picker. It is given the value and hands back the next one; press posts it.
+ * `values` is the rest of the form as it is typed: the name here.
  */
-export function SpecsEditor({ value, onChange, disabled }: CustomFieldProps<Specs>) {
+export function SpecsEditor({ value, onChange, disabled, values }: CustomFieldProps<Specs>) {
   const rows = value ?? []
+  const name = typeof values.name === 'string' ? values.name : ''
   const set = (at: number, part: 'label' | 'value', text: string) => onChange(rows.map((row, index) => (index === at ? { ...row, [part]: text } : row)))
 
   return (
     <div className="flex flex-col gap-2 p-4">
+      <p className="text-sm text-muted-foreground">{name ? `What a buyer reads about ${name}.` : 'What a buyer reads about this product.'}</p>
       {rows.map((row, index) => (
         <div key={index} className="flex gap-2">
           <input aria-label="Label" className="w-40 rounded-md border px-2 py-1 text-sm" disabled={disabled} value={row.label} onChange={(event) => set(index, 'label', event.target.value)} />

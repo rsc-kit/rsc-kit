@@ -238,6 +238,24 @@ interface FormRenderProps<
    * goes back to the first one.
    */
   dirty: boolean;
+  /**
+   * The form's values now, as the browser would post them: a name sent once
+   * is a string, a name sent more than once - checkboxes sharing it - is an
+   * array, and a file is left out. Null until the form is in the page, so the
+   * server's render and the browser's first one agree.
+   *
+   * For what is worked out from the form as it is filled in - a character
+   * count, a total, a preview:
+   *
+   *     {({ values }) => <p>{values?.title ?? ''}</p>}
+   *
+   * Read from the form itself, uncontrolled fields included, on every input
+   * and on what no event announces: a hidden input set by a component, a row
+   * added or removed. Only a form that reads it pays for it: each change is
+   * then a render of the whole form. Strings, nothing checked - a figure that
+   * must be right is worked out again by the action.
+   */
+  values: Record<string, string | string[]> | null;
   /** Whether the last submit was accepted. */
   succeeded: boolean;
   /**
@@ -513,6 +531,7 @@ export const FormStatusContext = createContext<FormRenderProps>({
   pending: false,
   data: {},
   dirty: false,
+  values: null,
   error: () => undefined,
   formError: undefined,
   formRefusal: undefined,
@@ -722,6 +741,21 @@ function trapOf(formData: FormData, data: Record<string, unknown>): [string, For
  * and each form also remembers for itself.
  */
 const uncheckable = new WeakSet<object>();
+
+/** A form's values as an object: a name sent twice becomes an array, a file is left out. */
+function postedValues(form: HTMLFormElement): Record<string, string | string[]> {
+  const values: Record<string, string | string[]> = {};
+
+  for (const [name, value] of new FormData(form)) {
+    if (typeof value !== "string") continue;
+
+    const had = values[name];
+
+    values[name] = had === undefined ? value : Array.isArray(had) ? [...had, value] : [had, value];
+  }
+
+  return values;
+}
 
 function serializeForm(form: HTMLFormElement): string {
   const parts: string[] = [];
@@ -1066,8 +1100,34 @@ export default function Form<
   // is promised that typing in it renders it alone.
   const dirtyRead = useRef(false);
 
+  // `values`, kept only once something reads it - the same bargain as `dirty`.
+  const valuesRead = useRef(false);
+  const [values, setValues] = useState<Record<string, string | string[]> | null>(null);
+  const valuesKey = useRef<string | null>(null);
+
+  const measureValues = useCallback(() => {
+    if (!valuesRead.current || !formRef.current) return;
+
+    const key = serializeForm(formRef.current);
+
+    // The same object while nothing changed, so a render is only for a change.
+    if (key === valuesKey.current) return;
+
+    valuesKey.current = key;
+    setValues(postedValues(formRef.current));
+  }, []);
+
+  // The first read, once the form is in the page; after that every measure
+  // of `dirty` - an input, a change, the form's own markup watched - is one
+  // of `values` too.
+  useEffect(() => {
+    if (valuesRead.current && valuesKey.current === null) measureValues();
+  });
+
   const snapshot = useCallback(() => {
     if (!formRef.current) return;
+
+    measureValues();
 
     // Saved, so what the server answered was about values that are gone.
     startedWith.current = new FormData(formRef.current);
@@ -1077,6 +1137,8 @@ export default function Form<
   }, []);
 
   const measureDirty = useCallback(() => {
+    measureValues();
+
     if (!dirtyRead.current || !formRef.current || baseline.current === null) return;
 
     const now = serializeForm(formRef.current) !== baseline.current;
@@ -1573,6 +1635,11 @@ export default function Form<
       dirtyRead.current = true;
 
       return dirty;
+    },
+    get values() {
+      valuesRead.current = true;
+
+      return values;
     },
     succeeded,
     recentlySucceeded,

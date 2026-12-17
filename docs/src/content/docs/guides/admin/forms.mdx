@@ -189,6 +189,7 @@ nearer the cause.
 | `error` | The schema's message, while the field is refused. |
 | `disabled` | `true` while the form is saving. |
 | `record` | The key of the record being edited, `null` on a create page - what an upload inside the editor files its pictures under. |
+| `values` | The rest of the form as the visitor fills it in. [Reading the rest of the form](#reading-the-rest-of-the-form). |
 | `upload` | Sends a file to the field's `storage` and answers `{ url }`. [Uploads inside a custom field](/guides/admin/uploads/#uploads-inside-a-custom-field). |
 
 `layout: 'full'` is for an editor that needs the room: the form shows a button,
@@ -202,6 +203,29 @@ that did not post the field at all keeps it too, as a write-only field does.
 
 A value is limited by the size of the whole post: 8 MB by default, and
 `rscKit({ maxActionBody })` says more.
+
+### Reading the rest of the form
+
+`values` gives a custom field the form's other values as the visitor fills
+them in - for a preview, a count, a figure worked out from two others:
+
+```tsx
+export function SpecsEditor({ value, onChange, values }: CustomFieldProps<Specs>) {
+  const name = typeof values.name === 'string' ? values.name : ''
+
+  return <p>{name ? `What a buyer reads about ${name}.` : 'What a buyer reads about this product.'}</p>
+}
+```
+
+They are read the way the save reads them: a number field as a number, a
+toggle as `true` or `false`, a list field as an array of rows, a custom
+field's value parsed, and a field hidden by its condition left out. Nothing
+is checked yet, so any may be missing. Until the form is in the page they are
+what it opened with. A file chosen is not among them.
+
+They are the `values` of the form's render prop, read by press's fields. What
+they show is the browser's: a figure that must be right - a price that is
+charged - is worked out again when the form is saved.
 
 ## Checked in the browser first
 

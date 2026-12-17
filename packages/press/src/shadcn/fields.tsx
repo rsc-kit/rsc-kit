@@ -110,7 +110,7 @@ function statesOf(fields: FieldSpec[], raw: Read): FieldStates {
  * out, and a field the conditions just turned off would then read as empty
  * before they had decided whether it comes back on.
  */
-function controlsOf(within: HTMLElement): FormData {
+export function controlsOf(within: HTMLElement): FormData {
   const data = new FormData()
 
   for (const control of Array.from(within.querySelectorAll('input, select, textarea'))) {

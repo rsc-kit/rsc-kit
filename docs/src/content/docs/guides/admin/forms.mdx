@@ -317,6 +317,24 @@ fields: {
 - The labels are `messages.row` (`Row {number}`), `messages.addRow` and
   `messages.noRows`.
 
+### A value once per list
+
+`unique` on a row's select offers each value to one row only - a person owns
+one share, a product is picked once:
+
+```ts
+picks: z.array(z.object({ productId: z.number().int(), note: z.string().optional() })),
+// fields:
+picks: { fields: { productId: { relation: 'products', unique: true } } },
+```
+
+- A row's select leaves out what the other rows picked, as they change.
+- The first row to hold a value keeps it. A save that sends it twice is
+  refused under the later row, "Another row already has this."
+  (`messages.alreadyChosen`).
+- It is for a select - options or a relation - in a list's rows; anywhere
+  else startup fails.
+
 ## The backend's actions as the form
 
 When the backend already says what a record takes - a FormRequest, a Go struct

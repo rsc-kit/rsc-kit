@@ -163,12 +163,26 @@ export const panel = definePanel({
 ```
 
 ```tsx title="src/app/admin/settings/page.tsx"
-export default async function SettingsPage() {
-  const settings = await settingsOf(await currentTeam())
+export default function SettingsPage() {
+  return (
+    <>
+      <h1>Settings</h1>
+      <Suspense fallback={<Skeleton className="h-40 max-w-md" />}>
+        <TeamSettings />
+      </Suspense>
+    </>
+  )
+}
 
-  return <SettingsForm settings={settings} />
+async function TeamSettings() {
+  return <SettingsForm settings={await settingsOf(await currentTeam())} />
 }
 ```
+
+The settings are read under `<Suspense>`, because they depend on who is
+asking: the heading is a shell the build stores, and the form streams in. A
+page that reads the request before anything paints fails the build, naming
+what it read.
 
 The page is yours, built with [`<Form>`](/guides/forms/) like any other; the
 panel's layout draws the sidebar around it, its middleware guards it, and the

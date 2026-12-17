@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, lazy, useEffect, useState } from 'react'
+import { Fragment, lazy, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { holds, resolved, slugify } from '../conditions.js'
 import type { Read } from '../conditions.js'
@@ -37,6 +37,8 @@ export interface FieldStates {
   hidden: ReadonlySet<string>
   disabled: ReadonlySet<string>
   required: ReadonlySet<string>
+  /** Each field's options not offered now, by value. */
+  withheld: ReadonlyMap<string, ReadonlySet<string>>
 }
 
 export function FieldList({
@@ -60,7 +62,9 @@ export function FieldList({
   return fields.map((field) => {
     const key = field.name.slice(base.length)
     const required = field.required || (states?.required.has(field.name) ?? false)
-    const drawn = fieldOf(required === field.required ? field : { ...field, required }, values, error)
+    const withheld = states?.withheld.get(field.name)
+    const options = withheld && field.options ? field.options.filter((option) => !withheld.has(option.value)) : field.options
+    const drawn = fieldOf(required === field.required && options === field.options ? field : { ...field, required, ...(options ? { options } : {}) }, values, error)
     const control = columns === 2 && WIDE.has(field.type) ? <div className="sm:col-span-2">{drawn}</div> : drawn
 
     if (!field.visible && !field.disabled) return <Fragment key={key}>{control}</Fragment>
@@ -91,6 +95,13 @@ function statesOf(fields: FieldSpec[], raw: Read): FieldStates {
     hidden: names((field) => field.visible !== undefined && !holds(field.visible, read)),
     disabled: names((field) => field.disabled !== undefined && holds(field.disabled, read)),
     required: names((field) => field.requiredWhen !== undefined && holds(field.requiredWhen, read)),
+    withheld: new Map(
+      fields.flatMap((field) => {
+        const off = (field.options ?? []).filter((option) => option.visible !== undefined && !holds(option.visible, read)).map((option) => option.value)
+
+        return off.length > 0 ? [[field.name, new Set(off)] as const] : []
+      }),
+    ),
   }
 }
 
@@ -113,6 +124,12 @@ function controlsOf(within: HTMLElement): FormData {
 }
 
 const same = (one: ReadonlySet<string>, other: ReadonlySet<string>) => one.size === other.size && [...one].every((name) => other.has(name))
+const sameStates = (one: FieldStates, other: FieldStates) =>
+  same(one.hidden, other.hidden) &&
+  same(one.disabled, other.disabled) &&
+  same(one.required, other.required) &&
+  one.withheld.size === other.withheld.size &&
+  [...one.withheld].every(([name, values]) => other.withheld.has(name) && same(values, other.withheld.get(name)!))
 
 /**
  * The fields' conditions and slugs, applied while the visitor types: which
@@ -128,10 +145,16 @@ export function useConditions(form: RefObject<HTMLElement | null>, fields: Field
     return typeof value === 'boolean' ? value : value === undefined || value === null ? '' : String(value)
   }
   const [states, setStates] = useState<FieldStates>(() => statesOf(fields, initial))
+  const again = useRef<() => void>(undefined)
+
+  // A select whose option was just taken away starts again on another, with
+  // no event of its own: read once more after the states change, until they
+  // stop changing.
+  useEffect(() => again.current?.(), [states])
 
   useEffect(() => {
     const element = form.current
-    const conditional = fields.filter((field) => field.visible || field.disabled || field.requiredWhen)
+    const conditional = fields.filter((field) => field.visible || field.disabled || field.requiredWhen || field.options?.some((option) => option.visible))
     const derived = fields.filter((field) => field.from)
 
     if (!element || (conditional.length === 0 && derived.length === 0)) return
@@ -148,7 +171,7 @@ export function useConditions(form: RefObject<HTMLElement | null>, fields: Field
     const decide = (read: Read) => {
       const now = statesOf(fields, read)
 
-      setStates((before) => (same(before.hidden, now.hidden) && same(before.disabled, now.disabled) && same(before.required, now.required) ? before : now))
+      setStates((before) => (sameStates(before, now) ? before : now))
     }
     const update = () => {
       const read = reader()
@@ -169,6 +192,7 @@ export function useConditions(form: RefObject<HTMLElement | null>, fields: Field
     // fields change when a block moves - content.0.href becomes content.1.href
     // - and the states decided under the old names would match nothing.
     decide(reader())
+    again.current = update
 
     // A select sets its hidden input after the click or key that chose it,
     // with no event of its own, from a list drawn outside the form - so

@@ -199,6 +199,11 @@ export interface BlockSpec {
 export interface Option {
   value: string
   label: string
+  /**
+   * Offered only while this holds: { when: 'country', is: 'de' }. The browser
+   * leaves it out of the list, and a save that picks it anyway is refused.
+   */
+  visible?: Condition
 }
 
 /** What the form renders. Plain data: it crosses to the client component. */
@@ -213,6 +218,11 @@ export interface Field {
    * its title shown, read when the form is drawn and scoped to the tenant.
    */
   relation?: string
+  /**
+   * A relation's rows narrowed by the form's other fields, column to field:
+   * { country_id: 'country' } offers the cities of the country picked.
+   */
+  where?: Record<string, string>
   /** A select whose schema wants a number: its value is converted, as a number field's is. */
   numeric?: boolean
   /** Help under the control. */
@@ -925,7 +935,7 @@ export function defineResource<Row>() {
 }
 
 /** A field as the app says it, over what the schema said. */
-export type FieldOverride = Partial<Pick<Field, 'type' | 'label' | 'description' | 'relation' | 'visible' | 'disabled' | 'from' | 'writeOnly' | 'component' | 'layout'>> & {
+export type FieldOverride = Partial<Pick<Field, 'type' | 'label' | 'description' | 'relation' | 'where' | 'visible' | 'disabled' | 'from' | 'writeOnly' | 'component' | 'layout'>> & {
   /** Required always, never, or while a condition holds: { when: 'collection_method', is: 'send_invoice' }. */
   required?: boolean | Condition
   /** A bare value is labelled by humanizing it: 'in_stock' reads "In stock". */
@@ -1207,6 +1217,17 @@ function connected(fields: Field[]): Field[] {
       }
     }
 
+    for (const option of field.options ?? []) {
+      for (const name of option.visible ? fieldsRead(option.visible) : []) {
+        if (name === field.name || !names.has(name)) throw new Error(`[press] the option ${option.value} of ${field.name} is offered when ${name}, and the form has no other field of that name`)
+      }
+    }
+
+    for (const name of Object.values(field.where ?? {})) {
+      if (!field.relation) throw new Error(`[press] the field ${field.name} has where without a relation to narrow`)
+      if (name === field.name || !names.has(name)) throw new Error(`[press] the field ${field.name} is narrowed by ${name}, and the form has no other field of that name`)
+    }
+
     if (field.from && (field.from.field === field.name || !names.has(field.from.field))) {
       throw new Error(`[press] the field ${field.name} is made from ${field.from.field}, and the form has no other field of that name`)
     }
@@ -1227,19 +1248,23 @@ export function settled(fields: Field[], situation: Situation): Field[] {
     const visible = field.visible && settle(field.visible, situation)
     const disabled = field.disabled && settle(field.disabled, situation)
     const requiredWhen = field.requiredWhen && settle(field.requiredWhen, situation)
+    const options = field.options?.some((option) => option.visible)
+      ? field.options.map((option) => (option.visible ? { ...option, visible: settle(option.visible, situation) } : option))
+      : field.options
     const blocks = field.blocks?.map((block) => {
       const inner = settled(block.fields, situation)
 
       return inner.every((one, index) => one === block.fields[index]) ? block : { ...block, fields: inner }
     })
 
-    if (visible === field.visible && disabled === field.disabled && requiredWhen === field.requiredWhen && blocks?.every((block, index) => block === field.blocks![index]) !== false) return field
+    if (visible === field.visible && disabled === field.disabled && requiredWhen === field.requiredWhen && options === field.options && blocks?.every((block, index) => block === field.blocks![index]) !== false) return field
 
     const copy: Field = {
       ...field,
       ...(visible ? { visible } : {}),
       ...(disabled ? { disabled } : {}),
       ...(requiredWhen ? { requiredWhen } : {}),
+      ...(options ? { options } : {}),
       ...(blocks ? { blocks } : {}),
     }
     const schemas = schemasOf.get(field)
@@ -1584,7 +1609,7 @@ export interface ParseOptions {
   /** Filled with each file as it is stored, for discard() if the save that follows does not happen. */
   stored?: StoredUpload[]
   /** What a refused file, or a field required by its condition and left empty, is told, in the panel's words. English unless given. */
-  messages?: UploadWords & Pick<Messages, 'fillIn'>
+  messages?: UploadWords & Pick<Messages, 'fillIn' | 'notAnOption'>
   /** The app's facts for the form's conditions, as it was drawn with them. */
   facts?: Facts
 }
@@ -1720,7 +1745,7 @@ function keptDisabled(fields: Field[], form: FormData, values: Record<string, un
  * names - inside each block as well, as `content.2.title`. A hidden or
  * disabled field is not asked for: the browser could not have sent it.
  */
-function unmet(fields: Field[], form: FormData, prefix: string, words: Pick<Messages, 'fillIn'>): Record<string, string[]> {
+function unmet(fields: Field[], form: FormData, prefix: string, words: Pick<Messages, 'fillIn' | 'notAnOption'>): Record<string, string[]> {
   const named = fields.map((field) => inBlock(field, prefix))
   const { read, off } = resolved(named, readerOf(named, form))
   const refused: Record<string, string[]> = {}
@@ -1739,6 +1764,11 @@ function unmet(fields: Field[], form: FormData, prefix: string, words: Pick<Mess
     }
 
     if (field.requiredWhen && holds(field.requiredWhen, read) && missing(field, form)) refused[field.name] = [words.fillIn]
+
+    // An option offered only under a condition, picked while it does not hold.
+    const picked = field.options?.find((option) => option.value === read(field.name))
+
+    if (picked?.visible && !holds(picked.visible, read)) refused[field.name] = [words.notAnOption]
   }
 
   return refused
@@ -1830,7 +1860,11 @@ export function relationsIn(fields: Field[]): string[] {
  * Each relation field with what was sent for it, here and inside blocks, at
  * the name the form shows its error under: `category`, or `content.2.author`.
  */
-export function relatedIn(fields: Field[], values: Record<string, unknown>, at = ''): { path: string; relation: string; value: unknown }[] {
+export function relatedIn(
+  fields: Field[],
+  values: Record<string, unknown>,
+  at = '',
+): { path: string; relation: string; value: unknown; where?: Record<string, string>; beside: Record<string, unknown> }[] {
   return fields.flatMap((field) => {
     const value = values[field.name]
 
@@ -1842,7 +1876,9 @@ export function relatedIn(fields: Field[], values: Record<string, unknown>, at =
       })
     }
 
-    return field.relation && value !== undefined && value !== null && value !== '' ? [{ path: at + field.name, relation: field.relation, value }] : []
+    return field.relation && value !== undefined && value !== null && value !== ''
+      ? [{ path: at + field.name, relation: field.relation, value, ...(field.where ? { where: field.where } : {}), beside: values }]
+      : []
   })
 }
 

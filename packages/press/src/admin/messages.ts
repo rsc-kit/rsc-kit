@@ -63,6 +63,8 @@ export const english = {
   relationUnlisted: 'Choose one of the listed {plural}.',
   /** A field required by its condition, left empty. */
   fillIn: 'Fill in this field.',
+  /** An option offered only under a condition, picked when it was not offered. */
+  notAnOption: 'Choose one of the options offered.',
   chooseFile: 'Choose a file.',
   chooseImage: 'Choose a PNG, JPEG, WebP, GIF or AVIF image.',
   fileNotAccepted: 'That type of file is not accepted here.',

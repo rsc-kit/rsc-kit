@@ -247,21 +247,27 @@ export function definePanel(definition: PanelDefinition) {
    * rows on its page, and asks for those.
    */
   function choices(context: SourceContext, resources: Resource[]) {
-    const listed = new Map<string, Promise<Option[]>>()
+    const listed = new Map<string, Promise<Record<string, unknown>[]>>()
 
-    return (name: string): Promise<Option[]> => {
+    // A relation narrowed by `where` carries, on each option, the condition
+    // its row meets: { country_id: 'country' } makes a Lyon row's option
+    // { when: 'country', is: 'fr' }. The browser offers it only then.
+    return async (name: string, where?: Record<string, string>): Promise<Option[]> => {
+      const related = resources.find((resource) => resource.name === name)!
       let found = listed.get(name)
 
       if (!found) {
-        const related = resources.find((resource) => resource.name === name)!
-
-        found = related.source
-          .list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, context)
-          .then(({ rows }) => rows.map((row) => ({ value: String(row[related.key]), label: String(row[related.title]) })))
+        found = related.source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, context).then(({ rows }) => rows)
         listed.set(name, found)
       }
 
-      return found
+      const narrowing = Object.entries(where ?? {})
+
+      return (await found).map((row) => ({
+        value: String(row[related.key]),
+        label: String(row[related.title]),
+        ...(narrowing.length > 0 ? { visible: { all: narrowing.map(([column, field]) => ({ when: field, is: String(row[column] ?? '') })) } } : {}),
+      }))
     }
   }
 
@@ -271,7 +277,7 @@ export function definePanel(definition: PanelDefinition) {
     const filled = (fields: Field[]): Promise<Field[]> =>
       Promise.all(
         fields.map(async (field) => {
-          if (field.relation) return { ...field, options: await of(field.relation) }
+          if (field.relation) return { ...field, options: await of(field.relation, field.where) }
           if (field.blocks) return { ...field, blocks: await Promise.all(field.blocks.map(async (block) => ({ ...block, fields: await filled(block.fields) }))) }
 
           return field

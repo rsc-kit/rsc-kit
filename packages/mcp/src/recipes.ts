@@ -3901,6 +3901,13 @@ FACTS: { fact: 'mode', is: 'test' } reads defineBlueprint({ facts: async () =>
 ({ mode }) }) or definePanel({ facts: ({ tenant }) => ({ ... }) }), asked when
 the form is drawn and when it is sent; { editing: true } holds on an edit.
 Both are decided on the server and never reach the browser.
+OPTIONS WHEN: options: ['card', { value: 'sepa', label: 'SEPA', visible: {
+when: 'country', is: 'de' } }] offers an option only while its condition
+holds. One that goes away is not left chosen, and a save that picks it is
+refused "Choose one of the options offered." (messages.notAnOption). A
+relation narrows the same way: { cityId: { relation: 'cities', where: {
+country_id: 'country' } } } offers the rows whose column matches the field,
+and a save checks the row it was sent.
 IN A BLOCK: defineBlock({ fields: { href: { visible: { when: 'action' } } } })
 names a field of the same block; each block reads its own, in the browser and
 on save, and keeps doing so when it is moved.

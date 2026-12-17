@@ -9,9 +9,14 @@ export function SelectControl({ id, field, value, invalid }: { id: string; field
   // optional field is. A required one starts on its first real choice.
   const none = useMessages().none
   const options = field.required ? (field.options ?? []) : [{ value: '', label: none }, ...(field.options ?? [])]
+  const saved = value === null || value === undefined ? '' : String(value)
+  // Options another field offers only sometimes: when they change, the select
+  // starts again on what was saved if it is still offered, else the first.
+  // An option taken away is never left chosen.
+  const offered = options.some((option) => option.value === saved) ? saved : (options[0]?.value ?? '')
 
   return (
-    <Select name={field.name} items={options} defaultValue={value === null || value === undefined ? (options[0]?.value ?? '') : String(value)}>
+    <Select key={options.map((option) => option.value).join('\u0000')} name={field.name} items={options} defaultValue={offered}>
       <SelectTrigger id={id} aria-invalid={invalid || undefined} className="w-full">
         <SelectValue />
       </SelectTrigger>

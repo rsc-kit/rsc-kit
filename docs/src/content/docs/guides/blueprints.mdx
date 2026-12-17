@@ -224,6 +224,27 @@ fields: {
 "Café & Bar" becomes `cafe-bar`. Once someone edits it by hand it is left
 alone, and one left empty is filled the same way on the server.
 
+**An option** can carry a `visible` of its own, and is offered only while it
+holds:
+
+```ts
+fields: {
+  method: {
+    options: [
+      'card',
+      { value: 'sepa', label: 'SEPA', visible: { when: 'country', is: 'de' } },
+      { value: 'ach', label: 'ACH', visible: { when: 'country', is: 'us' } },
+    ],
+  },
+},
+```
+
+An option that is taken away is not left chosen: the select goes back to the
+saved value if it is still offered, or else to the first option. A save that
+picks it anyway is refused with "Choose one of the options offered." In an
+admin panel, a [relation](/guides/admin/forms/#relations) can be narrowed in
+the same way by `where`.
+
 `when` and `field` name another of the form's fields, and one that doesn't
 exist fails at startup, wherever it is in an `all` or `any`.
 

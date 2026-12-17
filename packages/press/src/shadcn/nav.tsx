@@ -2,12 +2,12 @@
 
 import Link from '@rsc-kit/core/Link'
 import { usePathname } from '@rsc-kit/core/usePathname'
-import { LayoutDashboard, Puzzle, Table2 } from 'lucide-react'
+import { Link2, LayoutDashboard, Puzzle, Table2 } from 'lucide-react'
 import type { NavItem } from '../admin/theme.js'
 import { SidebarMenuButton, SidebarMenuItem, useSidebar } from './components/ui/sidebar.js'
 
 /** The icon a link has when its resource brought none. */
-const icons = { dashboard: LayoutDashboard, resource: Table2, installed: Puzzle, plugins: Puzzle }
+const icons = { dashboard: LayoutDashboard, resource: Table2, installed: Puzzle, plugins: Puzzle, link: Link2 }
 
 /** The sidebar's links, lit up for the page you are on. Closes the sheet on a phone. */
 export function PanelNav({ items }: { items: NavItem[] }) {

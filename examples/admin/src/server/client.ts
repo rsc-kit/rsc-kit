@@ -2,6 +2,7 @@
 
 import { createActionClient } from '@rsc-kit/core/action'
 import { ServerAuthenticationError } from '@rsc-kit/core/errors'
+import { currentUser as signedIn } from '@/admin/session'
 
 // Every action and query in this app is built from one of these clients, so
 // the check runs before the body and cannot be forgotten:
@@ -29,11 +30,7 @@ export const authedClient = client.use(async ({ next }) => {
   return next({ ctx: { user } })
 })
 
-/**
- * Who is calling - connect this to your session: read its cookie with
- * cookies() from '@rsc-kit/core/request', and look the user up. Until then
- * nobody is signed in, and authedClient refuses every call.
- */
-async function currentUser(): Promise<{ id: string } | null> {
-  return null
+/** Who is calling: the panel's signed-in user, from the example's stand-in session. */
+async function currentUser(): Promise<{ name: string } | null> {
+  return signedIn()
 }

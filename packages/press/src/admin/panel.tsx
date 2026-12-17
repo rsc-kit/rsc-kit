@@ -91,6 +91,17 @@ export interface PanelDefinition {
    * and cannot reach.
    */
   installs?: Installs
+  /**
+   * Links of the app's own in the sidebar, after the resources: a page it
+   * mounted inside the panel's folder - src/app/admin/settings/page.tsx -
+   * which the panel's layout and middleware already cover.
+   *
+   *     nav: [{ label: 'Settings', href: 'settings', icon: Settings }]
+   *
+   * A relative href is under the panel, at the visitor's tenant in a panel
+   * under '/[team]/admin'; one starting with / or a scheme is as it is.
+   */
+  nav?: PanelLink[]
   /** The light/dark switch in the header. On unless the app has its own. */
   modeToggle?: boolean
   /**
@@ -122,6 +133,14 @@ export interface PanelDefinition {
    * the url, as the internationalisation guide does.
    */
   messages?: Partial<Messages> | ((params: PanelParams) => Partial<Messages> | Promise<Partial<Messages>>)
+}
+
+/** A link of the app's own in the panel's sidebar. */
+export interface PanelLink {
+  label: string
+  /** 'settings' is under the panel; '/help' or 'https://…' is as it is. */
+  href: string
+  icon?: ComponentType
 }
 
 /** A type, not an interface: section() takes props that are a record, and an interface has no index signature. */
@@ -224,6 +243,9 @@ export function definePanel(definition: PanelDefinition) {
 
   /** A url of the panel, under where this visit is. Typed routes are the app's; the panel's are its own. */
   const to = (base: string, ...parts: string[]) => [base, ...parts].join('/')
+  const links = definition.nav ?? []
+  const outside = (href: string) => href.startsWith('/') || /^[a-z][a-z\d+.-]*:/i.test(href)
+  const hrefOf = (base: string, link: PanelLink) => (outside(link.href) ? link.href : to(base, link.href.replace(/^\.\//, '')))
 
   /**
    * Where this visit is: the panel's path with the url's segments filled in.
@@ -444,6 +466,7 @@ export function definePanel(definition: PanelDefinition) {
         kind: own.has(resource.name) ? 'resource' : 'installed',
         ...iconOf(resource),
       })),
+      ...links.map((link): NavItem => ({ href: hrefOf(base, link), label: link.label, kind: 'link', ...(link.icon ? { icon: <link.icon /> } : {}) })),
       ...(installs ? [{ href: to(base, 'plugins'), label: messages.plugins, kind: 'plugins' } as const] : []),
     ]
   }
@@ -471,7 +494,12 @@ export function definePanel(definition: PanelDefinition) {
       <theme.Breadcrumbs
         root={base}
         title={title}
-        labels={{ ...(installs ? { plugins: messages.plugins } : {}), ...Object.fromEntries(listed.map((resource) => [resource.name, resource.label])) }}
+        labels={{
+          ...(installs ? { plugins: messages.plugins } : {}),
+          // A link under the panel names its page: Admin / Settings.
+          ...Object.fromEntries(links.filter((link) => !outside(link.href)).map((link) => [link.href.split('/')[0]!, link.label])),
+          ...Object.fromEntries(listed.map((resource) => [resource.name, resource.label])),
+        }}
         messages={messages}
       />
     )

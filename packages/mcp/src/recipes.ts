@@ -3927,6 +3927,11 @@ items.0.quantity, handed to the save as the array. fields: { items: { fields:
 { hours: { visible: { when: 'kind' } } } } } says what a row's schema cannot;
 a row's conditions read its own row. No list or blocks inside a row, and no
 writeOnly in one (a list is saved whole): startup fails.
+SEVERAL: tags: z.array(z.enum(['new', 'sale'])) is a select of several -
+each pick posted under the name, saved as the array, [] when none; required
+only with .min(1). categoryIds: z.array(z.number().int()) with { relation:
+'categories' } picks several rows, each checked as a single relation's id is;
+col.relation('categoryIds', 'categories') shows the titles joined.
 UNIQUE: { picks: { fields: { productId: { relation: 'products', unique: true
 } } } } offers each value to one row: a row's select leaves out what the
 others picked, and a save sending it twice is refused under the later row

@@ -236,6 +236,12 @@ export interface Field {
   where?: Record<string, string>
   /** A select whose schema wants a number: its value is converted, as a number field's is. */
   numeric?: boolean
+  /**
+   * A select that holds several values: the schema's array of an enum, or an
+   * array a relation's rows fill. Its value is the array of what is picked,
+   * empty when nothing is.
+   */
+  multiple?: boolean
   /** Help under the control. */
   description?: string
   /**
@@ -958,7 +964,7 @@ export function defineResource<Row>() {
 }
 
 /** A field as the app says it, over what the schema said. */
-export type FieldOverride = Partial<Pick<Field, 'type' | 'label' | 'description' | 'relation' | 'where' | 'visible' | 'disabled' | 'from' | 'writeOnly' | 'unique' | 'component' | 'layout'>> & {
+export type FieldOverride = Partial<Pick<Field, 'type' | 'label' | 'description' | 'relation' | 'where' | 'visible' | 'disabled' | 'from' | 'writeOnly' | 'unique' | 'multiple' | 'component' | 'layout'>> & {
   /** Required always, never, or while a condition holds: { when: 'collection_method', is: 'send_invoice' }. */
   required?: boolean | Condition
   /** A bare value is labelled by humanizing it: 'in_stock' reads "In stock". */
@@ -1093,6 +1099,7 @@ type JsonSchema = {
   minLength?: number
   maxLength?: number
   pattern?: string
+  minItems?: number
   writeOnly?: boolean
   /** A backend's conditional rule, as its host writes it: Laravel's required_if, Go's required_if tag. */
   'x-visible'?: { when: string; is?: string | number | boolean | (string | number | boolean)[]; not?: string | number | boolean | (string | number | boolean)[]; required?: boolean }
@@ -1205,12 +1212,17 @@ function fieldsIn(schema: FormSchema, overrides: Overrides): Field[] {
 
   return connected(Object.entries(json.properties).map(([name, property]) => {
     const inner = typeOf(property)
-    const types = ([] as string[]).concat(inner.type ?? [])
-    const options = inner.enum?.filter((option) => option !== null).map((option) => optionOf(String(option)))
+    const override = overrides[name]
+    // An array of an enum, or of the ids a relation picks: a select of several.
+    const item = ([] as string[]).concat(inner.type ?? []).includes('array') && inner.items && !typeOf(inner.items).properties ? typeOf(inner.items) : null
+    const multiple = item !== null && (item.enum !== undefined || override?.relation !== undefined)
+    const of = multiple ? item! : inner
+    const types = ([] as string[]).concat(of.type ?? [])
+    const options = of.enum?.filter((option) => option !== null).map((option) => optionOf(String(option)))
     // zod writes a nullable string as type: ['string', 'null'], and a nullable url as anyOf: [{ format: 'uri' }, { type: 'null' }].
     const nullable = ([] as string[]).concat(property.type ?? []).includes('null') || ((property.anyOf ?? property.oneOf)?.some((option) => option.type === 'null') ?? false)
     const type: FieldType =
-      options ? 'select'
+      options || multiple ? 'select'
       : types.includes('boolean') ? 'toggle'
       : types.includes('number') || types.includes('integer') ? 'number'
       : inner.format === 'email' ? 'email'
@@ -1219,7 +1231,6 @@ function fieldsIn(schema: FormSchema, overrides: Overrides): Field[] {
       : types.includes('array') && typeOf(inner.items ?? {}).properties ? 'list'
       : 'text'
 
-    const override = overrides[name]
     const numeric = types.includes('number') || types.includes('integer')
     // required_if:type,business: shown for a business, and required then.
     const conditional = property['x-visible']
@@ -1230,7 +1241,9 @@ function fieldsIn(schema: FormSchema, overrides: Overrides): Field[] {
       // categoryId is a Category to whoever picks it.
       label: humanize(override?.relation ? name.replace(/_?[iI]d$/, '') : name),
       type,
-      required: (required.has(name) || conditional?.required === true) && !nullable,
+      // Several picks are required only where the schema wants at least one: an empty array is an answer.
+      required: multiple ? (inner.minItems ?? 0) > 0 : (required.has(name) || conditional?.required === true) && !nullable,
+      ...(multiple ? { multiple: true } : {}),
       ...(conditional ? { visible: { when: conditional.when, ...(conditional.is !== undefined ? { is: conditional.is } : {}), ...(conditional.not !== undefined ? { not: conditional.not } : {}) } } : {}),
       ...(nullable ? { nullable: true } : {}),
       ...(property.writeOnly === true || inner.writeOnly === true ? { writeOnly: true } : {}),
@@ -1833,9 +1846,12 @@ export function relatedIn(
       })
     }
 
-    return field.relation && value !== undefined && value !== null && value !== ''
-      ? [{ path: at + field.name, relation: field.relation, value, ...(field.where ? { where: field.where } : {}), beside: values }]
-      : []
+    if (!field.relation) return []
+
+    // A select of several: each pick is an id the browser sent, checked as one.
+    return (field.multiple && Array.isArray(value) ? value : [value])
+      .filter((one) => one !== undefined && one !== null && one !== '')
+      .map((one) => ({ path: at + field.name, relation: field.relation!, value: one, ...(field.where ? { where: field.where } : {}), beside: values }))
   })
 }
 

@@ -610,7 +610,8 @@ export function definePanel(definition: PanelDefinition) {
       for (const row of rows) {
         const value: unknown = row[column.key]
 
-        if (value !== null && value !== undefined) ids.add(String(value))
+        // A select of several names a row per pick.
+        for (const one of Array.isArray(value) ? value : [value]) if (one !== null && one !== undefined) ids.add(String(one))
       }
 
       named.set(column.relation!, ids)
@@ -629,11 +630,10 @@ export function definePanel(definition: PanelDefinition) {
       ),
     )
 
-    return (column, value) => {
-      const title = value === null || value === undefined || column.relation === undefined ? undefined : titles.get(column.relation)?.get(String(value))
+    const titleOf = (column: Column, value: unknown) =>
+      (value === null || value === undefined || column.relation === undefined ? undefined : titles.get(column.relation)?.get(String(value))) ?? value
 
-      return title ?? value
-    }
+    return (column, value) => (Array.isArray(value) && column.relation !== undefined ? value.map((one) => titleOf(column, one)).join(', ') : titleOf(column, value))
   }
 
   /**
@@ -1001,7 +1001,7 @@ export type Panel = ReturnType<typeof definePanel>
 /** A cell: the column's own cell(), the theme's drawing of its format, or the value as text. */
 async function draw(theme: AdminTheme, column: Column, value: unknown, row: unknown, messages: Messages): Promise<ReactNode> {
   if (column.cell) return column.cell(value, row)
-  if (column.format === 'text' || column.format === 'relation') return String(value ?? '')
+  if (column.format === 'text' || column.format === 'relation') return Array.isArray(value) ? value.join(', ') : String(value ?? '')
 
   return <theme.Cell format={column.format} value={value} locale={column.locale ?? messages.locale} messages={messages} {...(column.currency ? { currency: column.currency } : {})} />
 }
@@ -1025,6 +1025,7 @@ function plain(value: unknown): string | number | boolean | null {
   if (value === null || value === undefined) return null
   if (value instanceof Date) return value.toISOString()
   if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'string') return value
+  if (Array.isArray(value)) return value.map((one) => String(plain(one) ?? '')).join(', ')
 
   return String(value)
 }

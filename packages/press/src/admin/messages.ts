@@ -96,6 +96,8 @@ export const english = {
   none: 'None',
   /** A required select whose choice was taken away by another field. */
   chooseOne: 'Choose one',
+  /** A select of several with nothing picked. */
+  chooseSome: 'Choose any',
 
   // What a form asks before a link, or signing out, loses what was typed.
   leaveUnsaved: 'Leave without saving?',

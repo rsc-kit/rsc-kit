@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { fieldsOf, relationsIn, settled, uploadsItself } from '../resource.js'
+import { fieldsOf, itemsOf, relationsIn, settled, uploadsItself } from '../resource.js'
 import type { Facts } from '../conditions.js'
 import type { Field, FieldOverride, FormSchema, SourceContext, ValuesOf } from '../resource.js'
 import { keepFormUpload, signFormUpload, submitForm } from './actions.js'
@@ -314,6 +314,7 @@ export function valuesFor(fields: Field[], values: object | undefined, inBlocks 
       const value = record[field.name]
 
       if (!inBlocks || !field.blocks || !Array.isArray(value)) return [[field.name, value]]
+      if (field.type === 'list') return [[field.name, itemsOf(field, value).map((row) => valuesFor(field.blocks![0]!.fields, row.data))]]
 
       return [
         [

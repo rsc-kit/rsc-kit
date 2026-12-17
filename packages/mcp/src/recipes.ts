@@ -3912,6 +3912,12 @@ and a save checks the row it was sent.
 IN A BLOCK: defineBlock({ fields: { href: { visible: { when: 'action' } } } })
 names a field of the same block; each block reads its own, in the browser and
 on save, and keeps doing so when it is moved.
+LIST: items: z.array(z.object({ description: z.string(), quantity:
+z.number() })) is a list field - rows added, ordered and removed, posted as
+items.0.quantity, handed to the save as the array. fields: { items: { fields:
+{ hours: { visible: { when: 'kind' } } } } } says what a row's schema cannot;
+a row's conditions read its own row. No list or blocks inside a row, and no
+writeOnly in one (a list is saved whole): startup fails.
 when and field name another field of the form, or startup fails, however deep
 in all or any.
 SETUP is the panel's: bun add @rsc-kit/press, and

@@ -41,8 +41,8 @@ export function defineBlock<Schema extends FormSchema>(definition: BlockDefiniti
 
   const fields = fieldsOf(definition.form, definition.fields ?? {})
 
-  if (fields.some((field) => field.type === 'blocks')) {
-    throw new Error(`[press] the block ${definition.name} has a blocks field; blocks do not nest`)
+  if (fields.some((field) => field.type === 'blocks' || field.type === 'list')) {
+    throw new Error(`[press] the block ${definition.name} has a blocks or list field; blocks do not nest`)
   }
 
   return {

@@ -56,7 +56,7 @@ fields: {
 
 | Key | What it does |
 | --- | --- |
-| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `date`, `datetime`, `file`, `image`, `blocks` or `custom`. |
+| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `date`, `datetime`, `file`, `image`, `blocks`, `list` or `custom`. |
 | `label` | The field's label, when the humanized name is not the word. |
 | `description` | Help under the field. |
 | `required` | Required, for a schema that cannot say so, or a condition: required only while it holds. |
@@ -66,6 +66,7 @@ fields: {
 | `writeOnly` | A password, a token: saved, never told to a plugin, and never sent back to the edit form. See [below](#fields-that-are-only-written). A schema says the same with `.meta({ writeOnly: true })`. |
 | `component`, `layout` | A field you draw yourself. See [below](#a-field-you-draw-yourself). |
 | `blocks` | The kinds a `blocks` field offers. See [Pages from blocks](/guides/pages/). |
+| `fields` | A list's row fields, said the same way. See [Rows of the same fields](#rows-of-the-same-fields). |
 | `visible`, `disabled`, `from` | Shown or greyed out only while a condition holds, or filled from another field. See [Fields that depend on others](/guides/blueprints/#fields-that-depend-on-others). |
 
 A schema's `z.iso.datetime()` (JSON Schema's `date-time`) is a `datetime`
@@ -282,6 +283,39 @@ fields: { cityId: { relation: 'cities', where: { country_id: 'country' } } },
   under the field, as an id from another tenant is.
 - Every row is sent with the form, as for any relation, so a list that is too
   long for one select is too long for this too.
+
+## Rows of the same fields
+
+An array of objects is a list: rows the editor adds, orders and removes, each
+with the object's fields. An invoice's line items:
+
+```ts
+form: z.object({
+  customer: z.string(),
+  items: z.array(z.object({
+    description: z.string().min(1),
+    quantity: z.number().int().min(1),
+    kind: z.enum(['goods', 'service']),
+    hours: z.number().optional(),
+  })).min(1),
+}),
+fields: {
+  items: { fields: { hours: { visible: { when: 'kind', is: 'service' }, required: { when: 'kind', is: 'service' } } } },
+},
+```
+
+- The save is handed `items` as the array the schema describes, numbers made
+  numbers, and the schema checks it whole: `.min(1)` refuses an empty list
+  under the field, and a refusal in a row shows under that row's control.
+- `fields` says what a row's schema cannot, the same keys as the form's own. A
+  row's conditions name a field of the same row, and each row reads its own,
+  in the browser and on save, as [a block's](/guides/blueprints/#fields-that-depend-on-others) do.
+- A row holds what a form holds - a relation, an upload, a select - except
+  another list or a blocks field, and a write-only field: a list is saved
+  whole, so a value the edit form is never sent would be emptied by every
+  save. Either fails at startup.
+- The labels are `messages.row` (`Row {number}`), `messages.addRow` and
+  `messages.noRows`.
 
 ## The backend's actions as the form
 

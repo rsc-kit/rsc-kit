@@ -30,7 +30,7 @@ const CustomField = lazy(() => import('./field-custom.js').then((module) => ({ d
  * both.
  */
 /** The controls too wide to share a row. */
-const WIDE: ReadonlySet<FieldSpec['type']> = new Set(['textarea', 'blocks', 'file', 'image', 'custom'])
+const WIDE: ReadonlySet<FieldSpec['type']> = new Set(['textarea', 'blocks', 'list', 'file', 'image', 'custom'])
 
 /** Which fields their conditions hide, disable and require now, by name. */
 export interface FieldStates {
@@ -224,7 +224,7 @@ function fieldOf(field: FieldSpec, values: Record<string, unknown>, error: (name
   const id = `field-${field.name}`
   const invalid = !!error(field.name)
 
-  if (field.type === 'blocks') {
+  if (field.type === 'blocks' || field.type === 'list') {
     return <BlocksField field={field} value={values[field.name]} error={error} />
   }
 

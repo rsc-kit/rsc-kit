@@ -143,6 +143,11 @@ export const english = {
   moveDown: 'Move down',
   addBlock: 'Add block',
 
+  // A list field: rows of the same fields.
+  noRows: 'No rows yet.',
+  row: 'Row {number}',
+  addRow: 'Add row',
+
   // A custom field laid out full: the button that opens it over the window, and the one that closes it.
   openEditor: 'Open {label}',
   closeEditor: 'Done',

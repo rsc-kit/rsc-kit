@@ -73,7 +73,7 @@ function typed(fields: FormProps['fields'], data: Record<string, unknown>): Reco
   const kept: Record<string, unknown> = {}
 
   for (const field of fields) {
-    if (field.type === 'file' || field.type === 'image' || field.type === 'blocks' || field.type === 'custom') continue
+    if (field.type === 'file' || field.type === 'image' || field.type === 'blocks' || field.type === 'list' || field.type === 'custom') continue
     if (data[field.name] !== undefined) kept[field.name] = data[field.name]
   }
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import Form from '@rsc-kit/core/form'
 import Link from '@rsc-kit/core/Link'
 import { ChevronDown } from 'lucide-react'
@@ -12,8 +12,7 @@ import { FieldList, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
 import { AskBeforeLeaving } from './unsaved.js'
 import type { UploadActions } from '../uploads.js'
-import { FormValues } from '../client.js'
-import { RecordKey } from './record-key.js'
+import { FormFields, RecordKey } from './record-key.js'
 import { Uploads } from './upload.js'
 
 /**
@@ -56,12 +55,13 @@ export function ResourceForm({
   const form = useRef<HTMLFormElement>(null)
   const browser = useBrowserErrors(form)
   const states = useConditions(form, fields, values)
+  const formFields = useMemo(() => ({ fields, values }), [fields, values])
   const messages = useMessages()
 
   return (
     <RecordKey value={record}>
       <Uploads value={uploads}>
-        <FormValues form={form} fields={fields} values={values}>
+        <FormFields value={formFields}>
           <Form action={action} ref={form}>
             {({ pending, error: server, formError: given, formRetryAfter }) => {
               // The browser's message while the field is still wrong, else the server's.
@@ -115,7 +115,7 @@ export function ResourceForm({
               )
             }}
           </Form>
-        </FormValues>
+        </FormFields>
       </Uploads>
     </RecordKey>
   )

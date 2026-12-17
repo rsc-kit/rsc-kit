@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import Form from '@rsc-kit/core/form'
 import { Honeypot } from '@rsc-kit/core/honeypot'
 import { CircleCheck } from 'lucide-react'
@@ -10,7 +10,7 @@ import { FieldGroup } from './components/ui/field.js'
 import { FieldList, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
 import { Uploads } from './upload.js'
-import { FormValues } from '../client.js'
+import { FormFields } from './record-key.js'
 
 /**
  * A blueprint's form in a page, drawn with the same fields as the panel's:
@@ -22,11 +22,12 @@ export function BlueprintForm({ action, fields, values, uploads, submit, done, h
   const form = useRef<HTMLFormElement>(null)
   const browser = useBrowserErrors(form)
   const states = useConditions(form, fields, values)
+  const formFields = useMemo(() => ({ fields, values }), [fields, values])
   const messages = useMessages()
 
   return (
     <Uploads value={uploads ?? null}>
-      <FormValues form={form} fields={fields} values={values}>
+      <FormFields value={formFields}>
         <Form action={action} ref={form}>
           {({ pending, error: server, formError: given, formRetryAfter, succeeded, data }) => {
             if (succeeded && done !== undefined) {
@@ -60,7 +61,7 @@ export function BlueprintForm({ action, fields, values, uploads, submit, done, h
             )
           }}
         </Form>
-      </FormValues>
+      </FormFields>
     </Uploads>
   )
 }

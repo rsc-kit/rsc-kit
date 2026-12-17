@@ -1,4 +1,5 @@
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
+import { useForm } from '@rsc-kit/core/form'
 import { useFormStatus } from 'react-dom'
 import { Maximize2 } from 'lucide-react'
 import type { Field as FieldSpec } from '../resource.js'
@@ -6,7 +7,8 @@ import { format } from '../admin/messages.js'
 import { Button } from './components/ui/button.js'
 import { Field, FieldDescription, FieldError, FieldLabel } from './components/ui/field.js'
 import { useMessages } from './messages.js'
-import { RecordKey } from './record-key.js'
+import { FormFields, RecordKey } from './record-key.js'
+import { valuesFrom } from '../values.js'
 import { BlockKind, Uploads, uploadNow } from './upload.js'
 
 /**
@@ -33,6 +35,7 @@ export function CustomField({ id, field, value: stored, error }: { id: string; f
   const uploads = useContext(Uploads)
   const block = useContext(BlockKind)
   const invalid = error !== undefined
+  const form = useFormFields()
 
   // Escape closes the editor, as a dialog's does - unless the editor used it.
   useEffect(() => {
@@ -63,6 +66,7 @@ export function CustomField({ id, field, value: stored, error }: { id: string; f
       error={error}
       disabled={pending}
       record={record}
+      values={form}
       upload={upload}
     />
   )
@@ -103,4 +107,25 @@ export function CustomField({ id, field, value: stored, error }: { id: string; f
       {invalid && <FieldError>{error}</FieldError>}
     </Field>
   )
+}
+
+/**
+ * The form's values for a custom field: what the form posts now, read by its
+ * fields as the save reads them - until the form is in the page, what it
+ * opened with. A form without a custom field never reads them, so typing in
+ * it is not a render of the whole form.
+ */
+function useFormFields(): Record<string, unknown> {
+  const { values: posted } = useForm()
+  const { fields, values: opened } = useContext(FormFields)
+
+  return useMemo(() => {
+    if (posted === null) return opened
+
+    const data = new FormData()
+
+    for (const [name, value] of Object.entries(posted)) for (const one of Array.isArray(value) ? value : [value]) data.append(name, one)
+
+    return valuesFrom({ fields }, data)
+  }, [posted, fields, opened])
 }

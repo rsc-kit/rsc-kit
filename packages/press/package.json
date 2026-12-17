@@ -30,10 +30,6 @@
       "types": "./dist/pages/index.d.ts",
       "default": "./dist/pages/index.js"
     },
-    "./client": {
-      "types": "./dist/client.d.ts",
-      "default": "./dist/client.js"
-    },
     "./shadcn": {
       "types": "./dist/shadcn/index.d.ts",
       "default": "./dist/shadcn/index.js"

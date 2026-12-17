@@ -1,7 +1,6 @@
 'use client'
 
 import type { CustomFieldProps } from '@rsc-kit/press'
-import { useFormValues } from '@rsc-kit/press/client'
 
 export type Specs = { label: string; value: string }[]
 
@@ -9,11 +8,11 @@ export type Specs = { label: string; value: string }[]
  * A custom field: the product's specifications, as rows of a label and a
  * value. Any client component can be one - a page editor, a map, a colour
  * picker. It is given the value and hands back the next one; press posts it.
- * useFormValues() reads the rest of the form as it is typed: the name here.
+ * `values` is the rest of the form as it is typed: the name here.
  */
-export function SpecsEditor({ value, onChange, disabled }: CustomFieldProps<Specs>) {
+export function SpecsEditor({ value, onChange, disabled, values }: CustomFieldProps<Specs>) {
   const rows = value ?? []
-  const { name } = useFormValues<{ name: string }>()
+  const name = typeof values.name === 'string' ? values.name : ''
   const set = (at: number, part: 'label' | 'value', text: string) => onChange(rows.map((row, index) => (index === at ? { ...row, [part]: text } : row)))
 
   return (

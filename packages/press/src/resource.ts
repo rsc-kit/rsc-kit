@@ -173,6 +173,14 @@ export interface CustomFieldProps<Value = unknown> {
    * record names is the app's.
    */
   upload: (file: File) => Promise<{ url: string }>
+  /**
+   * The rest of the form as the visitor fills it in - for a preview, a
+   * count, a figure worked out from other fields. Read as the save reads
+   * them: a number as a number, a toggle as true or false, a list as its
+   * rows, a field hidden by its condition left out. Nothing is checked yet,
+   * so any may be missing. What must be right is worked out again on save.
+   */
+  values: Record<string, unknown>
 }
 
 /**

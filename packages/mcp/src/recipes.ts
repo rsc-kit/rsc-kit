@@ -50,8 +50,13 @@ ONE WAY TO READ A FORM - two words, the same everywhere:
                   {formError && <p role="alert">{formError}</p>}; do not keep it
                   from onError in your own state.
   field('title')  a binding to spread - ONLY for a field whose value the UI must
-                  hold (a character count, a live preview, a control with no
-                  native element). Everything else stays uncontrolled.
+                  hold (a control with no native element). Everything else
+                  stays uncontrolled.
+  values          the form's values now, as it would post them - strings, an
+                  array for a name sent twice, files left out; null until the
+                  form is in the page. For a character count or a live preview
+                  of uncontrolled fields: {String(values?.body ?? '').length}.
+                  Watched only once read; each change renders the whole form.
 Beside them: pending, dirty, succeeded, recentlySucceeded, reset(), clearErrors(),
 and data (what is being submitted).
 
@@ -4047,13 +4052,11 @@ the field as "path: message". layout: 'full' opens it over the whole screen
 from a button (drawn only once opened). The stored value is in the server-sent
 form, so a no-JS save keeps it; an edit that does not post the field keeps it.
 Size is capped by rscKit({ maxActionBody }), 8 MB by default.
-READING THE REST OF THE FORM: useFormValues() from @rsc-kit/press/client, in
-a custom field: const { name } = useFormValues<{ name: string }>() - the form's
+READING THE REST OF THE FORM: a custom field's values prop - the form's other
 values as the visitor types, read as the save reads them (numbers, toggles,
-list rows as arrays, hidden fields left out), a Partial since nothing is
-checked yet; what the form opened with before anything is typed and on the
-server. For display only: a figure that must be right is worked out again on
-save. Throws outside a press form.`,
+list rows as arrays, hidden fields left out); what the form opened with until
+it is in the page. For display only: a figure that must be right is worked out
+again on save.`,
   },
 ]
 

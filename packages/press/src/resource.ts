@@ -204,43 +204,6 @@ export interface Option {
    * leaves it out of the list, and a save that picks it anyway is refused.
    */
   visible?: Condition
-  /**
-   * A relation's row's values for other fields of the form, written into
-   * them when this option is picked: from the field's `fills`, worked out on
-   * the server.
-   */
-  fills?: Record<string, string>
-}
-
-/**
- * What picking a related row writes into other fields: each field named to
- * the row's column - { description: 'name' } - or a function of the row,
- * run on the server, for a value that needs working out:
- * (price) => ({ unitAmount: (price.amount / 100).toFixed(2) }).
- */
-export type Fills = Record<string, string> | ((row: Record<string, unknown>) => Record<string, unknown>)
-
-/** The field types a pick can fill: what holds typed text. */
-const FILLABLE = new Set<FieldType>(['text', 'textarea', 'number', 'email'])
-
-/** The values one related row fills in, as the form holds them: text, empty for nothing. */
-export function fillsFrom(field: Field, row: Record<string, unknown>, fields: Field[]): Record<string, string> {
-  const { fills } = field
-
-  if (!fills) return {}
-
-  const values = typeof fills === 'function' ? fills(row) : Object.fromEntries(Object.entries(fills).map(([name, column]) => [name, row[column]]))
-
-  for (const name of Object.keys(values)) fillable(field, name, fields)
-
-  return Object.fromEntries(Object.entries(values).map(([name, value]) => [name, value === null || value === undefined ? '' : String(value)]))
-}
-
-function fillable(field: Field, name: string, fields: Field[]): void {
-  const target = fields.find((candidate) => candidate.name === name)
-
-  if (!target || name === field.name) throw new Error(`[press] the field ${field.name} fills ${name}, and the form has no other field of that name`)
-  if (!FILLABLE.has(target.type)) throw new Error(`[press] the field ${field.name} fills ${name}, a ${target.type} field: a pick fills text, textarea, number and email fields`)
 }
 
 /** What the form renders. Plain data: it crosses to the client component. */
@@ -314,12 +277,6 @@ export interface Field {
   requiredWhen?: Condition
   /** Filled from another field while that is typed, until edited by hand: { field: 'title' } for a slug. */
   from?: Derivation
-  /**
-   * A relation's: what picking a row writes into the form's other fields.
-   * Server-side - the panel works out each option's values and leaves this
-   * behind when the form crosses to the browser.
-   */
-  fills?: Fills
   /**
    * Taken by a save and never handed on: a password, a token. JSON Schema's
    * own word for it. A plugin told of the change is not told this field.
@@ -990,7 +947,7 @@ export function defineResource<Row>() {
 }
 
 /** A field as the app says it, over what the schema said. */
-export type FieldOverride = Partial<Pick<Field, 'type' | 'label' | 'description' | 'relation' | 'where' | 'visible' | 'disabled' | 'from' | 'fills' | 'writeOnly' | 'unique' | 'component' | 'layout'>> & {
+export type FieldOverride = Partial<Pick<Field, 'type' | 'label' | 'description' | 'relation' | 'where' | 'visible' | 'disabled' | 'from' | 'writeOnly' | 'unique' | 'component' | 'layout'>> & {
   /** Required always, never, or while a condition holds: { when: 'collection_method', is: 'send_invoice' }. */
   required?: boolean | Condition
   /** A bare value is labelled by humanizing it: 'in_stock' reads "In stock". */
@@ -1346,9 +1303,6 @@ function connected(fields: Field[]): Field[] {
       if (!field.relation) throw new Error(`[press] the field ${field.name} has where without a relation to narrow`)
       if (name === field.name || !names.has(name)) throw new Error(`[press] the field ${field.name} is narrowed by ${name}, and the form has no other field of that name`)
     }
-
-    if (field.fills && !field.relation) throw new Error(`[press] the field ${field.name} has fills without a relation to fill from`)
-    if (field.fills && typeof field.fills !== 'function') for (const name of Object.keys(field.fills)) fillable(field, name, fields)
 
     if (field.from && (field.from.field === field.name || !names.has(field.from.field))) {
       throw new Error(`[press] the field ${field.name} is made from ${field.from.field}, and the form has no other field of that name`)
@@ -2146,12 +2100,12 @@ export function narrowedBy(field: Field, resources: Resource[], owner: string): 
 }
 
 /** The related rows a narrowed relation offers for these values - an empty one offers none. */
-export async function narrowedChoices(field: Field, related: Resource, values: readonly string[], context: SourceContext, fields: Field[] = []): Promise<Option[]> {
+export async function narrowedChoices(field: Field, related: Resource, values: readonly string[], context: SourceContext): Promise<Option[]> {
   const columns = Object.keys(field.where ?? {})
 
   if (values.length !== columns.length || values.some((value) => value === '')) return []
 
   const { rows } = await related.source.list({ dir: 'asc', page: 1, perPage: null, filters: Object.fromEntries(columns.map((column, at) => [column, values[at]!])), searchable: [] }, context)
 
-  return rows.map((row) => ({ value: String(row[related.key]), label: String(row[related.title]), ...(field.fills ? { fills: fillsFrom(field, row, fields) } : {}) }))
+  return rows.map((row) => ({ value: String(row[related.key]), label: String(row[related.title]) }))
 }

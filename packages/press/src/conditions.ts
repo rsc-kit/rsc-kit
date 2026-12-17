@@ -177,18 +177,12 @@ export function slugify(text: string): string {
  * server reads a post by this and the browser draws by it, so the two agree.
  */
 export function inBlock<
-  F extends { name: string; visible?: Condition; disabled?: Condition; requiredWhen?: Condition; from?: Derivation; options?: { visible?: Condition; fills?: Record<string, string> }[]; where?: Record<string, string> },
+  F extends { name: string; visible?: Condition; disabled?: Condition; requiredWhen?: Condition; from?: Derivation; options?: { visible?: Condition }[]; where?: Record<string, string> },
 >(inner: F, prefix: string): F {
   return {
     ...inner,
-    ...(inner.options?.some((option) => option.visible || option.fills)
-      ? {
-          options: inner.options.map((option) => ({
-            ...option,
-            ...(option.visible ? { visible: within(option.visible, prefix) } : {}),
-            ...(option.fills ? { fills: Object.fromEntries(Object.entries(option.fills).map(([name, value]) => [prefix + name, value])) } : {}),
-          })),
-        }
+    ...(inner.options?.some((option) => option.visible)
+      ? { options: inner.options.map((option) => (option.visible ? { ...option, visible: within(option.visible, prefix) } : option)) }
       : {}),
     ...(inner.where ? { where: Object.fromEntries(Object.entries(inner.where).map(([column, field]) => [column, prefix + field])) } : {}),
     name: prefix + inner.name,

@@ -31,7 +31,6 @@ export function SelectControl({ id, field, value, invalid }: { id: string; field
       required={field.required}
       onValueChange={(next) => {
         chosen.current = next === null || next === undefined ? '' : String(next)
-        fill(trigger.current, options.find((option) => option.value === chosen.current)?.fills)
       }}
     >
       <SelectTrigger ref={trigger} id={id} aria-invalid={invalid || undefined} className="w-full">
@@ -111,27 +110,4 @@ function useFetched(field: FieldSpec, trigger: RefObject<HTMLElement | null>): O
   }, [fetch, where, trigger])
 
   return fetched
-}
-
-/**
- * A picked row's values, written into the fields it fills - as typing them
- * would, so the form's conditions and slugs read them. Each stays the
- * visitor's to change; picking again writes again. Only a pick fills: a
- * select that starts on its first row may yet lose it to a condition or a
- * unique row, and would leave behind values for a row nobody chose.
- */
-function fill(from: HTMLElement | null, fills: Record<string, string> | undefined): void {
-  const form = from?.closest('form')
-
-  if (!form || !fills) return
-
-  for (const [name, value] of Object.entries(fills)) {
-    const target = form.querySelector(`[name="${CSS.escape(name)}"]`)
-
-    if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) continue
-
-    // React's own setter, so a controlled input hears the change too.
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(target), 'value')?.set?.call(target, value)
-    target.dispatchEvent(new Event('input', { bubbles: true }))
-  }
 }

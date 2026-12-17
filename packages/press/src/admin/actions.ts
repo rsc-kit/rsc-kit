@@ -133,13 +133,12 @@ export const relationChoices = onResource
 
     await mustBeAllowed(resource, form === 'edit' ? 'update' : 'create', context)
 
-    const fields = form === 'edit' ? resource.editFields : resource.fields
-    const spec = fields.find((candidate) => candidate.name === field)
+    const spec = (form === 'edit' ? resource.editFields : resource.fields).find((candidate) => candidate.name === field)
     const related = spec ? narrowedBy(spec, resources, name) : null
 
     if (!spec || !related) throw new Error(`[press] ${name} has no field ${field} narrowed from the server`)
 
-    return narrowedChoices(spec, related, values, context, fields)
+    return narrowedChoices(spec, related, values, context)
   })
 
 /** A file chosen in the form, about to go straight to storage: the app signs where, for whoever may save the form. */

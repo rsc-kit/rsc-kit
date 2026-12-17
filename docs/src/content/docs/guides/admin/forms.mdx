@@ -60,8 +60,8 @@ fields: {
 | `label` | The field's label, when the humanized name is not the word. |
 | `description` | Help under the field. |
 | `required` | Required, for a schema that cannot say so, or a condition: required only while it holds. |
-| `options` | A select's choices. See [below](#choices-that-read-as-words). |
-| `relation` | Another resource, offered as a select. See [Relations](#relations). |
+| `options` | A select's choices, each one optionally offered under a condition. See [below](#choices-that-read-as-words). |
+| `relation`, `where` | Another resource, offered as a select, and narrowed by the form's other fields. See [Relations](#relations). |
 | `storage`, `accept`, `maxSize` | An upload. See [Files and images](/guides/admin/uploads/). |
 | `writeOnly` | A password, a token: saved, never told to a plugin, and never sent back to the edit form. See [below](#fields-that-are-only-written). A schema says the same with `.meta({ writeOnly: true })`. |
 | `component`, `layout` | A field you draw yourself. See [below](#a-field-you-draw-yourself). |
@@ -262,6 +262,26 @@ by hand from another tenant is refused under the field. A relation to a
 resource the panel does not have fails when the panel is defined. A relation
 field inside a [block](/guides/pages/) is offered, checked and refused the
 same way.
+
+### Choices that follow another field
+
+`where` narrows a relation's rows by the form's other fields, mapping each
+column to a field. Each office's city is one of the cities in the country
+it is in:
+
+```ts
+form: z.object({ name: z.string(), country: z.enum(['de', 'us']), cityId: z.number().int() }),
+fields: { cityId: { relation: 'cities', where: { country_id: 'country' } } },
+```
+
+- The form offers the cities whose `country_id` is the country picked. It changes
+  as soon as the country changes, without a request: each row carries the
+  condition it meets, the same as an
+  [option's `visible`](/guides/blueprints/#fields-that-depend-on-others).
+- A save checks the row it was sent: a Boston posted with Germany is refused
+  under the field, as an id from another tenant is.
+- Every row is sent with the form, as for any relation, so a list that is too
+  long for one select is too long for this too.
 
 ## The backend's actions as the form
 

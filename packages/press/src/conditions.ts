@@ -176,9 +176,15 @@ export function slugify(text: string): string {
  * and its conditions and slug reading the fields of the same block. The
  * server reads a post by this and the browser draws by it, so the two agree.
  */
-export function inBlock<F extends { name: string; visible?: Condition; disabled?: Condition; requiredWhen?: Condition; from?: Derivation }>(inner: F, prefix: string): F {
+export function inBlock<
+  F extends { name: string; visible?: Condition; disabled?: Condition; requiredWhen?: Condition; from?: Derivation; options?: { visible?: Condition }[]; where?: Record<string, string> },
+>(inner: F, prefix: string): F {
   return {
     ...inner,
+    ...(inner.options?.some((option) => option.visible)
+      ? { options: inner.options.map((option) => (option.visible ? { ...option, visible: within(option.visible, prefix) } : option)) }
+      : {}),
+    ...(inner.where ? { where: Object.fromEntries(Object.entries(inner.where).map(([column, field]) => [column, prefix + field])) } : {}),
     name: prefix + inner.name,
     ...(inner.visible ? { visible: within(inner.visible, prefix) } : {}),
     ...(inner.disabled ? { disabled: within(inner.disabled, prefix) } : {}),

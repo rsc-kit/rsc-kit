@@ -179,10 +179,13 @@ export const saveRecord = onResource
     also: async (values) => {
       const unrelated: Record<string, string[]> = {}
 
-      for (const { path: at, relation, value } of relatedIn(target.fields, values)) {
+      for (const { path: at, relation, value, where, beside } of relatedIn(target.fields, values)) {
         const related = resources.find((candidate) => candidate.name === relation)
+        const row = related ? await related.source.find(String(value), context) : null
+        // Narrowed by where: the row must belong to what the other fields say.
+        const narrowed = Object.entries(where ?? {}).every(([column, field]) => String(row?.[column] ?? '') === String(beside[field] ?? ''))
 
-        if (!related || !(await related.source.find(String(value), context))) {
+        if (!row || !narrowed) {
           unrelated[at] = [format(messages.relationUnlisted, nouns(related?.singular ?? relation, related?.label ?? relation))]
         }
       }

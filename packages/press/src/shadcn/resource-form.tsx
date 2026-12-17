@@ -8,7 +8,7 @@ import type { Field as FieldSpec, FormSection } from '../resource.js'
 import { Button } from './components/ui/button.js'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './components/ui/card.js'
 import { FieldGroup } from './components/ui/field.js'
-import { FieldList, useBrowserErrors, useConditions } from './fields.js'
+import { FieldIds, FieldList, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
 import { AskBeforeLeaving } from './unsaved.js'
 import type { UploadActions } from '../uploads.js'
@@ -39,6 +39,7 @@ export function ResourceForm({
   submit,
   cancel,
   unsavedChanges = false,
+  sheet,
 }: {
   action: (form: FormData) => Promise<unknown>
   fields: FieldSpec[]
@@ -51,6 +52,11 @@ export function ResourceForm({
   submit: string
   cancel: string
   unsavedChanges?: boolean
+  /**
+   * Drawn in a sheet: the fields without cards, Cancel closing it, and what
+   * the save answered handed to onSuccess rather than a page to go to.
+   */
+  sheet?: { onCancel: () => void; onSuccess: (result: unknown) => void }
 }) {
   const form = useRef<HTMLFormElement>(null)
   const browser = useBrowserErrors(form)
@@ -62,16 +68,22 @@ export function ResourceForm({
     <RecordKey value={record}>
       <Uploads value={uploads}>
         <FormFields value={formFields}>
-          <Form action={action} ref={form}>
+          <Form action={action} ref={form} {...(sheet ? { onSuccess: sheet.onSuccess } : {})}>
             {({ pending, error: server, formError: given, formRetryAfter }) => {
               // The browser's message while the field is still wrong, else the server's.
               const error = (name: string) => browser[name] ?? server(name)
               const formError = refusedIn(messages, given, formRetryAfter)
               const buttons = (
                 <>
-                  <Button variant="outline" nativeButton={false} render={<Link href={cancel as never} />}>
-                    {messages.cancel}
-                  </Button>
+                  {sheet ? (
+                    <Button type="button" variant="outline" onClick={sheet.onCancel}>
+                      {messages.cancel}
+                    </Button>
+                  ) : (
+                    <Button variant="outline" nativeButton={false} render={<Link href={cancel as never} />}>
+                      {messages.cancel}
+                    </Button>
+                  )}
                   <Button type="submit" disabled={pending}>
                     {pending ? messages.saving : submit}
                   </Button>
@@ -83,6 +95,20 @@ export function ResourceForm({
                   {formError}
                 </p>
               )
+
+              if (sheet) {
+                return (
+                  <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4">
+                    <FieldIds value="sheet-field-">
+                      <FieldGroup>
+                        <FieldList fields={fields} values={values} error={error} states={states} />
+                        {refused}
+                      </FieldGroup>
+                    </FieldIds>
+                    <div className="flex justify-end gap-2">{buttons}</div>
+                  </div>
+                )
+              }
 
               if (sections && sections.length > 0) {
                 return (

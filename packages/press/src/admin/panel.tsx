@@ -10,6 +10,7 @@ import {
   installPlugin,
   keepRecordUpload,
   previewRecord,
+  quickCreateRecord,
   resourceAction,
   reviewPlugin,
   rowAction,
@@ -27,9 +28,9 @@ import type { PanelPlugin } from '../plugin.js'
 import { allowOf, askerOf, contextOf, paramsAt, pathAt, registerPanel, resourcesFor, segmentsOf, unguarded, viewable } from './registry.js'
 import type { Asker, Authorize } from './registry.js'
 import type { PanelHandle, PanelParams, PanelVisit, Tenancy } from './registry.js'
-import { allows, copyOf, countOf, filterQuery, granted, humanize, narrowedBy, narrowedChoices, relatedRows, settled, uploadsItself } from '../resource.js'
+import { allows, copyOf, countOf, filterQuery, granted, humanize, narrowedBy, narrowedChoices, quickable, relatedRows, settled, uploadsItself } from '../resource.js'
 import type { Facts } from '../conditions.js'
-import type { Column, Field, Filter, Option, Resource, SourceContext } from '../resource.js'
+import type { Column, Field, Filter, Option, QuickCreate, Resource, SourceContext } from '../resource.js'
 import type { UploadActions } from '../uploads.js'
 import type { AdminTheme, NavItem, PanelUser, PluginsProps, TableRowData } from './theme.js'
 import { format, merged, nouns } from './messages.js'
@@ -299,7 +300,7 @@ export function definePanel(definition: PanelDefinition) {
   }
 
   /** The form's fields, each relation given its choices - a block's too: the create form's, or the edit form's. */
-  async function fieldsFor(base: string, resource: Resource, context: SourceContext, record: Record<string, unknown> | null = null): Promise<Field[]> {
+  async function fieldsFor(base: string, resource: Resource, context: SourceContext, record: Record<string, unknown> | null = null, inSheet = false): Promise<Field[]> {
     const editing = record !== null
     const others = await related(context)
     const of = choices(context, others)
@@ -310,6 +311,11 @@ export function definePanel(definition: PanelDefinition) {
           // the record's values now, the rest asked as the fields change.
           const fetched = top ? narrowedBy(field, others, resource.name) : null
 
+          // A + for a relation to a resource created in a sheet - not from
+          // inside a sheet, which would open one over another.
+          const quick = top && !inSheet && field.relation ? await quickOf(base, others.find((other) => other.name === field.relation), context, 'pick') : null
+          const plus = quick ? { quick } : {}
+
           if (fetched) {
             const values = Object.values(field.where!).map((name) => (record?.[name] === undefined || record[name] === null ? '' : String(record[name])))
 
@@ -317,10 +323,11 @@ export function definePanel(definition: PanelDefinition) {
               ...field,
               options: await narrowedChoices(field, fetched, values, context),
               fetchChoices: relationChoices.bind(null, base, resource.name, field.name, editing ? 'edit' : 'create'),
+              ...plus,
             }
           }
 
-          if (field.relation) return { ...field, options: await of(field.relation, field.where) }
+          if (field.relation) return { ...field, options: await of(field.relation, field.where), ...plus }
           if (field.blocks) return { ...field, blocks: await Promise.all(field.blocks.map(async (block) => ({ ...block, fields: await filled(block.fields) }))) }
 
           return field
@@ -329,6 +336,25 @@ export function definePanel(definition: PanelDefinition) {
 
     // Facts and editing settled here, as the save settles them.
     return settled(await filled(editing ? resource.editFields : resource.fields, true), { editing, facts: await facts(context) })
+  }
+
+  /** A resource's create form for a sheet, where it offers one and the visitor may create there. */
+  async function quickOf(base: string, resource: Resource | undefined, context: SourceContext, from: 'list' | 'pick'): Promise<QuickCreate | null> {
+    if (!resource?.quickCreate || !(await allows(resource, 'create', context))) return null
+
+    const fields = await fieldsFor(base, resource, context, null, true)
+    const messages = await words(base)
+    const named = nouns(resource.singular, resource.label)
+
+    // A backend's fields arrive after startup, so they are checked here.
+    quickable(resource.name, fields)
+
+    return {
+      title: format(messages.newRecord, named),
+      submit: format(messages.createSubmit, named),
+      fields,
+      action: quickCreateRecord.bind(null, base, resource.name, from),
+    }
   }
 
   /** The actions a form's controls upload with, for a form with a field that does. */
@@ -853,13 +879,15 @@ export function definePanel(definition: PanelDefinition) {
     const mayCreate = await allows(resource, 'create', context)
     const messages = await words(base)
     const named = nouns(resource.singular, resource.label)
+    const quick = mayCreate ? await quickOf(base, resource, context, 'list') : null
+    const quickly = quick ? { quick } : {}
     const actionsOffered = (await Promise.all(resource.resourceActions.map(async (action) => ((await granted(action.can, context)) ? [action] : [])))).flat()
 
     return (
       <theme.Index
         title={resource.label}
         {...(resource.description ? { description: resource.description } : {})}
-        {...(mayCreate ? { create: { href: to(base, resource.name, 'new'), label: format(messages.newRecord, named) } } : {})}
+        {...(mayCreate ? { create: { href: to(base, resource.name, 'new'), label: format(messages.newRecord, named), ...quickly } } : {})}
         {...(actionsOffered.length > 0
           ? { actions: { actions: actionsOffered.map(({ name, label }) => ({ name, label })), run: resourceAction.bind(null, base, resource.name) } }
           : {})}

@@ -312,6 +312,12 @@ export interface Field {
    */
   fetchChoices?: (values: string[]) => Promise<{ data?: Option[] }>
   /**
+   * A relation to a resource with quickCreate, for a visitor who may create
+   * there: a + beside the select opens that resource's create form in a
+   * sheet, and the record it saves is picked. Set by the panel.
+   */
+  quick?: QuickCreate
+  /**
    * A custom field's control: a "use client" component, which crosses to
    * the browser as a reference, as any client component does.
    */
@@ -322,6 +328,23 @@ export interface Field {
    * what was done, for the form's save.
    */
   layout?: 'full'
+}
+
+/**
+ * A resource's create form as a sheet draws it, from its list page or a
+ * relation's +. Nothing in it uploads: no file or image.
+ */
+export interface QuickCreate {
+  /** New category. */
+  title: string
+  /** Create category. */
+  submit: string
+  fields: Field[]
+  /**
+   * Saves the record. From a relation it answers { data: { value, label } },
+   * the option to pick; from the list page it refreshes the table.
+   */
+  action: (form: FormData) => Promise<unknown>
 }
 
 /**
@@ -589,6 +612,8 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   preview?: (row: Row) => string | null
   /** The fields a Duplicate leaves out; null where the resource offers none. */
   duplicate: { except: string[] } | null
+  /** Created in a sheet - see ResourceDefinition.quickCreate. */
+  quickCreate: boolean
   /** The locale its numbers and dates are written in, where a column does not say its own. */
   locale?: string
 }
@@ -684,6 +709,15 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
    * unique. Files, images and write-only fields are never copied.
    */
   duplicate?: boolean | { except: string[] }
+  /**
+   * Created in a sheet without leaving the page: New on its list page opens
+   * the create form over the table, and every relation select pointing here
+   * gets a + that creates one and picks it. For a form with nothing to
+   * upload - no file or image, in a block or a list's rows either - and no
+   * full-screen field, or startup fails. Only for a visitor who may create
+   * here; without JavaScript, New is still the create page.
+   */
+  quickCreate?: boolean
   /**
    * The locale its money and date columns, and its dashboard count, are
    * written in: 'de-DE'. A column's .locale() says its own. 'en' unless said.
@@ -911,6 +945,7 @@ export function defineResource<Row>() {
 
     if (duplicate && !duplicate.except.every((name) => typeof name === 'string')) throw new Error(`[press] ${definition.name}: duplicate's except is a list of field names`)
     if (duplicate && definition.readOnly) throw new Error(`[press] ${definition.name}: a read-only resource creates nothing to duplicate into`)
+    if (definition.quickCreate && definition.readOnly) throw new Error(`[press] ${definition.name}: a read-only resource has nothing to quickCreate`)
 
     const sections = definition.sections ?? []
     const sectioned = sections.flatMap((section) => (Array.isArray(section?.fields) ? section.fields : []))
@@ -935,13 +970,16 @@ export function defineResource<Row>() {
 
       const uncopied = duplicate?.except.find((name) => !known.has(name))
 
+      if (definition.quickCreate) quickable(definition.name, createFields())
+
       if (uncopied) throw new Error(`[press] ${definition.name}: duplicate's except names ${uncopied}, which the form does not have`)
     }
 
     return {
       name: definition.name,
       label: definition.label ?? humanize(definition.name),
-      singular: definition.singular ?? humanize(definition.name).replace(/s$/, ''),
+      // Categories is a category, not a categorie; products a product.
+      singular: definition.singular ?? humanize(definition.name).replace(/ies$/, 'y').replace(/s$/, ''),
       key: definition.key,
       title: definition.title,
       source: source as Resource<Row>['source'],
@@ -975,6 +1013,7 @@ export function defineResource<Row>() {
       ...(definition.description ? { description: definition.description } : {}),
       ...(definition.preview ? { preview: definition.preview } : {}),
       duplicate,
+      quickCreate: definition.quickCreate ?? false,
       ...(definition.locale ? { locale: definition.locale } : {}),
     }
   }
@@ -2048,4 +2087,17 @@ export function copyOf(fields: Field[], record: Record<string, unknown>, except:
 /** Whether a field keeps an upload: a file, an image, or a custom field given storage. */
 function uploads(field: Field): boolean {
   return field.type === 'file' || field.type === 'image' || (field.type === 'custom' && storageOf.has(field))
+}
+
+/**
+ * A form a sheet can hold: nothing uploaded - in a block or a row either -
+ * and no custom field that takes the whole screen. A backend's fields are
+ * checked when they arrive.
+ */
+export function quickable(name: string, fields: Field[]): void {
+  const wide = (list: Field[]): Field | undefined =>
+    list.find((field) => uploads(field) || field.layout === 'full' || (field.blocks ?? []).some((block) => wide(block.fields) !== undefined))
+  const found = wide(fields)
+
+  if (found) throw new Error(`[press] ${name}: quickCreate needs a form without files, images or a full-screen field, and ${found.name} has one - leave it to the create page`)
 }

@@ -50,4 +50,6 @@ export const categories = defineResource<Category>()({
     picks: { label: 'Staff picks', fields: { productId: { relation: 'products', unique: true } } },
   },
   perPage: 5,
+  // New opens the form over the table, and a product's Category select gets a +.
+  quickCreate: true,
 })

@@ -372,7 +372,15 @@ describe('a block that moves', () => {
     const at = (base: string) => {
       const fields = ['image', 'alt'].map((name) => ({ name: base + name, label: name, type: 'text' as const, required: false }))
 
-      return FieldList({ fields: fields as never, values: {}, error: () => undefined, base }).map((control) => control.key)
+      let keys: unknown[] = []
+      // FieldList reads the ids its form gives, so it is called inside a render.
+      const Probe = () => {
+        keys = FieldList({ fields: fields as never, values: {}, error: () => undefined, base }).map((control) => control.key)
+        return null
+      }
+
+      renderToStaticMarkup(<Probe />)
+      return keys
     }
 
     expect(at('body.0.')).toEqual(['image', 'alt'])

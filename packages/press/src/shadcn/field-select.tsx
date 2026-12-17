@@ -1,7 +1,12 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Plus } from 'lucide-react'
 import type { Field as FieldSpec, Option } from '../resource.js'
+import { Button } from './components/ui/button.js'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select.js'
 import { useMessages } from './messages.js'
+
+// The sheet and the form in it load when a + is first pressed.
+const QuickCreateSheet = lazy(() => import('./quick-create.js').then((module) => ({ default: module.QuickCreateSheet })))
 
 /** A select field's control, loaded by fields.tsx only for a form that has one. */
 export function SelectControl({ id, field, value, invalid }: { id: string; field: FieldSpec; value: unknown; invalid: boolean }) {
@@ -12,7 +17,8 @@ export function SelectControl({ id, field, value, invalid }: { id: string; field
   // optional field is. A required one starts on its first real choice.
   const words = useMessages()
   const trigger = useRef<HTMLButtonElement>(null)
-  const given = useFetched(field, trigger) ?? field.options ?? []
+  const [created, setCreated] = useState<Option[]>([])
+  const given = [...(useFetched(field, trigger) ?? field.options ?? []), ...created]
   const options = field.required ? given : [{ value: '', label: words.none }, ...given]
   const saved = value === null || value === undefined ? '' : String(value)
   // What is chosen now - the saved value, or the visitor's last pick - kept
@@ -23,8 +29,13 @@ export function SelectControl({ id, field, value, invalid }: { id: string; field
   // nothing is picked for the visitor: a required select asks "Choose one"
   // and the browser holds the submit; an optional one is "None".
   const offered = options.some((option) => option.value === chosen.current) ? chosen.current : field.required ? null : ''
+  const picks = (option: Option) => {
+    chosen.current = option.value
+    setCreated((before) => [...before, option])
+  }
 
   return (
+    <Creatable field={field} trigger={trigger} onCreated={picks}>
     <Select
       key={options.map((option) => option.value).join('\u0000')}
       name={field.name}
@@ -46,6 +57,7 @@ export function SelectControl({ id, field, value, invalid }: { id: string; field
         ))}
       </SelectContent>
     </Select>
+    </Creatable>
   )
 }
 
@@ -58,13 +70,19 @@ export function SelectControl({ id, field, value, invalid }: { id: string; field
 function MultipleControl({ id, field, value, invalid }: { id: string; field: FieldSpec; value: unknown; invalid: boolean }) {
   const words = useMessages()
   const trigger = useRef<HTMLButtonElement>(null)
-  const options = useFetched(field, trigger) ?? field.options ?? []
+  const [created, setCreated] = useState<Option[]>([])
+  const options = [...(useFetched(field, trigger) ?? field.options ?? []), ...created]
   const saved = Array.isArray(value) ? value.map(String) : []
   const chosen = useRef(saved)
   const offered = chosen.current.filter((pick) => options.some((option) => option.value === pick))
   const labelOf = (pick: string) => options.find((option) => option.value === pick)?.label ?? pick
+  const picks = (option: Option) => {
+    chosen.current = [...chosen.current, option.value]
+    setCreated((before) => [...before, option])
+  }
 
   return (
+    <Creatable field={field} trigger={trigger} onCreated={picks}>
     <Select
       key={options.map((option) => option.value).join('\u0000')}
       multiple
@@ -89,7 +107,69 @@ function MultipleControl({ id, field, value, invalid }: { id: string; field: Fie
         ))}
       </SelectContent>
     </Select>
+    </Creatable>
   )
+}
+
+/**
+ * A relation's select with a + beside it, for a resource created in a sheet:
+ * the record the sheet saves becomes an option, picked. A narrowed one's
+ * sheet starts on what the form has picked for the fields it follows - a new
+ * city in the country already chosen. The + is drawn once the page can open
+ * a sheet; until then, and without JavaScript, the select is all there is.
+ */
+function Creatable({ field, trigger, onCreated, children }: { field: FieldSpec; trigger: RefObject<HTMLElement | null>; onCreated: (option: Option) => void; children: ReactNode }) {
+  const [ready, setReady] = useState(false)
+  // Loaded on the first press, and kept so it can close as it opened.
+  const [used, setUsed] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [values, setValues] = useState<Record<string, unknown>>({})
+
+  useEffect(() => setReady(true), [])
+
+  if (!field.quick) return children
+
+  const opens = () => {
+    const form = trigger.current?.closest('form')
+    const data = form ? new FormData(form) : null
+
+    setValues(Object.fromEntries(Object.entries(field.where ?? {}).flatMap(([column, name]) => (data?.get(name) ? [[column, data.get(name)]] : []))))
+    setUsed(true)
+    setOpen(true)
+  }
+
+  return (
+    <div className="flex w-full items-center gap-2">
+      <div className="min-w-0 flex-1">{children}</div>
+      {ready && (
+        <Button type="button" variant="outline" size="icon" aria-label={field.quick.title} title={field.quick.title} onClick={opens}>
+          <Plus />
+        </Button>
+      )}
+      {used && (
+        <Suspense fallback={null}>
+          <QuickCreateSheet
+            quick={field.quick}
+            open={open}
+            onOpenChange={setOpen}
+            values={values}
+            onCreated={(result) => {
+              const option = optionIn(result)
+
+              if (option) onCreated(option)
+            }}
+          />
+        </Suspense>
+      )}
+    </div>
+  )
+}
+
+/** The option a sheet's save answered: { data: { value, label } }. */
+function optionIn(result: unknown): Option | null {
+  const data = (result as { data?: { value?: unknown; label?: unknown } } | null)?.data
+
+  return typeof data?.value === 'string' && data.value !== '' ? { value: data.value, label: String(data.label ?? data.value) } : null
 }
 
 /**

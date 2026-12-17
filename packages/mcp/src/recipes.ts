@@ -3949,6 +3949,13 @@ the create form filled from the record as the visitor finds it, saved only on
 Create. except is what must be unique; files, images and write-only fields are
 never copied, and related records are not. Only for a visitor who may create;
 new/page.tsx needs no change.
+QUICK CREATE: defineResource({ quickCreate: true }) creates the resource in a
+sheet: its list page's New opens the create form over the table (still a link
+without JavaScript; the table refreshes with the toast), and every relation
+select pointing at it gets a + that creates one and picks it, the form's typing
+kept; a narrowed relation's sheet starts on the form's picks. Same save, fields
+and can.create as the create page. No file, image or full-screen field in its
+form, blocks and rows included: startup fails.
 when and field name another field of the form, or startup fails, however deep
 in all or any.
 SETUP is the panel's: bun add @rsc-kit/press, and

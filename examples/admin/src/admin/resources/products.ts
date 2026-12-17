@@ -68,6 +68,8 @@ export const products = defineResource<Product>()({
   title: 'name',
   icon: Package,
   description: 'Searched, sorted and paged on the server: each change is a request for one page.',
+  // A copy's SKU is typed fresh: two products never share one.
+  duplicate: { except: ['sku'] },
   source: perTenant((team) => memorySource(seed(team), 'id', (id, values: z.infer<typeof form>) => ({ id, ...values }))),
   table: (col) => [
     col.text('name').searchable().sortable(),

@@ -179,6 +179,8 @@ export interface TableRowData {
   cells: Record<string, ReactNode>
   values: Record<string, string | number | boolean | null>
   edit?: string
+  /** The create form filled from this row: a resource with duplicate, for a visitor who may create. */
+  duplicate?: string
   /** The names of the table's rowActions this row is offered: those whose when says yes. */
   actions?: string[]
 }
@@ -265,6 +267,8 @@ export interface FormProps extends Worded {
    * page, and only for a resource that says where its records are seen.
    */
   preview?: () => Promise<unknown>
+  /** Where Duplicate goes: the create form filled from this record. Only on an edit page. */
+  duplicate?: string
 }
 
 export interface PluginsProps extends Worded {

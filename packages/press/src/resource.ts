@@ -587,6 +587,8 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   description?: string
   /** Where a record is seen on the site, or null where it is not - see ResourceDefinition.preview. */
   preview?: (row: Row) => string | null
+  /** The fields a Duplicate leaves out; null where the resource offers none. */
+  duplicate: { except: string[] } | null
   /** The locale its numbers and dates are written in, where a column does not say its own. */
   locale?: string
 }
@@ -675,6 +677,13 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
    * draftMode().isEnabled. Null for a record with no page.
    */
   preview?: (row: Row) => string | null
+  /**
+   * A Duplicate in each row's menu and on the edit page: the create form,
+   * filled from the record, saved only when the editor creates it. True, or
+   * { except: ['sku', 'slug'] } for what must not be copied - what has to be
+   * unique. Files, images and write-only fields are never copied.
+   */
+  duplicate?: boolean | { except: string[] }
   /**
    * The locale its money and date columns, and its dashboard count, are
    * written in: 'de-DE'. A column's .locale() says its own. 'en' unless said.
@@ -898,6 +907,11 @@ export function defineResource<Row>() {
       if (bulkNames.indexOf(name) !== index) throw new Error(`[press] ${definition.name}: two bulk actions are named ${name}`)
     }
 
+    const duplicate = definition.duplicate === true ? { except: [] } : definition.duplicate ? { except: [...definition.duplicate.except] } : null
+
+    if (duplicate && !duplicate.except.every((name) => typeof name === 'string')) throw new Error(`[press] ${definition.name}: duplicate's except is a list of field names`)
+    if (duplicate && definition.readOnly) throw new Error(`[press] ${definition.name}: a read-only resource creates nothing to duplicate into`)
+
     const sections = definition.sections ?? []
     const sectioned = sections.flatMap((section) => (Array.isArray(section?.fields) ? section.fields : []))
 
@@ -918,6 +932,10 @@ export function defineResource<Row>() {
       const unknown = sectioned.find((name) => !known.has(name))
 
       if (unknown) throw new Error(`[press] ${definition.name}: a section names ${unknown}, which the form does not have`)
+
+      const uncopied = duplicate?.except.find((name) => !known.has(name))
+
+      if (uncopied) throw new Error(`[press] ${definition.name}: duplicate's except names ${uncopied}, which the form does not have`)
     }
 
     return {
@@ -956,6 +974,7 @@ export function defineResource<Row>() {
       ...(definition.icon ? { icon: definition.icon } : {}),
       ...(definition.description ? { description: definition.description } : {}),
       ...(definition.preview ? { preview: definition.preview } : {}),
+      duplicate,
       ...(definition.locale ? { locale: definition.locale } : {}),
     }
   }
@@ -1990,4 +2009,43 @@ export async function narrowedChoices(field: Field, related: Resource, values: r
   const { rows } = await related.source.list({ dir: 'asc', page: 1, perPage: null, filters: Object.fromEntries(columns.map((column, at) => [column, values[at]!])), searchable: [] }, context)
 
   return rows.map((row) => ({ value: String(row[related.key]), label: String(row[related.title]) }))
+}
+
+/**
+ * A record's values as a create form starts from them, for a Duplicate:
+ * what the form has, without what is not copied. A file or an image would
+ * leave two records naming one stored file, which removing it from either
+ * would take from both; a write-only field is never sent to a form; `except`
+ * is what must be unique. Inside a block or a list's rows, files are left out
+ * the same way.
+ */
+export function copyOf(fields: Field[], record: Record<string, unknown>, except: string[] = []): Record<string, unknown> {
+  const kept = (field: Field) => !field.writeOnly && !uploads(field)
+
+  return Object.fromEntries(
+    fields.flatMap((field): [string, unknown][] => {
+      if (!(field.name in record) || except.includes(field.name) || !kept(field)) return []
+
+      const value = record[field.name]
+
+      if (!field.blocks || !Array.isArray(value)) return [[field.name, value]]
+      if (field.type === 'list') return [[field.name, itemsOf(field, value).map((row) => copyOf(field.blocks![0]!.fields, row.data))]]
+
+      return [
+        [
+          field.name,
+          (value as { type?: string; data?: Record<string, unknown> }[]).flatMap((item) => {
+            const spec = field.blocks!.find((candidate) => candidate.name === item?.type)
+
+            return spec && item.data ? [{ type: item.type, data: copyOf(spec.fields, item.data) }] : []
+          }),
+        ],
+      ]
+    }),
+  )
+}
+
+/** Whether a field keeps an upload: a file, an image, or a custom field given storage. */
+function uploads(field: Field): boolean {
+  return field.type === 'file' || field.type === 'image' || (field.type === 'custom' && storageOf.has(field))
 }

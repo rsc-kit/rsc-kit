@@ -27,7 +27,7 @@ import type { PanelPlugin } from '../plugin.js'
 import { allowOf, askerOf, contextOf, paramsAt, pathAt, registerPanel, resourcesFor, segmentsOf, unguarded, viewable } from './registry.js'
 import type { Asker, Authorize } from './registry.js'
 import type { PanelHandle, PanelParams, PanelVisit, Tenancy } from './registry.js'
-import { allows, countOf, filterQuery, granted, humanize, narrowedBy, narrowedChoices, relatedRows, settled, uploadsItself } from '../resource.js'
+import { allows, copyOf, countOf, filterQuery, granted, humanize, narrowedBy, narrowedChoices, relatedRows, settled, uploadsItself } from '../resource.js'
 import type { Facts } from '../conditions.js'
 import type { Column, Field, Filter, Option, Resource, SourceContext } from '../resource.js'
 import type { UploadActions } from '../uploads.js'
@@ -149,6 +149,9 @@ type Props<P, S = never> = {
   searchParams: Promise<S>
 }
 
+/** The create page reads ?from= for a Duplicate: its route exports no searchParams, so they arrive as URLSearchParams. */
+type CreateProps = { params: Promise<{ resource: string }>; searchParams?: Promise<unknown> }
+
 /**
  * A panel: its resources, and the pages that show them, already bound to it.
  * The app mounts each in a route file of its own, because the engine finds
@@ -243,6 +246,7 @@ export function definePanel(definition: PanelDefinition) {
 
   /** A url of the panel, under where this visit is. Typed routes are the app's; the panel's are its own. */
   const to = (base: string, ...parts: string[]) => [base, ...parts].join('/')
+  const duplicateHref = (base: string, resource: Resource, id: string) => `${to(base, resource.name, 'new')}?${new URLSearchParams({ from: id })}`
   const links = definition.nav ?? []
   const outside = (href: string) => href.startsWith('/') || /^[a-z][a-z\d+.-]*:/i.test(href)
   const hrefOf = (base: string, link: PanelLink) => (outside(link.href) ? link.href : to(base, link.href.replace(/^\.\//, '')))
@@ -785,6 +789,7 @@ export function definePanel(definition: PanelDefinition) {
     // yes for the row. Asked again when one runs.
     const rowOffered = (await Promise.all(resource.rowActions.map(async (action) => ((await granted(action.can, context)) ? [action] : [])))).flat()
     const mayExport = resource.export !== null && (await granted(resource.export.can, context))
+    const mayDuplicate = resource.duplicate !== null && (await allows(resource, 'create', context))
 
     const drawn: TableRowData[] = await Promise.all(
       rows.map(async (row) => {
@@ -797,6 +802,7 @@ export function definePanel(definition: PanelDefinition) {
           ),
           values: Object.fromEntries(resource.columns.map((column) => [column.key, plain(shown(column, row[column.key]))])),
           ...(mayEdit ? { edit: to(base, resource.name, encodeURIComponent(id)) } : {}),
+          ...(mayDuplicate ? { duplicate: duplicateHref(base, resource, id) } : {}),
           ...(rowOffered.length > 0
             ? { actions: (await Promise.all(rowOffered.map(async (action) => (!action.when || (await action.when(row, context)) ? [action.name] : [])))).flat() }
             : {}),
@@ -863,7 +869,7 @@ export function definePanel(definition: PanelDefinition) {
     )
   }
 
-  async function CreateBody({ params }: Props<{ resource: string }>) {
+  async function CreateBody({ params, searchParams }: CreateProps) {
     const base = await baseOf(params)
     const { resource, context } = await enter(base, (await params).resource)
 
@@ -871,14 +877,16 @@ export function definePanel(definition: PanelDefinition) {
 
     const messages = await words(base)
     const named = nouns(resource.singular, resource.label)
+    const fields = await fieldsFor(base, resource, context)
+    const original = await duplicated(resource, fromOf(await searchParams), context)
 
     return (
       <theme.Form
         title={format(messages.newRecord, named)}
-        description={format(messages.createDescription, named)}
+        description={original ? format(messages.duplicateDescription, { title: String(original[resource.title]) }) : format(messages.createDescription, named)}
         action={saveRecord.bind(null, base, resource.name, null)}
-        fields={await fieldsFor(base, resource, context)}
-        values={{}}
+        fields={fields}
+        values={original ? copyOf(fields, original, resource.duplicate!.except) : {}}
         record={null}
         {...uploadsOf(base, resource, null)}
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
@@ -917,8 +925,22 @@ export function definePanel(definition: PanelDefinition) {
         unsavedChanges={definition.unsavedChanges !== false}
         messages={messages}
         {...(resource.preview?.(record) ? { preview: previewRecord.bind(null, base, resource.name, id) } : {})}
+        {...(resource.duplicate && (await allows(resource, 'create', context)) ? { duplicate: duplicateHref(base, resource, id) } : {})}
       />
     )
+  }
+
+  /**
+   * The record a Duplicate starts from: one the visitor may see, of a
+   * resource that offers Duplicate. Anything else - another tenant's, one
+   * gone since, an id typed by hand - starts an empty form, so ?from= reads
+   * nothing the visitor could not open.
+   */
+  async function duplicated(resource: Resource, from: string | null, context: SourceContext): Promise<Record<string, unknown> | null> {
+    // Entering the resource was the visitor's view of it, and find is theirs: scoped to their tenant.
+    if (!from || !resource.duplicate) return null
+
+    return ((await resource.source.find(from, context)) as Record<string, unknown> | null) ?? null
   }
 
   /** The installed plugins, a manifest under review, and the form to start one. */
@@ -997,7 +1019,7 @@ export function definePanel(definition: PanelDefinition) {
     )
   }
 
-  function Create(props: Props<{ resource: string }>) {
+  function Create(props: CreateProps) {
     return (
       <Suspense fallback={<theme.Loading kind="form" />}>
         <CreateBody {...props} />
@@ -1056,4 +1078,11 @@ function plain(value: unknown): string | number | boolean | null {
   if (Array.isArray(value)) return value.map((one) => String(plain(one) ?? '')).join(', ')
 
   return String(value)
+}
+
+/** The record a create page is told to start from: ?from=, as URLSearchParams or as an app's own schema read it. */
+function fromOf(search: unknown): string | null {
+  const from = search instanceof URLSearchParams ? search.get('from') : typeof search === 'object' && search !== null ? (search as { from?: unknown }).from : null
+
+  return typeof from === 'string' && from !== '' ? from : null
 }

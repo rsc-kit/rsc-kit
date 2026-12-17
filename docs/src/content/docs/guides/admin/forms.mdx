@@ -503,6 +503,36 @@ loads, with a value that differs from the stored one, counts as a change.
 [`<Form warnUnsaved>`](/guides/forms/#warning-about-unsaved-changes) does the
 same.
 
+## Duplicating a record
+
+Say what a copy leaves out, and each row's menu and the edit page offer
+**Duplicate**:
+
+```ts
+export const products = defineResource<Product>()({
+  name: 'products',
+  // ...
+  duplicate: { except: ['sku', 'slug'] },
+})
+```
+
+Duplicate opens the create form filled from the record, at
+`/admin/products/new?from=1`. Nothing is saved until the editor presses
+Create, so a copy they change their mind about is never a record.
+
+`except` names what has to be unique. `duplicate: true` copies everything
+else. Some things are never copied:
+
+- **Files and images**, in the form and in its blocks and rows, since two
+  records would name one stored file.
+- **Write-only fields**, which never reach a form.
+- **Related records**, such as a product's reviews. What the record holds is
+  copied, its lists and blocks included.
+
+The record is found as the visitor, the way an edit finds it, so `?from=` with
+another team's id starts an empty form. Duplicate is only offered to a visitor
+who may create. Your `new/page.tsx` needs no change.
+
 ## Previewing a record on the site
 
 Say where a record is seen on the site, and its edit page offers **Preview**:

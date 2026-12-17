@@ -5,6 +5,9 @@ import type { Messages } from './admin/messages.js'
 import type { Field, Tenant } from './resource.js'
 import { accepts, named, sizeOf } from './uploads.js'
 import type { ClaimContext, KeptUpload, SignedUpload, Storage, UploadRequest } from './uploads.js'
+import { UPLOAD_TOKEN as PREFIX } from './values.js'
+
+export { isToken } from './values.js'
 
 // Uploads that do not arrive with the form. The app signs and claims; what
 // press adds is the token between the two - the key presign answered, signed
@@ -35,15 +38,9 @@ export interface UploadScope {
 }
 
 const PURPOSE = 'press-upload'
-const PREFIX = 'press-upload:'
 
 /** How long after it was chosen a file can still be saved. A day: a form is left open over lunch, not over a weekend. */
 const VALID_MS = 24 * 60 * 60 * 1000
-
-/** Whether a posted value is an upload's token, rather than the value a field already had. */
-export function isToken(value: string): boolean {
-  return value.startsWith(PREFIX)
-}
 
 const signed = (key: string, expires: number, place: string, scope: UploadScope) =>
   JSON.stringify([key, expires, place, scope.form, scope.tenant?.id ?? null])

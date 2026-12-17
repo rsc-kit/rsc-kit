@@ -2,6 +2,7 @@
 
 import { Fragment, lazy, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
+import { controlsOf } from '../client.js'
 import { holds, resolved, slugify } from '../conditions.js'
 import type { Read } from '../conditions.js'
 import type { Field as FieldSpec } from '../resource.js'
@@ -105,23 +106,6 @@ function statesOf(fields: FieldSpec[], raw: Read): FieldStates {
   }
 }
 
-/**
- * What each control holds, disabled or not. FormData leaves a disabled one
- * out, and a field the conditions just turned off would then read as empty
- * before they had decided whether it comes back on.
- */
-export function controlsOf(within: HTMLElement): FormData {
-  const data = new FormData()
-
-  for (const control of Array.from(within.querySelectorAll('input, select, textarea'))) {
-    if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement) || control.name === '') continue
-    if (control instanceof HTMLInputElement && (control.type === 'file' || ((control.type === 'checkbox' || control.type === 'radio') && !control.checked))) continue
-
-    data.append(control.name, control.value)
-  }
-
-  return data
-}
 
 const same = (one: ReadonlySet<string>, other: ReadonlySet<string>) => one.size === other.size && [...one].every((name) => other.has(name))
 const sameStates = (one: FieldStates, other: FieldStates) =>

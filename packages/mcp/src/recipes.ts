@@ -4046,7 +4046,14 @@ JSON, posted as JSON and checked by the form schema; a nested refusal lands on
 the field as "path: message". layout: 'full' opens it over the whole screen
 from a button (drawn only once opened). The stored value is in the server-sent
 form, so a no-JS save keeps it; an edit that does not post the field keeps it.
-Size is capped by rscKit({ maxActionBody }), 8 MB by default.`,
+Size is capped by rscKit({ maxActionBody }), 8 MB by default.
+READING THE REST OF THE FORM: useFormValues() from @rsc-kit/press/client, in
+a custom field: const { name } = useFormValues<{ name: string }>() - the form's
+values as the visitor types, read as the save reads them (numbers, toggles,
+list rows as arrays, hidden fields left out), a Partial since nothing is
+checked yet; what the form opened with before anything is typed and on the
+server. For display only: a figure that must be right is worked out again on
+save. Throws outside a press form.`,
   },
 ]
 

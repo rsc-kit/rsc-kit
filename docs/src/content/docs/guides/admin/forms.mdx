@@ -203,6 +203,34 @@ that did not post the field at all keeps it too, as a write-only field does.
 A value is limited by the size of the whole post: 8 MB by default, and
 `rscKit({ maxActionBody })` says more.
 
+### Reading the rest of the form
+
+`useFormValues()` gives a custom field the form's other values as the
+visitor fills them in - for a preview, a count, a figure worked out from
+two others:
+
+```tsx
+'use client'
+
+import { useFormValues } from '@rsc-kit/press/client'
+
+export function SpecsEditor({ value, onChange }: CustomFieldProps<Specs>) {
+  const { name } = useFormValues<{ name: string }>()
+
+  return <p>{name ? `What a buyer reads about ${name}.` : 'What a buyer reads about this product.'}</p>
+}
+```
+
+The values are read the way the save reads them: a number field as a
+number, a toggle as `true` or `false`, a list field as an array of rows, a
+custom field's value parsed, and a field hidden by its condition left out.
+Every one may be missing - nothing is checked yet - so the type is a
+`Partial` of what you name. Before anything is typed, and on the server,
+they are what the form opened with. A file chosen is not among them.
+
+What it shows is the browser's. A figure that must be right - a price that
+is charged - is worked out again when the form is saved.
+
 ## Checked in the browser first
 
 The constraints the browser can check itself come from the schema too, as

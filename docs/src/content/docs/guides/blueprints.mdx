@@ -239,9 +239,12 @@ fields: {
 },
 ```
 
-An option that is taken away is not left chosen: the select goes back to the
-saved value if it is still offered, or else to the first option. A save that
-picks it anyway is refused with "Choose one of the options offered." In an
+An option that is taken away is not left chosen, and nothing else is chosen in
+its place: a required select asks "Choose one" and the browser holds the
+submit until someone does, and an optional one goes to "None". A record saved
+with an option no longer offered opens the same way, so nothing changes without
+someone choosing it. A save that picks one anyway is refused with "Choose one
+of the options offered." In an
 admin panel, a [relation](/guides/admin/forms/#relations) can be narrowed in
 the same way by `where`.
 

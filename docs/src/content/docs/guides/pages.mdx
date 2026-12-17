@@ -52,6 +52,12 @@ export const hero = defineBlock({
 - `label` is what an editor picks it by. It is made from the name unless said.
 - `form` is any Standard Schema, and `fields` sets what it cannot say, as a
   [resource's form](/guides/admin/forms/#the-form-is-any-standard-schema) does.
+  That includes [fields that depend on others](/guides/blueprints/#fields-that-depend-on-others),
+  which read the fields of the same block:
+
+  ```ts
+  fields: { href: { visible: { when: 'action' }, required: { when: 'action' } } },
+  ```
 - `render` is a server component and may be async.
 
 ### A block that reads data

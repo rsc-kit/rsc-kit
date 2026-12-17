@@ -170,3 +170,19 @@ export function slugify(text: string): string {
     .replace(/^-+|-+$/g, '')
 }
 
+
+/**
+ * A block's field as it is posted: named under its block, `content.2.title`,
+ * and its conditions and slug reading the fields of the same block. The
+ * server reads a post by this and the browser draws by it, so the two agree.
+ */
+export function inBlock<F extends { name: string; visible?: Condition; disabled?: Condition; requiredWhen?: Condition; from?: Derivation }>(inner: F, prefix: string): F {
+  return {
+    ...inner,
+    name: prefix + inner.name,
+    ...(inner.visible ? { visible: within(inner.visible, prefix) } : {}),
+    ...(inner.disabled ? { disabled: within(inner.disabled, prefix) } : {}),
+    ...(inner.requiredWhen ? { requiredWhen: within(inner.requiredWhen, prefix) } : {}),
+    ...(inner.from ? { from: { ...inner.from, field: prefix + inner.from.field } } : {}),
+  }
+}

@@ -99,10 +99,10 @@ function statesOf(fields: FieldSpec[], raw: Read): FieldStates {
  * out, and a field the conditions just turned off would then read as empty
  * before they had decided whether it comes back on.
  */
-function controlsOf(form: HTMLFormElement): FormData {
+function controlsOf(within: HTMLElement): FormData {
   const data = new FormData()
 
-  for (const control of Array.from(form.elements)) {
+  for (const control of Array.from(within.querySelectorAll('input, select, textarea'))) {
     if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement) || control.name === '') continue
     if (control instanceof HTMLInputElement && (control.type === 'file' || ((control.type === 'checkbox' || control.type === 'radio') && !control.checked))) continue
 
@@ -121,7 +121,7 @@ const same = (one: ReadonlySet<string>, other: ReadonlySet<string>) => one.size 
  * render. A slug follows its source until it is edited by hand. The server
  * applies all of it again.
  */
-export function useConditions(form: RefObject<HTMLFormElement | null>, fields: FieldSpec[], values: Record<string, unknown>): FieldStates {
+export function useConditions(form: RefObject<HTMLElement | null>, fields: FieldSpec[], values: Record<string, unknown>): FieldStates {
   const initial: Read = (name) => {
     const value = values[name]
 
@@ -140,12 +140,21 @@ export function useConditions(form: RefObject<HTMLFormElement | null>, fields: F
     // What each slug was last made as: it follows while it still says that.
     const last = new Map(derived.map((field) => [field.name, slugify(String(initial(field.from!.field)))]))
 
-    const update = () => {
+    const reader = (): Read => {
       const data = controlsOf(element)
-      const read: Read = (name) => (types.get(name) === 'toggle' ? data.has(name) : String(data.get(name) ?? ''))
+
+      return (name) => (types.get(name) === 'toggle' ? data.has(name) : String(data.get(name) ?? ''))
+    }
+    const decide = (read: Read) => {
+      const now = statesOf(fields, read)
+
+      setStates((before) => (same(before.hidden, now.hidden) && same(before.disabled, now.disabled) && same(before.required, now.required) ? before : now))
+    }
+    const update = () => {
+      const read = reader()
 
       for (const field of derived) {
-        const target = element.elements.namedItem(field.name)
+        const target = element.querySelector(`[name="${CSS.escape(field.name)}"]`)
         const made = slugify(String(read(field.from!.field)))
 
         if (target instanceof HTMLInputElement && (target.value === '' || target.value === last.get(field.name))) target.value = made
@@ -153,14 +162,24 @@ export function useConditions(form: RefObject<HTMLFormElement | null>, fields: F
         last.set(field.name, made)
       }
 
-      const now = statesOf(fields, read)
-
-      setStates((before) => (same(before.hidden, now.hidden) && same(before.disabled, now.disabled) && same(before.required, now.required) ? before : now))
+      decide(read)
     }
+
+    // Read from the controls at once, not only on the next keystroke: the
+    // fields change when a block moves - content.0.href becomes content.1.href
+    // - and the states decided under the old names would match nothing.
+    decide(reader())
+
     // A select sets its hidden input after the click or key that chose it,
     // with no event of its own, from a list drawn outside the form - so
     // clicks and keys anywhere are read a frame later.
-    const soon = () => requestAnimationFrame(update)
+    // A frame still pending when the fields change is dropped: it would
+    // decide under the names they had before the block moved.
+    let frame = 0
+    const soon = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(update)
+    }
     const typed = [['input', update], ['change', update]] as const
     const chosen = [['click', soon], ['keyup', soon]] as const
 
@@ -168,6 +187,7 @@ export function useConditions(form: RefObject<HTMLFormElement | null>, fields: F
     for (const [name, listener] of chosen) document.addEventListener(name, listener)
 
     return () => {
+      cancelAnimationFrame(frame)
       for (const [name, listener] of typed) element.removeEventListener(name, listener)
       for (const [name, listener] of chosen) document.removeEventListener(name, listener)
     }

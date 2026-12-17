@@ -22,7 +22,8 @@ export const hero = defineBlock({
   fields: {
     lead: { type: 'textarea' },
     action: { label: 'Button', description: 'Its words. Left empty, there is no button.' },
-    href: { label: 'Button goes to', description: 'A path on this site: /contact.' },
+    // Asked for once the button has words, and only then: each hero reads its own.
+    href: { label: 'Button goes to', description: 'A path on this site: /contact.', visible: { when: 'action' }, required: { when: 'action' } },
   },
   render: ({ data }) => (
     <section className="flex flex-col items-start gap-4 py-16">

@@ -3,8 +3,9 @@
 // read again from the form's controls as the visitor types.
 
 import { describe, expect, test } from 'bun:test'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server'
 import * as z from 'zod'
+import { defineBlock } from '../src/blocks'
 import { fieldsOf } from '../src/resource'
 import { ResourceForm } from '../src/shadcn/resource-form'
 
@@ -21,7 +22,7 @@ const around = (html: string, name: string) => {
 
   return html.slice(start, html.indexOf('>', start) + 1)
 }
-const control = (html: string, name: string) => /<input[^>]*name="(\w+)"[^>]*>/g.exec(html.slice(html.indexOf(`id="field-${name}"`) - 200))?.[0] ?? ''
+const control = (html: string, name: string) => /<input[^>]*name="([^"]+)"[^>]*>/g.exec(html.slice(html.indexOf(`id="field-${name}"`) - 200))?.[0] ?? ''
 
 describe('a form drawn with conditions', () => {
   test('asks for a field while its condition holds, and not otherwise', () => {
@@ -40,5 +41,40 @@ describe('a form drawn with conditions', () => {
   test('hides a field until all of its condition holds', () => {
     expect(around(draw({ method: 'send' }), 'memo')).toContain('hidden')
     expect(around(draw({ method: 'send', due: '2027-01-01' }), 'memo')).not.toContain('hidden')
+  })
+})
+
+describe('a block drawn with conditions', () => {
+  const figure = defineBlock({
+    name: 'figure',
+    form: z.object({ style: z.string(), caption: z.string().optional(), credit: z.string().optional() }),
+    fields: { caption: { visible: { when: 'style', is: 'photo' } }, credit: { required: { when: 'style', is: 'photo' } } },
+    render: () => null,
+  })
+  const page = z.object({ body: z.array(z.object({ type: z.string(), data: z.record(z.string(), z.unknown()) })) })
+  const fields = fieldsOf(page, { body: { blocks: [figure] } })
+  // The blocks field is loaded lazily: wait for all of it.
+  const drawn = renderToReadableStream(
+    <ResourceForm
+      action={async () => undefined}
+      fields={fields}
+      values={{ body: [{ type: 'figure', data: { style: 'photo' } }, { type: 'figure', data: { style: 'plain' } }] }}
+      submit="Save"
+      cancel="/admin/pages"
+    />,
+  ).then(async (stream) => (await stream.allReady, new Response(stream).text()))
+
+  test('reads its own fields, not another block\'s', async () => {
+    const html = await drawn
+
+    expect(around(html, 'body.0.caption')).not.toContain('hidden')
+    expect(around(html, 'body.1.caption')).toContain('hidden')
+  })
+
+  test('asks for a field as its own block says', async () => {
+    const html = await drawn
+
+    expect(control(html, 'body.0.credit')).toContain('required')
+    expect(control(html, 'body.1.credit')).not.toContain('required')
   })
 })

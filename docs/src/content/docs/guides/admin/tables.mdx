@@ -309,6 +309,7 @@ export const products = defineResource<Product>()({
 
 `label` names the resource in the sidebar and the page's heading, and
 `singular` names one of it: "New item", "Item saved.". `label` defaults to the
-`name`, humanized, and `singular` to that without a trailing "s". `icon` is a
+`name`, humanized, and `singular` to that without a trailing "s", with "ies"
+becoming "y": Categories, Category. `icon` is a
 lucide icon or any component, and
 `description` shows under the page's heading.

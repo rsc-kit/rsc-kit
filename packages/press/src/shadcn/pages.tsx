@@ -27,6 +27,7 @@ import {
 import { Skeleton } from './components/ui/skeleton.js'
 import { TooltipProvider } from './components/ui/tooltip.js'
 import { FlashToasts } from './flash-toasts.js'
+import { QuickCreateLink } from './quick-create.js'
 import { Busy, PressMessages } from './messages.js'
 import { ModeToggle } from './mode-toggle.js'
 import { ActionButton, ManifestForm, SecretField } from './plugin-forms.js'
@@ -149,12 +150,15 @@ export function Index({ title, description, create, table, actions, messages }: 
                 // A form each, so it runs before the page has javascript.
                 <ActionButton key={action.name} action={actions!.run.bind(null, action.name)} label={action.label} busy={messages.working} variant="outline" />
               ))}
-              {create && (
-                <Button nativeButton={false} render={<Link href={create.href as never} />}>
-                  <Plus />
-                  {create.label}
-                </Button>
-              )}
+              {create &&
+                (create.quick ? (
+                  <QuickCreateLink href={create.href} label={create.label} quick={create.quick} />
+                ) : (
+                  <Button nativeButton={false} render={<Link href={create.href as never} />}>
+                    <Plus />
+                    {create.label}
+                  </Button>
+                ))}
             </div>
           )
         }

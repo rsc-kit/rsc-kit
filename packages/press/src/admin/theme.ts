@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from 'react'
-import type { Field, Filter, Format, FormSection, TableMode, Tenant } from '../resource.js'
+import type { Field, Filter, Format, FormSection, QuickCreate, TableMode, Tenant } from '../resource.js'
 import type { UploadActions } from '../uploads.js'
 import type { Messages } from './messages.js'
 
@@ -152,8 +152,12 @@ export interface DashboardProps extends Worded {
 export interface IndexProps extends Worded {
   title: string
   description?: string
-  /** The new-record link, absent for a read-only resource. */
-  create?: { href: string; label: string }
+  /**
+   * The new-record link, absent for a read-only resource. With quick - a
+   * resource with quickCreate - it opens the create form in a sheet, and is
+   * still the link without JavaScript.
+   */
+  create?: { href: string; label: string; quick?: QuickCreate }
   /** The Table, as a section the panel refreshes on its own. */
   table: ReactNode
   /** Buttons for the resource's own actions, beside New. */

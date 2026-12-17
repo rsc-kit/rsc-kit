@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, lazy, useEffect, useRef, useState } from 'react'
+import { createContext, Fragment, lazy, useContext, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { holds, resolved, slugify } from '../conditions.js'
 import type { Read } from '../conditions.js'
@@ -29,6 +29,12 @@ const CustomField = lazy(() => import('./field-custom.js').then((module) => ({ d
  * panel's forms and the public ones, so a field looks and checks the same in
  * both.
  */
+/**
+ * What each control's id starts with. A sheet's form says its own, so its
+ * fields - a list's rows too - are apart from the page form's beside it.
+ */
+export const FieldIds = createContext('field-')
+
 /** The controls too wide to share a row. */
 const WIDE: ReadonlySet<FieldSpec['type']> = new Set(['textarea', 'blocks', 'list', 'file', 'image', 'custom'])
 
@@ -59,12 +65,14 @@ export function FieldList({
   /** What the names start with inside a block: `content.2.`. It changes as the block moves, and the controls must not be made again for that, so it is left out of their keys. */
   base?: string
 }) {
+  const ids = useContext(FieldIds)
+
   return fields.map((field) => {
     const key = field.name.slice(base.length)
     const required = field.required || (states?.required.has(field.name) ?? false)
     const withheld = states?.withheld.get(field.name)
     const options = withheld && field.options ? field.options.filter((option) => !withheld.has(option.value)) : field.options
-    const drawn = fieldOf(required === field.required && options === field.options ? field : { ...field, required, ...(options ? { options } : {}) }, values, error)
+    const drawn = fieldOf(required === field.required && options === field.options ? field : { ...field, required, ...(options ? { options } : {}) }, values, error, ids)
     const control = columns === 2 && WIDE.has(field.type) ? <div className="sm:col-span-2">{drawn}</div> : drawn
 
     if (!field.visible && !field.disabled) return <Fragment key={key}>{control}</Fragment>
@@ -220,8 +228,8 @@ export function useConditions(form: RefObject<HTMLElement | null>, fields: Field
   return states
 }
 
-function fieldOf(field: FieldSpec, values: Record<string, unknown>, error: (name: string) => string | undefined) {
-  const id = `field-${field.name}`
+function fieldOf(field: FieldSpec, values: Record<string, unknown>, error: (name: string) => string | undefined, ids: string) {
+  const id = `${ids}${field.name}`
   const invalid = !!error(field.name)
 
   if (field.type === 'blocks' || field.type === 'list') {

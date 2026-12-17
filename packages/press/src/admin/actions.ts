@@ -171,6 +171,57 @@ export const saveRecord = onResource
   .args(args('string', 'string', 'string?'))
   .input(formData)
   .handler(async ({ args: [path, name, id], input: form, ctx }) => {
+  const saved = await written(ctx, path, name, id, form)
+
+  if ('errors' in saved) return fieldErrors(saved.errors)
+
+  // The form is replaced by the list the redirect lands on, so the word
+  // that it worked rides along to that page.
+  await flash(format(id === null ? saved.messages.created : saved.messages.saved, nouns(ctx.resource.singular, ctx.resource.label)))
+
+  redirect(`${path}/${name}` as never)
+})
+
+/**
+ * A create from a sheet - a resource with quickCreate - bound by the page:
+ * quickCreateRecord.bind(null, '/admin', 'categories', 'list' | 'pick').
+ * The same save as the create page's, the resource's permission, schema,
+ * tenant and relations checked alike. From the list page the table is
+ * refreshed under it and the toast shown in place; from a relation's + the
+ * new record comes back as the option to pick, and the page is left as it is.
+ */
+export const quickCreateRecord = onResource
+  .args(args('string', 'string', 'string'))
+  .input(formData)
+  .handler(async ({ args: [path, name, from], input: form, ctx }) => {
+  if (!ctx.resource.quickCreate) throw new ServerAuthorizationError(`[press] ${name} is not created in a sheet`)
+
+  const saved = await written(ctx, path, name, null, form)
+
+  if ('errors' in saved) return fieldErrors(saved.errors)
+
+  const { resource } = ctx
+
+  if (from === 'list') {
+    await flash(format(saved.messages.created, nouns(resource.singular, resource.label)))
+    revalidate('admin-table' as never)
+
+    return undefined
+  }
+
+  return { value: String(saved.row[resource.key] ?? ''), label: String(saved.row[resource.title] ?? '') }
+})
+
+type Saving = Awaited<ReturnType<typeof resourceIn>> & { panel: ReturnType<typeof panelAt> }
+
+/** A record checked and written, the panel told: its errors instead, for a save the schema or the source refused. */
+async function written(
+  ctx: Saving,
+  path: string,
+  name: string,
+  id: string | null,
+  form: FormData,
+): Promise<{ errors: Record<string, string[]> } | { row: Record<string, unknown>; messages: Messages }> {
   const { resource, context, resources } = ctx
 
   await mustBeAllowed(resource, id === null ? 'create' : 'update', context)
@@ -215,7 +266,7 @@ export const saveRecord = onResource
     },
   })
 
-  if (!parsed.ok) return fieldErrors(parsed.errors)
+  if (!parsed.ok) return { errors: parsed.errors }
 
   // Without what the form marks write-only: a plugin is told a user
   // changed, not the password they were given.
@@ -242,12 +293,8 @@ export const saveRecord = onResource
 
   await tell(id ?? String(row[resource.key] ?? ''))
 
-  // The form is replaced by the list the redirect lands on, so the word
-  // that it worked rides along to that page.
-  await flash(format(id === null ? messages.created : messages.saved, nouns(resource.singular, resource.label)))
-
-  redirect(`${path}/${name}` as never)
-})
+  return { row: row as Record<string, unknown>, messages }
+}
 
 /**
  * Deleting from the table refreshes the table, and nothing else on the page.

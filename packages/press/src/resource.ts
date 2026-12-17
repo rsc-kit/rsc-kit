@@ -134,7 +134,7 @@ function columns<Row>(): Columns<Row> {
   }
 }
 
-export type FieldType = 'text' | 'textarea' | 'number' | 'select' | 'toggle' | 'email' | 'date' | 'datetime' | 'blocks' | 'file' | 'image' | 'custom'
+export type FieldType = 'text' | 'textarea' | 'number' | 'select' | 'toggle' | 'email' | 'date' | 'datetime' | 'blocks' | 'list' | 'file' | 'image' | 'custom'
 
 /**
  * What a custom field's component is given. Its value is any JSON - an
@@ -942,6 +942,8 @@ export type FieldOverride = Partial<Pick<Field, 'type' | 'label' | 'description'
   options?: (string | Option)[]
   /** The kinds a blocks field offers: { type: 'blocks', blocks: [hero, features] }. */
   blocks?: BlockLike[]
+  /** A list's row fields, as the form's own are said: { items: { fields: { qty: { label: 'Quantity' } } } }. */
+  fields?: Overrides
   /** Where a file or image field keeps what is uploaded - required for one - and where a custom field's `upload` does. */
   storage?: Storage
   /** The types uploads may be. An image field, and a custom field's `upload`, take PNG, JPEG, WebP, GIF and AVIF unless they say. */
@@ -997,7 +999,7 @@ function applied(override: FieldOverride | undefined): Partial<Field> {
   if (!override) return {}
 
   // storage never goes on the field: a field crosses to the browser.
-  const { options, blocks, storage: _, required, ...rest } = override
+  const { options, blocks, storage: _, required, fields: _rows, ...rest } = override
 
   return {
     ...(override.relation ? { type: 'select' as FieldType } : {}),
@@ -1061,6 +1063,7 @@ type JsonSchema = {
   anyOf?: JsonSchema[]
   oneOf?: JsonSchema[]
   properties?: Record<string, JsonSchema>
+  items?: JsonSchema
   required?: string[]
   minimum?: number
   maximum?: number
@@ -1161,7 +1164,7 @@ export function fieldsOf(schema: FormSchema, overrides: Overrides = {}): Field[]
     }
 
     return connected(Object.entries(overrides).map(([name, override]) =>
-      withSchemas({ name, label: humanize(name), type: 'text' as FieldType, required: true, ...applied(override) }, override),
+      withRows(withSchemas({ name, label: humanize(name), type: 'text' as FieldType, required: true, ...applied(override) }, override), null, override),
     ))
   }
 
@@ -1180,6 +1183,7 @@ export function fieldsOf(schema: FormSchema, overrides: Overrides = {}): Field[]
       : inner.format === 'email' ? 'email'
       : inner.format === 'date' ? 'date'
       : inner.format === 'date-time' ? 'datetime'
+      : types.includes('array') && typeOf(inner.items ?? {}).properties ? 'list'
       : 'text'
 
     const override = overrides[name]
@@ -1188,7 +1192,7 @@ export function fieldsOf(schema: FormSchema, overrides: Overrides = {}): Field[]
     const conditional = property['x-visible']
     const final = override?.relation ? 'select' : (override?.type ?? type)
 
-    return withSchemas({
+    return withRows(withSchemas({
       name,
       // categoryId is a Category to whoever picks it.
       label: humanize(override?.relation ? name.replace(/_?[iI]d$/, '') : name),
@@ -1202,8 +1206,52 @@ export function fieldsOf(schema: FormSchema, overrides: Overrides = {}): Field[]
       // Checked for the type the field ends up as: a string made a textarea keeps its lengths, loses its pattern.
       ...constraintsOf(final, inner, types.includes('integer')),
       ...applied(override),
-    }, override)
+    }, override), inner.items ? typeOf(inner.items) : null, override)
   }))
+}
+
+/**
+ * A list's rows: the fields of its item's schema, as fieldsOf reads a form's,
+ * held as the one kind of block a list is - so a row's conditions, uploads
+ * and relations are read as a block's are. Rows do not nest.
+ */
+function withRows(field: Field, item: JsonSchema | null, override: FieldOverride | undefined): Field {
+  if (field.type !== 'list') return field
+
+  const rows = rowFieldsOf(item, override?.fields ?? {})
+
+  if (rows.some((row) => row.type === 'list' || row.type === 'blocks')) {
+    throw new Error(`[press] the list ${field.name} has a list or blocks in its rows; they do not nest`)
+  }
+
+  // A list is saved whole, and the edit form is never sent a write-only
+  // value: one in a row would be emptied by every save that did not retype it.
+  for (const row of rows) {
+    if (row.writeOnly) throw new Error(`[press] the list ${field.name} has the write-only field ${row.name} in its rows; a row is saved whole, so it would be lost on every edit`)
+  }
+
+  return Object.assign(field, { blocks: [{ name: ROW, label: field.label, fields: rows }] })
+}
+
+/** The kind of block a list's row is posted as. */
+export const ROW = 'row'
+
+function rowFieldsOf(item: JsonSchema | null, overrides: Overrides): Field[] {
+  if (!item?.properties && Object.keys(overrides).length === 0) {
+    throw new Error('[press] a list\'s rows are z.object({...}) - or, for a schema with no JSON Schema, fields: { ... } naming each')
+  }
+
+  return fieldsOf({ '~standard': { version: 1, vendor: 'press', validate: (value: unknown) => ({ value }), jsonSchema: { input: () => item ?? {}, output: () => item ?? {} } } } as unknown as FormSchema, overrides)
+}
+
+/**
+ * A blocks or list field's value as blocks: a list's rows are its one kind's
+ * data, the same objects, so what is written to one is written to the row.
+ */
+export function itemsOf(field: Field, value: unknown): { type: string; data: Record<string, unknown>; from?: number }[] {
+  if (!Array.isArray(value)) return []
+
+  return field.type === 'list' ? (value as Record<string, unknown>[]).map((data) => ({ type: ROW, data: data ?? {} })) : value
 }
 
 /** A field that depends on another names one the form has, or the form fails at startup rather than never showing it. */
@@ -1316,6 +1364,7 @@ export function valuesFrom(target: { fields: Field[] }, form: FormData, editing 
 
       if (field.type === 'toggle') return [[field.name, form.has(field.name)]]
       if (field.type === 'blocks') return [[field.name, blocksFrom(field, form)]]
+      if (field.type === 'list') return [[field.name, blocksFrom(field, form).map((row) => row.data)]]
       if (field.type === 'file' || field.type === 'image') return fileFrom(field, form)
       if (field.type === 'custom') return customFrom(field, form)
 
@@ -1497,10 +1546,10 @@ async function uploadsIn(
     const path = at + field.name
     const value = values[field.name]
 
-    if (field.type === 'blocks') {
-      const before = Array.isArray(had?.[0]?.[field.name]) ? (had![0]![field.name] as { type?: string; data?: Record<string, unknown> }[]) : []
+    if (field.type === 'blocks' || field.type === 'list') {
+      const before = itemsOf(field, had?.[0]?.[field.name])
 
-      for (const [index, item] of (Array.isArray(value) ? (value as { type: string; data: Record<string, unknown> }[]) : []).entries()) {
+      for (const [index, item] of itemsOf(field, value).entries()) {
         const spec = field.blocks?.find((candidate) => candidate.name === item.type)
         const same = before.filter((block) => block?.type === item.type && block.data).map((block) => block.data!)
 
@@ -1755,7 +1804,7 @@ function unmet(fields: Field[], form: FormData, prefix: string, words: Pick<Mess
 
     if (off.has(field.name)) continue
 
-    if (spec.type === 'blocks') {
+    if (spec.type === 'blocks' || spec.type === 'list') {
       for (let at = 0; form.has(`${field.name}.${at}.type`); at++) {
         const kind = spec.blocks?.find((candidate) => candidate.name === String(form.get(`${field.name}.${at}.type`)))
 
@@ -1777,7 +1826,7 @@ function unmet(fields: Field[], form: FormData, prefix: string, words: Pick<Mess
 /** Whether a post left a field empty, as its control would send it. */
 function missing(field: Field, form: FormData): boolean {
   if (field.type === 'toggle') return !form.has(field.name)
-  if (field.type === 'blocks') return !form.has(`${field.name}.0.type`)
+  if (field.type === 'blocks' || field.type === 'list') return !form.has(`${field.name}.0.type`)
 
   return !form.getAll(field.name).some((entry) => (typeof entry === 'string' ? entry.trim() !== '' : entry.size > 0))
 }
@@ -1822,7 +1871,7 @@ function keptInBlocks(fields: Field[], values: Record<string, unknown>, current:
   for (const field of fields) {
     const list = values[field.name]
 
-    if (!field.blocks || !Array.isArray(list)) continue
+    if (!field.blocks || field.type === 'list' || !Array.isArray(list)) continue
 
     const before = current && Array.isArray(current[field.name]) ? (current[field.name] as { type?: string; data?: Record<string, unknown> }[]) : []
 
@@ -1869,7 +1918,7 @@ export function relatedIn(
     const value = values[field.name]
 
     if (field.blocks) {
-      return (Array.isArray(value) ? (value as { type?: string; data?: Record<string, unknown> }[]) : []).flatMap((item, index) => {
+      return itemsOf(field, value).flatMap((item, index) => {
         const spec = field.blocks!.find((candidate) => candidate.name === item?.type)
 
         return spec && item.data ? relatedIn(spec.fields, item.data, `${at}${field.name}.${index}.`) : []
@@ -1894,6 +1943,7 @@ export function tellable(fields: Field[], values: Record<string, unknown>): Reco
 
       if (field?.writeOnly) return []
       if (!field?.blocks || !Array.isArray(value)) return [[name, value]]
+      if (field.type === 'list') return [[name, itemsOf(field, value).map((row) => tellable(field.blocks![0]!.fields, row.data))]]
 
       return [[name, (value as { type?: string; data?: Record<string, unknown> }[]).map((item) => {
         const spec = field.blocks!.find((candidate) => candidate.name === item?.type)

@@ -29,7 +29,9 @@ export function BlocksField({ field, value, error }: { field: FieldSpec; value: 
   const kinds = field.blocks ?? []
   const messages = useMessages()
   const prefix = useId()
-  const saved = Array.isArray(value) ? (value as { type: string; data?: Record<string, unknown>; from?: number }[]) : []
+  // A list's rows are its one kind's data, posted as blocks of that kind.
+  const list = field.type === 'list'
+  const saved: { type: string; data?: Record<string, unknown>; from?: number }[] = !Array.isArray(value) ? [] : list ? (value as Record<string, unknown>[]).map((data) => ({ type: kinds[0]!.name, data: data ?? {} })) : (value as { type: string; data?: Record<string, unknown>; from?: number }[])
   // A kind the app no longer offers has no fields to draw; it is left out,
   // and saving drops it.
   const retired = saved.filter((item) => !kinds.some((kind) => kind.name === item.type)).length
@@ -65,7 +67,7 @@ export function BlocksField({ field, value, error }: { field: FieldSpec; value: 
     <FieldSet>
       <FieldLegend variant="label">{field.label}</FieldLegend>
       {field.description && <FieldDescription>{field.description}</FieldDescription>}
-      {items.length === 0 && <p className="text-sm text-muted-foreground">{messages.noBlocks}</p>}
+      {items.length === 0 && <p className="text-sm text-muted-foreground">{list ? messages.noRows : messages.noBlocks}</p>}
       {retired > 0 && (
         <p className="text-sm text-muted-foreground">{retired === 1 ? messages.retiredBlock : format(messages.retiredBlocks, { count: retired })}</p>
       )}
@@ -76,7 +78,7 @@ export function BlocksField({ field, value, error }: { field: FieldSpec; value: 
         return (
           <div key={item.key} className="rounded-lg border">
             <div className="flex items-center gap-1 border-b px-3 py-2">
-              <span className="text-sm font-medium">{kind.label}</span>
+              <span className="text-sm font-medium">{list ? format(messages.row, { number: index + 1 }) : kind.label}</span>
               <input type="hidden" name={`${base}type`} value={item.type} />
               {item.from !== undefined && <input type="hidden" name={`${base}from`} value={item.from} />}
               <div className="ml-auto flex gap-1">
@@ -109,7 +111,14 @@ export function BlocksField({ field, value, error }: { field: FieldSpec; value: 
           </div>
         )
       })}
+      {error(field.name) && <FieldError>{error(field.name)}</FieldError>}
       <div>
+        {list ? (
+          <Button type="button" variant="outline" onClick={() => add(kinds[0]!)}>
+            <Plus />
+            {messages.addRow}
+          </Button>
+        ) : (
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button type="button" variant="outline" />}>
             <Plus />
@@ -123,6 +132,7 @@ export function BlocksField({ field, value, error }: { field: FieldSpec; value: 
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
+        )}
       </div>
     </FieldSet>
   )

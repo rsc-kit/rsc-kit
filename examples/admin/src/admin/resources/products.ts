@@ -17,6 +17,7 @@ export interface Product {
   description?: string
   photo?: string | null
   specs?: Specs
+  tiers?: { from: number; price: number; discounted: boolean; note?: string }[]
 }
 
 const form = z.object({
@@ -30,6 +31,8 @@ const form = z.object({
   description: z.string().max(500).optional(),
   photo: z.string().nullable().optional(),
   specs: z.array(z.object({ label: z.string().min(1, 'Name it'), value: z.string() })).optional(),
+  // A list field: rows press draws itself, each with these fields.
+  tiers: z.array(z.object({ from: z.number().int().min(2, 'From two up'), price: z.number().positive('More than zero'), discounted: z.boolean(), note: z.string().optional() })).optional(),
 })
 
 const names = ['Desk lamp', 'Standing desk', 'Office chair', 'Monitor arm', 'Keyboard', 'Mouse', 'Webcam', 'Headphones', 'Notebook', 'Pen set', 'Bookshelf', 'Plant pot', 'Cable tray', 'Footrest', 'Whiteboard', 'Coat rack', 'Desk mat', 'USB hub', 'Speaker', 'Wall clock']
@@ -79,12 +82,14 @@ export const products = defineResource<Product>()({
     description: { type: 'textarea', description: 'Shown on the product page. Up to 500 characters.', required: { when: 'featured' } },
     featured: { disabled: { when: 'status', is: 'archived' } },
     photo: { type: 'image', storage: inlineStorage, maxSize: 1024 * 1024 },
+    tiers: { label: 'Volume prices', description: 'A lower price from a quantity up.', fields: { note: { visible: { when: 'discounted' } } } },
     specs: { type: 'custom', component: SpecsEditor, layout: 'full', description: 'Rows of a label and a value, edited in a component of the app\'s own.' },
   },
   // Headings over the form: a card each, the rarely touched ones closed.
   sections: [
     { title: 'Details', fields: ['name', 'description', 'photo'] },
     { title: 'Inventory', description: 'What it costs and how many are left.', fields: ['sku', 'price', 'stock', 'categoryId'], columns: 2 },
+    { title: 'Volume prices', fields: ['tiers'] },
     { title: 'Visibility', fields: ['status', 'featured'], collapsed: true },
   ],
   perPage: 8,

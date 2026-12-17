@@ -166,6 +166,7 @@ export const saveRecord = onResource
   const stored: StoredUpload[] = []
   const parsed = await parse(target, form, {
     current: current as Record<string, unknown> | null,
+    facts: await ctx.panel.facts(context),
     tenant: context.tenant,
     record: id,
     form: uploadForm(path, name),

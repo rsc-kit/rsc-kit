@@ -1,6 +1,6 @@
 export { defineResource, fieldsOf, humanize, parse, valuesFrom, WrittenError } from './resource.js'
-export { shown, slugify } from './conditions.js'
-export type { Derivation, Visibility } from './conditions.js'
+export { holds, slugify } from './conditions.js'
+export type { Condition, Derivation, Facts } from './conditions.js'
 export type {
   BulkAction,
   Column,

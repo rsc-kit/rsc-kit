@@ -1,4 +1,5 @@
 import type { Field, FormSchema, SourceContext } from '../resource.js'
+import type { Facts } from '../conditions.js'
 
 export interface FormHandle {
   name: string
@@ -17,6 +18,8 @@ export interface FormHandle {
    * through the panel's own action and behind the panel's authorize.
    */
   drawn: boolean
+  /** The blueprint's facts for its conditions, where a page draws it; none when it gave none. */
+  facts: () => Promise<Facts>
 }
 
 /**

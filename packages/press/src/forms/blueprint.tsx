@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { fieldsOf, relationsIn, uploadsItself } from '../resource.js'
+import { fieldsOf, relationsIn, settled, uploadsItself } from '../resource.js'
+import type { Facts } from '../conditions.js'
 import type { Field, FieldOverride, FormSchema, SourceContext, ValuesOf } from '../resource.js'
 import { keepFormUpload, signFormUpload, submitForm } from './actions.js'
 import { BLUEPRINT } from './brand.js'
@@ -26,6 +27,13 @@ interface BlueprintOptions {
    * On unless said; a form only signed-in people reach can turn it off.
    */
   honeypot?: boolean
+  /**
+   * What a field's condition may read besides the form's own fields, where a
+   * page draws the form: `{ plan: 'pro' }`, read by `{ fact: 'plan', is:
+   * 'pro' }`. Asked each time it is drawn and each time it is sent. In a
+   * panel, the panel's own `facts` are read instead.
+   */
+  facts?: () => Facts | Promise<Facts>
 }
 
 export interface SchemaBlueprintDefinition<Schema extends FormSchema> extends BlueprintOptions {
@@ -216,6 +224,7 @@ export function defineBlueprint(
     redirect: definition.redirect ?? null,
     honeypot: definition.honeypot !== false,
     drawn: definition.theme !== undefined,
+    facts: async () => (await definition.facts?.()) ?? {},
   })
 
   const { theme } = definition
@@ -230,22 +239,36 @@ export function defineBlueprint(
     if (editing && !update) throw new Error(`[forms] <${name}.Form id={...} /> edits, and the blueprint ${name} has no update to save it with`)
     if (!editing && !create) throw new Error(`[forms] <${name}.Form /> creates, and the blueprint ${name} has no create to save it with; pass the record's id to edit`)
 
-    const fields = editing ? editFields() : createFields()
     const Draw = theme.BlueprintForm
     const key = editing ? String(id) : null
     const done = definition.redirect === undefined ? (definition.done ?? (editing ? 'Saved.' : 'Thank you. It was sent.')) : undefined
+    // Facts and editing settled here, as the save settles them. Without
+    // facts to ask for, the form is drawn at once.
+    const draw = (facts: Facts) => {
+      const fields = settled(editing ? editFields() : createFields(), { editing, facts })
 
-    return (
-      <Draw
-        action={submitForm.bind(null, name, key)}
-        fields={editing ? editable(fields) : fields}
-        values={valuesFor(fields, values)}
-        submit={definition.submit ?? (editing ? 'Save' : 'Send')}
-        {...(uploadsItself(fields) ? { uploads: { sign: signFormUpload.bind(null, name, key), keep: keepFormUpload.bind(null, name, key) } } : {})}
-        {...(done === undefined ? {} : { done })}
-        {...(definition.honeypot === false ? {} : { honeypot: HONEYPOT })}
-      />
-    )
+      return (
+        <Draw
+          action={submitForm.bind(null, name, key)}
+          fields={editing ? editable(fields) : fields}
+          values={valuesFor(fields, values)}
+          submit={definition.submit ?? (editing ? 'Save' : 'Send')}
+          {...(uploadsItself(fields) ? { uploads: { sign: signFormUpload.bind(null, name, key), keep: keepFormUpload.bind(null, name, key) } } : {})}
+          {...(done === undefined ? {} : { done })}
+          {...(definition.honeypot === false ? {} : { honeypot: HONEYPOT })}
+        />
+      )
+    }
+
+    if (!definition.facts) return draw({})
+
+    const asked = definition.facts
+
+    async function WithFacts() {
+      return draw((await asked()) ?? {})
+    }
+
+    return <WithFacts />
   }
 
   return {

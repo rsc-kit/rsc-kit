@@ -3887,7 +3887,22 @@ required_if:topic,sales and Go's validate:"required_if=Topic sales" are read
 as visible, required when shown.
 FROM: fields: { slug: { from: { field: 'title' } } } fills the slug as the
 title is typed, until it is edited by hand; left empty, the server fills it.
-when and field name another field of the form, or startup fails.
+DISABLED: fields: { currency: { disabled: { editing: true } } } greys a field
+out under a condition; it is not sent, and an edit keeps the record's value.
+REQUIRED WHEN: fields: { due_date: { required: { when: 'collection', is:
+'send_invoice' } } } asks for it while the condition holds and refuses it
+empty with "Fill in this field." (messages.fillIn); keep it optional in the
+schema. Never asked while hidden. A hidden or disabled field reads as empty
+to the others' conditions, on both sides.
+ALL / ANY: { any: [{ when: 'pricing', is: 'package' }, { all: [{ when:
+'pricing', is: 'usage' }, { when: 'usage_mode', is: 'per_package' }] }] }
+combine and nest, in visible, disabled and required alike.
+FACTS: { fact: 'mode', is: 'test' } reads defineBlueprint({ facts: async () =>
+({ mode }) }) or definePanel({ facts: ({ tenant }) => ({ ... }) }), asked when
+the form is drawn and when it is sent; { editing: true } holds on an edit.
+Both are decided on the server and never reach the browser.
+when and field name another field of the form, or startup fails, however deep
+in all or any.
 SETUP is the panel's: bun add @rsc-kit/press, and
 @import "@rsc-kit/press/shadcn.css" in the stylesheet.`,
   },

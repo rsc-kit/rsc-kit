@@ -2,7 +2,7 @@
 
 import { Fragment, lazy, useEffect, useState } from 'react'
 import type { RefObject } from 'react'
-import { shown, slugify } from '../conditions.js'
+import { holds, resolved, slugify } from '../conditions.js'
 import type { Read } from '../conditions.js'
 import type { Field as FieldSpec } from '../resource.js'
 import { dayOf, localOf } from '../dates.js'
@@ -32,19 +32,26 @@ const CustomField = lazy(() => import('./field-custom.js').then((module) => ({ d
 /** The controls too wide to share a row. */
 const WIDE: ReadonlySet<FieldSpec['type']> = new Set(['textarea', 'blocks', 'file', 'image', 'custom'])
 
+/** Which fields their conditions hide, disable and require now, by name. */
+export interface FieldStates {
+  hidden: ReadonlySet<string>
+  disabled: ReadonlySet<string>
+  required: ReadonlySet<string>
+}
+
 export function FieldList({
   fields,
   values,
   error,
-  hidden,
+  states,
   columns,
   base = '',
 }: {
   fields: FieldSpec[]
   values: Record<string, unknown>
   error: (name: string) => string | undefined
-  /** The fields whose condition hides them now, from useConditions. */
-  hidden?: ReadonlySet<string>
+  /** What the fields' conditions say now, from useConditions. */
+  states?: FieldStates
   /** Laid out two to a row: a textarea, blocks or file field still takes the whole row. */
   columns?: 1 | 2
   /** What the names start with inside a block: `content.2.`. It changes as the block moves, and the controls must not be made again for that, so it is left out of their keys. */
@@ -52,39 +59,79 @@ export function FieldList({
 }) {
   return fields.map((field) => {
     const key = field.name.slice(base.length)
-    const drawn = fieldOf(field, values, error)
+    const required = field.required || (states?.required.has(field.name) ?? false)
+    const drawn = fieldOf(required === field.required ? field : { ...field, required }, values, error)
     const control = columns === 2 && WIDE.has(field.type) ? <div className="sm:col-span-2">{drawn}</div> : drawn
 
-    if (!field.visible) return <Fragment key={key}>{control}</Fragment>
+    if (!field.visible && !field.disabled) return <Fragment key={key}>{control}</Fragment>
 
-    // Disabled, a hidden field's controls are neither sent nor checked by the browser.
-    const off = hidden?.has(field.name) ?? false
+    // Disabled, a field's controls are neither sent nor checked by the
+    // browser - hidden as well, or shown greyed out. A fieldset disables only
+    // native controls, and a switch or a select is a span: inert keeps every
+    // control in it from being clicked or focused.
+    const hidden = states?.hidden.has(field.name) ?? false
+    const off = hidden || (states?.disabled.has(field.name) ?? false)
+    const look = hidden ? 'hidden' : off ? 'contents *:opacity-50' : 'contents'
 
     return (
-      <fieldset key={key} disabled={off} hidden={off} className={off ? 'hidden' : 'contents'}>
+      <fieldset key={key} disabled={off} inert={off} hidden={hidden} className={look}>
         {control}
       </fieldset>
     )
   })
 }
 
+/** What the fields' conditions say, read with `read`. */
+function statesOf(fields: FieldSpec[], raw: Read): FieldStates {
+  // A field that is off reads as empty to the others, as on the server.
+  const { read } = resolved(fields, raw)
+  const names = (keep: (field: FieldSpec) => boolean) => new Set(fields.filter(keep).map((field) => field.name))
+
+  return {
+    hidden: names((field) => field.visible !== undefined && !holds(field.visible, read)),
+    disabled: names((field) => field.disabled !== undefined && holds(field.disabled, read)),
+    required: names((field) => field.requiredWhen !== undefined && holds(field.requiredWhen, read)),
+  }
+}
+
+/**
+ * What each control holds, disabled or not. FormData leaves a disabled one
+ * out, and a field the conditions just turned off would then read as empty
+ * before they had decided whether it comes back on.
+ */
+function controlsOf(form: HTMLFormElement): FormData {
+  const data = new FormData()
+
+  for (const control of Array.from(form.elements)) {
+    if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement) || control.name === '') continue
+    if (control instanceof HTMLInputElement && (control.type === 'file' || ((control.type === 'checkbox' || control.type === 'radio') && !control.checked))) continue
+
+    data.append(control.name, control.value)
+  }
+
+  return data
+}
+
+const same = (one: ReadonlySet<string>, other: ReadonlySet<string>) => one.size === other.size && [...one].every((name) => other.has(name))
+
 /**
  * The fields' conditions and slugs, applied while the visitor types: which
- * fields are hidden now, read from the form's own controls - the form stays
- * uncontrolled, so nothing typed is lost to a render. A slug follows its
- * source until it is edited by hand. The server applies both again.
+ * fields are hidden, disabled and required now, read from the form's own
+ * controls - the form stays uncontrolled, so nothing typed is lost to a
+ * render. A slug follows its source until it is edited by hand. The server
+ * applies all of it again.
  */
-export function useConditions(form: RefObject<HTMLFormElement | null>, fields: FieldSpec[], values: Record<string, unknown>): ReadonlySet<string> {
+export function useConditions(form: RefObject<HTMLFormElement | null>, fields: FieldSpec[], values: Record<string, unknown>): FieldStates {
   const initial: Read = (name) => {
     const value = values[name]
 
     return typeof value === 'boolean' ? value : value === undefined || value === null ? '' : String(value)
   }
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set(fields.filter((field) => field.visible && !shown(field.visible, initial)).map((field) => field.name)))
+  const [states, setStates] = useState<FieldStates>(() => statesOf(fields, initial))
 
   useEffect(() => {
     const element = form.current
-    const conditional = fields.filter((field) => field.visible)
+    const conditional = fields.filter((field) => field.visible || field.disabled || field.requiredWhen)
     const derived = fields.filter((field) => field.from)
 
     if (!element || (conditional.length === 0 && derived.length === 0)) return
@@ -94,7 +141,7 @@ export function useConditions(form: RefObject<HTMLFormElement | null>, fields: F
     const last = new Map(derived.map((field) => [field.name, slugify(String(initial(field.from!.field)))]))
 
     const update = () => {
-      const data = new FormData(element)
+      const data = controlsOf(element)
       const read: Read = (name) => (types.get(name) === 'toggle' ? data.has(name) : String(data.get(name) ?? ''))
 
       for (const field of derived) {
@@ -106,9 +153,9 @@ export function useConditions(form: RefObject<HTMLFormElement | null>, fields: F
         last.set(field.name, made)
       }
 
-      const now = new Set(conditional.filter((field) => !shown(field.visible!, read)).map((field) => field.name))
+      const now = statesOf(fields, read)
 
-      setHidden((before) => (before.size === now.size && [...now].every((name) => before.has(name)) ? before : now))
+      setStates((before) => (same(before.hidden, now.hidden) && same(before.disabled, now.disabled) && same(before.required, now.required) ? before : now))
     }
     // A select sets its hidden input after the click or key that chose it,
     // with no event of its own, from a list drawn outside the form - so
@@ -126,7 +173,7 @@ export function useConditions(form: RefObject<HTMLFormElement | null>, fields: F
     }
   }, [form, fields])
 
-  return hidden
+  return states
 }
 
 function fieldOf(field: FieldSpec, values: Record<string, unknown>, error: (name: string) => string | undefined) {

@@ -20,7 +20,7 @@ import { Uploads } from './upload.js'
 export function BlueprintForm({ action, fields, values, uploads, submit, done, honeypot }: FormProps) {
   const form = useRef<HTMLFormElement>(null)
   const browser = useBrowserErrors(form)
-  const hidden = useConditions(form, fields, values)
+  const states = useConditions(form, fields, values)
   const messages = useMessages()
 
   return (
@@ -41,7 +41,7 @@ export function BlueprintForm({ action, fields, values, uploads, submit, done, h
 
           return (
             <FieldGroup>
-              <FieldList fields={fields} values={{ ...values, ...typed(fields, data) }} error={error} hidden={hidden} />
+              <FieldList fields={fields} values={{ ...values, ...typed(fields, data) }} error={error} states={states} />
               {/* For bots: the engine drops a post with it filled before the action runs. */}
               {honeypot !== undefined && <Honeypot name={honeypot} />}
               {formError && (

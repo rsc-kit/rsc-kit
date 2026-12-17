@@ -59,14 +59,14 @@ fields: {
 | `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `date`, `datetime`, `file`, `image`, `blocks` or `custom`. |
 | `label` | The field's label, when the humanized name is not the word. |
 | `description` | Help under the field. |
-| `required` | Required, for a schema that cannot say so. |
+| `required` | Required, for a schema that cannot say so, or a condition: required only while it holds. |
 | `options` | A select's choices. See [below](#choices-that-read-as-words). |
 | `relation` | Another resource, offered as a select. See [Relations](#relations). |
 | `storage`, `accept`, `maxSize` | An upload. See [Files and images](/guides/admin/uploads/). |
 | `writeOnly` | A password, a token: saved, never told to a plugin, and never sent back to the edit form. See [below](#fields-that-are-only-written). A schema says the same with `.meta({ writeOnly: true })`. |
 | `component`, `layout` | A field you draw yourself. See [below](#a-field-you-draw-yourself). |
 | `blocks` | The kinds a `blocks` field offers. See [Pages from blocks](/guides/pages/). |
-| `visible`, `from` | Shown only while another field has a value, or filled from another. See [Blueprints](/guides/blueprints/). |
+| `visible`, `disabled`, `from` | Shown or greyed out only while a condition holds, or filled from another field. See [Fields that depend on others](/guides/blueprints/#fields-that-depend-on-others). |
 
 A schema's `z.iso.datetime()` (JSON Schema's `date-time`) is a `datetime`
 field without being told: a date and time control, read and shown in UTC. The

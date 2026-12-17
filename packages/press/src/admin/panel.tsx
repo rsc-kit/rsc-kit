@@ -26,7 +26,8 @@ import type { PanelPlugin } from '../plugin.js'
 import { allowOf, askerOf, contextOf, paramsAt, pathAt, registerPanel, resourcesFor, segmentsOf, unguarded, viewable } from './registry.js'
 import type { Asker, Authorize } from './registry.js'
 import type { PanelHandle, PanelParams, PanelVisit, Tenancy } from './registry.js'
-import { allows, countOf, filterQuery, granted, humanize, relatedRows, uploadsItself } from '../resource.js'
+import { allows, countOf, filterQuery, granted, humanize, relatedRows, settled, uploadsItself } from '../resource.js'
+import type { Facts } from '../conditions.js'
 import type { Column, Field, Filter, Option, Resource, SourceContext } from '../resource.js'
 import type { UploadActions } from '../uploads.js'
 import type { AdminTheme, NavItem, PanelUser, PluginsProps, TableRowData } from './theme.js'
@@ -96,6 +97,13 @@ export interface PanelDefinition {
    * record's form. On unless `false`.
    */
   unsavedChanges?: boolean
+  /**
+   * What a field's condition may read besides the form's own fields:
+   * `{ mode: 'test' }`, read by `{ fact: 'mode', is: 'test' }`. Asked as the
+   * visitor each time a form is drawn and each time one is saved, so the
+   * two agree.
+   */
+  facts?: (context: SourceContext) => Facts | Promise<Facts>
   /**
    * The words the panel draws of its own - New product, Save changes, the
    * table's Search and Page 1 of 3, every toast - in the app's language.
@@ -208,7 +216,8 @@ export function definePanel(definition: PanelDefinition) {
   const fixed = typeof given === 'function' ? null : merged(given)
   const wordsAt = async (params: PanelParams): Promise<Messages> => fixed ?? merged(await (given as Exclude<typeof given, Partial<Messages> | undefined>)(params))
 
-  const handle: PanelHandle = { path, resources, authorize, plugins, tenancy, signOut: definition.signOut ?? null, installs, messages: wordsAt }
+  const facts = async (context: SourceContext): Promise<Facts> => (await definition.facts?.(context)) ?? {}
+  const handle: PanelHandle = { path, resources, authorize, plugins, tenancy, signOut: definition.signOut ?? null, installs, messages: wordsAt, facts }
 
   registerPanel(handle)
 
@@ -269,7 +278,8 @@ export function definePanel(definition: PanelDefinition) {
         }),
       )
 
-    return filled(editing ? resource.editFields : resource.fields)
+    // Facts and editing settled here, as the save settles them.
+    return settled(await filled(editing ? resource.editFields : resource.fields), { editing, facts: await facts(context) })
   }
 
   /** The actions a form's controls upload with, for a form with a field that does. */

@@ -6,6 +6,7 @@ import type { Messages } from './messages.js'
 import { tell } from '../plugin.js'
 import { granted } from '../resource.js'
 import type { Operation, Permission, Resource, SourceContext, Tenant } from '../resource.js'
+import type { Facts } from '../conditions.js'
 
 /**
  * The url's own segments a panel was reached under: a panel at '/[team]/admin'
@@ -122,6 +123,8 @@ export interface PanelHandle {
   installs: Installs | null
   /** The words it draws for a visit with these params: English, with the app's over it. */
   messages: (params: PanelParams) => Promise<Messages>
+  /** The app's facts for a form's conditions, asked as the visitor; none when it gave none. */
+  facts: (context: SourceContext) => Promise<Facts>
 }
 
 /** A panel as one request reached it: where, and the url's segments there. */

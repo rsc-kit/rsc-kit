@@ -183,7 +183,8 @@ nearer the cause.
 | --- | --- |
 | `value` | The stored value on an edit, the last one handed back after that. `undefined` on a new record. |
 | `onChange` | Hand back the next value. |
-| `name`, `label`, `required` | The field's. |
+| `name`, `required` | The field's. |
+| `label` | The field's label. Press already shows it above the component, so use it for an `aria-label`, not a second label. |
 | `error` | The schema's message, while the field is refused. |
 | `disabled` | `true` while the form is saving. |
 | `record` | The key of the record being edited, `null` on a create page - what an upload inside the editor files its pictures under. |

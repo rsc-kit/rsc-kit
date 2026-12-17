@@ -168,7 +168,10 @@ describe('resource actions', () => {
 
     expect(index.actions?.actions).toEqual([{ name: 'sync', label: 'Sync now' }])
 
-    await settle(visit(() => resourceAction('/rs1', 'sites', 'sync')))
+    // As the button runs it: the action the page bound, its name bound to that, and the FormData a form posts.
+    const button = (index.actions!.run as (...args: unknown[]) => Promise<unknown>).bind(null, 'sync')
+
+    await settle(visit(() => button(new FormData())))
     await expect(visit(() => resourceAction('/rs1', 'sites', 'wipe'))).rejects.toThrow('not allowed to Wipe')
     expect(ran).toEqual([{ tenant: null }])
   })

@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test'
+import { refuse } from '@rsc-kit/core/action'
+import { withCache } from '@rsc-kit/core/cache'
+import { withRequest, withResponseDraft } from '@rsc-kit/core/request'
 import * as z from 'zod'
 import { bulkRecords } from './acting'
 import { memorySource } from '../src/memory'
@@ -49,6 +52,29 @@ describe('a bulk action', () => {
     await bulkRecords('/b1', 'posts', 'delete', ['1', '3', '4', '9']).catch(() => {})
 
     expect(await ids(resource)).toEqual([2])
+  })
+
+  test('a row the source refuses stops the rest, says why, and the rows before it stay deleted', async () => {
+    const resource = posts()
+    const remove = resource.source.delete.bind(resource.source)
+
+    resource.source.delete = async (id, context) => (String(id) === '2' ? refuse('Post 2 is on the home page.') : remove(id, context))
+    panel('/b0', resource)
+
+    let cookie = ''
+    const refused = await withRequest(new Request('http://panel.test/b0'), () =>
+      withResponseDraft(({ taken }) =>
+        withCache(() => bulkRecords('/b0', 'posts', 'delete', ['1', '2', '3'])).then(
+          () => null,
+          (error: Error) => error.message,
+        ).finally(() => (cookie = decodeURIComponent(taken().get('set-cookie') ?? ''))),
+      ),
+    )
+
+    expect(refused).toBe('Post 2 is on the home page.')
+    expect(await ids(resource)).toEqual([2, 3])
+    // Post 1 went before the refusal, and the toast says so.
+    expect(cookie).toContain('1 post deleted')
   })
 
   test('an app action is given the rows themselves', async () => {

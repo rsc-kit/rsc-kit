@@ -271,9 +271,23 @@ export const bulkRecords = onResource
   const messages = await wordsAt(path)
 
   if (bulk === null) {
-    for (const [id] of rows) {
-      await resource.source.delete(id, context)
-      await tellAll(panelAt(path), { panel: path, resource: name, id, change: 'deleted', tenant: context.tenant }, context)
+    let deleted = 0
+
+    try {
+      for (const [id] of rows) {
+        await resource.source.delete(id, context)
+        deleted++
+        await tellAll(panelAt(path), { panel: path, resource: name, id, change: 'deleted', tenant: context.tenant }, context)
+      }
+    } catch (error) {
+      // A row the source refused stops the rest, but the ones before it are
+      // gone: the table is refreshed and says how many, beside the refusal.
+      if (deleted > 0) {
+        await flash(format(messages.bulkDeleted, counted(deleted, resource.singular, resource.label)))
+        revalidate('admin-table' as never)
+      }
+
+      throw error
     }
 
     await flash(format(messages.bulkDeleted, counted(rows.length, resource.singular, resource.label)))
@@ -322,11 +336,14 @@ export const rowAction = acting
     revalidate('admin-table' as never)
   })
 
-/** An action of the whole resource: a button above its table. */
+/**
+ * An action of the whole resource: a button above its table. Its name is
+ * bound with the rest, not sent: the button is a form, and what a form sends
+ * is its FormData, which was taken for the name and refused.
+ */
 export const resourceAction = acting
-  .args(args('string', 'string'))
-  .input(one('string'))
-  .handler(async ({ args: [path, name], input: action, ctx }) => {
+  .args(args('string', 'string', 'string'))
+  .handler(async ({ args: [path, name, action], ctx }) => {
     const { resource, context } = ctx
     const offered = resource.resourceActions.find((candidate) => candidate.name === action)
 

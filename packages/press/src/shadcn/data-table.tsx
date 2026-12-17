@@ -22,6 +22,7 @@ import {
 import { Input } from './components/ui/input.js'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table.js'
 import { counted, format, nouns } from '../admin/messages.js'
+import { told } from './refused.js'
 import type { Messages } from '../admin/messages.js'
 
 // What only some tables use loads when one does: a filter's select for a
@@ -160,14 +161,14 @@ export function DataTable({
 
   const runBulk = (action: TableBulkAction, ids: string[]) =>
     startRun(async () => {
-      await bulk?.run(action.name, ids)
-      setSelected(new Set())
+      // A refusal keeps the rows ticked, to try again or untick the one in the way.
+      if (told(await bulk?.run(action.name, ids))) setSelected(new Set())
       setConfirming(null)
     })
 
   const runRow = (action: TableBulkAction, id: string) =>
     startRun(async () => {
-      await rowActions?.run(action.name, id)
+      told(await rowActions?.run(action.name, id))
       setConfirming(null)
     })
 
@@ -437,7 +438,7 @@ export function DataTable({
               if (confirming && 'row' in confirming) return runRow(confirming.action, confirming.row)
 
               startDelete(async () => {
-                if (confirming) await remove?.(confirming.id)
+                if (confirming) told(await remove?.(confirming.id))
                 setConfirming(null)
               })
             }}

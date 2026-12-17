@@ -3918,6 +3918,10 @@ items.0.quantity, handed to the save as the array. fields: { items: { fields:
 { hours: { visible: { when: 'kind' } } } } } says what a row's schema cannot;
 a row's conditions read its own row. No list or blocks inside a row, and no
 writeOnly in one (a list is saved whole): startup fails.
+UNIQUE: { picks: { fields: { productId: { relation: 'products', unique: true
+} } } } offers each value to one row: a row's select leaves out what the
+others picked, and a save sending it twice is refused under the later row
+(messages.alreadyChosen). Only for a select in a list's rows.
 when and field name another field of the form, or startup fails, however deep
 in all or any.
 SETUP is the panel's: bun add @rsc-kit/press, and

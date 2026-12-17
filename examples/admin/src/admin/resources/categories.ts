@@ -7,12 +7,15 @@ export interface Category {
   name: string
   slug: string
   visible: boolean
+  picks?: { productId: number; note?: string }[]
 }
 
 const form = z.object({
   name: z.string().min(2),
   slug: z.string().regex(/^[a-z0-9-]+$/, 'Lowercase letters, digits and dashes'),
   visible: z.boolean(),
+  // Products shown first on the category's page: one row each, never twice.
+  picks: z.array(z.object({ productId: z.number().int(), note: z.string().optional() })).optional(),
 })
 
 const seed = (): Category[] =>
@@ -35,6 +38,9 @@ export const categories = defineResource<Category>()({
   table: (col) => [col.text('name').searchable().sortable(), col.text('slug').searchable().sortable(), col.boolean('visible').sortable()],
   form,
   // Typed as the name is, until someone edits it by hand.
-  fields: { slug: { from: { field: 'name' } } },
+  fields: {
+    slug: { from: { field: 'name' } },
+    picks: { label: 'Staff picks', fields: { productId: { relation: 'products', unique: true } } },
+  },
   perPage: 5,
 })

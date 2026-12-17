@@ -283,6 +283,11 @@ export interface Field {
    */
   writeOnly?: boolean
   /**
+   * In a list's rows, a select whose value one row picked is not offered to
+   * the others, and a save with two the same is refused.
+   */
+  unique?: boolean
+  /**
    * A custom field's control: a "use client" component, which crosses to
    * the browser as a reference, as any client component does.
    */
@@ -935,7 +940,7 @@ export function defineResource<Row>() {
 }
 
 /** A field as the app says it, over what the schema said. */
-export type FieldOverride = Partial<Pick<Field, 'type' | 'label' | 'description' | 'relation' | 'where' | 'visible' | 'disabled' | 'from' | 'writeOnly' | 'component' | 'layout'>> & {
+export type FieldOverride = Partial<Pick<Field, 'type' | 'label' | 'description' | 'relation' | 'where' | 'visible' | 'disabled' | 'from' | 'writeOnly' | 'unique' | 'component' | 'layout'>> & {
   /** Required always, never, or while a condition holds: { when: 'collection_method', is: 'send_invoice' }. */
   required?: boolean | Condition
   /** A bare value is labelled by humanizing it: 'in_stock' reads "In stock". */
@@ -1154,6 +1159,16 @@ function typeOf(property: JsonSchema): JsonSchema {
  * `overrides` alone when it does not, which must then list every field.
  */
 export function fieldsOf(schema: FormSchema, overrides: Overrides = {}): Field[] {
+  const fields = fieldsIn(schema, overrides)
+
+  for (const field of fields) {
+    if (field.unique) throw new Error(`[press] the field ${field.name} is unique, which is for a select in a list's rows`)
+  }
+
+  return fields
+}
+
+function fieldsIn(schema: FormSchema, overrides: Overrides): Field[] {
   const json = describe(schema)
 
   if (!json?.properties) {
@@ -1241,7 +1256,13 @@ function rowFieldsOf(item: JsonSchema | null, overrides: Overrides): Field[] {
     throw new Error('[press] a list\'s rows are z.object({...}) - or, for a schema with no JSON Schema, fields: { ... } naming each')
   }
 
-  return fieldsOf({ '~standard': { version: 1, vendor: 'press', validate: (value: unknown) => ({ value }), jsonSchema: { input: () => item ?? {}, output: () => item ?? {} } } } as unknown as FormSchema, overrides)
+  const rows = fieldsIn({ '~standard': { version: 1, vendor: 'press', validate: (value: unknown) => ({ value }), jsonSchema: { input: () => item ?? {}, output: () => item ?? {} } } } as unknown as FormSchema, overrides)
+
+  for (const row of rows) {
+    if (row.unique && !row.options && !row.relation) throw new Error(`[press] the field ${row.name} is unique, which is for a select: give it options or a relation`)
+  }
+
+  return rows
 }
 
 /**
@@ -1658,7 +1679,7 @@ export interface ParseOptions {
   /** Filled with each file as it is stored, for discard() if the save that follows does not happen. */
   stored?: StoredUpload[]
   /** What a refused file, or a field required by its condition and left empty, is told, in the panel's words. English unless given. */
-  messages?: UploadWords & Pick<Messages, 'fillIn' | 'notAnOption'>
+  messages?: UploadWords & Pick<Messages, 'fillIn' | 'notAnOption' | 'alreadyChosen'>
   /** The app's facts for the form's conditions, as it was drawn with them. */
   facts?: Facts
 }
@@ -1794,7 +1815,7 @@ function keptDisabled(fields: Field[], form: FormData, values: Record<string, un
  * names - inside each block as well, as `content.2.title`. A hidden or
  * disabled field is not asked for: the browser could not have sent it.
  */
-function unmet(fields: Field[], form: FormData, prefix: string, words: Pick<Messages, 'fillIn' | 'notAnOption'>): Record<string, string[]> {
+function unmet(fields: Field[], form: FormData, prefix: string, words: Pick<Messages, 'fillIn' | 'notAnOption' | 'alreadyChosen'>): Record<string, string[]> {
   const named = fields.map((field) => inBlock(field, prefix))
   const { read, off } = resolved(named, readerOf(named, form))
   const refused: Record<string, string[]> = {}
@@ -1809,6 +1830,20 @@ function unmet(fields: Field[], form: FormData, prefix: string, words: Pick<Mess
         const kind = spec.blocks?.find((candidate) => candidate.name === String(form.get(`${field.name}.${at}.type`)))
 
         if (kind) Object.assign(refused, unmet(kind.fields, form, `${field.name}.${at}.`, words))
+      }
+
+      // A unique row field: the second row to pick a value is refused it.
+      for (const inner of spec.type === 'list' ? spec.blocks![0]!.fields.filter((candidate) => candidate.unique) : []) {
+        const seen = new Set<string>()
+
+        for (let at = 0; form.has(`${field.name}.${at}.type`); at++) {
+          const value = String(form.get(`${field.name}.${at}.${inner.name}`) ?? '')
+
+          if (value === '') continue
+          if (seen.has(value)) refused[`${field.name}.${at}.${inner.name}`] = [words.alreadyChosen]
+
+          seen.add(value)
+        }
       }
     }
 

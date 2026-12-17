@@ -129,3 +129,22 @@ describe('a list field', () => {
     expect(around('items.1.hours')).not.toContain('hidden')
   })
 })
+
+describe('a unique field in a list\'s rows', () => {
+  const owners = z.object({ owners: z.array(z.object({ person: z.enum(['ada', 'grace', 'alan']), share: z.number() })) })
+  const fields = () => fieldsOf(owners, { owners: { fields: { person: { unique: true } } } })
+  const owner = (at: number, person: string, share: string): [string, string][] => [[`owners.${at}.type`, 'row'], [`owners.${at}.person`, person], [`owners.${at}.share`, share]]
+
+  test('refuses the second row to pick a value', async () => {
+    expect(await parse({ schema: owners, fields: fields() }, form([...owner(0, 'ada', '50'), ...owner(1, 'grace', '50')]))).toMatchObject({ ok: true })
+    expect(await parse({ schema: owners, fields: fields() }, form([...owner(0, 'ada', '50'), ...owner(1, 'grace', '25'), ...owner(2, 'ada', '25')]))).toEqual({
+      ok: false,
+      errors: { 'owners.2.person': ['Another row already has this.'] },
+    } as never)
+  })
+
+  test('is for a select in a list\'s rows', () => {
+    expect(() => fieldsOf(z.object({ person: z.enum(['ada']) }), { person: { unique: true } })).toThrow('is unique, which is for a select in a list\'s rows')
+    expect(() => fieldsOf(owners, { owners: { fields: { share: { unique: true } } } })).toThrow('give it options or a relation')
+  })
+})

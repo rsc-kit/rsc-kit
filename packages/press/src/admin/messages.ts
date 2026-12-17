@@ -147,6 +147,8 @@ export const english = {
   noRows: 'No rows yet.',
   row: 'Row {number}',
   addRow: 'Add row',
+  /** A unique field in a list's rows, given a value another row has. */
+  alreadyChosen: 'Another row already has this.',
 
   // A custom field laid out full: the button that opens it over the window, and the one that closes it.
   openEditor: 'Open {label}',

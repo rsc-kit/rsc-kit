@@ -1241,7 +1241,7 @@ describe("values", () => {
   });
 
   test("follows a control set with no event, as a select or a custom field sets its hidden input", async () => {
-    let seen: Record<string, string | string[]> | null = null;
+    const seen: { values: Record<string, string | string[]> | null } = { values: null };
 
     function Silent() {
       const [value, setValue] = React.useState("a");
@@ -1257,21 +1257,21 @@ describe("values", () => {
     const host = await mount(
       <Form action={async () => ({})}>
         {({ values }) => {
-          seen = values;
+          seen.values = values;
 
           return <Silent />;
         }}
       </Form>,
     );
 
-    expect(seen).toEqual({ kind: "a" });
+    expect(seen.values).toEqual({ kind: "a" });
 
     await act(async () => {
       host.querySelector("button")!.click();
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    expect(seen).toEqual({ kind: "b" });
+    expect(seen.values).toEqual({ kind: "b" });
   });
 
   test("is not watched in a form that never reads it", async () => {

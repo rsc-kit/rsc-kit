@@ -9,7 +9,6 @@ import { definePanel } from '../src/admin/panel'
 import { memorySource } from '../src/memory'
 import { defineResource, fieldsOf, parse } from '../src/resource'
 import type { Field } from '../src/resource'
-import { inBlock } from '../src/conditions'
 import { theme } from './theme'
 
 const form = (entries: [string, string][]) => {
@@ -146,89 +145,6 @@ describe('a relation narrowed by another field', () => {
   test('must be narrowed by a field of the form', () => {
     expect(() => fieldsOf(schema, { cityId: { relation: 'cities', where: { country_id: 'nation' } } })).toThrow(
       'the field cityId is narrowed by nation, and the form has no other field of that name',
-    )
-  })
-})
-
-describe('a relation that fills other fields', () => {
-  type Price = { id: number; name: string; amount: number }
-  const prices = () =>
-    defineResource<Price>()({
-      name: 'prices',
-      key: 'id',
-      title: 'name',
-      mode: 'client',
-      source: memorySource<Price, { name: string; amount: number }>([{ id: 1, name: 'Seat', amount: 1250 }], 'id', (id, values) => ({ id, ...values })),
-      table: (col) => [col.text('name')],
-      form: z.object({ name: z.string(), amount: z.number() }),
-    })
-  const item = z.object({ priceId: z.number().int(), description: z.string(), unitAmount: z.number(), paid: z.boolean() })
-  const schema = z.object({ title: z.string(), priceId: z.number().int(), description: z.string(), unitAmount: z.number(), items: z.array(item) })
-  const invoices = () =>
-    defineResource<{ id: number; title: string }>()({
-      name: 'invoices',
-      key: 'id',
-      title: 'title',
-      source: memorySource<{ id: number; title: string }, z.infer<typeof schema>>([], 'id', (id, values) => ({ id, title: values.title })),
-      table: (col) => [col.text('title')],
-      form: schema,
-      fields: {
-        priceId: { relation: 'prices', fills: { description: 'name' } },
-        items: { fields: { priceId: { relation: 'prices', fills: (price) => ({ description: price.name, unitAmount: (Number(price.amount) / 100).toFixed(2) }) } } },
-      },
-    })
-  const draw = async (path: string) => {
-    const drawn: Field[][] = []
-    const panel = definePanel({ theme: { ...theme, Form: (props) => (drawn.push(props.fields), null) }, path, resources: [prices(), invoices()] })
-    const create = panel.Create({ params: Promise.resolve({ resource: 'invoices' }), searchParams: Promise.resolve(undefined as never) }) as ReactElement<{ children: ReactElement }>
-    const body = create.props.children
-    const page = await withRequest(new Request(`http://panel.test${path}/invoices/new`), () => withCache(() => (body.type as (props: unknown) => Promise<ReactElement>)(body.props)))
-
-    ;(page.type as (props: unknown) => unknown)(page.props)
-
-    return drawn[0]!
-  }
-
-  test('carries each row\'s values on its option, worked out on the server', async () => {
-    const fields = await draw('/f-draw')
-    const price = fields.find((field) => field.name === 'priceId')!
-    const row = fields.find((field) => field.name === 'items')!.blocks![0]!.fields.find((field) => field.name === 'priceId')!
-
-    expect(price.options).toEqual([{ value: '1', label: 'Seat', fills: { description: 'Seat' } }])
-    expect(row.options).toEqual([{ value: '1', label: 'Seat', fills: { description: 'Seat', unitAmount: '12.50' } }])
-    // The mapping and the function stay on the server.
-    expect('fills' in price || 'fills' in row).toBe(false)
-  })
-
-  test('in a row, fills that row\'s fields', () => {
-    const field = { name: 'priceId', label: 'Price', type: 'select' as const, required: true, options: [{ value: '1', label: 'Seat', fills: { description: 'Seat' } as Record<string, string> }] }
-
-    expect(inBlock(field, 'items.2.').options).toEqual([{ value: '1', label: 'Seat', fills: { 'items.2.description': 'Seat' } }])
-  })
-
-  test('fills only typed fields the form has', () => {
-    expect(() => fieldsOf(schema, { priceId: { relation: 'prices', fills: { memo: 'name' } } })).toThrow('the field priceId fills memo, and the form has no other field of that name')
-    expect(() => fieldsOf(item, { priceId: { relation: 'prices', fills: { paid: 'name' } } })).toThrow('the field priceId fills paid, a toggle field: a pick fills text, textarea, number and email fields')
-    expect(() => fieldsOf(schema, { title: { fills: { description: 'name' } } })).toThrow('the field title has fills without a relation to fill from')
-  })
-
-  test('a function naming a field the form does not have fails the draw', async () => {
-    const wrong = () =>
-      defineResource<{ id: number; title: string }>()({
-        name: 'invoices',
-        key: 'id',
-        title: 'title',
-        source: memorySource<{ id: number; title: string }, z.infer<typeof schema>>([], 'id', (id, values) => ({ id, title: values.title })),
-        table: (col) => [col.text('title')],
-        form: schema,
-        fields: { priceId: { relation: 'prices', fills: () => ({ memo: 'x' }) } },
-      })
-    const panel = definePanel({ theme, path: '/f-wrong', resources: [prices(), wrong()] })
-    const create = panel.Create({ params: Promise.resolve({ resource: 'invoices' }), searchParams: Promise.resolve(undefined as never) }) as ReactElement<{ children: ReactElement }>
-    const body = create.props.children
-
-    await expect(withRequest(new Request('http://panel.test/f-wrong/invoices/new'), () => withCache(() => (body.type as (props: unknown) => Promise<ReactElement>)(body.props)))).rejects.toThrow(
-      'the field priceId fills memo, and the form has no other field of that name',
     )
   })
 })

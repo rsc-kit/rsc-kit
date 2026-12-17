@@ -61,7 +61,7 @@ fields: {
 | `description` | Help under the field. |
 | `required` | Required, for a schema that cannot say so, or a condition: required only while it holds. |
 | `options` | A select's choices, each one optionally offered under a condition. See [below](#choices-that-read-as-words). |
-| `relation`, `where`, `fills` | Another resource, offered as a select, narrowed by the form's other fields, and filling others when picked. See [Relations](#relations). |
+| `relation`, `where` | Another resource, offered as a select, and narrowed by the form's other fields. See [Relations](#relations). |
 | `storage`, `accept`, `maxSize` | An upload. See [Files and images](/guides/admin/uploads/). |
 | `writeOnly` | A password, a token: saved, never told to a plugin, and never sent back to the edit form. See [below](#fields-that-are-only-written). A schema says the same with `.meta({ writeOnly: true })`. |
 | `component`, `layout` | A field you draw yourself. See [below](#a-field-you-draw-yourself). |
@@ -300,36 +300,6 @@ defineResource<City>()({
 
 - Only a field of the form itself is asked for. In a list's rows or a block,
   every row is sent and the browser narrows them.
-
-### A pick that fills other fields
-
-`fills` writes the picked row's values into the form's other fields. An
-invoice line takes its price's description and amount, which the editor can
-still change:
-
-```ts
-fields: {
-  items: {
-    fields: {
-      priceId: {
-        relation: 'prices',
-        fills: (price) => ({ description: price.name, unitAmount: (price.amount / 100).toFixed(2) }),
-      },
-    },
-  },
-},
-```
-
-- Name each field to one of the row's columns, `fills: { description: 'name' }`,
-  or give a function of the row for a value that needs working out. Either
-  way it runs on the server, as the options are drawn, and the browser gets
-  only the values each option fills in.
-- A pick writes them, and picking again writes them again. Nothing is filled
-  when the form opens, so an edit keeps what was saved, and a new row that
-  starts on its first option is not filled until someone picks.
-- In a list's rows or a block, it fills that row's fields.
-- It fills text, textarea, number and email fields of the same form. A name
-  the form does not have fails startup, or the first draw for a function.
 
 ## Rows of the same fields
 

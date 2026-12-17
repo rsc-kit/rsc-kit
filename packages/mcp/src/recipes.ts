@@ -3926,11 +3926,6 @@ UNIQUE: { picks: { fields: { productId: { relation: 'products', unique: true
 } } } } offers each value to one row: a row's select leaves out what the
 others picked, and a save sending it twice is refused under the later row
 (messages.alreadyChosen). Only for a select in a list's rows.
-FILLS: { priceId: { relation: 'prices', fills: { description: 'name' } } } or
-fills: (price) => ({ unitAmount: (price.amount / 100).toFixed(2) }) writes the
-picked row's values into the form's other fields (in a row: that row's). Run on
-the server as options are drawn; only a pick fills, never the form opening.
-Targets are text, textarea, number or email fields of the same form.
 when and field name another field of the form, or startup fails, however deep
 in all or any.
 SETUP is the panel's: bun add @rsc-kit/press, and

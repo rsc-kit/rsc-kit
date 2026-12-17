@@ -17,13 +17,13 @@ import { accepts, admitsNothing, IMAGE_TYPES, sizeOf } from './uploads.js'
 import { hostSchema, requireDrawable } from './forms/host.js'
 import type { HostAction, HostFields } from './forms/host.js'
 import { isBlueprint } from './forms/brand.js'
-import { shown, slugify } from './conditions.js'
 import { english, format } from './admin/messages.js'
 import { claiming, isToken, keyIn, refusalOf } from './uploading.js'
 import type { UploadScope, UploadSlot, UploadWords } from './uploading.js'
 import type { Messages } from './admin/messages.js'
 import { instantOf } from './dates.js'
-import type { Derivation, Read, Visibility } from './conditions.js'
+import type { Condition, Derivation, Facts, Read, Situation } from './conditions.js'
+import { fieldsRead, holds, resolved, settle, slugify, within } from './conditions.js'
 import type { BlueprintParts } from './forms/brand.js'
 import type { Storage } from './uploads.js'
 
@@ -248,11 +248,23 @@ export interface Field {
   /** The schema allows null: a file field that is emptied saves null, so the source clears it. */
   nullable?: boolean
   /**
-   * Shown only while another field says so: { when: 'type', is: 'business' }.
+   * Shown only while the condition holds: { when: 'type', is: 'business' }.
    * Hidden, it is not sent, not checked by the browser, and dropped by the
    * server if a post sends it anyway. Required means required when shown.
    */
-  visible?: Visibility
+  visible?: Condition
+  /**
+   * Shown, but not to be changed, while the condition holds. Not sent, as a
+   * disabled control is not; an edit keeps what the record has, and the
+   * server drops what a post sends for it anyway.
+   */
+  disabled?: Condition
+  /**
+   * Required only while the condition holds, checked by the browser as it
+   * changes and by the server on save. `required` stays false: it is the
+   * field's required always.
+   */
+  requiredWhen?: Condition
   /** Filled from another field while that is typed, until edited by hand: { field: 'title' } for a slug. */
   from?: Derivation
   /**
@@ -913,7 +925,9 @@ export function defineResource<Row>() {
 }
 
 /** A field as the app says it, over what the schema said. */
-export type FieldOverride = Partial<Pick<Field, 'type' | 'label' | 'description' | 'required' | 'relation' | 'visible' | 'from' | 'writeOnly' | 'component' | 'layout'>> & {
+export type FieldOverride = Partial<Pick<Field, 'type' | 'label' | 'description' | 'relation' | 'visible' | 'disabled' | 'from' | 'writeOnly' | 'component' | 'layout'>> & {
+  /** Required always, never, or while a condition holds: { when: 'collection_method', is: 'send_invoice' }. */
+  required?: boolean | Condition
   /** A bare value is labelled by humanizing it: 'in_stock' reads "In stock". */
   options?: (string | Option)[]
   /** The kinds a blocks field offers: { type: 'blocks', blocks: [hero, features] }. */
@@ -973,11 +987,12 @@ function applied(override: FieldOverride | undefined): Partial<Field> {
   if (!override) return {}
 
   // storage never goes on the field: a field crosses to the browser.
-  const { options, blocks, storage: _, ...rest } = override
+  const { options, blocks, storage: _, required, ...rest } = override
 
   return {
     ...(override.relation ? { type: 'select' as FieldType } : {}),
     ...rest,
+    ...(typeof required === 'boolean' ? { required } : required ? { required: false, requiredWhen: required } : {}),
     ...(options ? { options: options.map(optionOf) } : {}),
     ...(blocks ? { type: 'blocks' as FieldType, blocks: blocks.map(({ name, label, fields }) => ({ name, label, fields })) } : {}),
   }
@@ -1044,7 +1059,7 @@ type JsonSchema = {
   pattern?: string
   writeOnly?: boolean
   /** A backend's conditional rule, as its host writes it: Laravel's required_if, Go's required_if tag. */
-  'x-visible'?: Visibility & { required?: boolean }
+  'x-visible'?: { when: string; is?: string | number | boolean | (string | number | boolean)[]; not?: string | number | boolean | (string | number | boolean)[]; required?: boolean }
 }
 
 /**
@@ -1186,8 +1201,10 @@ function connected(fields: Field[]): Field[] {
   const names = new Set(fields.map((field) => field.name))
 
   for (const field of fields) {
-    if (field.visible && (field.visible.when === field.name || !names.has(field.visible.when))) {
-      throw new Error(`[press] the field ${field.name} is shown when ${field.visible.when}, and the form has no other field of that name`)
+    for (const [word, condition] of [['shown', field.visible], ['disabled', field.disabled], ['required', field.requiredWhen]] as const) {
+      for (const name of condition ? fieldsRead(condition) : []) {
+        if (name === field.name || !names.has(name)) throw new Error(`[press] the field ${field.name} is ${word} when ${name}, and the form has no other field of that name`)
+      }
     }
 
     if (field.from && (field.from.field === field.name || !names.has(field.from.field))) {
@@ -1199,6 +1216,43 @@ function connected(fields: Field[]): Field[] {
 }
 
 /**
+ * The fields as one form sees them: each condition's facts and `editing`
+ * decided, so what is left reads only the form's own fields - what the
+ * browser can apply as the visitor types. A field that changes is a copy,
+ * and keeps its schemas and storage. Settled the same way where the form is
+ * drawn and where it is saved, so the two agree.
+ */
+export function settled(fields: Field[], situation: Situation): Field[] {
+  return fields.map((field) => {
+    const visible = field.visible && settle(field.visible, situation)
+    const disabled = field.disabled && settle(field.disabled, situation)
+    const requiredWhen = field.requiredWhen && settle(field.requiredWhen, situation)
+    const blocks = field.blocks?.map((block) => {
+      const inner = settled(block.fields, situation)
+
+      return inner.every((one, index) => one === block.fields[index]) ? block : { ...block, fields: inner }
+    })
+
+    if (visible === field.visible && disabled === field.disabled && requiredWhen === field.requiredWhen && blocks?.every((block, index) => block === field.blocks![index]) !== false) return field
+
+    const copy: Field = {
+      ...field,
+      ...(visible ? { visible } : {}),
+      ...(disabled ? { disabled } : {}),
+      ...(requiredWhen ? { requiredWhen } : {}),
+      ...(blocks ? { blocks } : {}),
+    }
+    const schemas = schemasOf.get(field)
+    const storage = storageOf.get(field)
+
+    if (schemas) schemasOf.set(copy, schemas)
+    if (storage) storageOf.set(copy, storage)
+
+    return copy
+  })
+}
+
+/**
  * A submitted form's values as the schema expects them, by its fields: a
  * resource's, a public form's, a block's. A checkbox that is off is not in
  * FormData at all, so a toggle is whether its name arrived; an empty optional
@@ -1206,9 +1260,16 @@ function connected(fields: Field[]): Field[] {
  */
 const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i
 
+/** A posted form's fields as a condition reads them. */
+function readerOf(fields: Field[], form: FormData): Read {
+  const types = new Map(fields.map((field) => [field.name, field.type]))
+
+  return (name) => (types.get(name) === 'toggle' ? form.has(name) : String(form.get(name) ?? ''))
+}
+
 export function valuesFrom(target: { fields: Field[] }, form: FormData, editing = false): Record<string, unknown> {
-  const types = new Map(target.fields.map((field) => [field.name, field.type]))
-  const read: Read = (name) => (types.get(name) === 'toggle' ? form.has(name) : String(form.get(name) ?? ''))
+  const raw = readerOf(target.fields, form)
+  const { off } = resolved(target.fields, raw)
 
   // A slug left empty is made here as the browser would have: with
   // JavaScript off, or posted by something that is not a browser.
@@ -1216,7 +1277,7 @@ export function valuesFrom(target: { fields: Field[] }, form: FormData, editing 
 
   for (const field of target.fields) {
     if (field.from && String(form.get(field.name) ?? '') === '') {
-      const slug = slugify(String(read(field.from.field)))
+      const slug = slugify(String(raw(field.from.field)))
 
       if (slug !== '') made.set(field.name, slug)
     }
@@ -1224,9 +1285,9 @@ export function valuesFrom(target: { fields: Field[] }, form: FormData, editing 
 
   return Object.fromEntries(
     target.fields.flatMap((field): [string, unknown][] => {
-      // Hidden by its condition: what a post sent for it anyway is dropped,
-      // as the browser would not have sent it.
-      if (field.visible && !shown(field.visible, read)) return []
+      // Hidden or disabled by its condition: what a post sent for it anyway
+      // is dropped, as the browser would not have sent it.
+      if (off.has(field.name)) return []
 
       if (field.type === 'toggle') return [[field.name, form.has(field.name)]]
       if (field.type === 'blocks') return [[field.name, blocksFrom(field, form)]]
@@ -1323,7 +1384,9 @@ function blocksFrom(field: Field, form: FormData): PostedBlock[] {
         fields: spec.fields.map((inner) => ({
           ...inner,
           name: prefix + inner.name,
-          ...(inner.visible ? { visible: { ...inner.visible, when: prefix + inner.visible.when } } : {}),
+          ...(inner.visible ? { visible: within(inner.visible, prefix) } : {}),
+          ...(inner.disabled ? { disabled: within(inner.disabled, prefix) } : {}),
+          ...(inner.requiredWhen ? { requiredWhen: within(inner.requiredWhen, prefix) } : {}),
           ...(inner.from ? { from: { ...inner.from, field: prefix + inner.from.field } } : {}),
         })),
       },
@@ -1527,8 +1590,10 @@ export interface ParseOptions {
   also?: (values: Record<string, unknown>) => Promise<Record<string, string[]>>
   /** Filled with each file as it is stored, for discard() if the save that follows does not happen. */
   stored?: StoredUpload[]
-  /** What a refused file is told, in the panel's words. English unless given. */
-  messages?: UploadWords
+  /** What a refused file, or a field required by its condition and left empty, is told, in the panel's words. English unless given. */
+  messages?: UploadWords & Pick<Messages, 'fillIn'>
+  /** The app's facts for the form's conditions, as it was drawn with them. */
+  facts?: Facts
 }
 
 /**
@@ -1570,13 +1635,23 @@ export async function parse<Schema extends FormSchema>(
   options: ParseOptions = {},
 ): Promise<Parsed<ValuesOf<Schema>>> {
   // Null is a new record; a record, or nobody able to say, is an edit.
-  const values = valuesFrom(target, form, options.current !== null)
-  const kept = keptWriteOnly(target.fields, values, options.current)
+  const editing = options.current !== null
+
+  // Only the schema and fields: a blueprint's other getters may throw for what it cannot do.
+  target = { schema: target.schema, fields: settled(target.fields, { editing, facts: options.facts ?? {} }) }
+
+  const values = valuesFrom(target, form, editing)
+  const kept = [...keptWriteOnly(target.fields, values, options.current), ...keptDisabled(target.fields, form, values, options.current)]
 
   keptInBlocks(target.fields, values, options.current)
   const scope: UploadScope = { form: options.form ?? '', tenant: options.tenant ?? null, record: options.record ?? null }
   const uploads: Upload[] = []
-  const refused: Record<string, string[]> = {}
+  // Required while a condition holds, and left empty: the schema cannot say
+  // so, as the field is optional to it.
+  const refused: Record<string, string[]> = unmet(target.fields, form, '', options.messages ?? english)
+
+  // Left empty by an edit and kept as the record has it: not missing.
+  for (const name of kept) delete refused[name]
   const also = async (checked: Record<string, unknown>): Promise<Parsed<ValuesOf<Schema>> | null> => {
     const errors = (await options.also?.(checked)) ?? {}
 
@@ -1623,6 +1698,78 @@ export async function parse<Schema extends FormSchema>(
   if (!checked.ok) await discard(stored)
 
   return checked
+}
+
+/**
+ * The fields an edit's condition disabled, each given the value the record
+ * has: the browser did not send them, and the save is not theirs to change.
+ * Answered like keptWriteOnly's, so the stored value is checked and never
+ * written back.
+ */
+function keptDisabled(fields: Field[], form: FormData, values: Record<string, unknown>, current: Record<string, unknown> | null | undefined): string[] {
+  if (!current) return []
+
+  const { read } = resolved(fields, readerOf(fields, form))
+
+  return fields.flatMap((field) => {
+    const had = current[field.name]
+
+    if (!field.disabled || !holds(field.disabled, read) || field.name in values || had === undefined || had === null) return []
+
+    values[field.name] = had
+
+    return [field.name]
+  })
+}
+
+/**
+ * The fields required now by their condition and left empty, under their
+ * names - inside each block as well, as `content.2.title`. A hidden or
+ * disabled field is not asked for: the browser could not have sent it.
+ */
+function unmet(fields: Field[], form: FormData, prefix: string, words: Pick<Messages, 'fillIn'>): Record<string, string[]> {
+  const named = fields.map((field) => ({ ...field, name: prefix + field.name }))
+  const { read, off } = resolved(named.map((field) => prefixed(field, prefix)), readerOf(named, form))
+  const refused: Record<string, string[]> = {}
+
+  for (const [index, field] of named.entries()) {
+    const spec = fields[index]!
+
+    if (off.has(field.name)) continue
+
+    if (spec.type === 'blocks') {
+      for (let at = 0; form.has(`${field.name}.${at}.type`); at++) {
+        const kind = spec.blocks?.find((candidate) => candidate.name === String(form.get(`${field.name}.${at}.type`)))
+
+        if (kind) Object.assign(refused, unmet(kind.fields, form, `${field.name}.${at}.`, words))
+      }
+    }
+
+    const when = spec.requiredWhen && (prefix === '' ? spec.requiredWhen : within(spec.requiredWhen, prefix))
+
+    if (when && holds(when, read) && missing(field, form)) refused[field.name] = [words.fillIn]
+  }
+
+  return refused
+}
+
+/** A field's conditions, named as its block's fields are. */
+function prefixed(field: Field, prefix: string): Field {
+  if (prefix === '') return field
+
+  return {
+    ...field,
+    ...(field.visible ? { visible: within(field.visible, prefix) } : {}),
+    ...(field.disabled ? { disabled: within(field.disabled, prefix) } : {}),
+  }
+}
+
+/** Whether a post left a field empty, as its control would send it. */
+function missing(field: Field, form: FormData): boolean {
+  if (field.type === 'toggle') return !form.has(field.name)
+  if (field.type === 'blocks') return !form.has(`${field.name}.0.type`)
+
+  return !form.getAll(field.name).some((entry) => (typeof entry === 'string' ? entry.trim() !== '' : entry.size > 0))
 }
 
 /**

@@ -61,6 +61,8 @@ export const english = {
 
   // What a save is refused with, under the field.
   relationUnlisted: 'Choose one of the listed {plural}.',
+  /** A field required by its condition, left empty. */
+  fillIn: 'Fill in this field.',
   chooseFile: 'Choose a file.',
   chooseImage: 'Choose a PNG, JPEG, WebP, GIF or AVIF image.',
   fileNotAccepted: 'That type of file is not accepted here.',

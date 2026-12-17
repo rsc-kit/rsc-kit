@@ -54,7 +54,7 @@ export function ResourceForm({
 }) {
   const form = useRef<HTMLFormElement>(null)
   const browser = useBrowserErrors(form)
-  const hidden = useConditions(form, fields, values)
+  const states = useConditions(form, fields, values)
   const messages = useMessages()
 
   return (
@@ -88,7 +88,7 @@ export function ResourceForm({
                   {groupsOf(sections, fields).map(({ section, fields: held }, index) => (
                     <Section key={section?.title ?? `rest-${index}`} section={section} erred={held.some((field) => error(field.name) !== undefined)}>
                       <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
-                        <FieldList fields={held} values={values} error={error} hidden={hidden} {...(section?.columns ? { columns: section.columns } : {})} />
+                        <FieldList fields={held} values={values} error={error} states={states} {...(section?.columns ? { columns: section.columns } : {})} />
                       </FieldGroup>
                     </Section>
                   ))}
@@ -103,7 +103,7 @@ export function ResourceForm({
               <Card className="max-w-2xl">
                 <CardContent>
                   <FieldGroup>
-                    <FieldList fields={fields} values={values} error={error} hidden={hidden} />
+                    <FieldList fields={fields} values={values} error={error} states={states} />
                     {refused}
                     {asks}
                   </FieldGroup>

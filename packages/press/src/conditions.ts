@@ -4,18 +4,38 @@
  * so the two cannot disagree. No functions - a field crosses to the browser.
  */
 
-type Scalar = string | number | boolean
+export type Scalar = string | number | boolean
 
 /**
- * When a field is shown: `{ when: 'type', is: 'business' }`, `is` one value
- * or several. `not` turns it round. With neither, the field shows once `when`
- * is filled in - or switched on.
+ * When something holds, as plain data:
+ *
+ *   { when: 'type', is: 'business' }        a field is one value, or one of several
+ *   { when: 'type', not: 'person' }         a field is none of them
+ *   { when: 'shipping' }                    a field is filled in, or switched on
+ *   { fact: 'mode', is: 'test' }            one of the facts the app gives the form
+ *   { editing: true }                       the form edits a record, not creates one
+ *   { all: [...] }, { any: [...] }          every one of several holds, or one of them
+ *
+ * A field's `visible`, `disabled` and `required` take one. A fact and
+ * `editing` are known before the form is drawn, so the server settles them
+ * there; what reaches the browser reads only the form's own fields, as they
+ * are typed.
  */
-export interface Visibility {
-  when: string
-  is?: Scalar | Scalar[]
-  not?: Scalar | Scalar[]
+export type Condition =
+  | { when: string; is?: Scalar | Scalar[]; not?: Scalar | Scalar[] }
+  | { fact: string; is?: Scalar | Scalar[]; not?: Scalar | Scalar[] }
+  | { editing: boolean }
+  | { all: readonly Condition[] }
+  | { any: readonly Condition[] }
+
+/** What a form knows before anyone types: whether it edits, and the app's facts. */
+export interface Situation {
+  editing: boolean
+  facts: Facts
 }
+
+/** The app's facts for a form: { mode: 'test' }. A fact the app did not give reads as empty. */
+export type Facts = Record<string, Scalar | null | undefined>
 
 /**
  * A value made from another field's: `{ field: 'title' }` fills a slug while
@@ -31,15 +51,113 @@ export interface Derivation {
 /** A field's value as a condition reads it: a toggle is on or off, anything else its text. */
 export type Read = (name: string) => string | boolean
 
-export function shown(visible: Visibility, read: Read): boolean {
-  const actual = read(visible.when)
-  const text = typeof actual === 'boolean' ? String(actual) : actual
+/** Whether a value matches `is` or `not`, or with neither, is filled in or switched on. */
+function matches(actual: string | boolean | Scalar | null | undefined, is: Scalar | Scalar[] | undefined, not: Scalar | Scalar[] | undefined): boolean {
+  const text = actual === null || actual === undefined ? '' : String(actual)
   const listed = (values: Scalar | Scalar[]) => ([] as Scalar[]).concat(values).map(String).includes(text)
 
-  if (visible.is !== undefined) return listed(visible.is)
-  if (visible.not !== undefined) return !listed(visible.not)
+  if (is !== undefined) return listed(is)
+  if (not !== undefined) return !listed(not)
 
-  return actual === true || (typeof actual === 'string' && actual !== '')
+  return actual === true || (typeof actual === 'string' && actual !== '') || typeof actual === 'number'
+}
+
+/**
+ * Whether a condition holds for the form as it is. Without a situation, a
+ * fact or `editing` throws: the server settles those before the fields reach
+ * the browser, and one left unsettled is press's mistake, not a false.
+ */
+export function holds(condition: Condition, read: Read, situation?: Situation): boolean {
+  if ('all' in condition) return condition.all.every((inner) => holds(inner, read, situation))
+  if ('any' in condition) return condition.any.some((inner) => holds(inner, read, situation))
+  if ('when' in condition) return matches(read(condition.when), condition.is, condition.not)
+  if (!situation) throw new Error(`[press] a condition on ${'fact' in condition ? `the fact ${condition.fact}` : 'editing'} reached the browser unsettled`)
+  if ('editing' in condition) return condition.editing === situation.editing
+
+  return matches(situation.facts[condition.fact], condition.is, condition.not)
+}
+
+/** What `resolved` needs of a field: its name, whether it is a switch, and when it is off. */
+export interface Conditional {
+  name: string
+  type?: string
+  visible?: Condition
+  disabled?: Condition
+}
+
+/**
+ * The form as its conditions see it. A field that is off - hidden, or
+ * disabled - is not sent by a browser, so to every other field's condition it
+ * reads as empty, wherever its control was left. That is gone round until
+ * nothing changes, since a field turned off can turn another off; a field
+ * whose condition reads itself could flip for ever, so it stops after as many
+ * rounds as there are fields. The browser and the server both decide by this,
+ * so a field the browser asks for is the one the server refuses empty.
+ */
+export function resolved(fields: readonly Conditional[], raw: Read): { read: Read; off: ReadonlySet<string> } {
+  const toggles = new Set(fields.filter((field) => field.type === 'toggle').map((field) => field.name))
+  const reader = (off: ReadonlySet<string>): Read => (name) => (off.has(name) ? toggles.has(name) ? false : '' : raw(name))
+  let off: ReadonlySet<string> = new Set()
+
+  for (let round = 0; round <= fields.length; round++) {
+    const read = reader(off)
+    const next = new Set(
+      fields
+        .filter((field) => (field.visible !== undefined && !holds(field.visible, read)) || (field.disabled !== undefined && holds(field.disabled, read)))
+        .map((field) => field.name),
+    )
+
+    if (next.size === off.size && [...next].every((name) => off.has(name))) return { read, off }
+
+    off = next
+  }
+
+  return { read: reader(off), off }
+}
+
+/** Always true and always false, as conditions: every one of none, and one of none. */
+export const ALWAYS: Condition = { all: [] }
+export const NEVER: Condition = { any: [] }
+
+/**
+ * A condition with its facts and `editing` decided, so what is left reads
+ * only fields. A part that is decided becomes ALWAYS or NEVER, and a group
+ * that one decides is decided whole: { all: [NEVER, ...] } is NEVER.
+ */
+export function settle(condition: Condition, situation: Situation): Condition {
+  if ('when' in condition) return condition
+  if ('fact' in condition || 'editing' in condition) return holds(condition, () => '', situation) ? ALWAYS : NEVER
+
+  const every = 'all' in condition
+  const parts = (every ? condition.all : condition.any).map((inner) => settle(inner, situation)).filter((inner) => !isDecided(inner, every))
+
+  if (parts.some((inner) => isDecided(inner, !every))) return every ? NEVER : ALWAYS
+  if (parts.length === 1) return parts[0]!
+
+  return every ? { all: parts } : { any: parts }
+}
+
+/** ALWAYS when `as` is true, NEVER when it is false. */
+function isDecided(condition: Condition, as: boolean): boolean {
+  const parts = as ? (condition as { all?: readonly Condition[] }).all : (condition as { any?: readonly Condition[] }).any
+
+  return Array.isArray(parts) && parts.length === 0 && Object.keys(condition).length === 1
+}
+
+/** The fields a condition reads. */
+export function fieldsRead(condition: Condition): string[] {
+  if ('all' in condition) return condition.all.flatMap(fieldsRead)
+  if ('any' in condition) return condition.any.flatMap(fieldsRead)
+
+  return 'when' in condition ? [condition.when] : []
+}
+
+/** A condition inside a block, its fields named as the block's are: `content.2.`. */
+export function within(condition: Condition, prefix: string): Condition {
+  if ('all' in condition) return { all: condition.all.map((inner) => within(inner, prefix)) }
+  if ('any' in condition) return { any: condition.any.map((inner) => within(inner, prefix)) }
+
+  return 'when' in condition ? { ...condition, when: prefix + condition.when } : condition
 }
 
 /** "Café & Bar - Downtown" is "cafe-bar-downtown". */

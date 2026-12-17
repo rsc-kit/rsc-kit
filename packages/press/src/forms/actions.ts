@@ -99,7 +99,7 @@ export const submitForm = pressAction
   // here can say what a file field already held: parse leaves a kept value
   // out of an edit's values, and the update leaves that column as it is.
   const stored: StoredUpload[] = []
-  const parsed = await parse(target, form, { ...(key === null ? { current: null } : {}), record: key, form: uploadForm(name), stored })
+  const parsed = await parse(target, form, { ...(key === null ? { current: null } : {}), record: key, form: uploadForm(name), stored, facts: await definition.facts() })
 
   if (!parsed.ok) return fieldErrors(parsed.errors)
 

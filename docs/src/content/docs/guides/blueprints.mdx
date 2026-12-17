@@ -144,9 +144,9 @@ export default async function Settings() {
 
 ## Fields that depend on others
 
-`fields` can say two things about another field, as plain data. The browser
-applies them while the visitor types, and the server applies them again to
-what was sent.
+`fields` can say how a field depends on another, as plain data. The browser
+applies it while the visitor types, and the server applies it again to what
+was sent.
 
 ```ts
 fields: {
@@ -173,12 +173,81 @@ fields: {
 - So a field asked only sometimes is optional to the schema,
   `z.string().min(2).optional()`, and checked whenever it is there.
 
+**`disabled`** greys a field out instead of hiding it, under the same kind of
+condition. Like a hidden field it is not sent, and when a record is edited it
+keeps the value the record has:
+
+```ts
+fields: {
+  aggregation: { disabled: { when: 'window', not: 'raw' } },
+  currency: { disabled: { editing: true } },
+},
+```
+
+**`required`** takes a condition as well as `true`. The field is asked for
+while it holds, and a post that leaves it empty is refused with "Fill in this
+field." under it:
+
+```ts
+fields: {
+  due_date: { required: { when: 'collection', is: 'send_invoice' } },
+},
+```
+
+Keep such a field optional to the schema: the condition is what asks for it.
+One that is also hidden is never asked for while hidden.
+
+A field that is hidden or disabled counts as empty to every other field's
+conditions, as it is not sent: a featured switch disabled while the product
+is archived no longer makes the description required.
+
+**`all`** and **`any`** combine conditions, and nest:
+
+```ts
+fields: {
+  package_size: {
+    visible: {
+      any: [
+        { when: 'pricing', is: 'package' },
+        { all: [{ when: 'pricing', is: 'usage' }, { when: 'usage_mode', is: 'per_package' }] },
+      ],
+    },
+  },
+},
+```
+
 **`from`** fills a field with the slug of another as the other is typed:
 "Café & Bar" becomes `cafe-bar`. Once someone edits it by hand it is left
 alone, and one left empty is filled the same way on the server.
 
 `when` and `field` name another of the form's fields, and one that doesn't
-exist fails at startup.
+exist fails at startup, wherever it is in an `all` or `any`.
+
+### What the server knows
+
+Some conditions depend on what the server knows rather than what was typed:
+the account's plan, live or test mode, whether a record is being edited.
+`editing` holds while a record is edited. A `fact` reads the blueprint's
+`facts`, asked each time the form is drawn and each time it is sent:
+
+```ts
+export const payment = defineBlueprint({
+  name: 'payment',
+  form: z.object({ amount: z.number(), send_receipt: z.boolean().optional(), email: z.email().optional() }),
+  facts: async () => ({ mode: await currentMode() }),
+  fields: {
+    send_receipt: { disabled: { fact: 'mode', is: 'test' } },
+    email: { visible: { all: [{ when: 'send_receipt' }, { fact: 'mode', not: 'test' }] } },
+  },
+  theme: shadcn,
+  handle: (values) => createPayment(values),
+})
+```
+
+A fact is a string, number or boolean, read with `is` and `not` as a field is.
+Facts and `editing` are decided on the server before the form reaches the
+browser, so the facts themselves are never sent. A panel has its own
+[`facts`](/guides/admin/#defining-the-panel), asked with the tenant.
 
 ## Once it is sent
 
@@ -507,7 +576,7 @@ action or a string:
 | Prop | What it is |
 | --- | --- |
 | `action` | The bound server action. A refusal is a 422 whose messages belong under their fields. |
-| `fields` | The fields to draw, with their types, options and browser constraints. |
+| `fields` | The fields to draw, with their types, options and browser constraints. A field's `visible`, `disabled` and `requiredWhen` are conditions on other fields, `holds(condition, read)` from `@rsc-kit/press` tells whether one holds. |
 | `values` | What each field starts as: the record being edited, or nothing. |
 | `submit` | The submit button's words. |
 | `done` | What to show once it is sent. Absent when the form redirects. |

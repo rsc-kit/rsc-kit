@@ -75,7 +75,9 @@ export const products = defineResource<Product>()({
   form,
   fields: {
     categoryId: { relation: 'categories' },
-    description: { type: 'textarea', description: 'Shown on the product page. Up to 500 characters.' },
+    // Conditions on other fields, applied as the visitor types and again on save.
+    description: { type: 'textarea', description: 'Shown on the product page. Up to 500 characters.', required: { when: 'featured' } },
+    featured: { disabled: { when: 'status', is: 'archived' } },
     photo: { type: 'image', storage: inlineStorage, maxSize: 1024 * 1024 },
     specs: { type: 'custom', component: SpecsEditor, layout: 'full', description: 'Rows of a label and a value, edited in a component of the app\'s own.' },
   },

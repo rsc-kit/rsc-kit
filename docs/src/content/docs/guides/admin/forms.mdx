@@ -261,6 +261,31 @@ fields: { status: { options: ['draft', { value: 'active', label: 'Live' }] } },
 
 An optional select starts on "None", which saves nothing.
 
+### Picking several
+
+An array of an enum is a select the editor picks any number from:
+
+```ts
+form: z.object({ tags: z.array(z.enum(['new', 'sale', 'gift'])) }),
+```
+
+The trigger lists what is picked ("New, Sale"), the save gets the array, and
+nothing picked saves `[]` - an empty array is an answer, so the field is only
+asked for when the schema wants at least one: `.min(1)`.
+
+An array of ids with a `relation` picks several rows of another resource -
+the categories a product is in:
+
+```ts
+table: (col) => [col.text('name'), col.relation('categoryIds', 'categories')],
+form: z.object({ name: z.string(), categoryIds: z.array(z.number().int()) }),
+fields: { categoryIds: { relation: 'categories', label: 'Categories' } },
+```
+
+Each pick is checked as a single relation's is, below, and the column shows
+the titles joined: "Lighting, Desks". A schema with no JSON Schema says it with
+`{ type: 'select', multiple: true }`.
+
 ## Relations
 
 A belongsTo is a field that names another resource of the panel:

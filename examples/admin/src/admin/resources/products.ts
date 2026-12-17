@@ -14,6 +14,7 @@ export interface Product {
   status: 'draft' | 'active' | 'archived'
   featured: boolean
   categoryId: number
+  tags: ('new' | 'sale' | 'gift')[]
   description?: string
   photo?: string | null
   specs?: Specs
@@ -28,6 +29,8 @@ const form = z.object({
   status: z.enum(['draft', 'active', 'archived']),
   featured: z.boolean(),
   categoryId: z.number().int(),
+  // A select of several: each pick saved in the array.
+  tags: z.array(z.enum(['new', 'sale', 'gift'])),
   description: z.string().max(500).optional(),
   photo: z.string().nullable().optional(),
   specs: z.array(z.object({ label: z.string().min(1, 'Name it'), value: z.string() })).optional(),
@@ -51,6 +54,7 @@ function seed(team: string): Product[] {
     status: statuses[(index + offset) % 3]!,
     featured: index % 4 === 0,
     categoryId: (index % 12) + 1,
+    tags: index % 3 === 0 ? ['new', 'sale'] : [],
   }))
 }
 
@@ -72,6 +76,7 @@ export const products = defineResource<Product>()({
     col.text('stock').sortable(),
     col.badge('status'),
     col.relation('categoryId', 'categories'),
+    col.text('tags'),
     col.boolean('featured').hidden(),
   ],
   filters: ['status'],
@@ -90,7 +95,7 @@ export const products = defineResource<Product>()({
     { title: 'Details', fields: ['name', 'description', 'photo'] },
     { title: 'Inventory', description: 'What it costs and how many are left.', fields: ['sku', 'price', 'stock', 'categoryId'], columns: 2 },
     { title: 'Volume prices', fields: ['tiers'] },
-    { title: 'Visibility', fields: ['status', 'featured'], collapsed: true },
+    { title: 'Visibility', fields: ['status', 'featured', 'tags'], collapsed: true },
   ],
   perPage: 8,
   // Ticked rows, changed together. Each is the row the source found for this

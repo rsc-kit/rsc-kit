@@ -5,6 +5,8 @@ import { useMessages } from './messages.js'
 
 /** A select field's control, loaded by fields.tsx only for a form that has one. */
 export function SelectControl({ id, field, value, invalid }: { id: string; field: FieldSpec; value: unknown; invalid: boolean }) {
+  if (field.multiple) return <MultipleControl id={id} field={field} value={value} invalid={invalid} />
+
   // An optional select can be left empty: its first choice is "None",
   // which arrives as "" and is left out of the values, as any empty
   // optional field is. A required one starts on its first real choice.
@@ -35,6 +37,49 @@ export function SelectControl({ id, field, value, invalid }: { id: string; field
     >
       <SelectTrigger ref={trigger} id={id} aria-invalid={invalid || undefined} className="w-full">
         <SelectValue placeholder={words.chooseOne} />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+/**
+ * A select of several: each pick posted under the field's name, so the save
+ * reads them as an array; nothing picked posts nothing, an empty array. The
+ * trigger lists what is picked. Picks the options no longer offer are let go,
+ * as a single select's are.
+ */
+function MultipleControl({ id, field, value, invalid }: { id: string; field: FieldSpec; value: unknown; invalid: boolean }) {
+  const words = useMessages()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const options = useFetched(field, trigger) ?? field.options ?? []
+  const saved = Array.isArray(value) ? value.map(String) : []
+  const chosen = useRef(saved)
+  const offered = chosen.current.filter((pick) => options.some((option) => option.value === pick))
+  const labelOf = (pick: string) => options.find((option) => option.value === pick)?.label ?? pick
+
+  return (
+    <Select
+      key={options.map((option) => option.value).join('\u0000')}
+      multiple
+      name={field.name}
+      items={options}
+      defaultValue={offered}
+      required={field.required}
+      onValueChange={(next) => {
+        chosen.current = Array.isArray(next) ? next.map(String) : []
+      }}
+    >
+      <SelectTrigger ref={trigger} id={id} aria-invalid={invalid || undefined} className="w-full">
+        <SelectValue placeholder={words.chooseSome}>
+          {(picked: string[]) => (picked.length === 0 ? words.chooseSome : picked.map(labelOf).join(', '))}
+        </SelectValue>
       </SelectTrigger>
       <SelectContent>
         {options.map((option) => (

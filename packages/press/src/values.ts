@@ -57,6 +57,7 @@ export function valuesFrom(target: { fields: Field[] }, form: FormData, editing 
       if (field.type === 'list') return [[field.name, blocksFrom(field, form).map((row) => row.data)]]
       if (field.type === 'file' || field.type === 'image') return fileFrom(field, form)
       if (field.type === 'custom') return customFrom(field, form)
+      if (field.multiple) return [[field.name, picksFrom(field, form)]]
 
       const value = made.get(field.name) ?? form.get(field.name)
 
@@ -160,3 +161,14 @@ function blocksFrom(field: Field, form: FormData): PostedBlock[] {
   return out
 }
 
+
+/**
+ * A select of several: each pick a value of its own under the field's name,
+ * none at all when nothing is picked - an empty array, which is an answer. A
+ * numeric one's picks converted, as a number field's value is.
+ */
+function picksFrom(field: Field, form: FormData): unknown[] {
+  const picks = form.getAll(field.name).filter((pick): pick is string => typeof pick === 'string' && pick !== '')
+
+  return field.numeric ? picks.map((pick) => (DECIMAL.test(pick.trim()) && Number.isFinite(Number(pick)) ? Number(pick) : pick)) : picks
+}

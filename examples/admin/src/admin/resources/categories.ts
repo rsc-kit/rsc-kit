@@ -47,7 +47,13 @@ export const categories = defineResource<Category>()({
   fields: {
     slug: { from: { field: 'name' } },
     managerId: { label: 'Manager', relation: 'customers', where: { role: 'managerRole' }, visible: { when: 'managerRole' } },
-    picks: { label: 'Staff picks', fields: { productId: { relation: 'products', unique: true } } },
+    picks: {
+      label: 'Staff picks',
+      fields: {
+        // Picking a product writes its name and price into the row's note, to edit from there.
+        productId: { relation: 'products', unique: true, fills: (product) => ({ note: `${product.name}, $${Number(product.price).toFixed(2)}` }) },
+      },
+    },
   },
   perPage: 5,
 })

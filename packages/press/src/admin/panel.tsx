@@ -27,7 +27,7 @@ import type { PanelPlugin } from '../plugin.js'
 import { allowOf, askerOf, contextOf, paramsAt, pathAt, registerPanel, resourcesFor, segmentsOf, unguarded, viewable } from './registry.js'
 import type { Asker, Authorize } from './registry.js'
 import type { PanelHandle, PanelParams, PanelVisit, Tenancy } from './registry.js'
-import { allows, countOf, filterQuery, granted, humanize, narrowedBy, narrowedChoices, relatedRows, settled, uploadsItself } from '../resource.js'
+import { allows, countOf, filterQuery, fillsFrom, granted, humanize, narrowedBy, narrowedChoices, relatedRows, settled, uploadsItself } from '../resource.js'
 import type { Facts } from '../conditions.js'
 import type { Column, Field, Filter, Option, Resource, SourceContext } from '../resource.js'
 import type { UploadActions } from '../uploads.js'
@@ -253,7 +253,7 @@ export function definePanel(definition: PanelDefinition) {
     // A relation narrowed by `where` carries, on each option, the condition
     // its row meets: { country_id: 'country' } makes a Lyon row's option
     // { when: 'country', is: 'fr' }. The browser offers it only then.
-    return async (name: string, where?: Record<string, string>): Promise<Option[]> => {
+    return async (name: string, where?: Record<string, string>, filling?: { field: Field; fields: Field[] }): Promise<Option[]> => {
       const related = resources.find((resource) => resource.name === name)!
       let found = listed.get(name)
 
@@ -268,6 +268,7 @@ export function definePanel(definition: PanelDefinition) {
         value: String(row[related.key]),
         label: String(row[related.title]),
         ...(narrowing.length > 0 ? { visible: { all: narrowing.map(([column, field]) => ({ when: field, is: String(row[column] ?? '') })) } } : {}),
+        ...(filling?.field.fills ? { fills: fillsFrom(filling.field, row, filling.fields) } : {}),
       }))
     }
   }
@@ -280,6 +281,8 @@ export function definePanel(definition: PanelDefinition) {
     const filled = (fields: Field[], top = false): Promise<Field[]> =>
       Promise.all(
         fields.map(async (field) => {
+          // fills is run here, on each row, and stays on the server.
+          const sent = ({ fills: _, ...plain }: Field): Field => plain
           // Narrowed rows of a resource that pages on the server: those for
           // the record's values now, the rest asked as the fields change.
           const fetched = top ? narrowedBy(field, others, resource.name) : null
@@ -287,14 +290,14 @@ export function definePanel(definition: PanelDefinition) {
           if (fetched) {
             const values = Object.values(field.where!).map((name) => (record?.[name] === undefined || record[name] === null ? '' : String(record[name])))
 
-            return {
+            return sent({
               ...field,
-              options: await narrowedChoices(field, fetched, values, context),
+              options: await narrowedChoices(field, fetched, values, context, fields),
               fetchChoices: relationChoices.bind(null, base, resource.name, field.name, editing ? 'edit' : 'create'),
-            }
+            })
           }
 
-          if (field.relation) return { ...field, options: await of(field.relation, field.where) }
+          if (field.relation) return sent({ ...field, options: await of(field.relation, field.where, { field, fields }) })
           if (field.blocks) return { ...field, blocks: await Promise.all(field.blocks.map(async (block) => ({ ...block, fields: await filled(block.fields) }))) }
 
           return field

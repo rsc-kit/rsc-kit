@@ -147,6 +147,10 @@ export interface CustomFieldProps<Value = unknown> {
   onChange: (value: Value) => void
   /** The field's name, as the form posts it. */
   name: string
+  /**
+   * The field's label. Press already shows it above the component, so the
+   * component should not show it again: it is here for an `aria-label`.
+   */
   label: string
   required: boolean
   /** The server's refusal of the value, or one of its parts. */

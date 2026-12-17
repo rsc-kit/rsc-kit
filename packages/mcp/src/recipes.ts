@@ -3687,7 +3687,10 @@ Redeploy). when offers one only on rows it fits; run gets the row found as
 the visitor, and when + can are asked AGAIN before it runs. Allowed on a
 readOnly resource (an action is not an edit). resourceActions: [{ name,
 label, run: (context) => ..., can? }] are buttons above the table, each a
-form (works without JS).
+form (works without JS). SAYING NO: refuse('reason') (@rsc-kit/core/action)
+in source.delete or any of these runs shows the reason as an error toast;
+the row stays, ticked rows stay ticked. A bulk delete stops at the refused
+row - the ones before it are deleted, and a toast says how many.
 EXPORT (CSV): export: true | { can?, filename? } on a resource adds an
 Export link; mount src/app/admin/[resource]/export/route.ts with
 \`export const GET = panel.export\`. It is every row the list's search,
@@ -3995,7 +3998,8 @@ A FIELD THE APP DRAWS (a page editor like Puck, a map): fields: { layout: {
 type: 'custom', component: Editor, layout: 'full' } } where Editor is a
 'use client' component taking CustomFieldProps<Value> from @rsc-kit/press:
 { value, onChange, name, label, required, error, disabled, record, upload }
-(record: the edited record's key, null on create). upload(file) => { url } uses
+(record: the edited record's key, null on create). press already draws the
+label above the component: use label for an aria-label, not a second label. upload(file) => { url } uses
 the field's own storage ({ type: 'custom', component, storage }), server or
 direct, and keeps the file at once, not on save. The value is any
 JSON, posted as JSON and checked by the form schema; a nested refusal lands on

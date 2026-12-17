@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Form from '@rsc-kit/core/form'
 import { askToLeave } from '@rsc-kit/core/unsaved-changes'
 import { Check, Copy } from 'lucide-react'
@@ -8,6 +8,7 @@ import { Button } from './components/ui/button.js'
 import { Field, FieldDescription, FieldError, FieldLabel } from './components/ui/field.js'
 import { Input } from './components/ui/input.js'
 import { useMessages } from './messages.js'
+import { told } from './refused.js'
 
 /** A manifest url, sent for review. Its problems land under the field. */
 export function ManifestForm({ action }: { action: (form: FormData) => Promise<unknown> }) {
@@ -50,26 +51,36 @@ export function ActionButton({
 }) {
   return (
     <Form action={action}>
-      {({ pending }) => (
-        <Button
-          type="submit"
-          variant={variant}
-          size="sm"
-          disabled={pending}
-          onClick={(event) => {
-            const { form } = event.currentTarget as HTMLButtonElement
+      {({ pending, formError }) => (
+        <>
+          <Refusal said={formError} />
+          <Button
+            type="submit"
+            variant={variant}
+            size="sm"
+            disabled={pending}
+            onClick={(event) => {
+              const { form } = event.currentTarget as HTMLButtonElement
 
-            if (!leaves || !form) return
+              if (!leaves || !form) return
 
-            event.preventDefault()
-            askToLeave(() => form.requestSubmit())
-          }}
-        >
-          {pending ? busy : label}
-        </Button>
+              event.preventDefault()
+              askToLeave(() => form.requestSubmit())
+            }}
+          >
+            {pending ? busy : label}
+          </Button>
+        </>
       )}
     </Form>
   )
+}
+
+/** A button's form has nowhere to show a refusal, so it is a toast. */
+function Refusal({ said }: { said: string | undefined }) {
+  useEffect(() => void (said && told({ serverError: said })), [said])
+
+  return null
 }
 
 /** The secret, shown once, with a copy button. */

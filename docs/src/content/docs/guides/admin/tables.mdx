@@ -200,6 +200,28 @@ resourceActions: [{ name: 'sync', label: 'Sync now', run: async ({ tenant }) => 
 Each is a form, so it works before the page has JavaScript, and takes `can`
 as a row action does.
 
+### Saying no
+
+A delete, a bulk action, a row action or a resource action can refuse with
+`refuse()` from `@rsc-kit/core/action`, and the reason is shown as an error toast:
+
+```ts
+source: {
+  ...images,
+  delete: async (id, context) => {
+    const page = await pageShowing(id, context)
+
+    if (page) refuse(`"${page.title}" shows this image. Take it off that page first.`)
+
+    return images.delete(id, context)
+  },
+},
+```
+
+The row stays, and ticked rows stay ticked, to untick the one in the way. A
+bulk delete stops at the first row refused: the rows before it are deleted,
+and a second toast says how many.
+
 `export: true` adds **Export**, which downloads the list as CSV: every row
 its search, filters and sort match, not just the page shown. It is a route
 the panel provides; mount it beside the list:

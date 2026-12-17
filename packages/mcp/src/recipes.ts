@@ -3908,7 +3908,11 @@ place (a required select asks "Choose one", messages.chooseOne); a save that pic
 refused "Choose one of the options offered." (messages.notAnOption). A
 relation narrows the same way: { cityId: { relation: 'cities', where: {
 country_id: 'country' } } } offers the rows whose column matches the field,
-and a save checks the row it was sent.
+and a save checks the row it was sent. A related resource loaded whole (mode:
+'client') sends every row and narrows in the browser; one that pages on the
+server (the default) is asked for the matching rows as the field changes, and
+must declare each where column as a filter (filters: ['country_id']) - the form's
+first draw throws, naming it. Rows and blocks always narrow in the browser.
 IN A BLOCK: defineBlock({ fields: { href: { visible: { when: 'action' } } } })
 names a field of the same block; each block reads its own, in the browser and
 on save, and keeps doing so when it is moved.

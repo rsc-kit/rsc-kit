@@ -4,7 +4,7 @@ import * as z from 'zod'
 import { isActionValidationError } from '@rsc-kit/core/action'
 import { withCache } from '@rsc-kit/core/cache'
 import { withRequest } from '@rsc-kit/core/request'
-import { saveRecord } from './acting'
+import { relationChoices, saveRecord } from './acting'
 import { definePanel } from '../src/admin/panel'
 import { memorySource } from '../src/memory'
 import { defineResource, fieldsOf, parse } from '../src/resource'
@@ -59,9 +59,11 @@ describe('an option offered under a condition', () => {
 type Row = { id: number; name: string; country_id?: string }
 
 describe('a relation narrowed by another field', () => {
-  const cities = () =>
+  // Loaded whole, so the browser narrows; one that pages on the server is asked.
+  const cities = (paged = false) =>
     defineResource<Row>()({
       name: 'cities',
+      ...(paged ? { filters: [{ key: 'country_id' as const, type: 'select' as const }] } : { mode: 'client' as const }),
       key: 'id',
       title: 'name',
       source: memorySource<Row, { name: string }>(
@@ -73,7 +75,7 @@ describe('a relation narrowed by another field', () => {
         (id, values) => ({ id, ...values }),
       ),
       table: (col) => [col.text('name')],
-      form: z.object({ name: z.string() }),
+      form: z.object({ name: z.string(), country_id: z.enum(['de', 'us']) }),
     })
   const schema = z.object({ name: z.string(), country: z.enum(['de', 'us']), cityId: z.number().int() })
   const offices = () =>
@@ -111,6 +113,33 @@ describe('a relation narrowed by another field', () => {
     expect(await refusal(saveRecord('/o-save', 'offices', null, sent('us', '1')))).toEqual({ cityId: ['Choose one of the listed cities.'] })
     await settle(saveRecord('/o-save', 'offices', null, sent('de', '1')))
     expect((await resource.source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant: null })).rows).toHaveLength(1)
+  })
+
+  test('of a resource that pages on the server, asks for its rows as the form changes', async () => {
+    const drawn: Field[][] = []
+    const panel = definePanel({ theme: { ...theme, Form: (props) => (drawn.push(props.fields), null) }, path: '/o-fetch', resources: [cities(true), offices()] })
+    const create = panel.Create({ params: Promise.resolve({ resource: 'offices' }), searchParams: Promise.resolve(undefined as never) }) as ReactElement<{ children: ReactElement }>
+    const body = create.props.children
+    const page = await withRequest(new Request('http://panel.test/o-fetch/offices/new'), () => withCache(() => (body.type as (props: unknown) => Promise<ReactElement>)(body.props)))
+
+    ;(page.type as (props: unknown) => unknown)(page.props)
+
+    const city = drawn[0]!.find((field) => field.name === 'cityId')!
+
+    // No country yet: no rows sent, and a way to ask for them.
+    expect(city.options).toEqual([])
+    expect(typeof city.fetchChoices).toBe('function')
+    expect(await relationChoices('/o-fetch', 'offices', 'cityId', 'create', ['us'])).toEqual([{ value: '2', label: 'Boston' }])
+    expect(await relationChoices('/o-fetch', 'offices', 'cityId', 'create', [''])).toEqual([])
+    await expect(relationChoices('/o-fetch', 'offices', 'name', 'create', ['us'])).rejects.toThrow('has no field name narrowed from the server')
+  })
+
+  test('of a resource that pages on the server needs its column as a filter', async () => {
+    const unfiltered = defineResource<Row>()({ name: 'cities', key: 'id', title: 'name', source: memorySource<Row, { name: string }>([], 'id', (id, values) => ({ id, ...values })), table: (col) => [col.text('name')], form: z.object({ name: z.string() }) })
+
+    definePanel({ theme, path: '/o-nofilter', resources: [unfiltered, offices()] })
+
+    await expect(relationChoices('/o-nofilter', 'offices', 'cityId', 'create', ['us'])).rejects.toThrow("offices's cityId is narrowed by country_id, so cities needs it as a filter")
   })
 
   test('must be narrowed by a field of the form', () => {

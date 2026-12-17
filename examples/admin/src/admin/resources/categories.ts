@@ -8,6 +8,8 @@ export interface Category {
   slug: string
   visible: boolean
   picks?: { productId: number; note?: string }[]
+  managerRole?: 'admin' | 'moderator' | 'user'
+  managerId?: number
 }
 
 const form = z.object({
@@ -15,6 +17,10 @@ const form = z.object({
   slug: z.string().regex(/^[a-z0-9-]+$/, 'Lowercase letters, digits and dashes'),
   visible: z.boolean(),
   // Products shown first on the category's page: one row each, never twice.
+  // A customer by role: customers page on the server, so the people of the
+  // role picked are asked for as it changes - not every customer sent.
+  managerRole: z.enum(['admin', 'moderator', 'user']).optional(),
+  managerId: z.number().int().optional(),
   picks: z.array(z.object({ productId: z.number().int(), note: z.string().optional() })).optional(),
 })
 
@@ -40,6 +46,7 @@ export const categories = defineResource<Category>()({
   // Typed as the name is, until someone edits it by hand.
   fields: {
     slug: { from: { field: 'name' } },
+    managerId: { label: 'Manager', relation: 'customers', where: { role: 'managerRole' }, visible: { when: 'managerRole' } },
     picks: { label: 'Staff picks', fields: { productId: { relation: 'products', unique: true } } },
   },
   perPage: 5,

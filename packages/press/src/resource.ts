@@ -288,6 +288,13 @@ export interface Field {
    */
   unique?: boolean
   /**
+   * A relation narrowed by `where` to a resource that pages on the server:
+   * its rows, asked as the fields it follows change - their values in
+   * `where`'s order. Set by the panel; the options it is drawn with are the
+   * rows for the values the form starts with.
+   */
+  fetchChoices?: (values: string[]) => Promise<{ data?: Option[] }>
+  /**
    * A custom field's control: a "use client" component, which crosses to
    * the browser as a reference, as any client component does.
    */
@@ -2067,4 +2074,38 @@ export async function granted(permission: Permission | undefined, context: Sourc
   if (typeof permission === 'boolean') return permission
 
   return (await permission(context)) === true
+}
+
+/**
+ * A relation narrowed by `where` to a resource that pages on the server: the
+ * related rows whose columns hold the given values, asked through the
+ * resource's own filters - which must declare each column, as ListQuery's
+ * filters are only ever those. Null for a relation the browser narrows: one
+ * to a resource loaded whole (mode: 'client'), or with no `where`.
+ */
+export function narrowedBy(field: Field, resources: Resource[], owner: string): Resource | null {
+  if (!field.relation || !field.where) return null
+
+  const related = resources.find((resource) => resource.name === field.relation)
+
+  if (!related || related.mode === 'client') return null
+
+  for (const column of Object.keys(field.where)) {
+    if (!related.filters.some((filter) => filter.key === column && filter.type === 'select')) {
+      throw new Error(`[press] ${owner}'s ${field.name} is narrowed by ${column}, so ${related.name} needs it as a filter: filters: ['${column}'], or { key: '${column}', type: 'relation' }`)
+    }
+  }
+
+  return related
+}
+
+/** The related rows a narrowed relation offers for these values - an empty one offers none. */
+export async function narrowedChoices(field: Field, related: Resource, values: readonly string[], context: SourceContext): Promise<Option[]> {
+  const columns = Object.keys(field.where ?? {})
+
+  if (values.length !== columns.length || values.some((value) => value === '')) return []
+
+  const { rows } = await related.source.list({ dir: 'asc', page: 1, perPage: null, filters: Object.fromEntries(columns.map((column, at) => [column, values[at]!])), searchable: [] }, context)
+
+  return rows.map((row) => ({ value: String(row[related.key]), label: String(row[related.title]) }))
 }

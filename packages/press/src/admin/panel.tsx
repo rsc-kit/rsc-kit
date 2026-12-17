@@ -13,6 +13,7 @@ import {
   resourceAction,
   reviewPlugin,
   rowAction,
+  relationChoices,
   saveRecord,
   secretCopied,
   signOut,
@@ -26,7 +27,7 @@ import type { PanelPlugin } from '../plugin.js'
 import { allowOf, askerOf, contextOf, paramsAt, pathAt, registerPanel, resourcesFor, segmentsOf, unguarded, viewable } from './registry.js'
 import type { Asker, Authorize } from './registry.js'
 import type { PanelHandle, PanelParams, PanelVisit, Tenancy } from './registry.js'
-import { allows, countOf, filterQuery, granted, humanize, relatedRows, settled, uploadsItself } from '../resource.js'
+import { allows, countOf, filterQuery, granted, humanize, narrowedBy, narrowedChoices, relatedRows, settled, uploadsItself } from '../resource.js'
 import type { Facts } from '../conditions.js'
 import type { Column, Field, Filter, Option, Resource, SourceContext } from '../resource.js'
 import type { UploadActions } from '../uploads.js'
@@ -272,11 +273,27 @@ export function definePanel(definition: PanelDefinition) {
   }
 
   /** The form's fields, each relation given its choices - a block's too: the create form's, or the edit form's. */
-  async function fieldsFor(resource: Resource, context: SourceContext, editing = false): Promise<Field[]> {
-    const of = choices(context, await related(context))
-    const filled = (fields: Field[]): Promise<Field[]> =>
+  async function fieldsFor(base: string, resource: Resource, context: SourceContext, record: Record<string, unknown> | null = null): Promise<Field[]> {
+    const editing = record !== null
+    const others = await related(context)
+    const of = choices(context, others)
+    const filled = (fields: Field[], top = false): Promise<Field[]> =>
       Promise.all(
         fields.map(async (field) => {
+          // Narrowed rows of a resource that pages on the server: those for
+          // the record's values now, the rest asked as the fields change.
+          const fetched = top ? narrowedBy(field, others, resource.name) : null
+
+          if (fetched) {
+            const values = Object.values(field.where!).map((name) => (record?.[name] === undefined || record[name] === null ? '' : String(record[name])))
+
+            return {
+              ...field,
+              options: await narrowedChoices(field, fetched, values, context),
+              fetchChoices: relationChoices.bind(null, base, resource.name, field.name, editing ? 'edit' : 'create'),
+            }
+          }
+
           if (field.relation) return { ...field, options: await of(field.relation, field.where) }
           if (field.blocks) return { ...field, blocks: await Promise.all(field.blocks.map(async (block) => ({ ...block, fields: await filled(block.fields) }))) }
 
@@ -285,7 +302,7 @@ export function definePanel(definition: PanelDefinition) {
       )
 
     // Facts and editing settled here, as the save settles them.
-    return settled(await filled(editing ? resource.editFields : resource.fields), { editing, facts: await facts(context) })
+    return settled(await filled(editing ? resource.editFields : resource.fields, true), { editing, facts: await facts(context) })
   }
 
   /** The actions a form's controls upload with, for a form with a field that does. */
@@ -832,7 +849,7 @@ export function definePanel(definition: PanelDefinition) {
         title={format(messages.newRecord, named)}
         description={format(messages.createDescription, named)}
         action={saveRecord.bind(null, base, resource.name, null)}
-        fields={await fieldsFor(resource, context)}
+        fields={await fieldsFor(base, resource, context)}
         values={{}}
         record={null}
         {...uploadsOf(base, resource, null)}
@@ -854,7 +871,7 @@ export function definePanel(definition: PanelDefinition) {
     if (!record) notFound()
 
     // Only the form's fields reach the browser, not every column the record has.
-    const editFields = await fieldsFor(resource, context, true)
+    const editFields = await fieldsFor(base, resource, context, record)
     const messages = await words(base)
 
     return (

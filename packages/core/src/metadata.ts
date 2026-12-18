@@ -155,8 +155,14 @@ export interface Metadata {
    * several refuse a relative one; without this, `og:image` for an image in
    * `app/` is emitted relative and works in some places and not others. The
    * same name as Next, so a port carries it across unchanged.
+   *
+   * Unset, empty or null is no base, and the urls stay as written - so
+   * `metadataBase: process.env.APP_URL` works where the variable is only set
+   * at runtime: pages stored at build keep relative urls, and those rendered
+   * per request get the base. In dev, a relative share url with no base is
+   * warned about once.
    */
-  metadataBase?: string | URL;
+  metadataBase?: string | URL | null | undefined;
   icons?: IconURL | (IconURL | IconDescriptor)[] | Icons | null;
   /** Canonical url and translations, as links; replaced whole by a nearer segment's. */
   alternates?: Alternates;

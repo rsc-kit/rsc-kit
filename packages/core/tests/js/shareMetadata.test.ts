@@ -204,3 +204,21 @@ describe('the flat spelling', () => {
     expect(status === 0 || status >= 500).toBe(true)
   })
 })
+
+describe('a metadataBase that is not set', () => {
+  // metadataBase: process.env.APP_URL where APP_URL is runtime-only. An inner
+  // segment's unset base used to replace the root layout's with undefined.
+  test("leaves the root layout's base in place", async () => {
+    const { bundlePath } = await import('./goHost')
+    const engine: any = await import(bundlePath)
+    const handle = createRscHandler({
+      engine: { ...engine, manifest: engine.manifest },
+      manifest: engine.manifest(),
+    } as never)
+    const page = await (await handle(new Request('https://app.test/share-unset')))!.text()
+
+    expect(page).toContain('<meta property="og:url" content="https://fixture.test/share-unset"/>')
+    expect(page).toContain('<meta property="og:image" content="https://fixture.test/card.png"/>')
+    expect(page).toContain('<link rel="canonical" href="https://fixture.test/share-unset"/>')
+  })
+})

@@ -117,5 +117,5 @@ test('refreshing a section refuses a 200 that is not a payload', async () => {
   ;(globalThis as { fetch: unknown }).fetch = () =>
     Promise.resolve(new Response('<h1>Sign in</h1>', { headers: { 'Content-Type': 'text/html' } }))
 
-  expect(refresh('cart')).rejects.toThrow('not a payload')
+  await expect(refresh('cart')).rejects.toThrow('not a payload')
 })

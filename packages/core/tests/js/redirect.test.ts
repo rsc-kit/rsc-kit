@@ -270,7 +270,7 @@ describe('a redirect decided before the shell', () => {
 
     const handle = createRscHandler({ engine: engine as never })
 
-    expect(handle(new Request('https://x.test/account'))).rejects.toThrow('the database is on fire')
+    await expect(handle(new Request('https://x.test/account'))).rejects.toThrow('the database is on fire')
   })
 
   test('both answers vary on the header that chose between them', async () => {

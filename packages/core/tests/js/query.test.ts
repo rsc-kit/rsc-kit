@@ -397,7 +397,7 @@ describe('what the browser is given when a read refuses', () => {
     globalThis.fetch = (async () =>
       new Response('Database unavailable', { status: 500, headers: { 'X-RSC-Answered': '1' } })) as unknown as typeof fetch
 
-    expect(fetchQuery(reference('m#read'), [])).rejects.toThrow('Database unavailable')
+    await expect(fetchQuery(reference('m#read'), [])).rejects.toThrow('Database unavailable')
   })
 })
 
@@ -473,11 +473,11 @@ describe('an answer the app did not give', () => {
 
   test("the app's own refusal is the read's to report", async () => {
     answering(() => new Response(JSON.stringify({ message: 'Sign in first' }), { status: 401, headers: { 'X-RSC-Answered': '1' } }))
-    expect(fetchQuery(reference('m#read'), [])).rejects.toThrow('Sign in first')
+    await expect(fetchQuery(reference('m#read'), [])).rejects.toThrow('Sign in first')
 
     // A backend's own 404 is not a stale tab.
     answering(() => new Response(JSON.stringify({ message: 'No longer exists' }), { status: 404, headers: { 'X-RSC-Answered': '1' } }))
-    expect(fetchQuery(reference('m#read'), [])).rejects.toThrow('No longer exists')
+    await expect(fetchQuery(reference('m#read'), [])).rejects.toThrow('No longer exists')
 
     expect(reloads).toBe(0)
   })
@@ -486,7 +486,7 @@ describe('an answer the app did not give', () => {
     for (const status of [413, 429, 502]) {
       answering(() => new Response('From the edge', { status }))
 
-      expect(fetchQuery(reference('m#read'), [])).rejects.toThrow('From the edge')
+      await expect(fetchQuery(reference('m#read'), [])).rejects.toThrow('From the edge')
     }
 
     expect(reloads).toBe(0)

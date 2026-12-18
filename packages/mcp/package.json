@@ -28,7 +28,7 @@
   ],
   "scripts": {
     "test": "tsc --noEmit && bun test tests",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun check --no-script",
     "build": "rm -rf dist guides && tsc -p tsconfig.build.json && node scripts/bundle-guides.mjs",
     "prepack": "bun run build"
   },

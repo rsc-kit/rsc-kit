@@ -7,7 +7,7 @@
     "build": "vite build",
     "preview": "wrangler dev",
     "deploy": "vite build && nitro deploy --prebuilt",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun check --no-script",
     "test": "bun test tests",
     "check": "tsc --noEmit && bun test tests"
   },

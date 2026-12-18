@@ -10024,7 +10024,7 @@ function barrelImportsPlugin(): Plugin {
  * is still ahead of plugin-rsc's handling of it - and so the module's own
  * imports, react-dom/server among them, are never resolved here at all.
  */
-function useSsrModules(): Plugin {
+function ssrModulesPlugin(): Plugin {
   return {
     name: "rsc-kit:use-ssr",
     enforce: "pre",
@@ -12648,7 +12648,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
     publicPrefixRefused(),
     sectionNameRefused(),
     barrelImportsPlugin(),
-    useSsrModules(),
+    ssrModulesPlugin(),
     serverRendererInRsc(),
     metadataRoutesPlugin(),
     openApiPlugin(),

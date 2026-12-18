@@ -122,8 +122,8 @@ describe('outside a render', () => {
   test('reading throws rather than answering for nobody', async () => {
     // Empty headers look exactly like a visitor who sent none, which is how an
     // access check accidentally passes.
-    expect(headers()).rejects.toThrow('No request in scope')
-    expect(cookies()).rejects.toThrow('No request in scope')
+    await expect(headers()).rejects.toThrow('No request in scope')
+    await expect(cookies()).rejects.toThrow('No request in scope')
   })
 })
 

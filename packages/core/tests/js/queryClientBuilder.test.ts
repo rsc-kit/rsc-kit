@@ -67,7 +67,7 @@ describe('a read on the action client', () => {
 
     // The message is the one onError chose, not the thrown one — the same
     // sanitising an action gets.
-    expect(read()).rejects.toThrow('Not allowed.')
+    await expect(read()).rejects.toThrow('Not allowed.')
   })
 
   test('validates with the same schema, and throws with the fields intact', async () => {

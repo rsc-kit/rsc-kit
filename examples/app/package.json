@@ -7,7 +7,7 @@
     "dev": "vite",
     "start": "bun .output/server/index.mjs",
     "compile": "bun build --compile --splitting .output/server/compile.mjs --outfile rsc-app",
-    "typecheck": "bun ../../packages/core/dist/typegen.js && tsc --noEmit",
+    "typecheck": "bun ../../packages/core/dist/typegen.js && bun check --no-script",
     "test": "bun test tests"
   },
   "dependencies": {

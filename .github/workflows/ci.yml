@@ -45,6 +45,10 @@ jobs:
       - name: Typecheck every package
         run: bun run typecheck
 
+      # Errors fail the job; warnings are reported and left for their own PRs.
+      - name: Lint
+        run: bun lint --no-script --quiet .
+
       # rsc-kit's own client runtime, gzipped, against a limit: it grew by
       # half without anyone noticing. Raising the limit is a deliberate edit.
       - name: Client runtime size
@@ -299,7 +303,7 @@ jobs:
           # After the build, deliberately: rpc() and the action stub are
           # declared by files the build writes, so there is no `typecheck`
           # script for the workspace-wide one to run before they exist.
-          bunx tsc --noEmit
+          bun check --no-script
           # Go's functions and guards answered in the test, nothing running:
           # createTestApp({ host }) against the build just made.
           bun test tests

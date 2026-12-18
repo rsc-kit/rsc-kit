@@ -1,4 +1,5 @@
 import Orders from './orders.section'
+import { OrderForm } from '../../OrderForm'
 import Stock from './stock.section'
 import Board from './board.section'
 import Visitor from './visitor.section'
@@ -17,6 +18,7 @@ export default function LedgerPage() {
       <Stock />
       <Board />
       <Visitor />
+      <OrderForm />
     </main>
   )
 }

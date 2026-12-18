@@ -26,7 +26,7 @@ test('in production, nothing about the failure reaches the page', async ({ page 
   await page.goto('/action-error')
   await hydrated(page)
 
-  const answer = page.waitForResponse((r) => r.url().endsWith('/_rsc/action'))
+  const answer = page.waitForResponse((r) => r.request().method() === 'POST' && r.request().headers()['x-rsc-action'] !== undefined)
 
   await page.locator('#notify').click()
 

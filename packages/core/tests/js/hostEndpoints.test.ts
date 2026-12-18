@@ -1,7 +1,8 @@
-// The browser posts an action to /_rsc/action whatever host its page is on, so
-// the endpoints are matched without the host's segment in front. With it,
-// merchant.shop.test/_rsc/action was /merchant/_rsc/action, which nothing
-// answers: every action on a subdomain was a 404.
+// A page's actions are posted to the page's own url, and the host's segment is
+// put in front as for any page - merchant.shop.test/login is
+// /merchant/login. The engine's own endpoints, /_rsc/query and the rest, are
+// matched without it: with it, merchant.shop.test/_rsc/query was
+// /merchant/_rsc/query, which nothing answers.
 
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { createRscHandler } from '../../src/host'
@@ -61,9 +62,9 @@ const handle = createRscHandler({
 
 const post = (headers: Record<string, string>, origin = 'http://127.0.0.1:3000') =>
   handle(
-    new Request(`${origin}/_rsc/action`, {
+    new Request(`${origin}/login`, {
       method: 'POST',
-      headers: { 'X-RSC-Action': 'file#login', 'X-RSC-Referer': '/login', 'Sec-Fetch-Site': 'same-origin', ...headers },
+      headers: { 'X-RSC-Action': 'file#login', 'Sec-Fetch-Site': 'same-origin', ...headers },
       body: '[]',
     }),
   )

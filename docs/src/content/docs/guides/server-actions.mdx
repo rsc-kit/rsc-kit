@@ -652,9 +652,10 @@ shows the same flow in a form.
 
 1. The client component calls the function.
 2. React serializes the arguments.
-3. The browser sends one `POST /_rsc/action` with the action's id and the
-   arguments.
-4. The server decodes them and runs the function.
+3. The browser sends one `POST` to the page's own url, with the action's id
+   and the arguments.
+4. The page's middleware runs. In a build, the server checks that the page
+   shows the action, then decodes the arguments and runs the function.
 5. The return value is serialized and streamed back.
 
 A redirect travels as an `X-RSC-Redirect` header. The id is a hash of the

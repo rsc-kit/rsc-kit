@@ -149,19 +149,35 @@ action and `.query()` makes a [read](/guides/queries/); both run the same
 chain.
 
 An action is a public endpoint, and its id isn't a secret. Anyone can call it
-without your page:
+without clicking your button:
 
 ```bash
-curl -X POST /_rsc/action \
+curl -X POST https://shop.test/orders \
   -H 'X-RSC-Action: 0339292364be#placeOrder' \
   -H 'X-RSC-Content-Type: text/plain;charset=UTF-8' \
   --data-binary '["a rubber duck"]'
 ```
 
-<Aside type="caution" title="Middleware does not cover actions">
-  `middleware.ts` runs when a route renders. An action renders no route, so
-  none of it runs.
+### Actions run behind the page's middleware
+
+The browser posts an action to the url of the page it was called from, so
+the page's `middleware.ts` runs first, and anything in front of your app
+that guards that url guards the action too. A proxy or CDN rule that
+protects `/admin` protects every action the admin pages call.
+
+In a build, a page answers only the actions its own files reach: the page,
+its layouts, and every component and client component they import. Posting
+an admin action to `/` answers `404`, the same as an id that doesn't exist,
+so another page's url is no way around the guard.
+
+<Aside type="caution" title="An action is as open as the most open page that shows it">
+  An action that a public page also imports can be called there, without the
+  admin middleware. Guard the action itself as well, as below. In
+  development the per-page check is off, and any page answers any action.
 </Aside>
+
+[Queries](/guides/queries/) are reads at their own url, `/_rsc/query`, and no
+page's middleware runs for them. Guard each one.
 
 ### Every action says who may call it
 

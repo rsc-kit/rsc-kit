@@ -113,8 +113,10 @@ export default async function middleware() {
 }
 ```
 
-It does not run for actions — an action renders no route — which is why the
-check for an action belongs in the action. See [Authorization](/guides/authorization).
+It also runs for the actions those pages call, as Next's does: an action is
+posted to the page it was called from. An action a public page also shows can
+be called there, so the check for an action still belongs in the action too.
+See [Authorization](/guides/authorization#actions-run-behind-the-pages-middleware).
 
 ### Actions
 

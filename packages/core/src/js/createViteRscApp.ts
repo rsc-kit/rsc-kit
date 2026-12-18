@@ -142,18 +142,16 @@ export async function createViteRscApp(
       realContentType = "text/plain;charset=UTF-8";
     }
 
-    // Where the action was invoked from. The host resolves it to the
-    // components that render the page, so anything the action says it
-    // invalidated can come back with the answer instead of being fetched
-    // afterwards - and what comes back is for this page, not whichever is
-    // showing when it lands.
+    // Posted to the page it was invoked from. It runs behind that page's
+    // middleware - and whatever guards the url in front of the app - and
+    // anything it says it invalidated comes back with the answer, for this
+    // page rather than whichever is showing when it lands.
     const from = window.location.pathname + window.location.search;
 
-    const res = await fetch("/_rsc/action", {
+    const res = await fetch(from, {
       method: "POST",
       headers: {
         "X-RSC-Action": id,
-        "X-RSC-Referer": from,
         "X-RSC-Content-Type": realContentType,
         "Content-Type": "application/octet-stream",
         "X-XSRF-TOKEN": decodeURIComponent(

@@ -122,7 +122,8 @@ export async function getSession(id: string) {
 const engine = await import(${JSON.stringify(bundle)})
 const call = async (id) => {
   try {
-    const { stream } = await engine.handleAction(id, '[]')
+    // Posted to the page that imports the module, as the browser posts it.
+    const { stream } = await engine.handleAction(id, '[]', 'text/plain', { component: 'app/page', props: {}, layouts: ['app/layout'], loadings: [], parallelSlots: {} })
     return await new Response(stream).text()
   } catch (error) {
     return error.unknownAction ? 'unknown' : 'threw ' + error.message

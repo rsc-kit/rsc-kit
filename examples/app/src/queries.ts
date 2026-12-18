@@ -5,7 +5,7 @@ import { z } from 'zod'
 
 // Reads, not writes. Declared with .query() so they are reachable over GET —
 // which is what lets an HTTP cache, a CDN or the service worker keep them, and
-// what a POST to /_rsc/action could never offer.
+// what an action posted to its page could never offer.
 //
 // The module still carries 'use server': that is what registers them and gives
 // each an id. .query() adds the mark the GET endpoint checks before invoking

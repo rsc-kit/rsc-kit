@@ -13,7 +13,7 @@ const open = createActionClient().public()
 let total = 0
 
 // Called straight from a client component as an ordinary async function. The
-// body never reaches the browser; the call becomes a POST to /_rsc/action.
+// body never reaches the browser; the call becomes a POST to the page it was made from.
 export const addToTotal = open.input(z.number()).handler(async ({ input: amount }) => {
   total += amount
 

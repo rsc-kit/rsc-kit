@@ -456,7 +456,7 @@ function isNavigation(request: Request): boolean {
  *
  * Whatever status redirect() was given. A 307 or 308 tells the browser to
  * repeat the request - the same POST, the same body - at the destination, and
- * that body still names the action, which runs at any page's url. So a
+ * that body still names the action, which the destination may show too. So a
  * save that redirected to its list ran again there, redirected again, and
  * looped until the browser gave up, writing a record on every pass. 303 is
  * the answer a form post is meant to get: go there, with a GET.
@@ -777,20 +777,15 @@ async function readBodyUpTo(
 }
 
 /**
- * The url of the page an action was invoked from, query string included -
- * or undefined. On this origin whatever the header names: it only ever
- * decides what a render reads from searchParams(), never where anything goes.
+ * The url of the page an action was posted to, query string included, as the
+ * visitor asked for it: before a [host] directory was put in front of its
+ * path. It only ever decides what a render reads from searchParams(), never
+ * where anything goes.
  */
-function pageHref(referer: string | null, origin: string): string | undefined {
-  if (!referer) return undefined;
+function pageHref(request: Request, url: URL): string {
+  const asked = new URL(request.url);
 
-  try {
-    const parsed = new URL(referer, origin);
-
-    return new URL(parsed.pathname + parsed.search, origin).href;
-  } catch {
-    return undefined;
-  }
+  return new URL(asked.pathname + asked.search, url.origin).href;
 }
 
 /**
@@ -1760,9 +1755,9 @@ export function createRscHandler(
     // tree routes every host by path, and a proxy forwarding by an internal
     // name is not read as a tenant.
     //
-    // Never this package's own endpoints. The browser posts to /_rsc/action
+    // Never this package's own endpoints. The browser reads /_rsc/query
     // whatever host its page is on, and with the segment in front it is
-    // /merchant/_rsc/action: no route, and a 404 for every action there.
+    // /merchant/_rsc/query: no route, and a 404 for every read there.
     if (siteHosts.length > 0 && !url.pathname.startsWith(HEADER.endpoints)) {
       const host = requestHost(request, url);
       const segment = hostSegment(host, siteHosts);
@@ -1774,6 +1769,17 @@ export function createRscHandler(
         // host is a proxy's internal name as often as a mistake.
         options.onUnroutedHost?.(host, segment);
       }
+    }
+
+    // An action, posted to the url of the page that shows it: run behind that
+    // page's middleware, so what guards a page - here or in front of the app -
+    // guards what it can do. Before anything that answers a url from disk.
+    if (request.method === "POST" && request.headers.has(HEADER.action)) {
+      if (!originAllowed(request, url, trustedOrigins)) {
+        return new Response("Cross-origin action", { status: 403 });
+      }
+
+      return await handleAction(request, url);
     }
 
     const asPayload = pageForPayload(url.pathname);
@@ -1795,14 +1801,6 @@ export function createRscHandler(
       const asset = await assets(url.pathname, request);
 
       if (asset) return asset;
-    }
-
-    if (request.method === "POST" && url.pathname === HEADER.actionPath) {
-      if (!originAllowed(request, url, trustedOrigins)) {
-        return new Response("Cross-origin action", { status: 403 });
-      }
-
-      return await handleAction(request, url);
     }
 
     // Api routes first. A url is one or the other, and a page that shares a
@@ -3053,6 +3051,8 @@ export function createRscHandler(
   async function refuseUnlessAllowed(
     request: Request,
     match: MatchedRoute | null,
+    // An action's redirect is answered as a payload's is, whatever it asked for.
+    action = false,
   ): Promise<Response | typeof RENDER_NOT_FOUND | null> {
     // hostMiddleware as well as the engine's own. A page served from disk
     // never touches the engine, so a route guarded only by the host would be
@@ -3075,7 +3075,7 @@ export function createRscHandler(
       );
     }
 
-    const asPayload = request.headers.get(HEADER.rsc) !== null;
+    const asPayload = action || request.headers.get(HEADER.rsc) !== null;
 
     return await withRedirect(async (taken) => {
       try {
@@ -3417,9 +3417,8 @@ export function createRscHandler(
   }
 
   async function handleAction(request: Request, url: URL): Promise<Response> {
-    const actionId = request.headers.get(HEADER.action);
-
-    if (!actionId) return new Response("Missing X-RSC-Action", { status: 400 });
+    // Present: the only way here is a POST that carries it.
+    const actionId = request.headers.get(HEADER.action)!;
 
     // The body travels as application/octet-stream so a host that parses
     // multipart cannot consume it first; its real type rides in a header.
@@ -3434,12 +3433,19 @@ export function createRscHandler(
     const contentType =
       request.headers.get(HEADER.contentType) ?? "text/plain;charset=UTF-8";
 
-    // Where it was invoked from, so anything the action invalidates can be
-    // re-rendered against the page that is actually on screen.
-    const from = refererUrl(request, url);
-    const match = from ? matchPage(routes, from) : null;
+    // The page it was posted to is the page it was invoked from: anything the
+    // action invalidates is re-rendered against it, and its middleware - the
+    // engine's and the host's - decides first whether this visitor may act
+    // here at all. The engine then answers only the actions this page shows
+    // (actionRoutes.ts), so another page's url is no way around it.
+    const match = matchPage(routes, url);
+    const refusal = await refuseUnlessAllowed(request, match, true);
+
+    if (refusal === RENDER_NOT_FOUND) return new Response("Not found", { status: 404 });
+    if (refusal) return refusal;
+
     const page = match
-      ? pageContext(match, await propsFor(match, request), from?.pathname, pageHref(request.headers.get(HEADER.referer), url.origin))
+      ? pageContext(match, await propsFor(match, request), url.pathname, pageHref(request, url))
       : undefined;
 
     // Scoped to this action: revalidate() called anywhere inside it, at any
@@ -3478,7 +3484,7 @@ export function createRscHandler(
 
       // Refused with 429: answered as one, so whatever is in front can see a
       // rate limit - the payload is still the body, and the client decodes
-      // it whatever the status. Vary, because every action posts to this one
+      // it whatever the status. Vary, because a page's actions all post to its
       // url: something that holds a client after a 429 holds this action
       // alone, not signing out with signing in.
       return new Response(stream, {

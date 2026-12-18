@@ -216,6 +216,9 @@ It lasts as long as the tab, through reloads, so it can be read from the tab's
 inspector after the fact, or sent on by the app the next time it loads. A
 chunk a deploy no longer serves is not kept: the page is loaded again instead.
 
+To send each one to an error tracker as it happens, export `onError` from
+[`src/instrumentation-client.ts`](/guides/instrumentation/#in-the-browser).
+
 ## A server module in the browser bundle
 
 ```txt

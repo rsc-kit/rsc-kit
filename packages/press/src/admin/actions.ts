@@ -9,8 +9,8 @@ import { revalidate } from '@rsc-kit/core/revalidate'
 import { digestOf, fetchManifest, newInstallation } from '../installable.js'
 import { args, one, pressAction, uploadRequest } from '../actionClient.js'
 import { allowOf, contextOf, panelAt, pathAt, resourceIn, tellAll } from './registry.js'
-import { allows, bulkToast, discard, granted, narrowedBy, narrowedChoices, parse, relatedIn, tellable, uploadSlot, WrittenError } from '../resource.js'
-import type { Operation, Resource, SourceContext } from '../resource.js'
+import { allows, bulkToast, discard, granted, narrowedBy, narrowedChoices, parse, relatedIn, rowActionFields, tellable, uploadSlot, WrittenError } from '../resource.js'
+import type { Field, Operation, Resource, RowAction, SourceContext } from '../resource.js'
 import type { StoredUpload } from '../resource.js'
 import { keepUpload, signUpload } from '../uploading.js'
 import { counted, format, nouns } from './messages.js'
@@ -261,22 +261,7 @@ async function written(
     // visitor: one from another tenant, or none at all, is not one of theirs.
     // Inside a block as at the top, and before a file is stored for a save
     // this refuses.
-    also: async (values) => {
-      const unrelated: Record<string, string[]> = {}
-
-      for (const { path: at, relation, value, where, beside } of relatedIn(target.fields, values)) {
-        const related = resources.find((candidate) => candidate.name === relation)
-        const row = related ? await related.source.find(String(value), context) : null
-        // Narrowed by where: the row must belong to what the other fields say.
-        const narrowed = Object.entries(where ?? {}).every(([column, field]) => String(row?.[column] ?? '') === String(beside[field] ?? ''))
-
-        if (!row || !narrowed) {
-          unrelated[at] = [format(messages.relationUnlisted, nouns(related?.singular ?? relation, related?.label ?? relation))]
-        }
-      }
-
-      return unrelated
-    },
+    also: (values) => unrelatedIn(target.fields, values, resources, context, messages),
   })
 
   if (!parsed.ok) return { errors: parsed.errors }
@@ -308,6 +293,34 @@ async function written(
   await tell(id ?? String(row[resource.key] ?? ''))
 
   return { row: row as Record<string, unknown>, messages }
+}
+
+/**
+ * The relations a form names that the visitor cannot see. A relation's value
+ * is an id the browser sent, so it is looked up as the visitor: one from
+ * another tenant, or none at all, is not one of theirs.
+ */
+async function unrelatedIn(
+  fields: Field[],
+  values: Record<string, unknown>,
+  resources: Resource[],
+  context: SourceContext,
+  messages: Messages,
+): Promise<Record<string, string[]>> {
+  const unrelated: Record<string, string[]> = {}
+
+  for (const { path: at, relation, value, where, beside } of relatedIn(fields, values)) {
+    const related = resources.find((candidate) => candidate.name === relation)
+    const row = related ? await related.source.find(String(value), context) : null
+    // Narrowed by where: the row must belong to what the other fields say.
+    const narrowed = Object.entries(where ?? {}).every(([column, field]) => String(row?.[column] ?? '') === String(beside[field] ?? ''))
+
+    if (!row || !narrowed) {
+      unrelated[at] = [format(messages.relationUnlisted, nouns(related?.singular ?? relation, related?.label ?? relation))]
+    }
+  }
+
+  return unrelated
 }
 
 /**
@@ -397,30 +410,71 @@ export const rowAction = acting
   .args(args('string', 'string', 'string'))
   .input(one('string'))
   .handler(async ({ args: [path, name, action], input: id, ctx }) => {
-    const { resource, context } = ctx
-    const offered = resource.rowActions.find((candidate) => candidate.name === action)
+    const offered = ctx.resource.rowActions.find((candidate) => candidate.name === action)
 
     if (!offered) throw new Error(`[press] ${name} has no row action ${action}`)
-    if (!(await granted(offered.can, context))) throw new ServerAuthorizationError(`[press] not allowed to ${offered.label}`)
+    // One that asks for input is run with it, through its form, and never without.
+    if (offered.input) throw new Error(`[press] ${offered.label} asks for input first`)
 
-    const row = await resource.source.find(id, context)
+    await ranOnRow(ctx, path, offered, id, undefined)
+  })
 
-    if (row === null || row === undefined) throw new Error(`[press] no ${resource.singular.toLowerCase()} ${id}`)
-    if (offered.when && !(await offered.when(row, context))) throw new Error(`[press] ${offered.label} is not offered for this ${resource.singular.toLowerCase()}`)
+/**
+ * A row action that asks for input first: its form, posted from the sheet the
+ * row's menu opens. The row and the action are bound, the form is the input,
+ * and the action's schema checks it as a resource's checks its form - a
+ * refusal is that field's error, and nothing ran.
+ */
+export const rowActionInput = acting
+  .args(args('string', 'string', 'string', 'string'))
+  .input(formData)
+  .handler(async ({ args: [path, name, action, id], input: form, ctx }) => {
+    const offered = ctx.resource.rowActions.find((candidate) => candidate.name === action)
 
-    const said = await offered.run(row, context)
+    if (!offered) throw new Error(`[press] ${name} has no row action ${action}`)
+    if (!offered.input) throw new Error(`[press] ${offered.label} asks for no input`)
 
     const messages = await wordsAt(path)
+    const fields = rowActionFields(offered)
+    const parsed = await parse({ schema: offered.input, fields }, form, {
+      current: null,
+      facts: await ctx.panel.facts(ctx.context),
+      tenant: ctx.context.tenant,
+      messages,
+      also: (values) => unrelatedIn(fields, values, ctx.resources, ctx.context, messages),
+    })
 
-    await flash(
-      typeof said === 'string'
-        ? said
-        : offered.done
-          ? format(messages.rowDone, { ...nouns(resource.singular, resource.label), done: offered.done })
-          : format(messages.rowRan, { label: offered.label, title: String(row[resource.title]) }),
-    )
-    revalidate('admin-table' as never)
+    if (!parsed.ok) return fieldErrors(parsed.errors)
+
+    await ranOnRow(ctx, path, offered, id, parsed.values)
+
+    return undefined
   })
+
+/** A row action run on the row the visitor's id names, found as the visitor, with can and when asked again. */
+async function ranOnRow(ctx: { resource: Resource; context: SourceContext }, path: string, offered: RowAction, id: string, input: unknown): Promise<void> {
+  const { resource, context } = ctx
+
+  if (!(await granted(offered.can, context))) throw new ServerAuthorizationError(`[press] not allowed to ${offered.label}`)
+
+  const row = await resource.source.find(id, context)
+
+  if (row === null || row === undefined) throw new Error(`[press] no ${resource.singular.toLowerCase()} ${id}`)
+  if (offered.when && !(await offered.when(row, context))) throw new Error(`[press] ${offered.label} is not offered for this ${resource.singular.toLowerCase()}`)
+
+  const said = await offered.run(row, context, input)
+
+  const messages = await wordsAt(path)
+
+  await flash(
+    typeof said === 'string'
+      ? said
+      : offered.done
+        ? format(messages.rowDone, { ...nouns(resource.singular, resource.label), done: offered.done })
+        : format(messages.rowRan, { label: offered.label, title: String(row[resource.title]) }),
+  )
+  revalidate('admin-table' as never)
+}
 
 /**
  * An action of the whole resource: a button above its table. Its name is

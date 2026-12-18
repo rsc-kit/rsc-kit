@@ -3702,9 +3702,13 @@ ROW ACTIONS: rowActions: [{ name, label, run: (row, context) => ..., when?:
 (row) => boolean, can?, destructive?, done? }] go in each row's menu (Pause,
 Redeploy). when offers one only on rows it fits; run gets the row found as
 the visitor, and when + can are asked AGAIN before it runs. Allowed on a
-readOnly resource (an action is not an edit). resourceActions: [{ name,
-label, run: (context) => ..., can? }] are buttons above the table, each a
-form (works without JS). SAYING NO: refuse('reason') (@rsc-kit/core/action)
+readOnly resource (an action is not an edit). INPUT: a row action with
+input: z.object({...}) (+ fields? overrides) opens a sheet form first; run
+gets (row, context, input) with what the schema checked, a refusal lands on
+its field and nothing runs; no file/image/full-screen fields in the sheet.
+resourceActions: [{ name, label, run: (context) => ..., can?, destructive? }]
+are buttons above the table, each a form (works without JS); destructive:
+true asks in a dialog first, and the button is disabled until JS loads. SAYING NO: refuse('reason') (@rsc-kit/core/action)
 in source.delete or any of these runs shows the reason as an error toast;
 the row stays, ticked rows stay ticked. A bulk delete stops at the refused
 row - the ones before it are deleted, and a toast says how many.

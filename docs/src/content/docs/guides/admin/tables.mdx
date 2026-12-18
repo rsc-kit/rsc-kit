@@ -189,6 +189,30 @@ whatever string `run` returns. A `destructive` action asks first.
 A `readOnly` resource may have row actions: an action is not an edit, so a
 list of deployments can offer Redeploy without being editable.
 
+### Asking for input first
+
+An action that needs something typed - a reply, a refund amount, who to assign
+it to - gives `input`, a schema, and is drawn as a form in a sheet:
+
+```ts
+rowActions: [
+  {
+    name: 'refund',
+    label: 'Refund',
+    input: z.object({ amount: z.coerce.number().positive(), reason: z.string().min(3) }),
+    fields: { reason: { type: 'textarea' } },
+    run: (order, context, { amount, reason }) => rpc('Orders.refund', order.id, amount, reason),
+  },
+],
+```
+
+The sheet's fields come from the schema the way a resource's form does, with
+`fields` overriding one as a form's would; a relation field lists the related
+resource's rows. `run` is handed what the schema checked, never the raw form,
+and a refusal is shown on its field with nothing run. `when` and `can` are
+asked again, as for any row action. The sheet holds no files, images or
+full-screen fields: an action that needs one is a page of its own.
+
 ## Resource actions and export
 
 `resourceActions` are buttons above the table, for the resource as a whole:
@@ -198,7 +222,15 @@ resourceActions: [{ name: 'sync', label: 'Sync now', run: async ({ tenant }) => 
 ```
 
 Each is a form, so it works before the page has JavaScript, and takes `can`
-as a row action does.
+as a row action does. One that cannot be undone says `destructive: true` and
+asks first:
+
+```ts
+resourceActions: [{ name: 'purge', label: 'Purge spam', destructive: true, run: purgeSpam }],
+```
+
+The question is a dialog, which needs JavaScript, so until the page has it the
+button is disabled: a destructive action never runs unasked.
 
 ### Saying no
 

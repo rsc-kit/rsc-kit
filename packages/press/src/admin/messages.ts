@@ -140,6 +140,7 @@ export const english = {
   // What the table asks before it happens.
   confirmDelete: 'Delete this {singular}?',
   confirmRowAction: '{label} this {singular}?',
+  confirmResourceAction: '{label}?',
   confirmBulkDelete: 'Delete {count} {noun}?',
   confirmBulkAction: '{label}: {count} {noun}?',
   confirmDeleteOne: 'It is removed for good. This cannot be undone.',

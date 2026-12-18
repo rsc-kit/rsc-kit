@@ -99,6 +99,8 @@ export const products = defineResource<Product>()({
     { title: 'Volume prices', fields: ['tiers'] },
     { title: 'Visibility', fields: ['status', 'featured', 'tags'], collapsed: true },
   ],
+  // The create page one section at a time; the edit page stays as above.
+  steps: true,
   perPage: 8,
   // Ticked rows, changed together. Each is the row the source found for this
   // team, so an id posted by hand from another team never arrives here.

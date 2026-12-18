@@ -918,6 +918,7 @@ export function definePanel(definition: PanelDefinition) {
         record={null}
         {...uploadsOf(base, resource, null)}
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
+        {...(resource.steps ? { steps: true } : {})}
         submit={format(messages.createSubmit, named)}
         cancel={to(base, resource.name)}
         unsavedChanges={definition.unsavedChanges !== false}

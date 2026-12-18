@@ -302,17 +302,19 @@ export function useBrowserErrors(form: React.RefObject<HTMLFormElement | null>):
 
       // Cancelling the bubble also cancels the browser's focus on the first
       // wrong field. Every control's 'invalid' fires before the next task, so
-      // give focus back once, to the first one, after they all have.
+      // give focus back once, to the first one, after they all have. The
+      // first that fired, not the first :invalid in the form: a step's Next
+      // checks its own fields, and a later step's empty one is not wrong yet.
       if (!focusing) {
         focusing = true
+        const first: Control = event.target
         setTimeout(() => {
           focusing = false
-          const first = element.querySelector<Control>(':invalid')
-          const section = first?.closest('details')
+          const section = first.closest('details')
 
           // A collapsed section's control cannot take focus until it is open.
           if (section) section.open = true
-          first?.focus()
+          first.focus()
         })
       }
     }

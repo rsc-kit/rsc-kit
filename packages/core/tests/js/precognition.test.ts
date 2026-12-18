@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, test } from 'bun:test'
 import { z } from 'zod'
-import { createActionClient, fieldErrors } from '../../src/action'
+import { createActionClient, fieldErrors, formData } from '../../src/action'
 import { httpHostCalls } from '../../src/hostCalls'
 import { CHECK_FIELD, checkOf, checkOnly } from '../../src/precognition'
 import { fieldMatches } from '../../src/js/checkField'
@@ -127,6 +127,45 @@ describe('a createActionClient action', () => {
     const action = createActionClient().handler(async () => {})
 
     expect(await inRequest(() => checkOnly(action, [form({})], ['name']))).toEqual({ unsupported: true })
+  })
+  // A form posted whole is any form to its schema: what checks it is the
+  // body, which a check must not run. .check() is how it is asked instead.
+  test('with .check(), a form posted whole is answered by it, and the body never runs', async () => {
+    let ran = false
+    let asked: string[] = []
+    const action = createActionClient()
+      .args(z.tuple([z.string()]))
+      .input(formData)
+      .check(async ({ input, args: [kind], fields }) => {
+        asked = fields
+        const errors: Record<string, string[]> = {}
+
+        if (String(input.get('name') ?? '').length < 2) errors.name = [`${kind} too short`]
+        if (!String(input.get('email') ?? '').includes('@')) errors.email = ['not an email']
+        if (Object.keys(errors).length > 0) fieldErrors(errors)
+      })
+      .handler(async () => {
+        ran = true
+      })
+    const bound = (entries: Record<string, string>) => ['post', form(entries)]
+
+    expect(await inRequest(() => checkOnly(action, bound({ name: 'A', email: 'nope' }), ['name']))).toEqual({ errors: { name: ['post too short'] } })
+    expect(asked).toEqual(['name'])
+    expect(await inRequest(() => checkOnly(action, bound({ name: 'Ada', email: 'nope' }), ['name']))).toEqual({})
+    expect(ran).toBe(false)
+  })
+
+  test('.check() is never run by a submit', async () => {
+    let checked = false
+    const action = createActionClient()
+      .input(formData)
+      .check(() => {
+        checked = true
+      })
+      .handler(async () => 'saved')
+
+    expect(await inRequest(() => action(form({ name: 'Ada' })))).toEqual({ data: 'saved' })
+    expect(checked).toBe(false)
   })
 })
 

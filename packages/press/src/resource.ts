@@ -199,6 +199,31 @@ export interface FormSection {
   collapsed?: boolean
 }
 
+/**
+ * Sections as a definition said them, checked: each with a title and its
+ * fields, a field in one section only. And steps, which are sections - a
+ * form in steps needs them.
+ */
+export function sectionsChecked(owner: string, sections: FormSection[] | undefined, steps: boolean | undefined): FormSection[] {
+  const given = sections ?? []
+  const sectioned = given.flatMap((section) => (Array.isArray(section?.fields) ? section.fields : []))
+
+  for (const section of given) {
+    if (typeof section?.title !== 'string' || section.title === '') throw new Error(`${owner}: every section has a title`)
+    if (!Array.isArray(section.fields) || section.fields.length === 0) throw new Error(`${owner}: the section ${section.title} names no fields`)
+    if (section.columns !== undefined && section.columns !== 1 && section.columns !== 2) throw new Error(`${owner}: the section ${section.title}'s columns is 1 or 2`)
+  }
+
+  for (const [index, name] of sectioned.entries()) {
+    if (sectioned.indexOf(name) !== index) throw new Error(`${owner}: the field ${name} is in two sections`)
+  }
+
+  if (steps !== undefined && typeof steps !== 'boolean') throw new Error(`${owner}: steps is true or false`)
+  if (steps && given.length === 0) throw new Error(`${owner}: steps are its sections, and it has none`)
+
+  return given
+}
+
 /** A kind of block a blocks field offers, as the form needs it: plain data. */
 export interface BlockSpec {
   name: string
@@ -595,6 +620,8 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   editSchema: FormSchema
   /** Headings over the form's fields; empty for one plain list. */
   sections: FormSection[]
+  /** The create form one section at a time. */
+  steps: boolean
   /** The resources its fields name, known before the fields are: a backend's arrive with the server entry. */
   relations: string[]
   perPage: number
@@ -660,6 +687,12 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
    * A field named in no section is drawn after them, so none is lost.
    */
   sections?: FormSection[]
+  /**
+   * The create page one section at a time, Next checking each before the
+   * next - the fields named in none a last step. Every step's fields are in
+   * the one form Create sends. The edit page stays one page of sections.
+   */
+  steps?: boolean
   perPage?: number
   /** Where search, filters, sort and paging happen. 'server' unless said. */
   mode?: TableMode
@@ -952,18 +985,12 @@ export function defineResource<Row>() {
     if (duplicate && definition.readOnly) throw new Error(`[press] ${definition.name}: a read-only resource creates nothing to duplicate into`)
     if (definition.quickCreate && definition.readOnly) throw new Error(`[press] ${definition.name}: a read-only resource has nothing to quickCreate`)
 
-    const sections = definition.sections ?? []
-    const sectioned = sections.flatMap((section) => (Array.isArray(section?.fields) ? section.fields : []))
+    // Its own, or the blueprint's: a form in steps on a page is in steps in the panel too.
+    const steps = definition.steps ?? (definition.sections === undefined ? blueprint?.steps : undefined) ?? false
+    const sections = sectionsChecked(`[press] ${definition.name}`, definition.sections ?? blueprint?.sections, steps)
+    const sectioned = definition.sections ? sections.flatMap((section) => section.fields) : []
 
-    for (const section of sections) {
-      if (typeof section?.title !== 'string' || section.title === '') throw new Error(`[press] ${definition.name}: every section has a title`)
-      if (!Array.isArray(section.fields) || section.fields.length === 0) throw new Error(`[press] ${definition.name}: the section ${section.title} names no fields`)
-      if (section.columns !== undefined && section.columns !== 1 && section.columns !== 2) throw new Error(`[press] ${definition.name}: the section ${section.title}'s columns is 1 or 2`)
-    }
-
-    for (const [index, name] of sectioned.entries()) {
-      if (sectioned.indexOf(name) !== index) throw new Error(`[press] ${definition.name}: the field ${name} is in two sections`)
-    }
+    if (steps && definition.readOnly) throw new Error(`[press] ${definition.name}: a read-only resource has no form to draw in steps`)
 
     // A schema's fields are known now; a backend's arrive later, and a name
     // the form lacks then is one the edit form alone may have.
@@ -1004,6 +1031,7 @@ export function defineResource<Row>() {
       },
       editSchema,
       sections,
+      steps,
       relations,
       perPage: definition.perPage ?? 10,
       mode: definition.mode ?? 'server',
@@ -1616,6 +1644,12 @@ export interface StoredUpload {
 
 export interface ParseOptions {
   /**
+   * Only asked, not saved: a wizard's Next, a field just left. Every check
+   * runs but storing an upload - a file waiting to be kept is not refused for
+   * waiting - and what passes is not a value anyone writes.
+   */
+  dry?: boolean
+  /**
    * The record being edited, as it was: the values a file field may keep
    * without uploading again. Null for a new record. Left out when there is a
    * record and nobody can say what it had, and a kept value is then left out
@@ -1721,6 +1755,9 @@ export async function parse<Schema extends FormSchema>(
   const unrelated = await also(values)
 
   if (unrelated) return unrelated
+
+  // Asked, and nothing but storing is left: nothing a check may do.
+  if (options.dry) return { ok: true, values: values as ValuesOf<Schema> }
 
   const stored = options.stored ?? []
 

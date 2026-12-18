@@ -3954,6 +3954,19 @@ the process's TZ env (UTC when unset; Workers always UTC), and saved as the UTC
 instant: TZ=America/Jamaica reads 09:00 as 14:00Z. Set TZ on the renderer to
 the editors' zone (with Laravel, match APP_TIMEZONE). A date field is a day:
 text shows the day it says in any zone.
+STEPS: defineResource({ sections, steps: true }) - or defineBlueprint, whose
+sections and steps a panel drawing it uses too - shows the create form one
+section at a time; fields named in no section join the last step. Next checks
+the step in the browser, then asks the save itself with nothing written or
+uploaded (the action's .check()); Back and the header only go back; a step whose
+fields a condition hides is skipped; a refusal after sending goes to its step.
+Every step stays in the one form, so the last sends everything. Edit pages stay
+sections (a collapsed one is open as a step); no steps without sections. Without
+JavaScript every step shows at once.
+ACTION CHECK: an .input(formData) action answers validate() - a wizard's Next -
+with .check(async ({ input, args, ctx, fields }) => { ... fieldErrors(...) }):
+run after the middleware instead of the handler, never on a submit, and it must
+not write. Without it such a check passes whatever the fields hold.
 QUICK CREATE: defineResource({ quickCreate: true }) creates the resource in a
 sheet: its list page's New opens the create form over the table (still a link
 without JavaScript; the table refreshes with the toast), and every relation

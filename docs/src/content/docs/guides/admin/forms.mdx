@@ -119,6 +119,48 @@ A collapsed section's fields are still sent. Leave a required field with no
 default out of one: without JavaScript, the browser can't show its message
 inside a closed section.
 
+## A form in steps
+
+Add `steps: true` to show the create page one section at a time:
+
+```ts
+defineResource<Customer>()({
+  name: 'customers',
+  // ...
+  sections: [
+    { title: 'Account', fields: ['name', 'email'] },
+    { title: 'Address', fields: ['street', 'city', 'country_id'] },
+    { title: 'Plan', fields: ['plan', 'seats'] },
+  ],
+  steps: true,
+})
+```
+
+Each section is a step, with a numbered header over them. Fields that no
+section names join the last step.
+
+- **Next** checks the step's fields before showing the next one. The browser
+  checks them first, then the save's own checks run on the server: permission,
+  schema, relations. Nothing is written or uploaded.
+- The last step's button sends the whole form. Every step stays in the form
+  while hidden, so nothing typed is lost going back.
+- **Back** and the header go back to a finished step. The header never skips
+  ahead of the checks.
+- A step whose fields are all hidden by their [conditions](/guides/blueprints/#fields-that-depend-on-others)
+  is skipped.
+- A refusal after sending goes to the first step that holds a refused field.
+- Without JavaScript, every step shows at once as the sectioned form, and works
+  the same way.
+
+Steps are for the create page. The edit page stays one page of sections, since
+someone fixing one field shouldn't have to step through the rest. A form in
+steps needs `sections`. A `collapsed` section is open as a step and closed on
+the edit page. A resource whose form
+is a [blueprint](#a-blueprint-as-the-form) uses the blueprint's `sections` and
+`steps` unless it sets its own. The words come from
+[`messages`](/guides/admin/translating/): `nextStep`, `previousStep` and
+`stepOf`.
+
 ## Fields that are only written
 
 A `writeOnly` field is shown empty when a record is edited: the stored value,

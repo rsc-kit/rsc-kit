@@ -170,8 +170,15 @@ export const keepRecordUpload = onResource
 export const saveRecord = onResource
   .args(args('string', 'string', 'string?'))
   .input(formData)
+  // A step's Next, asked before the form is sent: the same checks as the
+  // save - permission, schema, relations - and nothing written or stored.
+  .check(async ({ args: [path, name, id], input: form, ctx }) => {
+    const saved = await written(ctx, path, name, id, form, true)
+
+    if (saved && 'errors' in saved) fieldErrors(saved.errors)
+  })
   .handler(async ({ args: [path, name, id], input: form, ctx }) => {
-  const saved = await written(ctx, path, name, id, form)
+  const saved = (await written(ctx, path, name, id, form))!
 
   if ('errors' in saved) return fieldErrors(saved.errors)
 
@@ -196,7 +203,7 @@ export const quickCreateRecord = onResource
   .handler(async ({ args: [path, name, from], input: form, ctx }) => {
   if (!ctx.resource.quickCreate) throw new ServerAuthorizationError(`[press] ${name} is not created in a sheet`)
 
-  const saved = await written(ctx, path, name, null, form)
+  const saved = (await written(ctx, path, name, null, form))!
 
   if ('errors' in saved) return fieldErrors(saved.errors)
 
@@ -214,14 +221,19 @@ export const quickCreateRecord = onResource
 
 type Saving = Awaited<ReturnType<typeof resourceIn>> & { panel: ReturnType<typeof panelAt> }
 
-/** A record checked and written, the panel told: its errors instead, for a save the schema or the source refused. */
+/**
+ * A record checked and written, the panel told: its errors instead, for a
+ * save the schema or the source refused. Dry, only checked: null when it
+ * would pass.
+ */
 async function written(
   ctx: Saving,
   path: string,
   name: string,
   id: string | null,
   form: FormData,
-): Promise<{ errors: Record<string, string[]> } | { row: Record<string, unknown>; messages: Messages }> {
+  dry = false,
+): Promise<{ errors: Record<string, string[]> } | { row: Record<string, unknown>; messages: Messages } | null> {
   const { resource, context, resources } = ctx
 
   await mustBeAllowed(resource, id === null ? 'create' : 'update', context)
@@ -244,6 +256,7 @@ async function written(
     form: uploadForm(path, name),
     stored,
     messages,
+    dry,
     // A relation's value is an id the browser sent, so it is looked up as the
     // visitor: one from another tenant, or none at all, is not one of theirs.
     // Inside a block as at the top, and before a file is stored for a save
@@ -267,6 +280,7 @@ async function written(
   })
 
   if (!parsed.ok) return { errors: parsed.errors }
+  if (dry) return null
 
   // Without what the form marks write-only: a plugin is told a user
   // changed, not the password they were given.

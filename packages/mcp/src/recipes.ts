@@ -839,6 +839,11 @@ app/(shop)/layout.tsx). A url no route owns is answered by the ROOT one only.
 error.tsx's reset() ASKS THE SERVER AGAIN for the page (layouts kept) and shows
 what it answers, so a "Try again" button recovers from a failure that has
 passed; it is the whole retry - no refresh() beside it, no location.reload().
+A PAGE THAT WENT BLANK (an error no error.tsx caught unmounts it): the last
+error the page threw is kept in the tab's sessionStorage under rsc-kit:error -
+JSON { url, at, error: its stack } - readable from the tab's inspector after
+the fact, through reloads. A chunk a deploy no longer serves is not kept (the
+page reloads instead).
 An error.tsx on the route never sees either - a redirect or a missing page is
 the page's answer, not a failure, and nothing should check isNotFoundDigest -
 and the same holds

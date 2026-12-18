@@ -5,6 +5,7 @@
 // resolves client references itself.
 import { SEARCH_PARAMS_FALLBACK } from "./useSearchParams.js";
 import { recoverFromStaleAssets } from "./staleAssets.js";
+import { kept } from "./keptError.js";
 import { afterHydration, replayEarlyClicks } from "./earlyClicks.js";
 import { parseRedirectDigest } from "../redirectDigest.js";
 import { isNotFoundDigest } from "../notFound.js";
@@ -473,14 +474,14 @@ export async function createViteRscApp(
     onUncaughtError(error: unknown, errorInfo: unknown) {
       if (recoverFromStaleAssets(error)) return;
 
-      console.error(error, errorInfo);
+      kept(error, errorInfo);
     },
     onCaughtError(error: unknown, errorInfo: unknown) {
       if (recoverFromStaleAssets(error)) return;
       // Caught by the RedirectBoundary, which is performing it.
       if (isRedirect(error)) return;
 
-      console.error(error, errorInfo);
+      kept(error, errorInfo);
     },
   };
 

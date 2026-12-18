@@ -10,7 +10,7 @@ import { isNotFoundSignal } from '@rsc-kit/core/not-found'
 import { withCache } from '@rsc-kit/core/cache'
 import { withRequest } from '@rsc-kit/core/request'
 import { sectionComponent } from '@rsc-kit/core/section'
-import { resourceAction, rowAction } from './acting'
+import { resourceAction, rowAction, rowActionInput } from './acting'
 import { definePanel } from '../src/admin/panel'
 import type { AdminTheme, IndexProps, TableProps } from '../src/admin/theme'
 import { theme } from './theme'
@@ -152,6 +152,86 @@ describe('row actions', () => {
     expect(() => sites({ rowActions: [{ ...pause, when: true as never }] })).toThrow("when is a function of the row")
     expect(() => sites({ rowActions: [{ ...pause, name: 'two words' }] })).toThrow("a row action's name is a word")
     expect(() => sites({ resourceActions: [{ name: 'sync', label: 'Sync', run: () => {}, can: 'yes' as never }] })).toThrow("can is true, false or a function")
+    expect(() => sites({ resourceActions: [{ name: 'sync', label: 'Sync', run: () => {}, destructive: 'yes' as never }] })).toThrow("destructive is true or false")
+  })
+})
+
+describe('a row action that asks for input', () => {
+  const reply = {
+    name: 'reply',
+    label: 'Reply',
+    input: z.object({ message: z.string().min(3) }),
+    fields: { message: { type: 'textarea' as const } },
+  }
+
+  test("is offered with its form's fields, and the table is handed what posts it", async () => {
+    const { resource } = sites({ rowActions: [{ ...reply, run: () => {} }] })
+    const { table } = await listed('/ri1', resource)
+    const [offered] = table.rowActions!.actions
+
+    expect(offered!.fields!.map((field) => [field.name, field.type, field.required])).toEqual([['message', 'textarea', true]])
+    expect(typeof table.rowActions!.submit).toBe('function')
+  })
+
+  test('runs with the values its schema checked, and a refusal is that field\'s, with nothing run', async () => {
+    const said: unknown[] = []
+    const { resource } = sites({ rowActions: [{ ...reply, run: (row: Site, _context: unknown, input: { message: string }) => void said.push([row.name, input.message]) }] })
+
+    definePanel({ theme, path: '/ri2', resources: [resource] })
+
+    const short = new FormData()
+
+    short.set('message', 'hi')
+    await expect(visit(() => rowActionInput('/ri2', 'sites', 'reply', '1', short))).rejects.toMatchObject({ errors: { message: [expect.any(String)] } })
+    expect(said).toEqual([])
+
+    const typed = new FormData()
+
+    typed.set('message', 'On it.')
+    await settle(visit(() => rowActionInput('/ri2', 'sites', 'reply', '1', typed)))
+    expect(said).toEqual([['Blog', 'On it.']])
+  })
+
+  test('is never run without its input, and one without input is never posted a form', async () => {
+    let ran = 0
+    const { resource } = sites({ rowActions: [{ ...reply, run: () => void ran++ }, { ...pause, run: () => void ran++ }] })
+
+    definePanel({ theme, path: '/ri3', resources: [resource] })
+
+    const typed = new FormData()
+
+    typed.set('message', 'On it.')
+    await expect(visit(() => rowAction('/ri3', 'sites', 'reply', '1'))).rejects.toThrow('Reply asks for input first')
+    await expect(visit(() => rowActionInput('/ri3', 'sites', 'pause', '1', typed))).rejects.toThrow('Pause asks for no input')
+    expect(ran).toBe(0)
+  })
+
+  test('asks can and when again, and finds the row as the visitor', async () => {
+    let ran = 0
+    const { resource } = sites({
+      rowActions: [
+        { ...reply, when: (row: Site) => row.state === 'running', run: () => void ran++ },
+        { ...reply, name: 'note', label: 'Note', can: false, run: () => void ran++ },
+      ],
+    })
+
+    definePanel({ theme, path: '/ri4', resources: [resource] })
+
+    const typed = new FormData()
+
+    typed.set('message', 'On it.')
+    await expect(visit(() => rowActionInput('/ri4', 'sites', 'reply', '2', typed))).rejects.toThrow('Reply is not offered for this site')
+    await expect(visit(() => rowActionInput('/ri4', 'sites', 'note', '1', typed))).rejects.toThrow('not allowed to Note')
+    await expect(visit(() => rowActionInput('/ri4', 'sites', 'reply', '99', typed))).rejects.toThrow('no site 99')
+    expect(ran).toBe(0)
+  })
+
+  test('is checked when the resource is defined', () => {
+    expect(() => sites({ rowActions: [{ ...reply, input: { message: 'string' } as never, run: () => {} }] })).toThrow("reply's input is a schema")
+    expect(() => sites({ rowActions: [{ ...pause, fields: { message: {} } }] })).toThrow('pause has fields and no input')
+    expect(() => sites({ rowActions: [{ ...reply, fields: { message: { type: 'custom', component: (() => null) as never, layout: 'full' } }, run: () => {} }] })).toThrow(
+      "an action's input is drawn in a sheet, without files",
+    )
   })
 })
 
@@ -166,7 +246,12 @@ describe('resource actions', () => {
     })
     const { index } = await listed('/rs1', resource)
 
-    expect(index.actions?.actions).toEqual([{ name: 'sync', label: 'Sync now' }])
+    expect(index.actions?.actions).toEqual([{ name: 'sync', label: 'Sync now', destructive: false }])
+
+    // A destructive one is handed to the theme as one, to ask about first.
+    const purging = sites({ resourceActions: [{ name: 'purge', label: 'Purge bots', destructive: true, run: () => {} }] })
+
+    expect((await listed('/rs1b', purging.resource)).index.actions?.actions).toEqual([{ name: 'purge', label: 'Purge bots', destructive: true }])
 
     // As the button runs it: the action the page bound, its name bound to that, and the FormData a form posts.
     const button = (index.actions!.run as (...args: unknown[]) => Promise<unknown>).bind(null, 'sync')

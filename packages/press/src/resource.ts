@@ -570,26 +570,42 @@ export interface BulkAction<Row = any> {
 }
 
 /** One row's action, in its menu beside Edit and Delete: Pause, Redeploy, Resend. */
-export interface RowAction<Row = any> {
+export interface RowAction<Row = any, Input = any> {
   /** Identifies it in the call. */
   name: string
   label: string
-  /** Asked about first, as a delete is. */
+  /** Asked about first, as a delete is. An action with input asks with its form instead. */
   destructive?: boolean
   /** What happened to the row, for the toast: 'paused' says "Product paused.". */
   done?: string
   /** Offered for this row only where it says yes: Pause on a running one, Resume on a paused one. Asked again when it runs. */
   when?: (row: Row, context: SourceContext) => boolean | Promise<boolean>
-  /** Returns its own words for the toast, or leaves them to `done`. */
-  run: (row: Row, context: SourceContext) => void | string | Promise<void | string>
+  /**
+   * What it asks before it runs - a reply's message, a refund's amount - as a
+   * schema, the way a resource's form is one. The row's menu opens its form
+   * in a sheet, the schema checks what was typed on the server, and run is
+   * handed the values; a refusal is shown under its field.
+   */
+  input?: FormSchema
+  /** The input form's fields as the app says them, over what the schema said: a textarea, a label. */
+  fields?: Record<string, FieldOverride | undefined>
+  /** Returns its own words for the toast, or leaves them to `done`. Handed the input's values when it has one. */
+  run(row: Row, context: SourceContext, input: Input): void | string | Promise<void | string>
   /** Who may run it: everyone the panel lets in, unless said. */
   can?: Permission
+}
+
+/** The form a row action with input asks: its schema's fields, with the app's overrides. */
+export function rowActionFields(action: Pick<RowAction, 'input' | 'fields'>): Field[] {
+  return action.input ? fieldsOf(action.input, action.fields ?? {}) : []
 }
 
 /** An action of the whole resource, a button above its table: Sync now, Recount. */
 export interface ResourceAction {
   name: string
   label: string
+  /** Asked about first: Purge, Recount everything. */
+  destructive?: boolean
   /** Returns its own words for the toast, or leaves it to say "<label>: done.". */
   run: (context: SourceContext) => void | string | Promise<void | string>
   can?: Permission
@@ -963,7 +979,21 @@ export function defineResource<Row>() {
         if ('when' in action && action.when !== undefined && typeof action.when !== 'function') {
           throw new Error(`[press] ${definition.name}: the row action ${action.name}'s when is a function of the row`)
         }
+        if ('destructive' in action && action.destructive !== undefined && typeof action.destructive !== 'boolean') {
+          throw new Error(`[press] ${definition.name}: the ${kind} ${action.name}'s destructive is true or false`)
+        }
       }
+    }
+
+    for (const action of rowActions) {
+      const { input, fields } = action as RowAction
+
+      if (input !== undefined && (typeof input !== 'object' || input === null || !('~standard' in input))) {
+        throw new Error(`[press] ${definition.name}: the row action ${action.name}'s input is a schema - Zod, Valibot, ArkType or any Standard Schema`)
+      }
+      if (fields !== undefined && input === undefined) throw new Error(`[press] ${definition.name}: the row action ${action.name} has fields and no input to draw them from`)
+      // Drawn in a sheet, as a quick create is: nothing that needs a page.
+      if (input !== undefined) sheetable(`${definition.name}'s row action ${action.name}`, rowActionFields(action as RowAction))
     }
 
     const exported = definition.export === true ? {} : definition.export === false || definition.export === undefined ? null : definition.export
@@ -2150,9 +2180,18 @@ function uploads(field: Field): boolean {
  * checked when they arrive.
  */
 export function quickable(name: string, fields: Field[]): void {
-  const wide = (list: Field[]): Field | undefined =>
-    list.find((field) => uploads(field) || field.layout === 'full' || (field.blocks ?? []).some((block) => wide(block.fields) !== undefined))
-  const found = wide(fields)
+  const found = tooWide(fields)
 
   if (found) throw new Error(`[press] ${name}: quickCreate needs a form without files, images or a full-screen field, and ${found.name} has one - leave it to the create page`)
+}
+
+/** A row action's input, drawn in a sheet: without files, images or a full-screen field. */
+export function sheetable(name: string, fields: Field[]): void {
+  const found = tooWide(fields)
+
+  if (found) throw new Error(`[press] ${name}: an action's input is drawn in a sheet, without files, images or a full-screen field, and ${found.name} has one`)
+}
+
+function tooWide(list: Field[]): Field | undefined {
+  return list.find((field) => uploads(field) || field.layout === 'full' || (field.blocks ?? []).some((block) => tooWide(block.fields) !== undefined))
 }

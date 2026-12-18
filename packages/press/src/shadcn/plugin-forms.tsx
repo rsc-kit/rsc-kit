@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import Form from '@rsc-kit/core/form'
 import { askToLeave } from '@rsc-kit/core/unsaved-changes'
 import { Check, Copy } from 'lucide-react'
@@ -9,6 +9,8 @@ import { Field, FieldDescription, FieldError, FieldLabel } from './components/ui
 import { Input } from './components/ui/input.js'
 import { useMessages } from './messages.js'
 import { told } from './refused.js'
+
+const ActionConfirm = lazy(() => import('./action-confirm.js').then((module) => ({ default: module.ActionConfirm })))
 
 /** A manifest url, sent for review. Its problems land under the field. */
 export function ManifestForm({ action }: { action: (form: FormData) => Promise<unknown> }) {
@@ -41,6 +43,7 @@ export function ActionButton({
   busy,
   variant = 'default',
   leaves = false,
+  confirm,
 }: {
   action: () => Promise<unknown>
   label: string
@@ -48,7 +51,20 @@ export function ActionButton({
   variant?: 'default' | 'outline' | 'destructive' | 'ghost'
   /** Whether it goes to another page: a form with unsaved changes beside it asks first. */
   leaves?: boolean
+  /**
+   * Asked first, in a dialog. The dialog needs JavaScript, so until the page
+   * has it the button is disabled: sent before then, it would run unasked.
+   */
+  confirm?: { title: string; description: string; cancel: string }
 }) {
+  const [ready, setReady] = useState(false)
+  const [asking, setAsking] = useState(false)
+  // The dialog stays mounted once asked for, so it can animate closed.
+  const [asked, setAsked] = useState(false)
+  const sending = useRef<HTMLFormElement | null>(null)
+
+  useEffect(() => setReady(true), [])
+
   return (
     <Form action={action}>
       {({ pending, formError }) => (
@@ -58,18 +74,46 @@ export function ActionButton({
             type="submit"
             variant={variant}
             size="sm"
-            disabled={pending}
+            disabled={pending || (confirm !== undefined && !ready)}
             onClick={(event) => {
               const { form } = event.currentTarget as HTMLButtonElement
 
-              if (!leaves || !form) return
+              if (!form || (!leaves && !confirm)) return
 
               event.preventDefault()
+
+              if (confirm) {
+                sending.current = form
+                setAsked(true)
+                setAsking(true)
+
+                return
+              }
+
               askToLeave(() => form.requestSubmit())
             }}
           >
             {pending ? busy : label}
           </Button>
+          {confirm && asked && (
+            <Suspense fallback={null}>
+              <ActionConfirm
+                open={asking}
+                title={confirm.title}
+                description={confirm.description}
+                label={label}
+                cancel={confirm.cancel}
+                onCancel={() => setAsking(false)}
+                onConfirm={() => {
+                  setAsking(false)
+
+                  const form = sending.current
+
+                  if (form) (leaves ? askToLeave : (send: () => void) => send())(() => form.requestSubmit())
+                }}
+              />
+            </Suspense>
+          )}
         </>
       )}
     </Form>

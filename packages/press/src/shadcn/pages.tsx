@@ -149,7 +149,16 @@ export function Index({ title, description, create, table, actions, messages }: 
             <div className="flex flex-wrap items-center gap-2">
               {offered.map((action) => (
                 // A form each, so it runs before the page has javascript.
-                <ActionButton key={action.name} action={actions!.run.bind(null, action.name)} label={action.label} busy={messages.working} variant="outline" />
+                <ActionButton
+                  key={action.name}
+                  action={actions!.run.bind(null, action.name)}
+                  label={action.label}
+                  busy={messages.working}
+                  variant="outline"
+                  {...(action.destructive
+                    ? { confirm: { title: format(messages.confirmResourceAction, { label: action.label }), description: messages.confirmUndone, cancel: messages.cancel } }
+                    : {})}
+                />
               ))}
               {create &&
                 (create.quick ? (

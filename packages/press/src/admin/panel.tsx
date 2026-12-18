@@ -14,6 +14,7 @@ import {
   resourceAction,
   reviewPlugin,
   rowAction,
+  rowActionInput,
   relationChoices,
   saveRecord,
   secretCopied,
@@ -28,9 +29,9 @@ import type { PanelPlugin } from '../plugin.js'
 import { allowOf, askerOf, contextOf, paramsAt, pathAt, registerPanel, resourcesFor, segmentsOf, unguarded, viewable } from './registry.js'
 import type { Asker, Authorize } from './registry.js'
 import type { PanelHandle, PanelParams, PanelVisit, Tenancy } from './registry.js'
-import { allows, copyOf, countOf, filterQuery, granted, humanize, narrowedBy, narrowedChoices, quickable, relatedRows, settled, uploadsItself } from '../resource.js'
+import { allows, copyOf, countOf, filterQuery, granted, humanize, narrowedBy, narrowedChoices, quickable, relatedRows, rowActionFields, settled, uploadsItself } from '../resource.js'
 import type { Facts } from '../conditions.js'
-import type { Column, Field, Filter, Option, QuickCreate, Resource, SourceContext } from '../resource.js'
+import type { Column, Field, Filter, Option, QuickCreate, Resource, RowAction, SourceContext } from '../resource.js'
 import type { UploadActions } from '../uploads.js'
 import type { AdminTheme, NavItem, PanelUser, PluginsProps, TableRowData } from './theme.js'
 import { format, merged, nouns } from './messages.js'
@@ -336,6 +337,14 @@ export function definePanel(definition: PanelDefinition) {
 
     // Facts and editing settled here, as the save settles them.
     return settled(await filled(editing ? resource.editFields : resource.fields, true), { editing, facts: await facts(context) })
+  }
+
+  /** A row action's input, as its sheet draws it: a relation's rows to choose from, and the panel's facts settled. */
+  async function inputFor(action: RowAction, context: SourceContext): Promise<Field[]> {
+    const of = choices(context, await related(context))
+    const fields = await Promise.all(rowActionFields(action).map(async (field) => (field.relation ? { ...field, options: await of(field.relation, field.where) } : field)))
+
+    return settled(fields, { editing: false, facts: await facts(context) })
   }
 
   /** A resource's create form for a sheet, where it offers one and the visitor may create there. */
@@ -861,8 +870,14 @@ export function definePanel(definition: PanelDefinition) {
         {...(rowOffered.length > 0
           ? {
               rowActions: {
-                actions: rowOffered.map(({ name, label, destructive }) => ({ name, label, destructive: destructive ?? false })),
+                actions: await Promise.all(rowOffered.map(async (action) => ({
+                  name: action.name,
+                  label: action.label,
+                  destructive: action.destructive ?? false,
+                  ...(action.input ? { fields: await inputFor(action, context) } : {}),
+                }))),
                 run: rowAction.bind(null, base, resource.name),
+                ...(rowOffered.some((action) => action.input) ? { submit: rowActionInput.bind(null, base, resource.name) } : {}),
               },
             }
           : {})}
@@ -889,7 +904,7 @@ export function definePanel(definition: PanelDefinition) {
         {...(resource.description ? { description: resource.description } : {})}
         {...(mayCreate ? { create: { href: to(base, resource.name, 'new'), label: format(messages.newRecord, named), ...quickly } } : {})}
         {...(actionsOffered.length > 0
-          ? { actions: { actions: actionsOffered.map(({ name, label }) => ({ name, label })), run: resourceAction.bind(null, base, resource.name) } }
+          ? { actions: { actions: actionsOffered.map(({ name, label, destructive }) => ({ name, label, destructive: destructive ?? false })), run: resourceAction.bind(null, base, resource.name) } }
           : {})}
         table={<Table params={params} searchParams={searchParams} />}
         messages={messages}

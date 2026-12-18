@@ -31,6 +31,8 @@ import type { Messages } from '../admin/messages.js'
 // them and the HTML is whole; the dialog is never drawn on the server.
 const TableFilter = lazy(() => import('./table-filter.js').then((module) => ({ default: module.TableFilter })))
 const ConfirmDialog = lazy(() => import('./table-confirm.js').then((module) => ({ default: module.ConfirmDialog })))
+// A row action's input: its form in a sheet, as a quick create's is.
+const InputSheet = lazy(() => import('./quick-create.js').then((module) => ({ default: module.QuickCreateSheet })))
 
 /** What is asked before it happens: one row's delete, or an action over the ticked rows. */
 export type Confirming = { id: string } | { action: TableBulkAction; ids: string[] } | { action: TableBulkAction; row: string }
@@ -80,6 +82,10 @@ export function DataTable({
   const [deleting, startDelete] = useTransition()
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
   const [running, startRun] = useTransition()
+  // The row action whose form is open, and the row it is for. Kept once
+  // opened, so the sheet can animate closed.
+  const [inputting, setInputting] = useState<{ action: TableBulkAction; row: string } | null>(null)
+  const [inputOpen, setInputOpen] = useState(false)
 
   // New rows - another page, a search, the table after an action - start
   // with nothing ticked: a selection is of rows the visitor can see.
@@ -341,7 +347,14 @@ export function DataTable({
                         actions={offeredTo(row)}
                         busy={running}
                         messages={messages}
-                        onAction={(action) => (action.destructive ? confirm({ action, row: row.id }) : runRow(action, row.id))}
+                        onAction={(action) => {
+                          // Its form is what asks: a destructive one with input is not asked twice.
+                          if (action.fields && rowActions?.submit) {
+                            setInputting({ action, row: row.id })
+                            setInputOpen(true)
+                          } else if (action.destructive) confirm({ action, row: row.id })
+                          else runRow(action, row.id)
+                        }}
                         {...(remove ? { onDelete: () => confirm({ id: row.id }) } : {})}
                       />
                     </TableCell>
@@ -424,6 +437,22 @@ export function DataTable({
           )}
         </div>
       </div>
+
+      {inputting && rowActions?.submit && (
+        <Suspense fallback={null}>
+          <InputSheet
+            key={`${inputting.action.name} ${inputting.row}`}
+            quick={{
+              title: inputting.action.label,
+              submit: inputting.action.label,
+              fields: inputting.action.fields ?? [],
+              action: rowActions.submit.bind(null, inputting.action.name, inputting.row),
+            }}
+            open={inputOpen}
+            onOpenChange={setInputOpen}
+          />
+        </Suspense>
+      )}
 
       {asked && (
         <Suspense fallback={null}>

@@ -161,7 +161,7 @@ export interface IndexProps extends Worded {
   /** The Table, as a section the panel refreshes on its own. */
   table: ReactNode
   /** Buttons for the resource's own actions, beside New. */
-  actions?: { actions: { name: string; label: string }[]; run: (action: string) => Promise<unknown> }
+  actions?: { actions: { name: string; label: string; destructive: boolean }[]; run: (action: string) => Promise<unknown> }
 }
 
 /** A column as the browser needs it: what to call it, and what it may do. The cells come drawn. */
@@ -194,6 +194,8 @@ export interface TableBulkAction {
   name: string
   label: string
   destructive: boolean
+  /** A row action's input: the form its sheet draws, posted to the table's rowActions.submit. */
+  fields?: Field[]
 }
 
 /** What a server-mode table is showing: the url's state, as the page read it. */
@@ -237,7 +239,12 @@ export interface TableProps extends Worded {
    */
   remove?: (id: string) => Promise<unknown>
   /** A row's own actions: each row's `actions` names which of these it is offered. */
-  rowActions?: { actions: TableBulkAction[]; run: (action: string, id: string) => Promise<unknown> }
+  rowActions?: {
+    actions: TableBulkAction[]
+    run: (action: string, id: string) => Promise<unknown>
+    /** An action with fields: its form, for the row - bound in the browser as submit.bind(null, action, id). */
+    submit?: (action: string, id: string, form: FormData) => Promise<unknown>
+  }
   /** The CSV of this list as it is filtered, searched and sorted: a plain link, it is a download. */
   export?: string
 }

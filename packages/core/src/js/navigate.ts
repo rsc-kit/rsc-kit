@@ -937,7 +937,8 @@ function popped(): void {
 }
 
 /** fetchRscPayload's word that it has sent the page to load the document. */
-const LEAVING = new Error("Page from an earlier build; reloading");
+// Never shown: caught by identity, and the document load goes on.
+const LEAVING = new Error("Page from an earlier build");
 
 /**
  * A page from an earlier build that this navigation will not replace: a

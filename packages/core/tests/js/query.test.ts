@@ -482,6 +482,16 @@ describe('an answer the app did not give', () => {
     expect(reloads).toBe(0)
   })
 
+  test('a payload kept before answers were marked is still the app\'s', async () => {
+    // A read that set cache, stored by the browser, a CDN or the service
+    // worker before 0.58: no mark, until it expires. Loading the page for it
+    // found the same copy, and the read failed.
+    answering(() => new Response('kept', { headers: { 'Content-Type': 'text/x-component' } }))
+
+    expect(await fetchQuery(reference('m#read'), [])).toBe('answered:kept')
+    expect(reloads).toBe(0)
+  })
+
   test('a 413, a 429 or a 5xx from in front keep their own handling', async () => {
     for (const status of [413, 429, 502]) {
       answering(() => new Response('From the edge', { status }))

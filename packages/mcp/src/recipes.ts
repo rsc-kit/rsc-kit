@@ -626,8 +626,10 @@ AN ANSWER THE APP DID NOT GIVE LOADS THE PAGE: every action and query answer
 carries X-RSC-Answered; one without it that is a redirect, a 401 or a 403 (a
 proxy's sign-in - Cloudflare Access, nginx auth_request, basic auth, a host's
 protected paths) and the 404 for an id an old tab still calls after a deploy
-reload the page once, the call left pending - no code for either. A 413, 429 or
-5xx from in front keeps its handling. Every action and query answer is private,
+reload the page once, the call left pending - no code for either. A Flight
+payload is the app's even unmarked (a cached read from before 0.58). An action
+called at a page that does not import it gets that same 404, so it also loads
+once, then fails. A 413, 429 or 5xx from in front keeps its handling. Every action and query answer is private,
 no-store unless the query set cache, and never carries CDN-Cache-Control.
 A JS action whose handler RETURNS a stub's result hands it on as its own:
 .handler(async ({ ctx }) => orders.cancel(ctx.order)) answers { serverError }

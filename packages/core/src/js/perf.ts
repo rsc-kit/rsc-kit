@@ -18,17 +18,23 @@
  * the render, which is the page's own size.
  */
 
-// Mark options and measure are in every browser React 19 runs in, and in
-// Node and Bun; only a server without performance at all is guarded against.
-const timing = typeof performance !== "undefined";
+const timing =
+  typeof performance !== "undefined" && typeof performance.mark === "function" && typeof performance.measure === "function";
 
 let open = false;
 
 export function navigationStarted(url: string): void {
   if (!timing) return;
 
-  performance.mark("rsc-kit:navigate:start", { detail: url });
-  open = true;
+  try {
+    performance.mark("rsc-kit:navigate:start", { detail: url });
+    open = true;
+  } catch {
+    // An older User Timing without mark options: the measure below still works
+    // from a plain mark.
+    performance.mark("rsc-kit:navigate:start");
+    open = true;
+  }
 }
 
 export function navigationReached(phase: "decoded" | "applied"): void {

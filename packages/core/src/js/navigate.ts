@@ -744,11 +744,11 @@ function fetchRscPayload(
       // than being told 409 and refused by the once-per-url guard.
       markStale();
 
-      if (speculative) throw STALE;
+      if (speculative) throw new Error("Page from an earlier build; the next navigation reloads");
 
       if (loadDocumentOnce(to)) throw LEAVING;
 
-      throw STALE;
+      throw new Error("Page from an earlier build, even after reloading");
     }
 
     return response;
@@ -937,15 +937,7 @@ function popped(): void {
 }
 
 /** fetchRscPayload's word that it has sent the page to load the document. */
-// Never shown: caught by identity, and the document load goes on.
-const LEAVING = new Error("Page from an earlier build");
-
-/**
- * A page from an earlier build that this navigation will not replace: a
- * prefetch, whose failure is dropped unread and whose next navigation is the
- * load, or a load already tried from here (loadDocumentOnce).
- */
-const STALE = new Error("Page from an earlier build");
+const LEAVING = new Error("Page from an earlier build; reloading");
 
 /**
  * Until the document this page was sent to replaces it.

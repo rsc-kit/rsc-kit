@@ -199,6 +199,23 @@ get a real 404 - a record their account can't see - check in a `middleware.ts`
 beside the page. It runs before anything is sent, even for a page the build
 stored. Its argument is the route's params as a plain object: `{ slug: '42' }`.
 
+## Reading an error after the page went blank
+
+An error no `error.tsx` catches unmounts the page, and the only place it was
+said is the browser console, which is often gone by the time anyone looks: a
+visitor reloads, or a phone's tab is inspected after the fact. So the last
+error the page threw, caught by a boundary or not, is also kept in the tab's
+`sessionStorage`:
+
+```js
+JSON.parse(sessionStorage.getItem('rsc-kit:error'))
+// { url: 'https://example.com/', at: 1797560350593, error: 'TypeError: ...\n    at ...' }
+```
+
+It lasts as long as the tab, through reloads, so it can be read from the tab's
+inspector after the fact, or sent on by the app the next time it loads. A
+chunk a deploy no longer serves is not kept: the page is loaded again instead.
+
 ## A server module in the browser bundle
 
 ```txt

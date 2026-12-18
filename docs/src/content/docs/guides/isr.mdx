@@ -113,7 +113,10 @@ where the build says so.
 
 A host whose builds are never given the app's database, or whose one build
 serves many deployments, sets `RSC_PRERENDER=0` in the build's environment:
-nothing is rendered at build, and every page renders on its first visit.
+nothing is rendered at build. A `revalidate` page then renders on its first
+visit and is kept. A page without `revalidate` has nothing to keep it, so it
+renders on every request. Give it a `revalidate` too, in a layout for a whole
+section, if it should be kept.
 
 ## Refresh it the moment the data changes
 

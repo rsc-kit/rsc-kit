@@ -896,7 +896,8 @@ headers(), a session-reading rpc()) - take revalidate off and await connection()
 build, redirect(), notFound() or a slow render (RSC_PPR_TIMEOUT_MS, 2 s, waits run together): left to its first
 visit, not a failure. A render that THROWS (database unreachable at build) FAILS the build, as in Next - fix: make
 it reachable, or export const prerender = false (NOT connection(), which makes it per request, never kept). A host
-whose builds never get the database sets RSC_PRERENDER=0: nothing renders at build. export const prerender =
+whose builds never get the database sets RSC_PRERENDER=0: nothing renders at build - a revalidate page then renders on
+first visit and is kept, but a page WITHOUT revalidate renders on EVERY request (nothing keeps it). export const prerender =
 false (literal; on the page or any layout above, any false wins; refused without revalidate) skips the build for
 output only the server can produce (its env, a private database): rendered on first visit, then kept. Not in a
 static export. A page not built: a repeat request is answered from the kept copy (X-RSC-Kit: cached, Age); past
@@ -1481,7 +1482,11 @@ It can come from the environment: metadataBase: process.env.APP_URL. Unset or
 empty is NO BASE, quietly - the urls stay relative - so the line works where
 the variable is set only at runtime: pages stored at build stay relative, pages
 rendered per request get the address. The build lists each stored page whose
-share urls it left relative - set the variable for the build too. Not a url ('example.com', no https://)
+share urls it left relative - set the variable for the build too. A build that
+CAN'T be given the address (one build, many domains): export const revalidate =
+31536000 and export const prerender = false in the root layout - each page
+renders on first visit with the runtime APP_URL and is kept; a CDN in front is
+purged on deploy. Not a url ('example.com', no https://)
 warns once and counts as unset. In dev a relative share url with no base warns
 once. A site on several domains sets it per tenant in app/[domain]/layout.tsx:
 generateMetadata returns { metadataBase: \`https:\${hostUrl(domain, '/')}\` }.

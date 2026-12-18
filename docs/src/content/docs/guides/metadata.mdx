@@ -227,10 +227,26 @@ An unset or empty variable is no base, quietly, and the URLs stay relative.
 So the same line works where `APP_URL` is only set at runtime: pages stored at
 build keep relative URLs, and pages rendered per request get the address. A
 stored page isn't rendered again, so the build lists every stored page whose
-share URLs it left relative. Set the variable for the build too, or render
-those pages per request. A
-value that isn't a URL, such as `example.com` without `https://`, is warned
-about once and treated as unset.
+share URLs it left relative. Set the variable for the build too, or write the
+URLs in full. A value that isn't a URL, such as `example.com` without
+`https://`, is warned about once and treated as unset.
+
+#### When the build can't be given the address
+
+One build that serves many deployments, each on its own domain, has no single
+address to give the build. Leave those pages to their first visit, where the
+runtime's `APP_URL` is set, and keep them from there:
+
+```tsx title="src/app/layout.tsx"
+export const revalidate = 31536000; // a year
+export const prerender = false;
+```
+
+In a layout it covers every page below it. Each page renders once, on its first
+request, and is kept until a tag it read changes or the year is up. A domain
+change applies without a rebuild. A CDN is told it may keep the page for the
+same year, so a host with one in front purges it on deploy. See
+[rendering on first visit](/guides/isr#rendering-on-first-visit-instead).
 
 A site on several domains gives each its own base from the host's segment,
 rather than one for all of them:

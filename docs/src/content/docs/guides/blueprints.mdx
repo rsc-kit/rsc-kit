@@ -277,6 +277,32 @@ Facts and `editing` are decided on the server before the form reaches the
 browser, so the facts themselves are never sent. A panel has its own
 [`facts`](/guides/admin/#defining-the-panel), asked with the tenant.
 
+## Sections and steps
+
+`sections` puts the fields under headings, as a [panel's form](/guides/admin/forms/#sections)
+does. `steps: true` shows the form that creates one section at a time:
+
+```ts
+export const signup = defineBlueprint({
+  name: 'signup',
+  form: z.object({ name: z.string(), email: z.email(), plan: z.enum(['free', 'pro']) }),
+  theme: shadcn,
+  sections: [
+    { title: 'You', fields: ['name', 'email'] },
+    { title: 'Your plan', fields: ['plan'] },
+  ],
+  steps: true,
+  handle: (values) => createAccount(values),
+})
+```
+
+Next checks the step's fields, in the browser and then against the blueprint's
+schema on the server, without calling `handle`. The last step sends the whole
+form. With an `id` the form edits, and an edit is one page of sections. Without
+JavaScript every step shows at once. A panel drawing the blueprint uses the
+same sections and steps. See [A form in steps](/guides/admin/forms/#a-form-in-steps)
+for how stepping behaves.
+
 ## Once it is sent
 
 `done` is what the visitor reads in place of the form. Without one, it says the

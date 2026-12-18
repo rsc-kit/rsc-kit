@@ -168,7 +168,29 @@ A handler receives only what a schema checked:
 | neither | nothing; a form's `FormData` is dropped |
 
 `formData` comes from `@rsc-kit/core/action`, for a handler that reads its own
-fields. Binding arguments to an action without `.args()` is refused, so an id
+fields. A form's `validate()` - a wizard's Next, a field checked as it is left -
+asks the action without running it. With `.input(formData)` there is no schema
+to answer, so say how with `.check()`. It gets what the handler gets, plus the
+`fields` asked about, and reports with `fieldErrors`. It runs after the
+middleware and instead of the handler, never on a submit, and it must not write:
+
+```ts
+export const saveDraft = authed
+  .args(z.tuple([z.string()]))
+  .input(formData)
+  .check(async ({ input, args: [kind] }) => {
+    const errors = rulesFor(kind).check(input);
+
+    if (errors) return fieldErrors(errors);
+  })
+  .handler(async ({ input, args: [kind] }) => drafts.save(kind, input));
+```
+
+Only the errors on the fields asked about reach the form, so `.check()` can
+check the whole form. Without it, a check of an `.input(formData)` action passes
+whatever the fields hold.
+
+Binding arguments to an action without `.args()` is refused, so an id
 a page fixed cannot reach the handler unchecked:
 
 ```ts

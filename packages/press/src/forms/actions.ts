@@ -83,6 +83,18 @@ export const submitForm = pressAction
   .public()
   .args(args('string', 'string?'))
   .input(formData)
+  // A step's Next, asked before the form is sent: the blueprint's checks,
+  // and nothing stored or saved.
+  .check(async ({ args: [name, key], input: form }) => {
+    const definition = drawnForm(name)
+
+    mustSave(definition, key)
+
+    const target = key === null ? definition : { schema: definition.editSchema, fields: definition.editFields }
+    const parsed = await parse(target, form, { ...(key === null ? { current: null } : {}), record: key, form: uploadForm(name), facts: await definition.facts(), dry: true })
+
+    if (!parsed.ok) fieldErrors(parsed.errors)
+  })
   .handler(async ({ args: [name, key], input: form }) => {
   const definition = drawnForm(name)
 

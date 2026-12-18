@@ -1407,6 +1407,11 @@ export function actionPage(): ActionPage | null {
   return scope()?.getStore()?.actionPage ?? null;
 }
 
+/** The fields the check running now asks about; empty outside one. */
+export function checkedFields(): string[] {
+  return scope()?.getStore()?.checking?.fields ?? [];
+}
+
 /** Whether the action running now is only being checked: its body must not run. */
 export function checkingOnly(): boolean {
   return scope()?.getStore()?.checking !== undefined;

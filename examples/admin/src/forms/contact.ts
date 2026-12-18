@@ -38,6 +38,12 @@ export const contact = defineBlueprint({
     message: { type: 'textarea', description: 'Ten characters at least.' },
   },
   theme: shadcn,
+  // Two steps: Next checks who is writing before the message is asked for.
+  sections: [
+    { title: 'You', fields: ['name', 'email'] },
+    { title: 'Your message', fields: ['topic', 'company', 'message'] },
+  ],
+  steps: true,
   submit: 'Send message',
   done: 'Thanks - your message is in the inbox at /admin/messages.',
   handle: async (values) => {

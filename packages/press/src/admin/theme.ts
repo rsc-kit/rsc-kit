@@ -260,6 +260,8 @@ export interface FormProps extends Worded {
   uploads?: UploadActions
   /** Headings over the fields, as the resource says them; absent for one plain list. */
   sections?: FormSection[]
+  /** The sections one at a time, a Next between them: the create page of a resource with `steps`. */
+  steps?: boolean
   /** The submit button's words: Create product, Save changes. */
   submit: string
   /** Where cancelling goes. */

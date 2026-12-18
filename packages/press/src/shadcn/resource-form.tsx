@@ -14,6 +14,7 @@ import { AskBeforeLeaving } from './unsaved.js'
 import type { UploadActions } from '../uploads.js'
 import { FormFields, RecordKey } from './record-key.js'
 import { Uploads } from './upload.js'
+import { Steps, stepsOf } from './steps.js'
 
 /**
  * Every resource's create and edit form, drawn from its fields. Uncontrolled:
@@ -36,6 +37,7 @@ export function ResourceForm({
   record = null,
   uploads = null,
   sections,
+  steps = false,
   submit,
   cancel,
   unsavedChanges = false,
@@ -49,6 +51,8 @@ export function ResourceForm({
   /** For a control that uploads a file itself; null when the form has none. */
   uploads?: UploadActions | null
   sections?: FormSection[]
+  /** The sections one at a time - the create page of a resource with `steps`. */
+  steps?: boolean
   submit: string
   cancel: string
   unsavedChanges?: boolean
@@ -69,21 +73,22 @@ export function ResourceForm({
       <Uploads value={uploads}>
         <FormFields value={formFields}>
           <Form action={action} ref={form} {...(sheet ? { onSuccess: sheet.onSuccess } : {})}>
-            {({ pending, error: server, formError: given, formRetryAfter }) => {
+            {({ pending, error: server, formError: given, formRetryAfter, validate, validating }) => {
               // The browser's message while the field is still wrong, else the server's.
               const error = (name: string) => browser[name] ?? server(name)
               const formError = refusedIn(messages, given, formRetryAfter)
+              const leave = sheet ? (
+                <Button type="button" variant="outline" onClick={sheet.onCancel}>
+                  {messages.cancel}
+                </Button>
+              ) : (
+                <Button variant="outline" nativeButton={false} render={<Link href={cancel as never} />}>
+                  {messages.cancel}
+                </Button>
+              )
               const buttons = (
                 <>
-                  {sheet ? (
-                    <Button type="button" variant="outline" onClick={sheet.onCancel}>
-                      {messages.cancel}
-                    </Button>
-                  ) : (
-                    <Button variant="outline" nativeButton={false} render={<Link href={cancel as never} />}>
-                      {messages.cancel}
-                    </Button>
-                  )}
+                  {leave}
                   <Button type="submit" disabled={pending}>
                     {pending ? messages.saving : submit}
                   </Button>
@@ -106,6 +111,38 @@ export function ResourceForm({
                       </FieldGroup>
                     </FieldIds>
                     <div className="flex justify-end gap-2">{buttons}</div>
+                  </div>
+                )
+              }
+
+              if (sections && sections.length > 0 && steps && !sheet) {
+                return (
+                  <div className="flex max-w-2xl flex-col gap-6">
+                    <Steps
+                      steps={stepsOf(groupsOf(sections, fields))}
+                      hidden={states.hidden}
+                      validate={validate as (...fields: string[]) => Promise<boolean>}
+                      validating={validating}
+                      pending={pending}
+                      submit={submit}
+                      busy={messages.saving}
+                      cancel={leave}
+                      after={
+                        <>
+                          {refused}
+                          {asks}
+                        </>
+                      }
+                    >
+                      {({ section, fields: held }) => (
+                        // A step is open: collapsed is for the edit page's long form.
+                        <Section section={section && { ...section, collapsed: false }} erred={false}>
+                          <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
+                            <FieldList fields={held} values={values} error={error} states={states} {...(section?.columns ? { columns: section.columns } : {})} />
+                          </FieldGroup>
+                        </Section>
+                      )}
+                    </Steps>
                   </div>
                 )
               }

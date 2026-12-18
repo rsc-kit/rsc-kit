@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import type { Field } from '../resource.js'
+import type { Field, FormSection } from '../resource.js'
 import type { UploadActions } from '../uploads.js'
 
 /**
@@ -25,6 +25,10 @@ export interface FormProps {
   uploads?: UploadActions
   /** The submit button's words: Send message, Save. */
   submit: string
+  /** Headings over the fields; absent for one plain list. */
+  sections?: FormSection[]
+  /** The sections one at a time, a Next between them: a form that creates, with `steps`. */
+  steps?: boolean
   /**
    * What the visitor reads once it is sent, in place of the form. Absent when
    * the form redirects instead.

@@ -86,6 +86,11 @@ export const english = {
   saving: 'Saving…',
   sending: 'Sending…',
   working: 'Working…',
+  /** A create form in steps: on to the next, and back to the last. */
+  nextStep: 'Next',
+  previousStep: 'Back',
+  /** Over the steps, for a screen reader: `{step}` of `{count}`. */
+  stepOf: 'Step {step} of {count}',
 
   // A form refused by something in front of the app - a CDN's rate limit,
   // the host's edge - rather than by the app, which says it in its own words.

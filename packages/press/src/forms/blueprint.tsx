@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { fieldsOf, itemsOf, relationsIn, settled, uploadsItself } from '../resource.js'
+import { fieldsOf, itemsOf, relationsIn, sectionsChecked, settled, uploadsItself } from '../resource.js'
 import type { Facts } from '../conditions.js'
-import type { Field, FieldOverride, FormSchema, SourceContext, ValuesOf } from '../resource.js'
+import type { Field, FieldOverride, FormSchema, FormSection, SourceContext, ValuesOf } from '../resource.js'
 import { keepFormUpload, signFormUpload, submitForm } from './actions.js'
 import { BLUEPRINT } from './brand.js'
 import type { BlueprintParts } from './brand.js'
@@ -34,6 +34,19 @@ interface BlueprintOptions {
    * panel, the panel's own `facts` are read instead.
    */
   facts?: () => Facts | Promise<Facts>
+  /**
+   * Its fields under headings, as a resource's are:
+   * `[{ title: 'You', fields: ['name', 'email'] }, ...]`. A field named in
+   * none is drawn after them. A panel drawing the blueprint uses them too.
+   */
+  sections?: FormSection[]
+  /**
+   * The form that creates, one section at a time: Next checks a step's
+   * fields - in the browser, then on the server, saving nothing - before the
+   * next is shown, and the last step sends the whole form. An edit stays one
+   * page.
+   */
+  steps?: boolean
 }
 
 export interface SchemaBlueprintDefinition<Schema extends FormSchema> extends BlueprintOptions {
@@ -143,6 +156,8 @@ export function defineBlueprint(
     }
   }
 
+  const sections = sectionsChecked(`[forms] the blueprint ${name}`, definition.sections, definition.steps)
+  const steps = definition.steps ?? false
   const overrides = (definition.fields ?? {}) as Record<string, FieldOverride | undefined>
   const host = actions as { create?: HostAction; update?: HostAction } | undefined
   const schemaDefinition = definition as SchemaBlueprintDefinition<FormSchema>
@@ -202,7 +217,12 @@ export function defineBlueprint(
 
   // A backend's types arrive with the server entry, which runs after this
   // module: those fields wait for the first render. A schema's fail here.
-  if (!host) createFields()
+  if (!host) {
+    const known = new Set(createFields().map((field) => field.name))
+    const unknown = sections.flatMap((section) => section.fields).find((field) => !known.has(field))
+
+    if (unknown) throw new Error(`[forms] the blueprint ${name}: a section names ${unknown}, which the form does not have`)
+  }
 
   const relations = Object.values(overrides).flatMap((override) => (override?.relation ? [override.relation] : []))
 
@@ -253,6 +273,8 @@ export function defineBlueprint(
           fields={editing ? editable(fields) : fields}
           values={valuesFor(fields, values)}
           submit={definition.submit ?? (editing ? 'Save' : 'Send')}
+          {...(sections.length > 0 ? { sections } : {})}
+          {...(steps && !editing ? { steps: true } : {})}
           {...(uploadsItself(fields) ? { uploads: { sign: signFormUpload.bind(null, name, key), keep: keepFormUpload.bind(null, name, key) } } : {})}
           {...(done === undefined ? {} : { done })}
           {...(definition.honeypot === false ? {} : { honeypot: HONEYPOT })}
@@ -283,6 +305,8 @@ export function defineBlueprint(
       return editFields()
     },
     relations,
+    sections,
+    steps,
     create,
     update,
     Form,

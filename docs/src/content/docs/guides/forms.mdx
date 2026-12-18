@@ -456,7 +456,10 @@ resolves `true` when they pass. Use it for a wizard's steps:
 ```
 
 Keep each step's fields in the form while hidden (render them with `hidden`, not
-conditionally), so the last step's submit sends every one.
+conditionally), so the last step's submit sends every one. An action that reads
+its own `FormData` answers the check with
+[`.check()`](/guides/server-actions/#validating-input). Press draws all of this
+for you with [`steps: true`](/guides/admin/forms/#a-form-in-steps).
 
 - `*` stands for one segment of a nested name, as in Laravel:
   `validate('items.*.sku')`.

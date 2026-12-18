@@ -25,7 +25,7 @@ import { decodeFormData } from './js/formEncoding.js'
 import { markQuery, QueryValidationError, type QueryOptions } from './query.js'
 import { isRedirectSignal } from './redirectDigest.js'
 import { isNotFoundSignal } from './notFound.js'
-import { checkingOnly } from './request.js'
+import { checkedFields, checkingOnly } from './request.js'
 import { ServerAuthenticationError, ServerAuthorizationError } from './js/errors.js'
 
 /**
@@ -394,6 +394,21 @@ export function limited<R extends object>(result: R, error: ActionRefusal): R {
 }
 
 /**
+ * What `.check()` is given: the handler's arguments, and the fields the form
+ * asked about - a wizard's step, a field just left. Its errors are kept to
+ * those fields whatever it reports, so it may check the whole form.
+ */
+export interface CheckArgs<Input, Ctx, Args extends readonly unknown[] = []> {
+  input: Input
+  args: Args
+  ctx: Ctx
+  /** What `validate()` named, as the form spells them: `email`, `items.0.sku`, `items.*.sku`. */
+  fields: string[]
+  /** Fail with errors on this input's fields; throws, as the handler's does. */
+  fieldErrors: (errors: FieldErrorsFor<Input>) => never
+}
+
+/**
  * What a handler is given.
  *
  * `fieldErrors` is here as well as exported on its own, and the one here is
@@ -587,6 +602,24 @@ export interface ActionBuilder<
    */
   refusal<S extends StandardSchemaV1>(schema: S): ActionBuilder<Ctx, Input, Raw, Output<S>, Args, RawArgs>
   /**
+   * How a check is answered, for an action whose input its body checks: a
+   * form posted whole with `.input(formData)`, its schema known only once the
+   * bound arguments say which. When `validate()` - or a precognitive form's
+   * blur - asks, the guards run, then this, and never the handler. Report
+   * with `fieldErrors`; returning is passing. Without it a check passes
+   * whatever its fields hold, since `formData` accepts any form.
+   *
+   *     .input(formData)
+   *     .check(async ({ input, args: [kind] }) => {
+   *       const errors = validate(kind, input)
+   *       if (errors) return fieldErrors(errors)
+   *     })
+   *     .handler(async ({ input, args: [kind] }) => save(kind, input))
+   *
+   * It must not write: a check is a question, asked on every step.
+   */
+  check(fn: (args: CheckArgs<Input, Ctx, Args>) => Promise<void> | void): ActionBuilder<Ctx, Input, Raw, Refusal, Args, RawArgs>
+  /**
    * The body.
    *
    * What the caller gets is always the result object: `data`, or a
@@ -704,10 +737,11 @@ export function createActionClient(
     refusalSchema: StandardSchemaV1 | null
     argsSchema: StandardSchemaV1 | null
     isPublic: boolean
+    checker: ((args: CheckArgs<never, never, never>) => unknown) | null
   }
 
   function build<Ctx extends Record<string, unknown>, Input>(built: Built): ActionBuilder<Ctx, Input> {
-    const { middlewares, schema, refusalSchema, argsSchema, isPublic } = built
+    const { middlewares, schema, refusalSchema, argsSchema, isPublic, checker } = built
 
     /**
      * The call as the caller made it - `(...bound, input)` - split into its
@@ -826,8 +860,15 @@ export function createActionClient(
 
       return await chain(argsSchema ? parsedArgs : undefined, schema ? parsed : undefined, async (ctx) => {
         // Checked, not run: the input passed and every middleware let it
-        // through, which is the whole answer a check wants.
-        if (checkingOnly()) return undefined
+        // through, which is the whole answer a check wants - unless the body
+        // is what checks the input, and the action said how to ask it.
+        if (checkingOnly()) {
+          if (checker) {
+            await checker({ input: parsed as never, args: parsedArgs as never, ctx: ctx as never, fields: checkedFields(), fieldErrors: fieldErrors as never })
+          }
+
+          return undefined
+        }
 
         return await fn({
           input: parsed as never,
@@ -919,6 +960,9 @@ export function createActionClient(
       refusal(next) {
         return build({ ...built, refusalSchema: next }) as never
       },
+      check(fn) {
+        return build({ ...built, checker: fn as never }) as never
+      },
       handler(fn) {
         // Delivered is what fromHost() does to the body's return: a stub's
         // result is the backend's data, anything else passes through.
@@ -1001,7 +1045,7 @@ export function createActionClient(
     }
   }
 
-  return build({ middlewares: [], schema: null, refusalSchema: null, argsSchema: null, isPublic: false })
+  return build({ middlewares: [], schema: null, refusalSchema: null, argsSchema: null, isPublic: false, checker: null })
 }
 
 // A declared action is a form's action: `<form action={save}>`, `formAction`

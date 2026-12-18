@@ -6,11 +6,13 @@ import { Honeypot } from '@rsc-kit/core/honeypot'
 import { CircleCheck } from 'lucide-react'
 import type { FormProps } from '../forms/theme.js'
 import { Button } from './components/ui/button.js'
-import { FieldGroup } from './components/ui/field.js'
+import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from './components/ui/field.js'
 import { FieldList, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
 import { Uploads } from './upload.js'
 import { FormFields } from './record-key.js'
+import { groupsOf } from './resource-form.js'
+import { Steps, stepsOf } from './steps.js'
 
 /**
  * A blueprint's form in a page, drawn with the same fields as the panel's:
@@ -18,7 +20,7 @@ import { FormFields } from './record-key.js'
  * same fields. Once sent it says so in its place - or the action redirects.
  * No card around it: it sits in the app's own page, which decides that.
  */
-export function BlueprintForm({ action, fields, values, uploads, submit, done, honeypot }: FormProps) {
+export function BlueprintForm({ action, fields, values, uploads, submit, done, honeypot, sections, steps }: FormProps) {
   const form = useRef<HTMLFormElement>(null)
   const browser = useBrowserErrors(form)
   const states = useConditions(form, fields, values)
@@ -29,7 +31,7 @@ export function BlueprintForm({ action, fields, values, uploads, submit, done, h
     <Uploads value={uploads ?? null}>
       <FormFields value={formFields}>
         <Form action={action} ref={form}>
-          {({ pending, error: server, formError: given, formRetryAfter, succeeded, data }) => {
+          {({ pending, error: server, formError: given, formRetryAfter, succeeded, data, validate, validating }) => {
             if (succeeded && done !== undefined) {
               return (
                 <p role="status" className="flex items-center gap-2 text-sm">
@@ -41,17 +43,70 @@ export function BlueprintForm({ action, fields, values, uploads, submit, done, h
 
             const error = (name: string) => browser[name] ?? server(name)
             const formError = refusedIn(messages, given, formRetryAfter)
+            const shown = { ...values, ...typed(fields, data) }
+            // For bots: the engine drops a post with it filled before the action runs.
+            const trap = honeypot !== undefined && <Honeypot name={honeypot} />
+            const refused = formError && (
+              <p role="alert" className="text-sm text-destructive">
+                {formError}
+              </p>
+            )
+
+            if (sections && sections.length > 0) {
+              const groups = groupsOf(sections, fields)
+              // A section is a heading and its fields here, not a card: the
+              // page around the form decides how it looks.
+              const body = ({ section, fields: held }: (typeof groups)[number]) => (
+                <FieldSet>
+                  {section && <FieldLegend>{section.title}</FieldLegend>}
+                  {section?.description && <FieldDescription>{section.description}</FieldDescription>}
+                  <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
+                    <FieldList fields={held} values={shown} error={error} states={states} {...(section?.columns ? { columns: section.columns } : {})} />
+                  </FieldGroup>
+                </FieldSet>
+              )
+
+              if (steps) {
+                return (
+                  <>
+                    {trap}
+                    <Steps
+                      steps={stepsOf(groups)}
+                      hidden={states.hidden}
+                      validate={validate as (...fields: string[]) => Promise<boolean>}
+                      validating={validating}
+                      pending={pending}
+                      submit={submit}
+                      busy={messages.sending}
+                      after={refused}
+                    >
+                      {body}
+                    </Steps>
+                  </>
+                )
+              }
+
+              return (
+                <FieldGroup>
+                  {groups.map((group, index) => (
+                    <div key={group.section?.title ?? `rest-${index}`}>{body(group)}</div>
+                  ))}
+                  {trap}
+                  {refused}
+                  <div>
+                    <Button type="submit" disabled={pending}>
+                      {pending ? messages.sending : submit}
+                    </Button>
+                  </div>
+                </FieldGroup>
+              )
+            }
 
             return (
               <FieldGroup>
-                <FieldList fields={fields} values={{ ...values, ...typed(fields, data) }} error={error} states={states} />
-                {/* For bots: the engine drops a post with it filled before the action runs. */}
-                {honeypot !== undefined && <Honeypot name={honeypot} />}
-                {formError && (
-                  <p role="alert" className="text-sm text-destructive">
-                    {formError}
-                  </p>
-                )}
+                <FieldList fields={fields} values={shown} error={error} states={states} />
+                {trap}
+                {refused}
                 <div>
                   <Button type="submit" disabled={pending}>
                     {pending ? messages.sending : submit}

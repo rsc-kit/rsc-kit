@@ -46,7 +46,10 @@ import { join } from 'node:path'
 // 0.58: an action's or a read's answer the app did not give loads the page
 // (+71 B), paid for by an app without subdomains shipping none of placed(),
 // User Timing without its pre-2021 fallback, and one earlier-build error
-// where there were two - the limit unchanged.
+// where there were two - the limit unchanged. A payload counted as the app's
+// whatever it carries (+13 B), for a read kept before answers were marked:
+// paid for by the error the router throws as it loads the document sharing
+// the other's text.
 const LIMIT_GZIP = 9_790
 
 // What an app ships: Vite replaces import.meta.env.DEV with false and drops

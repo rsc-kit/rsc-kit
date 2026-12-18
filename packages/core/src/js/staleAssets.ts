@@ -1,5 +1,3 @@
-import { isPayload } from "./errors.js";
-
 /**
  * A navigation that lands on a chunk that is no longer there.
  *
@@ -112,16 +110,11 @@ export function recoverFromStaleAssets(error: unknown): boolean {
  *   purpose: a tab from before a deploy. The load is this build's page. A
  *   backend's own 404 is marked, and the caller's to show.
  *
- * A payload is the app's whatever it carries: a read that opted into caching
- * was kept by a browser, a CDN or the service worker before answers were
- * marked, and comes back unmarked until it expires. No sign-in in front of
- * the app answers in Flight.
- *
  * A 413, a 429 and a 5xx keep their own handling - a body too large, a wait
  * to show on the form, a server that is down - none of which a load helps.
  * Once per url, as every load here: a read a page makes as it mounts would
  * otherwise load it for ever. The second time, the call fails as before.
  */
 export function leftFor(response: Response): boolean {
-  return response.status < 413 && !response.headers.has("X-RSC-Answered") && !isPayload(response) && loadDocumentOnce();
+  return response.status < 413 && !response.headers.has("X-RSC-Answered") && loadDocumentOnce();
 }

@@ -153,6 +153,43 @@ clean; a dependency's `import.meta.env` or `import.meta.resolve` is the
 usual cause. `--bytecode --format=esm` applies regardless: the same
 bytecode, as a module.
 
+### Compiling to machine code
+
+Bun 1.5 can compile the binary's JavaScript to machine code ahead of time.
+The scaffold has the script; it compiles the build that is already there:
+
+```bash
+bun run build
+bun run compile:aot   # bun build --compile --aot --splitting .output/server/compile.mjs --outfile dist/app
+./dist/app
+```
+
+Measured on the example app, against the plain binary:
+
+| | `compile:binary` | `compile:aot` |
+| --- | --- | --- |
+| Binary | 144 MB | 75 MB |
+| First 200 after start | 86 ms | 59 ms |
+| Memory after one request | 43 MB | 31 MB |
+| Requests per second | the same, within noise | |
+
+The pages it stores are served from the binary as from any other, and a
+deploy can name `compile:aot` where it named `compile:binary`.
+
+`--aot` is experimental in Bun, and what it changes:
+
+- It compiles for the machine it runs on. Build on the platform you deploy to.
+- A binary with [native packages](#native-packages-in-a-binary) loads them from
+  disk, and an AOT binary runs only code compiled into it. Add
+  `--aot-allow-code-from-disk` to the script; without it the binary stops at
+  start with a message naming the flag.
+- There are no module-loader hooks, so OpenTelemetry's `instrumentation-*`
+  packages, which patch `http`, `pg` and the like as they load, patch nothing.
+  The engine's [spans](/guides/instrumentation/) are calls, not patches, and
+  are still there.
+- `--trim` saves little here: the engine and its dependencies keep dynamic
+  `import()`, so most of Bun stays in.
+
 ### Native packages in a binary
 
 A binary that uses `sharp` carries sharp's files, and writes them to disk on

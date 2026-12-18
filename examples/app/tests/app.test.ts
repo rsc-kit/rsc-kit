@@ -106,9 +106,15 @@ describe('api routes', () => {
 })
 
 describe('a query over GET', () => {
-  test('refuses a read without the header, which is the csrf guard', async () => {
-    const res = await app.fetch('/_rsc/query?id=x&args=%5B%5D')
+  test('without the header, which is the csrf guard, the url is the page and nothing is read', async () => {
+    const res = await app.fetch('/?_rsc_query=x&_rsc_args=%5B%5D')
 
-    expect(res.status).toBe(400)
+    expect(res.headers.get('Content-Type')).toContain('text/html')
+  })
+
+  test('with it, an id the page does not import is a 404', async () => {
+    const res = await app.fetch('/?_rsc_query=x%23y&_rsc_args=%5B%5D', { headers: { 'X-RSC-Query': '1', 'Sec-Fetch-Site': 'same-origin' } })
+
+    expect(res.status).toBe(404)
   })
 })

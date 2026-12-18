@@ -110,7 +110,8 @@ describe('the recipes still describe this package', () => {
     expect(howTo('forms')).toContain('never a control')
   })
 
-  test('the authorization recipe says middleware does not cover actions', () => {
-    expect(howTo('authorization')).toContain('middleware does NOT run')
+  test("the authorization recipe says an action runs behind its page's middleware, and a public page's import opens it", () => {
+    expect(howTo('authorization')).toContain("runs behind the middleware of the page it was called\nfrom")
+    expect(howTo('authorization')).toContain('One a public page also imports runs there unguarded')
   })
 })

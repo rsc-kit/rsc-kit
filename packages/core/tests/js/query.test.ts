@@ -125,7 +125,15 @@ describe('sending a read', () => {
 
     expect(posted).toEqual([])
     expect(sent).toHaveLength(1)
-    expect(sent[0].url.startsWith('/_rsc/query?id=')).toBe(true)
+    // At the page it was read from, by its path alone: its own ?a=1 would
+    // split one read into an entry per filter in every cache in front.
+    expect(sent[0].url.startsWith('/listings?_rsc_query=m%23getListings&_rsc_args=')).toBe(true)
+  })
+
+  test('carries no page in a header: the url is the page', async () => {
+    await fetchQuery(reference('m#getListings'), [])
+
+    expect(sent[0].headers['X-RSC-Referer']).toBeUndefined()
   })
 
   test('carries the header the endpoint requires', async () => {
@@ -224,7 +232,7 @@ const answering = async () => ({
 
 describe('the endpoint', () => {
   const get = (search: string, headers: Record<string, string> = { [HEADER.query]: '1' }) =>
-    new Request(`https://app.test/_rsc/query${search}`, { headers })
+    new Request(`https://app.test/listings${search}`, { headers })
 
   test('answers a read and passes its cache-control through', async () => {
     let seen: unknown = null
@@ -235,7 +243,7 @@ describe('the endpoint', () => {
       return await answering()
     })
 
-    const res = await handle(get('?id=m%23one&args=%5B%5D'))
+    const res = await handle(get('?_rsc_query=m%23one&_rsc_args=%5B%5D'))
 
     expect(res?.status).toBe(200)
     expect(seen).toEqual({ id: 'm#one', args: '[]' })
@@ -254,9 +262,10 @@ describe('the endpoint', () => {
 
     // This is the CSRF guard. An <img src> can send the url but not the header,
     // and a browser preflights the header rather than sending it blind.
-    const res = await handle(get('?id=m%23one&args=%5B%5D', {}))
+    // Without it the url is the page's, and nothing is read.
+    const res = await handle(get('?_rsc_query=m%23one&_rsc_args=%5B%5D', {}))
 
-    expect(res?.status).toBe(400)
+    expect(res?.headers.get('Content-Type') ?? '').not.toContain('x-component')
     expect(ran).toBe(false)
   })
 
@@ -266,14 +275,14 @@ describe('the endpoint', () => {
     // the real action ids are, and ids are stable for a build.
     const handle = hostWith(async () => null)
 
-    expect((await handle(get('?id=m%23mutate&args=%5B%5D')))?.status).toBe(404)
+    expect((await handle(get('?_rsc_query=m%23mutate&_rsc_args=%5B%5D')))?.status).toBe(404)
   })
 
   test('refuses a missing id or args', async () => {
     const handle = hostWith(answering)
 
-    expect((await handle(get('?args=%5B%5D')))?.status).toBe(400)
-    expect((await handle(get('?id=m%23one')))?.status).toBe(400)
+    expect((await handle(get('?_rsc_args=%5B%5D')))?.status).toBe(400)
+    expect((await handle(get('?_rsc_query=m%23one')))?.status).toBe(400)
   })
 
   test('refuses an oversized url before anything decodes it', async () => {
@@ -285,22 +294,22 @@ describe('the endpoint', () => {
       return await answering()
     })
 
-    const res = await handle(get(`?id=m%23one&args=${'x'.repeat(9_000)}`))
+    const res = await handle(get(`?_rsc_query=m%23one&_rsc_args=${'x'.repeat(9_000)}`))
 
     expect(res?.status).toBe(414)
     expect(ran).toBe(false)
   })
 
-  test('a bundle built before queries existed falls through instead of throwing', async () => {
-    // Null is "not mine" — the host in front serves its 404. A throw here would
-    // turn an old bundle into a 500 on a url its own client never calls.
-    expect(await hostWith(undefined)(get('?id=m%23one&args=%5B%5D'))).toBeNull()
+  test('a bundle built before queries existed answers 404 instead of throwing', async () => {
+    // Not the page: the url is one, but what was asked was a read. A throw
+    // here would turn an old bundle into a 500.
+    expect((await hostWith(undefined)(get('?_rsc_query=m%23one&_rsc_args=%5B%5D')))?.status).toBe(404)
   })
 })
 
 describe('a read that refuses', () => {
   const get = (search: string) =>
-    new Request(`https://app.test/_rsc/query${search}`, { headers: { [HEADER.query]: '1' } })
+    new Request(`https://app.test/listings${search}`, { headers: { [HEADER.query]: '1' } })
 
   test('answers 422 with the fields, not a 200 carrying an error', async () => {
     // React strips a thrown message in production, so a refusal rendered into
@@ -312,7 +321,7 @@ describe('a read that refuses', () => {
       errors: { kind: ['must be stay or experience'] },
     }))
 
-    const res = await handle(get('?id=m%23read&args=%5B%5D'))
+    const res = await handle(get('?_rsc_query=m%23read&_rsc_args=%5B%5D'))
 
     expect(res?.status).toBe(422)
     expect(res?.headers.get('Content-Type')).toContain('application/json')
@@ -324,7 +333,7 @@ describe('a read that refuses', () => {
 
   test('and an unexpected failure is a 500 with the sanitised message', async () => {
     const handle = hostWith(async () => ({ status: 500, message: 'Something went wrong.' }))
-    const res = await handle(get('?id=m%23read&args=%5B%5D'))
+    const res = await handle(get('?_rsc_query=m%23read&_rsc_args=%5B%5D'))
 
     expect(res?.status).toBe(500)
     expect((await res?.json()) as { message: string }).toMatchObject({
@@ -334,7 +343,7 @@ describe('a read that refuses', () => {
 
   test('a refusal with a status keeps it, and its checked data rides beside the message', async () => {
     const handle = hostWith(async () => ({ status: 429, message: 'Slow down', refusal: { retryIn: 30 } }))
-    const res = await handle(get('?id=m%23read&args=%5B%5D'))
+    const res = await handle(get('?_rsc_query=m%23read&_rsc_args=%5B%5D'))
 
     expect(res?.status).toBe(429)
     expect(await res?.json()).toEqual({ message: 'Slow down', refusal: { retryIn: 30 } })
@@ -342,7 +351,7 @@ describe('a read that refuses', () => {
 
   test('a refusal is never cached', async () => {
     const handle = hostWith(async () => ({ status: 422, message: 'no' }))
-    const res = await handle(get('?id=m%23read&args=%5B%5D'))
+    const res = await handle(get('?_rsc_query=m%23read&_rsc_args=%5B%5D'))
 
     expect(res?.headers.get('Cache-Control')).toBe('private, no-store')
   })

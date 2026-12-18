@@ -255,6 +255,8 @@ export interface RscEngine {
   handleQuery?(
     id: string,
     args: string,
+    /** The page it was read from, by its component - "" for a url no route owns. Only that page's queries are answered. */
+    page: string,
     report?: (error: unknown) => string,
   ): Promise<
     | { stream: ReadableStream; cacheControl: string }
@@ -1755,9 +1757,9 @@ export function createRscHandler(
     // tree routes every host by path, and a proxy forwarding by an internal
     // name is not read as a tenant.
     //
-    // Never this package's own endpoints. The browser reads /_rsc/query
+    // Never this package's own endpoints. The browser asks for /_rsc/changes
     // whatever host its page is on, and with the segment in front it is
-    // /merchant/_rsc/query: no route, and a 404 for every read there.
+    // /merchant/_rsc/changes: no route, and a 404 for every one.
     if (siteHosts.length > 0 && !url.pathname.startsWith(HEADER.endpoints)) {
       const host = requestHost(request, url);
       const segment = hostSegment(host, siteHosts);
@@ -1780,6 +1782,19 @@ export function createRscHandler(
       }
 
       return await handleAction(request, url);
+    }
+
+    // A read, asked of the url of the page that reads it, behind the same
+    // middleware for the same reason. Told apart by its header, which a page
+    // load never carries. The origin check is depth here: a cross-origin page
+    // cannot read this answer - CORS sees to that - but it could still cause
+    // the read to run with the visitor's cookies.
+    if (request.method === "GET" && request.headers.has(HEADER.query)) {
+      if (!originAllowed(request, url, trustedOrigins)) {
+        return new Response("Cross-origin query", { status: 403 });
+      }
+
+      return await handleQuery(request, url);
     }
 
     const asPayload = pageForPayload(url.pathname);
@@ -1862,18 +1877,6 @@ export function createRscHandler(
           throw error;
         }
       });
-    }
-
-    if (request.method === "GET" && url.pathname === HEADER.queryPath) {
-      // Same check as an action, for a smaller reason: a cross-origin page
-      // cannot read this answer — CORS sees to that — but it can still cause
-      // the read to run with the visitor's cookies. A query is side-effect
-      // free by contract, so this is depth rather than the only defence.
-      if (!originAllowed(request, url, trustedOrigins)) {
-        return new Response("Cross-origin query", { status: 403 });
-      }
-
-      return await handleQuery(request, url);
     }
 
     // A tab waiting to hear that a name its page refreshes on has changed.
@@ -3357,21 +3360,17 @@ export function createRscHandler(
     request: Request,
     url: URL,
   ): Promise<Response | null> {
-    if (!engine.handleQuery) return null;
+    if (!engine.handleQuery) return new Response("Not found", { status: 404 });
 
-    // Required, and the reason is CSRF rather than routing. A GET carrying no
-    // unusual header is a SIMPLE request: any page anywhere can trigger one
-    // with <img src="…/_rsc/query?…"> and it goes out with the visitor's
-    // cookies. CORS stops them reading the answer; it does not stop the read
-    // running. This header is not CORS-safelisted, so a browser preflights it
-    // and nothing here answers a preflight — the same protection a POST
-    // carrying X-RSC-Action already had.
-    if (!request.headers.get(HEADER.query)) {
-      return new Response("Missing " + HEADER.query, { status: 400 });
-    }
-
-    const id = url.searchParams.get("id");
-    const args = url.searchParams.get("args");
+    // The header is the only way here, and the reason is CSRF as much as
+    // routing. A GET carrying no unusual header is a SIMPLE request: any page
+    // anywhere can trigger one with <img src="/orders?_rsc_query=…"> and it
+    // goes out with the visitor's cookies - and is a page load, not a read.
+    // This header is not CORS-safelisted, so a browser preflights it and
+    // nothing here answers a preflight: the protection a POST carrying
+    // X-RSC-Action has.
+    const id = url.searchParams.get(HEADER.queryId);
+    const args = url.searchParams.get(HEADER.queryArgs);
 
     if (!id || args === null)
       return new Response("Missing id or args", { status: 400 });
@@ -3382,9 +3381,19 @@ export function createRscHandler(
     if (url.search.length > MAX_QUERY)
       return new Response("Query too large", { status: 414 });
 
-    const answered = await engine.handleQuery(id, args);
+    // The page it was read from decides first whether this visitor may read
+    // here at all, and the engine answers only the queries that page reads
+    // (actionRoutes.ts), so another page's url is no way around its guard.
+    const match = matchPage(routes, url);
+    const refusal = await refuseUnlessAllowed(request, match, true);
 
-    // Unknown id and registered-but-not-a-query are the same answer on purpose.
+    if (refusal === RENDER_NOT_FOUND) return new Response("Not found", { status: 404 });
+    if (refusal) return refusal;
+
+    const answered = await engine.handleQuery(id, args, match?.route.component ?? "");
+
+    // Unknown id, registered-but-not-a-query and a query of another page's
+    // are the same answer on purpose.
     if (!answered) return new Response("No such query", { status: 404 });
 
     // The read refused. Answered as a status with the message in the body, so
@@ -3411,7 +3420,9 @@ export function createRscHandler(
         // session, and the request that carries that is the cookie. Without
         // this a shared cache keyed on the url alone hands one visitor
         // another's answer — for any query that opted out of no-store.
-        Vary: "Cookie, " + HEADER.referer,
+        // And the header, though the url already differs from the page's:
+        // the same url without it is the page.
+        Vary: "Cookie, " + HEADER.query,
       }),
     });
   }

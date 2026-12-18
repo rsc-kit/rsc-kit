@@ -21,7 +21,7 @@
 // The module still carries "use server", because that is what registers the
 // function and gives it an id — this does not invent a second registry. What
 // it adds is a mark saying the function is a READ, which the GET endpoint
-// checks before invoking anything. Without that check, `/_rsc/query?id=…`
+// checks before invoking anything. Without that check, `?_rsc_query=…`
 // would run any registered action over GET, which is the classic
 // a-crawler-emptied-the-database bug.
 

@@ -84,8 +84,8 @@ async function post(form: FormData, page: string): Promise<Response> {
   return (await handle(new Request(page, { method: 'POST', headers, body })))!
 }
 
-/** Post it to a page that shows it - the home page's greeter imports the same module - and read the answer. */
-async function callAction(form: FormData, page = 'http://app.test/'): Promise<any> {
+/** Post it to a page that shows it - the ledger's OrderForm imports createOrder - and read the answer. */
+async function callAction(form: FormData, page = 'http://app.test/ledger'): Promise<any> {
   const response = await post(form, page)
 
   expect(response.status).toBe(200)
@@ -167,7 +167,8 @@ describe.skipIf(!hasGo)('a server action validated in Go', () => {
     form.set('name', 'a crate elsewhere')
     form.set('quantity', '1')
 
-    const answer = await callAction(form, 'http://app.test/')
+    // /actions imports the whole module, createOrder with it, and has no orders section.
+    const answer = await callAction(form, 'http://app.test/actions')
 
     expect(Object.keys(answer.__rscRevalidated ?? {})).not.toContain('orders')
     expect((answer.result ?? answer).data.order).toEqual({ name: 'a crate elsewhere', quantity: 1 })

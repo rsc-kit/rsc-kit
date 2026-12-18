@@ -95,7 +95,13 @@ export const HEADER = {
    */
   query: 'X-RSC-Query',
 
-  queryPath: '/_rsc/query',
+  /**
+   * A read is asked of its page's own url, with these two in the search: the
+   * query's id and its encoded arguments. Named so no page's own search
+   * parameter is taken for them.
+   */
+  queryId: '_rsc_query',
+  queryArgs: '_rsc_args',
   /**
    * On a refresh a change triggered: which names moved, to which versions
    * (`stock@5,orders@2`). A shared section renders once per such change, and

@@ -1,8 +1,9 @@
 // A page's actions are posted to the page's own url, and the host's segment is
 // put in front as for any page - merchant.shop.test/login is
-// /merchant/login. The engine's own endpoints, /_rsc/query and the rest, are
-// matched without it: with it, merchant.shop.test/_rsc/query was
-// /merchant/_rsc/query, which nothing answers.
+// /merchant/login, and so are its reads. The engine's own endpoints,
+// /_rsc/changes and the rest, are matched without it: with it,
+// merchant.shop.test/_rsc/changes was /merchant/_rsc/changes, which nothing
+// answers.
 
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { createRscHandler } from '../../src/host'
@@ -52,8 +53,9 @@ const handle = createRscHandler({
 
       return { stream: new Blob(['0:null']).stream() }
     },
-    handleQuery: async (id: string) => {
+    handleQuery: async (id: string, _args: string, page: string) => {
       ran.push(id)
+      from = page as never
 
       return { stream: new Blob(['0:null']).stream(), cacheControl: 'no-store' }
     },
@@ -85,15 +87,16 @@ describe('on a host that is a route segment', () => {
     expect((await post({ 'x-forwarded-host': 'merchant.shop.test' }))?.status).toBe(200)
   })
 
-  test('a query is answered', async () => {
+  test("a query is answered, at the host's page", async () => {
     const res = await handle(
-      new Request('http://127.0.0.1:3000/_rsc/query?id=file%23read&args=%5B%5D', {
-        headers: { host: 'merchant.shop.test', 'X-RSC-Query': '1' },
+      new Request('http://127.0.0.1:3000/login?_rsc_query=file%23read&_rsc_args=%5B%5D', {
+        headers: { host: 'merchant.shop.test', 'X-RSC-Query': '1', 'Sec-Fetch-Site': 'same-origin' },
       }),
     )
 
     expect(res?.status).toBe(200)
     expect(ran).toEqual(['file#read'])
+    expect(from).toBe('app/merchant/login/page' as never)
   })
 
   test('health and the changes stream are found', async () => {

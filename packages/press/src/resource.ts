@@ -24,7 +24,7 @@ import type { PostedBlock } from './values.js'
 export { valuesFrom } from './values.js'
 import type { UploadScope, UploadSlot, UploadWords } from './uploading.js'
 import type { Messages } from './admin/messages.js'
-import { instantOf } from './dates.js'
+import { dayIn, here, instantOf } from './dates.js'
 import type { Condition, Derivation, Facts, Read, Situation } from './conditions.js'
 import { fieldsRead, holds, inBlock, resolved, settle, slugify } from './conditions.js'
 import type { BlueprintParts } from './forms/brand.js'
@@ -317,6 +317,11 @@ export interface Field {
    * sheet, and the record it saves is picked. Set by the panel.
    */
   quick?: QuickCreate
+  /**
+   * A date or date and time field's zone: the server's, from `TZ`, UTC when
+   * unset. What is typed is read in it and what is saved shown in it. Set by press.
+   */
+  zone?: string
   /**
    * A custom field's control: a "use client" component, which crosses to
    * the browser as a reference, as any client component does.
@@ -1261,14 +1266,14 @@ function fieldsIn(schema: FormSchema, overrides: Overrides): Field[] {
       )
     }
 
-    return connected(Object.entries(overrides).map(([name, override]) =>
+    return zoned(connected(Object.entries(overrides).map(([name, override]) =>
       withRows(withSchemas({ name, label: humanize(name), type: 'text' as FieldType, required: true, ...applied(override) }, override), null, override),
-    ))
+    )))
   }
 
   const required = new Set(json.required ?? [])
 
-  return connected(Object.entries(json.properties).map(([name, property]) => {
+  return zoned(connected(Object.entries(json.properties).map(([name, property]) => {
     const inner = typeOf(property)
     const override = overrides[name]
     // An array of an enum, or of the ids a relation picks: a select of several.
@@ -1311,7 +1316,16 @@ function fieldsIn(schema: FormSchema, overrides: Overrides): Field[] {
       ...constraintsOf(final, inner, types.includes('integer')),
       ...applied(override),
     }, override), inner.items ? typeOf(inner.items) : null, override)
-  }))
+  })))
+}
+
+/** A date or date and time field is in the server's zone, read once - `TZ` is the process's, fixed at start. */
+function zoned(fields: Field[]): Field[] {
+  for (const field of fields) {
+    if (field.type === 'datetime' || field.type === 'date') field.zone = here()
+  }
+
+  return fields
 }
 
 /**
@@ -1976,10 +1990,14 @@ export function filterQuery(filters: Filter[], given: Record<string, unknown>): 
   }
 }
 
-/** The day a value falls on, YYYY-MM-DD, for a date range: a Date, an ISO string, or a timestamp. */
-export function dayOf(value: unknown): string | null {
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10)
-  if (typeof value === 'number') return new Date(value).toISOString().slice(0, 10)
+/**
+ * The day a value falls on, YYYY-MM-DD, for a date range: a Date, an ISO
+ * string, or a timestamp. Text is the day it starts with, as a date input
+ * shows it; a Date or a timestamp falls on its day where the server is (`TZ`).
+ */
+export function dayOf(value: unknown, zone = here()): string | null {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : dayIn(value, zone)
+  if (typeof value === 'number') return dayIn(new Date(value), zone)
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10)
 
   return null

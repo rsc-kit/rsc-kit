@@ -312,7 +312,7 @@ function formatter<T extends Intl.NumberFormat | Intl.DateTimeFormat>(key: strin
 }
 
 const money = (locale: string, currency: string) => formatter(`money:${locale}:${currency}`, () => new Intl.NumberFormat(locale, { style: 'currency', currency }))
-const date = (locale: string) => formatter(`date:${locale}`, () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }))
+const date = (locale: string, zone?: string) => formatter(`date:${locale}:${zone ?? ''}`, () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', ...(zone ? { timeZone: zone } : {}) }))
 
 export function Cell({ format: shape, value, locale, currency = 'USD', messages }: CellProps) {
   locale ??= messages.locale
@@ -326,8 +326,11 @@ export function Cell({ format: shape, value, locale, currency = 'USD', messages 
       return <Badge variant={value ? 'default' : 'outline'}>{value ? messages.yes : messages.no}</Badge>
     case 'date': {
       const at = value instanceof Date ? value : new Date(String(value))
+      // A plain date is that day wherever the server is: read as midnight
+      // UTC, it is shown in UTC, or a server behind UTC shows the day before.
+      const plain = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
 
-      return Number.isNaN(at.getTime()) ? String(value ?? '') : <time dateTime={at.toISOString()}>{date(locale).format(at)}</time>
+      return Number.isNaN(at.getTime()) ? String(value ?? '') : <time dateTime={plain ? value : at.toISOString()}>{date(locale, plain ? 'UTC' : undefined).format(at)}</time>
     }
   }
 }

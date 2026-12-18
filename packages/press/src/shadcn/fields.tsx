@@ -374,10 +374,10 @@ function Control({ id, field, value, invalid }: { id: string; field: FieldSpec; 
     case 'email':
       return <Input {...shared} {...lengths} type="email" defaultValue={String(value ?? '')} />
     case 'date':
-      return <Input {...shared} type="date" defaultValue={dayOf(value)} />
+      return <Input {...shared} type="date" defaultValue={dayOf(value, field.zone)} />
     case 'datetime':
       // In UTC, both ways: the server that reads it back cannot know the visitor's zone.
-      return <Input {...shared} type="datetime-local" defaultValue={localOf(value)} />
+      return <Input {...shared} type="datetime-local" defaultValue={localOf(value, field.zone)} />
     default:
       return <Input {...shared} {...lengths} pattern={field.pattern} defaultValue={String(value ?? '')} />
   }

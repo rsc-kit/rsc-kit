@@ -226,6 +226,9 @@ export const metadata: Metadata = {
 An unset or empty variable is no base, quietly, and the URLs stay relative.
 So the same line works where `APP_URL` is only set at runtime: pages stored at
 build keep relative URLs, and pages rendered per request get the address. A
+stored page isn't rendered again, so the build lists every stored page whose
+share URLs it left relative. Set the variable for the build too, or render
+those pages per request. A
 value that isn't a URL, such as `example.com` without `https://`, is warned
 about once and treated as unset.
 

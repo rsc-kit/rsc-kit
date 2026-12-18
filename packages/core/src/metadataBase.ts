@@ -63,3 +63,38 @@ export function againstBase(value: unknown, base: URL | null, share = false): st
 export function resetMetadataBaseWarnings(): void {
   warned.clear();
 }
+
+/**
+ * The share urls a stored page's <head> left relative, as `tag "url"`. Read
+ * from the html the build wrote, so it reports what a scraper will get - a
+ * metadataBase reading a variable the build did not have shows up here and
+ * nowhere else, since a stored page is not rendered again.
+ */
+export function relativeShareUrls(html: string): string[] {
+  const end = html.indexOf("</head>");
+  const head = end === -1 ? html : html.slice(0, end);
+  const found: string[] = [];
+
+  for (const [, element, attributes] of head.matchAll(/<(meta|link)\b([^>]*)>/gi)) {
+    const attr: Record<string, string> = {};
+
+    for (const [, name, value] of attributes.matchAll(/([\w:-]+)="([^"]*)"/g)) attr[name.toLowerCase()] = value;
+
+    let tag: string | null = null;
+    let url: string | undefined;
+
+    if (element.toLowerCase() === "meta") {
+      const key = attr.property ?? attr.name ?? "";
+
+      if (/^(og:image|og:url|twitter:image)(:(secure_)?url)?$/.test(key)) [tag, url] = [key, attr.content];
+    } else if (attr.rel === "canonical") {
+      [tag, url] = ["canonical", attr.href];
+    } else if (attr.rel === "alternate" && attr.hreflang) {
+      [tag, url] = [`hreflang ${attr.hreflang}`, attr.href];
+    }
+
+    if (tag && url !== undefined && !/^[a-z][a-z0-9+.-]*:/i.test(url)) found.push(`${tag} ${JSON.stringify(url)}`);
+  }
+
+  return found;
+}

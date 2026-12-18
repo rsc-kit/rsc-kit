@@ -7,6 +7,7 @@
 // was. These are the cases a browser run cannot reach: the answer that is
 // itself missing, and the request that fails.
 
+import './productionBeforeImports'
 import './domBeforeImports'
 
 import { describe, expect, test, beforeEach } from 'bun:test'

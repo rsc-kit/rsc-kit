@@ -9,9 +9,14 @@ import { useMessages } from './messages.js'
 const QuickCreateSheet = lazy(() => import('./quick-create.js').then((module) => ({ default: module.QuickCreateSheet })))
 
 /** A select field's control, loaded by fields.tsx only for a form that has one. */
-export function SelectControl({ id, field, value, invalid }: { id: string; field: FieldSpec; value: unknown; invalid: boolean }) {
-  if (field.multiple) return <MultipleControl id={id} field={field} value={value} invalid={invalid} />
+export function SelectControl(props: { id: string; field: FieldSpec; value: unknown; invalid: boolean }) {
+  // Two components rather than an early return: the hooks below would then
+  // run only for a select of one, and React needs the same hooks every render.
+  return props.field.multiple ? <MultipleControl {...props} /> : <SingleControl {...props} />
+}
 
+/** A select of one. */
+function SingleControl({ id, field, value, invalid }: { id: string; field: FieldSpec; value: unknown; invalid: boolean }) {
   // An optional select can be left empty: its first choice is "None",
   // which arrives as "" and is left out of the values, as any empty
   // optional field is. A required one starts on its first real choice.

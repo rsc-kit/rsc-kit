@@ -172,7 +172,7 @@ describe('middleware', () => {
         ran = true
       })
 
-    expect(run()).rejects.toThrow(/without calling next/)
+    await expect(run()).rejects.toThrow(/without calling next/)
     expect(ran).toBe(false)
   })
 

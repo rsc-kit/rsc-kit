@@ -1112,7 +1112,7 @@ describe('host functions', () => {
 
     createRscHandler({ engine: engine as never, manifest, rpc: { known: () => 1 } })
 
-    expect(engine.callHost('typo')).rejects.toThrow(/No host function named "typo"/)
+    await expect(engine.callHost('typo')).rejects.toThrow(/No host function named "typo"/)
   })
 })
 

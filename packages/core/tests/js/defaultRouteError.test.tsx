@@ -1,3 +1,4 @@
+import "./productionBeforeImports";
 import { registerDom } from "./dom";
 
 registerDom();
@@ -62,8 +63,7 @@ describe("the default error page", () => {
     const html = (node: unknown) => JSON.stringify(node);
     const rendered = html(DefaultRouteError({ error, reset: () => {} }));
 
-    // Under bun test import.meta.env.DEV is unset, so this is the production
-    // face: the digest, never the message.
+    // The production face: the digest, never the message.
     expect(rendered).toContain("abc123");
     expect(rendered).not.toContain("original_key");
     expect(rendered).toContain("Something went wrong");

@@ -183,7 +183,7 @@ export async function blockedOrder(form: FormData) {
 }
 
 // useAction's onSuccess gets the data, as for an action built on the client.
-export function stubAsHookAction() {
+export function useStubAsHookAction() {
   return useAction(storeOrder, {
     onSuccess: (order) => {
       const id: number = order.id

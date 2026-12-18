@@ -87,7 +87,7 @@ describe('a blueprint\'s form', () => {
   })
 
   test('that was never defined is not found', async () => {
-    expect(submitForm('nowhere', null, submit({}))).rejects.toThrow('no form named nowhere')
+    await expect(submitForm('nowhere', null, submit({}))).rejects.toThrow('no form named nowhere')
   })
 })
 

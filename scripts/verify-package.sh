@@ -53,7 +53,7 @@ const { readFileSync } = await import('node:fs')
 // every client component silently becomes a server one.
 for (const f of ['js/Link', 'js/Form', 'js/SegmentBoundary', 'js/RedirectBoundary', 'js/useFlash']) {
   const first = readFileSync(`node_modules/@rsc-kit/core/dist/${f}.js`, 'utf8').split('\n')[0]
-  if (!first.startsWith('"use client"')) throw new Error(`${f}: directive is not first — got ${first}`)
+  if (!/^['"]use client['"]/.test(first)) throw new Error(`${f}: directive is not first — got ${first}`)
 }
 console.log('  every entry imports, client directives intact')
 PROBE

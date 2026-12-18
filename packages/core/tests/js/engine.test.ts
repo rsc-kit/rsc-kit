@@ -711,6 +711,17 @@ describe("server actions", () => {
     ).rejects.toMatchObject({ unknownAction: true });
   });
 
+  // Per export, not per file: the page imports postedFromPage alone, and
+  // greet is beside it in actions.ts.
+  test("posted to a page that imports another action of its file, it is unknown there", async () => {
+    const orders = { component: "app/host-guard-orders/[order]/page", props: {}, layouts: ["app/layout"], loadings: [], parallelSlots: {} };
+
+    await expect(engine.handleAction(serverActionId("greet"), JSON.stringify(["ada"]), "text/plain", orders)).rejects.toMatchObject({
+      unknownAction: true,
+    });
+    await expect(engine.handleAction(serverActionId("postedFromPage"), JSON.stringify([]), "text/plain", orders)).resolves.toBeDefined();
+  });
+
   test("an action with a schema validates on the server", async () => {
     // The validating helper is shared with the form in the browser. Marked
     // "use client", the server's copy was a client-reference stub, and every
@@ -2468,5 +2479,26 @@ describe("a layout's generateMetadata", () => {
 
     expect(html).toContain("<title>Shelf 4 · RSC</title>");
     expect(html).toContain('name="description" content="Everything on shelf 4"');
+  });
+});
+
+// A query is asked of the page that reads it, and answered only there - as an
+// action is - so a page's guard is its reads' guard too.
+describe("queries, by page", () => {
+  const read = (name: string, page: string) => engine.handleQuery(serverActionId(name), "[]", page);
+
+  test("the page that imports a query is answered it", async () => {
+    const answered = await read("openTotals", "app/reads/page");
+
+    expect(answered && "stream" in answered).toBe(true);
+  });
+
+  test("not the query beside it in the file", async () => {
+    expect(await read("ledgerSecret", "app/reads/page")).toBeNull();
+  });
+
+  test("and not at a page that imports neither", async () => {
+    expect(await read("openTotals", "app/page")).toBeNull();
+    expect(await read("openTotals", "")).toBeNull();
   });
 });

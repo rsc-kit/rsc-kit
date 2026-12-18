@@ -112,7 +112,7 @@ describe('a <Form> posted without a runtime', () => {
     // straight through this path - a 500 for a handle that was taken.
     const id = Object.keys(fields).find((name) => name.startsWith('$ACTION_ID_'))!.slice('$ACTION_ID_'.length).split('#')[0]
     const response = await handle(
-      new Request('https://app.test/subscribe', {
+      new Request('https://app.test/actions', {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://app.test' },
         body: new URLSearchParams({
@@ -243,7 +243,7 @@ describe("an action's host calls", () => {
   test('go alone from a form posted with no JavaScript', async () => {
     const bodies = await sent(async () => {
       const response = await handle(
-        new Request('https://app.test/subscribe', {
+        new Request('https://app.test/actions', {
           method: 'POST',
           headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://app.test' },
           body: new URLSearchParams({

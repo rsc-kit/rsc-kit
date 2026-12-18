@@ -38,7 +38,7 @@ import { tailwindSourceWarnings } from "./tailwindSource.js";
 import { stampDisplayNames } from "./stableNames.js";
 import type { PrerenderResult } from "./prerender.js";
 import { ACTIONS_FILE, REPORT_FILE, buildReport, type ActionsFile } from "./buildReport.js";
-import { actionRoutes } from "./actionRoutes.js";
+import { actionRoutes, actionsReached, importedNames } from "./actionRoutes.js";
 import { contractPath, edgeGuarded, edgeMarker, edgeShells, edgeStatic } from "./edgeShells.js";
 import { EDGE, EDGE_HEADERS } from "./headers.js";
 import { claimDevServer, recordDevServerUrl, releaseDevServer, secondDevServerMessage, startedAtATerminal, waitForDevServer } from "./devLock.js";
@@ -74,7 +74,7 @@ import {
   rootFileType,
 } from "./metadataRoutes.js";
 import { ownHosts } from "./hostRouting.js";
-import { specificity } from "./routing.js";
+import { matchRoute, specificity } from "./routing.js";
 import { unrollBarrelImports } from "./barrelImports.js";
 import type { MetadataRouteKind } from "./metadataRoutes.js";
 import { shadowedRootFileMessage, shadowedRootFiles } from "./shadowedRootFiles.js";
@@ -7870,6 +7870,7 @@ async function renderRevalidated(target: string, page: PageContext, skipElsewher
 export async function handleQuery(
   id: string,
   args: string,
+  page: string,
   report?: (error: unknown) => string,
 ): Promise<
   | { stream: ReadableStream; cacheControl: string }
@@ -7894,8 +7895,12 @@ export async function handleQuery(
 
   // And null for a read nobody declared, as an action is answered - see
   // refuseUndeclared().
+  // And null for one the page it was asked of does not read: a read is as
+  // guarded as its page, and another page's url would otherwise be a way
+  // past that page's middleware. See refuseElsewhere().
   try {
     refuseUndeclared(id, fn)
+    refuseElsewhere(id, fn, page)
   } catch {
     return null
   }
@@ -7972,7 +7977,7 @@ async function knownAction(actionId: string): Promise<(...args: unknown[]) => un
 function refuseElsewhere(actionId: string, action: unknown, page: string): void {
   if (actionAllowedOn(__actionRoutes, page, actionId) || actionStanding(action as never) === 'engine') return
 
-  console.warn('[rsc-kit] ' + actionId + ' was posted to a page that does not show it (' + (page || 'no route') + '), and was answered as unknown.')
+  console.warn('[rsc-kit] ' + actionId + ' was called at a page that does not show it (' + (page || 'no route') + '), and was answered as unknown.')
 
   throw Object.assign(new Error('Unknown server action'), { unknownAction: true })
 }
@@ -10432,6 +10437,14 @@ const ACTION_ROUTES_ID = "virtual:rsc-kit/action-routes";
 const scannedGraphs: { server?: Map<string, string[]>; client?: Map<string, string[]> } = {};
 
 /**
+ * What each module imports by name, per scan environment: importer to the id
+ * it imports to the names it takes. Read off the source before the scan strips
+ * it to bare imports; a module that did not parse has no entry, which is all
+ * of its imports' names - the safe side.
+ */
+const scannedNames: Record<string, Map<string, Map<string, string[]>>> = {};
+
+/**
  * Each page's files, by the key a request is matched to: the route's
  * component, and "" for a url no route owns, which renders the root's
  * not-found inside the root layouts. An interception is shown at its target's
@@ -10509,6 +10522,65 @@ function actionRoutesPlugin(): Plugin {
 
   return {
     name: "rsc-kit:action-routes",
+    // The same question in development, asked of the graphs the dev server
+    // holds so far: a warning where a build will answer 404. Here, in front,
+    // because the engine may run in another worker that cannot see these
+    // graphs. Per module rather than per export, and only what has loaded -
+    // which is why it warns rather than refuses.
+    configureServer(server) {
+      const manager = resolvedConfig ? getPluginApi(resolvedConfig)?.manager : undefined;
+
+      if (!manager) return;
+
+      type Graph = { getModuleById(id: string): { importedModules: Set<{ id: string | null }> } | undefined };
+      const graph = (name: string) => (server.environments as Record<string, { moduleGraph: Graph } | undefined>)[name]?.moduleGraph;
+      const imported = (names: string[]) => (id: string) =>
+        names.flatMap((name) => [...(graph(name)?.getModuleById(id)?.importedModules ?? [])].flatMap((node) => (node.id ? [node.id] : [])));
+      const said = new Set<string>();
+
+      // First in the stack: a framework's dev handler (Nitro's) answers every
+      // request it is given and calls no next().
+      const check = (req: import("node:http").IncomingMessage, _res: unknown, next: () => void) => {
+        const id = req.method === "POST" ? req.headers["x-rsc-action"] : req.method === "GET" && req.headers["x-rsc-query"] ? new URL(req.url ?? "/", "http://dev").searchParams.get("_rsc_query") : undefined;
+
+        if (typeof id !== "string" || !id.includes("#")) return next();
+
+        try {
+          const path = new URL(req.url ?? "/", "http://dev").pathname;
+          const page = matchRoute(routeManifest(), path, null)?.route.component ?? "";
+          const files = actionRoutePages()[page] ?? [];
+          const serverReferences = new Map<string, string>();
+
+          for (const [module, meta] of manager.serverReferences.metaMap) serverReferences.set(module, meta.referenceKey);
+
+          const key = id.slice(0, id.indexOf("#"));
+          const module = [...serverReferences].find(([, k]) => k === key)?.[0];
+          const clientReferences = new Map<string, string[]>();
+
+          for (const [module, meta] of Object.entries(manager.clientReferenceMetaMap as Record<string, { importId: string }>)) {
+            clientReferences.set(module, [...new Set([module, meta.importId])]);
+          }
+
+          // The engine's own actions are every page's.
+          const engines = module !== undefined && module.startsWith(packageDir);
+          const reached = actionsReached(files, { server: imported(["rsc"]), client: imported(["ssr", "client"]), serverReferences, clientReferences });
+
+          if (module !== undefined && !engines && !reached.includes(key + "#*") && !said.has(path + " " + id)) {
+            said.add(path + " " + id);
+            server.config.logger.warn(
+              `[rsc-kit] ${id} was called at ${path}, whose page does not import it. ` +
+                `Development answers it; a build answers 404 - import it in a file of this page, or call it from a page that does.`,
+            );
+          }
+        } catch {
+          // A check, never a reason a request fails.
+        }
+
+        next();
+      };
+
+      (server.middlewares as unknown as { stack: { route: string; handle: unknown }[] }).stack.unshift({ route: "", handle: check });
+    },
     resolveId(id) {
       if (id === ACTION_ROUTES_ID) return "\0" + id;
     },
@@ -10532,14 +10604,55 @@ function actionRoutesPlugin(): Plugin {
         clientReferences.set(id, [...new Set([id, meta.importId])]);
       }
 
+      const named = (environment: string) => (importer: string, imported: string) =>
+        scannedNames[environment]?.get(importer.split("?")[0]!)?.get(imported.split("?")[0]!);
+
       const table = actionRoutes(actionRoutePages(), {
         server: (id) => server.get(id) ?? [],
         client: (id) => client.get(id) ?? [],
+        names: (importer, imported, side) => named(side === "server" ? "rsc" : "ssr")(importer, imported),
         serverReferences,
         clientReferences,
       });
 
       return `export default ${JSON.stringify(table)}\n`;
+    },
+    transform: {
+      order: "pre",
+      async handler(code, id) {
+        if (this.environment.mode !== "build" || !/\.[cm]?[jt]sx?(\?|$)/.test(id) || id.includes("\0")) return;
+
+        const manager = resolvedConfig ? getPluginApi(resolvedConfig)?.manager : undefined;
+
+        if (!manager?.isScanBuild || !/\bimport\b|\bexport\b/.test(code)) return;
+
+        let names: Map<string, Set<string>>;
+
+        try {
+          const lang = /\.([cm]?)(tsx?|jsx?)(\?|$)/.exec(id)?.[2] as "js" | "jsx" | "ts" | "tsx";
+
+          names = importedNames(parseAst(code, { lang }), code);
+        } catch {
+          return;
+        }
+
+        const byId = new Map<string, string[]>();
+
+        for (const [specifier, taken] of names) {
+          const resolved = await this.resolve(specifier, id).catch(() => null);
+
+          if (!resolved || resolved.external) continue;
+
+          const at = resolved.id.split("?")[0]!;
+          const all = new Set([...(byId.get(at) ?? []), ...taken]);
+
+          byId.set(at, [...all]);
+        }
+
+        const environment = (scannedNames[this.environment.name] ??= new Map());
+
+        environment.set(id.split("?")[0]!, byId);
+      },
     },
     buildEnd() {
       if (this.environment.mode !== "build") return;

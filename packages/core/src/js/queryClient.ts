@@ -17,14 +17,11 @@
 // `fetchQuery(getListings, [kind])` is the same call as a GET. Nothing has to
 // know a list of query ids, on either side of the build.
 
-/** Where reads are answered. Must match HEADER.queryPath on the server. */
-const QUERY_PATH = '/_rsc/query'
-
 /**
  * Sent on every read, and required by the endpoint.
  *
  * Not decoration. A GET with no unusual header is a *simple* request, so any
- * page anywhere can trigger one with `<img src="…/_rsc/query?…">` and it goes
+ * page anywhere can trigger one with `<img src="/orders?_rsc_query=…">` and it goes
  * out with the visitor's cookies — CORS stops the attacker reading the answer,
  * but the read still runs. This header is not CORS-safelisted, so the browser
  * preflights it, and nothing here answers a preflight.
@@ -177,7 +174,11 @@ async function send(id: string, args: unknown[]): Promise<unknown> {
   // is the only thing it loses.
   if (typeof encoded !== 'string') return await post(id, args, 'an argument contained a File')
 
-  const url = `${QUERY_PATH}?id=${encodeURIComponent(id)}&args=${encodeURIComponent(encoded)}`
+  // Asked of the page that reads it, as an action is posted to it: that
+  // page's middleware decides first, and it answers only its own queries.
+  // Its path alone - its own search would split one read into an entry per
+  // filter in every cache in front. Must match HEADER.queryId and queryArgs.
+  const url = `${window.location.pathname}?_rsc_query=${encodeURIComponent(id)}&_rsc_args=${encodeURIComponent(encoded)}`
 
   if (url.length > MAX_URL) return await post(id, args, 'the arguments are too large for a url')
 
@@ -185,9 +186,6 @@ async function send(id: string, args: unknown[]): Promise<unknown> {
     headers: {
       [QUERY_HEADER]: '1',
       Accept: 'text/x-component',
-      // Where the read came from. Same reason an action sends it: a host that
-      // guards by route needs to know which page is asking.
-      'X-RSC-Referer': window.location.pathname + window.location.search,
     },
   })
 
@@ -207,24 +205,28 @@ async function send(id: string, args: unknown[]): Promise<unknown> {
  */
 async function failureFrom(res: Response): Promise<Error> {
   const body = await res.text().catch(() => '')
+  let parsed: { message?: string; errors?: Record<string, string[]>; refusal?: unknown } = {}
 
   try {
-    const parsed = JSON.parse(body) as { message?: string; errors?: Record<string, string[]>; refusal?: unknown }
-    const error = new Error(parsed.message || `Query failed: ${res.status}`) as Error & {
-      errors?: unknown
-      refusal?: unknown
-      status?: number
-    }
+    parsed = JSON.parse(body)
+  } catch {}
 
-    if (parsed.errors) error.errors = parsed.errors
-    // The data a refusal declared with .refusal(schema), checked on the server.
-    if (parsed.refusal !== undefined) error.refusal = parsed.refusal
-    error.status = res.status
-
-    return error
-  } catch {
-    return new Error(body || `Query failed: ${res.status}`)
+  const error = new Error(parsed.message || body || `Query failed: ${res.status}`) as Error & {
+    errors?: unknown
+    refusal?: unknown
+    status?: number
+    redirect?: string
   }
+
+  if (parsed.errors) error.errors = parsed.errors
+  // The data a refusal declared with .refusal(schema), checked on the server.
+  if (parsed.refusal !== undefined) error.refusal = parsed.refusal
+  // The page's middleware sent this visitor elsewhere: where, for the app to
+  // decide whether to follow. A read does not move the page on its own.
+  error.redirect = res.headers.get('X-RSC-Redirect') ?? undefined
+  error.status = res.status
+
+  return error
 }
 
 /**

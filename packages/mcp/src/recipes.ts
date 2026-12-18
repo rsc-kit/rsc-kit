@@ -645,11 +645,16 @@ export const admin = client.use(async ({ ctx, next }) => {
 
 An action is POSTED TO THE URL OF THE PAGE IT WAS CALLED FROM, so that page's
 \`middleware.ts\` runs first, and a proxy/CDN rule on /admin guards the admin
-actions too. In a build a page answers only the actions its own files reach
-(page, layouts, the client components they import); any other id is a 404.
-In dev that per-page check is off. An action a public page also imports can
-be called there - that is why the check still goes here. Queries
-(GET /_rsc/query) run no page's middleware: guard each.
+actions too. A QUERY IS ASKED OF ITS PAGE'S URL the same way (GET
+/orders?_rsc_query=<id>&_rsc_args=...), behind the same middleware. In a build
+a page answers only the actions and queries its own files import (page,
+layouts, the client components they import), PER EXPORT - importing
+submitForm from a file is not deleteRecord beside it; import * is all of
+them; any other id is a 404. Dev answers them all and WARNS where a build
+will 404. An action or query a public page also imports can be called there -
+that is why the check still goes here. Middleware and this .use() ask the
+same question in one request: wrap the lookup in cache() (core/cache) and it
+runs once.
 
 The built action is typed by its schema: createPost({ title: 1 }) fails the
 typecheck; FormData is accepted beside it (how <Form> calls it). It always
@@ -1344,8 +1349,10 @@ refusalRetryAfter (rsc-kit/laravel 0.39 sends the throttle's; Go 0.29: return
 rsckit.RefuseFor(wait, "Too many attempts.") instead of Refuse(429, ...)). Floods: the CDN's rate limiting, not the app. Do NOT key on
 X-Forwarded-For yourself - the visitor writes it.
 
-**An action or a query**: middleware does NOT run — they render no route. Build
-them from an action client so the check cannot be forgotten. See the
+**An action or a query** runs behind the middleware of the page it was called
+from - its url is that page's - and a page answers only the ones it imports.
+One a public page also imports runs there unguarded, so build them from an
+action client too and the check cannot be forgotten. See the
 \`action-client\` topic.
 
 **Authorise on identity, not arguments.** \`deletePost(id)\` that trusts the id

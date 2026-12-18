@@ -163,21 +163,59 @@ curl -X POST https://shop.test/orders \
 The browser posts an action to the url of the page it was called from, so
 the page's `middleware.ts` runs first, and anything in front of your app
 that guards that url guards the action too. A proxy or CDN rule that
-protects `/admin` protects every action the admin pages call.
+protects `/admin` protects every action the admin pages call. A
+[query](/guides/queries/) is asked of its page's url the same way, and runs
+behind the same middleware.
 
-In a build, a page answers only the actions its own files reach: the page,
-its layouts, and every component and client component they import. Posting
-an admin action to `/` answers `404`, the same as an id that doesn't exist,
-so another page's url is no way around the guard.
+In a build, a page answers only the actions and queries its own files import:
+the page, its layouts, and every component and client component they import.
+It is per export: a page that imports `submitForm` from a file is answered
+`submitForm`, not the `deleteRecord` beside it. `import * as` counts as all of
+them. Posting an admin action to `/` answers `404`, the same as an id that
+doesn't exist, so another page's url is no way around the guard.
 
-<Aside type="caution" title="An action is as open as the most open page that shows it">
-  An action that a public page also imports can be called there, without the
-  admin middleware. Guard the action itself as well, as below. In
-  development the per-page check is off, and any page answers any action.
+In development every page answers every action, and the dev server warns when
+one is called at a page that doesn't import it - the call a build will answer
+with `404`.
+
+<Aside type="caution" title="An action is as open as the most open page that imports it">
+  An action or query that a public page also imports can be called there,
+  without the admin middleware. Guard the action itself as well, as below.
 </Aside>
 
-[Queries](/guides/queries/) are reads at their own url, `/_rsc/query`, and no
-page's middleware runs for them. Guard each one.
+### Asking once, in the middleware and the action
+
+The page's middleware and the action's own `.use()` usually ask the same
+question - who is this? - in the same request. Wrap the lookup in
+[`cache()`](/guides/caching/) and the second asks nothing:
+
+```ts title="src/session.ts"
+import { cache } from '@rsc-kit/core/cache'
+
+export const currentUser = cache(async () => db.user(await sessionId()))
+```
+
+```ts title="src/app/admin/middleware.ts"
+export default async function middleware() {
+  if (!(await currentUser())?.isAdmin) redirect('/login')
+}
+```
+
+```ts title="src/server/client.ts"
+export const admin = base.use(async ({ next }) => {
+  const user = await currentUser()   // answered by the middleware's lookup
+
+  if (!user?.isAdmin) throw new ServerAuthorizationError()
+
+  return next({ ctx: { user } })
+})
+```
+
+Keep both checks. The middleware is the page's guard, and the action's is the
+one that still holds when a public page imports it too. A backend's middleware
+(`export const middleware = ['auth']`) runs in its own request, so a Laravel or
+Go guard is a second lookup on that side; its own request cache handles it
+there.
 
 ### Every action says who may call it
 

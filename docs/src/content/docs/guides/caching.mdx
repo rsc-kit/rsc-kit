@@ -38,6 +38,12 @@ never sees another's data.
 React's `cache()` is the same idea, but it isn't open yet when middleware runs,
 which is where the duplicate lookups start.
 
+An action or a query runs behind its page's middleware, in the same request,
+so the lookup the middleware made answers the action's own `.use()` too - see
+[Asking once, in the middleware and the action](/guides/authorization/#asking-once-in-the-middleware-and-the-action).
+After an action writes, the answers are forgotten before the page re-renders,
+so the re-render reads what the action changed.
+
 ## Arguments
 
 Arguments are compared the way React compares them: primitives by value,

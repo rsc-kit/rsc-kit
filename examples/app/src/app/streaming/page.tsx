@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Streaming' }
  * serialises it as a pending row in the payload, and the client component
  * resolves it with `use()`. So the shell is written immediately, each boundary
  * fills when its own query answers, and the browser never asks for anything —
- * open the network panel and there is no /_rsc/query request at all.
+ * open the network panel and there is no ?_rsc_query request at all.
  */
 export default function StreamingPage() {
   return (

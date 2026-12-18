@@ -10,6 +10,7 @@ import { ActionRefusal, createActionClient, limitOf, refuse } from '../../src/ac
 import { limitedResult, throwForFailedAction } from '../../src/js/errors'
 import { after, cookies } from '../../src/request'
 import { redirect } from '../../src/redirect'
+import { cache } from '../../src/cache'
 import { recordNotFound } from '../../src/notFound'
 import { interpretReply } from '../../src/hostCalls'
 import { describe, expect, test } from 'bun:test'
@@ -485,6 +486,162 @@ describe('the request the browser makes', () => {
   })
 })
 
+// A read is asked of the page that reads it, as an action is posted to it, and
+// for the same reason: the page's middleware - a proxy's in front, the route's
+// own middleware.ts here, the backend's through hostMiddleware - is its guard.
+describe('queries', () => {
+  const answered = () => ({ stream: new ReadableStream({ start: (c) => c.close() }), cacheControl: 'private, no-store' })
+
+  function guardedBy(middleware: (component: string) => Promise<void>) {
+    const engine = fakeEngine() as ReturnType<typeof fakeEngine> & Record<string, unknown>
+    const read: { id: string; page: string }[] = []
+    const guarded: string[] = []
+
+    engine.handleQuery = async (id: string, _args: string, page: string) => {
+      read.push({ id, page })
+
+      return answered()
+    }
+    engine.runRouteMiddleware = async (component: string) => {
+      guarded.push(component)
+      await middleware(component)
+    }
+
+    const admin = manifestOf({ '/admin': ['app/layout'], '/': [] })
+
+    for (const route of admin.routes) if (route.component === 'app/admin/page') route.middleware = ['app/admin/middleware']
+
+    const handle = createRscHandler({ engine: engine as never, manifest: admin })
+    const ask = (path: string, headers: Record<string, string> = {}) =>
+      handle(new Request(`http://x${path}?_rsc_query=file%23orders&_rsc_args=%5B%5D`, { headers: { 'X-RSC-Query': '1', ...headers } }))
+
+    return { ask, read, guarded }
+  }
+
+  test("are asked of their page, which runs its middleware first and names itself to the engine", async () => {
+    const { ask, read, guarded } = guardedBy(async () => {})
+    const res = (await ask('/admin'))!
+
+    expect(res.status).toBe(200)
+    expect(guarded).toEqual(['app/admin/page'])
+    expect(read).toEqual([{ id: 'file#orders', page: 'app/admin/page' }])
+    // The url without the header is the page; a cache must keep them apart.
+    expect(res.headers.get('Vary')).toBe('Cookie, X-RSC-Query')
+  })
+
+  test("a page's middleware that redirects keeps the read from running", async () => {
+    const { ask, read } = guardedBy(async () => redirect('/login' as never))
+    const res = (await ask('/admin'))!
+
+    expect(read).toHaveLength(0)
+    // Where to, for the app to decide: fetchQuery rejects with it.
+    expect(res.status).toBe(204)
+    expect(res.headers.get('X-RSC-Redirect')).toBe('/login')
+  })
+
+  test("a page's middleware that refuses answers with the refusal's status", async () => {
+    const { ask, read } = guardedBy(async () => {
+      throw Object.assign(new Error('Not yours'), { refusalStatus: 403 })
+    })
+
+    expect((await ask('/admin'))?.status).toBe(403)
+    expect(read).toHaveLength(0)
+  })
+
+  test('the backend\'s middleware guards a read as it guards the page', async () => {
+    // hostMiddleware is run by the same runRouteMiddleware: a route guarded
+    // only by Laravel's auth is guarded for its reads too.
+    const engine = fakeEngine() as ReturnType<typeof fakeEngine> & Record<string, unknown>
+    let read = false
+
+    engine.handleQuery = async () => {
+      read = true
+
+      return answered()
+    }
+    engine.runRouteMiddleware = async () => {
+      throw Object.assign(new Error('Unauthenticated.'), { name: 'ServerAuthenticationError' })
+    }
+
+    const m = manifestOf({ '/billing': [] })
+
+    m.routes[0]!.hostMiddleware = ['auth']
+
+    const res = await createRscHandler({ engine: engine as never, manifest: m })(
+      new Request('http://x/billing?_rsc_query=file%23invoices&_rsc_args=%5B%5D', { headers: { 'X-RSC-Query': '1' } }),
+    )
+
+    expect(res?.status).toBe(401)
+    expect(read).toBe(false)
+  })
+
+  test('a public page runs no middleware, and the engine decides whether it reads that query', async () => {
+    // The engine answers null for a query the page does not import, which is
+    // how an admin read asked of / stays an unknown id there.
+    const { ask, read, guarded } = guardedBy(async () => {})
+
+    await ask('/')
+
+    expect(guarded).toEqual([])
+    expect(read).toEqual([{ id: 'file#orders', page: 'app/page' }])
+  })
+
+  test('a query the page does not read is a 404', async () => {
+    const engine = fakeEngine() as ReturnType<typeof fakeEngine> & Record<string, unknown>
+
+    engine.handleQuery = async () => null
+
+    const res = await createRscHandler({ engine: engine as never, manifest: manifestOf({ '/': [] }) })(
+      new Request('http://x/?_rsc_query=admin%23orders&_rsc_args=%5B%5D', { headers: { 'X-RSC-Query': '1' } }),
+    )
+
+    expect(res?.status).toBe(404)
+  })
+
+  // The pattern the guides recommend: the page's middleware and the read's
+  // own guard ask the same question, and cache() answers it once a request.
+  test("a lookup the page's middleware and the query both make runs once", async () => {
+    let looked = 0
+    const currentUser = cache(async () => {
+      looked++
+
+      return { id: 1 }
+    })
+    const engine = fakeEngine() as ReturnType<typeof fakeEngine> & Record<string, unknown>
+
+    engine.handleQuery = async () => {
+      await currentUser()
+
+      return answered()
+    }
+    engine.runRouteMiddleware = async () => {
+      await currentUser()
+    }
+
+    const m = manifestOf({ '/admin': [] })
+
+    m.routes[0]!.middleware = ['app/admin/middleware']
+
+    const handle = createRscHandler({ engine: engine as never, manifest: m })
+    const get = () => handle(new Request('http://x/admin?_rsc_query=file%23orders&_rsc_args=%5B%5D', { headers: { 'X-RSC-Query': '1' } }))
+
+    expect((await get())?.status).toBe(200)
+    expect(looked).toBe(1)
+    // And per request, never across two.
+    await get()
+    expect(looked).toBe(2)
+  })
+
+  test('a cross-site read is refused before any middleware runs', async () => {
+    const { ask, read, guarded } = guardedBy(async () => {})
+    const res = await ask('/admin', { 'Sec-Fetch-Site': 'cross-site' })
+
+    expect(res?.status).toBe(403)
+    expect(guarded).toEqual([])
+    expect(read).toHaveLength(0)
+  })
+})
+
 describe('server actions', () => {
   const manifest = manifestOf({ '/': [], '/docs/[slug]': ['app/layout'] })
 
@@ -532,6 +689,72 @@ describe('server actions', () => {
     // Answered as an action's redirect is: the destination in a header.
     expect(answer.status).toBe(204)
     expect(answer.headers.get('X-RSC-Redirect')).toBe('/login')
+  })
+
+  test("a page's middleware that refuses answers the action with the refusal's status", async () => {
+    const engine = fakeEngine()
+
+    ;(engine as { runRouteMiddleware?: unknown }).runRouteMiddleware = async () => {
+      throw Object.assign(new Error('Not yours'), { refusalStatus: 403 })
+    }
+
+    const admin = manifestOf({ '/admin': ['app/layout'] })
+
+    for (const route of admin.routes) route.middleware = ['app/admin/middleware']
+
+    const answer = await createRscHandler({ engine: engine as never, manifest: admin })(
+      new Request('http://x/admin', { method: 'POST', headers: { 'X-RSC-Action': 'file#save' }, body: '[]' }),
+    )
+
+    expect(answer?.status).toBe(403)
+    expect(engine.calls.action).toHaveLength(0)
+  })
+
+  test("the backend's middleware guards the action as it guards the page", async () => {
+    const engine = fakeEngine()
+
+    ;(engine as { runRouteMiddleware?: unknown }).runRouteMiddleware = async () => {
+      throw Object.assign(new Error('Unauthenticated.'), { name: 'ServerAuthenticationError' })
+    }
+
+    const billing = manifestOf({ '/billing': [] })
+
+    billing.routes[0]!.hostMiddleware = ['auth']
+
+    const answer = await createRscHandler({ engine: engine as never, manifest: billing })(
+      new Request('http://x/billing', { method: 'POST', headers: { 'X-RSC-Action': 'file#pay' }, body: '[]' }),
+    )
+
+    expect(answer?.status).toBe(401)
+    expect(engine.calls.action).toHaveLength(0)
+  })
+
+  test("a lookup the page's middleware and the action both make runs once", async () => {
+    let looked = 0
+    const currentUser = cache(async () => {
+      looked++
+
+      return { id: 1 }
+    })
+    const engine = fakeEngine(async () => {
+      await currentUser()
+    })
+
+    ;(engine as { runRouteMiddleware?: unknown }).runRouteMiddleware = async () => {
+      await currentUser()
+    }
+
+    const admin = manifestOf({ '/admin': [] })
+
+    admin.routes[0]!.middleware = ['app/admin/middleware']
+
+    const answer = await createRscHandler({ engine: engine as never, manifest: admin })(
+      new Request('http://x/admin', { method: 'POST', headers: { 'X-RSC-Action': 'file#save' }, body: '[]' }),
+    )
+
+    expect(answer?.status).toBe(200)
+    expect(engine.calls.action).toHaveLength(1)
+    expect(looked).toBe(1)
   })
 
   test('a redirect thrown from the action is the instruction the client follows, not a 500', async () => {

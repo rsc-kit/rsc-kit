@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import Link from '@rsc-kit/core/Link'
 import { Copy, LayoutDashboard, Plus, Table2 } from 'lucide-react'
 import { format } from '../admin/messages.js'
+import { here } from '../dates.js'
 import type { BrandProps, CellProps, DashboardProps, FormProps, IndexProps, LoadingProps, PluginsProps, ShellProps } from '../admin/theme.js'
 import { Badge } from './components/ui/badge.js'
 import { Button } from './components/ui/button.js'
@@ -312,7 +313,8 @@ function formatter<T extends Intl.NumberFormat | Intl.DateTimeFormat>(key: strin
 }
 
 const money = (locale: string, currency: string) => formatter(`money:${locale}:${currency}`, () => new Intl.NumberFormat(locale, { style: 'currency', currency }))
-const date = (locale: string, zone?: string) => formatter(`date:${locale}:${zone ?? ''}`, () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', ...(zone ? { timeZone: zone } : {}) }))
+// Keyed by zone, the server's included: a formatter made without one keeps the TZ it was made in.
+const date = (locale: string, zone: string) => formatter(`date:${locale}:${zone}`, () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: zone }))
 
 export function Cell({ format: shape, value, locale, currency = 'USD', messages }: CellProps) {
   locale ??= messages.locale
@@ -330,7 +332,7 @@ export function Cell({ format: shape, value, locale, currency = 'USD', messages 
       // UTC, it is shown in UTC, or a server behind UTC shows the day before.
       const plain = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
 
-      return Number.isNaN(at.getTime()) ? String(value ?? '') : <time dateTime={plain ? value : at.toISOString()}>{date(locale, plain ? 'UTC' : undefined).format(at)}</time>
+      return Number.isNaN(at.getTime()) ? String(value ?? '') : <time dateTime={plain ? value : at.toISOString()}>{date(locale, plain ? 'UTC' : here()).format(at)}</time>
     }
   }
 }

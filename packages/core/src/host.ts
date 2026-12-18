@@ -632,6 +632,46 @@ function refusalStatus(error: unknown): number | null {
 }
 
 /** A refusal's own answer: its message, its status, and its Retry-After when it gave one. */
+/**
+ * An answer to an action or a read, as one.
+ *
+ * Marked, so the browser can tell it from an answer something in front of
+ * the app gave instead - a sign-in, an access rule - which it loads the page
+ * for (staleAssets.ts, leftFor). An id this build does not answer is left
+ * unmarked, for the same load: it is a tab from before a deploy. And never kept by a shared cache unless it
+ * said so itself: a read is a GET of a page's url, and an edge that keeps
+ * anything carrying CDN-Cache-Control would otherwise hand one visitor's
+ * answer to the next. A read that opted into caching keeps its own
+ * Cache-Control; everything else - a refusal, a 404, an action's stream -
+ * is private, no-store.
+ */
+const UNKNOWN = new WeakSet<Response>();
+
+/**
+ * The 404 for an action or a read this build does not have. Only this one is
+ * left unmarked: a backend's own 404, a refusal a read reports, is the app's
+ * answer, for the caller to show.
+ */
+function unknownId(): Response {
+  const response = new Response("Not found", { status: 404 });
+
+  UNKNOWN.add(response);
+
+  return response;
+}
+
+function answered(response: Response | null): Response | null {
+  if (!response) return response;
+
+  const headers = new Headers(response.headers);
+
+  if (!UNKNOWN.has(response)) headers.set(HEADER.answered, "1");
+  headers.delete("CDN-Cache-Control");
+  if (!headers.has("Cache-Control")) headers.set("Cache-Control", PER_CLIENT);
+
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 function refusedWith(error: unknown, status: number): Response {
   return new Response(refusalMessage(error), {
     status,
@@ -1788,7 +1828,7 @@ export function createRscHandler(
         return new Response("Cross-origin action", { status: 403 });
       }
 
-      return await handleAction(request, url);
+      return answered(await handleAction(request, url));
     }
 
     // A read, asked of the url of the page that reads it, behind the same
@@ -1801,7 +1841,7 @@ export function createRscHandler(
         return new Response("Cross-origin query", { status: 403 });
       }
 
-      return await handleQuery(request, url);
+      return answered(await handleQuery(request, url));
     }
 
     const asPayload = pageForPayload(url.pathname);
@@ -3367,7 +3407,7 @@ export function createRscHandler(
     request: Request,
     url: URL,
   ): Promise<Response | null> {
-    if (!engine.handleQuery) return new Response("Not found", { status: 404 });
+    if (!engine.handleQuery) return unknownId();
 
     // The header is the only way here, and the reason is CSRF as much as
     // routing. A GET carrying no unusual header is a SIMPLE request: any page
@@ -3401,7 +3441,7 @@ export function createRscHandler(
 
     // Unknown id, registered-but-not-a-query and a query of another page's
     // are the same answer on purpose.
-    if (!answered) return new Response("No such query", { status: 404 });
+    if (!answered) return unknownId();
 
     // The read refused. Answered as a status with the message in the body, so
     // the fetcher rejects with something a person can read — a failure rendered
@@ -3495,7 +3535,7 @@ export function createRscHandler(
 
         // An id the build never registered: nothing of this app's, said the
         // way a url nothing owns is.
-        if ((error as { unknownAction?: boolean } | null)?.unknownAction) return new Response("Not found", { status: 404 });
+        if ((error as { unknownAction?: boolean } | null)?.unknownAction) return unknownId();
 
         throw error;
       }

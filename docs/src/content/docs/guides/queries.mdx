@@ -454,6 +454,11 @@ error.errors    // { title: ['too short'] }
 An action **returns** its failures instead, because React strips a thrown
 message in production.
 
+An answer your app didn't give - a sign-in redirect, `401` or `403` from a
+proxy in front of it - and a `404` for a query id from before a deploy load the
+page instead of rejecting, the same as an
+[action's](/guides/server-actions#a-guard-in-front-of-the-app-and-a-tab-from-before-a-deploy).
+
 ### A query cannot redirect
 
 A `redirect()` in a query's middleware has nowhere to go, so the read fails.
@@ -471,8 +476,10 @@ onError: (error) => { if (error.redirect) location.assign(error.redirect) }
 
 ## Caching the answer
 
-Answers default to `private, no-store`, since a query may read the session. To
-let the browser and a CDN keep a public answer, set `cache`:
+Answers default to `private, no-store`, since a query may read the session.
+So does every answer that never reached the query - a refusal, a `404`, a
+`400` - and an action's. None carries the page's `CDN-Cache-Control`. To let
+the browser and a CDN keep a public answer, set `cache`:
 
 ```ts
 export const getPricing = open.query(async () => tiers(), { cache: "public", maxAge: 300 })

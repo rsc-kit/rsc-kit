@@ -97,7 +97,7 @@ beforeEach(() => {
       headers: (init?.headers ?? {}) as Record<string, string>,
     })
 
-    return new Response('body')
+    return new Response('body', { headers: { 'X-RSC-Answered': '1' } })
   }) as typeof fetch
 
   // Saved and put back: every test file here shares one process, so a `window`
@@ -395,8 +395,164 @@ describe('what the browser is given when a read refuses', () => {
 
   test('and a plain-text failure still says something useful', async () => {
     globalThis.fetch = (async () =>
-      new Response('No such query', { status: 404 })) as unknown as typeof fetch
+      new Response('Database unavailable', { status: 500, headers: { 'X-RSC-Answered': '1' } })) as unknown as typeof fetch
 
-    expect(fetchQuery(reference('m#gone'), [])).rejects.toThrow('No such query')
+    expect(fetchQuery(reference('m#read'), [])).rejects.toThrow('Database unavailable')
+  })
+})
+
+describe('an answer the app did not give', () => {
+  let reloads: number
+
+  beforeEach(() => {
+    reloads = 0
+    ;(window as unknown as { location: Record<string, unknown> }).location = {
+      pathname: '/listings',
+      search: '',
+      href: 'https://shop.test/listings?' + Math.random(),
+      reload: () => reloads++,
+    }
+  })
+
+  const answering = (response: () => Response) => {
+    globalThis.fetch = (async (_: unknown, init?: RequestInit) => {
+      // Never followed: a sign-in on another origin fails CORS, one on this
+      // origin hands its HTML to the decoder.
+      expect(init?.redirect).toBe('manual')
+
+      return response()
+    }) as unknown as typeof fetch
+  }
+
+  // What a pending read looks like: still unsettled once everything queued has run.
+  const pending = async (read: Promise<unknown>) => {
+    let settled = false
+
+    read.then(() => (settled = true), () => (settled = true))
+    await new Promise((resolve) => setTimeout(resolve, 5))
+
+    return !settled
+  }
+
+  test('a redirect from in front of the app loads the page, and the read waits for it', async () => {
+    // What a browser gives for a redirect it was told not to follow - no
+    // status, no headers - and what a server runtime's fetch gives.
+    const opaque = { type: 'opaqueredirect', status: 0, ok: false, headers: new Headers(), body: null } as unknown as Response
+
+    for (const response of [() => opaque, () => new Response(null, { status: 302, headers: { Location: '/login' } })]) {
+      window.location.href += '#again'
+      answering(response)
+
+      expect(await pending(fetchQuery(reference('m#read'), []))).toBe(true)
+    }
+
+    expect(reloads).toBe(2)
+  })
+
+  test("a sign-in page, a 401 or a 403 without the app's mark", async () => {
+    for (const response of [
+      () => new Response('<html>Sign in</html>', { headers: { 'Content-Type': 'text/html' } }),
+      () => new Response('Unauthorized', { status: 401 }),
+      () => new Response('Forbidden', { status: 403 }),
+    ]) {
+      window.location.href += '#again'
+      answering(response)
+
+      expect(await pending(fetchQuery(reference('m#read'), []))).toBe(true)
+    }
+
+    expect(reloads).toBe(3)
+  })
+
+  test('a 404: an id from before a deploy, which the new build loads over', async () => {
+    answering(() => new Response('No such query', { status: 404 }))
+
+    expect(await pending(fetchQuery(reference('m#gone'), []))).toBe(true)
+    expect(reloads).toBe(1)
+  })
+
+  test("the app's own refusal is the read's to report", async () => {
+    answering(() => new Response(JSON.stringify({ message: 'Sign in first' }), { status: 401, headers: { 'X-RSC-Answered': '1' } }))
+    expect(fetchQuery(reference('m#read'), [])).rejects.toThrow('Sign in first')
+
+    // A backend's own 404 is not a stale tab.
+    answering(() => new Response(JSON.stringify({ message: 'No longer exists' }), { status: 404, headers: { 'X-RSC-Answered': '1' } }))
+    expect(fetchQuery(reference('m#read'), [])).rejects.toThrow('No longer exists')
+
+    expect(reloads).toBe(0)
+  })
+
+  test('a 413, a 429 or a 5xx from in front keep their own handling', async () => {
+    for (const status of [413, 429, 502]) {
+      answering(() => new Response('From the edge', { status }))
+
+      expect(fetchQuery(reference('m#read'), [])).rejects.toThrow('From the edge')
+    }
+
+    expect(reloads).toBe(0)
+  })
+})
+
+describe('what an action or a read is answered with', () => {
+  const read = (search: string) =>
+    new Request(`https://app.test/listings${search}`, { headers: { [HEADER.query]: '1' } })
+
+  test("marked as the app's, so the browser can tell it from an edge's sign-in", async () => {
+    const res = await hostWith(answering)(read('?_rsc_query=m%23read&_rsc_args=%5B%5D'))
+
+    expect(res?.headers.get(HEADER.answered)).toBe('1')
+  })
+
+  test('a read that opted into caching keeps its own Cache-Control, and never a CDN one', async () => {
+    const res = await hostWith(async () => ({
+      stream: new ReadableStream({ start: (c) => c.close() }),
+      cacheControl: 'public, max-age=60',
+    }))(read('?_rsc_query=m%23read&_rsc_args=%5B%5D'))
+
+    expect(res?.headers.get('Cache-Control')).toBe('public, max-age=60')
+    expect(res?.headers.get('CDN-Cache-Control')).toBeNull()
+  })
+
+  test('an answer that never reached the query is private too, and still marked', async () => {
+    // Missing arguments: answered before anything ran, and before this it
+    // carried no Cache-Control at all - whatever was in front decided.
+    const res = await hostWith(answering)(read('?_rsc_query=m%23read'))
+
+    expect(res?.status).toBe(400)
+    expect(res?.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(res?.headers.get(HEADER.answered)).toBe('1')
+  })
+
+  test('a 404 is left unmarked: the browser loads the page for an id from an earlier build', async () => {
+    const res = await hostWith(undefined)(read('?_rsc_query=m%23gone&_rsc_args=%5B%5D'))
+
+    expect(res?.status).toBe(404)
+    expect(res?.headers.get(HEADER.answered)).toBeNull()
+    expect(res?.headers.get('Cache-Control')).toBe('private, no-store')
+  })
+
+  test("but a backend's own 404 is the app's answer, marked, for the read to report", async () => {
+    // Go's Refuse(404), Laravel's abort(404): not a stale tab, and a load
+    // would only hide the message.
+    const res = await hostWith(async () => ({ status: 404, message: 'That cron job no longer exists' }))(
+      read('?_rsc_query=m%23read&_rsc_args=%5B%5D'),
+    )
+
+    expect(res?.status).toBe(404)
+    expect(res?.headers.get(HEADER.answered)).toBe('1')
+  })
+
+  test('an action is marked and private', async () => {
+    const res = await hostWith(answering)(
+      new Request('https://app.test/listings', {
+        method: 'POST',
+        headers: { [HEADER.action]: 'm#save', 'Sec-Fetch-Site': 'same-origin' },
+        body: '[]',
+      }),
+    )
+
+    expect(res?.headers.get(HEADER.answered)).toBe('1')
+    expect(res?.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(res?.headers.get('CDN-Cache-Control')).toBeNull()
   })
 })

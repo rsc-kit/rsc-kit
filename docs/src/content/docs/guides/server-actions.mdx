@@ -648,6 +648,29 @@ An expired session answers with a redirect, so the visitor lands on the login
 page rather than seeing a message about it. [Validation](/guides/validation)
 shows the same flow in a form.
 
+### A guard in front of the app, and a tab from before a deploy
+
+Some answers never come from your app. A proxy's sign-in in front of it -
+Cloudflare Access, nginx `auth_request`, basic auth, a host's protected paths -
+answers an expired session with its own redirect or `401`, before the app runs.
+And a tab left open across a deploy calls an action id the new build doesn't
+have.
+
+The browser **loads the page** for both, and the call stays pending while it
+goes. The guard in front sends the visitor to sign in; the new build's page has
+the new ids. Nothing to handle in your code.
+
+Your app marks every answer it gives with `X-RSC-Answered`, and that is how the
+browser tells them apart: a redirect, a `401` or a `403` without the mark is
+the guard's, and a `404` for an unknown id is a stale tab. Your own refusals,
+a backend's `404` included, are marked and come back as `serverError`. A
+`413`, `429` or `5xx` from in front keeps its usual handling, since a reload
+would not help. A page loads this way once; if the same answer comes back
+straight after, the call fails as before.
+
+A reload loses what was typed in a form. A form that
+[warns about unsaved changes](/guides/forms#warning-about-unsaved-changes) asks here too.
+
 ## How a call travels
 
 1. The client component calls the function.

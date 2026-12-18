@@ -31,7 +31,11 @@ describe('a failed action the renderer did not describe, in development', () => 
     expect(shown.message).toBe('Server action failed with 502 Bad Gateway')
     expect(shown.stack).toContain('    No RSC renderer is running')
 
-    const long = unexplainedActionError(500, '', Array.from({ length: 70 }, (_, i) => `line ${i}`))
+    const long = unexplainedActionError(
+      500,
+      '',
+      Array.from({ length: 70 }, (_, i) => `line ${i}`),
+    )
 
     expect(long.message).toBe('Server action failed with 500')
     expect(long.stack).toContain('… 10 more lines')

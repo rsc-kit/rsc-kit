@@ -22,9 +22,8 @@ export default function StreamingPage() {
       <Clock />
 
       <p>
-        Nothing below was fetched by the browser. The shell arrived first, then
-        each list when its own query finished — all inside the document&apos;s
-        own response.
+        Nothing below was fetched by the browser. The shell arrived first, then each list when its own query finished —
+        all inside the document&apos;s own response.
       </p>
 
       <h2>North — 600ms</h2>
@@ -37,10 +36,7 @@ export default function StreamingPage() {
         <LiveRegion region="south" />
       </Suspense>
 
-      <p>
-        The fast one did not wait for the slow one, and neither held up the
-        heading above it.
-      </p>
+      <p>The fast one did not wait for the slow one, and neither held up the heading above it.</p>
 
       <Suspense fallback={null}>
         <CameFrom />

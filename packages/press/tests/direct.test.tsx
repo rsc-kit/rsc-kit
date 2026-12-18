@@ -30,7 +30,11 @@ const bucket = (options: { put?: boolean } = {}) => {
     presign(file) {
       signed.push(file)
 
-      return { url: `https://bucket.test/tmp/${signed.length}?sig=x`, key: `tmp/${signed.length}`, headers: { Host: ['bucket.test'], 'x-amz-acl': ['private'] } }
+      return {
+        url: `https://bucket.test/tmp/${signed.length}?sig=x`,
+        key: `tmp/${signed.length}`,
+        headers: { Host: ['bucket.test'], 'x-amz-acl': ['private'] },
+      }
     },
     async claim(key, context) {
       claimed.push([key, context])
@@ -46,8 +50,16 @@ const bucket = (options: { put?: boolean } = {}) => {
   return { storage, signed, claimed, removed }
 }
 
-const png = (name = 'a.png') => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], name, { type: 'image/png' })
-const ask = (field: string, over: object = {}) => ({ field, block: null, name: 'a.png', type: 'image/png', size: 10, ...over })
+const png = (name = 'a.png') =>
+  new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], name, { type: 'image/png' })
+const ask = (field: string, over: object = {}) => ({
+  field,
+  block: null,
+  name: 'a.png',
+  type: 'image/png',
+  size: 10,
+  ...over,
+})
 const post = (entries: Record<string, string | File>) => {
   const data = new FormData()
 
@@ -61,13 +73,34 @@ type Product = { id: number; name: string; cover: string; thumb?: string; body?:
 let panels = 0
 
 /** A panel of products, and what it saved. */
-function shop(storage: Storage, { authorize = () => true, fail = false, tenant = 'acme' }: { authorize?: () => boolean; fail?: boolean; tenant?: string } = {}) {
+function shop(
+  storage: Storage,
+  {
+    authorize = () => true,
+    fail = false,
+    tenant = 'acme',
+  }: { authorize?: () => boolean; fail?: boolean; tenant?: string } = {},
+) {
   const path = `/direct-${++panels}`
   const visitor = { tenant }
-  const hero = defineBlock({ name: 'hero', form: z.object({ image: z.url() }), fields: { image: { type: 'image', storage } }, render: () => null })
-  const form = z.object({ name: z.string().min(2), cover: z.url(), thumb: z.url().optional(), body: z.array(z.any()).optional() })
+  const hero = defineBlock({
+    name: 'hero',
+    form: z.object({ image: z.url() }),
+    fields: { image: { type: 'image', storage } },
+    render: () => null,
+  })
+  const form = z.object({
+    name: z.string().min(2),
+    cover: z.url(),
+    thumb: z.url().optional(),
+    body: z.array(z.any()).optional(),
+  })
   const saved: Record<string, unknown>[] = []
-  const source = memorySource<Product, z.infer<typeof form>>([{ id: 1, name: 'Lamp', cover: 'https://cdn.test/old' }], 'id', (id, values) => ({ id, ...values }))
+  const source = memorySource<Product, z.infer<typeof form>>(
+    [{ id: 1, name: 'Lamp', cover: 'https://cdn.test/old' }],
+    'id',
+    (id, values) => ({ id, ...values }),
+  )
   const resource = defineResource<Product>()({
     name: 'products',
     key: 'id',
@@ -88,7 +121,11 @@ function shop(storage: Storage, { authorize = () => true, fail = false, tenant =
     },
     table: (col) => [col.text('name')],
     form,
-    fields: { cover: { type: 'image', storage, maxSize: 100 }, thumb: { type: 'image', storage }, body: { blocks: [hero] } },
+    fields: {
+      cover: { type: 'image', storage, maxSize: 100 },
+      thumb: { type: 'image', storage },
+      body: { blocks: [hero] },
+    },
   })
 
   definePanel({
@@ -96,10 +133,18 @@ function shop(storage: Storage, { authorize = () => true, fail = false, tenant =
     path,
     resources: [resource],
     authorize,
-    tenancy: { tenants: () => [{ id: 'acme', name: 'Acme' }, { id: 'globex', name: 'Globex' }], current: () => ({ id: visitor.tenant, name: visitor.tenant }), switch: () => {} },
+    tenancy: {
+      tenants: () => [
+        { id: 'acme', name: 'Acme' },
+        { id: 'globex', name: 'Globex' },
+      ],
+      current: () => ({ id: visitor.tenant, name: visitor.tenant }),
+      switch: () => {},
+    },
   })
 
-  const sign = async (request: ReturnType<typeof ask>, id: string | null = null) => (await signRecordUpload(path, 'products', id, request)) as NonNullable<SignedUpload>
+  const sign = async (request: ReturnType<typeof ask>, id: string | null = null) =>
+    (await signRecordUpload(path, 'products', id, request)) as NonNullable<SignedUpload>
   // A save redirects once it is done: what it saved is what says it happened.
   const save = (entries: Record<string, string | File>, id: string | null = null) =>
     saveRecord(path, 'products', id, post(entries)).then(
@@ -113,7 +158,8 @@ function shop(storage: Storage, { authorize = () => true, fail = false, tenant =
 const refusal = (error: unknown) => (error as ActionValidationError).errors as Record<string, string[]>
 
 describe('a storage', () => {
-  const define = (storage: object) => () => fieldsOf(z.object({ cover: z.url() }), { cover: { type: 'image', storage: storage as Storage } })
+  const define = (storage: object) => () =>
+    fieldsOf(z.object({ cover: z.url() }), { cover: { type: 'image', storage: storage as Storage } })
 
   test('is refused at startup when it could not keep a file', () => {
     expect(define({})).toThrow('needs put, or presign and claim')
@@ -131,23 +177,40 @@ describe('a storage', () => {
 })
 
 describe('signing an upload', () => {
-  test('hands the app the file and the field\'s limits, and the browser what it may send', async () => {
+  test("hands the app the file and the field's limits, and the browser what it may send", async () => {
     const { storage, signed } = bucket()
     const answer = await shop(storage).sign(ask('cover'), '1')
 
     expect(signed).toEqual([
-      { field: 'cover', tenant: { id: 'acme', name: 'acme' }, record: '1', name: 'a.png', type: 'image/png', size: 10, accept: expect.stringContaining('image/png'), maxSize: 100 },
+      {
+        field: 'cover',
+        tenant: { id: 'acme', name: 'acme' },
+        record: '1',
+        name: 'a.png',
+        type: 'image/png',
+        size: 10,
+        accept: expect.stringContaining('image/png'),
+        maxSize: 100,
+      },
     ])
     // Host is the url's, and a browser refuses to set it; Laravel's lists are joined.
-    expect(answer.to).toEqual({ url: 'https://bucket.test/tmp/1?sig=x', method: 'PUT', headers: { 'x-amz-acl': 'private' } })
+    expect(answer.to).toEqual({
+      url: 'https://bucket.test/tmp/1?sig=x',
+      method: 'PUT',
+      headers: { 'x-amz-acl': 'private' },
+    })
   })
 
   test('is refused for a file the field does not take, before the app is asked', async () => {
     const { storage, signed } = bucket()
     const { sign } = shop(storage)
 
-    expect(refusal(await sign(ask('cover', { type: 'image/svg+xml' })).catch((error) => error))).toEqual({ file: ['Choose a PNG, JPEG, WebP, GIF or AVIF image.'] })
-    expect(refusal(await sign(ask('cover', { size: 101 })).catch((error) => error))).toEqual({ file: ['Choose a file of 100 bytes or less.'] })
+    expect(refusal(await sign(ask('cover', { type: 'image/svg+xml' })).catch((error) => error))).toEqual({
+      file: ['Choose a PNG, JPEG, WebP, GIF or AVIF image.'],
+    })
+    expect(refusal(await sign(ask('cover', { size: 101 })).catch((error) => error))).toEqual({
+      file: ['Choose a file of 100 bytes or less.'],
+    })
     expect(signed).toEqual([])
   })
 
@@ -160,8 +223,11 @@ describe('signing an upload', () => {
     expect(signed).toEqual([])
   })
 
-  test('a POST policy\'s fields ride along, and it is a POST', async () => {
-    const answer = await shop({ presign: () => ({ url: 'https://b.test', key: 'k', fields: { policy: 'p' } }), claim: async () => '' }).sign(ask('cover'))
+  test("a POST policy's fields ride along, and it is a POST", async () => {
+    const answer = await shop({
+      presign: () => ({ url: 'https://b.test', key: 'k', fields: { policy: 'p' } }),
+      claim: async () => '',
+    }).sign(ask('cover'))
 
     expect(answer.to).toEqual({ url: 'https://b.test', method: 'POST', fields: { policy: 'p' } })
   })
@@ -176,7 +242,12 @@ describe('saving one', () => {
     await save({ name: 'Lamp', cover: token }, '1')
 
     expect(saved).toMatchObject([{ name: 'Lamp', cover: 'https://cdn.test/1' }])
-    expect(claimed).toEqual([['tmp/1', { field: 'cover', tenant: { id: 'acme', name: 'acme' }, record: '1', accept: expect.any(String), maxSize: 100 }]])
+    expect(claimed).toEqual([
+      [
+        'tmp/1',
+        { field: 'cover', tenant: { id: 'acme', name: 'acme' }, record: '1', accept: expect.any(String), maxSize: 100 },
+      ],
+    ])
   })
 
   test('claims nothing when the rest of the form is refused', async () => {
@@ -238,7 +309,9 @@ describe('saving one', () => {
     }
     const { sign, save } = shop(storage)
 
-    expect(refusal(await save({ name: 'Lamp', cover: (await sign(ask('cover'))).token }))).toEqual({ cover: ['That is not a picture.'] })
+    expect(refusal(await save({ name: 'Lamp', cover: (await sign(ask('cover'))).token }))).toEqual({
+      cover: ['That is not a picture.'],
+    })
   })
 
   test('in a block, wherever the block was moved to since', async () => {
@@ -246,9 +319,22 @@ describe('saving one', () => {
     const { sign, save, saved } = shop(storage)
     const { token } = await sign(ask('body.0.image', { block: 'hero' }), '1')
 
-    await save({ name: 'Lamp', cover: 'https://cdn.test/old', 'body.0.type': 'hero', 'body.0.image': token, 'body.1.type': 'hero', 'body.1.image': token }, '1')
+    await save(
+      {
+        name: 'Lamp',
+        cover: 'https://cdn.test/old',
+        'body.0.type': 'hero',
+        'body.0.image': token,
+        'body.1.type': 'hero',
+        'body.1.image': token,
+      },
+      '1',
+    )
 
-    expect(saved[0]!.body).toEqual([{ type: 'hero', data: { image: 'https://cdn.test/1' } }, { type: 'hero', data: { image: 'https://cdn.test/1' } }])
+    expect(saved[0]!.body).toEqual([
+      { type: 'hero', data: { image: 'https://cdn.test/1' } },
+      { type: 'hero', data: { image: 'https://cdn.test/1' } },
+    ])
     expect(claimed.map(([, context]) => context.field)).toEqual(['body.0.image', 'body.1.image'])
   })
 })
@@ -265,12 +351,18 @@ describe('without JavaScript', () => {
   test('with no put it is refused under the field, saying why', async () => {
     const { save } = shop(bucket().storage)
 
-    expect(refusal(await save({ name: 'Lamp', cover: png() }))).toEqual({ cover: ['Uploading here needs JavaScript. Turn it on and choose the file again.'] })
+    expect(refusal(await save({ name: 'Lamp', cover: png() }))).toEqual({
+      cover: ['Uploading here needs JavaScript. Turn it on and choose the file again.'],
+    })
   })
 
   test('the control is an ordinary file input until a file is sent', () => {
-    const [field] = fieldsOf(z.object({ cover: z.url() }), { cover: { type: 'image', storage: bucket({ put: true }).storage } })
-    const html = renderToStaticMarkup(<FileControl id="x" field={field!} value="https://cdn.test/old" invalid={false} />)
+    const [field] = fieldsOf(z.object({ cover: z.url() }), {
+      cover: { type: 'image', storage: bucket({ put: true }).storage },
+    })
+    const html = renderToStaticMarkup(
+      <FileControl id="x" field={field!} value="https://cdn.test/old" invalid={false} />,
+    )
 
     expect(html).toContain('name="cover" ')
     expect(html).toContain('type="file"')
@@ -278,7 +370,7 @@ describe('without JavaScript', () => {
   })
 })
 
-describe('a custom field\'s upload', () => {
+describe("a custom field's upload", () => {
   const Editor = () => null
   const editor = (storage: Storage) => {
     const path = `/direct-custom-${++panels}`
@@ -293,7 +385,11 @@ describe('a custom field\'s upload', () => {
           name: 'pages',
           key: 'id',
           title: 'id',
-          source: memorySource<{ id: number; layout: unknown }, z.infer<typeof form>>([{ id: 1, layout: {} }], 'id', (id, values) => ({ id, layout: values.layout })),
+          source: memorySource<{ id: number; layout: unknown }, z.infer<typeof form>>(
+            [{ id: 1, layout: {} }],
+            'id',
+            (id, values) => ({ id, layout: values.layout }),
+          ),
           table: (col) => [col.text('id')],
           form,
           fields: { layout: { type: 'custom', component: Editor, storage, maxSize: 100 } },
@@ -309,9 +405,17 @@ describe('a custom field\'s upload', () => {
     const path = editor(storage)
     const { token } = (await signRecordUpload(path, 'pages', '1', ask('layout'))) as NonNullable<SignedUpload>
 
-    expect(await keepRecordUpload(path, 'pages', '1', post({ field: 'layout', token }))).toEqual({ url: 'https://cdn.test/1' })
+    expect(await keepRecordUpload(path, 'pages', '1', post({ field: 'layout', token }))).toEqual({
+      url: 'https://cdn.test/1',
+    })
     expect(claimed[0]![1]).toMatchObject({ field: 'layout', record: '1', maxSize: 100 })
-    expect(refusal(await keepRecordUpload(path, 'pages', '1', post({ field: 'layout', token: 'press-upload:x.1.k' })).catch((error) => error))).toEqual({
+    expect(
+      refusal(
+        await keepRecordUpload(path, 'pages', '1', post({ field: 'layout', token: 'press-upload:x.1.k' })).catch(
+          (error) => error,
+        ),
+      ),
+    ).toEqual({
       file: ['That upload has expired. Choose the file again.'],
     })
   })
@@ -320,19 +424,27 @@ describe('a custom field\'s upload', () => {
     const path = editor({ put: async (file, { record }) => `https://cdn.test/${record}/${file.name}` })
 
     expect(await signRecordUpload(path, 'pages', '1', ask('layout'))).toBeNull()
-    expect(await keepRecordUpload(path, 'pages', '1', post({ field: 'layout', file: png() }))).toEqual({ url: 'https://cdn.test/1/a.png' })
+    expect(await keepRecordUpload(path, 'pages', '1', post({ field: 'layout', file: png() }))).toEqual({
+      url: 'https://cdn.test/1/a.png',
+    })
 
     const fake = new File(['<script>'], 'a.png', { type: 'image/png' })
 
-    expect(refusal(await keepRecordUpload(path, 'pages', '1', post({ field: 'layout', file: fake })).catch((error) => error))).toEqual({ file: ['That type of file is not accepted here.'] })
+    expect(
+      refusal(
+        await keepRecordUpload(path, 'pages', '1', post({ field: 'layout', file: fake })).catch((error) => error),
+      ),
+    ).toEqual({ file: ['That type of file is not accepted here.'] })
   })
 
-  test('a file field\'s upload cannot be kept without its save', async () => {
+  test("a file field's upload cannot be kept without its save", async () => {
     const { storage, claimed } = bucket({ put: true })
     const { path, sign } = shop(storage)
     const { token } = await sign(ask('cover'))
 
-    await expect(keepRecordUpload(path, 'products', null, post({ field: 'cover', token }))).rejects.toThrow('kept when its form is saved')
+    await expect(keepRecordUpload(path, 'products', null, post({ field: 'cover', token }))).rejects.toThrow(
+      'kept when its form is saved',
+    )
     expect(claimed).toEqual([])
   })
 })
@@ -347,21 +459,31 @@ describe('a form on a page', () => {
     defineBlueprint({ name: 'direct-apply', theme: shadcn, form, fields, handle: (values) => void sent.push(values) })
     defineBlueprint({ name: 'direct-hidden', form, fields, handle: () => {} })
 
-    const { token } = (await signFormUpload('direct-apply', null, ask('cv', { name: 'cv.pdf', type: 'application/pdf' }))) as NonNullable<SignedUpload>
+    const { token } = (await signFormUpload(
+      'direct-apply',
+      null,
+      ask('cv', { name: 'cv.pdf', type: 'application/pdf' }),
+    )) as NonNullable<SignedUpload>
 
     await submitForm('direct-apply', null, post({ cv: token }))
 
     expect(sent).toEqual([{ cv: 'https://cdn.test/1' }])
     expect(claimed[0]![1]).toMatchObject({ field: 'cv', tenant: null, record: null })
     await expect(signFormUpload('direct-hidden', null, ask('cv'))).rejects.toThrow('no form named direct-hidden')
-    await expect(keepFormUpload('direct-hidden', null, post({ field: 'cv' }))).rejects.toThrow('no form named direct-hidden')
+    await expect(keepFormUpload('direct-hidden', null, post({ field: 'cv' }))).rejects.toThrow(
+      'no form named direct-hidden',
+    )
   })
 
-  test('a token is refused by a parse() of the app\'s own that does not say which form it is', async () => {
+  test("a token is refused by a parse() of the app's own that does not say which form it is", async () => {
     const { storage } = bucket()
     const { sign } = shop(storage)
     const schema = z.object({ cover: z.url() })
-    const parsed = await parse({ schema, fields: fieldsOf(schema, { cover: { type: 'image', storage } }) }, post({ cover: (await sign(ask('cover'))).token }), { current: null })
+    const parsed = await parse(
+      { schema, fields: fieldsOf(schema, { cover: { type: 'image', storage } }) },
+      post({ cover: (await sign(ask('cover'))).token }),
+      { current: null },
+    )
 
     expect(parsed.ok).toBe(false)
   })
@@ -370,12 +492,19 @@ describe('a form on a page', () => {
 describe('a block that moves', () => {
   test('keeps its controls: their keys leave out the place it stands in', () => {
     const at = (base: string) => {
-      const fields = ['image', 'alt'].map((name) => ({ name: base + name, label: name, type: 'text' as const, required: false }))
+      const fields = ['image', 'alt'].map((name) => ({
+        name: base + name,
+        label: name,
+        type: 'text' as const,
+        required: false,
+      }))
 
       let keys: unknown[] = []
       // FieldList reads the ids its form gives, so it is called inside a render.
       const Probe = () => {
-        keys = FieldList({ fields: fields as never, values: {}, error: () => undefined, base }).map((control) => control.key)
+        keys = FieldList({ fields: fields as never, values: {}, error: () => undefined, base }).map(
+          (control) => control.key,
+        )
         return null
       }
 

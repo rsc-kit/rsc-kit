@@ -42,7 +42,8 @@ export function unloadedShadcnCss(dir: string, stylesheet: string): string | nul
   let named: unknown
 
   try {
-    named = (JSON.parse(readFileSync(join(dir, 'components.json'), 'utf-8')) as { tailwind?: { css?: unknown } }).tailwind?.css
+    named = (JSON.parse(readFileSync(join(dir, 'components.json'), 'utf-8')) as { tailwind?: { css?: unknown } })
+      .tailwind?.css
   } catch {
     return null
   }
@@ -87,12 +88,20 @@ function warnUnloaded(dir: string, stylesheet: string | undefined): void {
  * them in this terminal, unless the run was told to ask nothing, in which
  * case it takes its defaults too.
  */
-export function setUpShadcn(o: { dir: string; host: string; unattended: boolean; installed: boolean; stylesheet?: string }): void {
+export function setUpShadcn(o: {
+  dir: string
+  host: string
+  unattended: boolean
+  installed: boolean
+  stylesheet?: string
+}): void {
   const config = join(o.dir, 'components.json')
 
   if (existsSync(config)) {
     markRsc(config)
-    stdout.write(`\n  ${cyan('~')} components.json  ${dim('— "rsc": true, so shadcn adds "use client" where it is needed')}\n`)
+    stdout.write(
+      `\n  ${cyan('~')} components.json  ${dim('— "rsc": true, so shadcn adds "use client" where it is needed')}\n`,
+    )
     warnUnloaded(o.dir, o.stylesheet)
 
     return

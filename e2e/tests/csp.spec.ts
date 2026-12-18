@@ -43,7 +43,9 @@ const cases: {
     nonce: false,
     then: async (page) => {
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-      expect(await page.evaluate(() => document.querySelector('style[data-href^="rsc-kit-page-transition"]') !== null)).toBe(true)
+      expect(
+        await page.evaluate(() => document.querySelector('style[data-href^="rsc-kit-page-transition"]') !== null),
+      ).toBe(true)
     },
   },
   {
@@ -53,8 +55,16 @@ const cases: {
     nonce: true,
     then: async (page) => {
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-      await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--inserted').trim())).toBe('1')
-      expect(await page.evaluate(() => (document.querySelector('style[data-href^="rsc-kit-page-transition"]') as HTMLStyleElement | null)?.sheet !== null)).toBe(true)
+      await expect
+        .poll(() => page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--inserted').trim()))
+        .toBe('1')
+      expect(
+        await page.evaluate(
+          () =>
+            (document.querySelector('style[data-href^="rsc-kit-page-transition"]') as HTMLStyleElement | null)
+              ?.sheet !== null,
+        ),
+      ).toBe(true)
     },
   },
   {
@@ -110,7 +120,8 @@ for (const c of cases) {
 }
 
 test('a nonce is new for every response', async ({ request }) => {
-  const nonceOf = async () => /'nonce-([^']+)'/.exec((await request.get('/c/clay/travel/two')).headers()['content-security-policy'] ?? '')?.[1]
+  const nonceOf = async () =>
+    /'nonce-([^']+)'/.exec((await request.get('/c/clay/travel/two')).headers()['content-security-policy'] ?? '')?.[1]
 
   const [a, b] = [await nonceOf(), await nonceOf()]
 
@@ -168,7 +179,9 @@ test('under vite dev, a page, a CSS update and the error overlay, with nothing r
     await hydrated(page)
 
     writeFileSync(css, `${cssBefore}\nbody { --csp-probe: 1 }\n`)
-    await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--csp-probe').trim())).toBe('1')
+    await expect
+      .poll(() => page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--csp-probe').trim()))
+      .toBe('1')
 
     // The overlay, opened through its element as rsc-kit opens it for a failed
     // action (devErrorOverlay.ts). Not by breaking a page: a broken server
@@ -180,7 +193,15 @@ test('under vite dev, a page, a CSS update and the error overlay, with nothing r
       document.body.appendChild(new Overlay({ message: 'csp probe', stack: '', plugin: 'e2e' }))
     })
     await expect(page.locator('vite-error-overlay')).toBeAttached()
-    await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector('vite-error-overlay')!.shadowRoot!.querySelector('.window')!).position)).not.toBe('static')
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            getComputedStyle(document.querySelector('vite-error-overlay')!.shadowRoot!.querySelector('.window')!)
+              .position,
+        ),
+      )
+      .not.toBe('static')
 
     violations.push(...((await page.evaluate(() => (window as { __v?: string[] }).__v)) ?? []))
   } finally {
@@ -204,7 +225,9 @@ test('under vite dev, useNonce() and PageTransition, with nothing refused', asyn
   await page.goto('http://localhost:4620/nonce/live')
   await hydrated(page)
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--inserted').trim())).toBe('1')
+  await expect
+    .poll(() => page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--inserted').trim()))
+    .toBe('1')
 
   violations.push(...((await page.evaluate(() => (window as { __v?: string[] }).__v)) ?? []))
   expect(violations).toEqual([])

@@ -39,7 +39,11 @@ describe('the server', () => {
 })
 
 describe('a command', () => {
-  const options = { commands: [{ name: 'migrate', file: '/app/src/commands/migrate.ts' }], polyfills: [], nodeEnv: 'production' as const }
+  const options = {
+    commands: [{ name: 'migrate', file: '/app/src/commands/migrate.ts' }],
+    polyfills: [],
+    nodeEnv: 'production' as const,
+  }
 
   test('sets it before the app is imported', () => {
     for (const source of [commandsEntrySource(options), compileEntryWithCommands('rsc-static', options)]) {

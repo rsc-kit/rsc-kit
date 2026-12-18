@@ -22,7 +22,17 @@ import { BlockKind, sendDirect, UploadRefused, Uploads } from './upload.js'
  * the form from being sent without it. Before this has run - or with no
  * JavaScript - it is an ordinary file input, and the file comes with the form.
  */
-export function FileControl({ id, field, value, invalid }: { id: string; field: FieldSpec; value: unknown; invalid: boolean }) {
+export function FileControl({
+  id,
+  field,
+  value,
+  invalid,
+}: {
+  id: string
+  field: FieldSpec
+  value: unknown
+  invalid: boolean
+}) {
   const [kept, setKept] = useState(typeof value === 'string' ? value : '')
   const [preview, setPreview] = useState<string | null>(null)
   const [token, setToken] = useState('')
@@ -32,9 +42,12 @@ export function FileControl({ id, field, value, invalid }: { id: string; field: 
   const block = useContext(BlockKind)
   const messages = useMessages()
 
-  useEffect(() => () => {
-    if (preview) URL.revokeObjectURL(preview)
-  }, [preview])
+  useEffect(
+    () => () => {
+      if (preview) URL.revokeObjectURL(preview)
+    },
+    [preview],
+  )
   useEffect(() => () => sending.current?.abort(), [])
 
   /** What keeps the form from being sent, or nothing. The event has the form read it again, for a message already shown. */
@@ -51,7 +64,13 @@ export function FileControl({ id, field, value, invalid }: { id: string; field: 
     refuse(input, messages.uploadUnfinished)
 
     try {
-      const sent = await sendDirect(uploads!, { field: field.name, block, file, failed: messages.uploadFailed, signal: controller.signal })
+      const sent = await sendDirect(uploads!, {
+        field: field.name,
+        block,
+        file,
+        failed: messages.uploadFailed,
+        signal: controller.signal,
+      })
 
       // Another file was chosen meanwhile, or the field is gone.
       if (controller.signal.aborted) return
@@ -74,7 +93,10 @@ export function FileControl({ id, field, value, invalid }: { id: string; field: 
   const choose = (event: React.ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget
     const file = input.files?.[0]
-    const tooLarge = file && field.maxSize !== undefined && file.size > field.maxSize ? format(messages.fileTooLarge, { size: sizeOf(field.maxSize) }) : ''
+    const tooLarge =
+      file && field.maxSize !== undefined && file.size > field.maxSize
+        ? format(messages.fileTooLarge, { size: sizeOf(field.maxSize) })
+        : ''
 
     sending.current?.abort()
     setToken('')
@@ -89,9 +111,16 @@ export function FileControl({ id, field, value, invalid }: { id: string; field: 
 
   return (
     <div className="flex flex-col gap-3">
-      {shown && field.type === 'image' && <img src={shown} alt="" className="h-32 w-fit max-w-full rounded-md border object-cover" />}
+      {shown && field.type === 'image' && (
+        <img src={shown} alt="" className="h-32 w-fit max-w-full rounded-md border object-cover" />
+      )}
       {kept && !preview && field.type === 'file' && (
-        <a href={kept} target="_blank" rel="noreferrer" className="flex w-fit items-center gap-2 text-sm underline-offset-4 hover:underline">
+        <a
+          href={kept}
+          target="_blank"
+          rel="noreferrer"
+          className="flex w-fit items-center gap-2 text-sm underline-offset-4 hover:underline"
+        >
           <FileIcon className="size-4" />
           {fileName(kept)}
         </a>

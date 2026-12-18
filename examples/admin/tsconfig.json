@@ -4,9 +4,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "paths": {
-      "@/*": [
-        "./src/*"
-      ]
+      "@/*": ["./src/*"]
     },
     "jsx": "react-jsx",
     "strict": true,
@@ -16,14 +14,7 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
-    "types": [
-      "@types/bun",
-      "vite/client"
-    ]
+    "types": ["@types/bun", "vite/client"]
   },
-  "include": [
-    "src/**/*",
-    "tests/**/*",
-    ".rsc-kit/**/*"
-  ]
+  "include": ["src/**/*", "tests/**/*", ".rsc-kit/**/*"]
 }

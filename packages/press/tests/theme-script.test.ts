@@ -5,7 +5,10 @@ import { THEME_KEY, themeScript } from '../src/shadcn/theme-script'
 function run(stored: Record<string, string>, { throws = false } = {}) {
   const store = new Map(Object.entries(stored))
   const classes = new Set<string>()
-  const html = { classList: { toggle: (name: string, on: boolean) => void (on ? classes.add(name) : classes.delete(name)) }, style: { colorScheme: '' } }
+  const html = {
+    classList: { toggle: (name: string, on: boolean) => void (on ? classes.add(name) : classes.delete(name)) },
+    style: { colorScheme: '' },
+  }
   const storage = {
     getItem: (key: string) => store.get(key) ?? null,
     setItem: (key: string, value: string) => void store.set(key, value),

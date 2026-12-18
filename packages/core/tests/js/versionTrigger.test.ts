@@ -22,7 +22,11 @@ function setup() {
   db.run('CREATE TABLE repos (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL, name TEXT NOT NULL)')
 
   // One trigger per statement kind: SQLite has no `INSERT OR UPDATE OR DELETE`.
-  for (const [event, row] of [['INSERT', 'NEW'], ['UPDATE', 'NEW'], ['DELETE', 'OLD']] as const) {
+  for (const [event, row] of [
+    ['INSERT', 'NEW'],
+    ['UPDATE', 'NEW'],
+    ['DELETE', 'OLD'],
+  ] as const) {
     db.run(`
       CREATE TRIGGER repos_${event.toLowerCase()} AFTER ${event} ON repos
       BEGIN

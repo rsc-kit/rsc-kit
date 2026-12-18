@@ -10,14 +10,14 @@
 // renders, inside the bundle, and a module that imports node:fs does not
 // belong there.
 
-export type ShareKind = "openGraph" | "twitter";
+export type ShareKind = 'openGraph' | 'twitter'
 
 /** The urls found, by the folder they sit in: "" is app/ itself. */
-export type ShareImages = Record<string, Partial<Record<ShareKind, string>>>;
+export type ShareImages = Record<string, Partial<Record<ShareKind, string>>>
 
 /** How far below app/ a folder is: "" is 0, "shop/cart" is 2. */
 export function depthOf(folder: string): number {
-  return folder === "" ? 0 : folder.split("/").length;
+  return folder === '' ? 0 : folder.split('/').length
 }
 
 /**
@@ -28,7 +28,7 @@ export function depthOf(folder: string): number {
  * a file in one is found by the folder it is in, not by the url it never shows.
  */
 export function folderOf(component: string): string {
-  return component.split("/").slice(1, -1).join("/");
+  return component.split('/').slice(1, -1).join('/')
 }
 
 /** The image in the nearest folder at or above `folder`, and how deep that folder is. */
@@ -37,15 +37,15 @@ export function nearestShareImage(
   folder: string,
   kind: ShareKind,
 ): { href: string; depth: number } | null {
-  const parts = folder === "" ? [] : folder.split("/");
+  const parts = folder === '' ? [] : folder.split('/')
 
   for (let n = parts.length; n >= 0; n--) {
-    const href = images[parts.slice(0, n).join("/")]?.[kind];
+    const href = images[parts.slice(0, n).join('/')]?.[kind]
 
-    if (href) return { href, depth: n };
+    if (href) return { href, depth: n }
   }
 
-  return null;
+  return null
 }
 
 /**
@@ -55,12 +55,9 @@ export function nearestShareImage(
  * The nearer declaration wins. Equal distance goes to the file: it is the more
  * specific thing to have done - a file beside the page is that page's card.
  */
-export function fileWins(
-  file: { depth: number } | null,
-  exported: { depth: number } | null,
-): boolean {
-  if (!file) return false;
-  if (!exported) return true;
+export function fileWins(file: { depth: number } | null, exported: { depth: number } | null): boolean {
+  if (!file) return false
+  if (!exported) return true
 
-  return file.depth >= exported.depth;
+  return file.depth >= exported.depth
 }

@@ -83,7 +83,9 @@ async function rootNotFound(page: import('@playwright/test').Page) {
   await expect(page.locator('#brand:visible')).toHaveCount(0)
 }
 
-test('a missing record decided inside a boundary shows the nearest not-found.tsx, on a fresh load', async ({ page }) => {
+test('a missing record decided inside a boundary shows the nearest not-found.tsx, on a fresh load', async ({
+  page,
+}) => {
   const response = await page.goto(MISSING)
 
   expect(response?.status()).toBe(200)
@@ -97,7 +99,10 @@ test('and when reached by a link, with the url and history as they were', async 
 
   const before = await page.evaluate(() => history.length)
 
-  await page.evaluate((to) => (window as { __rsc_navigate?: (url: string) => Promise<void> }).__rsc_navigate!(to), MISSING)
+  await page.evaluate(
+    (to) => (window as { __rsc_navigate?: (url: string) => Promise<void> }).__rsc_navigate!(to),
+    MISSING,
+  )
   await shopNotFound(page)
   await expect(page).toHaveURL(new RegExp(`${MISSING}$`))
 
@@ -109,7 +114,8 @@ test('Back and Forward restore it, and asking again later is not an error', asyn
   await page.goto('/c/clay/travel')
   await hydrated(page)
 
-  const go = (to: string) => page.evaluate((url) => (window as { __rsc_navigate?: (u: string) => Promise<void> }).__rsc_navigate!(url), to)
+  const go = (to: string) =>
+    page.evaluate((url) => (window as { __rsc_navigate?: (u: string) => Promise<void> }).__rsc_navigate!(url), to)
 
   await go(MISSING)
   await shopNotFound(page)
@@ -143,7 +149,10 @@ test('decided before the shell, it is a real 404 carrying the nearest not-found.
   await rootNotFound(page)
 
   // A navigation to either is answered with the same page, as a payload.
-  for (const [path, marker] of [['/gone', 'Nothing in the shop'], ['/gone-elsewhere', 'Nothing here']] as const) {
+  for (const [path, marker] of [
+    ['/gone', 'Nothing in the shop'],
+    ['/gone-elsewhere', 'Nothing here'],
+  ] as const) {
     const payload = await request.get(path, { headers: { 'X-RSC': '1' } })
 
     expect(payload.status()).toBe(404)
@@ -169,7 +178,10 @@ test('the layouts around a 404 know the url that was asked for', async ({ page }
   // And a navigation to it, answered as a payload.
   await page.goto('/c/clay/travel')
   await hydrated(page)
-  await page.evaluate((to) => (window as { __rsc_navigate?: (url: string) => Promise<void> }).__rsc_navigate!(to), '/gone')
+  await page.evaluate(
+    (to) => (window as { __rsc_navigate?: (url: string) => Promise<void> }).__rsc_navigate!(to),
+    '/gone',
+  )
   await expect(page).toHaveURL(/\/gone$/)
   await expect(page.locator('#where:visible')).toHaveText('/gone')
 })

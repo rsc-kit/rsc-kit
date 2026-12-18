@@ -37,8 +37,7 @@ afterEach(() => {
   console.error = originalError
 })
 
-const ok = () =>
-  Promise.resolve(new Response('flight', { status: 200, headers: { 'X-RSC-Layouts': 'app/layout' } }))
+const ok = () => Promise.resolve(new Response('flight', { status: 200, headers: { 'X-RSC-Layouts': 'app/layout' } }))
 
 describe('fetching the page payload', () => {
   test('returns the response when the server answers', async () => {
@@ -63,7 +62,7 @@ describe('fetching the page payload', () => {
     expect(seen).toEqual(['/docs/rsc/index.rsc'])
   })
 
-  test('a stored payload\'s asset is a plain GET, as its preload was, so the preloaded answer is used', async () => {
+  test("a stored payload's asset is a plain GET, as its preload was, so the preloaded answer is used", async () => {
     let init: { headers?: Record<string, string> } | undefined
     const spy = ((_u: string, given: { headers?: Record<string, string> }) => {
       init = given

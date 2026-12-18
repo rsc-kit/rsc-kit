@@ -30,8 +30,8 @@ export default function InfinitePage() {
     <main>
       <h1>Infinite loading</h1>
       <p>
-        Page one was rendered into this document. Open the network panel before
-        you scroll: nothing has been requested yet.
+        Page one was rendered into this document. Open the network panel before you scroll: nothing has been requested
+        yet.
       </p>
 
       <Providers>

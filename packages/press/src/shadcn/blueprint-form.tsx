@@ -21,7 +21,19 @@ import { useBrowserCheck } from './browser-check.js'
  * same fields. Once sent it says so in its place - or the action redirects.
  * No card around it: it sits in the app's own page, which decides that.
  */
-export function BlueprintForm({ action, fields, values, uploads, submit, done, honeypot, sections, steps, precognitive, checks }: FormProps) {
+export function BlueprintForm({
+  action,
+  fields,
+  values,
+  uploads,
+  submit,
+  done,
+  honeypot,
+  sections,
+  steps,
+  precognitive,
+  checks,
+}: FormProps) {
   const form = useRef<HTMLFormElement>(null)
   const browser = useBrowserErrors(form)
   const states = useConditions(form, fields, values)
@@ -33,7 +45,17 @@ export function BlueprintForm({ action, fields, values, uploads, submit, done, h
     <Uploads value={uploads ?? null}>
       <FormFields value={formFields}>
         <Form action={action} ref={form} {...(schema ? { schema } : {})} {...(precognitive ? { precognitive } : {})}>
-          {({ pending, error: server, formError: given, formRetryAfter, succeeded, data, validate, validateInBrowser, validating }) => {
+          {({
+            pending,
+            error: server,
+            formError: given,
+            formRetryAfter,
+            succeeded,
+            data,
+            validate,
+            validateInBrowser,
+            validating,
+          }) => {
             if (succeeded && done !== undefined) {
               return (
                 <p role="status" className="flex items-center gap-2 text-sm">
@@ -63,7 +85,13 @@ export function BlueprintForm({ action, fields, values, uploads, submit, done, h
                   {section && <FieldLegend>{section.title}</FieldLegend>}
                   {section?.description && <FieldDescription>{section.description}</FieldDescription>}
                   <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
-                    <FieldList fields={held} values={shown} error={error} states={states} {...(section?.columns ? { columns: section.columns } : {})} />
+                    <FieldList
+                      fields={held}
+                      values={shown}
+                      error={error}
+                      states={states}
+                      {...(section?.columns ? { columns: section.columns } : {})}
+                    />
                   </FieldGroup>
                 </FieldSet>
               )
@@ -75,7 +103,11 @@ export function BlueprintForm({ action, fields, values, uploads, submit, done, h
                     <Steps
                       steps={stepsOf(groups)}
                       hidden={states.hidden}
-                      validate={(typeof steps === 'object' && !steps.server ? validateInBrowser : validate) as (...fields: string[]) => Promise<boolean>}
+                      validate={
+                        (typeof steps === 'object' && !steps.server ? validateInBrowser : validate) as (
+                          ...fields: string[]
+                        ) => Promise<boolean>
+                      }
                       validating={validating}
                       pending={pending}
                       submit={submit}
@@ -134,7 +166,14 @@ function typed(fields: FormProps['fields'], data: Record<string, unknown>): Reco
   const kept: Record<string, unknown> = {}
 
   for (const field of fields) {
-    if (field.type === 'file' || field.type === 'image' || field.type === 'blocks' || field.type === 'list' || field.type === 'custom') continue
+    if (
+      field.type === 'file' ||
+      field.type === 'image' ||
+      field.type === 'blocks' ||
+      field.type === 'list' ||
+      field.type === 'custom'
+    )
+      continue
     if (data[field.name] !== undefined) kept[field.name] = data[field.name]
   }
 

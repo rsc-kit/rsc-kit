@@ -36,7 +36,9 @@ export interface BlockValue {
 
 export function defineBlock<Schema extends FormSchema>(definition: BlockDefinition<Schema>): Block<Schema> {
   if (!/^[a-z0-9-]+$/.test(definition.name)) {
-    throw new Error(`[press] a block's name is lowercase letters, digits and dashes: ${JSON.stringify(definition.name)}`)
+    throw new Error(
+      `[press] a block's name is lowercase letters, digits and dashes: ${JSON.stringify(definition.name)}`,
+    )
   }
 
   const fields = fieldsOf(definition.form, definition.fields ?? {})

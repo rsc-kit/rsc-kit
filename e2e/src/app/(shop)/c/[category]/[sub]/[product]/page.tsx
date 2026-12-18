@@ -23,7 +23,9 @@ async function Detail({ params }: { params: Promise<{ category: string; sub: str
       <p id="signed-in">signed in: {(await cookies()).get('signed-in')?.value ?? 'no'}</p>
       <form action={signInAndReturn}>
         <input type="hidden" name="to" value={`/c/${category}/${sub}/one`} />
-        <button type="submit" id="sign-in">sign in and return</button>
+        <button type="submit" id="sign-in">
+          sign in and return
+        </button>
       </form>
       <ul>
         {PRODUCTS.filter((p) => p !== product).map((p) => (
@@ -45,7 +47,11 @@ export async function generateMetadata({ params }: { params: Promise<{ product: 
   return { title: `Product ${product}` }
 }
 
-export default function ProductPage({ params }: { params: Promise<{ category: string; sub: string; product: string }> }) {
+export default function ProductPage({
+  params,
+}: {
+  params: Promise<{ category: string; sub: string; product: string }>
+}) {
   return (
     <>
       {/* Two different client components of one name, above the hole: a

@@ -81,8 +81,10 @@ export function askerOf(panel: Pick<PanelVisit, 'authorize' | 'params'>): Asker 
  */
 export function guarded(resource: Resource, ask: Asker): Resource {
   const name = resource.name
-  const behind = (own: Permission | undefined, question: PanelAsk): Permission => async (context) =>
-    (await ask(question)) && (await granted(own, context))
+  const behind =
+    (own: Permission | undefined, question: PanelAsk): Permission =>
+    async (context) =>
+      (await ask(question)) && (await granted(own, context))
   const action = (named: string): PanelAsk => ({ resource: name, operation: 'action', action: named })
 
   return {
@@ -99,7 +101,10 @@ export function guarded(resource: Resource, ask: Asker): Resource {
     })),
     rowActions: resource.rowActions.map((row) => ({ ...row, can: behind(row.can, action(row.name)) })),
     resourceActions: resource.resourceActions.map((each) => ({ ...each, can: behind(each.can, action(each.name)) })),
-    export: resource.export && { ...resource.export, can: behind(resource.export.can, { resource: name, operation: 'export' }) },
+    export: resource.export && {
+      ...resource.export,
+      can: behind(resource.export.can, { resource: name, operation: 'export' }),
+    },
   }
 }
 
@@ -232,7 +237,9 @@ export async function unguarded(panel: PanelHandle, context: SourceContext): Pro
     const names = installation.manifest.resources.map((resource) => resource.name)
 
     if (problems.length > 0 || names.some((name) => taken.has(name))) {
-      console.error(`[press] the installed plugin ${installation.manifest.name} is left out: ${problems.join('; ') || 'a resource name is taken'}`)
+      console.error(
+        `[press] the installed plugin ${installation.manifest.name} is left out: ${problems.join('; ') || 'a resource name is taken'}`,
+      )
       continue
     }
 
@@ -254,12 +261,23 @@ export async function tellAll(panel: PanelHandle, change: RecordChange, context:
 
   if (!panel.installs) return
 
-  const listening = (await panel.installs.store.list(context.tenant)).filter((installation) => wantsChange(installation, change))
+  const listening = (await panel.installs.store.list(context.tenant)).filter((installation) =>
+    wantsChange(installation, change),
+  )
 
   await Promise.all(
     listening.map((installation) =>
-      callPlugin(installation, { type: 'change', change: { ...change, tenant: context.tenant } }, context, allowOf(panel), 3000).catch((error: unknown) =>
-        console.error(`[press] the installed plugin ${installation.manifest.name} was not told of ${change.change} ${change.resource} ${change.id}`, error),
+      callPlugin(
+        installation,
+        { type: 'change', change: { ...change, tenant: context.tenant } },
+        context,
+        allowOf(panel),
+        3000,
+      ).catch((error: unknown) =>
+        console.error(
+          `[press] the installed plugin ${installation.manifest.name} was not told of ${change.change} ${change.resource} ${change.id}`,
+          error,
+        ),
       ),
     ),
   )
@@ -272,7 +290,10 @@ export async function tellAll(panel: PanelHandle, change: RecordChange, context:
  * and a second copy of the map would hold no panels.
  */
 const KEY = Symbol.for('@rsc-kit/press.panels')
-const panels: Map<string, PanelHandle> = ((globalThis as Record<symbol, unknown>)[KEY] ??= new Map()) as Map<string, PanelHandle>
+const panels: Map<string, PanelHandle> = ((globalThis as Record<symbol, unknown>)[KEY] ??= new Map()) as Map<
+  string,
+  PanelHandle
+>
 
 export function registerPanel(panel: PanelHandle): void {
   panels.set(panel.path, panel)
@@ -329,7 +350,10 @@ export async function contextOf(panel: PanelVisit): Promise<SourceContext | null
  * and allowed to change it. With every resource the visitor has, so an action
  * that needs another - a relation's - does not ask what is installed again.
  */
-export async function allowedResource(path: string, name: string): Promise<{ resource: Resource; context: SourceContext; resources: Resource[] }> {
+export async function allowedResource(
+  path: string,
+  name: string,
+): Promise<{ resource: Resource; context: SourceContext; resources: Resource[] }> {
   const panel = panelAt(path)
 
   if (!(await panel.authorize(panel.params))) throw new ServerAuthorizationError('[press] not allowed')
@@ -341,10 +365,14 @@ export async function allowedResource(path: string, name: string): Promise<{ res
  * The same, for a panel whose authorize has already said yes - an action's
  * guard asks it once. Each refusal is one: the visitor may not change this.
  */
-export async function resourceIn(panel: PanelVisit, name: string, { acting = false }: { acting?: boolean } = {}): Promise<{ resource: Resource; context: SourceContext; resources: Resource[] }> {
+export async function resourceIn(
+  panel: PanelVisit,
+  name: string,
+  { acting = false }: { acting?: boolean } = {},
+): Promise<{ resource: Resource; context: SourceContext; resources: Resource[] }> {
   const context = await contextOf(panel)
 
-  if (!context) throw new ServerAuthorizationError('[press] no tenant chosen, or not one of this visitor\'s')
+  if (!context) throw new ServerAuthorizationError("[press] no tenant chosen, or not one of this visitor's")
 
   const ask = askerOf(panel)
   const resources = await resourcesFor(panel, context, ask)
@@ -353,7 +381,8 @@ export async function resourceIn(panel: PanelVisit, name: string, { acting = fal
   if (!resource) throw new ServerAuthorizationError(`[press] no resource ${name} in the panel at ${panel.path}`)
 
   // One the visitor may not see is one they may not change - whatever its own can says.
-  if (!(await ask({ resource: name, operation: 'view' }))) throw new ServerAuthorizationError(`[press] not allowed to use ${name}`)
+  if (!(await ask({ resource: name, operation: 'view' })))
+    throw new ServerAuthorizationError(`[press] not allowed to use ${name}`)
 
   // A row or resource action is not an edit: a read-only list may have them.
   if (resource.readOnly && !acting) throw new ServerAuthorizationError(`[press] ${name} is read-only`)

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 
 export default defineConfig({
   plugins: [
-    nitro({ preset: "node", serveStatic: 'inline' }),
+    nitro({ preset: 'node', serveStatic: 'inline' }),
     rscKit({
       sourceDir: 'src',
     }),

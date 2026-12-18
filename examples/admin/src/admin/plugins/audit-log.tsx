@@ -13,7 +13,10 @@ export function auditLog({ keep = 50 }: { keep?: number } = {}) {
   function Recent({ tenant }: { tenant: Tenant | null }) {
     const mine = entries.filter((entry) => entry.tenant?.id === tenant?.id).slice(0, 6)
 
-    if (mine.length === 0) return <p className="text-sm text-muted-foreground">Nothing changed yet. Save or delete a record and it shows here.</p>
+    if (mine.length === 0)
+      return (
+        <p className="text-sm text-muted-foreground">Nothing changed yet. Save or delete a record and it shows here.</p>
+      )
 
     return (
       <ul className="space-y-2 text-sm">

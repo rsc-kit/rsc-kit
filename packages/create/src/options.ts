@@ -237,7 +237,13 @@ export function parseArgs(argv: string[]): Flags {
   // dropped where `--host=node` was read.
   const spaced = ['--source-dir', '--kit', '--host', '--runtime', '--compiler', '--validation', '--core', '--backend']
   const args = argv.flatMap((arg, i) =>
-    spaced.includes(arg) ? (i === argv.length - 1 ? [arg] : []) : spaced.includes(argv[i - 1]!) ? [argv[i - 1] + '=' + arg] : [arg],
+    spaced.includes(arg)
+      ? i === argv.length - 1
+        ? [arg]
+        : []
+      : spaced.includes(argv[i - 1]!)
+        ? [argv[i - 1] + '=' + arg]
+        : [arg],
   )
 
   for (const arg of args) {

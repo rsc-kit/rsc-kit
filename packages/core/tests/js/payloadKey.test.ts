@@ -4,7 +4,13 @@ import { keyedPayloadUrl, payloadKey, withoutPayloadKey } from '../../src/js/pay
 describe('a payload at its own url', () => {
   test('is keyed on the headers that shape it, whatever their case or order', () => {
     const asked = { 'X-RSC': 'true', 'X-RSC-Version': 'b1', 'X-RSC-Segments': '/,/docs' }
-    const received = new Headers({ 'x-rsc-segments': '/,/docs', 'x-rsc': 'true', 'x-rsc-version': 'b1', accept: '*/*', cookie: 'a=1' })
+    const received = new Headers({
+      'x-rsc-segments': '/,/docs',
+      'x-rsc': 'true',
+      'x-rsc-version': 'b1',
+      accept: '*/*',
+      cookie: 'a=1',
+    })
 
     // The client keys a plain object; the server sees Headers. The same key,
     // and headers that do not shape the answer change nothing.

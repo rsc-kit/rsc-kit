@@ -22,7 +22,8 @@ export interface Recipe {
 const RECIPES: Recipe[] = [
   {
     topic: 'forms',
-    summary: 'Submitting to a server action, with pending state and field errors. Uncontrolled by default; read with error() and field()',
+    summary:
+      'Submitting to a server action, with pending state and field errors. Uncontrolled by default; read with error() and field()',
     body: `THE RULE: forms are UNCONTROLLED. Inputs keep their value in the DOM,
 an initial value is defaultValue, the action reads FormData. Do NOT write
 useState + value/onChange per input, and do NOT reach for TanStack Form.
@@ -1533,7 +1534,8 @@ generateMetadata to "speed it up".`,
   },
   {
     topic: 'i18n',
-    summary: 'A site in several languages: /en and /fr stored per locale, <html lang>, hreflang, / by Accept-Language, translations, backend data',
+    summary:
+      'A site in several languages: /en and /fr stored per locale, <html lang>, hreflang, / by Accept-Language, translations, backend data',
     body: `The locale is the FIRST url segment. Every page lives under app/[locale]/,
 and that layout is the one that writes <html lang={locale}>:
 
@@ -1599,7 +1601,8 @@ Guide: read_guide('guides/internationalisation').`,
   },
   {
     topic: 'vite-config',
-    summary: 'The vite.config.ts an app needs - nitro() builds the server and a build without it is refused; Tailwind needs an @source covering the app tree',
+    summary:
+      'The vite.config.ts an app needs - nitro() builds the server and a build without it is refused; Tailwind needs an @source covering the app tree',
     body: `\`\`\`ts
 import { defineConfig } from 'vite'
 import { nitro } from 'nitro/vite'
@@ -2022,7 +2025,8 @@ Full guide: read_guide({ slug: 'emails' }).`,
   },
   {
     topic: 'seo-files',
-    summary: 'robots.txt, sitemap.xml and llms.txt from a file beside the root layout - the shapes Next uses, stored at build when they can be',
+    summary:
+      'robots.txt, sitemap.xml and llms.txt from a file beside the root layout - the shapes Next uses, stored at build when they can be',
     body: `Files beside the root layout, named for what they answer:
   src/app/robots.ts    -> /robots.txt    default export returns MetadataRoute.Robots
   src/app/sitemap.ts   -> /sitemap.xml   default export returns MetadataRoute.Sitemap (an array)
@@ -2083,7 +2087,8 @@ Full guide: read_guide({ slug: 'seo-files' }).`,
   },
   {
     topic: 'domains',
-    summary: 'Subdomains and custom domains as route segments - admin.example.com reaches app/admin, a tenant host binds [domain], no rewrite',
+    summary:
+      'Subdomains and custom domains as route segments - admin.example.com reaches app/admin, a tenant host binds [domain], no rewrite',
     body: `A request from a host that is not the site's own is matched with the host
 in FRONT of the path. The site's own hosts: the root layout's metadataBase
 (a literal - a computed one is not read for routing), www. of it, and
@@ -2171,7 +2176,8 @@ Full guide: read_guide({ slug: 'domains' }).`,
   },
   {
     topic: 'identify',
-    summary: 'What a response says about itself - X-RSC-Kit (how it was served, always) and X-Powered-By + a generator tag (what built it, off with identify: false)',
+    summary:
+      'What a response says about itself - X-RSC-Kit (how it was served, always) and X-Powered-By + a generator tag (what built it, off with identify: false)',
     body: `Every response carries X-RSC-Kit: stored | rendered | shell - a page from a
 file the build wrote, rendered for this visitor, or a stored shell with its
 holes rendered now. A stored answer also carries an ETag of its bytes, and
@@ -2192,7 +2198,8 @@ Full guide: read_guide({ slug: 'response-headers' }).`,
   },
   {
     topic: 'content-security-policy',
-    summary: 'A strict Content-Security-Policy on every page - rscKit({ contentSecurityPolicy }) adds each page\'s hashes, and a nonce where it streams',
+    summary:
+      "A strict Content-Security-Policy on every page - rscKit({ contentSecurityPolicy }) adds each page's hashes, and a nonce where it streams",
     body: `\`\`\`ts title="vite.config.ts"
 rscKit({ contentSecurityPolicy: {} })   // strict default
 rscKit({
@@ -2277,7 +2284,8 @@ Full guide: read_guide({ slug: 'content-security-policy' }).`,
   },
   {
     topic: 'backend',
-    summary: 'BAP (Backend-Answered Pages): a Laravel, Go or other backend behind the renderer - rpc() reaches it, middleware.ts names its middleware, app/Rsc/Actions are its server actions',
+    summary:
+      'BAP (Backend-Answered Pages): a Laravel, Go or other backend behind the renderer - rpc() reaches it, middleware.ts names its middleware, app/Rsc/Actions are its server actions',
     body: `The model is a BAP - Backend-Answered Pages: a page rendered in front of
 the backend rather than by it (MPA: backend renders; SPA: browser renders and
 calls an API; BAP: a renderer on the server renders and calls the backend
@@ -2543,7 +2551,8 @@ Full guides: read_guide({ slug: 'backend-answered-pages' }), read_guide({ slug: 
   },
   {
     topic: 'startup',
-    summary: 'Once-per-process setup and teardown, request logging and OpenTelemetry tracing - src/instrumentation.ts is imported before any page, its register() awaited before the first request, its shutdown() called when the server stops, its onRequest() once each response is over',
+    summary:
+      'Once-per-process setup and teardown, request logging and OpenTelemetry tracing - src/instrumentation.ts is imported before any page, its register() awaited before the first request, its shutdown() called when the server stops, its onRequest() once each response is over',
     body: `Setup that belongs to the process - validating env, configuring a shared
 package, warming a connection - goes in src/instrumentation.ts. Do NOT import
 a bootstrap module from pages to get the same effect; it depends on nobody
@@ -2628,7 +2637,8 @@ Full guide: read_guide({ slug: 'instrumentation' }).`,
   },
   {
     topic: 'commands',
-    summary: 'A release step or a worker is the same app started differently - src/commands/<name>.ts run as ./app migrate, or node .output/server/commands.mjs migrate',
+    summary:
+      'A release step or a worker is the same app started differently - src/commands/<name>.ts run as ./app migrate, or node .output/server/commands.mjs migrate',
     body: `Migrations before a deploy, a queue worker, a one-off script: a file in
 src/commands, with a default export. It shares the pages' bundle and
 dependencies (the database package, the logger), so there is no second build and
@@ -2764,7 +2774,8 @@ d1_databases / r2_buckets entries wrangler printed at create time.`,
   },
   {
     topic: 'bun',
-    summary: 'Running on Bun - Vite on Bun\'s runtime (bun --bun vite), native deps external (serverExternalPackages), and the gotchas that are Bun\'s not ours',
+    summary:
+      "Running on Bun - Vite on Bun's runtime (bun --bun vite), native deps external (serverExternalPackages), and the gotchas that are Bun's not ours",
     body: `The vite bin has a node shebang: \`bun run dev\` alone starts Vite - dev
 server, build, prerender - under NODE, and an app importing 'bun' or
 'bun:sqlite' fails at first render with "Cannot find package 'bun'". Scripts
@@ -2864,7 +2875,8 @@ Full guide: read_guide({ slug: 'bun' }).`,
   },
   {
     topic: 'openapi',
-    summary: 'An OpenAPI document derived from route.ts files - rscKit({ openapi }) - and Scalar\'s page over it, mounted as a route',
+    summary:
+      "An OpenAPI document derived from route.ts files - rscKit({ openapi }) - and Scalar's page over it, mounted as a route",
     body: `Do NOT hand-write an OpenAPI spec. rscKit({ openapi: true }) in
 vite.config.ts answers /openapi.json, derived from every route.ts: the
 directory is the path ([id] -> {id}), each method export an operation,
@@ -2899,7 +2911,8 @@ Full guide: read_guide({ slug: 'openapi' }).`,
   },
   {
     topic: 'secrets',
-    summary: 'The secrets rsc-kit reads - RSC_HOST_CALL_SECRET, RSC_SIGNING_SECRET, RSC_ACTION_ENCRYPTION_KEY - what each protects, how to generate them, where they go in production, and what rotating one does',
+    summary:
+      'The secrets rsc-kit reads - RSC_HOST_CALL_SECRET, RSC_SIGNING_SECRET, RSC_ACTION_ENCRYPTION_KEY - what each protects, how to generate them, where they go in production, and what rotating one does',
     body: `Three, each its own key for its own job. Never reuse one as another.
 
   RSC_HOST_CALL_SECRET       renderer <-> Go/Laravel backend calls. Required with a
@@ -2935,7 +2948,8 @@ Docs: /hosts/deployment/secrets/.`,
   },
   {
     topic: 'env',
-    summary: 'Typed environment variables - src/env.ts with @t3-oss/env-core in the app\'s validation library; refused at startup by name. Never NODE_ENV in .env',
+    summary:
+      "Typed environment variables - src/env.ts with @t3-oss/env-core in the app's validation library; refused at startup by name. Never NODE_ENV in .env",
     body: `A scaffolded app has src/env.ts when it said yes to typed environment
 variables (create-rsc-kit --env, with --validation=zod|valibot|arktype). To
 add it to an app without one: install @t3-oss/env-core and write the same file.
@@ -2983,7 +2997,8 @@ is not needed).`,
   },
   {
     topic: 'refresh-on',
-    summary: 'Refresh a page or section when the backend says its data changed - a webhook, a job, another user - with nothing polling: refreshOn on a section + Changed / Rsc::changed / changed(); server-initiated revalidation; where revalidateTag was',
+    summary:
+      'Refresh a page or section when the backend says its data changed - a webhook, a job, another user - with nothing polling: refreshOn on a section + Changed / Rsc::changed / changed(); server-initiated revalidation; where revalidateTag was',
     body: `A section names the data it shows; whatever changes it says so, from
 anywhere; every open tab showing it refreshes. No polling, no stream to
 write, no library.
@@ -3216,7 +3231,8 @@ named this changed"; do not put secrets in name names.`,
   },
   {
     topic: 'live-data',
-    summary: 'A value that keeps changing - realtime, live updates: usePolling over a query, or server-sent events (SSE, streaming from a middleware.ts generator) with useEvents - both feed TanStack, SWR or setState. For a backend-side change (webhook, job) see refresh-on',
+    summary:
+      'A value that keeps changing - realtime, live updates: usePolling over a query, or server-sent events (SSE, streaming from a middleware.ts generator) with useEvents - both feed TanStack, SWR or setState. For a backend-side change (webhook, job) see refresh-on',
     body: `Neither is part of query() - a query answers once and is cacheable.
 
 POLLING - start here when you have no change feed yet. Reuses the query,
@@ -3359,7 +3375,8 @@ with useEffect that creates the tag. Ten lines of the user's own.`,
   },
   {
     topic: 'web-vitals',
-    summary: 'LCP, INP and CLS from real visitors: <WebVitals endpoint> in the root layout posts them when the tab is hidden; useWebVitals for an analytics tool',
+    summary:
+      'LCP, INP and CLS from real visitors: <WebVitals endpoint> in the root layout posts them when the tab is hidden; useWebVitals for an analytics tool',
     body: `Field data (real visitors), not a lab score. Install the peer and put the
 component in the ROOT LAYOUT (it renders nothing):
 
@@ -3558,7 +3575,8 @@ add a second runner. The one in tests/ goes through the real build already.`,
   },
   {
     topic: 'admin',
-    summary: 'An admin panel with @rsc-kit/press: resources over any data source, server or client tables, Standard Schema forms, auth, tenants, plugins, themes',
+    summary:
+      'An admin panel with @rsc-kit/press: resources over any data source, server or client tables, Standard Schema forms, auth, tenants, plugins, themes',
     body: `@rsc-kit/press builds an admin panel from resources; a theme draws it
 (@rsc-kit/press/shadcn: sidebar, data table, dialogs). The app keeps what is
 its own: where the data lives, who may see it, whose it is. Full guides:
@@ -3869,7 +3887,8 @@ rsc-kit-admin-plugin.`,
   },
   {
     topic: 'blueprints',
-    summary: 'A form defined once with defineBlueprint from @rsc-kit/press/forms - a contact form, a sign-up, an edit page, an admin resource\'s form - from a Standard Schema or the backend\'s actions: browser and server checks, a bot trap',
+    summary:
+      "A form defined once with defineBlueprint from @rsc-kit/press/forms - a contact form, a sign-up, an edit page, an admin resource's form - from a Standard Schema or the backend's actions: browser and server checks, a bot trap",
     body: `defineBlueprint turns a Standard Schema, or the backend's actions, into a
 form defined once - fields, checks, saves - drawn in any page with
 <contact.Form />, as an edit page with <profile.Form id={...} values={...} />,
@@ -4067,7 +4086,8 @@ SETUP is the panel's: bun add @rsc-kit/press, and
   },
   {
     topic: 'pages',
-    summary: 'Landing pages built in the admin panel from the app\'s blocks with @rsc-kit/press/pages: defineBlock, definePages, one catch-all route, real 404s',
+    summary:
+      "Landing pages built in the admin panel from the app's blocks with @rsc-kit/press/pages: defineBlock, definePages, one catch-all route, real 404s",
     body: `An editor builds pages in the admin panel from blocks the app defines; one
 catch-all route serves them, read from the source on every request - a save is
 live on the next visit, nothing is rebuilt. Full guide: pages.
@@ -4200,14 +4220,22 @@ export function listTopics(): string {
 
 /** One recipe, or the list plus a nudge when the topic is not one. */
 export function howTo(topic: string): string {
-  const wanted = topic.trim().toLowerCase().replace(/[\s_]+/g, '-')
+  const wanted = topic
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, '-')
   const found =
     RECIPES.find((r) => r.topic === wanted) ??
     // A near miss is common and worth answering rather than refusing: someone
     // asks for "form" or "queries" and means the obvious thing.
     RECIPES.find((r) => r.topic.startsWith(wanted) || wanted.startsWith(r.topic)) ??
     // The summary is prose, so a multi-word ask is matched with its spaces back.
-    RECIPES.find((r) => r.summary.toLowerCase().replace(/[-\s]+/g, ' ').includes(wanted.replace(/-/g, ' ')))
+    RECIPES.find((r) =>
+      r.summary
+        .toLowerCase()
+        .replace(/[-\s]+/g, ' ')
+        .includes(wanted.replace(/-/g, ' ')),
+    )
 
   if (!found) return `No topic "${topic}".\n\n${listTopics()}`
 

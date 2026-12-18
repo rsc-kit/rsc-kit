@@ -21,7 +21,9 @@ export const SIGNATURE_HEADER = 'x-rsc-admin-signature'
 const encoder = new TextEncoder()
 
 async function hmac(secret: string, message: string): Promise<string> {
-  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, [
+    'sign',
+  ])
   const signature = new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(message)))
 
   return hex(signature)
@@ -44,7 +46,12 @@ export function newSecret(): string {
 }
 
 /** The headers that sign `body` for one installation. */
-export async function signedHeaders(installation: string, secret: string, body: string, now = Date.now()): Promise<Record<string, string>> {
+export async function signedHeaders(
+  installation: string,
+  secret: string,
+  body: string,
+  now = Date.now(),
+): Promise<Record<string, string>> {
   const timestamp = String(Math.floor(now / 1000))
 
   return {

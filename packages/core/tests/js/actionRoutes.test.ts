@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import { parseAst } from 'vite'
-import { actionAllowedOn, actionRoutes, actionsReached, importedNames, type ActionRouteGraphs } from '../../src/actionRoutes'
+import {
+  actionAllowedOn,
+  actionRoutes,
+  actionsReached,
+  importedNames,
+  type ActionRouteGraphs,
+} from '../../src/actionRoutes'
 
 // /admin's page renders a client form that imports the admin actions; the
 // home page imports a sign-out action itself; both share the root layout.
@@ -43,7 +49,10 @@ describe('the actions a page reaches', () => {
 })
 
 describe('whether an action may be posted to a page', () => {
-  const table = actionRoutes({ 'app/admin/page': ['/app/admin/page.tsx', '/app/layout.tsx'], 'app/page': ['/app/page.tsx', '/app/layout.tsx'] }, graphs)
+  const table = actionRoutes(
+    { 'app/admin/page': ['/app/admin/page.tsx', '/app/layout.tsx'], 'app/page': ['/app/page.tsx', '/app/layout.tsx'] },
+    graphs,
+  )
 
   test('the keys are written once, and each page names them', () => {
     expect(table.keys.toSorted()).toEqual(['admin#*', 'home#*', 'session#*'])
@@ -70,20 +79,26 @@ describe('whether an action may be posted to a page', () => {
 // imports one action of a file is answered that one - not its neighbours.
 describe('per action, not per file', () => {
   const named: ActionRouteGraphs = {
-    server: (id) => ({ '/app/contact/page.tsx': ['/app/forms.ts'], '/app/admin/page.tsx': ['/app/admin/Form.tsx'] })[id] ?? [],
+    server: (id) =>
+      ({ '/app/contact/page.tsx': ['/app/forms.ts'], '/app/admin/page.tsx': ['/app/admin/Form.tsx'] })[id] ?? [],
     client: (id) => ({ '/app/admin/Form.tsx': ['/app/actions.ts'] })[id] ?? [],
     names: (importer, imported, side) =>
-      (({
-        'server /app/contact/page.tsx /app/forms.ts': ['submitForm'],
-        'client /app/admin/Form.tsx /app/actions.ts': ['*'],
-      }) as Record<string, string[]>)[`${side} ${importer} ${imported}`],
+      (
+        ({
+          'server /app/contact/page.tsx /app/forms.ts': ['submitForm'],
+          'client /app/admin/Form.tsx /app/actions.ts': ['*'],
+        }) as Record<string, string[]>
+      )[`${side} ${importer} ${imported}`],
     serverReferences: new Map([
       ['/app/forms.ts', 'forms'],
       ['/app/actions.ts', 'admin'],
     ]),
     clientReferences: new Map([['/app/admin/Form.tsx', ['/app/admin/Form.tsx']]]),
   }
-  const table = actionRoutes({ 'app/contact/page': ['/app/contact/page.tsx'], 'app/admin/page': ['/app/admin/page.tsx'] }, named)
+  const table = actionRoutes(
+    { 'app/contact/page': ['/app/contact/page.tsx'], 'app/admin/page': ['/app/admin/page.tsx'] },
+    named,
+  )
 
   test('a page answers the action it imports, and not the one beside it', () => {
     expect(actionAllowedOn(table, 'app/contact/page', 'forms#submitForm')).toBe(true)
@@ -102,19 +117,30 @@ describe('per action, not per file', () => {
 
 describe('the names a module imports', () => {
   const read = (code: string) =>
-    Object.fromEntries([...importedNames(parseAst(code, { lang: 'tsx' }), code)].map(([from, names]) => [from, [...names].sort()]))
+    Object.fromEntries(
+      [...importedNames(parseAst(code, { lang: 'tsx' }), code)].map(([from, names]) => [from, [...names].sort()]),
+    )
 
   test('named, renamed, default and namespace imports', () => {
     expect(
-      read(`import save, { remove as drop, 'odd name' as odd } from './a'\nimport * as all from './b'\nimport type { T } from './c'\nimport { type U } from './e'\nimport './d'`),
+      read(
+        `import save, { remove as drop, 'odd name' as odd } from './a'\nimport * as all from './b'\nimport type { T } from './c'\nimport { type U } from './e'\nimport './d'`,
+      ),
     ).toEqual({ './a': ['default', 'odd name', 'remove'], './b': ['*'], './d': [], './e': [] })
   })
 
   test('re-exports take what they pass on, and export * takes everything', () => {
-    expect(read(`export { save as keep } from './a'\nexport * from './b'\nexport * as ns from './c'`)).toEqual({ './a': ['save'], './b': ['*'], './c': ['*'] })
+    expect(read(`export { save as keep } from './a'\nexport * from './b'\nexport * as ns from './c'`)).toEqual({
+      './a': ['save'],
+      './b': ['*'],
+      './c': ['*'],
+    })
   })
 
   test('a dynamic import takes everything', () => {
-    expect(read(`const m = await import('./a')\nconst n = import("./b", { with: {} })`)).toEqual({ './a': ['*'], './b': ['*'] })
+    expect(read(`const m = await import('./a')\nconst n = import("./b", { with: {} })`)).toEqual({
+      './a': ['*'],
+      './b': ['*'],
+    })
   })
 })

@@ -47,7 +47,16 @@ describe('a schema read for its fields', () => {
     expect(fieldsOf(form, { note: { type: 'textarea' } })).toEqual([
       { name: 'name', label: 'Name', type: 'text', required: true, minLength: 2 },
       { name: 'price', label: 'Price', type: 'number', required: true, step: 'any' },
-      { name: 'status', label: 'Status', type: 'select', required: true, options: [{ value: 'draft', label: 'Draft' }, { value: 'active', label: 'Active' }] },
+      {
+        name: 'status',
+        label: 'Status',
+        type: 'select',
+        required: true,
+        options: [
+          { value: 'draft', label: 'Draft' },
+          { value: 'active', label: 'Active' },
+        ],
+      },
       { name: 'featured', label: 'Featured', type: 'toggle', required: false },
       { name: 'note', label: 'Note', type: 'textarea', required: false },
     ])
@@ -64,19 +73,44 @@ describe('a resource', () => {
       ['price', 'money', true, false],
       ['status', 'badge', false, false],
     ])
-    expect(resource.filters).toEqual([{ key: 'status', label: 'Status', type: 'select', options: [{ value: 'draft', label: 'Draft' }, { value: 'active', label: 'Active' }] }])
+    expect(resource.filters).toEqual([
+      {
+        key: 'status',
+        label: 'Status',
+        type: 'select',
+        options: [
+          { value: 'draft', label: 'Draft' },
+          { value: 'active', label: 'Active' },
+        ],
+      },
+    ])
   })
 
   test('a filter on a field that is not an enum is refused when defined', () => {
     expect(() =>
-      defineResource<Product>()({ name: 'p', key: 'id', title: 'name', source: products().source, table: () => [], filters: ['name'], form }),
+      defineResource<Product>()({
+        name: 'p',
+        key: 'id',
+        title: 'name',
+        source: products().source,
+        table: () => [],
+        filters: ['name'],
+        form,
+      }),
     ).toThrow('the filter name needs an enum field')
   })
 
   test('a name that is not a url segment is refused', () => {
-    expect(() => defineResource<Product>()({ name: 'Products', key: 'id', title: 'name', source: products().source, table: () => [], form })).toThrow(
-      'url segment',
-    )
+    expect(() =>
+      defineResource<Product>()({
+        name: 'Products',
+        key: 'id',
+        title: 'name',
+        source: products().source,
+        table: () => [],
+        form,
+      }),
+    ).toThrow('url segment')
   })
 })
 
@@ -94,11 +128,16 @@ describe('a submitted form', () => {
       ok: true,
       values: { name: 'Chair', price: 12.5, status: 'draft', featured: false },
     })
-    expect(await submit({ name: 'Chair', price: '1', status: 'active', featured: 'on' })).toMatchObject({ ok: true, values: { featured: true } })
+    expect(await submit({ name: 'Chair', price: '1', status: 'active', featured: 'on' })).toMatchObject({
+      ok: true,
+      values: { featured: true },
+    })
   })
 
-  test('a refusal is under the field it is about, and text in a number field is the schema\'s to refuse', async () => {
-    expect(Object.keys(((await submit({ name: 'Chair', price: 'abc', status: 'draft' })) as { errors: object }).errors)).toEqual(['price'])
+  test("a refusal is under the field it is about, and text in a number field is the schema's to refuse", async () => {
+    expect(
+      Object.keys(((await submit({ name: 'Chair', price: 'abc', status: 'draft' })) as { errors: object }).errors),
+    ).toEqual(['price'])
 
     const parsed = await submit({ name: 'C', price: '-1', status: 'draft' })
 
@@ -126,10 +165,14 @@ describe('the memory source', () => {
     const made = await source.create({ name: 'Chair', price: 5, status: 'draft', featured: false }, none)
 
     expect(made.id).toBe(4)
-    expect((await source.update('4', { name: 'Stool', price: 6, status: 'active', featured: true }, none)).name).toBe('Stool')
+    expect((await source.update('4', { name: 'Stool', price: 6, status: 'active', featured: true }, none)).name).toBe(
+      'Stool',
+    )
     await source.delete('4', none)
     expect(await source.find('4', none)).toBeNull()
-    await expect(source.update('99', { name: 'x', price: 1, status: 'draft', featured: false }, none)).rejects.toThrow('no row 99')
+    await expect(source.update('99', { name: 'x', price: 1, status: 'draft', featured: false }, none)).rejects.toThrow(
+      'no row 99',
+    )
   })
 })
 
@@ -142,7 +185,9 @@ describe('any Standard Schema', () => {
       validate: (value: unknown) => {
         const { title } = value as { title?: unknown }
 
-        return typeof title === 'string' && title.length > 0 ? { value: { title } } : { issues: [{ message: 'A title', path: ['title'] }] }
+        return typeof title === 'string' && title.length > 0
+          ? { value: { title } }
+          : { issues: [{ message: 'A title', path: ['title'] }] }
       },
       types: undefined as unknown as { input: { title: string }; output: { title: string } },
     },
@@ -161,7 +206,9 @@ describe('any Standard Schema', () => {
 
   test('one that does not describe its fields must list them, and is told so', () => {
     expect(() => notes()).toThrow('bare schema does not describe its fields as JSON Schema')
-    expect(notes({ title: { type: 'textarea' } }).fields).toEqual([{ name: 'title', label: 'Title', type: 'textarea', required: true }])
+    expect(notes({ title: { type: 'textarea' } }).fields).toEqual([
+      { name: 'title', label: 'Title', type: 'textarea', required: true },
+    ])
   })
 
   test('validates a save, whatever made it', async () => {
@@ -179,8 +226,12 @@ describe('what the browser checks', () => {
   const field = (name: string, schema: z.ZodObject, fields?: Record<string, object>) =>
     fieldsOf(schema, fields).find((f) => f.name === name)!
 
-  test('lengths, ranges and an integer\'s step come from the schema', () => {
-    const schema = z.object({ name: z.string().min(2).max(40), age: z.number().int().min(18).max(120), price: z.number().positive() })
+  test("lengths, ranges and an integer's step come from the schema", () => {
+    const schema = z.object({
+      name: z.string().min(2).max(40),
+      age: z.number().int().min(18).max(120),
+      price: z.number().positive(),
+    })
 
     expect(field('name', schema)).toMatchObject({ minLength: 2, maxLength: 40 })
     expect(field('age', schema)).toMatchObject({ min: 18, max: 120, step: 1 })

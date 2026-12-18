@@ -20,7 +20,11 @@ const form = (entries: [string, string][]) => {
 }
 
 /** A save ends in redirect(), which throws its signal: run it and keep going. */
-const settle = (promise: Promise<unknown>) => promise.then(() => undefined, () => undefined)
+const settle = (promise: Promise<unknown>) =>
+  promise.then(
+    () => undefined,
+    () => undefined,
+  )
 
 const refusal = (promise: Promise<unknown>) =>
   promise.then(
@@ -42,17 +46,29 @@ describe('an option offered under a condition', () => {
     })
 
   test('is refused when picked while it is not offered', async () => {
-    const sent = (country: string, method: string) => parse({ schema, fields: fields() }, form([['country', country], ['method', method]]))
+    const sent = (country: string, method: string) =>
+      parse(
+        { schema, fields: fields() },
+        form([
+          ['country', country],
+          ['method', method],
+        ]),
+      )
 
     expect(await sent('de', 'sepa')).toEqual({ ok: true, values: { country: 'de', method: 'sepa' } } as never)
-    expect(await sent('us', 'sepa')).toEqual({ ok: false, errors: { method: ['Choose one of the options offered.'] } } as never)
+    expect(await sent('us', 'sepa')).toEqual({
+      ok: false,
+      errors: { method: ['Choose one of the options offered.'] },
+    } as never)
     expect(await sent('us', 'card')).toMatchObject({ ok: true })
   })
 
   test('must read a field of the form', () => {
-    expect(() => fieldsOf(schema, { method: { options: [{ value: 'sepa', label: 'SEPA', visible: { when: 'region', is: 'eu' } }] } })).toThrow(
-      'the option sepa of method is offered when region, and the form has no other field of that name',
-    )
+    expect(() =>
+      fieldsOf(schema, {
+        method: { options: [{ value: 'sepa', label: 'SEPA', visible: { when: 'region', is: 'eu' } }] },
+      }),
+    ).toThrow('the option sepa of method is offered when region, and the form has no other field of that name')
   })
 })
 
@@ -88,14 +104,28 @@ describe('a relation narrowed by another field', () => {
       form: schema,
       fields: { cityId: { relation: 'cities', where: { country_id: 'country' } } },
     })
-  const sent = (country: string, city: string) => form([['name', 'HQ'], ['country', country], ['cityId', city]])
+  const sent = (country: string, city: string) =>
+    form([
+      ['name', 'HQ'],
+      ['country', country],
+      ['cityId', city],
+    ])
 
   test('offers each row while the form says what the row says', async () => {
     const drawn: Field[][] = []
-    const panel = definePanel({ theme: { ...theme, Form: (props) => (drawn.push(props.fields), null) }, path: '/o-draw', resources: [cities(), offices()] })
-    const create = panel.Create({ params: Promise.resolve({ resource: 'offices' }), searchParams: Promise.resolve(undefined as never) }) as ReactElement<{ children: ReactElement }>
+    const panel = definePanel({
+      theme: { ...theme, Form: (props) => (drawn.push(props.fields), null) },
+      path: '/o-draw',
+      resources: [cities(), offices()],
+    })
+    const create = panel.Create({
+      params: Promise.resolve({ resource: 'offices' }),
+      searchParams: Promise.resolve(undefined as never),
+    }) as ReactElement<{ children: ReactElement }>
     const body = create.props.children
-    const page = await withRequest(new Request('http://panel.test/o-draw/offices/new'), () => withCache(() => (body.type as (props: unknown) => Promise<ReactElement>)(body.props)))
+    const page = await withRequest(new Request('http://panel.test/o-draw/offices/new'), () =>
+      withCache(() => (body.type as (props: unknown) => Promise<ReactElement>)(body.props)),
+    )
 
     ;(page.type as (props: unknown) => unknown)(page.props)
 
@@ -110,17 +140,35 @@ describe('a relation narrowed by another field', () => {
 
     definePanel({ theme, path: '/o-save', resources: [cities(), resource] })
 
-    expect(await refusal(saveRecord('/o-save', 'offices', null, sent('us', '1')))).toEqual({ cityId: ['Choose one of the listed cities.'] })
+    expect(await refusal(saveRecord('/o-save', 'offices', null, sent('us', '1')))).toEqual({
+      cityId: ['Choose one of the listed cities.'],
+    })
     await settle(saveRecord('/o-save', 'offices', null, sent('de', '1')))
-    expect((await resource.source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant: null })).rows).toHaveLength(1)
+    expect(
+      (
+        await resource.source.list(
+          { dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] },
+          { tenant: null },
+        )
+      ).rows,
+    ).toHaveLength(1)
   })
 
   test('of a resource that pages on the server, asks for its rows as the form changes', async () => {
     const drawn: Field[][] = []
-    const panel = definePanel({ theme: { ...theme, Form: (props) => (drawn.push(props.fields), null) }, path: '/o-fetch', resources: [cities(true), offices()] })
-    const create = panel.Create({ params: Promise.resolve({ resource: 'offices' }), searchParams: Promise.resolve(undefined as never) }) as ReactElement<{ children: ReactElement }>
+    const panel = definePanel({
+      theme: { ...theme, Form: (props) => (drawn.push(props.fields), null) },
+      path: '/o-fetch',
+      resources: [cities(true), offices()],
+    })
+    const create = panel.Create({
+      params: Promise.resolve({ resource: 'offices' }),
+      searchParams: Promise.resolve(undefined as never),
+    }) as ReactElement<{ children: ReactElement }>
     const body = create.props.children
-    const page = await withRequest(new Request('http://panel.test/o-fetch/offices/new'), () => withCache(() => (body.type as (props: unknown) => Promise<ReactElement>)(body.props)))
+    const page = await withRequest(new Request('http://panel.test/o-fetch/offices/new'), () =>
+      withCache(() => (body.type as (props: unknown) => Promise<ReactElement>)(body.props)),
+    )
 
     ;(page.type as (props: unknown) => unknown)(page.props)
 
@@ -129,17 +177,30 @@ describe('a relation narrowed by another field', () => {
     // No country yet: no rows sent, and a way to ask for them.
     expect(city.options).toEqual([])
     expect(typeof city.fetchChoices).toBe('function')
-    expect(await relationChoices('/o-fetch', 'offices', 'cityId', 'create', ['us'])).toEqual([{ value: '2', label: 'Boston' }])
+    expect(await relationChoices('/o-fetch', 'offices', 'cityId', 'create', ['us'])).toEqual([
+      { value: '2', label: 'Boston' },
+    ])
     expect(await relationChoices('/o-fetch', 'offices', 'cityId', 'create', [''])).toEqual([])
-    await expect(relationChoices('/o-fetch', 'offices', 'name', 'create', ['us'])).rejects.toThrow('has no field name narrowed from the server')
+    await expect(relationChoices('/o-fetch', 'offices', 'name', 'create', ['us'])).rejects.toThrow(
+      'has no field name narrowed from the server',
+    )
   })
 
   test('of a resource that pages on the server needs its column as a filter', async () => {
-    const unfiltered = defineResource<Row>()({ name: 'cities', key: 'id', title: 'name', source: memorySource<Row, { name: string }>([], 'id', (id, values) => ({ id, ...values })), table: (col) => [col.text('name')], form: z.object({ name: z.string() }) })
+    const unfiltered = defineResource<Row>()({
+      name: 'cities',
+      key: 'id',
+      title: 'name',
+      source: memorySource<Row, { name: string }>([], 'id', (id, values) => ({ id, ...values })),
+      table: (col) => [col.text('name')],
+      form: z.object({ name: z.string() }),
+    })
 
     definePanel({ theme, path: '/o-nofilter', resources: [unfiltered, offices()] })
 
-    await expect(relationChoices('/o-nofilter', 'offices', 'cityId', 'create', ['us'])).rejects.toThrow("offices's cityId is narrowed by country_id, so cities needs it as a filter")
+    await expect(relationChoices('/o-nofilter', 'offices', 'cityId', 'create', ['us'])).rejects.toThrow(
+      "offices's cityId is narrowed by country_id, so cities needs it as a filter",
+    )
   })
 
   test('must be narrowed by a field of the form', () => {

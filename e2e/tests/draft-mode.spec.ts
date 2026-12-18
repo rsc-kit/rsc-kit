@@ -7,7 +7,9 @@ import { hydrated } from './helpers'
 
 const mode = (page: import('@playwright/test').Page) => page.locator('#mode:visible')
 
-test('a stored page is served from the build until draft mode is on, then rendered fresh and private', async ({ page }) => {
+test('a stored page is served from the build until draft mode is on, then rendered fresh and private', async ({
+  page,
+}) => {
   const stored = (await page.goto('/draft'))!
 
   expect(stored.headers()['x-rsc-kit']).toBe('stored')

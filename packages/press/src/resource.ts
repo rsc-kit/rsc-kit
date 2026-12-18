@@ -133,11 +133,32 @@ function columns<Row>(): Columns<Row> {
     boolean: make('boolean'),
     date: make('date'),
     relation: (key, resource) =>
-      new ColumnBuilder({ key, label: humanize(key.replace(/_?[iI]d$/, '')), format: 'relation', relation: resource, sortable: false, searchable: false, visible: true }),
+      new ColumnBuilder({
+        key,
+        label: humanize(key.replace(/_?[iI]d$/, '')),
+        format: 'relation',
+        relation: resource,
+        sortable: false,
+        searchable: false,
+        visible: true,
+      }),
   }
 }
 
-export type FieldType = 'text' | 'textarea' | 'number' | 'select' | 'toggle' | 'email' | 'date' | 'datetime' | 'blocks' | 'list' | 'file' | 'image' | 'custom'
+export type FieldType =
+  | 'text'
+  | 'textarea'
+  | 'number'
+  | 'select'
+  | 'toggle'
+  | 'email'
+  | 'date'
+  | 'datetime'
+  | 'blocks'
+  | 'list'
+  | 'file'
+  | 'image'
+  | 'custom'
 
 /**
  * What a custom field's component is given. Its value is any JSON - an
@@ -230,21 +251,37 @@ export interface BrowserChecks {
  * fields, a field in one section only. And steps, which are sections - a
  * form in steps needs them.
  */
-export function sectionsChecked(owner: string, sections: FormSection[] | undefined, steps: StepsOption | undefined): FormSection[] {
+export function sectionsChecked(
+  owner: string,
+  sections: FormSection[] | undefined,
+  steps: StepsOption | undefined,
+): FormSection[] {
   const given = sections ?? []
   const sectioned = given.flatMap((section) => (Array.isArray(section?.fields) ? section.fields : []))
 
   for (const section of given) {
-    if (typeof section?.title !== 'string' || section.title === '') throw new Error(`${owner}: every section has a title`)
-    if (!Array.isArray(section.fields) || section.fields.length === 0) throw new Error(`${owner}: the section ${section.title} names no fields`)
-    if (section.columns !== undefined && section.columns !== 1 && section.columns !== 2) throw new Error(`${owner}: the section ${section.title}'s columns is 1 or 2`)
+    if (typeof section?.title !== 'string' || section.title === '')
+      throw new Error(`${owner}: every section has a title`)
+    if (!Array.isArray(section.fields) || section.fields.length === 0)
+      throw new Error(`${owner}: the section ${section.title} names no fields`)
+    if (section.columns !== undefined && section.columns !== 1 && section.columns !== 2)
+      throw new Error(`${owner}: the section ${section.title}'s columns is 1 or 2`)
   }
 
   for (const [index, name] of sectioned.entries()) {
     if (sectioned.indexOf(name) !== index) throw new Error(`${owner}: the field ${name} is in two sections`)
   }
 
-  if (steps !== undefined && typeof steps !== 'boolean' && !(typeof steps === 'object' && steps !== null && Object.keys(steps).every((key) => key === 'server') && typeof steps.server === 'boolean')) {
+  if (
+    steps !== undefined &&
+    typeof steps !== 'boolean' &&
+    !(
+      typeof steps === 'object' &&
+      steps !== null &&
+      Object.keys(steps).every((key) => key === 'server') &&
+      typeof steps.server === 'boolean'
+    )
+  ) {
     throw new Error(`${owner}: steps is true, false or { server: false }`)
   }
   if (steps && given.length === 0) throw new Error(`${owner}: steps are its sections, and it has none`)
@@ -492,7 +529,8 @@ export interface SourceContext {
  * query, an API that hands back a cursor - and the table pages with Previous
  * and Next, asking for the cursor it was given. null is no page that way.
  */
-export type ListPage<Row> = { rows: Row[]; total: number } | { rows: Row[]; next: string | null; prev?: string | null; total?: number }
+export type ListPage<Row> =
+  { rows: Row[]; total: number } | { rows: Row[]; next: string | null; prev?: string | null; total?: number }
 
 /**
  * Where a resource's rows live: five functions, and nothing about how. A
@@ -546,14 +584,21 @@ export function extrasOf<Row>(source: Extras<Row>): Extras<Row> {
  * from a source that can find them, and every row from one that cannot. More
  * rows than were asked for is fine - the caller looks each key up.
  */
-export async function relatedRows<Row>(source: Pick<DataSource<Row, never>, 'list' | 'findMany'>, ids: string[], context: SourceContext): Promise<Row[]> {
+export async function relatedRows<Row>(
+  source: Pick<DataSource<Row, never>, 'list' | 'findMany'>,
+  ids: string[],
+  context: SourceContext,
+): Promise<Row[]> {
   if (source.findMany) return source.findMany(ids, context)
 
   return (await source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, context)).rows
 }
 
 /** How many rows a source has for this visitor, or null when it cannot say: its count, or the total of a list of one. */
-export async function countOf<Row>(source: Pick<DataSource<Row, never>, 'list' | 'count'>, context: SourceContext): Promise<number | null> {
+export async function countOf<Row>(
+  source: Pick<DataSource<Row, never>, 'list' | 'count'>,
+  context: SourceContext,
+): Promise<number | null> {
   if (source.count) return source.count(context)
 
   return (await source.list({ dir: 'asc', page: 1, perPage: 1, filters: {}, searchable: [] }, context)).total ?? null
@@ -842,8 +887,10 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
  * fields. `update` is called with the record's key after the values:
  * `update(UpdateProductRequest $request, string $product)`.
  */
-export interface HostResourceDefinition<Row, Create extends HostAction, Update extends HostAction>
-  extends Omit<ResourceDefinition<Row, FormSchema>, 'source' | 'form' | 'fields' | 'readOnly'> {
+export interface HostResourceDefinition<Row, Create extends HostAction, Update extends HostAction> extends Omit<
+  ResourceDefinition<Row, FormSchema>,
+  'source' | 'form' | 'fields' | 'readOnly'
+> {
   /** Lists, finds and deletes; the saves are the actions. */
   source: ReadSource<Row>
   /** `import * as products from '../server-actions/products'`, then `products.store`. */
@@ -858,7 +905,10 @@ export interface HostResourceDefinition<Row, Create extends HostAction, Update e
  * actions, or a schema's handle and update - needs only a source that lists,
  * finds and deletes; one that leaves saving to the resource needs a whole one.
  */
-export interface BlueprintResourceDefinition<Row> extends Omit<ResourceDefinition<Row, FormSchema>, 'source' | 'form' | 'fields'> {
+export interface BlueprintResourceDefinition<Row> extends Omit<
+  ResourceDefinition<Row, FormSchema>,
+  'source' | 'form' | 'fields'
+> {
   source: ReadSource<Row> | DataSource<Row, Record<string, unknown>>
   /** import { product } from './blueprints/product', defined with defineBlueprint. */
   form: BlueprintParts
@@ -870,10 +920,16 @@ export interface BlueprintResourceDefinition<Row> extends Omit<ResourceDefinitio
  */
 export function defineResource<Row>() {
   function define<Schema extends FormSchema>(definition: ResourceDefinition<Row, Schema>): Resource<Row, Schema>
-  function define<Create extends HostAction, Update extends HostAction>(definition: HostResourceDefinition<Row, Create, Update>): Resource<Row>
+  function define<Create extends HostAction, Update extends HostAction>(
+    definition: HostResourceDefinition<Row, Create, Update>,
+  ): Resource<Row>
   function define(definition: BlueprintResourceDefinition<Row>): Resource<Row>
   function define(
-    definition: (ResourceDefinition<Row, FormSchema> | HostResourceDefinition<Row, HostAction, HostAction> | BlueprintResourceDefinition<Row>) & {
+    definition: (
+      | ResourceDefinition<Row, FormSchema>
+      | HostResourceDefinition<Row, HostAction, HostAction>
+      | BlueprintResourceDefinition<Row>
+    ) & {
       form?: FormSchema | BlueprintParts
       fields?: unknown
       actions?: { create?: unknown; update?: unknown }
@@ -881,14 +937,18 @@ export function defineResource<Row>() {
     },
   ): Resource<Row> {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(definition.name)) {
-      throw new Error(`[press] a resource's name is its url segment, lowercase letters, digits and dashes: ${JSON.stringify(definition.name)}`)
+      throw new Error(
+        `[press] a resource's name is its url segment, lowercase letters, digits and dashes: ${JSON.stringify(definition.name)}`,
+      )
     }
 
     const { actions } = definition
     const blueprint = isBlueprint(definition.form) ? definition.form : null
 
     if (blueprint && (actions !== undefined || definition.fields !== undefined)) {
-      throw new Error(`[press] ${definition.name}'s form is the blueprint ${blueprint.name}, so its fields and actions are said there, not here`)
+      throw new Error(
+        `[press] ${definition.name}'s form is the blueprint ${blueprint.name}, so its fields and actions are said there, not here`,
+      )
     }
 
     if (!blueprint && (actions === undefined) === (definition.form === undefined)) {
@@ -903,7 +963,9 @@ export function defineResource<Row>() {
     }
 
     if (actions !== undefined && definition.readOnly) {
-      throw new Error(`[press] ${definition.name} is read-only, so it has no actions to save with; list it with a source alone and a form schema`)
+      throw new Error(
+        `[press] ${definition.name} is read-only, so it has no actions to save with; list it with a source alone and a form schema`,
+      )
     }
 
     const overrides = (definition.fields ?? {}) as Overrides
@@ -917,7 +979,12 @@ export function defineResource<Row>() {
     const drawn: { create?: Field[]; edit?: Field[]; filters?: Filter[] } = {}
     const createFields = (): Field[] => {
       if (blueprint) return blueprint.fields
-      if (host) requireDrawable({ name: `[press] the ${definition.name} resource's create`, key: false }, host.create, overrides)
+      if (host)
+        requireDrawable(
+          { name: `[press] the ${definition.name} resource's create`, key: false },
+          host.create,
+          overrides,
+        )
 
       return (drawn.create ??= fieldsOf(schema, overrides))
     }
@@ -931,10 +998,14 @@ export function defineResource<Row>() {
     }
     const filters = (): Filter[] =>
       (drawn.filters ??= (definition.filters ?? []).map((declared): Filter => {
-        const said: FilterDefinition<Row> = typeof declared === 'string' ? { key: declared as keyof Row & string, type: 'select' } : declared
+        const said: FilterDefinition<Row> =
+          typeof declared === 'string' ? { key: declared as keyof Row & string, type: 'select' } : declared
         const { key } = said
         const field = createFields().find((candidate) => candidate.name === key)
-        const column = definition.table(columns<Row>()).map((built) => built.build()).find((candidate) => candidate.key === key)
+        const column = definition
+          .table(columns<Row>())
+          .map((built) => built.build())
+          .find((candidate) => candidate.key === key)
         const label = said.label ?? field?.label ?? column?.label ?? humanize(key)
 
         if (said.type === 'text' || said.type === 'dateRange') return { key, label, type: said.type }
@@ -942,13 +1013,24 @@ export function defineResource<Row>() {
         if (said.type === 'relation') {
           const relation = said.relation ?? (overrides[key]?.relation as string | undefined) ?? column?.relation
 
-          if (!relation) throw new Error(`[press] ${definition.name}: the relation filter ${key} needs a relation - fields: { ${key}: { relation } }, a relation column, or relation on the filter`)
+          if (!relation)
+            throw new Error(
+              `[press] ${definition.name}: the relation filter ${key} needs a relation - fields: { ${key}: { relation } }, a relation column, or relation on the filter`,
+            )
 
-          return { key, label: said.label ?? humanize(key.replace(/_?[iI]d$/, '')), type: 'select', options: [], relation }
+          return {
+            key,
+            label: said.label ?? humanize(key.replace(/_?[iI]d$/, '')),
+            type: 'select',
+            options: [],
+            relation,
+          }
         }
 
-        if (said.type !== 'select') throw new Error(`[press] ${definition.name}: the filter ${key}'s type is select, relation, text or dateRange`)
-        if (!field?.options) throw new Error(`[press] ${definition.name}: the filter ${key} needs an enum field in the form`)
+        if (said.type !== 'select')
+          throw new Error(`[press] ${definition.name}: the filter ${key}'s type is select, relation, text or dateRange`)
+        if (!field?.options)
+          throw new Error(`[press] ${definition.name}: the filter ${key} needs an enum field in the form`)
 
         return { key, label: field.label, type: 'select', options: field.options }
       }))
@@ -971,11 +1053,18 @@ export function defineResource<Row>() {
         ? {
             // A backend's action takes what its function takes, and knows its own tenant: the context stops here.
             create: (values: Record<string, unknown>, _context: SourceContext) => host.create(values as never),
-            update: (values: Record<string, unknown>, id: string, _context: SourceContext) => (host.update as (values: unknown, id: string) => Promise<unknown>)(values, id),
+            update: (values: Record<string, unknown>, id: string, _context: SourceContext) =>
+              (host.update as (values: unknown, id: string) => Promise<unknown>)(values, id),
           }
         : null
 
-    if (blueprint && !saves && !definition.readOnly && (typeof (definition.source as Partial<DataSource<Row, unknown>>).create !== 'function' || typeof (definition.source as Partial<DataSource<Row, unknown>>).update !== 'function')) {
+    if (
+      blueprint &&
+      !saves &&
+      !definition.readOnly &&
+      (typeof (definition.source as Partial<DataSource<Row, unknown>>).create !== 'function' ||
+        typeof (definition.source as Partial<DataSource<Row, unknown>>).update !== 'function')
+    ) {
       throw new Error(
         `[press] ${definition.name}'s blueprint ${blueprint.name} does not both create and update, and its source does not either. ` +
           'Give the blueprint both, or the source create and update, or make the resource readOnly.',
@@ -1003,12 +1092,16 @@ export function defineResource<Row>() {
     const can = (definition as { can?: Partial<Record<Operation, Permission>> }).can ?? {}
 
     if (definition.readOnly && Object.keys(can).length > 0) {
-      throw new Error(`[press] ${definition.name} is read-only, so nobody may create, edit or delete it; say one or the other`)
+      throw new Error(
+        `[press] ${definition.name} is read-only, so nobody may create, edit or delete it; say one or the other`,
+      )
     }
 
     for (const [operation, permission] of Object.entries(can)) {
-      if (!['create', 'update', 'delete'].includes(operation)) throw new Error(`[press] ${definition.name}: can.${operation} is not one of create, update, delete`)
-      if (typeof permission !== 'boolean' && typeof permission !== 'function') throw new Error(`[press] ${definition.name}: can.${operation} is true, false or a function`)
+      if (!['create', 'update', 'delete'].includes(operation))
+        throw new Error(`[press] ${definition.name}: can.${operation} is not one of create, update, delete`)
+      if (typeof permission !== 'boolean' && typeof permission !== 'function')
+        throw new Error(`[press] ${definition.name}: can.${operation} is true, false or a function`)
     }
 
     for (const action of bulkActions) {
@@ -1019,18 +1112,25 @@ export function defineResource<Row>() {
 
     const rowActions = definition.rowActions ?? []
     const resourceActions = definition.resourceActions ?? []
-    const permitted = (permission: unknown) => permission === undefined || typeof permission === 'boolean' || typeof permission === 'function'
+    const permitted = (permission: unknown) =>
+      permission === undefined || typeof permission === 'boolean' || typeof permission === 'function'
 
-    for (const [kind, list] of [['row action', rowActions], ['resource action', resourceActions]] as const) {
+    for (const [kind, list] of [
+      ['row action', rowActions],
+      ['resource action', resourceActions],
+    ] as const) {
       const names = (list as { name: string }[]).map((action) => action.name)
 
       for (const [index, action] of list.entries()) {
         if (typeof action.name !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(action.name)) {
           throw new Error(`[press] ${definition.name}: a ${kind}'s name is a word: ${JSON.stringify(action.name)}`)
         }
-        if (names.indexOf(action.name) !== index) throw new Error(`[press] ${definition.name}: two ${kind}s are named ${action.name}`)
-        if (typeof action.run !== 'function') throw new Error(`[press] ${definition.name}: the ${kind} ${action.name} has no run()`)
-        if (!permitted(action.can)) throw new Error(`[press] ${definition.name}: the ${kind} ${action.name}'s can is true, false or a function`)
+        if (names.indexOf(action.name) !== index)
+          throw new Error(`[press] ${definition.name}: two ${kind}s are named ${action.name}`)
+        if (typeof action.run !== 'function')
+          throw new Error(`[press] ${definition.name}: the ${kind} ${action.name} has no run()`)
+        if (!permitted(action.can))
+          throw new Error(`[press] ${definition.name}: the ${kind} ${action.name}'s can is true, false or a function`)
         if ('when' in action && action.when !== undefined && typeof action.when !== 'function') {
           throw new Error(`[press] ${definition.name}: the row action ${action.name}'s when is a function of the row`)
         }
@@ -1044,16 +1144,28 @@ export function defineResource<Row>() {
       const { input, fields } = action as RowAction
 
       if (input !== undefined && (typeof input !== 'object' || input === null || !('~standard' in input))) {
-        throw new Error(`[press] ${definition.name}: the row action ${action.name}'s input is a schema - Zod, Valibot, ArkType or any Standard Schema`)
+        throw new Error(
+          `[press] ${definition.name}: the row action ${action.name}'s input is a schema - Zod, Valibot, ArkType or any Standard Schema`,
+        )
       }
-      if (fields !== undefined && input === undefined) throw new Error(`[press] ${definition.name}: the row action ${action.name} has fields and no input to draw them from`)
+      if (fields !== undefined && input === undefined)
+        throw new Error(
+          `[press] ${definition.name}: the row action ${action.name} has fields and no input to draw them from`,
+        )
       // Drawn in a sheet, as a quick create is: nothing that needs a page.
-      if (input !== undefined) sheetable(`${definition.name}'s row action ${action.name}`, rowActionFields(action as RowAction))
+      if (input !== undefined)
+        sheetable(`${definition.name}'s row action ${action.name}`, rowActionFields(action as RowAction))
     }
 
-    const exported = definition.export === true ? {} : definition.export === false || definition.export === undefined ? null : definition.export
+    const exported =
+      definition.export === true
+        ? {}
+        : definition.export === false || definition.export === undefined
+          ? null
+          : definition.export
 
-    if (exported && !permitted(exported.can)) throw new Error(`[press] ${definition.name}: export's can is true, false or a function`)
+    if (exported && !permitted(exported.can))
+      throw new Error(`[press] ${definition.name}: export's can is true, false or a function`)
 
     if (definition.bulkLimit !== undefined && !(Number.isInteger(definition.bulkLimit) && definition.bulkLimit > 0)) {
       throw new Error(`[press] ${definition.name}: bulkLimit is a whole number of rows, 1 or more`)
@@ -1061,23 +1173,36 @@ export function defineResource<Row>() {
 
     for (const [index, name] of bulkNames.entries()) {
       if (name === 'delete') throw new Error(`[press] ${definition.name}: 'delete' is the panel's own bulk action`)
-      if (bulkNames.indexOf(name) !== index) throw new Error(`[press] ${definition.name}: two bulk actions are named ${name}`)
+      if (bulkNames.indexOf(name) !== index)
+        throw new Error(`[press] ${definition.name}: two bulk actions are named ${name}`)
     }
 
-    const duplicate = definition.duplicate === true ? { except: [] } : definition.duplicate ? { except: [...definition.duplicate.except] } : null
+    const duplicate =
+      definition.duplicate === true
+        ? { except: [] }
+        : definition.duplicate
+          ? { except: [...definition.duplicate.except] }
+          : null
 
-    if (duplicate && !duplicate.except.every((name) => typeof name === 'string')) throw new Error(`[press] ${definition.name}: duplicate's except is a list of field names`)
-    if (duplicate && definition.readOnly) throw new Error(`[press] ${definition.name}: a read-only resource creates nothing to duplicate into`)
-    if (definition.quickCreate && definition.readOnly) throw new Error(`[press] ${definition.name}: a read-only resource has nothing to quickCreate`)
+    if (duplicate && !duplicate.except.every((name) => typeof name === 'string'))
+      throw new Error(`[press] ${definition.name}: duplicate's except is a list of field names`)
+    if (duplicate && definition.readOnly)
+      throw new Error(`[press] ${definition.name}: a read-only resource creates nothing to duplicate into`)
+    if (definition.quickCreate && definition.readOnly)
+      throw new Error(`[press] ${definition.name}: a read-only resource has nothing to quickCreate`)
 
     // Its own, or the blueprint's: a form in steps on a page is in steps in the panel too.
     const steps = definition.steps ?? (definition.sections === undefined ? blueprint?.steps : undefined) ?? false
     const sections = sectionsChecked(`[press] ${definition.name}`, definition.sections ?? blueprint?.sections, steps)
     const sectioned = definition.sections ? sections.flatMap((section) => section.fields) : []
 
-    if (steps && definition.readOnly) throw new Error(`[press] ${definition.name}: a read-only resource has no form to draw in steps`)
+    if (steps && definition.readOnly)
+      throw new Error(`[press] ${definition.name}: a read-only resource has no form to draw in steps`)
 
-    const precognitive = precognitiveChecked(`[press] ${definition.name}`, definition.precognitive ?? blueprint?.precognitive)
+    const precognitive = precognitiveChecked(
+      `[press] ${definition.name}`,
+      definition.precognitive ?? blueprint?.precognitive,
+    )
 
     // A schema's fields are known now; a backend's arrive later, and a name
     // the form lacks then is one the edit form alone may have.
@@ -1085,17 +1210,22 @@ export function defineResource<Row>() {
       const known = new Set(createFields().map((field) => field.name))
       const unknown = sectioned.find((name) => !known.has(name))
 
-      if (unknown) throw new Error(`[press] ${definition.name}: a section names ${unknown}, which the form does not have`)
+      if (unknown)
+        throw new Error(`[press] ${definition.name}: a section names ${unknown}, which the form does not have`)
 
       const uncopied = duplicate?.except.find((name) => !known.has(name))
 
       if (definition.quickCreate) quickable(definition.name, createFields())
 
-      if (uncopied) throw new Error(`[press] ${definition.name}: duplicate's except names ${uncopied}, which the form does not have`)
+      if (uncopied)
+        throw new Error(
+          `[press] ${definition.name}: duplicate's except names ${uncopied}, which the form does not have`,
+        )
 
       const unchecked = Array.isArray(precognitive) ? precognitive.find((name) => !known.has(name)) : undefined
 
-      if (unchecked) throw new Error(`[press] ${definition.name}: precognitive names ${unchecked}, which the form does not have`)
+      if (unchecked)
+        throw new Error(`[press] ${definition.name}: precognitive names ${unchecked}, which the form does not have`)
     }
 
     return {
@@ -1147,7 +1277,24 @@ export function defineResource<Row>() {
 }
 
 /** A field as the app says it, over what the schema said. */
-export type FieldOverride = Partial<Pick<Field, 'type' | 'label' | 'description' | 'relation' | 'where' | 'visible' | 'disabled' | 'from' | 'writeOnly' | 'unique' | 'multiple' | 'component' | 'layout'>> & {
+export type FieldOverride = Partial<
+  Pick<
+    Field,
+    | 'type'
+    | 'label'
+    | 'description'
+    | 'relation'
+    | 'where'
+    | 'visible'
+    | 'disabled'
+    | 'from'
+    | 'writeOnly'
+    | 'unique'
+    | 'multiple'
+    | 'component'
+    | 'layout'
+  >
+> & {
   /** Required always, never, or while a condition holds: { when: 'collection_method', is: 'send_invoice' }. */
   required?: boolean | Condition
   /** A bare value is labelled by humanizing it: 'in_stock' reads "In stock". */
@@ -1189,7 +1336,9 @@ const storageOf = new WeakMap<Field, Storage>()
 export function uploadSlot(fields: Field[], path: string, block: string | null): UploadSlot | null {
   const inside = block === null ? null : /^(.+)\.\d{1,4}\.([^.]+)$/.exec(path)
   const name = inside ? inside[2]! : path
-  const held = inside ? fields.find((field) => field.name === inside[1])?.blocks?.find((kind) => kind.name === block)?.fields : fields
+  const held = inside
+    ? fields.find((field) => field.name === inside[1])?.blocks?.find((kind) => kind.name === block)?.fields
+    : fields
   const field = held?.find((candidate) => candidate.name === name)
   const storage = field && storageOf.get(field)
 
@@ -1198,7 +1347,12 @@ export function uploadSlot(fields: Field[], path: string, block: string | null):
 
 /** Whether a form has a field whose control uploads for itself, at the top or in a block. */
 export function uploadsItself(fields: Field[]): boolean {
-  return fields.some((field) => field.direct || (field.type === 'custom' && storageOf.has(field)) || field.blocks?.some((block) => uploadsItself(block.fields)))
+  return fields.some(
+    (field) =>
+      field.direct ||
+      (field.type === 'custom' && storageOf.has(field)) ||
+      field.blocks?.some((block) => uploadsItself(block.fields)),
+  )
 }
 
 /** A bare option labelled for reading, or one the app labelled itself. */
@@ -1218,7 +1372,9 @@ function applied(override: FieldOverride | undefined): Partial<Field> {
     ...rest,
     ...(typeof required === 'boolean' ? { required } : required ? { required: false, requiredWhen: required } : {}),
     ...(options ? { options: options.map(optionOf) } : {}),
-    ...(blocks ? { type: 'blocks' as FieldType, blocks: blocks.map(({ name, label, fields }) => ({ name, label, fields })) } : {}),
+    ...(blocks
+      ? { type: 'blocks' as FieldType, blocks: blocks.map(({ name, label, fields }) => ({ name, label, fields })) }
+      : {}),
   }
 }
 
@@ -1227,12 +1383,17 @@ function withSchemas(field: Field, override: FieldOverride | undefined): Field {
   const uploads = field.type === 'file' || field.type === 'image'
 
   if (uploads || (field.type === 'custom' && override?.storage)) {
-    if (!override?.storage) throw new Error(`[press] the ${field.type} field ${field.name} needs storage: where an upload is kept`)
+    if (!override?.storage)
+      throw new Error(`[press] the ${field.type} field ${field.name} needs storage: where an upload is kept`)
 
     const { put, presign, claim } = override.storage as { put?: unknown; presign?: unknown; claim?: unknown }
 
-    if (!put && !presign) throw new Error(`[press] the storage of ${field.name} needs put, or presign and claim: how an upload is kept`)
-    if (!presign !== !claim) throw new Error(`[press] the storage of ${field.name} has ${presign ? 'presign and no claim' : 'claim and no presign'}; an upload is signed by one and kept by the other`)
+    if (!put && !presign)
+      throw new Error(`[press] the storage of ${field.name} needs put, or presign and claim: how an upload is kept`)
+    if (!presign !== !claim)
+      throw new Error(
+        `[press] the storage of ${field.name} has ${presign ? 'presign and no claim' : 'claim and no presign'}; an upload is signed by one and kept by the other`,
+      )
 
     storageOf.set(field, override.storage)
     if (presign && uploads) field.direct = true
@@ -1243,7 +1404,7 @@ function withSchemas(field: Field, override: FieldOverride | undefined): Field {
     if (nothing.length > 0) {
       throw new Error(
         `[press] the ${field.type} field ${field.name} accepts ${nothing.join(', ')}, and a wildcard takes only what press can read from the bytes - ` +
-          'PNG, JPEG, GIF, WebP, AVIF, PDF. Name the types: accept: \'text/csv,.csv\'',
+          "PNG, JPEG, GIF, WebP, AVIF, PDF. Name the types: accept: 'text/csv,.csv'",
       )
     }
   }
@@ -1258,7 +1419,8 @@ function withSchemas(field: Field, override: FieldOverride | undefined): Field {
 
   if (field.type !== 'blocks') return field
 
-  if (!override?.blocks?.length) throw new Error(`[press] the blocks field ${field.name} needs blocks: [...] - the kinds it offers`)
+  if (!override?.blocks?.length)
+    throw new Error(`[press] the blocks field ${field.name} needs blocks: [...] - the kinds it offers`)
 
   schemasOf.set(field, new Map(override.blocks.map((block) => [block.name, block.schema])))
 
@@ -1285,7 +1447,12 @@ type JsonSchema = {
   minItems?: number
   writeOnly?: boolean
   /** A backend's conditional rule, as its host writes it: Laravel's required_if, Go's required_if tag. */
-  'x-visible'?: { when: string; is?: string | number | boolean | (string | number | boolean)[]; not?: string | number | boolean | (string | number | boolean)[]; required?: boolean }
+  'x-visible'?: {
+    when: string
+    is?: string | number | boolean | (string | number | boolean)[]
+    not?: string | number | boolean | (string | number | boolean)[]
+    required?: boolean
+  }
 }
 
 /**
@@ -1341,7 +1508,8 @@ function constraintsOf(type: FieldType, json: JsonSchema, integer: boolean): Par
  * the input - what the form is filled with - not the output it parses to.
  */
 function describe(schema: FormSchema): JsonSchema | null {
-  const converter = (schema['~standard'] as { jsonSchema?: { input?: (options: { target: string }) => unknown } }).jsonSchema
+  const converter = (schema['~standard'] as { jsonSchema?: { input?: (options: { target: string }) => unknown } })
+    .jsonSchema
 
   if (!converter?.input) return null
 
@@ -1353,7 +1521,16 @@ function describe(schema: FormSchema): JsonSchema | null {
 }
 
 /** The field types the browser reads from a form as the save does: a value of their own, no file, block or editor behind it. */
-const CHECKED_IN_BROWSER = new Set<FieldType>(['text', 'textarea', 'number', 'select', 'toggle', 'email', 'date', 'datetime'])
+const CHECKED_IN_BROWSER = new Set<FieldType>([
+  'text',
+  'textarea',
+  'number',
+  'select',
+  'toggle',
+  'email',
+  'date',
+  'datetime',
+])
 
 /**
  * What the browser checks before a form is sent - see BrowserChecks. Absent
@@ -1402,7 +1579,13 @@ export function browserChecks(schema: FormSchema, fields: Field[], editing: bool
 function readsAs(property: JsonSchema, field: Field): boolean {
   if (property.type === undefined) return true
 
-  const read = field.multiple ? 'array' : field.type === 'toggle' ? 'boolean' : field.type === 'number' || field.numeric ? 'number' : 'string'
+  const read = field.multiple
+    ? 'array'
+    : field.type === 'toggle'
+      ? 'boolean'
+      : field.type === 'number' || field.numeric
+        ? 'number'
+        : 'string'
   const types = [property.type].flat()
 
   return types.includes(read) || (read === 'number' && types.includes('integer'))
@@ -1446,7 +1629,8 @@ export function fieldsOf(schema: FormSchema, overrides: Overrides = {}): Field[]
   const fields = fieldsIn(schema, overrides)
 
   for (const field of fields) {
-    if (field.unique) throw new Error(`[press] the field ${field.name} is unique, which is for a select in a list's rows`)
+    if (field.unique)
+      throw new Error(`[press] the field ${field.name} is unique, which is for a select in a list's rows`)
   }
 
   return fields
@@ -1462,57 +1646,101 @@ function fieldsIn(schema: FormSchema, overrides: Overrides): Field[] {
       )
     }
 
-    return zoned(connected(Object.entries(overrides).map(([name, override]) =>
-      withRows(withSchemas({ name, label: humanize(name), type: 'text' as FieldType, required: true, ...applied(override) }, override), null, override),
-    )))
+    return zoned(
+      connected(
+        Object.entries(overrides).map(([name, override]) =>
+          withRows(
+            withSchemas(
+              { name, label: humanize(name), type: 'text' as FieldType, required: true, ...applied(override) },
+              override,
+            ),
+            null,
+            override,
+          ),
+        ),
+      ),
+    )
   }
 
   const required = new Set(json.required ?? [])
 
-  return zoned(connected(Object.entries(json.properties).map(([name, property]) => {
-    const inner = typeOf(property)
-    const override = overrides[name]
-    // An array of an enum, or of the ids a relation picks: a select of several.
-    const item = ([] as string[]).concat(inner.type ?? []).includes('array') && inner.items && !typeOf(inner.items).properties ? typeOf(inner.items) : null
-    const multiple = item !== null && (item.enum !== undefined || override?.relation !== undefined)
-    const of = multiple ? item! : inner
-    const types = ([] as string[]).concat(of.type ?? [])
-    const options = of.enum?.filter((option) => option !== null).map((option) => optionOf(String(option)))
-    // zod writes a nullable string as type: ['string', 'null'], and a nullable url as anyOf: [{ format: 'uri' }, { type: 'null' }].
-    const nullable = ([] as string[]).concat(property.type ?? []).includes('null') || ((property.anyOf ?? property.oneOf)?.some((option) => option.type === 'null') ?? false)
-    const type: FieldType =
-      options || multiple ? 'select'
-      : types.includes('boolean') ? 'toggle'
-      : types.includes('number') || types.includes('integer') ? 'number'
-      : inner.format === 'email' ? 'email'
-      : inner.format === 'date' ? 'date'
-      : inner.format === 'date-time' ? 'datetime'
-      : types.includes('array') && typeOf(inner.items ?? {}).properties ? 'list'
-      : 'text'
+  return zoned(
+    connected(
+      Object.entries(json.properties).map(([name, property]) => {
+        const inner = typeOf(property)
+        const override = overrides[name]
+        // An array of an enum, or of the ids a relation picks: a select of several.
+        const item =
+          ([] as string[]).concat(inner.type ?? []).includes('array') && inner.items && !typeOf(inner.items).properties
+            ? typeOf(inner.items)
+            : null
+        const multiple = item !== null && (item.enum !== undefined || override?.relation !== undefined)
+        const of = multiple ? item! : inner
+        const types = ([] as string[]).concat(of.type ?? [])
+        const options = of.enum?.filter((option) => option !== null).map((option) => optionOf(String(option)))
+        // zod writes a nullable string as type: ['string', 'null'], and a nullable url as anyOf: [{ format: 'uri' }, { type: 'null' }].
+        const nullable =
+          ([] as string[]).concat(property.type ?? []).includes('null') ||
+          ((property.anyOf ?? property.oneOf)?.some((option) => option.type === 'null') ?? false)
+        const type: FieldType =
+          options || multiple
+            ? 'select'
+            : types.includes('boolean')
+              ? 'toggle'
+              : types.includes('number') || types.includes('integer')
+                ? 'number'
+                : inner.format === 'email'
+                  ? 'email'
+                  : inner.format === 'date'
+                    ? 'date'
+                    : inner.format === 'date-time'
+                      ? 'datetime'
+                      : types.includes('array') && typeOf(inner.items ?? {}).properties
+                        ? 'list'
+                        : 'text'
 
-    const numeric = types.includes('number') || types.includes('integer')
-    // required_if:type,business: shown for a business, and required then.
-    const conditional = property['x-visible']
-    const final = override?.relation ? 'select' : (override?.type ?? type)
+        const numeric = types.includes('number') || types.includes('integer')
+        // required_if:type,business: shown for a business, and required then.
+        const conditional = property['x-visible']
+        const final = override?.relation ? 'select' : (override?.type ?? type)
 
-    return withRows(withSchemas({
-      name,
-      // categoryId is a Category to whoever picks it.
-      label: humanize(override?.relation ? name.replace(/_?[iI]d$/, '') : name),
-      type,
-      // Several picks are required only where the schema wants at least one: an empty array is an answer.
-      required: multiple ? (inner.minItems ?? 0) > 0 : (required.has(name) || conditional?.required === true) && !nullable,
-      ...(multiple ? { multiple: true } : {}),
-      ...(conditional ? { visible: { when: conditional.when, ...(conditional.is !== undefined ? { is: conditional.is } : {}), ...(conditional.not !== undefined ? { not: conditional.not } : {}) } } : {}),
-      ...(nullable ? { nullable: true } : {}),
-      ...(property.writeOnly === true || inner.writeOnly === true ? { writeOnly: true } : {}),
-      ...(options ? { options } : {}),
-      ...(numeric && final === 'select' ? { numeric: true } : {}),
-      // Checked for the type the field ends up as: a string made a textarea keeps its lengths, loses its pattern.
-      ...constraintsOf(final, inner, types.includes('integer')),
-      ...applied(override),
-    }, override), inner.items ? typeOf(inner.items) : null, override)
-  })))
+        return withRows(
+          withSchemas(
+            {
+              name,
+              // categoryId is a Category to whoever picks it.
+              label: humanize(override?.relation ? name.replace(/_?[iI]d$/, '') : name),
+              type,
+              // Several picks are required only where the schema wants at least one: an empty array is an answer.
+              required: multiple
+                ? (inner.minItems ?? 0) > 0
+                : (required.has(name) || conditional?.required === true) && !nullable,
+              ...(multiple ? { multiple: true } : {}),
+              ...(conditional
+                ? {
+                    visible: {
+                      when: conditional.when,
+                      ...(conditional.is !== undefined ? { is: conditional.is } : {}),
+                      ...(conditional.not !== undefined ? { not: conditional.not } : {}),
+                    },
+                  }
+                : {}),
+              ...(nullable ? { nullable: true } : {}),
+              ...(property.writeOnly === true || inner.writeOnly === true ? { writeOnly: true } : {}),
+              ...(options ? { options } : {}),
+              ...(numeric && final === 'select' ? { numeric: true } : {}),
+              // Checked for the type the field ends up as: a string made a textarea keeps its lengths, loses its pattern.
+              ...constraintsOf(final, inner, types.includes('integer')),
+              ...applied(override),
+            },
+            override,
+          ),
+          inner.items ? typeOf(inner.items) : null,
+          override,
+        )
+      }),
+    ),
+  )
 }
 
 /** A date or date and time field is in the server's zone, read once - `TZ` is the process's, fixed at start. */
@@ -1541,7 +1769,10 @@ function withRows(field: Field, item: JsonSchema | null, override: FieldOverride
   // A list is saved whole, and the edit form is never sent a write-only
   // value: one in a row would be emptied by every save that did not retype it.
   for (const row of rows) {
-    if (row.writeOnly) throw new Error(`[press] the list ${field.name} has the write-only field ${row.name} in its rows; a row is saved whole, so it would be lost on every edit`)
+    if (row.writeOnly)
+      throw new Error(
+        `[press] the list ${field.name} has the write-only field ${row.name} in its rows; a row is saved whole, so it would be lost on every edit`,
+      )
   }
 
   return Object.assign(field, { blocks: [{ name: ROW, label: field.label, fields: rows }] })
@@ -1552,13 +1783,26 @@ export const ROW = 'row'
 
 function rowFieldsOf(item: JsonSchema | null, overrides: Overrides): Field[] {
   if (!item?.properties && Object.keys(overrides).length === 0) {
-    throw new Error('[press] a list\'s rows are z.object({...}) - or, for a schema with no JSON Schema, fields: { ... } naming each')
+    throw new Error(
+      "[press] a list's rows are z.object({...}) - or, for a schema with no JSON Schema, fields: { ... } naming each",
+    )
   }
 
-  const rows = fieldsIn({ '~standard': { version: 1, vendor: 'press', validate: (value: unknown) => ({ value }), jsonSchema: { input: () => item ?? {}, output: () => item ?? {} } } } as unknown as FormSchema, overrides)
+  const rows = fieldsIn(
+    {
+      '~standard': {
+        version: 1,
+        vendor: 'press',
+        validate: (value: unknown) => ({ value }),
+        jsonSchema: { input: () => item ?? {}, output: () => item ?? {} },
+      },
+    } as unknown as FormSchema,
+    overrides,
+  )
 
   for (const row of rows) {
-    if (row.unique && !row.options && !row.relation) throw new Error(`[press] the field ${row.name} is unique, which is for a select: give it options or a relation`)
+    if (row.unique && !row.options && !row.relation)
+      throw new Error(`[press] the field ${row.name} is unique, which is for a select: give it options or a relation`)
   }
 
   return rows
@@ -1568,10 +1812,15 @@ function rowFieldsOf(item: JsonSchema | null, overrides: Overrides): Field[] {
  * A blocks or list field's value as blocks: a list's rows are its one kind's
  * data, the same objects, so what is written to one is written to the row.
  */
-export function itemsOf(field: Field, value: unknown): { type: string; data: Record<string, unknown>; from?: number }[] {
+export function itemsOf(
+  field: Field,
+  value: unknown,
+): { type: string; data: Record<string, unknown>; from?: number }[] {
   if (!Array.isArray(value)) return []
 
-  return field.type === 'list' ? (value as Record<string, unknown>[]).map((data) => ({ type: ROW, data: data ?? {} })) : value
+  return field.type === 'list'
+    ? (value as Record<string, unknown>[]).map((data) => ({ type: ROW, data: data ?? {} }))
+    : value
 }
 
 /** A field that depends on another names one the form has, or the form fails at startup rather than never showing it. */
@@ -1579,25 +1828,40 @@ function connected(fields: Field[]): Field[] {
   const names = new Set(fields.map((field) => field.name))
 
   for (const field of fields) {
-    for (const [word, condition] of [['shown', field.visible], ['disabled', field.disabled], ['required', field.requiredWhen]] as const) {
+    for (const [word, condition] of [
+      ['shown', field.visible],
+      ['disabled', field.disabled],
+      ['required', field.requiredWhen],
+    ] as const) {
       for (const name of condition ? fieldsRead(condition) : []) {
-        if (name === field.name || !names.has(name)) throw new Error(`[press] the field ${field.name} is ${word} when ${name}, and the form has no other field of that name`)
+        if (name === field.name || !names.has(name))
+          throw new Error(
+            `[press] the field ${field.name} is ${word} when ${name}, and the form has no other field of that name`,
+          )
       }
     }
 
     for (const option of field.options ?? []) {
       for (const name of option.visible ? fieldsRead(option.visible) : []) {
-        if (name === field.name || !names.has(name)) throw new Error(`[press] the option ${option.value} of ${field.name} is offered when ${name}, and the form has no other field of that name`)
+        if (name === field.name || !names.has(name))
+          throw new Error(
+            `[press] the option ${option.value} of ${field.name} is offered when ${name}, and the form has no other field of that name`,
+          )
       }
     }
 
     for (const name of Object.values(field.where ?? {})) {
       if (!field.relation) throw new Error(`[press] the field ${field.name} has where without a relation to narrow`)
-      if (name === field.name || !names.has(name)) throw new Error(`[press] the field ${field.name} is narrowed by ${name}, and the form has no other field of that name`)
+      if (name === field.name || !names.has(name))
+        throw new Error(
+          `[press] the field ${field.name} is narrowed by ${name}, and the form has no other field of that name`,
+        )
     }
 
     if (field.from && (field.from.field === field.name || !names.has(field.from.field))) {
-      throw new Error(`[press] the field ${field.name} is made from ${field.from.field}, and the form has no other field of that name`)
+      throw new Error(
+        `[press] the field ${field.name} is made from ${field.from.field}, and the form has no other field of that name`,
+      )
     }
   }
 
@@ -1617,7 +1881,9 @@ export function settled(fields: Field[], situation: Situation): Field[] {
     const disabled = field.disabled && settle(field.disabled, situation)
     const requiredWhen = field.requiredWhen && settle(field.requiredWhen, situation)
     const options = field.options?.some((option) => option.visible)
-      ? field.options.map((option) => (option.visible ? { ...option, visible: settle(option.visible, situation) } : option))
+      ? field.options.map((option) =>
+          option.visible ? { ...option, visible: settle(option.visible, situation) } : option,
+        )
       : field.options
     const blocks = field.blocks?.map((block) => {
       const inner = settled(block.fields, situation)
@@ -1625,7 +1891,14 @@ export function settled(fields: Field[], situation: Situation): Field[] {
       return inner.every((one, index) => one === block.fields[index]) ? block : { ...block, fields: inner }
     })
 
-    if (visible === field.visible && disabled === field.disabled && requiredWhen === field.requiredWhen && options === field.options && blocks?.every((block, index) => block === field.blocks![index]) !== false) return field
+    if (
+      visible === field.visible &&
+      disabled === field.disabled &&
+      requiredWhen === field.requiredWhen &&
+      options === field.options &&
+      blocks?.every((block, index) => block === field.blocks![index]) !== false
+    )
+      return field
 
     const copy: Field = {
       ...field,
@@ -1650,7 +1923,11 @@ export function settled(fields: Field[], situation: Situation): Field[] {
  * replaced by what the schema parsed it to. A refusal is keyed
  * `name.index.field`, where the form shows it.
  */
-async function checkBlocks(fields: Field[], values: Record<string, unknown>, apply: boolean): Promise<Record<string, string[]>> {
+async function checkBlocks(
+  fields: Field[],
+  values: Record<string, unknown>,
+  apply: boolean,
+): Promise<Record<string, string[]>> {
   const errors: Record<string, string[]> = {}
 
   for (const field of fields) {
@@ -1728,7 +2005,18 @@ async function uploadsIn(
         const spec = field.blocks?.find((candidate) => candidate.name === item.type)
         const same = before.filter((block) => block?.type === item.type && block.data).map((block) => block.data!)
 
-        if (spec) await uploadsIn(spec.fields, item.data, had && same, `${path}.${index}.`, uploads, refused, words, scope, `${place}${field.name}/${item.type}/`)
+        if (spec)
+          await uploadsIn(
+            spec.fields,
+            item.data,
+            had && same,
+            `${path}.${index}.`,
+            uploads,
+            refused,
+            words,
+            scope,
+            `${place}${field.name}/${item.type}/`,
+          )
       }
 
       continue
@@ -1758,23 +2046,37 @@ async function uploadsIn(
       const refusal = storage.put ? await refusalOf(field, file, words) : words.uploadNeedsScript
 
       if (refusal !== null) refused[path] = [refusal]
-      else uploads.push({ path, storage, keep, store: () => storage.put!(file, { field: path, tenant: scope.tenant, record: scope.record }) })
+      else
+        uploads.push({
+          path,
+          storage,
+          keep,
+          store: () => storage.put!(file, { field: path, tenant: scope.tenant, record: scope.record }),
+        })
 
       continue
     }
 
-    if (field.required && (values[field.name] === undefined || values[field.name] === null)) refused[path] = [words.chooseFile]
+    if (field.required && (values[field.name] === undefined || values[field.name] === null))
+      refused[path] = [words.chooseFile]
   }
 }
 
 /** Blocks, then the whole form, each against its schema. */
-async function check<Schema extends FormSchema>(target: { schema: Schema; fields: Field[] }, values: Record<string, unknown>, apply: boolean): Promise<Parsed<ValuesOf<Schema>>> {
+async function check<Schema extends FormSchema>(
+  target: { schema: Schema; fields: Field[] },
+  values: Record<string, unknown>,
+  apply: boolean,
+): Promise<Parsed<ValuesOf<Schema>>> {
   const blocks = await checkBlocks(target.fields, values, apply)
   const result = await target.schema['~standard'].validate(values)
 
   if (!result.issues && Object.keys(blocks).length === 0) return { ok: true, values: result.value as ValuesOf<Schema> }
 
-  return { ok: false, errors: { ...(result.issues ? onCustom(target.fields, issuesToErrors(result.issues)) : {}), ...blocks } }
+  return {
+    ok: false,
+    errors: { ...(result.issues ? onCustom(target.fields, issuesToErrors(result.issues)) : {}), ...blocks },
+  }
 }
 
 /**
@@ -1865,7 +2167,10 @@ export async function discard(stored: StoredUpload[]): Promise<void> {
     try {
       await upload.storage.remove?.(upload.value, { field: upload.field, tenant: upload.tenant, record: upload.record })
     } catch (error) {
-      console.error(`[press] the upload ${upload.value} was stored for a save that did not happen, and could not be removed`, error)
+      console.error(
+        `[press] the upload ${upload.value} was stored for a save that did not happen, and could not be removed`,
+        error,
+      )
     }
   }
 }
@@ -1889,10 +2194,17 @@ export async function parse<Schema extends FormSchema>(
   target = { schema: target.schema, fields: settled(target.fields, { editing, facts: options.facts ?? {} }) }
 
   const values = valuesFrom(target, form, editing)
-  const kept = [...keptWriteOnly(target.fields, values, options.current), ...keptDisabled(target.fields, form, values, options.current)]
+  const kept = [
+    ...keptWriteOnly(target.fields, values, options.current),
+    ...keptDisabled(target.fields, form, values, options.current),
+  ]
 
   keptInBlocks(target.fields, values, options.current)
-  const scope: UploadScope = { form: options.form ?? '', tenant: options.tenant ?? null, record: options.record ?? null }
+  const scope: UploadScope = {
+    form: options.form ?? '',
+    tenant: options.tenant ?? null,
+    record: options.record ?? null,
+  }
   const uploads: Upload[] = []
   // Required while a condition holds, and left empty: the schema cannot say
   // so, as the field is optional to it.
@@ -1906,7 +2218,16 @@ export async function parse<Schema extends FormSchema>(
     return Object.keys(errors).length > 0 ? { ok: false, errors } : null
   }
 
-  await uploadsIn(target.fields, values, options.current === undefined ? null : options.current ? [options.current] : [], '', uploads, refused, options.messages ?? english, scope)
+  await uploadsIn(
+    target.fields,
+    values,
+    options.current === undefined ? null : options.current ? [options.current] : [],
+    '',
+    uploads,
+    refused,
+    options.messages ?? english,
+    scope,
+  )
 
   if (uploads.length === 0 && Object.keys(refused).length === 0) {
     const checked = without(await check(target, values, true), kept)
@@ -1918,7 +2239,8 @@ export async function parse<Schema extends FormSchema>(
   const first = await check(target, values, false)
   const others = first.ok ? {} : Object.fromEntries(Object.entries(first.errors).filter(([path]) => !waiting.has(path)))
 
-  if (Object.keys(others).length > 0 || Object.keys(refused).length > 0) return { ok: false, errors: { ...others, ...refused } }
+  if (Object.keys(others).length > 0 || Object.keys(refused).length > 0)
+    return { ok: false, errors: { ...others, ...refused } }
 
   const unrelated = await also(values)
 
@@ -1957,7 +2279,12 @@ export async function parse<Schema extends FormSchema>(
  * Answered like keptWriteOnly's, so the stored value is checked and never
  * written back.
  */
-function keptDisabled(fields: Field[], form: FormData, values: Record<string, unknown>, current: Record<string, unknown> | null | undefined): string[] {
+function keptDisabled(
+  fields: Field[],
+  form: FormData,
+  values: Record<string, unknown>,
+  current: Record<string, unknown> | null | undefined,
+): string[] {
   if (!current) return []
 
   const { read } = resolved(fields, readerOf(fields, form))
@@ -1965,7 +2292,8 @@ function keptDisabled(fields: Field[], form: FormData, values: Record<string, un
   return fields.flatMap((field) => {
     const had = current[field.name]
 
-    if (!field.disabled || !holds(field.disabled, read) || field.name in values || had === undefined || had === null) return []
+    if (!field.disabled || !holds(field.disabled, read) || field.name in values || had === undefined || had === null)
+      return []
 
     values[field.name] = had
 
@@ -1978,7 +2306,12 @@ function keptDisabled(fields: Field[], form: FormData, values: Record<string, un
  * names - inside each block as well, as `content.2.title`. A hidden or
  * disabled field is not asked for: the browser could not have sent it.
  */
-function unmet(fields: Field[], form: FormData, prefix: string, words: Pick<Messages, 'fillIn' | 'notAnOption' | 'alreadyChosen'>): Record<string, string[]> {
+function unmet(
+  fields: Field[],
+  form: FormData,
+  prefix: string,
+  words: Pick<Messages, 'fillIn' | 'notAnOption' | 'alreadyChosen'>,
+): Record<string, string[]> {
   const named = fields.map((field) => inBlock(field, prefix))
   const { read, off } = resolved(named, readerOf(named, form))
   const refused: Record<string, string[]> = {}
@@ -2010,7 +2343,8 @@ function unmet(fields: Field[], form: FormData, prefix: string, words: Pick<Mess
       }
     }
 
-    if (field.requiredWhen && holds(field.requiredWhen, read) && missing(field, form)) refused[field.name] = [words.fillIn]
+    if (field.requiredWhen && holds(field.requiredWhen, read) && missing(field, form))
+      refused[field.name] = [words.fillIn]
 
     // An option offered only under a condition, picked while it does not hold.
     const picked = field.options?.find((option) => option.value === read(field.name))
@@ -2038,7 +2372,11 @@ function missing(field: Field, form: FormData): boolean {
  * requires the field then says so, and wants an edit schema where it may be
  * absent.
  */
-function keptWriteOnly(fields: Field[], values: Record<string, unknown>, current: Record<string, unknown> | null | undefined): string[] {
+function keptWriteOnly(
+  fields: Field[],
+  values: Record<string, unknown>,
+  current: Record<string, unknown> | null | undefined,
+): string[] {
   if (!current) return []
 
   const kept: string[] = []
@@ -2048,7 +2386,14 @@ function keptWriteOnly(fields: Field[], values: Record<string, unknown>, current
 
     // A custom field an edit did not post - its editor never ran - is kept
     // the same way: checked as stored, and left out of the save.
-    if (!(field.writeOnly || field.type === 'custom') || field.name in values || had === undefined || had === null || had === '') continue
+    if (
+      !(field.writeOnly || field.type === 'custom') ||
+      field.name in values ||
+      had === undefined ||
+      had === null ||
+      had === ''
+    )
+      continue
 
     values[field.name] = had
     kept.push(field.name)
@@ -2065,13 +2410,20 @@ function keptWriteOnly(fields: Field[], values: Record<string, unknown>, current
  * block of the same kind. Nothing is filled when nobody can say what the
  * record had. `from` itself is never saved.
  */
-function keptInBlocks(fields: Field[], values: Record<string, unknown>, current: Record<string, unknown> | null | undefined): void {
+function keptInBlocks(
+  fields: Field[],
+  values: Record<string, unknown>,
+  current: Record<string, unknown> | null | undefined,
+): void {
   for (const field of fields) {
     const list = values[field.name]
 
     if (!field.blocks || field.type === 'list' || !Array.isArray(list)) continue
 
-    const before = current && Array.isArray(current[field.name]) ? (current[field.name] as { type?: string; data?: Record<string, unknown> }[]) : []
+    const before =
+      current && Array.isArray(current[field.name])
+        ? (current[field.name] as { type?: string; data?: Record<string, unknown> }[])
+        : []
 
     for (const item of list as PostedBlock[]) {
       const had = item.from === undefined ? undefined : before[item.from]
@@ -2084,7 +2436,13 @@ function keptInBlocks(fields: Field[], values: Record<string, unknown>, current:
       for (const inner of spec.fields) {
         const stored = had.data[inner.name]
 
-        if (inner.writeOnly && (item.data[inner.name] === undefined || item.data[inner.name] === '') && stored !== undefined && stored !== null && stored !== '') {
+        if (
+          inner.writeOnly &&
+          (item.data[inner.name] === undefined || item.data[inner.name] === '') &&
+          stored !== undefined &&
+          stored !== null &&
+          stored !== ''
+        ) {
           item.data[inner.name] = stored
         }
       }
@@ -2100,7 +2458,14 @@ function without<Values>(parsed: Parsed<Values>, kept: string[]): Parsed<Values>
 
 /** The resources a form's relation fields name, the ones inside its blocks too. */
 export function relationsIn(fields: Field[]): string[] {
-  return [...new Set(fields.flatMap((field) => [...(field.relation ? [field.relation] : []), ...(field.blocks ?? []).flatMap((block) => relationsIn(block.fields))]))]
+  return [
+    ...new Set(
+      fields.flatMap((field) => [
+        ...(field.relation ? [field.relation] : []),
+        ...(field.blocks ?? []).flatMap((block) => relationsIn(block.fields)),
+      ]),
+    ),
+  ]
 }
 
 /**
@@ -2111,7 +2476,13 @@ export function relatedIn(
   fields: Field[],
   values: Record<string, unknown>,
   at = '',
-): { path: string; relation: string; value: unknown; where?: Record<string, string>; beside: Record<string, unknown> }[] {
+): {
+  path: string
+  relation: string
+  value: unknown
+  where?: Record<string, string>
+  beside: Record<string, unknown>
+}[] {
   return fields.flatMap((field) => {
     const value = values[field.name]
 
@@ -2128,7 +2499,13 @@ export function relatedIn(
     // A select of several: each pick is an id the browser sent, checked as one.
     return (field.multiple && Array.isArray(value) ? value : [value])
       .filter((one) => one !== undefined && one !== null && one !== '')
-      .map((one) => ({ path: at + field.name, relation: field.relation!, value: one, ...(field.where ? { where: field.where } : {}), beside: values }))
+      .map((one) => ({
+        path: at + field.name,
+        relation: field.relation!,
+        value: one,
+        ...(field.where ? { where: field.where } : {}),
+        beside: values,
+      }))
   })
 }
 
@@ -2144,13 +2521,19 @@ export function tellable(fields: Field[], values: Record<string, unknown>): Reco
 
       if (field?.writeOnly) return []
       if (!field?.blocks || !Array.isArray(value)) return [[name, value]]
-      if (field.type === 'list') return [[name, itemsOf(field, value).map((row) => tellable(field.blocks![0]!.fields, row.data))]]
+      if (field.type === 'list')
+        return [[name, itemsOf(field, value).map((row) => tellable(field.blocks![0]!.fields, row.data))]]
 
-      return [[name, (value as { type?: string; data?: Record<string, unknown> }[]).map((item) => {
-        const spec = field.blocks!.find((candidate) => candidate.name === item?.type)
+      return [
+        [
+          name,
+          (value as { type?: string; data?: Record<string, unknown> }[]).map((item) => {
+            const spec = field.blocks!.find((candidate) => candidate.name === item?.type)
 
-        return spec && item.data ? { ...item, data: tellable(spec.fields, item.data) } : item
-      })]]
+            return spec && item.data ? { ...item, data: tellable(spec.fields, item.data) } : item
+          }),
+        ],
+      ]
     }),
   )
 }
@@ -2168,7 +2551,10 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
  * text filter's under contains, a date range's - 'from..to', either side
  * empty - under between. A value that is not a day is left out.
  */
-export function filterQuery(filters: Filter[], given: Record<string, unknown>): Pick<ListQuery, 'filters' | 'contains' | 'between'> {
+export function filterQuery(
+  filters: Filter[],
+  given: Record<string, unknown>,
+): Pick<ListQuery, 'filters' | 'contains' | 'between'> {
   const equal: Record<string, string> = {}
   const contains: Record<string, string> = {}
   const between: Record<string, { from?: string; to?: string }> = {}
@@ -2216,8 +2602,15 @@ export function inRange(value: unknown, { from, to }: { from?: string; to?: stri
 }
 
 /** What a bulk action's toast says: "3 products published." with `done`, else "Publish: 3 products.". */
-export function bulkToast(bulk: Pick<BulkAction, 'label' | 'done'>, count: number, noun: string, words: Pick<Messages, 'bulkDone' | 'bulkRan'> = english): string {
-  return bulk.done ? format(words.bulkDone, { count, noun, done: bulk.done }) : format(words.bulkRan, { label: bulk.label, count, noun })
+export function bulkToast(
+  bulk: Pick<BulkAction, 'label' | 'done'>,
+  count: number,
+  noun: string,
+  words: Pick<Messages, 'bulkDone' | 'bulkRan'> = english,
+): string {
+  return bulk.done
+    ? format(words.bulkDone, { count, noun, done: bulk.done })
+    : format(words.bulkRan, { label: bulk.label, count, noun })
 }
 
 /**
@@ -2225,7 +2618,11 @@ export function bulkToast(bulk: Pick<BulkAction, 'label' | 'done'>, count: numbe
  * never on a read-only one. Asked where a button is drawn and again where
  * the action runs.
  */
-export async function allows(resource: Pick<Resource, 'readOnly' | 'can'>, operation: Operation, context: SourceContext): Promise<boolean> {
+export async function allows(
+  resource: Pick<Resource, 'readOnly' | 'can'>,
+  operation: Operation,
+  context: SourceContext,
+): Promise<boolean> {
   if (resource.readOnly) return false
 
   return granted(resource.can[operation], context)
@@ -2255,7 +2652,9 @@ export function narrowedBy(field: Field, resources: Resource[], owner: string): 
 
   for (const column of Object.keys(field.where)) {
     if (!related.filters.some((filter) => filter.key === column && filter.type === 'select')) {
-      throw new Error(`[press] ${owner}'s ${field.name} is narrowed by ${column}, so ${related.name} needs it as a filter: filters: ['${column}'], or { key: '${column}', type: 'relation' }`)
+      throw new Error(
+        `[press] ${owner}'s ${field.name} is narrowed by ${column}, so ${related.name} needs it as a filter: filters: ['${column}'], or { key: '${column}', type: 'relation' }`,
+      )
     }
   }
 
@@ -2263,12 +2662,26 @@ export function narrowedBy(field: Field, resources: Resource[], owner: string): 
 }
 
 /** The related rows a narrowed relation offers for these values - an empty one offers none. */
-export async function narrowedChoices(field: Field, related: Resource, values: readonly string[], context: SourceContext): Promise<Option[]> {
+export async function narrowedChoices(
+  field: Field,
+  related: Resource,
+  values: readonly string[],
+  context: SourceContext,
+): Promise<Option[]> {
   const columns = Object.keys(field.where ?? {})
 
   if (values.length !== columns.length || values.some((value) => value === '')) return []
 
-  const { rows } = await related.source.list({ dir: 'asc', page: 1, perPage: null, filters: Object.fromEntries(columns.map((column, at) => [column, values[at]!])), searchable: [] }, context)
+  const { rows } = await related.source.list(
+    {
+      dir: 'asc',
+      page: 1,
+      perPage: null,
+      filters: Object.fromEntries(columns.map((column, at) => [column, values[at]!])),
+      searchable: [],
+    },
+    context,
+  )
 
   return rows.map((row) => ({ value: String(row[related.key]), label: String(row[related.title]) }))
 }
@@ -2281,7 +2694,11 @@ export async function narrowedChoices(field: Field, related: Resource, values: r
  * is what must be unique. Inside a block or a list's rows, files are left out
  * the same way.
  */
-export function copyOf(fields: Field[], record: Record<string, unknown>, except: string[] = []): Record<string, unknown> {
+export function copyOf(
+  fields: Field[],
+  record: Record<string, unknown>,
+  except: string[] = [],
+): Record<string, unknown> {
   const kept = (field: Field) => !field.writeOnly && !uploads(field)
 
   return Object.fromEntries(
@@ -2291,7 +2708,8 @@ export function copyOf(fields: Field[], record: Record<string, unknown>, except:
       const value = record[field.name]
 
       if (!field.blocks || !Array.isArray(value)) return [[field.name, value]]
-      if (field.type === 'list') return [[field.name, itemsOf(field, value).map((row) => copyOf(field.blocks![0]!.fields, row.data))]]
+      if (field.type === 'list')
+        return [[field.name, itemsOf(field, value).map((row) => copyOf(field.blocks![0]!.fields, row.data))]]
 
       return [
         [
@@ -2320,16 +2738,27 @@ function uploads(field: Field): boolean {
 export function quickable(name: string, fields: Field[]): void {
   const found = tooWide(fields)
 
-  if (found) throw new Error(`[press] ${name}: quickCreate needs a form without files, images or a full-screen field, and ${found.name} has one - leave it to the create page`)
+  if (found)
+    throw new Error(
+      `[press] ${name}: quickCreate needs a form without files, images or a full-screen field, and ${found.name} has one - leave it to the create page`,
+    )
 }
 
 /** A row action's input, drawn in a sheet: without files, images or a full-screen field. */
 export function sheetable(name: string, fields: Field[]): void {
   const found = tooWide(fields)
 
-  if (found) throw new Error(`[press] ${name}: an action's input is drawn in a sheet, without files, images or a full-screen field, and ${found.name} has one`)
+  if (found)
+    throw new Error(
+      `[press] ${name}: an action's input is drawn in a sheet, without files, images or a full-screen field, and ${found.name} has one`,
+    )
 }
 
 function tooWide(list: Field[]): Field | undefined {
-  return list.find((field) => uploads(field) || field.layout === 'full' || (field.blocks ?? []).some((block) => tooWide(block.fields) !== undefined))
+  return list.find(
+    (field) =>
+      uploads(field) ||
+      field.layout === 'full' ||
+      (field.blocks ?? []).some((block) => tooWide(block.fields) !== undefined),
+  )
 }

@@ -10,7 +10,13 @@ describe('formInputs', () => {
 
   test('resolves a struct or class the manifest names, and a field that is one', () => {
     const defs = {
-      Input: { type: 'object', properties: { status: { $ref: '#/defs/Status' }, plan: { anyOf: [{ $ref: '#/defs/Status' }, { type: 'null' }] } } },
+      Input: {
+        type: 'object',
+        properties: {
+          status: { $ref: '#/defs/Status' },
+          plan: { anyOf: [{ $ref: '#/defs/Status' }, { type: 'null' }] },
+        },
+      },
       Status: { type: 'string', enum: ['open', 'shut'] },
     }
 
@@ -21,9 +27,15 @@ describe('formInputs', () => {
   })
 
   test('keeps the order a backend says its fields are in', () => {
-    const input = { type: 'object', 'x-order': ['name', 'email'], properties: { email: { type: 'string' }, name: { type: 'string' } } }
+    const input = {
+      type: 'object',
+      'x-order': ['name', 'email'],
+      properties: { email: { type: 'string' }, name: { type: 'string' } },
+    }
 
-    expect(Object.keys(formInputs({ 'Contact.send': { params: [input] } }, {})['Contact.send']!.properties as object)).toEqual(['name', 'email'])
+    expect(
+      Object.keys(formInputs({ 'Contact.send': { params: [input] } }, {})['Contact.send']!.properties as object),
+    ).toEqual(['name', 'email'])
   })
 
   test('leaves out what cannot be a form', () => {
@@ -40,7 +52,7 @@ describe('formInputs', () => {
     ).toEqual({})
   })
 
-  test('a function taking a record\'s key after its object is a form too, marked', () => {
+  test("a function taking a record's key after its object is a form too, marked", () => {
     const product = { type: 'object', properties: { name: { type: 'string' } } }
     const inputs = formInputs(
       {

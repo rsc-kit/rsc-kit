@@ -104,9 +104,15 @@ describe('a failed page payload', () => {
     // not-found page is what the visitor should see; refusing it left the
     // shell's content on screen with nothing hydrated behind it.
     expect(() =>
-      throwForFailedPayload(new Response('0:[]', { status: 404, headers: { 'Content-Type': 'text/x-component; charset=utf-8' } })),
+      throwForFailedPayload(
+        new Response('0:[]', { status: 404, headers: { 'Content-Type': 'text/x-component; charset=utf-8' } }),
+      ),
     ).not.toThrow()
-    expect(() => throwForFailedPayload(new Response('<h1>Not found</h1>', { status: 404, headers: { 'Content-Type': 'text/html' } }))).toThrow('404')
+    expect(() =>
+      throwForFailedPayload(
+        new Response('<h1>Not found</h1>', { status: 404, headers: { 'Content-Type': 'text/html' } }),
+      ),
+    ).toThrow('404')
   })
 })
 

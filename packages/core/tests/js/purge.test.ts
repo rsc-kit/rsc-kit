@@ -135,7 +135,9 @@ describe('cdnPurge()', () => {
 
     await cdnPurge({ url: 'http://purge.test/', fetch })({ tags: ['a', 'b'], paths })
 
-    expect(bodies.map((body) => ((body as Purge).tags?.length ?? 0) + ((body as Purge).paths?.length ?? 0))).toEqual([100, 2])
+    expect(bodies.map((body) => ((body as Purge).tags?.length ?? 0) + ((body as Purge).paths?.length ?? 0))).toEqual([
+      100, 2,
+    ])
   })
 
   test('leaves out a tag or path too long to take, so it cannot cost the rest of the call', async () => {

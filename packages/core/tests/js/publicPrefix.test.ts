@@ -38,7 +38,9 @@ describe('a PUBLIC_ variable that is still set is refused by name', () => {
     writeFileSync(join(dir, '.env'), 'DATABASE_URL=postgres://x\nPUBLIC_APP_URL=https://a.test\n')
     writeFileSync(join(dir, '.env.production'), '# a comment\nexport PUBLIC_CDN_URL=https://cdn.test\n')
 
-    expect(publicVariablesSet('production', dir, { PUBLIC_CLARITY_ID: 'abc', PUBLIC_APP_URL: 'dup', HOME: '/x' })).toEqual([
+    expect(
+      publicVariablesSet('production', dir, { PUBLIC_CLARITY_ID: 'abc', PUBLIC_APP_URL: 'dup', HOME: '/x' }),
+    ).toEqual([
       { name: 'PUBLIC_APP_URL', where: join(dir, '.env') + ':2' },
       { name: 'PUBLIC_CDN_URL', where: join(dir, '.env.production') + ':2' },
       { name: 'PUBLIC_CLARITY_ID', where: 'the environment' },

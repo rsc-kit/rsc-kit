@@ -61,7 +61,9 @@ function confirmTitle(confirming: Confirming | null, noun: { one: string; many: 
   const { action, ids } = confirming
   const many = counted(ids.length, noun.one, noun.many)
 
-  return action.name === 'delete' ? format(messages.confirmBulkDelete, many) : format(messages.confirmBulkAction, { ...many, label: action.label })
+  return action.name === 'delete'
+    ? format(messages.confirmBulkDelete, many)
+    : format(messages.confirmBulkAction, { ...many, label: action.label })
 }
 
 function confirmDescription(confirming: Confirming | null, messages: Messages): string {

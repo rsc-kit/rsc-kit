@@ -38,7 +38,13 @@ const posts = (bulkActions: BulkAction<Post>[] = []) =>
   })
 
 const panel = (path: string, resource: ReturnType<typeof posts>, authorize = () => true) =>
-  definePanel({ theme, path, resources: [resource], authorize, tenancy: { tenants: () => [acme], current: () => acme, switch: () => {} } })
+  definePanel({
+    theme,
+    path,
+    resources: [resource],
+    authorize,
+    tenancy: { tenants: () => [acme], current: () => acme, switch: () => {} },
+  })
 
 const ids = async (resource: ReturnType<typeof posts>) =>
   (await resource.source.list(everything, { tenant: acme })).rows.map((row) => row.id)
@@ -58,16 +64,19 @@ describe('a bulk action', () => {
     const resource = posts()
     const remove = resource.source.delete.bind(resource.source)
 
-    resource.source.delete = async (id, context) => (String(id) === '2' ? refuse('Post 2 is on the home page.') : remove(id, context))
+    resource.source.delete = async (id, context) =>
+      String(id) === '2' ? refuse('Post 2 is on the home page.') : remove(id, context)
     panel('/b0', resource)
 
     let cookie = ''
     const refused = await withRequest(new Request('http://panel.test/b0'), () =>
       withResponseDraft(({ taken }) =>
-        withCache(() => bulkRecords('/b0', 'posts', 'delete', ['1', '2', '3'])).then(
-          () => null,
-          (error: Error) => error.message,
-        ).finally(() => (cookie = decodeURIComponent(taken().get('set-cookie') ?? ''))),
+        withCache(() => bulkRecords('/b0', 'posts', 'delete', ['1', '2', '3']))
+          .then(
+            () => null,
+            (error: Error) => error.message,
+          )
+          .finally(() => (cookie = decodeURIComponent(taken().get('set-cookie') ?? ''))),
       ),
     )
 
@@ -104,14 +113,22 @@ describe('a bulk action', () => {
     expect(await ids(resource)).toEqual([1, 2, 3])
   })
 
-  test('is refused on a read-only resource, and under the panel\'s own name', () => {
+  test("is refused on a read-only resource, and under the panel's own name", () => {
     expect(() =>
       defineResource<Post>()({
-        name: 'logs', key: 'id', title: 'title', source: memorySource<Post, z.infer<typeof form>>([], 'id', (id, values) => ({ id, ...values })),
-        table: (col) => [col.text('title')], form, readOnly: true, bulkActions: [{ name: 'x', label: 'X', run: () => {} }],
+        name: 'logs',
+        key: 'id',
+        title: 'title',
+        source: memorySource<Post, z.infer<typeof form>>([], 'id', (id, values) => ({ id, ...values })),
+        table: (col) => [col.text('title')],
+        form,
+        readOnly: true,
+        bulkActions: [{ name: 'x', label: 'X', run: () => {} }],
       }),
     ).toThrow('logs is read-only, so it has no bulk actions')
-    expect(() => posts([{ name: 'delete', label: 'Remove', run: () => {} }])).toThrow("'delete' is the panel's own bulk action")
+    expect(() => posts([{ name: 'delete', label: 'Remove', run: () => {} }])).toThrow(
+      "'delete' is the panel's own bulk action",
+    )
   })
 })
 

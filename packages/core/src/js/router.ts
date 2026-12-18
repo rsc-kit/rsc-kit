@@ -5,19 +5,16 @@
  * are built in a separate build graph and cannot directly import navigate.ts.
  */
 
-import type { Route, RevalidateTarget } from "../routes.js";
+import type { Route, RevalidateTarget } from '../routes.js'
 
-export function visit(
-  url: Route,
-  opts?: { replace?: boolean; notFound?: boolean }
-): Promise<void> {
-  const nav = (window as any).__rsc_navigate;
+export function visit(url: Route, opts?: { replace?: boolean; notFound?: boolean }): Promise<void> {
+  const nav = (window as any).__rsc_navigate
 
   if (!nav) {
-    throw new Error("This runs in the browser, after the page has hydrated.");
+    throw new Error('This runs in the browser, after the page has hydrated.')
   }
 
-  return nav(url, opts);
+  return nav(url, opts)
 }
 
 /**
@@ -28,13 +25,13 @@ export function visit(
  * that may never be.
  */
 export function prefetch(url: Route, cacheForMs?: number, opts?: { intent?: boolean }): void {
-  const fn = (window as any).__rsc_prefetch;
+  const fn = (window as any).__rsc_prefetch
 
   if (!fn) {
-    throw new Error("This runs in the browser, after the page has hydrated.");
+    throw new Error('This runs in the browser, after the page has hydrated.')
   }
 
-  fn(url, cacheForMs, opts?.intent ?? false);
+  fn(url, cacheForMs, opts?.intent ?? false)
 }
 
 /**
@@ -48,23 +45,23 @@ export function prefetch(url: Route, cacheForMs?: number, opts?: { intent?: bool
  * in a sidebar, say — will not move until you ask for 'all'.
  */
 export function refresh(target?: RevalidateTarget): Promise<void> {
-  const fn = (window as any).__rsc_refresh;
+  const fn = (window as any).__rsc_refresh
 
   if (!fn) {
-    throw new Error("This runs in the browser, after the page has hydrated.");
+    throw new Error('This runs in the browser, after the page has hydrated.')
   }
 
-  return fn(target);
+  return fn(target)
 }
 
 /** A refresh because a name changed, saying which: the watcher's, not for apps. */
 export function refreshOnChange(target: string, changedBy: string): Promise<void> {
-  const fn = (window as any).__rsc_refresh;
+  const fn = (window as any).__rsc_refresh
 
-  if (!fn) return Promise.resolve();
+  if (!fn) return Promise.resolve()
 
-  return fn(target, changedBy);
+  return fn(target, changedBy)
 }
 
-const router = { visit, prefetch, refresh };
-export default router;
+const router = { visit, prefetch, refresh }
+export default router

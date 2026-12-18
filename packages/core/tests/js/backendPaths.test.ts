@@ -10,11 +10,21 @@
  */
 
 import { describe, expect, test } from 'bun:test'
-import { backendPathSource, backendPathType, backendPrefixes, normaliseBackendPaths, pageUnderBackendPath } from '../../src/vite'
+import {
+  backendPathSource,
+  backendPathType,
+  backendPrefixes,
+  normaliseBackendPaths,
+  pageUnderBackendPath,
+} from '../../src/vite'
 
 describe('backendPaths', () => {
   test('reads each as a prefix: a leading slash, no trailing one, no repeats', () => {
-    expect(normaliseBackendPaths(['/auth', '/github/', '  /gitlab  ', '/auth'])).toEqual(['/auth', '/github', '/gitlab'])
+    expect(normaliseBackendPaths(['/auth', '/github/', '  /gitlab  ', '/auth'])).toEqual([
+      '/auth',
+      '/github',
+      '/gitlab',
+    ])
     expect(normaliseBackendPaths(undefined)).toEqual([])
     expect(normaliseBackendPaths([])).toEqual([])
   })
@@ -54,7 +64,10 @@ describe('backendPaths', () => {
   })
 
   test('takes a whole segment in brackets as any one segment', () => {
-    expect(normaliseBackendPaths(['/login/[provider]', '/t/[team]/hooks/'])).toEqual(['/login/[provider]', '/t/[team]/hooks'])
+    expect(normaliseBackendPaths(['/login/[provider]', '/t/[team]/hooks/'])).toEqual([
+      '/login/[provider]',
+      '/t/[team]/hooks',
+    ])
   })
 
   test('refuses a bracket that is not a whole segment, and a catch-all', () => {
@@ -103,12 +116,17 @@ describe('a page a dynamic backend path would take', () => {
   const page = (component: string, ...values: string[]) => ({
     component,
     segments: values.map((value) =>
-      value.startsWith('[') ? { type: 'param' as const, value: value.slice(1, -1) } : { type: 'static' as const, value },
+      value.startsWith('[')
+        ? { type: 'param' as const, value: value.slice(1, -1) }
+        : { type: 'static' as const, value },
     ),
   })
 
   test('stops the app where it starts, naming both', () => {
-    const said = pageUnderBackendPath([page('app/login/page', 'login'), page('app/login/forgot/page', 'login', 'forgot')], ['/login/[provider]'])
+    const said = pageUnderBackendPath(
+      [page('app/login/page', 'login'), page('app/login/forgot/page', 'login', 'forgot')],
+      ['/login/[provider]'],
+    )
 
     expect(said).toContain('"/login/[provider]" takes /login/forgot (app/login/forgot/page)')
   })
@@ -120,8 +138,12 @@ describe('a page a dynamic backend path would take', () => {
   // A plain prefix takes a page the same way: /auth goes to the backend first,
   // so app/auth/page.tsx never rendered behind any backend.
   test('a page a plain prefix covers stops the build too', () => {
-    expect(pageUnderBackendPath([page('app/auth/page', 'auth')], ['/auth'])).toContain('"/auth" takes /auth (app/auth/page)')
-    expect(pageUnderBackendPath([page('app/auth/verify/page', 'auth', 'verify')], ['/auth'])).toContain('takes /auth/verify')
+    expect(pageUnderBackendPath([page('app/auth/page', 'auth')], ['/auth'])).toContain(
+      '"/auth" takes /auth (app/auth/page)',
+    )
+    expect(pageUnderBackendPath([page('app/auth/verify/page', 'auth', 'verify')], ['/auth'])).toContain(
+      'takes /auth/verify',
+    )
     expect(pageUnderBackendPath([page('app/[team]/[app]/page', '[team]', '[app]')], ['/auth'])).toBeNull()
     expect(pageUnderBackendPath([page('app/authors/page', 'authors')], ['/auth'])).toBeNull()
   })

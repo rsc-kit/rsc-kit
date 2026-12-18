@@ -173,7 +173,10 @@ export function scripts(o: Options): Record<string, string> {
 /** Over the source directory: resources/js in a Laravel app, not src. */
 function lintScripts(o: Options): Record<string, string> {
   return o.lint
-    ? { lint: `oxlint ${o.sourceDir} --type-aware --fix`, 'lint:check': `oxlint ${o.sourceDir} --type-aware --deny-warnings` }
+    ? {
+        lint: `oxlint ${o.sourceDir} --type-aware --fix`,
+        'lint:check': `oxlint ${o.sourceDir} --type-aware --deny-warnings`,
+      }
     : {}
 }
 
@@ -184,7 +187,12 @@ function testScripts(o: Options): Record<string, string> {
     test,
     // The one command an agent runs before saying it is done. Each part exists
     // on its own; this is so nothing has to remember the list.
-    check: ['rsc-kit-typegen', 'tsc --noEmit', ...(o.lint ? [`oxlint ${o.sourceDir} --type-aware --deny-warnings`] : []), test].join(' && '),
+    check: [
+      'rsc-kit-typegen',
+      'tsc --noEmit',
+      ...(o.lint ? [`oxlint ${o.sourceDir} --type-aware --deny-warnings`] : []),
+      test,
+    ].join(' && '),
   }
 }
 
@@ -194,7 +202,6 @@ export function packageJson(o: Options): string {
     react: '^19.3.1',
     'react-dom': '^19.3.1',
   }
-
 
   const dev: Record<string, string> = {
     '@types/react': '^19.2.18',
@@ -206,9 +213,7 @@ export function packageJson(o: Options): string {
     // resolves to the older one — which builds without complaint and then 404s
     // every route. TanStack Start pins a dated beta for the same reason.
     nitro: '3.0.261211-rc',
-    ...(o.host === 'worker'
-      ? { wrangler: '^4.0.0', '@cloudflare/workers-types': '^5.0.0' }
-      : {}),
+    ...(o.host === 'worker' ? { wrangler: '^4.0.0', '@cloudflare/workers-types': '^5.0.0' } : {}),
     // Not redundant, though it is also the engine's peer: the generated entry
     // imports '@vitejs/plugin-rsc/rsc' by specifier, so it has to resolve from
     // the app. bun hoists peers and makes that work by accident; npm does not,
@@ -439,7 +444,6 @@ export const tsconfig = (o: Options): string =>
     null,
     2,
   ) + '\n'
-
 
 export function layout(o: Options): string {
   return `${o.tailwind ? "import './styles.css'\n" : ''}import type { ReactNode } from 'react'
@@ -1365,11 +1369,13 @@ ${
 ${
   o.host === 'laravel' || o.backend
     ? `- **Authorisation lives in the backend**, in the function the call reaches${
-        o.host === 'laravel' ? ' - \`#[Middleware(\'auth\')]\`, \`#[Authorize]\`, a policy' : ' - its guard or the handler'
+        o.host === 'laravel'
+          ? " - \`#[Middleware('auth')]\`, \`#[Authorize]\`, a policy"
+          : ' - its guard or the handler'
       } - never only in the component that shows the button. Every backend action is
   declared guarded or public${
-        o.host === 'laravel' ? ' (\`#[PublicAction]\`)' : ' (\`rsckit.Guarded(...)\` or \`rsckit.Public\`)'
-      }, and the build fails on one that is neither.`
+    o.host === 'laravel' ? ' (\`#[PublicAction]\`)' : ' (\`rsckit.Guarded(...)\` or \`rsckit.Public\`)'
+  }, and the build fails on one that is neither.`
     : `- **Every action and query is built from the client in \`${o.sourceDir}/server/client.ts\`**,
   and authorisation is its \`.use()\` middleware - never a check written in a
   component. A bare \`'use server'\` function fails the build and answers 404:
@@ -1390,12 +1396,12 @@ ${
   concatenation.
 - **Leaving the app is a document load**: \`redirect('https://other.site/…')\` works as
   written.${
-  o.host === 'laravel' || o.backend
-    ? ` A url your backend owns (an OAuth start that bounces to another site) is named in
+    o.host === 'laravel' || o.backend
+      ? ` A url your backend owns (an OAuth start that bounces to another site) is named in
   \`rscKit({ backendPaths: ['/gitlab'] })\` and then redirected to as written, no cast; unnamed, the
   router fetches it as a page, the bounce fails, and nothing happens on the tap.`
-    : ''
-}
+      : ''
+  }
 - **Metadata is \`export const metadata\`** (or \`generateMetadata\`), never tags in
   a page's markup.
 - **Never edit generated files**: \`.rsc-kit/\`, \`${o.sourceDir}/server-actions/\`,
@@ -1484,10 +1490,10 @@ nothing else in the page happens to say it.
 \`${o.sourceDir}/instrumentation.ts\` runs once before anything else — at
 startup on a server, at the first request on a Worker — and the entry imports
 it before any page. ${
-  o.env
-    ? "It imports \`./env\`, so a missing or malformed variable stops the server from starting rather than reaching a visitor. "
-    : ''
-}Put once-per-process setup there (\`register()\` may be async, and the first
+    o.env
+      ? 'It imports \`./env\`, so a missing or malformed variable stops the server from starting rather than reaching a visitor. '
+      : ''
+  }Put once-per-process setup there (\`register()\` may be async, and the first
 render waits for it). Do not import a bootstrap module from pages to get the
 same effect; it depends on nobody forgetting.
 
@@ -1503,14 +1509,18 @@ imported, and its \`register()\` run, for a command only if it exports
 Keep \`--splitting\` in the \`compile\` script: it is what lets a worker hold a stop that arrives while Bun parses the binary. Never run a command as
 \`node .output/server/index.mjs migrate\`: that is the server, and it starts.
 
-${o.pwa ? `## Installable
+${
+  o.pwa
+    ? `## Installable
 
 \`offline: true\` is on and \`${o.sourceDir}/app/manifest.ts\` declares the app. Icons are
 files in \`${o.sourceDir}/app\` found by name (\`icon-192.png\`, \`icon-512.png\`,
 \`icon-maskable-512.png\`, \`apple-icon.png\`) - replace them, do not list them.
 \`${o.sourceDir}/app/offline/page.tsx\` must stay static. Nothing processes images.
 
-` : ''}## Forms
+`
+    : ''
+}## Forms
 
 Uncontrolled. Inputs keep their value in the DOM, an initial value is
 \`defaultValue\`, and the action reads \`FormData\`. Do not write \`useState\` +
@@ -1638,10 +1648,10 @@ await changed(\`team:\${team}:repos\`)   // after the write commits
 
 Name the data with ids, as narrowly as it changes. More than one process
 needs a shared store, and production needs \`RSC_SIGNING_SECRET\` - ${
-  o.host === 'laravel'
-    ? 'in the renderer\'s environment, beside the host-call secret, and in `.env.example`:'
-    : 'declared in `env.ts`, required in production, so a deploy without it fails at startup:'
-}
+    o.host === 'laravel'
+      ? "in the renderer's environment, beside the host-call secret, and in `.env.example`:"
+      : 'declared in `env.ts`, required in production, so a deploy without it fails at startup:'
+  }
 \`how_to({ topic: 'refresh-on' })\`, or the Live data guide.
 
 ## Things that are not this project
@@ -1666,9 +1676,7 @@ export function mcp(o?: Options): string {
   // editor launching it should not need npm on a machine that has Bun, nor
   // Bun on one that runs the app on Node.
   const launcher =
-    o && !runsOnNode(o)
-      ? { command: 'bunx', args: ['@rsc-kit/mcp'] }
-      : { command: 'npx', args: ['-y', '@rsc-kit/mcp'] }
+    o && !runsOnNode(o) ? { command: 'bunx', args: ['@rsc-kit/mcp'] } : { command: 'npx', args: ['-y', '@rsc-kit/mcp'] }
 
   return (
     JSON.stringify(
@@ -1890,7 +1898,7 @@ export function backendStep(go: boolean): string {
       '    callback, _ := rsckit.NewCallbackHandler(reg, os.Getenv("RSC_HOST_CALL_SECRET"))',
       '    mux.Handle("POST /__rsc/host-call", callback)',
       '',
-      '  A page reads it with await rpc(\'Orders.recent\'). https://rsc-kit.dev/hosts/go',
+      "  A page reads it with await rpc('Orders.recent'). https://rsc-kit.dev/hosts/go",
     ].join('\n')
   }
 

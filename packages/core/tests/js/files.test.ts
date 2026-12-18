@@ -2,7 +2,6 @@
 
 import { describe, expect, test } from 'bun:test'
 
-
 describe('the entry a binary is compiled from', () => {
   test('imports the pages by name, hands them over, then starts the server', async () => {
     // Bun embeds what is imported by name and nothing a computed import
@@ -10,14 +9,16 @@ describe('the entry a binary is compiled from', () => {
     const { compileEntrySource, EMBEDDED_PAGES, prerenderedBeside } = await import('../../src/files')
     const source = compileEntrySource('rsc-static')
 
-
     // Static imports, inline module first: a module's imports evaluate in
     // order, so the pages are handed over (the inline module does that on
     // evaluation) before the server's first line runs. No top-level await -
     // it made Bun skip --bytecode for this entry, silently.
     expect(source).toContain('import "./rsc-static-inline.mjs"')
     expect(source.indexOf('import "./rsc-static-inline.mjs"')).toBeLessThan(source.indexOf('import "./index.mjs"'))
-    const code = source.split('\n').filter((line) => !line.startsWith('//')).join('\n')
+    const code = source
+      .split('\n')
+      .filter((line) => !line.startsWith('//'))
+      .join('\n')
 
     expect(code).not.toContain('await')
     expect(code).not.toContain('import(')

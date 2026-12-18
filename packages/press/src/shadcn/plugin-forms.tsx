@@ -24,8 +24,19 @@ export function ManifestForm({ action }: { action: (form: FormData) => Promise<u
             <FieldLabel htmlFor="plugin-manifest" className="sr-only">
               {messages.manifestUrl}
             </FieldLabel>
-            <Input id="plugin-manifest" name="manifest" type="url" required placeholder="https://plugin.example.com/manifest.json" aria-invalid={!!error('manifest') || undefined} />
-            {error('manifest') ? <FieldError>{error('manifest')}</FieldError> : <FieldDescription>{messages.manifestHelp}</FieldDescription>}
+            <Input
+              id="plugin-manifest"
+              name="manifest"
+              type="url"
+              required
+              placeholder="https://plugin.example.com/manifest.json"
+              aria-invalid={!!error('manifest') || undefined}
+            />
+            {error('manifest') ? (
+              <FieldError>{error('manifest')}</FieldError>
+            ) : (
+              <FieldDescription>{messages.manifestHelp}</FieldDescription>
+            )}
           </Field>
           <Button type="submit" disabled={pending}>
             {pending ? messages.reading : messages.review}

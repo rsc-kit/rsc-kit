@@ -23,7 +23,12 @@ const things = () =>
     name: 'things',
     key: 'id',
     title: 'name',
-    source: perTenant((tenant) => memorySource<Row, z.infer<typeof form>>([{ id: 1, name: `${tenant} one` }], 'id', (id, values) => ({ id, ...values }))),
+    source: perTenant((tenant) =>
+      memorySource<Row, z.infer<typeof form>>([{ id: 1, name: `${tenant} one` }], 'id', (id, values) => ({
+        id,
+        ...values,
+      })),
+    ),
     table: (col) => [col.text('name')],
     form,
   })
@@ -32,7 +37,8 @@ const things = () =>
 function panelFor(path: string, current: () => Tenant | null) {
   const switched: string[] = []
   const resource = things()
-  const panel = definePanel({ theme,
+  const panel = definePanel({
+    theme,
     path,
     resources: [resource],
     tenancy: { tenants: () => [acme, globex], current, switch: (id) => void switched.push(id) },
@@ -49,7 +55,11 @@ const submit = (name: string) => {
   return data
 }
 
-const settle = (promise: Promise<unknown>) => promise.then(() => undefined, () => undefined)
+const settle = (promise: Promise<unknown>) =>
+  promise.then(
+    () => undefined,
+    () => undefined,
+  )
 
 const notFound = async (run: () => Promise<unknown>) => {
   try {
@@ -73,13 +83,13 @@ describe('a panel with tenants', () => {
     expect(context).toEqual({ tenant: acme })
   })
 
-  test('refuses a current tenant that is not one of the visitor\'s - a cookie naming someone else\'s', async () => {
+  test("refuses a current tenant that is not one of the visitor's - a cookie naming someone else's", async () => {
     panelFor('/t2', () => initech)
 
-    await expect(allowedResource('/t2', 'things')).rejects.toThrow('not one of this visitor\'s')
+    await expect(allowedResource('/t2', 'things')).rejects.toThrow("not one of this visitor's")
   })
 
-  test('answers 404 from its middleware with no tenant chosen, or another\'s', async () => {
+  test("answers 404 from its middleware with no tenant chosen, or another's", async () => {
     let current: Tenant | null = null
     const { panel } = panelFor('/t3', () => current)
 
@@ -100,7 +110,7 @@ describe('a panel with tenants', () => {
     await expect(saveRecord('/t4', 'things', '99', submit('x'))).rejects.toThrow('no things 99 here')
   })
 
-  test('a delete reaches only the current tenant\'s rows', async () => {
+  test("a delete reaches only the current tenant's rows", async () => {
     const { resource } = panelFor('/t5', () => globex)
 
     await settle(deleteRecord('/t5', 'things', '1'))
@@ -108,11 +118,11 @@ describe('a panel with tenants', () => {
     expect(await resource.source.find('1', { tenant: acme })).not.toBeNull()
   })
 
-  test('switches only to one of the visitor\'s tenants', async () => {
+  test("switches only to one of the visitor's tenants", async () => {
     const { switched } = panelFor('/t6', () => acme)
 
     await settle(switchTenant('/t6', 'globex'))
-    await expect(switchTenant('/t6', 'initech')).rejects.toThrow('not one of this visitor\'s tenants')
+    await expect(switchTenant('/t6', 'initech')).rejects.toThrow("not one of this visitor's tenants")
     expect(switched).toEqual(['globex'])
   })
 })

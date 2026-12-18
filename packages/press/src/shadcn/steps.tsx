@@ -35,7 +35,9 @@ export function stepsOf(groups: Step[]): Step[] {
  * them.
  */
 export const checkedNames = (fields: FieldSpec[]): string[] =>
-  fields.flatMap((field) => (field.type === 'blocks' || field.type === 'list' ? [field.name, `${field.name}.*.*`] : [field.name]))
+  fields.flatMap((field) =>
+    field.type === 'blocks' || field.type === 'list' ? [field.name, `${field.name}.*.*`] : [field.name],
+  )
 
 /**
  * A form in steps, inside the one <Form>: every step is drawn and the ones
@@ -153,7 +155,9 @@ export function Steps({
 
     // The browser's constraints first, for this step's controls alone: each
     // one that fails says why under its field.
-    for (const control of step?.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input, select, textarea') ?? []) {
+    for (const control of step?.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+      'input, select, textarea',
+    ) ?? []) {
       if (!control.checkValidity()) passes = false
     }
 
@@ -166,7 +170,14 @@ export function Steps({
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement
 
-    if (!ready || last || event.key !== 'Enter' || target instanceof HTMLTextAreaElement || target instanceof HTMLButtonElement) return
+    if (
+      !ready ||
+      last ||
+      event.key !== 'Enter' ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLButtonElement
+    )
+      return
     if (!(target instanceof HTMLInputElement)) return
 
     event.preventDefault()
@@ -176,7 +187,10 @@ export function Steps({
   return (
     <div ref={root} className="flex flex-col gap-6" onKeyDown={onKeyDown}>
       {ready && shown.length > 1 && (
-        <ol aria-label={format(messages.stepOf, { step: position + 1, count: shown.length })} className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <ol
+          aria-label={format(messages.stepOf, { step: position + 1, count: shown.length })}
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm"
+        >
           {shown.map((index, number) => {
             const done = number < position
             const here = index === current
@@ -199,7 +213,11 @@ export function Steps({
               <li key={index} aria-current={here ? 'step' : undefined}>
                 {/* Back to a step already passed, never ahead of the checks. */}
                 {done ? (
-                  <button type="button" className="flex items-center gap-2 rounded-md hover:underline" onClick={() => go(index)}>
+                  <button
+                    type="button"
+                    className="flex items-center gap-2 rounded-md hover:underline"
+                    onClick={() => go(index)}
+                  >
                     {label}
                   </button>
                 ) : (

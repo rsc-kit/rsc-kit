@@ -1,5 +1,5 @@
-"use client";
-import { createContext } from "react";
+'use client'
+import { createContext } from 'react'
 
 /**
  * The depth of the segment a component renders in: the SegmentBoundary
@@ -13,4 +13,4 @@ import { createContext } from "react";
  * In its own module for the reason useLinkStatus is: one that exported a
  * component beside this could not be fast-refreshed.
  */
-export const SegmentDepthContext = createContext(0);
+export const SegmentDepthContext = createContext(0)

@@ -15,39 +15,39 @@
 // it.
 
 export interface IconDescriptor {
-  url: string | URL;
-  type?: string;
-  sizes?: string;
-  color?: string;
-  rel?: string;
-  media?: string;
-  fetchPriority?: "high" | "low" | "auto";
+  url: string | URL
+  type?: string
+  sizes?: string
+  color?: string
+  rel?: string
+  media?: string
+  fetchPriority?: 'high' | 'low' | 'auto'
 }
 
-export type IconURL = string | URL;
+export type IconURL = string | URL
 
 export interface Icons {
-  icon?: IconURL | IconDescriptor | (IconURL | IconDescriptor)[];
-  apple?: IconURL | IconDescriptor | (IconURL | IconDescriptor)[];
-  shortcut?: IconURL | IconDescriptor | (IconURL | IconDescriptor)[];
-  other?: IconDescriptor | IconDescriptor[];
+  icon?: IconURL | IconDescriptor | (IconURL | IconDescriptor)[]
+  apple?: IconURL | IconDescriptor | (IconURL | IconDescriptor)[]
+  shortcut?: IconURL | IconDescriptor | (IconURL | IconDescriptor)[]
+  other?: IconDescriptor | IconDescriptor[]
 }
 
 /** A layout's title, wrapping the titles of the pages beneath it. */
 export interface TitleTemplate {
   /** `%s` stands in for the page's own title. */
-  template?: string;
+  template?: string
   /** Used by a page that exports no title of its own. */
-  default?: string;
+  default?: string
 }
 
 /** One image a share card may show. A string is its url. */
 export interface OpenGraphImage {
-  url: string | URL;
-  width?: number;
-  height?: number;
-  alt?: string;
-  type?: string;
+  url: string | URL
+  width?: number
+  height?: number
+  alt?: string
+  type?: string
 }
 
 /**
@@ -56,64 +56,64 @@ export interface OpenGraphImage {
  * read — a `name=` attribute is ignored by every one of them.
  */
 export interface OpenGraph {
-  title?: string;
-  description?: string;
+  title?: string
+  description?: string
   /** Absolute, or relative to `metadataBase`. */
-  url?: string | URL;
-  siteName?: string;
-  type?: "website" | "article" | "profile" | "book" | (string & {});
-  locale?: string;
+  url?: string | URL
+  siteName?: string
+  type?: 'website' | 'article' | 'profile' | 'book' | (string & {})
+  locale?: string
   /**
    * Replaces the `opengraph-image.png` of any folder above this page, rather
    * than following it. A file in the page's own folder wins over this.
    */
-  images?: string | URL | OpenGraphImage | (string | URL | OpenGraphImage)[];
+  images?: string | URL | OpenGraphImage | (string | URL | OpenGraphImage)[]
 }
 
 /** The same card for X, which reads `name=` rather than `property=`. */
 export interface Twitter {
-  card?: "summary" | "summary_large_image" | "app" | "player";
-  title?: string;
-  description?: string;
+  card?: 'summary' | 'summary_large_image' | 'app' | 'player'
+  title?: string
+  description?: string
   /** The site's account, `@handle`. */
-  site?: string;
+  site?: string
   /** The author's account, `@handle`. */
-  creator?: string;
-  images?: string | URL | OpenGraphImage | (string | URL | OpenGraphImage)[];
+  creator?: string
+  images?: string | URL | OpenGraphImage | (string | URL | OpenGraphImage)[]
 }
 
 export interface Robots {
-  index?: boolean;
-  follow?: boolean;
-  noarchive?: boolean;
-  nosnippet?: boolean;
-  noimageindex?: boolean;
-  nocache?: boolean;
-  notranslate?: boolean;
-  indexifembedded?: boolean;
-  nositelinkssearchbox?: boolean;
-  unavailable_after?: string;
-  "max-video-preview"?: number | string;
-  "max-image-preview"?: "none" | "standard" | "large";
-  "max-snippet"?: number;
-  googleBot?: string | Omit<Robots, "googleBot">;
+  index?: boolean
+  follow?: boolean
+  noarchive?: boolean
+  nosnippet?: boolean
+  noimageindex?: boolean
+  nocache?: boolean
+  notranslate?: boolean
+  indexifembedded?: boolean
+  nositelinkssearchbox?: boolean
+  unavailable_after?: string
+  'max-video-preview'?: number | string
+  'max-image-preview'?: 'none' | 'standard' | 'large'
+  'max-snippet'?: number
+  googleBot?: string | Omit<Robots, 'googleBot'>
 }
 
 /** An iOS launch screen: an image, and the media query naming the device it is for. */
 export interface AppleStartupImage {
-  url: string | URL;
-  media?: string;
+  url: string | URL
+  media?: string
 }
 
 export interface AppleWebApp {
   /** Opens as an app from the home screen - no browser chrome. */
-  capable?: boolean;
+  capable?: boolean
   /** The name under the home screen icon, when it should differ from the page title. */
-  title?: string;
+  title?: string
   /** The status bar over the app: `default`, `black`, or `black-translucent` to draw under it. */
-  statusBarStyle?: "default" | "black" | "black-translucent";
+  statusBarStyle?: 'default' | 'black' | 'black-translucent'
   /** Launch screens. A string or url is one image for every device. */
-  startupImage?: string | URL | (string | URL | AppleStartupImage)[];
+  startupImage?: string | URL | (string | URL | AppleStartupImage)[]
 }
 
 /**
@@ -122,7 +122,7 @@ export interface AppleWebApp {
  */
 export interface Alternates {
   /** `<link rel="canonical">`. Absolute, or relative to `metadataBase`. */
-  canonical?: string | URL;
+  canonical?: string | URL
   /**
    * `<link rel="alternate" hreflang>`, one per language tag, `x-default` for
    * the page a visitor whose language is none of them should get. Absolute,
@@ -130,22 +130,22 @@ export interface Alternates {
    *
    *     languages: { en: '/en/about', fr: '/fr/about', 'x-default': '/en/about' }
    */
-  languages?: Record<string, string | URL>;
+  languages?: Record<string, string | URL>
 }
 
 export interface Metadata {
   /** A string on a page; a template on a layout, applied to the pages below it. */
-  title?: string | TitleTemplate;
-  description?: string;
-  keywords?: string | string[];
-  author?: string;
+  title?: string | TitleTemplate
+  description?: string
+  keywords?: string | string[]
+  author?: string
   /**
    * A string, or the object Next takes: `{ index: false, follow: false }`
    * becomes `<meta name="robots" content="noindex, nofollow">`, the flags
    * by name, the limits as `name:value`; `googleBot` is the same shape for
    * `<meta name="googlebot">`.
    */
-  robots?: string | Robots;
+  robots?: string | Robots
   /**
    * Where the site lives, so a relative image or url can be made absolute.
    *
@@ -162,12 +162,12 @@ export interface Metadata {
    * per request get the base. In dev, a relative share url with no base is
    * warned about once.
    */
-  metadataBase?: string | URL | null | undefined;
-  icons?: IconURL | (IconURL | IconDescriptor)[] | Icons | null;
+  metadataBase?: string | URL | null | undefined
+  icons?: IconURL | (IconURL | IconDescriptor)[] | Icons | null
   /** Canonical url and translations, as links; replaced whole by a nearer segment's. */
-  alternates?: Alternates;
-  openGraph?: OpenGraph;
-  twitter?: Twitter;
+  alternates?: Alternates
+  openGraph?: OpenGraph
+  twitter?: Twitter
   /**
    * How the app behaves added to an iPhone's home screen. Next's shape, so a
    * port carries it across unchanged.
@@ -183,7 +183,7 @@ export interface Metadata {
    * `apple-splash-1179x2556.png` in `app/` is linked with the right media
    * query for the device its size names - see the PWA guide.
    */
-  appleWebApp?: boolean | AppleWebApp;
+  appleWebApp?: boolean | AppleWebApp
   /**
    * Any other meta tag, by name.
    *
@@ -196,7 +196,7 @@ export interface Metadata {
    * TypeScript reads an unfinished key as a shorthand property and goes looking
    * for a variable by that name.
    */
-  other?: Record<string, string | string[] | null | undefined>;
+  other?: Record<string, string | string[] | null | undefined>
 }
 
 /**
@@ -209,41 +209,40 @@ export interface Metadata {
  *       async ({ params }) => ({ title: (await params).slug })
  */
 export type GenerateMetadata<P = Record<string, string>> = (args: {
-  params: Promise<P>;
-  searchParams: Promise<URLSearchParams>;
-}) => Metadata | Promise<Metadata>;
+  params: Promise<P>
+  searchParams: Promise<URLSearchParams>
+}) => Metadata | Promise<Metadata>
 
 /** One rule block of a robots.txt: which agents, what they may and may not fetch. */
 export interface RobotsRule {
-  userAgent?: string | string[];
-  allow?: string | string[];
-  disallow?: string | string[];
-  crawlDelay?: number;
+  userAgent?: string | string[]
+  allow?: string | string[]
+  disallow?: string | string[]
+  crawlDelay?: number
 }
 
 /** One url of a sitemap. `url` may be relative when the root layout has a metadataBase. */
 export interface SitemapEntry {
-  url: string;
-  lastModified?: string | Date;
-  changeFrequency?:
-    "always" | "hourly" | "daily" | "weekly" | "monthly" | "yearly" | "never";
-  priority?: number;
+  url: string
+  lastModified?: string | Date
+  changeFrequency?: 'always' | 'hourly' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'never'
+  priority?: number
   /** Image urls on this page, for image search. */
-  images?: string[];
+  images?: string[]
   /** Translations of this page: language tag to url. */
-  alternates?: { languages?: Record<string, string> };
+  alternates?: { languages?: Record<string, string> }
 }
 
 /** A link in an llms.txt section. */
 export interface LlmsLink {
-  title: string;
-  url: string;
-  description?: string;
+  title: string
+  url: string
+  description?: string
 }
 
 export interface LlmsSection {
-  title: string;
-  links: LlmsLink[];
+  title: string
+  links: LlmsLink[]
 }
 
 /**
@@ -259,19 +258,19 @@ export interface LlmsSection {
  */
 export namespace MetadataRoute {
   export type Robots = {
-    rules: RobotsRule | RobotsRule[];
-    sitemap?: string | string[];
-    host?: string;
-  };
-  export type Sitemap = SitemapEntry[];
+    rules: RobotsRule | RobotsRule[]
+    sitemap?: string | string[]
+    host?: string
+  }
+  export type Sitemap = SitemapEntry[]
   /** The llms.txt shape at llmstxt.org: a title, a summary, then sections of links. */
   export type Llms = {
-    title: string;
-    summary?: string;
+    title: string
+    summary?: string
     /** Paragraphs after the summary, before the sections. */
-    details?: string | string[];
-    sections?: LlmsSection[];
-  };
+    details?: string | string[]
+    sections?: LlmsSection[]
+  }
 }
 
 /**
@@ -283,15 +282,15 @@ export namespace MetadataRoute {
  * `<meta name="viewport">` itself is left alone.
  */
 export interface Viewport {
-  width?: string | number;
-  height?: string | number;
-  initialScale?: number;
-  minimumScale?: number;
-  maximumScale?: number;
-  userScalable?: boolean;
-  viewportFit?: "auto" | "cover" | "contain";
-  interactiveWidget?: "resizes-visual" | "resizes-content" | "overlays-content";
+  width?: string | number
+  height?: string | number
+  initialScale?: number
+  minimumScale?: number
+  maximumScale?: number
+  userScalable?: boolean
+  viewportFit?: 'auto' | 'cover' | 'contain'
+  interactiveWidget?: 'resizes-visual' | 'resizes-content' | 'overlays-content'
   /** One colour, or one per media query. Wins over the web manifest's. */
-  themeColor?: string | { media?: string; color: string }[];
-  colorScheme?: "normal" | "light" | "dark" | "light dark" | "dark light" | "only light";
+  themeColor?: string | { media?: string; color: string }[]
+  colorScheme?: 'normal' | 'light' | 'dark' | 'light dark' | 'dark light' | 'only light'
 }

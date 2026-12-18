@@ -16,14 +16,22 @@ function form(entries: [string, string][]): FormData {
 
 describe('sprungForm', () => {
   test('a filled trap is caught, and both fields are taken out', () => {
-    const data = form([['email', 'a@b.c'], ['homepage', 'http://spam'], [TRAP_FIELD, 'homepage']])
+    const data = form([
+      ['email', 'a@b.c'],
+      ['homepage', 'http://spam'],
+      [TRAP_FIELD, 'homepage'],
+    ])
 
     expect(sprungForm(data)).toBe(true)
     expect([...data.keys()]).toEqual(['email'])
   })
 
   test('an empty trap passes, and the action still sees only its own fields', () => {
-    const data = form([['email', 'a@b.c'], ['homepage', ''], [TRAP_FIELD, 'homepage']])
+    const data = form([
+      ['email', 'a@b.c'],
+      ['homepage', ''],
+      [TRAP_FIELD, 'homepage'],
+    ])
 
     expect(sprungForm(data)).toBe(false)
     expect([...data.keys()]).toEqual(['email'])
@@ -37,7 +45,10 @@ describe('sprungForm', () => {
   })
 
   test('the trap may be renamed', () => {
-    const data = form([['website', 'x'], [TRAP_FIELD, 'website']])
+    const data = form([
+      ['website', 'x'],
+      [TRAP_FIELD, 'website'],
+    ])
 
     expect(sprungForm(data)).toBe(true)
     expect(data.has('website')).toBe(false)
@@ -46,7 +57,11 @@ describe('sprungForm', () => {
 
 describe('sprung', () => {
   test('looks past a bound argument and a previous state to the form', () => {
-    const data = form([['name', 'Ann'], ['homepage', 'spam'], [TRAP_FIELD, 'homepage']])
+    const data = form([
+      ['name', 'Ann'],
+      ['homepage', 'spam'],
+      [TRAP_FIELD, 'homepage'],
+    ])
 
     expect(sprung(['bound', null, data])).toBe(true)
     expect([...data.keys()]).toEqual(['name'])
@@ -76,6 +91,8 @@ describe('<Honeypot />', () => {
   })
 
   test('takes the trap name', () => {
-    expect(renderToStaticMarkup(createElement(Honeypot, { name: 'website' }))).toContain(`name="${TRAP_FIELD}" value="website"`)
+    expect(renderToStaticMarkup(createElement(Honeypot, { name: 'website' }))).toContain(
+      `name="${TRAP_FIELD}" value="website"`,
+    )
   })
 })

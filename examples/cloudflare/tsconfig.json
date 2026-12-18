@@ -4,9 +4,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "paths": {
-      "@/*": [
-        "./src/*"
-      ]
+      "@/*": ["./src/*"]
     },
     "jsx": "react-jsx",
     "strict": true,
@@ -16,15 +14,7 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
-    "types": [
-      "@cloudflare/workers-types",
-      "vite/client",
-      "@types/bun"
-    ]
+    "types": ["@cloudflare/workers-types", "vite/client", "@types/bun"]
   },
-  "include": [
-    "src/**/*",
-    "tests/**/*",
-    ".rsc-kit/**/*"
-  ]
+  "include": ["src/**/*", "tests/**/*", ".rsc-kit/**/*"]
 }

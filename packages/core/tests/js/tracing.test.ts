@@ -8,7 +8,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { propagation, SpanStatusCode, trace } from '@opentelemetry/api'
 import { W3CTraceContextPropagator } from '@opentelemetry/core'
-import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor, type ReadableSpan } from '@opentelemetry/sdk-trace-base'
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+  type ReadableSpan,
+} from '@opentelemetry/sdk-trace-base'
 import { endsWith, inRequestSpan, inSpan, inStreamSpan, routePattern, tracedEngine } from '../../src/tracing'
 import { httpHostCalls } from '../../src/hostCalls'
 import { RedirectSignal } from '../../src/redirectDigest'
@@ -40,7 +45,13 @@ const streamOf = (...chunks: string[]) =>
 describe('with no SDK registered', () => {
   test('a stream is handed back as it came, and nothing is recorded', async () => {
     const stream = streamOf('a')
-    const result = await inStreamSpan('rsc-kit.render', {}, async () => ({ stream }), (r) => r.stream, (r, s) => ({ ...r, stream: s }))
+    const result = await inStreamSpan(
+      'rsc-kit.render',
+      {},
+      async () => ({ stream }),
+      (r) => r.stream,
+      (r, s) => ({ ...r, stream: s }),
+    )
 
     expect(result.stream).toBe(stream)
     expect(await inSpan('rsc-kit.action', {}, async () => 42)).toBe(42)
@@ -123,7 +134,11 @@ describe('with an SDK registered', () => {
     }
 
     try {
-      const response = await inRequestSpan(new Request('https://app.test/'), async () => new Response('body'), (work) => kept.push(work))
+      const response = await inRequestSpan(
+        new Request('https://app.test/'),
+        async () => new Response('body'),
+        (work) => kept.push(work),
+      )
 
       expect(kept).toHaveLength(1)
       expect(flushed).toBe(0)
@@ -137,9 +152,17 @@ describe('with an SDK registered', () => {
     }
   })
 
-  test('a redirect is the page\'s answer, not an error; a throw is', async () => {
-    await expect(inSpan('rsc-kit.action', {}, async () => { throw new RedirectSignal('/login', 303) })).rejects.toThrow()
-    await expect(inSpan('rsc-kit.middleware', {}, async () => { throw new Error('database down') })).rejects.toThrow()
+  test("a redirect is the page's answer, not an error; a throw is", async () => {
+    await expect(
+      inSpan('rsc-kit.action', {}, async () => {
+        throw new RedirectSignal('/login', 303)
+      }),
+    ).rejects.toThrow()
+    await expect(
+      inSpan('rsc-kit.middleware', {}, async () => {
+        throw new Error('database down')
+      }),
+    ).rejects.toThrow()
 
     const redirected = one('rsc-kit.action')
     const failed = one('rsc-kit.middleware')
@@ -159,13 +182,20 @@ describe('with an SDK registered', () => {
         seen.push(init.headers as Record<string, string>)
         const body = JSON.parse(String(init.body))
 
-        return Response.json(body.calls ? { replies: body.calls.map((c: { function: string }) => ({ result: c.function })) } : { result: body.function })
+        return Response.json(
+          body.calls
+            ? { replies: body.calls.map((c: { function: string }) => ({ result: c.function })) }
+            : { result: body.function },
+        )
       }) as unknown as typeof fetch,
     })
 
     await inSpan('rsc-kit.render', {}, async () => {
       // Two reads in one tick: still one request, a batch.
-      expect(await Promise.all([call('Orders.recent'), call('Users.current')])).toEqual(['Orders.recent', 'Users.current'])
+      expect(await Promise.all([call('Orders.recent'), call('Users.current')])).toEqual([
+        'Orders.recent',
+        'Users.current',
+      ])
     })
 
     const render = one('rsc-kit.render')
@@ -192,7 +222,8 @@ describe('with an SDK registered', () => {
       handleRscStream: async () => ({ stream: streamOf('payload'), segmentDepth: 0 }),
       handleRscHtmlStream: async () => ({ htmlStream: streamOf('<html>') }),
       handleAction: async () => ({ stream: streamOf('result') }),
-      handleQuery: async (id: string) => (id === 'refused' ? { status: 403, message: 'No.' } : { stream: streamOf('rows'), cacheControl: 'private' }),
+      handleQuery: async (id: string) =>
+        id === 'refused' ? { status: 403, message: 'No.' } : { stream: streamOf('rows'), cacheControl: 'private' },
     } as unknown as RscEngine
     const traced = tracedEngine(engine)
 

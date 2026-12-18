@@ -11,8 +11,8 @@
  * knows better, because it sees how requests actually end.
  */
 
-let reachable = true;
-const listeners = new Set<() => void>();
+let reachable = true
+const listeners = new Set<() => void>()
 
 /**
  * The outcome of a real request.
@@ -22,26 +22,26 @@ const listeners = new Set<() => void>();
  * until React throws.
  */
 export function reportReachable(next: boolean): void {
-  if (reachable === next) return;
+  if (reachable === next) return
 
-  reachable = next;
-  listeners.forEach((fn) => fn());
+  reachable = next
+  listeners.forEach((fn) => fn())
 }
 
 export function subscribeReachable(callback: () => void): () => void {
-  listeners.add(callback);
+  listeners.add(callback)
 
-  return () => listeners.delete(callback);
+  return () => listeners.delete(callback)
 }
 
 export function isReachable(): boolean {
-  return reachable;
+  return reachable
 }
 
-if (typeof window !== "undefined") {
+if (typeof window !== 'undefined') {
   // Losing the interface is the one thing the browser knows for certain.
-  window.addEventListener("offline", () => reportReachable(false));
+  window.addEventListener('offline', () => reportReachable(false))
   // Regaining it only means a request is worth trying again — whether anything
   // answers is settled by the next request that runs, not by this event.
-  window.addEventListener("online", () => reportReachable(true));
+  window.addEventListener('online', () => reportReachable(true))
 }

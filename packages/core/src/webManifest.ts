@@ -145,7 +145,9 @@ export function webManifest(options: WebManifestOptions): string {
     return {
       src: file.startsWith('/') ? file : `/${file}`,
       type: typeOf(file),
-      ...(size ? { sizes: `${size.width}x${size.height}`, form_factor: size.width > size.height ? 'wide' : 'narrow' } : {}),
+      ...(size
+        ? { sizes: `${size.width}x${size.height}`, form_factor: size.width > size.height ? 'wide' : 'narrow' }
+        : {}),
     }
   })
 

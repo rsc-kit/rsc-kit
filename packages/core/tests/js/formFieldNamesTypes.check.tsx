@@ -68,9 +68,7 @@ export const declared = (
 // Nothing is claimed when the action says nothing: a function of a FormData, or a url.
 const untyped = async (_: FormData) => {}
 
-export const plain = (
-  <Form action={untyped}>{({ error }) => error('anything.at.all')}</Form>
-)
+export const plain = <Form action={untyped}>{({ error }) => error('anything.at.all')}</Form>
 
 export const url = <Form action="/search">{({ error }) => error('q')}</Form>
 
@@ -89,10 +87,18 @@ export const anyAction = <Form action={anything}>{({ error }) => error('whatever
 
 // A struct first, and the optional parameters Go lets a caller leave out.
 declare namespace RscHost2 {
-  interface NewApp { name: string; region: string }
-  interface Options { dryRun: boolean }
+  interface NewApp {
+    name: string
+    region: string
+  }
+  interface Options {
+    dryRun: boolean
+  }
 }
-declare function appsCreate(arg1: RscHost2.NewApp, arg2?: RscHost2.Options | null): Promise<{ id: string } | { redirected: string }>
+declare function appsCreate(
+  arg1: RscHost2.NewApp,
+  arg2?: RscHost2.Options | null,
+): Promise<{ id: string } | { redirected: string }>
 declare function appsCreate(form: FormData): Promise<{ id: string } | { redirected: string }>
 
 export const trailing = (
@@ -159,7 +165,11 @@ export const readsLikeFormData = async (form: FormFields<'a'>) => form.get('a')
 // ends with the overload a bound form uses, so `stub.bind(null, team)` keeps the
 // struct's field names - the form lands on the parameter after the team.
 declare namespace RscHost3 {
-  interface NewApp { name: string; replicas: number; repo: { url: string } }
+  interface NewApp {
+    name: string
+    replicas: number
+    repo: { url: string }
+  }
 }
 declare function teamAppsCreate(arg1: string, arg2: RscHost3.NewApp): Promise<string | { redirected: string }>
 declare function teamAppsCreate(
@@ -184,9 +194,7 @@ export const bound = (
 // Bound where it is used, TypeScript reads `bind`'s result before the form's
 // render function is known and the names are not carried: the form compiles and
 // is open, as it always was. Bind once, as above, to have them closed.
-export const boundInline = (
-  <Form action={teamAppsCreate.bind(null, 'team-1')}>{({ error }) => error('anything')}</Form>
-)
+export const boundInline = <Form action={teamAppsCreate.bind(null, 'team-1')}>{({ error }) => error('anything')}</Form>
 
 // A form that posts nothing - its values live in React state - has no FormData to
 // declare names on. They are named on the form.
@@ -220,7 +228,10 @@ export const fieldsAndDefaults = (
 // struct is named `Type`/`Host` in the manifest, while validation reports `type`/`host`.
 // `fields` adds names on top of a bound stub's own, so the form can say both.
 declare namespace RscHost4 {
-  interface RecordIn { Type: string; Host: string }
+  interface RecordIn {
+    Type: string
+    Host: string
+  }
 }
 declare function dnsSave(arg1: string, arg2: RscHost4.RecordIn): Promise<void | { redirected: string }>
 declare function dnsSave(arg1: string, form: FormFields<'Type' | 'Host'>): Promise<void | { redirected: string }>

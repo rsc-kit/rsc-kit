@@ -46,7 +46,7 @@ describe('the source directory stays inside the app', () => {
   })
 })
 
-describe('below the current directory, by the platform\'s rules', () => {
+describe("below the current directory, by the platform's rules", () => {
   test('a directory below is allowed and one beside is not', () => {
     expect(() => assertInsideCwd('/work/here/app', '/work/here')).not.toThrow()
     expect(() => assertInsideCwd('/work/here', '/work/here')).not.toThrow()

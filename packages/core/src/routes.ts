@@ -25,7 +25,7 @@
 // as permissive as it was before. That fallback is the reason this can ship
 // without a flag.
 
-import { subdomainHref } from "./hostRouting.js";
+import { subdomainHref } from './hostRouting.js'
 
 /**
  * Augmented by the generated `rsc-routes.d.ts`. Empty here on purpose.
@@ -37,12 +37,10 @@ import { subdomainHref } from "./hostRouting.js";
 export interface Register {}
 
 /** The route patterns this app declared: `'/posts/[slug]'`. */
-export type RoutePattern = Register extends { routes: infer R extends string }
-  ? R
-  : string;
+export type RoutePattern = Register extends { routes: infer R extends string } ? R : string
 
 /** Whether anything was registered. `string` means the generator never ran. */
-type Unregistered = string extends RoutePattern ? true : false;
+type Unregistered = string extends RoutePattern ? true : false
 
 /**
  * A pattern with its dynamic segments opened up: `/posts/[slug]` accepts
@@ -55,18 +53,13 @@ type Filled<P extends string> = P extends `${infer A}[...${string}]${infer B}`
   ? `${A}${string}${Filled<B>}`
   : P extends `${infer A}[${string}]${infer B}`
     ? `${A}${string}${Filled<B>}`
-    : P;
+    : P
 
 /**
  * Not a route, but a legitimate href: another site, a mail client, a phone
  * number, an anchor on this page, a bare query string.
  */
-type OffRoute =
-  | `${string}://${string}`
-  | `mailto:${string}`
-  | `tel:${string}`
-  | `#${string}`
-  | `?${string}`;
+type OffRoute = `${string}://${string}` | `mailto:${string}` | `tel:${string}` | `#${string}` | `?${string}`
 
 /**
  * A url this app can answer, or one that deliberately leaves it.
@@ -93,7 +86,7 @@ export type Route = Unregistered extends true
     | Filled<ApiPattern>
     | `${Filled<ApiPattern>}?${string}`
     | BackendUrl
-    | OffRoute;
+    | OffRoute
 
 // ── The backend's urls ───────────────────────────────────────────────────────
 //
@@ -106,19 +99,14 @@ export type Route = Unregistered extends true
 export interface RegisterBackend {}
 
 /** The prefixes `backendPaths` named: `'/gitlab'`. */
-type BackendPrefix = RegisterBackend extends { paths: infer P extends string }
-  ? P
-  : never;
+type BackendPrefix = RegisterBackend extends { paths: infer P extends string } ? P : never
 
 /**
  * A prefix and everything under it, at a segment boundary: `/gitlab`,
  * `/gitlab/connect?next=/`, never `/gitlabs`. `never` when nothing was named.
  */
 type BackendUrl =
-  | BackendPrefix
-  | `${BackendPrefix}/${string}`
-  | `${BackendPrefix}?${string}`
-  | `${BackendPrefix}#${string}`;
+  BackendPrefix | `${BackendPrefix}/${string}` | `${BackendPrefix}?${string}` | `${BackendPrefix}#${string}`
 
 // ── Api routes ───────────────────────────────────────────────────────────────
 //
@@ -143,27 +131,23 @@ export interface RegisterRegions {}
 
 /** The region names the build found: section names and slot names. */
 export type RegionName = RegisterRegions extends {
-  regions: infer R extends string;
+  regions: infer R extends string
 }
   ? R
-  : string;
+  : string
 
-type NoRegions = string extends RegionName ? true : false;
+type NoRegions = string extends RegionName ? true : false
 
 /**
  * What `revalidate()` takes: the page, the whole document, or a region by
  * name. `string` until the build has written the types.
  */
-export type RevalidateTarget = NoRegions extends true
-  ? string
-  : "page" | "all" | RegionName;
+export type RevalidateTarget = NoRegions extends true ? string : 'page' | 'all' | RegionName
 
 /** The api route patterns this app declared: `'/api/orders/[id]'`. */
-export type ApiPattern = RegisterApi extends { apis: infer R extends string }
-  ? R
-  : string;
+export type ApiPattern = RegisterApi extends { apis: infer R extends string } ? R : string
 
-type NoApis = string extends ApiPattern ? true : false;
+type NoApis = string extends ApiPattern ? true : false
 
 /**
  * A url an api route in this app answers.
@@ -171,9 +155,7 @@ type NoApis = string extends ApiPattern ? true : false;
  * `/api/orders/[id]` accepts `/api/orders/42`, and a query string is allowed
  * because that is how a GET is parameterised.
  */
-export type ApiRoute = NoApis extends true
-  ? string
-  : Filled<ApiPattern> | `${Filled<ApiPattern>}?${string}`;
+export type ApiRoute = NoApis extends true ? string : Filled<ApiPattern> | `${Filled<ApiPattern>}?${string}`
 
 /**
  * An api url, checked against the routes the build found.
@@ -188,7 +170,7 @@ export type ApiRoute = NoApis extends true
  * site says so rather than one of them 404ing in production.
  */
 export function apiUrl(href: ApiRoute): string {
-  return href;
+  return href
 }
 
 // ── What an events route sends ───────────────────────────────────────────────
@@ -205,28 +187,23 @@ export function apiUrl(href: ApiRoute): string {
 
 /** What a route module's GET yields, when it is `events(...)`; `unknown` for any other stream. */
 export type EventsExportOf<M> = M extends {
-  GET: { readonly "~events"?: infer S };
+  GET: { readonly '~events'?: infer S }
 }
   ? NonNullable<S> extends { yields: infer Y }
     ? Y
     : unknown
-  : unknown;
+  : unknown
 
-type EventsMap = RegisterApi extends { events: infer M } ? M : {};
+type EventsMap = RegisterApi extends { events: infer M } ? M : {}
 
-type Split<S extends string> = S extends `${infer A}/${infer B}`
-  ? [A, ...Split<B>]
-  : [S];
+type Split<S extends string> = S extends `${infer A}/${infer B}` ? [A, ...Split<B>] : [S]
 
 /**
  * Whether a url's segments fit a pattern's, one segment at a time. Unlike
  * `Filled`, a `[id]` takes exactly one segment, so `/api/orders/42/events`
  * is `/api/orders/[id]/events` and not also `/api/orders/[id]`.
  */
-type Fits<H extends string[], P extends string[]> = P extends [
-  infer P0 extends string,
-  ...infer PR extends string[],
-]
+type Fits<H extends string[], P extends string[]> = P extends [infer P0 extends string, ...infer PR extends string[]]
   ? P0 extends `[...${string}]`
     ? H extends [string, ...string[]]
       ? true
@@ -240,7 +217,7 @@ type Fits<H extends string[], P extends string[]> = P extends [
       : false
   : H extends []
     ? true
-    : false;
+    : false
 
 /** The api pattern a written url belongs to: `/api/orders/42/events` is `/api/orders/[id]/events`. */
 type ApiPatternOf<H extends string> = ApiPattern extends infer P
@@ -249,7 +226,7 @@ type ApiPatternOf<H extends string> = ApiPattern extends infer P
       ? P
       : never
     : never
-  : never;
+  : never
 
 /**
  * Everything the stream at `H` yields, named events included. `unknown` when
@@ -264,10 +241,10 @@ export type EventsAt<H extends string> = NoApis extends true
       ? unknown
       : ApiPatternOf<H> extends keyof EventsMap
         ? EventsMap[ApiPatternOf<H>]
-        : unknown;
+        : unknown
 
 /** A url `useEvents` may open: an api route this app answers, or another site's stream. */
-export type EventsUrl = ApiRoute | `${string}://${string}`;
+export type EventsUrl = ApiRoute | `${string}://${string}`
 
 // ── Search params, typed per route ───────────────────────────────────────────
 //
@@ -286,17 +263,11 @@ export type EventsUrl = ApiRoute | `${string}://${string}`;
 // off-site) takes anything too, because there is nothing to check it against.
 
 /** What a page module contributes: its `searchParams` export, or nothing. For the generated file. */
-export type SearchExportOf<M> = M extends { searchParams: infer S }
-  ? S
-  : undefined;
+export type SearchExportOf<M> = M extends { searchParams: infer S } ? S : undefined
 
-type SearchMap = Register extends { search: infer M } ? M : {};
+type SearchMap = Register extends { search: infer M } ? M : {}
 
-type StripQuery<H extends string> = H extends `${infer P}?${string}`
-  ? P
-  : H extends `${infer P}#${string}`
-    ? P
-    : H;
+type StripQuery<H extends string> = H extends `${infer P}?${string}` ? P : H extends `${infer P}#${string}` ? P : H
 
 /** The pattern a written href belongs to: `/posts/hello` is `/posts/[slug]`. */
 type PatternOf<H extends string> = RoutePattern extends infer P
@@ -305,28 +276,20 @@ type PatternOf<H extends string> = RoutePattern extends infer P
       ? P
       : never
     : never
-  : never;
+  : never
 
-type IsUnion<T, U = T> = T extends unknown
-  ? [U] extends [T]
-    ? false
-    : true
-  : never;
+type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : never
 
-type SchemaFor<P> = P extends keyof SearchMap ? SearchMap[P] : undefined;
+type SchemaFor<P> = P extends keyof SearchMap ? SearchMap[P] : undefined
 
-type InputOf<S> = S extends { "~standard": { types?: { input: infer I } } }
-  ? I
-  : never;
-type OutputOf<S> = S extends { "~standard": { types?: { output: infer O } } }
-  ? O
-  : never;
+type InputOf<S> = S extends { '~standard': { types?: { input: infer I } } } ? I : never
+type OutputOf<S> = S extends { '~standard': { types?: { output: infer O } } } ? O : never
 
 type OptionalKeys<T> = {
-  [K in keyof T]-?: {} extends Pick<T, K> ? K : never;
-}[keyof T];
-type RequiredKeys<T> = Exclude<keyof T, OptionalKeys<T>>;
-type Simplify<T> = { [K in keyof T]: T[K] } & {};
+  [K in keyof T]-?: {} extends Pick<T, K> ? K : never
+}[keyof T]
+type RequiredKeys<T> = Exclude<keyof T, OptionalKeys<T>>
+type Simplify<T> = { [K in keyof T]: T[K] } & {}
 
 /**
  * What a link may write for a schema: the keys the schema's input requires
@@ -337,14 +300,14 @@ type Simplify<T> = { [K in keyof T]: T[K] } & {};
  */
 type LinkInputOf<S> = Simplify<
   { [K in RequiredKeys<InputOf<S>> & keyof OutputOf<S>]: OutputOf<S>[K] } & {
-    [K in OptionalKeys<InputOf<S>> & keyof OutputOf<S>]?: OutputOf<S>[K];
+    [K in OptionalKeys<InputOf<S>> & keyof OutputOf<S>]?: OutputOf<S>[K]
   }
->;
+>
 
-type Scalar = string | number | boolean | null | undefined;
+type Scalar = string | number | boolean | null | undefined
 
 /** What a link may carry when nothing declares otherwise. */
-export type LooseSearch = Record<string, Scalar | readonly (string | number)[]>;
+export type LooseSearch = Record<string, Scalar | readonly (string | number)[]>
 
 /**
  * The search params a link to `H` may carry.
@@ -361,7 +324,7 @@ export type SearchFor<H extends string> = Unregistered extends true
       ? LooseSearch
       : SchemaFor<PatternOf<H>> extends undefined
         ? LooseSearch
-        : LinkInputOf<SchemaFor<PatternOf<H>>>;
+        : LinkInputOf<SchemaFor<PatternOf<H>>>
 
 /**
  * The `search` prop, required exactly when the page's schema has a required
@@ -369,41 +332,39 @@ export type SearchFor<H extends string> = Unregistered extends true
  * omits it is the bug — caught here rather than on the page's error boundary.
  */
 export type SearchProp<H extends string> =
-  {} extends SearchFor<H>
-    ? { search?: SearchFor<H> }
-    : { search: SearchFor<H> };
+  {} extends SearchFor<H> ? { search?: SearchFor<H> } : { search: SearchFor<H> }
 
 /** A query string from an object: scalars stringified, arrays repeated, null and undefined dropped. */
 export function searchString(search: object): string {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams()
 
   for (const [key, value] of Object.entries(search)) {
-    if (value === null || value === undefined) continue;
+    if (value === null || value === undefined) continue
 
     if (Array.isArray(value)) {
-      for (const item of value) params.append(key, String(item));
+      for (const item of value) params.append(key, String(item))
     } else {
-      params.set(key, String(value));
+      params.set(key, String(value))
     }
   }
 
-  return params.toString();
+  return params.toString()
 }
 
 /** `path` with `search` appended, keeping any query and hash already on it. */
 export function withSearch(path: string, search: object | undefined): string {
-  if (!search) return path;
+  if (!search) return path
 
-  const hashAt = path.indexOf("#");
-  const hash = hashAt === -1 ? "" : path.slice(hashAt);
-  const before = hashAt === -1 ? path : path.slice(0, hashAt);
-  const queryAt = before.indexOf("?");
-  const base = queryAt === -1 ? before : before.slice(0, queryAt);
-  const existing = queryAt === -1 ? "" : before.slice(queryAt + 1);
-  const added = searchString(search);
-  const query = [existing, added].filter(Boolean).join("&");
+  const hashAt = path.indexOf('#')
+  const hash = hashAt === -1 ? '' : path.slice(hashAt)
+  const before = hashAt === -1 ? path : path.slice(0, hashAt)
+  const queryAt = before.indexOf('?')
+  const base = queryAt === -1 ? before : before.slice(0, queryAt)
+  const existing = queryAt === -1 ? '' : before.slice(queryAt + 1)
+  const added = searchString(search)
+  const query = [existing, added].filter(Boolean).join('&')
 
-  return query ? `${base}?${query}${hash}` : `${base}${hash}`;
+  return query ? `${base}?${query}${hash}` : `${base}${hash}`
 }
 
 /**
@@ -416,11 +377,9 @@ export function withSearch(path: string, search: object | undefined): string {
  */
 export function href<H extends Route>(
   path: H,
-  ...rest: {} extends SearchFor<H>
-    ? [search?: SearchFor<H>]
-    : [search: SearchFor<H>]
+  ...rest: {} extends SearchFor<H> ? [search?: SearchFor<H>] : [search: SearchFor<H>]
 ): Route {
-  return withSearch(path, rest[0] as object | undefined) as Route;
+  return withSearch(path, rest[0] as object | undefined) as Route
 }
 
 // ── Another host ─────────────────────────────────────────────────────────────
@@ -432,9 +391,9 @@ export function href<H extends Route>(
 // said where it is meant, and the path is typed for it.
 
 /** The site's host, from rscKit({ hosts }) or a literal metadataBase, baked in by the build. */
-declare const __RSC_SITE_HOST__: string | null | undefined;
+declare const __RSC_SITE_HOST__: string | null | undefined
 /** rscKit({ subdomains }), baked in by the build. */
-declare const __RSC_SUBDOMAINS__: readonly string[] | null | undefined;
+declare const __RSC_SUBDOMAINS__: readonly string[] | null | undefined
 
 /**
  * Internal: where Link, visit() and the router send a root-relative href once
@@ -442,42 +401,40 @@ declare const __RSC_SUBDOMAINS__: readonly string[] | null | undefined;
  * subdomainHref. `current` is the browser's host, where it is known.
  */
 export function placeHref(href: string, current?: string | null): string {
-  const labels = typeof __RSC_SUBDOMAINS__ === "object" && __RSC_SUBDOMAINS__ ? __RSC_SUBDOMAINS__ : [];
+  const labels = typeof __RSC_SUBDOMAINS__ === 'object' && __RSC_SUBDOMAINS__ ? __RSC_SUBDOMAINS__ : []
 
-  if (labels.length === 0) return href;
+  if (labels.length === 0) return href
 
-  return subdomainHref(href, labels, typeof __RSC_SITE_HOST__ === "string" ? __RSC_SITE_HOST__ : null, current);
+  return subdomainHref(href, labels, typeof __RSC_SITE_HOST__ === 'string' ? __RSC_SITE_HOST__ : null, current)
 }
 
 /** A top-level folder a url can begin with: `merchant` for app/merchant. */
 type TopFolder<P> = P extends `/${infer F}/${string}`
-  ? F extends `[${string}` ? never : F
+  ? F extends `[${string}`
+    ? never
+    : F
   : P extends `/${infer F}`
-    ? F extends `[${string}` | "" ? never : F
-    : never;
+    ? F extends `[${string}` | ''
+      ? never
+      : F
+    : never
 
 /** The patterns under `/${F}`, with the folder taken off: `/merchant/orders` → `/orders`. */
-type Under<P, F extends string> = P extends `/${F}`
-  ? "/"
-  : P extends `/${F}/${infer R}`
-    ? `/${R}`
-    : never;
+type Under<P, F extends string> = P extends `/${F}` ? '/' : P extends `/${F}/${infer R}` ? `/${R}` : never
 
 /** A tenant tree's patterns, with the tenant taken off: `/[domain]/settings` → `/settings`. */
-type TenantPaths<P> = P extends `/[domain]${infer R}` | `/[host]${infer R}`
-  ? R extends "" ? "/" : R
-  : never;
+type TenantPaths<P> = P extends `/[domain]${infer R}` | `/[host]${infer R}` ? (R extends '' ? '/' : R) : never
 
-type WithQuery<P extends string> = P | `${P}?${string}` | `${P}#${string}`;
+type WithQuery<P extends string> = P | `${P}?${string}` | `${P}#${string}`
 
 /**
  * What `hostUrl`'s first argument autocompletes to: every top-level folder.
  * Any other string is taken too - a tenant's subdomain, a custom domain.
  */
-export type HostName = Unregistered extends true ? string : HostFolder | `/${HostFolder}` | (string & {});
+export type HostName = Unregistered extends true ? string : HostFolder | `/${HostFolder}` | (string & {})
 
 /** The top-level folders of the route tree: `merchant` for app/merchant. */
-export type HostFolder = TopFolder<RoutePattern>;
+export type HostFolder = TopFolder<RoutePattern>
 
 /**
  * The paths a host answers: for a folder's subdomain the pages under that
@@ -489,7 +446,7 @@ export type HostPath<H extends string> = Unregistered extends true
     ? WithQuery<Filled<Under<RoutePattern, H extends `/${infer F}` ? F : H>>>
     : [TenantPaths<RoutePattern>] extends [never]
       ? `/${string}`
-      : WithQuery<Filled<TenantPaths<RoutePattern>>>;
+      : WithQuery<Filled<TenantPaths<RoutePattern>>>
 
 /**
  * A url on another host of the site, for `<Link href>`, `visit()` and
@@ -509,19 +466,19 @@ export type HostPath<H extends string> = Unregistered extends true
  * The same string on the server and in the browser, so a link hydrates as
  * it rendered. On the host it names already, Link navigates without a reload.
  */
-export function hostUrl(path: Route): Route;
-export function hostUrl<H extends HostName>(host: H, path: HostPath<H>): Route;
+export function hostUrl(path: Route): Route
+export function hostUrl<H extends HostName>(host: H, path: HostPath<H>): Route
 export function hostUrl(name: string, path?: string): Route {
-  const site = typeof __RSC_SITE_HOST__ === "string" ? __RSC_SITE_HOST__ : null;
+  const site = typeof __RSC_SITE_HOST__ === 'string' ? __RSC_SITE_HOST__ : null
 
-  if (path === undefined) return (site ? `//${site}${name}` : name) as Route;
+  if (path === undefined) return (site ? `//${site}${name}` : name) as Route
 
   // '/merchant' is the folder too: the first argument's suggestions include
   // the site's paths, for the one-argument form, and that is the one picked.
-  const host = name.startsWith("/") ? name.slice(1) : name;
+  const host = name.startsWith('/') ? name.slice(1) : name
 
-  if (host.includes(".")) return `//${host}${path}` as Route;
-  if (site) return `//${host}.${site}${path}` as Route;
+  if (host.includes('.')) return `//${host}${path}` as Route
+  if (site) return `//${host}.${site}${path}` as Route
 
-  return `/${host}${path === "/" ? "" : path.startsWith("/?") || path.startsWith("/#") ? path.slice(1) : path}` as Route;
+  return `/${host}${path === '/' ? '' : path.startsWith('/?') || path.startsWith('/#') ? path.slice(1) : path}` as Route
 }

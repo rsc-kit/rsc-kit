@@ -9,7 +9,20 @@ import { revalidate } from '@rsc-kit/core/revalidate'
 import { digestOf, fetchManifest, newInstallation } from '../installable.js'
 import { args, one, pressAction, uploadRequest } from '../actionClient.js'
 import { allowOf, contextOf, panelAt, pathAt, resourceIn, tellAll } from './registry.js'
-import { allows, bulkToast, discard, granted, narrowedBy, narrowedChoices, parse, relatedIn, rowActionFields, tellable, uploadSlot, WrittenError } from '../resource.js'
+import {
+  allows,
+  bulkToast,
+  discard,
+  granted,
+  narrowedBy,
+  narrowedChoices,
+  parse,
+  relatedIn,
+  rowActionFields,
+  tellable,
+  uploadSlot,
+  WrittenError,
+} from '../resource.js'
 import type { Field, Operation, Resource, RowAction, SourceContext } from '../resource.js'
 import type { StoredUpload } from '../resource.js'
 import { keepUpload, signUpload } from '../uploading.js'
@@ -58,7 +71,9 @@ function wordsAt(path: string): Promise<Messages> {
 /** Refused unless this visitor may: the button not being drawn is not the guard. */
 async function mustBeAllowed(resource: Resource, operation: Operation, context: SourceContext): Promise<void> {
   if (!(await allows(resource, operation, context))) {
-    throw new ServerAuthorizationError(`[press] not allowed to ${operation === 'update' ? 'edit' : operation} ${resource.label.toLowerCase()}`)
+    throw new ServerAuthorizationError(
+      `[press] not allowed to ${operation === 'update' ? 'edit' : operation} ${resource.label.toLowerCase()}`,
+    )
   }
 }
 
@@ -67,11 +82,12 @@ const managing = inPanel.use(async ({ ctx, next }) => {
   const { panel } = ctx
 
   if (!panel.installs) throw new ServerAuthorizationError('[press] not allowed')
-  if (panel.installs.manage && !(await panel.installs.manage())) throw new ServerAuthorizationError('[press] not allowed to manage plugins')
+  if (panel.installs.manage && !(await panel.installs.manage()))
+    throw new ServerAuthorizationError('[press] not allowed to manage plugins')
 
   const context = await contextOf(panel)
 
-  if (!context) throw new ServerAuthorizationError('[press] no tenant chosen, or not one of this visitor\'s')
+  if (!context) throw new ServerAuthorizationError("[press] no tenant chosen, or not one of this visitor's")
 
   return next({ ctx: { installs: panel.installs, context } })
 })
@@ -82,30 +98,37 @@ const managing = inPanel.use(async ({ ctx, next }) => {
  * other visitor still gets the stored copy. The panel's authorize runs first,
  * as for a save: draft mode is a switch, not a guard.
  */
-export const previewRecord = onResource.args(args('string', 'string', 'string')).handler(async ({ args: [, name, id], ctx }) => {
-  const { resource, context } = ctx
+export const previewRecord = onResource
+  .args(args('string', 'string', 'string'))
+  .handler(async ({ args: [, name, id], ctx }) => {
+    const { resource, context } = ctx
 
-  // Preview is offered on the edit page, which only an editor reaches.
-  await mustBeAllowed(resource, 'update', context)
+    // Preview is offered on the edit page, which only an editor reaches.
+    await mustBeAllowed(resource, 'update', context)
 
-  const row = await resource.source.find(id, context)
+    const row = await resource.source.find(id, context)
 
-  if (!row) throw new Error(`[press] no ${name} ${id} here`)
+    if (!row) throw new Error(`[press] no ${name} ${id} here`)
 
-  const at = resource.preview?.(row)
+    const at = resource.preview?.(row)
 
-  if (!at) throw new Error(`[press] ${name} ${id} has no page to preview`)
+    if (!at) throw new Error(`[press] ${name} ${id} has no page to preview`)
 
-  await (await draftMode()).enable()
+    await (await draftMode()).enable()
 
-  redirect(at as never)
-})
+    redirect(at as never)
+  })
 
 /** What a resource's uploads are signed for: one panel's resource, so not another's field of the same name. */
 const uploadForm = (path: string, name: string) => `panel:${path}/${name}`
 
 /** At a field of the resource's form that takes uploads, for a visitor who may save that form. */
-async function uploadAt(ctx: { resource: Resource; context: SourceContext }, [path, name, id]: readonly [string, string, string | null], field: string, block: string | null) {
+async function uploadAt(
+  ctx: { resource: Resource; context: SourceContext },
+  [path, name, id]: readonly [string, string, string | null],
+  field: string,
+  block: string | null,
+) {
   const { resource, context } = ctx
 
   await mustBeAllowed(resource, id === null ? 'create' : 'update', context)
@@ -117,7 +140,11 @@ async function uploadAt(ctx: { resource: Resource; context: SourceContext }, [pa
 
   if (!slot) throw new Error(`[press] ${name} has no field ${field} that takes uploads`)
 
-  return { slot, scope: { form: uploadForm(path, name), tenant: context.tenant, record: id }, words: await wordsAt(path) }
+  return {
+    slot,
+    scope: { form: uploadForm(path, name), tenant: context.tenant, record: id },
+    words: await wordsAt(path),
+  }
 }
 
 /**
@@ -156,7 +183,12 @@ export const keepRecordUpload = onResource
   .args(args('string', 'string', 'string?'))
   .input(formData)
   .handler(async ({ args: bound, input: form, ctx }) => {
-    const { slot, scope, words } = await uploadAt(ctx, bound, String(form.get('field')), form.has('block') ? String(form.get('block')) : null)
+    const { slot, scope, words } = await uploadAt(
+      ctx,
+      bound,
+      String(form.get('field')),
+      form.has('block') ? String(form.get('block')) : null,
+    )
 
     return keepUpload(slot, form, scope, words)
   })
@@ -178,16 +210,21 @@ export const saveRecord = onResource
     if (saved && 'errors' in saved) fieldErrors(saved.errors)
   })
   .handler(async ({ args: [path, name, id], input: form, ctx }) => {
-  const saved = (await written(ctx, path, name, id, form))!
+    const saved = (await written(ctx, path, name, id, form))!
 
-  if ('errors' in saved) return fieldErrors(saved.errors)
+    if ('errors' in saved) return fieldErrors(saved.errors)
 
-  // The form is replaced by the list the redirect lands on, so the word
-  // that it worked rides along to that page.
-  await flash(format(id === null ? saved.messages.created : saved.messages.saved, nouns(ctx.resource.singular, ctx.resource.label)))
+    // The form is replaced by the list the redirect lands on, so the word
+    // that it worked rides along to that page.
+    await flash(
+      format(
+        id === null ? saved.messages.created : saved.messages.saved,
+        nouns(ctx.resource.singular, ctx.resource.label),
+      ),
+    )
 
-  redirect(`${path}/${name}` as never)
-})
+    redirect(`${path}/${name}` as never)
+  })
 
 /**
  * A create from a sheet - a resource with quickCreate - bound by the page:
@@ -201,23 +238,23 @@ export const quickCreateRecord = onResource
   .args(args('string', 'string', 'string'))
   .input(formData)
   .handler(async ({ args: [path, name, from], input: form, ctx }) => {
-  if (!ctx.resource.quickCreate) throw new ServerAuthorizationError(`[press] ${name} is not created in a sheet`)
+    if (!ctx.resource.quickCreate) throw new ServerAuthorizationError(`[press] ${name} is not created in a sheet`)
 
-  const saved = (await written(ctx, path, name, null, form))!
+    const saved = (await written(ctx, path, name, null, form))!
 
-  if ('errors' in saved) return fieldErrors(saved.errors)
+    if ('errors' in saved) return fieldErrors(saved.errors)
 
-  const { resource } = ctx
+    const { resource } = ctx
 
-  if (from === 'list') {
-    await flash(format(saved.messages.created, nouns(resource.singular, resource.label)))
-    revalidate('admin-table' as never)
+    if (from === 'list') {
+      await flash(format(saved.messages.created, nouns(resource.singular, resource.label)))
+      revalidate('admin-table' as never)
 
-    return undefined
-  }
+      return undefined
+    }
 
-  return { value: String(saved.row[resource.key] ?? ''), label: String(saved.row[resource.title] ?? '') }
-})
+    return { value: String(saved.row[resource.key] ?? ''), label: String(saved.row[resource.title] ?? '') }
+  })
 
 type Saving = Awaited<ReturnType<typeof resourceIn>> & { panel: ReturnType<typeof panelAt> }
 
@@ -271,9 +308,22 @@ async function written(
   // changed, not the password they were given.
   const values = tellable(target.fields, parsed.values as Record<string, unknown>)
   const tell = (changed: string) =>
-    tellAll(panelAt(path), { panel: path, resource: name, id: changed, change: id === null ? 'created' : 'updated', values, tenant: context.tenant }, context)
+    tellAll(
+      panelAt(path),
+      {
+        panel: path,
+        resource: name,
+        id: changed,
+        change: id === null ? 'created' : 'updated',
+        values,
+        tenant: context.tenant,
+      },
+      context,
+    )
 
-  const row = await (id === null ? resource.source.create(parsed.values, context) : resource.source.update(id, parsed.values, context)).catch(async (error: unknown) => {
+  const row = await (
+    id === null ? resource.source.create(parsed.values, context) : resource.source.update(id, parsed.values, context)
+  ).catch(async (error: unknown) => {
     // Written, and then something failed: the record names the files now,
     // so they stay. An edit is still told - its id is known; a new record's
     // is not, and the editor reads the error.
@@ -313,10 +363,14 @@ async function unrelatedIn(
     const related = resources.find((candidate) => candidate.name === relation)
     const row = related ? await related.source.find(String(value), context) : null
     // Narrowed by where: the row must belong to what the other fields say.
-    const narrowed = Object.entries(where ?? {}).every(([column, field]) => String(row?.[column] ?? '') === String(beside[field] ?? ''))
+    const narrowed = Object.entries(where ?? {}).every(
+      ([column, field]) => String(row?.[column] ?? '') === String(beside[field] ?? ''),
+    )
 
     if (!row || !narrowed) {
-      unrelated[at] = [format(messages.relationUnlisted, nouns(related?.singular ?? relation, related?.label ?? relation))]
+      unrelated[at] = [
+        format(messages.relationUnlisted, nouns(related?.singular ?? relation, related?.label ?? relation)),
+      ]
     }
   }
 
@@ -329,18 +383,25 @@ async function unrelatedIn(
  * id is the visitor's to write: it is found as the visitor first, like a bulk
  * action's, and one from another tenant, or already gone, deletes nothing.
  */
-export const deleteRecord = onResource.args(args('string', 'string')).input(one('string')).handler(async ({ args: [path, name], input: id, ctx }) => {
-  const { resource, context } = ctx
+export const deleteRecord = onResource
+  .args(args('string', 'string'))
+  .input(one('string'))
+  .handler(async ({ args: [path, name], input: id, ctx }) => {
+    const { resource, context } = ctx
 
-  await mustBeAllowed(resource, 'delete', context)
+    await mustBeAllowed(resource, 'delete', context)
 
-  if (!(await resource.source.find(id, context))) return
+    if (!(await resource.source.find(id, context))) return
 
-  await resource.source.delete(id, context)
-  await tellAll(panelAt(path), { panel: path, resource: name, id, change: 'deleted', tenant: context.tenant }, context)
-  await flash(format((await wordsAt(path)).deleted, nouns(resource.singular, resource.label)))
-  revalidate('admin-table' as never)
-})
+    await resource.source.delete(id, context)
+    await tellAll(
+      panelAt(path),
+      { panel: path, resource: name, id, change: 'deleted', tenant: context.tenant },
+      context,
+    )
+    await flash(format((await wordsAt(path)).deleted, nouns(resource.singular, resource.label)))
+    revalidate('admin-table' as never)
+  })
 
 /**
  * The rows ticked in the table, deleted or handed to one of the resource's
@@ -351,55 +412,65 @@ export const bulkRecords = onResource
   .args(args('string', 'string', 'string'))
   .input(one('strings'))
   .handler(async ({ args: [path, name, action], input: ids, ctx }) => {
-  const { resource, context } = ctx
-  const bulk = action === 'delete' ? null : resource.bulkActions.find((candidate) => candidate.name === action)
+    const { resource, context } = ctx
+    const bulk = action === 'delete' ? null : resource.bulkActions.find((candidate) => candidate.name === action)
 
-  if (bulk === undefined) throw new Error(`[press] ${name} has no bulk action ${action}`)
+    if (bulk === undefined) throw new Error(`[press] ${name} has no bulk action ${action}`)
 
-  if (bulk === null) await mustBeAllowed(resource, 'delete', context)
-  else if (!(await granted(bulk.can, context))) throw new ServerAuthorizationError(`[press] not allowed to ${bulk.label}`)
+    if (bulk === null) await mustBeAllowed(resource, 'delete', context)
+    else if (!(await granted(bulk.can, context)))
+      throw new ServerAuthorizationError(`[press] not allowed to ${bulk.label}`)
 
-  const asked = [...new Set(ids)]
+    const asked = [...new Set(ids)]
 
-  if (asked.length > resource.bulkLimit) {
-    throw new Error(`[press] a bulk action on ${name} takes ${resource.bulkLimit} rows at a time, and this one was sent ${asked.length}`)
-  }
-
-  const found = await Promise.all(asked.map(async (id) => [id, await resource.source.find(id, context)] as const))
-  const rows = found.filter(([, row]) => row !== null && row !== undefined)
-  const messages = await wordsAt(path)
-
-  if (bulk === null) {
-    let deleted = 0
-
-    try {
-      for (const [id] of rows) {
-        await resource.source.delete(id, context)
-        deleted++
-        await tellAll(panelAt(path), { panel: path, resource: name, id, change: 'deleted', tenant: context.tenant }, context)
-      }
-    } catch (error) {
-      // A row the source refused stops the rest, but the ones before it are
-      // gone: the table is refreshed and says how many, beside the refusal.
-      if (deleted > 0) {
-        await flash(format(messages.bulkDeleted, counted(deleted, resource.singular, resource.label)))
-        revalidate('admin-table' as never)
-      }
-
-      throw error
+    if (asked.length > resource.bulkLimit) {
+      throw new Error(
+        `[press] a bulk action on ${name} takes ${resource.bulkLimit} rows at a time, and this one was sent ${asked.length}`,
+      )
     }
 
-    await flash(format(messages.bulkDeleted, counted(rows.length, resource.singular, resource.label)))
-  } else {
-    const said = await bulk.run(rows.map(([, row]) => row), context)
+    const found = await Promise.all(asked.map(async (id) => [id, await resource.source.find(id, context)] as const))
+    const rows = found.filter(([, row]) => row !== null && row !== undefined)
+    const messages = await wordsAt(path)
 
-    const { count, noun } = counted(rows.length, resource.singular, resource.label)
+    if (bulk === null) {
+      let deleted = 0
 
-    await flash(typeof said === 'string' ? said : bulkToast(bulk, count, noun, messages))
-  }
+      try {
+        for (const [id] of rows) {
+          await resource.source.delete(id, context)
+          deleted++
+          await tellAll(
+            panelAt(path),
+            { panel: path, resource: name, id, change: 'deleted', tenant: context.tenant },
+            context,
+          )
+        }
+      } catch (error) {
+        // A row the source refused stops the rest, but the ones before it are
+        // gone: the table is refreshed and says how many, beside the refusal.
+        if (deleted > 0) {
+          await flash(format(messages.bulkDeleted, counted(deleted, resource.singular, resource.label)))
+          revalidate('admin-table' as never)
+        }
 
-  revalidate('admin-table' as never)
-})
+        throw error
+      }
+
+      await flash(format(messages.bulkDeleted, counted(rows.length, resource.singular, resource.label)))
+    } else {
+      const said = await bulk.run(
+        rows.map(([, row]) => row),
+        context,
+      )
+
+      const { count, noun } = counted(rows.length, resource.singular, resource.label)
+
+      await flash(typeof said === 'string' ? said : bulkToast(bulk, count, noun, messages))
+    }
+
+    revalidate('admin-table' as never)
+  })
 
 /**
  * One row's action. The row is found as the visitor, so an id from another
@@ -452,15 +523,23 @@ export const rowActionInput = acting
   })
 
 /** A row action run on the row the visitor's id names, found as the visitor, with can and when asked again. */
-async function ranOnRow(ctx: { resource: Resource; context: SourceContext }, path: string, offered: RowAction, id: string, input: unknown): Promise<void> {
+async function ranOnRow(
+  ctx: { resource: Resource; context: SourceContext },
+  path: string,
+  offered: RowAction,
+  id: string,
+  input: unknown,
+): Promise<void> {
   const { resource, context } = ctx
 
-  if (!(await granted(offered.can, context))) throw new ServerAuthorizationError(`[press] not allowed to ${offered.label}`)
+  if (!(await granted(offered.can, context)))
+    throw new ServerAuthorizationError(`[press] not allowed to ${offered.label}`)
 
   const row = await resource.source.find(id, context)
 
   if (row === null || row === undefined) throw new Error(`[press] no ${resource.singular.toLowerCase()} ${id}`)
-  if (offered.when && !(await offered.when(row, context))) throw new Error(`[press] ${offered.label} is not offered for this ${resource.singular.toLowerCase()}`)
+  if (offered.when && !(await offered.when(row, context)))
+    throw new Error(`[press] ${offered.label} is not offered for this ${resource.singular.toLowerCase()}`)
 
   const said = await offered.run(row, context, input)
 
@@ -488,7 +567,8 @@ export const resourceAction = acting
     const offered = resource.resourceActions.find((candidate) => candidate.name === action)
 
     if (!offered) throw new Error(`[press] ${name} has no action ${action}`)
-    if (!(await granted(offered.can, context))) throw new ServerAuthorizationError(`[press] not allowed to ${offered.label}`)
+    if (!(await granted(offered.can, context)))
+      throw new ServerAuthorizationError(`[press] not allowed to ${offered.label}`)
 
     const said = await offered.run(context)
 
@@ -497,24 +577,28 @@ export const resourceAction = acting
   })
 
 /** The switcher's choice, checked against the visitor's own tenants, then the dashboard. */
-export const switchTenant = inPanel.args(args('string')).input(one('string')).handler(async ({ args: [path], input: id, ctx: { panel } }) => {
-  if (!panel.tenancy) throw new ServerAuthorizationError('[press] not allowed')
+export const switchTenant = inPanel
+  .args(args('string'))
+  .input(one('string'))
+  .handler(async ({ args: [path], input: id, ctx: { panel } }) => {
+    if (!panel.tenancy) throw new ServerAuthorizationError('[press] not allowed')
 
-  const theirs = await panel.tenancy.tenants()
+    const theirs = await panel.tenancy.tenants()
 
-  if (!theirs.some((tenant) => tenant.id === id)) throw new Error('[press] not one of this visitor\'s tenants')
+    if (!theirs.some((tenant) => tenant.id === id)) throw new Error("[press] not one of this visitor's tenants")
 
-  // A tenant the url names is switched by going to its url; one the app
-  // remembers is told, and the dashboard drawn again.
-  const to = panel.tenancy.param === undefined ? path : pathAt(panel.path, { ...panel.params, [panel.tenancy.param]: id })
+    // A tenant the url names is switched by going to its url; one the app
+    // remembers is told, and the dashboard drawn again.
+    const to =
+      panel.tenancy.param === undefined ? path : pathAt(panel.path, { ...panel.params, [panel.tenancy.param]: id })
 
-  if (to === null) throw new Error(`[press] ${JSON.stringify(id)} cannot be a url segment`)
-  if (panel.tenancy.param === undefined) await panel.tenancy.switch(id)
-  // The team's name and nav are in the layout, which a redirect keeps as it
-  // was unless the action says what it changed.
-  revalidate('all' as never)
-  redirect(to as never)
-})
+    if (to === null) throw new Error(`[press] ${JSON.stringify(id)} cannot be a url segment`)
+    if (panel.tenancy.param === undefined) await panel.tenancy.switch(id)
+    // The team's name and nav are in the layout, which a redirect keeps as it
+    // was unless the action says what it changed.
+    revalidate('all' as never)
+    redirect(to as never)
+  })
 
 /**
  * Signing yourself out is anyone's to do: it ends the session of whoever
@@ -530,70 +614,88 @@ export const signOut = pressAction
   })
 
 /** A manifest url, fetched and checked, then shown for review. Nothing is installed yet. */
-export const reviewPlugin = managing.args(args('string')).input(formData).handler(async ({ args: [path], input: form, ctx: { panel } }) => {
-  const url = String(form.get('manifest') ?? '').trim()
+export const reviewPlugin = managing
+  .args(args('string'))
+  .input(formData)
+  .handler(async ({ args: [path], input: form, ctx: { panel } }) => {
+    const url = String(form.get('manifest') ?? '').trim()
 
-  try {
-    await fetchManifest(url, allowOf(panel), panel.resources.map((resource) => resource.name))
-  } catch (error) {
-    return fieldErrors({ manifest: error instanceof Error ? error.message : (await wordsAt(path)).manifestUnreadable })
-  }
+    try {
+      await fetchManifest(
+        url,
+        allowOf(panel),
+        panel.resources.map((resource) => resource.name),
+      )
+    } catch (error) {
+      return fieldErrors({
+        manifest: error instanceof Error ? error.message : (await wordsAt(path)).manifestUnreadable,
+      })
+    }
 
-  redirect(`${path}/plugins?review=${encodeURIComponent(url)}` as never)
-})
+    redirect(`${path}/plugins?review=${encodeURIComponent(url)}` as never)
+  })
 
 /**
  * Install what was reviewed. The manifest is fetched again and must match the
  * digest the review page showed: a plugin that changed its scopes between the
  * review and the click is refused, not installed with scopes nobody read.
  */
-export const installPlugin = managing.args(args('string', 'string', 'string')).handler(async ({ args: [path, url, digest], ctx }) => {
-  const { panel, installs, context } = ctx
-  const host = panel.resources.map((resource) => resource.name)
-  const manifest = await fetchManifest(url, allowOf(panel), host)
-  const messages = await wordsAt(path)
+export const installPlugin = managing
+  .args(args('string', 'string', 'string'))
+  .handler(async ({ args: [path, url, digest], ctx }) => {
+    const { panel, installs, context } = ctx
+    const host = panel.resources.map((resource) => resource.name)
+    const manifest = await fetchManifest(url, allowOf(panel), host)
+    const messages = await wordsAt(path)
 
-  if ((await digestOf(manifest)) !== digest) {
-    await flash(messages.pluginChanged, 'error')
-    redirect(`${path}/plugins?review=${encodeURIComponent(url)}` as never)
-  }
+    if ((await digestOf(manifest)) !== digest) {
+      await flash(messages.pluginChanged, 'error')
+      redirect(`${path}/plugins?review=${encodeURIComponent(url)}` as never)
+    }
 
-  const installed = await installs.store.list(context.tenant)
-  const taken = new Set([...host, ...installed.flatMap((installation) => installation.manifest.resources.map((resource) => resource.name))])
+    const installed = await installs.store.list(context.tenant)
+    const taken = new Set([
+      ...host,
+      ...installed.flatMap((installation) => installation.manifest.resources.map((resource) => resource.name)),
+    ])
 
-  if (installed.some((installation) => installation.manifest.name === manifest.name)) {
-    await flash(format(messages.pluginAlreadyInstalled, { plugin: manifest.label }), 'error')
-    redirect(`${path}/plugins` as never)
-  }
+    if (installed.some((installation) => installation.manifest.name === manifest.name)) {
+      await flash(format(messages.pluginAlreadyInstalled, { plugin: manifest.label }), 'error')
+      redirect(`${path}/plugins` as never)
+    }
 
-  const clash = manifest.resources.find((resource) => taken.has(resource.name))
+    const clash = manifest.resources.find((resource) => taken.has(resource.name))
 
-  if (clash) {
-    await flash(format(messages.pluginClash, { resource: clash.name }), 'error')
-    redirect(`${path}/plugins` as never)
-  }
+    if (clash) {
+      await flash(format(messages.pluginClash, { resource: clash.name }), 'error')
+      redirect(`${path}/plugins` as never)
+    }
 
-  await installs.store.add(context.tenant, newInstallation(url, manifest))
-  await flash(format(messages.pluginInstalled, { plugin: manifest.label }))
-  // Re-rendered in place, not redirected: its resources join the sidebar,
-  // which is in a layout a redirect keeps mounted from before the install.
-  // The review it came from closes itself once the manifest is installed.
-  revalidate('all' as never)
-})
+    await installs.store.add(context.tenant, newInstallation(url, manifest))
+    await flash(format(messages.pluginInstalled, { plugin: manifest.label }))
+    // Re-rendered in place, not redirected: its resources join the sidebar,
+    // which is in a layout a redirect keeps mounted from before the install.
+    // The review it came from closes itself once the manifest is installed.
+    revalidate('all' as never)
+  })
 
 /** Uninstalled: its secret goes with it, so every call it could have answered stops at once. */
-export const uninstallPlugin = managing.args(args('string', 'string')).handler(async ({ args: [path, id], ctx: { installs, context } }) => {
-  const installation = (await installs.store.list(context.tenant)).find((candidate) => candidate.id === id)
+export const uninstallPlugin = managing
+  .args(args('string', 'string'))
+  .handler(async ({ args: [path, id], ctx: { installs, context } }) => {
+    const installation = (await installs.store.list(context.tenant)).find((candidate) => candidate.id === id)
 
-  if (!installation) return
+    if (!installation) return
 
-  await installs.store.remove(context.tenant, id)
-  await flash(format((await wordsAt(path)).pluginUninstalled, { plugin: installation.manifest.label }))
-  revalidate('all' as never)
-})
+    await installs.store.remove(context.tenant, id)
+    await flash(format((await wordsAt(path)).pluginUninstalled, { plugin: installation.manifest.label }))
+    revalidate('all' as never)
+  })
 
 /** The secret was copied into the plugin; the plugins page stops showing it. */
-export const secretCopied = managing.args(args('string', 'string')).handler(async ({ args: [path, id], ctx: { installs, context } }) => {
-  await installs.store.seen(context.tenant, id)
-  redirect(`${path}/plugins` as never)
-})
+export const secretCopied = managing
+  .args(args('string', 'string'))
+  .handler(async ({ args: [path, id], ctx: { installs, context } }) => {
+    await installs.store.seen(context.tenant, id)
+    redirect(`${path}/plugins` as never)
+  })

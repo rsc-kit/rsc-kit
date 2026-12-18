@@ -24,7 +24,8 @@ import {
   defaultCore,
   parseArgs,
   type Options,
- VALIDATIONS } from './options.js'
+  VALIDATIONS,
+} from './options.js'
 import { Prompter, bold, cyan, dim } from './prompt.js'
 import { checkForNewer, notifyIfStale, selfVersion } from './stale.js'
 import { agentsOptions, agentsSection } from './agents.js'
@@ -90,7 +91,9 @@ if (flags.kit !== undefined) {
       log: (line) => stdout.write(`\n${dim(line)}\n`),
     })
 
-    stdout.write(`\n${bold('Done.')} Next:\n\n  ${cyan('cd ' + (flags.dir ?? 'my-app'))}\n${next.map((c) => `  ${cyan(c)}\n`).join('')}\n`)
+    stdout.write(
+      `\n${bold('Done.')} Next:\n\n  ${cyan('cd ' + (flags.dir ?? 'my-app'))}\n${next.map((c) => `  ${cyan(c)}\n`).join('')}\n`,
+    )
   } catch (error) {
     stdout.write(`\n${bold('Cannot create the kit here.')}\n  ${(error as Error).message}\n\n`)
     exit(1)
@@ -163,7 +166,14 @@ if (options.install) {
   }
 }
 
-if (options.shadcn) setUpShadcn({ dir: options.dir, host: options.host, unattended, installed, stylesheet: `${options.sourceDir}/app/styles.css` })
+if (options.shadcn)
+  setUpShadcn({
+    dir: options.dir,
+    host: options.host,
+    unattended,
+    installed,
+    stylesheet: `${options.sourceDir}/app/styles.css`,
+  })
 
 report(options)
 
@@ -220,8 +230,7 @@ async function collect(): Promise<Options> {
     const dir = flags.dir ?? (await p.text('Directory', 'my-app'))
     const host = await p.select('Where will it run', HOSTS)
     // Yes/no, not which: see DEFAULT_COMPILER.
-    const compiler =
-      flags.compiler ?? ((await p.confirm('React Compiler', true)) ? DEFAULT_COMPILER : 'none')
+    const compiler = flags.compiler ?? ((await p.confirm('React Compiler', true)) ? DEFAULT_COMPILER : 'none')
     const tailwind = flags.tailwind ?? (await p.confirm('Tailwind CSS', true))
     // Only with Tailwind: shadcn's components are styled with it.
     const shadcn = tailwind ? (flags.shadcn ?? (await p.confirm('shadcn/ui', false))) : false
@@ -324,7 +333,10 @@ function write(o: Options): void {
   // secret the backend is given once. The scaffold's .gitignore already
   // keeps .env out of git.
   if (o.backend) {
-    files.push(['.env', t.backendEnv(o.backend, randomBytes(32).toString('base64url'), randomBytes(32).toString('base64url'))])
+    files.push([
+      '.env',
+      t.backendEnv(o.backend, randomBytes(32).toString('base64url'), randomBytes(32).toString('base64url')),
+    ])
     if (!o.env) files.push(['.env.example', t.backendEnvExample(o.backend)])
   }
 
@@ -352,7 +364,9 @@ function write(o: Options): void {
       if (path === '.gitignore' && typeof contents === 'string') {
         const have = readFileSync(full, 'utf-8')
         const lines = new Set(have.split('\n').map((line) => line.trim()))
-        const missing = contents.split('\n').filter((line) => line.trim() && !line.startsWith('#') && !lines.has(line.trim()))
+        const missing = contents
+          .split('\n')
+          .filter((line) => line.trim() && !line.startsWith('#') && !lines.has(line.trim()))
 
         if (missing.length > 0) {
           writeFileSync(full, (have.endsWith('\n') ? have : have + '\n') + '\n# rsc-kit\n' + missing.join('\n') + '\n')

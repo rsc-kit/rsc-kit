@@ -50,7 +50,9 @@ beforeEach(() => {
     sent.push({ url: new URL(String(input), 'https://example.test').pathname, slot: headers.get('X-RSC-Intercept') })
 
     return Promise.resolve(
-      new Response('page', { headers: { 'Content-Type': 'text/x-component', 'X-RSC-Segment-Depth': '1', 'X-RSC-Layouts': '' } }),
+      new Response('page', {
+        headers: { 'Content-Type': 'text/x-component', 'X-RSC-Segment-Depth': '1', 'X-RSC-Layouts': '' },
+      }),
     )
   }
 })
@@ -114,7 +116,7 @@ describe('an interceptor, as the browser picks it', () => {
     expect(await slotFor('/posts/a/b')).toBe('drawer')
   })
 
-  test('a url that is no percent-encoding of anything is no interceptor\'s', async () => {
+  test("a url that is no percent-encoding of anything is no interceptor's", async () => {
     setInterceptManifest(interceptManifest([{ segments: [s('posts'), p('slug')], slot: 'modal' }]))
 
     expect(await slotFor('/posts/%E0%A4%A')).toBeNull()

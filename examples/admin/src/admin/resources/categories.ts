@@ -25,9 +25,20 @@ const form = z.object({
 })
 
 const seed = (): Category[] =>
-  ['Furniture', 'Lighting', 'Electronics', 'Stationery', 'Storage', 'Decor', 'Accessories', 'Audio', 'Cables', 'Plants', 'Seating', 'Desks'].map(
-    (name, index) => ({ id: index + 1, name, slug: name.toLowerCase(), visible: index % 5 !== 4 }),
-  )
+  [
+    'Furniture',
+    'Lighting',
+    'Electronics',
+    'Stationery',
+    'Storage',
+    'Decor',
+    'Accessories',
+    'Audio',
+    'Cables',
+    'Plants',
+    'Seating',
+    'Desks',
+  ].map((name, index) => ({ id: index + 1, name, slug: name.toLowerCase(), visible: index % 5 !== 4 }))
 
 /**
  * Client mode: every row arrives once, and search, sort and paging happen in
@@ -41,12 +52,21 @@ export const categories = defineResource<Category>()({
   description: 'Loaded once and searched, sorted and paged in the browser: no request per keystroke.',
   mode: 'client',
   source: perTenant(() => memorySource(seed(), 'id', (id, values: z.infer<typeof form>) => ({ id, ...values }))),
-  table: (col) => [col.text('name').searchable().sortable(), col.text('slug').searchable().sortable(), col.boolean('visible').sortable()],
+  table: (col) => [
+    col.text('name').searchable().sortable(),
+    col.text('slug').searchable().sortable(),
+    col.boolean('visible').sortable(),
+  ],
   form,
   // Typed as the name is, until someone edits it by hand.
   fields: {
     slug: { from: { field: 'name' } },
-    managerId: { label: 'Manager', relation: 'customers', where: { role: 'managerRole' }, visible: { when: 'managerRole' } },
+    managerId: {
+      label: 'Manager',
+      relation: 'customers',
+      where: { role: 'managerRole' },
+      visible: { when: 'managerRole' },
+    },
     picks: { label: 'Staff picks', fields: { productId: { relation: 'products', unique: true } } },
   },
   perPage: 5,

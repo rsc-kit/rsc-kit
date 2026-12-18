@@ -17,9 +17,22 @@ export default function PluginSettings() {
         </p>
       </div>
       <form method="post" action="/demo-plugin/connect" className="grid gap-3">
-        <input name="installation" placeholder="Installation" required className="h-9 rounded-md border bg-transparent px-3 text-sm" />
-        <input name="secret" placeholder="Secret" required className="h-9 rounded-md border bg-transparent px-3 font-mono text-sm" />
-        <button type="submit" className="h-9 justify-self-start rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">
+        <input
+          name="installation"
+          placeholder="Installation"
+          required
+          className="h-9 rounded-md border bg-transparent px-3 text-sm"
+        />
+        <input
+          name="secret"
+          placeholder="Secret"
+          required
+          className="h-9 rounded-md border bg-transparent px-3 font-mono text-sm"
+        />
+        <button
+          type="submit"
+          className="h-9 justify-self-start rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"
+        >
           Connect
         </button>
       </form>
@@ -39,7 +52,11 @@ async function Status() {
 
   return (
     <div className="space-y-2 text-sm text-muted-foreground">
-      <p>{installations.length === 0 ? 'No panel connected yet.' : `Connected installations: ${installations.join(', ')}`}</p>
+      <p>
+        {installations.length === 0
+          ? 'No panel connected yet.'
+          : `Connected installations: ${installations.join(', ')}`}
+      </p>
       {heard.length > 0 && <p>Last told: {heard.join(' · ')}</p>}
     </div>
   )

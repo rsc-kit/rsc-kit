@@ -15,7 +15,9 @@ const src = join(import.meta.dir, '../../src')
 
 /** The relative specifiers a module imports statically, as written. */
 function relativeImports(file: string): string[] {
-  return [...readFileSync(file, 'utf-8').matchAll(/^\s*(?:import|export)\s[^'"]*?from\s+['"](\.[^'"]+)['"]/gm)].map((m) => m[1]!)
+  return [...readFileSync(file, 'utf-8').matchAll(/^\s*(?:import|export)\s[^'"]*?from\s+['"](\.[^'"]+)['"]/gm)].map(
+    (m) => m[1]!,
+  )
 }
 
 /** Every module reachable from vite.ts by an import with an extension, and every import that has none. */

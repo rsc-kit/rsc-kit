@@ -133,9 +133,7 @@ function redirectTo(location: Route, status: number): never {
   // that no browser acts on — the page renders, the redirect silently does not
   // happen, and nothing says why.
   if (status < 300 || status > 399) {
-    throw new Error(
-      'Not a redirect status: ' + status + '. A redirect is 3xx; 307 preserves the method.',
-    )
+    throw new Error('Not a redirect status: ' + status + '. A redirect is 3xx; 307 preserves the method.')
   }
 
   const store = scope()?.getStore()
@@ -187,5 +185,10 @@ export async function withRedirect<T>(
 
   const slot: Slot = { redirect: null, notFound: false }
 
-  return await scope()!.run(slot, () => run(() => slot.redirect, () => slot.notFound === true))
+  return await scope()!.run(slot, () =>
+    run(
+      () => slot.redirect,
+      () => slot.notFound === true,
+    ),
+  )
 }

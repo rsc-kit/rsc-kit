@@ -21,22 +21,22 @@
  */
 
 export interface EventsInput<P = Record<string, string>> {
-  params: Promise<P>;
-  searchParams: Promise<URLSearchParams>;
+  params: Promise<P>
+  searchParams: Promise<URLSearchParams>
   /** Aborted when the browser disconnects. Pass it on, or check `aborted`. */
-  signal: AbortSignal;
-  request: Request;
+  signal: AbortSignal
+  request: Request
 }
 
 /** A message with a name or an id, for a client that listens by name or resumes. Made by `named()`. */
 export interface NamedEvent<E extends string = string, D = unknown> {
-  readonly [NAMED]: true;
-  event?: E;
-  id?: string;
-  data: D;
+  readonly [NAMED]: true
+  event?: E
+  id?: string
+  data: D
 }
 
-const NAMED = Symbol.for("@rsc-kit/core.named-event");
+const NAMED = Symbol.for('@rsc-kit/core.named-event')
 
 /**
  * A message with a name or an id: `yield named('paid', order)`, or
@@ -45,12 +45,8 @@ const NAMED = Symbol.for("@rsc-kit/core.named-event");
  * have a `data` key is still data, and the generator's own type stays the
  * type of what it yields.
  */
-export function named<const E extends string, D>(
-  event: E,
-  data: D,
-  options: { id?: string } = {},
-): NamedEvent<E, D> {
-  return { [NAMED]: true, event, id: options.id, data };
+export function named<const E extends string, D>(event: E, data: D, options: { id?: string } = {}): NamedEvent<E, D> {
+  return { [NAMED]: true, event, id: options.id, data }
 }
 
 /**
@@ -62,7 +58,7 @@ export function named<const E extends string, D>(
  * fifteen every stream it served was cut and reopened every twelve or so.
  * Proxies allow longer - nginx sixty, Cloudflare a hundred.
  */
-export const KEEPALIVE_MS = 8_000;
+export const KEEPALIVE_MS = 8_000
 
 /**
  * The keepalive in use: `RSC_STREAM_KEEPALIVE_MS` when set, else the default.
@@ -74,33 +70,28 @@ export const KEEPALIVE_MS = 8_000;
  * one build runs under any setting.
  */
 export function keepaliveMs(): number {
-  const raw = (
-    globalThis as { process?: { env?: Record<string, string | undefined> } }
-  ).process?.env?.RSC_STREAM_KEEPALIVE_MS;
-  const value = Number(raw);
+  const raw = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+    ?.RSC_STREAM_KEEPALIVE_MS
+  const value = Number(raw)
 
   // A second is the floor: below it, the keepalive is the traffic.
-  return raw && Number.isFinite(value) && value >= 1_000 ? value : KEEPALIVE_MS;
+  return raw && Number.isFinite(value) && value >= 1_000 ? value : KEEPALIVE_MS
 }
 
 function isNamed(value: unknown): value is NamedEvent {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    (value as { [NAMED]?: true })[NAMED] === true
-  );
+  return typeof value === 'object' && value !== null && (value as { [NAMED]?: true })[NAMED] === true
 }
 
 /** One message, framed. */
 export function frame(value: unknown): string {
-  const named = isNamed(value) ? value : null;
-  const lines: string[] = [];
+  const named = isNamed(value) ? value : null
+  const lines: string[] = []
 
-  if (named?.event) lines.push(`event: ${named.event}`);
-  if (named?.id) lines.push(`id: ${named.id}`);
-  lines.push(`data: ${JSON.stringify(named ? named.data : value)}`);
+  if (named?.event) lines.push(`event: ${named.event}`)
+  if (named?.id) lines.push(`id: ${named.id}`)
+  lines.push(`data: ${JSON.stringify(named ? named.data : value)}`)
 
-  return lines.join("\n") + "\n\n";
+  return lines.join('\n') + '\n\n'
 }
 
 /**
@@ -113,45 +104,42 @@ export function frame(value: unknown): string {
 export type EventsRoute<P = Record<string, string>, Y = unknown> = ((
   request: Request,
   input: { params: Promise<P>; searchParams: Promise<URLSearchParams> },
-) => Response) & { readonly "~events"?: { yields: Y } };
+) => Response) & { readonly '~events'?: { yields: Y } }
 
 /** The unnamed messages among a stream's yields: what `useEvents` receives without `event`. */
-export type MessageOf<Y> = Exclude<Y, NamedEvent<string, unknown>>;
+export type MessageOf<Y> = Exclude<Y, NamedEvent<string, unknown>>
 
 /** The data of the messages named `E`. A name computed at runtime matches any. */
 export type NamedMessageOf<Y, E extends string> =
-  Y extends NamedEvent<infer N, infer D> ? (E extends N ? D : never) : never;
+  Y extends NamedEvent<infer N, infer D> ? (E extends N ? D : never) : never
 
 export function events<P = Record<string, string>, Y = unknown>(
   produce: (input: EventsInput<P>) => AsyncIterable<Y>,
   options: { keepaliveMs?: number } = {},
 ): EventsRoute<P, Y> {
-  const every = options.keepaliveMs ?? keepaliveMs();
+  const every = options.keepaliveMs ?? keepaliveMs()
 
-  return (
-    request: Request,
-    input: { params: Promise<P>; searchParams: Promise<URLSearchParams> },
-  ) => {
-    const controller = new AbortController();
-    const encoder = new TextEncoder();
+  return (request: Request, input: { params: Promise<P>; searchParams: Promise<URLSearchParams> }) => {
+    const controller = new AbortController()
+    const encoder = new TextEncoder()
 
-    request.signal.addEventListener("abort", () => controller.abort(), {
+    request.signal.addEventListener('abort', () => controller.abort(), {
       once: true,
-    });
+    })
 
     const stream = new ReadableStream<Uint8Array>({
       async start(sink) {
         // The retry hint first, so a browser that loses the connection waits
         // a moment rather than hammering.
-        sink.enqueue(encoder.encode("retry: 1000\n\n"));
+        sink.enqueue(encoder.encode('retry: 1000\n\n'))
 
         const keepalive = setInterval(() => {
           try {
-            sink.enqueue(encoder.encode(": keepalive\n\n"));
+            sink.enqueue(encoder.encode(': keepalive\n\n'))
           } catch {
             // Closed between the check and the write; the loop below ends it.
           }
-        }, every);
+        }, every)
 
         try {
           for await (const value of produce({
@@ -159,18 +147,18 @@ export function events<P = Record<string, string>, Y = unknown>(
             signal: controller.signal,
             request,
           })) {
-            if (controller.signal.aborted) break;
+            if (controller.signal.aborted) break
 
-            sink.enqueue(encoder.encode(frame(value)));
+            sink.enqueue(encoder.encode(frame(value)))
           }
         } catch (error) {
-          if (!controller.signal.aborted) sink.error(error);
+          if (!controller.signal.aborted) sink.error(error)
         } finally {
-          clearInterval(keepalive);
+          clearInterval(keepalive)
 
           if (!controller.signal.aborted) {
             try {
-              sink.close();
+              sink.close()
             } catch {
               // Already closed by the consumer.
             }
@@ -178,19 +166,19 @@ export function events<P = Record<string, string>, Y = unknown>(
         }
       },
       cancel() {
-        controller.abort();
+        controller.abort()
       },
-    });
+    })
 
     return new Response(stream, {
       headers: {
-        "Content-Type": "text/event-stream; charset=utf-8",
+        'Content-Type': 'text/event-stream; charset=utf-8',
         // no-transform: a proxy or CDN in front must not compress or buffer
         // it either - Cloudflare compresses text unless told not to.
-        "Cache-Control": "no-store, no-transform",
+        'Cache-Control': 'no-store, no-transform',
         // Nginx buffers by default, which turns a stream into one late burst.
-        "X-Accel-Buffering": "no",
+        'X-Accel-Buffering': 'no',
       },
-    });
-  };
+    })
+  }
 }

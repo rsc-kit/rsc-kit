@@ -22,20 +22,31 @@ export function memorySource<Row extends object, Values>(
       let found = rows.filter(
         (row) =>
           Object.entries(filters).every(([name, value]) => String(get(row, name)) === value) &&
-          Object.entries(contains).every(([name, value]) => String(get(row, name) ?? '').toLowerCase().includes(value.toLowerCase())) &&
+          Object.entries(contains).every(([name, value]) =>
+            String(get(row, name) ?? '')
+              .toLowerCase()
+              .includes(value.toLowerCase()),
+          ) &&
           Object.entries(between).every(([name, range]) => inRange(get(row, name), range)),
       )
 
       if (q) {
         const needle = q.toLowerCase()
 
-        found = found.filter((row) => searchable.some((name) => String(get(row, name) ?? '').toLowerCase().includes(needle)))
+        found = found.filter((row) =>
+          searchable.some((name) =>
+            String(get(row, name) ?? '')
+              .toLowerCase()
+              .includes(needle),
+          ),
+        )
       }
 
       if (sort) {
         found = [...found].sort((a, b) => {
           const [x, y] = [get(a, sort), get(b, sort)]
-          const order = typeof x === 'number' && typeof y === 'number' ? x - y : String(x ?? '').localeCompare(String(y ?? ''))
+          const order =
+            typeof x === 'number' && typeof y === 'number' ? x - y : String(x ?? '').localeCompare(String(y ?? ''))
 
           return dir === 'desc' ? -order : order
         })

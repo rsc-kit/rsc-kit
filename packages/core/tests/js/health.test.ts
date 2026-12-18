@@ -10,7 +10,11 @@ const manifest = { version: 1, routes: [], intercepts: [], apis: [] } as unknown
 
 const handle = (checkBackend?: () => Promise<string | null>) =>
   createRscHandler({
-    engine: { manifest: () => manifest, installHostFn: () => () => {}, ...(checkBackend ? { checkBackend } : {}) } as never,
+    engine: {
+      manifest: () => manifest,
+      installHostFn: () => () => {},
+      ...(checkBackend ? { checkBackend } : {}),
+    } as never,
     manifest,
     version: 'build-7',
   })
@@ -21,7 +25,11 @@ const asPlatform = { headers: { 'x-rsc-host-secret': SECRET } }
 const health = async (h: ReturnType<typeof handle>, init: RequestInit = asPlatform) => {
   const res = await h(new Request('https://app.test/_rsc/health', init))
 
-  return { status: res!.status, body: init?.method === 'HEAD' ? null : await res!.json(), cache: res!.headers.get('cache-control') }
+  return {
+    status: res!.status,
+    body: init?.method === 'HEAD' ? null : await res!.json(),
+    cache: res!.headers.get('cache-control'),
+  }
 }
 
 beforeAll(() => {
@@ -53,15 +61,28 @@ describe('the health path', () => {
   })
 
   test('HEAD answers the status alone; anything else is refused', async () => {
-    expect((await health(handle(async () => 'down'), { method: 'HEAD', ...asPlatform })).status).toBe(503)
-    expect((await handle(async () => 'ok')(new Request('https://app.test/_rsc/health', { method: 'POST' })))!.status).toBe(405)
+    expect(
+      (
+        await health(
+          handle(async () => 'down'),
+          { method: 'HEAD', ...asPlatform },
+        )
+      ).status,
+    ).toBe(503)
+    expect(
+      (await handle(async () => 'ok')(new Request('https://app.test/_rsc/health', { method: 'POST' })))!.status,
+    ).toBe(405)
   })
 
   test("a visitor gets the status alone - why it is down names the app's insides", async () => {
     const h = handle(async () => 'bad or missing host secret')
 
     expect(await health(h, {})).toEqual({ status: 503, body: { ok: false }, cache: 'no-store' })
-    expect(await health(h, { headers: { 'x-rsc-host-secret': 'guess' } })).toEqual({ status: 503, body: { ok: false }, cache: 'no-store' })
+    expect(await health(h, { headers: { 'x-rsc-host-secret': 'guess' } })).toEqual({
+      status: 503,
+      body: { ok: false },
+      cache: 'no-store',
+    })
   })
 
   // A rotation: the platform's probe may still hold the secret being replaced.
@@ -85,7 +106,14 @@ describe('the health path', () => {
     delete process.env.RSC_HOST_CALL_SECRET
 
     try {
-      expect((await health(handle(async () => 'down'), { headers: { 'x-rsc-host-secret': '' } })).body).toEqual({ ok: false })
+      expect(
+        (
+          await health(
+            handle(async () => 'down'),
+            { headers: { 'x-rsc-host-secret': '' } },
+          )
+        ).body,
+      ).toEqual({ ok: false })
     } finally {
       process.env.RSC_HOST_CALL_SECRET = SECRET
     }

@@ -16,7 +16,7 @@ if (process.env.RSC_EXAMPLE_BAD_ENV) throw new Error('RSC_EXAMPLE_BAD_ENV: the e
 if (process.env.RSC_EXAMPLE_SLOW_IMPORT) {
   console.log('example: loading slowly')
 
-  for (const until = Date.now() + 1500; Date.now() < until; ) {
+  for (const until = Date.now() + 1500; Date.now() < until;) {
     // Busy on purpose: a signal that arrives now is handled only once the load returns control.
   }
 }

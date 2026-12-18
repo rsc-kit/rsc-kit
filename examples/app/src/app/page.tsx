@@ -13,8 +13,14 @@ async function Stats() {
 
   return (
     <dl className="stats">
-      <div><dt>Users</dt><dd>{users}</dd></div>
-      <div><dt>Uptime</dt><dd>{uptime}</dd></div>
+      <div>
+        <dt>Users</dt>
+        <dd>{users}</dd>
+      </div>
+      <div>
+        <dt>Uptime</dt>
+        <dd>{uptime}</dd>
+      </div>
     </dl>
   )
 }
@@ -26,16 +32,22 @@ export default function HomePage() {
     <>
       <h1>React Server Components, as a Vite plugin</h1>
       <p>
-        This page is a server component. It rendered on the server and arrived as
-        markup — the only JavaScript below is the counter.
+        This page is a server component. It rendered on the server and arrived as markup — the only JavaScript below is
+        the counter.
       </p>
 
       {/* The same frame with the values blank, so nothing moves when they land. */}
       <Suspense
         fallback={
           <dl className="stats" aria-busy="true">
-            <div><dt>Users</dt><dd>&nbsp;</dd></div>
-            <div><dt>Uptime</dt><dd>&nbsp;</dd></div>
+            <div>
+              <dt>Users</dt>
+              <dd>&nbsp;</dd>
+            </div>
+            <div>
+              <dt>Uptime</dt>
+              <dd>&nbsp;</dd>
+            </div>
           </dl>
         }
       >

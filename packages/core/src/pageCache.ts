@@ -28,30 +28,30 @@
 // Backends render as nobody - see renderAsNobody() - so a session cookie set
 // by the backend on every call does not make every page private.
 
-import { HEADER, PER_CLIENT } from "./headers.js";
-import { PAYLOAD_PARAM, payloadKey, withoutPayloadKey } from "./js/payloadKey.js";
-import { cacheTagsRead, cacheTagVersionsRead, renderFailed, visitorReads } from "./request.js";
-import type { CacheStore } from "./cache.js";
-import { versionSource } from "./changed.js";
-import { installedPurge } from "./purge.js";
+import { HEADER, PER_CLIENT } from './headers.js'
+import { PAYLOAD_PARAM, payloadKey, withoutPayloadKey } from './js/payloadKey.js'
+import { cacheTagsRead, cacheTagVersionsRead, renderFailed, visitorReads } from './request.js'
+import type { CacheStore } from './cache.js'
+import { versionSource } from './changed.js'
+import { installedPurge } from './purge.js'
 
 /** What a request for a `revalidate` page carries from the moment it arrives. */
 export interface PageCaching {
   /** Seconds a shared cache may keep the page. */
-  revalidate: number;
+  revalidate: number
   /** The url path, for the log line. */
-  path: string;
+  path: string
   /** A check that failed before anything rendered, or after the page said notFound(). */
-  refused: string | null;
+  refused: string | null
 }
 
 /** A 404 is kept no longer than this, however long its page may be. */
-const NOT_FOUND_LIMIT = 60;
+const NOT_FOUND_LIMIT = 60
 
 /** How long a cache may serve a stale page while one request refreshes it, or while the origin is failing. */
-export const STALE_WINDOW = 86_400;
+export const STALE_WINDOW = 86_400
 
-const caching = new WeakMap<Request, PageCaching>();
+const caching = new WeakMap<Request, PageCaching>()
 
 /**
  * Decide, for a request as it arrived, whether its answer may be judged at all.
@@ -62,19 +62,19 @@ const caching = new WeakMap<Request, PageCaching>();
  */
 export function cachingFor(arrived: Request, revalidate: number | undefined): PageCaching | null {
   // A post is never kept, and its answer already says so.
-  if (!revalidate || revalidate <= 0 || (arrived.method !== "GET" && arrived.method !== "HEAD")) return null;
+  if (!revalidate || revalidate <= 0 || (arrived.method !== 'GET' && arrived.method !== 'HEAD')) return null
 
-  const url = new URL(arrived.url);
-  const entry: PageCaching = { revalidate, path: url.pathname, refused: urlRefusal(arrived, url) };
+  const url = new URL(arrived.url)
+  const entry: PageCaching = { revalidate, path: url.pathname, refused: urlRefusal(arrived, url) }
 
-  caching.set(withoutPayloadKey(arrived), entry);
+  caching.set(withoutPayloadKey(arrived), entry)
 
-  return entry;
+  return entry
 }
 
 /** What cachingFor() decided for this request, if anything. */
 export function cachingOf(request: Request): PageCaching | null {
-  return caching.get(withoutPayloadKey(request)) ?? null;
+  return caching.get(withoutPayloadKey(request)) ?? null
 }
 
 /**
@@ -83,17 +83,17 @@ export function cachingOf(request: Request): PageCaching | null {
  * alone would hand a request one kind of answer for the other.
  */
 function urlRefusal(arrived: Request, url: URL): string | null {
-  const key = url.searchParams.get(PAYLOAD_PARAM);
-  const payload = arrived.headers.get(HEADER.rsc) !== null;
+  const key = url.searchParams.get(PAYLOAD_PARAM)
+  const payload = arrived.headers.get(HEADER.rsc) !== null
 
   // A prefetch is keyed as the navigation it stands in for - the client sends
   // the header beside the key, not in it - so the click finds what a cache
   // in front already holds.
-  const keyed = new Headers(arrived.headers);
+  const keyed = new Headers(arrived.headers)
 
-  keyed.delete(HEADER.prefetch);
+  keyed.delete(HEADER.prefetch)
 
-  if (payload ? key !== payloadKey(keyed) : key !== null) return "payload-url";
+  if (payload ? key !== payloadKey(keyed) : key !== null) return 'payload-url'
 
   // The key is a short hash, and a header nobody reads is free text to make
   // it come out as someone else's: a request for one region of the page, with
@@ -101,10 +101,10 @@ function urlRefusal(arrived: Request, url: URL): string | null {
   // was kept as that navigation's answer. Only the shapes the router asks a
   // whole page in are kept.
   for (const name of keyed.keys()) {
-    if (name.startsWith("x-rsc") && !KEPT_SHAPES.has(name)) return "payload-url";
+    if (name.startsWith('x-rsc') && !KEPT_SHAPES.has(name)) return 'payload-url'
   }
 
-  return null;
+  return null
 }
 
 /**
@@ -132,38 +132,43 @@ function urlRefusal(arrived: Request, url: URL): string | null {
  *
  * Anything else still renders - it is only not public.
  */
-export function payloadRefusal(arrived: Request, version: string | undefined, chain: readonly string[], chains: ReadonlySet<string>): string | null {
-  const headers = arrived.headers;
-  const rsc = headers.get(HEADER.rsc);
+export function payloadRefusal(
+  arrived: Request,
+  version: string | undefined,
+  chain: readonly string[],
+  chains: ReadonlySet<string>,
+): string | null {
+  const headers = arrived.headers
+  const rsc = headers.get(HEADER.rsc)
 
-  if (rsc === null) return null;
-  if (rsc !== "1" && rsc !== "true") return "payload-shape";
+  if (rsc === null) return null
+  if (rsc !== '1' && rsc !== 'true') return 'payload-shape'
 
-  const claimed = headers.get(HEADER.version);
+  const claimed = headers.get(HEADER.version)
 
-  if (claimed !== null && claimed !== "" && claimed !== (version ?? "")) return "payload-shape";
+  if (claimed !== null && claimed !== '' && claimed !== (version ?? '')) return 'payload-shape'
 
-  const notFound = headers.get(HEADER.notFound);
+  const notFound = headers.get(HEADER.notFound)
 
-  if (notFound !== null && notFound !== "1") return "payload-shape";
-  if (headers.get(HEADER.referer) !== null || headers.get(HEADER.intercept) !== null) return "payload-shape";
+  if (notFound !== null && notFound !== '1') return 'payload-shape'
+  if (headers.get(HEADER.referer) !== null || headers.get(HEADER.intercept) !== null) return 'payload-shape'
 
-  const held = headers.get(HEADER.segments);
+  const held = headers.get(HEADER.segments)
 
-  if (held === null || chains.has(held)) return null;
+  if (held === null || chains.has(held)) return null
 
-  const mounted = held.split(",");
+  const mounted = held.split(',')
 
-  if (mounted.length > chain.length || mounted.some((layout, i) => layout !== chain[i])) return "payload-shape";
+  if (mounted.length > chain.length || mounted.some((layout, i) => layout !== chain[i])) return 'payload-shape'
 
-  return null;
+  return null
 }
 
 /**
  * Query parameters that say how a visitor arrived, never what the page is:
  * the same set the edge worker ignores (examples/cloudflare-edge-worker).
  */
-export const CAMPAIGN = /^(utm_.+|gclid|fbclid|msclkid|dclid|gbraid|wbraid|mc_cid|mc_eid)$/;
+export const CAMPAIGN = /^(utm_.+|gclid|fbclid|msclkid|dclid|gbraid|wbraid|mc_cid|mc_eid)$/
 
 /**
  * The url a kept page is found under: its query sorted, and without campaign
@@ -175,17 +180,21 @@ export const CAMPAIGN = /^(utm_.+|gclid|fbclid|msclkid|dclid|gbraid|wbraid|mc_ci
  * renders itself is not kept, since its render saw them.
  */
 export function keptUrl(url: string): { url: string; campaign: boolean } {
-  const parsed = new URL(url);
-  const params = [...parsed.searchParams].filter(([name]) => !CAMPAIGN.test(name));
-  const campaign = params.length !== [...parsed.searchParams].length;
+  const parsed = new URL(url)
+  const params = [...parsed.searchParams].filter(([name]) => !CAMPAIGN.test(name))
+  const campaign = params.length !== [...parsed.searchParams].length
 
-  params.sort(([a, x], [b, y]) => (a < b ? -1 : a > b ? 1 : x < y ? -1 : x > y ? 1 : 0));
-  parsed.search = new URLSearchParams(params).toString();
+  params.sort(([a, x], [b, y]) => (a < b ? -1 : a > b ? 1 : x < y ? -1 : x > y ? 1 : 0))
+  parsed.search = new URLSearchParams(params).toString()
 
-  return { url: parsed.toString(), campaign };
+  return { url: parsed.toString(), campaign }
 }
 
-const KEPT_SHAPES = new Set([HEADER.rsc, HEADER.version, HEADER.segments, HEADER.referer, HEADER.intercept, HEADER.notFound].map((name) => name.toLowerCase()));
+const KEPT_SHAPES = new Set(
+  [HEADER.rsc, HEADER.version, HEADER.segments, HEADER.referer, HEADER.intercept, HEADER.notFound].map((name) =>
+    name.toLowerCase(),
+  ),
+)
 
 /**
  * What tells one payload at a url from another, spelled out: the `X-RSC*`
@@ -193,13 +202,13 @@ const KEPT_SHAPES = new Set([HEADER.rsc, HEADER.version, HEADER.segments, HEADER
  * two requests whose keys collide are still two entries.
  */
 export function payloadShape(arrived: Request): string {
-  const shape: string[] = [];
+  const shape: string[] = []
 
   arrived.headers.forEach((value, name) => {
-    if (name.startsWith("x-rsc") && name !== HEADER.prefetch.toLowerCase()) shape.push(`${name}:${value}`);
-  });
+    if (name.startsWith('x-rsc') && name !== HEADER.prefetch.toLowerCase()) shape.push(`${name}:${value}`)
+  })
 
-  return shape.join("\n");
+  return shape.join('\n')
 }
 
 /**
@@ -208,72 +217,72 @@ export function payloadShape(arrived: Request): string {
  * not-found.tsx in a scope of its own, where these reads are gone.
  */
 export function noteReadsSoFar(entry: PageCaching): void {
-  entry.refused ??= readRefusal();
+  entry.refused ??= readRefusal()
 }
 
 function readRefusal(): string | null {
-  if (renderFailed()) return "failed-render";
+  if (renderFailed()) return 'failed-render'
 
-  const read = visitorReads()[0];
+  const read = visitorReads()[0]
 
-  return read ?? null;
+  return read ?? null
 }
 
 /** The detail token a read is reported under: `cookies() in Header` is `cookies`. */
 function detailOf(refused: string): string {
-  return refused.replace(/\(.*$/, "").replace(/[^a-z-]/gi, "-");
+  return refused.replace(/\(.*$/, '').replace(/[^a-z-]/gi, '-')
 }
 
-const logged = new Set<string>();
+const logged = new Set<string>()
 
 const REASONS: Record<string, string> = {
-  "payload-url":
-    "a payload was asked for without its ?_rsc= key, or a document with one. The router always adds it; this was another client.",
-  "host-middleware": "the route has host middleware, which runs against the visitor's session.",
-  "set-cookie": "the answer set a cookie.",
-  nonce: "the answer carries a CSP nonce, which a shared copy would give every visitor.",
-  status: "only a 200 or a 404 is kept.",
-  "failed-render": "React reported a failure inside the payload.",
-  "payload-shape":
+  'payload-url':
+    'a payload was asked for without its ?_rsc= key, or a document with one. The router always adds it; this was another client.',
+  'host-middleware': "the route has host middleware, which runs against the visitor's session.",
+  'set-cookie': 'the answer set a cookie.',
+  nonce: 'the answer carries a CSP nonce, which a shared copy would give every visitor.',
+  status: 'only a 200 or a 404 is kept.',
+  'failed-render': 'React reported a failure inside the payload.',
+  'payload-shape':
     "a payload's X-RSC headers were not ones the router sends for this page - a mounted chain no page has, a referer, a made-up value. Its ?_rsc= key is a short hash, so such a request could be made to share a key with another.",
-};
+}
 
 /** Once per page and reason: a page refused on every request says so once. */
 function logRefusal(entry: PageCaching, refused: string): void {
-  const key = `${entry.path}\n${refused}`;
+  const key = `${entry.path}\n${refused}`
 
-  if (logged.has(key) || logged.size > 500) return;
+  if (logged.has(key) || logged.size > 500) return
 
-  logged.add(key);
+  logged.add(key)
 
   // A read names what read, and where: `cookies() in Header`.
-  const why = REASONS[refused] ?? `${refused} reads this visitor.`;
+  const why = REASONS[refused] ?? `${refused} reads this visitor.`
 
-  console.warn(`[rsc-kit] ${entry.path} exports revalidate, and was sent private: ${why}`);
+  console.warn(`[rsc-kit] ${entry.path} exports revalidate, and was sent private: ${why}`)
 }
 
 function bypass(response: Response, body: BodyInit | null, entry: PageCaching, refused: string): Response {
-  const headers = new Headers(response.headers);
+  const headers = new Headers(response.headers)
 
-  headers.set("Cache-Control", PER_CLIENT);
-  headers.set("Cache-Status", `rsc-kit; fwd=bypass; detail=${detailOf(refused)}`);
-  headers.delete("ETag");
+  headers.set('Cache-Control', PER_CLIENT)
+  headers.set('Cache-Status', `rsc-kit; fwd=bypass; detail=${detailOf(refused)}`)
+  headers.delete('ETag')
   // A CDN that reads it reads it over Cache-Control, so a private answer never has it.
-  headers.delete("CDN-Cache-Control");
-  logRefusal(entry, refused);
+  headers.delete('CDN-Cache-Control')
+  logRefusal(entry, refused)
 
-  return new Response(body, { status: response.status, statusText: response.statusText, headers });
+  return new Response(body, { status: response.status, statusText: response.statusText, headers })
 }
 
 /** How long a shared cache keeps a public answer, which both of its headers state. */
 function sharedLifetime(revalidate: number, status: number): { fresh: number; windows: string } {
-  const notFound = status === 404;
-  const stale = notFound ? NOT_FOUND_LIMIT : STALE_WINDOW;
+  const notFound = status === 404
+  const stale = notFound ? NOT_FOUND_LIMIT : STALE_WINDOW
 
   return {
     fresh: notFound ? Math.min(revalidate, NOT_FOUND_LIMIT) : revalidate,
     windows: `stale-while-revalidate=${stale}, stale-if-error=${stale}`,
-  };
+  }
 }
 
 /**
@@ -286,9 +295,9 @@ function sharedLifetime(revalidate: number, status: number): { fresh: number; wi
  * or a copy older than the page would ever have been kept for.
  */
 export function publicCacheControl(revalidate: number, status: number): string {
-  const { fresh, windows } = sharedLifetime(revalidate, status);
+  const { fresh, windows } = sharedLifetime(revalidate, status)
 
-  return `public, max-age=0, s-maxage=${fresh}, ${windows}`;
+  return `public, max-age=0, s-maxage=${fresh}, ${windows}`
 }
 
 /**
@@ -298,15 +307,15 @@ export function publicCacheControl(revalidate: number, status: number): string {
  * every cache that does not read it.
  */
 export function cdnCacheControl(revalidate: number, status: number): string {
-  const { fresh, windows } = sharedLifetime(revalidate, status);
+  const { fresh, windows } = sharedLifetime(revalidate, status)
 
-  return `max-age=${fresh}, ${windows}`;
+  return `max-age=${fresh}, ${windows}`
 }
 
 /** A tag a Cache-Tag list can carry: visible ASCII, no comma, which separates them. */
-const TAG = /^[\x21-\x2b\x2d-\x7e]+$/;
+const TAG = /^[\x21-\x2b\x2d-\x7e]+$/
 
-let warnedTag = false;
+let warnedTag = false
 
 /**
  * The tags of every cache() answer a kept page used, as a CDN reads them:
@@ -315,17 +324,17 @@ let warnedTag = false;
  * its own time, not on that change.
  */
 export function cacheTagHeader(tags: readonly string[]): string | null {
-  const kept = tags.filter((tag) => TAG.test(tag));
+  const kept = tags.filter((tag) => TAG.test(tag))
 
   if (kept.length < tags.length && !warnedTag) {
-    warnedTag = true;
-    const bad = tags.find((tag) => !TAG.test(tag));
+    warnedTag = true
+    const bad = tags.find((tag) => !TAG.test(tag))
     console.warn(
       `[rsc-kit] cache() tag ${JSON.stringify(bad)} cannot go in a Cache-Tag header (a comma, a space or a non-ASCII letter), so a CDN cannot purge by it.`,
-    );
+    )
   }
 
-  return kept.length ? kept.join(",") : null;
+  return kept.length ? kept.join(',') : null
 }
 
 /**
@@ -333,19 +342,25 @@ export function cacheTagHeader(tags: readonly string[]): string | null {
  * judged public, and a build's copy of one. One place, so the two can never
  * tell a CDN different things about the same page.
  */
-export function setPublicHeaders(headers: Headers, revalidate: number, status: number, tags: readonly string[], etag: string): void {
-  headers.set("Cache-Control", publicCacheControl(revalidate, status));
+export function setPublicHeaders(
+  headers: Headers,
+  revalidate: number,
+  status: number,
+  tags: readonly string[],
+  etag: string,
+): void {
+  headers.set('Cache-Control', publicCacheControl(revalidate, status))
   // Only where a purge can reach the CDN. An edge that keeps a page on this
   // header alone keeps it until max-age, and changed() could not take it back
   // sooner; Cache-Control's s-maxage still says the same lifetime to a cache
   // that decides for itself.
-  if (installedPurge()) headers.set("CDN-Cache-Control", cdnCacheControl(revalidate, status));
-  else headers.delete("CDN-Cache-Control");
-  headers.set("ETag", etag);
+  if (installedPurge()) headers.set('CDN-Cache-Control', cdnCacheControl(revalidate, status))
+  else headers.delete('CDN-Cache-Control')
+  headers.set('ETag', etag)
 
-  const tagged = cacheTagHeader(tags);
+  const tagged = cacheTagHeader(tags)
 
-  if (tagged) headers.set("Cache-Tag", tagged);
+  if (tagged) headers.set('Cache-Tag', tagged)
 }
 
 /**
@@ -365,43 +380,46 @@ export function setPublicHeaders(headers: Headers, revalidate: number, status: n
  * look older than it. A minute is more skew than any clock a deployment keeps;
  * the cost of the margin is a render, never a stale page.
  */
-export const BUILT_AT_SKEW_MS = 60_000;
+export const BUILT_AT_SKEW_MS = 60_000
 
-export async function keptAtBuildAge(meta: { revalidate: number; builtAt: number; tags: readonly string[] }, now = Date.now()): Promise<{ age: number; stale: boolean } | null> {
-  const age = Math.max(0, now - meta.builtAt);
+export async function keptAtBuildAge(
+  meta: { revalidate: number; builtAt: number; tags: readonly string[] },
+  now = Date.now(),
+): Promise<{ age: number; stale: boolean } | null> {
+  const age = Math.max(0, now - meta.builtAt)
 
-  if (!(meta.revalidate > 0) || age >= (meta.revalidate + STALE_WINDOW) * 1000) return null;
+  if (!(meta.revalidate > 0) || age >= (meta.revalidate + STALE_WINDOW) * 1000) return null
 
   if (meta.tags.length > 0) {
     try {
-      const moved = await versionSource().changed(Object.fromEntries(meta.tags.map((tag) => [tag, 0])), 0);
+      const moved = await versionSource().changed(Object.fromEntries(meta.tags.map((tag) => [tag, 0])), 0)
 
-      if (Object.values(moved).some((version) => version > meta.builtAt - BUILT_AT_SKEW_MS)) return null;
+      if (Object.values(moved).some((version) => version > meta.builtAt - BUILT_AT_SKEW_MS)) return null
     } catch {
       // Not knowing whether it changed is not knowing it did not.
-      return null;
+      return null
     }
   }
 
-  return { age, stale: age >= meta.revalidate * 1000 };
+  return { age, stale: age >= meta.revalidate * 1000 }
 }
 
 export async function etagOf(body: ArrayBuffer): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", body));
-  let hex = "";
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', body))
+  let hex = ''
 
-  for (let i = 0; i < 12; i++) hex += digest[i].toString(16).padStart(2, "0");
+  for (let i = 0; i < 12; i++) hex += digest[i].toString(16).padStart(2, '0')
 
-  return `"${hex}"`;
+  return `"${hex}"`
 }
 
 export function matches(ifNoneMatch: string | null, etag: string): boolean {
-  if (!ifNoneMatch) return false;
+  if (!ifNoneMatch) return false
 
   return ifNoneMatch
-    .split(",")
-    .map((tag) => tag.trim().replace(/^W\//, ""))
-    .some((tag) => tag === etag || tag === "*");
+    .split(',')
+    .map((tag) => tag.trim().replace(/^W\//, ''))
+    .some((tag) => tag === etag || tag === '*')
 }
 
 /**
@@ -424,48 +442,58 @@ export async function finishCacheable(
    */
   saidNotFound: () => boolean = () => false,
 ): Promise<Response> {
-  if (entry.refused) return bypass(response, response.body, entry, entry.refused);
+  if (entry.refused) return bypass(response, response.body, entry, entry.refused)
 
-  if (response.status !== 200 && response.status !== 404) return bypass(response, response.body, entry, "status");
+  if (response.status !== 200 && response.status !== 404) return bypass(response, response.body, entry, 'status')
 
-  const type = response.headers.get("Content-Type") ?? "";
+  const type = response.headers.get('Content-Type') ?? ''
 
-  if (!type.startsWith("text/html") && !type.startsWith("text/x-component")) {
-    return bypass(response, response.body, entry, "status");
+  if (!type.startsWith('text/html') && !type.startsWith('text/x-component')) {
+    return bypass(response, response.body, entry, 'status')
   }
 
-  const body = await response.arrayBuffer();
+  const body = await response.arrayBuffer()
   const refused =
     readRefusal() ??
-    (response.headers.getSetCookie().length > 0 ? "set-cookie" : null) ??
-    (/'nonce-/.test(response.headers.get("Content-Security-Policy") ?? "") ? "nonce" : null);
+    (response.headers.getSetCookie().length > 0 ? 'set-cookie' : null) ??
+    (/'nonce-/.test(response.headers.get('Content-Security-Policy') ?? '') ? 'nonce' : null)
 
-  if (refused) return bypass(response, body, entry, refused);
+  if (refused) return bypass(response, body, entry, refused)
 
-  const headers = new Headers(response.headers);
-  const etag = await etagOf(body);
+  const headers = new Headers(response.headers)
+  const etag = await etagOf(body)
 
-  const status = saidNotFound() ? 404 : response.status;
+  const status = saidNotFound() ? 404 : response.status
 
-  setPublicHeaders(headers, entry.revalidate, status, cacheTagsRead(), etag);
+  setPublicHeaders(headers, entry.revalidate, status, cacheTagsRead(), etag)
 
-  const kept: Keepable = { status: response.status, body, versions: cacheTagVersionsRead(), revalidate: entry.revalidate, notFound: saidNotFound() };
-
-  if (response.status === 200 && matches(request.headers.get("If-None-Match"), etag)) {
-    headers.delete("Content-Length");
-
-    const answer = new Response(null, { status: 304, headers });
-
-    keepable.set(answer, kept);
-
-    return answer;
+  const kept: Keepable = {
+    status: response.status,
+    body,
+    versions: cacheTagVersionsRead(),
+    revalidate: entry.revalidate,
+    notFound: saidNotFound(),
   }
 
-  const answer = new Response(request.method === "HEAD" ? null : body, { status: response.status, statusText: response.statusText, headers });
+  if (response.status === 200 && matches(request.headers.get('If-None-Match'), etag)) {
+    headers.delete('Content-Length')
 
-  keepable.set(answer, kept);
+    const answer = new Response(null, { status: 304, headers })
 
-  return answer;
+    keepable.set(answer, kept)
+
+    return answer
+  }
+
+  const answer = new Response(request.method === 'HEAD' ? null : body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  })
+
+  keepable.set(answer, kept)
+
+  return answer
 }
 
 // The engine's own copy of a public page: ISR on every host.
@@ -481,22 +509,22 @@ export async function finishCacheable(
 
 /** What finishCacheable() sent public, kept beside the answer for the page cache to store. */
 interface Keepable {
-  status: number;
-  body: ArrayBuffer;
-  versions: Record<string, number>;
-  revalidate: number;
+  status: number
+  body: ArrayBuffer
+  versions: Record<string, number>
+  revalidate: number
   /** A not-found page, kept no longer than a 404. */
-  notFound: boolean;
+  notFound: boolean
 }
 
-const keepable = new WeakMap<Response, Keepable>();
+const keepable = new WeakMap<Response, Keepable>()
 
 /**
  * The body finishCacheable read to its end, for a caller that needs the whole
  * document after it - a 304 carries none of its own.
  */
 export function keptBodyOf(answer: Response): ArrayBuffer | undefined {
-  return keepable.get(answer)?.body;
+  return keepable.get(answer)?.body
 }
 
 /**
@@ -510,23 +538,23 @@ export function keptBodyOf(answer: Response): ArrayBuffer | undefined {
  */
 interface KeptPage {
   /** Status. */
-  s: number;
+  s: number
   /** Headers, as name and value pairs. */
-  h: [string, string][];
+  h: [string, string][]
   /** Tag versions it was rendered under. */
-  v: Record<string, number>;
+  v: Record<string, number>
   /** When it was rendered, in ms. */
-  at: number;
+  at: number
   /** Seconds it is fresh for. */
-  r: number;
+  r: number
   /** Seconds past that it may still be served while one render replaces it. */
-  w: number;
+  w: number
 }
 
 /** Headers that belong to one answer, never to the kept page. */
-const NOT_KEPT = new Set(["date", "set-cookie", "content-length", "x-rsc-kit", "x-powered-by", "age"]);
+const NOT_KEPT = new Set(['date', 'set-cookie', 'content-length', 'x-rsc-kit', 'x-powered-by', 'age'])
 
-const utf8 = new TextDecoder("utf-8", { fatal: true });
+const utf8 = new TextDecoder('utf-8', { fatal: true })
 
 /**
  * Pages kept in this process, by the size of what they hold: a page is tens
@@ -539,73 +567,73 @@ const utf8 = new TextDecoder("utf-8", { fatal: true });
  * under the line.
  */
 export function pageMemoryStore(maxBytes = 64 * 1024 * 1024, maxEntries = 10_000): CacheStore {
-  const entries = new Map<string, { value: string; until: number }>();
-  let bytes = 0;
+  const entries = new Map<string, { value: string; until: number }>()
+  let bytes = 0
 
   const drop = (key: string) => {
-    const entry = entries.get(key);
+    const entry = entries.get(key)
 
-    if (!entry) return;
+    if (!entry) return
 
-    entries.delete(key);
-    bytes -= key.length + entry.value.length;
-  };
+    entries.delete(key)
+    bytes -= key.length + entry.value.length
+  }
 
   return {
     get(key) {
-      const entry = entries.get(key);
+      const entry = entries.get(key)
 
-      if (!entry) return undefined;
+      if (!entry) return undefined
 
       if (entry.until <= Date.now()) {
-        drop(key);
+        drop(key)
 
-        return undefined;
+        return undefined
       }
 
       // Re-inserted, so the Map's order is least recently used first.
-      entries.delete(key);
-      entries.set(key, entry);
+      entries.delete(key)
+      entries.set(key, entry)
 
-      return entry.value;
+      return entry.value
     },
     set(key, value, ttl) {
-      drop(key);
+      drop(key)
 
-      if (key.length + value.length > maxBytes || maxEntries < 1) return;
+      if (key.length + value.length > maxBytes || maxEntries < 1) return
 
-      entries.set(key, { value, until: Date.now() + ttl * 1000 });
-      bytes += key.length + value.length;
+      entries.set(key, { value, until: Date.now() + ttl * 1000 })
+      bytes += key.length + value.length
 
-      while (bytes > maxBytes || entries.size > maxEntries) drop(entries.keys().next().value!);
+      while (bytes > maxBytes || entries.size > maxEntries) drop(entries.keys().next().value!)
     },
-  };
+  }
 }
 
 /** A kept answer, and whether it is past its time: served, while one render replaces it. */
 export interface KeptAnswer {
-  response: Response;
-  stale: boolean;
+  response: Response
+  stale: boolean
 }
 
 export interface PageCache {
   /** The kept answer for this request, or null to render it now. */
-  lookup(key: string, request: Request): Promise<KeptAnswer | null>;
+  lookup(key: string, request: Request): Promise<KeptAnswer | null>
   /** Whether a render for this key is running in this process. */
-  busy(key: string): boolean;
+  busy(key: string): boolean
   /** Keep the answer, when finishCacheable() sent it public. */
-  keep(key: string, answer: Response): Promise<void>;
+  keep(key: string, answer: Response): Promise<void>
   /** Run one render per key at a time: a burst for a page nobody has kept waits for the first. */
-  once<T>(key: string, render: () => Promise<T>): Promise<{ led: boolean; value?: T }>;
+  once<T>(key: string, render: () => Promise<T>): Promise<{ led: boolean; value?: T }>
 }
 
-let warnedPageStore = false;
+let warnedPageStore = false
 
 /** A store that fails is a render, not a broken page: said once. */
 function pageStoreFailed(error: unknown): void {
-  if (warnedPageStore) return;
-  warnedPageStore = true;
-  console.warn("[rsc-kit] the page cache's store failed, so pages are being rendered each time instead:", error);
+  if (warnedPageStore) return
+  warnedPageStore = true
+  console.warn("[rsc-kit] the page cache's store failed, so pages are being rendered each time instead:", error)
 }
 
 /**
@@ -613,156 +641,156 @@ function pageStoreFailed(error: unknown): void {
  * will not be: a burst for it renders side by side, rather than queueing
  * behind a render whose answer it cannot have.
  */
-const UNKEPT_MS = 10_000;
+const UNKEPT_MS = 10_000
 
 /** The pages remembered as not kept, at most. */
-const UNKEPT_CAP = 1000;
+const UNKEPT_CAP = 1000
 
 /** The engine's page cache, over a store: the app's, or one of its own in memory. */
 export function createPageCache(store: CacheStore): PageCache {
-  const inFlight = new Map<string, Promise<unknown>>();
+  const inFlight = new Map<string, Promise<unknown>>()
   // A page that read cookies() is sent private every time, and the burst
   // behind its first render waited for that render, found nothing kept, and
   // only then rendered itself: each request took two renders' time.
-  const unkept = new Map<string, number>();
+  const unkept = new Map<string, number>()
 
   return {
     async lookup(key, request) {
-      let raw: string | null | undefined;
+      let raw: string | null | undefined
 
       try {
-        raw = await store.get(`rsc-page|${key}`);
+        raw = await store.get(`rsc-page|${key}`)
       } catch (error) {
-        pageStoreFailed(error);
+        pageStoreFailed(error)
 
-        return null;
+        return null
       }
 
-      if (!raw) return null;
+      if (!raw) return null
 
-      const head = raw.indexOf("\n");
+      const head = raw.indexOf('\n')
 
       // Not a page this engine wrote, or one an older one wrote whole as JSON.
-      if (head < 0) return null;
+      if (head < 0) return null
 
-      let kept: KeptPage;
+      let kept: KeptPage
 
       try {
-        kept = JSON.parse(raw.slice(0, head));
+        kept = JSON.parse(raw.slice(0, head))
       } catch {
-        return null;
+        return null
       }
 
-      const body = raw.slice(head + 1);
+      const body = raw.slice(head + 1)
 
-      const now = Date.now();
-      const age = now - kept.at;
+      const now = Date.now()
+      const age = now - kept.at
 
       // The store may keep it longer than asked; the age is checked here.
       // Past its time it is still served, for a while, as the stale copy a
       // render in the background replaces: no visitor waits on an expiry.
-      if (age >= (kept.r + (kept.w ?? 0)) * 1000) return null;
+      if (age >= (kept.r + (kept.w ?? 0)) * 1000) return null
 
       // A tag that moved is never served stale: whoever changed it is
       // looking for the change, so this request renders.
       if (Object.keys(kept.v).length > 0) {
         try {
-          const moved = await versionSource().changed(kept.v, 0);
+          const moved = await versionSource().changed(kept.v, 0)
 
-          if (Object.keys(moved).some((tag) => moved[tag] !== kept.v[tag])) return null;
+          if (Object.keys(moved).some((tag) => moved[tag] !== kept.v[tag])) return null
         } catch {
           // Not knowing whether it changed is not knowing it did not.
-          return null;
+          return null
         }
       }
 
-      const headers = new Headers(kept.h);
+      const headers = new Headers(kept.h)
 
-      headers.set("Age", String(Math.floor((now - kept.at) / 1000)));
+      headers.set('Age', String(Math.floor((now - kept.at) / 1000)))
 
-      const etag = headers.get("ETag");
+      const etag = headers.get('ETag')
 
-      const stale = age >= kept.r * 1000;
+      const stale = age >= kept.r * 1000
 
-      if (kept.s === 200 && etag && matches(request.headers.get("If-None-Match"), etag)) {
-        return { response: new Response(null, { status: 304, headers }), stale };
+      if (kept.s === 200 && etag && matches(request.headers.get('If-None-Match'), etag)) {
+        return { response: new Response(null, { status: 304, headers }), stale }
       }
 
-      return { response: new Response(request.method === "HEAD" ? null : body, { status: kept.s, headers }), stale };
+      return { response: new Response(request.method === 'HEAD' ? null : body, { status: kept.s, headers }), stale }
     },
 
     busy(key) {
-      return inFlight.has(key);
+      return inFlight.has(key)
     },
 
     async keep(key, answer) {
-      const kept = keepable.get(answer);
+      const kept = keepable.get(answer)
 
       if (!kept) {
-        unkept.delete(key);
-        unkept.set(key, Date.now() + UNKEPT_MS);
+        unkept.delete(key)
+        unkept.set(key, Date.now() + UNKEPT_MS)
 
-        if (unkept.size > UNKEPT_CAP) unkept.delete(unkept.keys().next().value!);
+        if (unkept.size > UNKEPT_CAP) unkept.delete(unkept.keys().next().value!)
 
-        return;
+        return
       }
 
-      unkept.delete(key);
+      unkept.delete(key)
 
-      let body: string;
+      let body: string
 
       try {
-        body = utf8.decode(kept.body);
+        body = utf8.decode(kept.body)
       } catch {
         // Not text: sent, never kept.
-        return;
+        return
       }
 
-      const headers: [string, string][] = [];
+      const headers: [string, string][] = []
 
       answer.headers.forEach((value, name) => {
-        if (!NOT_KEPT.has(name.toLowerCase())) headers.push([name, value]);
-      });
+        if (!NOT_KEPT.has(name.toLowerCase())) headers.push([name, value])
+      })
 
-      const notFound = kept.status === 404 || kept.notFound;
-      const revalidate = notFound ? Math.min(kept.revalidate, NOT_FOUND_LIMIT) : kept.revalidate;
+      const notFound = kept.status === 404 || kept.notFound
+      const revalidate = notFound ? Math.min(kept.revalidate, NOT_FOUND_LIMIT) : kept.revalidate
       // The same windows the answer's Cache-Control gives a CDN.
-      const window = notFound ? NOT_FOUND_LIMIT : STALE_WINDOW;
-      const page: KeptPage = { s: kept.status, h: headers, v: kept.versions, at: Date.now(), r: revalidate, w: window };
+      const window = notFound ? NOT_FOUND_LIMIT : STALE_WINDOW
+      const page: KeptPage = { s: kept.status, h: headers, v: kept.versions, at: Date.now(), r: revalidate, w: window }
 
       try {
-        await store.set(`rsc-page|${key}`, `${JSON.stringify(page)}\n${body}`, Math.ceil(revalidate + window));
+        await store.set(`rsc-page|${key}`, `${JSON.stringify(page)}\n${body}`, Math.ceil(revalidate + window))
       } catch (error) {
-        pageStoreFailed(error);
+        pageStoreFailed(error)
       }
     },
 
     async once(key, render) {
-      const until = unkept.get(key);
+      const until = unkept.get(key)
 
       if (until !== undefined) {
-        if (until > Date.now()) return { led: true, value: await render() };
+        if (until > Date.now()) return { led: true, value: await render() }
 
-        unkept.delete(key);
+        unkept.delete(key)
       }
 
-      const pending = inFlight.get(key);
+      const pending = inFlight.get(key)
 
       if (pending) {
-        await pending.catch(() => {});
+        await pending.catch(() => {})
 
-        return { led: false };
+        return { led: false }
       }
 
-      const work = render();
+      const work = render()
 
-      inFlight.set(key, work);
+      inFlight.set(key, work)
 
       try {
-        return { led: true, value: await work };
+        return { led: true, value: await work }
       } finally {
-        inFlight.delete(key);
+        inFlight.delete(key)
       }
     },
-  };
+  }
 }

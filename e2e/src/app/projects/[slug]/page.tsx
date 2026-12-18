@@ -18,7 +18,9 @@ async function Project({ params }: { params: Promise<{ slug: string }> }) {
       <h1 id="project">Project {slug}</h1>
       <form action={renameProject}>
         <input type="hidden" name="to" value={slug === 'first' ? 'second' : 'first'} />
-        <button type="submit" id="rename">rename</button>
+        <button type="submit" id="rename">
+          rename
+        </button>
       </form>
     </>
   )

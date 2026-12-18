@@ -46,16 +46,24 @@ describe('describeRender', () => {
   })
 
   test('a page that read the request is not stored whole, with each read and where', () => {
-    const report = describeRender(facts({ reads: ['cookies() in Header', 'searchParams in Results'], calls: ['rpc("Shared.user")'] }))
+    const report = describeRender(
+      facts({ reads: ['cookies() in Header', 'searchParams in Results'], calls: ['rpc("Shared.user")'] }),
+    )
 
     expect(report).toMatchObject({ kind: 'shell', mark: '◐', label: 'Not stored whole' })
-    expect(report.reasons).toEqual(['reads cookies() in Header', 'reads searchParams in Results', 'calls rpc("Shared.user")'])
+    expect(report.reasons).toEqual([
+      'reads cookies() in Header',
+      'reads searchParams in Results',
+      'calls rpc("Shared.user")',
+    ])
     expect(report.production).toContain('<Suspense>')
     expect(report.production).toContain('fails the build')
   })
 
   test('a read a build answers plainly is not a reason the page is not stored', () => {
-    const report = describeRender(facts({ reads: ['prefetching() in Guard', 'requestClientIp()', 'requestFromCrawler() in Page'] }))
+    const report = describeRender(
+      facts({ reads: ['prefetching() in Guard', 'requestClientIp()', 'requestFromCrawler() in Page'] }),
+    )
 
     expect(report.kind).toBe('stored')
   })
@@ -70,19 +78,28 @@ describe('describeRender', () => {
   test('a [param] route that lists no urls says so beside the rest', () => {
     const report = describeRender(facts({ route: { ...page, unlisted: true }, reads: ['cookies() in Header'] }))
 
-    expect(report.reasons.at(-1)).toBe('a [param] route with no generateStaticParams: whatever reads its params streams too')
+    expect(report.reasons.at(-1)).toBe(
+      'a [param] route with no generateStaticParams: whatever reads its params streams too',
+    )
   })
 
   test('a revalidate page kept by a shared cache is a judgement, not a rule', () => {
-    const report = describeRender(facts({ route: { ...page, revalidate: 60 }, cache: { kept: true, detail: null }, calls: ['rpc("posts")'] }))
+    const report = describeRender(
+      facts({ route: { ...page, revalidate: 60 }, cache: { kept: true, detail: null }, calls: ['rpc("posts")'] }),
+    )
 
-    expect(report).toMatchObject({ kind: 'kept', label: 'Kept 60 s', reasons: ['revalidate: 60', 'calls rpc("posts"), sent with no session'] })
+    expect(report).toMatchObject({
+      kind: 'kept',
+      label: 'Kept 60 s',
+      reasons: ['revalidate: 60', 'calls rpc("posts"), sent with no session'],
+    })
     expect(report.basis).toContain('same check production makes')
   })
 
   test('a revalidate page says the build renders it, unless it opted out', () => {
     const kept = (route: Record<string, unknown>) =>
-      describeRender(facts({ route: { ...page, revalidate: 60, ...route }, cache: { kept: true, detail: null } })).production
+      describeRender(facts({ route: { ...page, revalidate: 60, ...route }, cache: { kept: true, detail: null } }))
+        .production
 
     expect(kept({})).toContain('Rendered at build')
     expect(kept({ prerender: false })).toContain('first visit (export const prerender = false)')
@@ -90,7 +107,13 @@ describe('describeRender', () => {
   })
 
   test('a revalidate page sent private for a read says the build will refuse it, and the way out', () => {
-    const report = describeRender(facts({ route: { ...page, revalidate: 60 }, cache: { kept: false, detail: 'cookies' }, reads: ['cookies() in Header'] }))
+    const report = describeRender(
+      facts({
+        route: { ...page, revalidate: 60 },
+        cache: { kept: false, detail: 'cookies' },
+        reads: ['cookies() in Header'],
+      }),
+    )
 
     expect(report.production).toContain('`vite build`')
     expect(report.production).toContain('export const prerender = false')
@@ -98,14 +121,25 @@ describe('describeRender', () => {
 
   test('a revalidate page sent private names the read the check refused it for', () => {
     const report = describeRender(
-      facts({ route: { ...page, revalidate: 60 }, cache: { kept: false, detail: 'cookies' }, reads: ['searchParams', 'cookies() in Header'] }),
+      facts({
+        route: { ...page, revalidate: 60 },
+        cache: { kept: false, detail: 'cookies' },
+        reads: ['searchParams', 'cookies() in Header'],
+      }),
     )
 
-    expect(report).toMatchObject({ kind: 'private', mark: 'ƒ', label: 'Private', reasons: ['revalidate: 60', 'reads cookies() in Header'] })
+    expect(report).toMatchObject({
+      kind: 'private',
+      mark: 'ƒ',
+      label: 'Private',
+      reasons: ['revalidate: 60', 'reads cookies() in Header'],
+    })
   })
 
   test('a revalidate page refused for something that is not a read says what', () => {
-    const report = describeRender(facts({ route: { ...page, revalidate: 60 }, cache: { kept: false, detail: 'set-cookie' } }))
+    const report = describeRender(
+      facts({ route: { ...page, revalidate: 60 }, cache: { kept: false, detail: 'set-cookie' } }),
+    )
 
     expect(report.reasons).toEqual(['revalidate: 60', 'the answer set a cookie'])
   })
@@ -125,7 +159,11 @@ describe('devRenders', () => {
   })
 
   test("a revalidate page's verdict is read off its headers", () => {
-    expect(cacheVerdict(new Headers({ 'Cache-Status': 'rsc-kit; fwd=bypass; detail=cookies', 'Cache-Control': 'private, no-store' }))).toEqual({
+    expect(
+      cacheVerdict(
+        new Headers({ 'Cache-Status': 'rsc-kit; fwd=bypass; detail=cookies', 'Cache-Control': 'private, no-store' }),
+      ),
+    ).toEqual({
       kept: false,
       detail: 'cookies',
     })
@@ -150,7 +188,13 @@ describe('devRenders', () => {
     }) as unknown as RouteManifest
 
   const ask = async (path: string) =>
-    (await (await observeRender(new Request(`http://app.test/_rsc/dev/render?path=${path}`), async () => new Response(null), manifest)).json()) as {
+    (await (
+      await observeRender(
+        new Request(`http://app.test/_rsc/dev/render?path=${path}`),
+        async () => new Response(null),
+        manifest,
+      )
+    ).json()) as {
       label: string
       reasons: string[]
     }
@@ -201,7 +245,11 @@ describe('devRenders', () => {
   test('an answer that is not a page is not remembered as one', async () => {
     const request = new Request('http://app.test/dashboard')
 
-    await observeRender(request, async () => new Response('{}', { headers: { 'Content-Type': 'application/json' } }), manifest)
+    await observeRender(
+      request,
+      async () => new Response('{}', { headers: { 'Content-Type': 'application/json' } }),
+      manifest,
+    )
 
     expect((await ask('/dashboard')).label).toBe('Not stored whole')
   })

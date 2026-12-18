@@ -252,4 +252,3 @@ describe('a store created above the form', () => {
     expect(pageRenders).toBe(before)
   })
 })
-

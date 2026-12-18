@@ -178,7 +178,10 @@ describe('what a port found offline', () => {
   test('a frozen page never visited falls back to the offline page, not ERR_FAILED', () => {
     // The frozen branch is cache-first with the network behind it; with
     // neither, it threw where every other navigation showed /offline.
-    const frozenBranch = source.slice(source.indexOf('FROZEN.has('), source.indexOf('event.respondWith(\n    fetch(request)'))
+    const frozenBranch = source.slice(
+      source.indexOf('FROZEN.has('),
+      source.indexOf('event.respondWith(\n    fetch(request)'),
+    )
 
     expect(frozenBranch).toContain('standIn(request)')
   })
@@ -186,7 +189,10 @@ describe('what a port found offline', () => {
   test('a precached page has its boot payload precached too, so it hydrates offline', () => {
     // The document alone is markup that never hydrates: the client fetches
     // its payload on boot, and nothing cached answered it.
-    const install = source.slice(source.indexOf("addEventListener('install'"), source.indexOf("addEventListener('activate'"))
+    const install = source.slice(
+      source.indexOf("addEventListener('install'"),
+      source.indexOf("addEventListener('activate'"),
+    )
 
     expect(install).toContain("headers: { 'X-RSC': '1' }")
     expect(install).toContain('cache.put(keyFor(warm), payload)')
@@ -198,13 +204,28 @@ describe('what a port found offline', () => {
   test('the precache is what boots the app, not everything in public/', async () => {
     const { bootsTheApp } = await import('../../src/vite')
 
-    for (const file of ['assets/index-abc.js', 'assets/index-abc.css', 'assets/inter-latin.woff2', 'manifest.webmanifest', 'icon-192.png', 'apple-icon.png', 'favicon.ico']) {
+    for (const file of [
+      'assets/index-abc.js',
+      'assets/index-abc.css',
+      'assets/inter-latin.woff2',
+      'manifest.webmanifest',
+      'icon-192.png',
+      'apple-icon.png',
+      'favicon.ico',
+    ]) {
       expect([file, bootsTheApp(file)]).toEqual([file, true])
     }
 
     // A megabyte before the first page: a webp encoder, the share card, a
     // photo. Cached the first time they are used instead.
-    for (const file of ['assets/encoder-abc.wasm', 'opengraph-image.png', 'twitter-image.png', 'assets/hero-abc.webp', 'assets/photo.jpg', 'assets/codec.wasm.js']) {
+    for (const file of [
+      'assets/encoder-abc.wasm',
+      'opengraph-image.png',
+      'twitter-image.png',
+      'assets/hero-abc.webp',
+      'assets/photo.jpg',
+      'assets/codec.wasm.js',
+    ]) {
       expect([file, bootsTheApp(file)]).toEqual([file, false])
     }
   })
@@ -221,7 +242,10 @@ describe('what a second port found offline', () => {
   test('an update is announced only when an older cache was swept', () => {
     // The first worker a visitor ever gets activates too, and announced a new
     // version on their second page with nothing to be new against.
-    const activate = source.slice(source.indexOf("addEventListener('activate'"), source.indexOf('async function tellTheOpenPages'))
+    const activate = source.slice(
+      source.indexOf("addEventListener('activate'"),
+      source.indexOf('async function tellTheOpenPages'),
+    )
 
     expect(activate).toContain('older.length > 0')
     expect(activate).toContain('swept ? tellTheOpenPages() : undefined')
@@ -243,7 +267,7 @@ describe('what a third pass found offline', () => {
 })
 
 describe('the offline page standing in for another url', () => {
-  test('answers that url\'s boot payload with its own, so the fallback hydrates', () => {
+  test("answers that url's boot payload with its own, so the fallback hydrates", () => {
     // The runtime boots the page in the address bar and asks for its
     // payload - the one thing nothing has. The offline page's payload is
     // what the document on screen is. A boot only: a navigation while
@@ -257,7 +281,10 @@ describe('the offline page standing in for another url', () => {
     // Both branches: the frozen one - a page the build stored that this
     // browser never visited - and the network-first one. The first fix
     // reached only the second, and /terms stood inert where /agent/x hydrated.
-    const frozenBranch = source.slice(source.indexOf('FROZEN.has('), source.indexOf('event.respondWith(\n    fetch(request)'))
+    const frozenBranch = source.slice(
+      source.indexOf('FROZEN.has('),
+      source.indexOf('event.respondWith(\n    fetch(request)'),
+    )
     const networkBranch = source.slice(source.indexOf('event.respondWith(\n    fetch(request)'))
 
     expect(frozenBranch).toContain('standIn(request)')
@@ -265,7 +292,7 @@ describe('the offline page standing in for another url', () => {
   })
 })
 
-describe('a stored document that may be the previous build\'s', () => {
+describe("a stored document that may be the previous build's", () => {
   // A deploy is how a page that "cannot have changed" changes. The old
   // worker went on serving the old document from its cache while the new
   // one installed - tens of seconds on a phone - and a page told 409 loaded
@@ -277,17 +304,18 @@ describe('a stored document that may be the previous build\'s', () => {
   function maybeStale(opts: { installing?: boolean; waiting?: boolean; serverBuild?: string | null }) {
     const body = source.match(/const maybeStale = ([\s\S]*?)\n}\n/)![1] + '\n}'
 
-    return new Function(
-      'self',
-      'serverBuild',
-      'hit',
-      `const fn = ${body}; return fn(hit)`,
-    ) as (self: unknown, serverBuild: string | null, hit: unknown) => boolean
+    return new Function('self', 'serverBuild', 'hit', `const fn = ${body}; return fn(hit)`) as (
+      self: unknown,
+      serverBuild: string | null,
+      hit: unknown,
+    ) => boolean
     // Bound per call below.
   }
 
   const copy = (build: string | null) => ({ headers: new Headers(build ? { 'X-RSC-Version': build } : {}) })
-  const self = (installing = false, waiting = false) => ({ registration: { installing: installing ? {} : null, waiting: waiting ? {} : null } })
+  const self = (installing = false, waiting = false) => ({
+    registration: { installing: installing ? {} : null, waiting: waiting ? {} : null },
+  })
 
   test('is served from the network once a page has reported the server on another build', () => {
     const fn = maybeStale({})
@@ -322,7 +350,7 @@ describe('a stored document that may be the previous build\'s', () => {
   })
 })
 
-describe("the worker reads its own cache and no other", () => {
+describe('the worker reads its own cache and no other', () => {
   // caches.match() searches every cache on the origin, the previous
   // worker's included until this one's activation sweeps it. A payload
   // request for the page was answered with the previous build's payload -
@@ -330,14 +358,18 @@ describe("the worker reads its own cache and no other", () => {
   // recover, on every tap after a deploy until the sweep landed.
   const source = SERVICE_WORKER('abc123abc123', ['/', '/login'], [], '/offline')
 
-  test('documents, payloads and the offline page come from this worker\'s cache', () => {
-    expect(source).toContain("const own = (key, options) => caches.open(CACHE).then((cache) => cache.match(key, options))")
+  test("documents, payloads and the offline page come from this worker's cache", () => {
+    expect(source).toContain(
+      'const own = (key, options) => caches.open(CACHE).then((cache) => cache.match(key, options))',
+    )
     expect(source).toContain('own(keyFor(request), MATCH)')
     expect(source).toContain('own(OFFLINE_URL)')
     // Only the content-addressed assets may come from any cache: the hash in
     // the name is the content, whichever worker stored it.
     // One in code, one in the comment that explains why.
-    const inCode = source.split('\n').filter((line) => !line.trimStart().startsWith('//') && line.includes('caches.match('))
+    const inCode = source
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('//') && line.includes('caches.match('))
 
     expect(inCode).toHaveLength(1)
     expect(source).toMatch(/if \(immutable\(url\)\) \{\s*event\.respondWith\(\s*caches\.match\(request\)/)
@@ -360,13 +392,20 @@ describe('an update always lands', () => {
     const stored = new Set<string>()
     let skippedWaiting = false
     const answer = (url: string) =>
-      opts.failing?.includes(url) ? Promise.reject(new Error('404')) : opts.hanging?.includes(url) ? new Promise<never>(() => {}) : Promise.resolve()
+      opts.failing?.includes(url)
+        ? Promise.reject(new Error('404'))
+        : opts.hanging?.includes(url)
+          ? new Promise<never>(() => {})
+          : Promise.resolve()
     const cache = {
       // Through the same network as a direct fetch.
       add: (url: string) => fetch(url).then(() => void stored.add(url)),
       // As the Cache API has it: all or nothing.
       addAll: (urls: string[]) => Promise.all(urls.map(answer)).then(() => urls.forEach((url) => stored.add(url))),
-      put: (key: Request | string) => (stored.add(typeof key === 'string' ? key : new URL(key.url).pathname + new URL(key.url).search), Promise.resolve()),
+      put: (key: Request | string) => (
+        stored.add(typeof key === 'string' ? key : new URL(key.url).pathname + new URL(key.url).search),
+        Promise.resolve()
+      ),
       match: async () => undefined,
     }
     const AbsoluteRequest = class extends Request {
@@ -382,7 +421,12 @@ describe('an update always lands', () => {
       clients: { claim: async () => {}, matchAll: async () => [] },
       importScripts: () => {},
     }
-    const caches = { open: async () => cache, keys: async () => [], delete: async () => true, match: async () => undefined }
+    const caches = {
+      open: async () => cache,
+      keys: async () => [],
+      delete: async () => true,
+      match: async () => undefined,
+    }
     const fetch = async (input: Request | string) => {
       await answer(new URL(typeof input === 'string' ? input : input.url, ORIGIN).pathname)
 
@@ -405,7 +449,9 @@ describe('an update always lands', () => {
     const { stored, skippedWaiting, warned } = await install({})
 
     expect(skippedWaiting).toBe(true)
-    expect([...stored]).toEqual(expect.arrayContaining(['/', '/login', '/assets/app.js', '/assets/app.css', '/offline']))
+    expect([...stored]).toEqual(
+      expect.arrayContaining(['/', '/login', '/assets/app.js', '/assets/app.css', '/offline']),
+    )
     expect(warned).toEqual([])
   })
 
@@ -446,7 +492,11 @@ describe('what the worker sends on to the network', () => {
     const fetch = (request: Request) => {
       seen.push({ url: new URL(request.url).pathname, rsc: !!request.headers.get('X-RSC') })
 
-      return Promise.resolve(new Response('fresh ' + seen.length, { headers: { 'Cache-Control': opts.storable ? 'public, max-age=0' : 'no-store' } }))
+      return Promise.resolve(
+        new Response('fresh ' + seen.length, {
+          headers: { 'Cache-Control': opts.storable ? 'public, max-age=0' : 'no-store' },
+        }),
+      )
     }
     const cache = {
       match: async () => undefined,
@@ -459,19 +509,34 @@ describe('what the worker sends on to the network', () => {
       clients: { claim: async () => {}, matchAll: async () => [] },
       skipWaiting: async () => {},
     }
-    const caches = { open: async () => cache, keys: async () => [], delete: async () => true, match: async () => undefined }
+    const caches = {
+      open: async () => cache,
+      keys: async () => [],
+      delete: async () => true,
+      match: async () => undefined,
+    }
     const AbsoluteRequest = class extends Request {
       constructor(input: string | Request, init?: RequestInit) {
         super(typeof input === 'string' ? new URL(input, ORIGIN) : input, init)
       }
     }
 
-    new Function('self', 'caches', 'fetch', 'Request', 'console', worker)(self, caches, fetch, AbsoluteRequest, { warn() {}, log() {}, error() {} })
+    new Function('self', 'caches', 'fetch', 'Request', 'console', worker)(self, caches, fetch, AbsoluteRequest, {
+      warn() {},
+      log() {},
+      error() {},
+    })
 
     // A navigation's request cannot be built with mode 'navigate'; this is its shape.
     const make = (target: string) =>
       opts.navigate
-        ? ({ url: ORIGIN + target, method: 'GET', mode: 'navigate', headers: new Headers(), clone: () => new Request(ORIGIN + target) } as unknown as Request)
+        ? ({
+            url: ORIGIN + target,
+            method: 'GET',
+            mode: 'navigate',
+            headers: new Headers(),
+            clone: () => new Request(ORIGIN + target),
+          } as unknown as Request)
         : new Request(ORIGIN + target, { headers: { 'X-RSC': '1' } })
     const answers: Promise<Response>[] = []
 
@@ -527,7 +592,9 @@ describe("the worker's version", () => {
   }
 
   test('changes when a stored page changes, though no file name did', () => {
-    expect(workerVersion(precache, storedWith('<h1>A</h1>'))).not.toBe(workerVersion(precache, storedWith('<h1>B</h1>')))
+    expect(workerVersion(precache, storedWith('<h1>A</h1>'))).not.toBe(
+      workerVersion(precache, storedWith('<h1>B</h1>')),
+    )
   })
 
   test('is the same for the same build, wherever it was written', () => {
@@ -588,7 +655,11 @@ describe('a site that moved to another origin', () => {
       }
     }
 
-    new Function('self', 'caches', 'fetch', 'Request', 'console', worker)(self, caches, fetch, AbsoluteRequest, { warn() {}, log() {}, error() {} })
+    new Function('self', 'caches', 'fetch', 'Request', 'console', worker)(self, caches, fetch, AbsoluteRequest, {
+      warn() {},
+      log() {},
+      error() {},
+    })
 
     let answer!: Promise<Response>
 

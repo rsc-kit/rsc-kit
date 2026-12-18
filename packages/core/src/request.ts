@@ -29,23 +29,22 @@
 // Scoped to the request, on the same store cache() uses. Two requests in
 // flight cannot see each other's headers.
 
-import { isCrawler } from "./crawler.js";
-import { wantsWhole } from "./whole.js";
-import { resolveScope } from "./revalidate.js";
-import { DRAFT_COOKIE } from "./headers.js";
+import { isCrawler } from './crawler.js'
+import { wantsWhole } from './whole.js'
+import { resolveScope } from './revalidate.js'
+import { DRAFT_COOKIE } from './headers.js'
 
-export type { ServedRequest } from "./served.js";
+export type { ServedRequest } from './served.js'
 
 /** What a host can supply: a real Request, or the parts of one. */
-export type RequestLike =
-  Request | { url: string; headers: Record<string, string>; ip?: string } | null;
+export type RequestLike = Request | { url: string; headers: Record<string, string>; ip?: string } | null
 
 interface Slot {
   /** False during a build: there is nothing to answer with. */
-  request: boolean;
-  url: string | null;
+  request: boolean
+  url: string | null
   /** True for a request that is not a read - a post, an action. Unknown is a read. */
-  writes?: boolean;
+  writes?: boolean
   /**
    * Held as Headers rather than as a Request.
    *
@@ -55,21 +54,21 @@ interface Slot {
    * happens to allow both, which is why rebuilding a Request looked fine until
    * it ran anywhere stricter — and what it loses is every cookie, silently.
    */
-  headers: Headers;
-  original: Request | null;
+  headers: Headers
+  original: Request | null
   /** The visitor's address, when the server knows it - see clientAddress(). */
-  ip: string | null;
+  ip: string | null
   /** Whether the request's X-Forwarded-Host and -Proto are believed - see forwardedTrusted(). */
-  forwarded: boolean;
+  forwarded: boolean
   /** The backend guard checks this request has passed - see guardsPassed(). */
-  guards: Set<string>;
+  guards: Set<string>
   /** This request's id on the backend's host calls - see requestRenderId(). */
-  render?: string;
+  render?: string
   /**
    * Whether anything asked. Only for the build's report — the classification
    * comes from the suspension, not from this.
    */
-  read: boolean;
+  read: boolean
   /**
    * What read it, in the order they did.
    *
@@ -78,7 +77,7 @@ interface Slot {
    * is "something in this page reached for the request", and finding which is
    * the part that takes an afternoon.
    */
-  readBy: string[];
+  readBy: string[]
   /**
    * The same reads with the component that made each one - `cookies() in
    * RootLayout` - taken from the stack at the moment of the read, which is
@@ -86,7 +85,7 @@ interface Slot {
    * the point it suspends. Only the build reads this. "Reads the request" is
    * a category; this is the line to open.
    */
-  readWhere: string[];
+  readWhere: string[]
   /**
    * Reads the server could not answer and React caught at a boundary - the
    * fallback is what got stored - with the component that made each:
@@ -94,7 +93,7 @@ interface Slot {
    * which attaches them to the route so a page stored as its own loading
    * screen says why.
    */
-  fallbacks: string[];
+  fallbacks: string[]
   /**
    * For a read made inside a cache()-wrapped helper: the components that
    * awaited that helper, first caller included. The helper runs once, so
@@ -102,100 +101,93 @@ interface Slot {
    * awaiter is a cache hit that never reaches the accessor. The one above
    * every boundary is usually one of the later ones.
    */
-  awaiters: Map<unknown, string[]>;
+  awaiters: Map<unknown, string[]>
   /** The cache()-wrapped helper whose body is running, while it runs. */
-  inHelper: unknown;
+  inHelper: unknown
   /** readWhere entry -> the helper it was read inside. */
-  readVia: Map<string, unknown>;
+  readVia: Map<string, unknown>
   /** Work to run once the answer is on its way - see after(). */
-  after: (() => unknown)[];
+  after: (() => unknown)[]
   /** Set once the host has taken that work: where anything queued later goes - see takeAfterWork(). */
-  afterTaken?: (work: Promise<void>) => void;
+  afterTaken?: (work: Promise<void>) => void
   /** The props the page was rendered with - its params and searchParams - for a region rendered inside it to read. */
-  pageProps?: Record<string, unknown>;
+  pageProps?: Record<string, unknown>
   /**
    * A render that may be kept by a shared cache (`export const revalidate`):
    * backend calls carry no session, and what reads the visitor is written
    * down so the answer can be judged once it is whole. Optional: a store
    * written by an older bundle has none of these.
    */
-  asNobody?: boolean;
+  asNobody?: boolean
   /** What read this visitor, with the component that did: `cookies() in Header`. */
-  perVisitor?: string[];
+  perVisitor?: string[]
   /** The tags of every cache() answer the render used, for the answer's Cache-Tag. */
-  tags?: string[];
+  tags?: string[]
   /** A build rendering a revalidate page, which keeps the tags it read with the copy it writes - see keepTagsAtBuild(). */
-  buildTags?: boolean;
+  buildTags?: boolean
   /** The version each of those tags had when it was first read, for a kept page to be checked against. */
-  tagVersions?: Record<string, number>;
+  tagVersions?: Record<string, number>
   /** React reported a failure inside the payload: the answer is not a page to keep. */
-  failed?: boolean;
+  failed?: boolean
   /** The render said notFound() inside its payload, where the browser's boundary shows not-found.tsx. */
-  saidNotFound?: boolean;
+  saidNotFound?: boolean
   /**
    * An action asked to check its input rather than run - see checkOnly().
    * `target` is the backend function a generated stub calls, sent `validate`
    * once; null for an action of the app's own, whose body is skipped instead.
    */
-  checking?: { fields: string[]; target: string | null; sent: boolean };
+  checking?: { fields: string[]; target: string | null; sent: boolean }
   /** The page an action was posted from, while it runs - see actionPage(). */
-  actionPage?: ActionPage;
+  actionPage?: ActionPage
   /** An action is running - see inAction(). */
-  action?: boolean;
+  action?: boolean
   /** The visitor arrived in draft mode, their cookie checked - see drafting(). */
-  draft?: boolean;
+  draft?: boolean
 }
 
 /** A page by its url and the params its route matched, for a backend to build its request from. */
 export interface ActionPage {
-  url: string;
-  params: Record<string, string>;
+  url: string
+  params: Record<string, string>
 }
 
-const SCOPE = Symbol.for("@rsc-kit/core.request-scope");
+const SCOPE = Symbol.for('@rsc-kit/core.request-scope')
 
 /**
  * The accessors themselves and the plumbing under them: frames to walk past
  * on the way to the component that called.
  */
 const NOT_A_CALLER = new Set([
-  "never",
+  'never',
   // A thenable's own method: the read is named by what it was for.
-  "then",
-  "cache",
-  "noteAwaiter",
-  "withHelper",
-  "noteRequestRead",
-  "recordRead",
-  "readVisitor",
-  "requestClientIp",
-  "requestFromCrawler",
-  "prefetching",
-  "caller",
-  "slot",
-  "cookies",
-  "headers",
-  "connection",
-  "searchParams",
-  "request",
-  "url",
-  "parseParams",
-  "parseSearchParams",
-  "parseBody",
-  "get",
-  "set",
-  "has",
-]);
+  'then',
+  'cache',
+  'noteAwaiter',
+  'withHelper',
+  'noteRequestRead',
+  'recordRead',
+  'readVisitor',
+  'requestClientIp',
+  'requestFromCrawler',
+  'prefetching',
+  'caller',
+  'slot',
+  'cookies',
+  'headers',
+  'connection',
+  'searchParams',
+  'request',
+  'url',
+  'parseParams',
+  'parseSearchParams',
+  'parseBody',
+  'get',
+  'set',
+  'has',
+])
 
 /** The accessors a component calls by name. One calling another is plumbing, not a second read. */
-const ACCESSORS = new Set([
-  "cookies",
-  "headers",
-  "connection",
-  "searchParams",
-  "request",
-  "url",
-]);
+const ACCESSORS = new Set(['cookies', 'headers', 'connection', 'searchParams', 'request', 'url'])
 
 /**
  * The nearest named function above the accessor on the stack, and whether
@@ -209,31 +201,25 @@ const ACCESSORS = new Set([
  * past; an anonymous frame is skipped rather than reported as `<anonymous>`.
  */
 function caller(own: string): { name: string | null; nested: boolean } {
-  const stack = new Error().stack ?? "";
-  let accessors = 0;
-  let helper: string | null = null;
+  const stack = new Error().stack ?? ''
+  let accessors = 0
+  let helper: string | null = null
 
-  for (const line of stack.split("\n")) {
-    const match = /^\s*at (?:async )?([^\s(]+)/.exec(line);
+  for (const line of stack.split('\n')) {
+    const match = /^\s*at (?:async )?([^\s(]+)/.exec(line)
 
-    if (!match) continue;
+    if (!match) continue
 
-    const name = match[1]!.split(".").pop()!;
+    const name = match[1]!.split('.').pop()!
 
     // A frame with no function name prints its location instead - `js:6054:8`
     // - which is not a name to report.
-    if (!/^[\w$]+$/.test(name)) continue;
+    if (!/^[\w$]+$/.test(name)) continue
 
-    if (ACCESSORS.has(name)) accessors++;
-    if (
-      NOT_A_CALLER.has(name) ||
-      name === "<anonymous>" ||
-      name === "Object" ||
-      name === "Promise"
-    )
-      continue;
+    if (ACCESSORS.has(name)) accessors++
+    if (NOT_A_CALLER.has(name) || name === '<anonymous>' || name === 'Object' || name === 'Promise') continue
 
-    const nested = accessors > (ACCESSORS.has(own) ? 1 : 0);
+    const nested = accessors > (ACCESSORS.has(own) ? 1 : 0)
 
     // A function that is not a component - getCurrentUser, wrapped in
     // cache() - is the shared helper the read lives in. Named, because with
@@ -241,62 +227,62 @@ function caller(own: string): { name: string | null; nested: boolean } {
     // every other caller of the helper is invisible to the stack. The helper
     // is what they have in common.
     if (/^[a-z_$]/.test(name) && !/^use[A-Z]/.test(name)) {
-      helper ??= name;
+      helper ??= name
 
-      continue;
+      continue
     }
 
     return {
       name: helper && helper !== name ? `${helper} (from ${name})` : name,
       nested,
-    };
+    }
   }
 
-  return { name: helper, nested: accessors > (ACCESSORS.has(own) ? 1 : 0) };
+  return { name: helper, nested: accessors > (ACCESSORS.has(own) ? 1 : 0) }
 }
 
 function recordRead(store: Slot, by: string): void {
-  if (!store.readBy.includes(by)) store.readBy.push(by);
+  if (!store.readBy.includes(by)) store.readBy.push(by)
 
   // Older stores, written by a bundle built before this field existed.
-  store.readWhere ??= [];
+  store.readWhere ??= []
 
-  const { name, nested } = caller(by.replace(/\(.*$/, ""));
+  const { name, nested } = caller(by.replace(/\(.*$/, ''))
 
-  if (nested) return;
+  if (nested) return
 
-  const entry = name ? `${by} in ${name}` : by;
+  const entry = name ? `${by} in ${name}` : by
 
-  if (!store.readWhere.includes(entry)) store.readWhere.push(entry);
-  if (store.inHelper) (store.readVia ??= new Map()).set(entry, store.inHelper);
+  if (!store.readWhere.includes(entry)) store.readWhere.push(entry)
+  if (store.inHelper) (store.readVia ??= new Map()).set(entry, store.inHelper)
 }
 
-const globals = globalThis as Record<symbol | string, unknown>;
+const globals = globalThis as Record<symbol | string, unknown>
 
-let ready: Promise<void> | null = null;
+let ready: Promise<void> | null = null
 
 interface Scope {
-  getStore(): Slot | undefined;
-  run<T>(store: Slot, fn: () => T): T;
+  getStore(): Slot | undefined
+  run<T>(store: Slot, fn: () => T): T
 }
 
 function scope(): Scope | null {
-  return (globals[SCOPE] as Scope | undefined) ?? null;
+  return (globals[SCOPE] as Scope | undefined) ?? null
 }
 
 function slot(): Slot {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
   if (!store) {
     throw new Error(
-      "No request in scope. headers() and cookies() are for a render — middleware, a layout, " +
-        "a page — and there is nothing to read outside one.",
-    );
+      'No request in scope. headers() and cookies() are for a render — middleware, a layout, ' +
+        'a page — and there is nothing to read outside one.',
+    )
   }
 
-  store.read = true;
+  store.read = true
 
-  return store;
+  return store
 }
 
 /**
@@ -306,29 +292,29 @@ function slot(): Slot {
  * needing one instead, and rendered on demand rather than frozen.
  */
 export async function headers(): Promise<Headers> {
-  const store = slot();
+  const store = slot()
 
-  readVisitor(store, "headers()");
+  readVisitor(store, 'headers()')
 
-  return store.request ? store.headers : never("headers()");
+  return store.request ? store.headers : never('headers()')
 }
 
 /** How a cookie should be written. The names browsers use. */
 export interface CookieOptions {
-  path?: string;
-  domain?: string;
-  maxAge?: number;
-  expires?: Date;
-  httpOnly?: boolean;
-  secure?: boolean;
-  sameSite?: "strict" | "lax" | "none";
-  partitioned?: boolean;
+  path?: string
+  domain?: string
+  maxAge?: number
+  expires?: Date
+  httpOnly?: boolean
+  secure?: boolean
+  sameSite?: 'strict' | 'lax' | 'none'
+  partitioned?: boolean
 }
 
 /** One cookie as the request carried it: the shape Next's `cookies().get()` returns. */
 export interface RequestCookie {
-  name: string;
-  value: string;
+  name: string
+  value: string
 }
 
 /**
@@ -342,9 +328,9 @@ export interface RequestCookie {
  * not.
  */
 export interface Cookies {
-  get(name: string): RequestCookie | undefined;
-  has(name: string): boolean;
-  getAll(): RequestCookie[];
+  get(name: string): RequestCookie | undefined
+  has(name: string): boolean
+  getAll(): RequestCookie[]
   /**
    * Write one on the response.
    *
@@ -356,14 +342,14 @@ export interface Cookies {
    * Either call shape Next takes: `set(name, value, options)` or
    * `set({ name, value, ...options })`.
    */
-  set(name: string, value: string, options?: CookieOptions): void;
-  set(cookie: RequestCookie & CookieOptions): void;
+  set(name: string, value: string, options?: CookieOptions): void
+  set(cookie: RequestCookie & CookieOptions): void
   /** Write one that expires immediately. Same rule about where. */
-  delete(name: string, options?: CookieOptions): void;
+  delete(name: string, options?: CookieOptions): void
 }
 
 /** Kept for the name it had when it could only read. */
-export type ReadonlyCookies = Cookies;
+export type ReadonlyCookies = Cookies
 
 /**
  * The response being built, while it can still be changed.
@@ -375,8 +361,8 @@ export type ReadonlyCookies = Cookies;
  * are already on the wire; setting one there is refused rather than dropped.
  */
 interface Draft {
-  headers: Headers;
-  sealed: boolean;
+  headers: Headers
+  sealed: boolean
   /**
    * What this request wrote to the jar, over what it arrived with: a value,
    * or null for a deletion. Read back by `cookies()` for the rest of the
@@ -387,42 +373,42 @@ interface Draft {
    * the sidebar re-rendered with the cookie the request arrived with, and
    * showed the old choice until a reload.
    */
-  cookies: Map<string, string | null>;
+  cookies: Map<string, string | null>
 }
 
-const DRAFT = Symbol.for("@rsc-kit/core.response-draft");
+const DRAFT = Symbol.for('@rsc-kit/core.response-draft')
 
-let draftReady: Promise<void> | null = null;
+let draftReady: Promise<void> | null = null
 
 interface DraftScope {
-  getStore(): Draft | undefined;
-  run<T>(store: Draft, fn: () => T): T;
+  getStore(): Draft | undefined
+  run<T>(store: Draft, fn: () => T): T
 }
 
 function draft(): DraftScope | null {
-  return (globals[DRAFT] as DraftScope | undefined) ?? null;
+  return (globals[DRAFT] as DraftScope | undefined) ?? null
 }
 
 /** The open draft, or an explanation of why there is not one. */
 function writable(what: string): Draft {
-  const open = draft()?.getStore();
+  const open = draft()?.getStore()
 
   if (!open) {
     throw new Error(
       `${what} needs a response that has not been sent. Middleware and server actions have one; ` +
-        "a script outside a request does not.",
-    );
+        'a script outside a request does not.',
+    )
   }
 
   if (open.sealed) {
     throw new Error(
       `${what} was called after the response had been sent. Headers go out before the render ` +
-        "starts — that is what makes the first paint fast — so set them in middleware, which " +
-        "runs before it.",
-    );
+        'starts — that is what makes the first paint fast — so set them in middleware, which ' +
+        'runs before it.',
+    )
   }
 
-  return open;
+  return open
 }
 
 /**
@@ -443,21 +429,17 @@ function writable(what: string): Draft {
  */
 function sealable(draft: Draft): Headers {
   const guard =
-    (method: "set" | "append" | "delete") =>
+    (method: 'set' | 'append' | 'delete') =>
     (...args: [string, string]) => {
-      writable("responseHeaders()");
+      writable('responseHeaders()')
 
-      return (draft.headers[method] as (...a: string[]) => void)(...args);
-    };
+      return (draft.headers[method] as (...a: string[]) => void)(...args)
+    }
 
   const proxy: Headers = new Proxy(draft.headers, {
     get(target, property, receiver) {
-      if (
-        property === "set" ||
-        property === "append" ||
-        property === "delete"
-      ) {
-        return guard(property);
+      if (property === 'set' || property === 'append' || property === 'delete') {
+        return guard(property)
       }
 
       // A maplike forEach passes the object it was called on as the third
@@ -465,21 +447,18 @@ function sealable(draft: Draft): Headers {
       // Headers — a live, unguarded reference handed out by the very method
       // meant to be read-only. Substituted for the proxy so there is no way
       // through.
-      if (property === "forEach") {
-        return (
-          fn: (value: string, key: string, parent: Headers) => void,
-          thisArg?: unknown,
-        ) =>
-          target.forEach((value, key) => fn.call(thisArg, value, key, proxy));
+      if (property === 'forEach') {
+        return (fn: (value: string, key: string, parent: Headers) => void, thisArg?: unknown) =>
+          target.forEach((value, key) => fn.call(thisArg, value, key, proxy))
       }
 
-      const value = Reflect.get(target, property, receiver);
+      const value = Reflect.get(target, property, receiver)
 
-      return typeof value === "function" ? value.bind(target) : value;
+      return typeof value === 'function' ? value.bind(target) : value
     },
-  });
+  })
 
-  return proxy;
+  return proxy
 }
 
 /**
@@ -490,39 +469,39 @@ function sealable(draft: Draft): Headers {
  * reads do not set cookies; said once, not dropped silently.
  */
 export function passSetCookies(setCookies: string[]): void {
-  if (setCookies.length === 0) return;
+  if (setCookies.length === 0) return
 
-  const open = draft()?.getStore();
+  const open = draft()?.getStore()
 
-  if (!open) return;
+  if (!open) return
 
   if (open.sealed) {
     if (!warnedLateCookie) {
-      warnedLateCookie = true;
+      warnedLateCookie = true
       console.warn(
-        "[rsc-kit] the backend set a cookie while answering a call made after the response was sent, " +
-          "so it cannot reach the browser. Set cookies from an action or middleware.",
-      );
+        '[rsc-kit] the backend set a cookie while answering a call made after the response was sent, ' +
+          'so it cannot reach the browser. Set cookies from an action or middleware.',
+      )
     }
 
-    return;
+    return
   }
 
   for (const cookie of setCookies) {
-    open.headers.append("Set-Cookie", cookie);
+    open.headers.append('Set-Cookie', cookie)
 
     // The jar a later cookies() read sees: this request's own write.
-    const pair = cookie.split(";", 1)[0] ?? "";
-    const at = pair.indexOf("=");
+    const pair = cookie.split(';', 1)[0] ?? ''
+    const at = pair.indexOf('=')
 
-    if (at > 0) open.cookies.set(pair.slice(0, at).trim(), pair.slice(at + 1).trim());
+    if (at > 0) open.cookies.set(pair.slice(0, at).trim(), pair.slice(at + 1).trim())
   }
 }
 
-let warnedLateCookie = false;
+let warnedLateCookie = false
 
 export function responseHeaders(): Headers {
-  return sealable(writable("responseHeaders()"));
+  return sealable(writable('responseHeaders()'))
 }
 
 /**
@@ -537,22 +516,22 @@ export async function withResponseDraft<T>(
 ): Promise<T> {
   if (!globals[DRAFT]) {
     draftReady ??= resolveScope().then((resolved) => {
-      globals[DRAFT] ??= resolved as unknown as DraftScope;
-    });
+      globals[DRAFT] ??= resolved as unknown as DraftScope
+    })
 
-    await draftReady;
+    await draftReady
   }
 
-  const open: Draft = { headers: new Headers(), sealed: false, cookies: new Map() };
+  const open: Draft = { headers: new Headers(), sealed: false, cookies: new Map() }
 
   return await draft()!.run(open, () =>
     run({
       taken: () => open.headers,
       seal: () => {
-        open.sealed = true;
+        open.sealed = true
       },
     }),
-  );
+  )
 }
 
 /**
@@ -564,45 +543,41 @@ export async function withResponseDraft<T>(
  * `session=attacker; Path=/; HttpOnly; x` serializes to a header whose *first*
  * pair is a session cookie the caller chose, and the browser reads the first.
  */
-const COOKIE_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+const COOKIE_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/
 
 /** No separator may appear in an attribute either, for the same reason. */
-const COOKIE_ATTRIBUTE = /[;,\r\n]/;
+const COOKIE_ATTRIBUTE = /[;,\r\n]/
 
 /** `name=value; Path=/; HttpOnly` — the header a browser expects. */
-export function serializeCookie(cookie: {
-  name: string;
-  value: string;
-  options: CookieOptions;
-}): string {
+export function serializeCookie(cookie: { name: string; value: string; options: CookieOptions }): string {
   if (!COOKIE_NAME.test(cookie.name)) {
     throw new Error(
       `Not a usable cookie name: ${JSON.stringify(cookie.name)}. ` +
         "A name is a token — letters, digits and !#$%&'*+-.^_`|~ — with no spaces, " +
-        "semicolons or equals signs. Nothing escapes them, so one cannot be encoded around.",
-    );
+        'semicolons or equals signs. Nothing escapes them, so one cannot be encoded around.',
+    )
   }
 
   if (cookie.options.sameSite !== undefined) {
-    const value = String(cookie.options.sameSite).toLowerCase();
+    const value = String(cookie.options.sameSite).toLowerCase()
 
-    if (value !== "strict" && value !== "lax" && value !== "none") {
+    if (value !== 'strict' && value !== 'lax' && value !== 'none') {
       throw new Error(
         `Not a SameSite value: ${JSON.stringify(cookie.options.sameSite)}. ` +
-          "It is written into the header as given, so anything else becomes further attributes.",
-      );
+          'It is written into the header as given, so anything else becomes further attributes.',
+      )
     }
   }
 
   for (const [attribute, value] of [
-    ["path", cookie.options.path],
-    ["domain", cookie.options.domain],
+    ['path', cookie.options.path],
+    ['domain', cookie.options.domain],
   ] as const) {
-    if (typeof value === "string" && COOKIE_ATTRIBUTE.test(value)) {
+    if (typeof value === 'string' && COOKIE_ATTRIBUTE.test(value)) {
       throw new Error(
         `The cookie ${attribute} ${JSON.stringify(value)} contains a separator. ` +
-          "It would be read as further attributes rather than as part of this one.",
-      );
+          'It would be read as further attributes rather than as part of this one.',
+      )
     }
   }
 
@@ -610,100 +585,97 @@ export function serializeCookie(cookie: {
   // header verbatim. Checked apart from the others because a date has commas
   // in it by definition - "Sun, 20 Sep 2026 14:49:56 GMT" - and the general
   // check refused every Expires ever written.
-  const expires = cookie.options.expires?.toUTCString();
+  const expires = cookie.options.expires?.toUTCString()
 
-  if (typeof expires === "string" && /[;\r\n]/.test(expires)) {
+  if (typeof expires === 'string' && /[;\r\n]/.test(expires)) {
     throw new Error(
       `The cookie expires ${JSON.stringify(expires)} contains a separator. ` +
-        "It would be read as further attributes rather than as part of this one.",
-    );
+        'It would be read as further attributes rather than as part of this one.',
+    )
   }
 
-  const parts = [`${cookie.name}=${encodeURIComponent(cookie.value)}`];
-  const o = cookie.options;
+  const parts = [`${cookie.name}=${encodeURIComponent(cookie.value)}`]
+  const o = cookie.options
 
-  if (o.maxAge !== undefined) parts.push(`Max-Age=${Math.floor(o.maxAge)}`);
-  if (o.expires) parts.push(`Expires=${o.expires.toUTCString()}`);
+  if (o.maxAge !== undefined) parts.push(`Max-Age=${Math.floor(o.maxAge)}`)
+  if (o.expires) parts.push(`Expires=${o.expires.toUTCString()}`)
   // Defaulted, because a cookie without one is scoped to the path that set it
   // — a session written by an action posted to /login would not be sent for any other page.
-  parts.push(`Path=${o.path ?? "/"}`);
-  if (o.domain) parts.push(`Domain=${o.domain}`);
-  if (o.sameSite)
-    parts.push(`SameSite=${o.sameSite[0].toUpperCase()}${o.sameSite.slice(1)}`);
-  if (o.secure) parts.push("Secure");
-  if (o.httpOnly) parts.push("HttpOnly");
-  if (o.partitioned) parts.push("Partitioned");
+  parts.push(`Path=${o.path ?? '/'}`)
+  if (o.domain) parts.push(`Domain=${o.domain}`)
+  if (o.sameSite) parts.push(`SameSite=${o.sameSite[0].toUpperCase()}${o.sameSite.slice(1)}`)
+  if (o.secure) parts.push('Secure')
+  if (o.httpOnly) parts.push('HttpOnly')
+  if (o.partitioned) parts.push('Partitioned')
 
-  return parts.join("; ");
+  return parts.join('; ')
 }
 
 export async function cookies(): Promise<Cookies> {
   // Named before the await, because `headers()` never settles during a build —
   // nothing after this line runs there, and the reason would be recorded as
   // headers() for a call nobody wrote.
-  const store = slot();
+  const store = slot()
 
-  if (!store.request) recordRead(store, "cookies()");
+  if (!store.request) recordRead(store, 'cookies()')
 
-  readVisitor(store, "cookies()");
+  readVisitor(store, 'cookies()')
 
-  const parsed = parseCookies((await headers()).get("cookie") ?? "");
+  const parsed = parseCookies((await headers()).get('cookie') ?? '')
 
   // What arrived, then what this request wrote over it. Read at each call
   // rather than once: a write between two reads is the case that matters.
   const jar = (): Record<string, string> => {
-    const written = draft()?.getStore()?.cookies;
+    const written = draft()?.getStore()?.cookies
 
-    if (!written?.size) return parsed;
+    if (!written?.size) return parsed
 
-    const merged = { ...parsed };
+    const merged = { ...parsed }
 
     for (const [name, value] of written) {
-      if (value === null) delete merged[name];
-      else merged[name] = value;
+      if (value === null) delete merged[name]
+      else merged[name] = value
     }
 
-    return merged;
-  };
+    return merged
+  }
 
-  const write = (
-    name: string,
-    value: string,
-    options: CookieOptions = {},
-  ): void => {
-    const open = writable("cookies().set()");
+  const write = (name: string, value: string, options: CookieOptions = {}): void => {
+    const open = writable('cookies().set()')
 
     // Appended, never set: several cookies on one response are several
     // Set-Cookie headers, and replacing would leave only the last.
-    open.headers.append("Set-Cookie", serializeCookie({ name, value, options }));
+    open.headers.append('Set-Cookie', serializeCookie({ name, value, options }))
 
     // A cookie told to expire is one the browser will not send back.
     const gone =
-      options.maxAge !== undefined ? options.maxAge <= 0 : options.expires !== undefined && options.expires.getTime() <= Date.now();
+      options.maxAge !== undefined
+        ? options.maxAge <= 0
+        : options.expires !== undefined && options.expires.getTime() <= Date.now()
 
-    open.cookies.set(name, gone ? null : value);
-  };
+    open.cookies.set(name, gone ? null : value)
+  }
 
   return {
     get: (name) => {
-      const current = jar();
+      const current = jar()
 
       // Own keys only: `in` found "constructor" in any jar.
-      return Object.hasOwn(current, name) ? { name, value: current[name] } : undefined;
+      return Object.hasOwn(current, name) ? { name, value: current[name] } : undefined
     },
     has: (name) => Object.hasOwn(jar(), name),
     getAll: () => Object.entries(jar()).map(([name, value]) => ({ name, value })),
     set: (nameOrCookie: string | (RequestCookie & CookieOptions), value?: string, options?: CookieOptions) => {
-      if (typeof nameOrCookie === "string") return write(nameOrCookie, value ?? "", options);
+      if (typeof nameOrCookie === 'string') return write(nameOrCookie, value ?? '', options)
 
-      const { name, value: v, ...rest } = nameOrCookie;
+      const { name, value: v, ...rest } = nameOrCookie
 
-      return write(name, v, rest);
+      return write(name, v, rest)
     },
     // Expired rather than removed: a browser drops a cookie when it is told
     // one has already passed, and there is no other way to say it.
-    delete: (name, options = {}) => write(name, "", { ...options, maxAge: 0 }),
-  };
+    delete: (name, options = {}) => write(name, '', { ...options, maxAge: 0 }),
+  }
 }
 
 /**
@@ -713,11 +685,11 @@ export async function cookies(): Promise<Cookies> {
  * a socket, not a request. Use headers() and cookies(), which work everywhere.
  */
 export async function request(): Promise<Request | null> {
-  const store = slot();
+  const store = slot()
 
-  readVisitor(store, "request()");
+  readVisitor(store, 'request()')
 
-  return store.request ? store.original : never("request()");
+  return store.request ? store.original : never('request()')
 }
 
 /**
@@ -752,13 +724,13 @@ export async function request(): Promise<Request | null> {
  * The same name and behaviour as Next's `connection()`.
  */
 export async function connection(): Promise<void> {
-  const store = slot();
+  const store = slot()
 
-  readVisitor(store, "connection()");
+  readVisitor(store, 'connection()')
 
   // No request means a build. Suspend rather than continue, the same way
   // headers() and cookies() do.
-  if (!store.request) return never("connection()");
+  if (!store.request) return never('connection()')
 }
 
 /**
@@ -768,14 +740,14 @@ export async function connection(): Promise<void> {
  * the render it serves is per request already.
  */
 export function requestSearch(): string | null {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (!store?.request || !store.url) return null;
+  if (!store?.request || !store.url) return null
 
   try {
-    return new URL(store.url, "http://rsc.invalid").search;
+    return new URL(store.url, 'http://rsc.invalid').search
   } catch {
-    return null;
+    return null
   }
 }
 
@@ -790,13 +762,13 @@ export function requestSearch(): string | null {
  * not ask in such a render.
  */
 export function requestClientIp(): string | null {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (!store?.request) return null;
+  if (!store?.request) return null
 
-  readVisitor(store, "requestClientIp()");
+  readVisitor(store, 'requestClientIp()')
 
-  return store.ip;
+  return store.ip
 }
 
 /**
@@ -817,16 +789,16 @@ export function requestClientIp(): string | null {
  * remembered it as where they were going, and the next sign-in landed there.
  */
 export function prefetching(): boolean {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
   // Never an action. The header is the visitor's to send, and on a post it
   // told the backend to put their session back as it was - after the action
   // had run, so an attempt it counted there was an attempt that never happened.
-  if (!store?.request) return false;
+  if (!store?.request) return false
 
-  readVisitor(store, "prefetching()");
+  readVisitor(store, 'prefetching()')
 
-  return !store.writes && !store.actionPage && store.headers.get("x-rsc-prefetch") === "1";
+  return !store.writes && !store.actionPage && store.headers.get('x-rsc-prefetch') === '1'
 }
 
 /**
@@ -843,11 +815,11 @@ export function prefetching(): boolean {
  * own id is not one. A prerender has no request, so it never makes one.
  */
 export function requestRenderId(): string | null {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (!store?.request) return null;
+  if (!store?.request) return null
 
-  return (store.render ??= crypto.randomUUID());
+  return (store.render ??= crypto.randomUUID())
 }
 
 /**
@@ -856,9 +828,9 @@ export function requestRenderId(): string | null {
  * renders; an app turns draft mode on with `@rsc-kit/core/draft`.
  */
 export function markDraft(): void {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (store?.request) store.draft = true;
+  if (store?.request) store.draft = true
 }
 
 /**
@@ -873,11 +845,11 @@ export function markDraft(): void {
  * kept - so asking cannot make a page dynamic.
  */
 export function drafting(): boolean {
-  const written = draft()?.getStore()?.cookies.get(DRAFT_COOKIE);
+  const written = draft()?.getStore()?.cookies.get(DRAFT_COOKIE)
 
-  if (written !== undefined) return written !== null;
+  if (written !== undefined) return written !== null
 
-  return scope()?.getStore()?.draft === true;
+  return scope()?.getStore()?.draft === true
 }
 
 /**
@@ -888,9 +860,9 @@ export function drafting(): boolean {
  * one answer - asked once.
  */
 export function guardsPassed(): Set<string> | null {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  return store?.request ? store.guards : null;
+  return store?.request ? store.guards : null
 }
 
 /**
@@ -902,21 +874,21 @@ export function guardsPassed(): Set<string> | null {
  * never stored for everyone anyway.
  */
 export function requestPageUrl(): string | null {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (!store?.request || !store.url) return null;
+  if (!store?.request || !store.url) return null
 
   try {
-    const url = new URL(store.url);
-    const host = store.forwarded ? trustedHop(store.headers.get("x-forwarded-host")) ?? undefined : undefined;
-    const forwarded = store.forwarded ? trustedHop(store.headers.get("x-forwarded-proto")) ?? undefined : undefined;
-    const proto = forwarded === "http" || forwarded === "https" ? forwarded : url.protocol.slice(0, -1);
+    const url = new URL(store.url)
+    const host = store.forwarded ? (trustedHop(store.headers.get('x-forwarded-host')) ?? undefined) : undefined
+    const forwarded = store.forwarded ? (trustedHop(store.headers.get('x-forwarded-proto')) ?? undefined) : undefined
+    const proto = forwarded === 'http' || forwarded === 'https' ? forwarded : url.protocol.slice(0, -1)
 
     // Rebuilt rather than assigned to url.host, which keeps this server's
     // port when the forwarded name has none.
-    return host ? new URL(url.pathname + url.search, `${proto}://${host}`).href : url.href;
+    return host ? new URL(url.pathname + url.search, `${proto}://${host}`).href : url.href
   } catch {
-    return null;
+    return null
   }
 }
 
@@ -928,12 +900,12 @@ export function requestPageUrl(): string | null {
  * no forwarded header from another machine.
  */
 export function trustedHops(): number {
-  const value = typeof process !== "undefined" ? process.env.RSC_TRUST_FORWARDED?.trim().toLowerCase() : undefined;
+  const value = typeof process !== 'undefined' ? process.env.RSC_TRUST_FORWARDED?.trim().toLowerCase() : undefined
 
-  if (!value) return 0;
-  if (value === "true") return 1;
+  if (!value) return 0
+  if (value === 'true') return 1
 
-  return /^[1-9][0-9]?$/.test(value) ? Number(value) : 0;
+  return /^[1-9][0-9]?$/.test(value) ? Number(value) : 0
 }
 
 /**
@@ -953,31 +925,34 @@ export function trustedHops(): number {
  */
 export function clientAddress(from: Exclude<RequestLike, null>): string | null {
   const read = (name: string): string | null =>
-    from instanceof Request ? from.headers.get(name) : (from.headers[name] ?? null);
-  const hops = trustedHops();
+    from instanceof Request ? from.headers.get(name) : (from.headers[name] ?? null)
+  const hops = trustedHops()
 
   if (hops > 0) {
-    const chain = (read("x-forwarded-for") ?? "").split(",").map((hop) => hop.trim()).filter(Boolean);
-    const visitor = chain.length > 0 ? chain[Math.max(0, chain.length - hops)] : read("x-real-ip")?.trim();
+    const chain = (read('x-forwarded-for') ?? '')
+      .split(',')
+      .map((hop) => hop.trim())
+      .filter(Boolean)
+    const visitor = chain.length > 0 ? chain[Math.max(0, chain.length - hops)] : read('x-real-ip')?.trim()
 
-    if (visitor) return visitor;
+    if (visitor) return visitor
   }
 
-  return peerAddress(from);
+  return peerAddress(from)
 }
 
 /** The address the connection came from, as the server put it on the request, or null. */
 function peerAddress(from: Exclude<RequestLike, null>): string | null {
-  let ip: unknown;
+  let ip: unknown
 
   try {
-    ip = (from as { ip?: unknown }).ip;
+    ip = (from as { ip?: unknown }).ip
   } catch {
     // A getter that throws for a request with no socket behind it.
-    ip = undefined;
+    ip = undefined
   }
 
-  return typeof ip === "string" && ip !== "" ? ip : null;
+  return typeof ip === 'string' && ip !== '' ? ip : null
 }
 
 /**
@@ -996,18 +971,18 @@ function peerAddress(from: Exclude<RequestLike, null>): string | null {
  * a proxy, and a socket is reachable only from this machine.
  */
 export function forwardedTrusted(from: Exclude<RequestLike, null>): boolean {
-  if (trustedHops() > 0) return true;
+  if (trustedHops() > 0) return true
 
-  const peer = peerAddress(from);
+  const peer = peerAddress(from)
 
-  return peer === null || /^(127\.|::1$|::ffff:127\.)/.test(peer);
+  return peer === null || /^(127\.|::1$|::ffff:127\.)/.test(peer)
 }
 
 /** X-Forwarded-Host or -Proto, when it is to be believed - see forwardedTrusted() and trustedHop(). */
-export function forwarded(request: Request, name: "host" | "proto"): string | null {
-  if (!forwardedTrusted(request)) return null;
+export function forwarded(request: Request, name: 'host' | 'proto'): string | null {
+  if (!forwardedTrusted(request)) return null
 
-  return trustedHop(request.headers.get("x-forwarded-" + name));
+  return trustedHop(request.headers.get('x-forwarded-' + name))
 }
 
 /**
@@ -1021,11 +996,14 @@ export function forwarded(request: Request, name: "host" | "proto"): string | nu
  * do, writes one value, and that is the answer either way.
  */
 function trustedHop(value: string | null | undefined): string | null {
-  const chain = (value ?? "").split(",").map((hop) => hop.trim()).filter(Boolean);
+  const chain = (value ?? '')
+    .split(',')
+    .map((hop) => hop.trim())
+    .filter(Boolean)
 
-  if (chain.length === 0) return null;
+  if (chain.length === 0) return null
 
-  return chain[Math.max(0, chain.length - Math.max(1, trustedHops()))] ?? null;
+  return chain[Math.max(0, chain.length - Math.max(1, trustedHops()))] ?? null
 }
 
 /**
@@ -1036,13 +1014,13 @@ function trustedHop(value: string | null | undefined): string | null {
  * and shows a crawler something else is not kept.
  */
 export function requestFromCrawler(): boolean {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (!store?.request) return false;
+  if (!store?.request) return false
 
-  readVisitor(store, "requestFromCrawler()");
+  readVisitor(store, 'requestFromCrawler()')
 
-  return isCrawler(store.headers.get("user-agent"));
+  return isCrawler(store.headers.get('user-agent'))
 }
 
 /**
@@ -1051,42 +1029,42 @@ export function requestFromCrawler(): boolean {
  * and for a browser that asked for the page whole because it runs no script.
  */
 export function deliveringToCrawler(): boolean {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  return Boolean(store?.request && wantsWhole(store.headers));
+  return Boolean(store?.request && wantsWhole(store.headers))
 }
 
 /** The url this request was made to, whichever way the host supplied it. */
 export async function url(): Promise<string | null> {
-  const store = slot();
+  const store = slot()
 
-  return store.request ? store.url : never("url()");
+  return store.request ? store.url : never('url()')
 }
 
 function parseCookies(header: string): Record<string, string> {
-  const out: Record<string, string> = {};
+  const out: Record<string, string> = {}
 
-  for (const part of header.split(";")) {
-    const eq = part.indexOf("=");
+  for (const part of header.split(';')) {
+    const eq = part.indexOf('=')
 
-    if (eq === -1) continue;
+    if (eq === -1) continue
 
-    const name = part.slice(0, eq).trim();
+    const name = part.slice(0, eq).trim()
 
-    if (!name) continue;
+    if (!name) continue
 
     // Decoded because that is how they were written. A malformed escape is
     // left as it arrived rather than throwing the render away.
-    const raw = part.slice(eq + 1).trim();
+    const raw = part.slice(eq + 1).trim()
 
     try {
-      out[name] = decodeURIComponent(raw);
+      out[name] = decodeURIComponent(raw)
     } catch {
-      out[name] = raw;
+      out[name] = raw
     }
   }
 
-  return out;
+  return out
 }
 
 /**
@@ -1096,28 +1074,21 @@ function parseCookies(header: string): Record<string, string> {
  * caught rather than silently frozen holding whatever the machine that built
  * it happened to send.
  */
-export async function withRequest<T>(
-  from: RequestLike,
-  run: () => Promise<T>,
-): Promise<T> {
+export async function withRequest<T>(from: RequestLike, run: () => Promise<T>): Promise<T> {
   if (!globals[SCOPE]) {
     ready ??= resolveScope().then((resolved) => {
-      globals[SCOPE] ??= resolved as unknown as Scope;
-    });
+      globals[SCOPE] ??= resolved as unknown as Scope
+    })
 
-    await ready;
+    await ready
   }
 
-  const isRequest = from instanceof Request;
+  const isRequest = from instanceof Request
   const store: Slot = {
     request: from !== null,
     url: from ? (isRequest ? from.url : from.url) : null,
-    writes: isRequest && from.method !== "GET" && from.method !== "HEAD",
-    headers: from
-      ? isRequest
-        ? from.headers
-        : new Headers(from.headers)
-      : new Headers(),
+    writes: isRequest && from.method !== 'GET' && from.method !== 'HEAD',
+    headers: from ? (isRequest ? from.headers : new Headers(from.headers)) : new Headers(),
     original: isRequest ? from : null,
     ip: from ? clientAddress(from) : null,
     forwarded: from ? forwardedTrusted(from) : false,
@@ -1130,9 +1101,9 @@ export async function withRequest<T>(
     inHelper: null,
     readVia: new Map(),
     after: [],
-  };
+  }
 
-  return await scope()!.run(store, run);
+  return await scope()!.run(store, run)
 }
 
 /**
@@ -1144,11 +1115,11 @@ export async function withRequest<T>(
  * about them, and cannot be handed to the next as though it were theirs.
  */
 export function withoutRequest<T>(run: () => T): T {
-  const requests = scope();
-  const drafts = draft();
-  const bare = drafts ? () => drafts.run(undefined as never, run) : run;
+  const requests = scope()
+  const drafts = draft()
+  const bare = drafts ? () => drafts.run(undefined as never, run) : run
 
-  return requests ? requests.run(undefined as never, bare) : bare();
+  return requests ? requests.run(undefined as never, bare) : bare()
 }
 
 /**
@@ -1163,19 +1134,19 @@ export function withoutRequest<T>(run: () => T): T {
  * it is the same visitor, asking about a different url.
  */
 export async function withUrl<T>(href: string, run: () => Promise<T>): Promise<T> {
-  const store = slot();
+  const store = slot()
 
-  if (!store.request) return await run();
+  if (!store.request) return await run()
 
   // The same request with one field answered differently, not a copy of it:
   // what the render inside notes - a failure, a tag, a read of the visitor -
   // is noted on the request, where whoever sends the answer looks for it. A
   // copy kept every field that was first written inside to itself.
   const view = new Proxy(store, {
-    get: (target, key, receiver) => (key === "url" ? href : Reflect.get(target, key, receiver)),
-  });
+    get: (target, key, receiver) => (key === 'url' ? href : Reflect.get(target, key, receiver)),
+  })
 
-  return await scope()!.run(view, run);
+  return await scope()!.run(view, run)
 }
 
 /**
@@ -1195,11 +1166,11 @@ export async function withUrl<T>(href: string, run: () => Promise<T>): Promise<T
  * Request to this key; anything else answers nothing, and the request is its
  * own.
  */
-export const UNPROBED = Symbol.for("rsc-kit.unprobed");
+export const UNPROBED = Symbol.for('rsc-kit.unprobed')
 
 /** The request's url, read by the engine rather than the route. */
 export function urlOf(request: Request): string {
-  return ((request as unknown as Record<symbol, Request | undefined>)[UNPROBED] ?? request).url;
+  return ((request as unknown as Record<symbol, Request | undefined>)[UNPROBED] ?? request).url
 }
 
 /**
@@ -1215,11 +1186,11 @@ export function urlOf(request: Request): string {
  * property read and nothing else.
  */
 export function noteRequestRead(by: string): void {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (!store) return;
+  if (!store) return
 
-  recordRead(store, by);
+  recordRead(store, by)
 }
 
 /**
@@ -1229,23 +1200,23 @@ export function noteRequestRead(by: string): void {
  * has no use for. The first read is the one a refusal names.
  */
 function readVisitor(store: Slot, by: string): void {
-  const observe = globals[OBSERVED_READS] as ((read: string) => void) | undefined;
+  const observe = globals[OBSERVED_READS] as ((read: string) => void) | undefined
 
-  if (!store.request || !(store.asNobody || observe)) return;
+  if (!store.request || !(store.asNobody || observe)) return
 
-  const { name, nested } = caller(by.replace(/\(.*$/, ""));
-  const entry = name ? `${by} in ${name}` : by;
+  const { name, nested } = caller(by.replace(/\(.*$/, ''))
+  const entry = name ? `${by} in ${name}` : by
 
   // `vite dev`'s badge, and only there: what this render read, for the page
   // to say why it would not be stored. A read through another accessor is
   // that accessor's - cookies() reads through headers().
-  if (observe && !nested) observe(entry);
+  if (observe && !nested) observe(entry)
 
-  if (!store.asNobody) return;
+  if (!store.asNobody) return
 
-  const list = (store.perVisitor ??= []);
+  const list = (store.perVisitor ??= [])
 
-  if (!list.includes(entry)) list.push(entry);
+  if (!list.includes(entry)) list.push(entry)
 }
 
 /**
@@ -1253,7 +1224,7 @@ function readVisitor(store: Slot, by: string): void {
  * because the engine's modules are bundled more than once, and unset in every
  * other process, where a read costs this one property lookup.
  */
-const OBSERVED_READS = Symbol.for("rsc-kit.observed-reads");
+const OBSERVED_READS = Symbol.for('rsc-kit.observed-reads')
 
 /**
  * The request that is open, as one that arrived without the visitor's
@@ -1264,20 +1235,20 @@ const OBSERVED_READS = Symbol.for("rsc-kit.observed-reads");
  * all see the stripped copy, and it is returned for the handler.
  */
 export function withoutVisitorCookies(request: Request): Request {
-  const headers = new Headers(request.headers);
+  const headers = new Headers(request.headers)
 
-  headers.delete("cookie");
+  headers.delete('cookie')
 
-  const stripped = new Request(request, { headers });
-  const store = scope()?.getStore();
+  const stripped = new Request(request, { headers })
+  const store = scope()?.getStore()
 
   if (store?.request) {
-    store.headers = headers;
-    store.original = stripped;
-    store.asNobody = true;
+    store.headers = headers
+    store.original = stripped
+    store.asNobody = true
   }
 
-  return stripped;
+  return stripped
 }
 
 /**
@@ -1288,9 +1259,9 @@ export function withoutVisitorCookies(request: Request): Request {
  * visitor is written down for pageCache to judge.
  */
 export function renderAsNobody(): void {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (store?.request) store.asNobody = true;
+  if (store?.request) store.asNobody = true
 }
 
 /**
@@ -1300,27 +1271,29 @@ export function renderAsNobody(): void {
  * mark the rest of their request. Says what it read of the visitor and
  * whether React reported a failure, either of which makes it not one to share.
  */
-export async function renderedAsNobody<T>(run: () => Promise<T>): Promise<{ value: T; read: string[]; failed: boolean }> {
-  const store = slot();
+export async function renderedAsNobody<T>(
+  run: () => Promise<T>,
+): Promise<{ value: T; read: string[]; failed: boolean }> {
+  const store = slot()
 
-  if (!store.request) return { value: await run(), read: [], failed: false };
+  if (!store.request) return { value: await run(), read: [], failed: false }
 
-  const own: Record<string | symbol, unknown> = { asNobody: true, perVisitor: [], failed: false };
+  const own: Record<string | symbol, unknown> = { asNobody: true, perVisitor: [], failed: false }
   const view = new Proxy(store, {
     get: (target, key, receiver) => (key in own ? own[key] : Reflect.get(target, key, receiver)),
     set: (target, key, value, receiver) => {
       if (key in own) {
-        own[key] = value;
+        own[key] = value
 
-        return true;
+        return true
       }
 
-      return Reflect.set(target, key, value, receiver);
+      return Reflect.set(target, key, value, receiver)
     },
-  });
-  const value = await scope()!.run(view, run);
+  })
+  const value = await scope()!.run(view, run)
 
-  return { value, read: own.perVisitor as string[], failed: own.failed === true };
+  return { value, read: own.perVisitor as string[], failed: own.failed === true }
 }
 
 /**
@@ -1329,14 +1302,14 @@ export async function renderedAsNobody<T>(run: () => Promise<T>): Promise<{ valu
  * so a changed(tag) since the build is a miss. A no-op in a request's scope.
  */
 export function keepTagsAtBuild(): void {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (store && !store.request) store.buildTags = true;
+  if (store && !store.request) store.buildTags = true
 }
 
 /** Whether the render that is open is one renderAsNobody() marked. */
 export function renderingAsNobody(): boolean {
-  return scope()?.getStore()?.asNobody === true;
+  return scope()?.getStore()?.asNobody === true
 }
 
 /**
@@ -1345,19 +1318,19 @@ export function renderingAsNobody(): boolean {
  * mark nobody can read is a call that runs.
  */
 export function beginCheck(fields: string[], target: string | null): boolean {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (!store) return false;
+  if (!store) return false
 
-  store.checking = { fields, target, sent: false };
+  store.checking = { fields, target, sent: false }
 
-  return true;
+  return true
 }
 
 export function endCheck(): void {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (store) store.checking = undefined;
+  if (store) store.checking = undefined
 }
 
 /**
@@ -1369,15 +1342,15 @@ export function endCheck(): void {
  * none to read. The page the form was on is what the guard is about.
  */
 export function postedFrom(page: ActionPage | null): void {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (!store) return;
+  if (!store) return
 
-  store.actionPage = page ?? undefined;
+  store.actionPage = page ?? undefined
 
   // A page named is an action running. Clearing the page does not end the
   // action - markAction(false) does.
-  if (page) store.action = true;
+  if (page) store.action = true
 }
 
 /**
@@ -1388,9 +1361,9 @@ export function postedFrom(page: ActionPage | null): void {
  * action all the same, and its host calls must go alone - see inAction().
  */
 export function markAction(running: boolean): void {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (store) store.action = running || undefined;
+  if (store) store.action = running || undefined
 }
 
 /**
@@ -1399,22 +1372,22 @@ export function markAction(running: boolean): void {
  * signed nobody in.
  */
 export function inAction(): boolean {
-  return scope()?.getStore()?.action === true;
+  return scope()?.getStore()?.action === true
 }
 
 /** The page the action running now was posted from, or null outside one. */
 export function actionPage(): ActionPage | null {
-  return scope()?.getStore()?.actionPage ?? null;
+  return scope()?.getStore()?.actionPage ?? null
 }
 
 /** The fields the check running now asks about; empty outside one. */
 export function checkedFields(): string[] {
-  return scope()?.getStore()?.checking?.fields ?? [];
+  return scope()?.getStore()?.checking?.fields ?? []
 }
 
 /** Whether the action running now is only being checked: its body must not run. */
 export function checkingOnly(): boolean {
-  return scope()?.getStore()?.checking !== undefined;
+  return scope()?.getStore()?.checking !== undefined
 }
 
 /**
@@ -1423,17 +1396,18 @@ export function checkingOnly(): boolean {
  * makes runs as it always does.
  */
 export function checkedCall(name: string): string[] | null {
-  const checking = scope()?.getStore()?.checking;
+  const checking = scope()?.getStore()?.checking
 
-  if (!checking || checking.target !== name) return null;
+  if (!checking || checking.target !== name) return null
 
   // A stub makes one call. A second to the same function is not the stub's,
   // and sending it unmarked would run what was only to be checked.
-  if (checking.sent) throw new Error(`Host call ${JSON.stringify(name)} was made twice while its input was being checked.`);
+  if (checking.sent)
+    throw new Error(`Host call ${JSON.stringify(name)} was made twice while its input was being checked.`)
 
-  checking.sent = true;
+  checking.sent = true
 
-  return checking.fields;
+  return checking.fields
 }
 
 /**
@@ -1442,34 +1416,34 @@ export function checkedCall(name: string): string[] | null {
  * lets a CDN purge it then. A no-op anywhere else.
  */
 export function noteCacheTags(tags: readonly string[], versions: Record<string, number> = {}): void {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (!store || !(store.request ? store.asNobody : store.buildTags) || tags.length === 0) return;
+  if (!store || !(store.request ? store.asNobody : store.buildTags) || tags.length === 0) return
 
-  const list = (store.tags ??= []);
-  const seen = (store.tagVersions ??= {});
+  const list = (store.tags ??= [])
+  const seen = (store.tagVersions ??= {})
 
   for (const tag of tags) {
-    if (!list.includes(tag)) list.push(tag);
+    if (!list.includes(tag)) list.push(tag)
     // The first read wins: a tag that moved mid-render leaves the older
     // version on the kept page, so the next lookup sees the move and misses.
-    if (!(tag in seen)) seen[tag] = versions[tag] ?? 0;
+    if (!(tag in seen)) seen[tag] = versions[tag] ?? 0
   }
 }
 
 /** The version of each tag noteCacheTags() collected, as it was first read. */
 export function cacheTagVersionsRead(): Record<string, number> {
-  return { ...(scope()?.getStore()?.tagVersions ?? {}) };
+  return { ...(scope()?.getStore()?.tagVersions ?? {}) }
 }
 
 /** The tags noteCacheTags() collected in the render that is open, in order. */
 export function cacheTagsRead(): string[] {
-  return scope()?.getStore()?.tags ?? [];
+  return scope()?.getStore()?.tags ?? []
 }
 
 /** What read the visitor in a render renderAsNobody() marked, in order. */
 export function visitorReads(): string[] {
-  return scope()?.getStore()?.perVisitor ?? [];
+  return scope()?.getStore()?.perVisitor ?? []
 }
 
 /**
@@ -1478,9 +1452,9 @@ export function visitorReads(): string[] {
  * throws on that row. A no-op outside a request.
  */
 export function noteRenderFailure(): void {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (store) store.failed = true;
+  if (store) store.failed = true
 }
 
 /**
@@ -1488,28 +1462,28 @@ export function noteRenderFailure(): void {
  * browser shows not-found.tsx, and a cache must keep it no longer than a 404.
  */
 export function noteNotFoundRow(): void {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (store) store.saidNotFound = true;
+  if (store) store.saidNotFound = true
 }
 
 /** Whether noteNotFoundRow() was called in the scope that is open. */
 export function notFoundRowSent(): boolean {
-  return scope()?.getStore()?.saidNotFound === true;
+  return scope()?.getStore()?.saidNotFound === true
 }
 
 /** Whether noteRenderFailure() was called in the scope that is open. */
 export function renderFailed(): boolean {
-  return scope()?.getStore()?.failed === true;
+  return scope()?.getStore()?.failed === true
 }
 
 function never(by: string): Promise<never> {
-  const store = slot();
+  const store = slot()
 
-  store.read = true;
-  recordRead(store, by);
+  store.read = true
+  recordRead(store, by)
 
-  return new Promise(() => {});
+  return new Promise(() => {})
 }
 
 /**
@@ -1518,7 +1492,7 @@ function never(by: string): Promise<never> {
  * For the prerenderer, which opens one with no request and asks afterwards.
  */
 export function requestWasRead(): boolean {
-  return scope()?.getStore()?.read ?? false;
+  return scope()?.getStore()?.read ?? false
 }
 
 /**
@@ -1528,18 +1502,18 @@ export function requestWasRead(): boolean {
  * visitor rather than only that it is.
  */
 export function requestReadBy(): string[] {
-  return scope()?.getStore()?.readBy ?? [];
+  return scope()?.getStore()?.readBy ?? []
 }
 
 /** A read React caught at a boundary during SSR: `useSearchParams() in Query`. */
 export function noteFallback(text: string): void {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (!store) return;
+  if (!store) return
 
-  store.fallbacks ??= [];
+  store.fallbacks ??= []
 
-  if (!store.fallbacks.includes(text)) store.fallbacks.push(text);
+  if (!store.fallbacks.includes(text)) store.fallbacks.push(text)
 }
 
 /**
@@ -1559,12 +1533,12 @@ export function noteFallback(text: string): void {
  * gone. Outside a request - a build - the work runs at once.
  */
 export function after(work: () => unknown): void {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
   if (!store || !store.request) {
-    void Promise.resolve().then(work).catch(reportAfter);
+    void Promise.resolve().then(work).catch(reportAfter)
 
-    return;
+    return
   }
 
   // The answer already exists and the host has taken what was queued for
@@ -1572,12 +1546,16 @@ export function after(work: () => unknown): void {
   // streams. Queued, it waited for a second taking that never came, and the
   // audit row it was to write was dropped without a word.
   if (store.afterTaken) {
-    store.afterTaken(Promise.resolve().then(work).then(() => {}, reportAfter));
+    store.afterTaken(
+      Promise.resolve()
+        .then(work)
+        .then(() => {}, reportAfter),
+    )
 
-    return;
+    return
   }
 
-  store.after.push(work);
+  store.after.push(work)
 }
 
 /**
@@ -1586,17 +1564,17 @@ export function after(work: () => unknown): void {
  * a purge of every name an action changed.
  */
 export function requestKey(): object | null {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  return store?.request ? store : null;
+  return store?.request ? store : null
 }
 
 // For purge.ts, which @rsc-kit/core/changed brings into client code and so
 // cannot import this file: the two calls it needs, on the global.
-(globalThis as Record<symbol, unknown>)[Symbol.for("rsc-kit.after")] = { after, requestKey };
+;(globalThis as Record<symbol, unknown>)[Symbol.for('rsc-kit.after')] = { after, requestKey }
 
 function reportAfter(error: unknown): void {
-  console.error("[rsc-kit] after() work failed:", error);
+  console.error('[rsc-kit] after() work failed:', error)
 }
 
 /**
@@ -1606,29 +1584,27 @@ function reportAfter(error: unknown): void {
  * queued and given to `late`, which is where a Worker's waitUntil goes.
  */
 export function takeAfterWork(late: (work: Promise<void>) => void = () => {}): Promise<void> | null {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (!store) return null;
+  if (!store) return null
 
   // From here on after() runs its work at once and hands it to `late`.
-  store.afterTaken = late;
+  store.afterTaken = late
 
-  if (store.after.length === 0) return null;
+  if (store.after.length === 0) return null
 
-  const work = store.after.splice(0);
+  const work = store.after.splice(0)
 
-  return Promise.allSettled(
-    work.map((run) => Promise.resolve().then(run)),
-  ).then((results) => {
+  return Promise.allSettled(work.map((run) => Promise.resolve().then(run))).then((results) => {
     for (const result of results) {
-      if (result.status === "rejected") reportAfter(result.reason);
+      if (result.status === 'rejected') reportAfter(result.reason)
     }
-  });
+  })
 }
 
 /** The reads caught at a boundary during this render, with their components. */
 export function requestFallbacks(): string[] {
-  return scope()?.getStore()?.fallbacks ?? [];
+  return scope()?.getStore()?.fallbacks ?? []
 }
 
 /**
@@ -1636,37 +1612,37 @@ export function requestFallbacks(): string[] {
  * or miss, so a read the helper makes can name everyone who waited for it.
  */
 export function noteAwaiter(helper: unknown): void {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (!store) return;
+  if (!store) return
 
-  const { name } = caller("cache");
+  const { name } = caller('cache')
 
-  if (!name) return;
+  if (!name) return
 
-  store.awaiters ??= new Map();
+  store.awaiters ??= new Map()
 
-  const list = store.awaiters.get(helper) ?? [];
+  const list = store.awaiters.get(helper) ?? []
 
-  if (!list.includes(name)) list.push(name);
+  if (!list.includes(name)) list.push(name)
 
-  store.awaiters.set(helper, list);
+  store.awaiters.set(helper, list)
 }
 
 /** Run a cache()-wrapped helper's body, so a read inside it is filed under the helper. */
 export function withHelper<T>(helper: unknown, run: () => T): T {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (!store) return run();
+  if (!store) return run()
 
-  const before = store.inHelper;
+  const before = store.inHelper
 
-  store.inHelper = helper;
+  store.inHelper = helper
 
   try {
-    return run();
+    return run()
   } finally {
-    store.inHelper = before;
+    store.inHelper = before
   }
 }
 
@@ -1678,23 +1654,21 @@ export function withHelper<T>(helper: unknown, run: () => T): T {
  * that blocks.
  */
 export function requestReadWhere(): string[] {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (!store?.readWhere?.length) return store?.readBy ?? [];
+  if (!store?.readWhere?.length) return store?.readBy ?? []
 
   return store.readWhere.map((entry) => {
-    const helper = store.readVia?.get(entry);
-    const awaiters = helper ? store.awaiters?.get(helper) : undefined;
+    const helper = store.readVia?.get(entry)
+    const awaiters = helper ? store.awaiters?.get(helper) : undefined
 
-    if (!awaiters || awaiters.length < 2) return entry;
+    if (!awaiters || awaiters.length < 2) return entry
 
     const names =
-      awaiters.length === 2
-        ? awaiters.join(" and ")
-        : awaiters.slice(0, -1).join(", ") + " and " + awaiters.at(-1);
+      awaiters.length === 2 ? awaiters.join(' and ') : awaiters.slice(0, -1).join(', ') + ' and ' + awaiters.at(-1)
 
-    return `${entry.split(" in ")[0]} awaited by ${names}`;
-  });
+    return `${entry.split(' in ')[0]} awaited by ${names}`
+  })
 }
 
 /**
@@ -1708,27 +1682,33 @@ export function requestReadWhere(): string[] {
 export async function searchParams(): Promise<URLSearchParams> {
   // Named before the await, so the build reports the call someone wrote rather
   // than url(), which this happens to be built on.
-  const store = slot();
+  const store = slot()
 
-  if (!store.request && !store.readBy.includes("searchParams()")) {
-    store.readBy.push("searchParams()");
+  if (!store.request && !store.readBy.includes('searchParams()')) {
+    store.readBy.push('searchParams()')
   }
 
   // Not a read of the visitor - a kept page may vary by its query - but one a
   // build cannot answer, which is what `vite dev`'s badge is asked about.
   // React's development build awaits every promise a component is handed, to
   // describe it to the devtools, and that is no read the page made.
-  if (store.request && globals[OBSERVED_READS] && !/\b(serializeDebugThenable|renderDebugModel)\b/.test(new Error().stack ?? "")) {
+  if (
+    store.request &&
+    globals[OBSERVED_READS] &&
+    !/\b(serializeDebugThenable|renderDebugModel)\b/.test(new Error().stack ?? '')
+  ) {
     // An awaited prop is read from the job queue, where no component is on
     // the stack, only the plumbing that started the read.
-    const { name } = caller("searchParams");
+    const { name } = caller('searchParams')
 
-    (globals[OBSERVED_READS] as (read: string) => void)(name && /^[A-Z]/.test(name) ? `searchParams in ${name}` : "searchParams");
+    ;(globals[OBSERVED_READS] as (read: string) => void)(
+      name && /^[A-Z]/.test(name) ? `searchParams in ${name}` : 'searchParams',
+    )
   }
 
-  const from = await url();
+  const from = await url()
 
-  return from ? new URL(from).searchParams : new URLSearchParams();
+  return from ? new URL(from).searchParams : new URLSearchParams()
 }
 
 /**
@@ -1740,12 +1720,12 @@ export async function searchParams(): Promise<URLSearchParams> {
  * them here and the section reads them back, whichever way it was rendered.
  */
 export function notePageProps(props: Record<string, unknown>): void {
-  const store = scope()?.getStore();
+  const store = scope()?.getStore()
 
-  if (store) store.pageProps = props;
+  if (store) store.pageProps = props
 }
 
 /** The page's props as noted by the engine; empty outside a page render. */
 export function currentPageProps(): Record<string, unknown> {
-  return scope()?.getStore()?.pageProps ?? {};
+  return scope()?.getStore()?.pageProps ?? {}
 }

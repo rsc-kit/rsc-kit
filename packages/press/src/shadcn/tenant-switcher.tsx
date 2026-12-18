@@ -28,12 +28,7 @@ function TenantAvatar({ tenant }: { tenant: Tenant }) {
 }
 
 /** The sidebar's header in a panel with tenants: who you are working for, and the others you could be. */
-export function TenantSwitcher({
-  tenants,
-  current,
-  label,
-  choose,
-}: TenantSwitcherProps) {
+export function TenantSwitcher({ tenants, current, label, choose }: TenantSwitcherProps) {
   const { isMobile } = useSidebar()
   const [pending, start] = useTransition()
 
@@ -53,11 +48,18 @@ export function TenantSwitcher({
             <TenantAvatar tenant={current} />
             <div className="grid flex-1 text-left text-sm leading-tight">
               <span className="truncate font-medium">{current.name}</span>
-              {current.description && <span className="truncate text-xs text-muted-foreground">{current.description}</span>}
+              {current.description && (
+                <span className="truncate text-xs text-muted-foreground">{current.description}</span>
+              )}
             </div>
             <ChevronsUpDown className="ml-auto" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent className="min-w-56 rounded-lg" align="start" side={isMobile ? 'bottom' : 'right'} sideOffset={4}>
+          <DropdownMenuContent
+            className="min-w-56 rounded-lg"
+            align="start"
+            side={isMobile ? 'bottom' : 'right'}
+            sideOffset={4}
+          >
             <DropdownMenuGroup>
               <DropdownMenuLabel className="text-xs text-muted-foreground">{label}</DropdownMenuLabel>
               {tenants.map((tenant) => (
@@ -65,7 +67,9 @@ export function TenantSwitcher({
                   key={tenant.id}
                   className="gap-2 p-2"
                   disabled={pending}
-                  onClick={() => tenant.id !== current.id && askToLeave(() => start(async () => void (await choose(tenant.id))))}
+                  onClick={() =>
+                    tenant.id !== current.id && askToLeave(() => start(async () => void (await choose(tenant.id))))
+                  }
                 >
                   <TenantAvatar tenant={tenant} />
                   <span className="flex-1 truncate">{tenant.name}</span>

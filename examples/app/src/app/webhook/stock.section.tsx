@@ -14,7 +14,12 @@ export default section(
     return (
       <p id="stock">
         <strong>{left}</strong> in stock
-        {restocked > 0 && <small> — restocked {restocked} time{restocked === 1 ? '' : 's'}</small>}
+        {restocked > 0 && (
+          <small>
+            {' '}
+            — restocked {restocked} time{restocked === 1 ? '' : 's'}
+          </small>
+        )}
       </p>
     )
   },

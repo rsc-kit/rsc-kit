@@ -16,7 +16,9 @@ export default function HoneypotPage() {
       <form action={subscribe}>
         <input name="email" defaultValue="ann@example.com" />
         <Honeypot />
-        <button type="submit" id="subscribe">subscribe</button>
+        <button type="submit" id="subscribe">
+          subscribe
+        </button>
       </form>
       <Suspense fallback={<p>…</p>}>
         <Saw />

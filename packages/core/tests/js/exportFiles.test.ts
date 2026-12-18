@@ -21,11 +21,20 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
-const stored = (at: string, name: string, answer: { status?: number; body: string; varies?: boolean; type?: string }) => {
+const stored = (
+  at: string,
+  name: string,
+  answer: { status?: number; body: string; varies?: boolean; type?: string },
+) => {
   mkdirSync(join(at, ...name.split('/').slice(0, -1)), { recursive: true })
   writeFileSync(
     join(at, name + '.api.json'),
-    JSON.stringify({ status: answer.status ?? 200, headers: [['content-type', answer.type ?? 'text/plain']], body: answer.body, varies: answer.varies ?? false }),
+    JSON.stringify({
+      status: answer.status ?? 200,
+      headers: [['content-type', answer.type ?? 'text/plain']],
+      body: answer.body,
+      varies: answer.varies ?? false,
+    }),
   )
 }
 

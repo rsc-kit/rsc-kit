@@ -1,4 +1,4 @@
-"use client";
+'use client'
 
 /**
  * The nonce the page's Content-Security-Policy allows inline code by, for a
@@ -21,8 +21,8 @@
  * nothing to run by.
  */
 
-import { createContext, useContext } from "react";
-import type { Context } from "react";
+import { createContext, useContext } from 'react'
+import type { Context } from 'react'
 
 /**
  * The nonce of the response the server is rendering. Set by the server's
@@ -32,13 +32,13 @@ import type { Context } from "react";
  * the client components were bundled with agree on one context.
  */
 export function nonceContext(): Context<string | undefined> {
-  const key = Symbol.for("rsc-kit.nonce");
-  const store = globalThis as Record<symbol, Context<string | undefined> | undefined>;
+  const key = Symbol.for('rsc-kit.nonce')
+  const store = globalThis as Record<symbol, Context<string | undefined> | undefined>
 
-  return (store[key] ??= createContext<string | undefined>(undefined));
+  return (store[key] ??= createContext<string | undefined>(undefined))
 }
 
-let documentNonce: string | undefined;
+let documentNonce: string | undefined
 
 /**
  * The nonce the document's own scripts carry. The attribute reads empty once
@@ -47,19 +47,19 @@ let documentNonce: string | undefined;
  * a shell's holes, and their nonced scripts, can arrive after the first read.
  */
 export function nonceOfDocument(): string | undefined {
-  if (documentNonce || typeof document === "undefined") return documentNonce;
+  if (documentNonce || typeof document === 'undefined') return documentNonce
 
-  for (const script of document.querySelectorAll<HTMLScriptElement>("script[nonce]")) {
-    if (script.nonce) return (documentNonce = script.nonce);
+  for (const script of document.querySelectorAll<HTMLScriptElement>('script[nonce]')) {
+    if (script.nonce) return (documentNonce = script.nonce)
   }
 
-  return undefined;
+  return undefined
 }
 
 export function useNonce(): string | undefined {
-  const rendering = useContext(nonceContext());
+  const rendering = useContext(nonceContext())
 
-  return typeof document === "undefined" ? rendering : nonceOfDocument();
+  return typeof document === 'undefined' ? rendering : nonceOfDocument()
 }
 
-export default useNonce;
+export default useNonce

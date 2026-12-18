@@ -57,7 +57,9 @@ describe('every host', () => {
   })
 
   test('compile splits, so the chunk that holds a stop runs before the rest is parsed', () => {
-    expect(t.scripts(app({ host: 'bun' }))['compile:binary']).toContain('bun build --compile --splitting .output/server/compile.mjs')
+    expect(t.scripts(app({ host: 'bun' }))['compile:binary']).toContain(
+      'bun build --compile --splitting .output/server/compile.mjs',
+    )
   })
 
   test('compile builds first, so it never packages a stale .output', () => {
@@ -84,7 +86,9 @@ describe('every host', () => {
   })
 
   test('laravel has its manifest written as vite starts, so no script can skip it', () => {
-    expect(t.viteConfig(app({ host: 'laravel' }))).toContain("hostManifest: { command: ['php', 'artisan', 'rsc:host-manifest'] }")
+    expect(t.viteConfig(app({ host: 'laravel' }))).toContain(
+      "hostManifest: { command: ['php', 'artisan', 'rsc:host-manifest'] }",
+    )
     expect(t.viteConfig(app({ host: 'bun' }))).not.toContain('hostManifest')
   })
 
@@ -101,7 +105,9 @@ describe('every host', () => {
   })
 
   test('laravel on bun, when the app says so, starts with bun, which reads .env itself', () => {
-    expect(t.viteConfig(app({ host: 'laravel', runtime: 'bun' }))).toContain('nitro({ preset: "bun", serveStatic: \'inline\' })')
+    expect(t.viteConfig(app({ host: 'laravel', runtime: 'bun' }))).toContain(
+      'nitro({ preset: "bun", serveStatic: \'inline\' })',
+    )
     expect(t.scripts(app({ host: 'laravel', runtime: 'bun' })).start).toBe('bun .output/server/index.mjs')
   })
 
@@ -117,12 +123,18 @@ describe('every host', () => {
 
   test('the MCP server is launched by the runtime the project has', () => {
     // An editor on a Bun machine should not need npm to reach the docs.
-    expect(JSON.parse(t.mcp(app({ host: 'bun' }))).mcpServers['rsc-kit']).toEqual({ command: 'bunx', args: ['@rsc-kit/mcp'] })
+    expect(JSON.parse(t.mcp(app({ host: 'bun' }))).mcpServers['rsc-kit']).toEqual({
+      command: 'bunx',
+      args: ['@rsc-kit/mcp'],
+    })
     expect(JSON.parse(t.mcp(app({ host: 'worker' }))).mcpServers['rsc-kit'].command).toBe('bunx')
-    expect(JSON.parse(t.mcp(app({ host: 'node' }))).mcpServers['rsc-kit']).toEqual({ command: 'npx', args: ['-y', '@rsc-kit/mcp'] })
+    expect(JSON.parse(t.mcp(app({ host: 'node' }))).mcpServers['rsc-kit']).toEqual({
+      command: 'npx',
+      args: ['-y', '@rsc-kit/mcp'],
+    })
   })
 
-  test('a Laravel app on Node gets Node\'s types and npx, and on Bun gets Bun\'s', () => {
+  test("a Laravel app on Node gets Node's types and npx, and on Bun gets Bun's", () => {
     // Keyed on the host, a Laravel app on Node was handed @types/bun and a
     // bunx that a machine without Bun cannot start.
     const on = (runtime?: 'node' | 'bun') => {
@@ -259,7 +271,7 @@ describe('the react compiler', () => {
     // leaving it out when the compiler is off means every edit to one is a
     // full reload and any state it held is gone. It is the compiler *option*
     // that is conditional, not the plugin.
-    expect(config('none')).toContain("react()")
+    expect(config('none')).toContain('react()')
     expect(config('none')).not.toContain('compiler')
     expect(config('oxc')).toContain('react({ compiler: true })')
   })
@@ -387,10 +399,7 @@ test('the engine range follows this package version, not a constant', async () =
   const { publishedCore } = await import('../src/options')
   const dir = mkdtempSync(join(tmpdir(), 'rsc-core-range-'))
 
-  writeFileSync(
-    join(dir, 'package.json'),
-    JSON.stringify({ name: 'create-rsc-kit', version: '9.9.9' }),
-  )
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'create-rsc-kit', version: '9.9.9' }))
 
   expect(publishedCore(dir)).toBe('^9.9.9')
 
@@ -429,8 +438,7 @@ describe('room for api routes', () => {
 
     expect(config).not.toContain('serverDir')
 
-    const include = (JSON.parse(t.tsconfig(app({ sourceDir: 'src' }))) as { include: string[] })
-      .include
+    const include = (JSON.parse(t.tsconfig(app({ sourceDir: 'src' }))) as { include: string[] }).include
 
     expect(include).toEqual(['src/**/*', 'tests/**/*', '.rsc-kit/**/*'])
   })
@@ -464,8 +472,7 @@ describe('the @ import alias', () => {
   test('and no baseUrl, which TypeScript has removed', () => {
     // TS5102 on a freshly scaffolded app. Paths resolve relative to the
     // tsconfig without it.
-    const options = (JSON.parse(t.tsconfig(app())) as { compilerOptions: Record<string, unknown> })
-      .compilerOptions
+    const options = (JSON.parse(t.tsconfig(app())) as { compilerOptions: Record<string, unknown> }).compilerOptions
 
     expect('baseUrl' in options).toBe(false)
   })
@@ -552,7 +559,9 @@ describe('the smoke test', () => {
   })
 
   test('check is the whole list', () => {
-    expect(t.scripts(app({ lint: true })).check).toBe('rsc-kit-typegen && tsc --noEmit && oxlint src --type-aware --deny-warnings && bun test tests')
+    expect(t.scripts(app({ lint: true })).check).toBe(
+      'rsc-kit-typegen && tsc --noEmit && oxlint src --type-aware --deny-warnings && bun test tests',
+    )
     expect(t.scripts(app({ lint: false })).check).toBe('rsc-kit-typegen && tsc --noEmit && bun test tests')
   })
 })
@@ -610,10 +619,10 @@ describe('validation and env', () => {
     // ArkType allows a default only inside an object definition, so the
     // variable is optional there and unset means development to the reader.
     expect(arktype).toContain("from 'arktype'")
-    expect(arktype).toContain("| undefined")
+    expect(arktype).toContain('| undefined')
 
     for (const source of [zod, valibot, arktype]) {
-      expect(source).toContain("createEnv")
+      expect(source).toContain('createEnv')
       expect(source).toContain("clientPrefix: 'VITE_'")
       expect(source).toContain('emptyStringAsUndefined: true')
       // The build renders pages, so it runs the bootstrap and with it the
@@ -643,8 +652,8 @@ describe('validation and env', () => {
   })
 })
 
-describe("the test preload", () => {
-  test("stubs server-only, which the real package refuses to be imported as", () => {
+describe('the test preload', () => {
+  test('stubs server-only, which the real package refuses to be imported as', () => {
     expect(t.testPreload).toContain("mock.module('server-only'")
     // The build answered next/headers for Vercel's flags/next until 0.48;
     // the alias is gone, and a test preload stubbing it would hide that.

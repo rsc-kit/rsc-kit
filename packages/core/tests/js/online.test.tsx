@@ -125,7 +125,9 @@ describe('a navigation that fails is not silent', () => {
     const on = (e: Event) => seen.push((e as CustomEvent).detail)
     window.addEventListener(event, on)
 
-    return run().finally(() => window.removeEventListener(event, on)).then(() => seen)
+    return run()
+      .finally(() => window.removeEventListener(event, on))
+      .then(() => seen)
   }
 
   afterEach(() => onLine(true))

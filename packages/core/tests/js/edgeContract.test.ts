@@ -19,9 +19,12 @@ const BUILD = 'shells-b7c1e0f4'
 const route = (url: string, component: string, extra: Record<string, unknown> = {}) => ({
   url,
   component,
-  segments: url.slice(1).split('/').map((part) =>
-    part.startsWith('[') ? { type: 'param', value: part.slice(1, -1) } : { type: 'static', value: part },
-  ),
+  segments: url
+    .slice(1)
+    .split('/')
+    .map((part) =>
+      part.startsWith('[') ? { type: 'param', value: part.slice(1, -1) } : { type: 'static', value: part },
+    ),
   layouts: ['app/layout'],
   middleware: [],
   loadings: [],
@@ -53,7 +56,12 @@ const FILES: Record<string, string> = {
   'admin.postponed.json': '{"state":3}',
   'about.html': '<!DOCTYPE html><html><body>ABOUT</body></html>',
   // What the build writes beside the pages: not the client's id.
-  '_edge.json': JSON.stringify({ v: 2, build: 'shells-b7c1e0f4', shells: ['/pricing', '/docs/[slug]'], static: ['/about'] }),
+  '_edge.json': JSON.stringify({
+    v: 2,
+    build: 'shells-b7c1e0f4',
+    shells: ['/pricing', '/docs/[slug]'],
+    static: ['/about'],
+  }),
 }
 
 let searched: string | null = null
@@ -92,7 +100,11 @@ const shell = (path: string, headers: Record<string, string> = { 'Edge-Token': T
 
 const resume = async (url: string, headers: Record<string, string> = { 'Edge-Token': TOKEN }) => {
   const response = await handler()(
-    new Request(`https://x.test/_edge/resume?url=${encodeURIComponent(url)}`, { method: 'POST', headers, body: 'ignored' }),
+    new Request(`https://x.test/_edge/resume?url=${encodeURIComponent(url)}`, {
+      method: 'POST',
+      headers,
+      body: 'ignored',
+    }),
   )
   body = response?.body ? await response.text() : null
   return response
@@ -127,7 +139,7 @@ describe('switched on by EDGE_TOKEN', () => {
     expect((await resume('/pricing'))?.headers.get('Cache-Control')).toBe('private, no-store')
   })
 
-  test('the whole prefix is reserved: nothing under /_edge/ is the app\'s', async () => {
+  test("the whole prefix is reserved: nothing under /_edge/ is the app's", async () => {
     process.env.EDGE_TOKEN = TOKEN
 
     const response = await handler()(new Request('https://x.test/_edge/other', { headers: { 'Edge-Token': TOKEN } }))
@@ -153,7 +165,7 @@ describe('the shell', () => {
     })
   })
 
-  test('a pattern\'s shell answers a path it matches', async () => {
+  test("a pattern's shell answers a path it matches", async () => {
     process.env.EDGE_TOKEN = TOKEN
 
     expect(((await (await shell('/docs/intro'))!.json()) as { html: string }).html).toContain('DOCS SHELL')
@@ -239,7 +251,7 @@ describe('a browser that runs no script', () => {
 })
 
 describe('the resume', () => {
-  test('is only the holes, with the build, rendered for the visitor\'s url and query', async () => {
+  test("is only the holes, with the build, rendered for the visitor's url and query", async () => {
     process.env.EDGE_TOKEN = TOKEN
 
     const response = await resume('/pricing?utm_source=news')
@@ -312,12 +324,17 @@ describe('a static page', () => {
   test('carries the Cache-Control its document goes out with, over one the app named', async () => {
     process.env.EDGE_TOKEN = TOKEN
     const built = manifest()
-    const appSays = { ...built, build: { ...(built as { build?: object }).build, headers: { 'cache-control': 'max-age=600' } } } as unknown as RouteManifest
+    const appSays = {
+      ...built,
+      build: { ...(built as { build?: object }).build, headers: { 'cache-control': 'max-age=600' } },
+    } as unknown as RouteManifest
     const response = await handler({ manifest: appSays })(
       new Request('https://x.test/_edge/page?path=/about', { headers: { 'Edge-Token': TOKEN } }),
     )
 
-    expect(((await response!.json()) as { headers?: unknown }).headers).toEqual({ 'Cache-Control': 'public, max-age=0, must-revalidate' })
+    expect(((await response!.json()) as { headers?: unknown }).headers).toEqual({
+      'Cache-Control': 'public, max-age=0, must-revalidate',
+    })
   })
 
   test('a shell is never complete', async () => {
@@ -344,7 +361,9 @@ describe('a static page', () => {
     FILES['admin.html'] = '<!DOCTYPE html><html><body>ADMIN PAGE</body></html>'
 
     try {
-      const response = await handler()(new Request('https://x.test/_edge/page?path=/admin', { headers: { 'Edge-Token': TOKEN } }))
+      const response = await handler()(
+        new Request('https://x.test/_edge/page?path=/admin', { headers: { 'Edge-Token': TOKEN } }),
+      )
 
       expect(response?.status).toBe(404)
       expect(await response!.text()).not.toContain('ADMIN PAGE')
@@ -370,7 +389,10 @@ describe('rscKit({ headers })', () => {
   test('go with a static page and with a shell, for the edge to send', async () => {
     process.env.EDGE_TOKEN = TOKEN
 
-    expect(((await (await ask('/about'))!.json()) as { headers?: unknown }).headers).toEqual({ ...HEADERS, 'Cache-Control': 'public, max-age=0, must-revalidate' })
+    expect(((await (await ask('/about'))!.json()) as { headers?: unknown }).headers).toEqual({
+      ...HEADERS,
+      'Cache-Control': 'public, max-age=0, must-revalidate',
+    })
     // A shell's document is rendered per request, so it names no Cache-Control.
     expect(((await (await ask('/pricing'))!.json()) as { headers?: unknown }).headers).toEqual(HEADERS)
   })
@@ -402,7 +424,9 @@ describe('a shell under a Content-Security-Policy', () => {
   }
   const ask = (path: string, headers: Record<string, string> = {}) =>
     handler({ manifest: withPolicy() })(
-      new Request(`https://x.test/_edge/page?path=${encodeURIComponent(path)}`, { headers: { 'Edge-Token': TOKEN, ...headers } }),
+      new Request(`https://x.test/_edge/page?path=${encodeURIComponent(path)}`, {
+        headers: { 'Edge-Token': TOKEN, ...headers },
+      }),
     )
   const resumed = (headers: Record<string, string> = {}) =>
     handler({ manifest: withPolicy() })(
@@ -476,7 +500,10 @@ describe('a shell under a Content-Security-Policy', () => {
 
     const at = (url: string) =>
       handler({ manifest: withPolicy() })(
-        new Request(`https://x.test/_edge/resume?url=${encodeURIComponent(url)}`, { method: 'POST', headers: { 'Edge-Token': TOKEN } }),
+        new Request(`https://x.test/_edge/resume?url=${encodeURIComponent(url)}`, {
+          method: 'POST',
+          headers: { 'Edge-Token': TOKEN },
+        }),
       )
 
     expect((await at('/about'))!.status).toBe(404)

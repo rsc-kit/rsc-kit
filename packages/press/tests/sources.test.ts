@@ -49,32 +49,57 @@ function recorded<Row extends { id: number }>(rows: Row[], has: { findMany?: boo
     create: memory.create,
     update: memory.update,
     delete: memory.delete,
-    ...(has.findMany ? { findMany: (ids: string[], context: SourceContext) => (calls.push(['findMany', ids, context]), memory.findMany!(ids, context)) } : {}),
-    ...(has.count ? { count: (context: SourceContext) => (calls.push(['count', context]), memory.count!(context)) } : {}),
+    ...(has.findMany
+      ? {
+          findMany: (ids: string[], context: SourceContext) => (
+            calls.push(['findMany', ids, context]),
+            memory.findMany!(ids, context)
+          ),
+        }
+      : {}),
+    ...(has.count
+      ? { count: (context: SourceContext) => (calls.push(['count', context]), memory.count!(context)) }
+      : {}),
   }
 
   return { source, calls }
 }
 
 const categories = (source: DataSource<Category, never>) =>
-  defineResource<Category>()({ name: 'categories', key: 'id', title: 'name', source: source as DataSource<Category, z.infer<typeof form>>, table: (col) => [col.text('name')], form })
+  defineResource<Category>()({
+    name: 'categories',
+    key: 'id',
+    title: 'name',
+    source: source as DataSource<Category, z.infer<typeof form>>,
+    table: (col) => [col.text('name')],
+    form,
+  })
 
 const products = (rows: Product[], perPage = 10) =>
   defineResource<Product>()({
     name: 'products',
     key: 'id',
     title: 'name',
-    source: memorySource<Product, z.infer<typeof productForm>>(rows, 'id', (id, values) => ({ id, secondId: null, ...values })),
-    table: (col) => [col.text('name'), col.relation('categoryId', 'categories'), col.relation('secondId', 'categories')],
+    source: memorySource<Product, z.infer<typeof productForm>>(rows, 'id', (id, values) => ({
+      id,
+      secondId: null,
+      ...values,
+    })),
+    table: (col) => [
+      col.text('name'),
+      col.relation('categoryId', 'categories'),
+      col.relation('secondId', 'categories'),
+    ],
     form: productForm,
     fields: { categoryId: { relation: 'categories' } },
     perPage,
   })
 
-const visit = <T,>(url: string, run: () => Promise<T>) => withRequest(new Request(`http://panel.test${url}`), () => withCache(run))
+const visit = <T>(url: string, run: () => Promise<T>) =>
+  withRequest(new Request(`http://panel.test${url}`), () => withCache(run))
 
 /** What a page hands the theme: the element inside its boundary, run, and its props read. */
-const inside = async <P,>(url: string, boundary: unknown): Promise<P> => {
+const inside = async <P>(url: string, boundary: unknown): Promise<P> => {
   const body = (boundary as ReactElement<{ children: ReactElement }>).props.children
 
   return (await visit(url, () => (body.type as (props: unknown) => Promise<ReactElement<P>>)(body.props))).props
@@ -84,7 +109,13 @@ const search = (page = 1) => Promise.resolve({ dir: 'asc' as const, page })
 
 /** The table's rows as the theme is given them. */
 const tableOf = (panel: ReturnType<typeof definePanel>, page = 1) =>
-  inside<TableProps>(`${panel.path}/products`, (panel.Table as (props: unknown) => unknown)({ params: Promise.resolve({ resource: 'products' }), searchParams: search(page) }))
+  inside<TableProps>(
+    `${panel.path}/products`,
+    (panel.Table as (props: unknown) => unknown)({
+      params: Promise.resolve({ resource: 'products' }),
+      searchParams: search(page),
+    }),
+  )
 
 const dashboardOf = (panel: ReturnType<typeof definePanel>) => inside<DashboardProps>(panel.path, panel.Dashboard())
 
@@ -115,15 +146,23 @@ describe('a relation column', () => {
     expect(table.rows[0]!.cells).toMatchObject({ categoryId: 'Lighting', secondId: 'Chairs' })
 
     calls.length = 0
-    expect((await tableOf(panel, 2)).rows.map((row) => row.values)).toEqual([{ name: 'Bench', categoryId: 'Desks', secondId: null }])
+    expect((await tableOf(panel, 2)).rows.map((row) => row.values)).toEqual([
+      { name: 'Bench', categoryId: 'Desks', secondId: null },
+    ])
     expect(calls).toEqual([['findMany', ['2'], { tenant: null }]])
   })
 
   test('whose page names no row asks a source that can find many nothing', async () => {
     const { source, calls } = recorded(seed(), { findMany: true })
-    const panel = definePanel({ theme, path: '/s-none', resources: [products([{ id: 1, name: 'Lamp', categoryId: null, secondId: null }]), categories(source)] })
+    const panel = definePanel({
+      theme,
+      path: '/s-none',
+      resources: [products([{ id: 1, name: 'Lamp', categoryId: null, secondId: null }]), categories(source)],
+    })
 
-    expect((await tableOf(panel)).rows.map((row) => row.values)).toEqual([{ name: 'Lamp', categoryId: null, secondId: null }])
+    expect((await tableOf(panel)).rows.map((row) => row.values)).toEqual([
+      { name: 'Lamp', categoryId: null, secondId: null },
+    ])
     expect(calls).toEqual([])
   })
 
@@ -132,7 +171,9 @@ describe('a relation column', () => {
     const panel = definePanel({ theme, path: '/s-list', resources: [products(rows(), 3), categories(source)] })
     const table = await tableOf(panel)
 
-    expect(calls).toEqual([['list', { dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant: null }]])
+    expect(calls).toEqual([
+      ['list', { dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant: null }],
+    ])
     expect(table.rows.map((row) => row.values)).toEqual([
       { name: 'Lamp', categoryId: 'Lighting', secondId: 'Chairs' },
       { name: 'Bulb', categoryId: 'Lighting', secondId: null },
@@ -141,16 +182,23 @@ describe('a relation column', () => {
 
     // And listed even when the page names nothing, as before.
     const bare = recorded(seed())
-    const empty = definePanel({ theme, path: '/s-list-0', resources: [products([{ id: 1, name: 'Lamp', categoryId: null, secondId: null }]), categories(bare.source)] })
+    const empty = definePanel({
+      theme,
+      path: '/s-list-0',
+      resources: [products([{ id: 1, name: 'Lamp', categoryId: null, secondId: null }]), categories(bare.source)],
+    })
 
     await tableOf(empty)
     expect(bare.calls.map(([call]) => call)).toEqual(['list'])
   })
 
-  test('is found as the visitor: their tenant is told, and another tenant\'s row keeps its id', async () => {
+  test("is found as the visitor: their tenant is told, and another tenant's row keeps its id", async () => {
     const asked: Record<string, Call[]> = {}
     const source = perTenant((tenant) => {
-      const { source: made, calls } = recorded<Category>(tenant === 'acme' ? [{ id: 1, name: 'Lighting' }] : [{ id: 2, name: 'Desks' }], { findMany: true })
+      const { source: made, calls } = recorded<Category>(
+        tenant === 'acme' ? [{ id: 1, name: 'Lighting' }] : [{ id: 2, name: 'Desks' }],
+        { findMany: true },
+      )
 
       asked[tenant] = calls
 
@@ -164,12 +212,14 @@ describe('a relation column', () => {
       tenancy: { tenants: () => [acme, globex], current: () => acme, switch: () => {} },
     })
 
-    expect((await tableOf(panel)).rows.map((row) => row.values)).toEqual([{ name: 'Lamp', categoryId: 'Lighting', secondId: 2 }])
+    expect((await tableOf(panel)).rows.map((row) => row.values)).toEqual([
+      { name: 'Lamp', categoryId: 'Lighting', secondId: 2 },
+    ])
     expect(asked.acme!.map(([call, , context]) => [call, context])).toEqual([['findMany', { tenant: acme }]])
     expect(asked.globex).toBeUndefined()
   })
 
-  test('through perTenant lists a tenant\'s source that cannot find many whole, as it did before', async () => {
+  test("through perTenant lists a tenant's source that cannot find many whole, as it did before", async () => {
     const calls: Call[] = []
     const source = perTenant(() => {
       const made = recorded<Category>(seed())
@@ -185,16 +235,26 @@ describe('a relation column', () => {
       tenancy: { tenants: () => [acme], current: () => acme, switch: () => {} },
     })
 
-    expect((await tableOf(panel)).rows.map((row) => row.values)).toEqual([{ name: 'Lamp', categoryId: 'Lighting', secondId: null }])
-    expect(calls).toEqual([['list', { dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant: acme }]])
+    expect((await tableOf(panel)).rows.map((row) => row.values)).toEqual([
+      { name: 'Lamp', categoryId: 'Lighting', secondId: null },
+    ])
+    expect(calls).toEqual([
+      ['list', { dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant: acme }],
+    ])
   })
 
-  test('leaves the form\'s select the whole list, from a source that can find many too', async () => {
+  test("leaves the form's select the whole list, from a source that can find many too", async () => {
     const { source, calls } = recorded(seed(), { findMany: true })
     const drawn: Field[][] = []
     const reading: AdminTheme = { ...theme, Form: (props) => (drawn.push(props.fields), null) }
     const panel = definePanel({ theme: reading, path: '/s-form', resources: [products([]), categories(source)] })
-    const page = await inside<{ fields: Field[] }>('/s-form/products/new', panel.Create({ params: Promise.resolve({ resource: 'products' }), searchParams: Promise.resolve(undefined as never) }))
+    const page = await inside<{ fields: Field[] }>(
+      '/s-form/products/new',
+      panel.Create({
+        params: Promise.resolve({ resource: 'products' }),
+        searchParams: Promise.resolve(undefined as never),
+      }),
+    )
 
     expect(page.fields.find((field) => field.name === 'categoryId')!.options).toEqual([
       { value: '1', label: 'Lighting' },
@@ -222,7 +282,9 @@ describe('the dashboard', () => {
     const panel = definePanel({ theme, path: '/s-total', resources: [categories(source)] })
 
     expect((await dashboardOf(panel)).counts.map(({ name, total }) => [name, total])).toEqual([['categories', 4]])
-    expect(calls).toEqual([['list', { dir: 'asc', page: 1, perPage: 1, filters: {}, searchable: [] }, { tenant: null }]])
+    expect(calls).toEqual([
+      ['list', { dir: 'asc', page: 1, perPage: 1, filters: {}, searchable: [] }, { tenant: null }],
+    ])
   })
 
   test('counts as the visitor, in their tenant', async () => {
@@ -234,13 +296,18 @@ describe('the dashboard', () => {
 
       return made
     })
-    const panel = definePanel({ theme, path: '/s-count-tenant', resources: [categories(source)], tenancy: { tenants: () => [acme, globex], current: () => acme, switch: () => {} } })
+    const panel = definePanel({
+      theme,
+      path: '/s-count-tenant',
+      resources: [categories(source)],
+      tenancy: { tenants: () => [acme, globex], current: () => acme, switch: () => {} },
+    })
 
     expect((await dashboardOf(panel)).counts[0]!.total).toBe(4)
     expect(asked).toEqual({ acme: [['count', { tenant: acme }]] })
   })
 
-  test('through perTenant asks a tenant\'s source that cannot count for a page of one, as it did before', async () => {
+  test("through perTenant asks a tenant's source that cannot count for a page of one, as it did before", async () => {
     const calls: Call[] = []
     const source = perTenant(() => {
       const made = recorded<Category>(seed())
@@ -249,17 +316,35 @@ describe('the dashboard', () => {
 
       return made.source
     })
-    const panel = definePanel({ theme, path: '/s-total-tenant', resources: [categories(source)], tenancy: { tenants: () => [acme], current: () => acme, switch: () => {} } })
+    const panel = definePanel({
+      theme,
+      path: '/s-total-tenant',
+      resources: [categories(source)],
+      tenancy: { tenants: () => [acme], current: () => acme, switch: () => {} },
+    })
 
     expect((await dashboardOf(panel)).counts[0]!.total).toBe(4)
-    expect(calls).toEqual([['list', { dir: 'asc', page: 1, perPage: 1, filters: {}, searchable: [] }, { tenant: acme }]])
+    expect(calls).toEqual([
+      ['list', { dir: 'asc', page: 1, perPage: 1, filters: {}, searchable: [] }, { tenant: acme }],
+    ])
   })
 
   test('shows a dash for a count that fails or cannot be said, and still draws the rest', async () => {
     const logged = console.error
-    const failing: DataSource<Category, never> = { ...recorded(seed()).source, count: () => Promise.reject(new Error('down')) }
+    const failing: DataSource<Category, never> = {
+      ...recorded(seed()).source,
+      count: () => Promise.reject(new Error('down')),
+    }
     const unsure: DataSource<Category, never> = { ...recorded(seed()).source, count: async () => null }
-    const panel = definePanel({ theme, path: '/s-count-down', resources: [things(failing, 'failing'), things(unsure, 'unsure'), things(recorded(seed(), { count: true }).source, 'counted')] })
+    const panel = definePanel({
+      theme,
+      path: '/s-count-down',
+      resources: [
+        things(failing, 'failing'),
+        things(unsure, 'unsure'),
+        things(recorded(seed(), { count: true }).source, 'counted'),
+      ],
+    })
 
     console.error = () => {}
 
@@ -298,8 +383,11 @@ describe('a source that wraps another', () => {
     const saved = (name: string) => defineBlueprint({ name, form, handle: () => {}, update: () => {} })
 
     for (const wrap of [
-      (source: DataSource<Category, never>, name: string) => defineResource<Category>()({ name, key: 'id', title: 'name', source, table: () => [], form: saved(name) }).source,
-      (source: DataSource<Category, never>, name: string) => definePages({ name, source: source as never, blocks: [text] }).resource.source,
+      (source: DataSource<Category, never>, name: string) =>
+        defineResource<Category>()({ name, key: 'id', title: 'name', source, table: () => [], form: saved(name) })
+          .source,
+      (source: DataSource<Category, never>, name: string) =>
+        definePages({ name, source: source as never, blocks: [text] }).resource.source,
     ]) {
       const full = recorded([page] as never[], { findMany: true, count: true })
       const wrapped = wrap(full.source, 's-wrapped')

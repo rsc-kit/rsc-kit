@@ -19,9 +19,7 @@ async function submitted(children: React.ReactNode): Promise<Record<string, unkn
   let seen: Record<string, unknown> = {}
 
   const action = async (formData: FormData) => {
-    seen = Object.fromEntries(
-      [...new Set(formData.keys())].map((k) => [k, formData.getAll(k)]),
-    )
+    seen = Object.fromEntries([...new Set(formData.keys())].map((k) => [k, formData.getAll(k)]))
 
     return {}
   }
@@ -35,19 +33,21 @@ async function submitted(children: React.ReactNode): Promise<Record<string, unkn
     createRoot(host).render(
       <Form
         action={action}
-        schema={{
-          '~standard': {
-            version: 1,
-            vendor: 'test',
-            // The schema is where the shape matters: this is what the object
-            // looks like by the time anything validates it.
-            validate: (value: unknown) => {
-              captured = value as Record<string, unknown>
+        schema={
+          {
+            '~standard': {
+              version: 1,
+              vendor: 'test',
+              // The schema is where the shape matters: this is what the object
+              // looks like by the time anything validates it.
+              validate: (value: unknown) => {
+                captured = value as Record<string, unknown>
 
-              return { value }
+                return { value }
+              },
             },
-          },
-        } as never}
+          } as never
+        }
       >
         {children}
       </Form>,
@@ -55,9 +55,7 @@ async function submitted(children: React.ReactNode): Promise<Record<string, unkn
   })
 
   await act(async () => {
-    host.querySelector('form')!.dispatchEvent(
-      new Event('submit', { bubbles: true, cancelable: true }),
-    )
+    host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
   })
 
   void seen
@@ -88,17 +86,13 @@ describe('a name ending in []', () => {
   test('is an array even when only one is selected', async () => {
     // Otherwise a checkbox list is a string with one ticked and an array with
     // two, and no schema can describe both.
-    const data = await submitted(
-      <input type="checkbox" name="tags[]" value="react" defaultChecked />,
-    )
+    const data = await submitted(<input type="checkbox" name="tags[]" value="react" defaultChecked />)
 
     expect(data.tags).toEqual(['react'])
   })
 
   test('and loses the brackets from the key', async () => {
-    const data = await submitted(
-      <input type="checkbox" name="tags[]" value="react" defaultChecked />,
-    )
+    const data = await submitted(<input type="checkbox" name="tags[]" value="react" defaultChecked />)
 
     expect(Object.keys(data)).toContain('tags')
     expect(Object.keys(data)).not.toContain('tags[]')

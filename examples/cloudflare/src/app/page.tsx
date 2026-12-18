@@ -11,19 +11,24 @@ export default function HomePage() {
     <>
       <h1 className="text-3xl font-bold">rsc-kit on Cloudflare Workers</h1>
       <p className="mt-4 text-slate-600">
-        This page was rendered once, at build time, and is served as an asset. The only
-        JavaScript on it is the counter, the one client component.
+        This page was rendered once, at build time, and is served as an asset. The only JavaScript on it is the counter,
+        the one client component.
       </p>
 
       <Counter />
 
       <ul className="mt-6 list-disc pl-6 text-slate-600">
         <li>
-          <Link href="/visitor" className="underline">/visitor</Link> reads the request: a stored shell,
-          with the part about you rendered by the Worker.
+          <Link href="/visitor" className="underline">
+            /visitor
+          </Link>{' '}
+          reads the request: a stored shell, with the part about you rendered by the Worker.
         </li>
         <li>
-          <a href="/api/time" className="underline">/api/time</a> is a route.ts, answered as JSON.
+          <a href="/api/time" className="underline">
+            /api/time
+          </a>{' '}
+          is a route.ts, answered as JSON.
         </li>
       </ul>
     </>

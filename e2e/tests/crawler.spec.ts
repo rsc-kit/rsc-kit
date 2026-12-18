@@ -12,7 +12,8 @@ test("a page's generateMetadata does not hold up its first byte", async () => {
   const first = performance.now() - started
 
   let html = ''
-  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) html += new TextDecoder().decode(chunk.value)
+  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read())
+    html += new TextDecoder().decode(chunk.value)
 
   // The lookup takes 300ms; the shell left long before it finished.
   expect(first).toBeLessThan(250)

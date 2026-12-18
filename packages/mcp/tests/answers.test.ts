@@ -79,7 +79,10 @@ describe('explaining one route', () => {
   test('a page the build rendered for revalidate says how it is refreshed, and is not dynamic', () => {
     const withKept: BuildReport = {
       ...report,
-      routes: [...report.routes, { url: '/news', component: 'app/news/page', type: 'kept', reason: null, warning: null, clientJs: 80_000 }],
+      routes: [
+        ...report.routes,
+        { url: '/news', component: 'app/news/page', type: 'kept', reason: null, warning: null, clientJs: 80_000 },
+      ],
     }
 
     expect(explainRoute(withKept, '/news', builtAt, NOW)).toContain('rendered at build time (revalidate)')
@@ -114,7 +117,15 @@ describe('a build that failed', () => {
       ...report,
       routes: [
         ...report.routes,
-        { url: '/orders', component: 'app/orders/page', type: 'blocked', reason: 'reads the request before anything can paint. Add a loading.tsx beside it, or put a <Suspense> above the waiting, and it has a skeleton to store.', warning: null, clientJs: null },
+        {
+          url: '/orders',
+          component: 'app/orders/page',
+          type: 'blocked',
+          reason:
+            'reads the request before anything can paint. Add a loading.tsx beside it, or put a <Suspense> above the waiting, and it has a skeleton to store.',
+          warning: null,
+          clientJs: null,
+        },
       ],
       totals: { ...report.totals, failed: 1 },
     }

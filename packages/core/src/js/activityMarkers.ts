@@ -5,14 +5,14 @@
  * are counted.
  */
 export function activityMarkersIn(container: Element | Document): number {
-  if (typeof document === "undefined" || typeof document.createTreeWalker !== "function") return 1;
+  if (typeof document === 'undefined' || typeof document.createTreeWalker !== 'function') return 1
 
-  const walker = document.createTreeWalker(container, 128 /* NodeFilter.SHOW_COMMENT */);
-  let count = 0;
+  const walker = document.createTreeWalker(container, 128 /* NodeFilter.SHOW_COMMENT */)
+  let count = 0
 
   while (walker.nextNode()) {
-    if ((walker.currentNode as Comment).data === "&") count++;
+    if ((walker.currentNode as Comment).data === '&') count++
   }
 
-  return count;
+  return count
 }

@@ -48,7 +48,7 @@ describe('hostAction', () => {
     expect((await call()).data).toBeUndefined()
   })
 
-  test("a refusal is the serverError, its message as written", async () => {
+  test('a refusal is the serverError, its message as written', async () => {
     answering(async () => refuse('Already shipped', undefined, { status: 409 }))
 
     expect(await call()).toEqual({ serverError: 'Already shipped' })
@@ -72,7 +72,7 @@ describe('hostAction', () => {
     expect(limitOf(await call())).toBeUndefined()
   })
 
-  test("a refusal with data carries it as the refusal, as the backend wrote it", async () => {
+  test('a refusal with data carries it as the refusal, as the backend wrote it', async () => {
     const blockers = [{ id: 7, href: '/orders/7' }]
 
     answering(async () => refuse('Still in use', { blockers }))

@@ -14,8 +14,12 @@ export function OwnDialog() {
           {({ open, stay, leave }) =>
             open && (
               <div role="alertdialog">
-                <button id="stay" type="button" onClick={stay}>stay</button>
-                <button id="leave" type="button" onClick={leave}>leave</button>
+                <button id="stay" type="button" onClick={stay}>
+                  stay
+                </button>
+                <button id="leave" type="button" onClick={leave}>
+                  leave
+                </button>
               </div>
             )
           }

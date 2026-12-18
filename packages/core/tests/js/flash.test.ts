@@ -40,7 +40,9 @@ describe('flash() on the server', () => {
 
   test('keeps a message the browser has not taken yet', async () => {
     const earlier = encodeURIComponent(JSON.stringify([{ message: 'Signed in.', kind: 'info' }]))
-    const value = decodeURIComponent((await written(`${FLASH_COOKIE}=${earlier}`)).at(-1)!.split(';')[0]!.split('=')[1]!)
+    const value = decodeURIComponent(
+      (await written(`${FLASH_COOKIE}=${earlier}`)).at(-1)!.split(';')[0]!.split('=')[1]!,
+    )
 
     expect(readFlash(value).map((m) => m.message)).toEqual(['Signed in.', 'Saved.', 'Stock is low.'])
   })
@@ -50,9 +52,8 @@ describe('reading the cookie', () => {
   test('keeps only well-formed messages, whatever else is in it', () => {
     expect(readFlash('not json')).toEqual([])
     expect(readFlash('{"message":"x"}')).toEqual([])
-    expect(readFlash(JSON.stringify([{ message: 'ok', kind: 'nonsense' }, { message: 3 }, null, { kind: 'error' }]))).toEqual([
-      { message: 'ok', kind: 'info' },
-    ])
+    expect(
+      readFlash(JSON.stringify([{ message: 'ok', kind: 'nonsense' }, { message: 3 }, null, { kind: 'error' }])),
+    ).toEqual([{ message: 'ok', kind: 'info' }])
   })
 })
-

@@ -10,7 +10,7 @@ describe('--shadcn', () => {
     expect(parseArgs(['my-app', '--shadcn']).shadcn).toBe(true)
   })
 
-  test('marks the app RSC after shadcn\'s init, keeping the rest of its config', () => {
+  test("marks the app RSC after shadcn's init, keeping the rest of its config", () => {
     // Its init sees plain Vite and writes false, and the components it adds
     // later then lack "use client".
     const path = join(mkdtempSync(join(tmpdir(), 'shadcn-')), 'components.json')

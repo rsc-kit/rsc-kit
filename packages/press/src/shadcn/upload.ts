@@ -16,7 +16,8 @@ export const BlockKind = createContext<string | null>(null)
 export class UploadRefused extends Error {}
 
 function answered<Data>(result: UploadResult<Data> | undefined, failed: string): Data {
-  const refusal = result?.validationErrors?.file?.[0] ?? Object.values(result?.validationErrors ?? {})[0]?.[0] ?? result?.serverError
+  const refusal =
+    result?.validationErrors?.file?.[0] ?? Object.values(result?.validationErrors ?? {})[0]?.[0] ?? result?.serverError
 
   if (refusal) throw new UploadRefused(refusal)
   if (result?.data === undefined) throw new UploadRefused(failed)
@@ -39,8 +40,14 @@ interface Chosen {
  * the browser. Answers the token the save claims it by, or null for a
  * storage that takes files through the server.
  */
-export async function sendDirect(uploads: UploadActions, { field, block, file, failed, signal }: Chosen): Promise<string | null> {
-  const signed = answered(await uploads.sign({ field, block, name: file.name, type: file.type, size: file.size }), failed)
+export async function sendDirect(
+  uploads: UploadActions,
+  { field, block, file, failed, signal }: Chosen,
+): Promise<string | null> {
+  const signed = answered(
+    await uploads.sign({ field, block, name: file.name, type: file.type, size: file.size }),
+    failed,
+  )
 
   if (signed === null) return null
 
@@ -57,8 +64,17 @@ export async function sendDirect(uploads: UploadActions, { field, block, file, f
     body = form
   }
 
-  const response = await fetch(url, { method, body, ...(headers ? { headers } : {}), ...(signal ? { signal } : {}) }).catch((error: unknown) => {
-    if (!signal?.aborted) console.error('[press] the upload was not sent: check that the bucket allows this origin (CORS), and connect-src if the app has a Content-Security-Policy', error)
+  const response = await fetch(url, {
+    method,
+    body,
+    ...(headers ? { headers } : {}),
+    ...(signal ? { signal } : {}),
+  }).catch((error: unknown) => {
+    if (!signal?.aborted)
+      console.error(
+        '[press] the upload was not sent: check that the bucket allows this origin (CORS), and connect-src if the app has a Content-Security-Policy',
+        error,
+      )
 
     throw new UploadRefused(failed)
   })

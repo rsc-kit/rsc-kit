@@ -9,20 +9,35 @@ import { defineBlock } from '../src/blocks'
 import { fieldsOf } from '../src/resource'
 import { ResourceForm } from '../src/shadcn/resource-form'
 
-const invoice = z.object({ method: z.string(), due: z.string().optional(), card: z.string().optional(), memo: z.string().optional() })
+const invoice = z.object({
+  method: z.string(),
+  due: z.string().optional(),
+  card: z.string().optional(),
+  memo: z.string().optional(),
+})
 const fields = fieldsOf(invoice, {
   due: { required: { when: 'method', is: 'send' } },
   card: { disabled: { when: 'method', is: 'send' } },
   memo: { visible: { all: [{ when: 'method', is: 'send' }, { when: 'due' }] } },
 })
-const draw = (values: Record<string, unknown>) => renderToStaticMarkup(<ResourceForm action={async () => undefined} fields={fields} values={values} submit="Save" cancel="/admin/invoices" />)
+const draw = (values: Record<string, unknown>) =>
+  renderToStaticMarkup(
+    <ResourceForm
+      action={async () => undefined}
+      fields={fields}
+      values={values}
+      submit="Save"
+      cancel="/admin/invoices"
+    />,
+  )
 /** The opening tag of the fieldset around a field's control. */
 const around = (html: string, name: string) => {
   const start = html.lastIndexOf('<fieldset', html.indexOf(`name="${name}"`))
 
   return html.slice(start, html.indexOf('>', start) + 1)
 }
-const control = (html: string, name: string) => /<input[^>]*name="([^"]+)"[^>]*>/g.exec(html.slice(html.indexOf(`id="field-${name}"`) - 200))?.[0] ?? ''
+const control = (html: string, name: string) =>
+  /<input[^>]*name="([^"]+)"[^>]*>/g.exec(html.slice(html.indexOf(`id="field-${name}"`) - 200))?.[0] ?? ''
 
 describe('a form drawn with conditions', () => {
   test('asks for a field while its condition holds, and not otherwise', () => {
@@ -48,7 +63,10 @@ describe('a block drawn with conditions', () => {
   const figure = defineBlock({
     name: 'figure',
     form: z.object({ style: z.string(), caption: z.string().optional(), credit: z.string().optional() }),
-    fields: { caption: { visible: { when: 'style', is: 'photo' } }, credit: { required: { when: 'style', is: 'photo' } } },
+    fields: {
+      caption: { visible: { when: 'style', is: 'photo' } },
+      credit: { required: { when: 'style', is: 'photo' } },
+    },
     render: () => null,
   })
   const page = z.object({ body: z.array(z.object({ type: z.string(), data: z.record(z.string(), z.unknown()) })) })
@@ -58,13 +76,18 @@ describe('a block drawn with conditions', () => {
     <ResourceForm
       action={async () => undefined}
       fields={fields}
-      values={{ body: [{ type: 'figure', data: { style: 'photo' } }, { type: 'figure', data: { style: 'plain' } }] }}
+      values={{
+        body: [
+          { type: 'figure', data: { style: 'photo' } },
+          { type: 'figure', data: { style: 'plain' } },
+        ],
+      }}
       submit="Save"
       cancel="/admin/pages"
     />,
   ).then(async (stream) => (await stream.allReady, new Response(stream).text()))
 
-  test('reads its own fields, not another block\'s', async () => {
+  test("reads its own fields, not another block's", async () => {
     const html = await drawn
 
     expect(around(html, 'body.0.caption')).not.toContain('hidden')

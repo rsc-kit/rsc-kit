@@ -164,7 +164,8 @@ function files(dir: string, packageOnly = false): string[] {
  * `linux-x64-gnu`. Packages that ship one binary per platform name each one
  * this way, which is how the one for another platform is found.
  */
-const PLATFORM_IN_NAME = /(darwin|linux|linuxmusl|win32|freebsd|android)-(x64|arm64|arm|ia32|ppc64|riscv64|s390x)(-(?:gnu|musl|msvc|gnueabihf|musleabihf))?/
+const PLATFORM_IN_NAME =
+  /(darwin|linux|linuxmusl|win32|freebsd|android)-(x64|arm64|arm|ia32|ppc64|riscv64|s390x)(-(?:gnu|musl|msvc|gnueabihf|musleabihf))?/
 
 function nameFor(name: string, platform: Platform): string | undefined {
   const found = name.match(PLATFORM_IN_NAME)
@@ -227,7 +228,12 @@ export interface NativeSet {
  * compiling for linux-x64 traced darwin binaries; the linux ones are found
  * beside them in the project's node_modules, or reported as missing.
  */
-export function nativeSet(serverNodeModules: string, projectRoot: string, target: Platform, named: readonly string[] = []): NativeSet {
+export function nativeSet(
+  serverNodeModules: string,
+  projectRoot: string,
+  target: Platform,
+  named: readonly string[] = [],
+): NativeSet {
   const packages = new Map<string, string>()
   const missing: MissingPackage[] = []
   const traced = packageDirs(serverNodeModules)
@@ -282,7 +288,11 @@ function onDisk(packages: Map<string, string>, named: readonly string[]): Map<st
   const info = new Map(
     [...packages].map(([rel, dir]) => {
       const pkg = readJson(join(dir, 'package.json')) ?? {}
-      const deps = Object.keys({ ...(pkg as { dependencies?: object }).dependencies, ...pkg.optionalDependencies, ...(pkg as { peerDependencies?: object }).peerDependencies })
+      const deps = Object.keys({
+        ...(pkg as { dependencies?: object }).dependencies,
+        ...pkg.optionalDependencies,
+        ...(pkg as { peerDependencies?: object }).peerDependencies,
+      })
       const native = !!(pkg.os || pkg.cpu) || files(dir, true).some((file) => /\.(node|wasm)$/.test(file))
 
       return [rel, { name: pkg.name ?? rel, deps, native }] as const
@@ -291,7 +301,7 @@ function onDisk(packages: Map<string, string>, named: readonly string[]): Map<st
   const disk = new Set([...info].filter(([, p]) => p.native || named.includes(p.name)).map(([rel]) => rel))
   const names = () => new Set([...disk].map((rel) => info.get(rel)!.name))
 
-  for (let grew = true; grew; ) {
+  for (let grew = true; grew;) {
     grew = false
     const onDiskNames = names()
     for (const [rel, p] of info) {
@@ -302,7 +312,7 @@ function onDisk(packages: Map<string, string>, named: readonly string[]): Map<st
     }
   }
 
-  for (let grew = true; grew; ) {
+  for (let grew = true; grew;) {
     grew = false
     const wanted = new Set([...disk].flatMap((rel) => info.get(rel)!.deps))
     for (const [rel, p] of info) {
@@ -329,7 +339,12 @@ export function missingMessage(missing: MissingPackage[], target: Platform, host
 }
 
 /** The entry a package exports for `sub` ('.' or './x'), under the conditions an import or a require uses. */
-function entryOf(pkgDir: string, sub: string, conditions: readonly string[], exists: (path: string) => boolean): string | undefined {
+function entryOf(
+  pkgDir: string,
+  sub: string,
+  conditions: readonly string[],
+  exists: (path: string) => boolean,
+): string | undefined {
   const pkg = readJson(join(pkgDir, 'package.json'))
 
   if (!pkg) return undefined
@@ -484,11 +499,17 @@ export function rewriteSpecifiers(
         rewrite(node.source, 'import')
         break
       case 'CallExpression': {
-        const callee = node.callee as Node & { name?: string; object?: Node & { name?: string }; property?: Node & { name?: string } }
+        const callee = node.callee as Node & {
+          name?: string
+          object?: Node & { name?: string }
+          property?: Node & { name?: string }
+        }
         const args = node.arguments as unknown[]
         const isRequire =
           (callee.type === 'Identifier' && callee.name === 'require') ||
-          (callee.type === 'MemberExpression' && callee.object?.name === 'require' && callee.property?.name === 'resolve')
+          (callee.type === 'MemberExpression' &&
+            callee.object?.name === 'require' &&
+            callee.property?.name === 'resolve')
 
         if (isRequire && args.length > 0) rewrite(args[0], 'require')
         break
@@ -736,7 +757,9 @@ export function writeCompileTree(options: {
   writeFileSync(
     join(tree, 'natives.mjs'),
     '// Every file of the packages that run from disk, embedded by importing it as a file.\n' +
-      list.map((rel, i) => `import f${i} from ${JSON.stringify(`./.native/node_modules/${rel}`)} with { type: "file" };`).join('\n') +
+      list
+        .map((rel, i) => `import f${i} from ${JSON.stringify(`./.native/node_modules/${rel}`)} with { type: "file" };`)
+        .join('\n') +
       `\nexport const hash = ${JSON.stringify(hash)};\n` +
       `export const files = [\n${list.map((rel, i) => `  [${JSON.stringify(rel)}, f${i}]`).join(',\n')}\n];\n`,
   )

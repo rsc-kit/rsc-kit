@@ -43,7 +43,15 @@ import {
 import { setStaticRoutes } from '../../src/js/staticRoutes'
 import { SegmentBoundary } from '../../src/js/SegmentBoundary'
 import { SlotBoundary } from '../../src/js/SlotBoundary'
-import { clearSegments, dropHidden, isHeld, isPrerendered, prerenderSegment, restoreSegments, setSegment } from '../../src/js/segmentStore'
+import {
+  clearSegments,
+  dropHidden,
+  isHeld,
+  isPrerendered,
+  prerenderSegment,
+  restoreSegments,
+  setSegment,
+} from '../../src/js/segmentStore'
 
 // ── The app the server renders ───────────────────────────────────────────────
 
@@ -96,11 +104,7 @@ function Page({ id }: { id: string }) {
 
   return (
     <div data-page={id} data-value={value}>
-      <input
-        aria-label={id}
-        value={value}
-        onChange={(e) => setValue((e.target as HTMLInputElement).value)}
-      />
+      <input aria-label={id} value={value} onChange={(e) => setValue((e.target as HTMLInputElement).value)} />
     </div>
   )
 }
@@ -202,9 +206,7 @@ function installServer() {
     // An interceptor replaces a slot on the layout that declares it, so the
     // render has to reach that layout however much the client already holds.
     const intercepting = init?.headers?.['X-RSC-Intercept'] !== undefined
-    const depth = intercepting
-      ? Math.min(sharedDepth(held, chain), SLOT_OWNER_DEPTH)
-      : sharedDepth(held, chain)
+    const depth = intercepting ? Math.min(sharedDepth(held, chain), SLOT_OWNER_DEPTH) : sharedDepth(held, chain)
 
     requests.push({ url, held, depth })
     asked.push(init?.headers?.['X-RSC-Prefetch'] === '1' ? `prefetch ${url}` : url)
@@ -334,7 +336,9 @@ function visiblePage(): string | null {
 }
 
 function field(id: string): HTMLInputElement | null {
-  return [...container.querySelectorAll<HTMLInputElement>(`input[aria-label="${id}"]`)].find((el) => !hidden(el)) ?? null
+  return (
+    [...container.querySelectorAll<HTMLInputElement>(`input[aria-label="${id}"]`)].find((el) => !hidden(el)) ?? null
+  )
 }
 
 async function type(id: string, value: string) {
@@ -1076,10 +1080,7 @@ describe('an interception that only fills the slot', () => {
    * opening a modal from a half-filled form throws the form away.
    */
   function installSlotHost() {
-    ;(globalThis as { fetch: unknown }).fetch = async (
-      input: unknown,
-      init?: { headers?: Record<string, string> },
-    ) => {
+    ;(globalThis as { fetch: unknown }).fetch = async (input: unknown, init?: { headers?: Record<string, string> }) => {
       const url = new URL(String(input), 'https://example.test').pathname
       const slot = init?.headers?.['X-RSC-Intercept']
       const held = init?.headers?.['X-RSC-Segments'] ?? null
@@ -1215,7 +1216,6 @@ describe('an interception that only fills the slot', () => {
     expect(container.querySelector('[data-slot="/deep/item/1"]')).toBeNull()
   })
 })
-
 
 describe('two links clicked in quick succession', () => {
   // The url and the page are set from two different places — history.pushState

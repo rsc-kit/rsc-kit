@@ -79,7 +79,11 @@ declare const __RSC_OFFLINE__: boolean | undefined
 // through one, and the size gate (scripts/runtime-size.mjs) bundles with Bun.
 // Not defined at all - a test, a bundler that is not this plugin's - reads as
 // on, which is what this did before there was a define to ask.
-if ((typeof __RSC_OFFLINE__ == 'undefined' || __RSC_OFFLINE__) && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+if (
+  (typeof __RSC_OFFLINE__ == 'undefined' || __RSC_OFFLINE__) &&
+  typeof navigator !== 'undefined' &&
+  'serviceWorker' in navigator
+) {
   navigator.serviceWorker.addEventListener('message', (event: MessageEvent) => {
     if ((event.data as { type?: string } | null)?.type === 'rsc-kit:updated') void confirm()
   })

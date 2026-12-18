@@ -16,7 +16,7 @@ for (const javaScriptEnabled of [true, false]) {
   test.describe(javaScriptEnabled ? 'with JavaScript' : 'without JavaScript', () => {
     test.use({ javaScriptEnabled })
 
-    test('a person\'s post runs the action with only their own fields', async ({ page }) => {
+    test("a person's post runs the action with only their own fields", async ({ page }) => {
       await page.goto('/honeypot')
       if (javaScriptEnabled) await hydrated(page)
 

@@ -28,9 +28,7 @@ beforeAll(async () => {
 }, 300_000)
 
 const tags = (attr: string, prefix: string) =>
-  [...html.matchAll(new RegExp(`<meta ${attr}="(${prefix}[^"]*)" content="([^"]*)"`, 'g'))].map(
-    (m) => [m[1], m[2]],
-  )
+  [...html.matchAll(new RegExp(`<meta ${attr}="(${prefix}[^"]*)" content="([^"]*)"`, 'g'))].map((m) => [m[1], m[2]])
 
 describe('opengraph', () => {
   test('goes out as property=, which is what the scrapers read', () => {
@@ -107,7 +105,7 @@ describe('robots', () => {
   })
 })
 
-describe('a Next app\'s metadata, verbatim', () => {
+describe("a Next app's metadata, verbatim", () => {
   let page: string
 
   beforeAll(async () => {
@@ -121,8 +119,7 @@ describe('a Next app\'s metadata, verbatim', () => {
     page = await (await handle(new Request('https://app.test/branded')))!.text()
   })
 
-  const read = (attr: string, key: string) =>
-    new RegExp(`<meta ${attr}="${key}" content="([^"]*)"`).exec(page)?.[1]
+  const read = (attr: string, key: string) => new RegExp(`<meta ${attr}="${key}" content="([^"]*)"`).exec(page)?.[1]
 
   test('renders every field it declares, with the right attribute for each', () => {
     // The whole object, copied from the app being ported. Nothing renamed.
@@ -138,7 +135,7 @@ describe('a Next app\'s metadata, verbatim', () => {
     expect(read('name', 'twitter:description')).toBe('Repair damaged family photos and restore them in color.')
   })
 
-  test('appleWebApp, in Next\'s shape, becomes the tags Safari reads', () => {
+  test("appleWebApp, in Next's shape, becomes the tags Safari reads", () => {
     // Both capable names: Safari reads the apple- one, Chrome warns about it
     // and reads the plain one.
     expect(read('name', 'mobile-web-app-capable')).toBe('yes')
@@ -149,7 +146,9 @@ describe('a Next app\'s metadata, verbatim', () => {
     // A bare url is one launch screen for every device; an object carries
     // its media query. Both made absolute against metadataBase.
     expect(page).toMatch(/<link rel="apple-touch-startup-image" href="https:\/\/example\.com\/splash\.png"\/?>/)
-    expect(page).toContain('href="https://example.com/splash-1179x2556.png" media="(device-width: 393px) and (-webkit-device-pixel-ratio: 3)"')
+    expect(page).toContain(
+      'href="https://example.com/splash-1179x2556.png" media="(device-width: 393px) and (-webkit-device-pixel-ratio: 3)"',
+    )
     // And no stray <meta name="appleWebApp" content="[object Object]">.
     expect(page).not.toContain('name="appleWebApp"')
   })
@@ -184,7 +183,8 @@ describe('the flat spelling', () => {
     const logged: string[] = []
     const original = console.error
 
-    console.error = (...args: unknown[]) => void logged.push(args.map((a) => (a instanceof Error ? a.message : String(a))).join(' '))
+    console.error = (...args: unknown[]) =>
+      void logged.push(args.map((a) => (a instanceof Error ? a.message : String(a))).join(' '))
 
     let status = 0
     let thrown = ''

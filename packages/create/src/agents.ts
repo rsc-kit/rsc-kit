@@ -73,8 +73,7 @@ export function readStamp(text: string): Partial<AgentsStamp> | null {
 
 /** What `updateAgents` did, said once. */
 export type AgentsResult =
-  | { kind: 'wrote' | 'updated' | 'current'; path: string; version: string }
-  | { kind: 'refused'; reason: string }
+  { kind: 'wrote' | 'updated' | 'current'; path: string; version: string } | { kind: 'refused'; reason: string }
 
 /**
  * Write the rsc-kit section of `dir`/AGENTS.md as this version writes it.

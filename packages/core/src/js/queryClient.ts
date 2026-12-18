@@ -91,7 +91,10 @@ export async function actionId(fn: object): Promise<string | null> {
 
     if (typeof root !== 'string' || !root.startsWith('$h')) return null
 
-    const part = JSON.parse(String(encoded.get(String(parseInt(root.slice(2), 16))))) as { id?: unknown; bound?: unknown }
+    const part = JSON.parse(String(encoded.get(String(parseInt(root.slice(2), 16))))) as {
+      id?: unknown
+      bound?: unknown
+    }
 
     return typeof part.id === 'string' && part.bound == null ? part.id : null
   } catch {
@@ -119,10 +122,7 @@ export function fetchQuery<Args extends unknown[], Data>(
   reference: (...args: Args) => Promise<Data>,
   args: NoInfer<Args>,
 ): Promise<Data>
-export function fetchQuery<Data>(
-  reference: (...args: never[]) => Promise<Data>,
-  args: unknown[] = [],
-): Promise<Data> {
+export function fetchQuery<Data>(reference: (...args: never[]) => Promise<Data>, args: unknown[] = []): Promise<Data> {
   if (typeof window === 'undefined') {
     // React's SSR runtime refuses a server-function call during the initial
     // render, and reaching a query's id means calling its reference — so this
@@ -159,9 +159,7 @@ export function fetchQuery<Data>(
     // The only way here is a reference whose call path is asynchronous, which
     // today means one that was `.bind()`-ed. Loud, because the quiet version is
     // a read that silently went out as a POST.
-    throw new Error(
-      'A query was called through a bound reference. Pass the exported query itself, unbound.',
-    )
+    throw new Error('A query was called through a bound reference. Pass the exported query itself, unbound.')
   }
 
   return opened.promise as Promise<Data>
@@ -270,9 +268,9 @@ async function post(id: string, args: unknown[], why: string): Promise<unknown> 
 const notBooted = (): never => {
   throw new Error(
     import.meta.env?.DEV
-      ? "[rsc-kit] fetchQuery() ran outside a page the browser booted - on the server, or in a test. " +
+      ? '[rsc-kit] fetchQuery() ran outside a page the browser booted - on the server, or in a test. ' +
           "Call it in the browser (an effect, an event handler, a query library's queryFn), or mock the query in the test."
-      : "fetchQuery() runs in the browser only",
+      : 'fetchQuery() runs in the browser only',
   )
 }
 

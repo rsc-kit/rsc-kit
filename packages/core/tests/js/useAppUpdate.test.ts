@@ -201,7 +201,7 @@ describe('what counts as news', () => {
     expect(store.isUpdated()).toBe(true)
   })
 
-  test("but not the first worker a visitor ever gets claiming the page", async () => {
+  test('but not the first worker a visitor ever gets claiming the page', async () => {
     // Nothing was in control when the page loaded; the claim is an install,
     // not an update, and "a new version is ready" on a first visit was wrong.
     controller = null

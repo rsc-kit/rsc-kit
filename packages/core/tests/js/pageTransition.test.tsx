@@ -18,7 +18,12 @@ import * as React from 'react'
 import { act, createElement, startTransition, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { PageTransition, pageTransitionCss, prefersReducedMotion, snapshotsWholePage } from '../../src/js/PageTransition'
+import {
+  PageTransition,
+  pageTransitionCss,
+  prefersReducedMotion,
+  snapshotsWholePage,
+} from '../../src/js/PageTransition'
 
 const realVendor = Object.getOwnPropertyDescriptor(navigator, 'vendor')
 const realMatchMedia = window.matchMedia
@@ -40,7 +45,12 @@ beforeEach(() => {
   ;(document as any).startViewTransition = (cb: () => void) => {
     started++
     cb()
-    return { finished: Promise.resolve(), ready: Promise.resolve(), updateCallbackDone: Promise.resolve(), skipTransition() {} }
+    return {
+      finished: Promise.resolve(),
+      ready: Promise.resolve(),
+      updateCallbackDone: Promise.resolve(),
+      skipTransition() {},
+    }
   }
 })
 
@@ -98,7 +108,9 @@ describe('which engines snapshot the whole page', () => {
 
 describe('the transition', () => {
   test('wraps the page in one element carrying the layout class, with its css, on the server too', () => {
-    const html = renderToStaticMarkup(createElement(PageTransition, { className: 'flex flex-1 flex-col', children: 'page' }))
+    const html = renderToStaticMarkup(
+      createElement(PageTransition, { className: 'flex flex-1 flex-col', children: 'page' }),
+    )
 
     expect(html).toContain('<div class="flex flex-1 flex-col">')
     expect(html).toContain('page</div>')
@@ -138,7 +150,9 @@ describe('the css that travels with it', () => {
 
     // The group and root pairs kept the browser's 250 ms whatever the page
     // pair was set to, so a "120 ms" fade ran 290.
-    expect(css).toContain('::view-transition-old(.page),::view-transition-new(.page),::view-transition-group(*),::view-transition-old(root),::view-transition-new(root){animation-duration:120ms}')
+    expect(css).toContain(
+      '::view-transition-old(.page),::view-transition-new(.page),::view-transition-group(*),::view-transition-old(root),::view-transition-new(root){animation-duration:120ms}',
+    )
     // The pseudo-element tree sits over the document while it runs and
     // swallowed a second tap.
     expect(css).toContain('::view-transition{pointer-events:none}')

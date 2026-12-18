@@ -5,15 +5,15 @@ inputs:
   install:
     description: Run `bun install` at the repo root. Set false for jobs that install elsewhere.
     required: false
-    default: "true"
+    default: 'true'
   cache:
     description: Restore and save the shared module cache. False for the release job, which must not install what another job left behind.
     required: false
-    default: "true"
+    default: 'true'
   frozen:
     description: Install exactly what the lockfile lists, and fail if it would change.
     required: false
-    default: "false"
+    default: 'false'
 
 runs:
   using: composite

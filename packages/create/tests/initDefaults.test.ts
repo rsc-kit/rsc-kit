@@ -14,14 +14,23 @@ const project = (over: { createdPackageJson: boolean; hasTailwind: boolean }) =>
 
 describe('init defaults', () => {
   test('a project with no package.json (a Go service): Tailwind, and install', () => {
-    expect(initDefaults(project({ createdPackageJson: true, hasTailwind: false }))).toEqual({ tailwind: true, install: true })
+    expect(initDefaults(project({ createdPackageJson: true, hasTailwind: false }))).toEqual({
+      tailwind: true,
+      install: true,
+    })
   })
 
   test('an existing JavaScript project: no Tailwind pushed on it, nothing installed', () => {
-    expect(initDefaults(project({ createdPackageJson: false, hasTailwind: false }))).toEqual({ tailwind: false, install: false })
+    expect(initDefaults(project({ createdPackageJson: false, hasTailwind: false }))).toEqual({
+      tailwind: false,
+      install: false,
+    })
   })
 
   test('an existing project that already has Tailwind keeps it, and still installs nothing', () => {
-    expect(initDefaults(project({ createdPackageJson: false, hasTailwind: true }))).toEqual({ tailwind: true, install: false })
+    expect(initDefaults(project({ createdPackageJson: false, hasTailwind: true }))).toEqual({
+      tailwind: true,
+      install: false,
+    })
   })
 })

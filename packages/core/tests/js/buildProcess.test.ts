@@ -95,7 +95,9 @@ describe('a build asking the backend', () => {
     const { ask } = start()
 
     await ask('echo', [])
-    await expect(ask('dies', [])).rejects.toThrow(/ended with code 255 while answering rpc\("dies"\).*\nAllowed memory size exhausted/s)
+    await expect(ask('dies', [])).rejects.toThrow(
+      /ended with code 255 while answering rpc\("dies"\).*\nAllowed memory size exhausted/s,
+    )
     expect(((await ask('echo', [2])) as any).reply.result).toEqual([2])
   })
 

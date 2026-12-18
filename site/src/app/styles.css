@@ -130,7 +130,10 @@ code {
 
 .wordmark {
   font-family: var(--display);
-  font-variation-settings: 'opsz' 48, 'wght' 500, 'SOFT' 50;
+  font-variation-settings:
+    'opsz' 48,
+    'wght' 500,
+    'SOFT' 50;
   font-size: 1.4rem;
   letter-spacing: -0.01em;
   text-decoration: none;
@@ -169,7 +172,10 @@ code {
 
 h1 {
   font-family: var(--display);
-  font-variation-settings: 'opsz' 144, 'wght' 380, 'SOFT' 30;
+  font-variation-settings:
+    'opsz' 144,
+    'wght' 380,
+    'SOFT' 30;
   font-size: clamp(2.6rem, 7.5vw, 5.6rem);
   line-height: 0.98;
   letter-spacing: -0.025em;
@@ -179,7 +185,11 @@ h1 {
 
 h1 em {
   font-style: italic;
-  font-variation-settings: 'opsz' 144, 'wght' 380, 'SOFT' 100, 'WONK' 1;
+  font-variation-settings:
+    'opsz' 144,
+    'wght' 380,
+    'SOFT' 100,
+    'WONK' 1;
   color: var(--static);
 }
 
@@ -279,10 +289,18 @@ h1 em {
   font-weight: 500;
 }
 
-.mark-static .mark { color: var(--static); }
-.mark-partial .mark { color: var(--partial); }
-.mark-dynamic .mark { color: var(--dynamic); }
-.mark-refused .mark { color: var(--refused); }
+.mark-static .mark {
+  color: var(--static);
+}
+.mark-partial .mark {
+  color: var(--partial);
+}
+.mark-dynamic .mark {
+  color: var(--dynamic);
+}
+.mark-refused .mark {
+  color: var(--refused);
+}
 
 .row .size {
   color: var(--ink-3);
@@ -299,7 +317,9 @@ h1 em {
   text-wrap: pretty;
 }
 
-.mark-refused .note { color: var(--refused); }
+.mark-refused .note {
+  color: var(--refused);
+}
 
 .row:hover {
   background: color-mix(in oklab, var(--rule) 45%, transparent);
@@ -322,7 +342,10 @@ h1 em {
   top: 0.32rem;
   font-family: var(--display);
   font-style: italic;
-  font-variation-settings: 'opsz' 14, 'wght' 400, 'SOFT' 100;
+  font-variation-settings:
+    'opsz' 14,
+    'wght' 400,
+    'SOFT' 100;
   font-size: 1rem;
   color: var(--self);
 }
@@ -392,7 +415,10 @@ h1 em {
 
 .figures b {
   font-family: var(--display);
-  font-variation-settings: 'opsz' 96, 'wght' 400, 'SOFT' 40;
+  font-variation-settings:
+    'opsz' 96,
+    'wght' 400,
+    'SOFT' 40;
   font-size: 2.6rem;
   line-height: 1;
   letter-spacing: -0.02em;
@@ -443,7 +469,10 @@ h1 em {
 
 .spec-body h2 {
   font-family: var(--display);
-  font-variation-settings: 'opsz' 72, 'wght' 420, 'SOFT' 30;
+  font-variation-settings:
+    'opsz' 72,
+    'wght' 420,
+    'SOFT' 30;
   font-size: clamp(1.5rem, 2.6vw, 2rem);
   line-height: 1.12;
   letter-spacing: -0.015em;
@@ -508,12 +537,26 @@ h1 em {
   font-size: 1em;
 }
 
-.evidence .k { color: var(--ink); font-weight: 500; }
-.evidence .s { color: var(--static); font-style: normal; }
-.evidence .c { color: var(--ink-3); }
-.evidence .bad { color: var(--refused); }
-.evidence .good { color: var(--static); }
-.evidence .warn { color: var(--partial); }
+.evidence .k {
+  color: var(--ink);
+  font-weight: 500;
+}
+.evidence .s {
+  color: var(--static);
+  font-style: normal;
+}
+.evidence .c {
+  color: var(--ink-3);
+}
+.evidence .bad {
+  color: var(--refused);
+}
+.evidence .good {
+  color: var(--static);
+}
+.evidence .warn {
+  color: var(--partial);
+}
 
 /* Scroll-driven reveal, in CSS alone: each section fades and lifts as it
    enters the viewport. Progressive - a browser without animation-timeline
@@ -634,4 +677,3 @@ footer p {
     gap: 1rem;
   }
 }
-

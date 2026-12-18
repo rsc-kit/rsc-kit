@@ -27,7 +27,11 @@ const categories = () =>
     title: 'name',
     // Each tenant has its own: Acme's is id 1, Globex's id 2.
     source: perTenant((tenant) =>
-      memorySource<Category, { name: string }>([tenant === 'acme' ? { id: 1, name: 'Lighting' } : { id: 2, name: 'Desks' }], 'id', (id, values) => ({ id, ...values })),
+      memorySource<Category, { name: string }>(
+        [tenant === 'acme' ? { id: 1, name: 'Lighting' } : { id: 2, name: 'Desks' }],
+        'id',
+        (id, values) => ({ id, ...values }),
+      ),
     ),
     table: (col) => [col.text('name')],
     form: z.object({ name: z.string() }),
@@ -59,35 +63,59 @@ const refusal = (promise: Promise<unknown>) =>
   )
 
 describe('a relation field', () => {
-  test('is a select labelled for what it names, whose value is converted as a number field\'s is', () => {
+  test("is a select labelled for what it names, whose value is converted as a number field's is", () => {
     const [, category] = products().fields
 
-    expect(category).toMatchObject({ name: 'categoryId', label: 'Category', type: 'select', relation: 'categories', numeric: true })
+    expect(category).toMatchObject({
+      name: 'categoryId',
+      label: 'Category',
+      type: 'select',
+      relation: 'categories',
+      numeric: true,
+    })
     expect(valuesFrom(products(), submit({ name: 'Lamp', categoryId: '1' }))).toEqual({ name: 'Lamp', categoryId: 1 })
   })
 
   test('and its column, titled for what it names', () => {
-    expect(products().columns[1]).toMatchObject({ key: 'categoryId', label: 'Category', format: 'relation', relation: 'categories' })
+    expect(products().columns[1]).toMatchObject({
+      key: 'categoryId',
+      label: 'Category',
+      format: 'relation',
+      relation: 'categories',
+    })
   })
 
   test('naming a resource the panel does not have is refused when the panel is defined', () => {
-    expect(() => definePanel({ theme, path: '/r1', resources: [products()] })).toThrow('products relates to categories, which is not a resource of this panel')
+    expect(() => definePanel({ theme, path: '/r1', resources: [products()] })).toThrow(
+      'products relates to categories, which is not a resource of this panel',
+    )
   })
 
-  test('takes an id the visitor can see, and refuses another tenant\'s', async () => {
+  test("takes an id the visitor can see, and refuses another tenant's", async () => {
     const shop = products()
 
-    definePanel({ theme, path: '/r2', resources: [shop, categories()], tenancy: { tenants: () => [acme], current: () => acme, switch: () => {} } })
+    definePanel({
+      theme,
+      path: '/r2',
+      resources: [shop, categories()],
+      tenancy: { tenants: () => [acme], current: () => acme, switch: () => {} },
+    })
 
     // Globex's category, posted by hand from an Acme session.
     expect(await refusal(saveRecord('/r2', 'products', null, submit({ name: 'Lamp', categoryId: '2' })))).toEqual({
       categoryId: ['Choose one of the listed categories.'],
     })
-    expect((await shop.source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant: acme })).total).toBe(0)
+    expect(
+      (await shop.source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant: acme }))
+        .total,
+    ).toBe(0)
 
     await saveRecord('/r2', 'products', null, submit({ name: 'Lamp', categoryId: '1' })).catch(() => {})
 
-    expect((await shop.source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant: acme })).rows).toEqual([{ id: 1, name: 'Lamp', categoryId: 1 }])
+    expect(
+      (await shop.source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant: acme }))
+        .rows,
+    ).toEqual([{ id: 1, name: 'Lamp', categoryId: 1 }])
   })
 })
 
@@ -99,7 +127,9 @@ describe('an option', () => {
       { value: 'in_stock', label: 'In stock' },
       { value: 'backOrdered', label: 'Back ordered' },
     ])
-    expect(fieldsOf(schema, { status: { options: ['in_stock', { value: 'backOrdered', label: 'On order' }] } })[0]!.options).toEqual([
+    expect(
+      fieldsOf(schema, { status: { options: ['in_stock', { value: 'backOrdered', label: 'On order' }] } })[0]!.options,
+    ).toEqual([
       { value: 'in_stock', label: 'In stock' },
       { value: 'backOrdered', label: 'On order' },
     ])

@@ -20,7 +20,6 @@ const hasGo = Bun.which('go') !== null
 let endpoint = ''
 let stop: (() => void) | null = null
 
-
 const SECRET = 'e2e-secret'
 
 // The time the other Go suites give it. Building the host downloads its module

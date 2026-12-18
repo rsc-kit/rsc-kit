@@ -60,7 +60,7 @@ describe('the header', () => {
     expect(mergeAssets(criticalAssetsOf(DOCUMENT), build)).toEqual(criticalAssetsOf(DOCUMENT))
   })
 
-  test('a page that ships no JavaScript is never hinted the build\'s entry', () => {
+  test("a page that ships no JavaScript is never hinted the build's entry", () => {
     // The landing page: no client component, so no bootstrap script - and
     // its stylesheet inlined, so no stylesheet link either. Hinting the
     // build's entry made every visitor fetch 82 KB of runtime the page

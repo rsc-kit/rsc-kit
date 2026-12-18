@@ -85,11 +85,22 @@ export async function answer(request: Request): Promise<Response> {
   switch (call.type) {
     case 'list': {
       const { q, filters, sort, dir, page, perPage } = call.query
-      let found = rows.filter((row) => (!q || row.author.toLowerCase().includes(q.toLowerCase())) && (!filters.status || row.status === filters.status))
+      let found = rows.filter(
+        (row) =>
+          (!q || row.author.toLowerCase().includes(q.toLowerCase())) &&
+          (!filters.status || row.status === filters.status),
+      )
 
-      if (sort) found = [...found].sort((a, b) => String(a[sort as keyof Review]).localeCompare(String(b[sort as keyof Review])) * (dir === 'desc' ? -1 : 1))
+      if (sort)
+        found = [...found].sort(
+          (a, b) =>
+            String(a[sort as keyof Review]).localeCompare(String(b[sort as keyof Review])) * (dir === 'desc' ? -1 : 1),
+        )
 
-      return json({ rows: perPage === null ? found : found.slice((page - 1) * perPage, page * perPage), total: found.length })
+      return json({
+        rows: perPage === null ? found : found.slice((page - 1) * perPage, page * perPage),
+        total: found.length,
+      })
     }
     case 'find': {
       const row = rows.find((candidate) => candidate.id === call.id)
@@ -101,7 +112,8 @@ export async function answer(request: Request): Promise<Response> {
       const values = call.values as Omit<Review, 'id'>
 
       // A rule only the plugin knows, answered as the panel's forms expect.
-      if (/https?:\/\//.test(values.body ?? '')) return json({ errors: { body: ['Links are not allowed in a review.'] } }, 422)
+      if (/https?:\/\//.test(values.body ?? ''))
+        return json({ errors: { body: ['Links are not allowed in a review.'] } }, 422)
 
       if (call.type === 'create') {
         const row = { id: crypto.randomUUID().slice(0, 8), ...values }
@@ -120,7 +132,10 @@ export async function answer(request: Request): Promise<Response> {
       return json({ row: rows[index] })
     }
     case 'delete':
-      state.reviews.set(verified.installation, rows.filter((row) => row.id !== call.id))
+      state.reviews.set(
+        verified.installation,
+        rows.filter((row) => row.id !== call.id),
+      )
 
       return json({})
     case 'bulk':

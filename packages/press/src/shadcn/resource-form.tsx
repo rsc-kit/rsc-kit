@@ -82,8 +82,22 @@ export function ResourceForm({
     <RecordKey value={record}>
       <Uploads value={uploads}>
         <FormFields value={formFields}>
-          <Form action={action} ref={form} {...(schema ? { schema } : {})} {...(precognitive ? { precognitive } : {})} {...(sheet ? { onSuccess: sheet.onSuccess } : {})}>
-            {({ pending, error: server, formError: given, formRetryAfter, validate, validateInBrowser, validating }) => {
+          <Form
+            action={action}
+            ref={form}
+            {...(schema ? { schema } : {})}
+            {...(precognitive ? { precognitive } : {})}
+            {...(sheet ? { onSuccess: sheet.onSuccess } : {})}
+          >
+            {({
+              pending,
+              error: server,
+              formError: given,
+              formRetryAfter,
+              validate,
+              validateInBrowser,
+              validating,
+            }) => {
               // The browser's message while the field is still wrong, else the server's.
               const error = (name: string) => browser[name] ?? server(name)
               const formError = refusedIn(messages, given, formRetryAfter)
@@ -131,7 +145,11 @@ export function ResourceForm({
                     <Steps
                       steps={stepsOf(groupsOf(sections, fields))}
                       hidden={states.hidden}
-                      validate={(typeof steps === 'object' && !steps.server ? validateInBrowser : validate) as (...fields: string[]) => Promise<boolean>}
+                      validate={
+                        (typeof steps === 'object' && !steps.server ? validateInBrowser : validate) as (
+                          ...fields: string[]
+                        ) => Promise<boolean>
+                      }
                       validating={validating}
                       pending={pending}
                       submit={submit}
@@ -148,7 +166,13 @@ export function ResourceForm({
                         // A step is open: collapsed is for the edit page's long form.
                         <Section section={section && { ...section, collapsed: false }} erred={false}>
                           <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
-                            <FieldList fields={held} values={values} error={error} states={states} {...(section?.columns ? { columns: section.columns } : {})} />
+                            <FieldList
+                              fields={held}
+                              values={values}
+                              error={error}
+                              states={states}
+                              {...(section?.columns ? { columns: section.columns } : {})}
+                            />
                           </FieldGroup>
                         </Section>
                       )}
@@ -161,9 +185,19 @@ export function ResourceForm({
                 return (
                   <div className="flex max-w-2xl flex-col gap-6">
                     {groupsOf(sections, fields).map(({ section, fields: held }, index) => (
-                      <Section key={section?.title ?? `rest-${index}`} section={section} erred={held.some((field) => error(field.name) !== undefined)}>
+                      <Section
+                        key={section?.title ?? `rest-${index}`}
+                        section={section}
+                        erred={held.some((field) => error(field.name) !== undefined)}
+                      >
                         <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
-                          <FieldList fields={held} values={values} error={error} states={states} {...(section?.columns ? { columns: section.columns } : {})} />
+                          <FieldList
+                            fields={held}
+                            values={values}
+                            error={error}
+                            states={states}
+                            {...(section?.columns ? { columns: section.columns } : {})}
+                          />
                         </FieldGroup>
                       </Section>
                     ))}
@@ -199,7 +233,10 @@ export function ResourceForm({
  * no heading for those none names. A name the form lacks - a field only the
  * create form has, on an edit page - is passed over.
  */
-export function groupsOf(sections: FormSection[], fields: FieldSpec[]): { section: FormSection | null; fields: FieldSpec[] }[] {
+export function groupsOf(
+  sections: FormSection[],
+  fields: FieldSpec[],
+): { section: FormSection | null; fields: FieldSpec[] }[] {
   const byName = new Map(fields.map((field) => [field.name, field]))
   const named = new Set(sections.flatMap((section) => section.fields))
   const groups: { section: FormSection | null; fields: FieldSpec[] }[] = sections
@@ -217,7 +254,9 @@ function Section({ section, erred, children }: { section: FormSection | null; er
     <CardHeader>
       <CardTitle className="flex items-center justify-between gap-2">
         {section.title}
-        {section.collapsed && <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />}
+        {section.collapsed && (
+          <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
+        )}
       </CardTitle>
       {section.description && <CardDescription>{section.description}</CardDescription>}
     </CardHeader>
@@ -236,7 +275,11 @@ function Section({ section, erred, children }: { section: FormSection | null; er
   // A closed section's controls are still sent: collapsed hides, it does not remove.
   return (
     <Card>
-      <details open={open || erred} onToggle={(event) => setOpen(event.currentTarget.open)} className="group flex flex-col open:gap-6">
+      <details
+        open={open || erred}
+        onToggle={(event) => setOpen(event.currentTarget.open)}
+        className="group flex flex-col open:gap-6"
+      >
         <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">{header}</summary>
         {body}
       </details>

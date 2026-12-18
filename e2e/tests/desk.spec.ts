@@ -27,12 +27,14 @@ test('a tab switch keeps the header on screen, and the tab is the only thing loa
   await expect(page.locator('#tab-loading:visible')).toBeVisible()
   await expect(header(page)).toBeVisible()
   await expect(page.locator('#tab-content:visible')).toContainText('archive render')
-  expect(await page.evaluate((s) => (document.querySelector(s) as unknown as { __kept?: boolean }).__kept, HEADER)).toBe(true)
+  expect(
+    await page.evaluate((s) => (document.querySelector(s) as unknown as { __kept?: boolean }).__kept, HEADER),
+  ).toBe(true)
   // And not rendered again: a tab switch is not a reason to ask for it.
   expect(await renderOf(page)).toBe(before)
 })
 
-test('a tap whose prefetch has only just begun shows the tab\'s loading state, not the old page', async ({ page }) => {
+test("a tap whose prefetch has only just begun shows the tab's loading state, not the old page", async ({ page }) => {
   await page.goto('/desk/7/inbox')
   await hydrated(page)
   await expect(page.locator('#tab-content:visible')).toContainText('inbox render')
@@ -49,7 +51,7 @@ test('a tap whose prefetch has only just begun shows the tab\'s loading state, n
   await expect(page.locator('#tab-content:visible')).toContainText('reports render')
 })
 
-test('an action called on a tab refreshes the layout\'s header by name, and only that', async ({ page }) => {
+test("an action called on a tab refreshes the layout's header by name, and only that", async ({ page }) => {
   await page.goto('/desk/7/archive')
   await hydrated(page)
   await expect(page.locator('#tab-content:visible')).toContainText('archive render')

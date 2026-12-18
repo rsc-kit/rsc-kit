@@ -29,12 +29,21 @@ describe('the rules', () => {
     const text = rules(BUN)
     const top = text.slice(0, text.indexOf('## Commands'))
 
-    for (const rule of ['not done without its test', 'env.ts', '<Suspense>', 'refreshOn', 'usePolling', 'generated files', 'Secrets are generated', 'how_to']) {
+    for (const rule of [
+      'not done without its test',
+      'env.ts',
+      '<Suspense>',
+      'refreshOn',
+      'usePolling',
+      'generated files',
+      'Secrets are generated',
+      'how_to',
+    ]) {
       expect(top).toContain(rule)
     }
   })
 
-  test('a Laravel app is not told about env.ts and createTestApp: its config and tests are Laravel\'s', () => {
+  test("a Laravel app is not told about env.ts and createTestApp: its config and tests are Laravel's", () => {
     const top = rules({ ...BUN, host: 'laravel' }).split('## Commands')[0]!
 
     expect(top).not.toContain('env.ts')
@@ -51,7 +60,9 @@ describe('the section', () => {
   })
 
   test('is brought up to date in place, and nothing around it changes', () => {
-    const old = agentsSection(BUN).replace(/"version":"[^"]*"/, '"version":"0.0.1"').replace('## Rules', '## Old rules')
+    const old = agentsSection(BUN)
+      .replace(/"version":"[^"]*"/, '"version":"0.0.1"')
+      .replace('## Rules', '## Old rules')
     const dir = project(`# Our team's rules\n\nUse tabs.\n\n${old}\n## After us\n\nKeep this.\n`)
 
     expect(updateAgents(dir).kind).toBe('updated')
@@ -139,7 +150,9 @@ describe('the scaffold', () => {
     const dir = mkdtempSync(join(tmpdir(), 'rsc-scaffold-'))
 
     dirs.push(dir)
-    const run = Bun.spawnSync(['bun', CREATE, 'app', '--yes', '--host=bun', '--no-install', '--no-git', ...flags], { cwd: dir })
+    const run = Bun.spawnSync(['bun', CREATE, 'app', '--yes', '--host=bun', '--no-install', '--no-git', ...flags], {
+      cwd: dir,
+    })
 
     if (run.exitCode !== 0) throw new Error(run.stderr.toString())
 
@@ -156,7 +169,7 @@ describe('the scaffold', () => {
     expect(readStamp(readFileSync(join(app, 'AGENTS.md'), 'utf-8'))).toMatchObject({ host: 'bun', backend: false })
   })
 
-  test('writes none for an app with a backend: its actions are the backend\'s', () => {
+  test("writes none for an app with a backend: its actions are the backend's", () => {
     const app = scaffold('--backend=http://127.0.0.1:8080')
 
     expect(() => readFileSync(join(app, 'src/server/client.ts'), 'utf-8')).toThrow()
@@ -170,7 +183,19 @@ describe('the CLI and the MCP server', () => {
       const dir = mkdtempSync(join(tmpdir(), 'rsc-pin-'))
 
       dirs.push(dir)
-      const run = Bun.spawnSync(['bun', join(import.meta.dir, '../src/index.ts'), 'app', '--yes', '--host=bun', '--no-install', '--no-git', '--core=^0.29.6'], { cwd: dir })
+      const run = Bun.spawnSync(
+        [
+          'bun',
+          join(import.meta.dir, '../src/index.ts'),
+          'app',
+          '--yes',
+          '--host=bun',
+          '--no-install',
+          '--no-git',
+          '--core=^0.29.6',
+        ],
+        { cwd: dir },
+      )
 
       if (run.exitCode !== 0) throw new Error(run.stderr.toString())
 

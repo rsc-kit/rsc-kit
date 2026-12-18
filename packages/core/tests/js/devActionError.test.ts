@@ -66,14 +66,16 @@ describe('a failed action, described for the browser in development', () => {
     expect(overlayError(described)).toMatchObject({ message: 'x is undefined', plugin: 'rsc-kit' })
   })
 
-  test('is marked, so a proxy\'s own 500 is not read as one; and only for an action', async () => {
+  test("is marked, so a proxy's own 500 is not read as one; and only for an action", async () => {
     const response = devActionErrorResponse(new Error('boom'))
 
     expect(response.status).toBe(500)
     expect(response.headers.get('X-RSC-Dev-Error')).toBe('1')
     expect(((await response.json()) as { message: string }).message).toBe('boom')
 
-    expect(isActionCall(new Request('http://a.test/_rsc/action', { method: 'POST', headers: { 'X-RSC-Action': 'abc' } }))).toBe(true)
+    expect(
+      isActionCall(new Request('http://a.test/_rsc/action', { method: 'POST', headers: { 'X-RSC-Action': 'abc' } })),
+    ).toBe(true)
     expect(isActionCall(new Request('http://a.test/page'))).toBe(false)
   })
 })

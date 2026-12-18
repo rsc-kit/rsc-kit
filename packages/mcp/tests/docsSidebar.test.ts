@@ -10,12 +10,21 @@ const DOCS = join(import.meta.dir, '../../../docs')
 
 test('every guide is in the sidebar exactly once, and nothing else is', () => {
   const config = readFileSync(join(DOCS, 'astro.config.ts'), 'utf-8')
-  const listed = [...config.matchAll(/link: "\/guides\/([^"]+)"/g)].map((m) => m[1]!)
+  const listed = [...config.matchAll(/link: ['"]\/guides\/([^'"]+)['"]/g)].map((m) => m[1]!)
   const guides = readdirSync(join(DOCS, 'src/content/docs/guides'))
     .filter((f) => f.endsWith('.mdx'))
     .map((f) => f.replace(/\.mdx$/, ''))
 
-  expect(listed.filter((slug, i) => listed.indexOf(slug) !== i), 'listed twice').toEqual([])
-  expect(guides.filter((g) => !listed.includes(g)), 'guides missing from the sidebar').toEqual([])
-  expect(listed.filter((g) => !guides.includes(g)), 'sidebar links to no guide').toEqual([])
+  expect(
+    listed.filter((slug, i) => listed.indexOf(slug) !== i),
+    'listed twice',
+  ).toEqual([])
+  expect(
+    guides.filter((g) => !listed.includes(g)),
+    'guides missing from the sidebar',
+  ).toEqual([])
+  expect(
+    listed.filter((g) => !guides.includes(g)),
+    'sidebar links to no guide',
+  ).toEqual([])
 })

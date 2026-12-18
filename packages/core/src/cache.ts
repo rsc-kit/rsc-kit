@@ -17,12 +17,12 @@
 // scope is opened by whoever owns the request — the host, the worker, or the
 // prerenderer — and everything below it shares one store.
 
-import { versionSource } from "./changed.js";
-import { drafting, noteAwaiter, noteCacheTags, withHelper, withoutRequest } from "./request.js";
-import { resolveScope } from "./revalidate.js";
+import { versionSource } from './changed.js'
+import { drafting, noteAwaiter, noteCacheTags, withHelper, withoutRequest } from './request.js'
+import { resolveScope } from './revalidate.js'
 
 /** One request's memo table. */
-type Store = Map<unknown, ArgNode>;
+type Store = Map<unknown, ArgNode>
 
 /**
  * Arguments keyed the way React keys them: a tree, one level per argument.
@@ -34,63 +34,61 @@ type Store = Map<unknown, ArgNode>;
  */
 interface ArgNode {
   /** The answer for the argument list that ends here. */
-  result?: { value: unknown };
-  byValue?: Map<unknown, ArgNode>;
-  byIdentity?: WeakMap<object, ArgNode>;
+  result?: { value: unknown }
+  byValue?: Map<unknown, ArgNode>
+  byIdentity?: WeakMap<object, ArgNode>
 }
 
-const SCOPE = Symbol.for("@rsc-kit/core.cache-scope");
+const SCOPE = Symbol.for('@rsc-kit/core.cache-scope')
 
-const globals = globalThis as Record<symbol | string, unknown>;
+const globals = globalThis as Record<symbol | string, unknown>
 
-let ready: Promise<void> | null = null;
+let ready: Promise<void> | null = null
 
 interface Scope {
-  getStore(): Store | undefined;
-  run<T>(store: Store, fn: () => T): T;
+  getStore(): Store | undefined
+  run<T>(store: Store, fn: () => T): T
 }
 
 function scope(): Scope | null {
-  return (globals[SCOPE] as Scope | undefined) ?? null;
+  return (globals[SCOPE] as Scope | undefined) ?? null
 }
 
 function isObject(value: unknown): value is object {
-  return (
-    (typeof value === "object" && value !== null) || typeof value === "function"
-  );
+  return (typeof value === 'object' && value !== null) || typeof value === 'function'
 }
 
 /** Walk to the node for this argument list, creating it as we go. */
 function nodeFor(root: ArgNode, args: unknown[]): ArgNode {
-  let node = root;
+  let node = root
 
   for (const arg of args) {
     if (isObject(arg)) {
-      node.byIdentity ??= new WeakMap();
+      node.byIdentity ??= new WeakMap()
 
-      let next = node.byIdentity.get(arg);
+      let next = node.byIdentity.get(arg)
 
       if (!next) {
-        next = {};
-        node.byIdentity.set(arg, next);
+        next = {}
+        node.byIdentity.set(arg, next)
       }
 
-      node = next;
+      node = next
     } else {
-      node.byValue ??= new Map();
+      node.byValue ??= new Map()
 
-      let next = node.byValue.get(arg);
+      let next = node.byValue.get(arg)
 
       if (!next) {
-        next = {};
-        node.byValue.set(arg, next);
+        next = {}
+        node.byValue.set(arg, next)
       }
 
-      node = next;
+      node = next
     }
   }
 
-  return node;
+  return node
 }
 
 /**
@@ -123,38 +121,35 @@ function nodeFor(root: ArgNode, args: unknown[]): ArgNode {
  * cookies(), no headers(), no session on a backend call - because its
  * answer is handed to every visitor; a read throws instead of leaking.
  */
-export function cache<A extends unknown[], R>(
-  fn: (...args: A) => R,
-  options?: AcrossRequests<A>,
-): (...args: A) => R {
-  const run = options ? (across(fn as never, options) as unknown as (...args: A) => R) : fn;
+export function cache<A extends unknown[], R>(fn: (...args: A) => R, options?: AcrossRequests<A>): (...args: A) => R {
+  const run = options ? (across(fn as never, options) as unknown as (...args: A) => R) : fn
 
   return (...args: A): R => {
-    const store = scope()?.getStore();
+    const store = scope()?.getStore()
 
-    if (!store) return run(...args);
+    if (!store) return run(...args)
 
-    let root = store.get(fn);
+    let root = store.get(fn)
 
     if (!root) {
-      root = {};
-      store.set(fn, root);
+      root = {}
+      store.set(fn, root)
     }
 
-    const node = nodeFor(root, args);
+    const node = nodeFor(root, args)
 
     // Who asked, every time: the body runs once, and a read it makes can
     // then name every component that waited on it, not only the first.
-    noteAwaiter(fn);
+    noteAwaiter(fn)
 
-    if (node.result) return node.result.value as R;
+    if (node.result) return node.result.value as R
 
-    const value = withHelper(fn, () => run(...args));
+    const value = withHelper(fn, () => run(...args))
 
-    node.result = { value };
+    node.result = { value }
 
-    return value;
-  };
+    return value
+  }
 }
 
 // ── Across requests ──────────────────────────────────────────────────────────
@@ -177,15 +172,15 @@ export interface AcrossRequests<A extends unknown[] = unknown[]> {
    * The function's name in the store, the same on every instance: a function
    * has no identity outside this process. Two functions must not share one.
    */
-  key: string;
+  key: string
   /** Seconds an answer is kept before it is asked again. */
-  revalidate: number;
+  revalidate: number
   /**
    * Names whose change makes every answer stale at once: `changed('pages')`.
    * The same names `refreshOn` and `changed()` use, so a change that refreshes
    * open tabs also misses here. Given the arguments, for a tag per record.
    */
-  tags?: string[] | ((...args: A) => string[]);
+  tags?: string[] | ((...args: A) => string[])
 }
 
 /**
@@ -207,17 +202,17 @@ export interface AcrossRequests<A extends unknown[] = unknown[]> {
  * engine checks an answer's age itself.
  */
 export interface CacheStore {
-  get(key: string): Promise<string | null | undefined> | string | null | undefined;
-  set(key: string, value: string, ttl: number): Promise<unknown> | unknown;
+  get(key: string): Promise<string | null | undefined> | string | null | undefined
+  set(key: string, value: string, ttl: number): Promise<unknown> | unknown
 }
 
-const STORE = Symbol.for("@rsc-kit/core.cache-store");
-const LOCAL_STORE = Symbol.for("@rsc-kit/core.cache-store-local");
-const BUILD = Symbol.for("@rsc-kit/core.cache-build");
-const IN_FLIGHT = Symbol.for("@rsc-kit/core.cache-in-flight");
+const STORE = Symbol.for('@rsc-kit/core.cache-store')
+const LOCAL_STORE = Symbol.for('@rsc-kit/core.cache-store-local')
+const BUILD = Symbol.for('@rsc-kit/core.cache-build')
+const IN_FLIGHT = Symbol.for('@rsc-kit/core.cache-in-flight')
 
 /** What the memory store holds at most, in UTF-16 code units: the measure a string's length gives. */
-const MEMORY_STORE_BYTES = 64 * 1024 * 1024;
+const MEMORY_STORE_BYTES = 64 * 1024 * 1024
 
 /**
  * Answers kept in this process, the most recently used `max` of them (1,000
@@ -229,46 +224,46 @@ const MEMORY_STORE_BYTES = 64 * 1024 * 1024;
  * thousand of those was memory without a ceiling.
  */
 export function memoryCacheStore(options: { max?: number } = {}): CacheStore {
-  const max = options.max ?? 1000;
-  const maxBytes = MEMORY_STORE_BYTES;
-  const entries = new Map<string, { value: string; until: number }>();
-  let bytes = 0;
+  const max = options.max ?? 1000
+  const maxBytes = MEMORY_STORE_BYTES
+  const entries = new Map<string, { value: string; until: number }>()
+  let bytes = 0
 
   const drop = (key: string) => {
-    const entry = entries.get(key);
+    const entry = entries.get(key)
 
-    if (!entry) return undefined;
+    if (!entry) return undefined
 
-    entries.delete(key);
-    bytes -= key.length + entry.value.length;
+    entries.delete(key)
+    bytes -= key.length + entry.value.length
 
-    return entry;
-  };
+    return entry
+  }
 
   return {
     get(key) {
-      const entry = drop(key);
+      const entry = drop(key)
 
-      if (!entry) return undefined;
-      if (entry.until <= Date.now()) return undefined;
+      if (!entry) return undefined
+      if (entry.until <= Date.now()) return undefined
 
       // Re-inserted, so the Map's order is least recently used first.
-      entries.set(key, entry);
-      bytes += key.length + entry.value.length;
+      entries.set(key, entry)
+      bytes += key.length + entry.value.length
 
-      return entry.value;
+      return entry.value
     },
     set(key, value, ttl) {
-      drop(key);
+      drop(key)
 
-      if (key.length + value.length > maxBytes) return;
+      if (key.length + value.length > maxBytes) return
 
-      entries.set(key, { value, until: Date.now() + ttl * 1000 });
-      bytes += key.length + value.length;
+      entries.set(key, { value, until: Date.now() + ttl * 1000 })
+      bytes += key.length + value.length
 
-      while (entries.size > max || bytes > maxBytes) drop(entries.keys().next().value!);
+      while (entries.size > max || bytes > maxBytes) drop(entries.keys().next().value!)
     },
-  };
+  }
 }
 
 /**
@@ -276,29 +271,25 @@ export function memoryCacheStore(options: { max?: number } = {}): CacheStore {
  * makes one on first use (so the build, which loads the app without its
  * settings, never connects). `null` goes back to memory.
  */
-export function installCacheStore(
-  store: CacheStore | (() => CacheStore) | null,
-): void {
-  globals[STORE] = store;
+export function installCacheStore(store: CacheStore | (() => CacheStore) | null): void {
+  globals[STORE] = store
 }
 
 /** The store the app installed, if it did: null when answers are kept in this process's memory. */
 export function installedCacheStore(): CacheStore | null {
-  if (typeof globals[STORE] === "function")
-    globals[STORE] = (globals[STORE] as () => CacheStore)();
+  if (typeof globals[STORE] === 'function') globals[STORE] = (globals[STORE] as () => CacheStore)()
 
-  return (globals[STORE] as CacheStore | null | undefined) ?? null;
+  return (globals[STORE] as CacheStore | null | undefined) ?? null
 }
 
 /** The store in use: the app's, else this process's memory. */
 export function cacheStore(): CacheStore {
-  if (typeof globals[STORE] === "function")
-    globals[STORE] = (globals[STORE] as () => CacheStore)();
+  if (typeof globals[STORE] === 'function') globals[STORE] = (globals[STORE] as () => CacheStore)()
 
   return (
     (globals[STORE] as CacheStore | null | undefined) ??
     ((globals[LOCAL_STORE] as CacheStore | undefined) ??= memoryCacheStore())
-  );
+  )
 }
 
 /**
@@ -307,123 +298,117 @@ export function cacheStore(): CacheStore {
  * changed with the code. Not for apps.
  */
 export function setCacheBuild(build: string | null | undefined): void {
-  globals[BUILD] = build ?? "";
+  globals[BUILD] = build ?? ''
 }
 
-let warnedStore = false;
+let warnedStore = false
 
 /** A store that fails is a slower page, not a broken one: said once, then asked around. */
 function storeFailed(error: unknown): void {
-  if (warnedStore) return;
-  warnedStore = true;
-  console.warn(
-    "[rsc-kit] the cache store failed, so answers are being worked out each time instead:",
-    error,
-  );
+  if (warnedStore) return
+  warnedStore = true
+  console.warn('[rsc-kit] the cache store failed, so answers are being worked out each time instead:', error)
 }
 
 interface Kept {
   /** The answer. Absent when it was undefined, which JSON cannot spell. */
-  v?: unknown;
+  v?: unknown
   /** When it was worked out, in ms. */
-  at: number;
+  at: number
 }
 
 function across<A extends unknown[], R>(
   fn: (...args: A) => Promise<R> | R,
   options: AcrossRequests<A>,
 ): (...args: A) => Promise<R> {
-  if (!options.key) throw new Error("[rsc-kit] cache() across requests needs a key");
-  if (!(options.revalidate > 0))
-    throw new Error(`[rsc-kit] cache() ${options.key}: revalidate is seconds, above 0`);
+  if (!options.key) throw new Error('[rsc-kit] cache() across requests needs a key')
+  if (!(options.revalidate > 0)) throw new Error(`[rsc-kit] cache() ${options.key}: revalidate is seconds, above 0`)
 
   // Whole seconds for the store, which may round anyway; the age is checked exactly.
-  const ttl = Math.ceil(options.revalidate);
+  const ttl = Math.ceil(options.revalidate)
 
   return async (...args: A): Promise<R> => {
     // Draft mode: what is kept is for everyone, and a draft is for one
     // editor. Worked out here, inside their request - so it can ask
     // draftMode() - and neither read from the store nor written to it.
-    if (drafting()) return await fn(...args);
+    if (drafting()) return await fn(...args)
 
-    const tags =
-      typeof options.tags === "function" ? options.tags(...args) : options.tags ?? [];
+    const tags = typeof options.tags === 'function' ? options.tags(...args) : (options.tags ?? [])
 
     const versions = tags.length
       ? await versionSource().changed(Object.fromEntries(tags.map((tag) => [tag, 0])), 0)
-      : {};
+      : {}
 
     // Before anything is shared: an ask that joins one in flight, or is
     // answered from the store, read the same tags as the one that worked it
     // out - at the versions its key is built from.
-    noteCacheTags(tags, versions);
+    noteCacheTags(tags, versions)
     const key = [
-      "rsc-cache",
-      (globals[BUILD] as string | undefined) ?? "",
+      'rsc-cache',
+      (globals[BUILD] as string | undefined) ?? '',
       options.key,
       JSON.stringify(args),
-      tags.map((tag) => `${tag}@${versions[tag] ?? 0}`).join(","),
-    ].join("|");
+      tags.map((tag) => `${tag}@${versions[tag] ?? 0}`).join(','),
+    ].join('|')
 
     // One ask per key at a time in this process: a burst of visitors to a
     // page nobody has asked for yet starts one lookup, not one each.
-    const inFlight = ((globals[IN_FLIGHT] as Map<string, Promise<unknown>> | undefined) ??=
-      new Map());
-    const pending = inFlight.get(key);
+    const inFlight = ((globals[IN_FLIGHT] as Map<string, Promise<unknown>> | undefined) ??= new Map())
+    const pending = inFlight.get(key)
 
-    if (pending) return pending as Promise<R>;
+    if (pending) return pending as Promise<R>
 
     const work = (async (): Promise<R> => {
-      const store = cacheStore();
-      let raw: string | null | undefined;
+      const store = cacheStore()
+      let raw: string | null | undefined
 
       try {
-        raw = await store.get(key);
+        raw = await store.get(key)
       } catch (error) {
-        storeFailed(error);
+        storeFailed(error)
       }
 
       if (raw) {
-        const kept = JSON.parse(raw) as Kept;
+        const kept = JSON.parse(raw) as Kept
 
-        if (Date.now() - kept.at < options.revalidate * 1000) return kept.v as R;
+        if (Date.now() - kept.at < options.revalidate * 1000) return kept.v as R
       }
 
       // As nobody, with a memo table of its own: left in the visitor's, a
       // per-request cache() it calls answered from what the page had already
       // memoised for them - and that answer was kept for everyone.
-      const memo = scope();
-      const value = await withoutRequest(() => (memo ? memo.run(new Map(), () => fn(...args)) : fn(...args)));
-      const kept: Kept = { at: Date.now() };
+      const memo = scope()
+      const value = await withoutRequest(() => (memo ? memo.run(new Map(), () => fn(...args)) : fn(...args)))
+      const kept: Kept = { at: Date.now() }
 
-      if (value !== undefined) kept.v = value;
+      if (value !== undefined) kept.v = value
 
       // Every caller gets what the store would give back - a miss as well as
       // a hit - so a Date is a string the first time too, not only after.
-      const text = JSON.stringify(kept);
+      const text = JSON.stringify(kept)
 
       try {
-        await store.set(key, text, ttl);
+        await store.set(key, text, ttl)
       } catch (error) {
-        storeFailed(error);
+        storeFailed(error)
       }
 
-      return (JSON.parse(text) as Kept).v as R;
-    })();
+      return (JSON.parse(text) as Kept).v as R
+    })()
 
-    inFlight.set(key, work);
+    inFlight.set(key, work)
 
     try {
-      return await work;
+      return await work
     } finally {
-      inFlight.delete(key);
+      inFlight.delete(key)
     }
-  };
+  }
 }
 
 /** Whether anything is listening, for code that wants to know. */
 export function isCaching(): boolean {
-  return scope()?.getStore() !== undefined;
+  return scope()?.getStore() !== undefined
 }
 
 /**
@@ -436,17 +421,17 @@ export function isCaching(): boolean {
 export async function withCache<T>(run: () => Promise<T>): Promise<T> {
   if (!globals[SCOPE]) {
     ready ??= resolveScope().then((resolved) => {
-      globals[SCOPE] ??= resolved as unknown as Scope;
-    });
+      globals[SCOPE] ??= resolved as unknown as Scope
+    })
 
-    await ready;
+    await ready
   }
 
-  const existing = scope()!.getStore();
+  const existing = scope()!.getStore()
 
-  if (existing) return await run();
+  if (existing) return await run()
 
-  return await scope()!.run(new Map(), run);
+  return await scope()!.run(new Map(), run)
 }
 
 /**
@@ -460,5 +445,5 @@ export async function withCache<T>(run: () => Promise<T>): Promise<T> {
  * write is not a memo of what is true after it.
  */
 export function forgetCached(): void {
-  scope()?.getStore()?.clear();
+  scope()?.getStore()?.clear()
 }

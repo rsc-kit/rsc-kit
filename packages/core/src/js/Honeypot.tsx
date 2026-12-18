@@ -1,4 +1,4 @@
-import { DEFAULT_TRAP, TRAP_FIELD } from "./honeypotField.js";
+import { DEFAULT_TRAP, TRAP_FIELD } from './honeypotField.js'
 
 /**
  * A field only a bot fills in. Put it inside a form that posts to a server
@@ -17,13 +17,13 @@ export function Honeypot({ name = DEFAULT_TRAP }: { name?: string }) {
     <>
       <div
         aria-hidden="true"
-        style={{ position: "absolute", left: "-9999px", width: 1, height: 1, overflow: "hidden" }}
+        style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, overflow: 'hidden' }}
       >
         <input type="text" name={name} tabIndex={-1} autoComplete="off" defaultValue="" />
       </div>
       <input type="hidden" name={TRAP_FIELD} value={name} />
     </>
-  );
+  )
 }
 
-export default Honeypot;
+export default Honeypot

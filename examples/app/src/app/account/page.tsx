@@ -11,8 +11,7 @@ export default function AccountPage() {
     <>
       <h1>Your account</h1>
       <p>
-        Frozen at build time. Served only after the guard passes.{' '}
-        <span id="lookups">{lookupCount()}</span>
+        Frozen at build time. Served only after the guard passes. <span id="lookups">{lookupCount()}</span>
       </p>
     </>
   )

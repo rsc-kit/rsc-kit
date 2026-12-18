@@ -63,11 +63,7 @@ describe('a route error boundary', () => {
     shouldThrow = true
 
     const view = mount(
-      createElement(
-        RouteErrorBoundary,
-        { fallback: Fallback, resetKey: '/orders' },
-        createElement(Boom),
-      ),
+      createElement(RouteErrorBoundary, { fallback: Fallback, resetKey: '/orders' }, createElement(Boom)),
     )
 
     expect(view.text('msg')).toBe('the orders service is down')
@@ -79,11 +75,7 @@ describe('a route error boundary', () => {
     shouldThrow = false
 
     const view = mount(
-      createElement(
-        RouteErrorBoundary,
-        { fallback: Fallback, resetKey: '/orders' },
-        createElement(Boom),
-      ),
+      createElement(RouteErrorBoundary, { fallback: Fallback, resetKey: '/orders' }, createElement(Boom)),
     )
 
     expect(view.text('ok')).toBe('recovered')
@@ -104,11 +96,7 @@ describe('a route error boundary', () => {
     }
 
     const view = mount(
-      createElement(
-        RouteErrorBoundary,
-        { fallback: Fallback, resetKey: '/orders' },
-        createElement(Boom),
-      ),
+      createElement(RouteErrorBoundary, { fallback: Fallback, resetKey: '/orders' }, createElement(Boom)),
     )
 
     expect(view.text('msg')).toBe('the orders service is down')
@@ -142,11 +130,7 @@ describe('a route error boundary', () => {
       fail ? Promise.reject(new Error('offline')) : Promise.resolve()
 
     const view = mount(
-      createElement(
-        RouteErrorBoundary,
-        { fallback: Fallback, resetKey: '/orders' },
-        createElement(Boom),
-      ),
+      createElement(RouteErrorBoundary, { fallback: Fallback, resetKey: '/orders' }, createElement(Boom)),
     )
 
     const quiet = console.error
@@ -176,11 +160,7 @@ describe('a route error boundary', () => {
     shouldThrow = true
 
     const view = mount(
-      createElement(
-        RouteErrorBoundary,
-        { fallback: Fallback, resetKey: '/orders' },
-        createElement(Boom),
-      ),
+      createElement(RouteErrorBoundary, { fallback: Fallback, resetKey: '/orders' }, createElement(Boom)),
     )
 
     expect(view.text('msg')).toBe('the orders service is down')
@@ -188,13 +168,7 @@ describe('a route error boundary', () => {
     // Without this a caught boundary stays caught: the broken page's error
     // would sit over the new one, and only a reload would clear it.
     shouldThrow = false
-    view.rerender(
-      createElement(
-        RouteErrorBoundary,
-        { fallback: Fallback, resetKey: '/account' },
-        createElement(Boom),
-      ),
-    )
+    view.rerender(createElement(RouteErrorBoundary, { fallback: Fallback, resetKey: '/account' }, createElement(Boom)))
 
     expect(view.text('ok')).toBe('recovered')
 
@@ -229,11 +203,7 @@ describe('a redirect thrown inside the segment', () => {
       createElement(
         RedirectBoundary,
         null,
-        createElement(
-          RouteErrorBoundary,
-          { fallback: Fallback, resetKey: '/shopify' },
-          createElement(Redirects),
-        ),
+        createElement(RouteErrorBoundary, { fallback: Fallback, resetKey: '/shopify' }, createElement(Redirects)),
       ),
     )
 

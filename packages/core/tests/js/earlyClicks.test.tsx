@@ -63,7 +63,7 @@ describe('before the router exists', () => {
     expect(document.getElementById('page')!.hasAttribute('data-pending')).toBe(true)
   })
 
-  test('a plain anchor, a foreign origin, a new tab and a modified click are the browser\'s', () => {
+  test("a plain anchor, a foreign origin, a new tab and a modified click are the browser's", () => {
     expect(click(document.getElementById('plain')!).defaultPrevented).toBe(false)
     expect(click(document.getElementById('away')!).defaultPrevented).toBe(false)
     expect(click(document.getElementById('blank')!).defaultPrevented).toBe(false)
@@ -81,7 +81,7 @@ describe('a form submitted before the router exists', () => {
     return event
   }
 
-  test("one posting a server action is held, and the browser told not to post it", () => {
+  test('one posting a server action is held, and the browser told not to post it', () => {
     const form = document.getElementById('cart') as HTMLFormElement
     const event = submit(form)
 
@@ -90,7 +90,7 @@ describe('a form submitted before the router exists', () => {
     expect(form.hasAttribute('data-pending')).toBe(true)
   })
 
-  test('a plain form is the browser\'s', () => {
+  test("a plain form is the browser's", () => {
     expect(submit(document.getElementById('plain-form') as HTMLFormElement).defaultPrevented).toBe(false)
     expect(window.__rsc_early!.fq!.length).toBe(0)
   })
@@ -122,14 +122,18 @@ describe('a form submitted before the router exists', () => {
 
     const navigated: string[] = []
 
-    expect(replayEarlyClicks(async (url) => { navigated.push(url) })).toBe('/login?next=%2Fagent')
+    expect(
+      replayEarlyClicks(async (url) => {
+        navigated.push(url)
+      }),
+    ).toBe('/login?next=%2Fagent')
     expect(navigated).toEqual(['/login?next=%2Fagent'])
     expect(resubmitted).toEqual([])
   })
 
   test('given to the browser only when the runtime never comes', () => {
-    expect(EARLY_CLICKS).toContain("if(fq.length&&!w.__rsc_hydrated&&!w.__rsc_navigate)g()},3000)")
-    expect(EARLY_CLICKS).toContain("if(fq.length&&!w.__rsc_hydrated)g()},15000)")
+    expect(EARLY_CLICKS).toContain('if(fq.length&&!w.__rsc_hydrated&&!w.__rsc_navigate)g()},3000)')
+    expect(EARLY_CLICKS).toContain('if(fq.length&&!w.__rsc_hydrated)g()},15000)')
     expect(EARLY_CLICKS).toContain('HTMLFormElement.prototype.submit.call(x.f)')
   })
 })
@@ -155,7 +159,11 @@ describe('once the router is wired', () => {
   test('with nothing held, nothing happens', () => {
     const navigated: string[] = []
 
-    expect(replayEarlyClicks(async (url) => { navigated.push(url) })).toBeNull()
+    expect(
+      replayEarlyClicks(async (url) => {
+        navigated.push(url)
+      }),
+    ).toBeNull()
     expect(navigated).toEqual([])
   })
 })
@@ -195,7 +203,9 @@ describe('the moment the taps are handed over', () => {
     // Hydration on a phone takes longer than three seconds - a port measured
     // 3.45 s - and a tap given up at three landed as a document load half a
     // second before the page would have handled it.
-    expect(EARLY_CLICKS).toContain("if(q.length&&!w.__rsc_hydrated&&!w.__rsc_navigate)location.href=q[q.length-1]},3000)")
-    expect(EARLY_CLICKS).toContain("if(q.length&&!w.__rsc_hydrated)location.href=q[q.length-1]},15000)")
+    expect(EARLY_CLICKS).toContain(
+      'if(q.length&&!w.__rsc_hydrated&&!w.__rsc_navigate)location.href=q[q.length-1]},3000)',
+    )
+    expect(EARLY_CLICKS).toContain('if(q.length&&!w.__rsc_hydrated)location.href=q[q.length-1]},15000)')
   })
 })

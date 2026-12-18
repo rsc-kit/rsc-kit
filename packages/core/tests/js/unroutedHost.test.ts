@@ -15,7 +15,17 @@ const manifest = {
   build: { hosts: ['shop.test', 'www.shop.test'] },
   routes: [],
   intercepts: [],
-  apis: [{ name: 'app/api/ping/route', segments: [{ type: 'static', value: 'api' }, { type: 'static', value: 'ping' }], methods: ['GET'], middleware: [] }],
+  apis: [
+    {
+      name: 'app/api/ping/route',
+      segments: [
+        { type: 'static', value: 'api' },
+        { type: 'static', value: 'ping' },
+      ],
+      methods: ['GET'],
+      middleware: [],
+    },
+  ],
 } as unknown as RouteManifest
 
 const engine = {
@@ -25,7 +35,10 @@ const engine = {
 }
 
 const told: [string, string][] = []
-const handle = createRscHandler({ engine: engine as never, onUnroutedHost: (host, segment) => told.push([host, segment]) })
+const handle = createRscHandler({
+  engine: engine as never,
+  onUnroutedHost: (host, segment) => told.push([host, segment]),
+})
 const ask = (headers: Record<string, string>) => handle(new Request('http://127.0.0.1:3000/api/ping', { headers }))
 
 describe('a subdomain no route begins with', () => {

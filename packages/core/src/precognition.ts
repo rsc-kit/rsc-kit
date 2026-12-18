@@ -76,7 +76,9 @@ export function checkOf(args: unknown[]): string[] | 'malformed' | null {
     if (
       Array.isArray(fields) &&
       fields.length <= MAX_CHECKED &&
-      fields.every((field) => typeof field === 'string' && field.split('.').every((part) => part === '*' || !part.includes('*')))
+      fields.every(
+        (field) => typeof field === 'string' && field.split('.').every((part) => part === '*' || !part.includes('*')),
+      )
     ) {
       return fields
     }
@@ -119,7 +121,9 @@ export async function checkOnly(action: unknown, args: unknown[], fields: string
   if (!beginCheck(fields, target ?? null)) return { unsupported: true }
 
   try {
-    const result = (await (action as (...a: unknown[]) => unknown)(...args)) as { validationErrors?: Record<string, string[]> } | null
+    const result = (await (action as (...a: unknown[]) => unknown)(...args)) as {
+      validationErrors?: Record<string, string[]>
+    } | null
 
     // A client-built action returns its refusal rather than throwing it.
     const errors = result?.validationErrors ? only(result.validationErrors, fields) : undefined
@@ -134,7 +138,7 @@ export async function checkOnly(action: unknown, args: unknown[], fields: string
 
     // Not the visitor's to see on a blur, and not silent either: the submit
     // that follows will most likely fail the same way, and this is earlier.
-    if (!isAnswer(error)) console.error('[rsc-kit] Checking an action\'s fields failed:', error)
+    if (!isAnswer(error)) console.error("[rsc-kit] Checking an action's fields failed:", error)
 
     return {}
   } finally {

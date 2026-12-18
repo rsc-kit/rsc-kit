@@ -160,4 +160,3 @@ describe('a form', () => {
     expect(calls).toEqual(['attached', 'cleaned up'])
   })
 })
-

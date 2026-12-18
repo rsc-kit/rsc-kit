@@ -36,13 +36,21 @@ describe('a date and time field', () => {
     expect(instantOf('2026-11-30T10:30')).toBe('2026-11-30T10:30:00Z')
   })
 
-  test('takes the server\'s TZ, and reads what is typed there as the instant', async () => {
+  test("takes the server's TZ, and reads what is typed there as the instant", async () => {
     const schema = z.object({ at: z.iso.datetime(), on: z.iso.date() })
     const fields = inZone('America/Jamaica', () => fieldsOf(schema))
 
     expect(fields.map((field) => field.zone)).toEqual(['America/Jamaica', 'America/Jamaica'])
     // 9:00 in Kingston is 14:00 in UTC; the day typed is the day saved.
-    expect(await parse({ schema, fields }, form([['at', '2026-12-01T09:00'], ['on', '2026-12-01']]))).toEqual({
+    expect(
+      await parse(
+        { schema, fields },
+        form([
+          ['at', '2026-12-01T09:00'],
+          ['on', '2026-12-01'],
+        ]),
+      ),
+    ).toEqual({
       ok: true,
       values: { at: '2026-12-01T14:00:00Z', on: '2026-12-01' },
     })
@@ -70,12 +78,12 @@ describe('a date and time field', () => {
 })
 
 describe('a date field', () => {
-  test('shows text as the day it says, whatever the zone - a backend\'s midnight UTC included', () => {
+  test("shows text as the day it says, whatever the zone - a backend's midnight UTC included", () => {
     expect(dayShown('2026-12-01', 'America/Jamaica')).toBe('2026-12-01')
     expect(dayShown('2026-12-01T00:00:00.000000Z', 'America/Jamaica')).toBe('2026-12-01')
   })
 
-  test('shows a driver\'s Date, midnight where the server is, as that day', () => {
+  test("shows a driver's Date, midnight where the server is, as that day", () => {
     expect(dayShown(new Date('2026-11-30T22:00:00Z'), 'Africa/Johannesburg')).toBe('2026-12-01')
     expect(dayShown(new Date('2026-12-01T05:00:00Z'), 'America/Jamaica')).toBe('2026-12-01')
   })
@@ -92,8 +100,12 @@ describe('a date cell', () => {
     const { english: messages } = await import('../src/admin/messages')
     const text = (element: unknown) => String((element as ReactElement<{ children: unknown }>).props.children)
 
-    expect(inZone('America/Jamaica', () => text(Cell({ format: 'date', value: '2026-12-01', messages })))).toBe('Dec 1, 2026')
+    expect(inZone('America/Jamaica', () => text(Cell({ format: 'date', value: '2026-12-01', messages })))).toBe(
+      'Dec 1, 2026',
+    )
     // An instant is shown where the server is: 03:00 UTC is still the 30th in Kingston.
-    expect(inZone('America/Jamaica', () => text(Cell({ format: 'date', value: '2026-12-01T03:00:00Z', messages })))).toBe('Nov 30, 2026')
+    expect(
+      inZone('America/Jamaica', () => text(Cell({ format: 'date', value: '2026-12-01T03:00:00Z', messages }))),
+    ).toBe('Nov 30, 2026')
   })
 })

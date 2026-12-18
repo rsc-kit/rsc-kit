@@ -43,7 +43,7 @@ async function head(path: string) {
   }
 }
 
-describe('the site\'s image', () => {
+describe("the site's image", () => {
   test('a page with nothing of its own gets the one in app/', async () => {
     const page = await head('/nested/')
 
@@ -57,8 +57,8 @@ describe('the site\'s image', () => {
   })
 })
 
-describe('a file in the page\'s own folder', () => {
-  test('replaces the site\'s, in a route group the url never shows', async () => {
+describe("a file in the page's own folder", () => {
+  test("replaces the site's, in a route group the url never shows", async () => {
     const page = await head('/promo')
 
     expect(page.og).toEqual(['https://fixture.test/_app/(marketing)/promo/opengraph-image.png'])
@@ -86,7 +86,7 @@ describe('a file in the page\'s own folder', () => {
 })
 
 describe('an image the page exports', () => {
-  test('replaces the site\'s instead of following it', async () => {
+  test("replaces the site's instead of following it", async () => {
     const page = await head('/share')
 
     expect(page.og).toEqual(['https://fixture.test/card.png'])
@@ -99,13 +99,13 @@ describe('an image the page exports', () => {
     expect(page.card).toEqual(['summary_large_image'])
   })
 
-  test('a layout\'s beats the site\'s, which is further away', async () => {
+  test("a layout's beats the site's, which is further away", async () => {
     const page = await head('/trail')
 
     expect(page.og).toEqual(['https://fixture.test/layout-card.png'])
   })
 
-  test('and a file in a folder beneath the layout beats the layout\'s', async () => {
+  test("and a file in a folder beneath the layout beats the layout's", async () => {
     const page = await head('/trail/deeper')
 
     expect(page.og).not.toContain('https://fixture.test/layout-card.png')

@@ -39,7 +39,13 @@ const form = (entries: [string, string | File][]) => {
 const product = (storage: Storage) => {
   const schema = z.object({ name: z.string().min(2), cover: z.url(), manual: z.url().nullable().optional() })
 
-  return { schema, fields: fieldsOf(schema, { cover: { type: 'image', storage, maxSize: 100 }, manual: { type: 'file', storage, accept: '.pdf' } }) }
+  return {
+    schema,
+    fields: fieldsOf(schema, {
+      cover: { type: 'image', storage, maxSize: 100 },
+      manual: { type: 'file', storage, accept: '.pdf' },
+    }),
+  }
 }
 
 describe('a file field', () => {
@@ -48,14 +54,27 @@ describe('a file field', () => {
     const { fields } = product(storage)
     const cover = fields.find((field) => field.name === 'cover')!
 
-    expect(cover).toMatchObject({ type: 'image', required: true, maxSize: 100, accept: 'image/png,image/jpeg,image/webp,image/gif,image/avif' })
-    expect(fields.find((field) => field.name === 'manual')).toMatchObject({ type: 'file', required: false, nullable: true, accept: '.pdf' })
+    expect(cover).toMatchObject({
+      type: 'image',
+      required: true,
+      maxSize: 100,
+      accept: 'image/png,image/jpeg,image/webp,image/gif,image/avif',
+    })
+    expect(fields.find((field) => field.name === 'manual')).toMatchObject({
+      type: 'file',
+      required: false,
+      nullable: true,
+      accept: '.pdf',
+    })
     expect(JSON.parse(JSON.stringify(fields))).toEqual(fields)
   })
 
   test('is nullable however the schema spells it', () => {
     const { storage } = bucket()
-    const fields = fieldsOf(z.object({ a: z.string().nullable().optional(), b: z.url().nullable() }), { a: { type: 'image', storage }, b: { type: 'file', storage } })
+    const fields = fieldsOf(z.object({ a: z.string().nullable().optional(), b: z.url().nullable() }), {
+      a: { type: 'image', storage },
+      b: { type: 'file', storage },
+    })
 
     expect(fields.map((field) => [field.name, field.required, field.nullable])).toEqual([
       ['a', false, true],
@@ -69,7 +88,14 @@ describe('a file field', () => {
 
   test('uploads the chosen file and saves what storage answered', async () => {
     const { kept, storage } = bucket()
-    const parsed = await parse(product(storage), form([['name', 'Lamp'], ['cover', png()], ['cover', '']]))
+    const parsed = await parse(
+      product(storage),
+      form([
+        ['name', 'Lamp'],
+        ['cover', png()],
+        ['cover', ''],
+      ]),
+    )
 
     expect(parsed).toEqual({ ok: true, values: { name: 'Lamp', cover: 'https://cdn.test/1-cover.png' } })
     expect(kept).toEqual([{ name: 'cover.png', field: 'cover', size: 10 }])
@@ -77,7 +103,13 @@ describe('a file field', () => {
 
   test('uploads nothing when the rest of the form is refused', async () => {
     const { kept, storage } = bucket()
-    const parsed = await parse(product(storage), form([['name', 'L'], ['cover', png()]]))
+    const parsed = await parse(
+      product(storage),
+      form([
+        ['name', 'L'],
+        ['cover', png()],
+      ]),
+    )
 
     expect(parsed.ok).toBe(false)
     expect(Object.keys(parsed.ok ? {} : parsed.errors)).toEqual(['name'])
@@ -86,18 +118,42 @@ describe('a file field', () => {
 
   test('refuses a file of the wrong type or over the limit, before storing anything', async () => {
     const { kept, storage } = bucket()
-    const wrongType = await parse(product(storage), form([['name', 'Lamp'], ['cover', new File(['<svg/>'], 'x.svg', { type: 'image/svg+xml' })]]))
-    const tooBig = await parse(product(storage), form([['name', 'Lamp'], ['cover', png('big.png', 101)], ['manual', new File(['x'], 'notes.txt', { type: 'text/plain' })]]))
+    const wrongType = await parse(
+      product(storage),
+      form([
+        ['name', 'Lamp'],
+        ['cover', new File(['<svg/>'], 'x.svg', { type: 'image/svg+xml' })],
+      ]),
+    )
+    const tooBig = await parse(
+      product(storage),
+      form([
+        ['name', 'Lamp'],
+        ['cover', png('big.png', 101)],
+        ['manual', new File(['x'], 'notes.txt', { type: 'text/plain' })],
+      ]),
+    )
 
     expect(wrongType).toEqual({ ok: false, errors: { cover: ['Choose a PNG, JPEG, WebP, GIF or AVIF image.'] } })
-    expect(tooBig).toEqual({ ok: false, errors: { cover: ['Choose a file of 100 bytes or less.'], manual: ['That type of file is not accepted here.'] } })
+    expect(tooBig).toEqual({
+      ok: false,
+      errors: { cover: ['Choose a file of 100 bytes or less.'], manual: ['That type of file is not accepted here.'] },
+    })
     expect(kept).toEqual([])
   })
 
   test('keeps what the record had when nothing new is chosen', async () => {
     const { kept, storage } = bucket()
     const current = { name: 'Lamp', cover: 'https://cdn.test/old.png' }
-    const parsed = await parse(product(storage), form([['name', 'Lamp'], ['cover', empty()], ['cover', 'https://cdn.test/old.png']]), { current })
+    const parsed = await parse(
+      product(storage),
+      form([
+        ['name', 'Lamp'],
+        ['cover', empty()],
+        ['cover', 'https://cdn.test/old.png'],
+      ]),
+      { current },
+    )
 
     expect(parsed).toEqual({ ok: true, values: { name: 'Lamp', cover: 'https://cdn.test/old.png' } })
     expect(kept).toEqual([])
@@ -105,16 +161,32 @@ describe('a file field', () => {
 
   test('does not keep a value the record never had: a posted string is not an upload', async () => {
     const { storage } = bucket()
-    const forged = form([['name', 'Lamp'], ['cover', 'https://elsewhere.test/x.png']])
+    const forged = form([
+      ['name', 'Lamp'],
+      ['cover', 'https://elsewhere.test/x.png'],
+    ])
 
     expect(await parse(product(storage), forged)).toEqual({ ok: false, errors: { cover: ['Choose a file.'] } })
-    expect(await parse(product(storage), forged, { current: { cover: 'https://cdn.test/old.png' } })).toEqual({ ok: false, errors: { cover: ['Choose a file.'] } })
+    expect(await parse(product(storage), forged, { current: { cover: 'https://cdn.test/old.png' } })).toEqual({
+      ok: false,
+      errors: { cover: ['Choose a file.'] },
+    })
   })
 
   test('emptied, saves null when the schema allows it', async () => {
     const { storage } = bucket()
     const current = { name: 'Lamp', cover: 'https://cdn.test/a.png', manual: 'https://cdn.test/m.pdf' }
-    const parsed = await parse(product(storage), form([['name', 'Lamp'], ['cover', empty()], ['cover', 'https://cdn.test/a.png'], ['manual', empty()], ['manual', '']]), { current })
+    const parsed = await parse(
+      product(storage),
+      form([
+        ['name', 'Lamp'],
+        ['cover', empty()],
+        ['cover', 'https://cdn.test/a.png'],
+        ['manual', empty()],
+        ['manual', ''],
+      ]),
+      { current },
+    )
 
     expect(parsed).toEqual({ ok: true, values: { name: 'Lamp', cover: 'https://cdn.test/a.png', manual: null } })
   })
@@ -123,7 +195,12 @@ describe('a file field', () => {
 describe('a file field in a block', () => {
   const setup = () => {
     const { kept, storage } = bucket()
-    const gallery = defineBlock({ name: 'picture', form: z.object({ image: z.url(), caption: z.string().min(2) }), fields: { image: { type: 'image', storage } }, render: () => null })
+    const gallery = defineBlock({
+      name: 'picture',
+      form: z.object({ image: z.url(), caption: z.string().min(2) }),
+      fields: { image: { type: 'image', storage } },
+      render: () => null,
+    })
     const schema = z.object({ body: z.array(z.any()) })
 
     return { kept, target: { schema, fields: fieldsOf(schema, { body: { blocks: [gallery] } }) } }
@@ -131,12 +208,29 @@ describe('a file field in a block', () => {
 
   test('is uploaded under its numbered name, and refused there', async () => {
     const { kept, target } = setup()
-    const ok = await parse(target, form([['body.0.type', 'picture'], ['body.0.image', png('a.png')], ['body.0.caption', 'Dawn']]))
+    const ok = await parse(
+      target,
+      form([
+        ['body.0.type', 'picture'],
+        ['body.0.image', png('a.png')],
+        ['body.0.caption', 'Dawn'],
+      ]),
+    )
 
-    expect(ok).toEqual({ ok: true, values: { body: [{ type: 'picture', data: { image: 'https://cdn.test/1-a.png', caption: 'Dawn' } }] } })
+    expect(ok).toEqual({
+      ok: true,
+      values: { body: [{ type: 'picture', data: { image: 'https://cdn.test/1-a.png', caption: 'Dawn' } }] },
+    })
     expect(kept.map((upload) => upload.field)).toEqual(['body.0.image'])
 
-    const refused = await parse(target, form([['body.0.type', 'picture'], ['body.0.image', png('b.png')], ['body.0.caption', 'D']]))
+    const refused = await parse(
+      target,
+      form([
+        ['body.0.type', 'picture'],
+        ['body.0.image', png('b.png')],
+        ['body.0.caption', 'D'],
+      ]),
+    )
 
     expect(refused.ok ? null : Object.keys(refused.errors)).toEqual(['body.0.caption'])
     expect(kept).toHaveLength(1)

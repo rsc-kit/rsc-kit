@@ -100,8 +100,12 @@ describe('on a host that is a route segment', () => {
   })
 
   test('health and the changes stream are found', async () => {
-    const health = await handle(new Request('http://127.0.0.1:3000/_rsc/health', { headers: { host: 'merchant.shop.test' } }))
-    const changes = await handle(new Request('http://127.0.0.1:3000/_rsc/changes', { headers: { host: 'merchant.shop.test' } }))
+    const health = await handle(
+      new Request('http://127.0.0.1:3000/_rsc/health', { headers: { host: 'merchant.shop.test' } }),
+    )
+    const changes = await handle(
+      new Request('http://127.0.0.1:3000/_rsc/changes', { headers: { host: 'merchant.shop.test' } }),
+    )
 
     expect(health).not.toBeNull()
     expect(changes).not.toBeNull()

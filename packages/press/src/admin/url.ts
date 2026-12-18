@@ -8,10 +8,13 @@ import type { Checked } from '../standard.js'
 
 const schema = <T>(validate: (value: Record<string, unknown>) => Checked<T>) =>
   standardSchema<T>((value) =>
-    typeof value === 'object' && value !== null ? validate(value as Record<string, unknown>) : { issues: [{ message: 'Expected an object', path: [] }] },
+    typeof value === 'object' && value !== null
+      ? validate(value as Record<string, unknown>)
+      : { issues: [{ message: 'Expected an object', path: [] }] },
   )
 
-const text = (value: unknown) => (typeof value === 'string' ? value : Array.isArray(value) && typeof value[0] === 'string' ? value[0] : undefined)
+const text = (value: unknown) =>
+  typeof value === 'string' ? value : Array.isArray(value) && typeof value[0] === 'string' ? value[0] : undefined
 
 export type ListSearch = {
   q?: string

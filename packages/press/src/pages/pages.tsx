@@ -75,8 +75,10 @@ const pageSchema = standardSchema<PageValues>(
 
     if (title === '') issues.push(issue('title', 'A page needs a title.'))
     else if (title.length > 200) issues.push(issue('title', 'Keep the title under 200 characters.'))
-    if (!SLUG.test(slug)) issues.push(issue('slug', 'Lowercase letters, digits and dashes, with / between parts: pricing/teams.'))
-    if (description !== undefined && description.length > 300) issues.push(issue('description', 'Keep the description under 300 characters.'))
+    if (!SLUG.test(slug))
+      issues.push(issue('slug', 'Lowercase letters, digits and dashes, with / between parts: pricing/teams.'))
+    if (description !== undefined && description.length > 300)
+      issues.push(issue('description', 'Keep the description under 300 characters.'))
     if (!Array.isArray(value.blocks)) issues.push(issue('blocks', 'A page is a list of blocks.'))
 
     if (issues.length > 0) return { issues }
@@ -132,11 +134,14 @@ export function definePages(definition: PagesDefinition) {
   if (!SLUG.test(home)) throw new Error(`[press] home is a slug: ${JSON.stringify(home)}`)
 
   for (const [index, block] of blocks.entries()) {
-    if (blocks.findIndex((candidate) => candidate.name === block.name) !== index) throw new Error(`[press] two blocks are named ${block.name}`)
+    if (blocks.findIndex((candidate) => candidate.name === block.name) !== index)
+      throw new Error(`[press] two blocks are named ${block.name}`)
   }
 
   const bySlug = async (slug: string): Promise<PageRow | null> =>
-    (await source.list({ dir: 'asc', page: 1, perPage: 1, filters: { slug }, searchable: [] }, everywhere)).rows.find((row) => row.slug === slug) ?? null
+    (await source.list({ dir: 'asc', page: 1, perPage: 1, filters: { slug }, searchable: [] }, everywhere)).rows.find(
+      (row) => row.slug === slug,
+    ) ?? null
 
   // An address is one page's. Checked here, so a memory or rpc source need
   // not, and refused under the field like the schema's own refusals.
@@ -185,7 +190,11 @@ export function definePages(definition: PagesDefinition) {
     description: 'Built from blocks, and live at their address once published.',
     preview: (row) => '/' + (row.slug === home ? '' : row.slug),
     source: guarded,
-    table: (col) => [col.text('title').searchable().sortable(), col.text('slug').searchable().sortable(), col.boolean('published').sortable()],
+    table: (col) => [
+      col.text('title').searchable().sortable(),
+      col.text('slug').searchable().sortable(),
+      col.boolean('published').sortable(),
+    ],
     form: pageSchema,
     fields: {
       slug: { description: `Its address, without the leading slash. ${home} is the home page.` },
@@ -207,24 +216,28 @@ export function definePages(definition: PagesDefinition) {
 
   const revalidate = definition.revalidate ?? 60
 
-  if (revalidate !== false && !(revalidate > 0)) throw new Error(`[press] revalidate is seconds above 0, or false: ${revalidate}`)
+  if (revalidate !== false && !(revalidate > 0))
+    throw new Error(`[press] revalidate is seconds above 0, or false: ${revalidate}`)
 
   /**
    * The page at a catch-all's path, published, or null. Once per request
    * however many ask, and kept between requests for `revalidate` seconds or
    * until a page is saved - so a visit does not ask the source at all.
    */
-  const kept = revalidate === false ? cache(lookup) : cache(lookup, { key: `press.pages.${name}`, revalidate, tags: [tag] })
+  const kept =
+    revalidate === false ? cache(lookup) : cache(lookup, { key: `press.pages.${name}`, revalidate, tags: [tag] })
 
   // A catch-all is handed every url nothing else answers. One that could not
   // be a slug is no page, said without asking the source or keeping the
   // answer: a run of junk paths was a query each, and pushed real pages out.
-  const find = async (path: string): Promise<PageRow | null> => (path === '' || (path.length <= 200 && SLUG.test(path)) ? kept(path) : null)
+  const find = async (path: string): Promise<PageRow | null> =>
+    path === '' || (path.length <= 200 && SLUG.test(path)) ? kept(path) : null
 
   // The catch-all's value, whatever it is named. It is the last param: a
   // catch-all comes last, and a route may have others before it - a tenant's
   // host segment, a [locale] - which the first one was.
-  const pathIn = (params: Record<string, string | undefined> | undefined) => String(Object.values(params ?? {}).at(-1) ?? '')
+  const pathIn = (params: Record<string, string | undefined> | undefined) =>
+    String(Object.values(params ?? {}).at(-1) ?? '')
   const pathOf = async (params: Promise<Record<string, string | undefined>>) => pathIn(await params)
 
   async function Content({ params }: { params: Promise<Record<string, string | undefined>> }) {

@@ -496,13 +496,7 @@ describe('what a response says it varies on', () => {
 
     const vary = response?.headers.get('Vary') ?? ''
 
-    for (const header of [
-      'X-RSC',
-      'X-RSC-Segments',
-      'X-RSC-Revalidate',
-      'X-RSC-Intercept',
-      'X-RSC-Referer',
-    ]) {
+    for (const header of ['X-RSC', 'X-RSC-Segments', 'X-RSC-Revalidate', 'X-RSC-Intercept', 'X-RSC-Referer']) {
       expect(vary).toContain(header)
     }
   })

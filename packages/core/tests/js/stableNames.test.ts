@@ -67,9 +67,11 @@ describe('which bindings are stamped', () => {
   test('a chunk that cannot be parsed is left as it was, not broken', () => {
     const code = 'this is not javascript {'
 
-    expect(stampDisplayNames(code, () => {
-      throw new Error('unparseable')
-    })).toBe(code)
+    expect(
+      stampDisplayNames(code, () => {
+        throw new Error('unparseable')
+      }),
+    ).toBe(code)
   })
 })
 
@@ -88,7 +90,11 @@ describe('what a component is called after a second bundler renames it', () => {
   test('two different components of one name keep one name each', () => {
     // The port's shape: its TooltipProvider wrapping a library's.
     const one = stampDisplayNames('function TooltipProvider() { return 1 }', parse)
-    const two = renamed(stampDisplayNames('function TooltipProvider() { return 2 }', parse), 'TooltipProvider', 'TooltipProvider2')
+    const two = renamed(
+      stampDisplayNames('function TooltipProvider() { return 2 }', parse),
+      'TooltipProvider',
+      'TooltipProvider2',
+    )
     const a = evaluate(one, ['TooltipProvider']).TooltipProvider as { displayName: string }
     const b = evaluate(two, ['TooltipProvider2']).TooltipProvider2 as { displayName: string }
 
@@ -113,7 +119,8 @@ describe('what a component is called after a second bundler renames it', () => {
   })
 
   test('a call that returned something other than a component is skipped without throwing', () => {
-    const code = 'const config = Object.freeze({ a: 1 });\nconst text = String(1);\nconst frozen = Object.freeze(function Frozen() {});'
+    const code =
+      'const config = Object.freeze({ a: 1 });\nconst text = String(1);\nconst frozen = Object.freeze(function Frozen() {});'
     const values = evaluate(stampDisplayNames(code, parse), ['config', 'text', 'frozen']) as Record<string, unknown>
 
     expect(values.config).toEqual({ a: 1 })

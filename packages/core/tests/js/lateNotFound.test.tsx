@@ -22,10 +22,15 @@ function Missing(): ReactNode {
   throw MISSING
 }
 
-const ErrorScreen = ({ error }: RouteErrorProps) => createElement('p', { id: 'error-tsx' }, `error.tsx: ${error.message}`)
+const ErrorScreen = ({ error }: RouteErrorProps) =>
+  createElement('p', { id: 'error-tsx' }, `error.tsx: ${error.message}`)
 
 const page = (child: ReactNode): ReactElement =>
-  createElement(RedirectBoundary, null, createElement(RouteErrorBoundary, { fallback: ErrorScreen, resetKey: '/x' }, child))
+  createElement(
+    RedirectBoundary,
+    null,
+    createElement(RouteErrorBoundary, { fallback: ErrorScreen, resetKey: '/x' }, child),
+  )
 
 async function mount(element: ReactElement) {
   const host = document.createElement('div')
@@ -100,7 +105,13 @@ describe('a missing page decided after the shell', () => {
     const view = await mount(createElement(RedirectBoundary, null, createElement(Missing)))
 
     await view.settle()
-    await view.show(createElement(RedirectBoundary, null, createElement(() => Missing())))
+    await view.show(
+      createElement(
+        RedirectBoundary,
+        null,
+        createElement(() => Missing()),
+      ),
+    )
 
     expect(asked).toHaveLength(1)
     expect(view.text()).toContain('Something went wrong')

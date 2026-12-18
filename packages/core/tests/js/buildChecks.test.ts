@@ -34,14 +34,21 @@ describe('what a build does not report', () => {
     )
     writeFileSync(join(root, 'src/app/page.tsx'), 'export default function P() { return <main>hi</main> }\n')
 
-    const plugins = rscKit({ projectRoot: root, sourceDir: join(root, 'src'), outDir: join(root, '.rsc-kit') }) as Array<{
+    const plugins = rscKit({
+      projectRoot: root,
+      sourceDir: join(root, 'src'),
+      outDir: join(root, '.rsc-kit'),
+    }) as Array<{
       name?: string
       config?: (
         config: object,
         env: object,
       ) => Promise<{
         build?: { rollupOptions?: { checks?: { pluginTimings?: boolean } } }
-        environments?: Record<string, { build?: { rollupOptions?: { checks?: { ineffectiveDynamicImport?: boolean } } } }>
+        environments?: Record<
+          string,
+          { build?: { rollupOptions?: { checks?: { ineffectiveDynamicImport?: boolean } } } }
+        >
       }>
     }>
     const main = plugins.find((p) => p?.name === 'rsc-kit')!
@@ -65,13 +72,20 @@ describe('what a build does not report', () => {
     )
     writeFileSync(join(root, 'src/app/page.tsx'), 'export default function P() { return <main>hi</main> }\n')
 
-    const plugins = rscKit({ projectRoot: root, sourceDir: join(root, 'src'), outDir: join(root, '.rsc-kit') }) as Array<{
+    const plugins = rscKit({
+      projectRoot: root,
+      sourceDir: join(root, 'src'),
+      outDir: join(root, '.rsc-kit'),
+    }) as Array<{
       name?: string
       config?: (
         config: object,
         env: object,
       ) => Promise<{
-        environments?: Record<string, { build?: { rollupOptions?: { checks?: { ineffectiveDynamicImport?: boolean } } } }>
+        environments?: Record<
+          string,
+          { build?: { rollupOptions?: { checks?: { ineffectiveDynamicImport?: boolean } } } }
+        >
       }>
     }>
     const main = plugins.find((p) => p?.name === 'rsc-kit')!
@@ -103,7 +117,11 @@ describe('one copy of a dependency two client components share', () => {
     )
     writeFileSync(join(root, 'src/app/page.tsx'), 'export default function P() { return <main>hi</main> }\n')
 
-    const plugins = rscKit({ projectRoot: root, sourceDir: join(root, 'src'), outDir: join(root, '.rsc-kit') }) as Array<{
+    const plugins = rscKit({
+      projectRoot: root,
+      sourceDir: join(root, 'src'),
+      outDir: join(root, '.rsc-kit'),
+    }) as Array<{
       name?: string
       config?: (
         config: object,
@@ -111,7 +129,13 @@ describe('one copy of a dependency two client components share', () => {
       ) => Promise<{
         environments?: Record<
           string,
-          { build?: { rollupOptions?: { output?: { codeSplitting?: { groups?: { name: string; test: RegExp }[] }; advancedChunks?: unknown } } } }
+          {
+            build?: {
+              rollupOptions?: {
+                output?: { codeSplitting?: { groups?: { name: string; test: RegExp }[] }; advancedChunks?: unknown }
+              }
+            }
+          }
         >
       }>
     }>
@@ -142,9 +166,13 @@ describe('component names a second bundler cannot change', () => {
     )
     writeFileSync(join(root, 'src/app/page.tsx'), 'export default function P() { return <main>hi</main> }\n')
 
-    const plugins = (rscKit({ projectRoot: root, sourceDir: join(root, 'src'), outDir: join(root, '.rsc-kit') }) as unknown[]).flat(
-      Infinity,
-    ) as Array<{ name?: string; apply?: string; applyToEnvironment?: (env: { name: string }) => boolean }>
+    const plugins = (
+      rscKit({ projectRoot: root, sourceDir: join(root, 'src'), outDir: join(root, '.rsc-kit') }) as unknown[]
+    ).flat(Infinity) as Array<{
+      name?: string
+      apply?: string
+      applyToEnvironment?: (env: { name: string }) => boolean
+    }>
     const stamp = plugins.find((p) => p?.name === 'rsc-kit:stable-component-names')!
 
     expect(stamp).toBeDefined()

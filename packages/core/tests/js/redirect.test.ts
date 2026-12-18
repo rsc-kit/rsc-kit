@@ -10,12 +10,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createRscHandler } from '../../src/host'
 import { redirect, withRedirect } from '../../src/redirect'
-import {
-  isRedirectSignal,
-  parseRedirectDigest,
-  redirectDigest,
-  RedirectSignal,
-} from '../../src/redirectDigest'
+import { isRedirectSignal, parseRedirectDigest, redirectDigest, RedirectSignal } from '../../src/redirectDigest'
 import type { RouteManifest } from '../../src/manifest'
 import { assertServerRuntime } from './serverRuntime'
 
@@ -183,15 +178,13 @@ describe('a redirect decided before the shell', () => {
     expect(await response!.text()).toBe('')
   })
 
-  test('the status is the caller\'s to choose', async () => {
+  test("the status is the caller's to choose", async () => {
     const engine = {
       ...engineThat('shell'),
       handleRscHtmlStream: async () => redirect('/moved', 308),
     }
 
-    const response = await createRscHandler({ engine: engine as never })(
-      new Request('https://x.test/account'),
-    )
+    const response = await createRscHandler({ engine: engine as never })(new Request('https://x.test/account'))
 
     expect(response!.status).toBe(308)
     expect(response!.headers.get('Location')).toBe('/moved')
@@ -224,9 +217,7 @@ describe('a redirect decided before the shell', () => {
     // Following it would hand the destination's HTML to the Flight decoder,
     // which reports its own confusion rather than the redirect.
     const handle = createRscHandler({ engine: engineThat('shell') as never })
-    const response = await handle(
-      new Request('https://x.test/account', { headers: { 'X-RSC': 'true' } }),
-    )
+    const response = await handle(new Request('https://x.test/account', { headers: { 'X-RSC': 'true' } }))
 
     expect(response!.status).toBe(204)
     expect(response!.headers.get('X-RSC-Redirect')).toBe('/login')
@@ -252,9 +243,7 @@ describe('a redirect decided before the shell', () => {
       },
     }
 
-    const response = await createRscHandler({ engine: engine as never })(
-      new Request('https://x.test/account'),
-    )
+    const response = await createRscHandler({ engine: engine as never })(new Request('https://x.test/account'))
 
     expect(response!.status).toBe(307)
     expect(response!.headers.get('Location')).toBe('/login')

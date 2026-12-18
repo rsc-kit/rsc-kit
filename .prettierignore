@@ -1,0 +1,10 @@
+# Prose is written by hand, and a reflow changes what a diff shows.
+*.md
+*.mdx
+# Written by tools.
+bun.lock
+CHANGELOG.md
+**/fixtures/**
+**/.next/**
+examples/go-backend/rsc-host.json
+examples/go-backend/src/server-actions/

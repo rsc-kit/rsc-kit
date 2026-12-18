@@ -17,7 +17,9 @@ test('Try again asks the server for the page again, and shows it once it answers
   // The service is back.
   await request.post('/api/flaky')
 
-  const asked = page.waitForRequest((r) => new URL(r.url()).pathname.startsWith('/flaky') && r.headers()['x-rsc'] === 'true')
+  const asked = page.waitForRequest(
+    (r) => new URL(r.url()).pathname.startsWith('/flaky') && r.headers()['x-rsc'] === 'true',
+  )
   await page.getByRole('button', { name: 'Try again' }).click()
   await asked
 
@@ -27,7 +29,10 @@ test('Try again asks the server for the page again, and shows it once it answers
   await expect(page).toHaveURL(/\/flaky$/)
 })
 
-test('Try again while it is still failing shows the error again, and a later one still recovers', async ({ page, request }) => {
+test('Try again while it is still failing shows the error again, and a later one still recovers', async ({
+  page,
+  request,
+}) => {
   await page.goto('/flaky')
   await hydrated(page)
   await expect(page.locator('[data-rsc-kit-error]')).toBeVisible()

@@ -112,16 +112,14 @@ describe('detection', () => {
   })
 
   test('a Laravel app that also depends on hono is still Laravel', () => {
-    const found = detect(
-      project({ ...LARAVEL, 'package.json': JSON.stringify({ dependencies: { hono: '^4.0.0' } }) }),
-    )
+    const found = detect(project({ ...LARAVEL, 'package.json': JSON.stringify({ dependencies: { hono: '^4.0.0' } }) }))
 
     expect(found.host).toBe('laravel')
   })
 })
 
 describe('what it does not touch', () => {
-  test("moves the Blade vite config aside and writes one config the renderer owns", () => {
+  test('moves the Blade vite config aside and writes one config the renderer owns', () => {
     // laravel-vite-plugin and rscKit() both own base, outDir, the input list
     // and the server origin, so they cannot share a file - and they do not
     // need to: once the renderer owns the frontend there is no @vite
@@ -158,8 +156,14 @@ describe('what it does not touch', () => {
   test("keeps package.json's own indentation", () => {
     // Laravel's package.json is four spaces. Written back at two, every line
     // of the app's file was in the diff beside the few init added.
-    const four = project({ ...LARAVEL, 'package.json': JSON.stringify(JSON.parse(LARAVEL['package.json']), null, 4) + '\n' })
-    const tabs = project({ ...LARAVEL, 'package.json': JSON.stringify(JSON.parse(LARAVEL['package.json']), null, '\t') + '\n' })
+    const four = project({
+      ...LARAVEL,
+      'package.json': JSON.stringify(JSON.parse(LARAVEL['package.json']), null, 4) + '\n',
+    })
+    const tabs = project({
+      ...LARAVEL,
+      'package.json': JSON.stringify(JSON.parse(LARAVEL['package.json']), null, '\t') + '\n',
+    })
 
     run(four)
     run(tabs)
@@ -227,9 +231,7 @@ describe('what it does not touch', () => {
 
     const { steps } = run(dir)
 
-    expect(readFileSync(join(dir, 'resources/js/app/page.tsx'), 'utf-8')).toBe(
-      'export default () => null',
-    )
+    expect(readFileSync(join(dir, 'resources/js/app/page.tsx'), 'utf-8')).toBe('export default () => null')
     expect(steps.some((s) => s.kind === 'skipped' && s.what.includes('app'))).toBe(true)
   })
 
@@ -373,9 +375,7 @@ describe('the files the build writes', () => {
 
     run(dir)
 
-    expect(JSON.parse(readFileSync(join(dir, 'tsconfig.json'), 'utf-8')).include).toContain(
-      'resources/js/**/*',
-    )
+    expect(JSON.parse(readFileSync(join(dir, 'tsconfig.json'), 'utf-8')).include).toContain('resources/js/**/*')
 
     // One that is theirs, with no include: the entry is added as a list of
     // its own, and everything they wrote stays.
@@ -422,7 +422,8 @@ describe('a tsconfig with comments and globs', () => {
     // missing the entry it wrote.
     const dir = project({
       ...LARAVEL,
-      'tsconfig.json': '{\n  // the editor\n  "compilerOptions": { /* none */ },\n  "include": ["resources/js/**/*", ".rsc-kit/**/*"]\n}\n',
+      'tsconfig.json':
+        '{\n  // the editor\n  "compilerOptions": { /* none */ },\n  "include": ["resources/js/**/*", ".rsc-kit/**/*"]\n}\n',
     })
 
     const { steps } = run(dir)

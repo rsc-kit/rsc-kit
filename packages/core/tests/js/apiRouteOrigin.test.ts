@@ -21,13 +21,36 @@ const manifest = {
   routes: [],
   intercepts: [],
   apis: [
-    { name: 'app/api/orders/route', segments: [{ type: 'static', value: 'api' }, { type: 'static', value: 'orders' }], methods: ['GET', 'POST', 'DELETE'], middleware: [] },
-    { name: 'app/api/v1/chat/route', segments: [{ type: 'static', value: 'api' }, { type: 'static', value: 'v1' }, { type: 'static', value: 'chat' }], methods: ['POST'], middleware: [], crossOrigin: true },
+    {
+      name: 'app/api/orders/route',
+      segments: [
+        { type: 'static', value: 'api' },
+        { type: 'static', value: 'orders' },
+      ],
+      methods: ['GET', 'POST', 'DELETE'],
+      middleware: [],
+    },
+    {
+      name: 'app/api/v1/chat/route',
+      segments: [
+        { type: 'static', value: 'api' },
+        { type: 'static', value: 'v1' },
+        { type: 'static', value: 'chat' },
+      ],
+      methods: ['POST'],
+      middleware: [],
+      crossOrigin: true,
+    },
   ],
 } as unknown as RouteManifest
 
 let ran = 0
-let seen: { cookie: string | null; read: string | null; requestCookie: string | null; authorization: string | null } | null = null
+let seen: {
+  cookie: string | null
+  read: string | null
+  requestCookie: string | null
+  authorization: string | null
+} | null = null
 
 const engine = {
   manifest: () => manifest,
@@ -48,14 +71,20 @@ const engine = {
 const handle = (trustedOrigins?: string[]) => createRscHandler({ engine: engine as never, trustedOrigins })
 
 const ask = (method: string, headers: Record<string, string>, trustedOrigins?: string[]) =>
-  handle(trustedOrigins)(new Request('https://shop.test/api/orders', { method, headers: { host: 'shop.test', ...headers } }))
+  handle(trustedOrigins)(
+    new Request('https://shop.test/api/orders', { method, headers: { host: 'shop.test', ...headers } }),
+  )
 
 describe('a route.ts that changes something', () => {
   test('refuses a browser posting from another site, before the handler runs', async () => {
     ran = 0
 
     for (const method of ['POST', 'DELETE']) {
-      const res = await ask(method, { 'sec-fetch-site': 'cross-site', origin: 'https://evil.example', cookie: 'session=abc' })
+      const res = await ask(method, {
+        'sec-fetch-site': 'cross-site',
+        origin: 'https://evil.example',
+        cookie: 'session=abc',
+      })
 
       expect(res!.status).toBe(403)
     }
@@ -73,7 +102,9 @@ describe('a route.ts that changes something', () => {
   })
 
   test('answers a site it was told to trust', async () => {
-    const res = await ask('POST', { 'sec-fetch-site': 'cross-site', origin: 'https://admin.example.com' }, ['https://admin.example.com'])
+    const res = await ask('POST', { 'sec-fetch-site': 'cross-site', origin: 'https://admin.example.com' }, [
+      'https://admin.example.com',
+    ])
 
     expect(res!.status).toBe(200)
   })
@@ -87,12 +118,19 @@ describe('a route.ts that changes something', () => {
 // Its customers' origins live in a database, so trustedOrigins cannot list them.
 describe('a route.ts that answers other sites (export const crossOrigin = true)', () => {
   const chat = (headers: Record<string, string>) =>
-    handle()(new Request('https://shop.test/api/v1/chat', { method: 'POST', headers: { host: 'shop.test', ...headers } }))
+    handle()(
+      new Request('https://shop.test/api/v1/chat', { method: 'POST', headers: { host: 'shop.test', ...headers } }),
+    )
 
   test("runs for another site's browser, without the visitor's cookies", async () => {
     seen = null
 
-    const res = await chat({ 'sec-fetch-site': 'cross-site', origin: 'https://skybox.example', cookie: 'session=abc', authorization: 'Bearer key_1' })
+    const res = await chat({
+      'sec-fetch-site': 'cross-site',
+      origin: 'https://skybox.example',
+      cookie: 'session=abc',
+      authorization: 'Bearer key_1',
+    })
 
     expect(res!.status).toBe(200)
     expect(seen as unknown).toEqual({ cookie: null, read: null, requestCookie: null, authorization: 'Bearer key_1' })

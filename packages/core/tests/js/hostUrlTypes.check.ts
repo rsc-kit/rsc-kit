@@ -9,7 +9,8 @@ import type { HostFolder, Route } from '../../src/routes'
 
 declare module '../../src/routes' {
   interface Register {
-    routes: '/' | '/pricing' | '/merchant' | '/merchant/orders' | '/merchant/orders/[id]' | '/[domain]' | '/[domain]/settings'
+    routes:
+      '/' | '/pricing' | '/merchant' | '/merchant/orders' | '/merchant/orders/[id]' | '/[domain]' | '/[domain]/settings'
   }
   interface RegisterApi {
     apis: '/api/orders'
@@ -47,4 +48,7 @@ const site: HostFolder = 'pricing'
 // @ts-expect-error - a parameter is not a folder
 const param: HostFolder = '[domain]'
 
-void a; void folder; void site; void param
+void a
+void folder
+void site
+void param

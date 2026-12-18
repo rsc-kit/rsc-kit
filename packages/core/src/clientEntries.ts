@@ -1,6 +1,6 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 /**
  * The app's "use client" files, for Vite's dependency scanner.
@@ -21,72 +21,70 @@ import { fileURLToPath } from "node:url";
  * covered too; a server file is never scanned, so a server-only dependency
  * is never pre-bundled for the browser by mistake.
  */
-const SOURCE = /\.(?:[cm]?[jt]sx?)$/;
-const CLIENT = directive("use client");
-const SERVER = directive("use server");
+const SOURCE = /\.(?:[cm]?[jt]sx?)$/
+const CLIENT = directive('use client')
+const SERVER = directive('use server')
 
 function directive(name: string): RegExp {
-  return new RegExp(
-    `^\\s*(?:\\/\\/[^\\n]*\\n|\\/\\*[\\s\\S]*?\\*\\/\\s*)*["']${name}["']`,
-  );
+  return new RegExp(`^\\s*(?:\\/\\/[^\\n]*\\n|\\/\\*[\\s\\S]*?\\*\\/\\s*)*["']${name}["']`)
 }
 
 function head(file: string): string | null {
   try {
-    return readFileSync(file, "utf-8").slice(0, 2048);
+    return readFileSync(file, 'utf-8').slice(0, 2048)
   } catch {
-    return null;
+    return null
   }
 }
 
 export function clientEntries(sourceDir: string): string[] {
-  return modulesWith(sourceDir, CLIENT);
+  return modulesWith(sourceDir, CLIENT)
 }
 
 /** The app's "use server" modules: every export of each is an action. */
 export function serverModules(sourceDir: string): string[] {
-  return modulesWith(sourceDir, SERVER);
+  return modulesWith(sourceDir, SERVER)
 }
 
 /** Whether a module's source opens with "use server". */
 export function opensUseServer(source: string): boolean {
-  return SERVER.test(source.slice(0, 2048));
+  return SERVER.test(source.slice(0, 2048))
 }
 
 function modulesWith(sourceDir: string, directive: RegExp): string[] {
-  const found: string[] = [];
+  const found: string[] = []
 
   const walk = (dir: string): void => {
-    let entries;
+    let entries
 
     try {
-      entries = readdirSync(dir, { withFileTypes: true });
+      entries = readdirSync(dir, { withFileTypes: true })
     } catch {
-      return;
+      return
     }
 
     for (const entry of entries) {
-      if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+      if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue
 
-      const path = join(dir, entry.name);
+      const path = join(dir, entry.name)
 
       if (entry.isDirectory()) {
-        walk(path);
+        walk(path)
 
-        continue;
+        continue
       }
 
-      if (!SOURCE.test(entry.name) || entry.name.endsWith(".d.ts")) continue;
+      if (!SOURCE.test(entry.name) || entry.name.endsWith('.d.ts')) continue
 
-      const source = head(path);
+      const source = head(path)
 
-      if (source !== null && directive.test(source)) found.push(path);
+      if (source !== null && directive.test(source)) found.push(path)
     }
-  };
+  }
 
-  walk(sourceDir);
+  walk(sourceDir)
 
-  return found.sort();
+  return found.sort()
 }
 
 /**
@@ -98,7 +96,7 @@ function modulesWith(sourceDir: string, directive: RegExp): string[] {
  * first loaded the module, and that page re-optimised under itself.
  */
 export function engineClientEntries(): string[] {
-  return clientEntries(fileURLToPath(new URL("./js/", import.meta.url)));
+  return clientEntries(fileURLToPath(new URL('./js/', import.meta.url)))
 }
 
 /**
@@ -116,28 +114,26 @@ export function engineClientEntries(): string[] {
  * server bundles.
  */
 export function clientScanPlugin(): {
-  name: string;
-  resolveId(id: string): { id: string; external: true } | null;
-  load(id: string): string | null;
+  name: string
+  resolveId(id: string): { id: string; external: true } | null
+  load(id: string): string | null
 } {
   return {
-    name: "rsc-kit:client-scan",
+    name: 'rsc-kit:client-scan',
     resolveId(id) {
       // The runtime's own modules - Bun's, and cloudflare:workers, where a
       // Worker reads its bindings. The same list the server bundles keep
       // external; see RUNTIME_BUILTINS in vite.ts.
-      return id === "bun" || id.startsWith("bun:") || id.startsWith("cloudflare:")
-        ? { id, external: true }
-        : null;
+      return id === 'bun' || id.startsWith('bun:') || id.startsWith('cloudflare:') ? { id, external: true } : null
     },
     load(id) {
-      const file = id.split("?")[0];
+      const file = id.split('?')[0]
 
-      if (file.includes("/node_modules/") || !SOURCE.test(file)) return null;
+      if (file.includes('/node_modules/') || !SOURCE.test(file)) return null
 
-      const source = head(file);
+      const source = head(file)
 
-      return source !== null && SERVER.test(source) ? "export {};" : null;
+      return source !== null && SERVER.test(source) ? 'export {};' : null
     },
-  };
+  }
 }

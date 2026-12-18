@@ -1,8 +1,8 @@
-import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react";
-import { nitro } from "nitro/vite";
-import { rscKit } from "@rsc-kit/core/vite";
-import { fileURLToPath } from "node:url";
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import { nitro } from 'nitro/vite'
+import { rscKit } from '@rsc-kit/core/vite'
+import { fileURLToPath } from 'node:url'
 
 /**
  * The full route tree, built the way every scaffolded app is built.
@@ -12,9 +12,9 @@ import { fileURLToPath } from "node:url";
  */
 export default defineConfig({
   plugins: [
-    nitro({ preset: "bun", serveStatic: "inline" }),
+    nitro({ preset: 'bun', serveStatic: 'inline' }),
     rscKit({
-      sourceDir: "src",
+      sourceDir: 'src',
       offline: true,
       openapi: { info: { title: 'Example API', version: '1.0.0' } },
       // On every page, and still served from an edge: see the edge contract.
@@ -26,7 +26,7 @@ export default defineConfig({
   // `paths`: both, or the import type-checks and then fails to resolve.
   resolve: {
     alias: {
-      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
-});
+})

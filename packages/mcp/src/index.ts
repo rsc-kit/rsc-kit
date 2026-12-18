@@ -34,7 +34,10 @@ import { listGuides, readGuide, searchGuides } from './bundleGuides.js'
 const root = process.argv[2] ?? process.cwd()
 
 const RULES_ARGS = {
-  host: z.enum(['bun', 'node', 'worker', 'laravel']).optional().describe('Where the app runs; read from AGENTS.md when left out'),
+  host: z
+    .enum(['bun', 'node', 'worker', 'laravel'])
+    .optional()
+    .describe('Where the app runs; read from AGENTS.md when left out'),
   sourceDir: z.string().optional().describe("The app's source directory, e.g. src; read from AGENTS.md when left out"),
   env: z.boolean().optional().describe('Whether the app has env.ts'),
   pwa: z.boolean().optional().describe('Whether the app is installable'),
@@ -45,7 +48,10 @@ const RULES_ARGS = {
  * AGENTS.md section was stamped with, overridden by any given. Says what is
  * missing rather than guessing a host.
  */
-async function rulesFor(dir: string, given: { host?: string; sourceDir?: string; env?: boolean; pwa?: boolean }): Promise<string> {
+async function rulesFor(
+  dir: string,
+  given: { host?: string; sourceDir?: string; env?: boolean; pwa?: boolean },
+): Promise<string> {
   const { readStamp, rules } = await import('create-rsc-kit/agents')
   const { existsSync, readFileSync } = await import('node:fs')
   const { join } = await import('node:path')
@@ -58,7 +64,10 @@ async function rulesFor(dir: string, given: { host?: string; sourceDir?: string;
   }
 
   const body = rules({ host: o.host as 'bun', sourceDir: o.sourceDir, env: Boolean(o.env), pwa: Boolean(o.pwa) })
-  const behind = stamp.version && stamp.version !== selfVersion ? `\n\n(AGENTS.md has rsc-kit ${stamp.version}'s rules; these are ${selfVersion}'s. \`bunx rsc-kit agents\` updates it.)` : ''
+  const behind =
+    stamp.version && stamp.version !== selfVersion
+      ? `\n\n(AGENTS.md has rsc-kit ${stamp.version}'s rules; these are ${selfVersion}'s. \`bunx rsc-kit agents\` updates it.)`
+      : ''
 
   return body + behind
 }
@@ -127,7 +136,10 @@ interface Registrar {
 // nobody which release they were talking to.
 const selfVersion = (() => {
   try {
-    return (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf-8')) as { version?: string }).version ?? '0.0.0'
+    return (
+      (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf-8')) as { version?: string })
+        .version ?? '0.0.0'
+    )
   } catch {
     return '0.0.0'
   }
@@ -204,7 +216,7 @@ server.registerTool(
   {
     title: 'The rules for this app',
     description:
-      'The rules an agent follows in this rsc-kit app, as the installed version writes them: tests with every change, env through env.ts, Suspense over loading.tsx, live data, typed links, generated files, secrets. Read this FIRST, before changing anything - AGENTS.md may be from an older version. The host and source directory come from AGENTS.md\'s rsc-kit section when it has one; pass them otherwise.',
+      "The rules an agent follows in this rsc-kit app, as the installed version writes them: tests with every change, env through env.ts, Suspense over loading.tsx, live data, typed links, generated files, secrets. Read this FIRST, before changing anything - AGENTS.md may be from an older version. The host and source directory come from AGENTS.md's rsc-kit section when it has one; pass them otherwise.",
     inputSchema: RULES_ARGS,
     annotations: { readOnlyHint: true },
   },
@@ -238,7 +250,8 @@ server.registerTool(
   'list_guides',
   {
     title: 'The guides',
-    description: 'Every guide from docs.rsc-kit.dev, bundled with this server — the full text behind how_to, one line each.',
+    description:
+      'Every guide from docs.rsc-kit.dev, bundled with this server — the full text behind how_to, one line each.',
     annotations: { readOnlyHint: true },
   },
   async () => text(listGuides()),
@@ -260,7 +273,8 @@ server.registerTool(
   'search_guides',
   {
     title: 'Search the guides',
-    description: 'Every line in the guides that mentions a word or phrase, with the guide it is in. Use it to find which guide covers something before reading it.',
+    description:
+      'Every line in the guides that mentions a word or phrase, with the guide it is in. Use it to find which guide covers something before reading it.',
     inputSchema: PHRASE_ARG,
     annotations: { readOnlyHint: true },
   },

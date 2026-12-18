@@ -120,10 +120,7 @@ function urlFor(route: ManifestApiRoute): string | null {
  */
 function labelFor(route: ManifestApiRoute): string {
   return (
-    '/' +
-    route.segments
-      .map((segment) => (segment.type === 'static' ? segment.value : `_${segment.value}_`))
-      .join('/')
+    '/' + route.segments.map((segment) => (segment.type === 'static' ? segment.value : `_${segment.value}_`)).join('/')
   )
 }
 
@@ -182,8 +179,12 @@ export async function prerenderApiRoutes(
   }
 
   async function prerenderApiRoute(route: ManifestApiRoute): Promise<ApiPrerenderResult> {
-    const said = (type: 'frozen' | 'dynamic', reason: string | null): ApiPrerenderResult =>
-      ({ url: labelFor(route), name: route.name, type, reason })
+    const said = (type: 'frozen' | 'dynamic', reason: string | null): ApiPrerenderResult => ({
+      url: labelFor(route),
+      name: route.name,
+      type,
+      reason,
+    })
 
     if (!route.methods.includes('GET')) {
       return said('dynamic', 'no GET to store')
@@ -214,34 +215,34 @@ export async function prerenderApiRoutes(
     // the cookie may already have left. Whether it went to the draft or stayed
     // on the Response depends on what else is running in the process; the
     // question here is only whether there was one.
-    const answered = await withBuildCalls((made) => withResponseDraft(({ taken }) =>
-      withRequest(null as never, async () => {
-        let readBy: string[] = []
-        let budget: { stop(): void } | undefined
+    const answered = await withBuildCalls((made) =>
+      withResponseDraft(({ taken }) =>
+        withRequest(null as never, async () => {
+          let readBy: string[] = []
+          let budget: { stop(): void } | undefined
 
-        const response = await Promise.race([
-          whileRendering(() => engine.handleApiRoute!(route.name, request, {}, allowFor(route)))
-            .then(([value, reached]) => ({ value, reached }))
-            .catch((error) => ({ error })),
-          new Promise<null>((resolve) => {
-            budget = buildBudget(BUDGET_MS, () => {
-              readBy = requestReadBy()
-              resolve(null)
-            })
-          }),
-        ])
+          const response = await Promise.race([
+            whileRendering(() => engine.handleApiRoute!(route.name, request, {}, allowFor(route)))
+              .then(([value, reached]) => ({ value, reached }))
+              .catch((error) => ({ error })),
+            new Promise<null>((resolve) => {
+              budget = buildBudget(BUDGET_MS, () => {
+                readBy = requestReadBy()
+                resolve(null)
+              })
+            }),
+          ])
 
-        budget?.stop()
+          budget?.stop()
 
-        return { response, readBy: readBy.length ? readBy : requestReadBy(), drafted: taken(), made: made() }
-      }),
-    ))
+          return { response, readBy: readBy.length ? readBy : requestReadBy(), drafted: taken(), made: made() }
+        }),
+      ),
+    )
 
     if (answered.response === null) {
       const called = [...answered.readBy, ...answered.made.visitors]
-      const why = called.length
-        ? 'dynamic — called ' + called.join(', ')
-        : 'did not answer within the build budget'
+      const why = called.length ? 'dynamic — called ' + called.join(', ') : 'did not answer within the build budget'
 
       return said('dynamic', why)
     }

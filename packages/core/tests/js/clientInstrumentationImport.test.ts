@@ -39,7 +39,9 @@ describe('instrumentation-client.ts in the browser entry', () => {
     const dir = dirWith({ 'instrumentation-client.js': 'export function onError(error, info) {}\n' })
     const code = clientInstrumentationImport(dir)
 
-    expect(code).toContain(`import { onError as __onError } from ${JSON.stringify(join(dir, 'instrumentation-client.js'))}`)
+    expect(code).toContain(
+      `import { onError as __onError } from ${JSON.stringify(join(dir, 'instrumentation-client.js'))}`,
+    )
     expect(code).toContain('globalThis.__rscOnError = __onError')
   })
 })

@@ -18,7 +18,10 @@ const things = (name: string, readOnly = false) =>
     name,
     key: 'id',
     title: 'name',
-    source: memorySource<Row, z.infer<typeof form>>([{ id: 1, name: 'one' }], 'id', (id, values) => ({ id, ...values })),
+    source: memorySource<Row, z.infer<typeof form>>([{ id: 1, name: 'one' }], 'id', (id, values) => ({
+      id,
+      ...values,
+    })),
     table: (col) => [col.text('name')],
     form,
     readOnly,
@@ -33,11 +36,20 @@ const submit = (name: string) => {
 }
 
 /** A save ends in redirect(), which throws its signal: run it and keep going. */
-const settle = (promise: Promise<unknown>) => promise.then(() => undefined, () => undefined)
+const settle = (promise: Promise<unknown>) =>
+  promise.then(
+    () => undefined,
+    () => undefined,
+  )
 
 describe('a plugin', () => {
   test('adds its resources to the panel', () => {
-    const panel = definePanel({ theme, path: '/p1', resources: [things('things')], plugins: [definePlugin({ name: 'x', resources: [things('extra')] })] })
+    const panel = definePanel({
+      theme,
+      path: '/p1',
+      resources: [things('things')],
+      plugins: [definePlugin({ name: 'x', resources: [things('extra')] })],
+    })
 
     expect(panel.resources.map((r) => r.name)).toEqual(['things', 'extra'])
   })
@@ -45,9 +57,16 @@ describe('a plugin', () => {
   test('installed twice is refused, and so is a resource name it shares with the app', () => {
     const plugin = definePlugin({ name: 'x' })
 
-    expect(() => definePanel({ theme, path: '/p2', resources: [], plugins: [plugin, plugin] })).toThrow('the plugin x is installed twice')
+    expect(() => definePanel({ theme, path: '/p2', resources: [], plugins: [plugin, plugin] })).toThrow(
+      'the plugin x is installed twice',
+    )
     expect(() =>
-      definePanel({ theme, path: '/p3', resources: [things('things')], plugins: [definePlugin({ name: 'y', resources: [things('things')] })] }),
+      definePanel({
+        theme,
+        path: '/p3',
+        resources: [things('things')],
+        plugins: [definePlugin({ name: 'y', resources: [things('things')] })],
+      }),
     ).toThrow('two resources are named things')
   })
 
@@ -55,7 +74,12 @@ describe('a plugin', () => {
     const seen: RecordChange[] = []
     const resource = things('things')
 
-    definePanel({ theme, path: '/p4', resources: [resource], plugins: [definePlugin({ name: 'log', onChange: (change) => void seen.push(change) })] })
+    definePanel({
+      theme,
+      path: '/p4',
+      resources: [resource],
+      plugins: [definePlugin({ name: 'log', onChange: (change) => void seen.push(change) })],
+    })
 
     await settle(saveRecord('/p4', 'things', null, submit('two')))
     await settle(saveRecord('/p4', 'things', '1', submit('uno')))
@@ -72,7 +96,12 @@ describe('a plugin', () => {
   test('a refused save tells nobody', async () => {
     const seen: RecordChange[] = []
 
-    definePanel({ theme, path: '/p5', resources: [things('things')], plugins: [definePlugin({ name: 'log', onChange: (change) => void seen.push(change) })] })
+    definePanel({
+      theme,
+      path: '/p5',
+      resources: [things('things')],
+      plugins: [definePlugin({ name: 'log', onChange: (change) => void seen.push(change) })],
+    })
     await settle(saveRecord('/p5', 'things', null, submit('')))
 
     expect(seen).toEqual([])
@@ -85,11 +114,17 @@ describe('a plugin', () => {
 
     console.error = () => {}
     try {
-      definePanel({ theme,
+      definePanel({
+        theme,
         path: '/p6',
         resources: [resource],
         plugins: [
-          definePlugin({ name: 'broken', onChange: () => { throw new Error('boom') } }),
+          definePlugin({
+            name: 'broken',
+            onChange: () => {
+              throw new Error('boom')
+            },
+          }),
           definePlugin({ name: 'after', onChange: (change) => void seen.push(change.change) }),
         ],
       })

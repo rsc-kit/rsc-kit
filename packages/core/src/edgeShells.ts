@@ -215,7 +215,8 @@ export function edgeGuarded(
     if (result.type !== 'frozen' && result.type !== 'shell') continue
 
     const route = byComponent.get(result.component)
-    const guard = route?.middleware?.[0] ?? (route?.hostMiddleware?.length ? `the host's ${route.hostMiddleware[0]}` : null)
+    const guard =
+      route?.middleware?.[0] ?? (route?.hostMiddleware?.length ? `the host's ${route.hostMiddleware[0]}` : null)
 
     if (guard) counts.set(guard, (counts.get(guard) ?? 0) + 1)
   }

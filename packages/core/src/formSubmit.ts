@@ -1,4 +1,4 @@
-"use server";
+'use server'
 
 // What a <Form> posts to before it has a runtime.
 //
@@ -14,7 +14,7 @@
 // nothing but forward to the action bound to it, which is checked in its turn
 // - the endpoint only runs one the build registered and declared.
 
-import { engineAction } from "./engineAction.js";
+import { engineAction } from './engineAction.js'
 
 /**
  * The answer a form posted without javascript is seated with: what the action
@@ -26,33 +26,33 @@ import { engineAction } from "./engineAction.js";
  * resolved with.
  */
 export interface PostedAnswer {
-  posted: true;
-  result: unknown;
+  posted: true
+  result: unknown
   /** What was typed, on a refusal: text only, and never a password. */
-  kept?: [string, string][];
+  kept?: [string, string][]
 }
 
 // Laravel's $dontFlash, which a refused post is not handed back either: a
 // password echoed into the html of the page after it is one more place it is.
-const NEVER_KEPT = /password/i;
+const NEVER_KEPT = /password/i
 
 function refused(result: unknown): boolean {
-  if (typeof result !== "object" || result === null) return false;
-  const { validationErrors, serverError } = result as { validationErrors?: unknown; serverError?: unknown };
+  if (typeof result !== 'object' || result === null) return false
+  const { validationErrors, serverError } = result as { validationErrors?: unknown; serverError?: unknown }
 
-  return validationErrors !== undefined || serverError !== undefined;
+  return validationErrors !== undefined || serverError !== undefined
 }
 
 function keptFields(formData: FormData): [string, string][] {
-  const kept: [string, string][] = [];
+  const kept: [string, string][] = []
 
   for (const [name, value] of formData) {
     // A file cannot go back into an input, and React's own entries are not the form's.
-    if (typeof value !== "string" || name.startsWith("$ACTION") || NEVER_KEPT.test(name)) continue;
-    kept.push([name, value]);
+    if (typeof value !== 'string' || name.startsWith('$ACTION') || NEVER_KEPT.test(name)) continue
+    kept.push([name, value])
   }
 
-  return kept;
+  return kept
 }
 
 export const submitForm = engineAction(async function submitForm(
@@ -60,7 +60,7 @@ export const submitForm = engineAction(async function submitForm(
   _previous: unknown,
   formData: FormData,
 ): Promise<PostedAnswer> {
-  const result = await action(formData);
+  const result = await action(formData)
 
-  return refused(result) ? { posted: true, result, kept: keptFields(formData) } : { posted: true, result };
-});
+  return refused(result) ? { posted: true, result, kept: keptFields(formData) } : { posted: true, result }
+})

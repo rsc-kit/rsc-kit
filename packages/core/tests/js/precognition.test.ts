@@ -149,7 +149,9 @@ describe('a createActionClient action', () => {
       })
     const bound = (entries: Record<string, string>) => ['post', form(entries)]
 
-    expect(await inRequest(() => checkOnly(action, bound({ name: 'A', email: 'nope' }), ['name']))).toEqual({ errors: { name: ['post too short'] } })
+    expect(await inRequest(() => checkOnly(action, bound({ name: 'A', email: 'nope' }), ['name']))).toEqual({
+      errors: { name: ['post too short'] },
+    })
     expect(asked).toEqual(['name'])
     expect(await inRequest(() => checkOnly(action, bound({ name: 'Ada', email: 'nope' }), ['name']))).toEqual({})
     expect(ran).toBe(false)

@@ -20,7 +20,9 @@ async function watchSkeleton(page: Page) {
 const sawSkeleton = (page: Page) => page.evaluate(() => (window as unknown as { __skeleton: boolean }).__skeleton)
 
 for (const hovered of [true, false]) {
-  test(`a search on the page keeps the old results on screen until the new ones land (${hovered ? 'after a hover' : 'cold'})`, async ({ page }) => {
+  test(`a search on the page keeps the old results on screen until the new ones land (${hovered ? 'after a hover' : 'cold'})`, async ({
+    page,
+  }) => {
     await page.goto('/lookup?q=alpha')
     await hydrated(page)
     await expect(page.locator('#results:visible')).toHaveText('results for alpha')

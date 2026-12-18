@@ -12,7 +12,8 @@ import { describe, expect, test } from 'bun:test'
 import { instrumentationImport } from '../../src/vite'
 
 const file = '/app/src/instrumentation.ts'
-const named = (code: string, hook: string) => new RegExp(`\\b${hook}\\b`).test(code.split('\n').find((l) => l.startsWith('import')) ?? '')
+const named = (code: string, hook: string) =>
+  new RegExp(`\\b${hook}\\b`).test(code.split('\n').find((l) => l.startsWith('import')) ?? '')
 
 describe('the entry names only the hooks instrumentation.ts exports', () => {
   test('register() only: shutdown is never read from the file', () => {
@@ -49,7 +50,13 @@ describe('the entry names only the hooks instrumentation.ts exports', () => {
   })
 
   test('onRequest() and its header names: named only when exported', () => {
-    const code = instrumentationImport({ file, hasRegister: false, hasShutdown: false, hasOnRequest: true, hasOnRequestHeaders: true })
+    const code = instrumentationImport({
+      file,
+      hasRegister: false,
+      hasShutdown: false,
+      hasOnRequest: true,
+      hasOnRequestHeaders: true,
+    })
 
     expect(named(code, 'onRequest')).toBe(true)
     expect(named(code, 'onRequestHeaders')).toBe(true)
@@ -57,7 +64,12 @@ describe('the entry names only the hooks instrumentation.ts exports', () => {
   })
 
   test('whatever the file exports, __instrumentation has both hooks to read', () => {
-    for (const [hasRegister, hasShutdown] of [[true, false], [false, true], [true, true], [false, false]]) {
+    for (const [hasRegister, hasShutdown] of [
+      [true, false],
+      [false, true],
+      [true, true],
+      [false, false],
+    ]) {
       expect(instrumentationImport({ file, hasRegister, hasShutdown })).toContain('__instrumentation')
     }
   })

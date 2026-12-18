@@ -38,7 +38,10 @@ export const catchAll = async (_r: Request, { params }: RouteContext<'/docs/[...
 
 const idSchema = z.object({ id: z.coerce.number() })
 
-export async function fromASchema(_request: Request, { params, searchParams, body }: RouteContext<typeof idSchema, typeof idSchema, typeof idSchema>) {
+export async function fromASchema(
+  _request: Request,
+  { params, searchParams, body }: RouteContext<typeof idSchema, typeof idSchema, typeof idSchema>,
+) {
   const n: number = (await params).id
   const q: number = (await searchParams).id
   const b: number = (await body).id

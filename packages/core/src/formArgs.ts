@@ -1,4 +1,11 @@
-import { hostResult, isActionRefusal, limited, isActionValidationError, turnedAwayStatus, type HostResult } from './action.js'
+import {
+  hostResult,
+  isActionRefusal,
+  limited,
+  isActionValidationError,
+  turnedAwayStatus,
+  type HostResult,
+} from './action.js'
 import { coerceToSchema, formDataToObject } from './js/formEncoding.js'
 
 /**
@@ -107,7 +114,15 @@ export async function hostAction(
     if (isActionRefusal(error)) {
       // A backend's 429 - Laravel's throttle - is a rate limit, answered as
       // one: 429 with Retry-After, as refuse(…, { status: 429 }) is.
-      return limited(hostResult(error.data === undefined ? { serverError: error.message } : { serverError: error.message, refusal: error.data }, error), error)
+      return limited(
+        hostResult(
+          error.data === undefined
+            ? { serverError: error.message }
+            : { serverError: error.message, refusal: error.data },
+          error,
+        ),
+        error,
+      )
     }
 
     if (turnedAwayStatus(error) !== null) return hostResult({ serverError: (error as Error).message }, error)

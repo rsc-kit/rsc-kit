@@ -32,11 +32,9 @@ export function Pages({ initial }: { initial: NumberedPage }) {
           </li>
         ))}
       </ul>
-
       <p>
         Page {current.page} of {current.pageCount}
       </p>
-
       <button type="button" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1}>
         Previous
       </button>{' '}

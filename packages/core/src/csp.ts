@@ -31,68 +31,68 @@ export interface ContentSecurityPolicyOptions {
    * back to nothing (frame-ancestors, form-action) is what is written here.
    * Not together with `directives`.
    */
-  extend?: Record<string, string | readonly string[]>;
+  extend?: Record<string, string | readonly string[]>
   /**
    * The whole policy, one entry per directive, in place of the default:
    * `{ 'img-src': ["'self'", 'data:'] }`. With neither, the default:
    * `default-src 'self'; base-uri 'self'; object-src 'none';
    * style-src-attr 'unsafe-inline'`.
    */
-  directives?: Record<string, string | readonly string[]>;
+  directives?: Record<string, string | readonly string[]>
   /** Sent as Content-Security-Policy-Report-Only: reported, never enforced. */
-  reportOnly?: boolean;
+  reportOnly?: boolean
 }
 
 /** The policy as the build hands it to the host. */
 export interface ContentSecurityPolicy {
-  directives: [string, string[]][];
-  reportOnly: boolean;
+  directives: [string, string[]][]
+  reportOnly: boolean
 }
 
 /** What a document's own inline code hashes to, as CSP source expressions. */
 export interface InlineHashes {
-  scripts: string[];
-  styles: string[];
+  scripts: string[]
+  styles: string[]
 }
 
 export const DEFAULT_DIRECTIVES: Record<string, string[]> = {
-  "default-src": ["'self'"],
-  "base-uri": ["'self'"],
-  "object-src": ["'none'"],
+  'default-src': ["'self'"],
+  'base-uri': ["'self'"],
+  'object-src': ["'none'"],
   // A style={{...}} React rendered on the server is a style attribute, which
   // no hash or nonce can allow. An attribute cannot run code.
-  "style-src-attr": ["'unsafe-inline'"],
-};
+  'style-src-attr': ["'unsafe-inline'"],
+}
 
 /**
  * What a browser reads in place of a directive a policy leaves out, nearest
  * first. A name not here falls back to nothing: left out, it restricts nothing.
  */
 const FALLBACKS: Record<string, string[]> = {
-  "child-src": ["default-src"],
-  "connect-src": ["default-src"],
-  "fenced-frame-src": ["frame-src", "child-src", "default-src"],
-  "font-src": ["default-src"],
-  "frame-src": ["child-src", "default-src"],
-  "img-src": ["default-src"],
-  "manifest-src": ["default-src"],
-  "media-src": ["default-src"],
-  "object-src": ["default-src"],
-  "prefetch-src": ["default-src"],
-  "script-src": ["default-src"],
-  "script-src-attr": ["script-src", "default-src"],
-  "script-src-elem": ["script-src", "default-src"],
-  "style-src": ["default-src"],
-  "style-src-attr": ["style-src", "default-src"],
-  "style-src-elem": ["style-src", "default-src"],
-  "worker-src": ["child-src", "script-src", "default-src"],
-};
+  'child-src': ['default-src'],
+  'connect-src': ['default-src'],
+  'fenced-frame-src': ['frame-src', 'child-src', 'default-src'],
+  'font-src': ['default-src'],
+  'frame-src': ['child-src', 'default-src'],
+  'img-src': ['default-src'],
+  'manifest-src': ['default-src'],
+  'media-src': ['default-src'],
+  'object-src': ['default-src'],
+  'prefetch-src': ['default-src'],
+  'script-src': ['default-src'],
+  'script-src-attr': ['script-src', 'default-src'],
+  'script-src-elem': ['script-src', 'default-src'],
+  'style-src': ['default-src'],
+  'style-src-attr': ['style-src', 'default-src'],
+  'style-src-elem': ['style-src', 'default-src'],
+  'worker-src': ['child-src', 'script-src', 'default-src'],
+}
 
 /**
  * Directives a `<meta>` policy cannot carry: a browser ignores them there and
  * says so in the console. Only a header delivers them.
  */
-const HEADER_ONLY = new Set(["frame-ancestors", "report-uri", "report-to", "sandbox"]);
+const HEADER_ONLY = new Set(['frame-ancestors', 'report-uri', 'report-to', 'sandbox'])
 
 /**
  * The policy, checked. Refused at build, never trimmed at runtime: a policy
@@ -101,61 +101,70 @@ const HEADER_ONLY = new Set(["frame-ancestors", "report-uri", "report-to", "sand
 export function normaliseContentSecurityPolicy(
   raw: ContentSecurityPolicyOptions | undefined,
 ): ContentSecurityPolicy | undefined {
-  if (raw === undefined) return undefined;
+  if (raw === undefined) return undefined
 
   const fail = (why: string): never => {
-    throw new Error(`[rsc-kit] contentSecurityPolicy: ${why}`);
-  };
-
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw))
-    fail("an object, as in { directives: { 'img-src': [\"'self'\", 'data:'] } }.");
-
-  for (const key of Object.keys(raw)) {
-    if (key !== "extend" && key !== "directives" && key !== "reportOnly")
-      fail(`${JSON.stringify(key)} is not an option. It takes extend, directives and reportOnly.`);
+    throw new Error(`[rsc-kit] contentSecurityPolicy: ${why}`)
   }
 
-  if (raw.reportOnly !== undefined && typeof raw.reportOnly !== "boolean") fail("reportOnly is true or false.");
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw))
+    fail("an object, as in { directives: { 'img-src': [\"'self'\", 'data:'] } }.")
+
+  for (const key of Object.keys(raw)) {
+    if (key !== 'extend' && key !== 'directives' && key !== 'reportOnly')
+      fail(`${JSON.stringify(key)} is not an option. It takes extend, directives and reportOnly.`)
+  }
+
+  if (raw.reportOnly !== undefined && typeof raw.reportOnly !== 'boolean') fail('reportOnly is true or false.')
 
   if (raw.extend !== undefined && raw.directives !== undefined)
-    fail("extend adds to the default policy and directives replaces it. Keep one.");
+    fail('extend adds to the default policy and directives replaces it. Keep one.')
 
-  const option = raw.extend !== undefined ? "extend" : "directives";
-  const given = raw.extend ?? raw.directives ?? DEFAULT_DIRECTIVES;
+  const option = raw.extend !== undefined ? 'extend' : 'directives'
+  const given = raw.extend ?? raw.directives ?? DEFAULT_DIRECTIVES
 
-  if (raw.extend === null || typeof given !== "object" || Array.isArray(given))
-    fail(`${option} is an object of directive names to sources.`);
+  if (raw.extend === null || typeof given !== 'object' || Array.isArray(given))
+    fail(`${option} is an object of directive names to sources.`)
 
-  const directives: [string, string[]][] = [];
-  const seen = new Set<string>();
+  const directives: [string, string[]][] = []
+  const seen = new Set<string>()
 
   for (const [rawName, value] of Object.entries(given)) {
-    const name = rawName.toLowerCase();
+    const name = rawName.toLowerCase()
 
-    if (!/^[a-z][a-z-]*$/.test(name)) fail(`${JSON.stringify(rawName)} is not a directive name.`);
-    if (seen.has(name)) fail(`${name} is named twice.`);
-    seen.add(name);
+    if (!/^[a-z][a-z-]*$/.test(name)) fail(`${JSON.stringify(rawName)} is not a directive name.`)
+    if (seen.has(name)) fail(`${name} is named twice.`)
+    seen.add(name)
 
-    const list = typeof value === "string" ? value.split(/\s+/) : Array.isArray(value) ? [...value] : fail(`${name} takes a string or a list of sources.`);
-    const sources = list.map((source) => {
-      if (typeof source !== "string") fail(`${name} takes a string or a list of sources.`);
+    const list =
+      typeof value === 'string'
+        ? value.split(/\s+/)
+        : Array.isArray(value)
+          ? [...value]
+          : fail(`${name} takes a string or a list of sources.`)
+    const sources = list
+      .map((source) => {
+        if (typeof source !== 'string') fail(`${name} takes a string or a list of sources.`)
 
-      return source.trim();
-    }).filter(Boolean);
+        return source.trim()
+      })
+      .filter(Boolean)
 
     for (const source of sources) {
-      if (/[\s;,]/.test(source)) fail(`${name}: ${JSON.stringify(source)} is not one source. Give each its own entry.`);
+      if (/[\s;,]/.test(source)) fail(`${name}: ${JSON.stringify(source)} is not one source. Give each its own entry.`)
       if (/^'nonce-/i.test(source))
-        fail(`${name}: a nonce written into the config is the same on every response, which is no nonce at all. The engine adds one to each response that streams.`);
+        fail(
+          `${name}: a nonce written into the config is the same on every response, which is no nonce at all. The engine adds one to each response that streams.`,
+        )
     }
 
-    directives.push([name, sources]);
+    directives.push([name, sources])
   }
 
   return {
-    directives: option === "extend" ? extendDefault(directives, fail) : directives,
+    directives: option === 'extend' ? extendDefault(directives, fail) : directives,
     reportOnly: raw.reportOnly === true,
-  };
+  }
 }
 
 /**
@@ -164,24 +173,26 @@ export function normaliseContentSecurityPolicy(
  * have fallen back to, as extended, whichever order they were written in.
  */
 function extendDefault(added: [string, string[]][], fail: (why: string) => never): [string, string[]][] {
-  const extra = new Map(added);
+  const extra = new Map(added)
 
   const sourcesOf = (name: string): string[] => {
-    const inherited = (FALLBACKS[name] ?? []).find((other) => DEFAULT_DIRECTIVES[other] || extra.has(other));
-    const base = DEFAULT_DIRECTIVES[name] ?? (inherited ? sourcesOf(inherited) : []);
-    const more = extra.get(name) ?? [];
-    const none = (source: string) => /^'none'$/i.test(source);
+    const inherited = (FALLBACKS[name] ?? []).find((other) => DEFAULT_DIRECTIVES[other] || extra.has(other))
+    const base = DEFAULT_DIRECTIVES[name] ?? (inherited ? sourcesOf(inherited) : [])
+    const more = extra.get(name) ?? []
+    const none = (source: string) => /^'none'$/i.test(source)
 
     // 'none' means something only alone: beside a source, a browser ignores it.
     if (more.some(none) && [...base, ...more].some((source) => !none(source)))
-      fail(`extend: ${name} 'none' closes a directive that allows ${[...base, ...more].filter((s) => !none(s)).join(" ")}. extend only adds; write the policy with directives.`);
+      fail(
+        `extend: ${name} 'none' closes a directive that allows ${[...base, ...more].filter((s) => !none(s)).join(' ')}. extend only adds; write the policy with directives.`,
+      )
 
-    const all = [...new Set([...base, ...more])];
+    const all = [...new Set([...base, ...more])]
 
-    return all.some((source) => !none(source)) ? all.filter((source) => !none(source)) : all;
-  };
+    return all.some((source) => !none(source)) ? all.filter((source) => !none(source)) : all
+  }
 
-  return [...new Set([...Object.keys(DEFAULT_DIRECTIVES), ...extra.keys()])].map((name) => [name, sourcesOf(name)]);
+  return [...new Set([...Object.keys(DEFAULT_DIRECTIVES), ...extra.keys()])].map((name) => [name, sourcesOf(name)])
 }
 
 /**
@@ -199,43 +210,41 @@ function extendDefault(added: [string, string[]][], fail: (why: string) => never
  * a CSS update, the error overlay - take the nonce from a
  * `<meta property="csp-nonce">` the page's boot script writes.
  */
-const LOCAL_DEV_SOCKETS = ["ws://localhost:*", "ws://127.0.0.1:*", "http://localhost:*", "http://127.0.0.1:*"];
+const LOCAL_DEV_SOCKETS = ['ws://localhost:*', 'ws://127.0.0.1:*', 'http://localhost:*', 'http://127.0.0.1:*']
 
-export function devContentSecurityPolicy(
-  policy: ContentSecurityPolicy,
-): ContentSecurityPolicy {
-  const map = new Map(policy.directives.map(([name, sources]) => [name, [...sources]]));
-  const fallback = map.get("default-src");
+export function devContentSecurityPolicy(policy: ContentSecurityPolicy): ContentSecurityPolicy {
+  const map = new Map(policy.directives.map(([name, sources]) => [name, [...sources]]))
+  const fallback = map.get('default-src')
   // Only to a directive the policy has: one it leaves out falls back to
   // default-src, which gets the same. One the author closed with 'none' stays
   // closed: dev adds what it needs, never what the author refused.
   const plus = (name: string, sources: string[]) => {
-    const list = map.get(name);
+    const list = map.get(name)
 
-    if (!list || list.some((source) => /^'none'$/i.test(source))) return;
+    if (!list || list.some((source) => /^'none'$/i.test(source))) return
 
-    for (const source of sources) if (!list.includes(source)) list.push(source);
-  };
+    for (const source of sources) if (!list.includes(source)) list.push(source)
+  }
 
   // A script-src copied from default-src, as policyValue would, so eval has
   // somewhere to go; a policy restricting no scripts already allows it.
-  if (!map.has("script-src") && fallback) map.set("script-src", [...fallback]);
+  if (!map.has('script-src') && fallback) map.set('script-src', [...fallback])
 
-  plus("script-src", ["'unsafe-eval'"]);
+  plus('script-src', ["'unsafe-eval'"])
 
   // Vite's HMR client, on a page the backend serves (my-app.test), tries the
   // page's own host first and then the dev server directly - ws://localhost:
   // <port>. The port is chosen at runtime, so any; local only, and dev only.
-  if (!map.has("connect-src") && fallback) map.set("connect-src", [...fallback]);
+  if (!map.has('connect-src') && fallback) map.set('connect-src', [...fallback])
 
-  plus("connect-src", [...LOCAL_DEV_SOCKETS]);
+  plus('connect-src', [...LOCAL_DEV_SOCKETS])
 
-  return { ...policy, directives: [...map] };
+  return { ...policy, directives: [...map] }
 }
 
 /** The header the policy goes out as. */
 export function policyHeaderName(policy: ContentSecurityPolicy): string {
-  return policy.reportOnly ? "Content-Security-Policy-Report-Only" : "Content-Security-Policy";
+  return policy.reportOnly ? 'Content-Security-Policy-Report-Only' : 'Content-Security-Policy'
 }
 
 /**
@@ -250,36 +259,36 @@ export function policyHeaderName(policy: ContentSecurityPolicy): string {
  */
 export function policyValue(
   policy: ContentSecurityPolicy,
-  extra: { hashes?: InlineHashes | null; nonce?: string | null; for?: "header" | "meta" } = {},
+  extra: { hashes?: InlineHashes | null; nonce?: string | null; for?: 'header' | 'meta' } = {},
 ): string {
-  const map = new Map(policy.directives.map(([name, sources]) => [name, [...sources]]));
-  const nonce = extra.nonce ? `'nonce-${extra.nonce}'` : null;
+  const map = new Map(policy.directives.map(([name, sources]) => [name, [...sources]]))
+  const nonce = extra.nonce ? `'nonce-${extra.nonce}'` : null
 
-  const add = (kind: "script" | "style", hashes: readonly string[]) => {
-    const own = `${kind}-src`;
-    const fallback = map.get("default-src");
+  const add = (kind: 'script' | 'style', hashes: readonly string[]) => {
+    const own = `${kind}-src`
+    const fallback = map.get('default-src')
 
-    if (!map.has(own) && fallback) map.set(own, [...fallback]);
+    if (!map.has(own) && fallback) map.set(own, [...fallback])
 
     for (const name of [own, `${own}-elem`]) {
-      const sources = map.get(name);
+      const sources = map.get(name)
 
-      if (!sources) continue;
-      if (sources.some((source) => /^'(unsafe-inline|none)'$/i.test(source))) continue;
+      if (!sources) continue
+      if (sources.some((source) => /^'(unsafe-inline|none)'$/i.test(source))) continue
 
       for (const source of [...hashes, ...(nonce ? [nonce] : [])]) {
-        if (!sources.includes(source)) sources.push(source);
+        if (!sources.includes(source)) sources.push(source)
       }
     }
-  };
+  }
 
-  add("script", extra.hashes?.scripts ?? []);
-  add("style", extra.hashes?.styles ?? []);
+  add('script', extra.hashes?.scripts ?? [])
+  add('style', extra.hashes?.styles ?? [])
 
   return [...map]
-    .filter(([name]) => extra.for !== "meta" || !HEADER_ONLY.has(name))
-    .map(([name, sources]) => (sources.length ? `${name} ${sources.join(" ")}` : name))
-    .join("; ");
+    .filter(([name]) => extra.for !== 'meta' || !HEADER_ONLY.has(name))
+    .map(([name, sources]) => (sources.length ? `${name} ${sources.join(' ')}` : name))
+    .join('; ')
 }
 
 /**
@@ -288,11 +297,11 @@ export function policyValue(
  * carry, and none at all for a report-only policy, which a `<meta>` cannot be.
  */
 export function policyMeta(policy: ContentSecurityPolicy, hashes: InlineHashes): string {
-  if (policy.reportOnly) return "";
+  if (policy.reportOnly) return ''
 
-  const value = policyValue(policy, { hashes, for: "meta" }).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  const value = policyValue(policy, { hashes, for: 'meta' }).replace(/&/g, '&amp;').replace(/"/g, '&quot;')
 
-  return `<meta http-equiv="Content-Security-Policy" content="${value}">`;
+  return `<meta http-equiv="Content-Security-Policy" content="${value}">`
 }
 
 /**
@@ -301,58 +310,58 @@ export function policyMeta(policy: ContentSecurityPolicy, hashes: InlineHashes):
  * policy judges.
  */
 export function withPolicyMeta(html: string, meta: string): string {
-  if (!meta) return html;
+  if (!meta) return html
 
-  const charset = /<meta\s[^>]*charset[^>]*>/i.exec(html);
+  const charset = /<meta\s[^>]*charset[^>]*>/i.exec(html)
 
   if (charset && charset.index < 1024) {
-    const at = charset.index + charset[0].length;
+    const at = charset.index + charset[0].length
 
-    return html.slice(0, at) + meta + html.slice(at);
+    return html.slice(0, at) + meta + html.slice(at)
   }
 
-  const head = /<head\b[^>]*>/i.exec(html);
+  const head = /<head\b[^>]*>/i.exec(html)
 
-  if (!head) return html;
+  if (!head) return html
 
-  const at = head.index + head[0].length;
+  const at = head.index + head[0].length
 
-  return html.slice(0, at) + meta + html.slice(at);
+  return html.slice(0, at) + meta + html.slice(at)
 }
 
-const ATTRIBUTES = `((?:[^>"']|"[^"]*"|'[^']*')*)`;
-const SCRIPT = new RegExp(`<script\\b${ATTRIBUTES}>([\\s\\S]*?)</script\\s*>`, "gi");
-const STYLE = new RegExp(`<style\\b${ATTRIBUTES}>([\\s\\S]*?)</style\\s*>`, "gi");
+const ATTRIBUTES = `((?:[^>"']|"[^"]*"|'[^']*')*)`
+const SCRIPT = new RegExp(`<script\\b${ATTRIBUTES}>([\\s\\S]*?)</script\\s*>`, 'gi')
+const STYLE = new RegExp(`<style\\b${ATTRIBUTES}>([\\s\\S]*?)</style\\s*>`, 'gi')
 
 /** The types a browser runs, or that a policy judges as a script anyway. */
 const RUN = new Set([
-  "",
-  "module",
-  "text/javascript",
-  "application/javascript",
-  "text/ecmascript",
-  "application/ecmascript",
-  "importmap",
-  "speculationrules",
-]);
+  '',
+  'module',
+  'text/javascript',
+  'application/javascript',
+  'text/ecmascript',
+  'application/ecmascript',
+  'importmap',
+  'speculationrules',
+])
 
 function attribute(attributes: string, name: string): string | null {
-  const match = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\`]+))`, "i").exec(attributes);
+  const match = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\`]+))`, 'i').exec(attributes)
 
-  if (match) return match[1] ?? match[2] ?? match[3] ?? "";
+  if (match) return match[1] ?? match[2] ?? match[3] ?? ''
 
-  return new RegExp(`(?:^|\\s)${name}(?:\\s|$)`, "i").test(attributes) ? "" : null;
+  return new RegExp(`(?:^|\\s)${name}(?:\\s|$)`, 'i').test(attributes) ? '' : null
 }
 
 async function sha256(text: string): Promise<string> {
   // The parser normalises line breaks before a browser hashes the element's text.
-  const bytes = new TextEncoder().encode(text.replace(/\r\n?/g, "\n"));
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  let binary = "";
+  const bytes = new TextEncoder().encode(text.replace(/\r\n?/g, '\n'))
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+  let binary = ''
 
-  for (const byte of digest) binary += String.fromCharCode(byte);
+  for (const byte of digest) binary += String.fromCharCode(byte)
 
-  return `'sha256-${btoa(binary)}'`;
+  return `'sha256-${btoa(binary)}'`
 }
 
 /**
@@ -362,33 +371,33 @@ async function sha256(text: string): Promise<string> {
  * runs - is not judged at all.
  */
 export async function inlineHashes(html: string): Promise<InlineHashes> {
-  const scripts = new Set<string>();
-  const styles = new Set<string>();
+  const scripts = new Set<string>()
+  const styles = new Set<string>()
 
   for (const [, attributes, body] of html.matchAll(SCRIPT)) {
-    if (attribute(attributes, "src") !== null) continue;
-    if (!RUN.has((attribute(attributes, "type") ?? "").trim().toLowerCase())) continue;
-    if (body === "") continue;
+    if (attribute(attributes, 'src') !== null) continue
+    if (!RUN.has((attribute(attributes, 'type') ?? '').trim().toLowerCase())) continue
+    if (body === '') continue
 
-    scripts.add(await sha256(body));
+    scripts.add(await sha256(body))
   }
 
   // Scripts out first: a style tag written inside a script's text is not one.
-  for (const [, , body] of html.replace(SCRIPT, "").matchAll(STYLE)) {
-    if (body === "") continue;
+  for (const [, , body] of html.replace(SCRIPT, '').matchAll(STYLE)) {
+    if (body === '') continue
 
-    styles.add(await sha256(body));
+    styles.add(await sha256(body))
   }
 
-  return { scripts: [...scripts].sort(), styles: [...styles].sort() };
+  return { scripts: [...scripts].sort(), styles: [...styles].sort() }
 }
 
 /** A nonce: 128 random bits, base64. New for every response that streams. */
 export function newNonce(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  let binary = "";
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  let binary = ''
 
-  for (const byte of bytes) binary += String.fromCharCode(byte);
+  for (const byte of bytes) binary += String.fromCharCode(byte)
 
-  return btoa(binary);
+  return btoa(binary)
 }

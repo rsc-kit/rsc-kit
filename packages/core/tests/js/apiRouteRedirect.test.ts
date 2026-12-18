@@ -22,10 +22,39 @@ const manifest = {
   routes: [],
   intercepts: [],
   apis: [
-    { name: 'app/api/export/route', segments: [{ type: 'static', value: 'api' }, { type: 'static', value: 'export' }], methods: ['GET'], middleware: [] },
-    { name: 'app/api/gone/route', segments: [{ type: 'static', value: 'api' }, { type: 'static', value: 'gone' }], methods: ['GET'], middleware: [] },
-    { name: 'app/api/broken/route', segments: [{ type: 'static', value: 'api' }, { type: 'static', value: 'broken' }], methods: ['GET'], middleware: [] },
-    { name: 'app/agent-account/route', segments: [{ type: 'static', value: 'agent-account' }], methods: ['GET'], middleware: ['app/agent-account/middleware'] },
+    {
+      name: 'app/api/export/route',
+      segments: [
+        { type: 'static', value: 'api' },
+        { type: 'static', value: 'export' },
+      ],
+      methods: ['GET'],
+      middleware: [],
+    },
+    {
+      name: 'app/api/gone/route',
+      segments: [
+        { type: 'static', value: 'api' },
+        { type: 'static', value: 'gone' },
+      ],
+      methods: ['GET'],
+      middleware: [],
+    },
+    {
+      name: 'app/api/broken/route',
+      segments: [
+        { type: 'static', value: 'api' },
+        { type: 'static', value: 'broken' },
+      ],
+      methods: ['GET'],
+      middleware: [],
+    },
+    {
+      name: 'app/agent-account/route',
+      segments: [{ type: 'static', value: 'agent-account' }],
+      methods: ['GET'],
+      middleware: ['app/agent-account/middleware'],
+    },
   ],
 } as unknown as RouteManifest
 
@@ -79,7 +108,9 @@ describe("a guard's redirect on a route.ts", () => {
 
   test('tells code that fetched it, and does not follow', async () => {
     const res = await handle()(
-      new Request('https://x.test/agent-account', { headers: { 'sec-fetch-mode': 'cors', accept: 'application/json' } }),
+      new Request('https://x.test/agent-account', {
+        headers: { 'sec-fetch-mode': 'cors', accept: 'application/json' },
+      }),
     )
 
     expect(res!.status).toBe(401)

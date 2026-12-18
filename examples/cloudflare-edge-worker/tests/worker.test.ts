@@ -56,12 +56,21 @@ async function visit(path: string, init: { marker?: unknown; method?: string } =
     },
   }
   const request = new Request(`https://example.com${path}`, { method: init.method, headers: { Accept: 'text/html' } })
-  const response = await worker.fetch(request, env, { waitUntil: (work: Promise<unknown>) => void pending.push(work) } as never)
+  const response = await worker.fetch(request, env, {
+    waitUntil: (work: Promise<unknown>) => void pending.push(work),
+  } as never)
   const text = await response.text()
 
   await Promise.all(pending)
 
-  return { response, text, asked: calls.splice(0).map((call) => `${call.method} ${new URL(call.url).pathname}`).sort() }
+  return {
+    response,
+    text,
+    asked: calls
+      .splice(0)
+      .map((call) => `${call.method} ${new URL(call.url).pathname}`)
+      .sort(),
+  }
 }
 
 test('a miss goes to the origin and warms, and the hit is the shell with its holes', async () => {
@@ -120,7 +129,10 @@ test('the cache is keyed by release, so a new marker never meets an old entry', 
 
   page = () => ({ v: 2, build: 'b2', html: `${SHELL} 2`, state: '' })
 
-  expect((await visit('/dashboard', { marker: { ...MARKER, build: 'b2' } })).asked).toEqual(['GET /_edge/page', 'GET /dashboard'])
+  expect((await visit('/dashboard', { marker: { ...MARKER, build: 'b2' } })).asked).toEqual([
+    'GET /_edge/page',
+    'GET /dashboard',
+  ])
   expect(entries.size).toBe(2)
 })
 

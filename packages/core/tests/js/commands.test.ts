@@ -3,7 +3,15 @@
 // command is stopped - the things a release step and a queue worker lean on.
 
 import { expect, test } from 'bun:test'
-import { commandHelp, defineCommand, EARLY_SIGNALS, runCommand, type CommandContext, type CommandEntry, type RunCommandOptions } from '../../src/commands'
+import {
+  commandHelp,
+  defineCommand,
+  EARLY_SIGNALS,
+  runCommand,
+  type CommandContext,
+  type CommandEntry,
+  type RunCommandOptions,
+} from '../../src/commands'
 
 type Signals = NonNullable<RunCommandOptions['signals']>
 
@@ -78,7 +86,7 @@ test('a command that throws exits 1 with the error, not a stack from nowhere', a
   expect(app.err.join('')).toContain('the table is gone')
 })
 
-test('a file with no default export is the command\'s mistake, and the message names the file', async () => {
+test("a file with no default export is the command's mistake, and the message names the file", async () => {
   const app = harness({ bare: entry({}) })
 
   expect(await app.run('bare')).toBe(1)
@@ -118,7 +126,7 @@ test('no command at all is a usage error; --help is not', async () => {
   expect(app.out.join('')).toContain('migrate')
 })
 
-test('--help for a command is the command\'s own', async () => {
+test("--help for a command is the command's own", async () => {
   let received: unknown
   const app = harness({ migrate: entry({ default: async (args: string[]) => void (received = args) }) })
 
@@ -128,9 +136,9 @@ test('--help for a command is the command\'s own', async () => {
 })
 
 test('the list is sorted, aligned, and says what an app with none should do', () => {
-  expect(
-    commandHelp({ work: entry({}), migrate: entry({}, 'Apply migrations'), a: entry({}, 'First') }, './app'),
-  ).toBe('Usage: ./app <command> [args]\n\nCommands:\n  a        First\n  migrate  Apply migrations\n  work\n')
+  expect(commandHelp({ work: entry({}), migrate: entry({}, 'Apply migrations'), a: entry({}, 'First') }, './app')).toBe(
+    'Usage: ./app <command> [args]\n\nCommands:\n  a        First\n  migrate  Apply migrations\n  work\n',
+  )
   expect(commandHelp({})).toContain('There are no commands: add a file to src/commands.')
 })
 
@@ -187,7 +195,10 @@ test('register() failing is the command failing, and shutdown() is not called fo
 })
 
 test('shutdown() that never returns does not hold the process', async () => {
-  const app = harness({ db: entry({ register: true, default: () => {} }) }, { shutdown: () => new Promise(() => {}), limit: 30 })
+  const app = harness(
+    { db: entry({ register: true, default: () => {} }) },
+    { shutdown: () => new Promise(() => {}), limit: 30 },
+  )
   const started = Date.now()
 
   expect(await app.run('db')).toBe(0)
@@ -223,7 +234,10 @@ test('SIGTERM aborts the signal the command was given, and a command that return
 
 test('a command that does not stop within the limit exits 1, and says how long it was given', async () => {
   const process = fakeSignals()
-  const app = harness({ stuck: entry({ default: () => new Promise(() => {}) }) }, { signals: process.signals, limit: 30 })
+  const app = harness(
+    { stuck: entry({ default: () => new Promise(() => {}) }) },
+    { signals: process.signals, limit: 30 },
+  )
   const running = app.run('stuck')
 
   await Bun.sleep(5)
@@ -235,7 +249,10 @@ test('a command that does not stop within the limit exits 1, and says how long i
 
 test('a second signal does not wait for the limit', async () => {
   const process = fakeSignals()
-  const app = harness({ stuck: entry({ default: () => new Promise(() => {}) }) }, { signals: process.signals, limit: 60_000 })
+  const app = harness(
+    { stuck: entry({ default: () => new Promise(() => {}) }) },
+    { signals: process.signals, limit: 60_000 },
+  )
   const running = app.run('stuck')
 
   await Bun.sleep(5)
@@ -284,7 +301,7 @@ test('a command can see its deadline once told to stop, and not before', async (
   expect(seen[1]).toBeLessThanOrEqual(Date.now() + 4000)
 })
 
-test('a stop that was waiting for the loop\'s next turn reaches the command before it starts', async () => {
+test("a stop that was waiting for the loop's next turn reaches the command before it starts", async () => {
   const process = fakeSignals()
   const started: boolean[] = []
   const app = harness(
@@ -480,7 +497,13 @@ test('every cause in the chain, a cause that is not an Error as it is', async ()
 test('a cause that loops back is printed once', async () => {
   const looped = new Error('stuck')
   looped.cause = looped
-  const app = harness({ migrate: entry({ default: async () => { throw looped } }) })
+  const app = harness({
+    migrate: entry({
+      default: async () => {
+        throw looped
+      },
+    }),
+  })
 
   expect(await app.run('migrate')).toBe(1)
   expect(app.err.join('')).toContain('stuck')
@@ -500,4 +523,3 @@ test('shutdown() failing says its cause too', async () => {
   expect(await app.run('db')).toBe(0)
   expect(app.err.join('')).toContain('shutdown() failed: pool already closed\n[cause]: socket hang up')
 })
-

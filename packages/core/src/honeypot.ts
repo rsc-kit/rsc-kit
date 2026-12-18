@@ -1,6 +1,6 @@
-import { TRAP_FIELD } from "./js/honeypotField.js";
+import { TRAP_FIELD } from './js/honeypotField.js'
 
-export { TRAP_FIELD };
+export { TRAP_FIELD }
 
 /**
  * Whether a call's form sprang a `<Honeypot />`: its trap field arrived
@@ -17,15 +17,15 @@ export function sprung(args: unknown[]): boolean {
   for (const arg of args) {
     if (arg instanceof FormData) {
       if (sprungForm(arg)) caught = true
-    } else if (typeof arg === "object" && arg !== null && Object.hasOwn(arg, TRAP_FIELD)) {
+    } else if (typeof arg === 'object' && arg !== null && Object.hasOwn(arg, TRAP_FIELD)) {
       // A FormData the encoder did not recognise as one arrives as its fields,
       // an object - and the marker with them, as precognition's mark does.
       const fields = arg as Record<string, unknown>
-      const trap = String(fields[TRAP_FIELD] ?? "")
+      const trap = String(fields[TRAP_FIELD] ?? '')
 
       delete fields[TRAP_FIELD]
 
-      if (trap !== "") {
+      if (trap !== '') {
         if (filled(fields[trap])) caught = true
         delete fields[trap]
       }
@@ -39,11 +39,11 @@ export function sprung(args: unknown[]): boolean {
 export function sprungForm(form: FormData): boolean {
   if (!form.has(TRAP_FIELD)) return false
 
-  const trap = String(form.get(TRAP_FIELD) ?? "")
+  const trap = String(form.get(TRAP_FIELD) ?? '')
 
   form.delete(TRAP_FIELD)
 
-  if (trap === "") return false
+  if (trap === '') return false
 
   const caught = form.getAll(trap).some(filled)
 
@@ -54,7 +54,7 @@ export function sprungForm(form: FormData): boolean {
 
 function filled(value: unknown): boolean {
   if (value === undefined || value === null) return false
-  if (typeof value === "string") return value !== ""
+  if (typeof value === 'string') return value !== ''
   if (Array.isArray(value)) return value.some(filled)
 
   // A File: a bot that fills every input attaches to a file one too.

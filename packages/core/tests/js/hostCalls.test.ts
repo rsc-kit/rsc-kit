@@ -139,8 +139,13 @@ describe('httpHostCalls', () => {
       await call('X.z')
     })
 
-    expect(seen[0].headers['x-rsc-page']).toBe('{"url":"https://app.test/caf%C3%A9/8?signature=abc","params":{"slug":"caf\\u00e9"}}')
-    expect(JSON.parse(seen[0].headers['x-rsc-page']!)).toEqual({ url: 'https://app.test/caf%C3%A9/8?signature=abc', params: { slug: 'café' } })
+    expect(seen[0].headers['x-rsc-page']).toBe(
+      '{"url":"https://app.test/caf%C3%A9/8?signature=abc","params":{"slug":"caf\\u00e9"}}',
+    )
+    expect(JSON.parse(seen[0].headers['x-rsc-page']!)).toEqual({
+      url: 'https://app.test/caf%C3%A9/8?signature=abc',
+      params: { slug: 'café' },
+    })
     expect(seen[1].headers['x-rsc-page']).toBeUndefined()
   })
 
@@ -238,9 +243,9 @@ describe('httpHostCalls', () => {
         init.signal.addEventListener('abort', () => reject(new Error('aborted')))
       })) as unknown as typeof fetch
 
-    await expect(
-      httpHostCalls({ ...base, fetch: fetchImpl, timeoutMs: 30 })('Slow.thing'),
-    ).rejects.toThrow(/timed out after 30ms/)
+    await expect(httpHostCalls({ ...base, fetch: fetchImpl, timeoutMs: 30 })('Slow.thing')).rejects.toThrow(
+      /timed out after 30ms/,
+    )
   })
 
   // The clock stopped at the headers. A backend that streams a batch sends
@@ -248,7 +253,10 @@ describe('httpHostCalls', () => {
   // render for good - and so did a single call whose body never finished.
   test('the timeout covers the body, not only the headers', async () => {
     const stalled = (type: string) =>
-      (async () => new Response(new ReadableStream({ start() {} }), { headers: { 'content-type': type } })) as unknown as typeof fetch
+      (async () =>
+        new Response(new ReadableStream({ start() {} }), {
+          headers: { 'content-type': type },
+        })) as unknown as typeof fetch
     const single = httpHostCalls({ ...base, fetch: stalled('application/json'), timeoutMs: 30 })
     const batch = httpHostCalls({ ...base, fetch: stalled('application/x-ndjson'), timeoutMs: 30 })
 
@@ -341,10 +349,7 @@ describe('httpHostCalls', () => {
   })
 
   test('a refusal wins over an error field, so fields are never lost', async () => {
-    const { fetchImpl } = stub(
-      { validationErrors: { name: ['Required.'] }, error: 'Validation failed' },
-      422,
-    )
+    const { fetchImpl } = stub({ validationErrors: { name: ['Required.'] }, error: 'Validation failed' }, 422)
 
     try {
       await httpHostCalls({ ...base, fetch: fetchImpl })('Orders.create')
@@ -397,17 +402,13 @@ describe('httpHostCalls', () => {
   test('no session becomes an authentication error', async () => {
     const { fetchImpl } = stub({ unauthenticated: true, error: 'Unauthenticated.' }, 401)
 
-    await expect(httpHostCalls({ ...base, fetch: fetchImpl })('Me.orders')).rejects.toThrow(
-      /Unauthenticated/,
-    )
+    await expect(httpHostCalls({ ...base, fetch: fetchImpl })('Me.orders')).rejects.toThrow(/Unauthenticated/)
   })
 
   test('a refused permission becomes an authorization error', async () => {
     const { fetchImpl } = stub({ unauthorized: true, error: 'This action is unauthorized.' }, 403)
 
-    await expect(httpHostCalls({ ...base, fetch: fetchImpl })('Orders.destroy')).rejects.toThrow(
-      /unauthorized/,
-    )
+    await expect(httpHostCalls({ ...base, fetch: fetchImpl })('Orders.destroy')).rejects.toThrow(/unauthorized/)
   })
 
   test('a result of null stays null rather than becoming undefined', async () => {
@@ -535,7 +536,8 @@ describe('httpHostCalls', () => {
 // //other.host used to be forwarded to other.host instead - with the visitor's
 // cookies and the backend's credentials on it.
 describe('backendTarget', () => {
-  const to = (path: string, backend = 'http://127.0.0.1:8000') => backendTarget(backend, new URL('http://app.test' + path))?.href
+  const to = (path: string, backend = 'http://127.0.0.1:8000') =>
+    backendTarget(backend, new URL('http://app.test' + path))?.href
 
   test('the same path and query, on the backend', () => {
     expect(to('/auth/callback?code=1&state=a%2Fb')).toBe('http://127.0.0.1:8000/auth/callback?code=1&state=a%2Fb')
@@ -549,7 +551,14 @@ describe('backendTarget', () => {
   })
 
   test('a path that names another host stays a path on the backend', () => {
-    for (const path of ['//evil.test/a?q=1', '/\\evil.test/a', '///evil.test', '//evil.test:4311', '/%2f/evil.test', '//user:pass@evil.test/']) {
+    for (const path of [
+      '//evil.test/a?q=1',
+      '/\\evil.test/a',
+      '///evil.test',
+      '//evil.test:4311',
+      '/%2f/evil.test',
+      '//user:pass@evil.test/',
+    ]) {
       expect(new URL(to(path)!).origin).toBe('http://127.0.0.1:8000')
     }
 
@@ -614,7 +623,9 @@ describe('batching', () => {
     const call = httpHostCalls({ ...base, fetch: fetchImpl })
 
     const asVisitor = (cookie: string, ...names: string[]) =>
-      withRequest(new Request('http://app.test/', { headers: { cookie } }), async () => Promise.all(names.map((name) => call(name))))
+      withRequest(new Request('http://app.test/', { headers: { cookie } }), async () =>
+        Promise.all(names.map((name) => call(name))),
+      )
 
     await Promise.all([asVisitor('session=ada', 'A.one', 'A.two'), asVisitor('session=bob', 'B.one')])
 
@@ -686,9 +697,7 @@ describe('batching', () => {
 
   test('a refusal inside a batch reaches the caller that was refused, and no one else', async () => {
     const { fetchImpl } = batchingHost((name) =>
-      name === 'Orders.create'
-        ? { status: 422, validationErrors: { name: ['Already taken.'] } }
-        : { result: 'fine' },
+      name === 'Orders.create' ? { status: 422, validationErrors: { name: ['Already taken.'] } } : { result: 'fine' },
     )
     const call = httpHostCalls({ ...base, fetch: fetchImpl })
 
@@ -745,7 +754,9 @@ describe('batching', () => {
 
     const results = await Promise.allSettled([call('A.one'), call('B.one')])
 
-    expect(results.every((r) => r.status === 'rejected' && String(r.reason).includes('Bad host-call secret.'))).toBe(true)
+    expect(results.every((r) => r.status === 'rejected' && String(r.reason).includes('Bad host-call secret.'))).toBe(
+      true,
+    )
   })
 
   test('a batch that cannot reach the host fails every call, and is not re-sent one by one', async () => {
@@ -833,7 +844,9 @@ describe('a batch answered as it goes', () => {
 
   test('a call the host never answered is rejected when the batch closes, not left pending', async () => {
     const fetchImpl = (async () =>
-      new Response('{"index":0,"result":1}\n', { headers: { 'content-type': 'application/x-ndjson' } })) as unknown as typeof fetch
+      new Response('{"index":0,"result":1}\n', {
+        headers: { 'content-type': 'application/x-ndjson' },
+      })) as unknown as typeof fetch
     const call = httpHostCalls({ ...base, fetch: fetchImpl })
 
     const [a, b] = await Promise.allSettled([call('A.one'), call('B.one')])
@@ -848,7 +861,10 @@ describe('a batch answered as it goes', () => {
 // and the first page's calls meet a port that refuses. Nothing reached the
 // backend, so trying again cannot run a call twice.
 describe('a backend still starting', () => {
-  const refusing = (times: number, error: unknown = Object.assign(new TypeError('Unable to connect'), { code: 'ECONNREFUSED' })) => {
+  const refusing = (
+    times: number,
+    error: unknown = Object.assign(new TypeError('Unable to connect'), { code: 'ECONNREFUSED' }),
+  ) => {
     let tries = 0
 
     const fetchImpl = (async () => {
@@ -869,7 +885,9 @@ describe('a backend still starting', () => {
   })
 
   test("Node's refusal, which is on the error's cause, is one too", async () => {
-    const node = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) })
+    const node = Object.assign(new TypeError('fetch failed'), {
+      cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }),
+    })
     const { fetchImpl, tries } = refusing(1, node)
 
     expect(await httpHostCalls({ ...base, fetch: fetchImpl })('X.y')).toBe('up')
@@ -880,7 +898,9 @@ describe('a backend still starting', () => {
     const { fetchImpl, tries } = refusing(Infinity)
     const started = Date.now()
 
-    await expect(httpHostCalls({ ...base, fetch: fetchImpl, refusedRetryMs: 300 })('X.y')).rejects.toThrow('could not reach the host')
+    await expect(httpHostCalls({ ...base, fetch: fetchImpl, refusedRetryMs: 300 })('X.y')).rejects.toThrow(
+      'could not reach the host',
+    )
     // It stopped near the window, not at the 30s timeout; loose, since a
     // loaded run delays every timer.
     expect(Date.now() - started).toBeLessThan(2_000)
@@ -891,14 +911,18 @@ describe('a backend still starting', () => {
     const reset = Object.assign(new TypeError('socket hang up'), { code: 'ECONNRESET' })
     const { fetchImpl, tries } = refusing(1, reset)
 
-    await expect(httpHostCalls({ ...base, fetch: fetchImpl })('Orders.place')).rejects.toThrow('could not reach the host')
+    await expect(httpHostCalls({ ...base, fetch: fetchImpl })('Orders.place')).rejects.toThrow(
+      'could not reach the host',
+    )
     expect(tries()).toBe(1)
   })
 
   test('0 turns it off', async () => {
     const { fetchImpl, tries } = refusing(1)
 
-    await expect(httpHostCalls({ ...base, fetch: fetchImpl, refusedRetryMs: 0 })('X.y')).rejects.toThrow('could not reach the host')
+    await expect(httpHostCalls({ ...base, fetch: fetchImpl, refusedRetryMs: 0 })('X.y')).rejects.toThrow(
+      'could not reach the host',
+    )
     expect(tries()).toBe(1)
   })
 
@@ -921,7 +945,7 @@ describe('a backend still starting', () => {
 // RSC_BACKEND_HEADERS: a platform in front of the backend - a private
 // preview's edge - lets the renderer through on a fixed header.
 describe('fixed backend headers', () => {
-  test('ride on every call, beside the protocol\'s own', async () => {
+  test("ride on every call, beside the protocol's own", async () => {
     const { seen, fetchImpl } = stub({ result: 'ok' })
 
     await httpHostCalls({ ...base, fetch: fetchImpl, headers: { 'X-Preview-Token': 'tok' } })('X.y')
@@ -930,16 +954,19 @@ describe('fixed backend headers', () => {
     expect(seen[0].headers['x-rsc-host-secret']).toBe('s3cret')
   })
 
-  test('ride on a render as nobody too: they are the deployment\'s, not the visitor\'s', async () => {
+  test("ride on a render as nobody too: they are the deployment's, not the visitor's", async () => {
     const { renderAsNobody } = await import('../../src/request')
     const { seen, fetchImpl } = stub({ result: 'ok' })
     const call = httpHostCalls({ ...base, fetch: fetchImpl, headers: { 'X-Preview-Token': 'tok' } })
 
-    await withRequest(new Request('https://app.test/', { headers: { cookie: 'a=1', 'user-agent': 'Mozilla/5.0 (Visitor)' } }), () => {
-      renderAsNobody()
+    await withRequest(
+      new Request('https://app.test/', { headers: { cookie: 'a=1', 'user-agent': 'Mozilla/5.0 (Visitor)' } }),
+      () => {
+        renderAsNobody()
 
-      return call('X.y')
-    })
+        return call('X.y')
+      },
+    )
 
     expect(seen[0].headers['x-preview-token']).toBe('tok')
     expect(seen[0].headers.cookie).toBeUndefined()
@@ -966,7 +993,7 @@ describe('fixed backend headers', () => {
     }
   })
 
-  test('may not take a name rsc-kit sets, or the visitor\'s', () => {
+  test("may not take a name rsc-kit sets, or the visitor's", () => {
     for (const name of ['Cookie', 'Authorization', 'X-RSC-Host-Secret', 'Content-Type', 'Host']) {
       expect(() => backendHeaders(JSON.stringify({ [name]: 'v' })), name).toThrow('set by rsc-kit itself')
     }
@@ -993,8 +1020,12 @@ describe('the backend an environment names', () => {
     // calls, reading it with ??, found an empty address and were never installed.
     const { backendFromEnv } = await import('../../src/hostCalls')
 
-    expect(backendFromEnv({ RSC_BACKEND: '', APP_URL: 'http://app.test', RSC_HOST_CALL_SECRET: 's' })?.origin).toBe('http://app.test')
-    expect(backendFromEnv({ RSC_BACKEND: 'http://api.test', APP_URL: 'http://app.test', RSC_HOST_CALL_SECRET: 's' })?.origin).toBe('http://api.test')
+    expect(backendFromEnv({ RSC_BACKEND: '', APP_URL: 'http://app.test', RSC_HOST_CALL_SECRET: 's' })?.origin).toBe(
+      'http://app.test',
+    )
+    expect(
+      backendFromEnv({ RSC_BACKEND: 'http://api.test', APP_URL: 'http://app.test', RSC_HOST_CALL_SECRET: 's' })?.origin,
+    ).toBe('http://api.test')
   })
 
   test('what the config wrote down wins, the path included', async () => {

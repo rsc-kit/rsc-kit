@@ -13,11 +13,11 @@
  * does not judge - a <style> element would need the page's nonce.
  */
 
-import type { DevRenderReport } from "../devRenderReport.js";
+import type { DevRenderReport } from '../devRenderReport.js'
 
-const TAG = "rsc-kit-dev-render";
-const ENDPOINT = "/_rsc/dev/render";
-const OPEN_KEY = "rsc-kit:dev-render-open";
+const TAG = 'rsc-kit-dev-render'
+const ENDPOINT = '/_rsc/dev/render'
+const OPEN_KEY = 'rsc-kit:dev-render-open'
 
 const CSS = `
 :host { all: initial; position: fixed; right: 12px; bottom: 12px; z-index: 99998; }
@@ -30,131 +30,135 @@ button.toggle:focus-visible { outline: 2px solid #60a5fa; border-radius: 8px; }
 .panel p { margin: 6px 0; }
 .panel ul { margin: 4px 0; padding-left: 16px; }
 .muted { color: #9ca3af; }
-`;
+`
 
 function readOpen(): boolean {
   try {
-    return localStorage.getItem(OPEN_KEY) === "1";
+    return localStorage.getItem(OPEN_KEY) === '1'
   } catch {
-    return false;
+    return false
   }
 }
 
 function writeOpen(open: boolean): void {
   try {
-    localStorage.setItem(OPEN_KEY, open ? "1" : "0");
+    localStorage.setItem(OPEN_KEY, open ? '1' : '0')
   } catch {
     // A private window: the badge just forgets.
   }
 }
 
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string | null, text?: string): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
+function element<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className: string | null,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag)
 
-  if (className) el.className = className;
-  if (text !== undefined) el.textContent = text;
+  if (className) el.className = className
+  if (text !== undefined) el.textContent = text
 
-  return el;
+  return el
 }
 
 /** The badge's contents for a report: the button, and the panel when open. */
 function render(root: ShadowRoot, report: DevRenderReport, open: boolean, toggle: () => void): void {
-  const box = element("div", "badge");
-  const button = element("button", "toggle");
+  const box = element('div', 'badge')
+  const button = element('button', 'toggle')
 
-  button.type = "button";
-  button.setAttribute("aria-expanded", String(open));
-  button.title = open ? "Hide how this page is rendered" : "How this page is rendered in production";
-  button.append(element("span", "mark", report.mark || "•"), element("span", "label", report.label));
-  button.addEventListener("click", toggle);
-  box.append(button);
+  button.type = 'button'
+  button.setAttribute('aria-expanded', String(open))
+  button.title = open ? 'Hide how this page is rendered' : 'How this page is rendered in production'
+  button.append(element('span', 'mark', report.mark || '•'), element('span', 'label', report.label))
+  button.addEventListener('click', toggle)
+  box.append(button)
 
   if (open) {
-    const panel = element("div", "panel");
-    const list = element("ul", "reasons");
+    const panel = element('div', 'panel')
+    const list = element('ul', 'reasons')
 
-    for (const reason of report.reasons) list.append(element("li", null, reason));
+    for (const reason of report.reasons) list.append(element('li', null, reason))
 
-    panel.append(element("p", "production", report.production));
-    if (report.reasons.length) panel.append(list);
-    if (report.file) panel.append(element("p", "muted file", `${report.path} → ${report.file}`));
-    if (report.basis) panel.append(element("p", "muted basis", report.basis));
-    box.append(panel);
+    panel.append(element('p', 'production', report.production))
+    if (report.reasons.length) panel.append(list)
+    if (report.file) panel.append(element('p', 'muted file', `${report.path} → ${report.file}`))
+    if (report.basis) panel.append(element('p', 'muted basis', report.basis))
+    box.append(panel)
   }
 
-  root.replaceChildren(box);
-  adopt(root);
+  root.replaceChildren(box)
+  adopt(root)
 }
 
 function adopt(root: ShadowRoot): void {
-  if (root.adoptedStyleSheets?.length) return;
+  if (root.adoptedStyleSheets?.length) return
 
   try {
-    const sheet = new CSSStyleSheet();
+    const sheet = new CSSStyleSheet()
 
-    sheet.replaceSync(CSS);
-    root.adoptedStyleSheets = [sheet];
+    sheet.replaceSync(CSS)
+    root.adoptedStyleSheets = [sheet]
   } catch {
     // No constructed stylesheets: a <style> with the nonce Vite's client uses.
-    const style = element("style", null, CSS);
-    const nonce = document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')?.nonce;
+    const style = element('style', null, CSS)
+    const nonce = document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')?.nonce
 
-    if (nonce) style.nonce = nonce;
-    root.prepend(style);
+    if (nonce) style.nonce = nonce
+    root.prepend(style)
   }
 }
 
 export function installDevRenderOverlay(): void {
-  if (typeof document === "undefined" || document.querySelector(TAG)) return;
+  if (typeof document === 'undefined' || document.querySelector(TAG)) return
 
-  const host = document.createElement(TAG);
-  const root = host.attachShadow({ mode: "open" });
-  let open = readOpen();
-  let report: DevRenderReport | null = null;
-  let asking = 0;
+  const host = document.createElement(TAG)
+  const root = host.attachShadow({ mode: 'open' })
+  let open = readOpen()
+  let report: DevRenderReport | null = null
+  let asking = 0
 
   const draw = () => {
-    if (report) render(root, report, open, toggle);
-  };
+    if (report) render(root, report, open, toggle)
+  }
 
   function toggle(): void {
-    open = !open;
-    writeOpen(open);
-    draw();
+    open = !open
+    writeOpen(open)
+    draw()
   }
 
   const ask = async () => {
-    const mine = ++asking;
-    const path = window.location.pathname;
+    const mine = ++asking
+    const path = window.location.pathname
 
     try {
-      const answer = await fetch(`${ENDPOINT}?path=${encodeURIComponent(path)}`, { cache: "no-store" });
+      const answer = await fetch(`${ENDPOINT}?path=${encodeURIComponent(path)}`, { cache: 'no-store' })
 
-      if (!answer.ok) return;
+      if (!answer.ok) return
 
-      const next = (await answer.json()) as DevRenderReport;
+      const next = (await answer.json()) as DevRenderReport
 
       // A navigation since: its own question is on the way.
-      if (mine !== asking) return;
+      if (mine !== asking) return
 
-      report = next;
-      host.dataset.kind = next.kind;
-      draw();
+      report = next
+      host.dataset.kind = next.kind
+      draw()
     } catch {
       // The dev server went away; the next navigation asks again.
     }
-  };
+  }
 
   // After the page has loaded, so hydration has met the document as the
   // server sent it; an element React did not render, at the end of <body>,
   // is left alone after that, as Vite's overlay is.
   const place = () => {
-    document.body.append(host);
-    void ask();
-  };
+    document.body.append(host)
+    void ask()
+  }
 
-  window.addEventListener("rsc-navigate", () => void ask());
+  window.addEventListener('rsc-navigate', () => void ask())
 
-  if (document.readyState === "complete") setTimeout(place, 0);
-  else window.addEventListener("load", () => setTimeout(place, 0), { once: true });
+  if (document.readyState === 'complete') setTimeout(place, 0)
+  else window.addEventListener('load', () => setTimeout(place, 0), { once: true })
 }

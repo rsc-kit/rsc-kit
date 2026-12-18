@@ -10,7 +10,11 @@ async function DeskHeader({ params }: { params: Promise<{ id: string }> }) {
 
   renders++
 
-  return <header id="desk-header">desk {id} header render #{renders}</header>
+  return (
+    <header id="desk-header">
+      desk {id} header render #{renders}
+    </header>
+  )
 }
 
 const Header = section('header', DeskHeader, { refreshOn: ({ params }) => [`desk:${params.id}`] })

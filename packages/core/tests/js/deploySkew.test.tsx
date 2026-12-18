@@ -41,7 +41,10 @@ const realFetch = globalThis.fetch
  */
 function settles(navigation: Promise<void>): Promise<'settled' | 'pending'> {
   return Promise.race([
-    navigation.then(() => 'settled' as const, () => 'settled' as const),
+    navigation.then(
+      () => 'settled' as const,
+      () => 'settled' as const,
+    ),
     new Promise<'pending'>((resolve) => setTimeout(() => resolve('pending'), 50)),
   ])
 }
@@ -66,7 +69,12 @@ function installServer() {
     }
 
     return new Response('page', {
-      headers: { 'Content-Type': 'text/x-component', 'X-RSC-Segment-Depth': '0', 'X-RSC-Layouts': 'app/layout', 'X-RSC-Version': 'build-b' },
+      headers: {
+        'Content-Type': 'text/x-component',
+        'X-RSC-Segment-Depth': '0',
+        'X-RSC-Layouts': 'app/layout',
+        'X-RSC-Version': 'build-b',
+      },
     })
   }
 }
@@ -147,7 +155,11 @@ describe('a client of the last build', () => {
             transfer[0].postMessage({ type: 'rsc-kit:server-build', version: 'build-b' })
           },
         },
-        getRegistration: async () => ({ update: async () => { updated++ } }),
+        getRegistration: async () => ({
+          update: async () => {
+            updated++
+          },
+        }),
       },
     })
 

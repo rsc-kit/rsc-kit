@@ -53,14 +53,14 @@ let onSight = 0
 let listening = false
 
 function budgetPerPage(): void {
-  if (listening || typeof window === "undefined") return
+  if (listening || typeof window === 'undefined') return
 
   listening = true
-  window.addEventListener("rsc-navigate", () => {
+  window.addEventListener('rsc-navigate', () => {
     onSight = 0
   })
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible") return
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return
 
     for (const element of inView) {
       const fire = fires.get(element)
@@ -84,7 +84,8 @@ function later(element: Element, fire: () => void): void {
 }
 
 function whenIdle(fn: () => void): void {
-  const idle = (window as { requestIdleCallback?: (fn: () => void, opts?: { timeout: number }) => void }).requestIdleCallback
+  const idle = (window as { requestIdleCallback?: (fn: () => void, opts?: { timeout: number }) => void })
+    .requestIdleCallback
 
   if (idle) idle(fn, { timeout: 1000 })
   else setTimeout(fn, 50)
@@ -92,7 +93,7 @@ function whenIdle(fn: () => void): void {
 
 function observerFor(): IntersectionObserver | null {
   if (observer) return observer
-  if (typeof IntersectionObserver === "undefined") return null
+  if (typeof IntersectionObserver === 'undefined') return null
 
   observer = new IntersectionObserver(
     (entries) => {
@@ -120,7 +121,7 @@ function observerFor(): IntersectionObserver | null {
     },
     // A little ahead of the fold: a link about to scroll into view is one
     // about to be tapped.
-    { rootMargin: "200px" },
+    { rootMargin: '200px' },
   )
 
   return observer

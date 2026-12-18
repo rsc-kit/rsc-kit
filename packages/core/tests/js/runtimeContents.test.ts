@@ -32,11 +32,21 @@ async function runtime(define: Record<string, string> = DEFAULT_APP, from = entr
         // An import() is another file, as it is in an app's build.
         name: 'lazy',
         setup(build) {
-          build.onResolve({ filter: /.*/ }, ({ kind, path }) => (kind === 'dynamic-import' ? { path, external: true } : undefined))
+          build.onResolve({ filter: /.*/ }, ({ kind, path }) =>
+            kind === 'dynamic-import' ? { path, external: true } : undefined,
+          )
         },
       },
     ],
-    external: ['react', 'react/*', 'react-dom', 'react-dom/*', 'react-server-dom-webpack*', '@vitejs/plugin-rsc*', 'virtual:*'],
+    external: [
+      'react',
+      'react/*',
+      'react-dom',
+      'react-dom/*',
+      'react-server-dom-webpack*',
+      '@vitejs/plugin-rsc*',
+      'virtual:*',
+    ],
   })
 
   expect(result.success).toBe(true)
@@ -83,7 +93,7 @@ describe('the runtime of an app with none of them', () => {
 })
 
 describe('the runtime of an app with one', () => {
-  test('offline: hears the worker, and tells it the server\'s build', async () => {
+  test("offline: hears the worker, and tells it the server's build", async () => {
     const code = await runtime({ ...DEFAULT_APP, __RSC_OFFLINE__: 'true' })
 
     expect(code).toContain('rsc-kit:updated')

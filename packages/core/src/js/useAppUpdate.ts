@@ -1,4 +1,4 @@
-"use client";
+'use client'
 
 /**
  * Whether a newer build is live, and how to get it.
@@ -13,11 +13,11 @@
  * knows a new version activated.
  */
 
-import { useSyncExternalStore } from "react";
-import { isUpdated, subscribeToUpdates, updatedOnServer } from "./updateStore.js";
+import { useSyncExternalStore } from 'react'
+import { isUpdated, subscribeToUpdates, updatedOnServer } from './updateStore.js'
 
 export function useAppUpdate(): { updated: boolean; reload: () => void } {
-  const updated = useSyncExternalStore(subscribeToUpdates, isUpdated, updatedOnServer);
+  const updated = useSyncExternalStore(subscribeToUpdates, isUpdated, updatedOnServer)
 
   return {
     updated,
@@ -25,7 +25,7 @@ export function useAppUpdate(): { updated: boolean; reload: () => void } {
     // re-fetch the document and its javascript, and a client navigation
     // deliberately does neither.
     reload: () => {
-      if (typeof window !== "undefined") window.location.reload();
+      if (typeof window !== 'undefined') window.location.reload()
     },
-  };
+  }
 }

@@ -66,9 +66,7 @@ describe.skipIf(!hasGo)('a page whose data comes from Go', () => {
   })
 
   test('a payload request gets Flight, with the same data in it', async () => {
-    const response = await handle(
-      new Request('http://app.test/', { headers: { 'X-RSC': '1' } }),
-    )
+    const response = await handle(new Request('http://app.test/', { headers: { 'X-RSC': '1' } }))
 
     expect(response?.headers.get('Content-Type')).toContain('text/x-component')
     expect(await response!.text()).toContain('via go')

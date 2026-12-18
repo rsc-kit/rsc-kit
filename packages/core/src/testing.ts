@@ -25,7 +25,14 @@ import { ACTIONS_FILE, type ActionsFile } from './buildReport.js'
 import { configureChanged } from './changed.js'
 import { testHostFetch, type TestHost } from './testHost.js'
 
-export { hostReply, testChanges, HOST_MIDDLEWARE, type HostCallInput, type HostHandler, type TestHost } from './testHost.js'
+export {
+  hostReply,
+  testChanges,
+  HOST_MIDDLEWARE,
+  type HostCallInput,
+  type HostHandler,
+  type TestHost,
+} from './testHost.js'
 
 export interface TestApp {
   /** A path, not a url. The origin is whatever the app was told it is. */
@@ -156,8 +163,16 @@ function findBundle(root: string): string | null {
  */
 function newestInput(root: string): number {
   const files = [
-    'vite.config.ts', 'vite.config.mts', 'vite.config.js', 'vite.config.mjs',
-    'package.json', 'bun.lock', 'bun.lockb', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock',
+    'vite.config.ts',
+    'vite.config.mts',
+    'vite.config.js',
+    'vite.config.mjs',
+    'package.json',
+    'bun.lock',
+    'bun.lockb',
+    'package-lock.json',
+    'pnpm-lock.yaml',
+    'yarn.lock',
   ]
   let latest = newest(join(root, 'src'))
 
@@ -283,7 +298,8 @@ export function buildCommand(root: string): [string, string[]] {
  * every asset a test asked for was a 404, far from the cause.
  */
 export function buildIsFresh(root: string, bundle: string): boolean {
-  if (bundle.replaceAll('\\', '/').includes('/node_modules/.nitro/') && !existsSync(join(root, '.output/public'))) return false
+  if (bundle.replaceAll('\\', '/').includes('/node_modules/.nitro/') && !existsSync(join(root, '.output/public')))
+    return false
 
   return statSync(bundle).mtimeMs > newestInput(root)
 }
@@ -387,7 +403,11 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   }
 
   const host = options.host
-    ? httpHostCalls({ endpoint: 'http://test-host/__rsc/host-call', secret: 'test', fetch: testHostFetch(options.host) })
+    ? httpHostCalls({
+        endpoint: 'http://test-host/__rsc/host-call',
+        secret: 'test',
+        fetch: testHostFetch(options.host),
+      })
     : null
 
   if (host && !entry.installHostFn) {
@@ -412,7 +432,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     const path = join(dirname(bundle), ACTIONS_FILE)
 
     if (!existsSync(path)) {
-      throw new Error(`[rsc-kit] ${path} is not there: the build that wrote ${bundle} predates it, or could not check its actions. Build again.`)
+      throw new Error(
+        `[rsc-kit] ${path} is not there: the build that wrote ${bundle} predates it, or could not check its actions. Build again.`,
+      )
     }
 
     return (JSON.parse(readFileSync(path, 'utf-8')) as ActionsFile).actions
@@ -424,7 +446,13 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     actions: async () =>
       listed()
         .filter((a) => a.standing === 'guarded' || a.standing === 'public')
-        .map(({ name, file, standing, input, args }) => ({ name, file, standing: standing as TestAction['standing'], input, args })),
+        .map(({ name, file, standing, input, args }) => ({
+          name,
+          file,
+          standing: standing as TestAction['standing'],
+          input,
+          args,
+        })),
     anonymous: async () => {
       const guarded = listed().filter((a) => a.standing === 'guarded')
       const own = guarded.filter((a) => a.file !== 'backend')

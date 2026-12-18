@@ -25,9 +25,8 @@ export default function PaginationPage() {
     <main>
       <h1>Pagination</h1>
       <p>
-        Page 1 came with the document. Moving between pages keeps the previous
-        one on screen while the next is read, and going back to a page you have
-        already seen costs nothing.
+        Page 1 came with the document. Moving between pages keeps the previous one on screen while the next is read, and
+        going back to a page you have already seen costs nothing.
       </p>
 
       <Providers>

@@ -16,11 +16,22 @@ import { RecordKey } from '../src/shadcn/record-key'
 type Layout = { root: { props: { title: string } }; content: { type: string }[] }
 type Page = { id: number; title: string; layout: Layout }
 
-const layout = z.object({ root: z.object({ props: z.object({ title: z.string().min(1) }) }), content: z.array(z.object({ type: z.string() })) })
+const layout = z.object({
+  root: z.object({ props: z.object({ title: z.string().min(1) }) }),
+  content: z.array(z.object({ type: z.string() })),
+})
 const form = z.object({ title: z.string(), layout })
 
 function Editor({ value, onChange, name, disabled, record }: CustomFieldProps<Layout>) {
-  return <div data-editor={name} data-record={String(record)} data-disabled={String(disabled)} data-title={value?.root.props.title ?? ''} onClick={() => onChange(value!)} />
+  return (
+    <div
+      data-editor={name}
+      data-record={String(record)}
+      data-disabled={String(disabled)}
+      data-title={value?.root.props.title ?? ''}
+      onClick={() => onChange(value!)}
+    />
+  )
 }
 
 const stored: Layout = { root: { props: { title: 'Home' } }, content: [{ type: 'Hero' }] }
@@ -30,7 +41,11 @@ const pages = (full = false) =>
     name: 'pages',
     key: 'id',
     title: 'title',
-    source: memorySource<Page, z.infer<typeof form>>([{ id: 1, title: 'Home', layout: stored }], 'id', (id, values) => ({ id, ...values })),
+    source: memorySource<Page, z.infer<typeof form>>(
+      [{ id: 1, title: 'Home', layout: stored }],
+      'id',
+      (id, values) => ({ id, ...values }),
+    ),
     table: (col) => [col.text('title')],
     form,
     fields: { layout: { type: 'custom', component: Editor, ...(full ? { layout: 'full' as const } : {}) } },
@@ -55,7 +70,15 @@ describe('a custom field', () => {
 
   test('is refused at startup without a component, and layout is for a custom field only', () => {
     const define = (override: object) =>
-      defineResource<Page>()({ name: 'pages', key: 'id', title: 'title', source: pages().source, table: () => [], form, fields: { layout: override } })
+      defineResource<Page>()({
+        name: 'pages',
+        key: 'id',
+        title: 'title',
+        source: pages().source,
+        table: () => [],
+        form,
+        fields: { layout: override },
+      })
 
     expect(() => define({ type: 'custom' })).toThrow('the custom field layout needs component')
     expect(() => define({ type: 'textarea', layout: 'full' })).toThrow("layout: 'full' is for a custom field")
@@ -69,21 +92,27 @@ describe('a custom field', () => {
   })
 
   test("a part the schema refuses is on the field, with the part's path", async () => {
-    const parsed = await parse(pages(), post({ title: 'Home', layout: JSON.stringify({ ...stored, root: { props: { title: '' } } }) }), { current: null })
+    const parsed = await parse(
+      pages(),
+      post({ title: 'Home', layout: JSON.stringify({ ...stored, root: { props: { title: '' } } }) }),
+      { current: null },
+    )
 
     expect(parsed.ok).toBe(false)
     expect(Object.keys((parsed as { errors: object }).errors)).toEqual(['layout'])
     expect((parsed as { errors: Record<string, string[]> }).errors.layout![0]).toStartWith('root.props.title: ')
   })
 
-  test('text that is not JSON is the schema\'s to refuse', async () => {
+  test("text that is not JSON is the schema's to refuse", async () => {
     const parsed = await parse(pages(), post({ title: 'Home', layout: '{not json' }), { current: null })
 
     expect(Object.keys((parsed as { errors: object }).errors)).toEqual(['layout'])
   })
 
   test('an edit that did not post it keeps what is stored, and leaves it out of the save', async () => {
-    const parsed: unknown = await parse(pages(), post({ title: 'Renamed' }), { current: { id: 1, title: 'Home', layout: stored } })
+    const parsed: unknown = await parse(pages(), post({ title: 'Renamed' }), {
+      current: { id: 1, title: 'Home', layout: stored },
+    })
 
     expect(parsed).toEqual({ ok: true, values: { title: 'Renamed' } })
   })
@@ -95,11 +124,17 @@ describe('a custom field', () => {
   })
 
   test('posts a value of a few hundred KB whole', async () => {
-    const big: Layout = { root: { props: { title: 'Big' } }, content: Array.from({ length: 20_000 }, (_, index) => ({ type: `Block${index}` })) }
+    const big: Layout = {
+      root: { props: { title: 'Big' } },
+      content: Array.from({ length: 20_000 }, (_, index) => ({ type: `Block${index}` })),
+    }
     const json = JSON.stringify(big)
 
     expect(json.length).toBeGreaterThan(300_000)
-    expect(await parse(pages(), post({ title: 'Big', layout: json }), { current: null })).toMatchObject({ ok: true, values: { layout: big } })
+    expect(await parse(pages(), post({ title: 'Big', layout: json }), { current: null })).toMatchObject({
+      ok: true,
+      values: { layout: big },
+    })
   })
 })
 
@@ -141,7 +176,7 @@ describe('the form', () => {
     expect(html).toContain('root.props.title: Required')
   })
 
-  test("full: a button opens it, and the editor is not drawn until it does", () => {
+  test('full: a button opens it, and the editor is not drawn until it does', () => {
     const html = draw(true)
 
     expect(html).toContain('Open Layout')

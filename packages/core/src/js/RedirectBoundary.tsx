@@ -1,4 +1,4 @@
-"use client";
+'use client'
 
 /**
  * Performs a redirect, or shows a missing page, that was decided too late to
@@ -25,18 +25,18 @@
  * boundaries still see the errors they exist for.
  */
 
-import type { Route } from "../routes.js";
-import { Component, createElement } from "react";
-import type { ErrorInfo, ReactNode } from "react";
-import { parseRedirectDigest } from "../redirectDigest.js";
-import { isNotFoundDigest } from "../notFound.js";
-import { visit } from "./router.js";
-import { DefaultRouteError } from "./DefaultRouteError.js";
+import type { Route } from '../routes.js'
+import { Component, createElement } from 'react'
+import type { ErrorInfo, ReactNode } from 'react'
+import { parseRedirectDigest } from '../redirectDigest.js'
+import { isNotFoundDigest } from '../notFound.js'
+import { visit } from './router.js'
+import { DefaultRouteError } from './DefaultRouteError.js'
 
 interface Props {
-  children: ReactNode;
+  children: ReactNode
   /** Shown while the navigation is in flight. Null keeps the space empty. */
-  fallback?: ReactNode;
+  fallback?: ReactNode
   /**
    * Whether what this boundary wraps is the page on screen. A segment keeps
    * pages alive behind the active one, each under its own boundary, and a
@@ -44,20 +44,20 @@ interface Props {
    * already performed when it was. Shown again, the boundary renders the
    * page afresh, and a refusal that still stands redirects again.
    */
-  active?: boolean;
+  active?: boolean
 }
 
 interface State {
-  redirecting: boolean;
-  wasActive: boolean;
+  redirecting: boolean
+  wasActive: boolean
   /** A missing page that could not be answered with one: shown as the error it is. */
-  failed: unknown;
+  failed: unknown
   /** The children that said the page is missing, while not-found.tsx is being fetched. */
-  asked: ReactNode | null;
+  asked: ReactNode | null
   /** Whether not-found.tsx has been fetched and put where those children were. */
-  answered: boolean;
+  answered: boolean
   /** The children that are the answer, so a page replacing it is told from it. */
-  shown: ReactNode | null;
+  shown: ReactNode | null
 }
 
 export class RedirectBoundary extends Component<Props, State> {
@@ -68,23 +68,23 @@ export class RedirectBoundary extends Component<Props, State> {
     asked: null,
     answered: false,
     shown: null,
-  };
+  }
 
   static getDerivedStateFromError(error: unknown): Partial<State> | null {
     // Reading `digest` rather than the message: React replaces a server
     // error's message in production and transmits the digest either way.
-    const digest = (error as { digest?: unknown })?.digest;
+    const digest = (error as { digest?: unknown })?.digest
 
-    return parseRedirectDigest(digest) || isNotFoundDigest(digest) ? { redirecting: true } : null;
+    return parseRedirectDigest(digest) || isNotFoundDigest(digest) ? { redirecting: true } : null
   }
 
   static getDerivedStateFromProps(props: Props, state: State): Partial<State> | null {
-    const active = props.active !== false;
-    let next: Partial<State> = {};
+    const active = props.active !== false
+    let next: Partial<State> = {}
 
     // Revealed again: render the page, not the space left by its redirect.
     if (active !== state.wasActive) {
-      next = { wasActive: active, redirecting: active ? false : state.redirecting };
+      next = { wasActive: active, redirecting: active ? false : state.redirecting }
     }
 
     // The tree that stands for a missing page has replaced the one that threw:
@@ -92,25 +92,25 @@ export class RedirectBoundary extends Component<Props, State> {
     // down new children that are the same page, and rendering those would
     // throw again.
     if (state.asked !== null && state.answered && props.children !== state.asked) {
-      next = { ...next, asked: null, shown: props.children, redirecting: false };
+      next = { ...next, asked: null, shown: props.children, redirecting: false }
     } else if (state.shown !== null && props.children !== state.shown) {
       // Something else took its place - the person came back to a page that
       // exists now. The next missing page is a first one again.
-      next = { ...next, shown: null, answered: false };
+      next = { ...next, shown: null, answered: false }
     }
 
-    return Object.keys(next).length ? next : null;
+    return Object.keys(next).length ? next : null
   }
 
   componentDidCatch(error: unknown, _info: ErrorInfo): void {
-    const digest = (error as { digest?: unknown })?.digest;
+    const digest = (error as { digest?: unknown })?.digest
 
-    if (isNotFoundDigest(digest)) return this.showNotFound(error);
+    if (isNotFoundDigest(digest)) return this.showNotFound(error)
 
-    const target = parseRedirectDigest(digest);
+    const target = parseRedirectDigest(digest)
 
-    if (!target) throw error;
-    if (this.props.active === false) return;
+    if (!target) throw error
+    if (this.props.active === false) return
 
     // An SPA navigation, not a location assignment: the layouts above this
     // boundary are already mounted and correct, so replacing the document
@@ -120,24 +120,24 @@ export class RedirectBoundary extends Component<Props, State> {
     // replace, because the url being left never became a page the user was
     // on; leaving a history entry for it means Back returns to a redirect.
     // The server chose this, so it is not one of the app's authored hrefs.
-    void visit(target.location as Route, { replace: true });
+    void visit(target.location as Route, { replace: true })
   }
 
   private showNotFound(error: unknown): void {
-    if (this.props.active === false) return;
+    if (this.props.active === false) return
 
     // The answer itself said the page is missing: a not-found.tsx that calls
     // notFound() would otherwise be answered with itself for ever. It is
     // shown as the error it has become.
     if (this.state.answered) {
-      this.setState({ failed: error });
+      this.setState({ failed: error })
 
-      return;
+      return
     }
 
-    const here = window.location.pathname + window.location.search;
+    const here = window.location.pathname + window.location.search
 
-    this.setState({ asked: this.props.children });
+    this.setState({ asked: this.props.children })
 
     // replace: the url is the page's own, and nothing was pushed for it to
     // leave behind. Not-found.tsx replaces the page in the history entry the
@@ -147,7 +147,7 @@ export class RedirectBoundary extends Component<Props, State> {
       // Announced by the navigation as rsc-navigate-error. The person is left
       // with the error the page would have shown, not an empty space.
       () => this.setState({ failed: error }),
-    );
+    )
   }
 
   render(): ReactNode {
@@ -155,11 +155,11 @@ export class RedirectBoundary extends Component<Props, State> {
       return createElement(DefaultRouteError as never, {
         error: this.state.failed,
         reset: () => this.setState({ failed: null, redirecting: false }),
-      });
+      })
     }
 
-    if (this.state.redirecting) return this.props.fallback ?? null;
+    if (this.state.redirecting) return this.props.fallback ?? null
 
-    return this.props.children;
+    return this.props.children
   }
 }

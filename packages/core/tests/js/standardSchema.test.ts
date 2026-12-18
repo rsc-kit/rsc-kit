@@ -31,7 +31,10 @@ describe('a Standard Schema', () => {
     // `errors` is field → messages, and a form that renders only the first
     // still gets to choose. Dropping the rest here would take that away.
     const strict = z.object({
-      slug: z.string().min(5, 'Too short').regex(/^[a-z]+$/, 'Lowercase only'),
+      slug: z
+        .string()
+        .min(5, 'Too short')
+        .regex(/^[a-z]+$/, 'Lowercase only'),
     })
 
     const errors = await validateWith(strict, { slug: 'AB' })
@@ -50,9 +53,7 @@ describe('a Standard Schema', () => {
   test('an issue about the form rather than a field goes under the empty key', async () => {
     // A cross-field rule — "these two must match" — belongs to no field, and
     // dropping it would fail a submit with nothing on screen to explain why.
-    const matching = z
-      .object({ a: z.string(), b: z.string() })
-      .refine((v) => v.a === v.b, { message: 'Must match' })
+    const matching = z.object({ a: z.string(), b: z.string() }).refine((v) => v.a === v.b, { message: 'Must match' })
 
     const errors = await validateWith(matching, { a: '1', b: '2' })
 
@@ -78,8 +79,8 @@ describe('the issue mapping', () => {
     // The spec allows a segment to be `{ key }` rather than the key itself.
     // A library that uses it would otherwise produce fields named
     // "[object Object]".
-    expect(
-      issuesToErrors([{ message: 'Nope', path: [{ key: 'user' }, { key: 'email' }] }]),
-    ).toEqual({ 'user.email': ['Nope'] })
+    expect(issuesToErrors([{ message: 'Nope', path: [{ key: 'user' }, { key: 'email' }] }])).toEqual({
+      'user.email': ['Nope'],
+    })
   })
 })

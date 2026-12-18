@@ -109,7 +109,9 @@ export default {
     // By release and path, under the origin's name so two deployments on one
     // zone keep apart. Per path, never per pattern: /docs/a and /docs/b may
     // have their own.
-    const shellKey = new Request(`${base(env)}/_edge/cache?build=${marker?.build ?? ''}&path=${encodeURIComponent(path)}`)
+    const shellKey = new Request(
+      `${base(env)}/_edge/cache?build=${marker?.build ?? ''}&path=${encodeURIComponent(path)}`,
+    )
     const cached = await cache.match(shellKey)
 
     // Nothing cached yet. The visitor is not made to wait for the cache to
@@ -332,7 +334,16 @@ function call(
   const asked = new URL(request.url)
   const address = request.headers.get('cf-connecting-ip')
 
-  for (const name of ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-forwarded-port', 'x-forwarded-prefix', 'x-real-ip']) headers.delete(name)
+  for (const name of [
+    'forwarded',
+    'x-forwarded-for',
+    'x-forwarded-host',
+    'x-forwarded-proto',
+    'x-forwarded-port',
+    'x-forwarded-prefix',
+    'x-real-ip',
+  ])
+    headers.delete(name)
 
   headers.set('x-forwarded-host', asked.host)
   headers.set('x-forwarded-proto', asked.protocol.slice(0, -1))
@@ -399,16 +410,19 @@ async function warm(env: Env, cache: Cache, key: Request, path: string, marker: 
 
   await cache.put(
     key,
-    new Response(JSON.stringify({
+    new Response(
+      JSON.stringify({
         build,
         html,
         state,
         ...(complete ? { complete } : {}),
         ...(headers ? { headers } : {}),
         ...(nonce ? { nonce } : {}),
-      }), {
-      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' },
-    }),
+      }),
+      {
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' },
+      },
+    ),
   )
 }
 
@@ -425,5 +439,7 @@ function withNonce(
 ): Record<string, string> {
   if (!headers || !placeholder || !nonce) return headers ?? {}
 
-  return Object.fromEntries(Object.entries(headers).map(([name, value]) => [name, value.split(placeholder).join(nonce)]))
+  return Object.fromEntries(
+    Object.entries(headers).map(([name, value]) => [name, value.split(placeholder).join(nonce)]),
+  )
 }

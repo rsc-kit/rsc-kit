@@ -1,4 +1,4 @@
-"use client";
+'use client'
 
 /**
  * A value read again on an interval, as state - until it settles, if asked.
@@ -31,96 +31,91 @@
  * no change feed yet; see useEvents when you do.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 export interface PollingOptions<T> {
   /** Milliseconds between reads. */
-  every: number;
-  enabled?: boolean;
+  every: number
+  enabled?: boolean
   /** Every answer, as it arrives. */
-  onData?: (data: T) => void;
+  onData?: (data: T) => void
   /** When a read is the last one: polling stops, and the answer is settled. */
-  until?: (data: T) => boolean;
+  until?: (data: T) => boolean
   /** Once, with the answer `until` accepted. */
-  onSettled?: (data: T) => void;
+  onSettled?: (data: T) => void
   /**
    * Every read that failed. The next interval still reads; `error` is the
    * state. `failures` counts the failed reads in a row, so a third one can be
    * a toast where the first was a blip — a success resets it.
    */
-  onError?: (error: unknown, info: { failures: number }) => void;
+  onError?: (error: unknown, info: { failures: number }) => void
   /** Keep reading while the tab is hidden. Off by default. */
-  whenHidden?: boolean;
+  whenHidden?: boolean
 }
 
 export interface PollingState<T> {
-  data: T | null;
-  error: unknown;
-  status: "idle" | "reading" | "paused" | "settled";
+  data: T | null
+  error: unknown
+  status: 'idle' | 'reading' | 'paused' | 'settled'
   /** Read now, outside the interval - and start again after settling. */
-  refresh: () => Promise<void>;
+  refresh: () => Promise<void>
 }
 
-export function usePolling<T>(
-  read: () => Promise<T>,
-  options: PollingOptions<T>,
-): PollingState<T> {
-  const { every, enabled = true, whenHidden = false } = options;
+export function usePolling<T>(read: () => Promise<T>, options: PollingOptions<T>): PollingState<T> {
+  const { every, enabled = true, whenHidden = false } = options
 
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const failures = useRef(0);
-  const [status, setStatus] = useState<PollingState<T>["status"]>(
-    enabled ? "reading" : "idle",
-  );
-  const inFlight = useRef<Promise<void> | null>(null);
+  const [data, setData] = useState<T | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  const failures = useRef(0)
+  const [status, setStatus] = useState<PollingState<T>['status']>(enabled ? 'reading' : 'idle')
+  const inFlight = useRef<Promise<void> | null>(null)
   // Settled is a stop: the interval is cleared and stays cleared until
   // refresh() or a change of inputs. Kept in a ref as well as state, so the
   // interval callback sees it without a re-render in between.
-  const isSettled = useRef(false);
-  const alive = useRef(false);
+  const isSettled = useRef(false)
+  const alive = useRef(false)
 
   useEffect(() => {
-    alive.current = true;
+    alive.current = true
 
     return () => {
-      alive.current = false;
-    };
-  }, []);
+      alive.current = false
+    }
+  }, [])
 
   // One read, seeing the read function and callbacks of the latest render.
-  const perform = useRef<() => Promise<void>>(async () => {});
+  const perform = useRef<() => Promise<void>>(async () => {})
 
   useLayoutEffect(() => {
     perform.current = async (): Promise<void> => {
       try {
-        const next = await read();
+        const next = await read()
 
         // Left, or hidden, while the read was out: an answer for a page no
         // longer showing, whose onSettled would have refreshed the one that is.
-        if (!alive.current) return;
+        if (!alive.current) return
 
-        setData(next);
-        setError(null);
-        failures.current = 0;
-        options.onData?.(next);
+        setData(next)
+        setError(null)
+        failures.current = 0
+        options.onData?.(next)
 
         if (options.until?.(next)) {
-          isSettled.current = true;
-          setStatus("settled");
-          options.onSettled?.(next);
+          isSettled.current = true
+          setStatus('settled')
+          options.onSettled?.(next)
         }
       } catch (e) {
-        if (!alive.current) return;
+        if (!alive.current) return
 
-        failures.current += 1;
-        setError(e);
-        options.onError?.(e, { failures: failures.current });
+        failures.current += 1
+        setError(e)
+        options.onError?.(e, { failures: failures.current })
       } finally {
-        inFlight.current = null;
+        inFlight.current = null
       }
-    };
-  });
+    }
+  })
 
   // Stable, so a component can hand it to a button without re-rendering
   // subscribers on every poll, and without re-running the interval effect
@@ -128,72 +123,67 @@ export function usePolling<T>(
   const refresh = useCallback(async () => {
     // Never two at once: a slow answer and a fast interval would otherwise
     // pile reads up, and the last to land wins whether or not it was newest.
-    if (inFlight.current) return inFlight.current;
+    if (inFlight.current) return inFlight.current
 
     // A read after settling is asked for: refresh() starts the clock again.
     if (isSettled.current) {
-      isSettled.current = false;
-      setStatus("reading");
+      isSettled.current = false
+      setStatus('reading')
     }
 
-    inFlight.current = perform.current();
+    inFlight.current = perform.current()
 
-    return inFlight.current;
-  }, []);
+    return inFlight.current
+  }, [])
 
   useEffect(() => {
     if (!enabled) {
-      setStatus("idle");
+      setStatus('idle')
 
-      return;
+      return
     }
 
-    let timer: ReturnType<typeof setInterval> | null = null;
+    let timer: ReturnType<typeof setInterval> | null = null
 
-    isSettled.current = false;
+    isSettled.current = false
 
     const start = () => {
-      if (timer) return;
+      if (timer) return
 
-      setStatus("reading");
-      void refresh();
+      setStatus('reading')
+      void refresh()
       timer = setInterval(() => {
-        if (!isSettled.current) void refresh();
-      }, every);
-    };
+        if (!isSettled.current) void refresh()
+      }, every)
+    }
     const stop = () => {
-      if (timer) clearInterval(timer);
+      if (timer) clearInterval(timer)
 
-      timer = null;
-    };
+      timer = null
+    }
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") {
-        stop();
-        setStatus("paused");
+      if (document.visibilityState === 'hidden') {
+        stop()
+        setStatus('paused')
       } else {
-        start();
+        start()
       }
-    };
+    }
 
-    if (
-      whenHidden ||
-      typeof document === "undefined" ||
-      document.visibilityState !== "hidden"
-    )
-      start();
-    else setStatus("paused");
+    if (whenHidden || typeof document === 'undefined' || document.visibilityState !== 'hidden') start()
+    else setStatus('paused')
 
-    if (!whenHidden && typeof document !== "undefined") {
-      document.addEventListener("visibilitychange", onVisibility);
+    if (!whenHidden && typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility)
     }
 
     return () => {
-      stop();
-      if (!whenHidden && typeof document !== "undefined") {
-        document.removeEventListener("visibilitychange", onVisibility);
+      stop()
+      if (!whenHidden && typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibility)
       }
-    };
-  }, [enabled, every, whenHidden, refresh]);
+    }
+  }, [enabled, every, whenHidden, refresh])
 
-  return { data, error, status, refresh };
+  return { data, error, status, refresh }
 }

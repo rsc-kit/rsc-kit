@@ -70,7 +70,9 @@ const production = {
 const lazy = {
   name: 'lazy',
   setup(build) {
-    build.onResolve({ filter: /.*/ }, ({ kind, path }) => (kind === 'dynamic-import' ? { path, external: true } : undefined))
+    build.onResolve({ filter: /.*/ }, ({ kind, path }) =>
+      kind === 'dynamic-import' ? { path, external: true } : undefined,
+    )
   },
 }
 
@@ -87,7 +89,15 @@ const result = await Bun.build({
   minify: true,
   define: { 'process.env.NODE_ENV': '"production"', ...DEFAULT_APP },
   plugins: [production, lazy],
-  external: ['react', 'react/*', 'react-dom', 'react-dom/*', 'react-server-dom-webpack*', '@vitejs/plugin-rsc*', 'virtual:*'],
+  external: [
+    'react',
+    'react/*',
+    'react-dom',
+    'react-dom/*',
+    'react-server-dom-webpack*',
+    '@vitejs/plugin-rsc*',
+    'virtual:*',
+  ],
 })
 
 if (!result.success) {

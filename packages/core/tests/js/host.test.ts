@@ -256,9 +256,7 @@ describe('the request the browser makes', () => {
 
   test('X-RSC gets a payload on the same url', async () => {
     const engine = fakeEngine()
-    const res = await handlerFor(engine)(
-      new Request('http://x/docs/routing', { headers: { 'X-RSC': '1' } }),
-    )
+    const res = await handlerFor(engine)(new Request('http://x/docs/routing', { headers: { 'X-RSC': '1' } }))
 
     expect(res?.headers.get('Content-Type')).toStartWith('text/x-component')
     expect(engine.calls.rsc).toHaveLength(1)
@@ -290,7 +288,7 @@ describe('the request the browser makes', () => {
     }
   })
 
-  test('a page that said it is missing, after its shell, is answered as not this app\'s page', async () => {
+  test("a page that said it is missing, after its shell, is answered as not this app's page", async () => {
     // The browser's boundary caught notFound() decided inside a Suspense
     // boundary and asks for the not-found page to put where the page was. null
     // is how the host says "not mine"; the entry in front renders not-found.tsx.
@@ -317,7 +315,9 @@ describe('the request the browser makes', () => {
 
   test('but never to a client of another build, and never without X-RSC', async () => {
     const stale = await handlerFor(fakeEngine())(
-      new Request('http://x/docs/routing', { headers: { 'X-RSC': '1', 'X-RSC-Not-Found': '1', 'X-RSC-Version': 'build-0' } }),
+      new Request('http://x/docs/routing', {
+        headers: { 'X-RSC': '1', 'X-RSC-Not-Found': '1', 'X-RSC-Version': 'build-0' },
+      }),
     )
 
     expect(stale?.status).toBe(409)
@@ -338,7 +338,7 @@ describe('the request the browser makes', () => {
     expect(res?.headers.get('Content-Type')).toStartWith('text/html')
   })
 
-  test('with no version named, the engine\'s build id is the version', async () => {
+  test("with no version named, the engine's build id is the version", async () => {
     const engine = Object.assign(fakeEngine(), { buildId: async () => 'c0ffee42' })
     const handler = createRscHandler({ engine: engine as never, manifest })
 
@@ -430,7 +430,9 @@ describe('the request the browser makes', () => {
     expect(await other.text()).toBe(stored)
 
     // The payload is another file, with a tag of its own.
-    const payload = (await handler(new Request('http://x/docs/routing', { headers: { 'X-RSC': '1', 'If-None-Match': etag } })))!
+    const payload = (await handler(
+      new Request('http://x/docs/routing', { headers: { 'X-RSC': '1', 'If-None-Match': etag } }),
+    ))!
 
     expect(payload.status).not.toBe(304)
   })
@@ -440,9 +442,7 @@ describe('the request the browser makes', () => {
     // Flight payload to a browser asking for the page, or the page to a
     // navigation asking for the payload.
     const document = await handlerFor(fakeEngine())(new Request('http://x/'))
-    const payload = await handlerFor(fakeEngine())(
-      new Request('http://x/', { headers: { 'X-RSC': '1' } }),
-    )
+    const payload = await handlerFor(fakeEngine())(new Request('http://x/', { headers: { 'X-RSC': '1' } }))
 
     // Contains, not equals: the answer also varies on the headers that choose
     // between a partial, a named region and an interceptor — a cache keyed on
@@ -490,7 +490,10 @@ describe('the request the browser makes', () => {
 // for the same reason: the page's middleware - a proxy's in front, the route's
 // own middleware.ts here, the backend's through hostMiddleware - is its guard.
 describe('queries', () => {
-  const answered = () => ({ stream: new ReadableStream({ start: (c) => c.close() }), cacheControl: 'private, no-store' })
+  const answered = () => ({
+    stream: new ReadableStream({ start: (c) => c.close() }),
+    cacheControl: 'private, no-store',
+  })
 
   function guardedBy(middleware: (component: string) => Promise<void>) {
     const engine = fakeEngine() as ReturnType<typeof fakeEngine> & Record<string, unknown>
@@ -509,16 +512,21 @@ describe('queries', () => {
 
     const admin = manifestOf({ '/admin': ['app/layout'], '/': [] })
 
-    for (const route of admin.routes) if (route.component === 'app/admin/page') route.middleware = ['app/admin/middleware']
+    for (const route of admin.routes)
+      if (route.component === 'app/admin/page') route.middleware = ['app/admin/middleware']
 
     const handle = createRscHandler({ engine: engine as never, manifest: admin })
     const ask = (path: string, headers: Record<string, string> = {}) =>
-      handle(new Request(`http://x${path}?_rsc_query=file%23orders&_rsc_args=%5B%5D`, { headers: { 'X-RSC-Query': '1', ...headers } }))
+      handle(
+        new Request(`http://x${path}?_rsc_query=file%23orders&_rsc_args=%5B%5D`, {
+          headers: { 'X-RSC-Query': '1', ...headers },
+        }),
+      )
 
     return { ask, read, guarded }
   }
 
-  test("are asked of their page, which runs its middleware first and names itself to the engine", async () => {
+  test('are asked of their page, which runs its middleware first and names itself to the engine', async () => {
     const { ask, read, guarded } = guardedBy(async () => {})
     const res = (await ask('/admin'))!
 
@@ -548,7 +556,7 @@ describe('queries', () => {
     expect(read).toHaveLength(0)
   })
 
-  test('the backend\'s middleware guards a read as it guards the page', async () => {
+  test("the backend's middleware guards a read as it guards the page", async () => {
     // hostMiddleware is run by the same runRouteMiddleware: a route guarded
     // only by Laravel's auth is guarded for its reads too.
     const engine = fakeEngine() as ReturnType<typeof fakeEngine> & Record<string, unknown>
@@ -623,7 +631,10 @@ describe('queries', () => {
     m.routes[0]!.middleware = ['app/admin/middleware']
 
     const handle = createRscHandler({ engine: engine as never, manifest: m })
-    const get = () => handle(new Request('http://x/admin?_rsc_query=file%23orders&_rsc_args=%5B%5D', { headers: { 'X-RSC-Query': '1' } }))
+    const get = () =>
+      handle(
+        new Request('http://x/admin?_rsc_query=file%23orders&_rsc_args=%5B%5D', { headers: { 'X-RSC-Query': '1' } }),
+      )
 
     expect((await get())?.status).toBe(200)
     expect(looked).toBe(1)
@@ -682,7 +693,9 @@ describe('server actions', () => {
     for (const route of admin.routes) route.middleware = ['app/admin/middleware']
 
     const handle = createRscHandler({ engine: engine as never, manifest: admin })
-    const answer = (await handle(new Request('http://x/admin', { method: 'POST', headers: { 'X-RSC-Action': 'file#save' }, body: '[]' })))!
+    const answer = (await handle(
+      new Request('http://x/admin', { method: 'POST', headers: { 'X-RSC-Action': 'file#save' }, body: '[]' }),
+    ))!
 
     expect(guarded).toEqual(['app/admin/page'])
     expect(engine.calls.action).toHaveLength(0)
@@ -804,7 +817,9 @@ describe('server actions', () => {
     const send = async (run: () => Promise<void>) => {
       const handle = createRscHandler({ engine: fakeEngine(run) as never, manifest })
 
-      return (await handle(new Request('http://x/', { method: 'POST', headers: { 'X-RSC-Action': 'file#switch' }, body: '[]' })))!
+      return (await handle(
+        new Request('http://x/', { method: 'POST', headers: { 'X-RSC-Action': 'file#switch' }, body: '[]' }),
+      ))!
     }
 
     const switched = await send(async () => {
@@ -833,7 +848,9 @@ describe('server actions', () => {
       throw Object.assign(new Error('Unknown server action'), { unknownAction: true })
     })
     const handle = createRscHandler({ engine: engine as never, manifest })
-    const response = (await handle(new Request('http://x/', { method: 'POST', headers: { 'X-RSC-Action': 'toString#constructor' }, body: '[]' })))!
+    const response = (await handle(
+      new Request('http://x/', { method: 'POST', headers: { 'X-RSC-Action': 'toString#constructor' }, body: '[]' }),
+    ))!
 
     expect(response.status).toBe(404)
   })
@@ -858,7 +875,18 @@ describe('server actions', () => {
     const pages = {
       version: 1,
       build: { output: 'server', exportPath: 'dist', payloadName: '' },
-      routes: [{ component: 'app/page', segments: [], layouts: [], loadings: [], middleware: [], slots: {}, sections: [], staticParams: false }],
+      routes: [
+        {
+          component: 'app/page',
+          segments: [],
+          layouts: [],
+          loadings: [],
+          middleware: [],
+          slots: {},
+          sections: [],
+          staticParams: false,
+        },
+      ],
       intercepts: [],
     }
     const streamed = () =>
@@ -964,10 +992,7 @@ describe('server actions', () => {
 
     // Several cookies are several headers: joining them gives the browser one
     // malformed cookie and no session.
-    expect(response?.headers.getSetCookie()).toEqual([
-      'session=abc; Path=/; HttpOnly',
-      'locale=fr; Path=/',
-    ])
+    expect(response?.headers.getSetCookie()).toEqual(['session=abc; Path=/; HttpOnly', 'locale=fr; Path=/'])
   })
 
   test('carry the real content type, which the body does not', async () => {
@@ -1074,7 +1099,11 @@ describe('server actions', () => {
     const engine = fakeEngine()
 
     await createRscHandler({ engine: engine as never, manifest })(
-      new Request('http://x/', { method: 'POST', headers: { 'X-RSC-Action': 'a#b', 'X-RSC-Referer': '/docs/routing' }, body: '[]' }),
+      new Request('http://x/', {
+        method: 'POST',
+        headers: { 'X-RSC-Action': 'a#b', 'X-RSC-Referer': '/docs/routing' },
+        body: '[]',
+      }),
     )
 
     expect(engine.calls.action[0]).toMatchObject({ page: { component: 'app/page' } })
@@ -1084,7 +1113,9 @@ describe('server actions', () => {
     // A form posted without JavaScript, to the page it is on.
     const engine = fakeEngine()
 
-    await createRscHandler({ engine: engine as never, manifest })(new Request('http://x/', { method: 'POST', body: '[]' }))
+    await createRscHandler({ engine: engine as never, manifest })(
+      new Request('http://x/', { method: 'POST', body: '[]' }),
+    )
 
     expect(engine.calls.action).toHaveLength(0)
   })
@@ -1198,9 +1229,7 @@ describe('route interception', () => {
   test('falls back to the interceptor alone when there is no page to open over', async () => {
     const engine = fakeEngine()
 
-    await createRscHandler({ engine: engine as never, manifest })(
-      intercepting({ 'X-RSC-Intercept': 'modal' }),
-    )
+    await createRscHandler({ engine: engine as never, manifest })(intercepting({ 'X-RSC-Intercept': 'modal' }))
 
     expect(engine.calls.rsc[0]).toMatchObject({
       component: 'app/@modal/(.)posts/[slug]/page',
@@ -1263,9 +1292,7 @@ describe('where the route table comes from', () => {
       manifest: () => manifestOf({ '/only-in-bundle': [] }),
     })
 
-    const res = await createRscHandler({ engine: engine as never })(
-      new Request('http://x/only-in-bundle'),
-    )
+    const res = await createRscHandler({ engine: engine as never })(new Request('http://x/only-in-bundle'))
 
     expect(res?.status).toBe(200)
   })
@@ -1481,7 +1508,7 @@ describe('what an action marks while it runs', () => {
 })
 
 describe('two actions in flight at once', () => {
-  test('each writes its own cookies, not the other request\'s', async () => {
+  test("each writes its own cookies, not the other request's", async () => {
     // Nothing sequences actions here, so two are genuinely inside at the same
     // moment. A response draft that was module state rather than request state
     // would hand one visitor the other's session — and only under load, which
@@ -1559,9 +1586,7 @@ describe('a client built to ask for payload files', () => {
   test('at the root as well', async () => {
     const engine = fakeEngine()
 
-    await createRscHandler({ engine: engine as never, manifest: exportBuilt() })(
-      new Request('http://x/index.rsc'),
-    )
+    await createRscHandler({ engine: engine as never, manifest: exportBuilt() })(new Request('http://x/index.rsc'))
 
     expect(engine.calls.rsc[0]).toMatchObject({ component: 'app/page' })
   })
@@ -1695,9 +1720,7 @@ describe('a client built to ask for payload files', () => {
   test('at the root as well', async () => {
     const engine = fakeEngine()
 
-    await createRscHandler({ engine: engine as never, manifest: exportBuilt() })(
-      new Request('http://x/index.rsc'),
-    )
+    await createRscHandler({ engine: engine as never, manifest: exportBuilt() })(new Request('http://x/index.rsc'))
 
     expect(engine.calls.rsc[0]).toMatchObject({ component: 'app/page' })
   })
@@ -1985,9 +2008,10 @@ describe('running where there is no filesystem', () => {
       rscPayload: text('0:"the-tree"'),
     })) as never
 
-    const html = await (await createRscHandler({ engine: engine as never, manifest: manifestOf({ '/posts': ['app/layout'] }) })(
-      new Request('http://x/posts'),
-    ))!.text()
+    const html = await (await createRscHandler({
+      engine: engine as never,
+      manifest: manifestOf({ '/posts': ['app/layout'] }),
+    })(new Request('http://x/posts')))!.text()
 
     // After the first flush, never ahead of the doctype.
     expect(html).toBe(
@@ -2044,11 +2068,11 @@ describe('running where there is no filesystem', () => {
         rscPayload: onCancel === noop ? text('0:1') : new ReadableStream({ start: () => {}, cancel: onCancel }),
       })) as never
 
-      return (await (await createRscHandler({
+      return await (await createRscHandler({
         engine: engine as never,
         manifest: manifestOf({ '/posts/[slug]': ['app/layout'] }),
         prerendered: (name) => store.get(name) ?? null,
-      })(new Request('http://x/posts/one')))!.text())
+      })(new Request('http://x/posts/one')))!.text()
     }
 
     // With a runtime - a shell stored for the url, or one for the pattern:
@@ -2064,7 +2088,9 @@ describe('running where there is no filesystem', () => {
     // Without one there is nothing to hydrate: no payload, and it is let go.
     let cancelled = false
 
-    expect(await serve('<html><body>no scripts here', () => (cancelled = true))).toBe('<html><body>no scripts here<!--holes-->')
+    expect(await serve('<html><body>no scripts here', () => (cancelled = true))).toBe(
+      '<html><body>no scripts here<!--holes-->',
+    )
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(cancelled).toBe(true)
   })
@@ -2105,7 +2131,10 @@ describe('running where there is no filesystem', () => {
 
     // A navigation, a fetch() and a request that does not say are pages, as
     // they always were.
-    for (const headers of [{ 'Sec-Fetch-Dest': 'document' }, { 'Sec-Fetch-Dest': 'empty' }, {}] as Record<string, string>[]) {
+    for (const headers of [{ 'Sec-Fetch-Dest': 'document' }, { 'Sec-Fetch-Dest': 'empty' }, {}] as Record<
+      string,
+      string
+    >[]) {
       await handler(new Request('http://x/acme', { headers }))
     }
 
@@ -2197,7 +2226,9 @@ describe('running where there is no filesystem', () => {
     const gone = await late(true)
 
     expect(gone!.status).toBe(200)
-    expect(await gone!.text()).toEndWith('<meta name="robots" content="noindex"><script>document.head.appendChild(document.currentScript.previousSibling)</script>')
+    expect(await gone!.text()).toEndWith(
+      '<meta name="robots" content="noindex"><script>document.head.appendChild(document.currentScript.previousSibling)</script>',
+    )
     expect(await (await late(false))!.text()).not.toContain('noindex')
   })
 
@@ -2227,7 +2258,7 @@ describe('running where there is no filesystem', () => {
     expect(navigation).toMatchObject({ pageKey: '/posts/hello', pathname: '/posts/hello' })
   })
 
-  test("the payload of a url with a shell of its own boots with the url", async () => {
+  test('the payload of a url with a shell of its own boots with the url', async () => {
     const store = new Map([
       ['docs.ppr.html', '<html><body>chrome'],
       ['docs.postponed.json', JSON.stringify({ resumableState: {} })],
@@ -2243,7 +2274,7 @@ describe('running where there is no filesystem', () => {
     expect((engine.calls.rsc[0] as { pathname: string | null }).pathname).toBe('/docs')
   })
 
-  test("a shell stored for one url keeps its head: the build knew the url", async () => {
+  test('a shell stored for one url keeps its head: the build knew the url', async () => {
     const store = new Map([
       ['docs.ppr.html', '<html><head><title>Docs</title></head><body>chrome'],
       ['docs.postponed.json', JSON.stringify({ resumableState: {} })],
@@ -2410,15 +2441,29 @@ describe('marking a component as the request, not the build', () => {
 
 test('a page that catches a backend 404 for an optional read still renders', async () => {
   const enc = new TextEncoder()
-  const body = () => new ReadableStream({ start(c) { c.enqueue(enc.encode('<html>page with a fallback</html>')); c.close() } })
+  const body = () =>
+    new ReadableStream({
+      start(c) {
+        c.enqueue(enc.encode('<html>page with a fallback</html>'))
+        c.close()
+      },
+    })
   const engine: any = {
     installHostFn() {},
     callHost() {},
-    async handleRscStream() { return { stream: body(), segmentDepth: 0 } },
+    async handleRscStream() {
+      return { stream: body(), segmentDepth: 0 }
+    },
     async handleRscHtmlStream() {
       // const related = await rpc('Posts.related', id).catch(() => null)
       const related = await Promise.resolve()
-        .then(() => interpretReply('Posts.related', { status: 404, reply: { error: 'No related posts', refusalStatus: 404 } as never, text: '' }))
+        .then(() =>
+          interpretReply('Posts.related', {
+            status: 404,
+            reply: { error: 'No related posts', refusalStatus: 404 } as never,
+            text: '',
+          }),
+        )
         .catch(() => null)
 
       expect(related).toBeNull()
@@ -2429,7 +2474,18 @@ test('a page that catches a backend 404 for an optional read still renders', asy
   const manifest: any = {
     version: 1,
     build: { output: 'server', exportPath: 'dist', payloadName: '' },
-    routes: [{ component: 'app/page', segments: [], layouts: [], loadings: [], middleware: [], slots: {}, sections: [], staticParams: false }],
+    routes: [
+      {
+        component: 'app/page',
+        segments: [],
+        layouts: [],
+        loadings: [],
+        middleware: [],
+        slots: {},
+        sections: [],
+        staticParams: false,
+      },
+    ],
     intercepts: [],
   }
   const response = await createRscHandler({ engine, manifest })(new Request('http://x/'))
@@ -2445,10 +2501,14 @@ describe('a refusal with status 429', () => {
       new Request('http://x/', { method: 'POST', headers: { 'X-RSC-Action': 'file#signIn' }, body: '[]' }),
     )
   const limitedBy = (limit: number | null | undefined) =>
-    Object.assign(fakeEngine(), { handleAction: async () => ({ stream: new ReadableStream({ start: (c) => c.close() }), limit }) })
+    Object.assign(fakeEngine(), {
+      handleAction: async () => ({ stream: new ReadableStream({ start: (c) => c.close() }), limit }),
+    })
 
   test('is marked on the action result, off the payload', async () => {
-    const signIn = action.public().handler(async () => refuse('Too many login attempts.', undefined, { status: 429, retryAfter: 39.2 }))
+    const signIn = action
+      .public()
+      .handler(async () => refuse('Too many login attempts.', undefined, { status: 429, retryAfter: 39.2 }))
     const busy = action.public().handler(async () => refuse('Still in use'))
     const vague = action.public().handler(async () => refuse('Slow down', undefined, { status: 429 }))
 
@@ -2516,17 +2576,29 @@ describe('a refusal with status 429', () => {
   })
 
   test('reaches the browser as the refusal it is, decoded whatever the status', async () => {
-    const payload = new Response('0:{}', { status: 429, headers: { 'Content-Type': 'text/x-component; charset=utf-8' } })
+    const payload = new Response('0:{}', {
+      status: 429,
+      headers: { 'Content-Type': 'text/x-component; charset=utf-8' },
+    })
 
     expect(await throwForFailedAction(payload)).toBeUndefined()
   })
 
   test('from something in front of the app is a refusal for the form, with its wait', () => {
-    const edge = (retryAfter?: string) => limitedResult(new Response('Too Many Requests', { status: 429, headers: retryAfter === undefined ? {} : { 'Retry-After': retryAfter } }))
+    const edge = (retryAfter?: string) =>
+      limitedResult(
+        new Response('Too Many Requests', {
+          status: 429,
+          headers: retryAfter === undefined ? {} : { 'Retry-After': retryAfter },
+        }),
+      )
 
     expect(edge('40')).toEqual({ serverError: 'Too many attempts. Try again in 40 seconds.', retryAfter: 40 })
     expect(edge('1')).toEqual({ serverError: 'Too many attempts. Try again in 1 second.', retryAfter: 1 })
     expect(edge()).toEqual({ serverError: 'Too many attempts. Try again later.', retryAfter: null })
-    expect(edge('Wed, 21 Oct 2026 07:28:00 GMT')).toEqual({ serverError: 'Too many attempts. Try again later.', retryAfter: null })
+    expect(edge('Wed, 21 Oct 2026 07:28:00 GMT')).toEqual({
+      serverError: 'Too many attempts. Try again later.',
+      retryAfter: null,
+    })
   })
 })

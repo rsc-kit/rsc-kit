@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 
 /**
  * A named import from a barrel, rewritten to the module that owns the name.
@@ -21,44 +21,43 @@ import { dirname, resolve } from "node:path";
  * original import and resolves as before.
  */
 
-const REEXPORT = /export\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g;
-const NAMED_IMPORT =
-  /^([ \t]*)import\s*(type\s+)?\{([^}]*)\}\s*from\s*(['"])([^'"]+)\4\s*;?[ \t]*$/gm;
+const REEXPORT = /export\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g
+const NAMED_IMPORT = /^([ \t]*)import\s*(type\s+)?\{([^}]*)\}\s*from\s*(['"])([^'"]+)\4\s*;?[ \t]*$/gm
 
 /** Which packages to unroll: a barrel is any entry whose exports are mostly re-exports of default exports. */
-const barrels = new Map<string, Map<string, string> | null>();
+const barrels = new Map<string, Map<string, string> | null>()
 
 function readBarrel(entry: string): Map<string, string> | null {
-  const cached = barrels.get(entry);
+  const cached = barrels.get(entry)
 
-  if (cached !== undefined) return cached;
+  if (cached !== undefined) return cached
 
-  let map: Map<string, string> | null = null;
+  let map: Map<string, string> | null = null
 
   try {
-    const source = readFileSync(entry, "utf-8");
-    const found = new Map<string, string>();
+    const source = readFileSync(entry, 'utf-8')
+    const found = new Map<string, string>()
 
     for (const m of source.matchAll(REEXPORT)) {
-      const file = resolve(dirname(entry), m[2]);
+      const file = resolve(dirname(entry), m[2])
 
-      for (const spec of m[1].split(",")) {
-        const part = spec.trim().match(/^default\s+as\s+([A-Za-z_$][\w$]*)$/);
+      for (const spec of m[1].split(',')) {
+        const part = spec.trim().match(/^default\s+as\s+([A-Za-z_$][\w$]*)$/)
 
-        if (part) found.set(part[1], file);
+        if (part) found.set(part[1], file)
       }
     }
 
     // Under a hundred names is a module with a few re-exports, not a barrel
     // worth unrolling; the cost this pays for is the long tail.
-    map = found.size >= 100 ? found : null;
+    map = found.size >= 100 ? found : null
   } catch {
-    map = null;
+    map = null
   }
 
-  barrels.set(entry, map);
+  barrels.set(entry, map)
 
-  return map;
+  return map
 }
 
 /**
@@ -66,57 +65,44 @@ function readBarrel(entry: string): Map<string, string> | null {
  * `resolveEntry` answers a bare specifier with the file Vite would load for
  * it, or null. Returns null when nothing changed.
  */
-export function unrollBarrelImports(
-  code: string,
-  resolveEntry: (specifier: string) => string | null,
-): string | null {
-  if (!code.includes("import")) return null;
+export function unrollBarrelImports(code: string, resolveEntry: (specifier: string) => string | null): string | null {
+  if (!code.includes('import')) return null
 
-  let changed = false;
+  let changed = false
 
-  const out = code.replace(
-    NAMED_IMPORT,
-    (whole, indent: string, typeOnly, names: string, _q, specifier: string) => {
-      if (typeOnly || specifier.startsWith(".") || specifier.startsWith("/"))
-        return whole;
+  const out = code.replace(NAMED_IMPORT, (whole, indent: string, typeOnly, names: string, _q, specifier: string) => {
+    if (typeOnly || specifier.startsWith('.') || specifier.startsWith('/')) return whole
 
-      const entry = resolveEntry(specifier);
-      const map = entry && existsSync(entry) ? readBarrel(entry) : null;
+    const entry = resolveEntry(specifier)
+    const map = entry && existsSync(entry) ? readBarrel(entry) : null
 
-      if (!map) return whole;
+    if (!map) return whole
 
-      const kept: string[] = [];
-      const direct: string[] = [];
+    const kept: string[] = []
+    const direct: string[] = []
 
-      for (const spec of names.split(",")) {
-        const s = spec.trim();
+    for (const spec of names.split(',')) {
+      const s = spec.trim()
 
-        if (!s) continue;
+      if (!s) continue
 
-        const m = s.match(
-          /^(?:type\s+)?([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/,
-        );
-        const exported = m?.[1];
-        const local = m?.[2] ?? exported;
-        const file =
-          exported && !s.startsWith("type ") ? map.get(exported) : undefined;
+      const m = s.match(/^(?:type\s+)?([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/)
+      const exported = m?.[1]
+      const local = m?.[2] ?? exported
+      const file = exported && !s.startsWith('type ') ? map.get(exported) : undefined
 
-        if (file && local)
-          direct.push(`${indent}import ${local} from ${JSON.stringify(file)};`);
-        else kept.push(s);
-      }
+      if (file && local) direct.push(`${indent}import ${local} from ${JSON.stringify(file)};`)
+      else kept.push(s)
+    }
 
-      if (direct.length === 0) return whole;
+    if (direct.length === 0) return whole
 
-      changed = true;
+    changed = true
 
-      const rest = kept.length
-        ? `${indent}import { ${kept.join(", ")} } from ${JSON.stringify(specifier)};\n`
-        : "";
+    const rest = kept.length ? `${indent}import { ${kept.join(', ')} } from ${JSON.stringify(specifier)};\n` : ''
 
-      return rest + direct.join("\n");
-    },
-  );
+    return rest + direct.join('\n')
+  })
 
-  return changed ? out : null;
+  return changed ? out : null
 }

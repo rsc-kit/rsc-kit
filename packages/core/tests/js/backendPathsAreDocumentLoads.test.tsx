@@ -186,7 +186,10 @@ describe('a redirect to another site, answered before the shell', () => {
     setApiRoutes([])
     installServer({
       '/integrations': () =>
-        new Response(null, { status: 204, headers: { 'X-RSC-Redirect': 'https://gitlab.com/oauth/authorize?state=1' } }),
+        new Response(null, {
+          status: 204,
+          headers: { 'X-RSC-Redirect': 'https://gitlab.com/oauth/authorize?state=1' },
+        }),
     })
 
     await navigate('/integrations' as never)

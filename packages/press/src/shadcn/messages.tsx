@@ -34,7 +34,11 @@ export function useMessages(): Messages {
  * it, and a 429 from something in front of the app - which only says it in
  * English - as tooManyAttempts.
  */
-export function refusedIn(messages: Messages, formError: string | undefined, retryAfter: number | null | undefined): string | undefined {
+export function refusedIn(
+  messages: Messages,
+  formError: string | undefined,
+  retryAfter: number | null | undefined,
+): string | undefined {
   if (formError === undefined || retryAfter === undefined) return formError
 
   return retryAfter === null ? messages.tooManyAttemptsLater : format(messages.tooManyAttempts, { seconds: retryAfter })

@@ -21,7 +21,10 @@ assertServerRuntime('routeManifest.test.ts')
 const packageRoot = join(import.meta.dir, '../..')
 const outDir = join(packageRoot, '.tmp/vite-test')
 
-interface Segment { type: string; value: string }
+interface Segment {
+  type: string
+  value: string
+}
 interface Intercept {
   component: string
   slot: string
@@ -42,8 +45,7 @@ interface Route {
 let manifest: { version: number; routes: Route[]; intercepts: Intercept[] }
 
 /** The url a host would build from the segments, in Laravel's dialect. */
-const urlOf = (r: Route) =>
-  '/' + r.segments.map((s) => (s.type === 'static' ? s.value : `{${s.value}}`)).join('/')
+const urlOf = (r: Route) => '/' + r.segments.map((s) => (s.type === 'static' ? s.value : `{${s.value}}`)).join('/')
 
 const route = (url: string) => manifest.routes.find((r) => urlOf(r) === url)
 
@@ -148,7 +150,12 @@ describe('the route manifest', () => {
 
   test('a page carries its sections', () => {
     // The light form of a nameable region — one file, no layout wiring.
-    expect([...route('/ledger')!.sections].sort()).toEqual(['app/ledger/board.section', 'app/ledger/orders.section', 'app/ledger/stock.section', 'app/ledger/visitor.section'])
+    expect([...route('/ledger')!.sections].sort()).toEqual([
+      'app/ledger/board.section',
+      'app/ledger/orders.section',
+      'app/ledger/stock.section',
+      'app/ledger/visitor.section',
+    ])
   })
 
   test('a page with no sections says so rather than omitting the key', () => {
@@ -160,11 +167,14 @@ describe('the route manifest', () => {
     // The header of a tabbed screen lives in the layout so it does not blink
     // between tabs, and a tab refreshes it by name. The server takes the first
     // of a name, so the nearer one comes first and shadows.
-    expect(route('/desk/{id}/inbox')!.sections).toEqual(['app/desk/[id]/inbox/badge.section', 'app/desk/[id]/header.section'])
+    expect(route('/desk/{id}/inbox')!.sections).toEqual([
+      'app/desk/[id]/inbox/badge.section',
+      'app/desk/[id]/header.section',
+    ])
     expect(route('/desk/{id}/archive')!.sections).toEqual(['app/desk/[id]/header.section'])
   })
 
-  test('a layout\'s sections reach only the pages below it', () => {
+  test("a layout's sections reach only the pages below it", () => {
     expect(route('/feed')!.sections).toEqual([])
     expect(route('/ledger')!.sections).not.toContain('app/desk/[id]/header.section')
   })

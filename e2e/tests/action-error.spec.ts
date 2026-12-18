@@ -14,7 +14,9 @@ test('in development, an action the backend failed opens the overlay with its ex
   const overlay = page.locator('vite-error-overlay')
 
   await expect(overlay).toHaveCount(1)
-  await expect(overlay.locator('.message-body')).toContainText('MassAssignmentException: Add [email] to fillable property')
+  await expect(overlay.locator('.message-body')).toContainText(
+    'MassAssignmentException: Add [email] to fillable property',
+  )
   await expect(overlay.locator('.file')).toContainText('app/Rsc/Actions/Notification.php:20')
   await expect(overlay.locator('.stack')).toContainText('In the backend:')
   await expect(overlay.locator('.stack')).not.toContainText('vendor/laravel')
@@ -26,7 +28,9 @@ test('in production, nothing about the failure reaches the page', async ({ page 
   await page.goto('/action-error')
   await hydrated(page)
 
-  const answer = page.waitForResponse((r) => r.request().method() === 'POST' && r.request().headers()['x-rsc-action'] !== undefined)
+  const answer = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && r.request().headers()['x-rsc-action'] !== undefined,
+  )
 
   await page.locator('#notify').click()
 

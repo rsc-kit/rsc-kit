@@ -27,12 +27,18 @@ export default function PollingPage() {
     <main>
       <h1>Watching a value change</h1>
       <p>
-        Read once on the server, then re-read every two seconds by TanStack.
-        No live connection, no new primitive — just the same GET, repeated.
+        Read once on the server, then re-read every two seconds by TanStack. No live connection, no new primitive — just
+        the same GET, repeated.
       </p>
 
       <Providers>
-        <Suspense fallback={<p aria-busy="true"><strong>&nbsp;</strong> seats left</p>}>
+        <Suspense
+          fallback={
+            <p aria-busy="true">
+              <strong>&nbsp;</strong> seats left
+            </p>
+          }
+        >
           <InitialSeats />
         </Suspense>
       </Providers>

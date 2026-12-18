@@ -50,9 +50,7 @@ describe.skipIf(!hasGo)('host calls batched through Go', () => {
   test('three sibling reads are one request, and each component gets its answer', async () => {
     posted = []
 
-    const response = await handle(
-      new Request('http://app.test/batched', { headers: { cookie: 'session=valid' } }),
-    )
+    const response = await handle(new Request('http://app.test/batched', { headers: { cookie: 'session=valid' } }))
     const html = await response!.text()
 
     expect(response?.status).toBe(200)

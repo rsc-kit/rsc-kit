@@ -49,7 +49,9 @@ function describe(source: string): string | undefined {
   // does not spell out, \u or \x, is left unlisted rather than misread. The
   // literal ends the line: 'Apply ' + name is computed, not 'Apply '.
   const match =
-    /^\s*export\s+const\s+description\s*(?::\s*string\s*)?=\s*(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\$]|\\.|\$(?!\{))*)`)(?:\s+as\s+const)?\s*;?[ \t]*$/m.exec(source)
+    /^\s*export\s+const\s+description\s*(?::\s*string\s*)?=\s*(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\$]|\\.|\$(?!\{))*)`)(?:\s+as\s+const)?\s*;?[ \t]*$/m.exec(
+      source,
+    )
   const raw = match?.[1] ?? match?.[2] ?? match?.[3]
 
   if (raw === undefined) return undefined
@@ -79,7 +81,9 @@ function registers(source: string): boolean {
   const literal = (exported: string) =>
     new RegExp(`^\\s*${exported}(?:const|let|var)\\s+register\\s*(?::[^=\\n]+)?=\\s*\\(?\\s*true\\b`, 'm')
 
-  return literal('export\\s+').test(source) || (/\bexport\s*\{[^}]*\bregister\b/.test(source) && literal('').test(source))
+  return (
+    literal('export\\s+').test(source) || (/\bexport\s*\{[^}]*\bregister\b/.test(source) && literal('').test(source))
+  )
 }
 
 /**
@@ -110,13 +114,21 @@ export function commandFiles(sourceDir: string): CommandFiles {
       continue
     }
 
-    if (!SOURCE.test(entry.name) || /\.d\.[cm]?ts$/.test(entry.name) || /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(entry.name)) continue
+    if (
+      !SOURCE.test(entry.name) ||
+      /\.d\.[cm]?ts$/.test(entry.name) ||
+      /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(entry.name)
+    )
+      continue
 
     const extension = entry.name.slice(entry.name.lastIndexOf('.') + 1)
     const name = entry.name.slice(0, -(extension.length + 1))
 
     if (!NAME.test(name)) {
-      found.ignored.push({ path, reason: `"${name}" cannot be typed as a command: letters, digits, "-", "_", "." and ":"` })
+      found.ignored.push({
+        path,
+        reason: `"${name}" cannot be typed as a command: letters, digits, "-", "_", "." and ":"`,
+      })
 
       continue
     }
@@ -328,7 +340,9 @@ function loadAppSource(polyfills: readonly string[]): string {
 
   return (
     loads +
-    'const { runCommand } = await (BARE_COMMANDS.includes(argv[0]) ? import("./_ssr/' + BARE_COMMANDS_ENVIRONMENT + '.mjs") : import("./_ssr/rsc.mjs"));\n'
+    'const { runCommand } = await (BARE_COMMANDS.includes(argv[0]) ? import("./_ssr/' +
+    BARE_COMMANDS_ENVIRONMENT +
+    '.mjs") : import("./_ssr/rsc.mjs"));\n'
   )
 }
 

@@ -1,4 +1,4 @@
-"use client";
+'use client'
 
 /**
  * The point in the tree a navigation can replace on its own.
@@ -14,8 +14,8 @@
  * the current one would throw that away, which is what replacing the root did.
  */
 
-import * as React from "react";
-import { Activity, startTransition, useEffect, useState } from "react";
+import * as React from 'react'
+import { Activity, startTransition, useEffect, useState } from 'react'
 
 /**
  * The transition type a navigation carries.
@@ -38,27 +38,20 @@ import { Activity, startTransition, useEffect, useState } from "react";
  * under the app's own boundary is one snapshot pair, which is the dissolve
  * wanted, with nothing to fight.
  */
-export const NAVIGATION_TRANSITION_TYPE = "rsc-navigation";
+export const NAVIGATION_TRANSITION_TYPE = 'rsc-navigation'
 
 // Exported by React 19.3; `unstable_` before it. Read at call time from the
 // namespace rather than imported by name, so a React that lacks it still
 // loads this module and simply does not mark the type.
 const addTransitionType: ((type: string) => void) | undefined =
   (React as { addTransitionType?: (type: string) => void }).addTransitionType ??
-  (React as { unstable_addTransitionType?: (type: string) => void })
-    .unstable_addTransitionType;
-import type { ReactNode } from "react";
-import { SegmentDepthContext } from "./segmentDepth.js";
-import { RedirectBoundary } from "./RedirectBoundary.js";
-import { retentionKey } from "../routing.js";
-import { navigationCommitted } from "./perf.js";
-import {
-  getSegmentState,
-  replaceActive,
-  navigatedOnce,
-  seedSegment,
-  subscribeToSegment,
-} from "./segmentStore.js";
+  (React as { unstable_addTransitionType?: (type: string) => void }).unstable_addTransitionType
+import type { ReactNode } from 'react'
+import { SegmentDepthContext } from './segmentDepth.js'
+import { RedirectBoundary } from './RedirectBoundary.js'
+import { retentionKey } from '../routing.js'
+import { navigationCommitted } from './perf.js'
+import { getSegmentState, replaceActive, navigatedOnce, seedSegment, subscribeToSegment } from './segmentStore.js'
 
 /**
  * The key the page this document arrived with is filed under: the url's,
@@ -67,11 +60,11 @@ import {
  * else keeps the server's key rather than guess.
  */
 function seedKey(pageKey: string): string {
-  if (typeof window === "undefined") return pageKey;
+  if (typeof window === 'undefined') return pageKey
 
   return retentionKey(window.location.pathname, null) === retentionKey(pageKey, null)
     ? retentionKey(window.location.pathname + window.location.search, null)
-    : pageKey;
+    : pageKey
 }
 
 export function SegmentBoundary({
@@ -79,26 +72,24 @@ export function SegmentBoundary({
   pageKey,
   children,
 }: {
-  depth: number;
+  depth: number
   /** The page these server-rendered children belong to. */
-  pageKey?: string;
-  children: ReactNode;
+  pageKey?: string
+  children: ReactNode
 }) {
   // The store still addresses the boundary; the render reads React state, so
   // the update can be a transition. Initialised from the store on the client
   // and null on the server — exactly what getServerSnapshot did.
   const [state, setState] = useState<ReturnType<typeof getSegmentState>>(() =>
-    typeof window === "undefined" ? null : getSegmentState(depth),
-  );
+    typeof window === 'undefined' ? null : getSegmentState(depth),
+  )
 
   // A pattern shell is rendered for every url its route matches, so its tree
   // carries no key - and neither does the payload its resume streams in. The
   // page is still this url's: filed under it, read once, at the document's
   // own boot.
-  const [fallback] = useState(() =>
-    typeof window !== "undefined" && !navigatedOnce() ? window.location.pathname : "",
-  );
-  const key = pageKey || fallback;
+  const [fallback] = useState(() => (typeof window !== 'undefined' && !navigatedOnce() ? window.location.pathname : ''))
+  const key = pageKey || fallback
 
   useEffect(
     () =>
@@ -107,20 +98,20 @@ export function SegmentBoundary({
           // A navigation, not the seed: the seed is the page taking over
           // its own server-rendered children, and fading that is the page
           // fading into itself.
-          if (navigatedOnce()) addTransitionType?.(NAVIGATION_TRANSITION_TYPE);
+          if (navigatedOnce()) addTransitionType?.(NAVIGATION_TRANSITION_TYPE)
 
-          setState(getSegmentState(depth));
-        });
+          setState(getSegmentState(depth))
+        })
       }),
     [depth],
-  );
+  )
 
   // The commit that put a navigated segment on screen: the end of the
   // navigation's measure, see perf.ts. Not on the first render, which is the
   // seed.
   useEffect(() => {
-    if (state !== null) navigationCommitted();
-  }, [state]);
+    if (state !== null) navigationCommitted()
+  }, [state])
 
   // Record the page we arrived on, so a later navigation away and back can
   // return to it. Without this the first page is the one page you cannot keep.
@@ -128,14 +119,14 @@ export function SegmentBoundary({
   // rendered again in place - revalidate("all") - and the page on screen
   // takes them under the key it has; see replaceActive.
   useEffect(() => {
-    if (getSegmentState(depth)) replaceActive(depth, children);
+    if (getSegmentState(depth)) replaceActive(depth, children)
     // Filed under the url's key, path and query, which is what every
     // navigation and refresh looks it up by; mounted under the server's, the
     // pathname the shell was frozen with. Seeded under the server's alone,
     // the first refresh of a page loaded at ?c=25 found nothing, mounted a
     // second copy, and showed every fallback in it.
-    else if (key) seedSegment(depth, seedKey(key), children, key);
-  }, [depth, key, children]);
+    else if (key) seedSegment(depth, seedKey(key), children, key)
+  }, [depth, key, children])
 
   // Wrapped here rather than around the whole app because this is the closest
   // client component above a page: a redirect thrown inside the page's own
@@ -170,16 +161,13 @@ export function SegmentBoundary({
         <Activity key={key} mode="visible">
           <RedirectBoundary>{children}</RedirectBoundary>
         </Activity>
-      ) : state.entries.map((entry) => (
-        <Activity
-          key={entry.identity ?? entry.key}
-          mode={entry.key === state.activeKey ? "visible" : "hidden"}
-        >
-          <RedirectBoundary active={entry.key === state.activeKey}>
-            {entry.tree as ReactNode}
-          </RedirectBoundary>
-        </Activity>
-      ))}
+      ) : (
+        state.entries.map((entry) => (
+          <Activity key={entry.identity ?? entry.key} mode={entry.key === state.activeKey ? 'visible' : 'hidden'}>
+            <RedirectBoundary active={entry.key === state.activeKey}>{entry.tree as ReactNode}</RedirectBoundary>
+          </Activity>
+        ))
+      )}
     </SegmentDepthContext>
-  );
+  )
 }

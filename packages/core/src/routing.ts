@@ -10,17 +10,12 @@
 // wrong: answering /docs/new with [slug], and treating the layout chain as a
 // set rather than a sequence.
 
-import type {
-  ManifestApiRoute,
-  ManifestRoute,
-  RouteManifest,
-  RouteSegment,
-} from "./manifest.js";
+import type { ManifestApiRoute, ManifestRoute, RouteManifest, RouteSegment } from './manifest.js'
 
 /** A matched route and the params its url segments bound. */
 export interface MatchedRoute {
-  route: ManifestRoute;
-  params: Record<string, string>;
+  route: ManifestRoute
+  params: Record<string, string>
 }
 
 /**
@@ -36,8 +31,8 @@ export interface MatchedRoute {
  */
 /** A `route.ts` the url matched, and the params it bound. */
 export interface MatchedApiRoute {
-  route: ManifestApiRoute;
-  params: Record<string, string>;
+  route: ManifestApiRoute
+  params: Record<string, string>
 }
 
 /**
@@ -59,8 +54,8 @@ export interface MatchedApiRoute {
  */
 interface Indexed<R extends { segments: RouteSegment[] }> {
   /** Most specific first: the first that binds is the match. */
-  ranked: R[];
-  exact: Map<string, R>;
+  ranked: R[]
+  exact: Map<string, R>
 }
 
 /**
@@ -75,74 +70,69 @@ interface Indexed<R extends { segments: RouteSegment[] }> {
  * /a/[x]/c and /a/b/[y] went to whichever the manifest listed first.
  */
 export function specificity(segments: readonly RouteSegment[]): string {
-  return segments.map((s) => (s.type === "static" ? "3" : s.type === "catchAll" ? "1" : "2")).join("") + "4";
+  return segments.map((s) => (s.type === 'static' ? '3' : s.type === 'catchAll' ? '1' : '2')).join('') + '4'
 }
 
 function bySpecificity<R extends { segments: RouteSegment[] }>(routes: readonly R[]): R[] {
   // Stable: two routes of one shape keep the order the manifest gave them.
-  return [...routes].sort((a, b) => specificity(b.segments).localeCompare(specificity(a.segments)));
+  return [...routes].sort((a, b) => specificity(b.segments).localeCompare(specificity(a.segments)))
 }
 
-const indexes = new WeakMap<object, Indexed<ManifestRoute>>();
-const apiIndexes = new WeakMap<object, Indexed<ManifestApiRoute>>();
+const indexes = new WeakMap<object, Indexed<ManifestRoute>>()
+const apiIndexes = new WeakMap<object, Indexed<ManifestApiRoute>>()
 
-function indexRoutes<R extends { segments: RouteSegment[] }>(
-  routes: R[],
-): Indexed<R> {
-  const exact = new Map<string, R>();
+function indexRoutes<R extends { segments: RouteSegment[] }>(routes: R[]): Indexed<R> {
+  const exact = new Map<string, R>()
 
   for (const route of routes) {
     // An all-static route matches exactly one path, and nothing is more
     // specific for that path. First one in wins, as in the scan.
-    if (route.segments.every((s) => s.type === "static")) {
-      const key = route.segments.map((s) => s.value).join("/");
+    if (route.segments.every((s) => s.type === 'static')) {
+      const key = route.segments.map((s) => s.value).join('/')
 
-      if (!exact.has(key)) exact.set(key, route);
+      if (!exact.has(key)) exact.set(key, route)
     }
   }
 
-  return { ranked: bySpecificity(routes), exact };
+  return { ranked: bySpecificity(routes), exact }
 }
 
 function indexed(manifest: RouteManifest): Indexed<ManifestRoute> {
-  let found = indexes.get(manifest);
+  let found = indexes.get(manifest)
 
   if (!found) {
-    found = indexRoutes(manifest.routes);
-    indexes.set(manifest, found);
+    found = indexRoutes(manifest.routes)
+    indexes.set(manifest, found)
   }
 
-  return found;
+  return found
 }
 
 function indexedApis(manifest: RouteManifest): Indexed<ManifestApiRoute> {
-  let found = apiIndexes.get(manifest);
+  let found = apiIndexes.get(manifest)
 
   if (!found) {
-    found = indexRoutes(manifest.apis ?? []);
-    apiIndexes.set(manifest, found);
+    found = indexRoutes(manifest.apis ?? [])
+    apiIndexes.set(manifest, found)
   }
 
-  return found;
+  return found
 }
 
-export function matchApiRoute(
-  manifest: RouteManifest,
-  pathname: string,
-): MatchedApiRoute | null {
-  const parts = pathname.split("/").filter(Boolean);
-  const { ranked, exact } = indexedApis(manifest);
-  const direct = exact.get(parts.join("/"));
+export function matchApiRoute(manifest: RouteManifest, pathname: string): MatchedApiRoute | null {
+  const parts = pathname.split('/').filter(Boolean)
+  const { ranked, exact } = indexedApis(manifest)
+  const direct = exact.get(parts.join('/'))
 
-  if (direct) return { route: direct, params: {} };
+  if (direct) return { route: direct, params: {} }
 
   for (const route of ranked) {
-    const bound = bindSegments(route.segments, parts);
+    const bound = bindSegments(route.segments, parts)
 
-    if (bound) return { route, params: bound };
+    if (bound) return { route, params: bound }
   }
 
-  return null;
+  return null
 }
 
 /**
@@ -152,32 +142,26 @@ export function matchApiRoute(
  */
 export function allowFor(route: ManifestApiRoute): string {
   const methods =
-    route.methods.includes("HEAD") || !route.methods.includes("GET")
-      ? route.methods
-      : [...route.methods, "HEAD"];
+    route.methods.includes('HEAD') || !route.methods.includes('GET') ? route.methods : [...route.methods, 'HEAD']
 
-  return methods.join(", ");
+  return methods.join(', ')
 }
 
-export function matchRoute(
-  manifest: RouteManifest,
-  pathname: string,
-  host: string | null = null,
-): MatchedRoute | null {
-  const parts = pathname.split("/").filter(Boolean);
-  const { ranked, exact } = indexed(manifest);
-  const direct = exact.get(parts.join("/"));
+export function matchRoute(manifest: RouteManifest, pathname: string, host: string | null = null): MatchedRoute | null {
+  const parts = pathname.split('/').filter(Boolean)
+  const { ranked, exact } = indexed(manifest)
+  const direct = exact.get(parts.join('/'))
 
-  if (direct) return { route: direct, params: {} };
+  if (direct) return { route: direct, params: {} }
 
   // Most specific first - see specificity() - so the first that binds is it.
   for (const route of ranked) {
-    const bound = bindSegments(route.segments, parts, host);
+    const bound = bindSegments(route.segments, parts, host)
 
-    if (bound) return { route, params: bound };
+    if (bound) return { route, params: bound }
   }
 
-  return null;
+  return null
 }
 
 /**
@@ -192,7 +176,7 @@ export function matchIntercept(
   pathname: string,
   slot: string,
 ): { component: string; params: Record<string, string> } | null {
-  const parts = pathname.split("/").filter(Boolean);
+  const parts = pathname.split('/').filter(Boolean)
   // Ordered exactly as matchRoute orders, and for the same reason: a static
   // segment beats a dynamic one at the same position. Taking the first match
   // instead made the two disagree about which route a url belongs to — and
@@ -200,12 +184,12 @@ export function matchIntercept(
   // url could be checked against the unguarded route and rendered from the
   // guarded one.
   for (const intercept of bySpecificity(manifest.intercepts.filter((entry) => entry.slot === slot))) {
-    const params = bindSegments(intercept.segments, parts);
+    const params = bindSegments(intercept.segments, parts)
 
-    if (params) return { component: intercept.component, params };
+    if (params) return { component: intercept.component, params }
   }
 
-  return null;
+  return null
 }
 
 function bindSegments(
@@ -213,56 +197,56 @@ function bindSegments(
   parts: string[],
   host: string | null = null,
 ): Record<string, string> | null {
-  const params: Record<string, string> = {};
+  const params: Record<string, string> = {}
 
   for (let i = 0; i < segments.length; i++) {
-    const segment = segments[i];
+    const segment = segments[i]
 
-    if (segment.type === "catchAll") {
+    if (segment.type === 'catchAll') {
       // Swallows the rest, including none of it - as one string, slashes
       // kept, and decoded part by part as a parameter is: /files/my%20notes
       // arrived as 'my%20notes' here and as 'my notes' from [name].
-      const rest = parts.slice(i).map(decoded);
+      const rest = parts.slice(i).map(decoded)
 
-      if (rest.includes(null)) return null;
+      if (rest.includes(null)) return null
 
-      params[segment.value] = rest.join("/");
+      params[segment.value] = rest.join('/')
 
-      return params;
+      return params
     }
 
-    if (i >= parts.length) return null;
+    if (i >= parts.length) return null
 
     // The leading part is the host's when one was given: a static directory
     // of that name takes it (admin.example.com -> app/admin), and so does a
     // host segment. A path part never binds a host segment, so
     // example.com/nope is not a tenant called "nope".
-    const fromHost = i === 0 && host !== null;
+    const fromHost = i === 0 && host !== null
 
-    if (segment.type === "static") {
+    if (segment.type === 'static') {
       // The url spells app/café as caf%C3%A9, and compared as it arrived a
       // directory with a letter outside ASCII in its name matched nothing.
-      if (decoded(parts[i]) !== segment.value) return null;
-      continue;
+      if (decoded(parts[i]) !== segment.value) return null
+      continue
     }
 
-    if (segment.type === "host") {
-      if (!fromHost) return null;
+    if (segment.type === 'host') {
+      if (!fromHost) return null
 
-      params[segment.value] = parts[i];
-      continue;
+      params[segment.value] = parts[i]
+      continue
     }
 
-    if (fromHost) return null;
+    if (fromHost) return null
 
-    const value = decoded(parts[i]);
+    const value = decoded(parts[i])
 
-    if (value === null) return null;
+    if (value === null) return null
 
-    params[segment.value] = value;
+    params[segment.value] = value
   }
 
-  return segments.length === parts.length ? params : null;
+  return segments.length === parts.length ? params : null
 }
 
 /**
@@ -272,9 +256,9 @@ function bindSegments(
  */
 function decoded(part: string): string | null {
   try {
-    return decodeURIComponent(part);
+    return decodeURIComponent(part)
   } catch {
-    return null;
+    return null
   }
 }
 
@@ -287,20 +271,16 @@ function decoded(part: string): string | null {
  * current one, so a half-typed form does not survive going back.
  */
 export function sharedDepth(held: string | null, chain: string[]): number {
-  if (!held) return 0;
+  if (!held) return 0
 
-  const mounted = held.split(",").filter(Boolean);
-  let shared = 0;
+  const mounted = held.split(',').filter(Boolean)
+  let shared = 0
 
-  while (
-    shared < mounted.length &&
-    shared < chain.length &&
-    mounted[shared] === chain[shared]
-  ) {
-    shared++;
+  while (shared < mounted.length && shared < chain.length && mounted[shared] === chain[shared]) {
+    shared++
   }
 
-  return shared;
+  return shared
 }
 
 /**
@@ -315,15 +295,10 @@ export function sharedDepth(held: string | null, chain: string[]): number {
  * needed it, they only had to disagree once, and the symptom is a navigation
  * that silently rebuilds a page it was holding.
  */
-export function retentionKey(
-  path: string,
-  interceptSlot?: string | null,
-): string {
-  const normalised = normalisePath(path);
+export function retentionKey(path: string, interceptSlot?: string | null): string {
+  const normalised = normalisePath(path)
 
-  return interceptSlot
-    ? `__intercept:${interceptSlot}:${normalised}`
-    : normalised;
+  return interceptSlot ? `__intercept:${interceptSlot}:${normalised}` : normalised
 }
 
 /**
@@ -339,21 +314,21 @@ export function retentionKey(
 function normalisePath(path: string): string {
   // Absolute urls reach this from the initial page, which is identified by
   // href rather than by the path a link would use.
-  const withoutOrigin = path.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]+/i, "");
-  const [pathname, rest = ""] = splitQuery(withoutOrigin);
+  const withoutOrigin = path.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]+/i, '')
+  const [pathname, rest = ''] = splitQuery(withoutOrigin)
 
-  return (pathname.replace(/\/+$/, "") || "/") + rest;
+  return (pathname.replace(/\/+$/, '') || '/') + rest
 }
 
 function splitQuery(url: string): [string, string] {
-  const cut = url.search(/[?#]/);
+  const cut = url.search(/[?#]/)
 
-  return cut === -1 ? [url, ""] : [url.slice(0, cut), url.slice(cut)];
+  return cut === -1 ? [url, ''] : [url.slice(0, cut), url.slice(cut)]
 }
 
 /** The dynamic segment names in a route file's own path: `[team]`, `[...slug]`, `[[...rest]]`. */
 export function segmentNames(component: string): string[] {
-  return [...component.matchAll(/\[\[?(?:\.\.\.)?([^\]]+)\]\]?/g)].map((m) => m[1]!);
+  return [...component.matchAll(/\[\[?(?:\.\.\.)?([^\]]+)\]\]?/g)].map((m) => m[1]!)
 }
 
 /**
@@ -362,13 +337,13 @@ export function segmentNames(component: string): string[] {
  * again, so a value from below it would go stale the moment it changed.
  */
 export function paramsFor(component: string, params: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
+  const out: Record<string, unknown> = {}
 
   for (const name of segmentNames(component)) {
-    if (name in params) out[name] = params[name];
+    if (name in params) out[name] = params[name]
   }
 
-  return out;
+  return out
 }
 
 /**
@@ -382,11 +357,11 @@ export function paramsFor(component: string, params: Record<string, unknown>): R
  */
 export function layoutChain(layouts: string[], params: Record<string, unknown>): string[] {
   return layouts.map((component) => {
-    const own = paramsFor(component, params);
-    const keys = Object.keys(own);
+    const own = paramsFor(component, params)
+    const keys = Object.keys(own)
 
     return keys.length === 0
       ? component
-      : component + "@" + keys.map((k) => k + "=" + encodeURIComponent(JSON.stringify(own[k]))).join("&");
-  });
+      : component + '@' + keys.map((k) => k + '=' + encodeURIComponent(JSON.stringify(own[k]))).join('&')
+  })
 }

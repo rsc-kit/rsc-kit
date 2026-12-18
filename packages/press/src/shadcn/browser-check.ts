@@ -12,7 +12,11 @@ type Issue = { message: string; path: PropertyKey[] }
 type Result = { value: unknown } | { issues: Issue[] }
 type Check = { '~standard': { version: 1; vendor: string; validate: (value: unknown) => Result | Promise<Result> } }
 type Property = Record<string, unknown>
-type Validator = { '~standard': { validate: (value: unknown) => { issues?: ReadonlyArray<{ message: string; path: ReadonlyArray<PropertyKey> }> } } }
+type Validator = {
+  '~standard': {
+    validate: (value: unknown) => { issues?: ReadonlyArray<{ message: string; path: ReadonlyArray<PropertyKey> }> }
+  }
+}
 
 /**
  * The schema's own checks, run in the browser before anything is sent: a
@@ -28,39 +32,64 @@ type Validator = { '~standard': { validate: (value: unknown) => { issues?: Reado
  * goes wrong here - a keyword the checker cannot read, a value it chokes on -
  * passes, rather than holding a form the server would take.
  */
-export function useBrowserCheck(checks: BrowserChecks | undefined, form: RefObject<HTMLFormElement | null>, fields: Field[]): Check | undefined {
+export function useBrowserCheck(
+  checks: BrowserChecks | undefined,
+  form: RefObject<HTMLFormElement | null>,
+  fields: Field[],
+): Check | undefined {
   const messages = useMessages()
 
-  return useMemo(() => (checks ? browserCheck(checks, () => (form.current ? new FormData(form.current) : null), fields, messages) : undefined), [checks, form, fields, messages])
+  return useMemo(
+    () =>
+      checks
+        ? browserCheck(checks, () => (form.current ? new FormData(form.current) : null), fields, messages)
+        : undefined,
+    [checks, form, fields, messages],
+  )
 }
 
 /** The check useBrowserCheck makes; apart, for a test with no React. */
-export function browserCheck(checks: BrowserChecks, read: () => FormData | null, fields: Field[], messages: Messages): Check {
+export function browserCheck(
+  checks: BrowserChecks,
+  read: () => FormData | null,
+  fields: Field[],
+  messages: Messages,
+): Check {
   let validators: Promise<[string, Validator][]> | null = null
 
   // Each property its own validator: one the checker cannot read is left
   // out, and the rest still check. Loaded on the first check, not with the page.
   const load = () =>
-    (validators ??= import('json-schema-to-standard').then(({ fromJsonSchema }) =>
-      Object.entries(checks.schema.properties).flatMap(([name, property]): [string, Validator][] => {
-        try {
-          const schema = {
-            type: 'object',
-            properties: { [name]: property },
-            ...(checks.schema.$defs === undefined ? {} : { $defs: checks.schema.$defs }),
-            ...(checks.schema.definitions === undefined ? {} : { definitions: checks.schema.definitions }),
+    (validators ??= import('json-schema-to-standard')
+      .then(({ fromJsonSchema }) =>
+        Object.entries(checks.schema.properties).flatMap(([name, property]): [string, Validator][] => {
+          try {
+            const schema = {
+              type: 'object',
+              properties: { [name]: property },
+              ...(checks.schema.$defs === undefined ? {} : { $defs: checks.schema.$defs }),
+              ...(checks.schema.definitions === undefined ? {} : { definitions: checks.schema.definitions }),
+            }
+
+            return [
+              [
+                name,
+                fromJsonSchema(schema as never, {
+                  messages: messagesFor(name, property as Property, messages),
+                  emptyIsMissing: true,
+                }) as Validator,
+              ],
+            ]
+          } catch {
+            return []
           }
+        }),
+      )
+      .catch(() => {
+        validators = null
 
-          return [[name, fromJsonSchema(schema as never, { messages: messagesFor(name, property as Property, messages), emptyIsMissing: true }) as Validator]]
-        } catch {
-          return []
-        }
-      }),
-    ).catch(() => {
-      validators = null
-
-      return []
-    }))
+        return []
+      }))
 
   return {
     '~standard': {
@@ -110,7 +139,11 @@ function messagesFor(name: string, property: Property, messages: Messages): Reco
             : messages.checkInvalid
 
     return {
-      type: (Array.isArray(schema.type) ? schema.type : [schema.type]).some((type) => type === 'number' || type === 'integer') ? messages.checkNumber : messages.checkInvalid,
+      type: (Array.isArray(schema.type) ? schema.type : [schema.type]).some(
+        (type) => type === 'number' || type === 'integer',
+      )
+        ? messages.checkNumber
+        : messages.checkInvalid,
       enum: messages.checkChoice,
       const: messages.checkChoice,
       anyOf: messages.checkInvalid,

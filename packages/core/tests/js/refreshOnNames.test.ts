@@ -20,14 +20,19 @@ afterEach(() => {
 })
 
 test('a function is given the input; the names come back unique, empty ones dropped', async () => {
-  const names = await namesFor<{ params: Promise<{ team: string }> }>('repos', ({ params }) => [`team:${params.team}`, `team:${params.team}`, ''], input)
+  const names = await namesFor<{ params: Promise<{ team: string }> }>(
+    'repos',
+    ({ params }) => [`team:${params.team}`, `team:${params.team}`, ''],
+    input,
+  )
 
   expect(names).toEqual(['team:7'])
   expect(warnings).toHaveLength(0)
 })
 
 test('none at all is said once per region in development - a param read under the wrong name looks like working code', async () => {
-  const wrongParam = ({ params }: { params: Record<string, string | undefined> }) => (params.teamId ? [`team:${params.teamId}`] : [])
+  const wrongParam = ({ params }: { params: Record<string, string | undefined> }) =>
+    params.teamId ? [`team:${params.teamId}`] : []
 
   expect(await namesFor('members', wrongParam, input)).toEqual([])
   expect(await namesFor('members', wrongParam, input)).toEqual([])
@@ -69,7 +74,11 @@ test('a missing page is not a warning, and any other failure still is', async ()
   expect(await resolve(() => notFound())).toBeNull()
   expect(warnings).toHaveLength(0)
 
-  expect(await resolve(() => { throw new Error('the version store is down') })).toBeNull()
+  expect(
+    await resolve(() => {
+      throw new Error('the version store is down')
+    }),
+  ).toBeNull()
   expect(warnings).toHaveLength(1)
   expect(warnings[0]).toContain('the version store is down')
 })
@@ -107,7 +116,11 @@ test('a region whose own render ends in notFound() hands out no names', async ()
   expect(await namesBeside(async () => 'the build')).not.toBeNull()
 
   // Anything else is the page failing, not saying there is no record.
-  expect(await namesBeside(async () => { throw new Error('down') })).not.toBeNull()
+  expect(
+    await namesBeside(async () => {
+      throw new Error('down')
+    }),
+  ).not.toBeNull()
 })
 
 test('a client component is passed through as it is: nothing this side can call', async () => {

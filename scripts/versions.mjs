@@ -18,8 +18,7 @@ const PACKAGES = ['core', 'create', 'cli', 'mcp', 'press']
 const INTERNAL = ['@rsc-kit/core', 'create-rsc-kit', 'rsc-kit']
 
 const read = (p) => JSON.parse(readFileSync(join(root, 'packages', p, 'package.json'), 'utf8'))
-const write = (p, d) =>
-  writeFileSync(join(root, 'packages', p, 'package.json'), JSON.stringify(d, null, 2) + '\n')
+const write = (p, d) => writeFileSync(join(root, 'packages', p, 'package.json'), JSON.stringify(d, null, 2) + '\n')
 
 const arg = process.argv[2]
 if (!arg) {

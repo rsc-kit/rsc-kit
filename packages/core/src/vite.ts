@@ -3540,7 +3540,8 @@ async function prerenderBundles(
     console.log(
       "     Nothing set a metadataBase at build, so Slack, X and iMessage show no card for these pages\n" +
         "     until the next build. Set the variable the root layout's metadataBase reads (APP_URL) for\n" +
-        "     the build, or write the urls in full.",
+        "     the build, or write the urls in full. A build that can't be given the address can leave\n" +
+        "     these pages to their first visit: export const revalidate and export const prerender = false.",
     );
   }
 

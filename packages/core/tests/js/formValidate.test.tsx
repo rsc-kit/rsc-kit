@@ -164,6 +164,46 @@ describe("validate()", () => {
     expect(form.error("name")).toBe("too short");
   });
 
+  test("validateInBrowser() checks the schema and never asks the server", async () => {
+    const { action, calls } = serverAction(() => ({ errors: { name: ["Taken."] } }));
+    const schema = {
+      "~standard": {
+        version: 1,
+        vendor: "test",
+        validate: (value: { name?: string }) =>
+          (value.name ?? "").length < 2 ? { issues: [{ message: "too short", path: ["name"] }] } : { value },
+      },
+    };
+    let form: any;
+    const host = await mount(
+      <Form action={action} schema={schema as never}>
+        {(f) => {
+          form = f;
+
+          return <input name="name" defaultValue="A" />;
+        }}
+      </Form>,
+    );
+
+    let passed: boolean | undefined;
+
+    await act(async () => {
+      passed = await form.validateInBrowser("name");
+    });
+
+    expect(passed).toBe(false);
+    expect(form.error("name")).toBe("too short");
+
+    await type(host.querySelector("input")!, "Ada");
+    await act(async () => {
+      passed = await form.validateInBrowser("name");
+    });
+
+    expect(passed).toBe(true);
+    expect(form.error("name")).toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+
   test("a file goes only when its field is named", async () => {
     const { action, calls } = serverAction(() => ({}));
     let form: any;
@@ -307,6 +347,58 @@ describe("leaving a field", () => {
 
     expect(calls).toHaveLength(1);
     expect(form.error("email")).toBe("Already subscribed.");
+  });
+
+  test("a precognitive list asks about the fields it names, and leaves the rest to the submit", async () => {
+    const { action, calls } = serverAction(() => ({ errors: { email: ["Already subscribed."] } }));
+    let form: any;
+    const host = await mount(
+      <Form action={action} precognitive={["email"]}>
+        {(f) => {
+          form = f;
+
+          return (
+            <>
+              <input name="name" defaultValue="" />
+              <input name="email" defaultValue="" />
+            </>
+          );
+        }}
+      </Form>,
+    );
+
+    const [name, email] = [...host.querySelectorAll("input")] as HTMLInputElement[];
+
+    await type(name!, "Ada");
+    await leave(name!, email!);
+    expect(calls).toEqual([]);
+
+    await type(email!, "a@b.co");
+    await leave(email!, name!);
+
+    expect(calls.map((c) => c.check)).toEqual([["email"]]);
+    expect(form.error("email")).toBe("Already subscribed.");
+  });
+
+  test("an empty precognitive list asks about nothing", async () => {
+    const { action, calls } = serverAction(() => ({}));
+    const host = await mount(
+      <Form action={action} precognitive={[]}>
+        {() => (
+          <>
+            <input name="a" defaultValue="" />
+            <input name="b" defaultValue="" />
+          </>
+        )}
+      </Form>,
+    );
+
+    const [a, b] = [...host.querySelectorAll("input")] as HTMLInputElement[];
+
+    await type(a!, "1");
+    await leave(a!, b!);
+
+    expect(calls).toEqual([]);
   });
 
   test("stops asking an action that cannot be checked", async () => {

@@ -77,6 +77,24 @@ export const english = {
   uploadExpired: 'That upload has expired. Choose the file again.',
   uploadNeedsScript: 'Uploading here needs JavaScript. Turn it on and choose the file again.',
 
+  // What the browser says before a form is sent, from the schema's own limits.
+  checkInvalid: 'This value is not valid.',
+  checkNumber: 'Enter a number.',
+  checkChoice: 'Choose one of the options.',
+  checkEmail: 'Enter a valid email address.',
+  checkUrl: 'Enter a valid URL.',
+  checkDate: 'Enter a valid date.',
+  checkMinLength: 'Use at least {min} characters.',
+  checkMaxLength: 'Use at most {max} characters.',
+  checkMinimum: 'Must be {min} or more.',
+  checkMaximum: 'Must be {max} or less.',
+  checkAbove: 'Must be more than {min}.',
+  checkBelow: 'Must be less than {max}.',
+  checkMultipleOf: 'Must be a multiple of {step}.',
+  checkMinItems: 'Choose at least {min}.',
+  checkMaxItems: 'Choose at most {max}.',
+  checkUnique: 'Choose each one only once.',
+
   // Buttons and what they say while they work.
   cancel: 'Cancel',
   delete: 'Delete',

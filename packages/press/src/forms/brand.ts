@@ -1,4 +1,4 @@
-import type { Field, FormSchema, FormSection, SourceContext } from '../resource.js'
+import type { Field, FormSchema, FormSection, PrecognitiveOption, SourceContext, StepsOption } from '../resource.js'
 
 /**
  * What marks a blueprint, so a resource handed one in `form` can tell it from
@@ -22,8 +22,10 @@ export interface BlueprintParts {
   relations: string[]
   /** Headings over its fields, which a resource drawing it uses unless it says its own. */
   sections: FormSection[]
-  /** Its create form one section at a time. */
-  steps: boolean
+  /** Its create form one section at a time, and whether Next asks the server. */
+  steps: StepsOption
+  /** The fields checked with the server as they are left. */
+  precognitive: PrecognitiveOption
   /** Saves a new record, answering what was saved. Null when the blueprint only updates, or leaves saving to a resource's source. */
   create: ((values: Record<string, unknown>, context: SourceContext) => Promise<unknown>) | null
   /** Saves the record with this key. Null when the blueprint only creates, or leaves saving to a resource's source. */

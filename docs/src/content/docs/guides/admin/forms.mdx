@@ -152,6 +152,18 @@ section names join the last step.
 - Without JavaScript, every step shows at once as the sectioned form, and works
   the same way.
 
+To leave the server's checks to the last step, say so. Next then checks the
+step in the browser alone - the controls' constraints and
+[the schema's](#checked-in-the-browser-first) - and the server checks
+everything once, when the form is sent:
+
+```ts
+steps: { server: false },
+```
+
+A refusal the server gives then still takes the visitor to the step that holds
+the field.
+
 Steps are for the create page. The edit page stays one page of sections, since
 someone fixing one field shouldn't have to step through the rest. A form in
 steps needs `sections`. A `collapsed` section is open as a step and closed on
@@ -299,10 +311,39 @@ sku: z.string().regex(/^[A-Z]{3}-\d{3}$/, 'Like ABC-123'),
 The browser checks the pattern before the form is sent. The message "Like ABC-123" comes
 from the server, which checks every save.
 
-The schema itself never reaches the browser, so this is the same for a schema
-in the app and for rules that live in Laravel or Go. It is a courtesy only: a
-custom message and anything the browser cannot know - a unique email - come
-from the server.
+Then the schema itself, for what no attribute can say: a choice that must be
+one of a list, an email or URL format, a multiple of, the count of a multiple
+select. Press sends the browser the schema's JSON Schema - only the fields it
+reads as the save does, text, number, select, toggle, email, date and time, and
+nothing marked required, since the `required` attribute already says that
+knowing what a condition hides. Each is checked when it is left and before a
+submit, with messages from [`messages`](/guides/admin/translating/):
+`checkEmail`, `checkMinLength`, `checkChoice` and the other `check` keys.
+
+It is a courtesy only, and it never holds a form the server would take: a
+keyword it can't check, a field drawn as another type than its schema says, or
+a schema that can't describe itself is left to the server. A custom message
+and anything the browser cannot know come from the server.
+
+## Checked with the server as fields are left
+
+The server checks the whole form when it is sent. To hear sooner about a field
+only the server can judge - an email already taken - add `precognitive`:
+
+```ts
+defineResource<Customer>()({
+  name: 'customers',
+  // ...
+  precognitive: ['email'],
+})
+```
+
+Leaving the email, having changed it, runs the save's own checks for that field
+- permission, schema, relations - and writes nothing. The name beside it waits
+for the submit. `precognitive: true` asks about every field. Each check passes
+the panel's `authorize` as a save does, and counts against a throttle the same
+way. A resource whose form is a [blueprint](#a-blueprint-as-the-form) uses the
+blueprint's `precognitive` unless it sets its own.
 
 ## Choices that read as words
 

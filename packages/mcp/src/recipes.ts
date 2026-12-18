@@ -128,9 +128,13 @@ Limit::none() : Limit::perMinute(5)->by($request->ip())). It asks only an action
 .input(schema), or a backend function listed in rsc-host.json "validates"
 (Laravel: one whose first parameter is a FormRequest - Precognition's rules,
 filtered to the field). An action with no .input(schema) is never called to check.
+SOME FIELDS ONLY: precognitive={['email']} asks about the fields it lists and
+leaves the rest (the name beside it) to the submit; [] asks about nothing.
 For a wizard step or any other moment, the render prop / useForm() has:
   validate('email', 'name')  ask now about these (none = every field); resolves
                              true when they pass. '*' is one segment: 'items.*.sku'.
+  validateInBrowser('name')  the schema alone, never the server, whatever
+                             precognitive says - a step whose server checks wait
   validating                 true while a check is out
   valid('email')             a check passed and the field is unchanged since
 A wizard keeps every step's fields in the form (hidden, not unmounted) and does
@@ -4014,7 +4018,17 @@ uploaded (the action's .check()); Back and the header only go back; a step whose
 fields a condition hides is skipped; a refusal after sending goes to its step.
 Every step stays in the one form, so the last sends everything. Edit pages stay
 sections (a collapsed one is open as a step); no steps without sections. Without
-JavaScript every step shows at once.
+JavaScript every step shows at once. steps: { server: false } makes Next check
+in the browser alone; the server checks everything once, on the submit.
+PRESS CHECKS: a press form checks the schema's own JSON Schema in the browser
+before anything is sent (enum, format, lengths, minimum, multipleOf) - only
+fields valuesFrom reads as the save does (text, textarea, number, select, toggle,
+email, date, datetime) and with required stripped (the attribute says it). It
+never holds a form the server would take: an unreadable keyword, a field drawn as
+another type than its schema, or a schema without ~standard.jsonSchema is left to
+the server. Words: messages' check* keys. precognitive: ['email'] (or true) on
+defineResource / defineBlueprint asks the save's own checks, nothing written, as
+each listed field is left; a name the form lacks throws.
 ACTION CHECK: an .input(formData) action answers validate() - a wizard's Next -
 with .check(async ({ input, args, ctx, fields }) => { ... fieldErrors(...) }):
 run after the middleware instead of the handler, never on a submit, and it must

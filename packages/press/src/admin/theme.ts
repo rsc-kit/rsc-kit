@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from 'react'
-import type { Field, Filter, Format, FormSection, QuickCreate, TableMode, Tenant } from '../resource.js'
+import type { BrowserChecks, Field, Filter, Format, FormSection, QuickCreate, StepsOption, TableMode, Tenant } from '../resource.js'
 import type { UploadActions } from '../uploads.js'
 import type { Messages } from './messages.js'
 
@@ -267,8 +267,21 @@ export interface FormProps extends Worded {
   uploads?: UploadActions
   /** Headings over the fields, as the resource says them; absent for one plain list. */
   sections?: FormSection[]
-  /** The sections one at a time, a Next between them: the create page of a resource with `steps`. */
-  steps?: boolean
+  /** The sections one at a time, a Next between them: the create page of a resource with `steps`. `{ server: false }`: Next checks in the browser alone. */
+  steps?: StepsOption
+  /**
+   * The fields checked with the server as they are left: every one, or those
+   * named. Absent when the form is checked with the server only when sent,
+   * and at a step's Next.
+   */
+  precognitive?: true | string[]
+  /**
+   * What the browser checks the values against before anything is sent:
+   * useBrowserCheck() from `@rsc-kit/press/shadcn` makes it the Standard
+   * Schema to hand `<Form schema>`. Absent when the schema cannot describe
+   * itself, or the form has nothing the browser can check.
+   */
+  checks?: BrowserChecks
   /** The submit button's words: Create product, Save changes. */
   submit: string
   /** Where cancelling goes. */

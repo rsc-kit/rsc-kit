@@ -44,6 +44,7 @@ export function QuickCreateSheet({
               fields={quick.fields}
               values={values}
               submit={quick.submit}
+              {...(quick.checks ? { checks: quick.checks } : {})}
               cancel=""
               sheet={{
                 onCancel: () => onOpenChange(false),

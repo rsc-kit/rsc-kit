@@ -9,6 +9,7 @@ import { TenantSwitcher } from './tenant-switcher.js'
 import { UserMenu } from './user-menu.js'
 
 export { PressMessages, useMessages } from './messages.js'
+export { useBrowserCheck } from './browser-check.js'
 
 /**
  * Panels and blueprints' forms drawn with shadcn/ui: its sidebar layout, data table, fields and

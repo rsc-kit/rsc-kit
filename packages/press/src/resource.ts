@@ -200,11 +200,37 @@ export interface FormSection {
 }
 
 /**
+ * A create form one section at a time. `true` checks each step in the
+ * browser, then on the server with nothing saved, before the next is shown;
+ * `{ server: false }` leaves the server's checks to the last step's submit.
+ */
+export type StepsOption = boolean | { server: boolean }
+
+/**
+ * Which fields are checked with the server as they are left, before the form
+ * is sent: every one, or those named - the email only the server can say is
+ * taken, not the name beside it. Off unless said.
+ */
+export type PrecognitiveOption = boolean | string[]
+
+/**
+ * What the browser checks a form's values against before anything is sent:
+ * the schema's own JSON Schema, cut to the fields the browser reads as the
+ * server does and with nothing marked required - the browser's required
+ * attribute says that, knowing what a condition hides and what an edit keeps.
+ */
+export interface BrowserChecks {
+  /** An edit's form: a write-only field left empty keeps what it had, and is not checked. */
+  editing: boolean
+  schema: { type: 'object'; properties: Record<string, unknown>; $defs?: unknown; definitions?: unknown }
+}
+
+/**
  * Sections as a definition said them, checked: each with a title and its
  * fields, a field in one section only. And steps, which are sections - a
  * form in steps needs them.
  */
-export function sectionsChecked(owner: string, sections: FormSection[] | undefined, steps: boolean | undefined): FormSection[] {
+export function sectionsChecked(owner: string, sections: FormSection[] | undefined, steps: StepsOption | undefined): FormSection[] {
   const given = sections ?? []
   const sectioned = given.flatMap((section) => (Array.isArray(section?.fields) ? section.fields : []))
 
@@ -218,10 +244,23 @@ export function sectionsChecked(owner: string, sections: FormSection[] | undefin
     if (sectioned.indexOf(name) !== index) throw new Error(`${owner}: the field ${name} is in two sections`)
   }
 
-  if (steps !== undefined && typeof steps !== 'boolean') throw new Error(`${owner}: steps is true or false`)
+  if (steps !== undefined && typeof steps !== 'boolean' && !(typeof steps === 'object' && steps !== null && Object.keys(steps).every((key) => key === 'server') && typeof steps.server === 'boolean')) {
+    throw new Error(`${owner}: steps is true, false or { server: false }`)
+  }
   if (steps && given.length === 0) throw new Error(`${owner}: steps are its sections, and it has none`)
 
   return given
+}
+
+/** A precognitive option as a definition said it, checked: true, false, or a list of field names. */
+export function precognitiveChecked(owner: string, given: PrecognitiveOption | undefined): PrecognitiveOption {
+  if (given === undefined) return false
+  if (typeof given === 'boolean') return given
+  if (!Array.isArray(given) || !given.every((name) => typeof name === 'string' && name !== '')) {
+    throw new Error(`${owner}: precognitive is true, false or a list of field names`)
+  }
+
+  return [...given]
 }
 
 /** A kind of block a blocks field offers, as the form needs it: plain data. */
@@ -375,6 +414,8 @@ export interface QuickCreate {
    * the option to pick; from the list page it refreshes the table.
    */
   action: (form: FormData) => Promise<unknown>
+  /** What the browser checks before the sheet's form is sent - see BrowserChecks. */
+  checks?: BrowserChecks
 }
 
 /**
@@ -636,8 +677,10 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   editSchema: FormSchema
   /** Headings over the form's fields; empty for one plain list. */
   sections: FormSection[]
-  /** The create form one section at a time. */
-  steps: boolean
+  /** The create form one section at a time, and whether Next asks the server. */
+  steps: StepsOption
+  /** The fields checked with the server as they are left. */
+  precognitive: PrecognitiveOption
   /** The resources its fields name, known before the fields are: a backend's arrive with the server entry. */
   relations: string[]
   perPage: number
@@ -707,8 +750,20 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
    * The create page one section at a time, Next checking each before the
    * next - the fields named in none a last step. Every step's fields are in
    * the one form Create sends. The edit page stays one page of sections.
+   * Next asks the server too, saving nothing; `{ server: false }` leaves that
+   * to Create, and Next checks in the browser alone.
    */
-  steps?: boolean
+  steps?: StepsOption
+  /**
+   * Check fields with the server as they are left - the save's own checks,
+   * nothing saved - rather than only when the form is sent. `true` for every
+   * field, or the ones only the server can judge:
+   *
+   *     precognitive: ['email'],   // taken? only the database knows
+   *
+   * Each check passes the panel's authorize, as a save does.
+   */
+  precognitive?: PrecognitiveOption
   perPage?: number
   /** Where search, filters, sort and paging happen. 'server' unless said. */
   mode?: TableMode
@@ -1022,6 +1077,8 @@ export function defineResource<Row>() {
 
     if (steps && definition.readOnly) throw new Error(`[press] ${definition.name}: a read-only resource has no form to draw in steps`)
 
+    const precognitive = precognitiveChecked(`[press] ${definition.name}`, definition.precognitive ?? blueprint?.precognitive)
+
     // A schema's fields are known now; a backend's arrive later, and a name
     // the form lacks then is one the edit form alone may have.
     if (!host && !blueprint) {
@@ -1035,6 +1092,10 @@ export function defineResource<Row>() {
       if (definition.quickCreate) quickable(definition.name, createFields())
 
       if (uncopied) throw new Error(`[press] ${definition.name}: duplicate's except names ${uncopied}, which the form does not have`)
+
+      const unchecked = Array.isArray(precognitive) ? precognitive.find((name) => !known.has(name)) : undefined
+
+      if (unchecked) throw new Error(`[press] ${definition.name}: precognitive names ${unchecked}, which the form does not have`)
     }
 
     return {
@@ -1062,6 +1123,7 @@ export function defineResource<Row>() {
       editSchema,
       sections,
       steps,
+      precognitive,
       relations,
       perPage: definition.perPage ?? 10,
       mode: definition.mode ?? 'server',
@@ -1288,6 +1350,82 @@ function describe(schema: FormSchema): JsonSchema | null {
   } catch {
     return null
   }
+}
+
+/** The field types the browser reads from a form as the save does: a value of their own, no file, block or editor behind it. */
+const CHECKED_IN_BROWSER = new Set<FieldType>(['text', 'textarea', 'number', 'select', 'toggle', 'email', 'date', 'datetime'])
+
+/**
+ * What the browser checks before a form is sent - see BrowserChecks. Absent
+ * for a schema that does not describe itself, or a form with nothing the
+ * browser can check as the server would.
+ *
+ * A nullable property loses its null: the form never sends one for these
+ * fields - an empty one is left out - so the browser says what is wrong with
+ * the value rather than that it matched neither branch.
+ */
+export function browserChecks(schema: FormSchema, fields: Field[], editing: boolean): BrowserChecks | undefined {
+  const json = describe(schema) as (JsonSchema & { $defs?: unknown; definitions?: unknown }) | null
+
+  if (!json?.properties) return undefined
+
+  const properties: Record<string, unknown> = {}
+
+  for (const field of fields) {
+    const property = json.properties[field.name]
+
+    if (!property || !CHECKED_IN_BROWSER.has(field.type)) continue
+
+    const checked = nonNull(property)
+
+    if (readsAs(checked, field)) properties[field.name] = checked
+  }
+
+  if (Object.keys(properties).length === 0) return undefined
+
+  return {
+    editing,
+    schema: {
+      type: 'object',
+      properties,
+      ...(json.$defs === undefined ? {} : { $defs: json.$defs }),
+      ...(json.definitions === undefined ? {} : { definitions: json.definitions }),
+    },
+  }
+}
+
+/**
+ * Whether a field's value, as valuesFrom reads it, is of the type its schema
+ * says: a text field over a number the server coerces would be refused in
+ * the browser for a value the save takes. Such a field is left to the server.
+ */
+function readsAs(property: JsonSchema, field: Field): boolean {
+  if (property.type === undefined) return true
+
+  const read = field.multiple ? 'array' : field.type === 'toggle' ? 'boolean' : field.type === 'number' || field.numeric ? 'number' : 'string'
+  const types = [property.type].flat()
+
+  return types.includes(read) || (read === 'number' && types.includes('integer'))
+}
+
+function nonNull(property: JsonSchema): JsonSchema {
+  if (Array.isArray(property.type)) {
+    const types = property.type.filter((type) => type !== 'null')
+
+    return { ...property, type: types.length === 1 ? types[0]! : types }
+  }
+
+  for (const key of ['anyOf', 'oneOf'] as const) {
+    const options = property[key]?.filter((option) => option.type !== 'null')
+
+    if (options?.length === 1 && options.length < property[key]!.length) {
+      const { [key]: _, ...rest } = property
+
+      return { ...rest, ...options[0] }
+    }
+  }
+
+  return property
 }
 
 /** The one type a property is, looking through a nullable union. */

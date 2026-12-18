@@ -29,9 +29,9 @@ import type { PanelPlugin } from '../plugin.js'
 import { allowOf, askerOf, contextOf, paramsAt, pathAt, registerPanel, resourcesFor, segmentsOf, unguarded, viewable } from './registry.js'
 import type { Asker, Authorize } from './registry.js'
 import type { PanelHandle, PanelParams, PanelVisit, Tenancy } from './registry.js'
-import { allows, copyOf, countOf, filterQuery, granted, humanize, narrowedBy, narrowedChoices, quickable, relatedRows, rowActionFields, settled, uploadsItself } from '../resource.js'
+import { allows, browserChecks, copyOf, countOf, filterQuery, granted, humanize, narrowedBy, narrowedChoices, quickable, relatedRows, rowActionFields, settled, uploadsItself } from '../resource.js'
 import type { Facts } from '../conditions.js'
-import type { Column, Field, Filter, Option, QuickCreate, Resource, RowAction, SourceContext } from '../resource.js'
+import type { BrowserChecks, Column, Field, Filter, Option, QuickCreate, Resource, RowAction, SourceContext } from '../resource.js'
 import type { UploadActions } from '../uploads.js'
 import type { AdminTheme, NavItem, PanelUser, PluginsProps, TableRowData } from './theme.js'
 import { format, merged, nouns } from './messages.js'
@@ -358,12 +358,22 @@ export function definePanel(definition: PanelDefinition) {
     // A backend's fields arrive after startup, so they are checked here.
     quickable(resource.name, fields)
 
+    const checks = browserChecks(resource.schema, fields, false)
+
     return {
       title: format(messages.newRecord, named),
       submit: format(messages.createSubmit, named),
       fields,
       action: quickCreateRecord.bind(null, base, resource.name, from),
+      ...(checks ? { checks } : {}),
     }
+  }
+
+  /** What a resource's form checks before it is sent: in the browser, and with the server as fields are left where the resource says. */
+  function formChecks(resource: Resource, schema: Resource['schema'], fields: Field[], editing: boolean): { precognitive?: true | string[]; checks?: BrowserChecks } {
+    const checks = browserChecks(schema, fields, editing)
+
+    return { ...(resource.precognitive ? { precognitive: resource.precognitive } : {}), ...(checks ? { checks } : {}) }
   }
 
   /** The actions a form's controls upload with, for a form with a field that does. */
@@ -933,7 +943,8 @@ export function definePanel(definition: PanelDefinition) {
         record={null}
         {...uploadsOf(base, resource, null)}
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
-        {...(resource.steps ? { steps: true } : {})}
+        {...(resource.steps ? { steps: resource.steps } : {})}
+        {...formChecks(resource, resource.schema, fields, false)}
         submit={format(messages.createSubmit, named)}
         cancel={to(base, resource.name)}
         unsavedChanges={definition.unsavedChanges !== false}
@@ -964,6 +975,7 @@ export function definePanel(definition: PanelDefinition) {
         record={id}
         {...uploadsOf(base, resource, id)}
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
+        {...formChecks(resource, resource.editSchema, editable(editFields), true)}
         submit={messages.saveChanges}
         cancel={to(base, resource.name)}
         unsavedChanges={definition.unsavedChanges !== false}

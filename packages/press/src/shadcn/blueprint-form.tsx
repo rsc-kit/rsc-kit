@@ -13,6 +13,7 @@ import { Uploads } from './upload.js'
 import { FormFields } from './record-key.js'
 import { groupsOf } from './resource-form.js'
 import { Steps, stepsOf } from './steps.js'
+import { useBrowserCheck } from './browser-check.js'
 
 /**
  * A blueprint's form in a page, drawn with the same fields as the panel's:
@@ -20,18 +21,19 @@ import { Steps, stepsOf } from './steps.js'
  * same fields. Once sent it says so in its place - or the action redirects.
  * No card around it: it sits in the app's own page, which decides that.
  */
-export function BlueprintForm({ action, fields, values, uploads, submit, done, honeypot, sections, steps }: FormProps) {
+export function BlueprintForm({ action, fields, values, uploads, submit, done, honeypot, sections, steps, precognitive, checks }: FormProps) {
   const form = useRef<HTMLFormElement>(null)
   const browser = useBrowserErrors(form)
   const states = useConditions(form, fields, values)
   const formFields = useMemo(() => ({ fields, values }), [fields, values])
   const messages = useMessages()
+  const schema = useBrowserCheck(checks, form, fields)
 
   return (
     <Uploads value={uploads ?? null}>
       <FormFields value={formFields}>
-        <Form action={action} ref={form}>
-          {({ pending, error: server, formError: given, formRetryAfter, succeeded, data, validate, validating }) => {
+        <Form action={action} ref={form} {...(schema ? { schema } : {})} {...(precognitive ? { precognitive } : {})}>
+          {({ pending, error: server, formError: given, formRetryAfter, succeeded, data, validate, validateInBrowser, validating }) => {
             if (succeeded && done !== undefined) {
               return (
                 <p role="status" className="flex items-center gap-2 text-sm">
@@ -73,7 +75,7 @@ export function BlueprintForm({ action, fields, values, uploads, submit, done, h
                     <Steps
                       steps={stepsOf(groups)}
                       hidden={states.hidden}
-                      validate={validate as (...fields: string[]) => Promise<boolean>}
+                      validate={(typeof steps === 'object' && !steps.server ? validateInBrowser : validate) as (...fields: string[]) => Promise<boolean>}
                       validating={validating}
                       pending={pending}
                       submit={submit}

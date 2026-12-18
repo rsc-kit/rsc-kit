@@ -643,8 +643,13 @@ export const admin = client.use(async ({ ctx, next }) => {
 })
 \`\`\`
 
-Route \`middleware.ts\` does NOT run for actions — an action renders no route.
-That is why the check goes here.
+An action is POSTED TO THE URL OF THE PAGE IT WAS CALLED FROM, so that page's
+\`middleware.ts\` runs first, and a proxy/CDN rule on /admin guards the admin
+actions too. In a build a page answers only the actions its own files reach
+(page, layouts, the client components they import); any other id is a 404.
+In dev that per-page check is off. An action a public page also imports can
+be called there - that is why the check still goes here. Queries
+(GET /_rsc/query) run no page's middleware: guard each.
 
 The built action is typed by its schema: createPost({ title: 1 }) fails the
 typecheck; FormData is accepted beside it (how <Form> calls it). It always

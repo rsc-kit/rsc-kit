@@ -488,26 +488,50 @@ describe('the request the browser makes', () => {
 describe('server actions', () => {
   const manifest = manifestOf({ '/': [], '/docs/[slug]': ['app/layout'] })
 
-  test('are taken on the path the client posts to, and nowhere else', async () => {
-    // createViteRscApp posts to /_rsc/action unconditionally. Mounted anywhere
-    // else the request falls through, the decoder never runs, and the button
-    // does nothing — with no error on either side.
+  test('are taken at the page they were posted from', async () => {
+    // createViteRscApp posts to the page the visitor is on. A POST without
+    // the header is a form posted without JavaScript, not an action.
     const engine = fakeEngine()
     const handle = createRscHandler({ engine: engine as never, manifest })
 
-    const wrong = await handle(new Request('http://x/action', { method: 'POST' }))
-    expect(wrong).toBeNull()
-
-    const right = await handle(
-      new Request('http://x/_rsc/action', {
+    const answer = await handle(
+      new Request('http://x/docs/intro?tab=2', {
         method: 'POST',
         headers: { 'X-RSC-Action': 'file#greet' },
         body: '["ada"]',
       }),
     )
 
-    expect(right?.status).toBe(200)
+    expect(answer?.status).toBe(200)
     expect(engine.calls.action[0]).toMatchObject({ actionId: 'file#greet', body: '["ada"]' })
+    // The page it re-renders into is the one in the url, not one the browser
+    // says it came from.
+    expect(engine.calls.action[0]).toMatchObject({ page: { component: 'app/docs/[slug]/page' } })
+  })
+
+  test("run behind the page's middleware, which can refuse them", async () => {
+    // What makes a guard on /admin a guard on the actions it shows: a proxy
+    // in front protects the url, and the route's own middleware.ts runs here.
+    const engine = fakeEngine()
+    const guarded: string[] = []
+
+    ;(engine as { runRouteMiddleware?: unknown }).runRouteMiddleware = async (component: string) => {
+      guarded.push(component)
+      redirect('/login' as never)
+    }
+
+    const admin = manifestOf({ '/admin': ['app/layout'] })
+
+    for (const route of admin.routes) route.middleware = ['app/admin/middleware']
+
+    const handle = createRscHandler({ engine: engine as never, manifest: admin })
+    const answer = (await handle(new Request('http://x/admin', { method: 'POST', headers: { 'X-RSC-Action': 'file#save' }, body: '[]' })))!
+
+    expect(guarded).toEqual(['app/admin/page'])
+    expect(engine.calls.action).toHaveLength(0)
+    // Answered as an action's redirect is: the destination in a header.
+    expect(answer.status).toBe(204)
+    expect(answer.headers.get('X-RSC-Redirect')).toBe('/login')
   })
 
   test('a redirect thrown from the action is the instruction the client follows, not a 500', async () => {
@@ -524,7 +548,7 @@ describe('server actions', () => {
     const handle = createRscHandler({ engine: engine as never, manifest })
 
     const response = await handle(
-      new Request('http://x/_rsc/action', {
+      new Request('http://x/', {
         method: 'POST',
         headers: { 'X-RSC-Action': 'file#login' },
         body: '[]',
@@ -557,7 +581,7 @@ describe('server actions', () => {
     const send = async (run: () => Promise<void>) => {
       const handle = createRscHandler({ engine: fakeEngine(run) as never, manifest })
 
-      return (await handle(new Request('http://x/_rsc/action', { method: 'POST', headers: { 'X-RSC-Action': 'file#switch' }, body: '[]' })))!
+      return (await handle(new Request('http://x/', { method: 'POST', headers: { 'X-RSC-Action': 'file#switch' }, body: '[]' })))!
     }
 
     const switched = await send(async () => {
@@ -586,7 +610,7 @@ describe('server actions', () => {
       throw Object.assign(new Error('Unknown server action'), { unknownAction: true })
     })
     const handle = createRscHandler({ engine: engine as never, manifest })
-    const response = (await handle(new Request('http://x/_rsc/action', { method: 'POST', headers: { 'X-RSC-Action': 'toString#constructor' }, body: '[]' })))!
+    const response = (await handle(new Request('http://x/', { method: 'POST', headers: { 'X-RSC-Action': 'toString#constructor' }, body: '[]' })))!
 
     expect(response.status).toBe(404)
   })
@@ -598,7 +622,7 @@ describe('server actions', () => {
     const handle = createRscHandler({ engine: engine as never, manifest })
 
     await expect(
-      handle(new Request('http://x/_rsc/action', { method: 'POST', headers: { 'X-RSC-Action': 'file#x' }, body: '[]' })),
+      handle(new Request('http://x/', { method: 'POST', headers: { 'X-RSC-Action': 'file#x' }, body: '[]' })),
     ).rejects.toThrow('orders table is missing')
   })
 
@@ -667,7 +691,7 @@ describe('server actions', () => {
     })
     const handle = createRscHandler({ engine: engine as never, manifest })
     const kept: Promise<unknown>[] = []
-    const request = new Request('http://x/_rsc/action', {
+    const request = new Request('http://x/', {
       method: 'POST',
       headers: { 'X-RSC-Action': 'file#signup' },
       body: '[]',
@@ -708,7 +732,7 @@ describe('server actions', () => {
     const handle = createRscHandler({ engine: engine as never, manifest })
 
     const response = await handle(
-      new Request('http://x/_rsc/action', {
+      new Request('http://x/', {
         method: 'POST',
         headers: { 'X-RSC-Action': 'file#login' },
         body: '[]',
@@ -730,7 +754,7 @@ describe('server actions', () => {
     const engine = fakeEngine()
 
     await createRscHandler({ engine: engine as never, manifest })(
-      new Request('http://x/_rsc/action', {
+      new Request('http://x/', {
         method: 'POST',
         headers: {
           'X-RSC-Action': 'a#b',
@@ -744,15 +768,11 @@ describe('server actions', () => {
     expect(engine.calls.action[0]).toMatchObject({ contentType: 'multipart/form-data; boundary=xyz' })
   })
 
-  test('know the page they were invoked from, so they can re-render part of it', async () => {
+  test('know the page they were posted to, so they can re-render part of it', async () => {
     const engine = fakeEngine()
 
     await createRscHandler({ engine: engine as never, manifest })(
-      new Request('http://x/_rsc/action', {
-        method: 'POST',
-        headers: { 'X-RSC-Action': 'a#b', 'X-RSC-Referer': '/docs/routing' },
-        body: '[]',
-      }),
+      new Request('http://x/docs/routing', { method: 'POST', headers: { 'X-RSC-Action': 'a#b' }, body: '[]' }),
     )
 
     expect(engine.calls.action[0]).toMatchObject({
@@ -762,17 +782,12 @@ describe('server actions', () => {
 
   test('and its query string, for what they re-render', async () => {
     // An action on /agent/test?c=25 that revalidated the page re-rendered it
-    // for /agent/test: the referer was cut to its path to match the route,
-    // the query went with it, and the open thread's slot came back as a new
-    // chat. Routing still uses the path; the render gets the whole url.
+    // for /agent/test, and the open thread's slot came back as a new chat.
+    // Routing uses the path; the render gets the whole url.
     const engine = fakeEngine()
 
     await createRscHandler({ engine: engine as never, manifest })(
-      new Request('http://x/_rsc/action', {
-        method: 'POST',
-        headers: { 'X-RSC-Action': 'a#b', 'X-RSC-Referer': '/docs/routing?c=25' },
-        body: '[]',
-      }),
+      new Request('http://x/docs/routing?c=25', { method: 'POST', headers: { 'X-RSC-Action': 'a#b' }, body: '[]' }),
     )
 
     expect(engine.calls.action[0]).toMatchObject({
@@ -789,7 +804,7 @@ describe('server actions', () => {
     const handle = createRscHandler({ engine: engine as never, manifest, maxActionBody: 16 })
 
     const announced = await handle(
-      new Request('http://x/_rsc/action', {
+      new Request('http://x/', {
         method: 'POST',
         headers: { 'X-RSC-Action': 'file#greet', 'Content-Length': '1000' },
         body: 'x'.repeat(1000),
@@ -806,7 +821,7 @@ describe('server actions', () => {
       },
     })
     const quiet = await handle(
-      new Request('http://x/_rsc/action', {
+      new Request('http://x/', {
         method: 'POST',
         headers: { 'X-RSC-Action': 'file#greet' },
         body: stream,
@@ -820,7 +835,7 @@ describe('server actions', () => {
 
     // Under it, the same route works as before.
     const fine = await handle(
-      new Request('http://x/_rsc/action', {
+      new Request('http://x/', {
         method: 'POST',
         headers: { 'X-RSC-Action': 'file#greet' },
         body: '["ada"]',
@@ -830,28 +845,25 @@ describe('server actions', () => {
     expect(fine?.status).toBe(200)
   })
 
-  test('take a referer that is not a url as no referer', async () => {
-    // A header anyone can send must not become a 500 on the action endpoint.
+  test('take no page from a header the browser sends', async () => {
+    // The page is the url the action was posted to - the one its middleware
+    // ran for. A page named in a header would be one nothing checked.
     const engine = fakeEngine()
-    const handle = createRscHandler({ engine: engine as never, manifest })
 
-    const response = await handle(
-      new Request('http://x/_rsc/action', {
-        method: 'POST',
-        headers: { 'X-RSC-Action': 'file#greet', 'X-RSC-Referer': 'http://[' },
-        body: '["ada"]',
-      }),
+    await createRscHandler({ engine: engine as never, manifest })(
+      new Request('http://x/', { method: 'POST', headers: { 'X-RSC-Action': 'a#b', 'X-RSC-Referer': '/docs/routing' }, body: '[]' }),
     )
 
-    expect(response?.status).toBe(200)
+    expect(engine.calls.action[0]).toMatchObject({ page: { component: 'app/page' } })
   })
 
-  test('are refused without naming one', async () => {
-    const res = await createRscHandler({ engine: fakeEngine() as never, manifest })(
-      new Request('http://x/_rsc/action', { method: 'POST', body: '[]' }),
-    )
+  test('are not what a post without the header is', async () => {
+    // A form posted without JavaScript, to the page it is on.
+    const engine = fakeEngine()
 
-    expect(res?.status).toBe(400)
+    await createRscHandler({ engine: engine as never, manifest })(new Request('http://x/', { method: 'POST', body: '[]' }))
+
+    expect(engine.calls.action).toHaveLength(0)
   })
 })
 
@@ -1182,7 +1194,7 @@ describe('what an action marks while it runs', () => {
 
   const invoke = (engine: ReturnType<typeof fakeEngine>) =>
     createRscHandler({ engine: engine as never, manifest })(
-      new Request('http://x/_rsc/action', {
+      new Request('http://x/', {
         method: 'POST',
         headers: { 'X-RSC-Action': 'a#b', 'X-RSC-Referer': '/orders/7' },
         body: '[]',
@@ -1265,7 +1277,7 @@ describe('two actions in flight at once', () => {
 
     const post = (engine: ReturnType<typeof fakeEngine>) =>
       createRscHandler({ engine: engine as never, manifest: manifestOf({ '/': [] }) })(
-        new Request('http://x/_rsc/action', {
+        new Request('http://x/', {
           method: 'POST',
           headers: { 'X-RSC-Action': 'file#act' },
           body: '[]',
@@ -2207,7 +2219,7 @@ describe('a refusal with status 429', () => {
   const action = createActionClient({ onError: () => 'Something went wrong.' })
   const post = (engine: ReturnType<typeof fakeEngine>) =>
     createRscHandler({ engine: engine as never, manifest })(
-      new Request('http://x/_rsc/action', { method: 'POST', headers: { 'X-RSC-Action': 'file#signIn' }, body: '[]' }),
+      new Request('http://x/', { method: 'POST', headers: { 'X-RSC-Action': 'file#signIn' }, body: '[]' }),
     )
   const limitedBy = (limit: number | null | undefined) =>
     Object.assign(fakeEngine(), { handleAction: async () => ({ stream: new ReadableStream({ start: (c) => c.close() }), limit }) })

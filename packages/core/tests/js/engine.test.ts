@@ -107,6 +107,23 @@ function serverActionId(exportName: string): string {
   );
 }
 
+/**
+ * The page the fixture's actions are posted to. A build answers an action only
+ * at a page whose files reach it, and app/actions reaches every one.
+ */
+const ACTIONS_PAGE = {
+  component: "app/actions/page",
+  props: {},
+  layouts: ["app/layout"],
+  loadings: [],
+  parallelSlots: {},
+};
+
+/** An action posted to that page, as the host posts one. */
+function act(id: string, body: string | FormData | Uint8Array, contentType?: string, page: unknown = ACTIONS_PAGE, ...rest: unknown[]) {
+  return engine.handleAction(id, body, contentType, page as never, ...rest);
+}
+
 beforeAll(async () => {
   await buildFixtureOnce();
 
@@ -526,7 +543,7 @@ describe("metadata", () => {
 
 describe("server actions", () => {
   test("runs the action and streams its result", async () => {
-    const { stream } = await engine.handleAction(
+    const { stream } = await act(
       serverActionId("greet"),
       JSON.stringify(["ada"]),
     );
@@ -543,7 +560,7 @@ describe("server actions", () => {
     // worker is the only thing that passes bytes.
     const body = new TextEncoder().encode(JSON.stringify(["ada"]));
 
-    const { stream } = await engine.handleAction(
+    const { stream } = await act(
       serverActionId("greet"),
       body,
       "text/plain;charset=UTF-8",
@@ -556,12 +573,12 @@ describe("server actions", () => {
     // The build's table is a plain object and so is a module: these found
     // Object's own functions, and one of them was called with the body.
     for (const id of ["toString#constructor", "constructor#constructor", serverActionId("greet").split("#")[0] + "#toString", "nope#x", "__proto__#x"]) {
-      await expect(engine.handleAction(id, JSON.stringify(["echoed"]))).rejects.toMatchObject({ unknownAction: true });
+      await expect(act(id, JSON.stringify(["echoed"]))).rejects.toMatchObject({ unknownAction: true });
     }
   });
 
   test("an action whose handler throws fieldErrors answers { validationErrors }", async () => {
-    const { stream } = await engine.handleAction(
+    const { stream } = await act(
       serverActionId("claim"),
       JSON.stringify(["taken"]),
     );
@@ -573,7 +590,7 @@ describe("server actions", () => {
   });
 
   test("an action can answer with UI, and the answer streams", async () => {
-    const { stream } = await engine.handleAction(
+    const { stream } = await act(
       serverActionId("renderCard"),
       JSON.stringify(["ada"]),
     );
@@ -603,7 +620,7 @@ describe("server actions", () => {
   });
 
   test("an action streams tokens through nested Suspense", async () => {
-    const { stream } = await engine.handleAction(
+    const { stream } = await act(
       serverActionId("ask"),
       JSON.stringify([]),
     );
@@ -674,7 +691,7 @@ describe("server actions", () => {
 
     const payload = await withRequest(
       { url: "http://127.0.0.1:3000/_rsc/action", headers: { "x-forwarded-host": "shop.test", "x-forwarded-proto": "https" } },
-      async () => text((await engine.handleAction(serverActionId("postedFromPage"), JSON.stringify([]), "text/plain", page)).stream),
+      async () => text((await act(serverActionId("postedFromPage"), JSON.stringify([]), "text/plain", page)).stream),
     );
 
     // On the visitor's host, as the page's own guards were shown it; only
@@ -683,26 +700,29 @@ describe("server actions", () => {
     expect(payload).toContain('"params":{"order":"8"}');
   });
 
-  test("knows no page when it was not posted from one", async () => {
-    const payload = await withRequest({ url: "http://app.test/_rsc/action", headers: {} }, async () =>
-      text((await engine.handleAction(serverActionId("postedFromPage"), JSON.stringify([]))).stream),
-    );
-
-    expect(payload).toContain('"page":null');
+  // A url no route owns renders the root layout and not-found, and answers
+  // only what those show. Not every action of the app: that would be a way
+  // around every page's guard.
+  test("posted to a url no page owns, it is unknown there", async () => {
+    await expect(
+      withRequest({ url: "http://app.test/nowhere", headers: {} }, async () =>
+        engine.handleAction(serverActionId("postedFromPage"), JSON.stringify([]), "text/plain"),
+      ),
+    ).rejects.toMatchObject({ unknownAction: true });
   });
 
   test("an action with a schema validates on the server", async () => {
     // The validating helper is shared with the form in the browser. Marked
     // "use client", the server's copy was a client-reference stub, and every
     // action with a schema threw the moment it was called.
-    const ok = await engine.handleAction(
+    const ok = await act(
       serverActionId("rename"),
       JSON.stringify([{ name: "Ada" }]),
     );
 
     expect(await text(ok.stream)).toContain('"renamed":"Ada"');
 
-    const refused = await engine.handleAction(
+    const refused = await act(
       serverActionId("rename"),
       JSON.stringify([{ name: "" }]),
     );
@@ -728,7 +748,7 @@ describe("server actions", () => {
       const contentType = typeof encoded === "string" ? "text/plain" : new Response(encoded).headers.get("content-type")!;
 
       return await withRequest({ url: "http://app.test/_rsc/action", headers: {} }, async () =>
-        text((await engine.handleAction(serverActionId(action), body, contentType)).stream),
+        text((await act(serverActionId(action), body, contentType)).stream),
       );
     }
 
@@ -758,7 +778,7 @@ describe("server actions", () => {
     // Where server components render, react-dom/server refuses to load and
     // the components have no hooks. The directive moves the module to the
     // ssr environment; the action calls it as if it were here.
-    const { stream } = await engine.handleAction(
+    const { stream } = await act(
       serverActionId("card"),
       JSON.stringify(["Hi"]),
     );
@@ -767,7 +787,7 @@ describe("server actions", () => {
   });
 
   test("a plain action that does not throw is untouched", async () => {
-    const { stream } = await engine.handleAction(
+    const { stream } = await act(
       serverActionId("claim"),
       JSON.stringify(["free"]),
     );
@@ -1140,7 +1160,7 @@ describe("file uploads through a server action", () => {
     expect(encoded).toBeInstanceOf(FormData);
 
     const { body, contentType } = await multipartBody(encoded as FormData);
-    const { stream } = await engine.handleAction(
+    const { stream } = await act(
       serverActionId("upload"),
       body,
       contentType,
@@ -1166,7 +1186,7 @@ describe("file uploads through a server action", () => {
     ]);
 
     const { body, contentType } = await multipartBody(encoded as FormData);
-    const { stream } = await engine.handleAction(
+    const { stream } = await act(
       serverActionId("upload"),
       body,
       contentType,
@@ -1178,7 +1198,7 @@ describe("file uploads through a server action", () => {
   });
 
   test("still handles a plain non-multipart action body", async () => {
-    const { stream } = await engine.handleAction(
+    const { stream } = await act(
       serverActionId("greet"),
       JSON.stringify(["ada"]),
     );
@@ -1699,7 +1719,7 @@ describe("what an action invalidated, rendered into its own answer", () => {
   test("an action that marks nothing answers with just its result", async () => {
     // Most actions return what changed and the caller sets it. Those must not
     // pay for a render nobody asked for.
-    const { stream } = await engine.handleAction(
+    const { stream } = await act(
       serverActionId("greet"),
       body(),
       "text/plain;charset=UTF-8",
@@ -1716,7 +1736,7 @@ describe("what an action invalidated, rendered into its own answer", () => {
   test("a marked slot is rendered and travels with the result", async () => {
     // One round trip: the browser is not told what went stale and asked to
     // come back for it.
-    const { stream } = await engine.handleAction(
+    const { stream } = await act(
       serverActionId("greet"),
       body(),
       "text/plain;charset=UTF-8",
@@ -1731,7 +1751,7 @@ describe("what an action invalidated, rendered into its own answer", () => {
   });
 
   test("the page target re-renders below the layouts, not the layouts", async () => {
-    const { stream } = await engine.handleAction(
+    const { stream } = await act(
       serverActionId("greet"),
       body(),
       "text/plain;charset=UTF-8",
@@ -1747,7 +1767,7 @@ describe("what an action invalidated, rendered into its own answer", () => {
   });
 
   test("the all target re-renders the layouts too", async () => {
-    const { stream } = await engine.handleAction(
+    const { stream } = await act(
       serverActionId("greet"),
       body(),
       "text/plain;charset=UTF-8",
@@ -1767,7 +1787,7 @@ describe("what an action invalidated, rendered into its own answer", () => {
     // Under one request's memo table, as the host runs it.
     const { withCache } = await import("../../src/cache");
     const payload = await withCache(async () => {
-      const { stream } = await engine.handleAction(
+      const { stream } = await act(
         serverActionId("renameAfterRead"),
         new TextEncoder().encode(JSON.stringify(["after"])),
         "text/plain;charset=UTF-8",
@@ -1789,7 +1809,7 @@ describe("what an action invalidated, rendered into its own answer", () => {
     // now redirects from inside its Suspense boundary. Without the redirect's
     // digest the client's boundaries cannot tell it from a crash, and the
     // error page showed instead of the new address.
-    const { stream } = await engine.handleAction(
+    const { stream } = await act(
       serverActionId("greet"),
       body(),
       "text/plain;charset=UTF-8",
@@ -1820,7 +1840,7 @@ describe("what an action invalidated, rendered into its own answer", () => {
   test("a slot the page does not have says which ones it has", async () => {
     // Naming a slot that is not on the page is a typo, and silently rendering
     // nothing would look like the action failing to change anything.
-    const failing = engine.handleAction(
+    const failing = act(
       serverActionId("greet"),
       body(),
       "text/plain;charset=UTF-8",

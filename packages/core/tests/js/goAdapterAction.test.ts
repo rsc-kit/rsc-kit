@@ -1,7 +1,7 @@
 // A server action, posted the way a browser posts it, validated in Go.
 //
 // The other Go tests drive rendering. This one drives a mutation over the real
-// endpoint: POST /_rsc/action with the id the build assigned and a body
+// endpoint: POST to the page that shows it, with the id the build assigned and a body
 // encodeReply produced, decoded back through the Flight client. Nothing is
 // called directly — if the id, the encoding, the host call or the revalidation
 // envelope disagreed, this is where it would show.
@@ -66,8 +66,8 @@ beforeAll(async () => {
 
 afterAll(() => stop?.())
 
-/** Post one action call, exactly as the client runtime does. */
-async function callAction(form: FormData, referer?: string): Promise<any> {
+/** Post one action call to a page, exactly as the client runtime does. */
+async function post(form: FormData, page: string): Promise<Response> {
   const encoded = await encodeReply([form])
   const wrapped = new Response(encoded as BodyInit)
   const contentType = wrapped.headers.get('content-type') ?? 'text/plain;charset=UTF-8'
@@ -81,13 +81,14 @@ async function callAction(form: FormData, referer?: string): Promise<any> {
     'Content-Type': 'application/octet-stream',
   }
 
-  if (referer) headers['X-RSC-Referer'] = referer
+  return (await handle(new Request(page, { method: 'POST', headers, body })))!
+}
 
-  const response = await handle(
-    new Request('http://app.test/_rsc/action', { method: 'POST', headers, body }),
-  )
+/** Post it to a page that shows it - the home page's greeter imports the same module - and read the answer. */
+async function callAction(form: FormData, page = 'http://app.test/'): Promise<any> {
+  const response = await post(form, page)
 
-  expect(response?.status).toBe(200)
+  expect(response.status).toBe(200)
 
   return await createFromReadableStream(response!.body as ReadableStream, {
     serverConsumerManifest: { moduleMap: {}, moduleLoading: null },
@@ -135,8 +136,11 @@ describe.skipIf(!hasGo)('a server action validated in Go', () => {
     // createActionClient wraps a success as { data }, and a refusal as
     // { validationErrors } — one envelope, so a caller never has to guess
     // which shape it got.
-    expect(answer.validationErrors).toBeUndefined()
-    expect(answer.data.order).toEqual({ name: 'a crate of apples', quantity: 3 })
+    // Inside the envelope of what it re-rendered, now that it has a page.
+    const result = answer.result ?? answer
+
+    expect(result.validationErrors).toBeUndefined()
+    expect(result.data.order).toEqual({ name: 'a crate of apples', quantity: 3 })
   })
 
   // What Go marked stale travels back with the answer, so the list showing the
@@ -163,10 +167,22 @@ describe.skipIf(!hasGo)('a server action validated in Go', () => {
     form.set('name', 'a crate elsewhere')
     form.set('quantity', '1')
 
-    const answer = await callAction(form, 'http://app.test/static')
+    const answer = await callAction(form, 'http://app.test/')
 
     expect(Object.keys(answer.__rscRevalidated ?? {})).not.toContain('orders')
     expect((answer.result ?? answer).data.order).toEqual({ name: 'a crate elsewhere', quantity: 1 })
+  })
+
+  // /static shows no action at all. Answered as an id nobody registered, and
+  // nothing ran: the order would otherwise have been written by posting it
+  // past whatever guards the page that really shows it.
+  test('posted to a page that does not show it, it is unknown there', async () => {
+    const form = new FormData()
+
+    form.set('name', 'a crate from nowhere')
+    form.set('quantity', '1')
+
+    expect((await post(form, 'http://app.test/static')).status).toBe(404)
   })
 
   test('a failed validation invalidates nothing', async () => {

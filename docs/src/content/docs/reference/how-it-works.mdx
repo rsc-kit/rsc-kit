@@ -76,7 +76,7 @@ never reach a layout that is not being re-rendered.
 | `X-RSC-Version` | ↔ | The build. A mismatch mid-session answers `409`. |
 | `X-RSC-Action` | → | The server reference being invoked. |
 | `X-RSC-Content-Type` | → | The body's real type, because the body itself is sent opaque. |
-| `X-RSC-Referer` | → | The page an action or interception came from. |
+| `X-RSC-Referer` | → | The page an interception came from. |
 | `X-RSC-Intercept` | → | Render this route into the named slot. |
 | `X-RSC-Revalidate` | → | Render this one region and nothing else. |
 | `X-RSC-Location` | ← | Go here instead. |
@@ -84,8 +84,12 @@ never reach a layout that is not being re-rendered.
 
 ## A server action
 
-One `POST /_rsc/action`, carrying the reference id and the arguments in Flight
-format. The body travels as `application/octet-stream` with its real type in a
+One `POST` to the url of the page it was called from, carrying the reference
+id in `X-RSC-Action` and the arguments in Flight format. That page's
+middleware runs first, and anything it invalidates is re-rendered for that
+page. In a build the page answers only the actions its files reach - its
+layouts, components and the client components they import, read from the
+build's module graph - and any other id is a `404`. The body travels as `application/octet-stream` with its real type in a
 header, so a host that parses multipart cannot consume it before the action
 does — reading `Content-Type` instead leaves an upload undecodable.
 

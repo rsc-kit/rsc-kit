@@ -76,13 +76,6 @@ export const HEADER = {
   endpoints: '/_rsc/',
 
   /**
-   * Where the browser posts server actions.
-   *
-   * Not a convention this can choose: the client runtime posts here
-   * unconditionally.
-   */
-  actionPath: '/_rsc/action',
-  /**
    * Where the browser reads queries.
    *
    * A GET, and that is the whole point of it being a separate address: a POST

@@ -89,16 +89,19 @@ describe('a form posted to the page', () => {
     expect(response?.headers.get('set-cookie')).toBeNull()
   })
 
-  test('a post to a url that is not a page is still nothing of ours', async () => {
+  // /nowhere is app/[collection], which shows no form: the action is unknown
+  // there and does not run, though the same id runs at /subscribe.
+  test('a post to a page that does not show the action does not run it', async () => {
     const response = await handle(
       new Request('https://app.test/nowhere', {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams(fields),
+        body: new URLSearchParams({ ...fields, email: 'ada@example.com', then: 'stay' }),
       }),
     )
 
-    expect(response).toBeNull()
+    expect(response?.status).toBe(404)
+    expect(response?.headers.get('set-cookie')).toBeNull()
   })
 })
 
@@ -222,11 +225,12 @@ describe("an action's host calls", () => {
 
   const actionId = () => Object.keys(fields).find((name) => name.startsWith('$ACTION_ID_'))!.slice('$ACTION_ID_'.length).split('#')[0] + '#twoCallsAtOnce'
 
-  test('go alone from an action posted with no page named', async () => {
+  test('go alone from an action posted to a page that does not re-render', async () => {
     const { withRequest } = await import('../../src/request')
+    const page = { component: 'app/actions/page', props: {}, url: '/actions', href: 'http://app.test/actions', layouts: ['app/layout'], loadings: [], parallelSlots: {} }
     const bodies = await sent(() =>
-      withRequest({ url: 'http://app.test/_rsc/action', headers: {} }, async () =>
-        new Response((await engine.handleAction(actionId(), JSON.stringify([]))).stream).text(),
+      withRequest({ url: 'http://app.test/actions', headers: {} }, async () =>
+        new Response((await engine.handleAction(actionId(), JSON.stringify([]), 'text/plain', page)).stream).text(),
       ),
     )
 

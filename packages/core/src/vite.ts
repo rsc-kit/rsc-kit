@@ -38,6 +38,7 @@ import { tailwindSourceWarnings } from "./tailwindSource.js";
 import { stampDisplayNames } from "./stableNames.js";
 import type { PrerenderResult } from "./prerender.js";
 import { ACTIONS_FILE, REPORT_FILE, buildReport, type ActionsFile } from "./buildReport.js";
+import { actionRoutes } from "./actionRoutes.js";
 import { contractPath, edgeGuarded, edgeMarker, edgeShells, edgeStatic } from "./edgeShells.js";
 import { EDGE, EDGE_HEADERS } from "./headers.js";
 import { claimDevServer, recordDevServerUrl, releaseDevServer, secondDevServerMessage, startedAtATerminal, waitForDevServer } from "./devLock.js";
@@ -5763,6 +5764,8 @@ import { renderToReadableStream, decodeReply, decodeAction, decodeFormState, loa
 import { isQuery, queryCacheControl, isQueryValidationError, queryRefusal } from ${JSON.stringify(join(packageDir, "query"))}
 import { isClientBuilt, actionStanding, takesArgs, hostTarget, probeAction, declaresInput, limitOf } from ${JSON.stringify(join(packageDir, "action"))}
 import { checkOf, checkOnly } from ${JSON.stringify(join(packageDir, "precognition"))}
+import { actionAllowedOn } from ${JSON.stringify(join(packageDir, "actionRoutes"))}
+import __actionRoutes from 'virtual:rsc-kit/action-routes'
 import { sprung, sprungForm } from ${JSON.stringify(join(packageDir, "honeypot"))}
 import { forgetCached } from ${JSON.stringify(join(packageDir, "cache"))}
 import { noteFallback as noteCaughtRead } from ${JSON.stringify(join(packageDir, "request"))}
@@ -6118,7 +6121,7 @@ export async function probeActions(ids: string[]): Promise<Record<string, 'passe
       continue
     }
 
-    const probed = await withRequest({ url: 'http://anonymous.test/_rsc/action', headers: {} }, async () => probeAction(fn))
+    const probed = await withRequest({ url: 'http://anonymous.test/', headers: {} }, async () => probeAction(fn))
 
     if (probed !== null) out[id] = probed
   }
@@ -7568,7 +7571,7 @@ export async function handleRscFormPost(
   // action endpoint - see knownAction(). React's decoder loads whatever an
   // id names and keeps the last: <module>#toString found Object's own, and
   // it was called with the form. Throws unknownAction, which is a 404.
-  if (!caught) for (const id of formActionIds(formData)) await knownAction(id)
+  if (!caught) for (const id of formActionIds(formData)) refuseElsewhere(id, await knownAction(id), component)
 
   // The function the form named, bound to what it posted. Nothing named -
   // a plain form posted here by mistake - and the page simply renders.
@@ -7959,6 +7962,21 @@ async function knownAction(actionId: string): Promise<(...args: unknown[]) => un
   return found as (...args: unknown[]) => unknown
 }
 
+/**
+ * An action is posted to the page that shows it, and answered only there: one
+ * the page's files never reach is answered as one nobody registered. Without
+ * this, posting an admin action to a public page's url would pass that page's
+ * middleware instead of the admin's - and whatever guards /admin in front of
+ * the app. The engine's own actions are every page's. See actionRoutes.ts.
+ */
+function refuseElsewhere(actionId: string, action: unknown, page: string): void {
+  if (actionAllowedOn(__actionRoutes, page, actionId) || actionStanding(action as never) === 'engine') return
+
+  console.warn('[rsc-kit] ' + actionId + ' was posted to a page that does not show it (' + (page || 'no route') + '), and was answered as unknown.')
+
+  throw Object.assign(new Error('Unknown server action'), { unknownAction: true })
+}
+
 const saidUndeclared = new Set<string>()
 
 /**
@@ -8049,6 +8067,9 @@ export async function handleAction(
 
   const args = (await decodeReply(decodable)) as unknown[]
   const action = await knownAction(actionId)
+
+  refuseElsewhere(actionId, action, page?.component ?? '')
+
   // The page it was posted from, for the backend's guards on the action - see
   // postedFrom(). Its url as the page's own guards were shown it: on the
   // visitor's host, the query string included, since a signature is in it.
@@ -10405,6 +10426,134 @@ function clientImportsAudit(): Plugin {
   };
 }
 
+const ACTION_ROUTES_ID = "virtual:rsc-kit/action-routes";
+
+/** The graphs plugin-rsc's scan builds walked, for actionRoutesPlugin. Empty until they ran. */
+const scannedGraphs: { server?: Map<string, string[]>; client?: Map<string, string[]> } = {};
+
+/**
+ * Each page's files, by the key a request is matched to: the route's
+ * component, and "" for a url no route owns, which renders the root's
+ * not-found inside the root layouts. An interception is shown at its target's
+ * url, so its files are the target's too.
+ */
+function actionRoutePages(): Record<string, string[]> {
+  const manifest = routeManifest();
+  const absolute = (names: readonly string[]) =>
+    names.flatMap((name) => {
+      const component = components.get(name);
+
+      return component ? [component.absPath] : [];
+    });
+  const pages: Record<string, string[]> = {};
+  const urlOf = (segments: unknown) => JSON.stringify(segments);
+
+  for (const route of manifest.routes) {
+    pages[route.component] = absolute([
+      route.component,
+      ...route.layouts,
+      ...route.loadings,
+      ...(route.errors ?? []),
+      ...(route.notFounds ?? []),
+      ...route.middleware,
+      ...Object.values(route.slots),
+      ...route.sections,
+    ]);
+  }
+
+  // An interception is a modal at its target's url, over the page it was
+  // opened from: both are on screen, and an action from either is posted to
+  // that url. So the target answers the interceptor's actions and those of
+  // every page under the layout that holds its slot.
+  const own = Object.fromEntries(Object.entries(pages).map(([page, files]) => [page, [...files]]));
+
+  for (const intercept of manifest.intercepts ?? []) {
+    const target = manifest.routes.find((route) => urlOf(route.segments) === urlOf(intercept.segments));
+
+    if (!target) continue;
+
+    const holder = intercept.component.slice(0, intercept.component.indexOf("/@")) + "/layout";
+    const under = manifest.routes.filter((route) => route.layouts.includes(holder));
+
+    pages[target.component]!.push(...absolute([intercept.component]), ...under.flatMap((route) => own[route.component] ?? []));
+  }
+
+  const names = [...components.keys()];
+
+  pages[""] = absolute(names.filter((name) => name === "app/layout" || name === "app/not-found"));
+
+  return pages;
+}
+
+/**
+ * The table of pages to the actions each may be posted (actionRoutes.ts),
+ * as a module the rsc entry imports.
+ *
+ * The graphs are the scan builds': [1/5] walks the server tree and [2/5] the
+ * client side of it, both before [3/5] builds the bundle that embeds this.
+ * Null in development and in the scans themselves: no finished graph, and
+ * every action is allowed on every page.
+ */
+function actionRoutesPlugin(): Plugin {
+  const capture = (ctx: { getModuleIds(): IterableIterator<string>; getModuleInfo(id: string): { importedIds: readonly string[]; dynamicallyImportedIds: readonly string[] } | null }) => {
+    const graph = new Map<string, string[]>();
+
+    for (const id of ctx.getModuleIds()) {
+      const info = ctx.getModuleInfo(id);
+
+      graph.set(id, info ? [...info.importedIds, ...info.dynamicallyImportedIds] : []);
+    }
+
+    return graph;
+  };
+
+  return {
+    name: "rsc-kit:action-routes",
+    resolveId(id) {
+      if (id === ACTION_ROUTES_ID) return "\0" + id;
+    },
+    load(id) {
+      if (id !== "\0" + ACTION_ROUTES_ID) return;
+
+      const manager = resolvedConfig ? getPluginApi(resolvedConfig)?.manager : undefined;
+
+      if (this.environment.mode !== "build" || !manager || manager.isScanBuild || !scannedGraphs.server || !scannedGraphs.client) {
+        return "export default null\n";
+      }
+
+      const { server, client } = scannedGraphs;
+      const serverReferences = new Map<string, string>();
+
+      for (const [id, meta] of manager.serverReferences.metaMap) serverReferences.set(id, meta.referenceKey);
+
+      const clientReferences = new Map<string, string[]>();
+
+      for (const [id, meta] of Object.entries(manager.clientReferenceMetaMap as Record<string, { importId: string }>)) {
+        clientReferences.set(id, [...new Set([id, meta.importId])]);
+      }
+
+      const table = actionRoutes(actionRoutePages(), {
+        server: (id) => server.get(id) ?? [],
+        client: (id) => client.get(id) ?? [],
+        serverReferences,
+        clientReferences,
+      });
+
+      return `export default ${JSON.stringify(table)}\n`;
+    },
+    buildEnd() {
+      if (this.environment.mode !== "build") return;
+
+      const manager = resolvedConfig ? getPluginApi(resolvedConfig)?.manager : undefined;
+
+      if (!manager?.isScanBuild) return;
+
+      if (this.environment.name === "rsc") scannedGraphs.server = capture(this as never);
+      if (this.environment.name === "ssr") scannedGraphs.client = capture(this as never);
+    },
+  };
+}
+
 /** `inner` as a path under `outer` - `["/x"]` - or nothing when it is not inside it. */
 function insideOf(outer: string, inner: string): string[] {
   const path = relative(outer, inner).replace(/\\/g, "/");
@@ -12322,6 +12471,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
     stableComponentNames(),
     typecheckPlugin(),
     clientImportsAudit(),
+    actionRoutesPlugin(),
     serverOnlyInTheBrowser(),
     routesPlugin,
     startedBeforeAnythingRenders(),

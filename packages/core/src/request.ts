@@ -625,7 +625,7 @@ export function serializeCookie(cookie: {
   if (o.maxAge !== undefined) parts.push(`Max-Age=${Math.floor(o.maxAge)}`);
   if (o.expires) parts.push(`Expires=${o.expires.toUTCString()}`);
   // Defaulted, because a cookie without one is scoped to the path that set it
-  // — a session written by POST /_rsc/action would not be sent for any page.
+  // — a session written by an action posted to /login would not be sent for any other page.
   parts.push(`Path=${o.path ?? "/"}`);
   if (o.domain) parts.push(`Domain=${o.domain}`);
   if (o.sameSite)

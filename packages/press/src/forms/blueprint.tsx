@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { fieldsOf, itemsOf, relationsIn, sectionsChecked, settled, uploadsItself } from '../resource.js'
+import { browserChecks, fieldsOf, itemsOf, precognitiveChecked, relationsIn, sectionsChecked, settled, uploadsItself } from '../resource.js'
 import type { Facts } from '../conditions.js'
-import type { Field, FieldOverride, FormSchema, FormSection, SourceContext, ValuesOf } from '../resource.js'
+import type { Field, FieldOverride, FormSchema, FormSection, PrecognitiveOption, SourceContext, StepsOption, ValuesOf } from '../resource.js'
 import { keepFormUpload, signFormUpload, submitForm } from './actions.js'
 import { BLUEPRINT } from './brand.js'
 import type { BlueprintParts } from './brand.js'
@@ -44,9 +44,16 @@ interface BlueprintOptions {
    * The form that creates, one section at a time: Next checks a step's
    * fields - in the browser, then on the server, saving nothing - before the
    * next is shown, and the last step sends the whole form. An edit stays one
-   * page.
+   * page. `{ server: false }` leaves the server's checks to the submit, and
+   * Next checks in the browser alone.
    */
-  steps?: boolean
+  steps?: StepsOption
+  /**
+   * Check fields with the server as they are left - the blueprint's own
+   * checks, nothing saved - rather than only when the form is sent. `true`
+   * for every field, or the ones only the server can judge: `['email']`.
+   */
+  precognitive?: PrecognitiveOption
 }
 
 export interface SchemaBlueprintDefinition<Schema extends FormSchema> extends BlueprintOptions {
@@ -158,6 +165,7 @@ export function defineBlueprint(
 
   const sections = sectionsChecked(`[forms] the blueprint ${name}`, definition.sections, definition.steps)
   const steps = definition.steps ?? false
+  const precognitive = precognitiveChecked(`[forms] the blueprint ${name}`, definition.precognitive)
   const overrides = (definition.fields ?? {}) as Record<string, FieldOverride | undefined>
   const host = actions as { create?: HostAction; update?: HostAction } | undefined
   const schemaDefinition = definition as SchemaBlueprintDefinition<FormSchema>
@@ -222,6 +230,10 @@ export function defineBlueprint(
     const unknown = sections.flatMap((section) => section.fields).find((field) => !known.has(field))
 
     if (unknown) throw new Error(`[forms] the blueprint ${name}: a section names ${unknown}, which the form does not have`)
+
+    const unchecked = Array.isArray(precognitive) ? precognitive.find((field) => !known.has(field)) : undefined
+
+    if (unchecked) throw new Error(`[forms] the blueprint ${name}: precognitive names ${unchecked}, which the form does not have`)
   }
 
   const relations = Object.values(overrides).flatMap((override) => (override?.relation ? [override.relation] : []))
@@ -266,6 +278,7 @@ export function defineBlueprint(
     // facts to ask for, the form is drawn at once.
     const draw = (facts: Facts) => {
       const fields = settled(editing ? editFields() : createFields(), { editing, facts })
+      const checks = browserChecks(editing ? editSchema : schema, editing ? editable(fields) : fields, editing)
 
       return (
         <Draw
@@ -274,7 +287,9 @@ export function defineBlueprint(
           values={valuesFor(fields, values)}
           submit={definition.submit ?? (editing ? 'Save' : 'Send')}
           {...(sections.length > 0 ? { sections } : {})}
-          {...(steps && !editing ? { steps: true } : {})}
+          {...(steps && !editing ? { steps } : {})}
+          {...(precognitive ? { precognitive } : {})}
+          {...(checks ? { checks } : {})}
           {...(uploadsItself(fields) ? { uploads: { sign: signFormUpload.bind(null, name, key), keep: keepFormUpload.bind(null, name, key) } } : {})}
           {...(done === undefined ? {} : { done })}
           {...(definition.honeypot === false ? {} : { honeypot: HONEYPOT })}
@@ -307,6 +322,7 @@ export function defineBlueprint(
     relations,
     sections,
     steps,
+    precognitive,
     create,
     update,
     Form,

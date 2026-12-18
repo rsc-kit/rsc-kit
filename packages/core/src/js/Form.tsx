@@ -40,6 +40,16 @@ async function schemaFor({ action, schema }: { action: unknown; schema?: Standar
   return schema ?? (await backendSchemaOf(action)) ?? undefined;
 }
 
+/** Whether leaving these fields asks the server: every field, or the ones a precognitive list names. */
+function asksOnLeave(precognitive: boolean | readonly string[], names: string[]): boolean {
+  if (precognitive === true) return true;
+  if (!Array.isArray(precognitive) || precognitive.length === 0 || names.length === 0) return false;
+
+  const listed = precognitive.map(canonicalName);
+
+  return names.every((name) => fieldMatches(name, listed));
+}
+
 /**
  * How long a blur that leaves the form waits before checking the field. A
  * dialog's exit animation is shorter than this; a form still on screen after
@@ -303,6 +313,11 @@ interface FormRenderProps<
    * named.
    */
   validate: (...fields: (Name | `${string}*${string}`)[]) => Promise<boolean>;
+  /**
+   * Check fields against the schema alone, never the server, and say whether
+   * they pass. For a step whose server checks can wait for the submit.
+   */
+  validateInBrowser: (...fields: (Name | `${string}*${string}`)[]) => Promise<boolean>;
   /** Whether a check is waiting on the server. */
   validating: boolean;
   /**
@@ -421,12 +436,17 @@ interface FormProps<
    *
    *     <Form action={register} precognitive>
    *
+   * A list asks about those fields only - the email whose uniqueness only
+   * the server knows, not the name beside it:
+   *
+   *     <Form action={register} precognitive={['email']}>
+   *
    * Each check passes the action's guards as the submit does, so a throttle
    * counts it unless the limiter lets checks through - on Laravel,
    * `$request->isPrecognitive()`. A `schema` checks on blur either way: it
    * runs in the browser and costs nothing.
    */
-  precognitive?: boolean;
+  precognitive?: boolean | readonly string[];
   /**
    * Check the fields before submitting, with any Standard Schema — Zod,
    * Valibot, ArkType.
@@ -541,6 +561,7 @@ export const FormStatusContext = createContext<FormRenderProps>({
   succeeded: false,
   recentlySucceeded: false,
   validate: async () => true,
+  validateInBrowser: async () => true,
   validating: false,
   valid: () => false,
   // Outside a Form there is nothing holding a value, so a binding that reported
@@ -881,7 +902,7 @@ export default function Form<
    * through again.
    */
   const check = useCallback(
-    async (given: string[], asked: boolean): Promise<boolean> => {
+    async (given: string[], asked: boolean, server = true): Promise<boolean> => {
       // As errors are keyed: a field named `items[0].name` or `address[city]`
       // was looked up under that spelling, found nothing, and passed.
       const names = given.map(canonicalName);
@@ -931,7 +952,8 @@ export default function Form<
         // Left, not asked: the server hears of it only on a form that said
         // so. Each check passes the action's guards, so on by default it
         // spent a throttle on a form nobody had sent yet.
-        (!asked && !precognitive) ||
+        (!asked && !asksOnLeave(precognitive, literal)) ||
+        !server ||
         typeof action !== "function" ||
         cannotCheck.current ||
         uncheckable.has(action)
@@ -1036,6 +1058,8 @@ export default function Form<
     },
     [check],
   );
+
+  const validateInBrowser = useCallback((...fields: string[]) => check(fields, true, false), [check]);
 
   const [succeeded, setSucceeded] = useState(() => answer !== null && postedRefusal === null);
   const [recentlySucceeded, setRecentlySucceeded] = useState(false);
@@ -1651,6 +1675,7 @@ export default function Form<
     clearErrors,
     reset: resetForm,
     validate: validate as FormRenderProps<T, RefusalOf<A>, FieldNameOf<T, A, F>>["validate"],
+    validateInBrowser: validateInBrowser as FormRenderProps<T, RefusalOf<A>, FieldNameOf<T, A, F>>["validateInBrowser"],
     validating: validating > 0,
     valid: (name) => passed[canonicalName(name)] === true && !errors[canonicalName(name)],
   };

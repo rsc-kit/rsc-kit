@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import type { Field, FormSection } from '../resource.js'
+import type { BrowserChecks, Field, FormSection, StepsOption } from '../resource.js'
 import type { UploadActions } from '../uploads.js'
 
 /**
@@ -27,8 +27,21 @@ export interface FormProps {
   submit: string
   /** Headings over the fields; absent for one plain list. */
   sections?: FormSection[]
-  /** The sections one at a time, a Next between them: a form that creates, with `steps`. */
-  steps?: boolean
+  /** The sections one at a time, a Next between them: a form that creates, with `steps`. `{ server: false }`: Next checks in the browser alone. */
+  steps?: StepsOption
+  /**
+   * The fields checked with the server as they are left: every one, or those
+   * named. Absent when the form is checked with the server only when sent,
+   * and at a step's Next.
+   */
+  precognitive?: true | string[]
+  /**
+   * What the browser checks the values against before anything is sent:
+   * useBrowserCheck() from `@rsc-kit/press/shadcn` makes it the Standard
+   * Schema to hand `<Form schema>`. Absent when the schema cannot describe
+   * itself, or the form has nothing the browser can check.
+   */
+  checks?: BrowserChecks
   /**
    * What the visitor reads once it is sent, in place of the form. Absent when
    * the form redirects instead.

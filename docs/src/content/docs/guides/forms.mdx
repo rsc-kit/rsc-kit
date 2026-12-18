@@ -399,9 +399,30 @@ doesn't. The answer shows on `error()` like any other. This catches what a
 schema in the browser can't know, such as an email that is already subscribed
 or a coupon that has expired.
 
+To ask about some fields only, list them. The email whose uniqueness only the
+server knows is asked about as it is left; the name beside it waits for the
+submit:
+
+```tsx
+<Form action={register} precognitive={['email']}>
+```
+
+A list takes the same names `error()` does, `items.*.sku` included. An empty
+list asks about nothing.
+
 Without `precognitive`, the server hears from the form only when it is
 submitted, or when you call `validate()`. A `schema` still checks each field as
 it is left, since that runs in the browser.
+
+`validateInBrowser()` checks fields against the schema alone and never asks
+the server, whatever `precognitive` says. It's for a step whose server checks
+can wait for the submit:
+
+```tsx
+<Button type="button" onClick={async () => (await validateInBrowser('name', 'email')) && next()}>
+  Next
+</Button>
+```
 
 The actions that can be asked:
 

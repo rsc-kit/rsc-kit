@@ -2,6 +2,7 @@ export { defineResource, fieldsOf, humanize, parse, valuesFrom, WrittenError } f
 export { holds, slugify } from './conditions.js'
 export type { Condition, Derivation, Facts } from './conditions.js'
 export type {
+  BrowserChecks,
   BulkAction,
   Column,
   ColumnBuilder,
@@ -21,9 +22,11 @@ export type {
   Option,
   Parsed,
   ParseOptions,
+  PrecognitiveOption,
   Resource,
   ResourceDefinition,
   SourceContext,
+  StepsOption,
   TableMode,
   ValuesOf,
   Tenant,

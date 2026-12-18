@@ -301,7 +301,16 @@ schema on the server, without calling `handle`. The last step sends the whole
 form. With an `id` the form edits, and an edit is one page of sections. Without
 JavaScript every step shows at once. A panel drawing the blueprint uses the
 same sections and steps. See [A form in steps](/guides/admin/forms/#a-form-in-steps)
-for how stepping behaves.
+for how stepping behaves. `steps: { server: false }` checks each step in the
+browser alone and leaves the schema's server checks to the submit.
+
+The browser checks the schema's own limits before anything is sent, as a
+[panel's form](/guides/admin/forms/#checked-in-the-browser-first) does. To ask
+the server about a field as it is left, name it:
+
+```ts
+precognitive: ['email'],
+```
 
 ## Once it is sent
 

@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react'
 import Form from '@rsc-kit/core/form'
 import Link from '@rsc-kit/core/Link'
 import { ChevronDown } from 'lucide-react'
-import type { Field as FieldSpec, FormSection } from '../resource.js'
+import type { BrowserChecks, Field as FieldSpec, FormSection, StepsOption } from '../resource.js'
 import { Button } from './components/ui/button.js'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './components/ui/card.js'
 import { FieldGroup } from './components/ui/field.js'
@@ -15,6 +15,7 @@ import type { UploadActions } from '../uploads.js'
 import { FormFields, RecordKey } from './record-key.js'
 import { Uploads } from './upload.js'
 import { Steps, stepsOf } from './steps.js'
+import { useBrowserCheck } from './browser-check.js'
 
 /**
  * Every resource's create and edit form, drawn from its fields. Uncontrolled:
@@ -26,6 +27,8 @@ import { Steps, stepsOf } from './steps.js'
  * the schema (required, min, maxlength, pattern, type="email"). Its own
  * bubble is replaced by its message in the field's FieldError, where the
  * server's refusals show too; with JavaScript off the bubble is what shows.
+ * Then the schema itself, in `checks`, for what no attribute says - an
+ * enum, a format, a multiple of - as a field is left and before a submit.
  *
  * With sections, each is a card of its own, the buttons under the last; a
  * field no section names is drawn in a card after them.
@@ -38,6 +41,8 @@ export function ResourceForm({
   uploads = null,
   sections,
   steps = false,
+  precognitive,
+  checks,
   submit,
   cancel,
   unsavedChanges = false,
@@ -52,7 +57,11 @@ export function ResourceForm({
   uploads?: UploadActions | null
   sections?: FormSection[]
   /** The sections one at a time - the create page of a resource with `steps`. */
-  steps?: boolean
+  steps?: StepsOption
+  /** The fields checked with the server as they are left. */
+  precognitive?: true | string[]
+  /** What the browser checks before anything is sent. */
+  checks?: BrowserChecks
   submit: string
   cancel: string
   unsavedChanges?: boolean
@@ -67,13 +76,14 @@ export function ResourceForm({
   const states = useConditions(form, fields, values)
   const formFields = useMemo(() => ({ fields, values }), [fields, values])
   const messages = useMessages()
+  const schema = useBrowserCheck(checks, form, fields)
 
   return (
     <RecordKey value={record}>
       <Uploads value={uploads}>
         <FormFields value={formFields}>
-          <Form action={action} ref={form} {...(sheet ? { onSuccess: sheet.onSuccess } : {})}>
-            {({ pending, error: server, formError: given, formRetryAfter, validate, validating }) => {
+          <Form action={action} ref={form} {...(schema ? { schema } : {})} {...(precognitive ? { precognitive } : {})} {...(sheet ? { onSuccess: sheet.onSuccess } : {})}>
+            {({ pending, error: server, formError: given, formRetryAfter, validate, validateInBrowser, validating }) => {
               // The browser's message while the field is still wrong, else the server's.
               const error = (name: string) => browser[name] ?? server(name)
               const formError = refusedIn(messages, given, formRetryAfter)
@@ -121,7 +131,7 @@ export function ResourceForm({
                     <Steps
                       steps={stepsOf(groupsOf(sections, fields))}
                       hidden={states.hidden}
-                      validate={validate as (...fields: string[]) => Promise<boolean>}
+                      validate={(typeof steps === 'object' && !steps.server ? validateInBrowser : validate) as (...fields: string[]) => Promise<boolean>}
                       validating={validating}
                       pending={pending}
                       submit={submit}

@@ -2,7 +2,7 @@
 // another, and the same line has to render in both.
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
-import { againstBase, metadataBaseOf, resetMetadataBaseWarnings } from '../../src/metadataBase'
+import { againstBase, metadataBaseOf, relativeShareUrls, resetMetadataBaseWarnings } from '../../src/metadataBase'
 
 let warn: ReturnType<typeof spyOn<Console, 'warn'>>
 
@@ -76,5 +76,50 @@ describe('againstBase', () => {
     }
 
     expect(warn).not.toHaveBeenCalled()
+  })
+})
+
+describe('relativeShareUrls', () => {
+  // As React writes them: what the build reads back from a stored page.
+  const page = (head: string) => `<!DOCTYPE html><html><head>${head}</head><body><a href="/about">About</a></body></html>`
+
+  test('finds each share url left relative, by its tag', () => {
+    const html = page(
+      '<meta property="og:image" content="/_app/opengraph-image.png"/>' +
+        '<meta property="og:url" content="/share"/>' +
+        '<meta name="twitter:image" content="/card.png"/>' +
+        '<link rel="canonical" href="/share"/>' +
+        '<link rel="alternate" hrefLang="fr" href="/fr/share"/>',
+    )
+
+    expect(relativeShareUrls(html)).toEqual([
+      'og:image "/_app/opengraph-image.png"',
+      'og:url "/share"',
+      'twitter:image "/card.png"',
+      'canonical "/share"',
+      'hreflang fr "/fr/share"',
+    ])
+  })
+
+  test('is empty when they are absolute', () => {
+    const html = page(
+      '<meta property="og:image" content="https://example.com/card.png"/>' +
+        '<link rel="canonical" href="https://example.com/share"/>',
+    )
+
+    expect(relativeShareUrls(html)).toEqual([])
+  })
+
+  test('leaves icons, stylesheets and other tags alone', () => {
+    const html = page(
+      '<link rel="icon" href="/icon.svg"/><link rel="stylesheet" href="/_app/app.css"/>' +
+        '<meta name="description" content="/not-a-url"/><meta property="og:title" content="/share"/>',
+    )
+
+    expect(relativeShareUrls(html)).toEqual([])
+  })
+
+  test('reads only the head', () => {
+    expect(relativeShareUrls('<html><head></head><body><link rel="canonical" href="/x"/></body></html>')).toEqual([])
   })
 })

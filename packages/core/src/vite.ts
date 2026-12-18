@@ -77,6 +77,7 @@ import { ownHosts } from "./hostRouting.js";
 import { matchRoute, specificity } from "./routing.js";
 import { unrollBarrelImports } from "./barrelImports.js";
 import type { MetadataRouteKind } from "./metadataRoutes.js";
+import { relativeShareUrls } from "./metadataBase.js";
 import { shadowedRootFileMessage, shadowedRootFiles } from "./shadowedRootFiles.js";
 import { hasUseSsr, serverRendererMessage, SERVER_RENDERER, ssrProxyModule, UseSsrError, withoutSsrDirective } from "./useSsr.js";
 import type { ClientLibraryImport } from "./clientImports.js";
@@ -3360,6 +3361,8 @@ async function prerenderBundles(
   // told the routes were fine, as of some minutes ago. A build that refuses
   // is the build an agent most needs written down.
   const collected: PrerenderResult[] = [];
+  // Stored pages whose share urls went out relative - see relativeShareUrls.
+  const relativeShares: { url: string; found: string[] }[] = [];
   let refusal: InstanceType<typeof NotPrerenderable> | null = null;
   let results: PrerenderResult[];
 
@@ -3391,7 +3394,11 @@ async function prerenderBundles(
           .map((name) => join(staticDir, name))
           .find((path) => existsSync(path));
 
-        const bytes = file ? weigh(readFileSync(file, "utf-8")) : null;
+        const html = file ? readFileSync(file, "utf-8") : null;
+        const bytes = html === null ? null : weigh(html);
+        const relative = html === null ? [] : relativeShareUrls(html);
+
+        if (relative.length > 0) relativeShares.push({ url: r.url, found: relative });
 
         if (bytes !== null) sized.set(r.url, bytes);
 
@@ -3514,6 +3521,26 @@ async function prerenderBundles(
     console.log(
       "     React's cache() dedupes only inside a component render; in a guard, an action or\n" +
         "     an api route it calls straight through. Import it from @rsc-kit/core/cache instead.",
+    );
+  }
+
+  // Stored pages whose og:image, og:url, twitter:image, canonical or hreflang
+  // went out relative. Silent otherwise: the page looks right in a browser,
+  // dev warns only for pages it renders, and a stored page is not rendered
+  // again - a metadataBase reading a variable the build did not have leaves
+  // every link preview without a card until the next build.
+  if (relativeShares.length > 0) {
+    const shown = relativeShares.slice(0, 5);
+
+    console.log(
+      `\n  \u26a0  ${relativeShares.length} stored ${relativeShares.length === 1 ? "page has" : "pages have"} share urls left relative: ` +
+        shown.map((p) => `${p.url} (${p.found.join(", ")})`).join("; ") +
+        (relativeShares.length > shown.length ? `; and ${relativeShares.length - shown.length} more` : ""),
+    );
+    console.log(
+      "     Nothing set a metadataBase at build, so Slack, X and iMessage show no card for these pages\n" +
+        "     until the next build. Set the variable the root layout's metadataBase reads (APP_URL) for\n" +
+        "     the build, or write the urls in full.",
     );
   }
 

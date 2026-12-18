@@ -1480,7 +1480,8 @@ absolute. Same name as Next, so a port carries it across.
 It can come from the environment: metadataBase: process.env.APP_URL. Unset or
 empty is NO BASE, quietly - the urls stay relative - so the line works where
 the variable is set only at runtime: pages stored at build stay relative, pages
-rendered per request get the address. Not a url ('example.com', no https://)
+rendered per request get the address. The build lists each stored page whose
+share urls it left relative - set the variable for the build too. Not a url ('example.com', no https://)
 warns once and counts as unset. In dev a relative share url with no base warns
 once. A site on several domains sets it per tenant in app/[domain]/layout.tsx:
 generateMetadata returns { metadataBase: \`https:\${hostUrl(domain, '/')}\` }.

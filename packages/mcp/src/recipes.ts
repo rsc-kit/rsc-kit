@@ -2517,7 +2517,7 @@ Full guides: read_guide({ slug: 'backend-answered-pages' }), read_guide({ slug: 
   },
   {
     topic: 'startup',
-    summary: 'Once-per-process setup and teardown, and request logging - src/instrumentation.ts is imported before any page, its register() awaited before the first request, its shutdown() called when the server stops, its onRequest() once each response is over',
+    summary: 'Once-per-process setup and teardown, request logging and OpenTelemetry tracing - src/instrumentation.ts is imported before any page, its register() awaited before the first request, its shutdown() called when the server stops, its onRequest() once each response is over',
     body: `Setup that belongs to the process - validating env, configuring a shared
 package, warming a connection - goes in src/instrumentation.ts. Do NOT import
 a bootstrap module from pages to get the same effect; it depends on nobody
@@ -2558,6 +2558,25 @@ mid-stream; error is set when the render failed. pathname has NO query string.
 Do NOT log from middleware.ts for this (it runs before the render, so it never
 sees the end), and do NOT wrap the server entry - it is generated. onRequest()
 is not awaited, and a throw from it never fails the page.
+
+Tracing: register an OpenTelemetry SDK INSIDE register() and every request is
+traced - no wrapper, no flag; without an SDK nothing is recorded:
+
+  import { trace } from '@opentelemetry/api'   // the app's api must be >= 1.9
+  export function register() {
+    trace.setGlobalTracerProvider(new BasicTracerProvider({ spanProcessors: [new BatchSpanProcessor(exporter)] }))
+  }
+
+Spans: the request (named "GET /posts/[id]" - the route, not the url),
+rsc-kit.render (lasts until the page's stream ends), rsc-kit.middleware,
+rsc-kit.action, rsc-kit.query, rsc-kit.api_route, and rsc-kit.rpc per backend
+call (rpc.method = the function). Every rpc() sends traceparent, so a backend
+that reads it continues the same trace; an incoming traceparent is continued.
+A redirect, notFound() or a refused action is rsc_kit.outcome, NOT an error.
+It works the same on Node, Bun, Workers and serverless: spans nest WITHOUT a
+context manager, and where the host has waitUntil each request's spans are
+flushed as it ends. Do NOT add a context manager or a flush for this, and do
+NOT wrap handlers in your own spans to get these names.
 
 A file in src/commands (how_to commands) does NOT import this one unless it
 exports \`register = true\` (the literal): without it the command runs from a

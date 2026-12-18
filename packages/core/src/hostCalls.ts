@@ -18,6 +18,8 @@ import { ActionRefusal, ActionValidationError } from './action.js'
 import { redirect } from './redirect.js'
 import { ServerAuthenticationError, ServerAuthorizationError } from './js/errors.js'
 import { NotFoundSignal } from './notFound.js'
+import { inSpan, SpanKind, traceHeaders } from './tracing.js'
+import type { Span } from '@opentelemetry/api'
 
 export interface HttpHostCallsOptions {
   /**
@@ -219,6 +221,9 @@ type Settled = { status: number; reply: HostCallReply | null; text: string; setC
 interface Pending {
   name: string
   args: unknown[]
+  /** The call's own trace context - see hostCall(). The batch carries its first call's. */
+  trace: Record<string, string>
+  span: Span
   resolve: (settled: Settled) => void
   reject: (error: unknown) => void
 }
@@ -772,7 +777,7 @@ export function httpHostCalls(
       const [only] = calls
 
       try {
-        only.resolve(await single(only.name, only.args, headers))
+        only.resolve(await single(only.name, only.args, { ...headers, ...only.trace }))
       } catch (error) {
         only.reject(error)
       }
@@ -783,10 +788,14 @@ export function httpHostCalls(
     const label = `batch of ${calls.length} (${calls.map((c) => c.name).join(', ')})`
     let sent: Sent
 
+    for (const call of calls) call.span.setAttribute('rsc_kit.batch_size', calls.length)
+
     try {
       sent = await send(
         { calls: calls.map((c) => ({ function: c.name, args: c.args })) } satisfies HostCallBatch,
-        headers,
+        // The first call's trace: a batch is one request, and its calls are
+        // one render's, so the backend's span joins that render's trace.
+        { ...headers, ...calls[0]!.trace },
         label,
       )
     } catch (error) {
@@ -857,7 +866,7 @@ export function httpHostCalls(
     for (const call of calls) call.reject(failure)
   }
 
-  function enqueue(name: string, args: unknown[], headers: Record<string, string>): Promise<Settled> {
+  function enqueue(name: string, args: unknown[], headers: Record<string, string>, trace: Record<string, string>, span: Span): Promise<Settled> {
     return new Promise<Settled>((resolve, reject) => {
       const key = JSON.stringify(headers)
       let bucket = buckets.get(key)
@@ -875,7 +884,7 @@ export function httpHostCalls(
         })
       }
 
-      bucket.calls.push({ name, args, resolve, reject })
+      bucket.calls.push({ name, args, trace, span, resolve, reject })
 
       if (bucket.calls.length >= BATCH_LIMIT) {
         buckets.delete(key)
@@ -885,8 +894,23 @@ export function httpHostCalls(
     })
   }
 
-  return async function hostCall(name: string, ...args: unknown[]): Promise<unknown> {
+  return function hostCall(name: string, ...args: unknown[]): Promise<unknown> {
+    // A span for each call, named for the function, wherever it is sent:
+    // alone, or in a batch with the render's other reads.
+    return inSpan(
+      'rsc-kit.rpc',
+      { 'rpc.system': 'rsc-kit', 'rpc.method': name },
+      (span) => call(name, args, span),
+      SpanKind.CLIENT,
+    )
+  }
+
+  async function call(name: string, args: unknown[], span: Span): Promise<unknown> {
     const headers = await forwardedHeaders()
+    // traceparent, so the backend's span is this call's child. Kept out of
+    // `headers`, which is what calls are batched by: each call has a span
+    // of its own, and keyed on it no two calls would ever share a batch.
+    const trace = traceHeaders()
     // A check rather than a run: the backend validates the fields named and
     // stops - success is a null result, a refusal the 422 it always was.
     // Alone, never in a batch: the envelope has no room for it, and a check
@@ -899,10 +923,12 @@ export function httpHostCalls(
     // or from a form with no JavaScript, has none and is an action all the
     // same.
     const settled = validate
-      ? await single(name, args, headers, validate)
+      ? await single(name, args, { ...headers, ...trace }, validate)
       : inAction()
-        ? await single(name, args, headers)
-        : await enqueue(name, args, headers)
+        ? await single(name, args, { ...headers, ...trace })
+        : await enqueue(name, args, headers, trace, span)
+
+    span.setAttribute('rsc_kit.status', settled.status)
 
     return interpretReply(name, settled, onRevalidate)
   }

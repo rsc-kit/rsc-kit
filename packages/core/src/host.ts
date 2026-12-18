@@ -125,6 +125,7 @@ import type { RouteManifest } from "./manifest.js";
 import { assertSigningSecret, serveChanges } from "./changed.js";
 import { sharedChange } from "./sharedRenders.js";
 import { purgeUrl } from "./purge.js";
+import { routeSpan, tracedEngine } from "./tracing.js";
 
 /** The built server bundle. Only the parts a host calls. */
 export interface RscEngine {
@@ -869,7 +870,10 @@ export function queryAndParams(match: MatchedRoute, request: Request): Record<st
 export function createRscHandler(
   options: RscHostOptions,
 ): (request: Request) => Promise<Response | null> {
-  const { engine, assets } = options;
+  const { assets } = options;
+  // A span around each render, middleware, action, query and api route, when
+  // the app registered an OpenTelemetry SDK; the engine as it was otherwise.
+  const engine = tracedEngine(options.engine);
   // The build's own id, which is also what every document says it is - the
   // two must agree, or a client's honest claim is a 409 on every request.
   // A version named by the app applies only to an engine with no id of its
@@ -1169,6 +1173,9 @@ export function createRscHandler(
     const askedHost = siteHosts.length > 0 && !asked.pathname.startsWith(HEADER.endpoints) ? requestHost(request, asked) : null;
     const routedAs = askedHost === null ? asked : onHost(asked, askedHost);
     const page = matchPage(routes, routedAs);
+
+    if (page) routeSpan(request.method, page.route);
+
     // Draft mode: an editor seeing the page as it is now. Never answered from
     // a kept copy, and never kept - so it is not a request a cache judges at
     // all. A request without the cookie pays a string search for this.

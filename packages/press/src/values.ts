@@ -75,7 +75,7 @@ export function valuesFrom(target: { fields: Field[] }, form: FormData, editing 
         return [[field.name, Number(value)]]
       }
 
-      if (field.type === 'datetime' && typeof value === 'string') return [[field.name, instantOf(value)]]
+      if (field.type === 'datetime' && typeof value === 'string') return [[field.name, instantOf(value, field.zone)]]
 
       return [[field.name, value]]
     }),

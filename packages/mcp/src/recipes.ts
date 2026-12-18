@@ -3949,6 +3949,11 @@ the create form filled from the record as the visitor finds it, saved only on
 Create. except is what must be unique; files, images and write-only fields are
 never copied, and related records are not. Only for a visitor who may create;
 new/page.tsx needs no change.
+DATE ZONE: a press datetime field is typed and shown in the renderer's zone,
+the process's TZ env (UTC when unset; Workers always UTC), and saved as the UTC
+instant: TZ=America/Jamaica reads 09:00 as 14:00Z. Set TZ on the renderer to
+the editors' zone (with Laravel, match APP_TIMEZONE). A date field is a day:
+text shows the day it says in any zone.
 QUICK CREATE: defineResource({ quickCreate: true }) creates the resource in a
 sheet: its list page's New opens the create form over the table (still a link
 without JavaScript; the table refreshes with the toast), and every relation

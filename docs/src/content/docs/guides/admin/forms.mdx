@@ -70,9 +70,22 @@ fields: {
 | `visible`, `disabled`, `from` | Shown or greyed out only while a condition holds, or filled from another field. See [Fields that depend on others](/guides/blueprints/#fields-that-depend-on-others). |
 
 A schema's `z.iso.datetime()` (JSON Schema's `date-time`) is a `datetime`
-field without being told: a date and time control, read and shown in UTC. The
-browser sends it without a zone, the server cannot know the visitor's, and
-what is saved is the instant - `2026-11-30T10:30:00Z`.
+field without being told: a date and time control. The browser sends it
+without a zone and the server can't know the visitor's, so it is in the
+server's: set `TZ` where the renderer runs, and what is typed is read there.
+
+```sh
+TZ=America/Jamaica
+```
+
+Typed as 9:00, it is saved as the instant, `2026-12-01T14:00:00Z`, and shown
+as 9:00 again. Without `TZ` the field is in UTC. A Laravel or Go backend
+sends instants already, so only the renderer's `TZ` matters, set to the zone
+your editors work in (on Laravel, usually `APP_TIMEZONE`'s). Cloudflare
+Workers have no `TZ` and are always in UTC.
+
+A `date` is a day, not an instant, and shows the day it says, in any zone.
+A table's date column shows an instant on its day in `TZ` too.
 
 
 ## Sections

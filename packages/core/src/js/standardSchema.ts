@@ -22,9 +22,7 @@ export interface StandardSchemaV1<Input = unknown, Output = Input> {
   readonly '~standard': {
     readonly version: 1
     readonly vendor: string
-    readonly validate: (
-      value: unknown,
-    ) => StandardSchemaResult<Output> | Promise<StandardSchemaResult<Output>>
+    readonly validate: (value: unknown) => StandardSchemaResult<Output> | Promise<StandardSchemaResult<Output>>
     readonly types?: { readonly input: Input; readonly output: Output }
   }
 }
@@ -48,9 +46,7 @@ interface StandardSchemaResult<Output> {
 function fieldOf(path: NonNullable<StandardSchemaResult<unknown>['issues']>[number]['path']): string {
   if (!path || path.length === 0) return ''
 
-  return path
-    .map((segment) => (typeof segment === 'object' && segment !== null ? segment.key : segment))
-    .join('.')
+  return path.map((segment) => (typeof segment === 'object' && segment !== null ? segment.key : segment)).join('.')
 }
 
 /**
@@ -59,9 +55,7 @@ function fieldOf(path: NonNullable<StandardSchemaResult<unknown>['issues']>[numb
  * The one copy: a page's `searchParams` and `body` schemas (`routeSchema.ts`)
  * group their refusals with it too, so a field reads the same in both.
  */
-export function issuesToErrors(
-  issues: NonNullable<StandardSchemaResult<unknown>['issues']>,
-): Record<string, string[]> {
+export function issuesToErrors(issues: NonNullable<StandardSchemaResult<unknown>['issues']>): Record<string, string[]> {
   const errors: Record<string, string[]> = {}
 
   for (const issue of issues) {

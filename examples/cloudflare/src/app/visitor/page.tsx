@@ -32,8 +32,8 @@ export default function VisitorPage() {
     <>
       <h1 className="text-3xl font-bold">About you</h1>
       <p className="mt-4 text-slate-600">
-        Cloudflare tells the Worker your country in <code>cf-ipcountry</code>. The count is a
-        cookie a server action sets.
+        Cloudflare tells the Worker your country in <code>cf-ipcountry</code>. The count is a cookie a server action
+        sets.
       </p>
       <Suspense fallback={<p className="mt-4 text-slate-400">You are in …</p>}>
         <AboutYou />

@@ -26,17 +26,26 @@ describe('export const name', () => {
   })
 
   test('one the build cannot read is refused, not dropped', () => {
-    expect(() => routeNameOf(file("const n = 'a'\nexport const name = n"))).toThrow("export const name must be a route name the build can read")
+    expect(() => routeNameOf(file("const n = 'a'\nexport const name = n"))).toThrow(
+      'export const name must be a route name the build can read',
+    )
     expect(() => routeNameOf(file("export const name = 'has space'"))).toThrow("like 'verification.verify'")
     expect(() => routeNameOf(file("export const name = ''"))).toThrow()
   })
 
   test('two routes cannot declare one name', () => {
-    expect(sameRouteName([
-      { file: 'app/a/page', routeName: 'login' },
-      { file: 'app/b/page' },
-      { file: 'app/c/route', routeName: 'login' },
-    ])).toContain("app/a/page and app/c/route both export const name = 'login'")
-    expect(sameRouteName([{ file: 'app/a/page', routeName: 'a' }, { file: 'app/b/page', routeName: 'b' }])).toBeNull()
+    expect(
+      sameRouteName([
+        { file: 'app/a/page', routeName: 'login' },
+        { file: 'app/b/page' },
+        { file: 'app/c/route', routeName: 'login' },
+      ]),
+    ).toContain("app/a/page and app/c/route both export const name = 'login'")
+    expect(
+      sameRouteName([
+        { file: 'app/a/page', routeName: 'a' },
+        { file: 'app/b/page', routeName: 'b' },
+      ]),
+    ).toBeNull()
   })
 })

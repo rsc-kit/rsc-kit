@@ -1,7 +1,25 @@
 import type { ReactNode } from 'react'
-import { browserChecks, fieldsOf, itemsOf, precognitiveChecked, relationsIn, sectionsChecked, settled, uploadsItself } from '../resource.js'
+import {
+  browserChecks,
+  fieldsOf,
+  itemsOf,
+  precognitiveChecked,
+  relationsIn,
+  sectionsChecked,
+  settled,
+  uploadsItself,
+} from '../resource.js'
 import type { Facts } from '../conditions.js'
-import type { Field, FieldOverride, FormSchema, FormSection, PrecognitiveOption, SourceContext, StepsOption, ValuesOf } from '../resource.js'
+import type {
+  Field,
+  FieldOverride,
+  FormSchema,
+  FormSection,
+  PrecognitiveOption,
+  SourceContext,
+  StepsOption,
+  ValuesOf,
+} from '../resource.js'
 import { keepFormUpload, signFormUpload, submitForm } from './actions.js'
 import { BLUEPRINT } from './brand.js'
 import type { BlueprintParts } from './brand.js'
@@ -73,7 +91,10 @@ export interface SchemaBlueprintDefinition<Schema extends FormSchema> extends Bl
   update?: (values: ValuesOf<Schema>, key: string, context: SourceContext) => unknown
 }
 
-export interface HostBlueprintDefinition<Create extends HostAction, Update extends HostAction> extends BlueprintOptions {
+export interface HostBlueprintDefinition<
+  Create extends HostAction,
+  Update extends HostAction,
+> extends BlueprintOptions {
   /**
    * The backend actions it saves with, as the build generated them:
    * `import * as products from '../server-actions/products'`, then `products.store`.
@@ -129,7 +150,9 @@ export interface Blueprint extends BlueprintParts {
  *     defineResource<Product>()({ ..., form: product })
  */
 export function defineBlueprint<Schema extends FormSchema>(definition: SchemaBlueprintDefinition<Schema>): Blueprint
-export function defineBlueprint<Create extends HostAction, Update extends HostAction>(definition: HostBlueprintDefinition<Create, Update>): Blueprint
+export function defineBlueprint<Create extends HostAction, Update extends HostAction>(
+  definition: HostBlueprintDefinition<Create, Update>,
+): Blueprint
 export function defineBlueprint(
   definition: (SchemaBlueprintDefinition<FormSchema> | HostBlueprintDefinition<HostAction, HostAction>) & {
     form?: FormSchema
@@ -143,7 +166,9 @@ export function defineBlueprint(
   }
 
   if (definition.done !== undefined && definition.redirect !== undefined) {
-    throw new Error(`[forms] the blueprint ${name} has both done and redirect; a sent form shows one or goes to the other`)
+    throw new Error(
+      `[forms] the blueprint ${name} has both done and redirect; a sent form shows one or goes to the other`,
+    )
   }
 
   const { actions } = definition
@@ -194,7 +219,9 @@ export function defineBlueprint(
 
   const trapped = (fields: Field[]): Field[] => {
     if (definition.honeypot !== false && fields.some((field) => field.name === HONEYPOT)) {
-      throw new Error(`[forms] the blueprint ${name} has a field named ${HONEYPOT}, which is the name its bot trap uses; rename it, or honeypot: false`)
+      throw new Error(
+        `[forms] the blueprint ${name} has a field named ${HONEYPOT}, which is the name its bot trap uses; rename it, or honeypot: false`,
+      )
     }
 
     return fields
@@ -204,7 +231,10 @@ export function defineBlueprint(
     if (drawn.create) return drawn.create
 
     if (host) {
-      if (!host.create) throw new Error(`[forms] the blueprint ${name} has no create action, so it cannot draw a form that creates; pass an id to edit`)
+      if (!host.create)
+        throw new Error(
+          `[forms] the blueprint ${name} has no create action, so it cannot draw a form that creates; pass an id to edit`,
+        )
 
       requireDrawable({ name: `[forms] the blueprint ${name}'s create`, key: false }, host.create, overrides)
     }
@@ -216,7 +246,8 @@ export function defineBlueprint(
     if (drawn.edit) return drawn.edit
     if (!host) return (drawn.edit = createFields())
 
-    if (!host.update) throw new Error(`[forms] the blueprint ${name} has no update action, so it cannot draw a form that edits`)
+    if (!host.update)
+      throw new Error(`[forms] the blueprint ${name} has no update action, so it cannot draw a form that edits`)
 
     requireDrawable({ name: `[forms] the blueprint ${name}'s update`, key: true }, host.update, overrides)
 
@@ -229,17 +260,20 @@ export function defineBlueprint(
     const known = new Set(createFields().map((field) => field.name))
     const unknown = sections.flatMap((section) => section.fields).find((field) => !known.has(field))
 
-    if (unknown) throw new Error(`[forms] the blueprint ${name}: a section names ${unknown}, which the form does not have`)
+    if (unknown)
+      throw new Error(`[forms] the blueprint ${name}: a section names ${unknown}, which the form does not have`)
 
     const unchecked = Array.isArray(precognitive) ? precognitive.find((field) => !known.has(field)) : undefined
 
-    if (unchecked) throw new Error(`[forms] the blueprint ${name}: precognitive names ${unchecked}, which the form does not have`)
+    if (unchecked)
+      throw new Error(`[forms] the blueprint ${name}: precognitive names ${unchecked}, which the form does not have`)
   }
 
   const relations = Object.values(overrides).flatMap((override) => (override?.relation ? [override.relation] : []))
 
   // The ones a schema's fields name too, inside its blocks as well.
-  if (!host) for (const relation of relationsIn(createFields())) if (!relations.includes(relation)) relations.push(relation)
+  if (!host)
+    for (const relation of relationsIn(createFields())) if (!relations.includes(relation)) relations.push(relation)
 
   registerForm({
     name,
@@ -263,17 +297,28 @@ export function defineBlueprint(
 
   function Form({ values, id }: BlueprintFormProps) {
     if (!theme) {
-      throw new Error(`[forms] the blueprint ${name} has no theme to draw <${name}.Form /> with: theme: shadcn, from '@rsc-kit/press/shadcn'`)
+      throw new Error(
+        `[forms] the blueprint ${name} has no theme to draw <${name}.Form /> with: theme: shadcn, from '@rsc-kit/press/shadcn'`,
+      )
     }
 
     const editing = id !== undefined && id !== null
 
-    if (editing && !update) throw new Error(`[forms] <${name}.Form id={...} /> edits, and the blueprint ${name} has no update to save it with`)
-    if (!editing && !create) throw new Error(`[forms] <${name}.Form /> creates, and the blueprint ${name} has no create to save it with; pass the record's id to edit`)
+    if (editing && !update)
+      throw new Error(
+        `[forms] <${name}.Form id={...} /> edits, and the blueprint ${name} has no update to save it with`,
+      )
+    if (!editing && !create)
+      throw new Error(
+        `[forms] <${name}.Form /> creates, and the blueprint ${name} has no create to save it with; pass the record's id to edit`,
+      )
 
     const Draw = theme.BlueprintForm
     const key = editing ? String(id) : null
-    const done = definition.redirect === undefined ? (definition.done ?? (editing ? 'Saved.' : 'Thank you. It was sent.')) : undefined
+    const done =
+      definition.redirect === undefined
+        ? (definition.done ?? (editing ? 'Saved.' : 'Thank you. It was sent.'))
+        : undefined
     // Facts and editing settled here, as the save settles them. Without
     // facts to ask for, the form is drawn at once.
     const draw = (facts: Facts) => {
@@ -290,7 +335,9 @@ export function defineBlueprint(
           {...(steps && !editing ? { steps } : {})}
           {...(precognitive ? { precognitive } : {})}
           {...(checks ? { checks } : {})}
-          {...(uploadsItself(fields) ? { uploads: { sign: signFormUpload.bind(null, name, key), keep: keepFormUpload.bind(null, name, key) } } : {})}
+          {...(uploadsItself(fields)
+            ? { uploads: { sign: signFormUpload.bind(null, name, key), keep: keepFormUpload.bind(null, name, key) } }
+            : {})}
           {...(done === undefined ? {} : { done })}
           {...(definition.honeypot === false ? {} : { honeypot: HONEYPOT })}
         />
@@ -354,7 +401,8 @@ export function valuesFor(fields: Field[], values: object | undefined, inBlocks 
       const value = record[field.name]
 
       if (!inBlocks || !field.blocks || !Array.isArray(value)) return [[field.name, value]]
-      if (field.type === 'list') return [[field.name, itemsOf(field, value).map((row) => valuesFor(field.blocks![0]!.fields, row.data))]]
+      if (field.type === 'list')
+        return [[field.name, itemsOf(field, value).map((row) => valuesFor(field.blocks![0]!.fields, row.data))]]
 
       return [
         [
@@ -376,7 +424,8 @@ export function valuesFor(fields: Field[], values: object | undefined, inBlocks 
  */
 export function editable(fields: Field[]): Field[] {
   return fields.map((field) => {
-    if (field.blocks) return { ...field, blocks: field.blocks.map((block) => ({ ...block, fields: editable(block.fields) })) }
+    if (field.blocks)
+      return { ...field, blocks: field.blocks.map((block) => ({ ...block, fields: editable(block.fields) })) }
 
     return field.writeOnly && field.required ? { ...field, required: false } : field
   })

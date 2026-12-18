@@ -16,7 +16,11 @@ export default defineConfig({
       // Go writes what it offers - the actions, and every name rpc() may
       // call - as dev and every build start, so it cannot go stale.
       // watch: written again when Go's source changes under a dev server.
-      hostManifest: { command: ['go', 'run', '.', '-manifest', '../rsc-host.json'], cwd: 'backend', watch: ['backend'] },
+      hostManifest: {
+        command: ['go', 'run', '.', '-manifest', '../rsc-host.json'],
+        cwd: 'backend',
+        watch: ['backend'],
+      },
       // Go's browser routes - sign-in, an OAuth callback. src/app/[team]/[app] matches
       // every two-segment url, so without this they would be a team called "gitlab".
       backendPaths: ['/auth', '/github', '/gitlab'],

@@ -88,7 +88,7 @@ export function tailwindSourceWarnings(sourceDir: string, appDir: string, projec
       return (
         `[rsc-kit] ${relative(projectRoot, file) || file} imports Tailwind with no @source covering ${relative(projectRoot, appDir) || appDir}. ` +
         "A server component never enters the browser's module graph, so Tailwind never sees its classes: they are left out " +
-        "of the stylesheet, the build succeeds and the page arrives unstyled. Add, after the import:\n\n" +
+        'of the stylesheet, the build succeeds and the page arrives unstyled. Add, after the import:\n\n' +
         `  @source '${fix === '' ? './' : fix.startsWith('.') ? fix + '/' : './' + fix + '/'}';\n`
       )
     })

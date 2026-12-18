@@ -17,9 +17,8 @@ export default function LivePage() {
     <main>
       <h1>Watching a value change, pushed</h1>
       <p>
-        Rendered once on the server, then every change arrives over a
-        server-sent event stream from <code>/api/seats/events</code>. No
-        library — the hook is the state.
+        Rendered once on the server, then every change arrives over a server-sent event stream from{' '}
+        <code>/api/seats/events</code>. No library — the hook is the state.
       </p>
 
       <LiveSeats initial={{ left: 40, at: 'load' }} />

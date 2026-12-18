@@ -23,83 +23,91 @@ import {
   statSync,
   writeFileSync,
   createReadStream,
-} from "node:fs";
-import { gzipSync } from "node:zlib";
-import { createHash } from "node:crypto";
-import { createRequire } from "node:module";
-import { spawnSync } from "node:child_process";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import rsc, { getPluginApi } from "@vitejs/plugin-rsc";
-import { loadEnv, parseAst } from "vite";
-import { hostSourceMap, withoutSources, type HostSource } from "./hostSources.js";
-import { formInputs, isMap } from "./hostInputs.js";
-import { tailwindSourceWarnings } from "./tailwindSource.js";
-import { stampDisplayNames } from "./stableNames.js";
-import type { PrerenderResult } from "./prerender.js";
-import { ACTIONS_FILE, REPORT_FILE, buildReport, type ActionsFile } from "./buildReport.js";
-import { actionRoutes, actionsReached, importedNames } from "./actionRoutes.js";
-import { contractPath, edgeGuarded, edgeMarker, edgeShells, edgeStatic } from "./edgeShells.js";
-import { EDGE, EDGE_HEADERS } from "./headers.js";
-import { claimDevServer, recordDevServerUrl, releaseDevServer, secondDevServerMessage, startedAtATerminal, waitForDevServer } from "./devLock.js";
+} from 'node:fs'
+import { gzipSync } from 'node:zlib'
+import { createHash } from 'node:crypto'
+import { createRequire } from 'node:module'
+import { spawnSync } from 'node:child_process'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import rsc, { getPluginApi } from '@vitejs/plugin-rsc'
+import { loadEnv, parseAst } from 'vite'
+import { hostSourceMap, withoutSources, type HostSource } from './hostSources.js'
+import { formInputs, isMap } from './hostInputs.js'
+import { tailwindSourceWarnings } from './tailwindSource.js'
+import { stampDisplayNames } from './stableNames.js'
+import type { PrerenderResult } from './prerender.js'
+import { ACTIONS_FILE, REPORT_FILE, buildReport, type ActionsFile } from './buildReport.js'
+import { actionRoutes, actionsReached, importedNames } from './actionRoutes.js'
+import { contractPath, edgeGuarded, edgeMarker, edgeShells, edgeStatic } from './edgeShells.js'
+import { EDGE, EDGE_HEADERS } from './headers.js'
+import {
+  claimDevServer,
+  recordDevServerUrl,
+  releaseDevServer,
+  secondDevServerMessage,
+  startedAtATerminal,
+  waitForDevServer,
+} from './devLock.js'
 import {
   devContentSecurityPolicy,
   normaliseContentSecurityPolicy,
   type ContentSecurityPolicy,
   type ContentSecurityPolicyOptions,
-} from "./csp.js";
-import { MANIFEST_PATH, manifestWarning, webManifest } from "./webManifest.js";
+} from './csp.js'
+import { MANIFEST_PATH, manifestWarning, webManifest } from './webManifest.js'
+import { ASSET_BASE, allAppAssets, assetFile, appAssets, headTags, shareImageUrls, typeOf } from './appAssets.js'
+import { reactCacheImports } from './reactCache.js'
+import { clientEntries, clientScanPlugin, engineClientEntries, opensUseServer, serverModules } from './clientEntries.js'
+import { serverImportsOfClientPackages } from './clientImports.js'
+import { automaticSitemap, METADATA_ROUTES, ROOT_FILES, rootFileType } from './metadataRoutes.js'
+import { ownHosts } from './hostRouting.js'
+import { matchRoute, specificity } from './routing.js'
+import { unrollBarrelImports } from './barrelImports.js'
+import type { MetadataRouteKind } from './metadataRoutes.js'
+import { relativeShareUrls } from './metadataBase.js'
+import { shadowedRootFileMessage, shadowedRootFiles } from './shadowedRootFiles.js'
 import {
-  ASSET_BASE,
-  allAppAssets,
-  assetFile,
-  appAssets,
-  headTags,
-  shareImageUrls,
-  typeOf,
-} from "./appAssets.js";
-import { reactCacheImports } from "./reactCache.js";
+  hasUseSsr,
+  serverRendererMessage,
+  SERVER_RENDERER,
+  ssrProxyModule,
+  UseSsrError,
+  withoutSsrDirective,
+} from './useSsr.js'
+import type { ClientLibraryImport } from './clientImports.js'
+import type { AppAssets } from './appAssets.js'
+import type { WebManifestOptions } from './webManifest.js'
+import type { Plugin, PluginOption, ResolvedConfig, ViteDevServer } from 'vite'
+import { backendFromEnv, backendHeaders, DEFAULT_HOST_CALL_PATH, hostCallPath, httpHostCalls } from './hostCalls.js'
 import {
-  clientEntries,
-  clientScanPlugin,
-  engineClientEntries,
-  opensUseServer,
-  serverModules,
-} from "./clientEntries.js";
-import { serverImportsOfClientPackages } from "./clientImports.js";
+  BARE_COMMANDS_ENVIRONMENT,
+  BARE_COMMANDS_MODULE_ID,
+  type CommandEntryOptions,
+  COMMANDS_MODULE_ID,
+  bareCommandsModule,
+  commandFiles,
+  commandsEntry,
+  commandsEntrySource,
+  commandsModule,
+  compileEntryWithCommands,
+} from './commandFiles.js'
+import type { CommandFile } from './commandFiles.js'
 import {
-  automaticSitemap,
-  METADATA_ROUTES,
-  ROOT_FILES,
-  rootFileType,
-} from "./metadataRoutes.js";
-import { ownHosts } from "./hostRouting.js";
-import { matchRoute, specificity } from "./routing.js";
-import { unrollBarrelImports } from "./barrelImports.js";
-import type { MetadataRouteKind } from "./metadataRoutes.js";
-import { relativeShareUrls } from "./metadataBase.js";
-import { shadowedRootFileMessage, shadowedRootFiles } from "./shadowedRootFiles.js";
-import { hasUseSsr, serverRendererMessage, SERVER_RENDERER, ssrProxyModule, UseSsrError, withoutSsrDirective } from "./useSsr.js";
-import type { ClientLibraryImport } from "./clientImports.js";
-import type { AppAssets } from "./appAssets.js";
-import type { WebManifestOptions } from "./webManifest.js";
-import type { Plugin, PluginOption, ResolvedConfig, ViteDevServer } from "vite";
-import { backendFromEnv, backendHeaders, DEFAULT_HOST_CALL_PATH, hostCallPath, httpHostCalls } from "./hostCalls.js";
-import { BARE_COMMANDS_ENVIRONMENT, BARE_COMMANDS_MODULE_ID, type CommandEntryOptions, COMMANDS_MODULE_ID, bareCommandsModule, commandFiles, commandsEntry, commandsEntrySource, commandsModule, compileEntryWithCommands } from "./commandFiles.js";
-import type { CommandFile } from "./commandFiles.js";
-import { clientPackages, importsServerRenderer, packageDir as installedPackageDir, packageEntryInGraph, polyfillsToTrace, traceableByName } from "./clientPackages.js";
-import type {
-  ManifestIntercept,
-  ManifestRoute,
-  RouteManifest,
-  RouteSegment,
-} from "./manifest.js";
+  clientPackages,
+  importsServerRenderer,
+  packageDir as installedPackageDir,
+  packageEntryInGraph,
+  polyfillsToTrace,
+  traceableByName,
+} from './clientPackages.js'
+import type { ManifestIntercept, ManifestRoute, RouteManifest, RouteSegment } from './manifest.js'
 
 export interface RscKitOptions {
   /** Project root. Defaults to RSC_PROJECT_ROOT, then cwd. */
-  projectRoot?: string;
+  projectRoot?: string
   /** Directory holding the app/ route tree. Defaults to `src`. */
-  sourceDir?: string;
+  sourceDir?: string
   /**
    * Say what built the site: `<meta name="generator" content="rsc-kit">` in
    * every document and `X-Powered-By: rsc-kit` on every response. The name
@@ -111,7 +119,7 @@ export interface RscKitOptions {
    * header a developer reads in the Network tab - is not this and is always
    * sent: it names no product, and a CDN rule or a check can key on it.
    */
-  identify?: boolean;
+  identify?: boolean
   /**
    * In `vite dev`, a badge in the corner of every page saying how production
    * will answer it - stored whole, a shell with holes streamed, kept by a
@@ -120,7 +128,7 @@ export interface RscKitOptions {
    * `false` removes it. Never in a build: the code is loaded only by the dev
    * server.
    */
-  devOverlay?: boolean;
+  devOverlay?: boolean
   /**
    * Response headers every page goes out with, fixed for the build - the
    * security headers an app would otherwise set in a root middleware:
@@ -132,7 +140,7 @@ export interface RscKitOptions {
    * the same for every request, so an edge sends them with the page itself.
    * That is also why only the headers the edge contract allows are accepted.
    */
-  headers?: Record<string, string>;
+  headers?: Record<string, string>
   /**
    * A Content-Security-Policy on every page, with what the page's own inline
    * code needs added by the engine: the hash of each inline script and style
@@ -149,7 +157,7 @@ export interface RscKitOptions {
    * development build. Not together with a Content-Security-Policy in
    * `headers`, which would be the same header twice.
    */
-  contentSecurityPolicy?: ContentSecurityPolicyOptions;
+  contentSecurityPolicy?: ContentSecurityPolicyOptions
   /**
    * An OpenAPI document from the route tree, at `/openapi.json`.
    *
@@ -169,15 +177,15 @@ export interface RscKitOptions {
   openapi?:
     | boolean
     | {
-        path?: string;
+        path?: string
         /** `'declared'` describes only the routes that export `openapi`. Default `'all'`. */
-        include?: "all" | "declared";
-        info?: { title?: string; version?: string; description?: string };
-        servers?: { url: string; description?: string }[];
-        security?: Record<string, string[]>[];
-        components?: Record<string, unknown>;
-        tags?: { name: string; description?: string }[];
-      };
+        include?: 'all' | 'declared'
+        info?: { title?: string; version?: string; description?: string }
+        servers?: { url: string; description?: string }[]
+        security?: Record<string, string[]>[]
+        components?: Record<string, unknown>
+        tags?: { name: string; description?: string }[]
+      }
   /**
    * Unroll named imports from a barrel package on the server, in development.
    *
@@ -188,7 +196,7 @@ export interface RscKitOptions {
    * owns the name, read from the barrel itself. On by default; `false` to
    * leave imports as written.
    */
-  barrelImports?: boolean;
+  barrelImports?: boolean
   /**
    * The site's own hosts, beyond the one in the root layout's metadataBase.
    *
@@ -201,7 +209,7 @@ export interface RscKitOptions {
    * file. `www.` of each is its own too. With no metadataBase and nothing
    * here, every host is the site's own and nothing is prepended.
    */
-  hosts?: string[];
+  hosts?: string[]
   /**
    * Serve the app from a service worker, so it survives a reload with no
    * network at all.
@@ -214,7 +222,7 @@ export interface RscKitOptions {
    * Off by default. It changes what a visitor sees when your deploy is broken,
    * which is not a decision to make for someone.
    */
-  offline?: boolean;
+  offline?: boolean
   /**
    * Whether a stored page - whole or a shell - gets its stylesheet inlined
    * into the document, so the first paint waits on no request but the
@@ -231,7 +239,7 @@ export interface RscKitOptions {
    * browser loads it at the lowest priority without blocking a paint. A page
    * rendered per request is not stored, and keeps its link.
    */
-  inlineStylesheets?: "auto" | boolean | number;
+  inlineStylesheets?: 'auto' | boolean | number
   /**
    * Run the project's own typecheck as part of `vite build`, and fail the
    * build on an error. On by default when the project has a `tsconfig.json`
@@ -243,7 +251,7 @@ export interface RscKitOptions {
    * showed for whoever ran `tsc` separately. `next build` typechecks for the
    * same reason.
    */
-  typecheck?: boolean;
+  typecheck?: boolean
   /**
    * The most a server action body may be, in bytes. 8 MB unless set.
    *
@@ -251,7 +259,7 @@ export interface RscKitOptions {
    * action runs; over this the answer is 413 before a byte is kept. Raise it
    * for an app that uploads larger files through actions.
    */
-  maxActionBody?: number;
+  maxActionBody?: number
   /**
    * Other sites allowed to post to this app: `['https://admin.example.com']`.
    *
@@ -259,9 +267,9 @@ export interface RscKitOptions {
    * route.ts, sent by a browser from any other origin, is answered 403. A
    * caller that is not a browser - a webhook, a server - is never refused.
    */
-  trustedOrigins?: string[];
+  trustedOrigins?: string[]
   /** Where the server bundles and generated entries go. Defaults to `.rsc-kit`, beside the types; leave it there. */
-  outDir?: string;
+  outDir?: string
   /**
    * A file the dev server writes its own url into, and removes on shutdown.
    *
@@ -271,7 +279,7 @@ export interface RscKitOptions {
    * a fixed url is wrong the moment a second project is running. A backend that
    * reads this file follows the server instead of guessing at it.
    */
-  hotFile?: string;
+  hotFile?: string
   /**
    * Packages the server bundles import at runtime rather than inline.
    *
@@ -282,7 +290,7 @@ export interface RscKitOptions {
    * .output/server/node_modules with its binaries, so the deployment is still
    * one directory.
    */
-  serverExternalPackages?: string[];
+  serverExternalPackages?: string[]
   /**
    * Where `rpc()` goes while `vite dev` is serving.
    *
@@ -295,7 +303,7 @@ export interface RscKitOptions {
    * its backend from the process it runs in, so a build carries no address
    * and no secret. `path` is the backend's own route and is built in.
    */
-  hostCall?: { endpoint?: string; secret?: string; path?: string };
+  hostCall?: { endpoint?: string; secret?: string; path?: string }
 
   /**
    * Where the dev server hands a url it does not own.
@@ -315,7 +323,7 @@ export interface RscKitOptions {
    * was the dev server's alone before Nitro built the server from the same
    * entry.
    */
-  devFallback?: string | false;
+  devFallback?: string | false
 
   /**
    * Paths that belong to the backend, whatever page would also match them.
@@ -338,7 +346,7 @@ export interface RscKitOptions {
    * `/login/google` and what is under it, and not `/login` itself. Not the
    * first segment, and a page it would cover stops dev and the build.
    */
-  backendPaths?: string[];
+  backendPaths?: string[]
 
   /**
    * Top-level directories served on their own subdomain, and only there:
@@ -353,7 +361,7 @@ export interface RscKitOptions {
    * table says so for a backend that names routes (Laravel's `route()`).
    * Needs the site's host (`hosts`), and a directory of that name.
    */
-  subdomains?: string[];
+  subdomains?: string[]
 
   /**
    * This package's directory, holding the client runtime the browser entry
@@ -362,14 +370,14 @@ export interface RscKitOptions {
    * runs — a host invoking the build out of process passes the real path
    * through RSC_PACKAGE_DIR.
    */
-  packageDir?: string;
+  packageDir?: string
   /**
    * Name of the global the host installs for calling its own functions from a
    * server component — `await rpc('getUser', id)`. The mechanism is
    * host-agnostic; only the name is a convention, so a host that prefers
    * something else can say so.
    */
-  hostGlobal?: string;
+  hostGlobal?: string
   /**
    * What the build produces.
    *
@@ -379,9 +387,9 @@ export interface RscKitOptions {
    *             their own, because a host serving files cannot act on a
    *             header, and the client is built to ask for those instead.
    */
-  output?: "server" | "export";
+  output?: 'server' | 'export'
   /** Where an exported site is written, relative to the project root. */
-  exportPath?: string;
+  exportPath?: string
   /**
    * Functions the host exposes to the app as server actions, by module and
    * then by export: `{ "orders": { "create": "Orders.create" },
@@ -398,7 +406,7 @@ export interface RscKitOptions {
    *
    * A host whose functions are already JavaScript passes nothing.
    */
-  hostActions?: HostActions;
+  hostActions?: HostActions
   /**
    * Who may call each of `hostActions`, by target: `"guarded"` (a check runs
    * before it, on the host) or `"public"` (anyone, on purpose). Required for
@@ -406,7 +414,7 @@ export interface RscKitOptions {
    * neither fails the build. Added to the manifest's, so a host whose stubs
    * are not the build's says here what each is.
    */
-  hostStandings?: Record<string, HostStanding>;
+  hostStandings?: Record<string, HostStanding>
   /**
    * The backend's command that writes its manifest, run as dev or a build
    * starts so the manifest cannot go stale:
@@ -420,43 +428,43 @@ export interface RscKitOptions {
    * reported and the manifest already on disk is used.
    */
   hostManifest?: {
-    command: string[];
-    cwd?: string;
+    command: string[]
+    cwd?: string
     /**
      * Where the backend's source is, relative to the project root, so the
      * dev server runs the command again when it changes: `['backend']`, or
      * `['app/Rsc']`. Without it the manifest is written once, as dev starts,
      * and a function added to the backend is not typed until the next start.
      */
-    watch?: string[];
+    watch?: string[]
     /**
      * How the build asks the backend what rpc() answers. The arguments the
      * manifest names, added to `command`, unless given here: a whole command
      * - `['./api', '-calls']` - or false to ask nothing, so every page that
      * calls rpc() streams it.
      */
-    calls?: string[] | false;
-  };
+    calls?: string[] | false
+  }
 }
 
 // Resolved once per rscKit() call. One build runs in one process, so these are
 // module state rather than threaded through every helper.
-let projectRoot: string;
-let sourceDir: string;
-let inlineStylesheets: "auto" | boolean | number = "auto";
-let resolvedConfig: ResolvedConfig | null = null;
+let projectRoot: string
+let sourceDir: string
+let inlineStylesheets: 'auto' | boolean | number = 'auto'
+let resolvedConfig: ResolvedConfig | null = null
 
 /** Server files importing a client library, read off the rsc graph when it is built. */
-let clientLibraryImports: ClientLibraryImport[] = [];
+let clientLibraryImports: ClientLibraryImport[] = []
 
 /**
  * The Nitro preset this build targets, from the module's setup, for the
  * decisions buildApp makes about where stored pages can live.
  */
-let nitroPreset: string | null = null;
+let nitroPreset: string | null = null
 
 /** Set by Nitro's setup of a built server, which asks for the commands before Vite has resolved. */
-let nitroBuilding = false;
+let nitroBuilding = false
 
 /**
  * Where Nitro writes this build, from the module's setup. The preset decides
@@ -466,7 +474,7 @@ let nitroBuilding = false;
  * because that is what the platform deploys as the server; what a deploy
  * reads goes in `dir`. Neither is derivable from Vite's client outDir.
  */
-let nitroOutput: { dir: string; serverDir: string; publicDir: string } | null = null;
+let nitroOutput: { dir: string; serverDir: string; publicDir: string } | null = null
 
 /**
  * Where the build's manifests for a deploy go - rsc-kit.json, edge.json,
@@ -475,16 +483,16 @@ let nitroOutput: { dir: string; serverDir: string; publicDir: string } | null = 
  * then `.output/` at the app root, where the docs say they are.
  */
 function deployManifestDir(projectRoot: string, output: { dir: string; publicDir: string }): string {
-  const inside = relative(output.publicDir, output.dir);
+  const inside = relative(output.publicDir, output.dir)
 
-  return inside === "" || (!inside.startsWith("..") && !isAbsolute(inside)) ? join(projectRoot, ".output") : output.dir;
+  return inside === '' || (!inside.startsWith('..') && !isAbsolute(inside)) ? join(projectRoot, '.output') : output.dir
 }
 
 /** The mode this build bakes in, for the process that runs it. See nodeEnvPlugin. */
-let builtNodeEnv: "development" | "production" = "production";
+let builtNodeEnv: 'development' | 'production' = 'production'
 
 /** `src/commands`, read once per build; null until asked. See buildCommands(). */
-let commandsFound: CommandFile[] | null = null;
+let commandsFound: CommandFile[] | null = null
 
 /**
  * What the entries that run a command need from the build: the commands, and
@@ -496,7 +504,7 @@ function commandEntryOptions(): CommandEntryOptions {
     commands: buildCommands(),
     nodeEnv: builtNodeEnv,
     polyfills: FIRST_POLYFILLS.filter((name) => packageEntryInGraph(projectRoot, name) !== null),
-  };
+  }
 }
 
 /**
@@ -504,7 +512,7 @@ function commandEntryOptions(): CommandEntryOptions {
  * command runs. Every other preset is a platform that starts the app itself -
  * a function, a Worker - and a release step there is not the app's to run.
  */
-const COMMAND_PRESETS = /^(?:bun|node|node[-_]server|node[-_]cluster)$/;
+const COMMAND_PRESETS = /^(?:bun|node|node[-_]server|node[-_]cluster)$/
 
 /**
  * The app's commands, for a build that has a process to run them in.
@@ -522,26 +530,26 @@ const COMMAND_PRESETS = /^(?:bun|node|node[-_]server|node[-_]cluster)$/;
  * seen.
  */
 function buildCommands(): CommandFile[] {
-  if (resolvedConfig?.command !== "build" && !nitroBuilding) return [];
-  if (commandsFound) return commandsFound;
+  if (resolvedConfig?.command !== 'build' && !nitroBuilding) return []
+  if (commandsFound) return commandsFound
 
-  const { commands, ignored } = commandFiles(sourceDir);
+  const { commands, ignored } = commandFiles(sourceDir)
 
-  for (const { path, reason } of ignored) log(`${relative(projectRoot, path)} is not a command: ${reason}.`);
+  for (const { path, reason } of ignored) log(`${relative(projectRoot, path)} is not a command: ${reason}.`)
 
   if (commands.length && !(nitroPreset && COMMAND_PRESETS.test(nitroPreset))) {
-    const names = commands.map((c) => c.name).join(", ");
+    const names = commands.map((c) => c.name).join(', ')
 
     log(
-      nitroPreset?.startsWith("cloudflare")
+      nitroPreset?.startsWith('cloudflare')
         ? `src/commands is not built for a Worker (${names}): the bundle runs on workerd, which is not where a release step runs. Run the file itself, or wrangler.`
-        : `src/commands is built for the bun and node presets, and this build is ${nitroPreset ? `for ${nitroPreset}` : "not using a Nitro preset"} (${names}). Run the file itself from CI.`,
-    );
+        : `src/commands is built for the bun and node presets, and this build is ${nitroPreset ? `for ${nitroPreset}` : 'not using a Nitro preset'} (${names}). Run the file itself from CI.`,
+    )
 
-    return (commandsFound = []);
+    return (commandsFound = [])
   }
 
-  return (commandsFound = commands);
+  return (commandsFound = commands)
 }
 
 /**
@@ -555,7 +563,7 @@ function buildCommands(): CommandFile[] {
  * module, so an app that also runs there imports it lazily, behind the
  * check for the runtime.
  */
-const RUNTIME_BUILTINS = ["bun", /^bun:/, /^cloudflare:/];
+const RUNTIME_BUILTINS = ['bun', /^bun:/, /^cloudflare:/]
 
 /**
  * Packages the server bundles import rather than inline, by default.
@@ -572,50 +580,50 @@ const RUNTIME_BUILTINS = ["bun", /^bun:/, /^cloudflare:/];
  * the generated entry imports before anything else when the project has
  * them. Bundler chunking does not keep an external import's place.
  */
-const FIRST_POLYFILLS = ["reflect-metadata"];
+const FIRST_POLYFILLS = ['reflect-metadata']
 
 const DEFAULT_SERVER_EXTERNALS = [
-  "sharp",
-  "canvas",
-  "bcrypt",
-  "argon2",
-  "@node-rs/argon2",
-  "@node-rs/bcrypt",
-  "better-sqlite3",
-  "sqlite3",
-  "libsql",
-  "@libsql/client",
-  "@prisma/client",
-  "prisma",
-  "puppeteer",
-  "puppeteer-core",
-  "playwright",
-  "playwright-core",
-  "jsdom",
-  "node-pty",
-  "onnxruntime-node",
-  "@sentry/profiling-node",
-  "pdfkit",
-  "mongodb",
-  "oslo",
-  "@resvg/resvg-js",
-  "@napi-rs/canvas",
+  'sharp',
+  'canvas',
+  'bcrypt',
+  'argon2',
+  '@node-rs/argon2',
+  '@node-rs/bcrypt',
+  'better-sqlite3',
+  'sqlite3',
+  'libsql',
+  '@libsql/client',
+  '@prisma/client',
+  'prisma',
+  'puppeteer',
+  'puppeteer-core',
+  'playwright',
+  'playwright-core',
+  'jsdom',
+  'node-pty',
+  'onnxruntime-node',
+  '@sentry/profiling-node',
+  'pdfkit',
+  'mongodb',
+  'oslo',
+  '@resvg/resvg-js',
+  '@napi-rs/canvas',
   // Not native: a polyfill that must run before anything reads Reflect.getMetadata.
   // tsyringe, typeorm and inversify check for it at module evaluation, and a
   // bundler that splits them into their own chunk hoists that chunk's evaluation
   // above the polyfill's - so the check fails in a bundle that has the polyfill
   // in it. External, the import statement stays where the source put it, and
   // Node runs it first.
-  "reflect-metadata",
-];
+  'reflect-metadata',
+]
 
 /** A package name as a rollup external: the package and every subpath of it. */
 function externalPackage(name: string): RegExp {
-  return new RegExp("^" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?:/|$)");
+  return new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:/|$)')
 }
 
 function arrayOf<T>(value: T | T[] | null | undefined): T[] {
-  return value == null ? [] : Array.isArray(value) ? value : [value];
+  return value == null ? [] : Array.isArray(value) ? value : [value]
 }
 
 /**
@@ -630,91 +638,83 @@ function arrayOf<T>(value: T | T[] | null | undefined): T[] {
  * the proxy holds ids, never bodies - but a name that says otherwise is a
  * bug. Such a chunk is called what it is.
  */
-function clientChunkFileName(chunk: {
-  name: string;
-  facadeModuleId: string | null;
-  moduleIds: string[];
-}): string {
-  const table = resolvedConfig
-    ? getPluginApi(resolvedConfig)?.manager?.serverReferences?.metaMap
-    : undefined;
+function clientChunkFileName(chunk: { name: string; facadeModuleId: string | null; moduleIds: string[] }): string {
+  const table = resolvedConfig ? getPluginApi(resolvedConfig)?.manager?.serverReferences?.metaMap : undefined
 
   if (table && table.size > 0) {
     const bare = (id: string) => {
-      const file = id.split("?")[0]!.split("/").pop() ?? "";
+      const file = id.split('?')[0]!.split('/').pop() ?? ''
 
-      return file.replace(/\.[^.]+$/, "");
-    };
-    const serverModules = new Set([...table.keys()].map(bare));
+      return file.replace(/\.[^.]+$/, '')
+    }
+    const serverModules = new Set([...table.keys()].map(bare))
     const namedAfterServerModule =
-      (chunk.facadeModuleId !== null &&
-        serverModules.has(bare(chunk.facadeModuleId))) ||
-      (serverModules.has(chunk.name) &&
-        chunk.moduleIds.some((id) => bare(id) === chunk.name));
+      (chunk.facadeModuleId !== null && serverModules.has(bare(chunk.facadeModuleId))) ||
+      (serverModules.has(chunk.name) && chunk.moduleIds.some((id) => bare(id) === chunk.name))
 
-    if (namedAfterServerModule) return "assets/client-[hash].js";
+    if (namedAfterServerModule) return 'assets/client-[hash].js'
   }
 
-  return "assets/[name]-[hash].js";
+  return 'assets/[name]-[hash].js'
 }
-let maxActionBody: number | undefined;
-let trustedOrigins: string[] | undefined;
-let outDir: string;
-let appDir: string;
-let genDir: string;
-let publicAssetsDir: string;
+let maxActionBody: number | undefined
+let trustedOrigins: string[] | undefined
+let outDir: string
+let appDir: string
+let genDir: string
+let publicAssetsDir: string
 /** Where generated ambient declarations go — `.rsc-kit` at the project root. */
-let typesDir: string;
-let hotFile: string;
-let hostCallOptions: RscKitOptions["hostCall"];
-let packageDir: string;
-let backendPaths: string[] = [];
-let subdomains: string[] = [];
-let hostGlobal: string;
+let typesDir: string
+let hotFile: string
+let hostCallOptions: RscKitOptions['hostCall']
+let packageDir: string
+let backendPaths: string[] = []
+let subdomains: string[] = []
+let hostGlobal: string
 /** 'server' or 'export' — see RscKitOptions.output. */
-let output: string;
+let output: string
 /** Where an exported site is written. */
-let exportPath: string;
+let exportPath: string
 /**
  * Filename payloads are exported under, empty unless building for a static
  * host. Set, the client asks `<page>/<name>` for a payload instead of asking
  * for the page's own url with a header a static host cannot act on.
  */
-let staticPayloads: string;
+let staticPayloads: string
 /** Whether `vite build` freezes pages when it finishes — see RscKitOptions. */
-let prerenderAfterBuild: boolean;
+let prerenderAfterBuild: boolean
 /** True during `vite build --watch`, where re-rendering every route is noise. */
-let isWatch = false;
+let isWatch = false
 /** Whether a service worker is generated and registered — see options. */
-let offline = false;
-let typecheck = true;
-let webManifestOptions: WebManifestOptions | null = null;
+let offline = false
+let typecheck = true
+let webManifestOptions: WebManifestOptions | null = null
 /** The site's own hosts, from the root layout's metadataBase and rscKit({ hosts }). */
-let siteHosts: string[] = [];
-let hostsOption: string[] = [];
-let barrelImports = true;
-let identify = true;
+let siteHosts: string[] = []
+let hostsOption: string[] = []
+let barrelImports = true
+let identify = true
 /** Whether `vite dev` pages carry the render badge - see RscKitOptions.devOverlay. */
-let devOverlay = true;
+let devOverlay = true
 /** RscKitOptions.headers, checked against the edge contract's allow list. */
-let pageHeaders: Record<string, string> = {};
-let contentSecurityPolicy: ContentSecurityPolicy | undefined;
+let pageHeaders: Record<string, string> = {}
+let contentSecurityPolicy: ContentSecurityPolicy | undefined
 /** Whether this is `vite dev`, where the policy is devPolicy()'s. */
-let devServer = false;
+let devServer = false
 
 /**
  * The policy the host is handed: in dev, the same one with what development
  * needs - see devContentSecurityPolicy - so a refusal shows while you work.
  */
 function devPolicy(): ContentSecurityPolicy | undefined {
-  if (!contentSecurityPolicy || !devServer) return contentSecurityPolicy;
+  if (!contentSecurityPolicy || !devServer) return contentSecurityPolicy
 
-  return devContentSecurityPolicy(contentSecurityPolicy);
+  return devContentSecurityPolicy(contentSecurityPolicy)
 }
 /** The dev server lock this process holds, once it holds one - see devLock.ts. */
-let devLockDir: string | undefined;
+let devLockDir: string | undefined
 /** Resolved from RscKitOptions.openapi; null when off. */
-let openapi: { path: string; document: Record<string, unknown> } | null = null;
+let openapi: { path: string; document: Record<string, unknown> } | null = null
 let foundAssets: AppAssets = {
   favicon: null,
   icons: [],
@@ -722,31 +722,31 @@ let foundAssets: AppAssets = {
   appleSplash: [],
   screenshots: [],
   shareImages: {},
-};
+}
 /** Host functions to generate stubs for — see RscKitOptions.hostActions. */
-let hostActions: HostActions;
+let hostActions: HostActions
 /** What rpc() may be called with, from rsc-host-functions.json; null when the backend lists none. */
-let hostFunctions: string[] | null = null;
+let hostFunctions: string[] | null = null
 /** The backend's typed signatures, by function name, and the named types they refer to. */
-let hostTypes: Record<string, HostSignature> = {};
-let hostDefs: Record<string, JsonSchema> = {};
+let hostTypes: Record<string, HostSignature> = {}
+let hostDefs: Record<string, JsonSchema> = {}
 /**
  * The functions the backend can check without running: given `validate`, it
  * runs the guards and the validation and stops there. Only these are ever
  * sent a check - a backend that has never heard of one would run the call.
  */
-let hostValidates: string[] = [];
+let hostValidates: string[] = []
 /** Who may call each backend action, from rsc-host.json - see hostStandings(). */
-let hostActionStandings: Record<string, HostStanding> = {};
+let hostActionStandings: Record<string, HostStanding> = {}
 /**
  * Each action's input as JSON Schema, with the backend's own messages, by
  * function: what `<Form>` checks in the browser - see js/formSchemas.ts.
  */
-let hostSchemas: Record<string, HostFormSchema> = {};
+let hostSchemas: Record<string, HostFormSchema> = {}
 /** Where the backend wrote each function, when it says. */
-let hostSources: Record<string, HostSource> = {};
+let hostSources: Record<string, HostSource> = {}
 /** The command a build asks what rpc() answers; see hostManifest.calls. */
-let hostCallsCommand: { command: string[]; cwd: string } | null = null;
+let hostCallsCommand: { command: string[]; cwd: string } | null = null
 /**
  * The manifest commands run in this process, by project and command.
  *
@@ -754,7 +754,7 @@ let hostCallsCommand: { command: string[]; cwd: string } | null = null;
  * manifest changes, and running the command again there rewrote the file it
  * had just restarted for - a restart that never ended.
  */
-const hostManifestRan = new Set<string>();
+const hostManifestRan = new Set<string>()
 
 /**
  * This file's directory.
@@ -769,14 +769,16 @@ const hostManifestRan = new Set<string>();
 const PACKAGE_VERSION: string = (() => {
   try {
     return (
-      (JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "package.json"), "utf-8")) as {
-        version?: string;
-      }).version ?? ""
-    );
+      (
+        JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf-8')) as {
+          version?: string
+        }
+      ).version ?? ''
+    )
   } catch {
-    return "";
+    return ''
   }
-})();
+})()
 
 /**
  * Say, once, when AGENTS.md's rsc-kit section is from an older rsc-kit than
@@ -784,79 +786,78 @@ const PACKAGE_VERSION: string = (() => {
  * Stamped sections only: an unstamped one is from before stamps, and says so.
  */
 function agentsNotice(root: string): void {
-  let text: string;
+  let text: string
 
   try {
-    text = readFileSync(join(root, "AGENTS.md"), "utf-8");
+    text = readFileSync(join(root, 'AGENTS.md'), 'utf-8')
   } catch {
-    return;
+    return
   }
 
-  const at = text.indexOf("<!-- rsc-kit:start");
+  const at = text.indexOf('<!-- rsc-kit:start')
 
-  if (at === -1) return;
+  if (at === -1) return
 
-  const line = text.slice(at, text.indexOf("-->", at));
-  let stamped = "";
+  const line = text.slice(at, text.indexOf('-->', at))
+  let stamped = ''
 
   try {
-    stamped = (JSON.parse(line.slice("<!-- rsc-kit:start".length).trim() || "{}") as { version?: string }).version ?? "";
+    stamped = (JSON.parse(line.slice('<!-- rsc-kit:start'.length).trim() || '{}') as { version?: string }).version ?? ''
   } catch {
     // An unreadable stamp is as good as none.
   }
 
-  if (stamped && (stamped === PACKAGE_VERSION || !PACKAGE_VERSION)) return;
+  if (stamped && (stamped === PACKAGE_VERSION || !PACKAGE_VERSION)) return
 
   console.log(
-    `\n  rsc-kit: AGENTS.md has the rules of ${stamped ? `rsc-kit ${stamped}` : "an earlier rsc-kit"}; this is ${PACKAGE_VERSION || "a newer one"}.` +
+    `\n  rsc-kit: AGENTS.md has the rules of ${stamped ? `rsc-kit ${stamped}` : 'an earlier rsc-kit'}; this is ${PACKAGE_VERSION || 'a newer one'}.` +
       `\n  Bring them up to date: bunx rsc-kit agents   (review the change in git)\n`,
-  );
+  )
 }
 
 /** This package's name, for excluding it from dep optimization. */
 const PACKAGE_NAME: string = (() => {
   try {
     const manifest = JSON.parse(
-      readFileSync(
-        join(dirname(fileURLToPath(import.meta.url)), "..", "package.json"),
-        "utf-8",
-      ),
-    ) as { name?: string };
+      readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf-8'),
+    ) as { name?: string }
 
-    return manifest.name ?? "@rsc-kit/core";
+    return manifest.name ?? '@rsc-kit/core'
   } catch {
-    return "@rsc-kit/core";
+    return '@rsc-kit/core'
   }
-})();
+})()
 
 function thisDir(): string {
-  return dirname(fileURLToPath(import.meta.url));
+  return dirname(fileURLToPath(import.meta.url))
 }
 
 /** The file a backend writes its action names into. */
-const HOST_FILE = "rsc-host.json";
+const HOST_FILE = 'rsc-host.json'
 /**
  * The folder of "use server" modules of the backend's action stubs, in the
  * source directory: one module per class, `server-actions/billing/invoices.ts`
  * for `Billing/Invoices`. The build's own - it writes every file in it and
  * removes the ones a backend no longer has.
  */
-const HOST_ACTIONS_DIR = "server-actions";
+const HOST_ACTIONS_DIR = 'server-actions'
 /** What every module the build writes there starts with - and what it removes by. */
-const HOST_ACTIONS_HEADER = "// @generated — do not edit. Written by the RSC build from the host action map.";
+const HOST_ACTIONS_HEADER = '// @generated — do not edit. Written by the RSC build from the host action map.'
 
 /** The backend's actions by module - its path under server-actions/ - and then by export. */
-export type HostActions = Record<string, Record<string, string>>;
+export type HostActions = Record<string, Record<string, string>>
 
-const HOST_MODULE_PATH = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
-const JS_IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+const HOST_MODULE_PATH = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/
+const JS_IDENTIFIER = /^[A-Za-z_$][\w$]*$/
 // Fine as a property - orders.delete - and not as a function's name, so
 // these are declared under another and exported under their own.
 const JS_RESERVED = new Set(
-  ("break case catch class const continue debugger default delete do else enum export extends false finally for " +
-    "function if import in instanceof new null return super switch this throw true try typeof var void while with " +
-    "yield let static implements interface package private protected public await arguments eval").split(" "),
-);
+  (
+    'break case catch class const continue debugger default delete do else enum export extends false finally for ' +
+    'function if import in instanceof new null return super switch this throw true try typeof var void while with ' +
+    'yield let static implements interface package private protected public await arguments eval'
+  ).split(' '),
+)
 
 /**
  * The action map, checked: a module path of lowercase words, and exports that
@@ -864,38 +865,44 @@ const JS_RESERVED = new Set(
  * named as such - read as modules it would write nothing and say nothing.
  */
 function checkHostActions(actions: unknown, from: string): HostActions {
-  if (!isMap(actions)) throw new Error(`[rsc-kit] ${from}: "actions" must be an object of { module: { export: "Function.name" } }.`);
+  if (!isMap(actions))
+    throw new Error(`[rsc-kit] ${from}: "actions" must be an object of { module: { export: "Function.name" } }.`)
 
   for (const [module, exports] of Object.entries(actions)) {
-    if (typeof exports === "string") {
+    if (typeof exports === 'string') {
       throw new Error(
         `[rsc-kit] ${from} lists actions the old way ({ "${module}": "${exports}" }). Actions are one module per class now - ` +
           `{ "orders": { "create": "Orders.create" } } - so update the backend's adapter and run its manifest command.`,
-      );
+      )
     }
 
     if (!HOST_MODULE_PATH.test(module)) {
-      throw new Error(`[rsc-kit] ${from}: "${module}" is not a module path - lowercase words joined by dashes, folders by slashes.`);
+      throw new Error(
+        `[rsc-kit] ${from}: "${module}" is not a module path - lowercase words joined by dashes, folders by slashes.`,
+      )
     }
 
-    if (!isMap(exports)) throw new Error(`[rsc-kit] ${from}: actions["${module}"] must be an object of { export: "Function.name" }.`);
+    if (!isMap(exports))
+      throw new Error(`[rsc-kit] ${from}: actions["${module}"] must be an object of { export: "Function.name" }.`)
 
     for (const [name, target] of Object.entries(exports)) {
-      if (!JS_IDENTIFIER.test(name)) throw new Error(`[rsc-kit] ${from}: "${name}" in "${module}" is not a name JavaScript can export.`);
-      if (typeof target !== "string") throw new Error(`[rsc-kit] ${from}: actions["${module}"]["${name}"] must be a function name.`);
+      if (!JS_IDENTIFIER.test(name))
+        throw new Error(`[rsc-kit] ${from}: "${name}" in "${module}" is not a name JavaScript can export.`)
+      if (typeof target !== 'string')
+        throw new Error(`[rsc-kit] ${from}: actions["${module}"]["${name}"] must be a function name.`)
     }
   }
 
-  return actions as HostActions;
+  return actions as HostActions
 }
 
 /** The `.ts` files under a folder, at any depth. */
 function tsFilesUnder(dir: string): string[] {
-  if (!existsSync(dir)) return [];
+  if (!existsSync(dir)) return []
 
-  return readdirSync(dir, { recursive: true, encoding: "utf-8" })
-    .filter((f) => f.endsWith(".ts"))
-    .map((f) => join(dir, f));
+  return readdirSync(dir, { recursive: true, encoding: 'utf-8' })
+    .filter((f) => f.endsWith('.ts'))
+    .map((f) => join(dir, f))
 }
 
 /**
@@ -923,24 +930,24 @@ function tsFilesUnder(dir: string): string[] {
  * runs the command as dev or a build starts.
  */
 /** A JSON Schema, the subset a backend describes its types with. */
-type JsonSchema = Record<string, unknown>;
+type JsonSchema = Record<string, unknown>
 
 /** A typed backend function: its positional parameters and its result. */
 interface HostSignature {
-  params: JsonSchema[];
+  params: JsonSchema[]
   /** How many trailing parameters may be left out. */
-  optional?: number;
+  optional?: number
   /** The element type of a variadic last parameter. */
-  rest?: JsonSchema;
+  rest?: JsonSchema
   /** Absent when it returns nothing. */
-  result?: JsonSchema;
+  result?: JsonSchema
 }
 
 /** One action's entry under `schemas` in rsc-host.json. */
 export interface HostFormSchema {
-  schema: JsonSchema;
+  schema: JsonSchema
   /** Field path (`*` for any list index), then JSON Schema keyword, to a message. */
-  messages?: Record<string, Record<string, string>>;
+  messages?: Record<string, Record<string, string>>
 }
 
 /**
@@ -952,35 +959,50 @@ export interface HostFormSchema {
 /** @internal */
 export function checkHostSchemas(raw: unknown, functions: string[] | null): Record<string, HostFormSchema> {
   // An empty map is an empty list to PHP's json_encode.
-  if (raw === undefined || (Array.isArray(raw) && raw.length === 0)) return {};
+  if (raw === undefined || (Array.isArray(raw) && raw.length === 0)) return {}
 
   const fail = (why: string): never => {
-    throw new Error(`[rsc-kit] ${HOST_FILE}: ${why}`);
-  };
+    throw new Error(`[rsc-kit] ${HOST_FILE}: ${why}`)
+  }
 
-  if (!isMap(raw)) fail('"schemas" must map a function name to { schema, messages }.');
+  if (!isMap(raw)) fail('"schemas" must map a function name to { schema, messages }.')
 
   for (const [name, entry] of Object.entries(raw as Record<string, unknown>)) {
-    if (functions && !functions.includes(name)) fail(`"schemas" names ${name}, which is not one of the backend's functions.`);
-    if (!isMap(entry) || !isMap(entry.schema)) fail(`"schemas"."${name}" must be { schema: <a JSON Schema object>, messages? }.`);
+    if (functions && !functions.includes(name))
+      fail(`"schemas" names ${name}, which is not one of the backend's functions.`)
+    if (!isMap(entry) || !isMap(entry.schema))
+      fail(`"schemas"."${name}" must be { schema: <a JSON Schema object>, messages? }.`)
 
-    const messages = (entry as Record<string, unknown>).messages;
+    const messages = (entry as Record<string, unknown>).messages
 
     if (messages !== undefined && !(Array.isArray(messages) && messages.length === 0)) {
-      const ok = isMap(messages) && Object.values(messages).every((m) => (Array.isArray(m) && m.length === 0) || (isMap(m) && Object.values(m).every((t) => typeof t === "string")));
+      const ok =
+        isMap(messages) &&
+        Object.values(messages).every(
+          (m) =>
+            (Array.isArray(m) && m.length === 0) || (isMap(m) && Object.values(m).every((t) => typeof t === 'string')),
+        )
 
-      if (!ok) fail(`"schemas"."${name}".messages must map a field to { keyword: message }.`);
+      if (!ok) fail(`"schemas"."${name}".messages must map a field to { keyword: message }.`)
     }
   }
 
   return Object.fromEntries(
-    Object.entries(raw as Record<string, { schema: JsonSchema; messages?: unknown }>).map(([name, { schema, messages }]) => [
-      name,
-      isMap(messages) && Object.keys(messages).length > 0
-        ? { schema, messages: Object.fromEntries(Object.entries(messages).filter(([, m]) => isMap(m))) as Record<string, Record<string, string>> }
-        : { schema },
-    ]),
-  );
+    Object.entries(raw as Record<string, { schema: JsonSchema; messages?: unknown }>).map(
+      ([name, { schema, messages }]) => [
+        name,
+        isMap(messages) && Object.keys(messages).length > 0
+          ? {
+              schema,
+              messages: Object.fromEntries(Object.entries(messages).filter(([, m]) => isMap(m))) as Record<
+                string,
+                Record<string, string>
+              >,
+            }
+          : { schema },
+      ],
+    ),
+  )
 }
 
 /**
@@ -990,103 +1012,131 @@ export function checkHostSchemas(raw: unknown, functions: string[] | null): Reco
  * to (action.ts, ActionStanding): a backend that does not say is one from
  * before the rule, and its actions are not built rather than assumed safe.
  */
-export type HostStanding = "guarded" | "public";
+export type HostStanding = 'guarded' | 'public'
 
 /** @internal */
 export function hostStandings(
   actions: HostActions,
   raw: unknown,
-  source: "manifest" | "option" = "manifest",
+  source: 'manifest' | 'option' = 'manifest',
 ): Record<string, HostStanding> {
-  const where = source === "manifest" ? HOST_FILE : "rscKit({ hostStandings })";
-  const targets = [...new Set(Object.values(actions).flatMap((exports) => Object.values(exports)))].sort();
+  const where = source === 'manifest' ? HOST_FILE : 'rscKit({ hostStandings })'
+  const targets = [...new Set(Object.values(actions).flatMap((exports) => Object.values(exports)))].sort()
 
   if (raw !== undefined && !isMap(raw)) {
     throw new Error(
-      `[rsc-kit] ${where}: ${source === "manifest" ? '"standings" ' : ""}must be an object of action names to "guarded" or "public".`,
-    );
+      `[rsc-kit] ${where}: ${source === 'manifest' ? '"standings" ' : ''}must be an object of action names to "guarded" or "public".`,
+    )
   }
 
-  const standings = (raw ?? {}) as Record<string, unknown>;
+  const standings = (raw ?? {}) as Record<string, unknown>
 
   for (const [name, standing] of Object.entries(standings)) {
-    if (standing !== "guarded" && standing !== "public") {
-      throw new Error(`[rsc-kit] ${where}: ${name} is ${JSON.stringify(standing)}; a standing is "guarded" or "public".`);
+    if (standing !== 'guarded' && standing !== 'public') {
+      throw new Error(
+        `[rsc-kit] ${where}: ${name} is ${JSON.stringify(standing)}; a standing is "guarded" or "public".`,
+      )
     }
   }
 
-  const missing = targets.filter((name) => standings[name] === undefined);
+  const missing = targets.filter((name) => standings[name] === undefined)
 
   if (missing.length > 0) {
     throw new Error(
-      `[rsc-kit] ${where} has no standing for ${missing.join(", ")}. Every backend action is guarded - a check ` +
-        "runs before it - or public, said where it is written. " +
-        (source === "manifest"
-          ? "Update rsc-kit/laravel or rsc-kit/go and run its manifest command; an action that is neither is refused there."
+      `[rsc-kit] ${where} has no standing for ${missing.join(', ')}. Every backend action is guarded - a check ` +
+        'runs before it - or public, said where it is written. ' +
+        (source === 'manifest'
+          ? 'Update rsc-kit/laravel or rsc-kit/go and run its manifest command; an action that is neither is refused there.'
           : 'Give each of hostActions\' targets one in hostStandings: "guarded" or "public".'),
-    );
+    )
   }
 
-  return standings as Record<string, HostStanding>;
+  return standings as Record<string, HostStanding>
 }
 
 function fileHostManifest(root: string): {
-  actions: HostActions;
-  functions: string[] | null;
-  types: Record<string, HostSignature>;
-  defs: Record<string, JsonSchema>;
-  validates: string[];
-  schemas: Record<string, HostFormSchema>;
-  sources: Record<string, HostSource>;
-  calls: string[] | null;
-  standings: Record<string, HostStanding>;
+  actions: HostActions
+  functions: string[] | null
+  types: Record<string, HostSignature>
+  defs: Record<string, JsonSchema>
+  validates: string[]
+  schemas: Record<string, HostFormSchema>
+  sources: Record<string, HostSource>
+  calls: string[] | null
+  standings: Record<string, HostStanding>
 } {
-  const path = join(root, HOST_FILE);
+  const path = join(root, HOST_FILE)
 
   if (!existsSync(path)) {
-    if (existsSync(join(root, "rsc-host-actions.json"))) {
+    if (existsSync(join(root, 'rsc-host-actions.json'))) {
       throw new Error(
-        "[rsc-kit] rsc-host-actions.json is the old manifest. The backend now writes " +
-          HOST_FILE + " - { actions, functions } - so update the adapter and run its manifest command.",
-      );
+        '[rsc-kit] rsc-host-actions.json is the old manifest. The backend now writes ' +
+          HOST_FILE +
+          ' - { actions, functions } - so update the adapter and run its manifest command.',
+      )
     }
 
-    return { actions: {}, functions: null, types: {}, defs: {}, validates: [], schemas: {}, sources: {}, calls: null, standings: {} };
+    return {
+      actions: {},
+      functions: null,
+      types: {},
+      defs: {},
+      validates: [],
+      schemas: {},
+      sources: {},
+      calls: null,
+      standings: {},
+    }
   }
 
-  let parsed: { actions?: unknown; functions?: unknown; types?: unknown; defs?: unknown; validates?: unknown; schemas?: unknown; sources?: unknown; calls?: unknown; standings?: unknown };
+  let parsed: {
+    actions?: unknown
+    functions?: unknown
+    types?: unknown
+    defs?: unknown
+    validates?: unknown
+    schemas?: unknown
+    sources?: unknown
+    calls?: unknown
+    standings?: unknown
+  }
 
   try {
-    parsed = JSON.parse(readFileSync(path, "utf-8")) as typeof parsed;
+    parsed = JSON.parse(readFileSync(path, 'utf-8')) as typeof parsed
   } catch (error) {
-    throw new Error(`[rsc-kit] Could not read ${HOST_FILE}: ${(error as Error).message}`);
+    throw new Error(`[rsc-kit] Could not read ${HOST_FILE}: ${(error as Error).message}`)
   }
 
   // An empty list is an empty map: PHP's json_encode writes an empty array
   // as [] whatever it was declared as.
   const actions = checkHostActions(
-    Array.isArray(parsed?.actions) && parsed.actions.length === 0 ? {} : parsed?.actions ?? {},
+    Array.isArray(parsed?.actions) && parsed.actions.length === 0 ? {} : (parsed?.actions ?? {}),
     HOST_FILE,
-  );
+  )
 
-  const standings = hostStandings(actions, parsed?.standings);
+  const standings = hostStandings(actions, parsed?.standings)
 
-  const functions = parsed?.functions;
+  const functions = parsed?.functions
 
-  if (functions !== undefined && (!Array.isArray(functions) || functions.some((n) => typeof n !== "string"))) {
-    throw new Error(`[rsc-kit] ${HOST_FILE}: "functions" must be an array of names.`);
+  if (functions !== undefined && (!Array.isArray(functions) || functions.some((n) => typeof n !== 'string'))) {
+    throw new Error(`[rsc-kit] ${HOST_FILE}: "functions" must be an array of names.`)
   }
 
-  const validates = parsed?.validates;
+  const validates = parsed?.validates
 
-  if (validates !== undefined && (!Array.isArray(validates) || validates.some((n) => typeof n !== "string"))) {
-    throw new Error(`[rsc-kit] ${HOST_FILE}: "validates" must be an array of function names.`);
+  if (validates !== undefined && (!Array.isArray(validates) || validates.some((n) => typeof n !== 'string'))) {
+    throw new Error(`[rsc-kit] ${HOST_FILE}: "validates" must be an array of function names.`)
   }
 
-  const calls = parsed?.calls;
+  const calls = parsed?.calls
 
-  if (calls !== undefined && (!Array.isArray(calls) || calls.length === 0 || calls.some((a) => typeof a !== "string"))) {
-    throw new Error(`[rsc-kit] ${HOST_FILE}: "calls" must be the arguments that make the manifest command answer calls.`);
+  if (
+    calls !== undefined &&
+    (!Array.isArray(calls) || calls.length === 0 || calls.some((a) => typeof a !== 'string'))
+  ) {
+    throw new Error(
+      `[rsc-kit] ${HOST_FILE}: "calls" must be the arguments that make the manifest command answer calls.`,
+    )
   }
 
   return {
@@ -1096,7 +1146,7 @@ function fileHostManifest(root: string): {
     defs: isMap(parsed?.defs) ? (parsed.defs as Record<string, JsonSchema>) : {},
     actions,
     // The reserved guard call is the engine's to make, not the app's.
-    functions: functions ? (functions as string[]).filter((n) => !n.startsWith("__rsc.")).sort() : null,
+    functions: functions ? (functions as string[]).filter((n) => !n.startsWith('__rsc.')).sort() : null,
     validates: (validates as string[] | undefined) ?? [],
     schemas: checkHostSchemas(parsed?.schemas, (functions as string[] | undefined) ?? null),
     // Only what a position can be read from. The editor's, and nothing the
@@ -1104,10 +1154,14 @@ function fileHostManifest(root: string): {
     sources: Object.fromEntries(
       Object.entries(isMap(parsed?.sources) ? parsed.sources : {}).filter(
         ([, at]) =>
-          isMap(at) && typeof at.file === "string" && at.file !== "" && Number.isInteger(at.line) && (at.line as number) > 0,
+          isMap(at) &&
+          typeof at.file === 'string' &&
+          at.file !== '' &&
+          Number.isInteger(at.line) &&
+          (at.line as number) > 0,
       ),
     ) as unknown as Record<string, HostSource>,
-  };
+  }
 }
 
 /**
@@ -1116,37 +1170,39 @@ function fileHostManifest(root: string): {
  * sent is a security header missing from every page.
  */
 export function normalisePageHeaders(raw: Record<string, string> | undefined): Record<string, string> {
-  if (raw === undefined) return {};
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw))
-    throw new Error("[rsc-kit] headers: an object of header names to values, as in { 'X-Frame-Options': 'DENY' }.");
+  if (raw === undefined) return {}
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw))
+    throw new Error("[rsc-kit] headers: an object of header names to values, as in { 'X-Frame-Options': 'DENY' }.")
 
-  const known = new Map(EDGE_HEADERS.map((name) => [name.toLowerCase(), name]));
+  const known = new Map(EDGE_HEADERS.map((name) => [name.toLowerCase(), name]))
   // The renderer's own: an asset is immutable, a guarded page no-store, and
   // the Link header is the document's early hints. One value for every
   // response would be wrong for most of them.
-  const owned = new Set(["cache-control", "link"]);
-  const headers: Record<string, string> = {};
+  const owned = new Set(['cache-control', 'link'])
+  const headers: Record<string, string> = {}
 
   for (const [name, value] of Object.entries(raw)) {
     if (owned.has(name.toLowerCase()))
-      throw new Error(`[rsc-kit] headers: ${name} is the renderer's to set per response. Set it in a middleware if a page needs its own.`);
+      throw new Error(
+        `[rsc-kit] headers: ${name} is the renderer's to set per response. Set it in a middleware if a page needs its own.`,
+      )
 
-    const canonical = known.get(name.toLowerCase());
+    const canonical = known.get(name.toLowerCase())
 
     if (!canonical)
       throw new Error(
-        `[rsc-kit] headers: ${JSON.stringify(name)} is not one an edge may send with a cached page (${EDGE_HEADERS.join(", ")}). Set it in a middleware instead, which runs per request.`,
-      );
+        `[rsc-kit] headers: ${JSON.stringify(name)} is not one an edge may send with a cached page (${EDGE_HEADERS.join(', ')}). Set it in a middleware instead, which runs per request.`,
+      )
 
-    if (typeof value !== "string" || value.trim() === "" || /[\r\n]/.test(value))
-      throw new Error(`[rsc-kit] headers: ${canonical} needs a value on one line, not ${JSON.stringify(value)}.`);
+    if (typeof value !== 'string' || value.trim() === '' || /[\r\n]/.test(value))
+      throw new Error(`[rsc-kit] headers: ${canonical} needs a value on one line, not ${JSON.stringify(value)}.`)
 
-    if (canonical in headers) throw new Error(`[rsc-kit] headers: ${canonical} is named twice.`);
+    if (canonical in headers) throw new Error(`[rsc-kit] headers: ${canonical} is named twice.`)
 
-    headers[canonical] = value.trim();
+    headers[canonical] = value.trim()
   }
 
-  return headers;
+  return headers
 }
 
 /**
@@ -1158,54 +1214,68 @@ export function normaliseBackendPaths(
   paths: readonly string[] | undefined,
   hostCallPath: string = DEFAULT_HOST_CALL_PATH,
 ): string[] {
-  const out: string[] = [];
+  const out: string[] = []
 
   for (const raw of paths ?? []) {
-    const given = typeof raw === "string" ? raw.trim() : "";
+    const given = typeof raw === 'string' ? raw.trim() : ''
 
-    if (!given.startsWith("/")) {
-      throw new Error(`[rsc-kit] backendPaths: ${JSON.stringify(raw)} is not a path. Each starts with a slash, as in '/auth'.`);
+    if (!given.startsWith('/')) {
+      throw new Error(
+        `[rsc-kit] backendPaths: ${JSON.stringify(raw)} is not a path. Each starts with a slash, as in '/auth'.`,
+      )
     }
 
     // After the slash check, so "/" is the root and not "not a path".
-    const path = given.replace(/\/+$/, "");
+    const path = given.replace(/\/+$/, '')
 
-    if (path === "") {
-      throw new Error("[rsc-kit] backendPaths: '/' is every url, and nothing would be left for this app. Name the prefixes the backend owns.");
+    if (path === '') {
+      throw new Error(
+        "[rsc-kit] backendPaths: '/' is every url, and nothing would be left for this app. Name the prefixes the backend owns.",
+      )
     }
 
-    if (path === "/_rsc" || path.startsWith("/_rsc/")) {
-      throw new Error(`[rsc-kit] backendPaths: ${JSON.stringify(raw)} is this package's own endpoint, which the renderer answers.`);
+    if (path === '/_rsc' || path.startsWith('/_rsc/')) {
+      throw new Error(
+        `[rsc-kit] backendPaths: ${JSON.stringify(raw)} is this package's own endpoint, which the renderer answers.`,
+      )
     }
 
     // A proxy routes these prefixes to the backend from outside, and the
     // host-call endpoint is for the renderer alone: named here, a proxy
     // reading the list would open it to every browser.
-    if (hostCallPath === path || hostCallPath.startsWith(path + "/")) {
-      throw new Error(`[rsc-kit] backendPaths: ${JSON.stringify(raw)} is the host-call endpoint (${hostCallPath}), which only the renderer calls. A proxy reading backendPaths would open it to browsers.`);
+    if (hostCallPath === path || hostCallPath.startsWith(path + '/')) {
+      throw new Error(
+        `[rsc-kit] backendPaths: ${JSON.stringify(raw)} is the host-call endpoint (${hostCallPath}), which only the renderer calls. A proxy reading backendPaths would open it to browsers.`,
+      )
     }
 
     if (/[?#*]/.test(path)) {
-      throw new Error(`[rsc-kit] backendPaths: ${JSON.stringify(raw)} is a prefix, not a pattern: no query, fragment or wildcard.`);
+      throw new Error(
+        `[rsc-kit] backendPaths: ${JSON.stringify(raw)} is a prefix, not a pattern: no query, fragment or wildcard.`,
+      )
     }
 
     // A whole segment in brackets is any one segment: '/login/[provider]' is
     // /login/google and what is under it. Not the first one - '/[team]' would
     // be every url - and not a catch-all, which a prefix already is.
-    const parts = path.slice(1).split("/");
+    const parts = path.slice(1).split('/')
 
     if (parts.some((part) => /[[\]]/.test(part) && !/^\[[A-Za-z_]\w*\]$/.test(part))) {
-      throw new Error(`[rsc-kit] backendPaths: ${JSON.stringify(raw)} has a bracket that is not a whole segment. A dynamic segment is '[name]', as in '/login/[provider]'; a prefix already covers everything under it, so there is no '[...rest]'.`);
+      throw new Error(
+        `[rsc-kit] backendPaths: ${JSON.stringify(raw)} has a bracket that is not a whole segment. A dynamic segment is '[name]', as in '/login/[provider]'; a prefix already covers everything under it, so there is no '[...rest]'.`,
+      )
     }
 
-    if (parts[0].startsWith("[")) {
-      throw new Error(`[rsc-kit] backendPaths: ${JSON.stringify(raw)} starts with a dynamic segment, which is every url of that depth and leaves none for this app. Start with a fixed segment, as in '/login/[provider]'.`);
+    if (parts[0].startsWith('[')) {
+      throw new Error(
+        `[rsc-kit] backendPaths: ${JSON.stringify(raw)} starts with a dynamic segment, which is every url of that depth and leaves none for this app. Start with a fixed segment, as in '/login/[provider]'.`,
+      )
     }
 
-    if (!out.includes(path)) out.push(path);
+    if (!out.includes(path)) out.push(path)
   }
 
-  return out;
+  return out
 }
 
 /**
@@ -1219,7 +1289,7 @@ export function normaliseBackendPaths(
  * prefetch, wherever the router meets one: a click, a redirect, a hover.
  */
 export function backendPatterns(paths: readonly string[]): string[] {
-  return paths.flatMap((path) => [path, `${path}/[...rest]`]);
+  return paths.flatMap((path) => [path, `${path}/[...rest]`])
 }
 
 /**
@@ -1230,7 +1300,7 @@ export function backendPatterns(paths: readonly string[]): string[] {
  * renderer, which reads them all, forwards it.
  */
 export function backendPrefixes(paths: readonly string[]): string[] {
-  return paths.filter((path) => !path.includes("["));
+  return paths.filter((path) => !path.includes('['))
 }
 
 /**
@@ -1240,22 +1310,29 @@ export function backendPrefixes(paths: readonly string[]): string[] {
  * written as it was and ended the type early, so routes.d.ts did not parse.
  */
 export function backendPathType(path: string): string {
-  if (!path.includes("[")) return JSON.stringify(path);
+  if (!path.includes('[')) return JSON.stringify(path)
 
-  return "`" + path.split(/\[[^\]]+\]/).map((text) => text.replace(/[`\\]|\$(?=\{)/g, "\\$&")).join("${string}") + "`";
+  return (
+    '`' +
+    path
+      .split(/\[[^\]]+\]/)
+      .map((text) => text.replace(/[`\\]|\$(?=\{)/g, '\\$&'))
+      .join('${string}') +
+    '`'
+  )
 }
 
 /** A backend path as the source of a RegExp: the prefix, at a segment boundary. */
 export function backendPathSource(path: string): string {
   return (
-    "^/" +
+    '^/' +
     path
       .slice(1)
-      .split("/")
-      .map((part) => (part.startsWith("[") ? "[^/]+" : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))
-      .join("/") +
-    "(?:/|$)"
-  );
+      .split('/')
+      .map((part) => (part.startsWith('[') ? '[^/]+' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+      .join('/') +
+    '(?:/|$)'
+  )
 }
 
 /**
@@ -1269,26 +1346,26 @@ export function backendPathSource(path: string): string {
  */
 /** rscKit({ subdomains }), checked: labels a host can have, without a slash, once each. */
 export function normaliseSubdomains(labels: unknown): string[] {
-  if (labels === undefined) return [];
-  if (!Array.isArray(labels)) throw new Error("[rsc-kit] subdomains: an array of directory names, as in ['merchant'].");
+  if (labels === undefined) return []
+  if (!Array.isArray(labels)) throw new Error("[rsc-kit] subdomains: an array of directory names, as in ['merchant'].")
 
-  const out: string[] = [];
+  const out: string[] = []
 
   for (const label of labels) {
-    const name = typeof label === "string" ? label.replace(/^\/+|\/+$/g, "") : "";
+    const name = typeof label === 'string' ? label.replace(/^\/+|\/+$/g, '') : ''
 
     if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(name)) {
       throw new Error(
         `[rsc-kit] subdomains: ${JSON.stringify(label)} is not a subdomain label. ` +
           "Name a top-level directory of app/ the way its host spells it: lower-case letters, digits and hyphens, as in 'merchant'.",
-      );
+      )
     }
 
-    if (name === "www") throw new Error("[rsc-kit] subdomains: 'www' is the site's own host, never a subdomain of it.");
-    if (!out.includes(name)) out.push(name);
+    if (name === 'www') throw new Error("[rsc-kit] subdomains: 'www' is the site's own host, never a subdomain of it.")
+    if (!out.includes(name)) out.push(name)
   }
 
-  return out;
+  return out
 }
 
 /**
@@ -1301,28 +1378,28 @@ export function subdomainProblem(
   labels: readonly string[],
   hasSiteHost: boolean,
 ): string | null {
-  if (labels.length === 0) return null;
+  if (labels.length === 0) return null
 
   if (!hasSiteHost) {
     return (
       "[rsc-kit] subdomains: a subdomain is one of the site's host, and the build does not know it. " +
-      "Pass it as rscKit({ hosts: [new URL(env.APP_URL).host] })."
-    );
+      'Pass it as rscKit({ hosts: [new URL(env.APP_URL).host] }).'
+    )
   }
 
   for (const label of labels) {
     const served = routes.some((route) => {
-      const first = route.segments.find((segment) => segment.type !== "host");
+      const first = route.segments.find((segment) => segment.type !== 'host')
 
-      return first?.type === "static" && first.value === label;
-    });
+      return first?.type === 'static' && first.value === label
+    })
 
     if (!served) {
-      return `[rsc-kit] subdomains: ${JSON.stringify(label)} has no page - add app/${label}/page.tsx, or a page under app/${label}/.`;
+      return `[rsc-kit] subdomains: ${JSON.stringify(label)} has no page - add app/${label}/page.tsx, or a page under app/${label}/.`
     }
   }
 
-  return null;
+  return null
 }
 
 /**
@@ -1332,17 +1409,17 @@ export function subdomainProblem(
  */
 export function backendPathOnSubdomain(paths: readonly string[], labels: readonly string[]): string | null {
   for (const path of paths) {
-    const first = path.slice(1).split("/")[0];
+    const first = path.slice(1).split('/')[0]
 
     if (labels.includes(first)) {
       return (
         `[rsc-kit] backendPaths: ${JSON.stringify(path)} is under app/${first}/, which subdomains serves on ${first}.<site>, ` +
-        `where its visitors send ${JSON.stringify(path.slice(first.length + 1) || "/")}. Name the backend's urls as visitors send them.`
-      );
+        `where its visitors send ${JSON.stringify(path.slice(first.length + 1) || '/')}. Name the backend's urls as visitors send them.`
+      )
     }
   }
 
-  return null;
+  return null
 }
 
 /**
@@ -1356,29 +1433,28 @@ export function pageUnderBackendPath(
   paths: readonly string[],
 ): string | null {
   for (const path of paths) {
-
-    const parts = path.slice(1).split("/");
+    const parts = path.slice(1).split('/')
 
     for (const route of routes) {
-      const segments = route.segments.filter((segment) => segment.type !== "host");
+      const segments = route.segments.filter((segment) => segment.type !== 'host')
 
-      if (segments.length < parts.length) continue;
+      if (segments.length < parts.length) continue
 
       const covered = parts.every((part, i) =>
-        part.startsWith("[") ? true : segments[i].type === "static" && segments[i].value === part,
-      );
+        part.startsWith('[') ? true : segments[i].type === 'static' && segments[i].value === part,
+      )
 
       if (covered) {
         return (
           `[rsc-kit] backendPaths: ${JSON.stringify(path)} takes ${patternOf(segments)} (${route.component}), which would never render: ` +
-          "a backend path is sent to the backend before any page is asked. " +
+          'a backend path is sent to the backend before any page is asked. ' +
           "Name the backend's urls one by one, or give them a prefix of their own, as in '/auth/[provider]'."
-        );
+        )
       }
     }
   }
 
-  return null;
+  return null
 }
 
 /**
@@ -1386,34 +1462,31 @@ export function pageUnderBackendPath(
  * still passing one does now. Refused by name in resolvePaths.
  */
 const REMOVED_OPTIONS: Record<string, string> = {
-  interceptManifestFile:
-    "remove it. Intercepted routes are found by the build, from the (.) folders under app/.",
+  interceptManifestFile: 'remove it. Intercepted routes are found by the build, from the (.) folders under app/.',
   routeConfig:
-    "remove it. A page that needs the request says so with `await connection()`, and a guard is a middleware.ts beside the page.",
+    'remove it. A page that needs the request says so with `await connection()`, and a guard is a middleware.ts beside the page.',
   packageAlias:
     "remove it and install @rsc-kit/core, which resolves by its own name. For another name, use Vite's resolve.alias.",
   devOrigin:
     "remove it. A backend in front of `vite dev` proxies the page and Vite's own urls alike (hotFile tells it where).",
   staticPayloads:
     "remove it. output: 'export' writes each page's payload as index.rsc and builds the client to ask for it.",
-};
+}
 
 function resolvePaths(options: RscKitOptions): void {
-  projectRoot = resolve(
-    options.projectRoot || process.env.RSC_PROJECT_ROOT || process.cwd(),
-  );
-  sourceDir = resolve(options.sourceDir || join(projectRoot, "src"));
+  projectRoot = resolve(options.projectRoot || process.env.RSC_PROJECT_ROOT || process.cwd())
+  sourceDir = resolve(options.sourceDir || join(projectRoot, 'src'))
   outDir = resolve(
     // .rsc-kit/: the one folder rsc-kit generates into - the types beside
     // the route table, the build report and the server entries - rather
     // than a second one beside it.
-    options.outDir || process.env.RSC_OUT_DIR || join(projectRoot, ".rsc-kit"),
-  );
-  appDir = join(sourceDir, "app");
+    options.outDir || process.env.RSC_OUT_DIR || join(projectRoot, '.rsc-kit'),
+  )
+  appDir = join(sourceDir, 'app')
 
   // Generated entries live under the (in-project) out dir so module resolution
   // can walk up to the project's node_modules (@vitejs/plugin-rsc, react, ...).
-  genDir = join(outDir, ".gen");
+  genDir = join(outDir, '.gen')
 
   // Not a migration guard — those are not worth carrying in a pre-release.
   // This is the silent-failure guard the rest of this file is written to be.
@@ -1426,17 +1499,15 @@ function resolvePaths(options: RscKitOptions): void {
   //
   // There is deliberately no check for `nitro`. It is gone from the type, and
   // a config still passing `nitro: true` is asking for exactly what it gets.
-  const removed = ["assetsDir", "assetsUrl"].filter(
-    (key) => (options as Record<string, unknown>)[key] !== undefined,
-  );
+  const removed = ['assetsDir', 'assetsUrl'].filter((key) => (options as Record<string, unknown>)[key] !== undefined)
 
   if (removed.length > 0) {
     throw new Error(
-      `[rsc-kit] ${removed.join(" and ")} ${removed.length === 1 ? "is" : "are"} no longer an option.\n\n` +
-        "Nitro publishes the browser assets to .output/public and serves them from its own\n" +
-        "root, so there is no prefix to set. That directory is the deployment — point nginx\n" +
-        "or a CDN at it if something other than the app should serve them.",
-    );
+      `[rsc-kit] ${removed.join(' and ')} ${removed.length === 1 ? 'is' : 'are'} no longer an option.\n\n` +
+        'Nitro publishes the browser assets to .output/public and serves them from its own\n' +
+        'root, so there is no prefix to set. That directory is the deployment — point nginx\n' +
+        'or a CDN at it if something other than the app should serve them.',
+    )
   }
 
   // The same guard for what a host driving the build from outside used to
@@ -1444,35 +1515,31 @@ function resolvePaths(options: RscKitOptions): void {
   // would build as if it had not - a page that was held back for its route
   // config is stored, an import by an alias resolves to nothing - and Vite
   // does not typecheck a config. Each names what to do instead.
-  const gone = Object.keys(REMOVED_OPTIONS).filter(
-    (key) => (options as Record<string, unknown>)[key] !== undefined,
-  );
+  const gone = Object.keys(REMOVED_OPTIONS).filter((key) => (options as Record<string, unknown>)[key] !== undefined)
 
   if (gone.length > 0) {
     throw new Error(
-      `[rsc-kit] ${gone.join(", ")} ${gone.length === 1 ? "is" : "are"} no longer an option of rscKit().\n\n` +
-        gone.map((key) => `  ${key}: ${REMOVED_OPTIONS[key]}`).join("\n"),
-    );
+      `[rsc-kit] ${gone.join(', ')} ${gone.length === 1 ? 'is' : 'are'} no longer an option of rscKit().\n\n` +
+        gone.map((key) => `  ${key}: ${REMOVED_OPTIONS[key]}`).join('\n'),
+    )
   }
 
   // Vite's own default. Nitro overrides it with .output/public, which is why
   // there is nothing here to configure.
-  publicAssetsDir = resolve(join(projectRoot, "dist/client"));
-  typesDir = join(projectRoot, ".rsc-kit");
-  hotFile = options.hotFile || process.env.RSC_HOT_FILE || "";
-  hostCallOptions = options.hostCall;
-  packageDir = resolve(
-    options.packageDir || process.env.RSC_PACKAGE_DIR || thisDir(),
-  );
-  subdomains = normaliseSubdomains(options.subdomains);
-  backendPaths = normaliseBackendPaths(options.backendPaths, hostCallPath(process.env, options.hostCall?.path));
-  hostGlobal = options.hostGlobal || process.env.RSC_HOST_GLOBAL || "rpc";
-  output = options.output || process.env.RSC_OUTPUT || "server";
-  exportPath = options.exportPath || "dist";
+  publicAssetsDir = resolve(join(projectRoot, 'dist/client'))
+  typesDir = join(projectRoot, '.rsc-kit')
+  hotFile = options.hotFile || process.env.RSC_HOT_FILE || ''
+  hostCallOptions = options.hostCall
+  packageDir = resolve(options.packageDir || process.env.RSC_PACKAGE_DIR || thisDir())
+  subdomains = normaliseSubdomains(options.subdomains)
+  backendPaths = normaliseBackendPaths(options.backendPaths, hostCallPath(process.env, options.hostCall?.path))
+  hostGlobal = options.hostGlobal || process.env.RSC_HOST_GLOBAL || 'rpc'
+  output = options.output || process.env.RSC_OUTPUT || 'server'
+  exportPath = options.exportPath || 'dist'
   // An export decides this for itself: the client has to ask for payloads by
   // url because there is no server to read a header, and the name it asks for
   // is the one the export writes.
-  staticPayloads = output === "export" ? "index.rsc" : "";
+  staticPayloads = output === 'export' ? 'index.rsc' : ''
 
   // A host driving the build out of process cannot pass an option, and may
   // prerender itself afterwards with paths only it knows.
@@ -1482,63 +1549,55 @@ function resolvePaths(options: RscKitOptions): void {
   // only opt-out is per page. RSC_PRERENDER=0 remains, internal: watch mode
   // sets it, and so does a host that drives the build out of process and
   // prerenders itself afterwards with paths only it knows.
-  prerenderAfterBuild = process.env.RSC_PRERENDER !== "0";
-  offline = options.offline === true;
-  typecheck = options.typecheck !== false;
-  hostsOption = options.hosts ?? [];
-  barrelImports = options.barrelImports !== false;
-  identify = options.identify !== false;
-  devOverlay = options.devOverlay !== false;
-  pageHeaders = normalisePageHeaders(options.headers);
-  contentSecurityPolicy = normaliseContentSecurityPolicy(options.contentSecurityPolicy);
+  prerenderAfterBuild = process.env.RSC_PRERENDER !== '0'
+  offline = options.offline === true
+  typecheck = options.typecheck !== false
+  hostsOption = options.hosts ?? []
+  barrelImports = options.barrelImports !== false
+  identify = options.identify !== false
+  devOverlay = options.devOverlay !== false
+  pageHeaders = normalisePageHeaders(options.headers)
+  contentSecurityPolicy = normaliseContentSecurityPolicy(options.contentSecurityPolicy)
 
-  if (contentSecurityPolicy && Object.keys(pageHeaders).some((name) => name.startsWith("Content-Security-Policy")))
+  if (contentSecurityPolicy && Object.keys(pageHeaders).some((name) => name.startsWith('Content-Security-Policy')))
     throw new Error(
       "[rsc-kit] contentSecurityPolicy and a Content-Security-Policy in headers are the same header twice. Keep contentSecurityPolicy: it adds what each page's inline code needs, which a fixed header cannot.",
-    );
+    )
   openapi = options.openapi
     ? (() => {
-        const { path, ...document } = typeof options.openapi === "object" ? options.openapi : {};
+        const { path, ...document } = typeof options.openapi === 'object' ? options.openapi : {}
 
-        return { path: path || "/openapi.json", document };
+        return { path: path || '/openapi.json', document }
       })()
-    : null;
-  inlineStylesheets = options.inlineStylesheets ?? "auto";
-  maxActionBody = options.maxActionBody;
-  trustedOrigins = options.trustedOrigins;
+    : null
+  inlineStylesheets = options.inlineStylesheets ?? 'auto'
+  maxActionBody = options.maxActionBody
+  trustedOrigins = options.trustedOrigins
   // One place, and it is the file. A plugin option as well would be the same
   // thing sayable in two places, which is the problem the file was moved to
   // solve rather than a convenience to keep beside it.
-  webManifestOptions = declaredManifest(join(sourceDir, "app"));
-  foundAssets = appAssets(join(sourceDir, "app"));
+  webManifestOptions = declaredManifest(join(sourceDir, 'app'))
+  foundAssets = appAssets(join(sourceDir, 'app'))
 
   // An app that put icons where they could be found has already listed them.
   // Writing them again in the manifest is the same set in two places, and the
   // one that goes stale is the one nobody looks at.
-  if (
-    webManifestOptions &&
-    !webManifestOptions.icons?.length &&
-    foundAssets.icons.length
-  ) {
+  if (webManifestOptions && !webManifestOptions.icons?.length && foundAssets.icons.length) {
     webManifestOptions = {
       ...webManifestOptions,
       icons: foundAssets.icons.map((icon) => icon.href),
-    };
+    }
   }
 
   // Screenshots the same way: found by name, their size and form factor read
   // from it when the manifest is written.
-  if (
-    webManifestOptions &&
-    !webManifestOptions.screenshots?.length &&
-    foundAssets.screenshots.length
-  ) {
+  if (webManifestOptions && !webManifestOptions.screenshots?.length && foundAssets.screenshots.length) {
     webManifestOptions = {
       ...webManifestOptions,
       screenshots: foundAssets.screenshots.map((shot) => shot.href),
-    };
+    }
   }
-  loadHostManifest(options, true);
+  loadHostManifest(options, true)
 }
 
 /**
@@ -1548,103 +1607,118 @@ function resolvePaths(options: RscKitOptions): void {
  * starting beside this one - `artisan dev` and a terminal - rewrote it with
  * the same bytes and restarted this server for nothing.
  */
-let hostFileText: string | null = null;
+let hostFileText: string | null = null
 
 function hostFileOnDisk(): string | null {
   try {
-    return readFileSync(join(projectRoot, HOST_FILE), "utf-8");
+    return readFileSync(join(projectRoot, HOST_FILE), 'utf-8')
   } catch {
-    return null;
+    return null
   }
 }
 
 function loadHostManifest(options: RscKitOptions, before = false): void {
-  hostFileText = hostFileOnDisk();
+  hostFileText = hostFileOnDisk()
 
-  let manifest: ReturnType<typeof fileHostManifest>;
+  let manifest: ReturnType<typeof fileHostManifest>
 
   try {
-    manifest = fileHostManifest(projectRoot);
+    manifest = fileHostManifest(projectRoot)
   } catch (error) {
     // Read as the plugin is made, before the backend's command has run: a
     // file it is about to write over - the old shape, from before an
     // upgrade - is not yet the backend's answer. The command's is, and is
     // checked when it lands.
-    if (!before || !options.hostManifest) throw error;
+    if (!before || !options.hostManifest) throw error
 
-    manifest = { actions: {}, functions: null, types: {}, defs: {}, validates: [], schemas: {}, sources: {}, calls: null, standings: {} };
+    manifest = {
+      actions: {},
+      functions: null,
+      types: {},
+      defs: {},
+      validates: [],
+      schemas: {},
+      sources: {},
+      calls: null,
+      standings: {},
+    }
   }
 
-  hostActions = options.hostActions ? checkHostActions(options.hostActions, "rscKit({ hostActions })") : manifest.actions;
+  hostActions = options.hostActions
+    ? checkHostActions(options.hostActions, 'rscKit({ hostActions })')
+    : manifest.actions
   hostActionStandings = {
     ...manifest.standings,
-    ...hostStandings(options.hostActions ? hostActions : {}, options.hostStandings ?? {}, "option"),
-  };
-  hostFunctions = manifest.functions;
-  hostTypes = manifest.types;
-  hostDefs = manifest.defs;
-  hostValidates = manifest.validates;
-  hostSchemas = manifest.schemas;
-  hostSources = manifest.sources;
-  hostCallsCommand = buildCallsCommand(options.hostManifest, manifest.calls);
+    ...hostStandings(options.hostActions ? hostActions : {}, options.hostStandings ?? {}, 'option'),
+  }
+  hostFunctions = manifest.functions
+  hostTypes = manifest.types
+  hostDefs = manifest.defs
+  hostValidates = manifest.validates
+  hostSchemas = manifest.schemas
+  hostSources = manifest.sources
+  hostCallsCommand = buildCallsCommand(options.hostManifest, manifest.calls)
 }
 
 /** @internal What answers rpc() during a build, or null when nothing does. */
-export function buildCallsCommand(spec: RscKitOptions["hostManifest"], declared: string[] | null): typeof hostCallsCommand {
-  if (!spec || spec.calls === false) return null;
+export function buildCallsCommand(
+  spec: RscKitOptions['hostManifest'],
+  declared: string[] | null,
+): typeof hostCallsCommand {
+  if (!spec || spec.calls === false) return null
 
-  const command = spec.calls ?? (declared ? [...spec.command, ...declared] : null);
+  const command = spec.calls ?? (declared ? [...spec.command, ...declared] : null)
 
-  return command?.length ? { command, cwd: spec.cwd ? resolve(projectRoot, spec.cwd) : projectRoot } : null;
+  return command?.length ? { command, cwd: spec.cwd ? resolve(projectRoot, spec.cwd) : projectRoot } : null
 }
 
 /** Run the backend's manifest command, once per process; see the option. */
 function runHostManifest(options: RscKitOptions, isBuild: boolean, again = false): void {
-  const spec = options.hostManifest;
+  const spec = options.hostManifest
 
-  if (!spec) return;
+  if (!spec) return
 
-  const ran = projectRoot + "\0" + spec.command.join("\0");
+  const ran = projectRoot + '\0' + spec.command.join('\0')
 
-  if (hostManifestRan.has(ran) && !again) return;
+  if (hostManifestRan.has(ran) && !again) return
 
-  hostManifestRan.add(ran);
+  hostManifestRan.add(ran)
 
-  const [command, ...args] = spec.command;
+  const [command, ...args] = spec.command
 
-  if (!command) throw new Error("[rsc-kit] hostManifest.command is empty.");
+  if (!command) throw new Error('[rsc-kit] hostManifest.command is empty.')
 
   const run = spawnSync(command, args, {
     cwd: spec.cwd ? resolve(projectRoot, spec.cwd) : projectRoot,
-    stdio: ["ignore", "inherit", "pipe"],
-    encoding: "utf-8",
-  });
+    stdio: ['ignore', 'inherit', 'pipe'],
+    encoding: 'utf-8',
+  })
 
   if (run.status === 0) {
-    loadHostManifest(options);
+    loadHostManifest(options)
 
-    return;
+    return
   }
 
   const message =
-    `the backend's manifest command failed (${spec.command.join(" ")}):\n` +
-    (run.error?.message ?? run.stderr ?? "").trim();
+    `the backend's manifest command failed (${spec.command.join(' ')}):\n` +
+    (run.error?.message ?? run.stderr ?? '').trim()
 
   // A build from a stale manifest ships stubs for functions the backend no
   // longer has; dev carries on with the one on disk, and says so.
-  if (isBuild) throw new Error(`[rsc-kit] ${message}`);
+  if (isBuild) throw new Error(`[rsc-kit] ${message}`)
 
-  log(`${message}\n  Using the ${HOST_FILE} already on disk.`);
+  log(`${message}\n  Using the ${HOST_FILE} already on disk.`)
 }
 
 interface Component {
-  name: string; // route-relative key, e.g. "app/page", "app/layout"
-  absPath: string;
-  alias: string; // safe JS identifier for the generated import
+  name: string // route-relative key, e.g. "app/page", "app/layout"
+  absPath: string
+  alias: string // safe JS identifier for the generated import
 }
 
 function log(...args: unknown[]): void {
-  console.error("[rsc-kit]", ...args);
+  console.error('[rsc-kit]', ...args)
 }
 
 /**
@@ -1658,12 +1732,12 @@ function log(...args: unknown[]): void {
  */
 function writeGenerated(path: string, content: string): void {
   try {
-    if (readFileSync(path, "utf-8") === content) return;
+    if (readFileSync(path, 'utf-8') === content) return
   } catch {
     // Not there yet.
   }
 
-  writeFileSync(path, content);
+  writeFileSync(path, content)
 }
 
 // ── The route manifest ───────────────────────────────────────────────────────
@@ -1683,26 +1757,26 @@ function writeGenerated(path: string, content: string): void {
  */
 
 /** The names a top-level parameter directory can have to bind the host rather than a path segment. */
-const HOST_SEGMENTS = new Set(["domain", "host"]);
+const HOST_SEGMENTS = new Set(['domain', 'host'])
 
 /** `[...path]` → catchAll, `[id]` → param, `[domain]` at the top → host, `(group)` → nothing at all. */
 export function urlSegments(componentName: string): RouteSegment[] {
-  const parts = componentName.split("/").slice(1, -1);
-  const segments: RouteSegment[] = [];
+  const parts = componentName.split('/').slice(1, -1)
+  const segments: RouteSegment[] = []
 
   for (const part of parts) {
     // A route group organises files without appearing in the url.
-    if (part.startsWith("(") && part.endsWith(")")) continue;
+    if (part.startsWith('(') && part.endsWith(')')) continue
     // A slot directory is not part of its page's url either.
-    if (part.startsWith("@")) continue;
+    if (part.startsWith('@')) continue
 
-    if (part.startsWith("[...") && part.endsWith("]")) {
-      segments.push({ type: "catchAll", value: part.slice(4, -1) });
-      continue;
+    if (part.startsWith('[...') && part.endsWith(']')) {
+      segments.push({ type: 'catchAll', value: part.slice(4, -1) })
+      continue
     }
 
-    if (part.startsWith("[") && part.endsWith("]")) {
-      const value = part.slice(1, -1);
+    if (part.startsWith('[') && part.endsWith(']')) {
+      const value = part.slice(1, -1)
 
       // At the top of app/ - the first segment the url has - a [domain] or a
       // [host] is the host's: bound from acme.example.com, never from
@@ -1710,10 +1784,10 @@ export function urlSegments(componentName: string): RouteSegment[] {
       // in Next: a port's app/[collection]/page.tsx was read as a tenant tree
       // and every collection url answered 404.
       segments.push({
-        type: segments.length === 0 && HOST_SEGMENTS.has(value) ? "host" : "param",
+        type: segments.length === 0 && HOST_SEGMENTS.has(value) ? 'host' : 'param',
         value,
-      });
-      continue;
+      })
+      continue
     }
 
     // An interception marker says which url this replaces, not what it is
@@ -1723,27 +1797,27 @@ export function urlSegments(componentName: string): RouteSegment[] {
     // for each time it is written, and (...) at the root. Every parent was
     // kept, so feed/@modal/(..)photo intercepted /feed/photo - a url the
     // app does not have - and never /photo.
-    const markers = /^(?:\(\.{1,3}\))+/.exec(part)?.[0] ?? "";
+    const markers = /^(?:\(\.{1,3}\))+/.exec(part)?.[0] ?? ''
 
-    if (markers.includes("(...)")) segments.length = 0;
-    else segments.splice(Math.max(0, segments.length - (markers.match(/\(\.\.\)/g)?.length ?? 0)));
+    if (markers.includes('(...)')) segments.length = 0
+    else segments.splice(Math.max(0, segments.length - (markers.match(/\(\.\.\)/g)?.length ?? 0)))
 
-    segments.push({ type: "static", value: part.slice(markers.length) });
+    segments.push({ type: 'static', value: part.slice(markers.length) })
   }
 
-  return segments;
+  return segments
 }
 
 /** Whether a component sits under an interception marker: (.) (..) (...) */
 function isIntercept(componentName: string): boolean {
-  return componentName.split("/").some((part) => /^\(\.{1,3}\)/.test(part));
+  return componentName.split('/').some((part) => /^\(\.{1,3}\)/.test(part))
 }
 
 /** The slot directory a component lives under, if any. */
 function slotOf(componentName: string): string | null {
-  const part = componentName.split("/").find((p) => p.startsWith("@"));
+  const part = componentName.split('/').find((p) => p.startsWith('@'))
 
-  return part ? part.slice(1) : null;
+  return part ? part.slice(1) : null
 }
 
 /**
@@ -1753,23 +1827,17 @@ function slotOf(componentName: string): string | null {
  * app/docs, which is the same rule the composition uses.
  */
 function routeManifest(): RouteManifest {
-  const names = [...components.keys()];
-  const dirOf = (name: string) => name.split("/").slice(0, -1).join("/");
+  const names = [...components.keys()]
+  const dirOf = (name: string) => name.split('/').slice(0, -1).join('/')
 
   // By path, not by string: 'app/slow3' begins with 'app/slow' as text and is
   // not inside it, which would hand /slow3 the loading state of /slow.
-  const isUnder = (dir: string, ancestor: string) =>
-    dir === ancestor || dir.startsWith(ancestor + "/");
+  const isUnder = (dir: string, ancestor: string) => dir === ancestor || dir.startsWith(ancestor + '/')
 
   const ancestors = (name: string, base: string) =>
     names
-      .filter(
-        (n) =>
-          n.endsWith("/" + base) &&
-          !isIntercept(n) &&
-          isUnder(dirOf(name), dirOf(n)),
-      )
-      .sort((a, b) => a.length - b.length);
+      .filter((n) => n.endsWith('/' + base) && !isIntercept(n) && isUnder(dirOf(name), dirOf(n)))
+      .sort((a, b) => a.length - b.length)
 
   /**
    * The sections a page can refresh by name: those beside it, then those beside
@@ -1787,8 +1855,8 @@ function routeManifest(): RouteManifest {
    */
   const sectionsOf = (name: string, layouts: string[]) =>
     [...new Set([dirOf(name), ...layouts.map(dirOf).reverse()])].flatMap((dir) =>
-      names.filter((n) => SECTION_FILE.test(n + ".tsx") && dirOf(n) === dir),
-    );
+      names.filter((n) => SECTION_FILE.test(n + '.tsx') && dirOf(n) === dir),
+    )
 
   /**
    * Host middleware named by a route.ts beside or above a page.
@@ -1809,28 +1877,24 @@ function routeManifest(): RouteManifest {
     // the engine runs is its default export; the names a host runs are its
     // `middleware` export, and a file may carry either or both. route.ts is
     // read too, for the apps written before middleware.ts could.
-    for (const file of ["middleware.ts", "middleware.tsx", "route.ts", "route.tsx"]) {
-      const path = join(absDir, file);
+    for (const file of ['middleware.ts', 'middleware.tsx', 'route.ts', 'route.tsx']) {
+      const path = join(absDir, file)
 
-      if (!existsSync(path)) continue;
+      if (!existsSync(path)) continue
 
-      const match = readFileSync(path, "utf-8").match(
-        /export\s+const\s+middleware\s*(?::[^=]+)?=\s*\[([^\]]*)\]/,
-      );
+      const match = readFileSync(path, 'utf-8').match(/export\s+const\s+middleware\s*(?::[^=]+)?=\s*\[([^\]]*)\]/)
 
-      if (!match) continue;
+      if (!match) continue
 
       // Each quoted literal, rather than splitting the list on commas: a
       // middleware name carries its arguments after a colon and those are
       // comma-separated too, so splitting turns 'throttle:60,1' into a
       // throttle of 60 and a middleware called 1.
-      return [...match[1].matchAll(/['"`]([^'"`]*)['"`]/g)]
-        .map((quoted) => quoted[1].trim())
-        .filter(Boolean);
+      return [...match[1].matchAll(/['"`]([^'"`]*)['"`]/g)].map((quoted) => quoted[1].trim()).filter(Boolean)
     }
 
-    return [];
-  };
+    return []
+  }
 
   /**
    * Every host middleware above and on a page, outermost first.
@@ -1841,69 +1905,65 @@ function routeManifest(): RouteManifest {
    * outermost point it was asked for.
    */
   const hostMiddleware = (dir: string): string[] => {
-    const parts = dir.split("/").filter(Boolean);
-    const found: string[] = [];
+    const parts = dir.split('/').filter(Boolean)
+    const found: string[] = []
 
     for (let depth = 0; depth <= parts.length; depth++) {
-      for (const name of middlewareIn(
-        join(sourceDir, ...parts.slice(0, depth)),
-      )) {
-        if (!found.includes(name)) found.push(name);
+      for (const name of middlewareIn(join(sourceDir, ...parts.slice(0, depth)))) {
+        if (!found.includes(name)) found.push(name)
       }
     }
 
-    return found;
-  };
+    return found
+  }
 
-  const routes: ManifestRoute[] = [];
-  const intercepts: ManifestIntercept[] = [];
+  const routes: ManifestRoute[] = []
+  const intercepts: ManifestIntercept[] = []
 
   for (const name of names) {
-    if (name.endsWith("/page") && isIntercept(name)) {
-      const slot = slotOf(name);
+    if (name.endsWith('/page') && isIntercept(name)) {
+      const slot = slotOf(name)
 
       if (slot) {
         const marker =
           name
-            .split("/")
+            .split('/')
             .find((p) => /^\(\.{1,3}\)/.test(p))
-            ?.match(/^\(\.{1,3}\)/)?.[0] ?? "(.)";
+            ?.match(/^\(\.{1,3}\)/)?.[0] ?? '(.)'
 
         intercepts.push({
           component: name,
           slot,
           segments: urlSegments(name),
           marker,
-        });
+        })
       }
 
-      continue;
+      continue
     }
 
-    if (!name.endsWith("/page") || slotOf(name)) continue;
+    if (!name.endsWith('/page') || slotOf(name)) continue
 
-    const slots: Record<string, string> = {};
+    const slots: Record<string, string> = {}
 
     for (const candidate of names) {
-      const slot = slotOf(candidate);
+      const slot = slotOf(candidate)
       // A slot belongs to the layout in the directory that declares it, so it
       // applies to a page only if that directory is on the page's path.
-      if (!slot || isIntercept(candidate) || !candidate.endsWith("/default"))
-        continue;
-      if (isUnder(dirOf(name), candidate.split("/@")[0]))
-        slots[slot] = candidate;
+      if (!slot || isIntercept(candidate) || !candidate.endsWith('/default')) continue
+      if (isUnder(dirOf(name), candidate.split('/@')[0])) slots[slot] = candidate
     }
 
-    const layouts = ancestors(name, "layout");
+    const layouts = ancestors(name, 'layout')
 
     routes.push({
       component: name,
       segments: urlSegments(name),
       layouts,
-      loadings: ancestors(name, "loading").map((n) => n),
-      errors: ancestors(name, "error"),
-      notFounds: ancestors(name, "not-found"),
-      middleware: ancestors(name, "middleware").map((n) => n),
+      loadings: ancestors(name, 'loading').map((n) => n),
+      errors: ancestors(name, 'error'),
+      notFounds: ancestors(name, 'not-found'),
+      middleware: ancestors(name, 'middleware').map((n) => n),
       slots,
       sections: sectionsOf(name, layouts),
       hostMiddleware: hostMiddleware(dirOf(name)),
@@ -1911,13 +1971,29 @@ function routeManifest(): RouteManifest {
       ...revalidateOf([...layouts, name].map((n) => components.get(n)!.absPath)),
       ...prerenderOf([...layouts, name].map((n) => components.get(n)!.absPath)),
       ...declaredName(components.get(name)!.absPath),
-    });
+    })
   }
 
-  const ownApis = [...apiRoutes.values()].filter((api) => !api.generated).map((api) => ({ name: api.name, segments: urlSegments(api.name) }));
-  const clash = samePageUrl(routes) ?? sameApiUrl(routes, ownApis) ?? unroutableSegment([...routes.map((route) => ({ file: route.component, segments: route.segments })), ...ownApis.map((api) => ({ file: api.name, segments: api.segments })), ...intercepts.map((entry) => ({ file: entry.component, segments: entry.segments }))]) ?? sameRouteName([...routes.map((route) => ({ file: route.component, routeName: route.routeName })), ...[...apiRoutes.values()].map((api) => ({ file: api.name, routeName: api.routeName }))]) ?? pageUnderBackendPath(routes, backendPaths) ?? subdomainProblem(routes, subdomains, siteHosts.length > 0) ?? backendPathOnSubdomain(backendPaths, subdomains);
+  const ownApis = [...apiRoutes.values()]
+    .filter((api) => !api.generated)
+    .map((api) => ({ name: api.name, segments: urlSegments(api.name) }))
+  const clash =
+    samePageUrl(routes) ??
+    sameApiUrl(routes, ownApis) ??
+    unroutableSegment([
+      ...routes.map((route) => ({ file: route.component, segments: route.segments })),
+      ...ownApis.map((api) => ({ file: api.name, segments: api.segments })),
+      ...intercepts.map((entry) => ({ file: entry.component, segments: entry.segments })),
+    ]) ??
+    sameRouteName([
+      ...routes.map((route) => ({ file: route.component, routeName: route.routeName })),
+      ...[...apiRoutes.values()].map((api) => ({ file: api.name, routeName: api.routeName })),
+    ]) ??
+    pageUnderBackendPath(routes, backendPaths) ??
+    subdomainProblem(routes, subdomains, siteHosts.length > 0) ??
+    backendPathOnSubdomain(backendPaths, subdomains)
 
-  if (clash) throw new Error(clash);
+  if (clash) throw new Error(clash)
 
   // What the build decided, for a host that has to act on it afterwards —
   // writing the site out, and knowing which filename the client will ask for.
@@ -1946,12 +2022,12 @@ function routeManifest(): RouteManifest {
       // The OpenAPI document is synthesised from nothing on disk.
       source: generated
         ? generated.file
-          ? relative(sourceDir, generated.file).replace(/\\/g, "/")
+          ? relative(sourceDir, generated.file).replace(/\\/g, '/')
           : undefined
-        : relative(sourceDir, absPath).replace(/\\/g, "/"),
+        : relative(sourceDir, absPath).replace(/\\/g, '/'),
       // A synthesised robots.txt or sitemap.xml runs no guard: it exists to be
       // read by anyone, and a guard on the root would 401 the crawler.
-      middleware: generated ? [] : ancestors(name, "middleware"),
+      middleware: generated ? [] : ancestors(name, 'middleware'),
       // And the host's, for the same reason: `export const middleware =
       // ['auth']` on a directory guards the route.ts files in it, or adding
       // an endpoint under a guarded path opened a hole in it.
@@ -1959,7 +2035,7 @@ function routeManifest(): RouteManifest {
       ...(crossOrigin ? { crossOrigin } : {}),
       ...(routeName ? { routeName } : {}),
     })),
-  };
+  }
 }
 
 /**
@@ -1978,30 +2054,24 @@ function routeManifest(): RouteManifest {
  * a line of output; silent costs the types.
  */
 function warnIfTypesUnreachable(): void {
-  const config = join(projectRoot, "tsconfig.json");
+  const config = join(projectRoot, 'tsconfig.json')
 
-  if (!existsSync(config)) return;
+  if (!existsSync(config)) return
 
   try {
     // Comments are legal in a tsconfig and JSON.parse does not take them.
-    const text = readFileSync(config, "utf-8").replace(
-      /\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm,
-      "$1",
-    );
-    const include = (JSON.parse(text) as { include?: unknown }).include;
+    const text = readFileSync(config, 'utf-8').replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '$1')
+    const include = (JSON.parse(text) as { include?: unknown }).include
 
-    if (!Array.isArray(include)) return;
+    if (!Array.isArray(include)) return
 
-    const covers = (what: string) =>
-      include.some(
-        (entry) => typeof entry === "string" && entry.includes(what),
-      );
+    const covers = (what: string) => include.some((entry) => typeof entry === 'string' && entry.includes(what))
 
-    if (!covers(".rsc-kit")) {
+    if (!covers('.rsc-kit')) {
       log(
         `tsconfig.json does not include .rsc-kit, where the generated types are written.\n` +
           `  Add ".rsc-kit/**/*" to "include", or typed routes and rpc() fall back to string.`,
-      );
+      )
     }
   } catch {
     // An unparseable tsconfig is the project's own problem, not this one's.
@@ -2032,27 +2102,27 @@ function warnIfTypesUnreachable(): void {
  * the browser ever finds out.
  */
 function writeHostBindings(manifest: RouteManifest): void {
-  mkdirSync(sourceDir, { recursive: true });
-  mkdirSync(typesDir, { recursive: true });
+  mkdirSync(sourceDir, { recursive: true })
+  mkdirSync(typesDir, { recursive: true })
 
   // The global is installed at runtime, so nothing in app source declares it
   // and a typecheck cannot see it. Written whether or not there are actions:
   // server components call it directly too.
-  writeHostGlobalTypes();
+  writeHostGlobalTypes()
 
   // The urls this build found, so a link to a page that does not exist fails
   // the typecheck instead of the browser.
-  writeGenerated(join(typesDir, "rsc-routes.d.ts"), renderRouteTypes(manifest));
+  writeGenerated(join(typesDir, 'rsc-routes.d.ts'), renderRouteTypes(manifest))
 
   // The bundle the host imports is generated, so nothing declares it. Written
   // here rather than left to the app: every app needs the identical file, and
   // an app-authored one goes stale — the first version named only RscEngine,
   // which typechecks a server and fails a prerender script.
-  writeGenerated(join(typesDir, "rsc-engine.d.ts"), ENGINE_TYPES);
+  writeGenerated(join(typesDir, 'rsc-engine.d.ts'), ENGINE_TYPES)
 
-  warnIfTypesUnreachable();
+  warnIfTypesUnreachable()
 
-  writeHostActions();
+  writeHostActions()
 }
 
 /**
@@ -2063,17 +2133,17 @@ function writeHostBindings(manifest: RouteManifest): void {
  * folder is the app's, and is left alone or, in the way, named.
  */
 function writeHostActions(): void {
-  const dir = join(sourceDir, HOST_ACTIONS_DIR);
-  const wanted = new Map(Object.keys(hostActions).map((module) => [join(dir, module + ".ts"), module]));
-  const ours = (file: string) => readFileSync(file, "utf-8").slice(0, 200).includes("@generated");
-  const flat = join(sourceDir, "server-actions.generated.ts");
+  const dir = join(sourceDir, HOST_ACTIONS_DIR)
+  const wanted = new Map(Object.keys(hostActions).map((module) => [join(dir, module + '.ts'), module]))
+  const ours = (file: string) => readFileSync(file, 'utf-8').slice(0, 200).includes('@generated')
+  const flat = join(sourceDir, 'server-actions.generated.ts')
 
-  if (existsSync(flat) && ours(flat)) rmSync(flat);
+  if (existsSync(flat) && ours(flat)) rmSync(flat)
 
   for (const file of tsFilesUnder(dir)) {
-    if (wanted.has(file) || !ours(file)) continue;
+    if (wanted.has(file) || !ours(file)) continue
 
-    rmSync(file);
+    rmSync(file)
   }
 
   for (const [file, module] of wanted) {
@@ -2081,21 +2151,21 @@ function writeHostActions(): void {
       throw new Error(
         `[rsc-kit] ${relative(projectRoot, file)} is the app's, and the backend's ${module} actions are written there. ` +
           `${HOST_ACTIONS_DIR}/ is the build's: move the file out of it.`,
-      );
+      )
     }
 
-    mkdirSync(dirname(file), { recursive: true });
-    writeGenerated(file, renderHostActions(module));
+    mkdirSync(dirname(file), { recursive: true })
+    writeGenerated(file, renderHostActions(module))
   }
 
   // Folders a removed module leaves empty, deepest first.
   if (existsSync(dir)) {
-    const folders = readdirSync(dir, { recursive: true, encoding: "utf-8" })
+    const folders = readdirSync(dir, { recursive: true, encoding: 'utf-8' })
       .map((f) => join(dir, f))
       .filter((f) => statSync(f).isDirectory())
-      .sort((a, b) => b.length - a.length);
+      .sort((a, b) => b.length - a.length)
 
-    for (const folder of [...folders, dir]) if (readdirSync(folder).length === 0) rmSync(folder, { recursive: true });
+    for (const folder of [...folders, dir]) if (readdirSync(folder).length === 0) rmSync(folder, { recursive: true })
   }
 }
 
@@ -2117,7 +2187,7 @@ declare module '*/dist/rsc/index.js' {
 
   export = engine
 }
-`;
+`
 
 /**
  * Render every route once and write what can be stored.
@@ -2134,24 +2204,22 @@ declare module '*/dist/rsc/index.js' {
  * same way so the output means the same thing either way.
  */
 function reportAllDynamic(): void {
-  const routes = routeManifest().routes;
+  const routes = routeManifest().routes
 
   for (const route of routes) {
     // The pattern rather than a url: nothing was rendered, so there are no
     // params and inventing one would name a page that may not exist.
     const path = route.segments
-      .map((segment) =>
-        segment.type === "static" ? segment.value : `[${segment.value}]`,
-      )
-      .join("/");
+      .map((segment) => (segment.type === 'static' ? segment.value : `[${segment.value}]`))
+      .join('/')
 
-    console.log(`  \u0192  /${path}`);
+    console.log(`  \u0192  /${path}`)
   }
 
   console.log(`
   \u0192  (Dynamic)            server-rendered on demand
 
-  ${routes.length} dynamic — prerendering is off`);
+  ${routes.length} dynamic — prerendering is off`)
 }
 
 /**
@@ -2229,7 +2297,7 @@ ${
 // before anything here can call respondWith on it.
 self.importScripts(${JSON.stringify(swExtra)})
 `
-    : ""
+    : ''
 }
 
 // How long one install-time fetch may take. An install is pending until every
@@ -2637,7 +2705,7 @@ self.addEventListener('fetch', (event) => {
       }),
   )
 })
-`;
+`
 
 /**
  * Write the worker beside the assets it caches.
@@ -2671,12 +2739,12 @@ self.addEventListener('fetch', (event) => {
  * it. The file is a literal object by contract, which is all that has to parse.
  */
 export function declaredManifest(appDir: string): WebManifestOptions | null {
-  for (const extension of ["ts", "tsx", "js", "mjs"]) {
-    const file = join(appDir, `manifest.${extension}`);
+  for (const extension of ['ts', 'tsx', 'js', 'mjs']) {
+    const file = join(appDir, `manifest.${extension}`)
 
-    if (!existsSync(file)) continue;
+    if (!existsSync(file)) continue
 
-    const source = readFileSync(file, "utf-8");
+    const source = readFileSync(file, 'utf-8')
     // The object literal after `export default`, with a `satisfies` or `as`
     // annotation tolerated after it — which is how anyone who wants the type
     // checked will actually write the file, and getting that wrong would refuse
@@ -2685,32 +2753,29 @@ export function declaredManifest(appDir: string): WebManifestOptions | null {
     // A manifest that is not a literal — computed, imported from elsewhere — is
     // refused loudly rather than silently ignored, because the failure would
     // otherwise be an app that is simply not installable with nothing said.
-    const match =
-      /export\s+default\s+(\{[\s\S]*\})(?:\s+(?:satisfies|as)\s+[\w.<>\[\]| ]+)?\s*;?\s*$/.exec(
-        source.trim(),
-      );
+    const match = /export\s+default\s+(\{[\s\S]*\})(?:\s+(?:satisfies|as)\s+[\w.<>\[\]| ]+)?\s*;?\s*$/.exec(
+      source.trim(),
+    )
 
     if (!match) {
       throw new Error(
         `[rsc-kit] app/manifest.${extension} must default-export an object literal.\n` +
-          "It is read at build time, before there is a module graph to evaluate it in, so it " +
-          "cannot be computed or imported from elsewhere.",
-      );
+          'It is read at build time, before there is a module graph to evaluate it in, so it ' +
+          'cannot be computed or imported from elsewhere.',
+      )
     }
 
     try {
       // Function rather than JSON.parse: the file is TypeScript source with
       // unquoted keys, trailing commas and comments in it, none of which JSON
       // accepts and all of which are ordinary in a file a person edits.
-      return new Function(`return (${match[1]})`)() as WebManifestOptions;
+      return new Function(`return (${match[1]})`)() as WebManifestOptions
     } catch (error) {
-      throw new Error(
-        `[rsc-kit] Could not read app/manifest.${extension}: ${(error as Error).message}`,
-      );
+      throw new Error(`[rsc-kit] Could not read app/manifest.${extension}: ${(error as Error).message}`)
     }
   }
 
-  return null;
+  return null
 }
 
 /**
@@ -2722,56 +2787,53 @@ export function declaredManifest(appDir: string): WebManifestOptions | null {
  * deployed, and a link into a source tree that is not deployed points nowhere.
  */
 function copyAppAssets(clientDir: string): void {
-  if (!existsSync(clientDir)) return;
+  if (!existsSync(clientDir)) return
 
   for (const file of rootFiles) {
-    copyFileSync(join(sourceDir, "app", file), join(clientDir, file));
+    copyFileSync(join(sourceDir, 'app', file), join(clientDir, file))
   }
 
-  const all = allAppAssets(foundAssets);
+  const all = allAppAssets(foundAssets)
 
-  if (all.length === 0) return;
+  if (all.length === 0) return
 
   for (const asset of all) {
-    const to = join(clientDir, assetFile(asset.href.slice(1)));
+    const to = join(clientDir, assetFile(asset.href.slice(1)))
 
-    mkdirSync(dirname(to), { recursive: true });
-    copyFileSync(join(sourceDir, "app", asset.file), to);
+    mkdirSync(dirname(to), { recursive: true })
+    copyFileSync(join(sourceDir, 'app', asset.file), to)
   }
 
-  log(`icons: ${all.length} copied from app/`);
+  log(`icons: ${all.length} copied from app/`)
 
   // A launch screen whose size no device has would be a media query that
   // matches nothing - served, linked from no page, shown to no one. Named
   // here, with the sizes that do exist a click away in the guide.
-  const unmatched = foundAssets.appleSplash.filter((splash) => splash.media === null).map((splash) => splash.file);
+  const unmatched = foundAssets.appleSplash.filter((splash) => splash.media === null).map((splash) => splash.file)
 
   if (unmatched.length) {
     log(
-      `apple-splash: ${unmatched.join(", ")} ${unmatched.length === 1 ? "matches" : "match"} no iPhone or iPad screen, ` +
+      `apple-splash: ${unmatched.join(', ')} ${unmatched.length === 1 ? 'matches' : 'match'} no iPhone or iPad screen, ` +
         "so no page links to it. Name each file by the device's size in pixels, portrait or landscape - " +
-        "apple-splash-1179x2556.png is an iPhone 15. The sizes are in the PWA guide.",
-    );
+        'apple-splash-1179x2556.png is an iPhone 15. The sizes are in the PWA guide.',
+    )
   }
 }
 
-function writeWebManifest(
-  clientDir: string,
-  options: WebManifestOptions,
-): void {
-  if (!existsSync(clientDir)) return;
+function writeWebManifest(clientDir: string, options: WebManifestOptions): void {
+  if (!existsSync(clientDir)) return
 
-  writeFileSync(join(clientDir, MANIFEST_PATH.slice(1)), webManifest(options));
+  writeFileSync(join(clientDir, MANIFEST_PATH.slice(1)), webManifest(options))
 
-  const warning = manifestWarning(options);
+  const warning = manifestWarning(options)
 
-  if (warning) log(warning);
+  if (warning) log(warning)
   else if (!options.screenshots?.length)
     log(
       `manifest: ${options.name} is installable. Chrome shows its basic install sheet; ` +
-        "a screenshot-wide-*.png and screenshot-narrow-*.png in app/ get the richer one.",
-    );
-  else log(`manifest: ${options.name} is installable`);
+        'a screenshot-wide-*.png and screenshot-narrow-*.png in app/ get the richer one.',
+    )
+  else log(`manifest: ${options.name} is installable`)
 }
 
 /**
@@ -2783,15 +2845,12 @@ function writeWebManifest(
  * precached and found wanting at the one moment it matters, and the build says
  * which read did it.
  */
-export function offlineFallback(
-  frozen: string[],
-  results: PrerenderResult[],
-): string | null {
-  const found = results.find((r) => r.url === "/offline");
+export function offlineFallback(frozen: string[], results: PrerenderResult[]): string | null {
+  const found = results.find((r) => r.url === '/offline')
 
-  if (!found) return null;
+  if (!found) return null
 
-  if (!frozen.includes("/offline")) {
+  if (!frozen.includes('/offline')) {
     // The reason already reads "dynamic — called cookies()", and this sentence
     // has said "not stored" by the time it gets there, so the prefix would say
     // it twice with a dash in the middle of both. A shell's reason is a
@@ -2799,22 +2858,22 @@ export function offlineFallback(
     // request; the rest is stored" - and takes no "it" in front, and the
     // part about the rest being stored is not the point here.
     const why =
-      found.type === "shell"
-        ? (found.reason?.replace(/; the rest is stored$/, "") ?? null)
+      found.type === 'shell'
+        ? (found.reason?.replace(/; the rest is stored$/, '') ?? null)
         : found.reason
-          ? "it " + found.reason.replace(/^dynamic — /, "")
-          : null;
+          ? 'it ' + found.reason.replace(/^dynamic — /, '')
+          : null
 
     log(
-      "offline: /offline cannot be the fallback" +
-        (why ? `, because ${why}` : "") +
-        ". A fallback has to be servable with no network at all.",
-    );
+      'offline: /offline cannot be the fallback' +
+        (why ? `, because ${why}` : '') +
+        '. A fallback has to be servable with no network at all.',
+    )
 
-    return null;
+    return null
   }
 
-  return "/offline";
+  return '/offline'
 }
 
 /**
@@ -2831,13 +2890,13 @@ export function offlineFallback(
  * file is there or it is not.
  */
 function copyServiceWorkerExtra(clientDir: string): string | null {
-  const source = join(sourceDir, "app", "sw.js");
+  const source = join(sourceDir, 'app', 'sw.js')
 
-  if (!existsSync(source)) return null;
+  if (!existsSync(source)) return null
 
-  copyFileSync(source, join(clientDir, "sw-app.js"));
+  copyFileSync(source, join(clientDir, 'sw-app.js'))
 
-  return "/sw-app.js";
+  return '/sw-app.js'
 }
 
 /**
@@ -2852,10 +2911,10 @@ function copyServiceWorkerExtra(clientDir: string): string | null {
  * browser ever renders.
  */
 export function bootsTheApp(file: string): boolean {
-  if (/\.(?:m?js|css|woff2?|webmanifest|json)$/i.test(file)) return !/\.wasm\.js$/i.test(file);
-  if (/(?:^|\/)(?:icon|apple-icon|favicon)[^/]*\.(?:png|ico|svg)$/i.test(file)) return true;
+  if (/\.(?:m?js|css|woff2?|webmanifest|json)$/i.test(file)) return !/\.wasm\.js$/i.test(file)
+  if (/(?:^|\/)(?:icon|apple-icon|favicon)[^/]*\.(?:png|ico|svg)$/i.test(file)) return true
 
-  return false;
+  return false
 }
 
 /**
@@ -2872,33 +2931,33 @@ export function bootsTheApp(file: string): boolean {
  * that changes what the worker holds is a new worker.
  */
 export function workerVersion(precache: string[], storedDir: string | null): string {
-  const version = createHash("sha256");
+  const version = createHash('sha256')
 
-  version.update(precache.join("\n"));
+  version.update(precache.join('\n'))
 
   if (storedDir && existsSync(storedDir)) {
-    const stored: string[] = [];
+    const stored: string[] = []
     const walkStored = (dir: string): void => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const path = join(dir, entry.name);
+        const path = join(dir, entry.name)
 
-        if (entry.isDirectory()) walkStored(path);
+        if (entry.isDirectory()) walkStored(path)
         // Not a revalidate page's build copy: the worker never serves one
         // cache-first, and its bytes - its builtAt above all - change on
         // every build, which made every build a new worker.
-        else if (!entry.name.includes(".isr.")) stored.push(path);
+        else if (!entry.name.includes('.isr.')) stored.push(path)
       }
-    };
+    }
 
-    walkStored(storedDir);
+    walkStored(storedDir)
 
     for (const path of stored.sort()) {
-      version.update("\n" + relative(storedDir, path) + "\n");
-      version.update(readFileSync(path));
+      version.update('\n' + relative(storedDir, path) + '\n')
+      version.update(readFileSync(path))
     }
   }
 
-  return version.digest("hex").slice(0, 12);
+  return version.digest('hex').slice(0, 12)
 }
 
 /**
@@ -2914,30 +2973,30 @@ export function workerVersion(precache: string[], storedDir: string | null): str
  * made to reload for either.
  */
 export function edgeBuildId(clientBuild: string, storedDir: string): string {
-  const id = createHash("sha256");
+  const id = createHash('sha256')
 
-  id.update(clientBuild);
+  id.update(clientBuild)
 
-  const pages: string[] = [];
+  const pages: string[] = []
   const walk = (dir: string): void => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const path = join(dir, entry.name);
+      const path = join(dir, entry.name)
 
-      if (entry.isDirectory()) walk(path);
+      if (entry.isDirectory()) walk(path)
       // A revalidate page's build copy is data the edge refreshes on its own
       // clock, not the build's shape: its bytes change with the data.
-      else if (/\.(?:html|postponed\.json)$/.test(entry.name) && !entry.name.includes(".isr.")) pages.push(path);
+      else if (/\.(?:html|postponed\.json)$/.test(entry.name) && !entry.name.includes('.isr.')) pages.push(path)
     }
-  };
-
-  if (existsSync(storedDir)) walk(storedDir);
-
-  for (const path of pages.sort()) {
-    id.update("\n" + relative(storedDir, path) + "\n");
-    id.update(readFileSync(path));
   }
 
-  return id.digest("hex").slice(0, 16);
+  if (existsSync(storedDir)) walk(storedDir)
+
+  for (const path of pages.sort()) {
+    id.update('\n' + relative(storedDir, path) + '\n')
+    id.update(readFileSync(path))
+  }
+
+  return id.digest('hex').slice(0, 16)
 }
 
 /**
@@ -2959,47 +3018,48 @@ export function storedPayloadAssets(
   clientDir: string,
   pages: readonly { path: string; key: string }[],
 ): string[] {
-  const done: string[] = [];
-  const attribute = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const done: string[] = []
+  const attribute = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
   for (const { path, key } of pages) {
-    const htmlFile = join(staticDir, `${key}.html`);
-    const flightFile = join(staticDir, `${key}.flight`);
+    const htmlFile = join(staticDir, `${key}.html`)
+    const flightFile = join(staticDir, `${key}.flight`)
 
-    if (!existsSync(htmlFile) || !existsSync(flightFile)) continue;
+    if (!existsSync(htmlFile) || !existsSync(flightFile)) continue
 
-    const html = readFileSync(htmlFile, "utf8");
-    const at = html.indexOf("</head>");
+    const html = readFileSync(htmlFile, 'utf8')
+    const at = html.indexOf('</head>')
 
-    if (at === -1) continue;
+    if (at === -1) continue
 
-    const flight = readFileSync(flightFile);
-    const name = `${createHash("sha256").update(flight).digest("hex").slice(0, 16)}.rsc`;
-    const url = `/assets/_rsc/${name}`;
+    const flight = readFileSync(flightFile)
+    const name = `${createHash('sha256').update(flight).digest('hex').slice(0, 16)}.rsc`
+    const url = `/assets/_rsc/${name}`
 
-    mkdirSync(join(clientDir, "assets", "_rsc"), { recursive: true });
-    writeFileSync(join(clientDir, "assets", "_rsc", name), flight);
+    mkdirSync(join(clientDir, 'assets', '_rsc'), { recursive: true })
+    writeFileSync(join(clientDir, 'assets', '_rsc', name), flight)
 
-    let layouts: string[] = [];
+    let layouts: string[] = []
 
     try {
-      layouts = (JSON.parse(readFileSync(join(staticDir, `${key}.meta.json`), "utf8")) as { layouts?: string[] }).layouts ?? [];
+      layouts =
+        (JSON.parse(readFileSync(join(staticDir, `${key}.meta.json`), 'utf8')) as { layouts?: string[] }).layouts ?? []
     } catch {
-      continue;
+      continue
     }
 
     writeFileSync(
       htmlFile,
       html.slice(0, at) +
         `<link rel="preload" as="fetch" crossorigin="" href="${attribute(url)}"/>` +
-        `<meta name="rsc-kit:payload" content="${attribute(url)}" data-layouts="${attribute(layouts.join(","))}"/>` +
+        `<meta name="rsc-kit:payload" content="${attribute(url)}" data-layouts="${attribute(layouts.join(','))}"/>` +
         html.slice(at),
-    );
+    )
 
-    done.push(path);
+    done.push(path)
   }
 
-  return done;
+  return done
 }
 
 function writeServiceWorker(
@@ -3010,45 +3070,42 @@ function writeServiceWorker(
   // bytes are part of what a version is - see below.
   storedDir: string | null = null,
 ): void {
-  if (!existsSync(clientDir)) return;
+  if (!existsSync(clientDir)) return
 
   // Before the walk, so it lands in the precache with everything else. The
   // worker importScripts it while evaluating, which is the one moment it cannot
   // go to the network for it — a worker whose import fails does not start, and
   // then nothing is cached at all.
-  const extra = copyServiceWorkerExtra(clientDir);
+  const extra = copyServiceWorkerExtra(clientDir)
 
-  const files: string[] = [];
+  const files: string[] = []
 
   const walk = (dir: string, prefix: string): void => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       // Not itself, and not a map: a debugger asks for those, a visitor does
       // not, and precaching them doubles what an install costs.
-      if (entry.name === "sw.js" || entry.name.endsWith(".map")) continue;
+      if (entry.name === 'sw.js' || entry.name.endsWith('.map')) continue
 
-      const path = join(dir, entry.name);
+      const path = join(dir, entry.name)
 
-      if (entry.isDirectory()) walk(path, `${prefix}${entry.name}/`);
-      else if (bootsTheApp(`${prefix}${entry.name}`)) files.push(`${prefix}${entry.name}`);
+      if (entry.isDirectory()) walk(path, `${prefix}${entry.name}/`)
+      else if (bootsTheApp(`${prefix}${entry.name}`)) files.push(`${prefix}${entry.name}`)
     }
-  };
+  }
 
-  walk(clientDir, "");
+  walk(clientDir, '')
 
-  const precache = ["/", ...files.map((file) => `/${file}`)].sort();
+  const precache = ['/', ...files.map((file) => `/${file}`)].sort()
 
-  const versionHash = workerVersion(precache, storedDir);
+  const versionHash = workerVersion(precache, storedDir)
 
-  writeFileSync(
-    join(clientDir, "sw.js"),
-    SERVICE_WORKER(versionHash, precache, frozen, offlineUrl, extra),
-  );
+  writeFileSync(join(clientDir, 'sw.js'), SERVICE_WORKER(versionHash, precache, frozen, offlineUrl, extra))
 
   log(
     `offline: ${precache.length} files precached as rsc-kit-${versionHash}` +
-      (offlineUrl ? `, falling back to ${offlineUrl}` : "") +
-      (extra ? ", with app/sw.js" : ""),
-  );
+      (offlineUrl ? `, falling back to ${offlineUrl}` : '') +
+      (extra ? ', with app/sw.js' : ''),
+  )
 }
 
 /**
@@ -3063,13 +3120,13 @@ function writeServiceWorker(
  * prints.
  */
 function resolveRscBundle(dir: string): string | null {
-  for (const name of ["index.js", "index.mjs"]) {
-    const candidate = join(dir, name);
+  for (const name of ['index.js', 'index.mjs']) {
+    const candidate = join(dir, name)
 
-    if (existsSync(candidate)) return candidate;
+    if (existsSync(candidate)) return candidate
   }
 
-  return null;
+  return null
 }
 
 /**
@@ -3078,83 +3135,87 @@ function resolveRscBundle(dir: string): string | null {
  * Only the app's: the engine registers a few of its own and they are not the
  * project's to be warned about.
  */
-function knownActionsOf(
-  config: { plugins: readonly unknown[] },
-  root: string,
-): KnownAction[] {
-  const api = getPluginApi(config as never);
-  const metaMap = api?.manager?.serverReferences?.metaMap;
+function knownActionsOf(config: { plugins: readonly unknown[] }, root: string): KnownAction[] {
+  const api = getPluginApi(config as never)
+  const metaMap = api?.manager?.serverReferences?.metaMap
 
-  if (!metaMap) return [];
+  if (!metaMap) return []
 
-  const out: KnownAction[] = [];
+  const out: KnownAction[] = []
 
   for (const meta of metaMap.values()) {
-    if (meta.importId.includes("/node_modules/")) continue;
+    if (meta.importId.includes('/node_modules/')) continue
 
-    const file = relative(root, meta.importId.split("?")[0] ?? meta.importId);
+    const file = relative(root, meta.importId.split('?')[0] ?? meta.importId)
 
     for (const name of meta.exportNames) {
-      out.push({ id: `${meta.referenceKey}#${name}`, name, file });
+      out.push({ id: `${meta.referenceKey}#${name}`, name, file })
     }
   }
 
-  return out;
+  return out
 }
 
 /** One action as the build found it: where it is, and who may call it. */
 export interface AuditedAction {
-  id: string;
-  name: string;
-  file: string;
-  client: boolean;
-  query: boolean;
+  id: string
+  name: string
+  file: string
+  client: boolean
+  query: boolean
   /** action.ts's ActionStanding, with a backend action's own read from rsc-host.json. */
-  standing: "guarded" | "public" | "engine" | "undeclared";
+  standing: 'guarded' | 'public' | 'engine' | 'undeclared'
   /** Declared its input with `.input()`. */
-  input: boolean;
+  input: boolean
   /** Declared bound arguments with `.args()`. */
-  args: boolean;
+  args: boolean
 }
 
-async function auditActions(
-  engine: unknown,
-  known: KnownAction[],
-): Promise<AuditedAction[]> {
+async function auditActions(engine: unknown, known: KnownAction[]): Promise<AuditedAction[]> {
   const audit = (
     engine as {
-      auditActions?: (
-        ids: string[],
-      ) => Promise<{ id: string; client: boolean; query: boolean; standing: string; input: boolean; args: boolean; target: string | null }[]>;
+      auditActions?: (ids: string[]) => Promise<
+        {
+          id: string
+          client: boolean
+          query: boolean
+          standing: string
+          input: boolean
+          args: boolean
+          target: string | null
+        }[]
+      >
     }
-  ).auditActions;
+  ).auditActions
 
-  if (!audit || known.length === 0) return [];
+  if (!audit || known.length === 0) return []
 
-  const byId = new Map(known.map((k) => [k.id, k]));
+  const byId = new Map(known.map((k) => [k.id, k]))
 
   // The engine's own action is never the app's to be told about.
-  return (await audit(known.map((k) => k.id))).filter((a) => a.standing !== "engine").map((a) => {
-    const at = byId.get(a.id)!;
-    // A backend's stub stands as the backend declared it. One rsc-host.json
-    // does not name - written by hand, or from an option - is not declared.
-    const standing =
-      a.standing === "host"
-        ? (a.target !== null ? hostActionStandings[a.target] : undefined) ?? "undeclared"
-        : (a.standing as AuditedAction["standing"]);
+  return (await audit(known.map((k) => k.id)))
+    .filter((a) => a.standing !== 'engine')
+    .map((a) => {
+      const at = byId.get(a.id)!
+      // A backend's stub stands as the backend declared it. One rsc-host.json
+      // does not name - written by hand, or from an option - is not declared.
+      const standing =
+        a.standing === 'host'
+          ? ((a.target !== null ? hostActionStandings[a.target] : undefined) ?? 'undeclared')
+          : (a.standing as AuditedAction['standing'])
 
-    return {
-      ...at,
-      // The backend's own name, which is what its author knows it by.
-      name: a.standing === "host" && a.target !== null ? a.target : at.name,
-      file: a.standing === "host" ? "backend" : at.file,
-      client: a.client,
-      query: a.query,
-      standing,
-      input: a.input,
-      args: a.args,
-    };
-  });
+      return {
+        ...at,
+        // The backend's own name, which is what its author knows it by.
+        name: a.standing === 'host' && a.target !== null ? a.target : at.name,
+        file: a.standing === 'host' ? 'backend' : at.file,
+        client: a.client,
+        query: a.query,
+        standing,
+        input: a.input,
+        args: a.args,
+      }
+    })
 }
 
 /**
@@ -3168,60 +3229,62 @@ async function auditActions(
  * $$hoist_<n>_<name>, which is what the audit sees.
  */
 export function inlineName(name: string): string | null {
-  const hoisted = /^\$\$hoist_\d+(?:_(.+))?$/.exec(name);
+  const hoisted = /^\$\$hoist_\d+(?:_(.+))?$/.exec(name)
 
-  return hoisted ? (hoisted[1] ?? "(anonymous)") : null;
+  return hoisted ? (hoisted[1] ?? '(anonymous)') : null
 }
 
 function reportActions(audited: AuditedAction[], bundle: string): Error | null {
   // For the app's own tests (createTestApp().actions()); written before any
   // failure, as the report is, so the failing build can be looked at.
-  const file: ActionsFile = { version: 1, actions: audited };
+  const file: ActionsFile = { version: 1, actions: audited }
 
-  writeFileSync(join(dirname(bundle), ACTIONS_FILE), JSON.stringify(file, null, 2) + "\n");
+  writeFileSync(join(dirname(bundle), ACTIONS_FILE), JSON.stringify(file, null, 2) + '\n')
 
   const listed = (actions: AuditedAction[]) => {
-    const byFile = new Map<string, string[]>();
+    const byFile = new Map<string, string[]>()
 
-    for (const a of actions) byFile.set(a.file, [...(byFile.get(a.file) ?? []), a.name]);
+    for (const a of actions) byFile.set(a.file, [...(byFile.get(a.file) ?? []), a.name])
 
-    return [...byFile].map(([file, names]) => `${names.join(", ")} (${file})`).join("; ");
-  };
-
-  const open = audited.filter((a) => a.standing === "public");
-
-  if (open.length > 0) {
-    console.log(`\n  \u2139  ${open.length} public, callable by anyone: ${listed(open)}`);
+    return [...byFile].map(([file, names]) => `${names.join(', ')} (${file})`).join('; ')
   }
 
-  const undeclared = audited.filter((a) => a.standing === "undeclared");
+  const open = audited.filter((a) => a.standing === 'public')
 
-  if (undeclared.length === 0) return null;
+  if (open.length > 0) {
+    console.log(`\n  \u2139  ${open.length} public, callable by anyone: ${listed(open)}`)
+  }
+
+  const undeclared = audited.filter((a) => a.standing === 'undeclared')
+
+  if (undeclared.length === 0) return null
 
   const word =
     undeclared.length === 1
-      ? "export of a \"use server\" module is not declared an action"
-      : "exports of \"use server\" modules are not declared actions";
+      ? 'export of a "use server" module is not declared an action'
+      : 'exports of "use server" modules are not declared actions'
 
-  const inline = undeclared.some((a) => inlineName(a.name) !== null);
+  const inline = undeclared.some((a) => inlineName(a.name) !== null)
 
   return new Error(
     `[rsc-kit] ${undeclared.length} ${word}:\n` +
       undeclared
         .map((a) => {
-          const named = inlineName(a.name);
+          const named = inlineName(a.name)
 
-          return named === null ? `       ${a.name} (${a.file})` : `       ${named}, an inline "use server" function (${a.file})`;
+          return named === null
+            ? `       ${a.name} (${a.file})`
+            : `       ${named}, an inline "use server" function (${a.file})`
         })
-        .join("\n") +
-      "\n     Every export of a \"use server\" module is a public endpoint. Build it from an action client:\n" +
-      "     with a check (.use), or .public() if anyone may call it. Or stop exporting it.\n" +
+        .join('\n') +
+      '\n     Every export of a "use server" module is a public endpoint. Build it from an action client:\n' +
+      '     with a check (.use), or .public() if anyone may call it. Or stop exporting it.\n' +
       (inline
-        ? "     An inline \"use server\" function cannot say who may call it: move it into a \"use server\" module,\n" +
-          "     built from an action client, and pass what it closed over with .bind() and .args(schema).\n"
-        : "") +
-      "     A backend action is declared where it is written: a guard, or #[PublicAction] / rsckit.Public.",
-  );
+        ? '     An inline "use server" function cannot say who may call it: move it into a "use server" module,\n' +
+          '     built from an action client, and pass what it closed over with .bind() and .args(schema).\n'
+        : '') +
+      '     A backend action is declared where it is written: a guard, or #[PublicAction] / rsckit.Public.',
+  )
 }
 
 /**
@@ -3232,56 +3295,51 @@ function reportActions(audited: AuditedAction[], bundle: string): Error | null {
  * gzipped, because that is what travels - a sheet of @font-face
  * declarations is long and compresses to almost nothing.
  */
-const INLINE_STYLESHEET_LIMIT = 10 * 1024;
+const INLINE_STYLESHEET_LIMIT = 10 * 1024
 
 export function smallStylesheetReader(
   assetsDir: string,
-  setting: "auto" | true | number,
+  setting: 'auto' | true | number,
 ): (href: string) => string | null {
-  const limit =
-    setting === true
-      ? Infinity
-      : setting === "auto"
-        ? INLINE_STYLESHEET_LIMIT
-        : setting;
+  const limit = setting === true ? Infinity : setting === 'auto' ? INLINE_STYLESHEET_LIMIT : setting
 
   return (href) => {
-    if (!href.startsWith("/") || href.includes("..")) return null;
+    if (!href.startsWith('/') || href.includes('..')) return null
 
     try {
-      const css = readFileSync(join(assetsDir, href), "utf-8");
+      const css = readFileSync(join(assetsDir, href), 'utf-8')
 
-      return gzipSync(css).length > limit ? null : css;
+      return gzipSync(css).length > limit ? null : css
     } catch {
-      return null;
+      return null
     }
-  };
+  }
 }
 
 /** A server action the bundle registered: where it is and what it is called. */
 export interface KnownAction {
-  id: string;
-  name: string;
-  file: string;
+  id: string
+  name: string
+  file: string
 }
 
 async function prerenderAfterBundles(
   ...args: Parameters<typeof prerenderBundles>
 ): ReturnType<typeof prerenderBundles> {
-  if (!hostCallsCommand) return prerenderBundles(...args);
+  if (!hostCallsCommand) return prerenderBundles(...args)
 
   const [{ buildProcess }, { installBuildAnswerer }] = await Promise.all([
-    import("./buildProcess.js"),
-    import("./buildScope.js"),
-  ]);
-  const backend = buildProcess(hostCallsCommand);
-  const uninstall = installBuildAnswerer(backend);
+    import('./buildProcess.js'),
+    import('./buildScope.js'),
+  ])
+  const backend = buildProcess(hostCallsCommand)
+  const uninstall = installBuildAnswerer(backend)
 
   try {
-    return await prerenderBundles(...args);
+    return await prerenderBundles(...args)
   } finally {
-    uninstall();
-    backend.close();
+    uninstall()
+    backend.close()
   }
 }
 
@@ -3291,12 +3349,12 @@ async function prerenderBundles(
   assetsDir: string,
   knownActions: KnownAction[] = [],
 ): Promise<{
-  frozen: string[];
-  results: PrerenderResult[];
-  shells: ReturnType<typeof edgeShells>;
-  routes: RouteManifest["routes"];
-  pathKey: (url: string) => string;
-  build: string | undefined;
+  frozen: string[]
+  results: PrerenderResult[]
+  shells: ReturnType<typeof edgeShells>
+  routes: RouteManifest['routes']
+  pathKey: (url: string) => string
+  build: string | undefined
 }> {
   // A missing bundle used to be a silent `return`, and under Nitro it was the
   // normal case: the path was assumed to be <outDir>/dist/rsc/index.js, Nitro
@@ -3307,50 +3365,37 @@ async function prerenderBundles(
   // back to being the impossible case it reads as.
   if (!bundle) {
     throw new Error(
-      "[rsc-kit] The build produced no rsc bundle to prerender from.\n" +
-        "Prerendering renders the app, so it needs the bundle the build just wrote.",
-    );
+      '[rsc-kit] The build produced no rsc bundle to prerender from.\n' +
+        'Prerendering renders the app, so it needs the bundle the build just wrote.',
+    )
   }
 
   const [
-    {
-      prerender,
-      NotPrerenderable,
-      renderFailureAdvice,
-      summary,
-      legend,
-      notes,
-      clientJsSize,
-      pathKey: pathKeyOf,
-    },
+    { prerender, NotPrerenderable, renderFailureAdvice, summary, legend, notes, clientJsSize, pathKey: pathKeyOf },
     { writeTo },
     { prerenderApiRoutes },
-  ] = await Promise.all([
-    import("./prerender.js"),
-    import("./files.js"),
-    import("./apiPrerender.js"),
-  ]);
+  ] = await Promise.all([import('./prerender.js'), import('./files.js'), import('./apiPrerender.js')])
 
   // Cleared first: a route that changes classification between builds
   // otherwise leaves its old shell on disk and the host goes on serving it.
   // Nothing warns — the page loads, with content from the previous build.
-  rmSync(staticDir, { recursive: true, force: true });
+  rmSync(staticDir, { recursive: true, force: true })
 
-  const engine = (await import(pathToFileURL(bundle).href)) as never;
+  const engine = (await import(pathToFileURL(bundle).href)) as never
   const mark: Record<string, string> = {
-    frozen: "○",
-    kept: "↻",
-    shell: "◐",
-    blocked: "✗",
-    error: "✗",
-  };
-  let failed = 0;
+    frozen: '○',
+    kept: '↻',
+    shell: '◐',
+    blocked: '✗',
+    error: '✗',
+  }
+  let failed = 0
 
   // Weighed from the page the prerenderer just wrote, so the column is what
   // that page actually loads rather than a total every route is charged for.
-  const weigh = weighClientJs(assetsDir);
-  const sized = new Map<string, number>();
-  const pending: { line: string; bytes: number | null; extra: string[] }[] = [];
+  const weigh = weighClientJs(assetsDir)
+  const sized = new Map<string, number>()
+  const pending: { line: string; bytes: number | null; extra: string[] }[] = []
 
   // Every result as it lands, so a refusal still has the whole table.
   //
@@ -3360,13 +3405,13 @@ async function prerenderBundles(
   // the previous build's, and an agent reading it through the MCP server was
   // told the routes were fine, as of some minutes ago. A build that refuses
   // is the build an agent most needs written down.
-  const collected: PrerenderResult[] = [];
+  const collected: PrerenderResult[] = []
   // Stored pages whose share urls went out relative - see relativeShareUrls.
-  const relativeShares: { url: string; found: string[] }[] = [];
-  let refusal: InstanceType<typeof NotPrerenderable> | null = null;
-  let results: PrerenderResult[];
+  const relativeShares: { url: string; found: string[] }[] = []
+  let refusal: InstanceType<typeof NotPrerenderable> | null = null
+  let results: PrerenderResult[]
 
-  const build = await (engine as { buildId?: () => Promise<string> }).buildId?.();
+  const build = await (engine as { buildId?: () => Promise<string> }).buildId?.()
 
   try {
     results = await prerender({
@@ -3380,148 +3425,136 @@ async function prerenderBundles(
       // before this one wrote - the host cannot tell and resumes anyway.
       version: build,
       serviceWorker: offline,
-      stylesheet:
-        inlineStylesheets === false
-          ? undefined
-          : smallStylesheetReader(assetsDir, inlineStylesheets),
+      stylesheet: inlineStylesheets === false ? undefined : smallStylesheetReader(assetsDir, inlineStylesheets),
       onResult: (r) => {
-        collected.push(r);
+        collected.push(r)
 
-        if (r.type === "error" || r.type === "blocked") failed++;
+        if (r.type === 'error' || r.type === 'blocked') failed++
 
-        const key = pathKeyOf(r.url);
+        const key = pathKeyOf(r.url)
         const file = [`${key}.html`, `${key}.isr.html`, `${key}.ppr.html`]
           .map((name) => join(staticDir, name))
-          .find((path) => existsSync(path));
+          .find((path) => existsSync(path))
 
-        const html = file ? readFileSync(file, "utf-8") : null;
-        const bytes = html === null ? null : weigh(html);
-        const relative = html === null ? [] : relativeShareUrls(html);
+        const html = file ? readFileSync(file, 'utf-8') : null
+        const bytes = html === null ? null : weigh(html)
+        const relative = html === null ? [] : relativeShareUrls(html)
 
-        if (relative.length > 0) relativeShares.push({ url: r.url, found: relative });
+        if (relative.length > 0) relativeShares.push({ url: r.url, found: relative })
 
-        if (bytes !== null) sized.set(r.url, bytes);
+        if (bytes !== null) sized.set(r.url, bytes)
 
         pending.push({
-          line: `  ${mark[r.type] ?? " "}  ${r.url}`,
+          line: `  ${mark[r.type] ?? ' '}  ${r.url}`,
           bytes,
           extra: [
             ...(r.reason ? [`     ${r.reason}`] : []),
             ...(r.note ? [`     ${r.note}`] : []),
             ...(r.warning ? [`     ⚠  ${r.warning}`] : []),
           ],
-        });
+        })
       },
-    });
+    })
   } catch (error) {
-    if (!(error instanceof NotPrerenderable)) throw error;
+    if (!(error instanceof NotPrerenderable)) throw error
 
-    refusal = error;
-    results = collected;
+    refusal = error
+    results = collected
   }
 
   // After the pages, sharing their output. An api route is a url the build
   // either answered or could not, which is the same question the table above
   // is already answering — a second list under its own heading would be two
   // places to look for one fact.
-  const manifest = (
-    engine as { manifest(): import("./manifest.js").RouteManifest }
-  ).manifest();
-  const apis = await prerenderApiRoutes(engine, manifest, writeTo(staticDir));
+  const manifest = (engine as { manifest(): import('./manifest.js').RouteManifest }).manifest()
+  const apis = await prerenderApiRoutes(engine, manifest, writeTo(staticDir))
 
   // A sitemap the build writes itself, when the app wrote none: every url
   // it stored or was told about, minus the guarded ones. It needs the site's
   // host, which the root layout's metadataBase is for; without one there is
   // nothing to write and the report says so once.
-  const writesSitemap = manifest.apis?.some(
-    (api) => api.name === "app/sitemap.xml/route",
-  );
-  const hasSitemapFile = rootFiles.includes("sitemap.xml");
+  const writesSitemap = manifest.apis?.some((api) => api.name === 'app/sitemap.xml/route')
+  const hasSitemapFile = rootFiles.includes('sitemap.xml')
 
   if (!writesSitemap && !hasSitemapFile) {
     // The source first, then the app itself: a metadataBase computed from
     // the environment - new URL(process.env.SITE_URL) - is not a literal the
     // source can be read for, but the bundle is loaded by now and knows it.
-    const base =
-      rootMetadataBase(join(sourceDir, "app")) ??
-      (await loadedMetadataBase(engine, manifest));
+    const base = rootMetadataBase(join(sourceDir, 'app')) ?? (await loadedMetadataBase(engine, manifest))
 
     if (base) {
-      const xml = automaticSitemap(results, manifest.routes, base);
+      const xml = automaticSitemap(results, manifest.routes, base)
       const stored = JSON.stringify({
         status: 200,
-        headers: [["content-type", "application/xml; charset=utf-8"]],
+        headers: [['content-type', 'application/xml; charset=utf-8']],
         body: xml,
         varies: false,
-      });
+      })
 
-      await writeTo(staticDir)("sitemap.xml.api.json", stored);
+      await writeTo(staticDir)('sitemap.xml.api.json', stored)
       pending.push({
-        line: "  ○  /sitemap.xml",
+        line: '  ○  /sitemap.xml',
         bytes: null,
         extra: [
-          `     written by the build: ${xml.split("<url>").length - 1} urls; a sitemap.ts beside the root layout replaces it`,
+          `     written by the build: ${xml.split('<url>').length - 1} urls; a sitemap.ts beside the root layout replaces it`,
         ],
-      });
+      })
     } else {
       pending.push({
-        line: "  -  /sitemap.xml",
+        line: '  -  /sitemap.xml',
         bytes: null,
         extra: [
-          rootMentionsMetadataBase(join(sourceDir, "app"))
+          rootMentionsMetadataBase(join(sourceDir, 'app'))
             ? "     not written: the root layout's metadataBase gave no url at build time - is the variable it reads set for the build?"
-            : "     not written: the root layout has no metadataBase to make the urls absolute",
+            : '     not written: the root layout has no metadataBase to make the urls absolute',
         ],
-      });
+      })
     }
   }
 
   for (const api of apis) {
     pending.push({
-      line: `  ${api.type === "frozen" ? "○" : "ƒ"}  ${api.url}`,
+      line: `  ${api.type === 'frozen' ? '○' : 'ƒ'}  ${api.url}`,
       bytes: null,
-      extra: [
-        ...(api.reason ? [`     ${api.reason}`] : []),
-        ...(api.warning ? [`     ⚠  ${api.warning}`] : []),
-      ],
-    });
+      extra: [...(api.reason ? [`     ${api.reason}`] : []), ...(api.warning ? [`     ⚠  ${api.warning}`] : [])],
+    })
   }
 
   // Printed together rather than as each route lands, because a column has to
   // line up and the widest url is not known until the last one is in.
-  const column = Math.max(...pending.map((p) => p.line.length)) + 2;
+  const column = Math.max(...pending.map((p) => p.line.length)) + 2
 
   for (const row of pending) {
-    const size = row.bytes === null ? "" : clientJsSize(row.bytes);
+    const size = row.bytes === null ? '' : clientJsSize(row.bytes)
 
-    console.log(size ? row.line.padEnd(column) + size : row.line);
+    console.log(size ? row.line.padEnd(column) + size : row.line)
 
-    for (const line of row.extra) console.log(line);
+    for (const line of row.extra) console.log(line)
   }
 
-  const count = (type: string) => results.filter((r) => r.type === type).length;
+  const count = (type: string) => results.filter((r) => r.type === type).length
 
   // The actions, after the routes. Who may call each is a mark on the loaded
   // function, so the bundle is asked; the answer is the one fact about an
   // action nothing else in the app states. Thrown once the report is written.
-  const audited = await auditActions(engine, knownActions);
-  const undeclared = reportActions(audited, bundle);
+  const audited = await auditActions(engine, knownActions)
+  const undeclared = reportActions(audited, bundle)
 
   // Server files importing cache from React. Its cache() memoises on the
   // dispatcher a render installs, so in a guard, an action, an api route or
   // the SSR pass it calls straight through - no dedupe, no error, the helper
   // runs twice. The difference is silent, which is why this line exists.
-  const reactCache = reactCacheImports(sourceDir);
+  const reactCache = reactCacheImports(sourceDir)
 
   if (reactCache.length > 0) {
     console.log(
-      `\n  \u26a0  ${reactCache.length} server ${reactCache.length === 1 ? "file imports" : "files import"} cache from 'react': ` +
-        reactCache.join(", "),
-    );
+      `\n  \u26a0  ${reactCache.length} server ${reactCache.length === 1 ? 'file imports' : 'files import'} cache from 'react': ` +
+        reactCache.join(', '),
+    )
     console.log(
       "     React's cache() dedupes only inside a component render; in a guard, an action or\n" +
-        "     an api route it calls straight through. Import it from @rsc-kit/core/cache instead.",
-    );
+        '     an api route it calls straight through. Import it from @rsc-kit/core/cache instead.',
+    )
   }
 
   // Stored pages whose og:image, og:url, twitter:image, canonical or hreflang
@@ -3530,19 +3563,19 @@ async function prerenderBundles(
   // again - a metadataBase reading a variable the build did not have leaves
   // every link preview without a card until the next build.
   if (relativeShares.length > 0) {
-    const shown = relativeShares.slice(0, 5);
+    const shown = relativeShares.slice(0, 5)
 
     console.log(
-      `\n  \u26a0  ${relativeShares.length} stored ${relativeShares.length === 1 ? "page has" : "pages have"} share urls left relative: ` +
-        shown.map((p) => `${p.url} (${p.found.join(", ")})`).join("; ") +
-        (relativeShares.length > shown.length ? `; and ${relativeShares.length - shown.length} more` : ""),
-    );
+      `\n  \u26a0  ${relativeShares.length} stored ${relativeShares.length === 1 ? 'page has' : 'pages have'} share urls left relative: ` +
+        shown.map((p) => `${p.url} (${p.found.join(', ')})`).join('; ') +
+        (relativeShares.length > shown.length ? `; and ${relativeShares.length - shown.length} more` : ''),
+    )
     console.log(
-      "     Nothing set a metadataBase at build, so Slack, X and iMessage show no card for these pages\n" +
+      '     Nothing set a metadataBase at build, so Slack, X and iMessage show no card for these pages\n' +
         "     until the next build. Set the variable the root layout's metadataBase reads (APP_URL) for\n" +
         "     the build, or write the urls in full. A build that can't be given the address can leave\n" +
-        "     these pages to their first visit: export const revalidate and export const prerender = false.",
-    );
+        '     these pages to their first visit: export const revalidate and export const prerender = false.',
+    )
   }
 
   // Server files whose code, or a library's under them, reaches a hook on the
@@ -3550,19 +3583,19 @@ async function prerenderBundles(
   // not the file; this names the file, the package and the hook.
   if (clientLibraryImports.length > 0) {
     console.log(
-      `\n  \u2139  ${clientLibraryImports.length} server ${clientLibraryImports.length === 1 ? "file reaches" : "files reach"} client-only React: ` +
+      `\n  \u2139  ${clientLibraryImports.length} server ${clientLibraryImports.length === 1 ? 'file reaches' : 'files reach'} client-only React: ` +
         clientLibraryImports
           .map(
             (c) =>
-              `${c.file} (${c.packages.length > 0 ? `${c.packages.join(", ")}: ` : ""}${c.calls.join(", ")}${c.from ? `; imported by ${c.from}` : ""})`,
+              `${c.file} (${c.packages.length > 0 ? `${c.packages.join(', ')}: ` : ''}${c.calls.join(', ')}${c.from ? `; imported by ${c.from}` : ''})`,
           )
-          .join("; "),
-    );
+          .join('; '),
+    )
     console.log(
       '     The server has none of these, so a render that calls one fails with "... is not a function".\n' +
         '     A file that only wraps client components wants "use client" - as shadcn ships it. A library\n' +
-        "     export holding a hook the page never renders is fine.",
-    );
+        '     export holding a hook the page never renders is fine.',
+    )
   }
 
   // Written from the rows that were just printed rather than recomputed: the
@@ -3590,29 +3623,28 @@ async function prerenderBundles(
       reactCache,
       clientLibraryImports,
     ),
-  );
+  )
 
-  const note = notes(results);
-  const counted = [...results, ...apis];
+  const note = notes(results)
+  const counted = [...results, ...apis]
 
   console.log(`
 ${legend(counted)}
 
-  ${summary(counted)}${note ? `\n\n${note}` : ""}`);
+  ${summary(counted)}${note ? `\n\n${note}` : ''}`)
 
   // The table and the report are on disk. Now the refusal, in its own words.
-  if (refusal) throw new Error(refusal.message);
+  if (refusal) throw new Error(refusal.message)
 
-  if (undeclared) throw undeclared;
+  if (undeclared) throw undeclared
 
   if (failed > 0) {
     throw new Error(
-      `[rsc-kit] ${failed} route${failed === 1 ? "" : "s"} failed to render.\n` +
-        "\n" +
-        renderFailureAdvice(results.filter((r) => r.type === "error" || r.type === "blocked")),
-    );
+      `[rsc-kit] ${failed} route${failed === 1 ? '' : 's'} failed to render.\n` +
+        '\n' +
+        renderFailureAdvice(results.filter((r) => r.type === 'error' || r.type === 'blocked')),
+    )
   }
-
 
   // The urls whose answer cannot change until the next build. The service
   // worker serves these from its cache first rather than asking the network
@@ -3628,21 +3660,19 @@ ${legend(counted)}
   // Both are already refused downstream: a guarded response carries no-store
   // and a 3xx is not `ok`. Saying it here as well means the list means what it
   // says, rather than being a wider list that happens to be filtered later.
-  const guarded = new Set(
-    manifest.routes.filter((r) => r.middleware?.length).map((r) => r.component),
-  );
+  const guarded = new Set(manifest.routes.filter((r) => r.middleware?.length).map((r) => r.component))
 
   return {
     frozen: results
-      .filter((r) => r.type === "frozen" && !guarded.has(r.component))
-      .filter((r) => existsSync(join(staticDir, pathKeyOf(r.url) + ".html")))
+      .filter((r) => r.type === 'frozen' && !guarded.has(r.component))
+      .filter((r) => existsSync(join(staticDir, pathKeyOf(r.url) + '.html')))
       .map((r) => r.url),
     results,
     shells: edgeShells(results, manifest.routes, manifest.build?.subdomains ?? []),
     routes: manifest.routes,
     pathKey: pathKeyOf,
     build,
-  };
+  }
 }
 
 /**
@@ -3661,42 +3691,40 @@ ${legend(counted)}
  * demand. A build must not fail over a column it prints for information.
  */
 function weighClientJs(assetsDir: string): (html: string) => number | null {
-  const weighed = new Map<string, number>();
+  const weighed = new Map<string, number>()
 
   const bytesOf = (asset: string): number => {
-    const cached = weighed.get(asset);
+    const cached = weighed.get(asset)
 
-    if (cached !== undefined) return cached;
+    if (cached !== undefined) return cached
 
-    const file = join(assetsDir, asset);
-    const bytes = existsSync(file)
-      ? gzipSync(readFileSync(file)).byteLength
-      : 0;
+    const file = join(assetsDir, asset)
+    const bytes = existsSync(file) ? gzipSync(readFileSync(file)).byteLength : 0
 
-    weighed.set(asset, bytes);
+    weighed.set(asset, bytes)
 
-    return bytes;
-  };
+    return bytes
+  }
 
   return (html: string) => {
-    if (!html) return null;
+    if (!html) return null
 
-    const named = new Set<string>();
+    const named = new Set<string>()
 
     // Split rather than matched: /assets/name.js is the only shape written, and
     // a regex over a whole document is the slower half of this function.
-    for (const piece of html.split("/assets/").slice(1)) {
-      const name = piece.split(/["'\s)]/)[0];
+    for (const piece of html.split('/assets/').slice(1)) {
+      const name = piece.split(/["'\s)]/)[0]
 
-      if (name.endsWith(".js")) named.add("assets/" + name);
+      if (name.endsWith('.js')) named.add('assets/' + name)
     }
 
-    let total = 0;
+    let total = 0
 
-    for (const asset of named) total += bytesOf(asset);
+    for (const asset of named) total += bytesOf(asset)
 
-    return total;
-  };
+    return total
+  }
 }
 
 /**
@@ -3714,15 +3742,9 @@ function weighClientJs(assetsDir: string): (html: string) => number | null {
  * could not be frozen fails the build, because a shell on a static host is a
  * page that loads and then stays empty forever.
  */
-async function exportAfterPrerender(
-  results: PrerenderResult[],
-  staticDir: string,
-  assetsDir: string,
-): Promise<void> {
-  const [
-    { exportSite, NotExportable },
-    { writeTo, prerenderedFrom, copyPublic, exportStoredAnswers },
-  ] = await Promise.all([import("./export.js"), import("./files.js")]);
+async function exportAfterPrerender(results: PrerenderResult[], staticDir: string, assetsDir: string): Promise<void> {
+  const [{ exportSite, NotExportable }, { writeTo, prerenderedFrom, copyPublic, exportStoredAnswers }] =
+    await Promise.all([import('./export.js'), import('./files.js')])
 
   try {
     const { pages, refused } = await exportSite({
@@ -3735,44 +3757,42 @@ async function exportAfterPrerender(
       // output - and then the client output, not only assets/: the icons and
       // share image, the web manifest, the service worker.
       assets: async () => {
-        const own = join(projectRoot, "public");
+        const own = join(projectRoot, 'public')
 
-        if (existsSync(own)) await copyPublic(own, exportPath)();
-        await copyPublic(assetsDir, exportPath)();
+        if (existsSync(own)) await copyPublic(own, exportPath)()
+        await copyPublic(assetsDir, exportPath)()
       },
-      force: process.env.RSC_EXPORT_FORCE === "1",
-    });
+      force: process.env.RSC_EXPORT_FORCE === '1',
+    })
 
-    console.log(
-      `\n  Exported ${pages} page${pages === 1 ? "" : "s"} to ${relative(projectRoot, exportPath)}`,
-    );
+    console.log(`\n  Exported ${pages} page${pages === 1 ? '' : 's'} to ${relative(projectRoot, exportPath)}`)
 
     if (refused.length > 0) {
-      console.log(
-        `  Left out ${refused.length}: ${refused.map((r) => r.url).join(", ")}`,
-      );
+      console.log(`  Left out ${refused.length}: ${refused.map((r) => r.url).join(', ')}`)
     }
 
     // Stored route.ts answers - robots.txt, sitemap.xml, a JSON feed - as
     // the files they are. A static host types a file by its extension, so an
     // answer at a url without one cannot keep its content type: said, not
     // written as something it was not.
-    const answers = await exportStoredAnswers(staticDir, exportPath);
+    const answers = await exportStoredAnswers(staticDir, exportPath)
 
     if (answers.written.length > 0) {
-      console.log(`  Exported ${answers.written.length} route answer${answers.written.length === 1 ? "" : "s"}: ${answers.written.join(", ")}`);
+      console.log(
+        `  Exported ${answers.written.length} route answer${answers.written.length === 1 ? '' : 's'}: ${answers.written.join(', ')}`,
+      )
     }
 
     if (answers.skipped.length > 0) {
       console.log(
-        `  Left out ${answers.skipped.length} route answer${answers.skipped.length === 1 ? "" : "s"}: ` +
-          answers.skipped.map((s) => `${s.url} (${s.why})`).join(", "),
-      );
+        `  Left out ${answers.skipped.length} route answer${answers.skipped.length === 1 ? '' : 's'}: ` +
+          answers.skipped.map((s) => `${s.url} (${s.why})`).join(', '),
+      )
     }
   } catch (error) {
-    if (!(error instanceof NotExportable)) throw error;
+    if (!(error instanceof NotExportable)) throw error
 
-    throw new Error(`[rsc-kit] ${error.message}`);
+    throw new Error(`[rsc-kit] ${error.message}`)
   }
 }
 
@@ -3789,42 +3809,42 @@ async function exportAfterPrerender(
  * localhost:8000 - with www. taken off. Null when neither names one.
  */
 export function siteHostOf(metadataBase: string | URL | null | undefined, hosts: readonly string[]): string | null {
-  let host = hosts[0]?.trim().toLowerCase() || null;
+  let host = hosts[0]?.trim().toLowerCase() || null
 
   if (!host && metadataBase) {
     try {
-      host = new URL(String(metadataBase)).host;
+      host = new URL(String(metadataBase)).host
     } catch {
-      host = null;
+      host = null
     }
   }
 
-  return host?.replace(/^www\./, "") || null;
+  return host?.replace(/^www\./, '') || null
 }
 
 export function samePageUrl(routes: { component: string; segments: RouteSegment[] }[]): string | null {
-  const seen = new Map<string, string>();
+  const seen = new Map<string, string>()
 
   for (const route of routes) {
     const key = route.segments
-      .map((segment) => (segment.type === "static" ? `s:${segment.value}` : segment.type))
-      .join("/");
-    const first = seen.get(key);
+      .map((segment) => (segment.type === 'static' ? `s:${segment.value}` : segment.type))
+      .join('/')
+    const first = seen.get(key)
 
     if (first) {
-      const url = patternOf(route.segments.filter((segment) => segment.type !== "host"));
+      const url = patternOf(route.segments.filter((segment) => segment.type !== 'host'))
 
       return (
         `[rsc-kit] ${first} and ${route.component} are both the page at ${url}. ` +
-        "A route group - a (name) directory - adds nothing to the url, so the two cannot be told apart. " +
-        "Keep one, or give the other a directory that is part of the url."
-      );
+        'A route group - a (name) directory - adds nothing to the url, so the two cannot be told apart. ' +
+        'Keep one, or give the other a directory that is part of the url.'
+      )
     }
 
-    seen.set(key, route.component);
+    seen.set(key, route.component)
   }
 
-  return null;
+  return null
 }
 
 /**
@@ -3838,23 +3858,23 @@ export function sameApiUrl(
   apis: { name: string; segments: RouteSegment[] }[],
 ): string | null {
   const key = (segments: RouteSegment[]) =>
-    segments.map((segment) => (segment.type === "static" ? `s:${segment.value}` : segment.type)).join("/");
-  const seen = new Map(pages.map((page) => [key(page.segments), page.component]));
+    segments.map((segment) => (segment.type === 'static' ? `s:${segment.value}` : segment.type)).join('/')
+  const seen = new Map(pages.map((page) => [key(page.segments), page.component]))
 
   for (const api of apis) {
-    const first = seen.get(key(api.segments));
+    const first = seen.get(key(api.segments))
 
     if (first) {
       return (
-        `[rsc-kit] ${first} and ${api.name} both answer ${patternOf(api.segments.filter((segment) => segment.type !== "host"))}. ` +
-        "A url is a page or a route.ts, and only one of each: the route.ts would answer and the other would never be reached. Keep one."
-      );
+        `[rsc-kit] ${first} and ${api.name} both answer ${patternOf(api.segments.filter((segment) => segment.type !== 'host'))}. ` +
+        'A url is a page or a route.ts, and only one of each: the route.ts would answer and the other would never be reached. Keep one.'
+      )
     }
 
-    seen.set(key(api.segments), api.name);
+    seen.set(key(api.segments), api.name)
   }
 
-  return null;
+  return null
 }
 
 /**
@@ -3865,22 +3885,22 @@ export function sameApiUrl(
  */
 export function unroutableSegment(entries: { file: string; segments: RouteSegment[] }[]): string | null {
   for (const { file, segments } of entries) {
-    const optional = segments.find((segment) => segment.type !== "static" && /[[\]]/.test(segment.value));
+    const optional = segments.find((segment) => segment.type !== 'static' && /[[\]]/.test(segment.value))
 
     if (optional) {
       return (
         `[rsc-kit] ${file} has an optional catch-all directory, [[...name]], which is not supported. ` +
-        "A catch-all, [...name], already matches the url with nothing after it - its value is then the empty string."
-      );
+        'A catch-all, [...name], already matches the url with nothing after it - its value is then the empty string.'
+      )
     }
 
-    const at = segments.findIndex((segment) => segment.type === "catchAll");
+    const at = segments.findIndex((segment) => segment.type === 'catchAll')
 
     if (at !== -1 && at !== segments.length - 1) {
       return (
         `[rsc-kit] ${file} has a directory after its catch-all, [...${segments[at].value}]. ` +
-        "A catch-all takes the rest of the url, so nothing can come after it: put the catch-all last."
-      );
+        'A catch-all takes the rest of the url, so nothing can come after it: put the catch-all last.'
+      )
     }
 
     // A parameter is a key of the params object. [__proto__] set its
@@ -3888,39 +3908,39 @@ export function unroutableSegment(entries: { file: string; segments: RouteSegmen
     // [prototype] are on every object already, and a layout asking whether
     // one was bound was told yes. And a name given twice keeps only the last
     // segment's value, with nothing to say the first was dropped.
-    const names = segments.filter((segment) => segment.type !== "static").map((segment) => segment.value);
-    const reserved = names.find((name) => name === "__proto__" || name === "constructor" || name === "prototype");
+    const names = segments.filter((segment) => segment.type !== 'static').map((segment) => segment.value)
+    const reserved = names.find((name) => name === '__proto__' || name === 'constructor' || name === 'prototype')
 
     if (reserved !== undefined) {
-      return `[rsc-kit] ${file} has a directory named [${reserved}], which is a name every JavaScript object already has. Rename it.`;
+      return `[rsc-kit] ${file} has a directory named [${reserved}], which is a name every JavaScript object already has. Rename it.`
     }
 
-    const twice = names.find((name, i) => names.indexOf(name) !== i);
+    const twice = names.find((name, i) => names.indexOf(name) !== i)
 
     if (twice !== undefined) {
-      return `[rsc-kit] ${file} names the parameter ${twice} twice, so the url's first ${twice} would be lost. Give each directory its own name.`;
+      return `[rsc-kit] ${file} names the parameter ${twice} twice, so the url's first ${twice} would be lost. Give each directory its own name.`
     }
   }
 
-  return null;
+  return null
 }
 
 /** `/posts/[slug]` — the pattern, in the shape the app writes its links in. */
 function patternOf(segments: RouteSegment[]): string {
-  if (segments.length === 0) return "/";
+  if (segments.length === 0) return '/'
 
   return (
-    "/" +
+    '/' +
     segments
       .map((segment) =>
-        segment.type === "static"
+        segment.type === 'static'
           ? segment.value
-          : segment.type === "catchAll"
+          : segment.type === 'catchAll'
             ? `[...${segment.value}]`
             : `[${segment.value}]`,
       )
-      .join("/")
-  );
+      .join('/')
+  )
 }
 
 /**
@@ -3935,47 +3955,40 @@ function patternOf(segments: RouteSegment[]): string {
  * the union twice and imply you could link to a modal.
  */
 function renderRouteTypes(manifest: RouteManifest): string {
-  const patterns = [
-    ...new Set(manifest.routes.map((route) => patternOf(route.segments))),
-  ].sort();
-  const apis = [
-    ...new Set((manifest.apis ?? []).map((route) => patternOf(route.segments))),
-  ].sort();
+  const patterns = [...new Set(manifest.routes.map((route) => patternOf(route.segments)))].sort()
+  const apis = [...new Set((manifest.apis ?? []).map((route) => patternOf(route.segments)))].sort()
 
   // Each pattern to the page module that answers it, as a type-only import
   // from the generated file's own directory. SearchExportOf reads the page's
   // `searchParams` export, or undefined when there is none, so nothing here
   // has to look inside the file - the typechecker already has every page
   // open. One line per route, and a page without a schema costs nothing.
-  const search = new Map<string, string>();
+  const search = new Map<string, string>()
 
   for (const route of manifest.routes) {
-    const pattern = patternOf(route.segments);
+    const pattern = patternOf(route.segments)
 
-    if (search.has(pattern)) continue;
+    if (search.has(pattern)) continue
 
-    const target = relative(typesDir, join(sourceDir, route.component)).replace(
-      /\\/g,
-      "/",
-    );
+    const target = relative(typesDir, join(sourceDir, route.component)).replace(/\\/g, '/')
 
-    search.set(pattern, target.startsWith(".") ? target : "./" + target);
+    search.set(pattern, target.startsWith('.') ? target : './' + target)
   }
 
   // Each GET api route to its module, so useEvents can read what an
   // events() route yields off its type - the same type-only import as a
   // page's searchParams. A route that is not events() resolves to unknown.
-  const streams = new Map<string, string>();
+  const streams = new Map<string, string>()
 
   for (const api of manifest.apis ?? []) {
-    const route = apiRoutes.get(api.name);
+    const route = apiRoutes.get(api.name)
 
-    if (!route || route.generated || !api.methods.includes("GET")) continue;
+    if (!route || route.generated || !api.methods.includes('GET')) continue
 
-    const pattern = patternOf(api.segments);
-    const target = relative(typesDir, route.absPath.replace(/\.[cm]?[jt]sx?$/, "")).replace(/\\/g, "/");
+    const pattern = patternOf(api.segments)
+    const target = relative(typesDir, route.absPath.replace(/\.[cm]?[jt]sx?$/, '')).replace(/\\/g, '/')
 
-    if (!streams.has(pattern)) streams.set(pattern, target.startsWith(".") ? target : "./" + target);
+    if (!streams.has(pattern)) streams.set(pattern, target.startsWith('.') ? target : './' + target)
   }
 
   // Section names are read from the source - section('orders', …) - the way
@@ -3987,100 +4000,82 @@ function renderRouteTypes(manifest: RouteManifest): string {
       ...[...components.values()]
         .filter((c) => SECTION_FILE.test(c.absPath))
         .flatMap((c) =>
-          [
-            ...readFileSync(c.absPath, "utf-8").matchAll(
-              /\bsection\(\s*['"`]([^'"`]+)['"`]/g,
-            ),
-          ].map((m) => m[1]),
+          [...readFileSync(c.absPath, 'utf-8').matchAll(/\bsection\(\s*['"`]([^'"`]+)['"`]/g)].map((m) => m[1]),
         ),
       ...[...components.keys()].flatMap((name) => {
-        const slot = name.split("/").find((part) => part.startsWith("@"));
+        const slot = name.split('/').find((part) => part.startsWith('@'))
 
-        return slot ? [slot.slice(1)] : [];
+        return slot ? [slot.slice(1)] : []
       }),
     ]),
-  ].sort();
+  ].sort()
 
   return [
-    "// @generated — do not edit. Written by the RSC build from the route tree.",
-    "//",
-    "// Turns Link, navigate() and route() into typed apis: an href that no route",
-    "// answers stops compiling. Delete this file and they fall back to `string`,",
-    "// which is what a project that has not built yet gets.",
-    "",
-    "// `export {}` is load-bearing: in a file with no import or export,",
-    "// `declare module` *replaces* the real module rather than augmenting it,",
-    "// and Route and route() vanish from it with no error to explain why.",
-    "export {}",
-    "",
+    '// @generated — do not edit. Written by the RSC build from the route tree.',
+    '//',
+    '// Turns Link, navigate() and route() into typed apis: an href that no route',
+    '// answers stops compiling. Delete this file and they fall back to `string`,',
+    '// which is what a project that has not built yet gets.',
+    '',
+    '// `export {}` is load-bearing: in a file with no import or export,',
+    '// `declare module` *replaces* the real module rather than augmenting it,',
+    '// and Route and route() vanish from it with no error to explain why.',
+    'export {}',
+    '',
     "declare module '@rsc-kit/core/routes' {",
-    "  interface Register {",
+    '  interface Register {',
     patterns.length > 0
-      ? "    routes:\n" +
-        patterns.map((p) => "      | " + JSON.stringify(p)).join("\n")
-      : "    // No routes found under the source directory.\n    routes: never",
+      ? '    routes:\n' + patterns.map((p) => '      | ' + JSON.stringify(p)).join('\n')
+      : '    // No routes found under the source directory.\n    routes: never',
     // The searchParams schema each page exports, read off the module's type.
     // This is what types Link's `search` prop and href() per route.
-    "    search: {",
+    '    search: {',
     ...[...search]
       .sort()
       .map(
         ([pattern, target]) =>
-          "      " +
-          JSON.stringify(pattern) +
-          ": SearchExportOf<typeof import(" +
-          JSON.stringify(target) +
-          ")>",
+          '      ' + JSON.stringify(pattern) + ': SearchExportOf<typeof import(' + JSON.stringify(target) + ')>',
       ),
-    "    }",
-    "  }",
+    '    }',
+    '  }',
     // Api routes are a separate union, so Link refuses an api url and apiUrl()
     // refuses a page. Linking to an api route navigates the browser away to a
     // json document, which is the mistake worth catching.
     // The prefixes rscKit({ backendPaths }) named, so a link or a redirect to
     // one of the backend's urls compiles without a cast.
-    "  interface RegisterBackend {",
+    '  interface RegisterBackend {',
     backendPaths.length > 0
-      ? "    paths:\n" +
-        backendPaths
-          .map((p) => "      | " + backendPathType(p))
-          .join("\n")
-      : "    // No backendPaths named.\n    paths: never",
-    "  }",
+      ? '    paths:\n' + backendPaths.map((p) => '      | ' + backendPathType(p)).join('\n')
+      : '    // No backendPaths named.\n    paths: never',
+    '  }',
     // Regions: every section('name', …) the build read, and every @slot
     // directory. This is what types revalidate().
-    "  interface RegisterRegions {",
+    '  interface RegisterRegions {',
     regions.length > 0
-      ? "    regions:\n" +
-        regions.map((r) => "      | " + JSON.stringify(r)).join("\n")
-      : "    // No sections or slots found under the source directory.\n    regions: never",
-    "  }",
-    "  interface RegisterApi {",
+      ? '    regions:\n' + regions.map((r) => '      | ' + JSON.stringify(r)).join('\n')
+      : '    // No sections or slots found under the source directory.\n    regions: never',
+    '  }',
+    '  interface RegisterApi {',
     apis.length > 0
-      ? "    apis:\n" +
-        apis.map((p) => "      | " + JSON.stringify(p)).join("\n")
-      : "    // No route.ts files found under the source directory.\n    apis: never",
+      ? '    apis:\n' + apis.map((p) => '      | ' + JSON.stringify(p)).join('\n')
+      : '    // No route.ts files found under the source directory.\n    apis: never',
     // What each GET route streams, read off its module. This types useEvents.
-    "    events: {",
+    '    events: {',
     ...[...streams]
       .sort()
       .map(
         ([pattern, target]) =>
-          "      " +
-          JSON.stringify(pattern) +
-          ": EventsExportOf<typeof import(" +
-          JSON.stringify(target) +
-          ")>",
+          '      ' + JSON.stringify(pattern) + ': EventsExportOf<typeof import(' + JSON.stringify(target) + ')>',
       ),
-    "    }",
-    "  }",
-    "}",
-    "",
-  ].join("\n");
+    '    }',
+    '  }',
+    '}',
+    '',
+  ].join('\n')
 }
 
 /** A property name as TypeScript accepts it. */
-const tsKey = (name: string): string => (/^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name));
+const tsKey = (name: string): string => (/^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name))
 
 /**
  * A backend's JSON Schema as a TypeScript type. Named types are written once,
@@ -4088,69 +4083,69 @@ const tsKey = (name: string): string => (/^[A-Za-z_$][\w$]*$/.test(name) ? name 
  * is unknown rather than any, so a gap is visible where it is used.
  */
 function tsOf(schema: JsonSchema | undefined): string {
-  if (!schema || Object.keys(schema).length === 0) return "unknown";
+  if (!schema || Object.keys(schema).length === 0) return 'unknown'
 
-  const ref = schema.$ref;
+  const ref = schema.$ref
 
-  if (typeof ref === "string" && ref.startsWith("#/defs/")) return "RscHost." + ref.slice(7);
+  if (typeof ref === 'string' && ref.startsWith('#/defs/')) return 'RscHost.' + ref.slice(7)
 
   if (Array.isArray(schema.anyOf)) {
-    return [...new Set((schema.anyOf as JsonSchema[]).map(tsOf))].join(" | ");
+    return [...new Set((schema.anyOf as JsonSchema[]).map(tsOf))].join(' | ')
   }
 
   // A backed enum: its values, each a literal.
   if (Array.isArray(schema.enum)) {
-    return (schema.enum as unknown[]).map((v) => JSON.stringify(v)).join(" | ") || "never";
+    return (schema.enum as unknown[]).map((v) => JSON.stringify(v)).join(' | ') || 'never'
   }
 
   switch (schema.type) {
-    case "string":
-      return "string";
-    case "integer":
-    case "number":
-      return "number";
-    case "boolean":
-      return "boolean";
-    case "null":
-      return "null";
-    case "array":
-      return "Array<" + tsOf(schema.items as JsonSchema) + ">";
-    case "object": {
-      const properties = schema.properties as Record<string, JsonSchema> | undefined;
+    case 'string':
+      return 'string'
+    case 'integer':
+    case 'number':
+      return 'number'
+    case 'boolean':
+      return 'boolean'
+    case 'null':
+      return 'null'
+    case 'array':
+      return 'Array<' + tsOf(schema.items as JsonSchema) + '>'
+    case 'object': {
+      const properties = schema.properties as Record<string, JsonSchema> | undefined
 
       if (properties) {
-        const required = new Set((schema.required as string[] | undefined) ?? []);
+        const required = new Set((schema.required as string[] | undefined) ?? [])
         const fields = Object.entries(properties).map(
-          ([name, s]) => tsKey(name) + (required.has(name) ? "" : "?") + ": " + tsOf(s),
-        );
+          ([name, s]) => tsKey(name) + (required.has(name) ? '' : '?') + ': ' + tsOf(s),
+        )
 
-        return "{ " + fields.join("; ") + (fields.length ? " }" : "}");
+        return '{ ' + fields.join('; ') + (fields.length ? ' }' : '}')
       }
 
-      return "Record<string, " + tsOf(schema.additionalProperties as JsonSchema) + ">";
+      return 'Record<string, ' + tsOf(schema.additionalProperties as JsonSchema) + '>'
     }
     default:
-      return "unknown";
+      return 'unknown'
   }
 }
 
 /** A typed function's parameter list: positional, trailing pointers optional, a variadic rest. */
 function tsParams(sig: HostSignature): string {
-  const optionalFrom = sig.params.length - (sig.optional ?? 0);
-  const params = sig.params.map((p, i) => "arg" + (i + 1) + (i >= optionalFrom ? "?" : "") + ": " + tsOf(p));
+  const optionalFrom = sig.params.length - (sig.optional ?? 0)
+  const params = sig.params.map((p, i) => 'arg' + (i + 1) + (i >= optionalFrom ? '?' : '') + ': ' + tsOf(p))
 
-  if (sig.rest) params.push("...rest: Array<" + tsOf(sig.rest) + ">");
+  if (sig.rest) params.push('...rest: Array<' + tsOf(sig.rest) + '>')
 
-  return params.join(", ");
+  return params.join(', ')
 }
 
 /** A parameter's schema with its reference followed, for decoding a form into it. */
 function resolveParam(param: JsonSchema | undefined): JsonSchema | null {
-  const ref = param?.$ref;
+  const ref = param?.$ref
 
-  if (typeof ref === "string" && ref.startsWith("#/defs/")) return hostDefs[ref.slice(7)] ?? null;
+  if (typeof ref === 'string' && ref.startsWith('#/defs/')) return hostDefs[ref.slice(7)] ?? null
 
-  return param ?? null;
+  return param ?? null
 }
 
 /**
@@ -4162,15 +4157,15 @@ function resolveParam(param: JsonSchema | undefined): JsonSchema | null {
  * -1 when no parameter is one, and then a form is not what the action takes.
  */
 function formParam(sig: HostSignature | undefined): number {
-  const params = sig?.params ?? [];
+  const params = sig?.params ?? []
 
   for (let i = params.length - 1; i >= 0; i--) {
-    const schema = resolveParam(params[i]);
+    const schema = resolveParam(params[i])
 
-    if (schema && (schema.type === "object" || schema.properties)) return i;
+    if (schema && (schema.type === 'object' || schema.properties)) return i
   }
 
-  return -1;
+  return -1
 }
 
 /**
@@ -4178,42 +4173,42 @@ function formParam(sig: HostSignature | undefined): number {
  * fields, a nested object's `address.city`, and a list's `items.${number}`.
  * The dotted paths a validation reports, so `error()` is closed to them.
  */
-function fieldNames(schema: JsonSchema | null, prefix = "", depth = 3): string[] {
-  const properties = (schema?.properties ?? {}) as Record<string, JsonSchema>;
-  const out: string[] = [];
+function fieldNames(schema: JsonSchema | null, prefix = '', depth = 3): string[] {
+  const properties = (schema?.properties ?? {}) as Record<string, JsonSchema>
+  const out: string[] = []
 
   for (const [key, raw] of Object.entries(properties)) {
-    const prop = resolveParam(raw);
-    const path = prefix + key;
+    const prop = resolveParam(raw)
+    const path = prefix + key
 
-    out.push(path);
+    out.push(path)
 
-    if (depth === 0 || !prop) continue;
+    if (depth === 0 || !prop) continue
 
-    if (prop.type === "array") {
-      out.push(path + ".${number}");
+    if (prop.type === 'array') {
+      out.push(path + '.${number}')
 
-      const item = resolveParam(prop.items as JsonSchema | undefined);
+      const item = resolveParam(prop.items as JsonSchema | undefined)
 
-      if (item?.properties) out.push(...fieldNames(item, path + ".${number}.", depth - 1));
+      if (item?.properties) out.push(...fieldNames(item, path + '.${number}.', depth - 1))
     } else if (prop.properties) {
-      out.push(...fieldNames(prop, path + ".", depth - 1));
+      out.push(...fieldNames(prop, path + '.', depth - 1))
     }
   }
 
-  return out;
+  return out
 }
 
 /** What a form posted to this action is: FormFields naming the struct's fields, or a plain FormData. */
 function formType(sig: HostSignature | undefined): string {
-  const index = formParam(sig);
-  const names = index < 0 ? [] : fieldNames(resolveParam(sig!.params[index]));
+  const index = formParam(sig)
+  const names = index < 0 ? [] : fieldNames(resolveParam(sig!.params[index]))
 
-  if (names.length === 0) return "FormData";
+  if (names.length === 0) return 'FormData'
 
-  const literal = (name: string) => (name.includes("${") ? "`" + name + "`" : JSON.stringify(name));
+  const literal = (name: string) => (name.includes('${') ? '`' + name + '`' : JSON.stringify(name))
 
-  return "FormFields<" + [...new Set(names)].map(literal).join(" | ") + ">";
+  return 'FormFields<' + [...new Set(names)].map(literal).join(' | ') + '>'
 }
 
 /**
@@ -4222,31 +4217,37 @@ function formType(sig: HostSignature | undefined): string {
  * of - delete, new - is declared under another and exported under its own.
  */
 function renderHostActions(module: string): string {
-  const lines = [HOST_ACTIONS_HEADER, '"use server";', ""];
-  const exportsOf = hostActions[module] ?? {};
-  const taken = new Set(Object.keys(exportsOf));
-  const renamed: string[] = [];
+  const lines = [HOST_ACTIONS_HEADER, '"use server";', '']
+  const exportsOf = hostActions[module] ?? {}
+  const taken = new Set(Object.keys(exportsOf))
+  const renamed: string[] = []
 
   // The imports are written last, when it is known which types the stubs
   // name: an unused one fails an app that typechecks with noUnusedLocals.
-  const importsAt = lines.length;
+  const importsAt = lines.length
 
   for (const [exported, target] of Object.entries(exportsOf)) {
-    const sig = hostTypes[target];
+    const sig = hostTypes[target]
     // The default's own name is the module's - send-invite, sendInvite - so a
     // stack trace says which action it was.
-    const own = exported === "default" ? module.split("/").pop()!.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase()) : exported;
-    const plain = exported !== "default" && !JS_RESERVED.has(exported);
-    let name = own;
+    const own =
+      exported === 'default'
+        ? module
+            .split('/')
+            .pop()!
+            .replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase())
+        : exported
+    const plain = exported !== 'default' && !JS_RESERVED.has(exported)
+    let name = own
 
     if (!plain) {
-      while (JS_RESERVED.has(name) || taken.has(name)) name = "_" + name;
+      while (JS_RESERVED.has(name) || taken.has(name)) name = '_' + name
 
-      taken.add(name);
-      renamed.push(name + " as " + exported);
+      taken.add(name)
+      renamed.push(name + ' as ' + exported)
     }
 
-    const declare = plain ? "export async function " : "async function ";
+    const declare = plain ? 'export async function ' : 'async function '
 
     // Typed where the backend described it: its own parameters, or the form
     // that posts to it, and what it returns. Untyped otherwise, as before.
@@ -4255,16 +4256,16 @@ function renderHostActions(module: string): string {
       // a HostResult, which is one marked as the backend's:
       // the method's value is its data, a refusal its serverError, invalid
       // fields its validationErrors, a redirect its redirected.
-      const result = "Promise<HostResult<" + (sig.result ? tsOf(sig.result) : "void") + ">>";
+      const result = 'Promise<HostResult<' + (sig.result ? tsOf(sig.result) : 'void') + '>>'
 
-      lines.push(declare + name + "(" + tsParams(sig) + "): " + result + ";");
+      lines.push(declare + name + '(' + tsParams(sig) + '): ' + result + ';')
 
       // The form overload is last, which is the one `stub.bind(null, team)`
       // reads: bound, it is `(form: FormFields<…>) => …`, so a form's action
       // keeps the struct's field names. Leading parameters are the ones the
       // form does not fill; any after the struct are left to the backend.
-      const at = formParam(sig);
-      const leading = at > 0 ? sig.params.slice(0, at).map((p, i) => "arg" + (i + 1) + ": " + tsOf(p)) : [];
+      const at = formParam(sig)
+      const leading = at > 0 ? sig.params.slice(0, at).map((p, i) => 'arg' + (i + 1) + ': ' + tsOf(p)) : []
 
       // A plain <form action> takes a function returning void or
       // Promise<void>, and a stub resolves with a result - so one of these was
@@ -4273,39 +4274,45 @@ function renderHostActions(module: string): string {
       // the result. Not `async`: an async function's declared return must be
       // Promise<T> itself, and the intersection is not (TS1064).
       lines.push(
-        declare.replace("async ", "") + name + "(" + [...leading, "form: " + formType(sig)].join(", ") + "): Promise<void> & " + result + ";",
-      );
+        declare.replace('async ', '') +
+          name +
+          '(' +
+          [...leading, 'form: ' + formType(sig)].join(', ') +
+          '): Promise<void> & ' +
+          result +
+          ';',
+      )
     }
 
-    lines.push(declare + name + "(...args: unknown[]) {");
+    lines.push(declare + name + '(...args: unknown[]) {')
     lines.push(
-      "  return await hostAction(" +
+      '  return await hostAction(' +
         JSON.stringify(hostGlobal) +
-        ", " +
+        ', ' +
         JSON.stringify(target) +
-        ", args, " +
+        ', args, ' +
         JSON.stringify((sig?.params ?? []).map(resolveParam)) +
-        ");",
-    );
-    lines.push("}");
+        ');',
+    )
+    lines.push('}')
     // Marked with the backend function it calls: the backend declared it
     // guarded or public in rsc-host.json, and the engine reads that from here.
-    lines.push("markHostAction(" + name + ", " + JSON.stringify(target) + ");");
-    lines.push("");
+    lines.push('markHostAction(' + name + ', ' + JSON.stringify(target) + ');')
+    lines.push('')
   }
 
-  if (renamed.length > 0) lines.push("export { " + renamed.join(", ") + " };", "");
+  if (renamed.length > 0) lines.push('export { ' + renamed.join(', ') + ' };', '')
 
-  const stubs = lines.slice(importsAt).join("\n");
+  const stubs = lines.slice(importsAt).join('\n')
   // Imported, not exported: what "use server" allows out is functions.
-  const imports = ['import { hostAction, markHostAction } from "@rsc-kit/core/internal/form-args";'];
+  const imports = ['import { hostAction, markHostAction } from "@rsc-kit/core/internal/form-args";']
 
-  if (stubs.includes("Promise<HostResult<")) imports.push('import type { HostResult } from "@rsc-kit/core/action";');
-  if (stubs.includes("form: FormFields<")) imports.push('import type { FormFields } from "@rsc-kit/core/form";');
+  if (stubs.includes('Promise<HostResult<')) imports.push('import type { HostResult } from "@rsc-kit/core/action";')
+  if (stubs.includes('form: FormFields<')) imports.push('import type { FormFields } from "@rsc-kit/core/form";')
 
-  lines.splice(importsAt, 0, ...imports, "");
+  lines.splice(importsAt, 0, ...imports, '')
 
-  return lines.join("\n");
+  return lines.join('\n')
 }
 
 /**
@@ -4319,43 +4326,41 @@ function renderHostActions(module: string): string {
  * typecheck - or in a diff - because a comment was added in PHP.
  */
 function writeHostGlobalTypes(): void {
-  const path = join(typesDir, HOST_TYPES_FILE);
-  const types = renderHostGlobalTypes();
+  const path = join(typesDir, HOST_TYPES_FILE)
+  const types = renderHostGlobalTypes()
   const map = hostSourceMap(types, HOST_TYPES_FILE, hostGlobal, (name) => {
-    const at = hostSources[name];
+    const at = hostSources[name]
 
-    return at && { file: relative(typesDir, resolve(projectRoot, at.file)).replaceAll("\\", "/"), line: at.line };
-  });
+    return at && { file: relative(typesDir, resolve(projectRoot, at.file)).replaceAll('\\', '/'), line: at.line }
+  })
 
   if (map === null) {
-    rmSync(path + ".map", { force: true });
-    writeGenerated(path, types);
+    rmSync(path + '.map', { force: true })
+    writeGenerated(path, types)
 
-    return;
+    return
   }
 
-  writeGenerated(path + ".map", map);
-  writeGenerated(path, types + "//# sourceMappingURL=" + HOST_TYPES_FILE + ".map\n");
+  writeGenerated(path + '.map', map)
+  writeGenerated(path, types + '//# sourceMappingURL=' + HOST_TYPES_FILE + '.map\n')
 }
 
-const HOST_TYPES_FILE = "rsc-env.d.ts";
+const HOST_TYPES_FILE = 'rsc-env.d.ts'
 
 /** Ambient declaration for the host global, written beside the app's source. */
 function renderHostGlobalTypes(): string {
   return [
-    "// @generated — do not edit.",
-    "//",
-    "// " +
-      hostGlobal +
-      "() is installed on globalThis by the RSC worker, so it has no",
-    "// import to resolve. This declares it for the typechecker; run",
-    "// `tsc --noEmit` to catch calls to a host global that no longer exists.",
-    "//",
-    "// Deliberately not a module — no import/export — so the declaration is",
-    "// global to the project without every file having to reference it.",
-    "",
+    '// @generated — do not edit.',
+    '//',
+    '// ' + hostGlobal + '() is installed on globalThis by the RSC worker, so it has no',
+    '// import to resolve. This declares it for the typechecker; run',
+    '// `tsc --noEmit` to catch calls to a host global that no longer exists.',
+    '//',
+    '// Deliberately not a module — no import/export — so the declaration is',
+    '// global to the project without every file having to reference it.',
+    '',
     ...renderHostSignatures(),
-  ].join("\n");
+  ].join('\n')
 }
 
 /**
@@ -4367,38 +4372,46 @@ function renderHostGlobalTypes(): string {
  * returns what the caller says. With no list at all, any name.
  */
 function renderHostSignatures(): string[] {
-  const out: string[] = [];
-  const typed = Object.keys(hostTypes).filter((name) => !name.startsWith("__rsc.")).sort();
+  const out: string[] = []
+  const typed = Object.keys(hostTypes)
+    .filter((name) => !name.startsWith('__rsc.'))
+    .sort()
 
   if (Object.keys(hostDefs).length > 0) {
-    out.push("// The backend's own types, from " + HOST_FILE + ".", "declare namespace RscHost {");
+    out.push("// The backend's own types, from " + HOST_FILE + '.', 'declare namespace RscHost {')
 
     for (const name of Object.keys(hostDefs).sort()) {
-      const schema = hostDefs[name]!;
+      const schema = hostDefs[name]!
 
       out.push(
-        schema.type === "object" && schema.properties
-          ? "  interface " + name + " " + tsOf(schema)
-          : "  type " + name + " = " + tsOf(schema) + ";",
-      );
+        schema.type === 'object' && schema.properties
+          ? '  interface ' + name + ' ' + tsOf(schema)
+          : '  type ' + name + ' = ' + tsOf(schema) + ';',
+      )
     }
 
-    out.push("}", "");
+    out.push('}', '')
   }
 
   for (const name of typed) {
-    const sig = hostTypes[name]!;
-    const params = tsParams(sig);
-    const at = hostSources[name];
+    const sig = hostTypes[name]!
+    const params = tsParams(sig)
+    const at = hostSources[name]
 
     // What hovering the call shows. Without the line, which the map has: it
     // moves with every edit above it, and this file would with it.
-    if (at) out.push("/** " + [at.name, at.file].filter(Boolean).join(" in ").replaceAll("*/", "* /") + " */");
+    if (at) out.push('/** ' + [at.name, at.file].filter(Boolean).join(' in ').replaceAll('*/', '* /') + ' */')
 
     out.push(
-      "declare function " + hostGlobal + "<T = " + (sig.result ? tsOf(sig.result) : "void") + ">(name: " +
-        JSON.stringify(name) + (params ? ", " + params : "") + "): Promise<T>;",
-    );
+      'declare function ' +
+        hostGlobal +
+        '<T = ' +
+        (sig.result ? tsOf(sig.result) : 'void') +
+        '>(name: ' +
+        JSON.stringify(name) +
+        (params ? ', ' + params : '') +
+        '): Promise<T>;',
+    )
   }
 
   // Every function by name, its arguments and its result: what a test's fake
@@ -4406,67 +4419,53 @@ function renderHostSignatures(): string[] {
   // answer for a function the backend does not have, or with a value it
   // would never send.
   if (hostFunctions?.length) {
-    out.push("interface RscHostFunctions {");
+    out.push('interface RscHostFunctions {')
 
     for (const name of hostFunctions) {
-      const sig = hostTypes[name];
+      const sig = hostTypes[name]
 
       out.push(
-        "  " + JSON.stringify(name) + ": " +
+        '  ' +
+          JSON.stringify(name) +
+          ': ' +
           (sig
-            ? "{ args: [" + tsParams(sig) + "]; result: " + (sig.result ? tsOf(sig.result) : "void") + " };"
-            : "{ args: unknown[]; result: unknown };"),
-      );
+            ? '{ args: [' + tsParams(sig) + ']; result: ' + (sig.result ? tsOf(sig.result) : 'void') + ' };'
+            : '{ args: unknown[]; result: unknown };'),
+      )
     }
 
-    out.push("}", "");
+    out.push('}', '')
   }
 
-  const untyped = hostFunctions?.filter((name) => !hostTypes[name]) ?? null;
+  const untyped = hostFunctions?.filter((name) => !hostTypes[name]) ?? null
 
   if (untyped === null) {
-    out.push("declare function " + hostGlobal + "<T = unknown>(name: string, ...args: unknown[]): Promise<T>;");
+    out.push('declare function ' + hostGlobal + '<T = unknown>(name: string, ...args: unknown[]): Promise<T>;')
   } else if (untyped.length > 0) {
     // The names the backend listed, so a misspelt one fails the typecheck
     // rather than the render.
     out.push(
-      "// From " + HOST_FILE + ", which the backend writes.",
-      "type RscHostFunction =",
-      ...untyped.map((name, i) => "  | " + JSON.stringify(name) + (i === untyped.length - 1 ? ";" : "")),
-      "declare function " + hostGlobal + "<T = unknown>(name: RscHostFunction, ...args: unknown[]): Promise<T>;",
-    );
+      '// From ' + HOST_FILE + ', which the backend writes.',
+      'type RscHostFunction =',
+      ...untyped.map((name, i) => '  | ' + JSON.stringify(name) + (i === untyped.length - 1 ? ';' : '')),
+      'declare function ' + hostGlobal + '<T = unknown>(name: RscHostFunction, ...args: unknown[]): Promise<T>;',
+    )
   }
 
-  out.push("");
+  out.push('')
 
-  return out;
+  return out
 }
 
 // ── Discovery ────────────────────────────────────────────────────────────────
 
-const ROUTE_FILES = [
-  "page",
-  "layout",
-  "loading",
-  "error",
-  "not-found",
-  "default",
-  "middleware",
-];
+const ROUTE_FILES = ['page', 'layout', 'loading', 'error', 'not-found', 'default', 'middleware']
 /** The methods a route.ts may export. HEAD and OPTIONS are answered for you. */
-const API_METHODS = [
-  "GET",
-  "POST",
-  "PUT",
-  "PATCH",
-  "DELETE",
-  "HEAD",
-  "OPTIONS",
-];
+const API_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']
 /** `orders.section.tsx` — a region of a page that can be refreshed by name. */
-const SECTION_FILE = /\.section\.(tsx|jsx|ts|js)$/;
+const SECTION_FILE = /\.section\.(tsx|jsx|ts|js)$/
 /** A share image file: the pages beneath its folder change what they say about themselves. */
-const SHARE_IMAGE_FILE = /^(?:opengraph|twitter)-image[-\w]*\.(?:png|svg|jpe?g|webp|gif|avif)$/i;
+const SHARE_IMAGE_FILE = /^(?:opengraph|twitter)-image[-\w]*\.(?:png|svg|jpe?g|webp|gif|avif)$/i
 
 /**
  * Whether a page or a section declares refreshOn. Read from the source, as
@@ -4474,26 +4473,29 @@ const SHARE_IMAGE_FILE = /^(?:opengraph|twitter)-image[-\w]*\.(?:png|svg|jpe?g|w
  */
 function usesRefreshOn(): boolean {
   for (const component of components.values()) {
-    const src = readFileSync(component.absPath, "utf-8");
+    const src = readFileSync(component.absPath, 'utf-8')
 
-    if (SECTION_FILE.test(component.absPath) ? /\brefreshOn\b/.test(src) : urlSchemaExports(component.absPath).refreshOn) return true;
+    if (
+      SECTION_FILE.test(component.absPath) ? /\brefreshOn\b/.test(src) : urlSchemaExports(component.absPath).refreshOn
+    )
+      return true
   }
 
-  return false;
+  return false
 }
-const EXTS = ["tsx", "jsx", "ts", "js"];
+const EXTS = ['tsx', 'jsx', 'ts', 'js']
 
 function findRouteFile(dir: string, base: string): string | null {
   for (const ext of EXTS) {
-    const p = join(dir, `${base}.${ext}`);
-    if (existsSync(p)) return p;
+    const p = join(dir, `${base}.${ext}`)
+    if (existsSync(p)) return p
   }
-  return null;
+  return null
 }
 
 function componentName(absPath: string): string {
-  const rel = relative(sourceDir, absPath).replace(/\\/g, "/");
-  return rel.replace(/\.(tsx|jsx|ts|js)$/, "");
+  const rel = relative(sourceDir, absPath).replace(/\\/g, '/')
+  return rel.replace(/\.(tsx|jsx|ts|js)$/, '')
 }
 
 /**
@@ -4508,13 +4510,10 @@ function componentName(absPath: string): string {
  * its own - is its character code, so no two paths share an alias.
  */
 export function toAlias(name: string): string {
-  return (
-    "_c_" +
-    name.replace(/[^a-zA-Z0-9]/g, (char) => (char === "/" ? "_" : "$" + char.charCodeAt(0).toString(16)))
-  );
+  return '_c_' + name.replace(/[^a-zA-Z0-9]/g, (char) => (char === '/' ? '_' : '$' + char.charCodeAt(0).toString(16)))
 }
 
-const components = new Map<string, Component>();
+const components = new Map<string, Component>()
 
 /**
  * `route.ts` files, by the name a url is matched against.
@@ -4527,17 +4526,17 @@ const components = new Map<string, Component>();
 const apiRoutes = new Map<
   string,
   {
-    name: string;
-    absPath: string;
-    methods: string[];
+    name: string
+    absPath: string
+    methods: string[]
     /** Synthesised from a convention file beside the root layout - see metadataRoutes. */
-    generated?: { kind: MetadataRouteKind | "openapi"; file: string };
-    crossOrigin?: true;
-    routeName?: string;
+    generated?: { kind: MetadataRouteKind | 'openapi'; file: string }
+    crossOrigin?: true
+    routeName?: string
   }
->();
+>()
 
-const OPENAPI_ROUTE_ID = "virtual:rsc-kit/openapi";
+const OPENAPI_ROUTE_ID = 'virtual:rsc-kit/openapi'
 
 /**
  * /openapi.json, when asked for, registered as an api route at the path the
@@ -4545,35 +4544,36 @@ const OPENAPI_ROUTE_ID = "virtual:rsc-kit/openapi";
  * middleware - a document exists to be read.
  */
 function registerOpenApiRoutes(): void {
-  if (!openapi) return;
+  if (!openapi) return
 
-  const name = `app${openapi.path.replace(/\/$/, "")}/route`;
+  const name = `app${openapi.path.replace(/\/$/, '')}/route`
 
   if (apiRoutes.has(name)) {
     throw new Error(
       `[rsc-kit] ${openapi.path} is answered by ${apiRoutes.get(name)!.absPath} and by rscKit({ openapi }). Move one.`,
-    );
+    )
   }
 
-  apiRoutes.set(name, { name, absPath: OPENAPI_ROUTE_ID, methods: ["GET"], generated: { kind: "openapi", file: "" } });
+  apiRoutes.set(name, { name, absPath: OPENAPI_ROUTE_ID, methods: ['GET'], generated: { kind: 'openapi', file: '' } })
 }
 
 /** The table behind `runCommand` in the server's entry: src/commands, or nothing where they are not built. */
 function commandsPlugin(): Plugin {
   return {
-    name: "rsc-kit:commands",
+    name: 'rsc-kit:commands',
     resolveId(id) {
-      if (id === COMMANDS_MODULE_ID || id === BARE_COMMANDS_MODULE_ID) return "\0" + id;
+      if (id === COMMANDS_MODULE_ID || id === BARE_COMMANDS_MODULE_ID) return '\0' + id
     },
     load(id) {
-      if (id === "\0" + COMMANDS_MODULE_ID) return commandsModule(buildCommands());
-      if (id === "\0" + BARE_COMMANDS_MODULE_ID) return bareCommandsModule(buildCommands(), join(packageDir, "commands"));
+      if (id === '\0' + COMMANDS_MODULE_ID) return commandsModule(buildCommands())
+      if (id === '\0' + BARE_COMMANDS_MODULE_ID)
+        return bareCommandsModule(buildCommands(), join(packageDir, 'commands'))
     },
-  };
+  }
 }
 
-const FORM_SCHEMAS_ID = "virtual:rsc-kit/form-schemas";
-const FORM_SCHEMA_ID = "virtual:rsc-kit/form-schema/";
+const FORM_SCHEMAS_ID = 'virtual:rsc-kit/form-schemas'
+const FORM_SCHEMA_ID = 'virtual:rsc-kit/form-schema/'
 
 /**
  * The browser's side of `schemas` in rsc-host.json: an index of each action
@@ -4584,73 +4584,78 @@ const FORM_SCHEMA_ID = "virtual:rsc-kit/form-schema/";
  */
 function formSchemasPlugin(): Plugin {
   return {
-    name: "rsc-kit:form-schemas",
+    name: 'rsc-kit:form-schemas',
     resolveId(id) {
-      if (id === FORM_SCHEMAS_ID || id.startsWith(FORM_SCHEMA_ID)) return "\0" + id;
+      if (id === FORM_SCHEMAS_ID || id.startsWith(FORM_SCHEMA_ID)) return '\0' + id
     },
     load(id) {
-      if (id === "\0" + FORM_SCHEMAS_ID) {
-        const modules = Object.entries(hostActions);
-        const imports = modules.map(([module], i) => `import * as __s${i} from ${JSON.stringify(join(sourceDir, HOST_ACTIONS_DIR, module + ".ts"))}`);
+      if (id === '\0' + FORM_SCHEMAS_ID) {
+        const modules = Object.entries(hostActions)
+        const imports = modules.map(
+          ([module], i) =>
+            `import * as __s${i} from ${JSON.stringify(join(sourceDir, HOST_ACTIONS_DIR, module + '.ts'))}`,
+        )
         const entries = modules.flatMap(([, exports], i) =>
           Object.entries(exports)
             .filter(([, target]) => hostSchemas[target])
-            .map(([name, target]) => `  [__s${i}[${JSON.stringify(name)}], () => import(${JSON.stringify(FORM_SCHEMA_ID + target)})]`),
-        );
+            .map(
+              ([name, target]) =>
+                `  [__s${i}[${JSON.stringify(name)}], () => import(${JSON.stringify(FORM_SCHEMA_ID + target)})]`,
+            ),
+        )
 
-        return [...imports, `export const entries = [\n${entries.join(",\n")}\n]`, ""].join("\n");
+        return [...imports, `export const entries = [\n${entries.join(',\n')}\n]`, ''].join('\n')
       }
 
-      if (id.startsWith("\0" + FORM_SCHEMA_ID)) {
-        const described = hostSchemas[id.slice(FORM_SCHEMA_ID.length + 1)];
+      if (id.startsWith('\0' + FORM_SCHEMA_ID)) {
+        const described = hostSchemas[id.slice(FORM_SCHEMA_ID.length + 1)]
 
-        return `export default ${JSON.stringify(described ?? null)}\n`;
+        return `export default ${JSON.stringify(described ?? null)}\n`
       }
     },
-  };
+  }
 }
 
 /** The module behind the synthesised /openapi.json route. */
 function openApiPlugin(): Plugin {
   return {
-    name: "rsc-kit:openapi",
+    name: 'rsc-kit:openapi',
     resolveId(id) {
-      if (id === OPENAPI_ROUTE_ID) return "\0" + id;
+      if (id === OPENAPI_ROUTE_ID) return '\0' + id
     },
     load(id) {
-      if (id !== "\0" + OPENAPI_ROUTE_ID || !openapi) return;
+      if (id !== '\0' + OPENAPI_ROUTE_ID || !openapi) return
 
       // Every route.ts the app wrote, imported so its schemas can describe
       // themselves at request time; the synthesised ones are not an API.
-      const routes = [...apiRoutes.values()].filter((r) => !r.generated);
+      const routes = [...apiRoutes.values()].filter((r) => !r.generated)
       const guarded = new Set(
         (routeManifest().apis ?? []).filter((api) => api.middleware.length > 0).map((api) => api.name),
-      );
-      const imports = routes.map((r, i) => `import * as __r${i} from ${JSON.stringify(r.absPath)}`);
+      )
+      const imports = routes.map((r, i) => `import * as __r${i} from ${JSON.stringify(r.absPath)}`)
       const entries = routes.map(
         (r, i) =>
           `  { pattern: ${JSON.stringify(patternOf(urlSegments(r.name)))}, methods: ${JSON.stringify(r.methods)}, guarded: ${guarded.has(r.name)}, module: __r${i} }`,
-      );
+      )
 
       return [
         ...imports,
-        `import { openApiResponse } from ${JSON.stringify(join(packageDir, "openapi"))}`,
-        `const routes = [\n${entries.join(",\n")}\n]`,
+        `import { openApiResponse } from ${JSON.stringify(join(packageDir, 'openapi'))}`,
+        `const routes = [\n${entries.join(',\n')}\n]`,
         `export const GET = () => openApiResponse(routes, ${JSON.stringify(openapi.document)})`,
-        "",
-      ].join("\n");
+        '',
+      ].join('\n')
     },
-  };
+  }
 }
 
-
 /** Files beside the root layout served at the root as they are: robots.txt, a hand-written sitemap.xml, humans.txt. */
-let rootFiles: string[] = [];
+let rootFiles: string[] = []
 
 /** Shadowed root files already warned about, so a dev restart does not repeat them. */
-const saidShadowed = new Set<string>();
+const saidShadowed = new Set<string>()
 
-const METADATA_ROUTE_ID = "virtual:rsc-kit/metadata-route/";
+const METADATA_ROUTE_ID = 'virtual:rsc-kit/metadata-route/'
 
 /**
  * robots.ts, sitemap.ts, llms.ts beside the root layout, each registered as
@@ -4668,81 +4673,73 @@ function registerMetadataRoutes(appDir: string): void {
     ? readdirSync(appDir)
         .filter((name) => ROOT_FILES.test(name))
         .sort()
-    : [];
+    : []
 
   for (const kind of Object.keys(METADATA_ROUTES) as MetadataRouteKind[]) {
-    const source = ["ts", "tsx", "js", "mjs"]
+    const source = ['ts', 'tsx', 'js', 'mjs']
       .map((ext) => join(appDir, `${kind}.${ext}`))
-      .find((file) => existsSync(file));
+      .find((file) => existsSync(file))
 
-    if (!source) continue;
+    if (!source) continue
 
-    const { file } = METADATA_ROUTES[kind];
+    const { file } = METADATA_ROUTES[kind]
 
     if (rootFiles.includes(file)) {
       throw new Error(
         `[rsc-kit] app/${basename(source)} and app/${file} both answer /${file}. Keep one: the function, or the file as written.`,
-      );
+      )
     }
 
-    const name = `app/${file}/route`;
+    const name = `app/${file}/route`
 
     if (apiRoutes.has(name)) {
-      throw new Error(
-        `[rsc-kit] app/${basename(source)} and app/${file}/route.ts both answer /${file}. Keep one.`,
-      );
+      throw new Error(`[rsc-kit] app/${basename(source)} and app/${file}/route.ts both answer /${file}. Keep one.`)
     }
 
     apiRoutes.set(name, {
       name,
       absPath: METADATA_ROUTE_ID + kind,
-      methods: ["GET"],
+      methods: ['GET'],
       generated: { kind, file: source },
-    });
+    })
   }
 }
 
 /** The module behind a synthesised metadata route. */
 function metadataRoutesPlugin(): Plugin {
   return {
-    name: "rsc-kit:metadata-routes",
+    name: 'rsc-kit:metadata-routes',
     resolveId(id) {
-      if (id.startsWith(METADATA_ROUTE_ID)) return "\0" + id;
+      if (id.startsWith(METADATA_ROUTE_ID)) return '\0' + id
     },
     load(id) {
-      if (!id.startsWith("\0" + METADATA_ROUTE_ID)) return;
+      if (!id.startsWith('\0' + METADATA_ROUTE_ID)) return
 
-      const kind = id.slice(
-        ("\0" + METADATA_ROUTE_ID).length,
-      ) as MetadataRouteKind;
-      const route = [...apiRoutes.values()].find(
-        (r) => r.generated?.kind === kind,
-      );
+      const kind = id.slice(('\0' + METADATA_ROUTE_ID).length) as MetadataRouteKind
+      const route = [...apiRoutes.values()].find((r) => r.generated?.kind === kind)
 
-      if (!route?.generated) return;
+      if (!route?.generated) return
 
-      const rootLayout = components.get("app/layout")?.absPath ?? null;
+      const rootLayout = components.get('app/layout')?.absPath ?? null
 
       return [
         `import produce from ${JSON.stringify(route.generated.file)}`,
-        rootLayout
-          ? `import * as __root from ${JSON.stringify(rootLayout)}`
-          : "const __root = {}",
-        `import { metadataResponse } from ${JSON.stringify(join(packageDir, "metadataRoutes"))}`,
+        rootLayout ? `import * as __root from ${JSON.stringify(rootLayout)}` : 'const __root = {}',
+        `import { metadataResponse } from ${JSON.stringify(join(packageDir, 'metadataRoutes'))}`,
         `export const GET = () => metadataResponse(${JSON.stringify(kind)}, produce, __root.metadata?.metadataBase ?? null)`,
-        "",
-      ].join("\n");
+        '',
+      ].join('\n')
     },
-  };
+  }
 }
 
 function register(absPath: string): Component {
-  const name = componentName(absPath);
-  const existing = components.get(name);
-  if (existing) return existing;
-  const c: Component = { name, absPath, alias: toAlias(name) };
-  components.set(name, c);
-  return c;
+  const name = componentName(absPath)
+  const existing = components.get(name)
+  if (existing) return existing
+  const c: Component = { name, absPath, alias: toAlias(name) }
+  components.set(name, c)
+  return c
 }
 
 /** Walk app/ collecting page/layout/loading/default/middleware components. */
@@ -4754,31 +4751,27 @@ function register(absPath: string): Component {
  * registering a url that answers 405 to everything.
  */
 function registerApiRoute(absPath: string): void {
-  const name = componentName(absPath);
-  const source = readFileSync(absPath, "utf-8");
+  const name = componentName(absPath)
+  const source = readFileSync(absPath, 'utf-8')
   const methods = API_METHODS.filter((method) =>
-    new RegExp(
-      `^\\s*export\\s+(?:async\\s+function|function|const|let|var)\\s+${method}\\b`,
-      "m",
-    ).test(source),
-  );
+    new RegExp(`^\\s*export\\s+(?:async\\s+function|function|const|let|var)\\s+${method}\\b`, 'm').test(source),
+  )
 
   if (methods.length === 0) {
     // `route.ts` is also where a host declares the guards for everything below
     // it — the file predates api routes and is still read that way. One that
     // exports middleware is that file, not an endpoint, and saying so would be
     // telling someone their working config is broken.
-    if (/^\s*export\s+(?:const|let|var|function)\s+middleware\b/m.test(source))
-      return;
+    if (/^\s*export\s+(?:const|let|var|function)\s+middleware\b/m.test(source)) return
 
     throw new Error(
       `[rsc-kit] ${relative(projectRoot, absPath)} exports no request methods.\n` +
         `  Export one named for the method it answers — export function GET(request: Request) — ` +
-        `or delete the file. One of: ${API_METHODS.join(", ")}.`,
-    );
+        `or delete the file. One of: ${API_METHODS.join(', ')}.`,
+    )
   }
 
-  apiRoutes.set(name, { name, absPath, methods, ...crossOriginOf(absPath), ...declaredName(absPath) });
+  apiRoutes.set(name, { name, absPath, methods, ...crossOriginOf(absPath), ...declaredName(absPath) })
 }
 
 /**
@@ -4792,25 +4785,25 @@ function registerApiRoute(absPath: string): void {
  * host's route('verification.verify') pointing nowhere with nothing said.
  */
 export function routeNameOf(file: string): { routeName?: string } {
-  const declared = exportedConst(file, "name");
+  const declared = exportedConst(file, 'name')
 
-  if (!declared) return {};
+  if (!declared) return {}
 
-  const value = unwrapTypes(declared.init);
+  const value = unwrapTypes(declared.init)
   const literal =
-    value?.type === "Literal" && typeof value.value === "string"
+    value?.type === 'Literal' && typeof value.value === 'string'
       ? value.value
-      : value?.type === "TemplateLiteral" && value.expressions.length === 0
+      : value?.type === 'TemplateLiteral' && value.expressions.length === 0
         ? (value.quasis[0]?.value?.cooked as string | undefined)
-        : undefined;
+        : undefined
 
   if (literal === undefined || !/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(literal)) {
     throw new Error(
       `${file}: export const name must be a route name the build can read, like 'verification.verify'. Found: ${declared.source}`,
-    );
+    )
   }
 
-  return { routeName: literal };
+  return { routeName: literal }
 }
 
 /**
@@ -4819,31 +4812,32 @@ export function routeNameOf(file: string): { routeName?: string } {
  * table again. Only adding or removing a file did, so a name added to a page
  * already there was not the host's until the next start.
  */
-const declaredRouteNames = new Map<string, string | null>();
+const declaredRouteNames = new Map<string, string | null>()
 
 function declaredName(file: string): { routeName?: string } {
-  const named = routeNameOf(file);
+  const named = routeNameOf(file)
 
-  declaredRouteNames.set(file, named.routeName ?? null);
+  declaredRouteNames.set(file, named.routeName ?? null)
 
-  return named;
+  return named
 }
 
 /** Two routes that declare one name: a host can give it to only one of them. */
 export function sameRouteName(routes: { file: string; routeName?: string }[]): string | null {
-  const seen = new Map<string, string>();
+  const seen = new Map<string, string>()
 
   for (const { file, routeName } of routes) {
-    if (!routeName) continue;
+    if (!routeName) continue
 
-    const first = seen.get(routeName);
+    const first = seen.get(routeName)
 
-    if (first) return `[rsc-kit] ${first} and ${file} both export const name = '${routeName}'. A route has one name; rename one of them.`;
+    if (first)
+      return `[rsc-kit] ${first} and ${file} both export const name = '${routeName}'. A route has one name; rename one of them.`
 
-    seen.set(routeName, file);
+    seen.set(routeName, file)
   }
 
-  return null;
+  return null
 }
 
 /**
@@ -4853,17 +4847,17 @@ export function sameRouteName(routes: { file: string; routeName?: string }[]): s
  * would open a route nobody meant to.
  */
 export function crossOriginOf(file: string): { crossOrigin?: true } {
-  const declared = exportedConst(file, "crossOrigin");
+  const declared = exportedConst(file, 'crossOrigin')
 
-  if (!declared) return {};
+  if (!declared) return {}
 
-  const value = unwrapTypes(declared.init);
+  const value = unwrapTypes(declared.init)
 
-  if (value?.type !== "Literal" || typeof value.value !== "boolean") {
-    throw new Error(`${file}: export const crossOrigin must be true or false. Found: ${declared.source}`);
+  if (value?.type !== 'Literal' || typeof value.value !== 'boolean') {
+    throw new Error(`${file}: export const crossOrigin must be true or false. Found: ${declared.source}`)
   }
 
-  return value.value ? { crossOrigin: true } : {};
+  return value.value ? { crossOrigin: true } : {}
 }
 
 /**
@@ -4874,32 +4868,32 @@ export function crossOriginOf(file: string): { crossOrigin?: true } {
  * was never meant to exist.
  */
 function isEngineGuard(absPath: string): boolean {
-  return /export\s+default\b/.test(readFileSync(absPath, "utf-8"));
+  return /export\s+default\b/.test(readFileSync(absPath, 'utf-8'))
 }
 
 function discover(dir: string): void {
   for (const base of ROUTE_FILES) {
-    const p = findRouteFile(dir, base);
-    if (p && (base !== "middleware" || isEngineGuard(p))) register(p);
+    const p = findRouteFile(dir, base)
+    if (p && (base !== 'middleware' || isEngineGuard(p))) register(p)
   }
 
   // route.ts — an api endpoint, colocated with the pages it sits among. Read
   // for its method exports here rather than at request time, so a route that
   // exports nothing callable is a build error instead of a 404 nobody explains.
-  const api = findRouteFile(dir, "route");
+  const api = findRouteFile(dir, 'route')
 
-  if (api) registerApiRoute(api);
+  if (api) registerApiRoute(api)
 
   // Named regions. Registered like any other component so the generated entry
   // imports them — which is what runs section() and puts the name in the
   // registry the server looks up to re-render one on its own.
   for (const entry of readdirSync(dir)) {
-    if (SECTION_FILE.test(entry)) register(join(dir, entry));
+    if (SECTION_FILE.test(entry)) register(join(dir, entry))
   }
 
   for (const entry of readdirSync(dir)) {
-    const abs = join(dir, entry);
-    if (statSync(abs).isDirectory()) discover(abs);
+    const abs = join(dir, entry)
+    if (statSync(abs).isDirectory()) discover(abs)
   }
 }
 
@@ -4930,31 +4924,33 @@ function discover(dir: string): void {
  */
 function binaryScript(root: string): { name: string; script: string } | undefined {
   try {
-    const scripts = (JSON.parse(readFileSync(join(root, "package.json"), "utf-8")) as { scripts?: Record<string, string> }).scripts;
+    const scripts = (
+      JSON.parse(readFileSync(join(root, 'package.json'), 'utf-8')) as { scripts?: Record<string, string> }
+    ).scripts
 
-    for (const name of ["compile:binary", "compile"]) {
-      if (scripts?.[name]) return { name, script: scripts[name] };
+    for (const name of ['compile:binary', 'compile']) {
+      if (scripts?.[name]) return { name, script: scripts[name] }
     }
   } catch {
     // No package.json, or not one we can read: no compile step.
   }
 
-  return undefined;
+  return undefined
 }
 
 /** The app's compile script, which names the platform a binary is built for. */
 function compileScript(root: string): string | undefined {
-  return binaryScript(root)?.script;
+  return binaryScript(root)?.script
 }
 
 export function compileStep(root: string): { compile?: string; binary?: string } {
-  const step = binaryScript(root);
+  const step = binaryScript(root)
 
-  if (!step) return {};
+  if (!step) return {}
 
-  const outfile = /--outfile[= ]+("[^"]+"|'[^']+'|\S+)/.exec(step.script)?.[1]?.replace(/^["']|["']$/g, "");
+  const outfile = /--outfile[= ]+("[^"]+"|'[^']+'|\S+)/.exec(step.script)?.[1]?.replace(/^["']|["']$/g, '')
 
-  return outfile ? { compile: step.name, binary: outfile } : { compile: step.name };
+  return outfile ? { compile: step.name, binary: outfile } : { compile: step.name }
 }
 
 /**
@@ -4963,53 +4959,53 @@ export function compileStep(root: string): { compile?: string; binary?: string }
  * the marker names builds twice.
  */
 export function compileRebuilds(root: string): boolean {
-  const step = binaryScript(root);
+  const step = binaryScript(root)
 
-  return step?.name === "compile" && /\bvite\s+build\b/.test(step.script);
+  return step?.name === 'compile' && /\bvite\s+build\b/.test(step.script)
 }
 
 /** The root layout's metadataBase as the loaded app has it, whatever it was computed from. */
 async function loadedMetadataBase(
   engine: unknown,
-  manifest: import("./manifest.js").RouteManifest,
+  manifest: import('./manifest.js').RouteManifest,
 ): Promise<string | null> {
-  const resolve = (engine as { resolveMetadata?: (c: string, p: object, l: unknown[]) => Promise<Record<string, unknown> | null> })
-    .resolveMetadata;
-  const root = (manifest.routes as { layouts?: string[] }[]).find((r) => r.layouts?.length)?.layouts?.[0];
+  const resolve = (
+    engine as { resolveMetadata?: (c: string, p: object, l: unknown[]) => Promise<Record<string, unknown> | null> }
+  ).resolveMetadata
+  const root = (manifest.routes as { layouts?: string[] }[]).find((r) => r.layouts?.length)?.layouts?.[0]
 
-  if (!resolve || !root) return null;
+  if (!resolve || !root) return null
 
   try {
-    const base = (await resolve(root, {}, []))?.metadataBase;
+    const base = (await resolve(root, {}, []))?.metadataBase
 
-    return base ? String(base) : null;
+    return base ? String(base) : null
   } catch {
-    return null;
+    return null
   }
 }
 
 /** Whether the root layout sets a metadataBase at all, literal or not. */
 function rootMentionsMetadataBase(appDir: string): boolean {
-  const layout = ["layout.tsx", "layout.jsx", "layout.ts", "layout.js"]
+  const layout = ['layout.tsx', 'layout.jsx', 'layout.ts', 'layout.js']
     .map((name) => join(appDir, name))
-    .find((file) => existsSync(file));
+    .find((file) => existsSync(file))
 
-  return layout ? /\bmetadataBase\b/.test(readFileSync(layout, "utf-8")) : false;
+  return layout ? /\bmetadataBase\b/.test(readFileSync(layout, 'utf-8')) : false
 }
 
 function rootMetadataBase(appDir: string): string | null {
-  const layout = ["layout.tsx", "layout.jsx", "layout.ts", "layout.js"]
+  const layout = ['layout.tsx', 'layout.jsx', 'layout.ts', 'layout.js']
     .map((name) => join(appDir, name))
-    .find((file) => existsSync(file));
+    .find((file) => existsSync(file))
 
-  if (!layout) return null;
+  if (!layout) return null
 
-  const match =
-    /metadataBase\s*:\s*(?:new\s+URL\(\s*)?["'`](https?:\/\/[^"'`]+)["'`]/.exec(
-      readFileSync(layout, "utf-8"),
-    );
+  const match = /metadataBase\s*:\s*(?:new\s+URL\(\s*)?["'`](https?:\/\/[^"'`]+)["'`]/.exec(
+    readFileSync(layout, 'utf-8'),
+  )
 
-  return match ? match[1] : null;
+  return match ? match[1] : null
 }
 
 /**
@@ -5024,50 +5020,50 @@ function rootMetadataBase(appDir: string): string | null {
  * entry's import of it was a bundler warning on every build.
  */
 function exportedNames(file: string): Set<string> {
-  const names = new Set<string>();
+  const names = new Set<string>()
 
   for (const node of topLevel(file).body) {
-    if (node.type !== "ExportNamedDeclaration" || node.exportKind === "type") continue;
+    if (node.type !== 'ExportNamedDeclaration' || node.exportKind === 'type') continue
 
     for (const specifier of (node.specifiers ?? []) as AstNode[]) {
-      if (specifier.exportKind !== "type") names.add(specifier.exported.name ?? specifier.exported.value);
+      if (specifier.exportKind !== 'type') names.add(specifier.exported.name ?? specifier.exported.value)
     }
 
-    const declaration = node.declaration as AstNode | null;
+    const declaration = node.declaration as AstNode | null
 
-    if (!declaration || declaration.declare) continue;
+    if (!declaration || declaration.declare) continue
 
-    if (declaration.type === "FunctionDeclaration") names.add(declaration.id.name);
+    if (declaration.type === 'FunctionDeclaration') names.add(declaration.id.name)
 
-    if (declaration.type === "VariableDeclaration") {
+    if (declaration.type === 'VariableDeclaration') {
       for (const declarator of declaration.declarations as AstNode[]) {
-        if (declarator.id?.type === "Identifier") names.add(declarator.id.name);
+        if (declarator.id?.type === 'Identifier') names.add(declarator.id.name)
       }
     }
   }
 
-  return names;
+  return names
 }
 
 function metadataExports(absPath: string): {
-  static: boolean;
-  generate: boolean;
-  viewport: boolean;
+  static: boolean
+  generate: boolean
+  viewport: boolean
   /** Whether the file renders these itself, so the engine's defaults stand down. */
-  writes: { charset: boolean; viewport: boolean };
+  writes: { charset: boolean; viewport: boolean }
 } {
-  const src = readFileSync(absPath, "utf-8");
-  const names = exportedNames(absPath);
+  const src = readFileSync(absPath, 'utf-8')
+  const names = exportedNames(absPath)
 
   return {
-    static: names.has("metadata"),
-    generate: names.has("generateMetadata"),
-    viewport: names.has("viewport"),
+    static: names.has('metadata'),
+    generate: names.has('generateMetadata'),
+    viewport: names.has('viewport'),
     writes: {
       charset: /\bcharSet\s*=/.test(src),
       viewport: /name\s*=\s*["']viewport["']/.test(src),
     },
-  };
+  }
 }
 
 /**
@@ -5087,25 +5083,30 @@ function metadataExports(absPath: string): {
  * look like a page that was kept and was not.
  */
 export function revalidateOf(files: string[]): { revalidate?: number } {
-  let smallest: number | undefined;
+  let smallest: number | undefined
 
   for (const file of files) {
-    const declared = exportedConst(file, "revalidate");
+    const declared = exportedConst(file, 'revalidate')
 
-    if (!declared) continue;
+    if (!declared) continue
 
-    const value = unwrapTypes(declared.init);
+    const value = unwrapTypes(declared.init)
 
-    if (value?.type !== "Literal" || typeof value.value !== "number" || !Number.isInteger(value.value) || value.value < 0) {
+    if (
+      value?.type !== 'Literal' ||
+      typeof value.value !== 'number' ||
+      !Number.isInteger(value.value) ||
+      value.value < 0
+    ) {
       throw new Error(
         `${file}: export const revalidate must be a number of seconds the build can read, like 60. Found: ${declared.source}`,
-      );
+      )
     }
 
-    smallest = Math.min(smallest ?? Infinity, value.value);
+    smallest = Math.min(smallest ?? Infinity, value.value)
   }
 
-  return smallest ? { revalidate: smallest } : {};
+  return smallest ? { revalidate: smallest } : {}
 }
 
 /**
@@ -5117,36 +5118,38 @@ export function revalidateOf(files: string[]): { revalidate?: number } {
  * nothing, and the way to say a page is per request is `await connection()`.
  */
 export function prerenderOf(files: string[]): { prerender?: false } {
-  let off: string | null = null;
+  let off: string | null = null
 
   for (const file of files) {
-    const declared = exportedConst(file, "prerender");
+    const declared = exportedConst(file, 'prerender')
 
-    if (!declared) continue;
+    if (!declared) continue
 
-    const value = unwrapTypes(declared.init);
+    const value = unwrapTypes(declared.init)
 
-    if (value?.type !== "Literal" || typeof value.value !== "boolean") {
-      throw new Error(`${file}: export const prerender must be true or false, as a literal the build can read. Found: ${declared.source}`);
+    if (value?.type !== 'Literal' || typeof value.value !== 'boolean') {
+      throw new Error(
+        `${file}: export const prerender must be true or false, as a literal the build can read. Found: ${declared.source}`,
+      )
     }
 
-    if (value.value === false) off ??= file;
+    if (value.value === false) off ??= file
   }
 
-  if (off === null) return {};
+  if (off === null) return {}
 
   if (!revalidateOf(files).revalidate) {
     throw new Error(
       `${off}: export const prerender = false is for a page that exports revalidate, which the build renders ahead of its first visit. ` +
-        "This page has no revalidate, so the build stores it only when it reads nothing of the request. " +
-        "To render it per request, put `await connection()` in it.",
-    );
+        'This page has no revalidate, so the build stores it only when it reads nothing of the request. ' +
+        'To render it per request, put `await connection()` in it.',
+    )
   }
 
-  return { prerender: false };
+  return { prerender: false }
 }
 
-type AstNode = { type: string; start: number; end: number; [key: string]: any };
+type AstNode = { type: string; start: number; end: number; [key: string]: any }
 
 /**
  * A module's top-level statements, parsed - not its text. A regex over the
@@ -5155,43 +5158,48 @@ type AstNode = { type: string; start: number; end: number; [key: string]: any };
  * declared nothing.
  */
 function topLevel(file: string): { body: AstNode[]; src: string } {
-  const src = readFileSync(file, "utf-8");
-  const ext = file.slice(file.lastIndexOf(".") + 1);
-  const lang = ext === "tsx" || ext === "ts" || ext === "jsx" ? ext : ext === "mts" ? "ts" : "js";
+  const src = readFileSync(file, 'utf-8')
+  const ext = file.slice(file.lastIndexOf('.') + 1)
+  const lang = ext === 'tsx' || ext === 'ts' || ext === 'jsx' ? ext : ext === 'mts' ? 'ts' : 'js'
 
-  return { body: (parseAst(src, { lang } as never) as unknown as { body: AstNode[] }).body, src };
+  return { body: (parseAst(src, { lang } as never) as unknown as { body: AstNode[] }).body, src }
 }
 
 function exportedDeclarations(body: AstNode[]): AstNode[] {
-  return body.filter((node) => node.type === "ExportNamedDeclaration" && node.declaration).map((node) => node.declaration);
+  return body
+    .filter((node) => node.type === 'ExportNamedDeclaration' && node.declaration)
+    .map((node) => node.declaration)
 }
 
 /** `export const <name> = …`: its initialiser, and the text of it for a message. */
 function exportedConst(file: string, name: string): { init: AstNode | null; source: string } | null {
-  const { body, src } = topLevel(file);
+  const { body, src } = topLevel(file)
 
   for (const declaration of exportedDeclarations(body)) {
-    if (declaration.type !== "VariableDeclaration") continue;
+    if (declaration.type !== 'VariableDeclaration') continue
 
     for (const declarator of declaration.declarations as AstNode[]) {
-      if (declarator.id?.type === "Identifier" && declarator.id.name === name) {
-        const init = (declarator.init as AstNode | null) ?? null;
+      if (declarator.id?.type === 'Identifier' && declarator.id.name === name) {
+        const init = (declarator.init as AstNode | null) ?? null
 
-        return { init, source: init ? src.slice(init.start, init.end) : "nothing" };
+        return { init, source: init ? src.slice(init.start, init.end) : 'nothing' }
       }
     }
   }
 
-  return null;
+  return null
 }
 
 /** `60 as const`, `60 satisfies number`, `(60)`: the value under them. */
 function unwrapTypes(node: AstNode | null): AstNode | null {
-  while (node && ["TSAsExpression", "TSSatisfiesExpression", "TSNonNullExpression", "ParenthesizedExpression"].includes(node.type)) {
-    node = node.expression as AstNode;
+  while (
+    node &&
+    ['TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'ParenthesizedExpression'].includes(node.type)
+  ) {
+    node = node.expression as AstNode
   }
 
-  return node;
+  return node
 }
 
 /**
@@ -5202,25 +5210,31 @@ function unwrapTypes(node: AstNode | null): AstNode | null {
  * page beneath it, and a page no deeper than that needs no list of its own.
  */
 export function listsItsUrls(page: string, layouts: string[], absPath: (name: string) => string): boolean {
-  if (hasStaticParams(absPath(page))) return true;
+  if (hasStaticParams(absPath(page))) return true
 
   const listed = new Set(
     layouts
       .filter((layout) => hasStaticParams(absPath(layout)))
-      .flatMap((layout) => urlSegments(layout).filter((s) => s.type !== "static").map((s) => s.value)),
-  );
-  const params = urlSegments(page).filter((s) => s.type !== "static");
+      .flatMap((layout) =>
+        urlSegments(layout)
+          .filter((s) => s.type !== 'static')
+          .map((s) => s.value),
+      ),
+  )
+  const params = urlSegments(page).filter((s) => s.type !== 'static')
 
-  return listed.size > 0 && params.every((s) => listed.has(s.value));
+  return listed.size > 0 && params.every((s) => listed.has(s.value))
 }
 
 function hasStaticParams(absPath: string): boolean {
   return exportedDeclarations(topLevel(absPath).body).some((declaration) =>
-    declaration.type === "FunctionDeclaration"
-      ? declaration.id?.name === "generateStaticParams"
-      : declaration.type === "VariableDeclaration" &&
-        (declaration.declarations as AstNode[]).some((d) => d.id?.type === "Identifier" && d.id.name === "generateStaticParams"),
-  );
+    declaration.type === 'FunctionDeclaration'
+      ? declaration.id?.name === 'generateStaticParams'
+      : declaration.type === 'VariableDeclaration' &&
+        (declaration.declarations as AstNode[]).some(
+          (d) => d.id?.type === 'Identifier' && d.id.name === 'generateStaticParams',
+        ),
+  )
 }
 
 /**
@@ -5236,11 +5250,11 @@ function hasStaticParams(absPath: string): boolean {
  * import for something that can never validate.
  */
 function urlSchemaExports(absPath: string): {
-  params: boolean;
-  searchParams: boolean;
-  refreshOn: boolean;
+  params: boolean
+  searchParams: boolean
+  refreshOn: boolean
 } {
-  const src = readFileSync(absPath, "utf-8");
+  const src = readFileSync(absPath, 'utf-8')
 
   return {
     params: /export\s+const\s+params\s*[=:]/.test(src),
@@ -5256,7 +5270,7 @@ function urlSchemaExports(absPath: string): {
     refreshOn:
       /export\s+(const|let|function|async\s+function)\s+refreshOn\b/.test(src) ||
       /export\s*(type\s+)?\{[^}]*\brefreshOn\b[^}]*\}/.test(src),
-  };
+  }
 }
 
 // ── Codegen ──────────────────────────────────────────────────────────────────
@@ -5289,7 +5303,7 @@ const PROXIED_MARKER = 'x-rsc-proxied-by-backend'
 // backend, as on every host call, and on nothing sent anywhere else. Malformed
 // stops the server here rather than sending requests without them.
 const BACKEND_HEADERS = backendHeaders(typeof process === 'undefined' ? undefined : process.env.RSC_BACKEND_HEADERS)
-`;
+`
 
 /**
  * The render badge's server half (devRenders.ts), in the rsc entry `vite dev`
@@ -5298,24 +5312,24 @@ const BACKEND_HEADERS = backendHeaders(typeof process === 'undefined' ? undefine
  * this file is the production entry too.
  */
 function devOverlayServed(): string {
-  if (!devServer || !devOverlay) return "";
+  if (!devServer || !devOverlay) return ''
 
   return `    if (import.meta.env.DEV) {
-      devRenders ??= await import(${JSON.stringify(join(packageDir, "devRenders"))})
+      devRenders ??= await import(${JSON.stringify(join(packageDir, 'devRenders'))})
 
       return await devRenders.observeRender(request, serve, manifest)
     }
 
-`;
+`
 }
 
 /** Each backend call a dev render makes, for the badge: `rpc("Shared.user")`. */
 function devOverlayCall(): string {
-  if (!devServer || !devOverlay) return "";
+  if (!devServer || !devOverlay) return ''
 
   return `    if (import.meta.env.DEV) devRenders?.noteCall(hostCallName(args))
 
-`;
+`
 }
 
 /**
@@ -5337,9 +5351,9 @@ function onBackendPath(pathname: string): boolean {
 // like any url nothing owns, so the secret was all that stood in front of it.
 // Spelled any way a backend's router would resolve to it - see asksForHostCall().
 function isHostCallPath(pathname: string): boolean {
-  return asksForHostCall(pathname, hostCallPath(typeof process === 'undefined' ? {} : process.env, ${JSON.stringify(hostCallOptions?.path ?? "")}))
+  return asksForHostCall(pathname, hostCallPath(typeof process === 'undefined' ? {} : process.env, ${JSON.stringify(hostCallOptions?.path ?? '')}))
 }
-`;
+`
 }
 
 /** With no backend configured: this app's not-found page, or a test's backend. */
@@ -5355,7 +5369,7 @@ const NO_FALLBACK_BODY = `  if (isHostCallPath(new URL(request.url).pathname)) r
   if (backendForward && (toBackend || !pageSaidNotFound(request))) return await backendForward(request)
 
   return await notFound(request)
-`;
+`
 
 const FALLBACK_BODY = `  const FALLBACK_ORIGIN = fallbackOrigin()
 
@@ -5486,7 +5500,7 @@ const FALLBACK_BODY = `  const FALLBACK_ORIGIN = fallbackOrigin()
       { status: 502 },
     )
   }
-`;
+`
 
 /**
  * Wire host calls when Nitro is the server.
@@ -5521,7 +5535,7 @@ const FALLBACK_BODY = `  const FALLBACK_ORIGIN = fallbackOrigin()
  * the failure is silent: the server finds no directory, decides nothing was
  * frozen, and renders every page live exactly as it did before.
  */
-const NITRO_STATIC_DIR = "rsc-static";
+const NITRO_STATIC_DIR = 'rsc-static'
 
 /**
  * Serve what the build froze.
@@ -5533,7 +5547,7 @@ const NITRO_STATIC_DIR = "rsc-static";
 const NITRO_PRERENDERED = `    prerendered: import.meta.env.PROD
       ? prerenderedBeside(import.meta.url, ${JSON.stringify(NITRO_STATIC_DIR)})
       : undefined,
-`;
+`
 
 const NITRO_HANDLER_OPTIONS = `    props: queryAndParams,
     // A built server keeps revalidate pages itself; the dev server renders
@@ -5542,7 +5556,7 @@ const NITRO_HANDLER_OPTIONS = `    props: queryAndParams,
     // A built server gzips what it answers, where the runtime can; the dev
     // server answers raw, which is what a person reading a response wants.
     compress: import.meta.env.PROD,
-`;
+`
 
 const NITRO_HOST_CALLS = `
 let hostInstalled = false
@@ -5566,7 +5580,7 @@ function installHostCallsOnce(): void {
   installHostFn(httpHostCalls({ endpoint: backend.endpoint, secret: backend.secret, headers: backendHeaders(process.env.RSC_BACKEND_HEADERS) }))
 }
 
-`;
+`
 /**
  * The app's process bootstrap, if it has one: `instrumentation.ts` beside
  * `app/`, the name Next uses so a reader arriving from there knows what it
@@ -5581,36 +5595,36 @@ function installHostCallsOnce(): void {
  * is a list the app cannot see.
  */
 type InstrumentationFile = {
-  file: string;
-  hasRegister: boolean;
-  hasShutdown: boolean;
-  hasOnRequest?: boolean;
-  hasOnRequestHeaders?: boolean;
-};
+  file: string
+  hasRegister: boolean
+  hasShutdown: boolean
+  hasOnRequest?: boolean
+  hasOnRequestHeaders?: boolean
+}
 
 function instrumentationFile(): InstrumentationFile | null {
-  for (const ext of ["ts", "tsx", "mts", "js", "mjs"]) {
-    const file = join(sourceDir, `instrumentation.${ext}`);
+  for (const ext of ['ts', 'tsx', 'mts', 'js', 'mjs']) {
+    const file = join(sourceDir, `instrumentation.${ext}`)
 
-    if (!existsSync(file)) continue;
+    if (!existsSync(file)) continue
 
     // Every part is optional: a file of imports is a bootstrap, a file with
     // register() or shutdown() has hooks. The entry must only name one when it
     // exists - a namespace import's missing member is a bundler warning on
     // every build (IMPORT_IS_UNDEFINED), which is the app being told off for
     // a file written exactly as documented.
-    const names = exportedNames(file);
+    const names = exportedNames(file)
 
     return {
       file,
-      hasRegister: names.has("register"),
-      hasShutdown: names.has("shutdown"),
-      hasOnRequest: names.has("onRequest"),
-      hasOnRequestHeaders: names.has("onRequestHeaders"),
-    };
+      hasRegister: names.has('register'),
+      hasShutdown: names.has('shutdown'),
+      hasOnRequest: names.has('onRequest'),
+      hasOnRequestHeaders: names.has('onRequestHeaders'),
+    }
   }
 
-  return null;
+  return null
 }
 
 /**
@@ -5622,21 +5636,21 @@ function instrumentationFile(): InstrumentationFile | null {
  * keptError.ts.
  */
 export function clientInstrumentationImport(dir: string): string {
-  for (const ext of ["ts", "tsx", "mts", "js", "mjs"]) {
-    const file = join(dir, `instrumentation-client.${ext}`);
+  for (const ext of ['ts', 'tsx', 'mts', 'js', 'mjs']) {
+    const file = join(dir, `instrumentation-client.${ext}`)
 
-    if (!existsSync(file)) continue;
+    if (!existsSync(file)) continue
 
-    const from = JSON.stringify(file);
+    const from = JSON.stringify(file)
 
     // Named only when it is there: a missing member of a namespace import
     // is a bundler warning on every build (see instrumentationImport).
-    return exportedNames(file).has("onError")
+    return exportedNames(file).has('onError')
       ? `import { onError as __onError } from ${from}\n` + `globalThis.__rscOnError = __onError\n`
-      : `import ${from}\n`;
+      : `import ${from}\n`
   }
 
-  return "";
+  return ''
 }
 
 /**
@@ -5650,80 +5664,70 @@ export function clientInstrumentationImport(dir: string): string {
  */
 export function instrumentationImport(instrumentation: InstrumentationFile | null): string {
   const type =
-    "{ register?: () => unknown; shutdown?: () => unknown; onRequest?: (served: never) => unknown; onRequestHeaders?: readonly string[] }";
+    '{ register?: () => unknown; shutdown?: () => unknown; onRequest?: (served: never) => unknown; onRequestHeaders?: readonly string[] }'
 
-  if (!instrumentation) return `const __instrumentation: ${type} = {}`;
+  if (!instrumentation) return `const __instrumentation: ${type} = {}`
 
   const hooks = [
-    ...(instrumentation.hasRegister ? ["register"] : []),
-    ...(instrumentation.hasShutdown ? ["shutdown"] : []),
-    ...(instrumentation.hasOnRequest ? ["onRequest"] : []),
-    ...(instrumentation.hasOnRequestHeaders ? ["onRequestHeaders"] : []),
-  ];
-  const from = JSON.stringify(instrumentation.file);
+    ...(instrumentation.hasRegister ? ['register'] : []),
+    ...(instrumentation.hasShutdown ? ['shutdown'] : []),
+    ...(instrumentation.hasOnRequest ? ['onRequest'] : []),
+    ...(instrumentation.hasOnRequestHeaders ? ['onRequestHeaders'] : []),
+  ]
+  const from = JSON.stringify(instrumentation.file)
 
   // No hooks: still imported, first, for what its import does.
-  if (hooks.length === 0) return `import ${from}\nconst __instrumentation: ${type} = {}`;
+  if (hooks.length === 0) return `import ${from}\nconst __instrumentation: ${type} = {}`
 
   return (
-    `import { ${hooks.map((hook) => `${hook} as __instrumentation_${hook}`).join(", ")} } from ${from}\n` +
-    `const __instrumentation: ${type} = { ${hooks.map((hook) => `${hook}: __instrumentation_${hook}`).join(", ")} }`
-  );
+    `import { ${hooks.map((hook) => `${hook} as __instrumentation_${hook}`).join(', ')} } from ${from}\n` +
+    `const __instrumentation: ${type} = { ${hooks.map((hook) => `${hook}: __instrumentation_${hook}`).join(', ')} }`
+  )
 }
 
-function generateEntryRsc(fallbackOrigin: string | false = "", withCommands = false): string {
-  const instrumentation = instrumentationFile();
+function generateEntryRsc(fallbackOrigin: string | false = '', withCommands = false): string {
+  const instrumentation = instrumentationFile()
   // Every 404 page the app has, and the layouts each renders inside. Computed
   // here rather than looked up at runtime: not-found is not a route, so the
   // manifest has no entry to read its chain from. Which one answers is decided
   // per request: the nearest above the route that said notFound(), and for a
   // url no route owns, the one at the root.
-  const notFoundFiles = [...components.keys()].filter(
-    (name) => name.endsWith("/not-found") && !name.includes("/@"),
-  );
-  const notFoundLayouts: Record<string, string[]> = {};
+  const notFoundFiles = [...components.keys()].filter((name) => name.endsWith('/not-found') && !name.includes('/@'))
+  const notFoundLayouts: Record<string, string[]> = {}
 
   for (const file of notFoundFiles) {
     notFoundLayouts[file] = [...components.keys()]
-      .filter(
-        (name) =>
-          name.endsWith("/layout") &&
-          file.startsWith(name.slice(0, -"layout".length)),
-      )
-      .sort((a, b) => a.length - b.length);
+      .filter((name) => name.endsWith('/layout') && file.startsWith(name.slice(0, -'layout'.length)))
+      .sort((a, b) => a.length - b.length)
   }
 
   // The root is `app/not-found`: two segments. A nested one alone does not
   // answer a url nothing owns - it belongs to the routes beneath it.
-  const rootNotFound = notFoundFiles.find((name) => name.split("/").length === 2) ?? null;
+  const rootNotFound = notFoundFiles.find((name) => name.split('/').length === 2) ?? null
 
-  const imports: string[] = [];
-  const mapEntries: string[] = [];
-  const metaEntries: string[] = [];
-  const paramEntries: string[] = [];
-  const schemaEntries: string[] = [];
-  const apiEntries: string[] = [];
+  const imports: string[] = []
+  const mapEntries: string[] = []
+  const metaEntries: string[] = []
+  const paramEntries: string[] = []
+  const schemaEntries: string[] = []
+  const apiEntries: string[] = []
 
   // Namespace imports: a route.ts exports one function per method, and which
   // ones it exports is the thing the dispatcher needs.
   for (const [index, route] of [...apiRoutes.values()].entries()) {
-    imports.push(
-      `import * as __api${index} from ${JSON.stringify(route.absPath)}`,
-    );
-    apiEntries.push(`  ${JSON.stringify(route.name)}: __api${index},`);
+    imports.push(`import * as __api${index} from ${JSON.stringify(route.absPath)}`)
+    apiEntries.push(`  ${JSON.stringify(route.name)}: __api${index},`)
   }
 
   for (const c of components.values()) {
-    imports.push(`import ${c.alias} from ${JSON.stringify(c.absPath)}`);
-    mapEntries.push(`  ${JSON.stringify(c.name)}: ${c.alias},`);
+    imports.push(`import ${c.alias} from ${JSON.stringify(c.absPath)}`)
+    mapEntries.push(`  ${JSON.stringify(c.name)}: ${c.alias},`)
 
-    const meta = metadataExports(c.absPath);
+    const meta = metadataExports(c.absPath)
 
     if (meta.static || meta.generate || meta.viewport || meta.writes.charset || meta.writes.viewport) {
       if (meta.static || meta.generate || meta.viewport) {
-        imports.push(
-          `import * as ${c.alias}_meta from ${JSON.stringify(c.absPath)}`,
-        );
+        imports.push(`import * as ${c.alias}_meta from ${JSON.stringify(c.absPath)}`)
       }
 
       const fields = [
@@ -5731,42 +5735,30 @@ function generateEntryRsc(fallbackOrigin: string | false = "", withCommands = fa
         meta.generate ? `generate: ${c.alias}_meta.generateMetadata` : null,
         meta.viewport ? `viewport: ${c.alias}_meta.viewport` : null,
         meta.writes.charset || meta.writes.viewport ? `writes: ${JSON.stringify(meta.writes)}` : null,
-      ].filter(Boolean);
+      ].filter(Boolean)
 
-      metaEntries.push(
-        `  ${JSON.stringify(c.name)}: { ${fields.join(", ")} },`,
-      );
+      metaEntries.push(`  ${JSON.stringify(c.name)}: { ${fields.join(', ')} },`)
     }
 
     if (hasStaticParams(c.absPath)) {
       // The namespace import may already be in place for metadata; a second
       // one of the same module is the same binding, so this is safe to repeat.
-      imports.push(
-        `import * as ${c.alias}_params from ${JSON.stringify(c.absPath)}`,
-      );
-      paramEntries.push(
-        `  ${JSON.stringify(c.name)}: ${c.alias}_params.generateStaticParams,`,
-      );
+      imports.push(`import * as ${c.alias}_params from ${JSON.stringify(c.absPath)}`)
+      paramEntries.push(`  ${JSON.stringify(c.name)}: ${c.alias}_params.generateStaticParams,`)
     }
 
-    const urlSchemas = urlSchemaExports(c.absPath);
+    const urlSchemas = urlSchemaExports(c.absPath)
 
     if (urlSchemas.params || urlSchemas.searchParams || urlSchemas.refreshOn) {
-      imports.push(
-        `import * as ${c.alias}_schema from ${JSON.stringify(c.absPath)}`,
-      );
+      imports.push(`import * as ${c.alias}_schema from ${JSON.stringify(c.absPath)}`)
 
       const fields = [
         urlSchemas.params ? `params: ${c.alias}_schema.params` : null,
-        urlSchemas.searchParams
-          ? `searchParams: ${c.alias}_schema.searchParams`
-          : null,
+        urlSchemas.searchParams ? `searchParams: ${c.alias}_schema.searchParams` : null,
         urlSchemas.refreshOn ? `refreshOn: ${c.alias}_schema.refreshOn` : null,
-      ].filter(Boolean);
+      ].filter(Boolean)
 
-      schemaEntries.push(
-        `  ${JSON.stringify(c.name)}: { ${fields.join(", ")} },`,
-      );
+      schemaEntries.push(`  ${JSON.stringify(c.name)}: { ${fields.join(', ')} },`)
     }
   }
 
@@ -5780,65 +5772,68 @@ ${
   // that reads it at evaluation time.
   instrumentationImport(instrumentation)
 }
-import { SegmentBoundary } from ${JSON.stringify(join(packageDir, "js/SegmentBoundary"))}
-import { LoadingBoundary } from ${JSON.stringify(join(packageDir, "js/LoadingBoundary"))}
-import { DocumentTitle } from ${JSON.stringify(join(packageDir, "js/DocumentTitle"))}
-import { depthOf, fileWins, folderOf, nearestShareImage } from ${JSON.stringify(join(packageDir, "shareImages"))}
-import { againstBase, metadataBaseOf } from ${JSON.stringify(join(packageDir, "metadataBase"))}
-import { SlotBoundary } from ${JSON.stringify(join(packageDir, "js/SlotBoundary"))}
-import { RouteErrorBoundary } from ${JSON.stringify(join(packageDir, "js/RouteErrorBoundary"))}
+import { SegmentBoundary } from ${JSON.stringify(join(packageDir, 'js/SegmentBoundary'))}
+import { LoadingBoundary } from ${JSON.stringify(join(packageDir, 'js/LoadingBoundary'))}
+import { DocumentTitle } from ${JSON.stringify(join(packageDir, 'js/DocumentTitle'))}
+import { depthOf, fileWins, folderOf, nearestShareImage } from ${JSON.stringify(join(packageDir, 'shareImages'))}
+import { againstBase, metadataBaseOf } from ${JSON.stringify(join(packageDir, 'metadataBase'))}
+import { SlotBoundary } from ${JSON.stringify(join(packageDir, 'js/SlotBoundary'))}
+import { RouteErrorBoundary } from ${JSON.stringify(join(packageDir, 'js/RouteErrorBoundary'))}
 import __rsc_assets from 'virtual:vite-rsc/assets-manifest'
 ${
   // The backend's actions, so defineBlueprint({ actions: { create: contact.send } }) can tell
   // which backend function a stub calls: the stub is the key, by identity.
   Object.keys(hostActions)
-    .map((module, i) => `import * as __rsc_host_actions_${i} from ${JSON.stringify(join(sourceDir, HOST_ACTIONS_DIR, module + ".ts"))}\n`)
-    .join("")
-}import { isSharedSection, sectionComponent } from ${JSON.stringify(join(packageDir, "js/section"))}
-import { shareRender } from ${JSON.stringify(join(packageDir, "sharedRenders"))}
-import { PathnameProvider } from ${JSON.stringify(join(packageDir, "js/PathnameProvider"))}
-import { DefaultRouteError } from ${JSON.stringify(join(packageDir, "js/DefaultRouteError"))}
-import { clientAddress, guardsPassed, markAction, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, renderedAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, "request"))}
-import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyError } from ${JSON.stringify(join(packageDir, "routeSchema"))}
-import { notFoundDigest, isNotFoundSignal, recordNotFound } from ${JSON.stringify(join(packageDir, "notFound"))}
-import { noteRequestRead, notePageProps, urlOf } from ${JSON.stringify(join(packageDir, "request"))}
-import { redirectDigest } from ${JSON.stringify(join(packageDir, "redirectDigest"))}
-import { cancelledByConsumer } from ${JSON.stringify(join(packageDir, "js/fallbackReport"))}
-import { withoutPayloadKey } from ${JSON.stringify(join(packageDir, "js/payloadKey"))}
-import { cachingOf, finishCacheable, keptBodyOf } from ${JSON.stringify(join(packageDir, "pageCache"))}
-import { inlineHashes, newNonce, policyHeaderName, policyValue } from ${JSON.stringify(join(packageDir, "csp"))}
-import { createRscHandler, notFoundRouteOf, pageSaidNotFound, queryAndParams } from ${JSON.stringify(join(packageDir, "host"))}
-import { asksForHostCall, backendFromEnv, backendHeaders, backendTarget, hostCallPath, httpHostCalls, withoutProtocolHeaders } from ${JSON.stringify(join(packageDir, "hostCalls"))}
-import { answerAtBuild, awaitingBuildAnswer, buildAnswerer, buildBudget, onBuildAnswer } from ${JSON.stringify(join(packageDir, "buildScope"))}
-import { backendVersions, installBackendVersionSource } from ${JSON.stringify(join(packageDir, "changed"))}
-import { RefreshOn, watchRender } from ${JSON.stringify(join(packageDir, "js/refreshOn"))}
-import { prerenderedBeside } from ${JSON.stringify(join(packageDir, "files"))}
-import { observeServed, quietAllowed } from ${JSON.stringify(join(packageDir, "served"))}
-import { inRequestSpan } from ${JSON.stringify(join(packageDir, "tracing"))}
-import { inlineFlight, inlineFlightStart } from ${JSON.stringify(join(packageDir, "inlineFlight"))}
+    .map(
+      (module, i) =>
+        `import * as __rsc_host_actions_${i} from ${JSON.stringify(join(sourceDir, HOST_ACTIONS_DIR, module + '.ts'))}\n`,
+    )
+    .join('')
+}import { isSharedSection, sectionComponent } from ${JSON.stringify(join(packageDir, 'js/section'))}
+import { shareRender } from ${JSON.stringify(join(packageDir, 'sharedRenders'))}
+import { PathnameProvider } from ${JSON.stringify(join(packageDir, 'js/PathnameProvider'))}
+import { DefaultRouteError } from ${JSON.stringify(join(packageDir, 'js/DefaultRouteError'))}
+import { clientAddress, guardsPassed, markAction, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, renderedAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, 'request'))}
+import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyError } from ${JSON.stringify(join(packageDir, 'routeSchema'))}
+import { notFoundDigest, isNotFoundSignal, recordNotFound } from ${JSON.stringify(join(packageDir, 'notFound'))}
+import { noteRequestRead, notePageProps, urlOf } from ${JSON.stringify(join(packageDir, 'request'))}
+import { redirectDigest } from ${JSON.stringify(join(packageDir, 'redirectDigest'))}
+import { cancelledByConsumer } from ${JSON.stringify(join(packageDir, 'js/fallbackReport'))}
+import { withoutPayloadKey } from ${JSON.stringify(join(packageDir, 'js/payloadKey'))}
+import { cachingOf, finishCacheable, keptBodyOf } from ${JSON.stringify(join(packageDir, 'pageCache'))}
+import { inlineHashes, newNonce, policyHeaderName, policyValue } from ${JSON.stringify(join(packageDir, 'csp'))}
+import { createRscHandler, notFoundRouteOf, pageSaidNotFound, queryAndParams } from ${JSON.stringify(join(packageDir, 'host'))}
+import { asksForHostCall, backendFromEnv, backendHeaders, backendTarget, hostCallPath, httpHostCalls, withoutProtocolHeaders } from ${JSON.stringify(join(packageDir, 'hostCalls'))}
+import { answerAtBuild, awaitingBuildAnswer, buildAnswerer, buildBudget, onBuildAnswer } from ${JSON.stringify(join(packageDir, 'buildScope'))}
+import { backendVersions, installBackendVersionSource } from ${JSON.stringify(join(packageDir, 'changed'))}
+import { RefreshOn, watchRender } from ${JSON.stringify(join(packageDir, 'js/refreshOn'))}
+import { prerenderedBeside } from ${JSON.stringify(join(packageDir, 'files'))}
+import { observeServed, quietAllowed } from ${JSON.stringify(join(packageDir, 'served'))}
+import { inRequestSpan } from ${JSON.stringify(join(packageDir, 'tracing'))}
+import { inlineFlight, inlineFlightStart } from ${JSON.stringify(join(packageDir, 'inlineFlight'))}
 import { renderToReadableStream, decodeReply, decodeAction, decodeFormState, loadServerAction } from '@vitejs/plugin-rsc/rsc'
-import { isQuery, queryCacheControl, isQueryValidationError, queryRefusal } from ${JSON.stringify(join(packageDir, "query"))}
-import { isClientBuilt, actionStanding, takesArgs, hostTarget, probeAction, declaresInput, limitOf } from ${JSON.stringify(join(packageDir, "action"))}
-import { checkOf, checkOnly } from ${JSON.stringify(join(packageDir, "precognition"))}
-import { actionAllowedOn } from ${JSON.stringify(join(packageDir, "actionRoutes"))}
+import { isQuery, queryCacheControl, isQueryValidationError, queryRefusal } from ${JSON.stringify(join(packageDir, 'query'))}
+import { isClientBuilt, actionStanding, takesArgs, hostTarget, probeAction, declaresInput, limitOf } from ${JSON.stringify(join(packageDir, 'action'))}
+import { checkOf, checkOnly } from ${JSON.stringify(join(packageDir, 'precognition'))}
+import { actionAllowedOn } from ${JSON.stringify(join(packageDir, 'actionRoutes'))}
 import __actionRoutes from 'virtual:rsc-kit/action-routes'
-import { sprung, sprungForm } from ${JSON.stringify(join(packageDir, "honeypot"))}
-import { forgetCached } from ${JSON.stringify(join(packageDir, "cache"))}
-import { noteFallback as noteCaughtRead } from ${JSON.stringify(join(packageDir, "request"))}
-import { isOutdatedOptimizedDep, outdatedDepResponse } from ${JSON.stringify(join(packageDir, "devReload"))}
-import { devActionErrorResponse, isActionCall } from ${JSON.stringify(join(packageDir, "devActionError"))}
-import { sayUnroutedHost } from ${JSON.stringify(join(packageDir, "hostRouting"))}
-import { paramsFor, segmentNames, sharedDepth } from ${JSON.stringify(join(packageDir, "routing"))}
+import { sprung, sprungForm } from ${JSON.stringify(join(packageDir, 'honeypot'))}
+import { forgetCached } from ${JSON.stringify(join(packageDir, 'cache'))}
+import { noteFallback as noteCaughtRead } from ${JSON.stringify(join(packageDir, 'request'))}
+import { isOutdatedOptimizedDep, outdatedDepResponse } from ${JSON.stringify(join(packageDir, 'devReload'))}
+import { devActionErrorResponse, isActionCall } from ${JSON.stringify(join(packageDir, 'devActionError'))}
+import { sayUnroutedHost } from ${JSON.stringify(join(packageDir, 'hostRouting'))}
+import { paramsFor, segmentNames, sharedDepth } from ${JSON.stringify(join(packageDir, 'routing'))}
 import { Suspense, createElement, Fragment } from 'react'
 import { AsyncLocalStorage } from 'node:async_hooks'
-${imports.join("\n")}
+${imports.join('\n')}
 
 type HostFn = (name: string, ...args: unknown[]) => Promise<unknown>
 type LayoutEntry = { component: string; props?: Record<string, unknown> }
 type SlotOverride = { component: string; props?: Record<string, unknown> }
 
 const components: Record<string, any> = {
-${mapEntries.join("\n")}
+${mapEntries.join('\n')}
 }
 
 /**
@@ -5855,9 +5850,7 @@ ${mapEntries.join("\n")}
  * no manifest carries the word null and no branch worth taking.
  */
 /** Head tags for the icons and share images found in app/. */
-const APP_HEAD: { tag: any; props: Record<string, string> }[] = ${JSON.stringify(
-    headTags(foundAssets),
-  )}
+const APP_HEAD: { tag: any; props: Record<string, string> }[] = ${JSON.stringify(headTags(foundAssets))}
 
 /** The share images found under app/, by the folder each is in - see shareImages.ts. */
 const SHARE_IMAGES: Record<string, { openGraph?: string; twitter?: string }> = ${JSON.stringify(
@@ -5868,20 +5861,18 @@ const WEB_MANIFEST: { href: string; themeColor?: string } | null = ${JSON.string
     webManifestOptions
       ? {
           href: MANIFEST_PATH,
-          ...(webManifestOptions.themeColor
-            ? { themeColor: webManifestOptions.themeColor }
-            : {}),
+          ...(webManifestOptions.themeColor ? { themeColor: webManifestOptions.themeColor } : {}),
         }
       : null,
   )}
 
 const urlSchemas: Record<string, { params?: any; searchParams?: any; refreshOn?: any }> = {
-${schemaEntries.join("\n")}
+${schemaEntries.join('\n')}
 }
 
 /** route.ts modules, by the name the manifest matched. */
 const apiRoutes: Record<string, any> = {
-${apiEntries.join("\n")}
+${apiEntries.join('\n')}
 }
 
 /**
@@ -6021,7 +6012,7 @@ export async function handleApiRoute(
 }
 
 const metadataMap: Record<string, { static?: any; generate?: (p: any) => any; viewport?: any; writes?: { charset: boolean; viewport: boolean } }> = {
-${metaEntries.join("\n")}
+${metaEntries.join('\n')}
 }
 
 /**
@@ -6072,7 +6063,7 @@ function routeWrites(component: string, layouts: LayoutEntry[], tag: 'charset' |
 }
 
 const staticParamsMap: Record<string, (args: { params: Record<string, string> }) => any> = {
-${paramEntries.join("\n")}
+${paramEntries.join('\n')}
 }
 
 /**
@@ -6246,14 +6237,16 @@ const HOST_GLOBAL = ${JSON.stringify(hostGlobal)}
 ;(globalThis as Record<symbol, unknown>)[Symbol.for('rsc-kit.host-forms')] = {
   actions: new Map<unknown, string>(${
     Object.keys(hostActions).length > 0
-      ? "[" +
+      ? '[' +
         Object.entries(hostActions)
           .flatMap(([, exports], i) =>
-            Object.entries(exports).map(([name, target]) => `[__rsc_host_actions_${i}[${JSON.stringify(name)}], ${JSON.stringify(target)}]`),
+            Object.entries(exports).map(
+              ([name, target]) => `[__rsc_host_actions_${i}[${JSON.stringify(name)}], ${JSON.stringify(target)}]`,
+            ),
           )
-          .join(", ") +
-        "]"
-      : ""
+          .join(', ') +
+        ']'
+      : ''
   }),
   inputs: ${JSON.stringify(formInputs(hostTypes, hostDefs))},
   // Which of them the backend can check without running - see checkOnly().
@@ -8885,9 +8878,9 @@ export async function handleRscPprShell(
  * server rendering live pages it had already frozen. The gate is the mode, not
  * the file.
  */
-${backendPathConsts()}${fallbackOrigin === false ? "" : FALLBACK_CONSTS.replace("__ORIGIN__", JSON.stringify(fallbackOrigin))}${NITRO_HOST_CALLS.replace("__HOST_CALL_PATH__", JSON.stringify(hostCallOptions?.path ?? ""))}
+${backendPathConsts()}${fallbackOrigin === false ? '' : FALLBACK_CONSTS.replace('__ORIGIN__', JSON.stringify(fallbackOrigin))}${NITRO_HOST_CALLS.replace('__HOST_CALL_PATH__', JSON.stringify(hostCallOptions?.path ?? ''))}
 let devHandler: ((request: Request) => Promise<Response | null>) | null = null
-${devServer && devOverlay ? "let devRenders: typeof import(" + JSON.stringify(join(packageDir, "devRenders")) + ") | null = null\n" : ""}
+${devServer && devOverlay ? 'let devRenders: typeof import(' + JSON.stringify(join(packageDir, 'devRenders')) + ') | null = null\n' : ''}
 export default async function handler(request: Request): Promise<Response> {
   // Bun.serve() would cut a quiet stream at 10 s; see quietAllowed.
   return quietAllowed(request, traced)
@@ -8981,7 +8974,7 @@ async function serve(request: Request): Promise<Response> {
       buildId,
       criticalAssets,
     } as never,
-${NITRO_HANDLER_OPTIONS}${NITRO_PRERENDERED}    maxActionBody: ${maxActionBody === undefined ? "undefined" : String(maxActionBody)},
+${NITRO_HANDLER_OPTIONS}${NITRO_PRERENDERED}    maxActionBody: ${maxActionBody === undefined ? 'undefined' : String(maxActionBody)},
     trustedOrigins: ${JSON.stringify(trustedOrigins ?? [])},
     onUnroutedHost: import.meta.env.DEV ? sayUnroutedHost : undefined,
   })
@@ -9148,7 +9141,7 @@ async function renderNotFound(request: Request, nonce?: string): Promise<Respons
     // answering 500 keeps the status honest about what happened.
   }
   `
-      : ""
+      : ''
   }
   return new Response('Not found', { status: 404 })
 }
@@ -9156,18 +9149,18 @@ ${
   // After everything the entry is for: running a command reads its
   // register() and shutdown(). Only a build for an app that has commands; what
   // is in the table is decided later, when the bundle is built.
-  withCommands ? commandsEntry(join(packageDir, "commands")) : ""
-}`;
+  withCommands ? commandsEntry(join(packageDir, 'commands')) : ''
+}`
 }
 
 function generateEntrySsr(): string {
-  const request = join(packageDir, "request");
-  const fallbackReport = join(packageDir, "js/fallbackReport");
-  const redirectDigestModule = join(packageDir, "redirectDigest");
-  const notFoundModule = join(packageDir, "notFound");
-  const earlyClicks = join(packageDir, "js/earlyClicks");
-  const inlineFlightModule = join(packageDir, "inlineFlight");
-  const installCapture = join(packageDir, "js/installCapture");
+  const request = join(packageDir, 'request')
+  const fallbackReport = join(packageDir, 'js/fallbackReport')
+  const redirectDigestModule = join(packageDir, 'redirectDigest')
+  const notFoundModule = join(packageDir, 'notFound')
+  const earlyClicks = join(packageDir, 'js/earlyClicks')
+  const inlineFlightModule = join(packageDir, 'inlineFlight')
+  const installCapture = join(packageDir, 'js/installCapture')
 
   return `// GENERATED by rscKit() — do not edit.
 import { createFromReadableStream } from '@vitejs/plugin-rsc/ssr'
@@ -9179,23 +9172,23 @@ import { parseRedirectDigest } from ${JSON.stringify(redirectDigestModule)}
 import { isNotFoundDigest } from ${JSON.stringify(notFoundModule)}
 import { EARLY_CLICKS } from ${JSON.stringify(earlyClicks)}
 import { READ_BLOCKS } from ${JSON.stringify(inlineFlightModule)}
-import { searchSnapshotContext } from ${JSON.stringify(join(packageDir, "js/useSearchParams"))}
-import { nonceContext } from ${JSON.stringify(join(packageDir, "js/useNonce"))}
+import { searchSnapshotContext } from ${JSON.stringify(join(packageDir, 'js/useSearchParams'))}
+import { nonceContext } from ${JSON.stringify(join(packageDir, 'js/useNonce'))}
 import { createElement as h } from 'react'
-${webManifestOptions ? `import { INSTALL_CAPTURE } from ${JSON.stringify(installCapture)}` : ""}
+${webManifestOptions ? `import { INSTALL_CAPTURE } from ${JSON.stringify(installCapture)}` : ''}
 
 // What runs ahead of the runtime: held taps, the reader that hands the
 // document's payload blocks to it (see inlineFlight.ts), and - in an app that
 // can be installed at all - the browser's offer to install it. See
 // installCapture.ts. The same bytes on every page of a build, which is what
 // lets one hash in a Content-Security-Policy allow it.
-const EARLY = EARLY_CLICKS + READ_BLOCKS${webManifestOptions ? " + INSTALL_CAPTURE" : ""}
+const EARLY = EARLY_CLICKS + READ_BLOCKS${webManifestOptions ? ' + INSTALL_CAPTURE' : ''}
 
 // Dev under a Content-Security-Policy: Vite's client gives the styles it
 // injects - CSS updates, the error overlay - the nonce of a
 // <meta property="csp-nonce">, as laravel-vite-plugin's @vite writes it. The
 // boot script writes that tag from its own nonce, before the client loads.
-const DEV_NONCE_META = ${JSON.stringify(devServer && contentSecurityPolicy ? "(function(s){if(!s||!s.nonce)return;var m=document.createElement('meta');m.setAttribute('property','csp-nonce');m.nonce=s.nonce;document.head.appendChild(m)})(document.currentScript);" : "")}
+const DEV_NONCE_META = ${JSON.stringify(devServer && contentSecurityPolicy ? "(function(s){if(!s||!s.nonce)return;var m=document.createElement('meta');m.setAttribute('property','csp-nonce');m.nonce=s.nonce;document.head.appendChild(m)})(document.currentScript);" : '')}
 
 /**
  * The payload, decoded by the render it is the tree of.
@@ -9448,7 +9441,7 @@ export async function handleSsrResume(
 
   return html
 }
-${SSR_SERVICE}`;
+${SSR_SERVICE}`
 }
 
 /**
@@ -9471,10 +9464,10 @@ export default {
     return rsc.default(request)
   },
 }
-`;
+`
 
 function generateEntryBrowser(): string {
-  const clientBootstrap = join(packageDir, "js/createViteRscApp");
+  const clientBootstrap = join(packageDir, 'js/createViteRscApp')
 
   // Only for an exported build, and only what the client needs to work out how
   // much of a page to ask for: a file server sends no headers, so without this
@@ -9487,26 +9480,28 @@ function generateEntryBrowser(): string {
         segments: route.segments,
         layouts: route.layouts,
       }))
-    : null;
+    : null
 
   // The table, and the module that can read it, in an export's entry and in
   // no other: createViteRscApp does not import the matching, so a
   // server-backed app's runtime has none. Before the app starts - the page's
   // own chain is the first thing asked of it.
   const staticRoutes = routesForClient
-    ? `import { setStaticRoutes } from ${JSON.stringify(join(packageDir, "js/staticRoutes"))}\n` +
+    ? `import { setStaticRoutes } from ${JSON.stringify(join(packageDir, 'js/staticRoutes'))}\n` +
       `setStaticRoutes(${JSON.stringify(routesForClient)})\n`
-    : "";
+    : ''
 
-  const refreshModule = join(packageDir, "js/navigate");
-  const chunkPreload = join(packageDir, "js/chunkPreload");
-  const devErrorOverlay = join(packageDir, "js/devErrorOverlay");
+  const refreshModule = join(packageDir, 'js/navigate')
+  const chunkPreload = join(packageDir, 'js/chunkPreload')
+  const devErrorOverlay = join(packageDir, 'js/devErrorOverlay')
   // Only when the backend described an action's input: otherwise no form
   // looks for one, and the entry is what it was.
-  const formSchemas = Object.values(hostActions).some((exports) => Object.values(exports).some((target) => hostSchemas[target]))
-    ? `import { setFormSchemas } from ${JSON.stringify(join(packageDir, "js/formSchemas"))}\n` +
+  const formSchemas = Object.values(hostActions).some((exports) =>
+    Object.values(exports).some((target) => hostSchemas[target]),
+  )
+    ? `import { setFormSchemas } from ${JSON.stringify(join(packageDir, 'js/formSchemas'))}\n` +
       `setFormSchemas(() => import(${JSON.stringify(FORM_SCHEMAS_ID)}))\n`
-    : "";
+    : ''
 
   return `// GENERATED by rscKit() — do not edit.
 ${clientInstrumentationImport(sourceDir)}import { createViteRscApp } from ${JSON.stringify(clientBootstrap)}
@@ -9536,23 +9531,21 @@ ${
 // Written only into the entry vite dev serves - rscKit({ devOverlay: false })
 // leaves it out there too - so a build has none of it.
 if (import.meta.env.DEV) {
-  void import(${JSON.stringify(join(packageDir, "js/devRenderOverlay"))}).then((badge) => badge.installDevRenderOverlay())
+  void import(${JSON.stringify(join(packageDir, 'js/devRenderOverlay'))}).then((badge) => badge.installDevRenderOverlay())
 }
 `
-    : ""
+    : ''
 }
-createViteRscApp(document, ${JSON.stringify(interceptManifest())}, ${JSON.stringify(
-    {
-      staticPayloads: staticPayloads || null,
-      // Every route.ts, as a url pattern, so a link to one is treated as an
-      // anchor rather than prefetched and fetched as a page - and so is
-      // anything under a prefix the app named as the backend's.
-      apiRoutes: [
-        ...(routeManifest().apis ?? []).map((api) => patternOf(api.segments)),
-        ...backendPatterns(backendPaths),
-      ],
-    },
-  )})
+createViteRscApp(document, ${JSON.stringify(interceptManifest())}, ${JSON.stringify({
+    staticPayloads: staticPayloads || null,
+    // Every route.ts, as a url pattern, so a link to one is treated as an
+    // anchor rather than prefetched and fetched as a page - and so is
+    // anything under a prefix the app named as the backend's.
+    apiRoutes: [
+      ...(routeManifest().apis ?? []).map((api) => patternOf(api.segments)),
+      ...backendPatterns(backendPaths),
+    ],
+  })})
 
 // A server component is not a module the browser has, so Vite cannot replace
 // it the way it replaces a client one. @vitejs/plugin-rsc says so instead:
@@ -9598,8 +9591,8 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   else window.addEventListener('load', register)
 }
 `
-    : ""
-}`;
+    : ''
+}`
 }
 
 /**
@@ -9625,7 +9618,7 @@ export function interceptManifest(
   // Most specific first, as the server ranks them, since the client takes the
   // first that matches: in manifest order, /(.)posts/[slug] could open where
   // /(.)posts/new is the interceptor the server answers with.
-  const ranked = [...intercepts].sort((a, b) => specificity(b.segments).localeCompare(specificity(a.segments)));
+  const ranked = [...intercepts].sort((a, b) => specificity(b.segments).localeCompare(specificity(a.segments)))
 
   return ranked.map((entry) => ({
     // A regular expression's source, written here where a segment's kind is
@@ -9634,21 +9627,21 @@ export function interceptManifest(
     // [post-id] became a character class that threw on every navigation, and
     // the dot in a directory name matched any character.
     pattern:
-      "^" +
+      '^' +
       entry.segments
         .map((seg) =>
-          seg.type === "static"
-            ? "/" + seg.value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-            : seg.type === "catchAll"
-              ? "(?:/.*)?"
-              : seg.type === "host"
-                ? ""
-                : "/[^/]+",
+          seg.type === 'static'
+            ? '/' + seg.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+            : seg.type === 'catchAll'
+              ? '(?:/.*)?'
+              : seg.type === 'host'
+                ? ''
+                : '/[^/]+',
         )
-        .join("") +
-      "/?$",
+        .join('') +
+      '/?$',
     slot: entry.slot,
-  }));
+  }))
 }
 
 // ── Validation ───────────────────────────────────────────────────────────────
@@ -9661,22 +9654,20 @@ export function interceptManifest(
  * their host calls do not block the route's shell.
  */
 function defaultExportBody(source: string): string | null {
-  const match = source.match(
-    /export\s+default\s+(?:async\s+)?function[^(]*\([^)]*\)\s*{/,
-  );
-  if (!match) return null;
+  const match = source.match(/export\s+default\s+(?:async\s+)?function[^(]*\([^)]*\)\s*{/)
+  if (!match) return null
 
   // Walk from the opening brace to its match, ignoring braces in strings.
-  let depth = 0;
-  const start = match.index! + match[0].length - 1;
+  let depth = 0
+  const start = match.index! + match[0].length - 1
 
   for (let i = start; i < source.length; i++) {
-    const ch = source[i];
-    if (ch === "{") depth++;
-    else if (ch === "}" && --depth === 0) return source.slice(start, i + 1);
+    const ch = source[i]
+    if (ch === '{') depth++
+    else if (ch === '}' && --depth === 0) return source.slice(start, i + 1)
   }
 
-  return null;
+  return null
 }
 
 /**
@@ -9691,31 +9682,30 @@ function defaultExportBody(source: string): string | null {
  * rejecting a page that is actually fine.
  */
 function pageBlocksOnHostCall(source: string): boolean {
-  const isAsyncDefault = /export\s+default\s+async\s+function/.test(source);
-  if (!isAsyncDefault) return false;
+  const isAsyncDefault = /export\s+default\s+async\s+function/.test(source)
+  if (!isAsyncDefault) return false
 
-  const body = defaultExportBody(source);
+  const body = defaultExportBody(source)
 
   // Matches `await rpc(`, and the explicitly-qualified forms a typed codebase
   // may use: `await globalThis.rpc(` / `await (globalThis as any).rpc(`.
-  const qualifier =
-    "(?:\\(\\s*globalThis[^)]*\\)\\s*\\.\\s*|globalThis\\s*\\.\\s*)?";
-  const awaited = new RegExp(`\\bawait\\s+${qualifier}${hostGlobal}\\s*[<(]`);
+  const qualifier = '(?:\\(\\s*globalThis[^)]*\\)\\s*\\.\\s*|globalThis\\s*\\.\\s*)?'
+  const awaited = new RegExp(`\\bawait\\s+${qualifier}${hostGlobal}\\s*[<(]`)
 
-  return body !== null && awaited.test(body);
+  return body !== null && awaited.test(body)
 }
 
 /** Walk up from the page directory to app/ looking for a loading file. */
 function hasLoadingInChain(pageDir: string): boolean {
-  let dir = pageDir;
+  let dir = pageDir
 
   while (dir.startsWith(appDir)) {
-    if (findRouteFile(dir, "loading")) return true;
-    if (dir === appDir) break;
-    dir = dirname(dir);
+    if (findRouteFile(dir, 'loading')) return true
+    if (dir === appDir) break
+    dir = dirname(dir)
   }
 
-  return false;
+  return false
 }
 
 /**
@@ -9735,53 +9725,51 @@ function hasLoadingInChain(pageDir: string): boolean {
  * console.
  */
 function validateErrorBoundaries(): string[] {
-  const wrong: string[] = [];
+  const wrong: string[] = []
 
   for (const c of components.values()) {
-    if (!c.name.endsWith("/error")) continue;
+    if (!c.name.endsWith('/error')) continue
 
-    const source = readFileSync(c.absPath, "utf-8");
+    const source = readFileSync(c.absPath, 'utf-8')
 
     if (!/^\s*['"]use client['"]/m.test(source)) {
-      wrong.push(`  ${relative(projectRoot, c.absPath)}`);
+      wrong.push(`  ${relative(projectRoot, c.absPath)}`)
     }
   }
 
-  return wrong;
+  return wrong
 }
 
 function validateLoadingBoundaries(): string[] {
-  const errors: string[] = [];
+  const errors: string[] = []
 
   for (const c of components.values()) {
-    if (!c.name.endsWith("/page") && c.name !== "app/page") continue;
+    if (!c.name.endsWith('/page') && c.name !== 'app/page') continue
 
-    const pageDir = dirname(c.absPath);
-    const source = readFileSync(c.absPath, "utf-8");
+    const pageDir = dirname(c.absPath)
+    const source = readFileSync(c.absPath, 'utf-8')
 
-    let reason: string | null = null;
+    let reason: string | null = null
 
     // Only a guess, and wrong where the build asks the backend: the page waits
     // for an answer that is stored with it. One that needs a visitor is refused
     // by its own render, which names the call.
     if (!hostCallsCommand && pageBlocksOnHostCall(source)) {
-      reason = `its default export awaits ${hostGlobal}()`;
+      reason = `its default export awaits ${hostGlobal}()`
     }
 
     if (reason && !hasLoadingInChain(pageDir)) {
-      errors.push(
-        `  ${c.name} — ${reason}, but has no loading.tsx in its directory chain`,
-      );
+      errors.push(`  ${c.name} — ${reason}, but has no loading.tsx in its directory chain`)
     }
   }
 
-  return errors;
+  return errors
 }
 
 // ── Plugin ───────────────────────────────────────────────────────────────────
 
 /** Names of plugins that transform JSX and must run after rsc() has split it. */
-const JSX_PLUGIN_PATTERN = /react|babel|oxc/i;
+const JSX_PLUGIN_PATTERN = /react|babel|oxc/i
 
 /**
  * The server-side stand-in for a client export, made extendable.
@@ -9799,8 +9787,7 @@ const JSX_PLUGIN_PATTERN = /react|babel|oxc/i;
  * stub still throws - now from `super()`, with its own message - if the
  * class is ever constructed on the server.
  */
-const CLIENT_STUB =
-  /registerClientReference\(\s*\(\) => \{ throw new Error\("Unexpectedly client reference export '"/g;
+const CLIENT_STUB = /registerClientReference\(\s*\(\) => \{ throw new Error\("Unexpectedly client reference export '"/g
 
 /**
  * The server's render of client components, with names a second bundler
@@ -9812,24 +9799,24 @@ const CLIENT_STUB =
  */
 function stableComponentNames(): Plugin {
   return {
-    name: "rsc-kit:stable-component-names",
-    apply: "build",
-    applyToEnvironment: (environment) => environment.name === "ssr",
+    name: 'rsc-kit:stable-component-names',
+    apply: 'build',
+    applyToEnvironment: (environment) => environment.name === 'ssr',
     renderChunk(code) {
-      const stamped = stampDisplayNames(code, (source) => parseAst(source) as never);
+      const stamped = stampDisplayNames(code, (source) => parseAst(source) as never)
 
-      return stamped === code ? null : { code: stamped, map: null };
+      return stamped === code ? null : { code: stamped, map: null }
     },
-  };
+  }
 }
 
 function extendableClientReferences(): Plugin {
   return {
-    name: "rsc-kit:extendable-client-references",
-    enforce: "post",
-    applyToEnvironment: (environment) => environment.name === "rsc",
+    name: 'rsc-kit:extendable-client-references',
+    enforce: 'post',
+    applyToEnvironment: (environment) => environment.name === 'rsc',
     transform(code) {
-      if (!code.includes("Unexpectedly client reference export")) return;
+      if (!code.includes('Unexpectedly client reference export')) return
 
       return {
         code: code.replace(
@@ -9837,9 +9824,9 @@ function extendableClientReferences(): Plugin {
           'registerClientReference(function () { throw new Error("Unexpectedly client reference export \'"',
         ),
         map: null,
-      };
+      }
     },
-  };
+  }
 }
 
 /**
@@ -9858,7 +9845,7 @@ self.addEventListener('activate', (event) => {
     for (const page of pages) page.navigate(page.url).catch(() => {})
   })())
 })
-`;
+`
 
 /**
  * A build without `offline` writes the same worker at /sw.js. An app that had
@@ -9869,13 +9856,13 @@ self.addEventListener('activate', (event) => {
  * for the file. An app's own public/sw.js is its own and is left alone.
  */
 export function retireServiceWorker(clientDir: string): boolean {
-  const file = join(clientDir, "sw.js");
+  const file = join(clientDir, 'sw.js')
 
-  if (!existsSync(clientDir) || existsSync(file)) return false;
+  if (!existsSync(clientDir) || existsSync(file)) return false
 
-  writeFileSync(file, DEV_WORKER);
+  writeFileSync(file, DEV_WORKER)
 
-  return true;
+  return true
 }
 
 /**
@@ -9888,28 +9875,28 @@ export function retireServiceWorker(clientDir: string): boolean {
  * process.env.PUBLIC_* is untouched: that is an ordinary server variable.
  */
 export function publicPrefixReads(code: string): string[] {
-  return [...new Set([...code.matchAll(/\bimport\.meta\.env\.(PUBLIC_[A-Za-z0-9_]+)/g)].map((m) => m[1]))];
+  return [...new Set([...code.matchAll(/\bimport\.meta\.env\.(PUBLIC_[A-Za-z0-9_]+)/g)].map((m) => m[1]))]
 }
 
 function publicPrefixRefused(): Plugin {
   return {
-    name: "rsc-kit:public-prefix",
-    enforce: "pre",
+    name: 'rsc-kit:public-prefix',
+    enforce: 'pre',
     transform(code, id) {
-      if (id.includes("/node_modules/") || !code.includes("import.meta.env.PUBLIC_")) return;
+      if (id.includes('/node_modules/') || !code.includes('import.meta.env.PUBLIC_')) return
 
-      const names = publicPrefixReads(code);
+      const names = publicPrefixReads(code)
 
-      if (names.length === 0) return;
+      if (names.length === 0) return
 
       this.error(
-        `${id.split("?")[0]} reads ${names.map((n) => `import.meta.env.${n}`).join(", ")}. ` +
-          "Only VITE_ variables reach the browser now; rename " +
-          names.map((n) => `${n} to VITE_${n.slice("PUBLIC_".length)}`).join(", ") +
-          " in the code and in your .env files.",
-      );
+        `${id.split('?')[0]} reads ${names.map((n) => `import.meta.env.${n}`).join(', ')}. ` +
+          'Only VITE_ variables reach the browser now; rename ' +
+          names.map((n) => `${n} to VITE_${n.slice('PUBLIC_'.length)}`).join(', ') +
+          ' in the code and in your .env files.',
+      )
     },
-  };
+  }
 }
 
 /**
@@ -9929,31 +9916,31 @@ function publicPrefixRefused(): Plugin {
  * seen by the route types.
  */
 export function sectionNameMismatch(file: string, code: string): string | null {
-  const stem = (file.split("?")[0]!.split("/").pop() ?? "").replace(SECTION_FILE, "");
-  const named = [...code.matchAll(/\bsection\(\s*['"`]([^'"`]+)['"`]/g)].map((m) => m[1]!);
-  const wrong = named.filter((name) => name !== stem);
+  const stem = (file.split('?')[0]!.split('/').pop() ?? '').replace(SECTION_FILE, '')
+  const named = [...code.matchAll(/\bsection\(\s*['"`]([^'"`]+)['"`]/g)].map((m) => m[1]!)
+  const wrong = named.filter((name) => name !== stem)
 
-  if (wrong.length === 0) return null;
+  if (wrong.length === 0) return null
 
   return (
-    `${file.split("?")[0]} calls section(${wrong.map((name) => JSON.stringify(name)).join(", ")}), and its file names it ${JSON.stringify(stem)}. ` +
+    `${file.split('?')[0]} calls section(${wrong.map((name) => JSON.stringify(name)).join(', ')}), and its file names it ${JSON.stringify(stem)}. ` +
     `A section is found by its file, so revalidate() and the boundary on screen would disagree. ` +
     `Rename the file to ${wrong[0]}.section.tsx, or pass ${JSON.stringify(stem)} to section().`
-  );
+  )
 }
 
 function sectionNameRefused(): Plugin {
   return {
-    name: "rsc-kit:section-name",
-    enforce: "pre",
+    name: 'rsc-kit:section-name',
+    enforce: 'pre',
     transform(code, id) {
-      if (id.includes("/node_modules/") || !SECTION_FILE.test(id.split("?")[0]!)) return;
+      if (id.includes('/node_modules/') || !SECTION_FILE.test(id.split('?')[0]!)) return
 
-      const message = sectionNameMismatch(id, code);
+      const message = sectionNameMismatch(id, code)
 
-      if (message) this.error(message);
+      if (message) this.error(message)
     },
-  };
+  }
 }
 
 /**
@@ -9966,54 +9953,41 @@ function sectionNameRefused(): Plugin {
  * build tree-shakes the barrel itself.
  */
 function barrelImportsPlugin(): Plugin {
-  const entries = new Map<string, string | null>();
+  const entries = new Map<string, string | null>()
 
   return {
-    name: "rsc-kit:barrel-imports",
-    apply: () => barrelImports && process.env.NODE_ENV !== "production",
-    enforce: "pre",
-    applyToEnvironment: (environment) =>
-      environment.name === "rsc" || environment.name === "ssr",
+    name: 'rsc-kit:barrel-imports',
+    apply: () => barrelImports && process.env.NODE_ENV !== 'production',
+    enforce: 'pre',
+    applyToEnvironment: (environment) => environment.name === 'rsc' || environment.name === 'ssr',
     async transform(code, id) {
-      if (
-        id.includes("/node_modules/") ||
-        !/\.[cm]?[jt]sx?$/.test(id.split("?")[0])
-      )
-        return;
-      if (!code.includes("from")) return;
+      if (id.includes('/node_modules/') || !/\.[cm]?[jt]sx?$/.test(id.split('?')[0])) return
+      if (!code.includes('from')) return
 
-      const pending: Promise<void>[] = [];
-      const wanted = new Set<string>();
+      const pending: Promise<void>[] = []
+      const wanted = new Set<string>()
 
-      for (const m of code.matchAll(
-        /import\s*(?:type\s+)?\{[^}]*\}\s*from\s*['"]([^'"./][^'"]*)['"]/g,
-      )) {
-        wanted.add(m[1]);
+      for (const m of code.matchAll(/import\s*(?:type\s+)?\{[^}]*\}\s*from\s*['"]([^'"./][^'"]*)['"]/g)) {
+        wanted.add(m[1])
       }
 
       for (const specifier of wanted) {
-        if (entries.has(specifier)) continue;
+        if (entries.has(specifier)) continue
 
         pending.push(
           this.resolve(specifier, id).then((resolved) => {
-            entries.set(
-              specifier,
-              resolved && !resolved.external ? resolved.id.split("?")[0] : null,
-            );
+            entries.set(specifier, resolved && !resolved.external ? resolved.id.split('?')[0] : null)
           }),
-        );
+        )
       }
 
-      await Promise.all(pending);
+      await Promise.all(pending)
 
-      const out = unrollBarrelImports(
-        code,
-        (specifier) => entries.get(specifier) ?? null,
-      );
+      const out = unrollBarrelImports(code, (specifier) => entries.get(specifier) ?? null)
 
-      return out === null ? undefined : { code: out, map: null };
+      return out === null ? undefined : { code: out, map: null }
     },
-  };
+  }
 }
 
 /**
@@ -10026,31 +10000,31 @@ function barrelImportsPlugin(): Plugin {
  */
 function ssrModulesPlugin(): Plugin {
   return {
-    name: "rsc-kit:use-ssr",
-    enforce: "pre",
-    applyToEnvironment: (environment) => environment.name === "rsc" || environment.name === "ssr",
+    name: 'rsc-kit:use-ssr',
+    enforce: 'pre',
+    applyToEnvironment: (environment) => environment.name === 'rsc' || environment.name === 'ssr',
     transform(code, id) {
-      if (!code.includes("use ssr")) return;
+      if (!code.includes('use ssr')) return
 
       // In the environment the module runs in, the directive has done its
       // work and is a string the bundler warns about. Out it goes.
-      if (this.environment.name === "ssr") {
-        const stripped = withoutSsrDirective(code);
+      if (this.environment.name === 'ssr') {
+        const stripped = withoutSsrDirective(code)
 
-        return stripped === null ? undefined : { code: stripped, map: null };
+        return stripped === null ? undefined : { code: stripped, map: null }
       }
 
       try {
-        const proxy = ssrProxyModule(code, id);
+        const proxy = ssrProxyModule(code, id)
 
-        return proxy === null ? undefined : { code: proxy, map: null };
+        return proxy === null ? undefined : { code: proxy, map: null }
       } catch (error) {
-        if (error instanceof UseSsrError) this.error(error.message);
+        if (error instanceof UseSsrError) this.error(error.message)
 
-        throw error;
+        throw error
       }
     },
-  };
+  }
 }
 
 /**
@@ -10059,101 +10033,98 @@ function ssrModulesPlugin(): Plugin {
  * file that imported it (through @react-email/render, say) and the
  * directive that moves it. The build says the same once, as a warning.
  */
-const RENDERER_STUB = "\0rsc-kit:react-dom-server?from=";
+const RENDERER_STUB = '\0rsc-kit:react-dom-server?from='
 
 /** What react-dom/server exports, across its node, edge and browser entries. */
 const SERVER_RENDERER_EXPORTS = [
-  "renderToString",
-  "renderToStaticMarkup",
-  "renderToReadableStream",
-  "renderToPipeableStream",
-  "renderToStaticNodeStream",
-  "resume",
-  "resumeToPipeableStream",
-  "resumeAndPrerender",
-  "resumeAndPrerenderToNodeStream",
-  "prerender",
-  "prerenderToNodeStream",
-];
+  'renderToString',
+  'renderToStaticMarkup',
+  'renderToReadableStream',
+  'renderToPipeableStream',
+  'renderToStaticNodeStream',
+  'resume',
+  'resumeToPipeableStream',
+  'resumeAndPrerender',
+  'resumeAndPrerenderToNodeStream',
+  'prerender',
+  'prerenderToNodeStream',
+]
 
 export function serverRendererInRsc(): Plugin {
-  const warned = new Set<string>();
+  const warned = new Set<string>()
 
   const appImporter = (
     ctx: {
-      environment: { mode: string; moduleGraph?: unknown };
-      getModuleInfo(id: string): { importers: readonly string[] } | null;
+      environment: { mode: string; moduleGraph?: unknown }
+      getModuleInfo(id: string): { importers: readonly string[] } | null
     },
     importer: string | null,
   ): string | null => {
-    let current = importer;
+    let current = importer
 
     for (let hop = 0; current && hop < 12; hop++) {
-      if (!current.includes("/node_modules/"))
-        return relative(process.cwd(), current.split("?")[0]);
+      if (!current.includes('/node_modules/')) return relative(process.cwd(), current.split('?')[0])
 
       const next: string | undefined =
-        ctx.environment.mode === "build"
+        ctx.environment.mode === 'build'
           ? ctx.getModuleInfo(current)?.importers[0]
           : ((
               ctx.environment.moduleGraph as
                 | {
-                    getModuleById(
-                      id: string,
-                    ): { importers: Set<{ id: string | null }> } | undefined;
+                    getModuleById(id: string): { importers: Set<{ id: string | null }> } | undefined
                   }
                 | undefined
             )
               ?.getModuleById(current)
               ?.importers.values()
-              .next().value?.id ?? undefined);
+              .next().value?.id ?? undefined)
 
-      if (!next) break;
+      if (!next) break
 
-      current = next;
+      current = next
     }
 
-    return importer ? relative(process.cwd(), importer.split("?")[0]) : null;
-  };
+    return importer ? relative(process.cwd(), importer.split('?')[0]) : null
+  }
 
   // Per package, so a dependency imported from twenty files is read once.
-  const externalRenderers = new Map<string, boolean>();
+  const externalRenderers = new Map<string, boolean>()
   // Per app file: whether it is a "use ssr" module, read once.
-  const ssrModules = new Map<string, boolean>();
+  const ssrModules = new Map<string, boolean>()
   const isUseSsrModule = (importer: string): boolean => {
-    const file = importer.split("?")[0];
-    let answer = ssrModules.get(file);
+    const file = importer.split('?')[0]
+    let answer = ssrModules.get(file)
 
     if (answer === undefined) {
       try {
-        answer = hasUseSsr(readFileSync(file, "utf-8"));
+        answer = hasUseSsr(readFileSync(file, 'utf-8'))
       } catch {
-        answer = false;
+        answer = false
       }
 
-      ssrModules.set(file, answer);
+      ssrModules.set(file, answer)
     }
 
-    return answer;
-  };
+    return answer
+  }
   // Packages already named by the warning above, so the stub's own warning
   // - "imported by node_modules/<package>/dist/index.mjs" - stays quiet for
   // them: one problem, one line.
-  const warnedPackages = new Set<string>();
+  const warnedPackages = new Set<string>()
 
   return {
-    name: "rsc-kit:server-renderer",
+    name: 'rsc-kit:server-renderer',
     // Before Vite's own resolver, which otherwise answers react-dom/server
     // with React's react-server entry - a real module missing the export,
     // and a build that fails on MISSING_EXPORT with no mention of the fix.
-    enforce: "pre",
-    applyToEnvironment: (environment) => environment.name === "rsc",
+    enforce: 'pre',
+    applyToEnvironment: (environment) => environment.name === 'rsc',
     async resolveId(source, importer) {
       // Only an import from a module: a resolve with no importer is Vite
       // asking whether the specifier exists - deciding what to externalise -
       // and answering that with the stub would answer the wrong question.
       if (SERVER_RENDERER.test(source)) {
-        return importer ? RENDERER_STUB + encodeURIComponent(importer) : undefined;
+        return importer ? RENDERER_STUB + encodeURIComponent(importer) : undefined
       }
 
       // A bare import from app code of a package the build leaves external:
@@ -10163,89 +10134,87 @@ export function serverRendererInRsc(): Plugin {
       // The package is read once for the import, and the build warns the
       // same way it does for a direct one - naming the app file and the
       // package - without stubbing a module that may also be used well.
-      if (!importer || importer.includes("/node_modules/") || importer.startsWith("\0")) return;
-      if (!/^(?:@[\w.-]+\/)?[\w.-]+/.test(source) || source.startsWith(".")) return;
+      if (!importer || importer.includes('/node_modules/') || importer.startsWith('\0')) return
+      if (!/^(?:@[\w.-]+\/)?[\w.-]+/.test(source) || source.startsWith('.')) return
       // The generated entries import plugin-rsc, whose ssr half imports the
       // renderer for its own reasons; that is the build's, not the app's.
-      if (outDir && importer.startsWith(outDir)) return;
+      if (outDir && importer.startsWith(outDir)) return
 
-      const name = source.startsWith("@") ? source.split("/").slice(0, 2).join("/") : source.split("/")[0];
+      const name = source.startsWith('@') ? source.split('/').slice(0, 2).join('/') : source.split('/')[0]
 
-      if (name === "react-dom" || name === "react" || name.startsWith("@rsc-kit/") || name.startsWith("@vitejs/")) return;
+      if (name === 'react-dom' || name === 'react' || name.startsWith('@rsc-kit/') || name.startsWith('@vitejs/'))
+        return
 
       // A "use ssr" module is where this warning sends the rendering. This
       // environment gets a proxy in its place, but Vite's dependency scan
       // reads the source as written and resolves its imports here anyway:
       // a port that had followed the advice was given it on every dev start.
-      if (isUseSsrModule(importer)) return;
+      if (isUseSsrModule(importer)) return
 
-      let imports = externalRenderers.get(name);
+      let imports = externalRenderers.get(name)
 
       if (imports === undefined) {
         // Vite answers a dependency either as external, by its bare name,
         // or by the file it resolved to under node_modules - which of the
         // two depends on how the environment was set up, and both are a
         // dependency whose imports the build will not look inside.
-        const resolved = await this.resolve(source, importer, { skipSelf: true });
-        const id = resolved?.id ?? "";
-        const marker = `/node_modules/${name}/`;
-        const at = id.lastIndexOf(marker);
+        const resolved = await this.resolve(source, importer, { skipSelf: true })
+        const id = resolved?.id ?? ''
+        const marker = `/node_modules/${name}/`
+        const at = id.lastIndexOf(marker)
         const dir = resolved?.external
-          ? installedPackageDir(name, dirname(importer.split("?")[0]))
+          ? installedPackageDir(name, dirname(importer.split('?')[0]))
           : at !== -1
             ? id.slice(0, at + marker.length - 1)
-            : null;
+            : null
 
-        imports = dir !== null && importsServerRenderer(dir);
-        externalRenderers.set(name, imports);
+        imports = dir !== null && importsServerRenderer(dir)
+        externalRenderers.set(name, imports)
       }
 
-      if (!imports) return;
+      if (!imports) return
 
       const message =
-        `${relative(process.cwd(), importer.split("?")[0])} imports ${name}, which imports react-dom/server, and ` +
-        serverRendererMessage(null).replace(/^react-dom\/server cannot run/, "that cannot run");
+        `${relative(process.cwd(), importer.split('?')[0])} imports ${name}, which imports react-dom/server, and ` +
+        serverRendererMessage(null).replace(/^react-dom\/server cannot run/, 'that cannot run')
 
       if (!warned.has(message)) {
-        warned.add(message);
-        warnedPackages.add(name);
-        this.warn(message);
+        warned.add(message)
+        warnedPackages.add(name)
+        this.warn(message)
       }
     },
     load(id) {
-      if (!id.startsWith(RENDERER_STUB)) return;
+      if (!id.startsWith(RENDERER_STUB)) return
 
-      const importer =
-        decodeURIComponent(id.slice(RENDERER_STUB.length)) || null;
-      const message = serverRendererMessage(
-        appImporter(this as never, importer),
-      );
+      const importer = decodeURIComponent(id.slice(RENDERER_STUB.length)) || null
+      const message = serverRendererMessage(appImporter(this as never, importer))
 
       // The last node_modules segment: Bun's store nests the real package
       // under node_modules/.bun/<pkg>@<v>/node_modules/<pkg>.
-      const viaPackage = [...(importer ?? "").matchAll(/\/node_modules\/((?:@[^/]+\/)?[^/]+)\//g)].at(-1)?.[1];
+      const viaPackage = [...(importer ?? '').matchAll(/\/node_modules\/((?:@[^/]+\/)?[^/]+)\//g)].at(-1)?.[1]
 
       if (
-        this.environment.mode === "build" &&
+        this.environment.mode === 'build' &&
         !warned.has(message) &&
         !(viaPackage && warnedPackages.has(viaPackage))
       ) {
-        warned.add(message);
-        this.warn(message);
+        warned.add(message)
+        this.warn(message)
       }
 
       // Every name the renderer exports, each throwing the fix when called.
       // A module that threw when loaded took the whole server down at boot
       // for one action nobody had called yet, and a stub with no exports
       // failed the build on MISSING_EXPORT with the message scrolled past.
-      const refuse = `() => { throw new Error(${JSON.stringify(message)}) }`;
+      const refuse = `() => { throw new Error(${JSON.stringify(message)}) }`
 
       return (
-        SERVER_RENDERER_EXPORTS.map((name) => `export const ${name} = ${refuse};`).join("\n") +
-        `\nexport const version = "0.0.0";\nexport default { ${SERVER_RENDERER_EXPORTS.join(", ")}, version };\n`
-      );
+        SERVER_RENDERER_EXPORTS.map((name) => `export const ${name} = ${refuse};`).join('\n') +
+        `\nexport const version = "0.0.0";\nexport default { ${SERVER_RENDERER_EXPORTS.join(', ')}, version };\n`
+      )
     },
-  };
+  }
 }
 
 /**
@@ -10259,9 +10228,9 @@ export function serverRendererInRsc(): Plugin {
  * the developer would have read from `tsc`.
  */
 export type TypecheckOutcome =
-  | { ran: false; because: "no tsconfig" | "no typescript" }
+  | { ran: false; because: 'no tsconfig' | 'no typescript' }
   | { ran: true; ok: true; seconds: number }
-  | { ran: true; ok: false; output: string };
+  | { ran: true; ok: false; output: string }
 
 /**
  * `tsc --noEmit` on the project's own tsconfig, the way `check` runs it.
@@ -10271,44 +10240,42 @@ export type TypecheckOutcome =
  * is the message, because that is what the developer would have read.
  */
 export function typecheckProject(root: string): TypecheckOutcome {
-  const tsconfig = join(root, "tsconfig.json");
+  const tsconfig = join(root, 'tsconfig.json')
 
-  if (!existsSync(tsconfig)) return { ran: false, because: "no tsconfig" };
+  if (!existsSync(tsconfig)) return { ran: false, because: 'no tsconfig' }
 
-  let tsc: string;
+  let tsc: string
 
   try {
-    const fromApp = createRequire(join(root, "package.json"));
-    const manifest = fromApp.resolve("typescript/package.json");
-    const bin = (fromApp(manifest) as { bin?: string | Record<string, string> })
-      .bin;
-    const relative = typeof bin === "string" ? bin : bin?.tsc;
+    const fromApp = createRequire(join(root, 'package.json'))
+    const manifest = fromApp.resolve('typescript/package.json')
+    const bin = (fromApp(manifest) as { bin?: string | Record<string, string> }).bin
+    const relative = typeof bin === 'string' ? bin : bin?.tsc
 
-    if (!relative) return { ran: false, because: "no typescript" };
+    if (!relative) return { ran: false, because: 'no typescript' }
 
-    tsc = join(dirname(manifest), relative);
+    tsc = join(dirname(manifest), relative)
   } catch {
-    return { ran: false, because: "no typescript" };
+    return { ran: false, because: 'no typescript' }
   }
 
-  const started = Date.now();
-  const script = /\.[cm]?js$/.test(tsc) || !/\.\w+$/.test(tsc);
+  const started = Date.now()
+  const script = /\.[cm]?js$/.test(tsc) || !/\.\w+$/.test(tsc)
   const result = spawnSync(
     script ? process.execPath : tsc,
     // Plain lines, not coloured ones: they go into a build error, and the
     // test that reads them is a reader too.
-    [...(script ? [tsc] : []), "--noEmit", "--pretty", "false", "-p", tsconfig],
-    { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
-  );
+    [...(script ? [tsc] : []), '--noEmit', '--pretty', 'false', '-p', tsconfig],
+    { cwd: root, encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 },
+  )
 
-  if (result.status === 0)
-    return { ran: true, ok: true, seconds: (Date.now() - started) / 1000 };
+  if (result.status === 0) return { ran: true, ok: true, seconds: (Date.now() - started) / 1000 }
 
   return {
     ran: true,
     ok: false,
-    output: `${result.stdout ?? ""}${result.stderr ?? ""}`.trim(),
-  };
+    output: `${result.stdout ?? ''}${result.stderr ?? ''}`.trim(),
+  }
 }
 
 /**
@@ -10321,33 +10288,33 @@ export function typecheckProject(root: string): TypecheckOutcome {
  * typescript to run.
  */
 function typecheckPlugin(): Plugin {
-  let ran = false;
+  let ran = false
 
   return {
-    name: "rsc-kit:typecheck",
-    apply: "build",
+    name: 'rsc-kit:typecheck',
+    apply: 'build',
     buildStart() {
-      if (ran || !typecheck || isWatch) return;
+      if (ran || !typecheck || isWatch) return
 
-      ran = true;
+      ran = true
 
-      const outcome = typecheckProject(projectRoot);
+      const outcome = typecheckProject(projectRoot)
 
-      if (!outcome.ran) return;
+      if (!outcome.ran) return
 
       if (outcome.ok) {
-        log(`typecheck: ok (${outcome.seconds.toFixed(1)}s)`);
+        log(`typecheck: ok (${outcome.seconds.toFixed(1)}s)`)
 
-        return;
+        return
       }
 
       throw new Error(
-        "[rsc-kit] The typecheck failed, so the build stops here.\n\n" +
+        '[rsc-kit] The typecheck failed, so the build stops here.\n\n' +
           outcome.output +
-          "\n\nrscKit({ typecheck: false }) builds without it.",
-      );
+          '\n\nrscKit({ typecheck: false }) builds without it.',
+      )
     },
-  };
+  }
 }
 
 /**
@@ -10365,37 +10332,37 @@ function typecheckPlugin(): Plugin {
  * so the message names what the app imported rather than what that imports.
  */
 export const SERVER_ONLY: Record<string, string> = {
-  request: "request",
-  redirect: "redirect",
-  revalidate: "revalidate",
-  flash: "flash",
-  draft: "draft",
-  cache: "cache",
-  "js/section": "section",
-  "js/refreshOn": "section",
-  host: "host",
-  hostCalls: "adapter/host-calls",
-  commands: "commands",
-  prerender: "prerender",
-  export: "export",
-  files: "files",
-  "build-rsc-vite": "internal/build",
-  embed: "embed",
-  typegen: "internal/typegen",
-  conformance: "adapter/conformance",
-  testing: "testing",
-  vite: "vite",
-};
+  request: 'request',
+  redirect: 'redirect',
+  revalidate: 'revalidate',
+  flash: 'flash',
+  draft: 'draft',
+  cache: 'cache',
+  'js/section': 'section',
+  'js/refreshOn': 'section',
+  host: 'host',
+  hostCalls: 'adapter/host-calls',
+  commands: 'commands',
+  prerender: 'prerender',
+  export: 'export',
+  files: 'files',
+  'build-rsc-vite': 'internal/build',
+  embed: 'embed',
+  typegen: 'internal/typegen',
+  conformance: 'adapter/conformance',
+  testing: 'testing',
+  vite: 'vite',
+}
 
 /** The entry point a module of this package is reached through, when it is a server-only one. */
 export function serverOnlyEntry(id: string, root: string): string | null {
-  const file = relative(root, id.split("?")[0]!).replace(/\\/g, "/");
+  const file = relative(root, id.split('?')[0]!).replace(/\\/g, '/')
 
-  if (file.startsWith("..") || isAbsolute(file)) return null;
+  if (file.startsWith('..') || isAbsolute(file)) return null
 
-  const key = file.replace(/\.(c|m)?(j|t)sx?$/, "");
+  const key = file.replace(/\.(c|m)?(j|t)sx?$/, '')
 
-  return SERVER_ONLY[key] ?? null;
+  return SERVER_ONLY[key] ?? null
 }
 
 /**
@@ -10409,61 +10376,65 @@ export function serverOnlyEntry(id: string, root: string): string | null {
  */
 function serverOnlyInTheBrowser(): Plugin {
   const fail = (entry: string, chain: string[]): never => {
-    const files = chain.map((file) => relative(projectRoot, file).replace(/\\/g, "/"));
-    const lines = files.map((file, i) => `  ${i === 0 ? "imported by" : "which is imported by"} ${file}`);
+    const files = chain.map((file) => relative(projectRoot, file).replace(/\\/g, '/'))
+    const lines = files.map((file, i) => `  ${i === 0 ? 'imported by' : 'which is imported by'} ${file}`)
 
     throw new Error(
       `[rsc-kit] '${PACKAGE_NAME}/${entry}' is for the server, and ended up in the browser bundle:\n` +
-        lines.join("\n") +
-        "\n\nA file the browser imports must not import it, even to call it only on the server. " +
-        "Move what needs it into a file that only server components import, and keep what a client " +
-        "component needs in another.",
-    );
-  };
+        lines.join('\n') +
+        '\n\nA file the browser imports must not import it, even to call it only on the server. ' +
+        'Move what needs it into a file that only server components import, and keep what a client ' +
+        'component needs in another.',
+    )
+  }
 
   const chainOf = (start: string, importersOf: (id: string) => readonly string[]): string[] => {
-    const chain: string[] = [];
+    const chain: string[] = []
 
     for (let id: string | undefined = importersOf(start)[0]; id && chain.length < 6; id = importersOf(id)[0]) {
-      if (chain.includes(id)) break;
-      chain.push(id.split("?")[0]!);
+      if (chain.includes(id)) break
+      chain.push(id.split('?')[0]!)
     }
 
-    return chain;
-  };
+    return chain
+  }
 
   return {
-    name: "rsc-kit:server-only",
-    applyToEnvironment: (environment) => environment.name === "client",
+    name: 'rsc-kit:server-only',
+    applyToEnvironment: (environment) => environment.name === 'client',
     // In dev, the first request for it. The graph the browser asks for grows as
     // pages are visited, so this is where a leak shows up there.
     transform(_code, id) {
-      if (this.environment.mode === "build") return;
+      if (this.environment.mode === 'build') return
 
-      const entry = serverOnlyEntry(id, packageDir);
+      const entry = serverOnlyEntry(id, packageDir)
 
-      if (!entry) return;
+      if (!entry) return
 
       // Only a dev environment has a module graph; a build reads the bundler's.
       const graph = (
         this.environment as unknown as {
-          moduleGraph?: { getModuleById(id: string): { importers: Set<{ id: string | null }> } | undefined };
+          moduleGraph?: { getModuleById(id: string): { importers: Set<{ id: string | null }> } | undefined }
         }
-      ).moduleGraph;
-      const importers = (of: string) => [...(graph?.getModuleById(of)?.importers ?? [])].map((m) => m.id ?? "");
+      ).moduleGraph
+      const importers = (of: string) => [...(graph?.getModuleById(of)?.importers ?? [])].map((m) => m.id ?? '')
 
-      fail(entry, chainOf(id, importers));
+      fail(entry, chainOf(id, importers))
     },
     buildEnd() {
-      if (this.environment.mode !== "build") return;
+      if (this.environment.mode !== 'build') return
 
       for (const id of this.getModuleIds()) {
-        const entry = serverOnlyEntry(id, packageDir);
+        const entry = serverOnlyEntry(id, packageDir)
 
-        if (entry) fail(entry, chainOf(id, (of) => this.getModuleInfo(of)?.importers ?? []));
+        if (entry)
+          fail(
+            entry,
+            chainOf(id, (of) => this.getModuleInfo(of)?.importers ?? []),
+          )
       }
     },
-  };
+  }
 }
 
 /**
@@ -10475,18 +10446,14 @@ function serverOnlyInTheBrowser(): Plugin {
  */
 function clientImportsAudit(): Plugin {
   return {
-    name: "rsc-kit:client-imports",
-    apply: "build",
-    applyToEnvironment: (environment) => environment.name === "rsc",
+    name: 'rsc-kit:client-imports',
+    apply: 'build',
+    applyToEnvironment: (environment) => environment.name === 'rsc',
     buildEnd() {
-      const excluded =
-        (resolvedConfig?.environments?.rsc?.optimizeDeps?.exclude as
-          string[] | undefined) ?? [];
-      const clientPackages = excluded.filter(
-        (name) => !name.startsWith("@vitejs/plugin-rsc"),
-      );
+      const excluded = (resolvedConfig?.environments?.rsc?.optimizeDeps?.exclude as string[] | undefined) ?? []
+      const clientPackages = excluded.filter((name) => !name.startsWith('@vitejs/plugin-rsc'))
 
-      if (clientPackages.length === 0) return;
+      if (clientPackages.length === 0) return
 
       clientLibraryImports = serverImportsOfClientPackages(
         {
@@ -10498,17 +10465,17 @@ function clientImportsAudit(): Plugin {
         {
           sourceDir,
           clientPackages,
-          ignore: [PACKAGE_NAME, "server-only", "client-only"],
+          ignore: [PACKAGE_NAME, 'server-only', 'client-only'],
         },
-      );
+      )
     },
-  };
+  }
 }
 
-const ACTION_ROUTES_ID = "virtual:rsc-kit/action-routes";
+const ACTION_ROUTES_ID = 'virtual:rsc-kit/action-routes'
 
 /** The graphs plugin-rsc's scan builds walked, for actionRoutesPlugin. Empty until they ran. */
-const scannedGraphs: { server?: Map<string, string[]>; client?: Map<string, string[]> } = {};
+const scannedGraphs: { server?: Map<string, string[]>; client?: Map<string, string[]> } = {}
 
 /**
  * What each module imports by name, per scan environment: importer to the id
@@ -10516,7 +10483,7 @@ const scannedGraphs: { server?: Map<string, string[]>; client?: Map<string, stri
  * it to bare imports; a module that did not parse has no entry, which is all
  * of its imports' names - the safe side.
  */
-const scannedNames: Record<string, Map<string, Map<string, string[]>>> = {};
+const scannedNames: Record<string, Map<string, Map<string, string[]>>> = {}
 
 /**
  * Each page's files, by the key a request is matched to: the route's
@@ -10525,15 +10492,15 @@ const scannedNames: Record<string, Map<string, Map<string, string[]>>> = {};
  * url, so its files are the target's too.
  */
 function actionRoutePages(): Record<string, string[]> {
-  const manifest = routeManifest();
+  const manifest = routeManifest()
   const absolute = (names: readonly string[]) =>
     names.flatMap((name) => {
-      const component = components.get(name);
+      const component = components.get(name)
 
-      return component ? [component.absPath] : [];
-    });
-  const pages: Record<string, string[]> = {};
-  const urlOf = (segments: unknown) => JSON.stringify(segments);
+      return component ? [component.absPath] : []
+    })
+  const pages: Record<string, string[]> = {}
+  const urlOf = (segments: unknown) => JSON.stringify(segments)
 
   for (const route of manifest.routes) {
     pages[route.component] = absolute([
@@ -10545,31 +10512,34 @@ function actionRoutePages(): Record<string, string[]> {
       ...route.middleware,
       ...Object.values(route.slots),
       ...route.sections,
-    ]);
+    ])
   }
 
   // An interception is a modal at its target's url, over the page it was
   // opened from: both are on screen, and an action from either is posted to
   // that url. So the target answers the interceptor's actions and those of
   // every page under the layout that holds its slot.
-  const own = Object.fromEntries(Object.entries(pages).map(([page, files]) => [page, [...files]]));
+  const own = Object.fromEntries(Object.entries(pages).map(([page, files]) => [page, [...files]]))
 
   for (const intercept of manifest.intercepts ?? []) {
-    const target = manifest.routes.find((route) => urlOf(route.segments) === urlOf(intercept.segments));
+    const target = manifest.routes.find((route) => urlOf(route.segments) === urlOf(intercept.segments))
 
-    if (!target) continue;
+    if (!target) continue
 
-    const holder = intercept.component.slice(0, intercept.component.indexOf("/@")) + "/layout";
-    const under = manifest.routes.filter((route) => route.layouts.includes(holder));
+    const holder = intercept.component.slice(0, intercept.component.indexOf('/@')) + '/layout'
+    const under = manifest.routes.filter((route) => route.layouts.includes(holder))
 
-    pages[target.component]!.push(...absolute([intercept.component]), ...under.flatMap((route) => own[route.component] ?? []));
+    pages[target.component]!.push(
+      ...absolute([intercept.component]),
+      ...under.flatMap((route) => own[route.component] ?? []),
+    )
   }
 
-  const names = [...components.keys()];
+  const names = [...components.keys()]
 
-  pages[""] = absolute(names.filter((name) => name === "app/layout" || name === "app/not-found"));
+  pages[''] = absolute(names.filter((name) => name === 'app/layout' || name === 'app/not-found'))
 
-  return pages;
+  return pages
 }
 
 /**
@@ -10582,180 +10552,207 @@ function actionRoutePages(): Record<string, string[]> {
  * every action is allowed on every page.
  */
 function actionRoutesPlugin(): Plugin {
-  const capture = (ctx: { getModuleIds(): IterableIterator<string>; getModuleInfo(id: string): { importedIds: readonly string[]; dynamicallyImportedIds: readonly string[] } | null }) => {
-    const graph = new Map<string, string[]>();
+  const capture = (ctx: {
+    getModuleIds(): IterableIterator<string>
+    getModuleInfo(id: string): { importedIds: readonly string[]; dynamicallyImportedIds: readonly string[] } | null
+  }) => {
+    const graph = new Map<string, string[]>()
 
     for (const id of ctx.getModuleIds()) {
-      const info = ctx.getModuleInfo(id);
+      const info = ctx.getModuleInfo(id)
 
-      graph.set(id, info ? [...info.importedIds, ...info.dynamicallyImportedIds] : []);
+      graph.set(id, info ? [...info.importedIds, ...info.dynamicallyImportedIds] : [])
     }
 
-    return graph;
-  };
+    return graph
+  }
 
   return {
-    name: "rsc-kit:action-routes",
+    name: 'rsc-kit:action-routes',
     // The same question in development, asked of the graphs the dev server
     // holds so far: a warning where a build will answer 404. Here, in front,
     // because the engine may run in another worker that cannot see these
     // graphs. Per module rather than per export, and only what has loaded -
     // which is why it warns rather than refuses.
     configureServer(server) {
-      const manager = resolvedConfig ? getPluginApi(resolvedConfig)?.manager : undefined;
+      const manager = resolvedConfig ? getPluginApi(resolvedConfig)?.manager : undefined
 
-      if (!manager) return;
+      if (!manager) return
 
-      type Graph = { getModuleById(id: string): { importedModules: Set<{ id: string | null }> } | undefined };
-      const graph = (name: string) => (server.environments as Record<string, { moduleGraph: Graph } | undefined>)[name]?.moduleGraph;
+      type Graph = { getModuleById(id: string): { importedModules: Set<{ id: string | null }> } | undefined }
+      const graph = (name: string) =>
+        (server.environments as Record<string, { moduleGraph: Graph } | undefined>)[name]?.moduleGraph
       const imported = (names: string[]) => (id: string) =>
-        names.flatMap((name) => [...(graph(name)?.getModuleById(id)?.importedModules ?? [])].flatMap((node) => (node.id ? [node.id] : [])));
-      const said = new Set<string>();
+        names.flatMap((name) =>
+          [...(graph(name)?.getModuleById(id)?.importedModules ?? [])].flatMap((node) => (node.id ? [node.id] : [])),
+        )
+      const said = new Set<string>()
 
       // First in the stack: a framework's dev handler (Nitro's) answers every
       // request it is given and calls no next().
-      const check = (req: import("node:http").IncomingMessage, _res: unknown, next: () => void) => {
-        const id = req.method === "POST" ? req.headers["x-rsc-action"] : req.method === "GET" && req.headers["x-rsc-query"] ? new URL(req.url ?? "/", "http://dev").searchParams.get("_rsc_query") : undefined;
+      const check = (req: import('node:http').IncomingMessage, _res: unknown, next: () => void) => {
+        const id =
+          req.method === 'POST'
+            ? req.headers['x-rsc-action']
+            : req.method === 'GET' && req.headers['x-rsc-query']
+              ? new URL(req.url ?? '/', 'http://dev').searchParams.get('_rsc_query')
+              : undefined
 
-        if (typeof id !== "string" || !id.includes("#")) return next();
+        if (typeof id !== 'string' || !id.includes('#')) return next()
 
         try {
-          const path = new URL(req.url ?? "/", "http://dev").pathname;
-          const page = matchRoute(routeManifest(), path, null)?.route.component ?? "";
-          const files = actionRoutePages()[page] ?? [];
-          const serverReferences = new Map<string, string>();
+          const path = new URL(req.url ?? '/', 'http://dev').pathname
+          const page = matchRoute(routeManifest(), path, null)?.route.component ?? ''
+          const files = actionRoutePages()[page] ?? []
+          const serverReferences = new Map<string, string>()
 
-          for (const [module, meta] of manager.serverReferences.metaMap) serverReferences.set(module, meta.referenceKey);
+          for (const [module, meta] of manager.serverReferences.metaMap) serverReferences.set(module, meta.referenceKey)
 
-          const key = id.slice(0, id.indexOf("#"));
-          const module = [...serverReferences].find(([, k]) => k === key)?.[0];
-          const clientReferences = new Map<string, string[]>();
+          const key = id.slice(0, id.indexOf('#'))
+          const module = [...serverReferences].find(([, k]) => k === key)?.[0]
+          const clientReferences = new Map<string, string[]>()
 
-          for (const [module, meta] of Object.entries(manager.clientReferenceMetaMap as Record<string, { importId: string }>)) {
-            clientReferences.set(module, [...new Set([module, meta.importId])]);
+          for (const [module, meta] of Object.entries(
+            manager.clientReferenceMetaMap as Record<string, { importId: string }>,
+          )) {
+            clientReferences.set(module, [...new Set([module, meta.importId])])
           }
 
           // The engine's own actions are every page's.
-          const engines = module !== undefined && module.startsWith(packageDir);
-          const reached = actionsReached(files, { server: imported(["rsc"]), client: imported(["ssr", "client"]), serverReferences, clientReferences });
+          const engines = module !== undefined && module.startsWith(packageDir)
+          const reached = actionsReached(files, {
+            server: imported(['rsc']),
+            client: imported(['ssr', 'client']),
+            serverReferences,
+            clientReferences,
+          })
 
-          if (module !== undefined && !engines && !reached.includes(key + "#*") && !said.has(path + " " + id)) {
-            said.add(path + " " + id);
+          if (module !== undefined && !engines && !reached.includes(key + '#*') && !said.has(path + ' ' + id)) {
+            said.add(path + ' ' + id)
             server.config.logger.warn(
               `[rsc-kit] ${id} was called at ${path}, whose page does not import it. ` +
                 `Development answers it; a build answers 404 - import it in a file of this page, or call it from a page that does.`,
-            );
+            )
           }
         } catch {
           // A check, never a reason a request fails.
         }
 
-        next();
-      };
-
-      (server.middlewares as unknown as { stack: { route: string; handle: unknown }[] }).stack.unshift({ route: "", handle: check });
-    },
-    resolveId(id) {
-      if (id === ACTION_ROUTES_ID) return "\0" + id;
-    },
-    load(id) {
-      if (id !== "\0" + ACTION_ROUTES_ID) return;
-
-      const manager = resolvedConfig ? getPluginApi(resolvedConfig)?.manager : undefined;
-
-      if (this.environment.mode !== "build" || !manager || manager.isScanBuild || !scannedGraphs.server || !scannedGraphs.client) {
-        return "export default null\n";
+        next()
       }
 
-      const { server, client } = scannedGraphs;
-      const serverReferences = new Map<string, string>();
+      ;(server.middlewares as unknown as { stack: { route: string; handle: unknown }[] }).stack.unshift({
+        route: '',
+        handle: check,
+      })
+    },
+    resolveId(id) {
+      if (id === ACTION_ROUTES_ID) return '\0' + id
+    },
+    load(id) {
+      if (id !== '\0' + ACTION_ROUTES_ID) return
 
-      for (const [id, meta] of manager.serverReferences.metaMap) serverReferences.set(id, meta.referenceKey);
+      const manager = resolvedConfig ? getPluginApi(resolvedConfig)?.manager : undefined
 
-      const clientReferences = new Map<string, string[]>();
+      if (
+        this.environment.mode !== 'build' ||
+        !manager ||
+        manager.isScanBuild ||
+        !scannedGraphs.server ||
+        !scannedGraphs.client
+      ) {
+        return 'export default null\n'
+      }
+
+      const { server, client } = scannedGraphs
+      const serverReferences = new Map<string, string>()
+
+      for (const [id, meta] of manager.serverReferences.metaMap) serverReferences.set(id, meta.referenceKey)
+
+      const clientReferences = new Map<string, string[]>()
 
       for (const [id, meta] of Object.entries(manager.clientReferenceMetaMap as Record<string, { importId: string }>)) {
-        clientReferences.set(id, [...new Set([id, meta.importId])]);
+        clientReferences.set(id, [...new Set([id, meta.importId])])
       }
 
       const named = (environment: string) => (importer: string, imported: string) =>
-        scannedNames[environment]?.get(importer.split("?")[0]!)?.get(imported.split("?")[0]!);
+        scannedNames[environment]?.get(importer.split('?')[0]!)?.get(imported.split('?')[0]!)
 
       const table = actionRoutes(actionRoutePages(), {
         server: (id) => server.get(id) ?? [],
         client: (id) => client.get(id) ?? [],
-        names: (importer, imported, side) => named(side === "server" ? "rsc" : "ssr")(importer, imported),
+        names: (importer, imported, side) => named(side === 'server' ? 'rsc' : 'ssr')(importer, imported),
         serverReferences,
         clientReferences,
-      });
+      })
 
-      return `export default ${JSON.stringify(table)}\n`;
+      return `export default ${JSON.stringify(table)}\n`
     },
     transform: {
-      order: "pre",
+      order: 'pre',
       async handler(code, id) {
-        if (this.environment.mode !== "build" || !/\.[cm]?[jt]sx?(\?|$)/.test(id) || id.includes("\0")) return;
+        if (this.environment.mode !== 'build' || !/\.[cm]?[jt]sx?(\?|$)/.test(id) || id.includes('\0')) return
 
-        const manager = resolvedConfig ? getPluginApi(resolvedConfig)?.manager : undefined;
+        const manager = resolvedConfig ? getPluginApi(resolvedConfig)?.manager : undefined
 
-        if (!manager?.isScanBuild || !/\bimport\b|\bexport\b/.test(code)) return;
+        if (!manager?.isScanBuild || !/\bimport\b|\bexport\b/.test(code)) return
 
-        let names: Map<string, Set<string>>;
+        let names: Map<string, Set<string>>
 
         try {
-          const lang = /\.([cm]?)(tsx?|jsx?)(\?|$)/.exec(id)?.[2] as "js" | "jsx" | "ts" | "tsx";
+          const lang = /\.([cm]?)(tsx?|jsx?)(\?|$)/.exec(id)?.[2] as 'js' | 'jsx' | 'ts' | 'tsx'
 
-          names = importedNames(parseAst(code, { lang }), code);
+          names = importedNames(parseAst(code, { lang }), code)
         } catch {
-          return;
+          return
         }
 
-        const byId = new Map<string, string[]>();
+        const byId = new Map<string, string[]>()
 
         for (const [specifier, taken] of names) {
-          const resolved = await this.resolve(specifier, id).catch(() => null);
+          const resolved = await this.resolve(specifier, id).catch(() => null)
 
-          if (!resolved || resolved.external) continue;
+          if (!resolved || resolved.external) continue
 
-          const at = resolved.id.split("?")[0]!;
-          const all = new Set([...(byId.get(at) ?? []), ...taken]);
+          const at = resolved.id.split('?')[0]!
+          const all = new Set([...(byId.get(at) ?? []), ...taken])
 
-          byId.set(at, [...all]);
+          byId.set(at, [...all])
         }
 
-        const environment = (scannedNames[this.environment.name] ??= new Map());
+        const environment = (scannedNames[this.environment.name] ??= new Map())
 
-        environment.set(id.split("?")[0]!, byId);
+        environment.set(id.split('?')[0]!, byId)
       },
     },
     buildEnd() {
-      if (this.environment.mode !== "build") return;
+      if (this.environment.mode !== 'build') return
 
-      const manager = resolvedConfig ? getPluginApi(resolvedConfig)?.manager : undefined;
+      const manager = resolvedConfig ? getPluginApi(resolvedConfig)?.manager : undefined
 
-      if (!manager?.isScanBuild) return;
+      if (!manager?.isScanBuild) return
 
-      if (this.environment.name === "rsc") scannedGraphs.server = capture(this as never);
-      if (this.environment.name === "ssr") scannedGraphs.client = capture(this as never);
+      if (this.environment.name === 'rsc') scannedGraphs.server = capture(this as never)
+      if (this.environment.name === 'ssr') scannedGraphs.client = capture(this as never)
     },
-  };
+  }
 }
 
 /** `inner` as a path under `outer` - `["/x"]` - or nothing when it is not inside it. */
 function insideOf(outer: string, inner: string): string[] {
-  const path = relative(outer, inner).replace(/\\/g, "/");
+  const path = relative(outer, inner).replace(/\\/g, '/')
 
-  return path && !path.startsWith("..") && !isAbsolute(path) ? [`/${path}`] : [];
+  return path && !path.startsWith('..') && !isAbsolute(path) ? [`/${path}`] : []
 }
 
 /** Whether the app's Nitro exports `nitro/services`: the release candidate on. */
 function nitroHasPublicServices(root: string): boolean {
   try {
-    createRequire(join(root, "package.json")).resolve("nitro/services");
+    createRequire(join(root, 'package.json')).resolve('nitro/services')
 
-    return true;
+    return true
   } catch {
-    return false;
+    return false
   }
 }
 
@@ -10777,15 +10774,17 @@ function nitroHasPublicServices(root: string): boolean {
  * other failed to resolve it, and the app could not build at all.
  */
 function startupPlugin(publicServices: boolean): string {
-  return (publicServices
-    ? `import { fetchService } from "nitro/services"
+  return (
+    (publicServices
+      ? `import { fetchService } from "nitro/services"
 
 const ssr = { fetch: (request) => fetchService('ssr', request) }
 `
-    : `import { viteServices } from "#nitro/virtual/vite-services"
+      : `import { viteServices } from "#nitro/virtual/vite-services"
 
 const ssr = viteServices.ssr
 `) + STARTUP_PLUGIN
+  )
 }
 
 const STARTUP_PLUGIN = `
@@ -10814,7 +10813,7 @@ export default function rscKitStartup() {
       if (typeof process !== 'undefined' && typeof process.exit === 'function') process.exit(1)
     })
 }
-`;
+`
 
 /**
  * The process's NODE_ENV, when nobody set one: the mode the build baked in.
@@ -10831,11 +10830,11 @@ export default function rscKitStartup() {
  * Nitro replaces that expression too, and an assignment to a string literal
  * is a syntax error.
  */
-export function nodeEnvPlugin(mode: "development" | "production"): string {
+export function nodeEnvPlugin(mode: 'development' | 'production'): string {
   return `const env = typeof process === "undefined" ? undefined : process.env;
 if (env && !env.NODE_ENV) env.NODE_ENV = ${JSON.stringify(mode)};
 export default () => {};
-`;
+`
 }
 
 /**
@@ -10897,67 +10896,67 @@ export const SHUTDOWN_PLUGIN = `export default function rscKitShutdown(nitroApp)
   process.once('SIGTERM', fallback)
   process.once('SIGINT', fallback)
 }
-`;
+`
 
 /**
  * The Nitro rsc-kit is built against, and the oldest it runs on. Nitro 3
  * numbers its prereleases by date (3.0.YYMMDD-tag), and a semver peer range
  * cannot hold that: `>=3.0.261211-rc` refuses every later rc as a mismatch.
  */
-export const NITRO_VERSION = "3.0.261211-rc";
+export const NITRO_VERSION = '3.0.261211-rc'
 
 /** What to say when an app's Nitro is older than NITRO_VERSION, or null. */
 export function nitroVersionProblem(version: string | undefined): string | null {
-  const day = (v: string) => /^3\.0\.(\d{6})(?:-|$)/.exec(v)?.[1];
-  const found = version && day(version);
+  const day = (v: string) => /^3\.0\.(\d{6})(?:-|$)/.exec(v)?.[1]
+  const found = version && day(version)
 
   // Plain 3.0.0 is not newer: it is an older release that npm sorts below the
   // dated ones, builds without complaint and answers 404 to every route (see
   // "Why nitro is pinned"). Only a 3.1 or a 4 would be past the dated ones.
-  const later = /^(\d+)\.(\d+)\./.exec(version ?? "");
-  const past = later !== null && (Number(later[1]) > 3 || (Number(later[1]) === 3 && Number(later[2]) >= 1));
+  const later = /^(\d+)\.(\d+)\./.exec(version ?? '')
+  const past = later !== null && (Number(later[1]) > 3 || (Number(later[1]) === 3 && Number(later[2]) >= 1))
 
-  if (!version || past || (found && Number(found) >= Number(day(NITRO_VERSION)))) return null;
+  if (!version || past || (found && Number(found) >= Number(day(NITRO_VERSION)))) return null
 
   return (
     `[rsc-kit] nitro ${version} is older than ${NITRO_VERSION}, the version rsc-kit builds with. ` +
     `Set "nitro": "${NITRO_VERSION}" in package.json and install again.`
-  );
+  )
 }
 
 interface NitroModuleHost {
-  meta?: { version?: string };
+  meta?: { version?: string }
   options: {
-    dev?: boolean;
-    plugins?: string[];
-    virtual?: Record<string, string | (() => string)>;
+    dev?: boolean
+    plugins?: string[]
+    virtual?: Record<string, string | (() => string)>
     /** Packages Nitro traces into .output/server/node_modules rather than bundling. */
-    traceDeps?: (string | RegExp)[];
+    traceDeps?: (string | RegExp)[]
     /** Precompressed .gz/.br beside every public asset, served by Nitro with the encoding. */
-    compressPublicAssets?: boolean | Record<string, unknown>;
-    preset?: string;
-    output: { dir?: string; serverDir: string; publicDir?: string };
-    baseURL?: string;
-    buildDir: string;
-    rollupConfig?: Record<string, unknown>;
-    routeRules?: Record<string, unknown>;
-  };
+    compressPublicAssets?: boolean | Record<string, unknown>
+    preset?: string
+    output: { dir?: string; serverDir: string; publicDir?: string }
+    baseURL?: string
+    buildDir: string
+    rollupConfig?: Record<string, unknown>
+    routeRules?: Record<string, unknown>
+  }
   hooks: {
-    hook(name: "compiled", fn: () => void | Promise<void>): void;
-    hook(name: "build:config", fn: (nitro: unknown, config: NitroBuildConfig) => void): void;
-  };
+    hook(name: 'compiled', fn: () => void | Promise<void>): void
+    hook(name: 'build:config', fn: (nitro: unknown, config: NitroBuildConfig) => void): void
+  }
 }
 
 /** Nitro's build:config argument: the server bundle's config, keyed by the bundler that builds it. */
 interface NitroBuildConfig {
-  rollup?: NitroBundlerConfig;
-  rolldown?: NitroBundlerConfig;
+  rollup?: NitroBundlerConfig
+  rolldown?: NitroBundlerConfig
 }
 
 /** What of Nitro's server bundle config the commands entry changes. */
 interface NitroBundlerConfig {
-  input?: string | string[] | Record<string, string>;
-  output?: { entryFileNames?: string | ((chunk: { facadeModuleId: string | null }) => string) };
+  input?: string | string[] | Record<string, string>
+  output?: { entryFileNames?: string | ((chunk: { facadeModuleId: string | null }) => string) }
 }
 
 /**
@@ -10970,29 +10969,29 @@ interface NitroBundlerConfig {
  * more, after it. On globalThis because a restart re-imports the config, and
  * this must outlive the plugin instance that started it.
  */
-const RESTARTS = Symbol.for("rsc-kit.dev-restarts");
+const RESTARTS = Symbol.for('rsc-kit.dev-restarts')
 
 function restartOnce(server: ViteDevServer): void {
-  const holder = globalThis as { [RESTARTS]?: { running: boolean; again: boolean } };
-  const state = (holder[RESTARTS] ??= { running: false, again: false });
+  const holder = globalThis as { [RESTARTS]?: { running: boolean; again: boolean } }
+  const state = (holder[RESTARTS] ??= { running: false, again: false })
 
   if (state.running) {
-    state.again = true;
-    return;
+    state.again = true
+    return
   }
 
-  state.running = true;
+  state.running = true
 
   void (async () => {
     try {
       do {
-        state.again = false;
-        await server.restart();
-      } while (state.again);
+        state.again = false
+        await server.restart()
+      } while (state.again)
     } finally {
-      state.running = false;
+      state.running = false
     }
-  })();
+  })()
 }
 
 /**
@@ -11017,21 +11016,19 @@ function restartOnce(server: ViteDevServer): void {
  */
 function startedBeforeAnythingRenders(): Plugin {
   return {
-    name: "rsc-kit:started-before-anything-renders",
-    apply: "serve",
+    name: 'rsc-kit:started-before-anything-renders',
+    apply: 'serve',
     configureServer: {
-      order: "post",
+      order: 'post',
       async handler(server) {
-        await server.environments?.client?.pluginContainer.buildStart();
+        await server.environments?.client?.pluginContainer.buildStart()
 
         await Promise.all(
-          Object.values(server.environments ?? {}).map((environment) =>
-            environment.depsOptimizer?.init(),
-          ),
-        );
+          Object.values(server.environments ?? {}).map((environment) => environment.depsOptimizer?.init()),
+        )
       },
     },
-  };
+  }
 }
 
 /**
@@ -11043,27 +11040,28 @@ function startedBeforeAnythingRenders(): Plugin {
  * `--mode` did.
  */
 function nodeEnvSetIn(mode: string, envDir?: string | false): string | null {
-  const files = [".env", ".env.local", `.env.${mode}`, `.env.${mode}.local`];
-  let culprit: string | null = null;
+  const files = ['.env', '.env.local', `.env.${mode}`, `.env.${mode}.local`]
+  let culprit: string | null = null
 
   // The project's root, not Vite's: this plugin points Vite's root at the
   // build directory, and the app's .env is read from the project root - by
   // Nitro's dotenv loading into process.env, and by Vite where envDir says
   // so. Both places are looked at; the project's is where the file is.
-  const dirs = [...new Set([projectRoot, envDir || projectRoot])];
+  const dirs = [...new Set([projectRoot, envDir || projectRoot])]
 
-  for (const dir of dirs) for (const name of files) {
-    const path = join(dir, name);
+  for (const dir of dirs)
+    for (const name of files) {
+      const path = join(dir, name)
 
-    if (!existsSync(path)) continue;
+      if (!existsSync(path)) continue
 
-    const lines = readFileSync(path, "utf-8").split("\n");
-    const at = lines.findIndex((line) => /^\s*(?:export\s+)?NODE_ENV\s*=/.test(line));
+      const lines = readFileSync(path, 'utf-8').split('\n')
+      const at = lines.findIndex((line) => /^\s*(?:export\s+)?NODE_ENV\s*=/.test(line))
 
-    if (at !== -1) culprit = `${path}:${at + 1}`;
-  }
+      if (at !== -1) culprit = `${path}:${at + 1}`
+    }
 
-  return culprit;
+  return culprit
 }
 
 /**
@@ -11082,37 +11080,40 @@ export function publicVariablesSet(
   envDir?: string | false,
   environment: Record<string, string | undefined> = process.env,
 ): { name: string; where: string }[] {
-  const files = [".env", ".env.local", `.env.${mode}`, `.env.${mode}.local`];
-  const found = new Map<string, string>();
-  const dirs = [...new Set([projectRoot, envDir || projectRoot])].filter((dir): dir is string => !!dir);
+  const files = ['.env', '.env.local', `.env.${mode}`, `.env.${mode}.local`]
+  const found = new Map<string, string>()
+  const dirs = [...new Set([projectRoot, envDir || projectRoot])].filter((dir): dir is string => !!dir)
 
-  for (const dir of dirs) for (const file of files) {
-    const path = join(dir, file);
+  for (const dir of dirs)
+    for (const file of files) {
+      const path = join(dir, file)
 
-    if (!existsSync(path)) continue;
+      if (!existsSync(path)) continue
 
-    readFileSync(path, "utf-8").split("\n").forEach((line, at) => {
-      const name = /^\s*(?:export\s+)?(PUBLIC_[A-Za-z0-9_]+)\s*=/.exec(line)?.[1];
+      readFileSync(path, 'utf-8')
+        .split('\n')
+        .forEach((line, at) => {
+          const name = /^\s*(?:export\s+)?(PUBLIC_[A-Za-z0-9_]+)\s*=/.exec(line)?.[1]
 
-      if (name) found.set(name, `${path}:${at + 1}`);
-    });
-  }
+          if (name) found.set(name, `${path}:${at + 1}`)
+        })
+    }
 
   for (const name of Object.keys(environment)) {
-    if (name.startsWith("PUBLIC_") && !found.has(name)) found.set(name, "the environment");
+    if (name.startsWith('PUBLIC_') && !found.has(name)) found.set(name, 'the environment')
   }
 
-  return [...found].map(([name, where]) => ({ name, where }));
+  return [...found].map(([name, where]) => ({ name, where }))
 }
 
 function refusePublicVariables(set: { name: string; where: string }[]): string {
   return (
-    "[rsc-kit] Only VITE_ variables reach the browser; PUBLIC_ stopped being a client prefix in 0.22. " +
-    "These are still set, and would be undefined in the browser:\n\n" +
-    set.map(({ name, where }) => `  ${name} (${where}) -> VITE_${name.slice("PUBLIC_".length)}`).join("\n") +
+    '[rsc-kit] Only VITE_ variables reach the browser; PUBLIC_ stopped being a client prefix in 0.22. ' +
+    'These are still set, and would be undefined in the browser:\n\n' +
+    set.map(({ name, where }) => `  ${name} (${where}) -> VITE_${name.slice('PUBLIC_'.length)}`).join('\n') +
     "\n\nRename each where it is set and where it is read - an env schema's clientPrefix and client " +
-    "keys included."
-  );
+    'keys included.'
+  )
 }
 
 /**
@@ -11126,56 +11127,60 @@ function refusePublicVariables(set: { name: string; where: string }[]): string {
  */
 /** @internal */
 export function missingNitroMessage(plugins: readonly { name: string }[]): string | null {
-  if (process.env.RSC_WITHOUT_NITRO === "1") return null;
-  if (plugins.some((plugin) => plugin.name === "nitro:main")) return null;
+  if (process.env.RSC_WITHOUT_NITRO === '1') return null
+  if (plugins.some((plugin) => plugin.name === 'nitro:main')) return null
 
   return (
-    "[rsc-kit] vite build has no nitro() plugin, so it would write bundles and no server to run them. " +
+    '[rsc-kit] vite build has no nitro() plugin, so it would write bundles and no server to run them. ' +
     "Nitro builds the server around rscKit()'s routes. Add it to vite.config.ts, before rscKit():\n\n" +
     "  import { nitro } from 'nitro/vite'\n\n" +
     "  plugins: [nitro({ preset: 'node', serveStatic: 'inline' }), rscKit()]\n\n" +
-    "and install it: npm install nitro (the version rsc-kit builds with is " + NITRO_VERSION + "). " +
-    "The preset is where it runs: node, bun, cloudflare_module, vercel - see docs.rsc-kit.dev/hosts/where-it-runs."
-  );
+    'and install it: npm install nitro (the version rsc-kit builds with is ' +
+    NITRO_VERSION +
+    '). ' +
+    'The preset is where it runs: node, bun, cloudflare_module, vercel - see docs.rsc-kit.dev/hosts/where-it-runs.'
+  )
 }
 
 function refuseDevelopmentBuild(config: ResolvedConfig): string {
-  const culprit = nodeEnvSetIn(config.mode, config.envDir);
+  const culprit = nodeEnvSetIn(config.mode, config.envDir)
 
   return (
-    "[rsc-kit] vite build is running as a development build, and the output cannot work: " +
+    '[rsc-kit] vite build is running as a development build, and the output cannot work: ' +
     "the pages are compiled against React's development JSX runtime (jsxDEV), the server " +
     "bundles carry React's production build, and every route fails to render.\n\n" +
     (culprit
       ? `NODE_ENV=development is set in ${culprit}. Remove that line - Vite sets NODE_ENV ` +
-        "itself: development under `vite`, production under `vite build`."
-      : `NODE_ENV is "${process.env.NODE_ENV ?? ""}" from the environment or --mode ` +
-        "(mode: " + JSON.stringify(config.mode) + "). Build with NODE_ENV=production, or unset it.")
-  );
+        'itself: development under `vite`, production under `vite build`.'
+      : `NODE_ENV is "${process.env.NODE_ENV ?? ''}" from the environment or --mode ` +
+        '(mode: ' +
+        JSON.stringify(config.mode) +
+        '). Build with NODE_ENV=production, or unset it.')
+  )
 }
 
 export function rscKit(options: RscKitOptions = {}): PluginOption[] {
-  resolvePaths(options);
+  resolvePaths(options)
 
   const serverExternals: (string | RegExp)[] = [
     ...RUNTIME_BUILTINS,
     ...[...DEFAULT_SERVER_EXTERNALS, ...(options.serverExternalPackages ?? [])].map(externalPackage),
-  ];
+  ]
 
   // Dependencies with a "use client" file that plugin-rsc would leave
   // external, because they never declared react as a peer. Bundled into the
   // server graphs so the directive is read, the same as a package that did.
-  const bundledClientPackages = clientPackages(projectRoot);
+  const bundledClientPackages = clientPackages(projectRoot)
 
   for (const name of bundledClientPackages) {
     console.warn(
       `[rsc-kit] bundling ${name}: it has "use client" files but does not declare react ` +
-        "as a peer dependency, so its components would otherwise run on the server.",
-    );
+        'as a peer dependency, so its components would otherwise run on the server.',
+    )
   }
 
   const routesPlugin: Plugin & { nitro?: unknown } = {
-    name: "rsc-kit",
+    name: 'rsc-kit',
 
     // For rsc-kit-typegen --check: every file the config step writes that an
     // app might commit, so a stale one can be named.
@@ -11187,13 +11192,13 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
        * writes the same thing to .output/rsc-kit.json as it finishes.
        */
       info(): { version: string; output: string; dir?: string; compile?: string; binary?: string } {
-        return output === "export"
-          ? { version: PACKAGE_VERSION, output: "export", dir: relative(projectRoot, exportPath) }
-          : { version: PACKAGE_VERSION, output: "server", ...compileStep(projectRoot) };
+        return output === 'export'
+          ? { version: PACKAGE_VERSION, output: 'export', dir: relative(projectRoot, exportPath) }
+          : { version: PACKAGE_VERSION, output: 'server', ...compileStep(projectRoot) }
       },
       /** Where the app's source is: forms/ and server-actions/ are under it. */
       sourceDir(): string {
-        return sourceDir;
+        return sourceDir
       },
       generatedFiles(): string[] {
         return [
@@ -11204,10 +11209,10 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
           // which nobody commits and --check has no business comparing.
           ...(existsSync(typesDir)
             ? readdirSync(typesDir)
-                .filter((name) => name.endsWith(".d.ts"))
+                .filter((name) => name.endsWith('.d.ts'))
                 .map((name) => join(typesDir, name))
             : []),
-        ];
+        ]
       },
     },
 
@@ -11216,21 +11221,21 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
     // the entry through Vite's runner when it is first asked for, and there
     // is no earlier moment to offer.
     nitro: {
-      name: "rsc-kit",
+      name: 'rsc-kit',
       setup(nitro: NitroModuleHost) {
-        const outdated = nitroVersionProblem(nitro.meta?.version);
+        const outdated = nitroVersionProblem(nitro.meta?.version)
 
-        if (outdated) throw new Error(outdated);
+        if (outdated) throw new Error(outdated)
 
-        if (nitro.options.dev) return;
+        if (nitro.options.dev) return
 
-        nitroPreset = nitro.options.preset ?? null;
-        nitroBuilding = true;
+        nitroPreset = nitro.options.preset ?? null
+        nitroBuilding = true
         nitroOutput = {
           dir: nitro.options.output.dir ?? dirname(nitro.options.output.serverDir),
           serverDir: nitro.options.output.serverDir,
-          publicDir: nitro.options.output.publicDir ?? join(dirname(nitro.options.output.serverDir), "public"),
-        };
+          publicDir: nitro.options.output.publicDir ?? join(dirname(nitro.options.output.serverDir), 'public'),
+        }
 
         // The commands that did not ask for register() are an entry of the
         // rsc environment that Nitro would leave behind: it bundles the
@@ -11238,53 +11243,62 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // entry of the server bundle, it is written beside the server's
         // `_ssr/rsc.mjs` and shares its chunks - without importing the entry
         // that imports instrumentation.ts.
-        nitro.hooks.hook("build:config", (_nitro, built) => {
-          const config = built.rollup ?? built.rolldown;
+        nitro.hooks.hook('build:config', (_nitro, built) => {
+          const config = built.rollup ?? built.rolldown
 
-          if (!config || !buildCommands().some((command) => !command.instrumented)) return;
+          if (!config || !buildCommands().some((command) => !command.instrumented)) return
 
-          const file = join(nitro.options.buildDir, "vite", "services", "rsc", BARE_COMMANDS_ENVIRONMENT + ".js");
-          const input = config.input;
-          const names = config.output?.entryFileNames;
+          const file = join(nitro.options.buildDir, 'vite', 'services', 'rsc', BARE_COMMANDS_ENVIRONMENT + '.js')
+          const input = config.input
+          const names = config.output?.entryFileNames
 
           config.input = {
-            ...(typeof input === "string" ? { index: input } : Array.isArray(input) ? Object.fromEntries(input.map((entry, i) => [i ? "index" + i : "index", entry])) : input),
+            ...(typeof input === 'string'
+              ? { index: input }
+              : Array.isArray(input)
+                ? Object.fromEntries(input.map((entry, i) => [i ? 'index' + i : 'index', entry]))
+                : input),
             [BARE_COMMANDS_ENVIRONMENT]: file,
-          };
+          }
           config.output = {
             ...config.output,
             entryFileNames: (chunk) =>
               chunk.facadeModuleId === file
-                ? "_ssr/" + BARE_COMMANDS_ENVIRONMENT + ".mjs"
-                : typeof names === "function" ? names(chunk) : (names ?? "index.mjs"),
-          };
-        });
+                ? '_ssr/' + BARE_COMMANDS_ENVIRONMENT + '.mjs'
+                : typeof names === 'function'
+                  ? names(chunk)
+                  : (names ?? 'index.mjs'),
+          }
+        })
 
         // The entry a command runs from, beside the server it does not start.
         // Written once Nitro has assembled the output, because it names a
         // file Nitro places: if that moves, the build says so rather than a
         // release step finding out.
-        nitro.hooks.hook("compiled", async () => {
-          if (buildCommands().length === 0) return;
+        nitro.hooks.hook('compiled', async () => {
+          if (buildCommands().length === 0) return
 
-          const serverDir = nitro.options.output.serverDir;
+          const serverDir = nitro.options.output.serverDir
 
-          if (!existsSync(join(serverDir, "_ssr", "rsc.mjs"))) {
+          if (!existsSync(join(serverDir, '_ssr', 'rsc.mjs'))) {
             throw new Error(
-              `[rsc-kit] src/commands runs from ${join(serverDir, "_ssr", "rsc.mjs")}, and Nitro did not write it there. ` +
+              `[rsc-kit] src/commands runs from ${join(serverDir, '_ssr', 'rsc.mjs')}, and Nitro did not write it there. ` +
                 "Nitro's output layout changed; the commands entry needs to follow it.",
-            );
+            )
           }
 
-          if (buildCommands().some((command) => !command.instrumented) && !existsSync(join(serverDir, "_ssr", BARE_COMMANDS_ENVIRONMENT + ".mjs"))) {
+          if (
+            buildCommands().some((command) => !command.instrumented) &&
+            !existsSync(join(serverDir, '_ssr', BARE_COMMANDS_ENVIRONMENT + '.mjs'))
+          ) {
             throw new Error(
-              `[rsc-kit] The commands that do not ask for register() run from ${join(serverDir, "_ssr", BARE_COMMANDS_ENVIRONMENT + ".mjs")}, and Nitro did not write it there. ` +
+              `[rsc-kit] The commands that do not ask for register() run from ${join(serverDir, '_ssr', BARE_COMMANDS_ENVIRONMENT + '.mjs')}, and Nitro did not write it there. ` +
                 "Nitro's output layout changed; the commands entry needs to follow it.",
-            );
+            )
           }
 
-          writeFileSync(join(serverDir, "commands.mjs"), commandsEntrySource(commandEntryOptions()));
-        });
+          writeFileSync(join(serverDir, 'commands.mjs'), commandsEntrySource(commandEntryOptions()))
+        })
 
         // A binary carries what the server would read from node_modules. Once
         // Nitro has traced the native packages there, the compile entry is
@@ -11292,25 +11306,25 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // native.ts. Building for the compile script and missing the target's
         // packages is a failure: the binary would start and die on the first
         // import of one. Any other build only says so.
-        if (!nitro.options.preset?.startsWith("cloudflare")) {
-          nitro.hooks.hook("compiled", async () => {
-            const native = await import("./native.js");
-            const script = compileScript(projectRoot);
-            const target = native.targetPlatform(script);
+        if (!nitro.options.preset?.startsWith('cloudflare')) {
+          nitro.hooks.hook('compiled', async () => {
+            const native = await import('./native.js')
+            const script = compileScript(projectRoot)
+            const target = native.targetPlatform(script)
             const tree = native.writeCompileTree({
               serverDir: nitro.options.output.serverDir,
               projectRoot,
               target,
               parse: (code) => parseAst(code),
               named: options.serverExternalPackages ?? [],
-            });
+            })
 
-            if (!tree) return;
+            if (!tree) return
 
-            if ("missing" in tree) {
-              const message = native.missingMessage(tree.missing, target, native.hostPlatform());
+            if ('missing' in tree) {
+              const message = native.missingMessage(tree.missing, target, native.hostPlatform())
 
-              if (process.env.npm_lifecycle_event === "compile") throw new Error(message);
+              if (process.env.npm_lifecycle_event === 'compile') throw new Error(message)
 
               // A compile step that runs after this build - compile:binary,
               // or a deploy's - must fail too, and bun build reads nothing of
@@ -11318,16 +11332,22 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
               // that cannot resolve, and stops there. Relative, so it is never
               // looked up as a package.
               writeFileSync(
-                join(nitro.options.output.serverDir, "compile.mjs"),
-                `import ${JSON.stringify("./" + message.replace(/\s+/g, " "))};\n`,
-              );
+                join(nitro.options.output.serverDir, 'compile.mjs'),
+                `import ${JSON.stringify('./' + message.replace(/\s+/g, ' '))};\n`,
+              )
 
-              log(message.replace(/^\[rsc-kit\] /, "").replace("The binary is compiled", "A binary compiled now would be"));
-              return;
+              log(
+                message
+                  .replace(/^\[rsc-kit\] /, '')
+                  .replace('The binary is compiled', 'A binary compiled now would be'),
+              )
+              return
             }
 
-            log(`native packages: ${tree.packages.join(", ")} (${tree.files} files) travel inside the binary, written to disk on its first start`);
-          });
+            log(
+              `native packages: ${tree.packages.join(', ')} (${tree.files} files) travel inside the binary, written to disk on its first start`,
+            )
+          })
         }
 
         // .output/files.json: what a server in front may answer from disk
@@ -11344,47 +11364,66 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // path is its url: Nitro serves `<publicDir>/x` at `<baseURL>/x`, and
         // most presets nest the public directory under the base url, so
         // `root` is that directory with the base taken back off.
-        nitro.hooks.hook("compiled", async () => {
-          const { filesManifest, nitroRouteRules } = await import("./filesManifest.js");
-          const { ASSETS_PREFIX } = await import("./files.js");
-          const publicDir = nitro.options.output.publicDir ?? join(nitro.options.output.dir ?? dirname(nitro.options.output.serverDir), "public");
-          const outputDir = deployManifestDir(projectRoot, { dir: nitro.options.output.dir ?? dirname(nitro.options.output.serverDir), publicDir });
-          const baseURL = (nitro.options.baseURL ?? "/").replace(/\/+$/, "");
-          const publicRoot = baseURL && publicDir.replace(/[\\/]+$/, "").replace(/\\/g, "/").endsWith(baseURL)
-            ? publicDir.replace(/[\\/]+$/, "").slice(0, -baseURL.length)
-            : baseURL ? null : publicDir;
-          const leftOut: string[] = [];
-          const manifest = filesManifest(publicRoot === null ? join(outputDir, "-no-files-") : publicDir, nitro.options.routeRules, {
-            root: relative(outputDir, publicRoot ?? publicDir).replace(/\\/g, "/") || ".",
-            exclude: [
-              `/${ASSETS_PREFIX(NITRO_STATIC_DIR)}`,
-              // A platform's own configuration, which it reads and never
-              // serves: Workers and Netlify take `_headers` and `_redirects`
-              // from the public directory, Pages `_routes.json`.
-              "/_headers",
-              "/_redirects",
-              "/_routes.json",
-              "/.assetsignore",
-              // The server itself, where a preset builds it inside the public
-              // directory - Cloudflare Pages' `_worker.js`.
-              ...insideOf(publicDir, nitro.options.output.serverDir),
-            ],
-            baseURL,
-            resolve: await nitroRouteRules(projectRoot, nitro.options.routeRules, baseURL),
-            onLeftOut: (path, why) => leftOut.push(`${path} (${why})`),
-          });
+        nitro.hooks.hook('compiled', async () => {
+          const { filesManifest, nitroRouteRules } = await import('./filesManifest.js')
+          const { ASSETS_PREFIX } = await import('./files.js')
+          const publicDir =
+            nitro.options.output.publicDir ??
+            join(nitro.options.output.dir ?? dirname(nitro.options.output.serverDir), 'public')
+          const outputDir = deployManifestDir(projectRoot, {
+            dir: nitro.options.output.dir ?? dirname(nitro.options.output.serverDir),
+            publicDir,
+          })
+          const baseURL = (nitro.options.baseURL ?? '/').replace(/\/+$/, '')
+          const publicRoot =
+            baseURL &&
+            publicDir
+              .replace(/[\\/]+$/, '')
+              .replace(/\\/g, '/')
+              .endsWith(baseURL)
+              ? publicDir.replace(/[\\/]+$/, '').slice(0, -baseURL.length)
+              : baseURL
+                ? null
+                : publicDir
+          const leftOut: string[] = []
+          const manifest = filesManifest(
+            publicRoot === null ? join(outputDir, '-no-files-') : publicDir,
+            nitro.options.routeRules,
+            {
+              root: relative(outputDir, publicRoot ?? publicDir).replace(/\\/g, '/') || '.',
+              exclude: [
+                `/${ASSETS_PREFIX(NITRO_STATIC_DIR)}`,
+                // A platform's own configuration, which it reads and never
+                // serves: Workers and Netlify take `_headers` and `_redirects`
+                // from the public directory, Pages `_routes.json`.
+                '/_headers',
+                '/_redirects',
+                '/_routes.json',
+                '/.assetsignore',
+                // The server itself, where a preset builds it inside the public
+                // directory - Cloudflare Pages' `_worker.js`.
+                ...insideOf(publicDir, nitro.options.output.serverDir),
+              ],
+              baseURL,
+              resolve: await nitroRouteRules(projectRoot, nitro.options.routeRules, baseURL),
+              onLeftOut: (path, why) => leftOut.push(`${path} (${why})`),
+            },
+          )
 
           // A public directory not under its base url cannot be served by
           // joining a root and a url path: nothing is listed, and every
           // request goes to the app.
-          if (publicRoot === null) log(`files.json lists no files: the public directory ${publicDir} is not under the base url ${baseURL}`);
+          if (publicRoot === null)
+            log(`files.json lists no files: the public directory ${publicDir} is not under the base url ${baseURL}`)
           if (leftOut.length) {
-            log(`files.json leaves ${leftOut.length} file${leftOut.length === 1 ? "" : "s"} to the app, under route rules a server in front cannot follow: ${leftOut.slice(0, 5).join(", ")}${leftOut.length > 5 ? ", ..." : ""}`);
+            log(
+              `files.json leaves ${leftOut.length} file${leftOut.length === 1 ? '' : 's'} to the app, under route rules a server in front cannot follow: ${leftOut.slice(0, 5).join(', ')}${leftOut.length > 5 ? ', ...' : ''}`,
+            )
           }
 
-          mkdirSync(outputDir, { recursive: true });
-          writeFileSync(join(outputDir, "files.json"), JSON.stringify(manifest, null, 2) + "\n");
-        });
+          mkdirSync(outputDir, { recursive: true })
+          writeFileSync(join(outputDir, 'files.json'), JSON.stringify(manifest, null, 2) + '\n')
+        })
 
         // On Workers the stored pages ride the static assets, not the bundle.
         // Copied once Nitro has listed its public files, so the copies are
@@ -11393,15 +11432,19 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // public. Off the list and behind run_worker_first, a request for
         // one reaches the app, which has no such route, and the pages are
         // read only through the binding. See ASSETS_PREFIX in files.ts.
-        if (nitro.options.preset?.startsWith("cloudflare")) {
-          nitro.hooks.hook("compiled", async () => {
-            const { storedPagesToAssets } = await import("./files.js");
-            const serverDir = nitro.options.output.serverDir;
-            const publicDir = nitro.options.output.publicDir ?? join(dirname(serverDir), "public");
-            const copied = await storedPagesToAssets(join(serverDir, NITRO_STATIC_DIR), publicDir, join(serverDir, "wrangler.json"));
+        if (nitro.options.preset?.startsWith('cloudflare')) {
+          nitro.hooks.hook('compiled', async () => {
+            const { storedPagesToAssets } = await import('./files.js')
+            const serverDir = nitro.options.output.serverDir
+            const publicDir = nitro.options.output.publicDir ?? join(dirname(serverDir), 'public')
+            const copied = await storedPagesToAssets(
+              join(serverDir, NITRO_STATIC_DIR),
+              publicDir,
+              join(serverDir, 'wrangler.json'),
+            )
 
-            if (copied > 0) log(`stored pages: ${copied} files uploaded as assets, read through the ASSETS binding`);
-          });
+            if (copied > 0) log(`stored pages: ${copied} files uploaded as assets, read through the ASSETS binding`)
+          })
         }
 
         // External at Nitro's layer too. The Vite build leaves these as
@@ -11423,7 +11466,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
           ...(nitro.options.traceDeps ?? []),
           ...traceableByName([...DEFAULT_SERVER_EXTERNALS, ...(options.serverExternalPackages ?? [])], projectRoot),
           ...polyfillsToTrace(FIRST_POLYFILLS, projectRoot),
-        ];
+        ]
 
         // The assets, precompressed at build and served with their encoding
         // by Nitro's own static handler; the host gzips the rest as it
@@ -11431,9 +11474,9 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // by itself sends nothing raw. A config that set this keeps it.
         // Nitro's default is a literal false, so ?? would not do; an object
         // is a configuration and is kept.
-        if (typeof nitro.options.compressPublicAssets !== "object") nitro.options.compressPublicAssets = true;
+        if (typeof nitro.options.compressPublicAssets !== 'object') nitro.options.compressPublicAssets = true
 
-        nitro.options.virtual ??= {};
+        nitro.options.virtual ??= {}
 
         // The worker script is never cached by heuristics. It was served
         // with no Cache-Control at all, and a browser keeps such a file for a
@@ -11450,17 +11493,20 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // revalidates; its ETag makes that a 304. The app's own public/ files
         // are its own to decide. A rule the app set for one of these paths
         // keeps its headers over these.
-        const revalidate = { "cache-control": "public, max-age=0, must-revalidate" };
-        const rules = (nitro.options.routeRules ?? {}) as Record<string, { headers?: Record<string, string> }>;
+        const revalidate = { 'cache-control': 'public, max-age=0, must-revalidate' }
+        const rules = (nitro.options.routeRules ?? {}) as Record<string, { headers?: Record<string, string> }>
 
-        nitro.options.routeRules = { ...rules };
+        nitro.options.routeRules = { ...rules }
 
-        for (const path of ["/sw.js", "/sw-app.js", "/manifest.webmanifest", `${ASSET_BASE}/**`]) {
+        for (const path of ['/sw.js', '/sw-app.js', '/manifest.webmanifest', `${ASSET_BASE}/**`]) {
           // Spelled with max-age=0 rather than no-cache: a CDN's browser
           // cache TTL - Cloudflare's, four hours - applies where the origin
           // names no max-age, and rewrote no-cache to max-age=14400; a
           // max-age of zero it leaves alone, as it leaves the documents'.
-          nitro.options.routeRules[path] = { ...(rules[path] ?? {}), headers: { ...revalidate, ...(rules[path]?.headers ?? {}) } };
+          nitro.options.routeRules[path] = {
+            ...(rules[path] ?? {}),
+            headers: { ...revalidate, ...(rules[path]?.headers ?? {}) },
+          }
         }
 
         // The names of functions survive Nitro's bundle. The pages were
@@ -11476,8 +11522,11 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // what the source said, whatever the identifier became.
         nitro.options.rollupConfig = {
           ...(nitro.options.rollupConfig ?? {}),
-          output: { keepNames: true, ...((nitro.options.rollupConfig as { output?: object } | undefined)?.output ?? {}) },
-        } as never;
+          output: {
+            keepNames: true,
+            ...((nitro.options.rollupConfig as { output?: object } | undefined)?.output ?? {}),
+          },
+        } as never
 
         // A polyfill a dependency checks for at module evaluation, loaded
         // before any service. The bundler places an external import after
@@ -11491,32 +11540,31 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // project whose graph has it.
         const polyfills = FIRST_POLYFILLS.map((name) => packageEntryInGraph(projectRoot, name)).filter(
           (entry): entry is string => entry !== null,
-        );
+        )
 
         if (polyfills.length) {
-          nitro.options.virtual["#rsc-kit/polyfills"] =
-            polyfills.map((entry) => `import ${JSON.stringify(entry)};`).join("\n") +
-            "\nexport default () => {};\n";
-          nitro.options.plugins = ["#rsc-kit/polyfills", ...(nitro.options.plugins ?? [])];
+          nitro.options.virtual['#rsc-kit/polyfills'] =
+            polyfills.map((entry) => `import ${JSON.stringify(entry)};`).join('\n') + '\nexport default () => {};\n'
+          nitro.options.plugins = ['#rsc-kit/polyfills', ...(nitro.options.plugins ?? [])]
         }
 
         // Before every other plugin, the polyfills too: any of them may read
         // it. Its source is asked for when Nitro bundles, after Vite has
         // resolved the mode.
-        nitro.options.virtual["#rsc-kit/node-env"] = () => nodeEnvPlugin(builtNodeEnv);
-        nitro.options.plugins = ["#rsc-kit/node-env", ...(nitro.options.plugins ?? [])];
+        nitro.options.virtual['#rsc-kit/node-env'] = () => nodeEnvPlugin(builtNodeEnv)
+        nitro.options.plugins = ['#rsc-kit/node-env', ...(nitro.options.plugins ?? [])]
 
         // Every built server, instrumentation.ts or not: the hang it prevents
         // is any open connection, wherever the app opened it.
         if (!nitro.options.dev) {
-          nitro.options.virtual["#rsc-kit/shutdown"] = SHUTDOWN_PLUGIN;
-          nitro.options.plugins = [...(nitro.options.plugins ?? []), "#rsc-kit/shutdown"];
+          nitro.options.virtual['#rsc-kit/shutdown'] = SHUTDOWN_PLUGIN
+          nitro.options.plugins = [...(nitro.options.plugins ?? []), '#rsc-kit/shutdown']
         }
 
-        if (!instrumentationFile()) return;
+        if (!instrumentationFile()) return
 
-        nitro.options.virtual["#rsc-kit/startup"] = startupPlugin(nitroHasPublicServices(projectRoot));
-        nitro.options.plugins = [...(nitro.options.plugins ?? []), "#rsc-kit/startup"];
+        nitro.options.virtual['#rsc-kit/startup'] = startupPlugin(nitroHasPublicServices(projectRoot))
+        nitro.options.plugins = [...(nitro.options.plugins ?? []), '#rsc-kit/startup']
       },
     },
 
@@ -11530,63 +11578,61 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       // is no dev server: it shares no pre-bundle and no hot file with one.
       // Behind the lock it waited for the running server to stop - forever,
       // to an agent or CI running a typecheck beside `vite dev`.
-      if (env.command === "serve" && !env.isPreview && !(env as { rscKitTypegen?: boolean }).rscKitTypegen) {
-        const lockDir = join(projectRoot, "node_modules", ".vite");
-        const holder = claimDevServer(lockDir);
+      if (env.command === 'serve' && !env.isPreview && !(env as { rscKitTypegen?: boolean }).rscKitTypegen) {
+        const lockDir = join(projectRoot, 'node_modules', '.vite')
+        const holder = claimDevServer(lockDir)
 
         if (holder) {
-          const waits = !startedAtATerminal();
+          const waits = !startedAtATerminal()
 
-          log(secondDevServerMessage(projectRoot, holder, waits).replace(/^\[rsc-kit\] /, ""));
+          log(secondDevServerMessage(projectRoot, holder, waits).replace(/^\[rsc-kit\] /, ''))
 
           // A person at a terminal is told and let go; see devLock.ts.
-          if (!waits) process.exit(1);
+          if (!waits) process.exit(1)
 
-          await waitForDevServer(lockDir);
-          log("the other dev server stopped — starting this one");
+          await waitForDevServer(lockDir)
+          log('the other dev server stopped — starting this one')
         }
 
         // Released when the process exits, never when its http server
         // closes: a restart opens the new server before closing the old.
         if (!devLockDir) {
-          devLockDir = lockDir;
-          process.once("exit", () => releaseDevServer(lockDir));
+          devLockDir = lockDir
+          process.once('exit', () => releaseDevServer(lockDir))
         }
       }
 
       // Here and not only in configResolved: the entries below are written
       // in this hook, and the 404's policy in them is dev's or the build's.
-      devServer = env.command === "serve";
-      runHostManifest(options, env.command === "build");
+      devServer = env.command === 'serve'
+      runHostManifest(options, env.command === 'build')
 
       if (!existsSync(appDir)) {
-        throw new Error(
-          `[rsc-kit] No app directory at ${appDir} — nothing to build.`,
-        );
+        throw new Error(`[rsc-kit] No app directory at ${appDir} — nothing to build.`)
       }
 
       // Both maps, not one: the config hook runs again when the config
       // changes under a dev server, and a route.ts or a synthesised
       // robots.txt left over from the previous run read as a duplicate.
-      commandsFound = null;
-      components.clear();
-      apiRoutes.clear();
-      discover(appDir);
-      registerMetadataRoutes(appDir);
-      registerOpenApiRoutes();
+      commandsFound = null
+      components.clear()
+      apiRoutes.clear()
+      discover(appDir)
+      registerMetadataRoutes(appDir)
+      registerOpenApiRoutes()
 
       // A file in public/ answered in place of the app's own - Laravel's
       // empty favicon.ico and robots.txt. Once per message: this hook runs
       // again on every dev restart.
-      for (const shadowed of shadowedRootFiles(appDir, join(projectRoot, "public"))) {
-        const message = shadowedRootFileMessage(shadowed, projectRoot);
+      for (const shadowed of shadowedRootFiles(appDir, join(projectRoot, 'public'))) {
+        const message = shadowedRootFileMessage(shadowed, projectRoot)
 
         if (!saidShadowed.has(message)) {
-          saidShadowed.add(message);
-          console.warn(message);
+          saidShadowed.add(message)
+          console.warn(message)
         }
       }
-      siteHosts = ownHosts(rootMetadataBase(appDir), hostsOption);
+      siteHosts = ownHosts(rootMetadataBase(appDir), hostsOption)
 
       // Silent when it worked. The names were printed on every dev start and
       // every build — thirty of them for a middling app, above the output that
@@ -11601,51 +11647,51 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       if (components.size === 0) {
         const message =
           `No routes under ${appDir}. A directory with a page.tsx in it is a route; ` +
-          "without one there is nothing to serve.";
+          'without one there is nothing to serve.'
 
-        if (env.command === "build") throw new Error(`[rsc-kit] ${message}`);
+        if (env.command === 'build') throw new Error(`[rsc-kit] ${message}`)
 
-        log(message);
+        log(message)
       }
 
-      const notClient = validateErrorBoundaries();
+      const notClient = validateErrorBoundaries()
 
       if (notClient.length) {
         throw new Error(
-          "[rsc-kit] An error.tsx must be a client component.\n\n" +
-            notClient.join("\n") +
+          '[rsc-kit] An error.tsx must be a client component.\n\n' +
+            notClient.join('\n') +
             "\n\nAdd 'use client' at the top. It is rendered inside an error boundary and is\n" +
-            "handed a reset() callback to call, neither of which a server component can do.",
-        );
+            'handed a reset() callback to call, neither of which a server component can do.',
+        )
       }
 
-      const loadingErrors = validateLoadingBoundaries();
+      const loadingErrors = validateLoadingBoundaries()
 
       if (loadingErrors.length) {
         throw new Error(
-          "[rsc-kit] A page that blocks before it can paint needs a loading.tsx boundary.\n\n" +
-            loadingErrors.join("\n") +
-            "\n\nAdd loading.tsx in the page directory (or a parent), or move the slow work\n" +
-            "into a child component wrapped in its own <Suspense> so the page can paint.",
-        );
+          '[rsc-kit] A page that blocks before it can paint needs a loading.tsx boundary.\n\n' +
+            loadingErrors.join('\n') +
+            '\n\nAdd loading.tsx in the page directory (or a parent), or move the slow work\n' +
+            'into a child component wrapped in its own <Suspense> so the page can paint.',
+        )
       }
 
       // Before the entries, because the app's own source imports these and the
       // module graph is walked as soon as this hook returns.
-      const manifest = routeManifest();
+      const manifest = routeManifest()
 
-      writeHostBindings(manifest);
+      writeHostBindings(manifest)
 
       // Not emptied first: a dev server may be running from these very
       // files, and a build beside it deleting them reloaded it mid-render.
       // The names are fixed, so nothing stale is left to clear.
-      mkdirSync(genDir, { recursive: true });
+      mkdirSync(genDir, { recursive: true })
 
       // Where a url this server does not own is handed on. Resolved exactly as
       // host calls resolve their endpoint, from the app's own .env, so the two
       // cannot end up pointing at different backends. Development only: a
       // build's server.ts decides this for itself.
-      const backendEnv = loadEnv(env.mode, projectRoot, "");
+      const backendEnv = loadEnv(env.mode, projectRoot, '')
 
       // Only a backend this server could actually call. The shared secret is
       // what makes one a backend rather than a url that happens to be in the
@@ -11656,7 +11702,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       //
       // Naming devFallback explicitly opts in regardless: someone who wrote
       // the address down means it.
-      const detected = backendFromEnv(backendEnv, hostCallOptions)?.origin ?? "";
+      const detected = backendFromEnv(backendEnv, hostCallOptions)?.origin ?? ''
 
       // false turns forwarding off. A string from the config is fixed; what
       // the env says is only the dev server's - a build reads its backend at
@@ -11668,30 +11714,29 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       // app gets no forwarding code at all; it is the backend.
       const declaresBackend = Boolean(
         options.hostManifest || options.hostCall || existsSync(join(projectRoot, HOST_FILE)),
-      );
+      )
       const fallbackOrigin: string | false =
         options.devFallback === false
           ? false
-          : typeof options.devFallback === "string"
+          : typeof options.devFallback === 'string'
             ? options.devFallback
-            : env.command === "build"
-              ? (declaresBackend ? "" : false)
-              : (detected || (declaresBackend ? "" : false));
+            : env.command === 'build'
+              ? declaresBackend
+                ? ''
+                : false
+              : detected || (declaresBackend ? '' : false)
 
       writeGenerated(
-        join(genDir, "entry.rsc.tsx"),
-        generateEntryRsc(fallbackOrigin, env.command === "build" && existsSync(join(sourceDir, "commands"))),
-      );
-      writeGenerated(join(genDir, "entry.ssr.tsx"), generateEntrySsr());
-      writeGenerated(join(genDir, "entry.browser.tsx"), generateEntryBrowser());
+        join(genDir, 'entry.rsc.tsx'),
+        generateEntryRsc(fallbackOrigin, env.command === 'build' && existsSync(join(sourceDir, 'commands'))),
+      )
+      writeGenerated(join(genDir, 'entry.ssr.tsx'), generateEntrySsr())
+      writeGenerated(join(genDir, 'entry.browser.tsx'), generateEntryBrowser())
 
       // Written beside the entries, for a host to read instead of walking the
       // route tree itself. Laravel scans it a second time today; a JS host
       // would otherwise have to write a third walk of the same directories.
-      writeGenerated(
-        join(outDir, "routes.json"),
-        JSON.stringify(manifest, null, 2),
-      );
+      writeGenerated(join(outDir, 'routes.json'), JSON.stringify(manifest, null, 2))
 
       return {
         // Off, not merely unused: Vite warns when publicDir sits inside outDir,
@@ -11713,8 +11758,8 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
          * answer travels with the bundle instead of with whoever starts it.
          */
         define: {
-          "process.env.NODE_ENV": JSON.stringify(
-            (builtNodeEnv = env.mode === "development" ? "development" : "production"),
+          'process.env.NODE_ENV': JSON.stringify(
+            (builtNodeEnv = env.mode === 'development' ? 'development' : 'production'),
           ),
           // rscKit({ offline }): a literal false, so the bundler drops what the
           // client runtime does for a service worker from an app with none -
@@ -11767,18 +11812,13 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
             // Entries are globs: a route group's parentheses, or a bracket
             // in a dynamic segment, would otherwise read as pattern syntax
             // and match nothing - and the scanner would crawl nothing, quietly.
-            ...[
-              join(genDir, "entry.browser.tsx"),
-              ...engineClientEntries(),
-              ...clientEntries(sourceDir),
-            ].map((file) => file.replace(/[()[\]{}*?!+@]/g, "\\$&")),
+            ...[join(genDir, 'entry.browser.tsx'), ...engineClientEntries(), ...clientEntries(sourceDir)].map((file) =>
+              file.replace(/[()[\]{}*?!+@]/g, '\\$&'),
+            ),
           ],
           rolldownOptions: {
             ...(_config.optimizeDeps?.rolldownOptions ?? {}),
-            plugins: [
-              clientScanPlugin(),
-              ...arrayOf(_config.optimizeDeps?.rolldownOptions?.plugins),
-            ],
+            plugins: [clientScanPlugin(), ...arrayOf(_config.optimizeDeps?.rolldownOptions?.plugins)],
           },
         },
         // Public URL for browser-facing client assets, and a BUILD concern
@@ -11789,7 +11829,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // "The server is configured with a public base URL", which reads as a
         // routing bug rather than as this line. In dev the pages are the root;
         // the assets come from the same origin either way.
-        base: "/",
+        base: '/',
         // Where the generated entries live, so Vite resolves them as its own
         // source. A build concern only.
         //
@@ -11809,7 +11849,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // built bundles reference it zero times — deduping it was a no-op left
         // over from the hand-rolled engine.
         resolve: {
-          dedupe: ["react", "react-dom", "@vitejs/plugin-rsc"],
+          dedupe: ['react', 'react-dom', '@vitejs/plugin-rsc'],
         },
         build: {
           emptyOutDir: true,
@@ -11824,7 +11864,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // PUBLIC_ was accepted beside it until 0.22; a read of one is now
         // refused by name (publicPrefixRefused) rather than left undefined.
         // A config that set its own prefixes keeps them; Vite merges.
-        envPrefix: ["VITE_"],
+        envPrefix: ['VITE_'],
         environments: {
           // Server bundles — stay under the (non-public) out dir. `bun` and
           // `bun:*` are the runtime's own modules, like `node:*`: nothing to
@@ -11834,12 +11874,12 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
             build: {
               rollupOptions: {
                 input: {
-                  index: join(genDir, "entry.rsc.tsx"),
+                  index: join(genDir, 'entry.rsc.tsx'),
                   // The commands that did not ask for register(), as an entry
                   // of their own beside the server's, so that what they share
                   // with it is split out and instrumentation.ts - reached
                   // only from the server's entry - stays in that one.
-                  ...(env.command === "build" && existsSync(join(sourceDir, "commands"))
+                  ...(env.command === 'build' && existsSync(join(sourceDir, 'commands'))
                     ? { [BARE_COMMANDS_ENVIRONMENT]: BARE_COMMANDS_MODULE_ID }
                     : {}),
                 },
@@ -11863,7 +11903,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
           ssr: {
             build: {
               rollupOptions: {
-                input: { index: join(genDir, "entry.ssr.tsx") },
+                input: { index: join(genDir, 'entry.ssr.tsx') },
                 external: serverExternals,
                 // Same table, same reason.
                 checks: { ineffectiveDynamicImport: false },
@@ -11896,7 +11936,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
                   // builds this environment once to scan and once for real.
                   // Every rolldown a Vite 8 ships with knows the new name.
                   codeSplitting: {
-                    groups: [{ name: "vendor", test: /[\\/]node_modules[\\/]/ }],
+                    groups: [{ name: 'vendor', test: /[\\/]node_modules[\\/]/ }],
                   },
                 },
               },
@@ -11910,13 +11950,13 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
               outDir: publicAssetsDir,
               emptyOutDir: true,
               rollupOptions: {
-                input: { index: join(genDir, "entry.browser.tsx") },
+                input: { index: join(genDir, 'entry.browser.tsx') },
                 output: { chunkFileNames: clientChunkFileName },
               },
             },
           },
         },
-      };
+      }
     },
 
     /**
@@ -11940,346 +11980,339 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
     // page that could not render for that url, and this never saw them.
     // Swapping the plugins in the app's config is not a fix: Nitro then loads
     // .env too late for the app's first request.
-    configureServer: { order: "pre", handler(server) {
-      // Where this one listens, for the message a second one prints.
-      server.httpServer?.once("listening", () => {
-        const url = server.resolvedUrls?.local?.[0];
+    configureServer: {
+      order: 'pre',
+      handler(server) {
+        // Where this one listens, for the message a second one prints.
+        server.httpServer?.once('listening', () => {
+          const url = server.resolvedUrls?.local?.[0]
 
-        if (url && devLockDir) recordDevServerUrl(devLockDir, url.replace(/\/$/, ""));
-      });
+          if (url && devLockDir) recordDevServerUrl(devLockDir, url.replace(/\/$/, ''))
+        })
 
-      // The rules an agent follows here say which rsc-kit wrote them. One
-      // line when they are older than the rsc-kit running - never a rewrite:
-      // the section is the app's to update, and git shows the change.
-      agentsNotice(projectRoot);
+        // The rules an agent follows here say which rsc-kit wrote them. One
+        // line when they are older than the rsc-kit running - never a rewrite:
+        // the section is the app's to update, and git shows the change.
+        agentsNotice(projectRoot)
 
-      // The icons and share images live in app/, which nothing serves; the
-      // build copies them beside the client output. There is no output while
-      // developing, so the same hrefs the head tags carry are answered from
-      // app/ here - and the web manifest with them - or the tab has no icon
-      // and the console a 404 for a file that is right there.
-      server.middlewares.use((req, res, next) => {
-        const url = (req.url ?? "").split("?")[0];
+        // The icons and share images live in app/, which nothing serves; the
+        // build copies them beside the client output. There is no output while
+        // developing, so the same hrefs the head tags carry are answered from
+        // app/ here - and the web manifest with them - or the tab has no icon
+        // and the console a 404 for a file that is right there.
+        server.middlewares.use((req, res, next) => {
+          const url = (req.url ?? '').split('?')[0]
 
-        // A worker registered by a production run on this origin - `bun run
-        // start` on the port the dev server uses next - outlives that run and
-        // answers the dev server's documents from its cache: a stored page is
-        // cache-first, so a refresh brings back yesterday's document with
-        // yesterday's module hashes, and a 504 for each. The browser fetches
-        // /sw.js again on every navigation to look for an update; in
-        // development that fetch gets a worker whose only job is to remove
-        // itself, its caches, and reload the pages it controlled.
-        // robots.txt, a hand-written sitemap.xml, humans.txt: beside the root
-        // layout, served at the root. The build copies them beside the client
-        // output; here they are read from app/.
-        if (url.startsWith("/") && rootFiles.includes(url.slice(1))) {
-          res.setHeader("Content-Type", rootFileType(url.slice(1)));
-          res.end(readFileSync(join(sourceDir, "app", url.slice(1))));
+          // A worker registered by a production run on this origin - `bun run
+          // start` on the port the dev server uses next - outlives that run and
+          // answers the dev server's documents from its cache: a stored page is
+          // cache-first, so a refresh brings back yesterday's document with
+          // yesterday's module hashes, and a 504 for each. The browser fetches
+          // /sw.js again on every navigation to look for an update; in
+          // development that fetch gets a worker whose only job is to remove
+          // itself, its caches, and reload the pages it controlled.
+          // robots.txt, a hand-written sitemap.xml, humans.txt: beside the root
+          // layout, served at the root. The build copies them beside the client
+          // output; here they are read from app/.
+          if (url.startsWith('/') && rootFiles.includes(url.slice(1))) {
+            res.setHeader('Content-Type', rootFileType(url.slice(1)))
+            res.end(readFileSync(join(sourceDir, 'app', url.slice(1))))
 
-          return;
-        }
-
-        if (url === "/sw.js") {
-          res.setHeader("Content-Type", "text/javascript");
-          res.setHeader("Cache-Control", "no-store");
-          res.end(DEV_WORKER);
-
-          return;
-        }
-
-        if (webManifestOptions && url === MANIFEST_PATH) {
-          res.setHeader("Content-Type", "application/manifest+json");
-          res.end(webManifest(webManifestOptions));
-
-          return;
-        }
-
-        // Either spelling of a bracket: the tag says %5B, a hand-typed url says [.
-        const asset = allAppAssets(foundAssets).find((a) => assetFile(a.href) === assetFile(url));
-        const file = asset ? join(sourceDir, "app", asset.file) : null;
-
-        if (!asset || !file || !existsSync(file)) return next();
-
-        res.setHeader("Content-Type", typeOf(asset.file));
-        createReadStream(file).pipe(res);
-      });
-
-      // rpc() has to reach the backend while the dev server is serving.
-      //
-      // A built deployment installs this itself: the server running
-      // createRscHandler passes `hostCalls`. Nothing does that here, and with
-      // no host installed every rpc() is refused — so a page whose data comes
-      // from the backend renders its shell and then blanks, which reads as a
-      // hydration bug rather than a missing wire.
-      server.httpServer?.once("listening", async () => {
-        const env = server.environments?.rsc as
-          | {
-              runner?: { import(id: string): Promise<Record<string, unknown>> };
-            }
-          | undefined;
-
-        if (!env?.runner) return;
-
-        // The app's own .env, unprefixed. A Laravel app already has both of
-        // these, which is what makes this need no configuring: APP_URL is the
-        // backend and RSC_HOST_CALL_SECRET is the secret it checks.
-        const fromEnv = loadEnv(server.config.mode, projectRoot, "");
-        const backend = backendFromEnv(fromEnv, hostCallOptions);
-
-        if (!backend) return;
-
-        const { endpoint, secret } = backend;
-
-        try {
-          const entry = await env.runner.import(join(genDir, "entry.rsc.tsx"));
-          const install = entry.installHostFn as
-            ((fn: unknown) => void) | undefined;
-
-          install?.(
-            httpHostCalls({
-              endpoint,
-              secret,
-              headers: backendHeaders(fromEnv.RSC_BACKEND_HEADERS),
-            }),
-          );
-        } catch (error) {
-          // Reported rather than thrown: the dev server is still useful for
-          // every page that needs no data, and a failure here would otherwise
-          // look like the server refusing to start.
-          server.config.logger.warn(
-            `[rsc-kit] could not wire host calls to ${endpoint}: ` +
-              (error instanceof Error ? error.message : String(error)),
-          );
-        }
-      });
-
-      // Written once the server is listening, because only then is the port
-      // known. Removed on shutdown so a backend can tell a dev server that is
-      // gone from one that is merely slow to answer.
-      if (hotFile) {
-        let written: string | null = null;
-
-        // Only the url this server wrote: a file naming another server is
-        // that server's, and deleting it tells the backend the renderer is
-        // gone while it runs.
-        const remove = () => {
-          try {
-            if (written !== null && readFileSync(hotFile, "utf-8") === written) rmSync(hotFile);
-          } catch {}
-        };
-
-        server.httpServer?.once("listening", () => {
-          // The url Vite resolved, not one built from the port. A dev server
-          // whose port is already taken on IPv4 binds IPv6 only and keeps the
-          // number — so http://127.0.0.1:<port> is a reachable-looking address
-          // that nothing answers, and the backend reports the renderer as down
-          // while it is plainly running.
-          const resolved = server.resolvedUrls?.local?.[0];
-          const address = server.httpServer?.address();
-
-          const url =
-            resolved ??
-            (typeof address === "object" && address
-              ? `http://${address.family === "IPv6" ? `[${address.address}]` : address.address}:${address.port}`
-              : null);
-
-          if (!url) return;
-
-          mkdirSync(dirname(hotFile), { recursive: true });
-          written = url.replace(/\/$/, "");
-          writeFileSync(hotFile, written);
-        });
-
-        for (const signal of ["SIGINT", "SIGTERM", "exit"] as const) {
-          process.once(signal, remove);
-        }
-
-        server.httpServer?.once("close", remove);
-      }
-
-      const shapes = new Set(ROUTE_FILES.map((name) => name));
-
-      const affectsRouting = (file: string): boolean => {
-        if (!file.startsWith(sourceDir)) return false;
-
-        const base = file.split("/").pop() ?? "";
-        const stem = base.replace(/\.(tsx|jsx|ts|js)$/, "");
-
-        return (
-          (base !== stem && shapes.has(stem)) ||
-          SECTION_FILE.test(base) ||
-          SHARE_IMAGE_FILE.test(base)
-        );
-      };
-
-      const restart = (file: string) => {
-        if (!affectsRouting(file)) return;
-
-        server.config.logger.info(
-          `[rsc-kit] route tree changed (${file.slice(sourceDir.length + 1)}) — restarting`,
-        );
-        restartOnce(server);
-      };
-
-      // Watched explicitly: the Vite root is the *out* directory, so the app's
-      // source tree is outside it and nothing would report a file appearing.
-      server.watcher.add(sourceDir);
-
-      server.watcher.on("add", restart);
-      server.watcher.on("unlink", restart);
-
-      // An undeclared action, said as the dev server starts and each time a
-      // "use server" file is saved - not first when the build fails or the
-      // action answers 404. Read off the loaded exports, through the rsc
-      // environment, because the standing is a mark on the function.
-      const said = new Map<string, string>();
-      const checkActions = async (files: string[]): Promise<void> => {
-        const env = server.environments?.rsc as
-          | { runner?: { import(id: string): Promise<Record<string, unknown>> } }
-          | undefined;
-
-        if (!env?.runner || files.length === 0) return;
-
-        const { actionStanding } = await import("./action.js");
-
-        for (const file of files) {
-          let module: Record<string, unknown>;
-
-          try {
-            module = await env.runner.import(file);
-          } catch {
-            // Mid-edit and not loading: the page that imports it says why.
-            continue;
+            return
           }
 
-          const undeclared = Object.entries(module)
-            .filter(([, value]) => typeof value === "function" && actionStanding(value) === "undeclared")
-            .map(([name]) => name)
-            .sort()
-            .join(", ");
+          if (url === '/sw.js') {
+            res.setHeader('Content-Type', 'text/javascript')
+            res.setHeader('Cache-Control', 'no-store')
+            res.end(DEV_WORKER)
 
-          if (undeclared === (said.get(file) ?? "")) continue;
+            return
+          }
 
-          said.set(file, undeclared);
+          if (webManifestOptions && url === MANIFEST_PATH) {
+            res.setHeader('Content-Type', 'application/manifest+json')
+            res.end(webManifest(webManifestOptions))
 
-          if (undeclared === "") continue;
+            return
+          }
 
-          server.config.logger.warn(
-            `[rsc-kit] ${relative(projectRoot, file)}: ${undeclared} ` +
-              (undeclared.includes(",") ? "are not declared actions" : "is not declared an action") +
-              ". Every export of a \"use server\" module is a public endpoint: build it from an action client " +
-              "with a check (.use), or .public() if anyone may call it, or stop exporting it. The build fails on it, " +
-              "and it answers 404 until then.",
-          );
+          // Either spelling of a bracket: the tag says %5B, a hand-typed url says [.
+          const asset = allAppAssets(foundAssets).find((a) => assetFile(a.href) === assetFile(url))
+          const file = asset ? join(sourceDir, 'app', asset.file) : null
+
+          if (!asset || !file || !existsSync(file)) return next()
+
+          res.setHeader('Content-Type', typeOf(asset.file))
+          createReadStream(file).pipe(res)
+        })
+
+        // rpc() has to reach the backend while the dev server is serving.
+        //
+        // A built deployment installs this itself: the server running
+        // createRscHandler passes `hostCalls`. Nothing does that here, and with
+        // no host installed every rpc() is refused — so a page whose data comes
+        // from the backend renders its shell and then blanks, which reads as a
+        // hydration bug rather than a missing wire.
+        server.httpServer?.once('listening', async () => {
+          const env = server.environments?.rsc as
+            | {
+                runner?: { import(id: string): Promise<Record<string, unknown>> }
+              }
+            | undefined
+
+          if (!env?.runner) return
+
+          // The app's own .env, unprefixed. A Laravel app already has both of
+          // these, which is what makes this need no configuring: APP_URL is the
+          // backend and RSC_HOST_CALL_SECRET is the secret it checks.
+          const fromEnv = loadEnv(server.config.mode, projectRoot, '')
+          const backend = backendFromEnv(fromEnv, hostCallOptions)
+
+          if (!backend) return
+
+          const { endpoint, secret } = backend
+
+          try {
+            const entry = await env.runner.import(join(genDir, 'entry.rsc.tsx'))
+            const install = entry.installHostFn as ((fn: unknown) => void) | undefined
+
+            install?.(
+              httpHostCalls({
+                endpoint,
+                secret,
+                headers: backendHeaders(fromEnv.RSC_BACKEND_HEADERS),
+              }),
+            )
+          } catch (error) {
+            // Reported rather than thrown: the dev server is still useful for
+            // every page that needs no data, and a failure here would otherwise
+            // look like the server refusing to start.
+            server.config.logger.warn(
+              `[rsc-kit] could not wire host calls to ${endpoint}: ` +
+                (error instanceof Error ? error.message : String(error)),
+            )
+          }
+        })
+
+        // Written once the server is listening, because only then is the port
+        // known. Removed on shutdown so a backend can tell a dev server that is
+        // gone from one that is merely slow to answer.
+        if (hotFile) {
+          let written: string | null = null
+
+          // Only the url this server wrote: a file naming another server is
+          // that server's, and deleting it tells the backend the renderer is
+          // gone while it runs.
+          const remove = () => {
+            try {
+              if (written !== null && readFileSync(hotFile, 'utf-8') === written) rmSync(hotFile)
+            } catch {}
+          }
+
+          server.httpServer?.once('listening', () => {
+            // The url Vite resolved, not one built from the port. A dev server
+            // whose port is already taken on IPv4 binds IPv6 only and keeps the
+            // number — so http://127.0.0.1:<port> is a reachable-looking address
+            // that nothing answers, and the backend reports the renderer as down
+            // while it is plainly running.
+            const resolved = server.resolvedUrls?.local?.[0]
+            const address = server.httpServer?.address()
+
+            const url =
+              resolved ??
+              (typeof address === 'object' && address
+                ? `http://${address.family === 'IPv6' ? `[${address.address}]` : address.address}:${address.port}`
+                : null)
+
+            if (!url) return
+
+            mkdirSync(dirname(hotFile), { recursive: true })
+            written = url.replace(/\/$/, '')
+            writeFileSync(hotFile, written)
+          })
+
+          for (const signal of ['SIGINT', 'SIGTERM', 'exit'] as const) {
+            process.once(signal, remove)
+          }
+
+          server.httpServer?.once('close', remove)
         }
-      };
 
-      server.httpServer?.once("listening", () => {
-        void checkActions(serverModules(sourceDir)).catch(() => {});
-      });
+        const shapes = new Set(ROUTE_FILES.map((name) => name))
 
-      server.watcher.on("change", (file) => {
-        if (!file.startsWith(sourceDir) || file.includes(`${sep}node_modules${sep}`)) return;
+        const affectsRouting = (file: string): boolean => {
+          if (!file.startsWith(sourceDir)) return false
 
-        let source: string;
+          const base = file.split('/').pop() ?? ''
+          const stem = base.replace(/\.(tsx|jsx|ts|js)$/, '')
 
-        try {
-          source = readFileSync(file, "utf-8");
-        } catch {
-          return;
+          return (base !== stem && shapes.has(stem)) || SECTION_FILE.test(base) || SHARE_IMAGE_FILE.test(base)
         }
 
-        if (!opensUseServer(source)) return;
+        const restart = (file: string) => {
+          if (!affectsRouting(file)) return
 
-        // After Vite has invalidated the module, so the runner loads the edit.
-        setTimeout(() => void checkActions([file]).catch(() => {}), 50);
-      });
-
-      // A page or route.ts whose declared name changed. A file mid-edit that
-      // does not parse, or names nothing readable, waits for the next save:
-      // the restart that reads it would only fail on it.
-      server.watcher.on("change", (file) => {
-        if (!declaredRouteNames.has(file)) return;
-
-        let now: string | null;
-
-        try {
-          now = routeNameOf(file).routeName ?? null;
-        } catch {
-          return;
+          server.config.logger.info(`[rsc-kit] route tree changed (${file.slice(sourceDir.length + 1)}) — restarting`)
+          restartOnce(server)
         }
 
-        if (now === declaredRouteNames.get(file)) return;
+        // Watched explicitly: the Vite root is the *out* directory, so the app's
+        // source tree is outside it and nothing would report a file appearing.
+        server.watcher.add(sourceDir)
 
-        server.config.logger.info(
-          `[rsc-kit] ${relative(sourceDir, file)} is named ${now === null ? "by its path" : `'${now}'`} now — restarting`,
-        );
-        restartOnce(server);
-      });
+        server.watcher.on('add', restart)
+        server.watcher.on('unlink', restart)
 
-      // The host actions are read once, in config(), from the file the
-      // backend writes; the "use server" stubs are generated from it. A
-      // backend that writes a new action - `make:rsc-action` under a running
-      // dev server - rewrites the file, and until the server started again
-      // the stub was not there to import. Any event: the file appears on a
-      // first action, changes on the next, and goes when the last is removed.
-      const hostActionsPath = join(projectRoot, HOST_FILE);
-      // What this server was started from, rather than what was last read:
-      // the watch below reads the file itself, before this hears of it.
-      let servedManifest = hostFileText;
-      const hostActionsChanged = (file: string) => {
-        if (file !== hostActionsPath) return;
+        // An undeclared action, said as the dev server starts and each time a
+        // "use server" file is saved - not first when the build fails or the
+        // action answers 404. Read off the loaded exports, through the rsc
+        // environment, because the standing is a mark on the function.
+        const said = new Map<string, string>()
+        const checkActions = async (files: string[]): Promise<void> => {
+          const env = server.environments?.rsc as
+            { runner?: { import(id: string): Promise<Record<string, unknown>> } } | undefined
 
-        const now = hostFileOnDisk();
+          if (!env?.runner || files.length === 0) return
 
-        if (now === servedManifest) return;
+          const { actionStanding } = await import('./action.js')
 
-        const moved = withoutSources(now) === withoutSources(servedManifest);
+          for (const file of files) {
+            let module: Record<string, unknown>
 
-        servedManifest = now;
+            try {
+              module = await env.runner.import(file)
+            } catch {
+              // Mid-edit and not loading: the page that imports it says why.
+              continue
+            }
 
-        // Only where the functions are: nothing the server renders with.
-        if (moved) {
-          loadHostManifest(options);
-          writeHostGlobalTypes();
+            const undeclared = Object.entries(module)
+              .filter(([, value]) => typeof value === 'function' && actionStanding(value) === 'undeclared')
+              .map(([name]) => name)
+              .sort()
+              .join(', ')
 
-          return;
+            if (undeclared === (said.get(file) ?? '')) continue
+
+            said.set(file, undeclared)
+
+            if (undeclared === '') continue
+
+            server.config.logger.warn(
+              `[rsc-kit] ${relative(projectRoot, file)}: ${undeclared} ` +
+                (undeclared.includes(',') ? 'are not declared actions' : 'is not declared an action') +
+                '. Every export of a "use server" module is a public endpoint: build it from an action client ' +
+                'with a check (.use), or .public() if anyone may call it, or stop exporting it. The build fails on it, ' +
+                'and it answers 404 until then.',
+            )
+          }
         }
 
-        server.config.logger.info(
-          `[rsc-kit] ${relative(projectRoot, file)} changed — restarting`,
-        );
-        restartOnce(server);
-      };
+        server.httpServer?.once('listening', () => {
+          void checkActions(serverModules(sourceDir)).catch(() => {})
+        })
 
-      server.watcher.add(hostActionsPath);
+        server.watcher.on('change', (file) => {
+          if (!file.startsWith(sourceDir) || file.includes(`${sep}node_modules${sep}`)) return
 
-      // The backend's own source, when the app says where it is: a function
-      // added in Go or PHP is typed in the editor a moment after it is saved,
-      // rather than at the next start. Its rewritten manifest restarts the
-      // server through the handler above.
-      const backendDirs = (options.hostManifest?.watch ?? []).map((dir) => resolve(projectRoot, dir));
+          let source: string
 
-      if (backendDirs.length > 0) {
-        let timer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            source = readFileSync(file, 'utf-8')
+          } catch {
+            return
+          }
 
-        const backendChanged = (file: string) => {
-          if (!backendDirs.some((dir) => file === dir || file.startsWith(dir + "/"))) return;
+          if (!opensUseServer(source)) return
 
-          clearTimeout(timer);
-          timer = setTimeout(() => runHostManifest(options, false, true), 300);
-        };
+          // After Vite has invalidated the module, so the runner loads the edit.
+          setTimeout(() => void checkActions([file]).catch(() => {}), 50)
+        })
 
-        for (const dir of backendDirs) server.watcher.add(dir);
+        // A page or route.ts whose declared name changed. A file mid-edit that
+        // does not parse, or names nothing readable, waits for the next save:
+        // the restart that reads it would only fail on it.
+        server.watcher.on('change', (file) => {
+          if (!declaredRouteNames.has(file)) return
 
-        server.watcher.on("add", backendChanged);
-        server.watcher.on("change", backendChanged);
-        server.watcher.on("unlink", backendChanged);
-      }
-      server.watcher.on("add", hostActionsChanged);
-      server.watcher.on("change", hostActionsChanged);
-      server.watcher.on("unlink", hostActionsChanged);
-    } },
+          let now: string | null
+
+          try {
+            now = routeNameOf(file).routeName ?? null
+          } catch {
+            return
+          }
+
+          if (now === declaredRouteNames.get(file)) return
+
+          server.config.logger.info(
+            `[rsc-kit] ${relative(sourceDir, file)} is named ${now === null ? 'by its path' : `'${now}'`} now — restarting`,
+          )
+          restartOnce(server)
+        })
+
+        // The host actions are read once, in config(), from the file the
+        // backend writes; the "use server" stubs are generated from it. A
+        // backend that writes a new action - `make:rsc-action` under a running
+        // dev server - rewrites the file, and until the server started again
+        // the stub was not there to import. Any event: the file appears on a
+        // first action, changes on the next, and goes when the last is removed.
+        const hostActionsPath = join(projectRoot, HOST_FILE)
+        // What this server was started from, rather than what was last read:
+        // the watch below reads the file itself, before this hears of it.
+        let servedManifest = hostFileText
+        const hostActionsChanged = (file: string) => {
+          if (file !== hostActionsPath) return
+
+          const now = hostFileOnDisk()
+
+          if (now === servedManifest) return
+
+          const moved = withoutSources(now) === withoutSources(servedManifest)
+
+          servedManifest = now
+
+          // Only where the functions are: nothing the server renders with.
+          if (moved) {
+            loadHostManifest(options)
+            writeHostGlobalTypes()
+
+            return
+          }
+
+          server.config.logger.info(`[rsc-kit] ${relative(projectRoot, file)} changed — restarting`)
+          restartOnce(server)
+        }
+
+        server.watcher.add(hostActionsPath)
+
+        // The backend's own source, when the app says where it is: a function
+        // added in Go or PHP is typed in the editor a moment after it is saved,
+        // rather than at the next start. Its rewritten manifest restarts the
+        // server through the handler above.
+        const backendDirs = (options.hostManifest?.watch ?? []).map((dir) => resolve(projectRoot, dir))
+
+        if (backendDirs.length > 0) {
+          let timer: ReturnType<typeof setTimeout> | undefined
+
+          const backendChanged = (file: string) => {
+            if (!backendDirs.some((dir) => file === dir || file.startsWith(dir + '/'))) return
+
+            clearTimeout(timer)
+            timer = setTimeout(() => runHostManifest(options, false, true), 300)
+          }
+
+          for (const dir of backendDirs) server.watcher.add(dir)
+
+          server.watcher.on('add', backendChanged)
+          server.watcher.on('change', backendChanged)
+          server.watcher.on('unlink', backendChanged)
+        }
+        server.watcher.on('add', hostActionsChanged)
+        server.watcher.on('change', hostActionsChanged)
+        server.watcher.on('unlink', hostActionsChanged)
+      },
+    },
 
     /**
      * Freeze what can be frozen, once every bundle exists.
@@ -12298,7 +12331,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
      * every route is not a feedback loop anyone wants.
      */
     async buildApp(builder) {
-      if (isWatch) return;
+      if (isWatch) return
 
       // Say what the build did, even when it stored nothing.
       //
@@ -12311,38 +12344,36 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       // differ — <outDir>/dist/rsc on its own, node_modules/.nitro/… under
       // Nitro — and hard-coding the first is what silently skipped the second.
       // Both environments emit `index.js`, so this is one path, not a branch.
-      const rscOut =
-        builder?.environments?.rsc?.config?.build?.outDir ??
-        join(outDir, "dist/rsc");
-      const bundle = resolveRscBundle(rscOut);
+      const rscOut = builder?.environments?.rsc?.config?.build?.outDir ?? join(outDir, 'dist/rsc')
+      const bundle = resolveRscBundle(rscOut)
 
       if (!prerenderAfterBuild) {
-        reportAllDynamic();
+        reportAllDynamic()
 
         // The actions are checked all the same: storing nothing is not a
         // reason to ship one nobody declared. A bundle that cannot be loaded
         // here - a Worker's, importing what only the platform has - is checked
         // as it serves instead, where an undeclared action is answered as
         // unknown; said, so the check is not taken to have run.
-        const known = builder ? knownActionsOf(builder.config, projectRoot) : [];
-        let audited: AuditedAction[] | null = null;
+        const known = builder ? knownActionsOf(builder.config, projectRoot) : []
+        let audited: AuditedAction[] | null = null
 
         if (bundle && known.length > 0) {
           try {
-            audited = await auditActions(await import(pathToFileURL(bundle).href), known);
+            audited = await auditActions(await import(pathToFileURL(bundle).href), known)
           } catch (error) {
             console.warn(
               `\n  \u26a0  The actions could not be checked here (${(error as Error).message}). ` +
-                "An undeclared one is answered as unknown when it is called.",
-            );
+                'An undeclared one is answered as unknown when it is called.',
+            )
           }
         }
 
-        const undeclared = audited && bundle ? reportActions(audited, bundle) : null;
+        const undeclared = audited && bundle ? reportActions(audited, bundle) : null
 
-        if (undeclared) throw undeclared;
+        if (undeclared) throw undeclared
 
-        return;
+        return
       }
 
       // Where the frozen pages go, which is not the same question.
@@ -12358,48 +12389,69 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       // function directory on Vercel and Netlify is what the platform
       // deploys, and a path next to it is left on the build machine - every
       // page then rendered live, with nothing to say so.
-      const clientOut = builder?.environments?.client?.config?.build?.outDir;
+      const clientOut = builder?.environments?.client?.config?.build?.outDir
       const staticDir = nitroOutput
         ? join(nitroOutput.serverDir, NITRO_STATIC_DIR)
         : clientOut
-          ? join(dirname(clientOut), "server", NITRO_STATIC_DIR)
-          : join(outDir, NITRO_STATIC_DIR);
+          ? join(dirname(clientOut), 'server', NITRO_STATIC_DIR)
+          : join(outDir, NITRO_STATIC_DIR)
       // Where a deploy reads what the build produced: Nitro's output
       // directory, as for files.json.
-      const manifestDir = nitroOutput ? deployManifestDir(projectRoot, nitroOutput) : clientOut ? dirname(clientOut) : outDir;
+      const manifestDir = nitroOutput
+        ? deployManifestDir(projectRoot, nitroOutput)
+        : clientOut
+          ? dirname(clientOut)
+          : outDir
 
-      const { frozen, results, shells, routes, pathKey: pathKeyOf, build: clientBuild } = await prerenderAfterBundles(
+      const {
+        frozen,
+        results,
+        shells,
+        routes,
+        pathKey: pathKeyOf,
+        build: clientBuild,
+      } = await prerenderAfterBundles(
         bundle,
         staticDir,
         clientOut ?? publicAssetsDir,
         builder ? knownActionsOf(builder.config, projectRoot) : [],
-      );
+      )
 
       // The edge contract's static pages, each given a payload it boots from
       // without the app - before the build id, which hashes the documents
       // this changes, and before the pages are packed into a module or the
       // assets. A server build only: an export has no edge in front of an app.
-      const listed = output !== "export" && clientOut ? edgeStatic(results, routes, shells.shells, subdomains) : { static: [], left: [] };
-      const keyOf = new Map(results.map((r) => [contractPath(r.url), pathKeyOf(r.url)]));
+      const listed =
+        output !== 'export' && clientOut
+          ? edgeStatic(results, routes, shells.shells, subdomains)
+          : { static: [], left: [] }
+      const keyOf = new Map(results.map((r) => [contractPath(r.url), pathKeyOf(r.url)]))
       const statics = clientOut
         ? storedPayloadAssets(
             staticDir,
             clientOut,
             listed.static.map((path) => ({ path, key: keyOf.get(path)! })).filter((page) => page.key),
           )
-        : [];
+        : []
 
-      const build = clientBuild ? edgeBuildId(clientBuild, staticDir) : undefined;
+      const build = clientBuild ? edgeBuildId(clientBuild, staticDir) : undefined
       // No shells under a policy: the holes an edge resumes into one are
       // React's inline scripts, written per request, which only a nonce can
       // allow - and an edge sends the policy with its copy. Those pages are
       // answered by the app, shell and all, with the nonce it writes.
-      const marker = build ? edgeMarker(build, contentSecurityPolicy ? [] : shells.shells, statics, contentSecurityPolicy ? shells.shells : undefined) : null;
+      const marker = build
+        ? edgeMarker(
+            build,
+            contentSecurityPolicy ? [] : shells.shells,
+            statics,
+            contentSecurityPolicy ? shells.shells : undefined,
+          )
+        : null
 
       // Beside the pages too, so the host finds the build and the static
       // list wherever it reads the pages from.
-      if (marker && output !== "export" && existsSync(staticDir)) {
-        writeFileSync(join(staticDir, EDGE.storedMarker), JSON.stringify(marker));
+      if (marker && output !== 'export' && existsSync(staticDir)) {
+        writeFileSync(join(staticDir, EDGE.storedMarker), JSON.stringify(marker))
       }
 
       // The same pages once more, as a module. A Worker has no filesystem, and
@@ -12412,16 +12464,15 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       // inline module counts against the script's size limit, and a port's
       // 571 stored pages were 69 MB of one. See the Nitro module's compiled
       // hook.
-      if (clientOut && !nitroPreset?.startsWith("cloudflare")) {
-        const { inlineModuleName, inlineModuleSource, compileEntrySource } =
-          await import("./files.js");
-        const stored = existsSync(staticDir);
+      if (clientOut && !nitroPreset?.startsWith('cloudflare')) {
+        const { inlineModuleName, inlineModuleSource, compileEntrySource } = await import('./files.js')
+        const stored = existsSync(staticDir)
 
         if (stored) {
           writeFileSync(
             join(dirname(staticDir), inlineModuleName(NITRO_STATIC_DIR)),
             await inlineModuleSource(staticDir),
-          );
+          )
         }
 
         // And the entry a binary is compiled from, so the pages above end up
@@ -12431,54 +12482,49 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // renders per visitor still compiles to a binary, and until this it
         // found no entry and failed with ModuleNotFound.
         writeFileSync(
-          join(dirname(staticDir), "compile.mjs"),
+          join(dirname(staticDir), 'compile.mjs'),
           buildCommands().length > 0
             ? compileEntryWithCommands(stored ? NITRO_STATIC_DIR : null, commandEntryOptions())
             : compileEntrySource(stored ? NITRO_STATIC_DIR : null),
-        );
+        )
       }
 
       // Manifest first. The service worker precaches whatever it finds in this
       // directory, so writing it afterwards leaves it out of the list — and an
       // installed app whose manifest is the one file that needs the network is
       // the wrong way round.
-      copyAppAssets(clientOut ?? publicAssetsDir);
-      if (webManifestOptions)
-        writeWebManifest(clientOut ?? publicAssetsDir, webManifestOptions);
+      copyAppAssets(clientOut ?? publicAssetsDir)
+      if (webManifestOptions) writeWebManifest(clientOut ?? publicAssetsDir, webManifestOptions)
       if (offline) {
-        writeServiceWorker(
-          clientOut ?? publicAssetsDir,
-          frozen,
-          offlineFallback(frozen, results),
-          staticDir,
-        );
+        writeServiceWorker(clientOut ?? publicAssetsDir, frozen, offlineFallback(frozen, results), staticDir)
       } else {
-        retireServiceWorker(clientOut ?? publicAssetsDir);
+        retireServiceWorker(clientOut ?? publicAssetsDir)
       }
 
       // Last, once the client output is complete: the icons, the share
       // image, the web manifest and the service worker are written above,
       // after the prerender, and an export taken any earlier left them out.
-      if (output === "export")
-        await exportAfterPrerender(results, staticDir, clientOut ?? publicAssetsDir);
+      if (output === 'export') await exportAfterPrerender(results, staticDir, clientOut ?? publicAssetsDir)
 
       if (shells.left.length || listed.left.length) {
-        log(`edge: not listed in edge.json, so served by the origin: ${[...shells.left, ...listed.left].join("; ")}`);
+        log(`edge: not listed in edge.json, so served by the origin: ${[...shells.left, ...listed.left].join('; ')}`)
       }
 
-      const guarded = output !== "export" && clientOut ? edgeGuarded(results, routes) : [];
+      const guarded = output !== 'export' && clientOut ? edgeGuarded(results, routes) : []
 
       if (guarded.length) {
-        const none = marker && !marker.shells.length && !marker.static.length;
+        const none = marker && !marker.shells.length && !marker.static.length
 
-        log(`edge: ${none ? "edge.json lists no page: every one is under middleware" : "left out of edge.json, under middleware"}, which runs per request: ${guarded.join(", ")}`);
+        log(
+          `edge: ${none ? 'edge.json lists no page: every one is under middleware' : 'left out of edge.json, under middleware'}, which runs per request: ${guarded.join(', ')}`,
+        )
       }
 
-      if (output !== "export" && compileRebuilds(projectRoot)) {
+      if (output !== 'export' && compileRebuilds(projectRoot)) {
         log(
-          "compile runs vite build again, so a deploy that builds and then compiles builds twice. " +
-            "Move the bun build --compile part into a compile:binary script, which the marker then names, and have compile run vite build && bun run compile:binary.",
-        );
+          'compile runs vite build again, so a deploy that builds and then compiles builds twice. ' +
+            'Move the bun build --compile part into a compile:binary script, which the marker then names, and have compile run vite build && bun run compile:binary.',
+        )
       }
 
       // What this build produced, where a deploy can read it without parsing
@@ -12486,15 +12532,15 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       // compute it - or knowing where rsc-kit keeps things inside .output.
       // Written by the code that decided, so it cannot disagree with it.
       if (clientOut) {
-        mkdirSync(manifestDir, { recursive: true });
+        mkdirSync(manifestDir, { recursive: true })
         writeFileSync(
-          join(manifestDir, "rsc-kit.json"),
+          join(manifestDir, 'rsc-kit.json'),
           JSON.stringify(
-            output === "export"
-              ? { version: PACKAGE_VERSION, output: "export", dir: relative(projectRoot, exportPath) }
+            output === 'export'
+              ? { version: PACKAGE_VERSION, output: 'export', dir: relative(projectRoot, exportPath) }
               : {
                   version: PACKAGE_VERSION,
-                  output: "server",
+                  output: 'server',
                   ...compileStep(projectRoot),
                   ...(buildCommands().length ? { commands: buildCommands().map((c) => c.name) } : {}),
                   // The prefixes a proxy in front sends straight to the
@@ -12503,32 +12549,32 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
                 },
             null,
             2,
-          ) + "\n",
-        );
+          ) + '\n',
+        )
 
         // The edge contract's marker: the pages an edge may answer from a
         // cached shell or whole, and the build both endpoints will say they
         // belong to. Written by every server build, with empty lists when
         // there are none, so a platform can tell "none" from "an rsc-kit too
         // old to say". Not by an export, which has no origin to answer for it.
-        const markerFile = join(manifestDir, "edge.json");
+        const markerFile = join(manifestDir, 'edge.json')
 
         // v1's marker, from a build before this one: an edge reading it
         // would ask for endpoints that are no longer here.
-        rmSync(join(manifestDir, "ppr.json"), { force: true });
+        rmSync(join(manifestDir, 'ppr.json'), { force: true })
 
-        if (output !== "export" && marker) {
-          writeFileSync(markerFile, JSON.stringify(marker, null, 2) + "\n");
+        if (output !== 'export' && marker) {
+          writeFileSync(markerFile, JSON.stringify(marker, null, 2) + '\n')
         } else {
           // One left by an earlier server build would promise an origin that
           // is not there.
-          rmSync(markerFile, { force: true });
+          rmSync(markerFile, { force: true })
         }
       }
     },
 
     configResolved(config: ResolvedConfig) {
-      devServer = config.command === "serve";
+      devServer = config.command === 'serve'
       // A build that is not a production build cannot work here, and the
       // way it fails is opaque: plugin-react emits the development JSX
       // runtime (jsxDEV), the server bundles resolve React's production
@@ -12544,31 +12590,31 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       // afterwards leaves the client bundle's process.env.NODE_ENV and
       // import.meta.env.DEV already decided, which is a production server
       // serving a development client.
-      if (config.command === "build" && !config.isProduction) {
-        throw new Error(refuseDevelopmentBuild(config));
+      if (config.command === 'build' && !config.isProduction) {
+        throw new Error(refuseDevelopmentBuild(config))
       }
 
-      if (config.command === "build") {
-        const noNitro = missingNitroMessage(config.plugins);
+      if (config.command === 'build') {
+        const noNitro = missingNitroMessage(config.plugins)
 
-        if (noNitro) throw new Error(noNitro);
+        if (noNitro) throw new Error(noNitro)
       }
 
       // Warned rather than refused: the stylesheet may be fine in a way this
       // cannot read. See tailwindSource.ts.
-      if (config.plugins.some((plugin) => plugin.name?.startsWith("@tailwindcss/vite"))) {
-        for (const warning of tailwindSourceWarnings(sourceDir, appDir, projectRoot)) config.logger.warn(warning);
+      if (config.plugins.some((plugin) => plugin.name?.startsWith('@tailwindcss/vite'))) {
+        for (const warning of tailwindSourceWarnings(sourceDir, appDir, projectRoot)) config.logger.warn(warning)
       }
 
       // Named before anything is bundled, in development and in a build: a
       // PUBLIC_ variable is one the app expects in the browser, and it would
       // arrive there as undefined. See publicVariablesSet.
-      const publicSet = publicVariablesSet(config.mode, config.envDir);
+      const publicSet = publicVariablesSet(config.mode, config.envDir)
 
-      if (publicSet.length > 0) throw new Error(refusePublicVariables(publicSet));
+      if (publicSet.length > 0) throw new Error(refusePublicVariables(publicSet))
 
-      isWatch = config.build?.watch != null;
-      resolvedConfig = config;
+      isWatch = config.build?.watch != null
+      resolvedConfig = config
 
       // Keep Nitro's hot-update handler out of the rsc environment.
       //
@@ -12587,39 +12633,35 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       //
       // The rsc environment's reload story is plugin-rsc's, not Nitro's.
       // Nitro's hook is left alone for every other environment.
-      type HotHook = (
-        this: { environment?: { name?: string } },
-        ctx: unknown,
-      ) => unknown;
-      const nitroMain = config.plugins.find((p) => p.name === "nitro:main") as
-        { hotUpdate?: HotHook } | undefined;
+      type HotHook = (this: { environment?: { name?: string } }, ctx: unknown) => unknown
+      const nitroMain = config.plugins.find((p) => p.name === 'nitro:main') as { hotUpdate?: HotHook } | undefined
 
       if (nitroMain?.hotUpdate) {
-        const original = nitroMain.hotUpdate;
+        const original = nitroMain.hotUpdate
 
         nitroMain.hotUpdate = function (this, ctx) {
-          if (this.environment?.name === "rsc") return;
+          if (this.environment?.name === 'rsc') return
 
-          return original.call(this, ctx);
-        } as HotHook;
+          return original.call(this, ctx)
+        } as HotHook
       }
       // rsc() splits the module graph into client and server; a JSX transform
       // placed ahead of it sees the wrong graph and fails in ways that are hard
       // to trace back here. Cheaper to refuse than to let it through.
-      const names = config.plugins.map((p) => p.name);
-      const rscAt = names.findIndex((n) => n === "rsc" || n.startsWith("rsc:"));
-      const jsxAt = names.findIndex((n) => JSX_PLUGIN_PATTERN.test(n));
+      const names = config.plugins.map((p) => p.name)
+      const rscAt = names.findIndex((n) => n === 'rsc' || n.startsWith('rsc:'))
+      const jsxAt = names.findIndex((n) => JSX_PLUGIN_PATTERN.test(n))
 
       if (rscAt !== -1 && jsxAt !== -1 && jsxAt < rscAt) {
         throw new Error(
           `[rsc-kit] Plugin "${names[jsxAt]}" is resolved ahead of rsc(), so it would ` +
-            "transform JSX before the client/server split.\n" +
-            "Put rscKit() first in your plugins array. If it already is, that plugin " +
+            'transform JSX before the client/server split.\n' +
+            'Put rscKit() first in your plugins array. If it already is, that plugin ' +
             "sets enforce: 'pre' and needs to be moved after rsc() explicitly.",
-        );
+        )
       }
     },
-  };
+  }
 
   // rsc() ships as several plugins, and it has to lead. A promise is a legal
   // member of a Vite plugins array and is flattened in place, so this keeps
@@ -12662,7 +12704,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
     serverOnlyInTheBrowser(),
     routesPlugin,
     startedBeforeAnythingRenders(),
-  ];
+  ]
 }
 
 /**
@@ -12704,30 +12746,28 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
  * because it is the one that cannot be got half right.
  */
 function actionEncryptionKey(): { defineEncryptionKey?: string } {
-  if (!process.env.RSC_ACTION_ENCRYPTION_KEY) return {};
+  if (!process.env.RSC_ACTION_ENCRYPTION_KEY) return {}
 
   // An expression, not a value: plugin-rsc substitutes this source text where
   // the key is read, so what ships is the lookup rather than the secret. A
   // literal here would put the key in the bundle, which is the thing being
   // avoided.
-  return { defineEncryptionKey: "process.env.RSC_ACTION_ENCRYPTION_KEY" };
+  return { defineEncryptionKey: 'process.env.RSC_ACTION_ENCRYPTION_KEY' }
 }
 
-async function appPluginRsc(
-  options: Parameters<typeof rsc>[0] = {},
-): Promise<PluginOption[]> {
+async function appPluginRsc(options: Parameters<typeof rsc>[0] = {}): Promise<PluginOption[]> {
   try {
     // Resolved against a file *in* the root, since a directory specifier
     // resolves relative to its parent.
-    const fromApp = createRequire(join(projectRoot, "package.json"));
-    const entry = fromApp.resolve("@vitejs/plugin-rsc");
+    const fromApp = createRequire(join(projectRoot, 'package.json'))
+    const entry = fromApp.resolve('@vitejs/plugin-rsc')
     const mod = (await import(pathToFileURL(entry).href)) as {
-      default: typeof rsc;
-    };
+      default: typeof rsc
+    }
 
-    return (mod.default ?? rsc)(options);
+    return (mod.default ?? rsc)(options)
   } catch {
     // The app does not have its own; one copy, and the bundled import is it.
-    return rsc(options);
+    return rsc(options)
   }
 }

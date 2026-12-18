@@ -15,60 +15,60 @@
 // not readable from the page, and in dev the latest render of a url is the
 // one on screen (or one a prefetch made of it, which reads the same).
 
-import { AsyncLocalStorage } from "node:async_hooks";
-import type { RouteManifest } from "./manifest.js";
-import { matchRoute } from "./routing.js";
-import { describeRender, type DevRenderFacts } from "./devRenderReport.js";
+import { AsyncLocalStorage } from 'node:async_hooks'
+import type { RouteManifest } from './manifest.js'
+import { matchRoute } from './routing.js'
+import { describeRender, type DevRenderFacts } from './devRenderReport.js'
 
 /** Where the badge asks. Under the engine's own prefix, which no app route can claim. */
-export const DEV_RENDER_PATH = "/_rsc/dev/render";
+export const DEV_RENDER_PATH = '/_rsc/dev/render'
 
 /** How long the badge's question waits for a render still streaming. */
-const WAIT_MS = 3000;
+const WAIT_MS = 3000
 
 /** Urls remembered at once; the oldest goes first. */
-const KEPT = 200;
+const KEPT = 200
 
 interface Observed {
-  reads: string[];
-  calls: string[];
-  status: number;
-  cache: DevRenderFacts["cache"];
-  finished: boolean;
-  done: Promise<void>;
-  finish: () => void;
+  reads: string[]
+  calls: string[]
+  status: number
+  cache: DevRenderFacts['cache']
+  finished: boolean
+  done: Promise<void>
+  finish: () => void
 }
 
-const current = new AsyncLocalStorage<Observed>();
-const latest = new Map<string, Observed>();
+const current = new AsyncLocalStorage<Observed>()
+const latest = new Map<string, Observed>()
 
-(globalThis as Record<symbol, unknown>)[Symbol.for("rsc-kit.observed-reads")] = (read: string) => {
-  const observed = current.getStore();
+;(globalThis as Record<symbol, unknown>)[Symbol.for('rsc-kit.observed-reads')] = (read: string) => {
+  const observed = current.getStore()
 
-  if (observed && !observed.reads.includes(read)) observed.reads.push(read);
-};
+  if (observed && !observed.reads.includes(read)) observed.reads.push(read)
+}
 
 /** A backend call the render made, as the build would name it: `rpc("Shared.user")`. */
 export function noteCall(name: string): void {
-  const observed = current.getStore();
+  const observed = current.getStore()
 
-  if (observed && !observed.calls.includes(name)) observed.calls.push(name);
+  if (observed && !observed.calls.includes(name)) observed.calls.push(name)
 }
 
 /** The path a render is remembered under: no query, no trailing slash. */
 export function pathOf(pathname: string): string {
-  return pathname.length > 1 ? pathname.replace(/\/+$/, "") || "/" : "/";
+  return pathname.length > 1 ? pathname.replace(/\/+$/, '') || '/' : '/'
 }
 
 /** A revalidate page's verdict, from the headers pageCache.ts put on it. */
-export function cacheVerdict(headers: Headers): DevRenderFacts["cache"] {
-  const status = headers.get("Cache-Status") ?? "";
-  const detail = /fwd=bypass;\s*detail=([^;,\s]+)/.exec(status)?.[1] ?? null;
+export function cacheVerdict(headers: Headers): DevRenderFacts['cache'] {
+  const status = headers.get('Cache-Status') ?? ''
+  const detail = /fwd=bypass;\s*detail=([^;,\s]+)/.exec(status)?.[1] ?? null
 
-  if (detail) return { kept: false, detail };
-  if (/\bpublic\b/.test(headers.get("Cache-Control") ?? "")) return { kept: true, detail: null };
+  if (detail) return { kept: false, detail }
+  if (/\bpublic\b/.test(headers.get('Cache-Control') ?? '')) return { kept: true, detail: null }
 
-  return null;
+  return null
 }
 
 /**
@@ -83,39 +83,39 @@ export async function observeRender(
   serve: (request: Request) => Promise<Response>,
   manifest: () => RouteManifest,
 ): Promise<Response> {
-  const url = new URL(request.url);
+  const url = new URL(request.url)
 
-  if (url.pathname === DEV_RENDER_PATH) return await answer(url, manifest());
-  if (request.method !== "GET" && request.method !== "HEAD") return await serve(request);
+  if (url.pathname === DEV_RENDER_PATH) return await answer(url, manifest())
+  if (request.method !== 'GET' && request.method !== 'HEAD') return await serve(request)
 
-  let finish = () => {};
-  const done = new Promise<void>((resolve) => (finish = resolve));
-  const observed: Observed = { reads: [], calls: [], status: 0, cache: null, finished: false, done, finish: () => {} };
+  let finish = () => {}
+  const done = new Promise<void>((resolve) => (finish = resolve))
+  const observed: Observed = { reads: [], calls: [], status: 0, cache: null, finished: false, done, finish: () => {} }
 
   observed.finish = () => {
-    observed.finished = true;
-    finish();
-  };
+    observed.finished = true
+    finish()
+  }
 
-  const response = await current.run(observed, () => serve(request));
-  const type = response.headers.get("Content-Type") ?? "";
+  const response = await current.run(observed, () => serve(request))
+  const type = response.headers.get('Content-Type') ?? ''
 
-  if (!/^text\/(html|x-component)/.test(type)) return response;
+  if (!/^text\/(html|x-component)/.test(type)) return response
 
-  observed.status = response.status;
-  observed.cache = cacheVerdict(response.headers);
+  observed.status = response.status
+  observed.cache = cacheVerdict(response.headers)
 
-  const key = pathOf(url.pathname);
+  const key = pathOf(url.pathname)
 
-  latest.delete(key);
-  latest.set(key, observed);
+  latest.delete(key)
+  latest.set(key, observed)
 
-  if (latest.size > KEPT) latest.delete(latest.keys().next().value!);
+  if (latest.size > KEPT) latest.delete(latest.keys().next().value!)
 
   if (!response.body) {
-    observed.finish();
+    observed.finish()
 
-    return response;
+    return response
   }
 
   // Finished when the last byte has gone, or the reader stopped asking.
@@ -123,21 +123,21 @@ export async function observeRender(
     new TransformStream<Uint8Array, Uint8Array>({
       flush: () => observed.finish(),
     }),
-  );
+  )
 
-  return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+  return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers })
 }
 
 async function answer(url: URL, manifest: RouteManifest): Promise<Response> {
-  const path = pathOf(url.searchParams.get("path") ?? "/");
-  const observed = latest.get(path);
+  const path = pathOf(url.searchParams.get('path') ?? '/')
+  const observed = latest.get(path)
 
   if (observed && !observed.finished) {
-    await Promise.race([observed.done, new Promise((resolve) => setTimeout(resolve, WAIT_MS))]);
+    await Promise.race([observed.done, new Promise((resolve) => setTimeout(resolve, WAIT_MS))])
   }
 
-  const matched = matchRoute(manifest, path);
-  const route = matched?.route ?? null;
+  const matched = matchRoute(manifest, path)
+  const route = matched?.route ?? null
   const report = describeRender({
     path,
     route: route
@@ -145,7 +145,7 @@ async function answer(url: URL, manifest: RouteManifest): Promise<Response> {
           component: route.component,
           revalidate: route.revalidate,
           ...(route.prerender === false ? { prerender: false as const } : {}),
-          unlisted: route.segments.some((segment) => segment.type !== "static") && !route.staticParams,
+          unlisted: route.segments.some((segment) => segment.type !== 'static') && !route.staticParams,
         }
       : null,
     reads: observed?.reads ?? [],
@@ -154,9 +154,9 @@ async function answer(url: URL, manifest: RouteManifest): Promise<Response> {
     status: observed?.status ?? 0,
     streaming: observed ? !observed.finished : false,
     unseen: !observed && route !== null,
-  });
+  })
 
   return new Response(JSON.stringify(report), {
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-  });
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  })
 }

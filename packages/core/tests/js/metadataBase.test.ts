@@ -81,7 +81,8 @@ describe('againstBase', () => {
 
 describe('relativeShareUrls', () => {
   // As React writes them: what the build reads back from a stored page.
-  const page = (head: string) => `<!DOCTYPE html><html><head>${head}</head><body><a href="/about">About</a></body></html>`
+  const page = (head: string) =>
+    `<!DOCTYPE html><html><head>${head}</head><body><a href="/about">About</a></body></html>`
 
   test('finds each share url left relative, by its tag', () => {
     const html = page(

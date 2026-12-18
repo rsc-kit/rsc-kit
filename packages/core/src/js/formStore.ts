@@ -16,17 +16,17 @@
 // caller's choice, and the store is what makes the choice available.
 
 export interface FormStore {
-  get(name: string): unknown;
-  all(): Record<string, unknown>;
-  set(name: string, value: unknown): void;
-  reset(values?: Record<string, unknown>): void;
+  get(name: string): unknown
+  all(): Record<string, unknown>
+  set(name: string, value: unknown): void
+  reset(values?: Record<string, unknown>): void
   /** Called for every change, with the name that changed. */
-  subscribe(listener: (name: string) => void): () => void;
+  subscribe(listener: (name: string) => void): () => void
 }
 
 export function createFormStore(initial: Record<string, unknown> = {}): FormStore {
-  let values = { ...initial };
-  const listeners = new Set<(name: string) => void>();
+  let values = { ...initial }
+  const listeners = new Set<(name: string) => void>()
 
   return {
     get: (name) => values[name],
@@ -34,21 +34,21 @@ export function createFormStore(initial: Record<string, unknown> = {}): FormStor
     set(name, value) {
       // Identity matters: useSyncExternalStore compares snapshots, and handing
       // back a value that did not change would still be a render.
-      if (Object.is(values[name], value)) return;
+      if (Object.is(values[name], value)) return
 
-      values = { ...values, [name]: value };
-      listeners.forEach((fn) => fn(name));
+      values = { ...values, [name]: value }
+      listeners.forEach((fn) => fn(name))
     },
     reset(next) {
-      values = { ...(next ?? initial) };
+      values = { ...(next ?? initial) }
       // No name, so everything listening hears it. `reset` is the one change
       // that is not about a field.
-      listeners.forEach((fn) => fn(""));
+      listeners.forEach((fn) => fn(''))
     },
     subscribe(listener) {
-      listeners.add(listener);
+      listeners.add(listener)
 
-      return () => listeners.delete(listener);
+      return () => listeners.delete(listener)
     },
-  };
+  }
 }

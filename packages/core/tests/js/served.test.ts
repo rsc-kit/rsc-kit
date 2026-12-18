@@ -61,7 +61,11 @@ describe('onRequest is told when the response is over', () => {
 
   test('the body arrives as it was sent, chunk by chunk', async () => {
     const stream = held()
-    const response = await observeServed(request(), async () => stream.response, () => {})
+    const response = await observeServed(
+      request(),
+      async () => stream.response,
+      () => {},
+    )
 
     stream.push('one ')
     stream.push('two')
@@ -103,7 +107,15 @@ describe('onRequest is told when the response is over', () => {
     const { calls, onRequest } = recorder()
     const boom = new Error('no route table')
 
-    await expect(observeServed(request(), async () => { throw boom }, onRequest)).rejects.toBe(boom)
+    await expect(
+      observeServed(
+        request(),
+        async () => {
+          throw boom
+        },
+        onRequest,
+      ),
+    ).rejects.toBe(boom)
 
     expect(calls).toHaveLength(1)
     expect(calls[0]).toMatchObject({ status: 500, aborted: false, error: boom })
@@ -112,7 +124,11 @@ describe('onRequest is told when the response is over', () => {
   test('a response with no body - a redirect - is over at once', async () => {
     const { calls, onRequest } = recorder()
 
-    await observeServed(request(), async () => new Response(null, { status: 303, headers: { location: '/' } }), onRequest)
+    await observeServed(
+      request(),
+      async () => new Response(null, { status: 303, headers: { location: '/' } }),
+      onRequest,
+    )
 
     expect(calls).toHaveLength(1)
     expect(calls[0]).toMatchObject({ status: 303, aborted: false })
@@ -135,7 +151,9 @@ describe('what onRequest is given', () => {
       headers: { 'CF-Ray': 'abc', cookie: 'session=1', authorization: 'Bearer x' },
     })
 
-    await (await observeServed(withHeaders, async () => new Response('ok'), onRequest, ['CF-Ray', 'x-request-id'])).text()
+    await (
+      await observeServed(withHeaders, async () => new Response('ok'), onRequest, ['CF-Ray', 'x-request-id'])
+    ).text()
 
     expect(calls[0].headers).toEqual({ 'cf-ray': 'abc' })
     expect(Object.isFrozen(calls[0].headers)).toBe(true)
@@ -155,9 +173,13 @@ describe('a logger that fails does not fail the page', () => {
   test('a throw is reported, and the body is still sent', async () => {
     consoleError = spyOn(console, 'error').mockImplementation(() => {})
 
-    const response = await observeServed(request(), async () => new Response('the page'), () => {
-      throw new Error('logger down')
-    })
+    const response = await observeServed(
+      request(),
+      async () => new Response('the page'),
+      () => {
+        throw new Error('logger down')
+      },
+    )
 
     expect(await response.text()).toBe('the page')
     expect(consoleError).toHaveBeenCalled()
@@ -166,7 +188,11 @@ describe('a logger that fails does not fail the page', () => {
   test('a rejection is reported too, and never awaited', async () => {
     consoleError = spyOn(console, 'error').mockImplementation(() => {})
 
-    const response = await observeServed(request(), async () => new Response('the page'), () => new Promise((_, reject) => setTimeout(() => reject(new Error('later')), 5)))
+    const response = await observeServed(
+      request(),
+      async () => new Response('the page'),
+      () => new Promise((_, reject) => setTimeout(() => reject(new Error('later')), 5)),
+    )
 
     expect(await response.text()).toBe('the page')
     await Bun.sleep(20)
@@ -228,7 +254,11 @@ describe('a response may be quiet for as long as it takes, under Bun', () => {
     expect(redirect.set).toEqual([0, 10])
 
     const threw = underBun()
-    await expect(quietAllowed(threw.request, async () => { throw new Error('boom') })).rejects.toThrow('boom')
+    await expect(
+      quietAllowed(threw.request, async () => {
+        throw new Error('boom')
+      }),
+    ).rejects.toThrow('boom')
     expect(threw.set).toEqual([0, 10])
   })
 

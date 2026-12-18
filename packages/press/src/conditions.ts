@@ -52,7 +52,11 @@ export interface Derivation {
 export type Read = (name: string) => string | boolean
 
 /** Whether a value matches `is` or `not`, or with neither, is filled in or switched on. */
-function matches(actual: string | boolean | Scalar | null | undefined, is: Scalar | Scalar[] | undefined, not: Scalar | Scalar[] | undefined): boolean {
+function matches(
+  actual: string | boolean | Scalar | null | undefined,
+  is: Scalar | Scalar[] | undefined,
+  not: Scalar | Scalar[] | undefined,
+): boolean {
   const text = actual === null || actual === undefined ? '' : String(actual)
   const listed = (values: Scalar | Scalar[]) => ([] as Scalar[]).concat(values).map(String).includes(text)
 
@@ -71,7 +75,10 @@ export function holds(condition: Condition, read: Read, situation?: Situation): 
   if ('all' in condition) return condition.all.every((inner) => holds(inner, read, situation))
   if ('any' in condition) return condition.any.some((inner) => holds(inner, read, situation))
   if ('when' in condition) return matches(read(condition.when), condition.is, condition.not)
-  if (!situation) throw new Error(`[press] a condition on ${'fact' in condition ? `the fact ${condition.fact}` : 'editing'} reached the browser unsettled`)
+  if (!situation)
+    throw new Error(
+      `[press] a condition on ${'fact' in condition ? `the fact ${condition.fact}` : 'editing'} reached the browser unsettled`,
+    )
   if ('editing' in condition) return condition.editing === situation.editing
 
   return matches(situation.facts[condition.fact], condition.is, condition.not)
@@ -96,14 +103,21 @@ export interface Conditional {
  */
 export function resolved(fields: readonly Conditional[], raw: Read): { read: Read; off: ReadonlySet<string> } {
   const toggles = new Set(fields.filter((field) => field.type === 'toggle').map((field) => field.name))
-  const reader = (off: ReadonlySet<string>): Read => (name) => (off.has(name) ? toggles.has(name) ? false : '' : raw(name))
+  const reader =
+    (off: ReadonlySet<string>): Read =>
+    (name) =>
+      off.has(name) ? (toggles.has(name) ? false : '') : raw(name)
   let off: ReadonlySet<string> = new Set()
 
   for (let round = 0; round <= fields.length; round++) {
     const read = reader(off)
     const next = new Set(
       fields
-        .filter((field) => (field.visible !== undefined && !holds(field.visible, read)) || (field.disabled !== undefined && holds(field.disabled, read)))
+        .filter(
+          (field) =>
+            (field.visible !== undefined && !holds(field.visible, read)) ||
+            (field.disabled !== undefined && holds(field.disabled, read)),
+        )
         .map((field) => field.name),
     )
 
@@ -129,7 +143,9 @@ export function settle(condition: Condition, situation: Situation): Condition {
   if ('fact' in condition || 'editing' in condition) return holds(condition, () => '', situation) ? ALWAYS : NEVER
 
   const every = 'all' in condition
-  const parts = (every ? condition.all : condition.any).map((inner) => settle(inner, situation)).filter((inner) => !isDecided(inner, every))
+  const parts = (every ? condition.all : condition.any)
+    .map((inner) => settle(inner, situation))
+    .filter((inner) => !isDecided(inner, every))
 
   if (parts.some((inner) => isDecided(inner, !every))) return every ? NEVER : ALWAYS
   if (parts.length === 1) return parts[0]!
@@ -139,7 +155,9 @@ export function settle(condition: Condition, situation: Situation): Condition {
 
 /** ALWAYS when `as` is true, NEVER when it is false. */
 function isDecided(condition: Condition, as: boolean): boolean {
-  const parts = as ? (condition as { all?: readonly Condition[] }).all : (condition as { any?: readonly Condition[] }).any
+  const parts = as
+    ? (condition as { all?: readonly Condition[] }).all
+    : (condition as { any?: readonly Condition[] }).any
 
   return Array.isArray(parts) && parts.length === 0 && Object.keys(condition).length === 1
 }
@@ -170,21 +188,34 @@ export function slugify(text: string): string {
     .replace(/^-+|-+$/g, '')
 }
 
-
 /**
  * A block's field as it is posted: named under its block, `content.2.title`,
  * and its conditions and slug reading the fields of the same block. The
  * server reads a post by this and the browser draws by it, so the two agree.
  */
 export function inBlock<
-  F extends { name: string; visible?: Condition; disabled?: Condition; requiredWhen?: Condition; from?: Derivation; options?: { visible?: Condition }[]; where?: Record<string, string> },
+  F extends {
+    name: string
+    visible?: Condition
+    disabled?: Condition
+    requiredWhen?: Condition
+    from?: Derivation
+    options?: { visible?: Condition }[]
+    where?: Record<string, string>
+  },
 >(inner: F, prefix: string): F {
   return {
     ...inner,
     ...(inner.options?.some((option) => option.visible)
-      ? { options: inner.options.map((option) => (option.visible ? { ...option, visible: within(option.visible, prefix) } : option)) }
+      ? {
+          options: inner.options.map((option) =>
+            option.visible ? { ...option, visible: within(option.visible, prefix) } : option,
+          ),
+        }
       : {}),
-    ...(inner.where ? { where: Object.fromEntries(Object.entries(inner.where).map(([column, field]) => [column, prefix + field])) } : {}),
+    ...(inner.where
+      ? { where: Object.fromEntries(Object.entries(inner.where).map(([column, field]) => [column, prefix + field])) }
+      : {}),
     name: prefix + inner.name,
     ...(inner.visible ? { visible: within(inner.visible, prefix) } : {}),
     ...(inner.disabled ? { disabled: within(inner.disabled, prefix) } : {}),

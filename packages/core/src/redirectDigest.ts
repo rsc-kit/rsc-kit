@@ -43,11 +43,7 @@ export class RedirectSignal extends Error {
 }
 
 export function isRedirectSignal(error: unknown): error is RedirectSignal {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    (error as Record<symbol, unknown>)[MARK] === true
-  )
+  return typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[MARK] === true
 }
 
 /**

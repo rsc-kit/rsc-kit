@@ -79,7 +79,12 @@ function installDecoder() {
 
     const decoder = new TextDecoder()
     let rest = decoder.decode(first.value, { stream: true })
-    const root = { get text() { return rest }, done: false }
+    const root = {
+      get text() {
+        return rest
+      },
+      done: false,
+    }
 
     void (async () => {
       for (;;) {
@@ -134,7 +139,7 @@ describe('a click that takes a prefetch still arriving', () => {
     await going
     await tick()
 
-    expect((shown[0].tree as { text: string; done: boolean })).toMatchObject({ text: 'shell and the data', done: true })
+    expect(shown[0].tree as { text: string; done: boolean }).toMatchObject({ text: 'shell and the data', done: true })
   })
 
   test('asks the server once: the click is the prefetch, followed', async () => {
@@ -162,7 +167,7 @@ describe('a click that takes a prefetch still arriving', () => {
     pages['/tab'].end()
     await tick()
 
-    expect((shown[0].tree as { text: string; done: boolean })).toMatchObject({ text: 'one two three four', done: true })
+    expect(shown[0].tree as { text: string; done: boolean }).toMatchObject({ text: 'one two three four', done: true })
   })
 
   test('a pointer leaving the link after the click does not cut the page short', async () => {
@@ -180,7 +185,7 @@ describe('a click that takes a prefetch still arriving', () => {
     await tick()
 
     expect(sent).toEqual(['/tab'])
-    expect((shown[0].tree as { text: string; done: boolean })).toMatchObject({ text: 'shell and the data', done: true })
+    expect(shown[0].tree as { text: string; done: boolean }).toMatchObject({ text: 'shell and the data', done: true })
   })
 
   test('is stopped, like a request of its own, when another navigation overtakes it before it showed', async () => {

@@ -15,9 +15,9 @@
 // The file layout matches the one Laravel writes, so both hosts serve the same
 // shapes and anything that reads them works for either.
 
-import type { ManifestRoute, RouteManifest } from "./manifest.js";
-import { withRedirect } from "./redirect.js";
-import { withCache } from "./cache.js";
+import type { ManifestRoute, RouteManifest } from './manifest.js'
+import { withRedirect } from './redirect.js'
+import { withCache } from './cache.js'
 import {
   cacheTagsRead,
   keepTagsAtBuild,
@@ -26,9 +26,9 @@ import {
   requestReadWhere,
   requestWasRead,
   withRequest,
-} from "./request.js";
-import { buildAnswerer, withBuildCalls } from "./buildScope.js";
-import { watchNondeterminism, whileRendering } from "./nondeterminism.js";
+} from './request.js'
+import { buildAnswerer, withBuildCalls } from './buildScope.js'
+import { watchNondeterminism, whileRendering } from './nondeterminism.js'
 
 /** What a prerenderer needs from the built bundle, beyond serving a request. */
 /**
@@ -37,7 +37,7 @@ import { watchNondeterminism, whileRendering } from "./nondeterminism.js";
  * Short on purpose: the question is whether anything painted, not what. See
  * the call site.
  */
-const ROOT_FALLBACK_BUDGET_MS = 200;
+const ROOT_FALLBACK_BUDGET_MS = 200
 
 /**
  * How many routes render at once.
@@ -53,7 +53,7 @@ const ROOT_FALLBACK_BUDGET_MS = 200;
  * jobs, and it shares a laptop with the test suite that renders its own
  * fixtures, where six was enough to turn a two-second budget into a timeout.
  */
-const DEFAULT_PRERENDER_CONCURRENCY = 4;
+const DEFAULT_PRERENDER_CONCURRENCY = 4
 
 /**
  * How many routes may be in flight at all, working or waiting.
@@ -63,7 +63,7 @@ const DEFAULT_PRERENDER_CONCURRENCY = 4;
  * not a core, but each is still a render held in memory, so there is a
  * ceiling - high enough that a build is never queued behind its own waits.
  */
-const PRERENDER_IN_FLIGHT_LIMIT = 256;
+const PRERENDER_IN_FLIGHT_LIMIT = 256
 
 /**
  * The client components the engine itself puts around every page when the
@@ -73,14 +73,14 @@ const PRERENDER_IN_FLIGHT_LIMIT = 256;
  * else in the list is the app's, and needs the runtime.
  */
 const RUNTIME_OWN = new Set([
-  "DefaultRouteError",
-  "DocumentTitle",
-  "LoadingBoundary",
-  "PathnameProvider",
-  "RouteErrorBoundary",
-  "SegmentBoundary",
-  "SlotBoundary",
-]);
+  'DefaultRouteError',
+  'DocumentTitle',
+  'LoadingBoundary',
+  'PathnameProvider',
+  'RouteErrorBoundary',
+  'SegmentBoundary',
+  'SlotBoundary',
+])
 
 /**
  * The one line the bootstrap would have run for the worker, for a document
@@ -89,7 +89,7 @@ const RUNTIME_OWN = new Set([
  * no closing body tag is left alone.
  */
 const WORKER_REGISTRATION =
-  "<script>'serviceWorker'in navigator&&addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})</script>";
+  "<script>'serviceWorker'in navigator&&addEventListener('load',function(){navigator.serviceWorker.register('/sw.js').catch(function(){})})</script>"
 
 /**
  * Every `<link rel="stylesheet">` whose source the reader answers for,
@@ -104,46 +104,35 @@ const WORKER_REGISTRATION =
  * without blocking a paint, and never applies it to the screen, so the
  * cascade is the `<style>`'s alone.
  */
-export function withInlineStylesheets(
-  html: string,
-  read: (href: string) => string | null,
-  hydrates = false,
-): string {
+export function withInlineStylesheets(html: string, read: (href: string) => string | null, hydrates = false): string {
   return html.replace(/<link\b[^>]*\brel="stylesheet"[^>]*>/g, (tag) => {
-    const href = /\bhref="([^"]+)"/.exec(tag)?.[1];
+    const href = /\bhref="([^"]+)"/.exec(tag)?.[1]
     // A link with a media query of its own applies only sometimes; inlined,
     // it would apply always.
-    const css = href && !/\bmedia=/.test(tag) ? read(href) : null;
+    const css = href && !/\bmedia=/.test(tag) ? read(href) : null
 
-    if (css === null) return tag;
-    if (!hydrates) return `<style>${css}</style>`;
+    if (css === null) return tag
+    if (!hydrates) return `<style>${css}</style>`
 
-    return `<style>${css}</style>` + tag.replace(/\s*\/?>$/, ' media="print">');
-  });
+    return `<style>${css}</style>` + tag.replace(/\s*\/?>$/, ' media="print">')
+  })
 }
 
 export function withWorkerRegistration(html: string): string {
-  const at = html.lastIndexOf("</body>");
+  const at = html.lastIndexOf('</body>')
 
-  return at === -1
-    ? html
-    : html.slice(0, at) + WORKER_REGISTRATION + html.slice(at);
+  return at === -1 ? html : html.slice(0, at) + WORKER_REGISTRATION + html.slice(at)
 }
 
 export interface PrerenderEngine {
-  manifest?(): RouteManifest;
+  manifest?(): RouteManifest
   /**
    * A route.ts, answered. Optional: a bundle built before api routes existed
    * has none, and the build then simply stores no route.
    */
-  handleApiRoute?(
-    name: string,
-    request: Request,
-    params: Record<string, string>,
-    allow: string,
-  ): Promise<Response>;
+  handleApiRoute?(name: string, request: Request, params: Record<string, string>, allow: string): Promise<Response>
   /** `params` are the values the layouts above have chosen; a bundle that predates them ignores the argument. */
-  getStaticParams?(component: string, params?: Record<string, string>): Promise<Record<string, string>[] | null>;
+  getStaticParams?(component: string, params?: Record<string, string>): Promise<Record<string, string>[] | null>
   handleRscPprShell(
     component: string,
     props?: Record<string, unknown>,
@@ -162,9 +151,9 @@ export interface PrerenderEngine {
      */
     onQuiet?: () => void,
   ): Promise<{
-    shellHtml: string;
-    timedOut: boolean;
-    usedDynamicApis: boolean;
+    shellHtml: string
+    timedOut: boolean
+    usedDynamicApis: boolean
     /**
      * The host calls this render made, by name.
      *
@@ -172,8 +161,8 @@ export interface PrerenderEngine {
      * than only that something did. Optional: an engine built before this
      * existed reports nothing, and the line is printed without a reason.
      */
-    dynamicBecause?: string[];
-    error?: string;
+    dynamicBecause?: string[]
+    error?: string
     /**
      * Where the render stopped, when it stopped — React's own resumable state.
      *
@@ -182,7 +171,7 @@ export interface PrerenderEngine {
      * shell is then served the way it always was: holes filled by the client
      * after hydration rather than resumed at the origin.
      */
-    postponed?: unknown;
+    postponed?: unknown
     /**
      * Anything that failed while producing the shell, including a rejection a
      * Suspense boundary caught.
@@ -192,8 +181,8 @@ export interface PrerenderEngine {
      * unreachable looked complete and its loading state was frozen as a
      * finished page.
      */
-    renderFailure?: string;
-  }>;
+    renderFailure?: string
+  }>
   handleRsc(
     component: string,
     props?: Record<string, unknown>,
@@ -214,13 +203,13 @@ export interface PrerenderEngine {
      */
     canReachHost?: boolean,
   ): Promise<{
-    body: string;
-    rscPayload: string;
-    clientComponents: string[];
+    body: string
+    rscPayload: string
+    clientComponents: string[]
     /** A server action is in the tree - a form or a client prop - so a runtime is needed to submit it. */
-    serverReferences?: boolean;
-    usedDynamicApis?: boolean;
-  }>;
+    serverReferences?: boolean
+    usedDynamicApis?: boolean
+  }>
   handleRscPayload(
     component: string,
     props?: Record<string, unknown>,
@@ -229,18 +218,18 @@ export interface PrerenderEngine {
     parallelSlots?: Record<string, string>,
     from?: number,
     pageKey?: string,
-  ): Promise<{ rscPayload: string }>;
+  ): Promise<{ rscPayload: string }>
 }
 
 export interface PrerenderOptions {
-  engine: PrerenderEngine;
+  engine: PrerenderEngine
   /**
    * The app has a service worker. A page stored without the bootstrap has
    * nothing to register it, so one line is put in its place - the worker is
    * for the second visit, and a visitor who lands on such a page first should
    * still get one.
    */
-  serviceWorker?: boolean;
+  serviceWorker?: boolean
   /**
    * A stylesheet's source, by the href the document links it with, or null
    * to leave the link alone. A page stored without the runtime has nothing
@@ -250,7 +239,7 @@ export interface PrerenderOptions {
    * files; a page with the runtime keeps its link, because React expects to
    * find it in the DOM.
    */
-  stylesheet?: (href: string) => string | null;
+  stylesheet?: (href: string) => string | null
   /**
    * Where the output goes, as a sink rather than a directory.
    *
@@ -259,9 +248,9 @@ export interface PrerenderOptions {
    * that supplies a reader should be able to supply the matching writer —
    * and because a test can hand it a Map instead of a temp directory.
    */
-  write: (name: string, contents: string) => Promise<void> | void;
+  write: (name: string, contents: string) => Promise<void> | void
   /** The route table. Defaults to the one the bundle carries. */
-  manifest?: RouteManifest;
+  manifest?: RouteManifest
   /**
    * Props for a page at build time.
    *
@@ -269,10 +258,7 @@ export interface PrerenderOptions {
    * only a request can supply is exactly what makes it un-freezable. Defaults
    * to the url params alone.
    */
-  props?: (
-    route: ManifestRoute,
-    params: Record<string, string>,
-  ) => Record<string, unknown>;
+  props?: (route: ManifestRoute, params: Record<string, string>) => Record<string, unknown>
   /**
    * How many routes to render at once. Defaults to 4; 1 renders sequentially.
    *
@@ -282,23 +268,23 @@ export interface PrerenderOptions {
    * when the pages talk to something that will not enjoy many concurrent
    * callers — a local database, a rate-limited API.
    */
-  concurrency?: number;
+  concurrency?: number
   /** Identifies the build in what gets written, so a stale page can be spotted. */
-  version?: string;
+  version?: string
   /** Called as each url is decided, for build output. */
-  onResult?: (result: PrerenderResult) => void;
+  onResult?: (result: PrerenderResult) => void
 }
 
 /** What React says when a server component hands the browser something it cannot send. */
 const UNSENDABLE =
-  /Functions cannot be passed directly to Client Components|Event handlers cannot be passed to Client Component props|Client Functions cannot be passed|Classes or other objects with methods|Only plain objects(?:, and a few built-ins,)? can be passed to Client Components/;
+  /Functions cannot be passed directly to Client Components|Event handlers cannot be passed to Client Component props|Client Functions cannot be passed|Classes or other objects with methods|Only plain objects(?:, and a few built-ins,)? can be passed to Client Components/
 
 /** What a runtime says when the other end was not there. */
 const UNREACHABLE =
-  /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|Unable to connect|fetch failed|getaddrinfo|connection (?:refused|terminated|timed out)/i;
+  /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNRESET|Unable to connect|fetch failed|getaddrinfo|connection (?:refused|terminated|timed out)/i
 
 /** A backend that failed a call the build made, or went away during one. */
-const HOST_CALL = /Host call "|rpc\("[^"]*"\) failed: |The backend's build process /;
+const HOST_CALL = /Host call "|rpc\("[^"]*"\) failed: |The backend's build process /
 
 /**
  * What to do about routes that threw while the build rendered them, by what
@@ -306,67 +292,69 @@ const HOST_CALL = /Host call "|rpc\("[^"]*"\) failed: |The backend's build proce
  * page needs reachable from the build - and an app missing a "use client" was
  * sent to look at whether its backend was running.
  */
-export function renderFailureAdvice(failures: readonly { url: string; reason: string | null; revalidate?: number | null }[]): string {
-  const of = (kind: (reason: string) => boolean) => failures.filter((f) => kind(f.reason ?? ""));
-  const unsendable = of((reason) => UNSENDABLE.test(reason));
-  const backend = of((reason) => HOST_CALL.test(reason));
-  const unreachable = of((reason) => !UNSENDABLE.test(reason) && !HOST_CALL.test(reason) && UNREACHABLE.test(reason));
-  const other = of((reason) => !UNSENDABLE.test(reason) && !HOST_CALL.test(reason) && !UNREACHABLE.test(reason));
-  const names = (routes: typeof failures) => routes.map((f) => f.url).join(", ");
-  const advice: string[] = [];
+export function renderFailureAdvice(
+  failures: readonly { url: string; reason: string | null; revalidate?: number | null }[],
+): string {
+  const of = (kind: (reason: string) => boolean) => failures.filter((f) => kind(f.reason ?? ''))
+  const unsendable = of((reason) => UNSENDABLE.test(reason))
+  const backend = of((reason) => HOST_CALL.test(reason))
+  const unreachable = of((reason) => !UNSENDABLE.test(reason) && !HOST_CALL.test(reason) && UNREACHABLE.test(reason))
+  const other = of((reason) => !UNSENDABLE.test(reason) && !HOST_CALL.test(reason) && !UNREACHABLE.test(reason))
+  const names = (routes: typeof failures) => routes.map((f) => f.url).join(', ')
+  const advice: string[] = []
 
   if (unsendable.length > 0) {
     advice.push(
       `${names(unsendable)}: a server component passed a client component something the browser\n` +
         "can't be sent: a function, or an object that isn't plain data. The error above names\n" +
-        "the prop. If it belongs in the browser - an event handler, or the function inside a\n" +
+        'the prop. If it belongs in the browser - an event handler, or the function inside a\n' +
         '<Form> - put "use client" at the top of the file that writes it. If it runs on the\n' +
         'server, make it a "use server" action. An object: pass its fields instead.',
-    );
+    )
   }
 
   if (backend.length > 0) {
     advice.push(
       `${names(backend)}: the backend failed a call the build made. The build asks it what rpc()\n` +
-        "answers, so data that is the same for everyone is stored with the page. Give the build\n" +
-        "what the backend needs - its database, its environment. Or put `await connection()`\n" +
-        "before the call: that part renders per request, and the rest of the page is still\n" +
-        "stored. `hostManifest: { calls: false }` in rscKit({}) stops the build asking at all.",
-    );
+        'answers, so data that is the same for everyone is stored with the page. Give the build\n' +
+        'what the backend needs - its database, its environment. Or put `await connection()`\n' +
+        'before the call: that part renders per request, and the rest of the page is still\n' +
+        'stored. `hostManifest: { calls: false }` in rscKit({}) stops the build asking at all.',
+    )
   }
 
   if (unreachable.length > 0) {
     advice.push(
       `${names(unreachable)}: the build couldn't reach something the page reads. Prerendering runs your\n` +
-        "app, so a database or an API it calls has to be running and reachable while you build.\n" +
-        "Or put `await connection()` before the read: that part renders per request, and the\n" +
-        "rest of the page is still stored.",
-    );
+        'app, so a database or an API it calls has to be running and reachable while you build.\n' +
+        'Or put `await connection()` before the read: that part renders per request, and the\n' +
+        'rest of the page is still stored.',
+    )
   }
 
   if (other.length > 0) {
     advice.push(
       `${names(other)}: the page threw the error above while it rendered, and would for a visitor too\n` +
-        "unless it needs something only a running server has. If it does, put\n" +
-        "`await connection()` before that read: that part renders per request, and the rest\n" +
-        "of the page is still stored.",
-    );
+        'unless it needs something only a running server has. If it does, put\n' +
+        '`await connection()` before that read: that part renders per request, and the rest\n' +
+        'of the page is still stored.',
+    )
   }
 
   // `await connection()` makes a revalidate page per request, never kept,
   // which is not what it asked for. Rendered on its first visit and kept
   // from there is.
-  const kept = failures.filter((f) => (f.revalidate ?? 0) > 0);
+  const kept = failures.filter((f) => (f.revalidate ?? 0) > 0)
 
   if (kept.length > 0) {
     advice.push(
       `${names(kept)}: exports revalidate. To render it on its first visit instead of at build, and\n` +
-        "keep it from there, add `export const prerender = false` beside revalidate. A host whose\n" +
+        'keep it from there, add `export const prerender = false` beside revalidate. A host whose\n' +
         "builds are never given the app's database can set RSC_PRERENDER=0 for the whole build.",
-    );
+    )
   }
 
-  return advice.join("\n\n");
+  return advice.join('\n\n')
 }
 
 /**
@@ -377,7 +365,7 @@ export function renderFailureAdvice(failures: readonly { url: string; reason: st
  * to be forgotten. Every route is either stored or has said it will not be.
  */
 export class NotPrerenderable extends Error {
-  public readonly routes: PrerenderResult[];
+  public readonly routes: PrerenderResult[]
 
   constructor(routes: PrerenderResult[]) {
     // Two different problems arrive here, and the advice for one is useless for
@@ -385,63 +373,55 @@ export class NotPrerenderable extends Error {
     // boundary; a page whose render threw needs whatever it was reaching for.
     // A revalidate page is refused for its own reason - what it read cannot
     // be kept for everyone - and the way out is not a boundary.
-    const kept = routes.filter((r) => r.revalidate);
-    const threw = routes.filter((r) =>
-      !r.revalidate && r.reason?.startsWith("could not be rendered"),
-    );
-    const unpaintable = routes.filter(
-      (r) => !r.revalidate && !r.reason?.startsWith("could not be rendered"),
-    );
+    const kept = routes.filter((r) => r.revalidate)
+    const threw = routes.filter((r) => !r.revalidate && r.reason?.startsWith('could not be rendered'))
+    const unpaintable = routes.filter((r) => !r.revalidate && !r.reason?.startsWith('could not be rendered'))
 
-    const advice: string[] = [];
+    const advice: string[] = []
 
     if (kept.length > 0) {
       advice.push(
-        "These export revalidate, so the build renders each one and serves that copy to\n" +
-          "every visitor until it is revalidate seconds old:\n\n" +
-          kept.map((r) => `  ${r.url} — ${r.reason}`).join("\n") +
-          "\n\n" +
+        'These export revalidate, so the build renders each one and serves that copy to\n' +
+          'every visitor until it is revalidate seconds old:\n\n' +
+          kept.map((r) => `  ${r.url} — ${r.reason}`).join('\n') +
+          '\n\n' +
           KEPT_ADVICE,
-      );
+      )
     }
 
     if (unpaintable.length > 0) {
       advice.push(
-        "These read request data — params, headers, cookies, or the host — above\n" +
-          "every Suspense boundary, so nothing can paint without it:\n\n" +
-          unpaintable
-            .map((r) => `  ${r.url} — ${r.reason ?? "nothing to paint"}`)
-            .join("\n") +
-          "\n\nPut the part that waits inside <Suspense>, or add a loading.tsx beside\n" +
-          "the page, so there is something to store while the rest arrives.",
-      );
+        'These read request data — params, headers, cookies, or the host — above\n' +
+          'every Suspense boundary, so nothing can paint without it:\n\n' +
+          unpaintable.map((r) => `  ${r.url} — ${r.reason ?? 'nothing to paint'}`).join('\n') +
+          '\n\nPut the part that waits inside <Suspense>, or add a loading.tsx beside\n' +
+          'the page, so there is something to store while the rest arrives.',
+      )
     }
 
     if (threw.length > 0) {
       advice.push(
-        "These failed while rendering:\n\n" +
-          threw.map((r) => `  ${r.url} — ${r.reason}`).join("\n") +
-          "\n\n" +
+        'These failed while rendering:\n\n' +
+          threw.map((r) => `  ${r.url} — ${r.reason}`).join('\n') +
+          '\n\n' +
           renderFailureAdvice(threw) +
           // The host call is the one read a build with no backend to ask never
           // has to make. When it has one, the calls are the reads.
-          (!buildAnswerer() && threw.some((r) => UNREACHABLE.test(r.reason ?? "") && !UNSENDABLE.test(r.reason ?? ""))
-            ? "\n\nReaching for data through the host — `await rpc(...)` — avoids this\n" +
-              "entirely: the build stubs that call, so the page freezes a shell\n" +
-              "without the data being available."
-            : ""),
-      );
+          (!buildAnswerer() && threw.some((r) => UNREACHABLE.test(r.reason ?? '') && !UNSENDABLE.test(r.reason ?? ''))
+            ? '\n\nReaching for data through the host — `await rpc(...)` — avoids this\n' +
+              'entirely: the build stubs that call, so the page freezes a shell\n' +
+              'without the data being available.'
+            : ''),
+      )
     }
 
-    super(
-      "Some routes could not be prerendered.\n\n" + advice.join("\n\n") + "\n",
-    );
-    this.name = "NotPrerenderable";
-    this.routes = routes;
+    super('Some routes could not be prerendered.\n\n' + advice.join('\n\n') + '\n')
+    this.name = 'NotPrerenderable'
+    this.routes = routes
 
     // Not enumerable: Vite prints an error's own properties under its stack,
     // and this list is the message again, as an object dump.
-    Object.defineProperty(this, "routes", { value: routes, enumerable: false });
+    Object.defineProperty(this, 'routes', { value: routes, enumerable: false })
   }
 }
 
@@ -451,25 +431,25 @@ export class NotPrerenderable extends Error {
  * or it belongs to the server it runs on.
  */
 export const KEPT_ADVICE =
-  "A page that is different for each visitor cannot be kept for all of them: take revalidate\n" +
-  "off and put `await connection()` where it reads, and it renders per request. A page whose\n" +
-  "output depends on where it runs - an environment variable the server sets, a database or\n" +
-  "a backend only the server can reach - can skip the build with `export const prerender = false`:\n" +
-  "it is rendered on its first visit instead, then kept as before.";
+  'A page that is different for each visitor cannot be kept for all of them: take revalidate\n' +
+  'off and put `await connection()` where it reads, and it renders per request. A page whose\n' +
+  'output depends on where it runs - an environment variable the server sets, a database or\n' +
+  'a backend only the server can reach - can skip the build with `export const prerender = false`:\n' +
+  'it is rendered on its first visit instead, then kept as before.'
 
 /** What a revalidate page's build copy says about itself, beside it. */
 export interface KeptAtBuildMeta {
   /** Seconds it is fresh for, from builtAt. */
-  revalidate: number;
+  revalidate: number
   /** When its render started, in ms: its Age counts from here. */
-  builtAt: number;
+  builtAt: number
   /** The tags of every cache() answer it used: a version newer than builtAt is a change it has not seen. */
-  tags: string[];
+  tags: string[]
   /** The build that wrote it, which is the only one that may serve it. */
-  version: string | null;
+  version: string | null
   /** The layouts it was rendered under, outermost first: which payload variant fits a client. */
-  layouts: string[];
-  component: string;
+  layouts: string[]
+  component: string
 }
 
 /**
@@ -481,16 +461,16 @@ export interface KeptAtBuildMeta {
  * as its revalidate. One spelling, for the build that writes these and the
  * host that reads them.
  */
-export function keptAtBuildName(key: string, what: "html" | "meta" | number): string {
-  if (what === "html") return `${key}.isr.html`;
-  if (what === "meta") return `${key}.isr.json`;
+export function keptAtBuildName(key: string, what: 'html' | 'meta' | number): string {
+  if (what === 'html') return `${key}.isr.html`
+  if (what === 'meta') return `${key}.isr.json`
 
-  return what > 0 ? `${key}.isr.seg${what}.flight` : `${key}.isr.flight`;
+  return what > 0 ? `${key}.isr.seg${what}.flight` : `${key}.isr.flight`
 }
 
 export interface PrerenderResult {
-  url: string;
-  component: string;
+  url: string
+  component: string
   /**
    * frozen — the whole page is on disk.
    * kept — a revalidate page, rendered whole into a copy served until it is
@@ -510,13 +490,13 @@ export interface PrerenderResult {
    * has no boundary to move: it either depends on the request or it does not,
    * and depending on it is the ordinary case rather than a mistake.
    */
-  type: "frozen" | "kept" | "shell" | "blocked" | "error" | "dynamic";
-  reason: string | null;
+  type: 'frozen' | 'kept' | 'shell' | 'blocked' | 'error' | 'dynamic'
+  reason: string | null
   /**
    * The page's revalidate, when it has one: its outcome is the kept copy's,
    * never a frozen page's. Absent for every other route.
    */
-  revalidate?: number;
+  revalidate?: number
   /**
    * Something worth knowing that is not a failure.
    *
@@ -525,9 +505,9 @@ export interface PrerenderResult {
    * caught it belongs to the whole app rather than to this page, and every
    * page in the app shows the same thing while this one's data arrives.
    */
-  warning?: string;
+  warning?: string
   /** A fact about how it was stored that is neither a reason nor a warning. */
-  note?: string;
+  note?: string
 }
 
 /**
@@ -537,7 +517,7 @@ export interface PrerenderResult {
  * every param is this. The resume uses it too - the tree above the holes
  * has to be the one the shell froze; see the host.
  */
-export const PARAM_PLACEHOLDER = "_";
+export const PARAM_PLACEHOLDER = '_'
 
 /**
  * The file name a route's shell is stored under, with params standing in for
@@ -548,21 +528,19 @@ export const PARAM_PLACEHOLDER = "_";
  * route matches, including the ones the app never listed.
  */
 export function patternKey(route: ManifestRoute): string {
-  const parts = route.segments.map((s) =>
-    s.type === "static" ? s.value : `_${s.value}_`,
-  );
+  const parts = route.segments.map((s) => (s.type === 'static' ? s.value : `_${s.value}_`))
 
-  return parts.join("/") || "index";
+  return parts.join('/') || 'index'
 }
 
 /** Close a document the render was aborted in the middle of. */
 export function closeDocument(html: string): string {
-  let out = html;
+  let out = html
 
-  if (!/<\/body>/i.test(out) && /<body/i.test(out)) out += "</body>";
-  if (!/<\/html>/i.test(out) && /<html/i.test(out)) out += "</html>";
+  if (!/<\/body>/i.test(out) && /<body/i.test(out)) out += '</body>'
+  if (!/<\/html>/i.test(out) && /<html/i.test(out)) out += '</html>'
 
-  return out;
+  return out
 }
 
 /**
@@ -585,34 +563,30 @@ export function closeDocument(html: string): string {
  * three states costs them a translation for nothing.
  */
 export function legend(results: { type: string }[]): string {
-  const has = (type: string) => results.some((r) => r.type === type);
-  const lines: string[] = [];
+  const has = (type: string) => results.some((r) => r.type === type)
+  const lines: string[] = []
 
-  if (has("frozen")) {
-    lines.push("  \u25CB  (Static)             prerendered as static content");
+  if (has('frozen')) {
+    lines.push('  \u25CB  (Static)             prerendered as static content')
   }
 
-  if (has("kept")) {
-    lines.push("  \u21BB  (ISR)                prerendered, then refreshed every revalidate seconds");
+  if (has('kept')) {
+    lines.push('  \u21BB  (ISR)                prerendered, then refreshed every revalidate seconds')
   }
 
-  if (has("shell")) {
-    lines.push(
-      "  \u25D0  (Partial Prerender)  prerendered as static HTML with dynamic server-streamed content",
-    );
+  if (has('shell')) {
+    lines.push('  \u25D0  (Partial Prerender)  prerendered as static HTML with dynamic server-streamed content')
   }
 
-  if (has("dynamic")) {
-    lines.push("  \u0192  (Dynamic)            server-rendered on demand");
+  if (has('dynamic')) {
+    lines.push('  \u0192  (Dynamic)            server-rendered on demand')
   }
 
-  if (has("error") || has("blocked")) {
-    lines.push(
-      "  \u2717  (Failed)             did not render, or painted nothing — the build stops here",
-    );
+  if (has('error') || has('blocked')) {
+    lines.push('  \u2717  (Failed)             did not render, or painted nothing — the build stops here')
   }
 
-  return lines.join("\n");
+  return lines.join('\n')
 }
 
 /**
@@ -627,11 +601,11 @@ export function legend(results: { type: string }[]): string {
  * the page.
  */
 export function clientJsSize(bytes: number): string {
-  if (bytes === 0) return "no js";
+  if (bytes === 0) return 'no js'
 
-  const kb = bytes / 1000;
+  const kb = bytes / 1000
 
-  return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} kB`;
+  return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} kB`
 }
 
 /**
@@ -646,83 +620,74 @@ export function clientJsSize(bytes: number): string {
  * every page reads from the backend would otherwise repeat the same paragraph
  * forty times.
  */
-export function notes(
-  results: { type?: string; reason?: string | null }[],
-): string {
-  const said = (text: string) => results.some((r) => r.reason?.includes(text));
-  const parts: string[] = [];
+export function notes(results: { type?: string; reason?: string | null }[]): string {
+  const said = (text: string) => results.some((r) => r.reason?.includes(text))
+  const parts: string[] = []
 
   // Every route not frozen, all for one reason, is the shape a read in the
   // root layout leaves: one cookies() in a header component and nothing on
   // the site can be stored. The build cannot see which component read it -
   // only that every page did - so it says what that usually means.
-  const pages = results.filter(
-    (r) => r.type && r.type !== "error" && r.type !== "blocked",
-  );
-  const reasons = new Set(pages.map((r) => r.reason ?? ""));
+  const pages = results.filter((r) => r.type && r.type !== 'error' && r.type !== 'blocked')
+  const reasons = new Set(pages.map((r) => r.reason ?? ''))
 
-  if (
-    pages.length > 1 &&
-    !pages.some((r) => r.type === "frozen" || r.type === "kept") &&
-    reasons.size === 1
-  ) {
-    const [reason] = reasons;
+  if (pages.length > 1 && !pages.some((r) => r.type === 'frozen' || r.type === 'kept') && reasons.size === 1) {
+    const [reason] = reasons
 
     parts.push(
       `  Every route: ${reason}. When one read reaches every page it is usually\n` +
-        "  in the root layout - a header reading the session, a locale from a cookie.\n" +
-        "  Move that read into the component that needs it, under a <Suspense>, and\n" +
-        "  the rest of the site can freeze around it.",
-    );
+        '  in the root layout - a header reading the session, a locale from a cookie.\n' +
+        '  Move that read into the component that needs it, under a <Suspense>, and\n' +
+        '  the rest of the site can freeze around it.',
+    )
   }
 
-  if (said("rpc(")) parts.push(rpcNote());
+  if (said('rpc(')) parts.push(rpcNote())
 
-  return parts.join("\n\n");
+  return parts.join('\n\n')
 }
 
 function rpcNote(): string {
   if (buildAnswerer()) {
     return (
-      "  The build asked the backend what rpc() answers. What is the same for everyone is\n" +
-      "  stored; a call that read the visitor - named in brackets - streams, so whoever\n" +
-      "  asks is answered for themselves.\n" +
-      "\n" +
-      "  A stored answer is kept until the next build. If it should be read per request\n" +
-      "  instead, say so with await connection(), or export const revalidate = 60."
-    );
+      '  The build asked the backend what rpc() answers. What is the same for everyone is\n' +
+      '  stored; a call that read the visitor - named in brackets - streams, so whoever\n' +
+      '  asks is answered for themselves.\n' +
+      '\n' +
+      '  A stored answer is kept until the next build. If it should be read per request\n' +
+      '  instead, say so with await connection(), or export const revalidate = 60.'
+    )
   }
 
   return (
-    "  This build has no backend to ask. rpc() suspends instead of answering, so a page\n" +
-    "  that reads through one ships a shell and finishes for whoever asks.\n" +
-    "\n" +
-    "  With hostManifest, and a backend that answers build calls, the data that is the\n" +
-    "  same for everyone is stored instead. If a page should be per request whatever the\n" +
-    "  build can ask, say so with await connection()."
-  );
+    '  This build has no backend to ask. rpc() suspends instead of answering, so a page\n' +
+    '  that reads through one ships a shell and finishes for whoever asks.\n' +
+    '\n' +
+    '  With hostManifest, and a backend that answers build calls, the data that is the\n' +
+    '  same for everyone is stored instead. If a page should be per request whatever the\n' +
+    '  build can ask, say so with await connection().'
+  )
 }
 
 /** What a stored page holds of the backend's, for its line in the build. */
 export function storedAnswers(calls: string[]): string {
-  return `${calls.join(", ")} answered at build time, and stored`;
+  return `${calls.join(', ')} answered at build time, and stored`
 }
 
 /**
  * The one-line tally under the legend, in the legend's own words.
  */
 export function summary(results: { type: string }[]): string {
-  const count = (type: string) => results.filter((r) => r.type === type).length;
-  const parts: string[] = [];
+  const count = (type: string) => results.filter((r) => r.type === type).length
+  const parts: string[] = []
 
-  if (count("frozen")) parts.push(`${count("frozen")} static`);
-  if (count("kept")) parts.push(`${count("kept")} isr`);
-  if (count("shell")) parts.push(`${count("shell")} partial prerender`);
-  if (count("dynamic")) parts.push(`${count("dynamic")} dynamic`);
-  if (count("error") + count("blocked"))
-    parts.push(`${count("error") + count("blocked")} failed`);
+  if (count('frozen')) parts.push(`${count('frozen')} static`)
+  if (count('kept')) parts.push(`${count('kept')} isr`)
+  if (count('shell')) parts.push(`${count('shell')} partial prerender`)
+  if (count('dynamic')) parts.push(`${count('dynamic')} dynamic`)
+  if (count('error') + count('blocked')) parts.push(`${count('error') + count('blocked')} failed`)
 
-  return parts.join(", ") || "nothing to store";
+  return parts.join(', ') || 'nothing to store'
 }
 
 /**
@@ -732,30 +697,30 @@ export function summary(results: { type: string }[]): string {
  * place would be a variant nobody is ever served.
  */
 export function storedPayloadName(key: string, depth = 0): string {
-  return depth > 0 ? `${key}.seg${depth}.flight` : `${key}.flight`;
+  return depth > 0 ? `${key}.seg${depth}.flight` : `${key}.flight`
 }
 
 export function pathKey(url: string): string {
   // Trimmed by hand: the regex this was, /^\/+|\/+$/, is quadratic on a run
   // of slashes, and it runs on every request's path.
-  let start = 0;
-  let end = url.length;
+  let start = 0
+  let end = url.length
 
-  while (start < end && url.charCodeAt(start) === 47) start++;
-  while (end > start && url.charCodeAt(end - 1) === 47) end--;
+  while (start < end && url.charCodeAt(start) === 47) start++
+  while (end > start && url.charCodeAt(end - 1) === 47) end--
 
-  const key = url.slice(start, end) || "index";
+  const key = url.slice(start, end) || 'index'
 
-  if (key.split("/").some((segment) => segment === ".." || segment === ".")) {
+  if (key.split('/').some((segment) => segment === '..' || segment === '.')) {
     throw new Error(
-      "Refusing to store " +
+      'Refusing to store ' +
         JSON.stringify(url) +
-        ": the path leaves the output directory. " +
+        ': the path leaves the output directory. ' +
         'A url segment came from generateStaticParams() or a route param and contains "..".',
-    );
+    )
   }
 
-  return key;
+  return key
 }
 
 /**
@@ -765,30 +730,27 @@ export function pathKey(url: string): string {
  * is a value that was never a single segment. A catch-all is the exception and
  * is spelled as one in the route.
  */
-export function urlFor(
-  route: ManifestRoute,
-  params: Record<string, string>,
-): string {
+export function urlFor(route: ManifestRoute, params: Record<string, string>): string {
   const parts = route.segments.map((segment) => {
-    if (segment.type === "static") return segment.value;
+    if (segment.type === 'static') return segment.value
 
-    const value = params[segment.value] ?? "";
+    const value = params[segment.value] ?? ''
 
-    if (segment.type !== "catchAll" && /[/\\]/.test(value)) {
+    if (segment.type !== 'catchAll' && /[/\\]/.test(value)) {
       throw new Error(
-        "The " +
+        'The ' +
           segment.value +
-          " param is " +
+          ' param is ' +
           JSON.stringify(value) +
-          ", which is not one url " +
-          "segment. A value with a slash in it has to be a catch-all route, or be encoded.",
-      );
+          ', which is not one url ' +
+          'segment. A value with a slash in it has to be a catch-all route, or be encoded.',
+      )
     }
 
-    return value;
-  });
+    return value
+  })
 
-  return "/" + parts.filter((p) => p !== "").join("/");
+  return '/' + parts.filter((p) => p !== '').join('/')
 }
 
 /**
@@ -800,13 +762,13 @@ export function urlFor(
  */
 /** Stand-in values for a route whose real urls were never listed. */
 function placeholders(route: ManifestRoute): Record<string, string> {
-  const params: Record<string, string> = {};
+  const params: Record<string, string> = {}
 
   for (const segment of route.segments) {
-    if (segment.type !== "static") params[segment.value] = PARAM_PLACEHOLDER;
+    if (segment.type !== 'static') params[segment.value] = PARAM_PLACEHOLDER
   }
 
-  return params;
+  return params
 }
 
 /**
@@ -816,61 +778,56 @@ function placeholders(route: ManifestRoute): Record<string, string> {
  * and a page beneath it, given { params: { locale } }, lists that locale's
  * slugs. Null when none of them declares a list.
  */
-async function listedParams(
-  route: ManifestRoute,
-  engine: PrerenderEngine,
-): Promise<Record<string, string>[] | null> {
-  let sets: Record<string, string>[] | null = null;
+async function listedParams(route: ManifestRoute, engine: PrerenderEngine): Promise<Record<string, string>[] | null> {
+  let sets: Record<string, string>[] | null = null
 
   for (const component of [...route.layouts, route.component]) {
-    const parents: Record<string, string>[] = sets ?? [{}];
-    const next: Record<string, string>[] = [];
-    let declared = false;
+    const parents: Record<string, string>[] = sets ?? [{}]
+    const next: Record<string, string>[] = []
+    let declared = false
 
     for (const parent of parents) {
-      const own = (await engine.getStaticParams?.(component, parent)) ?? null;
+      const own = (await engine.getStaticParams?.(component, parent)) ?? null
 
       // One that declares none says so on the first ask, and asking again
       // for the next parent would say the same.
-      if (!own) break;
+      if (!own) break
 
-      declared = true;
-      for (const params of own) next.push({ ...parent, ...params });
+      declared = true
+      for (const params of own) next.push({ ...parent, ...params })
     }
 
-    if (declared) sets = next;
+    if (declared) sets = next
   }
 
-  if (!sets) return null;
+  if (!sets) return null
 
   // A page that lists whole param sets of its own under a layout that also
   // lists produces each url once per parent; one is enough.
-  const seen = new Set<string>();
+  const seen = new Set<string>()
 
   return sets.filter((params) => {
-    const url = urlFor(route, params);
+    const url = urlFor(route, params)
 
-    if (seen.has(url)) return false;
-    seen.add(url);
+    if (seen.has(url)) return false
+    seen.add(url)
 
-    return true;
-  });
+    return true
+  })
 }
 
 export async function urlsToBuild(
   manifest: RouteManifest,
   engine: PrerenderEngine,
-): Promise<
-  { route: ManifestRoute; params: Record<string, string>; url: string }[]
-> {
+): Promise<{ route: ManifestRoute; params: Record<string, string>; url: string }[]> {
   const entries: {
-    route: ManifestRoute;
-    params: Record<string, string>;
-    url: string;
-  }[] = [];
+    route: ManifestRoute
+    params: Record<string, string>
+    url: string
+  }[] = []
 
   for (const route of manifest.routes) {
-    const parameterised = route.segments.some((s) => s.type !== "static");
+    const parameterised = route.segments.some((s) => s.type !== 'static')
 
     // A revalidate page is rendered here into a copy served until it is N
     // seconds old, then refreshed - not frozen until the next deploy. Unless
@@ -881,14 +838,14 @@ export async function urlsToBuild(
     // no copy of any one page, so the rest render on first visit, as in Next.
     // A static export has no server to refresh one, and leaves them out.
     if ((route.revalidate ?? 0) > 0) {
-      if (route.prerender === false || manifest.build?.output === "export") continue;
-      if ((route.middleware?.length ?? 0) > 0 || (route.hostMiddleware?.length ?? 0) > 0) continue;
-      if (parameterised && !route.staticParams) continue;
+      if (route.prerender === false || manifest.build?.output === 'export') continue
+      if ((route.middleware?.length ?? 0) > 0 || (route.hostMiddleware?.length ?? 0) > 0) continue
+      if (parameterised && !route.staticParams) continue
     }
 
     if (!parameterised) {
-      entries.push({ route, params: {}, url: urlFor(route, {}) });
-      continue;
+      entries.push({ route, params: {}, url: urlFor(route, {}) })
+      continue
     }
 
     // A route that lists no urls still gets one attempt, with placeholder
@@ -898,39 +855,35 @@ export async function urlsToBuild(
         route,
         params: placeholders(route),
         url: urlFor(route, placeholders(route)),
-      });
-      continue;
+      })
+      continue
     }
 
-    const sets = await listedParams(route, engine);
+    const sets = await listedParams(route, engine)
 
     // Null means the route declares none, so it is rendered on demand. An
     // empty array means the app looked and there is nothing to build — both
     // produce no files, and only one of them is a mistake to warn about.
-    if (!sets) continue;
+    if (!sets) continue
 
     for (const params of sets) {
-      entries.push({ route, params, url: urlFor(route, params) });
+      entries.push({ route, params, url: urlFor(route, params) })
     }
   }
 
-  return entries;
+  return entries
 }
 
-export async function prerender(
-  options: PrerenderOptions,
-): Promise<PrerenderResult[]> {
-  const { engine, write, version } = options;
-  const manifest = options.manifest ?? engine.manifest?.();
+export async function prerender(options: PrerenderOptions): Promise<PrerenderResult[]> {
+  const { engine, write, version } = options
+  const manifest = options.manifest ?? engine.manifest?.()
 
   if (!manifest) {
-    throw new Error(
-      "No route table. Pass `manifest`, or build with a plugin version that embeds one.",
-    );
+    throw new Error('No route table. Pass `manifest`, or build with a plugin version that embeds one.')
   }
 
-  const entries = await urlsToBuild(manifest, engine);
-  const results: PrerenderResult[] = new Array(entries.length);
+  const entries = await urlsToBuild(manifest, engine)
+  const results: PrerenderResult[] = new Array(entries.length)
 
   // Rendered a few at a time rather than one after another.
   //
@@ -955,79 +908,76 @@ export async function prerender(
   // goes quiet hands its slot back and keeps its budget, and the waits
   // overlap. What a page is classified as does not change - it is given
   // exactly as long as before - only what else runs while it waits.
-  const concurrency = Math.max(
-    1,
-    options.concurrency ?? DEFAULT_PRERENDER_CONCURRENCY,
-  );
-  const working = gate(concurrency);
-  const inFlight = gate(Math.max(concurrency, PRERENDER_IN_FLIGHT_LIMIT));
-  const runs: Promise<void>[] = [];
-  let failure: { error: unknown } | null = null;
+  const concurrency = Math.max(1, options.concurrency ?? DEFAULT_PRERENDER_CONCURRENCY)
+  const working = gate(concurrency)
+  const inFlight = gate(Math.max(concurrency, PRERENDER_IN_FLIGHT_LIMIT))
+  const runs: Promise<void>[] = []
+  let failure: { error: unknown } | null = null
 
-  const unwatch = watchNondeterminism();
+  const unwatch = watchNondeterminism()
 
   try {
     for (let index = 0; index < entries.length && !failure; index++) {
-      await inFlight.take();
-      await working.take();
+      await inFlight.take()
+      await working.take()
 
-      const { route, params, url } = entries[index];
-      let holding = true;
+      const { route, params, url } = entries[index]
+      let holding = true
       const release = () => {
         if (holding) {
-          holding = false;
-          working.give();
+          holding = false
+          working.give()
         }
-      };
+      }
 
       runs.push(
         withBuildCalls(async (made) => {
-          const result = await prerenderOne(route, params, url, release);
-          const { answered, failed } = made();
+          const result = await prerenderOne(route, params, url, release)
+          const { answered, failed } = made()
 
           // Whether or not the page caught it. A page that catches a failed
           // call and renders "unavailable" is right for a visitor whose
           // backend is down, and wrong to store for all of them.
-          if (failed.length && result.type !== "error" && result.type !== "blocked") {
-            return { ...result, type: "blocked" as const, reason: `could not be rendered at build time: ${failed[0]}` };
+          if (failed.length && result.type !== 'error' && result.type !== 'blocked') {
+            return { ...result, type: 'blocked' as const, reason: `could not be rendered at build time: ${failed[0]}` }
           }
 
           // What the backend answered is in what was stored, until the next
           // build. Said, so the line shows what a page will keep.
-          if (answered.length && (result.type === "frozen" || result.type === "shell" || result.type === "kept")) {
-            result.note = [result.note, storedAnswers(answered)].filter(Boolean).join("; ");
+          if (answered.length && (result.type === 'frozen' || result.type === 'shell' || result.type === 'kept')) {
+            result.note = [result.note, storedAnswers(answered)].filter(Boolean).join('; ')
           }
 
-          return result;
+          return result
         })
           .then((result) => {
-            results[index] = result;
-            options.onResult?.(result);
+            results[index] = result
+            options.onResult?.(result)
           })
           .catch((error) => {
-            failure ??= { error };
+            failure ??= { error }
           })
           .finally(() => {
-            release();
-            inFlight.give();
+            release()
+            inFlight.give()
           }),
-      );
+      )
     }
 
-    await Promise.all(runs);
+    await Promise.all(runs)
   } finally {
-    unwatch();
+    unwatch()
   }
 
-  if (failure) throw (failure as { error: unknown }).error;
+  if (failure) throw (failure as { error: unknown }).error
 
-  const refused = results.filter((r) => r.type === "blocked");
+  const refused = results.filter((r) => r.type === 'blocked')
 
   if (refused.length > 0) {
-    throw new NotPrerenderable(refused);
+    throw new NotPrerenderable(refused)
   }
 
-  return results;
+  return results
 
   async function prerenderOne(
     route: ManifestRoute,
@@ -1036,16 +986,14 @@ export async function prerender(
     // Hands this route's slot back once its render is only waiting.
     quiet: () => void = () => {},
   ): Promise<PrerenderResult> {
-    if ((route.revalidate ?? 0) > 0) return await prerenderKept(route, params, url, quiet);
+    if ((route.revalidate ?? 0) > 0) return await prerenderKept(route, params, url, quiet)
 
-    const props = options.props ? options.props(route, params) : params;
+    const props = options.props ? options.props(route, params) : params
     const layouts = route.layouts.map((component) => ({
       component,
       props: {},
-    }));
-    const unlistedNow =
-      route.segments.some((seg) => seg.type !== "static") &&
-      !route.staticParams;
+    }))
+    const unlistedNow = route.segments.some((seg) => seg.type !== 'static') && !route.staticParams
     /**
      * Why this route ships a shell rather than a whole page.
      *
@@ -1057,39 +1005,29 @@ export async function prerender(
       // The shell is stored; what streams is named. "dynamic" would say the
       // page is, and the mark beside the line says it is not.
       if (calls.length)
-        return (
-          calls.join(", ") +
-          (calls.length > 1 ? " stream" : " streams") +
-          " per request; the rest is stored"
-        );
+        return calls.join(', ') + (calls.length > 1 ? ' stream' : ' streams') + ' per request; the rest is stored'
 
       // One shell serving every url the route matches. generateStaticParams is
       // what turns it into a page per url.
-      if (unlistedNow)
-        return "one shell for every url — add generateStaticParams to store each";
+      if (unlistedNow) return 'one shell for every url — add generateStaticParams to store each'
 
       // Nothing reached for the request; the data simply took too long. The
       // page is fine, it just finishes per visitor.
-      if (shell?.timedOut) return "data took longer than the build budget";
+      if (shell?.timedOut) return 'data took longer than the build budget'
 
-      return null;
-    };
+      return null
+    }
 
-    const said = (
-      type: PrerenderResult["type"],
-      reason: string | null,
-    ): PrerenderResult => ({
+    const said = (type: PrerenderResult['type'], reason: string | null): PrerenderResult => ({
       // A route standing in for many urls reports the pattern. Reporting the
       // placeholder url instead prints `/posts/_`, which looks like a page.
-      url: unlistedNow ? "/" + patternKey(route) : url,
+      url: unlistedNow ? '/' + patternKey(route) : url,
       component: route.component,
       type,
       reason,
-    });
+    })
 
-    const unlisted =
-      route.segments.some((seg) => seg.type !== "static") &&
-      !route.staticParams;
+    const unlisted = route.segments.some((seg) => seg.type !== 'static') && !route.staticParams
 
     // Classify by rendering, never by asking. The probe is cheap and cannot
     // hang: anything still suspended when its budget expires is the answer.
@@ -1104,61 +1042,59 @@ export async function prerender(
     // must not share an answer just because they were built in the same run.
     // No request, deliberately: a page that reads one is caught below rather
     // than frozen holding whatever the build machine happened to send.
-    const [
-      { shell, redirected, readRequest, readBy, readWhere, fallbacks },
-      nondeterministic,
-    ] = await whileRendering(() =>
-      withRequest(null, () =>
-        withCache(() =>
-          withRedirect(async (taken) => {
-            try {
-              return {
-                shell: await engine.handleRscPprShell(
-                  route.component,
-                  props,
-                  layouts,
-                  route.loadings,
-                  route.slots,
-                  // Only when this shell serves one url. A parameterised route's
-                  // shell is shared, so baking a url into it would put the wrong one
-                  // on every page but the one that happened to be built.
-                  unlistedNow ? "" : url,
-                  undefined,
-                  undefined,
-                  quiet,
-                ),
-                redirected: taken(),
-                readRequest: requestWasRead(),
-                // What reached for it, so the build can name the call rather than
-                // only report that the page is dynamic.
-                readBy: requestReadBy(),
-                // And from which component, so the message is a line to open
-                // rather than a category to search for.
-                readWhere: requestReadWhere(),
-                fallbacks: requestFallbacks(),
-              };
-            } catch (error) {
-              // A guard refusing throws out of the probe rather than being caught
-              // inside it: middleware run before the render, so there is no render yet
-              // to capture the failure. A refusal is a classification, not a build
-              // error — the route is one that cannot be frozen.
-              const refused = taken();
+    const [{ shell, redirected, readRequest, readBy, readWhere, fallbacks }, nondeterministic] = await whileRendering(
+      () =>
+        withRequest(null, () =>
+          withCache(() =>
+            withRedirect(async (taken) => {
+              try {
+                return {
+                  shell: await engine.handleRscPprShell(
+                    route.component,
+                    props,
+                    layouts,
+                    route.loadings,
+                    route.slots,
+                    // Only when this shell serves one url. A parameterised route's
+                    // shell is shared, so baking a url into it would put the wrong one
+                    // on every page but the one that happened to be built.
+                    unlistedNow ? '' : url,
+                    undefined,
+                    undefined,
+                    quiet,
+                  ),
+                  redirected: taken(),
+                  readRequest: requestWasRead(),
+                  // What reached for it, so the build can name the call rather than
+                  // only report that the page is dynamic.
+                  readBy: requestReadBy(),
+                  // And from which component, so the message is a line to open
+                  // rather than a category to search for.
+                  readWhere: requestReadWhere(),
+                  fallbacks: requestFallbacks(),
+                }
+              } catch (error) {
+                // A guard refusing throws out of the probe rather than being caught
+                // inside it: middleware run before the render, so there is no render yet
+                // to capture the failure. A refusal is a classification, not a build
+                // error — the route is one that cannot be frozen.
+                const refused = taken()
 
-              if (!refused) throw error;
+                if (!refused) throw error
 
-              return {
-                shell: null,
-                redirected: refused,
-                readRequest: requestWasRead(),
-                readBy: requestReadBy(),
-                readWhere: requestReadWhere(),
-                fallbacks: requestFallbacks(),
-              };
-            }
-          }),
+                return {
+                  shell: null,
+                  redirected: refused,
+                  readRequest: requestWasRead(),
+                  readBy: requestReadBy(),
+                  readWhere: requestReadWhere(),
+                  fallbacks: requestFallbacks(),
+                }
+              }
+            }),
+          ),
         ),
-      ),
-    );
+    )
 
     // A page that leaves rather than renders is not a build failure, and it is
     // not something to freeze either: what would be stored is the redirect's
@@ -1184,45 +1120,32 @@ export async function prerender(
      * frozen page, which on a site whose pages are mostly frozen is most of
      * the prerender.
      */
-    async function withRootFallbackChecked(
-      result: PrerenderResult,
-    ): Promise<PrerenderResult> {
+    async function withRootFallbackChecked(result: PrerenderResult): Promise<PrerenderResult> {
       // Also for a frozen page whose SSR threw and was caught at a boundary -
       // useSearchParams() with nothing closer than the root loading.tsx. That
       // render finished, with the root fallback standing in for the page;
       // without it the throw reaches the root and nothing paints, which is
       // the question this asks.
-      if (
-        result.type !== "shell" &&
-        !(result.type === "frozen" && fallbacks.length)
-      )
-        return result;
-      if (!engine.handleRscPprShell) return result;
+      if (result.type !== 'shell' && !(result.type === 'frozen' && fallbacks.length)) return result
+      if (!engine.handleRscPprShell) return result
 
       // Only when the one fallback in the chain is the root layout's. A page
       // with its own loading.tsx beside it has put the boundary exactly where
       // the waiting is, and this used to tell it otherwise - "exactly one
       // loading" is not the same as "only the root one".
-      const [only] = route.loadings;
-      const root = route.layouts[0];
-      const dirOf = (name: string) => name.slice(0, name.lastIndexOf("/"));
+      const [only] = route.loadings
+      const root = route.layouts[0]
+      const dirOf = (name: string) => name.slice(0, name.lastIndexOf('/'))
 
-      if (
-        route.loadings.length !== 1 ||
-        !only ||
-        !root ||
-        dirOf(only) !== dirOf(root)
-      ) {
+      if (route.loadings.length !== 1 || !only || !root || dirOf(only) !== dirOf(root)) {
         // A boundary of its own caught it: the fallback there is stored and
         // the value is read in the browser. Said, because the page is not
         // quite what the source shows at first paint.
         if (fallbacks.length && !result.note) {
-          result.note =
-            fallbacks.join(", ") +
-            " — its fallback is stored; the value is read in the browser";
+          result.note = fallbacks.join(', ') + ' — its fallback is stored; the value is read in the browser'
         }
 
-        return result;
+        return result
       }
 
       // A tenth of the shell budget, because this is a different question.
@@ -1238,35 +1161,25 @@ export async function prerender(
         () =>
           withCache(() =>
             withRedirect(async () =>
-              engine.handleRscPprShell(
-                route.component,
-                props,
-                layouts,
-                [],
-                route.slots,
-                url,
-                ROOT_FALLBACK_BUDGET_MS,
-              ),
+              engine.handleRscPprShell(route.component, props, layouts, [], route.slots, url, ROOT_FALLBACK_BUDGET_MS),
             ),
           ),
         // A caught read with no boundary of its own: without the root's the
         // throw reaches the root, and the render fails rather than paints.
-      ).catch(() => (fallbacks.length ? { shellHtml: "" } : null));
+      ).catch(() => (fallbacks.length ? { shellHtml: '' } : null))
 
-      if (withoutRoot && closeDocument(withoutRoot.shellHtml.trim()) === "") {
+      if (withoutRoot && closeDocument(withoutRoot.shellHtml.trim()) === '') {
         result.warning = fallbacks.length
-          ? fallbacks.join(", ") +
-            " has no boundary closer than the root loading.tsx, so that is the whole page at first paint. " +
-            "Put a <Suspense> around the component that reads, and the rest of the page is stored."
-          : "nothing painted without the root loading.tsx — the fallback the whole app shares " +
-            "is standing in for this page. Put a boundary where the waiting is.";
+          ? fallbacks.join(', ') +
+            ' has no boundary closer than the root loading.tsx, so that is the whole page at first paint. ' +
+            'Put a <Suspense> around the component that reads, and the rest of the page is stored.'
+          : 'nothing painted without the root loading.tsx — the fallback the whole app shares ' +
+            'is standing in for this page. Put a boundary where the waiting is.'
       } else if (fallbacks.length && !result.note) {
-        result.note =
-          fallbacks.join(", ") +
-          " — its fallback is stored; the value is read in the browser";
+        result.note = fallbacks.join(', ') + ' — its fallback is stored; the value is read in the browser'
       }
 
-      return result;
+      return result
     }
 
     // A route that only redirects still has an answer to freeze — the answer
@@ -1279,18 +1192,18 @@ export async function prerender(
           status: redirected.status,
           location: redirected.location,
         }),
-      );
+      )
 
-      return said("frozen", `redirects to ${redirected.location}`);
+      return said('frozen', `redirects to ${redirected.location}`)
     }
 
-    if (!shell) return said("error", "refused before it rendered");
+    if (!shell) return said('error', 'refused before it rendered')
 
     // The server render's own message first. The shell's error is that same
     // failure decoded by the HTML render, where React's production build has
     // replaced the message with "omitted in production builds" - which is all
     // the build and explain_route used to show.
-    if (shell.error) return said("error", shell.renderFailure ?? shell.error);
+    if (shell.error) return said('error', shell.renderFailure ?? shell.error)
 
     // Something failed while rendering. Not necessarily the page's fault — a
     // build machine that cannot reach the database produces this, and so does a
@@ -1301,10 +1214,7 @@ export async function prerender(
     // Rendering per request is the honest answer. It works as soon as whatever
     // was missing is reachable, which at runtime it usually is.
     if (shell.renderFailure) {
-      return said(
-        "blocked",
-        `could not be rendered at build time: ${shell.renderFailure}`,
-      );
+      return said('blocked', `could not be rendered at build time: ${shell.renderFailure}`)
     }
 
     // A timeout is the ordinary path for a page that streams, not a failure:
@@ -1314,7 +1224,7 @@ export async function prerender(
     // shell — layouts, static content, and the fallbacks standing in for what
     // has not arrived.
     if (shell.timedOut) {
-      const body = closeDocument(shell.shellHtml.trim());
+      const body = closeDocument(shell.shellHtml.trim())
 
       // Nothing was flushed before the page blocked, so there is no shell to
       // ship — a page that blocks above every boundary can only be rendered on
@@ -1323,54 +1233,43 @@ export async function prerender(
       // A layout awaiting its params: there is no value to render a shared
       // shell with, and a loading.tsx beside the page sits below it, so the
       // usual advice cannot help. Named first, ahead of whatever else read.
-      const layoutRead = [...readBy, ...readWhere].find((r) => r.startsWith("params in "));
+      const layoutRead = [...readBy, ...readWhere].find((r) => r.startsWith('params in '))
 
-      if (body === "" && layoutRead) {
+      if (body === '' && layoutRead) {
         return said(
-          "blocked",
+          'blocked',
           `awaits ${layoutRead} above every boundary, and this route lists no urls, ` +
-            "so there is no value to store a page with. Put what needs the params " +
-            "inside <Suspense> in that layout, or list the urls with " +
-            "generateStaticParams in the page.",
-        );
+            'so there is no value to store a page with. Put what needs the params ' +
+            'inside <Suspense> in that layout, or list the urls with ' +
+            'generateStaticParams in the page.',
+        )
       }
 
-      if (body === "") {
+      if (body === '') {
         return said(
-          "blocked",
+          'blocked',
           (readRequest
-            ? "reads " +
-              (readWhere.length
-                ? readWhere
-                : readBy.length
-                  ? readBy
-                  : ["the request"]
-              ).join(", ")
+            ? 'reads ' + (readWhere.length ? readWhere : readBy.length ? readBy : ['the request']).join(', ')
             : shell.usedDynamicApis
               ? shell.dynamicBecause?.length
-                ? "waits on " + shell.dynamicBecause.join(", ")
-                : "reaches for the host"
-              : "blocks") +
-            " before anything can paint." +
-            (readWhere.some((w) => w.includes(" awaited by "))
-              ? " One of those has no boundary above it."
-              : "") +
-            " Add a loading.tsx beside it, or put a " +
-            "<Suspense> above the waiting, and it has a skeleton to store.",
-        );
+                ? 'waits on ' + shell.dynamicBecause.join(', ')
+                : 'reaches for the host'
+              : 'blocks') +
+            ' before anything can paint.' +
+            (readWhere.some((w) => w.includes(' awaited by ')) ? ' One of those has no boundary above it.' : '') +
+            ' Add a loading.tsx beside it, or put a ' +
+            '<Suspense> above the waiting, and it has a skeleton to store.',
+        )
       }
 
-      await writeShell(route, url, body, shell.postponed);
+      await writeShell(route, url, body, shell.postponed)
 
       // Why it is a shell rather than a whole page. "◐ /orders" on its own
       // leaves someone reading the build output to guess what did it, which is
       // the question this line exists to answer.
-      const calls = [
-        ...(shell.dynamicBecause ?? []),
-        ...(readWhere.length ? readWhere : readBy),
-      ];
+      const calls = [...(shell.dynamicBecause ?? []), ...(readWhere.length ? readWhere : readBy)]
 
-      return await withRootFallbackChecked(said("shell", shellReason(calls)));
+      return await withRootFallbackChecked(said('shell', shellReason(calls)))
     }
 
     // Warned, not refused.
@@ -1389,16 +1288,16 @@ export async function prerender(
     // Only for a page frozen WHOLE. On a shell the call may sit inside a hole,
     // which renders per request, where it is correct.
     const noteNondeterminism = (result: PrerenderResult): PrerenderResult => {
-      if (nondeterministic.length === 0) return result;
+      if (nondeterministic.length === 0) return result
 
       result.warning =
-        `froze ${nondeterministic.join(" and ")} — a stored page keeps whatever that ` +
-        "returned at build time. If it should differ per visitor, await connection() so " +
-        "the page renders per request; if only the browser needs it, use(browser()) keeps " +
-        "it out of the build entirely.";
+        `froze ${nondeterministic.join(' and ')} — a stored page keeps whatever that ` +
+        'returned at build time. If it should differ per visitor, await connection() so ' +
+        'the page renders per request; if only the browser needs it, use(browser()) keeps ' +
+        'it out of the build entirely.'
 
-      return result;
-    };
+      return result
+    }
 
     // Rendered whole, with params that were invented because the route listed
     // none. Freezing that stores a page whose id is literally `_`, and a shell
@@ -1407,10 +1306,7 @@ export async function prerender(
     // before it can paint, which is exactly the shape that cannot be shared
     // across urls.
     if (unlisted) {
-      return said(
-        "blocked",
-        "renders its params before it can paint, and lists no urls to build",
-      );
+      return said('blocked', 'renders its params before it can paint, and lists no urls to build')
     }
 
     const rendered = await engine.handleRsc(
@@ -1431,13 +1327,13 @@ export async function prerender(
       // page was frozen holding whatever undefined rendered to — a document
       // that looks right, hydrates against an undefined prop, and blanks.
       false,
-    );
+    )
 
     // The render reached for the host, so its data is not the same for
     // everyone and there is no build-time answer for it. Not frozen: a shell
     // is shipped instead and the page finishes for whoever asks.
     if (rendered.usedDynamicApis) {
-      return said("shell", "reaches the host for data");
+      return said('shell', 'reaches the host for data')
     }
 
     // Nothing for a runtime to do. No client component means nothing to
@@ -1449,13 +1345,10 @@ export async function prerender(
     // runtime without a client component or an action in its tree - "use
     // client" IS the opt-in - and a page that must stay this way is an
     // assertion for the build report, not a switch.
-    let note: string | undefined;
-    let body = rendered.body;
+    let note: string | undefined
+    let body = rendered.body
 
-    if (
-      rendered.clientComponents.every((name) => RUNTIME_OWN.has(name)) &&
-      !rendered.serverReferences
-    ) {
+    if (rendered.clientComponents.every((name) => RUNTIME_OWN.has(name)) && !rendered.serverReferences) {
       // Only the document. The flight payload stays the bootstrap render's:
       // a Link elsewhere navigating here fetches it and expects the segment
       // and title wrappers that render puts in, which this one leaves out.
@@ -1470,31 +1363,27 @@ export async function prerender(
         url,
         false,
         false,
-      );
+      )
 
-      body = options.serviceWorker
-        ? withWorkerRegistration(bare.body)
-        : bare.body;
+      body = options.serviceWorker ? withWorkerRegistration(bare.body) : bare.body
 
-      let inlined = false;
+      let inlined = false
 
       if (options.stylesheet) {
-        const before = body;
-        body = withInlineStylesheets(body, options.stylesheet);
-        inlined = body !== before;
+        const before = body
+        body = withInlineStylesheets(body, options.stylesheet)
+        inlined = body !== before
       }
 
-      note =
-        "no client components, so ships no javascript" +
-        (inlined ? "; stylesheet inlined" : "");
+      note = 'no client components, so ships no javascript' + (inlined ? '; stylesheet inlined' : '')
     } else if (options.stylesheet) {
-      body = withInlineStylesheets(body, options.stylesheet, true);
+      body = withInlineStylesheets(body, options.stylesheet, true)
     }
 
-    const key = pathKey(url);
+    const key = pathKey(url)
 
-    await write(`${key}.html`, body);
-    await write(storedPayloadName(key), rendered.rscPayload);
+    await write(`${key}.html`, body)
+    await write(storedPayloadName(key), rendered.rscPayload)
 
     // One variant per depth the client might already hold. Without them every
     // navigation to a prerendered route is a whole document, which replaces the
@@ -1510,9 +1399,9 @@ export async function prerender(
         route.slots,
         depth,
         url,
-      );
+      )
 
-      await write(storedPayloadName(key, depth), rscPayload);
+      await write(storedPayloadName(key, depth), rscPayload)
     }
 
     await write(
@@ -1526,15 +1415,12 @@ export async function prerender(
         null,
         2,
       ),
-    );
+    )
 
-    const frozen = noteNondeterminism(
-      await withRootFallbackChecked(said("frozen", null)),
-    );
+    const frozen = noteNondeterminism(await withRootFallbackChecked(said('frozen', null)))
 
-    return note ? { ...frozen, note } : frozen;
+    return note ? { ...frozen, note } : frozen
   }
-
 
   /**
    * A revalidate page, rendered whole into the copy a host serves until it is
@@ -1559,28 +1445,28 @@ export async function prerender(
     url: string,
     quiet: () => void,
   ): Promise<PrerenderResult> {
-    const revalidate = route.revalidate!;
-    const props = options.props ? options.props(route, params) : params;
-    const layouts = route.layouts.map((component) => ({ component, props: {} }));
-    const said = (type: PrerenderResult["type"], reason: string | null): PrerenderResult => ({
+    const revalidate = route.revalidate!
+    const props = options.props ? options.props(route, params) : params
+    const layouts = route.layouts.map((component) => ({ component, props: {} }))
+    const said = (type: PrerenderResult['type'], reason: string | null): PrerenderResult => ({
       url,
       component: route.component,
       type,
       reason,
       revalidate,
-    });
+    })
     const firstVisit = (why: string) =>
-      said("dynamic", `${why}, so it is rendered on its first visit and kept ${revalidate} s from there`);
+      said('dynamic', `${why}, so it is rendered on its first visit and kept ${revalidate} s from there`)
     // Before the render, so a changed(tag) that lands while it runs is newer
     // than the copy and a host misses on it.
-    const builtAt = Date.now();
+    const builtAt = Date.now()
 
     const probe = await withRequest(null, () =>
       withCache(() =>
         withRedirect(async (taken, missing) => {
           // The tags it reads go beside the copy: a changed(tag) after the
           // build is a miss, as it is for a page kept from a visit.
-          keepTagsAtBuild();
+          keepTagsAtBuild()
 
           const scope = () => ({
             redirected: taken(),
@@ -1590,7 +1476,7 @@ export async function prerender(
             readWhere: requestReadWhere(),
             fallbacks: requestFallbacks(),
             tags: [...cacheTagsRead()],
-          });
+          })
 
           try {
             const shell = await engine.handleRscPprShell(
@@ -1603,64 +1489,64 @@ export async function prerender(
               undefined,
               undefined,
               quiet,
-            );
+            )
 
-            return { shell, ...scope() };
+            return { shell, ...scope() }
           } catch (error) {
             // A guard has no visitor to refuse at build, but a redirect
             // thrown above the render arrives this way too.
-            if (!taken()) throw error;
+            if (!taken()) throw error
 
-            return { shell: null, ...scope() };
+            return { shell: null, ...scope() }
           }
         }),
       ),
-    );
+    )
 
-    const { shell } = probe;
-    const reads = probe.readWhere.length ? probe.readWhere : probe.readBy;
+    const { shell } = probe
+    const reads = probe.readWhere.length ? probe.readWhere : probe.readBy
 
     // Leaving, at build, is no page to keep - and freezing the redirect would
     // outlive the revalidate the page asked for. Decided again per request.
-    if (probe.redirected) return firstVisit(`redirects to ${probe.redirected.location} at build time`);
-    if (probe.missing) return firstVisit("said notFound() at build time");
-    if (!shell) return said("error", "refused before it rendered");
+    if (probe.redirected) return firstVisit(`redirects to ${probe.redirected.location} at build time`)
+    if (probe.missing) return firstVisit('said notFound() at build time')
+    if (!shell) return said('error', 'refused before it rendered')
 
     // Thrown at build fails the build, as it does for a page without
     // revalidate and as it does in Next: a database the build cannot reach is
     // the build's to be given, or the page's to opt out of with prerender =
     // false. Left to a first visit instead, a broken page would build green.
-    if (shell.error) return said("error", shell.renderFailure ?? shell.error);
+    if (shell.error) return said('error', shell.renderFailure ?? shell.error)
 
     if (shell.renderFailure) {
-      return said("blocked", `could not be rendered at build time: ${shell.renderFailure}`);
+      return said('blocked', `could not be rendered at build time: ${shell.renderFailure}`)
     }
 
     // connection() is the page saying it is per request: never kept, so
     // there is nothing to render ahead of it, and nothing to refuse.
-    if (probe.readRequest && probe.readBy.every((read) => read.startsWith("connection()"))) {
-      return firstVisit("calls connection(), which keeps every answer private,");
+    if (probe.readRequest && probe.readBy.every((read) => read.startsWith('connection()'))) {
+      return firstVisit('calls connection(), which keeps every answer private,')
     }
 
     if (probe.readRequest) {
-      return said("blocked", `reads ${reads.join(", ")}, which belongs to one visitor`);
+      return said('blocked', `reads ${reads.join(', ')}, which belongs to one visitor`)
     }
 
     if (shell.usedDynamicApis) {
-      const calls = shell.dynamicBecause?.length ? shell.dynamicBecause.join(", ") : "the backend";
+      const calls = shell.dynamicBecause?.length ? shell.dynamicBecause.join(', ') : 'the backend'
 
       // Ordinary for a backend built apart from its renderer - a Laravel or
       // Go app whose CI builds the JavaScript alone. Not a fault of the page.
-      if (!buildAnswerer()) return firstVisit(`calls ${calls}, and this build has no backend to ask`);
+      if (!buildAnswerer()) return firstVisit(`calls ${calls}, and this build has no backend to ask`)
 
-      return said("blocked", `calls ${calls}, which the backend answered for a visitor`);
+      return said('blocked', `calls ${calls}, which the backend answered for a visitor`)
     }
 
-    if (shell.timedOut) return firstVisit("took longer than the build's budget");
+    if (shell.timedOut) return firstVisit("took longer than the build's budget")
 
     // A read caught at a boundary - useSearchParams() - stores its fallback,
     // and a visit renders the value: the copy would not be what a visit sends.
-    if (probe.fallbacks.length) return firstVisit(`reads ${probe.fallbacks.join(", ")}`);
+    if (probe.fallbacks.length) return firstVisit(`reads ${probe.fallbacks.join(', ')}`)
 
     // The document a visit renders - with the runtime, whatever is in the
     // tree - so a refresh replaces the copy with the same kind of page.
@@ -1675,18 +1561,18 @@ export async function prerender(
       url,
       true,
       false,
-    );
+    )
 
     if (rendered.usedDynamicApis) {
       return buildAnswerer()
-        ? said("blocked", "reaches the backend for a visitor")
-        : firstVisit("reaches the backend, and this build has none to ask");
+        ? said('blocked', 'reaches the backend for a visitor')
+        : firstVisit('reaches the backend, and this build has none to ask')
     }
 
-    const key = pathKey(url);
+    const key = pathKey(url)
 
-    await write(keptAtBuildName(key, "html"), rendered.body);
-    await write(keptAtBuildName(key, 0), rendered.rscPayload);
+    await write(keptAtBuildName(key, 'html'), rendered.body)
+    await write(keptAtBuildName(key, 0), rendered.rscPayload)
 
     // One payload per depth a client may hold, as for a frozen page.
     for (let depth = 1; depth <= route.layouts.length; depth++) {
@@ -1698,9 +1584,9 @@ export async function prerender(
         route.slots,
         depth,
         url,
-      );
+      )
 
-      await write(keptAtBuildName(key, depth), rscPayload);
+      await write(keptAtBuildName(key, depth), rscPayload)
     }
 
     const meta: KeptAtBuildMeta = {
@@ -1710,15 +1596,17 @@ export async function prerender(
       version: version ?? null,
       layouts: route.layouts,
       component: route.component,
-    };
+    }
 
     // Last: a host reads the meta first, and finds no copy until it is whole.
-    await write(keptAtBuildName(key, "meta"), JSON.stringify(meta, null, 2));
+    await write(keptAtBuildName(key, 'meta'), JSON.stringify(meta, null, 2))
 
     return {
-      ...said("kept", null),
-      note: `kept ${revalidate} s, then refreshed behind a visitor` + (probe.tags.length ? `, or when ${probe.tags.join(", ")} changes` : ""),
-    };
+      ...said('kept', null),
+      note:
+        `kept ${revalidate} s, then refreshed behind a visitor` +
+        (probe.tags.length ? `, or when ${probe.tags.join(', ')} changes` : ''),
+    }
   }
 
   /**
@@ -1730,30 +1618,19 @@ export async function prerender(
    * matches. That is most of the value — the routes you can enumerate are the
    * ones you could already freeze whole.
    */
-  async function writeShell(
-    route: ManifestRoute,
-    url: string,
-    body: string,
-    postponed?: unknown,
-  ): Promise<void> {
-    const parameterised = route.segments.some((s) => s.type !== "static");
-    const key =
-      parameterised && !route.staticParams ? patternKey(route) : pathKey(url);
+  async function writeShell(route: ManifestRoute, url: string, body: string, postponed?: unknown): Promise<void> {
+    const parameterised = route.segments.some((s) => s.type !== 'static')
+    const key = parameterised && !route.staticParams ? patternKey(route) : pathKey(url)
 
     // A shell hydrates, so its link stays for React - see withInlineStylesheets.
-    await write(
-      `${key}.ppr.html`,
-      options.stylesheet
-        ? withInlineStylesheets(body, options.stylesheet, true)
-        : body,
-    );
+    await write(`${key}.ppr.html`, options.stylesheet ? withInlineStylesheets(body, options.stylesheet, true) : body)
 
     // Written only when there is something to resume from. Its absence is
     // meaningful rather than incidental: a host that finds no postponed state
     // serves the shell and lets the client fill it, which is what every build
     // before this one did.
     if (postponed != null) {
-      await write(`${key}.postponed.json`, JSON.stringify(postponed));
+      await write(`${key}.postponed.json`, JSON.stringify(postponed))
     }
     await write(
       `${key}.ppr-meta.json`,
@@ -1767,29 +1644,29 @@ export async function prerender(
         null,
         2,
       ),
-    );
+    )
   }
 }
 
 /** A counting semaphore: take() waits for a unit, give() returns one. */
 function gate(size: number): { take(): Promise<void>; give(): void } {
-  let free = size;
-  const waiting: (() => void)[] = [];
+  let free = size
+  const waiting: (() => void)[] = []
 
   return {
     take() {
       if (free > 0) {
-        free--;
-        return Promise.resolve();
+        free--
+        return Promise.resolve()
       }
 
-      return new Promise((resolve) => waiting.push(resolve));
+      return new Promise((resolve) => waiting.push(resolve))
     },
     give() {
-      const next = waiting.shift();
+      const next = waiting.shift()
 
-      if (next) next();
-      else free++;
+      if (next) next()
+      else free++
     },
-  };
+  }
 }

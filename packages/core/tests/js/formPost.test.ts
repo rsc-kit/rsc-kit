@@ -110,7 +110,10 @@ describe('a <Form> posted without a runtime', () => {
     // fieldErrors() thrown by a function with no action client around it:
     // converted on the way out when it is called with a runtime, and thrown
     // straight through this path - a 500 for a handle that was taken.
-    const id = Object.keys(fields).find((name) => name.startsWith('$ACTION_ID_'))!.slice('$ACTION_ID_'.length).split('#')[0]
+    const id = Object.keys(fields)
+      .find((name) => name.startsWith('$ACTION_ID_'))!
+      .slice('$ACTION_ID_'.length)
+      .split('#')[0]
     const response = await handle(
       new Request('https://app.test/actions', {
         method: 'POST',
@@ -209,7 +212,9 @@ describe("an action's host calls", () => {
 
           bodies.push(body)
 
-          return Array.isArray(body.calls) ? Response.json({ replies: body.calls.map(() => ({ result: 1 })) }) : Response.json({ result: 1 })
+          return Array.isArray(body.calls)
+            ? Response.json({ replies: body.calls.map(() => ({ result: 1 })) })
+            : Response.json({ result: 1 })
         }) as never,
       }),
     )
@@ -223,11 +228,23 @@ describe("an action's host calls", () => {
     return bodies
   }
 
-  const actionId = () => Object.keys(fields).find((name) => name.startsWith('$ACTION_ID_'))!.slice('$ACTION_ID_'.length).split('#')[0] + '#twoCallsAtOnce'
+  const actionId = () =>
+    Object.keys(fields)
+      .find((name) => name.startsWith('$ACTION_ID_'))!
+      .slice('$ACTION_ID_'.length)
+      .split('#')[0] + '#twoCallsAtOnce'
 
   test('go alone from an action posted to a page that does not re-render', async () => {
     const { withRequest } = await import('../../src/request')
-    const page = { component: 'app/actions/page', props: {}, url: '/actions', href: 'http://app.test/actions', layouts: ['app/layout'], loadings: [], parallelSlots: {} }
+    const page = {
+      component: 'app/actions/page',
+      props: {},
+      url: '/actions',
+      href: 'http://app.test/actions',
+      layouts: ['app/layout'],
+      loadings: [],
+      parallelSlots: {},
+    }
     const bodies = await sent(() =>
       withRequest({ url: 'http://app.test/actions', headers: {} }, async () =>
         new Response((await engine.handleAction(actionId(), JSON.stringify([]), 'text/plain', page)).stream).text(),
@@ -269,7 +286,11 @@ describe("an action's host calls", () => {
 // to React's decoder, which loads whatever an id names: <module>#toString
 // found Object's own function and called it with the form.
 describe('a form that names an action the build never registered', () => {
-  const moduleId = () => Object.keys(fields).find((name) => name.startsWith('$ACTION_ID_'))!.slice('$ACTION_ID_'.length).split('#')[0]
+  const moduleId = () =>
+    Object.keys(fields)
+      .find((name) => name.startsWith('$ACTION_ID_'))!
+      .slice('$ACTION_ID_'.length)
+      .split('#')[0]
   const postForm = (body: Record<string, string>) =>
     handle(
       new Request('https://app.test/subscribe', {
@@ -298,7 +319,12 @@ describe('a form that names an action the build never registered', () => {
   })
 
   test('nor when it hides one behind a registered action', async () => {
-    const response = await postForm({ ...fields, email: 'ada@example.com', then: 'stay', [`$ACTION_ID_${moduleId()}#toString`]: '' })
+    const response = await postForm({
+      ...fields,
+      email: 'ada@example.com',
+      then: 'stay',
+      [`$ACTION_ID_${moduleId()}#toString`]: '',
+    })
 
     expect(response?.status).toBe(404)
     expect(response?.headers.get('set-cookie')).toBeNull()

@@ -8,10 +8,18 @@ export default function Handoff() {
     <main>
       <h1>Handoff</h1>
       <ul>
-        <li><Link href="/handoff/early/backend">early, to the backend</Link></li>
-        <li><Link href="/handoff/early/external">early, to another site</Link></li>
-        <li><Link href="/handoff/late/backend">late, to the backend</Link></li>
-        <li><Link href="/handoff/late/external">late, to another site</Link></li>
+        <li>
+          <Link href="/handoff/early/backend">early, to the backend</Link>
+        </li>
+        <li>
+          <Link href="/handoff/early/external">early, to another site</Link>
+        </li>
+        <li>
+          <Link href="/handoff/late/backend">late, to the backend</Link>
+        </li>
+        <li>
+          <Link href="/handoff/late/external">late, to another site</Link>
+        </li>
       </ul>
     </main>
   )

@@ -31,7 +31,14 @@ const submit = (values: Record<string, string>) => {
 
 /** A schema as a backend's input arrives: JSON Schema, refusing nothing. */
 const described = (input: Record<string, unknown>) =>
-  ({ '~standard': { version: 1, vendor: 'rsc-kit', validate: (value: unknown) => ({ value }), jsonSchema: { input: () => input } } }) as unknown as FormSchema
+  ({
+    '~standard': {
+      version: 1,
+      vendor: 'rsc-kit',
+      validate: (value: unknown) => ({ value }),
+      jsonSchema: { input: () => input },
+    },
+  }) as unknown as FormSchema
 
 describe('a condition', () => {
   const read = (values: Record<string, string | boolean>) => (name: string) => values[name] ?? ''
@@ -58,16 +65,27 @@ test('a slug is lowercase letters, digits and dashes', () => {
 })
 
 describe('fields', () => {
-  const account = z.object({ type: z.enum(['person', 'business']), company: z.string().optional(), name: z.string(), slug: z.string() })
+  const account = z.object({
+    type: z.enum(['person', 'business']),
+    company: z.string().optional(),
+    name: z.string(),
+    slug: z.string(),
+  })
 
   test('take visible and from from the app', () => {
-    const fields = fieldsOf(account, { company: { visible: { when: 'type', is: 'business' } }, slug: { from: { field: 'name' } } })
+    const fields = fieldsOf(account, {
+      company: { visible: { when: 'type', is: 'business' } },
+      slug: { from: { field: 'name' } },
+    })
 
-    expect(fields.find((field) => field.name === 'company')).toMatchObject({ visible: { when: 'type', is: 'business' }, required: false })
+    expect(fields.find((field) => field.name === 'company')).toMatchObject({
+      visible: { when: 'type', is: 'business' },
+      required: false,
+    })
     expect(fields.find((field) => field.name === 'slug')).toMatchObject({ from: { field: 'name' } })
   })
 
-  test('take a backend\'s required_if as shown when, and required then', () => {
+  test("take a backend's required_if as shown when, and required then", () => {
     const fields = fieldsOf(
       described({
         type: 'object',
@@ -83,20 +101,33 @@ describe('fields', () => {
   })
 
   test('that name a field the form does not have fail at startup', () => {
-    expect(() => fieldsOf(account, { company: { visible: { when: 'kind', is: 'business' } } })).toThrow('shown when kind')
+    expect(() => fieldsOf(account, { company: { visible: { when: 'kind', is: 'business' } } })).toThrow(
+      'shown when kind',
+    )
     expect(() => fieldsOf(account, { slug: { from: { field: 'title' } } })).toThrow('made from title')
   })
 })
 
 describe('what the server keeps', () => {
-  const fields = fieldsOf(z.object({ type: z.enum(['person', 'business']), company: z.string().optional(), vat: z.boolean(), name: z.string(), slug: z.string() }), {
-    company: { visible: { when: 'type', is: 'business' } },
-    vat: { visible: { when: 'type', is: 'business' } },
-    slug: { from: { field: 'name' } },
-  })
+  const fields = fieldsOf(
+    z.object({
+      type: z.enum(['person', 'business']),
+      company: z.string().optional(),
+      vat: z.boolean(),
+      name: z.string(),
+      slug: z.string(),
+    }),
+    {
+      company: { visible: { when: 'type', is: 'business' } },
+      vat: { visible: { when: 'type', is: 'business' } },
+      slug: { from: { field: 'name' } },
+    },
+  )
 
   test('drops what a hidden field was sent anyway', () => {
-    expect(valuesFrom({ fields }, submit({ type: 'person', company: 'Acme', vat: 'on', name: 'Ada', slug: 'ada' }))).toEqual({ type: 'person', name: 'Ada', slug: 'ada' })
+    expect(
+      valuesFrom({ fields }, submit({ type: 'person', company: 'Acme', vat: 'on', name: 'Ada', slug: 'ada' })),
+    ).toEqual({ type: 'person', name: 'Ada', slug: 'ada' })
     expect(valuesFrom({ fields }, submit({ type: 'business', company: 'Acme', name: 'Ada', slug: 'ada' }))).toEqual({
       type: 'business',
       company: 'Acme',
@@ -108,15 +139,22 @@ describe('what the server keeps', () => {
 
   test('makes a slug left empty, and keeps one typed by hand', () => {
     expect(valuesFrom({ fields }, submit({ type: 'person', name: 'Ada Lovelace', slug: '' })).slug).toBe('ada-lovelace')
-    expect(valuesFrom({ fields }, submit({ type: 'person', name: 'Ada Lovelace', slug: 'countess' })).slug).toBe('countess')
+    expect(valuesFrom({ fields }, submit({ type: 'person', name: 'Ada Lovelace', slug: 'countess' })).slug).toBe(
+      'countess',
+    )
   })
 
-  test('in a blueprint\'s form, end to end', async () => {
+  test("in a blueprint's form, end to end", async () => {
     const saved: unknown[] = []
 
     defineBlueprint({
       name: 'c1',
-      form: z.object({ type: z.enum(['person', 'business']), company: z.string().min(2).optional(), title: z.string(), slug: z.string().min(1) }),
+      form: z.object({
+        type: z.enum(['person', 'business']),
+        company: z.string().min(2).optional(),
+        title: z.string(),
+        slug: z.string().min(1),
+      }),
       fields: { company: { visible: { when: 'type', is: 'business' } }, slug: { from: { field: 'title' } } },
       theme: { BlueprintForm: () => null },
       handle: (values) => void saved.push(values),
@@ -135,7 +173,12 @@ describe('a condition of several', () => {
   const packaged = {
     any: [
       { when: 'pricing_model', is: 'package' },
-      { all: [{ when: 'pricing_model', is: 'usage_based' }, { when: 'usage_mode', is: 'per_package' }] },
+      {
+        all: [
+          { when: 'pricing_model', is: 'usage_based' },
+          { when: 'usage_mode', is: 'per_package' },
+        ],
+      },
     ],
   }
 
@@ -183,7 +226,12 @@ describe('a fact, or editing', () => {
 })
 
 describe('disabled and required', () => {
-  const meter = z.object({ aggregation: z.enum(['count', 'sum']), window: z.enum(['raw', 'hour']), due: z.string().optional(), method: z.enum(['charge', 'send']) })
+  const meter = z.object({
+    aggregation: z.enum(['count', 'sum']),
+    window: z.enum(['raw', 'hour']),
+    due: z.string().optional(),
+    method: z.enum(['charge', 'send']),
+  })
 
   test('take a condition from the app, required as requiredWhen', () => {
     const fields = fieldsOf(meter, {
@@ -191,22 +239,36 @@ describe('disabled and required', () => {
       due: { required: { when: 'method', is: 'send' } },
     })
 
-    expect(fields.find((field) => field.name === 'aggregation')).toMatchObject({ disabled: { when: 'window', not: 'raw' } })
-    expect(fields.find((field) => field.name === 'due')).toMatchObject({ required: false, requiredWhen: { when: 'method', is: 'send' } })
+    expect(fields.find((field) => field.name === 'aggregation')).toMatchObject({
+      disabled: { when: 'window', not: 'raw' },
+    })
+    expect(fields.find((field) => field.name === 'due')).toMatchObject({
+      required: false,
+      requiredWhen: { when: 'method', is: 'send' },
+    })
     expect(fieldsOf(meter, { due: { required: true } }).find((field) => field.name === 'due')!.required).toBe(true)
   })
 
   test('that name a field the form does not have fail at startup, however deep', () => {
     expect(() => fieldsOf(meter, { aggregation: { disabled: { when: 'windw' } } })).toThrow('disabled when windw')
-    expect(() => fieldsOf(meter, { due: { required: { all: [{ when: 'method' }, { any: [{ when: 'mehtod' }] }] } } })).toThrow('required when mehtod')
+    expect(() =>
+      fieldsOf(meter, { due: { required: { all: [{ when: 'method' }, { any: [{ when: 'mehtod' }] }] } } }),
+    ).toThrow('required when mehtod')
     expect(() => fieldsOf(meter, { due: { visible: { when: 'due' } } })).toThrow('shown when due')
   })
 
   test('a disabled field is dropped from a post, as the browser does not send it', () => {
     const fields = fieldsOf(meter, { aggregation: { disabled: { when: 'window', not: 'raw' } } })
 
-    expect(valuesFrom({ fields }, submit({ aggregation: 'sum', window: 'hour', method: 'charge' }))).toEqual({ window: 'hour', method: 'charge' })
-    expect(valuesFrom({ fields }, submit({ aggregation: 'sum', window: 'raw', method: 'charge' }))).toEqual({ aggregation: 'sum', window: 'raw', method: 'charge' })
+    expect(valuesFrom({ fields }, submit({ aggregation: 'sum', window: 'hour', method: 'charge' }))).toEqual({
+      window: 'hour',
+      method: 'charge',
+    })
+    expect(valuesFrom({ fields }, submit({ aggregation: 'sum', window: 'raw', method: 'charge' }))).toEqual({
+      aggregation: 'sum',
+      window: 'raw',
+      method: 'charge',
+    })
   })
 })
 
@@ -228,20 +290,41 @@ describe('a field that is off', () => {
   })
 
   test('that reads itself stops rather than going round for ever', () => {
-    expect(() => resolved([{ name: 'odd', type: 'toggle', disabled: { not: true, when: 'odd' } }], read({ odd: true }))).not.toThrow()
+    expect(() =>
+      resolved([{ name: 'odd', type: 'toggle', disabled: { not: true, when: 'odd' } }], read({ odd: true })),
+    ).not.toThrow()
   })
 
   test('drives no other field on the server, even sent by hand', async () => {
-    const product = z.object({ status: z.string(), featured: z.boolean().optional(), description: z.string().optional() })
-    const target = { schema: product, fields: fieldsOf(product, { featured: { disabled: { when: 'status', is: 'archived' } }, description: { required: { when: 'featured' } } }) }
+    const product = z.object({
+      status: z.string(),
+      featured: z.boolean().optional(),
+      description: z.string().optional(),
+    })
+    const target = {
+      schema: product,
+      fields: fieldsOf(product, {
+        featured: { disabled: { when: 'status', is: 'archived' } },
+        description: { required: { when: 'featured' } },
+      }),
+    }
 
-    expect(await parse(target, submit({ status: 'archived', featured: 'on', description: '' }), { current: null })).toEqual({ ok: true, values: { status: 'archived' } })
-    expect(await parse(target, submit({ status: 'active', featured: 'on', description: '' }), { current: null })).toEqual({ ok: false, errors: { description: ['Fill in this field.'] } })
+    expect(
+      await parse(target, submit({ status: 'archived', featured: 'on', description: '' }), { current: null }),
+    ).toEqual({ ok: true, values: { status: 'archived' } })
+    expect(
+      await parse(target, submit({ status: 'active', featured: 'on', description: '' }), { current: null }),
+    ).toEqual({ ok: false, errors: { description: ['Fill in this field.'] } })
   })
 })
 
 describe('what a save is refused, and keeps', () => {
-  const invoice = z.object({ method: z.enum(['charge', 'send']), due: z.string().optional(), memo: z.string().optional(), note: z.string().optional() })
+  const invoice = z.object({
+    method: z.enum(['charge', 'send']),
+    due: z.string().optional(),
+    memo: z.string().optional(),
+    note: z.string().optional(),
+  })
   const fields = fieldsOf(invoice, {
     due: { required: { when: 'method', is: 'send' } },
     memo: { visible: { when: 'method', is: 'send' }, required: { when: 'method', is: 'send' } },
@@ -250,20 +333,42 @@ describe('what a save is refused, and keeps', () => {
   const target = { schema: invoice, fields }
 
   test('a field required by its condition and left empty', async () => {
-    expect(await parse(target, submit({ method: 'send', due: '', memo: ' ' }), { current: null })).toEqual({ ok: false, errors: { due: ['Fill in this field.'], memo: ['Fill in this field.'] } })
-    expect(await parse(target, submit({ method: 'charge', due: '' }), { current: null })).toEqual({ ok: true, values: { method: 'charge' } })
-    expect(await parse(target, submit({ method: 'send', due: '2027-01-01', memo: 'Net 30' }), { current: null })).toMatchObject({ ok: true })
+    expect(await parse(target, submit({ method: 'send', due: '', memo: ' ' }), { current: null })).toEqual({
+      ok: false,
+      errors: { due: ['Fill in this field.'], memo: ['Fill in this field.'] },
+    })
+    expect(await parse(target, submit({ method: 'charge', due: '' }), { current: null })).toEqual({
+      ok: true,
+      values: { method: 'charge' },
+    })
+    expect(
+      await parse(target, submit({ method: 'send', due: '2027-01-01', memo: 'Net 30' }), { current: null }),
+    ).toMatchObject({ ok: true })
   })
 
   test('but not while it is hidden', async () => {
-    const later = { schema: invoice, fields: fieldsOf(invoice, { memo: { visible: { when: 'due' }, required: { when: 'method', is: 'send' } } }) }
+    const later = {
+      schema: invoice,
+      fields: fieldsOf(invoice, { memo: { visible: { when: 'due' }, required: { when: 'method', is: 'send' } } }),
+    }
 
-    expect(await parse(later, submit({ method: 'send', memo: '' }), { current: null })).toEqual({ ok: true, values: { method: 'send' } })
-    expect(await parse(later, submit({ method: 'send', due: 'soon', memo: '' }), { current: null })).toEqual({ ok: false, errors: { memo: ['Fill in this field.'] } })
+    expect(await parse(later, submit({ method: 'send', memo: '' }), { current: null })).toEqual({
+      ok: true,
+      values: { method: 'send' },
+    })
+    expect(await parse(later, submit({ method: 'send', due: 'soon', memo: '' }), { current: null })).toEqual({
+      ok: false,
+      errors: { memo: ['Fill in this field.'] },
+    })
   })
 
-  test('in the panel\'s words', async () => {
-    expect(await parse(target, submit({ method: 'send', memo: 'x' }), { current: null, messages: { ...(await import('../src/admin/messages')).english, fillIn: 'Requis.' } })).toEqual({
+  test("in the panel's words", async () => {
+    expect(
+      await parse(target, submit({ method: 'send', memo: 'x' }), {
+        current: null,
+        messages: { ...(await import('../src/admin/messages')).english, fillIn: 'Requis.' },
+      }),
+    ).toEqual({
       ok: false,
       errors: { due: ['Requis.'] },
     })
@@ -272,21 +377,39 @@ describe('what a save is refused, and keeps', () => {
   test('a field disabled on an edit keeps what the record has, and is not written back', async () => {
     const current = { method: 'charge', note: 'from the start' }
 
-    expect(await parse(target, submit({ method: 'charge', note: 'changed' }), { current })).toEqual({ ok: true, values: { method: 'charge' } })
-    expect(await parse(target, submit({ method: 'charge', note: 'first' }), { current: null })).toEqual({ ok: true, values: { method: 'charge', note: 'first' } })
+    expect(await parse(target, submit({ method: 'charge', note: 'changed' }), { current })).toEqual({
+      ok: true,
+      values: { method: 'charge' },
+    })
+    expect(await parse(target, submit({ method: 'charge', note: 'first' }), { current: null })).toEqual({
+      ok: true,
+      values: { method: 'charge', note: 'first' },
+    })
   })
 
   test('a fact the save is told decides as the drawing did', async () => {
     const receipt = z.object({ send_receipt: z.boolean().optional(), email: z.string().optional() })
-    const conditioned = { schema: receipt, fields: fieldsOf(receipt, { send_receipt: { disabled: { fact: 'mode', is: 'test' } }, email: { required: { all: [{ when: 'send_receipt' }, { fact: 'mode', not: 'test' }] } } }) }
+    const conditioned = {
+      schema: receipt,
+      fields: fieldsOf(receipt, {
+        send_receipt: { disabled: { fact: 'mode', is: 'test' } },
+        email: { required: { all: [{ when: 'send_receipt' }, { fact: 'mode', not: 'test' }] } },
+      }),
+    }
 
-    expect(await parse(conditioned, submit({ send_receipt: 'on' }), { current: null, facts: { mode: 'live' } })).toEqual({ ok: false, errors: { email: ['Fill in this field.'] } })
-    expect(await parse(conditioned, submit({ send_receipt: 'on' }), { current: null, facts: { mode: 'test' } })).toEqual({ ok: true, values: {} })
+    expect(
+      await parse(conditioned, submit({ send_receipt: 'on' }), { current: null, facts: { mode: 'live' } }),
+    ).toEqual({ ok: false, errors: { email: ['Fill in this field.'] } })
+    expect(
+      await parse(conditioned, submit({ send_receipt: 'on' }), { current: null, facts: { mode: 'test' } }),
+    ).toEqual({ ok: true, values: {} })
   })
 
-  test('settling keeps a field\'s storage, so it still uploads', () => {
+  test("settling keeps a field's storage, so it still uploads", () => {
     const storage = { put: async () => 'https://cdn.test/a.png' }
-    const fields = fieldsOf(z.object({ logo: z.string().optional() }), { logo: { type: 'image', storage, disabled: { fact: 'locked' } } })
+    const fields = fieldsOf(z.object({ logo: z.string().optional() }), {
+      logo: { type: 'image', storage, disabled: { fact: 'locked' } },
+    })
     const copy = settled(fields, { editing: false, facts: { locked: false } })
 
     expect(copy[0]).not.toBe(fields[0])
@@ -304,10 +427,13 @@ describe('facts, end to end', () => {
   const payment = z.object({ amount: z.number(), send_receipt: z.boolean().optional(), email: z.string().optional() })
   const fields = {
     send_receipt: { disabled: { fact: 'mode', is: 'test' } },
-    email: { visible: { all: [{ when: 'send_receipt' }, { fact: 'mode', not: 'test' }] }, required: { when: 'send_receipt' } },
+    email: {
+      visible: { all: [{ when: 'send_receipt' }, { fact: 'mode', not: 'test' }] },
+      required: { when: 'send_receipt' },
+    },
   } as const
 
-  test('a panel\'s are asked as the visitor where its form is drawn and where it is saved', async () => {
+  test("a panel's are asked as the visitor where its form is drawn and where it is saved", async () => {
     type Row = { id: number; amount: number }
     let mode = 'test'
     const asked: unknown[] = []
@@ -316,7 +442,10 @@ describe('facts, end to end', () => {
       name: 'payments',
       key: 'id',
       title: 'amount',
-      source: { ...memorySource<Row, z.infer<typeof payment>>([], 'id', (id, values) => ({ id, amount: values.amount })), create: async (values) => (saved.push(values), { id: 1, amount: 0 }) },
+      source: {
+        ...memorySource<Row, z.infer<typeof payment>>([], 'id', (id, values) => ({ id, amount: values.amount })),
+        create: async (values) => (saved.push(values), { id: 1, amount: 0 }),
+      },
       table: (col) => [col.text('amount')],
       form: payment,
       fields,
@@ -328,9 +457,14 @@ describe('facts, end to end', () => {
       resources: [payments],
       facts: (context) => (asked.push(context), { mode }),
     })
-    const create = panel.Create({ params: Promise.resolve({ resource: 'payments' }), searchParams: Promise.resolve(undefined as never) }) as ReactElement<{ children: ReactElement }>
+    const create = panel.Create({
+      params: Promise.resolve({ resource: 'payments' }),
+      searchParams: Promise.resolve(undefined as never),
+    }) as ReactElement<{ children: ReactElement }>
     const body = create.props.children
-    const page = await withRequest(new Request('http://panel.test/c-facts/payments/new'), () => withCache(() => (body.type as (props: unknown) => Promise<ReactElement>)(body.props)))
+    const page = await withRequest(new Request('http://panel.test/c-facts/payments/new'), () =>
+      withCache(() => (body.type as (props: unknown) => Promise<ReactElement>)(body.props)),
+    )
 
     ;(page.type as (props: unknown) => unknown)(page.props)
 
@@ -345,12 +479,14 @@ describe('facts, end to end', () => {
     expect(saved).toEqual([{ amount: 5 }])
 
     mode = 'live'
-    expect(await refusal(saveRecord('/c-facts', 'payments', null, submit({ amount: '5', send_receipt: 'on' })))).toEqual({ email: ['Fill in this field.'] })
+    expect(
+      await refusal(saveRecord('/c-facts', 'payments', null, submit({ amount: '5', send_receipt: 'on' }))),
+    ).toEqual({ email: ['Fill in this field.'] })
     await saveRecord('/c-facts', 'payments', null, sent()).catch(() => {})
     expect(saved.at(-1)).toEqual({ amount: 5, send_receipt: true, email: 'a@b.test' })
   })
 
-  test('a blueprint\'s are asked where a page draws it and where it is sent', async () => {
+  test("a blueprint's are asked where a page draws it and where it is sent", async () => {
     let mode = 'test'
     const saved: unknown[] = []
     const drawn: BlueprintFormProps[] = []
@@ -379,7 +515,12 @@ describe('facts, end to end', () => {
 
   test('without facts, a blueprint is drawn at once', () => {
     const drawn: BlueprintFormProps[] = []
-    const plain = defineBlueprint({ name: 'c-plain', theme: { BlueprintForm: (props) => (drawn.push(props), null) }, form: z.object({ a: z.string() }), handle: () => {} })
+    const plain = defineBlueprint({
+      name: 'c-plain',
+      theme: { BlueprintForm: (props) => (drawn.push(props), null) },
+      form: z.object({ a: z.string() }),
+      handle: () => {},
+    })
     const element = plain.Form({}) as ReactElement
 
     ;(element.type as (props: unknown) => unknown)(element.props)

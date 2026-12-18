@@ -27,7 +27,12 @@ let root: string
 let server: Server
 
 async function serve(extra: object = {}): Promise<Server> {
-  const plugins = rscKit({ projectRoot: root, sourceDir: join(root, 'src'), outDir: join(root, '.rsc-kit'), ...extra }) as Array<{
+  const plugins = rscKit({
+    projectRoot: root,
+    sourceDir: join(root, 'src'),
+    outDir: join(root, '.rsc-kit'),
+    ...extra,
+  }) as Array<{
     name?: string
     config?: (config: object, env: object) => unknown
     configureServer?: { order?: string; handler: (server: unknown) => void }
@@ -107,7 +112,10 @@ describe('the dev server starts again', () => {
 
     writeFileSync(manifest, '{"actions":{"orders":{"save":"Orders.save"}},"standings":{"Orders.save":"guarded"}}')
     await server.emit('add', manifest)
-    writeFileSync(manifest, '{"actions":{"orders":{"save":"Orders.save","drop":"Orders.drop"}},"standings":{"Orders.save":"guarded","Orders.drop":"guarded"}}')
+    writeFileSync(
+      manifest,
+      '{"actions":{"orders":{"save":"Orders.save","drop":"Orders.drop"}},"standings":{"Orders.save":"guarded","Orders.drop":"guarded"}}',
+    )
     await server.emit('change', manifest)
     rmSync(manifest)
     await server.emit('unlink', manifest)
@@ -129,7 +137,7 @@ describe('the dev server starts again', () => {
     expect(server.restarts).toBe(1)
   })
 
-  test('when watch runs the backend\'s command and it writes something new', async () => {
+  test("when watch runs the backend's command and it writes something new", async () => {
     // The command is run by this process, which reads what it wrote at once -
     // before the watcher says the file changed. Compared with what was last
     // read, the change was never news, and a function added in Go stayed
@@ -148,7 +156,8 @@ describe('the dev server starts again', () => {
 
     writeFileSync(join(backend, 'functions.json'), '{"functions":["Orders.recent","Orders.find"]}')
     server.emit('change', join(backend, 'functions.json'))
-    for (let i = 0; i < 100 && !readFileSync(manifest, 'utf-8').includes('Orders.find'); i++) await new Promise((done) => setTimeout(done, 50))
+    for (let i = 0; i < 100 && !readFileSync(manifest, 'utf-8').includes('Orders.find'); i++)
+      await new Promise((done) => setTimeout(done, 50))
     await server.emit('change', manifest)
 
     expect(server.restarts).toBe(1)
@@ -194,11 +203,15 @@ describe('the dev server starts again', () => {
 })
 
 describe('the dev middleware', () => {
-  test('is registered before every other plugin\'s', () => {
+  test("is registered before every other plugin's", () => {
     // Nitro's dev handler, listed first in an app's config, answered
     // /manifest.webmanifest itself - the page router's 404, or a 500 from a
     // page that could not render for that url - so this never saw it.
-    const plugins = rscKit({ projectRoot: root, sourceDir: join(root, 'src'), outDir: join(root, '.rsc-kit') }) as Array<{
+    const plugins = rscKit({
+      projectRoot: root,
+      sourceDir: join(root, 'src'),
+      outDir: join(root, '.rsc-kit'),
+    }) as Array<{
       name?: string
       configureServer?: { order?: string }
     }>

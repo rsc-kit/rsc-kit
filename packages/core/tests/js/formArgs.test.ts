@@ -17,19 +17,48 @@ describe('formArgs', () => {
   })
 
   test('fields are coerced by the parameter the form fills', () => {
-    const schema = { properties: { qty: { type: 'integer' }, gift: { type: 'boolean' }, tags: { type: 'array', items: { type: 'number' } } } }
+    const schema = {
+      properties: {
+        qty: { type: 'integer' },
+        gift: { type: 'boolean' },
+        tags: { type: 'array', items: { type: 'number' } },
+      },
+    }
 
-    expect(formArgs([form([['qty', '3'], ['tags', '1'], ['name', 'x']])], [schema])).toEqual([
-      { qty: 3, tags: [1], name: 'x', gift: false },
-    ])
+    expect(
+      formArgs(
+        [
+          form([
+            ['qty', '3'],
+            ['tags', '1'],
+            ['name', 'x'],
+          ]),
+        ],
+        [schema],
+      ),
+    ).toEqual([{ qty: 3, tags: [1], name: 'x', gift: false }])
   })
 
   test('a bound argument stays in front, and the form fills the one after it', () => {
-    expect(formArgs(['team-1', form([['qty', '2']])], [null, { properties: { qty: { type: 'integer' } } }])).toEqual(['team-1', { qty: 2 }])
+    expect(formArgs(['team-1', form([['qty', '2']])], [null, { properties: { qty: { type: 'integer' } } }])).toEqual([
+      'team-1',
+      { qty: 2 },
+    ])
   })
 
-  test('undescribed, a repeated name is a list, and React\'s own fields are dropped', () => {
-    expect(formArgs([form([['a', '1'], ['a', '2'], ['$ACTION_ID_x', '']])], [])).toEqual([{ a: ['1', '2'] }])
+  test("undescribed, a repeated name is a list, and React's own fields are dropped", () => {
+    expect(
+      formArgs(
+        [
+          form([
+            ['a', '1'],
+            ['a', '2'],
+            ['$ACTION_ID_x', ''],
+          ]),
+        ],
+        [],
+      ),
+    ).toEqual([{ a: ['1', '2'] }])
   })
 })
 

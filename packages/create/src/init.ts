@@ -127,9 +127,7 @@ export function detect(dir: string): Detected {
   const pkgPath = join(dir, 'package.json')
   const createdPackageJson = !existsSync(pkgPath)
   const pkgText = createdPackageJson ? '' : readFileSync(pkgPath, 'utf-8')
-  const packageJson = createdPackageJson
-    ? freshPackageJson(dir)
-    : (JSON.parse(pkgText) as Record<string, unknown>)
+  const packageJson = createdPackageJson ? freshPackageJson(dir) : (JSON.parse(pkgText) as Record<string, unknown>)
 
   const deps: Record<string, string> = {
     ...((packageJson.dependencies as Record<string, string>) ?? {}),
@@ -168,10 +166,8 @@ export function detect(dir: string): Detected {
       ? existsSync(join(dir, 'resources/js/rsc/app'))
         ? 'resources/js/rsc'
         : 'resources/js'
-      : ['src', 'app', 'resources/js'].find((d) => existsSync(join(dir, d))) ?? null,
-    viteConfig: ['vite.config.ts', 'vite.config.js', 'vite.config.mts'].find((f) =>
-      existsSync(join(dir, f)),
-    ) ?? null,
+      : (['src', 'app', 'resources/js'].find((d) => existsSync(join(dir, d))) ?? null),
+    viteConfig: ['vite.config.ts', 'vite.config.js', 'vite.config.mts'].find((f) => existsSync(join(dir, f))) ?? null,
     hasReact: Boolean(deps.react),
     hasTailwind: Boolean(deps.tailwindcss),
     hasTypeScript: existsSync(join(dir, 'tsconfig.json')),
@@ -268,9 +264,7 @@ function mergeDependencies(o: Options, found: Detected): Step[] {
     steps.push({
       kind: 'manual',
       what: 'versions already here that the engine cannot build with',
-      detail:
-        `left alone — upgrade them yourself, the build fails on the old ones:\n      ` +
-        tooOld.join('\n      '),
+      detail: `left alone — upgrade them yourself, the build fails on the old ones:\n      ` + tooOld.join('\n      '),
     })
   }
 
@@ -302,9 +296,7 @@ const STOCK: Record<string, string[]> = {
  * both are long-lived servers.
  */
 function combine(name: string, theirs: string, ours: string): string {
-  return name === 'dev'
-    ? `concurrently -k -n assets,rsc -c blue,magenta "${theirs}" "${ours}"`
-    : `${theirs} && ${ours}`
+  return name === 'dev' ? `concurrently -k -n assets,rsc -c blue,magenta "${theirs}" "${ours}"` : `${theirs} && ${ours}`
 }
 
 /**
@@ -339,7 +331,11 @@ function mergeAgents(dir: string, o: Options): Step {
   const existing = readFileSync(path, 'utf8')
 
   if (readStamp(existing) !== null || /rsc-kit/i.test(existing)) {
-    return { kind: 'skipped', what: 'AGENTS.md', detail: 'already covers rsc-kit - rsc-kit agents brings it up to date' }
+    return {
+      kind: 'skipped',
+      what: 'AGENTS.md',
+      detail: 'already covers rsc-kit - rsc-kit agents brings it up to date',
+    }
   }
 
   writeFileSync(path, existing.replace(/\s*$/, '\n\n') + agentsSection(agentsOptions(o)))
@@ -369,7 +365,11 @@ function mergeMcp(dir: string, o: Options): Step {
   try {
     existing = JSON.parse(text) as typeof existing
   } catch {
-    return { kind: 'skipped', what: '.mcp.json', detail: 'already exists and is not JSON; add the rsc-kit server by hand' }
+    return {
+      kind: 'skipped',
+      what: '.mcp.json',
+      detail: 'already exists and is not JSON; add the rsc-kit server by hand',
+    }
   }
 
   if (existing.mcpServers?.['rsc-kit']) {
@@ -453,9 +453,7 @@ function mergeScripts(o: Options, found: Detected): Step[] {
     const dev = (pkg.devDependencies as Record<string, string>) ?? {}
 
     dev.concurrently = '^9.0.0'
-    pkg.devDependencies = Object.fromEntries(
-      Object.entries(dev).sort(([a], [b]) => a.localeCompare(b)),
-    )
+    pkg.devDependencies = Object.fromEntries(Object.entries(dev).sort(([a], [b]) => a.localeCompare(b)))
   }
 
   if (renamed.length > 0) {
@@ -472,7 +470,8 @@ function mergeScripts(o: Options, found: Detected): Step[] {
 /** oxlint's config, when it was asked for and the project has none. */
 function lintConfig(o: Options, dir: string): Step[] {
   if (!o.lint) return []
-  if (existsSync(join(dir, '.oxlintrc.json'))) return [{ kind: 'skipped', what: '.oxlintrc.json', detail: 'already exists' }]
+  if (existsSync(join(dir, '.oxlintrc.json')))
+    return [{ kind: 'skipped', what: '.oxlintrc.json', detail: 'already exists' }]
 
   writeFileSync(join(dir, '.oxlintrc.json'), t.oxlintConfig(o))
 
@@ -725,7 +724,13 @@ function tsconfig(o: Options, found: Detected, dir: string): Step[] {
     // The list's own style: one entry per line, or all on one.
     const separator = /^\s*\n/.test(rest) ? rest.match(/^\s*\n(\s*)/)![0] : ' '
 
-    writeFileSync(path, current.slice(0, at) + `${separator}"${TYPES_GLOB}",` + (separator === ' ' ? ' ' : '') + rest.replace(/^\s*\n/, ''))
+    writeFileSync(
+      path,
+      current.slice(0, at) +
+        `${separator}"${TYPES_GLOB}",` +
+        (separator === ' ' ? ' ' : '') +
+        rest.replace(/^\s*\n/, ''),
+    )
 
     return [{ kind: 'merged', what: 'tsconfig.json', detail: `added "${TYPES_GLOB}" to "include"` }]
   }
@@ -775,9 +780,7 @@ function gitignore(o: Options, dir: string): Step[] {
   // dist: the compiled binary or a static export. *.bun-build: what
   // bun build --compile leaves behind in the project.
   const all = ['.output', 'dist', '*.bun-build', ...(p.outDir ? [p.outDir] : []), ...(p.hotFile ? [p.hotFile] : [])]
-  const outputs = all.filter(
-    (path) => !all.some((other) => other !== path && path.startsWith(other + '/')),
-  )
+  const outputs = all.filter((path) => !all.some((other) => other !== path && path.startsWith(other + '/')))
 
   // A backend's secret lives in .env, which is the file whose commit is
   // noticed late. Only when there is one: a project without a backend has
@@ -789,16 +792,14 @@ function gitignore(o: Options, dir: string): Step[] {
     (line) => !current.split('\n').some((existing) => existing.trim() === line),
   )
 
-  if (missing.length === 0) return [{ kind: 'skipped', what: '.gitignore', detail: 'already covers the generated files' }]
+  if (missing.length === 0)
+    return [{ kind: 'skipped', what: '.gitignore', detail: 'already covers the generated files' }]
 
   // The blank line separates this block from whatever was above it, so there
   // is nothing to separate from when the file is new.
   const head = current === '' ? '' : current.endsWith('\n') ? current + '\n' : current + '\n\n'
 
-  writeFileSync(
-    path,
-    head + '# The RSC build: rewritten every run, and what it builds.\n' + missing.join('\n') + '\n',
-  )
+  writeFileSync(path, head + '# The RSC build: rewritten every run, and what it builds.\n' + missing.join('\n') + '\n')
 
   return [{ kind: 'merged', what: '.gitignore', detail: `added ${missing.length} generated paths` }]
 }
@@ -835,14 +836,29 @@ function backend(o: Options, found: Detected, dir: string): Step[] {
     }
 
     if (missing.length === 0) {
-      steps.push({ kind: 'skipped', what: '.env', detail: 'already has RSC_BACKEND, RSC_HOST_CALL_SECRET and RSC_SIGNING_SECRET' })
+      steps.push({
+        kind: 'skipped',
+        what: '.env',
+        detail: 'already has RSC_BACKEND, RSC_HOST_CALL_SECRET and RSC_SIGNING_SECRET',
+      })
     } else {
       writeFileSync(env, current.replace(/\s*$/, '\n\n') + missing.join('\n') + '\n')
-      steps.push({ kind: 'merged', what: '.env', detail: `added ${missing.map((line) => line.split('=')[0]).join(', ')}` })
+      steps.push({
+        kind: 'merged',
+        what: '.env',
+        detail: `added ${missing.map((line) => line.split('=')[0]).join(', ')}`,
+      })
     }
   } else {
-    writeFileSync(env, t.backendEnv(o.backend, randomBytes(32).toString('base64url'), randomBytes(32).toString('base64url')))
-    steps.push({ kind: 'wrote', what: '.env', detail: 'RSC_BACKEND, and a generated RSC_HOST_CALL_SECRET and RSC_SIGNING_SECRET' })
+    writeFileSync(
+      env,
+      t.backendEnv(o.backend, randomBytes(32).toString('base64url'), randomBytes(32).toString('base64url')),
+    )
+    steps.push({
+      kind: 'wrote',
+      what: '.env',
+      detail: 'RSC_BACKEND, and a generated RSC_HOST_CALL_SECRET and RSC_SIGNING_SECRET',
+    })
   }
 
   const example = join(dir, '.env.example')
@@ -876,7 +892,6 @@ export function initialise(o: Options, found: Detected, dir: string): Step[] {
 
   return steps
 }
-
 
 /** Where a Go server listens, unless told otherwise. */
 const DEFAULT_BACKEND = 'http://127.0.0.1:8080'
@@ -927,7 +942,10 @@ const INIT_HELP = `
  * writes its first package.json, so this is a new frontend, and it gets what
  * create gives a new app - Tailwind, and dependencies installed.
  */
-export function initDefaults(found: { createdPackageJson: boolean; hasTailwind: boolean }): { tailwind: boolean; install: boolean } {
+export function initDefaults(found: { createdPackageJson: boolean; hasTailwind: boolean }): {
+  tailwind: boolean
+  install: boolean
+} {
   return {
     tailwind: found.hasTailwind || found.createdPackageJson,
     install: found.createdPackageJson,
@@ -992,7 +1010,11 @@ export async function runInit(args: string[]): Promise<void> {
   const runtime = flags.runtime ?? (found.bunLock ? 'bun' : 'node')
 
   if (found.host === 'laravel') {
-    const why = flags.runtime ? '' : found.bunLock ? '  (bun.lock is here; --runtime=node to switch)' : '  (no bun.lock; --runtime=bun to switch)'
+    const why = flags.runtime
+      ? ''
+      : found.bunLock
+        ? '  (bun.lock is here; --runtime=node to switch)'
+        : '  (no bun.lock; --runtime=bun to switch)'
 
     stdout.write(`  ${dim('runtime')}     ${runtime === 'bun' ? 'Bun' : 'Node'}${dim(why)}\n`)
     stdout.write(`  ${dim('backend')}     ${flags.backend ?? 'http://localhost'}\n`)
@@ -1093,7 +1115,6 @@ export async function runInit(args: string[]): Promise<void> {
   const pm = options.host === 'node' || (options.host === 'laravel' && runtime === 'node') ? 'npm' : 'bun'
 
   if (install) {
-
     stdout.write(`\n${dim('Installing dependencies…')}\n`)
     installed = runTool(pm, ['install'], { cwd: dir, stdio: 'inherit' }).status === 0
 
@@ -1104,7 +1125,14 @@ export async function runInit(args: string[]): Promise<void> {
 
   // After the install: shadcn's init reads the dependencies, and its
   // components need them. A project already using shadcn is only marked.
-  if (shadcn) setUpShadcn({ dir, host: options.host, unattended, installed, stylesheet: join(options.sourceDir, 'app/styles.css') })
+  if (shadcn)
+    setUpShadcn({
+      dir,
+      host: options.host,
+      unattended,
+      installed,
+      stylesheet: join(options.sourceDir, 'app/styles.css'),
+    })
 
   if (manual.length > 0) {
     stdout.write(`\n${bold('Then, by hand:')} the steps marked ! above.\n\n`)

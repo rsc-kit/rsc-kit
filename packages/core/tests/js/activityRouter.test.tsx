@@ -20,13 +20,7 @@ import { Activity, useState } from 'react'
 function FormPage({ label }: { label: string }) {
   const [value, setValue] = useState('')
 
-  return (
-    <input
-      aria-label={label}
-      value={value}
-      onChange={(e) => setValue((e.target as HTMLInputElement).value)}
-    />
-  )
+  return <input aria-label={label} value={value} onChange={(e) => setValue((e.target as HTMLInputElement).value)} />
 }
 
 /** Drives the hook the way the real root does. */

@@ -38,7 +38,14 @@ test('a version that is not the current one is not shared', async () => {
 })
 
 test('text that is not a change is not shared', async () => {
-  for (const header of ['', 'stock', '@1', 'stock@x', 'stock@1e3', Array.from({ length: 33 }, (_, i) => `n${i}@0`).join(',')]) {
+  for (const header of [
+    '',
+    'stock',
+    '@1',
+    'stock@x',
+    'stock@1e3',
+    Array.from({ length: 33 }, (_, i) => `n${i}@0`).join(','),
+  ]) {
     expect(await sharedChange(header)).toBeNull()
   }
 })

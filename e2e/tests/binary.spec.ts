@@ -11,7 +11,9 @@ import { expect, test } from '@playwright/test'
 const BINARY = 'http://localhost:4601'
 
 for (const server of ['http://localhost:4600', BINARY]) {
-  test(`the hole is filled at the origin - ${server === BINARY ? 'compiled binary' : 'built server'}`, async ({ request }) => {
+  test(`the hole is filled at the origin - ${server === BINARY ? 'compiled binary' : 'built server'}`, async ({
+    request,
+  }) => {
     for (const product of ['one', 'two', 'three']) {
       const html = await (await request.get(`${server}/c/clay/travel/${product}`)).text()
 

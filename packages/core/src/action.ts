@@ -237,11 +237,7 @@ export class ActionValidationError extends Error {
 
 /** Whether this is a refusal, whichever copy of the class built it. */
 export function isActionValidationError(error: unknown): error is ActionValidationError {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    (error as Record<symbol, unknown>)[VALIDATION_MARK] === true
-  )
+  return typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[VALIDATION_MARK] === true
 }
 
 /**
@@ -379,7 +375,9 @@ const LIMITED = Symbol.for('@rsc-kit/core.action-limited')
  * nothing of it reaches the payload.
  */
 export function limitOf(result: unknown): number | null | undefined {
-  return typeof result === 'object' && result !== null ? ((result as Record<symbol, number | null | undefined>)[LIMITED]) : undefined
+  return typeof result === 'object' && result !== null
+    ? (result as Record<symbol, number | null | undefined>)[LIMITED]
+    : undefined
 }
 
 /**
@@ -498,9 +496,7 @@ export type ActionMiddleware<Ctx, Extra extends Record<string, unknown>, Input =
   input: Input | undefined
   /** What `.args(schema)` parsed, the same way. */
   args: Args | undefined
-  next: <E extends Record<string, unknown> = Record<string, never>>(
-    opts?: { ctx?: E },
-  ) => Promise<MiddlewareResult<E>>
+  next: <E extends Record<string, unknown> = Record<string, never>>(opts?: { ctx?: E }) => Promise<MiddlewareResult<E>>
 }) => Promise<MiddlewareResult<Extra>>
 
 type Output<S> = S extends StandardSchemaV1<unknown, infer O> ? O : never
@@ -564,9 +560,9 @@ export interface ActionBuilder<
       ctx: Ctx
       input: Input | undefined
       args: Args | undefined
-      next: <E extends Record<string, unknown> = Record<string, never>>(
-        opts?: { ctx?: E },
-      ) => Promise<MiddlewareResult<E>>
+      next: <E extends Record<string, unknown> = Record<string, never>>(opts?: {
+        ctx?: E
+      }) => Promise<MiddlewareResult<E>>
     }) => Promise<MiddlewareResult<Extra>>,
   ): ActionBuilder<Ctx & Extra, Input, Raw, Refusal, Args, RawArgs>
   /**
@@ -618,7 +614,9 @@ export interface ActionBuilder<
    *
    * It must not write: a check is a question, asked on every step.
    */
-  check(fn: (args: CheckArgs<Input, Ctx, Args>) => Promise<void> | void): ActionBuilder<Ctx, Input, Raw, Refusal, Args, RawArgs>
+  check(
+    fn: (args: CheckArgs<Input, Ctx, Args>) => Promise<void> | void,
+  ): ActionBuilder<Ctx, Input, Raw, Refusal, Args, RawArgs>
   /**
    * The body.
    *
@@ -726,9 +724,7 @@ export const formData: StandardSchemaV1<FormData, FormData> = Object.definePrope
   { value: true },
 )
 
-export function createActionClient(
-  options: ActionClientOptions = {},
-): ActionBuilder<Record<never, never>, undefined> {
+export function createActionClient(options: ActionClientOptions = {}): ActionBuilder<Record<never, never>, undefined> {
   const report = options.onError ?? (() => GENERIC)
 
   interface Built {
@@ -825,13 +821,12 @@ export function createActionClient(
      * check lives. Refusals leave by throwing, and each terminal decides what
      * that should look like from the outside.
      */
-    const pipeline = async (
-      raw: unknown[],
-      fn: (args: HandlerArgs<never, never>) => unknown,
-    ): Promise<unknown> => {
+    const pipeline = async (raw: unknown[], fn: (args: HandlerArgs<never, never>) => unknown): Promise<unknown> => {
       const { bound, input: rawInput } = split(raw)
       const value =
-        rawInput instanceof FormData && !(schema && WHOLE_FORM in (schema as object)) ? fromFormData(rawInput, schema) : rawInput
+        rawInput instanceof FormData && !(schema && WHOLE_FORM in (schema as object))
+          ? fromFormData(rawInput, schema)
+          : rawInput
 
       let parsedArgs: unknown[] = []
 
@@ -854,9 +849,7 @@ export function createActionClient(
         if (invalid) throw new ActionValidationError(invalid)
       }
 
-      const parsed = schema
-        ? ((await schema['~standard'].validate(value)).value as Input)
-        : (undefined as Input)
+      const parsed = schema ? ((await schema['~standard'].validate(value)).value as Input) : (undefined as Input)
 
       return await chain(argsSchema ? parsedArgs : undefined, schema ? parsed : undefined, async (ctx) => {
         // Checked, not run: the input passed and every middleware let it
@@ -864,7 +857,13 @@ export function createActionClient(
         // is what checks the input, and the action said how to ask it.
         if (checkingOnly()) {
           if (checker) {
-            await checker({ input: parsed as never, args: parsedArgs as never, ctx: ctx as never, fields: checkedFields(), fieldErrors: fieldErrors as never })
+            await checker({
+              input: parsed as never,
+              args: parsedArgs as never,
+              ctx: ctx as never,
+              fields: checkedFields(),
+              fieldErrors: fieldErrors as never,
+            })
           }
 
           return undefined
@@ -986,7 +985,10 @@ export function createActionClient(
             if (isActionRefusal(error)) {
               const refused = await refusalResult(error)
 
-              return limited(refused instanceof Error ? { serverError: report(refused) } : refused, error) as ActionResult<never>
+              return limited(
+                refused instanceof Error ? { serverError: report(refused) } : refused,
+                error,
+              ) as ActionResult<never>
             }
 
             // Turned away by the backend - not signed in, not allowed, no such

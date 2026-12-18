@@ -54,7 +54,10 @@ describe('the round trip', () => {
     const given = {
       title: 'Tool',
       tags: ['a', 'b'],
-      fields: [{ name: 'q', type: 'string' }, { name: 'n', type: 'number' }],
+      fields: [
+        { name: 'q', type: 'string' },
+        { name: 'n', type: 'number' },
+      ],
       auth: { kind: 'bearer', token: 't' },
     }
 
@@ -71,7 +74,9 @@ describe('the round trip', () => {
         z.object({ kind: z.literal('bearer'), token: z.string().min(1) }),
       ]),
     })
-    const action = createActionClient().input(schema).handler(async ({ input }) => input)
+    const action = createActionClient()
+      .input(schema)
+      .handler(async ({ input }) => input)
 
     // The FormData a browser posts from a form with nested names - both
     // spellings, since both are in use.
@@ -89,14 +94,19 @@ describe('the round trip', () => {
     expect(answer.validationErrors).toBeUndefined()
     expect(answer.data).toEqual({
       title: 'Tool',
-      fields: [{ name: 'q', type: 'string' }, { name: 'n', type: 'number' }],
+      fields: [
+        { name: 'q', type: 'string' },
+        { name: 'n', type: 'number' },
+      ],
       auth: { kind: 'bearer', token: 't' },
     })
   })
 
   test('a refusal names the nested field the way the form keys its errors', async () => {
     const schema = z.object({ fields: z.array(z.object({ name: z.string().min(1) })) })
-    const action = createActionClient().input(schema).handler(async ({ input }) => input)
+    const action = createActionClient()
+      .input(schema)
+      .handler(async ({ input }) => input)
     const fd = new FormData()
     fd.append('fields[0][name]', '')
 
@@ -124,20 +134,22 @@ describe('coercing a form to its schema', () => {
     ]),
     rules: z.array(z.object({ on: z.boolean(), max: z.number() })),
   })
-  const action = createActionClient().input(settings).handler(async ({ input }) => input)
+  const action = createActionClient()
+    .input(settings)
+    .handler(async ({ input }) => input)
 
   test('what a browser posts validates as the types the schema means', async () => {
     const fd = new FormData()
     // notify: unchecked, so absent. quiet: checked.
     fd.append('quiet', 'on')
     fd.append('limit', '5')
-    fd.append('ratio', '')          // an empty optional number is absent
-    fd.append('tags[]', 'one')      // one tag is still a list
+    fd.append('ratio', '') // an empty optional number is absent
+    fd.append('tags[]', 'one') // one tag is still a list
     fd.append('auth[kind]', 'bearer')
     fd.append('auth[token]', 't')
     fd.append('rules[0][on]', '1')
     fd.append('rules[0][max]', '3')
-    fd.append('rules[1][max]', '4')  // rules[1].on unchecked
+    fd.append('rules[1][max]', '4') // rules[1].on unchecked
 
     const answer = (await action(fd)) as { data?: unknown; validationErrors?: unknown }
 
@@ -148,12 +160,22 @@ describe('coercing a form to its schema', () => {
       limit: 5,
       tags: ['one'],
       auth: { kind: 'bearer', token: 't' },
-      rules: [{ on: true, max: 3 }, { on: false, max: 4 }],
+      rules: [
+        { on: true, max: 3 },
+        { on: false, max: 4 },
+      ],
     })
   })
 
   test('what <Form transform> sends validates the same way', async () => {
-    const fd = buildFormData({ notify: true, quiet: false, limit: 5, tags: ['a', 'b'], auth: { kind: 'none' }, rules: [] })
+    const fd = buildFormData({
+      notify: true,
+      quiet: false,
+      limit: 5,
+      tags: ['a', 'b'],
+      auth: { kind: 'none' },
+      rules: [],
+    })
     const answer = (await action(fd)) as { data?: { notify: boolean; quiet?: boolean; limit: number } }
 
     expect(answer.data?.notify).toBe(true)
@@ -271,7 +293,13 @@ describe('a name a form cannot mean', () => {
   }
 
   test('nothing reaches the prototype every object shares', () => {
-    for (const name of ['__proto__[polluted]', '__proto__.polluted', 'a[__proto__][polluted]', 'constructor[prototype][polluted]', 'a.constructor.prototype.polluted']) {
+    for (const name of [
+      '__proto__[polluted]',
+      '__proto__.polluted',
+      'a[__proto__][polluted]',
+      'constructor[prototype][polluted]',
+      'a.constructor.prototype.polluted',
+    ]) {
       posted(name, 'kept')
 
       expect(({} as Record<string, unknown>).polluted).toBeUndefined()
@@ -377,7 +405,9 @@ describe('a list holding scalars and objects', () => {
   })
 
   test('a null in it is left out without leaving a hole', () => {
-    expect(decodeFormData(buildFormData({ items: [null, { name: 'a' }, 'b'] }))).toEqual({ items: [{ name: 'a' }, 'b'] })
+    expect(decodeFormData(buildFormData({ items: [null, { name: 'a' }, 'b'] }))).toEqual({
+      items: [{ name: 'a' }, 'b'],
+    })
   })
 
   test('a list of scalars alone still repeats under key[]', () => {

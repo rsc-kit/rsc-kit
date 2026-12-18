@@ -36,7 +36,7 @@ describe('a 404 from Go', () => {
   // From a guard, which runs before anything is sent: the status is the
   // page's. From a read under loading.tsx it is not - the shell may already
   // be on its way - and the boundary shows the not-found page instead.
-  test('a guard\'s 404 answers with the not-found page and its status', async () => {
+  test("a guard's 404 answers with the not-found page and its status", async () => {
     const hidden = await createTestApp({
       host: { [HOST_MIDDLEWARE]: () => hostReply.refuse(404, 'No such admin area.') },
     })
@@ -46,7 +46,7 @@ describe('a 404 from Go', () => {
 })
 
 describe('a url Go serves', () => {
-  test('is answered by the test\'s backend, as the renderer forwards it', async () => {
+  test("is answered by the test's backend, as the renderer forwards it", async () => {
     let seen: Request | null = null
     const withGo = await createTestApp({
       host: {},
@@ -135,7 +135,7 @@ describe('a url Go owns, beside a dynamic root route', () => {
     expect(seen).toHaveLength(before)
   })
 
-  test('a prefix is at a segment boundary: /authors/x is a team page, not Go\'s', async () => {
+  test("a prefix is at a segment boundary: /authors/x is a team page, not Go's", async () => {
     const before = seen.length
 
     expect((await withGo.fetch('/authors/x')).status).toBe(404)

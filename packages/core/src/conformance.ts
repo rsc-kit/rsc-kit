@@ -67,7 +67,13 @@ export interface ConformanceOptions {
   /** The adapter's rsc-host.json, parsed or as a path: its types are checked against what arrives. */
   manifest?:
     | string
-    | { actions?: unknown; functions?: string[]; types?: Record<string, { params?: Schema[]; result?: Schema }>; defs?: Record<string, Schema>; calls?: string[] }
+    | {
+        actions?: unknown
+        functions?: string[]
+        types?: Record<string, { params?: Schema[]; result?: Schema }>
+        defs?: Record<string, Schema>
+        calls?: string[]
+      }
   /** For a test: the fetch the client uses. */
   fetch?: typeof fetch
   /** The port to hear the adapter's purges on: it was started with CDN_PURGE_URL=http://127.0.0.1:<port>/. */
@@ -108,10 +114,11 @@ export const CASES = {
   'Conformance.echo': 'Return its one argument unchanged: any JSON value, nested.',
   'Conformance.emptyList': 'Return an empty list of objects, the way the language makes "no rows" (Go: a nil slice).',
   'Conformance.time': "Return the instant 2026-01-02T03:04:05Z as the language's own time value.",
-  'Conformance.noTime': "Return an absent time: a nil pointer, a null Carbon, typed as a time or nothing.",
+  'Conformance.noTime': 'Return an absent time: a nil pointer, a null Carbon, typed as a time or nothing.',
   'Conformance.unauthenticated': 'Refuse as not signed in, the way the framework does.',
   'Conformance.unauthorized': 'Refuse as signed in but not allowed.',
-  'Conformance.notFound': "Refuse as not found (404), the way the framework does: Go's Refuse(404), Laravel's abort(404).",
+  'Conformance.notFound':
+    "Refuse as not found (404), the way the framework does: Go's Refuse(404), Laravel's abort(404).",
   'Conformance.refuse': 'Refuse with status 429 and the message "Slow down."',
   'Conformance.refuseWithData':
     'Refuse with status 409, the message "Still in use", and the data { blockers: [{ id: 7, href: "/orders/7" }] } - ' +
@@ -139,10 +146,11 @@ export const CASES = {
   'Conformance.userAgent':
     "Return the visitor's User-Agent the way the app reads it - Laravel's $request->userAgent(), Go's rsckit.ClientUserAgent(ctx) - " +
     'which is the X-RSC-Client-User-Agent the renderer sent, not the User-Agent of the renderer calling.',
-  'Conformance.login': 'Set a cookie named "conformance_login" on the response, the way a login sets its session cookie, and return "ok".',
+  'Conformance.login':
+    'Set a cookie named "conformance_login" on the response, the way a login sets its session cookie, and return "ok".',
   'Conformance.prefetching':
     'Return whether the call was made for a prefetch - true when it carries x-rsc-prefetch: 1, false without it - the way the app asks ' +
-    "(Laravel: $request->prefetch(); Go: rsckit.Prefetching(ctx)). A prefetch is a link the visitor has not opened: the backend leaves their " +
+    '(Laravel: $request->prefetch(); Go: rsckit.Prefetching(ctx)). A prefetch is a link the visitor has not opened: the backend leaves their ' +
     'session as it found it, so a guard does not remember the link as where they were going after signing in.',
   'Conformance.drafting':
     'Return whether the call was made for a visitor in draft mode - true when it carries x-rsc-draft: 1, false without it - the way the app asks ' +
@@ -151,8 +159,10 @@ export const CASES = {
   'Conformance.flash':
     'Leave the one-time message "Saved." of kind "success" for the next page - the adapter\'s flash, which @rsc-kit/core/useFlash shows - and return "ok". ' +
     "Optional: a backend whose framework has a flash of its own (Laravel's session) leaves it out of its manifest, and its app uses that.",
-  'Conformance.double': 'Take one integer and return it doubled. Arguments that do not fit - a string, none - fail it: a 500, not a refusal.',
-  'Conformance.invalidNested': 'Refuse the input with errors on the nested field "address.city" and on the form itself, under "".',
+  'Conformance.double':
+    'Take one integer and return it doubled. Arguments that do not fit - a string, none - fail it: a 500, not a refusal.',
+  'Conformance.invalidNested':
+    'Refuse the input with errors on the nested field "address.city" and on the form itself, under "".',
   '__rsc.middleware':
     'Guards, run in the order named, stopping at the first that does not pass - none at all passes: "conformance-allow" passes; ' +
     '"conformance-deny" refuses; "conformance-redirect" sends the visitor to /conformance-login; a name with no guard refuses; ' +
@@ -162,9 +172,10 @@ export const CASES = {
     'An action guarded by "conformance-page", as an app guards one with its own middleware, returning "ok". Its guard reads the page ' +
     'the action was posted from - the x-rsc-page header, { url, params } - not the call (Laravel: #[Middleware] on the method; ' +
     'Go: rsckit.PageFrom(ctx)). From no page it is refused.',
-  'Conformance.change': 'Say the name "conformance:changed" changed, the way the adapter does from a webhook, and return "ok".',
+  'Conformance.change':
+    'Say the name "conformance:changed" changed, the way the adapter does from a webhook, and return "ok".',
   'Conformance.guardedAction':
-    'An action (in the manifest\'s actions), guarded: its guard lets a call through only when the request carries ' +
+    "An action (in the manifest's actions), guarded: its guard lets a call through only when the request carries " +
     '"Authorization: Bearer conformance", and refuses any other as not signed in (401). Takes one string, records ' +
     'that its body ran - somewhere that outlives the request - and returns the string.',
   'Conformance.publicAction': 'An action (in the manifest\'s actions), public: anyone may call it. Returns "ok".',
@@ -292,12 +303,14 @@ export async function conformance(
   await check('the manifest lists every Conformance function', async () => {
     if (!types) return
 
-    const missing = Object.keys(CASES).filter((n) => !n.startsWith('__') && !OPTIONAL.has(n) && !types.functions?.includes(n))
+    const missing = Object.keys(CASES).filter(
+      (n) => !n.startsWith('__') && !OPTIONAL.has(n) && !types.functions?.includes(n),
+    )
 
     expect(missing.length === 0, 'not in functions: ' + missing.join(', '))
   })
 
-  await check('the manifest\'s actions is an object, even with none', async () => {
+  await check("the manifest's actions is an object, even with none", async () => {
     if (!types) return
 
     expect(
@@ -310,7 +323,10 @@ export async function conformance(
     for (const value of ECHOES) {
       const back = await call('Conformance.echo', value)
 
-      expect(JSON.stringify(back) === JSON.stringify(value), `sent ${JSON.stringify(value)}, got ${JSON.stringify(back)}`)
+      expect(
+        JSON.stringify(back) === JSON.stringify(value),
+        `sent ${JSON.stringify(value)}, got ${JSON.stringify(back)}`,
+      )
     }
   })
 
@@ -335,19 +351,19 @@ export async function conformance(
     typed('Conformance.noTime', value)
   })
 
-  await check('not signed in is the engine\'s ServerAuthenticationError', async () => {
+  await check("not signed in is the engine's ServerAuthenticationError", async () => {
     const error = await rejection(() => call('Conformance.unauthenticated'))
 
     expect(error instanceof ServerAuthenticationError, 'got ' + String(error))
   })
 
-  await check('not allowed is the engine\'s ServerAuthorizationError', async () => {
+  await check("not allowed is the engine's ServerAuthorizationError", async () => {
     const error = await rejection(() => call('Conformance.unauthorized'))
 
     expect(error instanceof ServerAuthorizationError, 'got ' + String(error))
   })
 
-  await check('not found is the engine\'s notFound()', async () => {
+  await check("not found is the engine's notFound()", async () => {
     const error = await rejection(() => call('Conformance.notFound'))
 
     expect(isNotFoundSignal(error), 'got ' + String(error))
@@ -381,10 +397,7 @@ export async function conformance(
     expect(error.refusalStatus === 409, 'status ' + String(error.refusalStatus))
     // Compared as values, not as text: an object's keys have no order, and
     // Go writes a map's sorted.
-    expect(
-      sameValue(error.data, { blockers: [{ id: 7, href: '/orders/7' }] }),
-      'data ' + JSON.stringify(error.data),
-    )
+    expect(sameValue(error.data, { blockers: [{ id: 7, href: '/orders/7' }] }), 'data ' + JSON.stringify(error.data))
   })
 
   await check('refused input names its field', async () => {
@@ -402,7 +415,10 @@ export async function conformance(
       errors?: Record<string, string[]>
     }
 
-    expect(Array.isArray(error.errors?.email) && error.errors.email.length > 0, 'errors ' + JSON.stringify(error.errors))
+    expect(
+      Array.isArray(error.errors?.email) && error.errors.email.length > 0,
+      'errors ' + JSON.stringify(error.errors),
+    )
   })
 
   await check('an update is told which record, after its values, and its rules can read it', async () => {
@@ -414,18 +430,28 @@ export async function conformance(
       'record 7 could not keep its own email: the rules did not see the key',
     )
 
-    const error = (await rejection(() => call('Conformance.update', { ...values, email: 'taken@example.com' }, '3'))) as {
+    const error = (await rejection(() =>
+      call('Conformance.update', { ...values, email: 'taken@example.com' }, '3'),
+    )) as {
       errors?: Record<string, string[]>
     }
 
-    expect(Array.isArray(error.errors?.email) && error.errors.email.length > 0, 'errors ' + JSON.stringify(error.errors))
+    expect(
+      Array.isArray(error.errors?.email) && error.errors.email.length > 0,
+      'errors ' + JSON.stringify(error.errors),
+    )
   })
 
   // Through what the build uses, so a form draws what this passed.
   await check('the manifest describes a form function so a form can be drawn from it', async () => {
     if (!types) return
 
-    const signatures = Object.fromEntries(Object.entries((types.types ?? {}) as Record<string, { params?: Schema[] }>).map(([name, sig]) => [name, { params: sig.params ?? [] }]))
+    const signatures = Object.fromEntries(
+      Object.entries((types.types ?? {}) as Record<string, { params?: Schema[] }>).map(([name, sig]) => [
+        name,
+        { params: sig.params ?? [] },
+      ]),
+    )
     const input = formInputs(signatures, (types.defs ?? {}) as Record<string, Schema>)['Conformance.form']
 
     expect(input !== undefined, 'Conformance.form is not typed as one object with named fields')
@@ -445,7 +471,10 @@ export async function conformance(
       ['email', 'name', 'topic'].every((field) => (input!.required as string[] | undefined)?.includes(field)),
       'required is ' + JSON.stringify(input!.required),
     )
-    expect(!(input!.required as string[] | undefined)?.includes('company'), 'company is always required, and it is asked only of support')
+    expect(
+      !(input!.required as string[] | undefined)?.includes('company'),
+      'company is always required, and it is asked only of support',
+    )
 
     // A rule requiring a field when another has a value is a form showing it then.
     const visible = fields.company?.['x-visible'] as { when?: unknown; is?: unknown; required?: unknown } | undefined
@@ -462,7 +491,7 @@ export async function conformance(
     expect(update?.['x-key'] === true, 'Conformance.update is not typed with a string key after its object')
   })
 
-  await check('a redirect is the engine\'s redirect, to where it said', async () => {
+  await check("a redirect is the engine's redirect, to where it said", async () => {
     const taken = await withRedirect(async (seen) => {
       await rejection(() => call('Conformance.redirect'))
 
@@ -485,7 +514,10 @@ export async function conformance(
     const value = await call('Conformance.revalidate')
 
     expect(value === 'ok', 'got ' + JSON.stringify(value))
-    expect(revalidated.some((r) => r.includes('orders')), 'revalidated ' + JSON.stringify(revalidated))
+    expect(
+      revalidated.some((r) => r.includes('orders')),
+      'revalidated ' + JSON.stringify(revalidated),
+    )
   })
 
   await check('a revalidation rides with a redirect', async () => {
@@ -509,7 +541,11 @@ export async function conformance(
     const error = (await rejection(() => call('Conformance.fail'))) as Error & { refusalStatus?: number }
 
     expect(
-      error instanceof Error && !(error instanceof ServerAuthenticationError) && !(error instanceof ServerAuthorizationError) && !error.refusalStatus && !isNotFoundSignal(error),
+      error instanceof Error &&
+        !(error instanceof ServerAuthenticationError) &&
+        !(error instanceof ServerAuthorizationError) &&
+        !error.refusalStatus &&
+        !isNotFoundSignal(error),
       'got ' + String(error),
     )
   })
@@ -519,30 +555,35 @@ export async function conformance(
   // production renderer. What the development overlay shows for a failed
   // action, and what the terminal prints under a failed rpc().
   if (debug) {
-    await check('with debug on, an unexpected failure carries the backend\'s type and frames', async () => {
+    await check("with debug on, an unexpected failure carries the backend's type and frames", async () => {
       const problem = backendTraceProblem(await rejection(() => call('Conformance.fail')))
 
       expect(problem === null, problem ?? '')
     })
   }
 
-  await check('the visitor\'s Authorization header is forwarded', async () => {
-    const value = await withRequest(new Request('https://app.test/', { headers: { authorization: 'Bearer conformance' } }), () =>
-      call('Conformance.authorization'),
+  await check("the visitor's Authorization header is forwarded", async () => {
+    const value = await withRequest(
+      new Request('https://app.test/', { headers: { authorization: 'Bearer conformance' } }),
+      () => call('Conformance.authorization'),
     )
 
     expect(value === 'Bearer conformance', 'got ' + JSON.stringify(value))
   })
 
-  await check('the visitor\'s Cookie header is forwarded', async () => {
-    const value = await withRequest(new Request('https://app.test/', { headers: { cookie: 'conformance=1; other=2' } }), () =>
-      call('Conformance.cookie'),
+  await check("the visitor's Cookie header is forwarded", async () => {
+    const value = await withRequest(
+      new Request('https://app.test/', { headers: { cookie: 'conformance=1; other=2' } }),
+      () => call('Conformance.cookie'),
     )
 
-    expect(typeof value === 'string' && value.includes('conformance=1') && value.includes('other=2'), 'got ' + JSON.stringify(value))
+    expect(
+      typeof value === 'string' && value.includes('conformance=1') && value.includes('other=2'),
+      'got ' + JSON.stringify(value),
+    )
   })
 
-  await check('the visitor\'s address is the one the server saw, not the renderer\'s', async () => {
+  await check("the visitor's address is the one the server saw, not the renderer's", async () => {
     const arrived = new Request('https://app.test/')
 
     Object.defineProperty(arrived, 'ip', { value: '203.0.113.7' })
@@ -552,14 +593,16 @@ export async function conformance(
     expect(value === '203.0.113.7', 'got ' + JSON.stringify(value))
   })
 
-  await check('the visitor\'s User-Agent is their browser\'s, not the renderer\'s', async () => {
+  await check("the visitor's User-Agent is their browser's, not the renderer's", async () => {
     const agent = 'Mozilla/5.0 (Conformance) rsc-kit/test'
-    const value = await withRequest(new Request('https://app.test/', { headers: { 'user-agent': agent } }), () => call('Conformance.userAgent'))
+    const value = await withRequest(new Request('https://app.test/', { headers: { 'user-agent': agent } }), () =>
+      call('Conformance.userAgent'),
+    )
 
     expect(value === agent, 'got ' + JSON.stringify(value))
   })
 
-  await check('a cookie set during a call - a login - reaches the page\'s response', async () => {
+  await check("a cookie set during a call - a login - reaches the page's response", async () => {
     const cookies = await withRequest(new Request('https://app.test/'), () =>
       withResponseDraft(async ({ taken }) => {
         const value = await call('Conformance.login')
@@ -570,20 +613,27 @@ export async function conformance(
       }),
     )
 
-    expect(cookies.some((c) => c.startsWith('conformance_login=')), 'Set-Cookie ' + JSON.stringify(cookies))
+    expect(
+      cookies.some((c) => c.startsWith('conformance_login=')),
+      'Set-Cookie ' + JSON.stringify(cookies),
+    )
   })
 
   await check('a prefetch is said on the call, and a cookie it sets never reaches the browser', async () => {
-
     const prefetch = new Request('https://app.test/settings', { headers: { 'X-RSC': '1', 'X-RSC-Prefetch': '1' } })
     const [said, cookies] = await withRequest(prefetch, () =>
-      withResponseDraft(async ({ taken }) => [await call('Conformance.prefetching'), (await call('Conformance.login'), taken().getSetCookie())] as const),
+      withResponseDraft(
+        async ({ taken }) =>
+          [await call('Conformance.prefetching'), (await call('Conformance.login'), taken().getSetCookie())] as const,
+      ),
     )
 
     expect(said === true, 'during a prefetch, got ' + JSON.stringify(said))
     expect(!cookies.some((c) => c.startsWith('conformance_login=')), 'a prefetch set ' + JSON.stringify(cookies))
 
-    const visited = await withRequest(new Request('https://app.test/settings', { headers: { 'X-RSC': '1' } }), () => call('Conformance.prefetching'))
+    const visited = await withRequest(new Request('https://app.test/settings', { headers: { 'X-RSC': '1' } }), () =>
+      call('Conformance.prefetching'),
+    )
 
     expect(visited === false, 'during a visit, got ' + JSON.stringify(visited))
   })
@@ -614,14 +664,16 @@ export async function conformance(
     // A message from the page before, not yet shown, is in the visitor's
     // cookie; the new one goes after it rather than over it.
     const carried = encodeURIComponent(JSON.stringify([{ message: 'Earlier.', kind: 'info' }]))
-    const cookies = await withRequest(new Request('https://app.test/', { headers: { Cookie: `${FLASH_COOKIE}=${carried}` } }), () =>
-      withResponseDraft(async ({ taken }) => {
-        const value = await call('Conformance.flash')
+    const cookies = await withRequest(
+      new Request('https://app.test/', { headers: { Cookie: `${FLASH_COOKIE}=${carried}` } }),
+      () =>
+        withResponseDraft(async ({ taken }) => {
+          const value = await call('Conformance.flash')
 
-        expect(value === 'ok', 'got ' + JSON.stringify(value))
+          expect(value === 'ok', 'got ' + JSON.stringify(value))
 
-        return taken().getSetCookie()
-      }),
+          return taken().getSetCookie()
+        }),
     )
     const cookie = cookies.find((c) => c.startsWith(`${FLASH_COOKIE}=`))
 
@@ -659,8 +711,12 @@ export async function conformance(
       const fields = error as { refusalStatus?: number; errors?: unknown }
 
       expect(
-        error instanceof Error && !(error instanceof ServerAuthenticationError) && !(error instanceof ServerAuthorizationError) &&
-          !fields.refusalStatus && fields.errors === undefined && !isNotFoundSignal(error),
+        error instanceof Error &&
+          !(error instanceof ServerAuthenticationError) &&
+          !(error instanceof ServerAuthorizationError) &&
+          !fields.refusalStatus &&
+          fields.errors === undefined &&
+          !isNotFoundSignal(error),
         `with ${JSON.stringify(args)}: got ` + String(error),
       )
     }
@@ -669,7 +725,10 @@ export async function conformance(
   await check('refused input names nested fields with dots, and the form under ""', async () => {
     const error = (await rejection(() => call('Conformance.invalidNested'))) as { errors?: Record<string, string[]> }
 
-    expect(Array.isArray(error.errors?.['address.city']) && error.errors['address.city'].length > 0, 'errors ' + JSON.stringify(error.errors))
+    expect(
+      Array.isArray(error.errors?.['address.city']) && error.errors['address.city'].length > 0,
+      'errors ' + JSON.stringify(error.errors),
+    )
     expect(Array.isArray(error.errors?.['']) && error.errors[''].length > 0, 'errors ' + JSON.stringify(error.errors))
   })
 
@@ -681,7 +740,10 @@ export async function conformance(
     ])
 
     expect(a.status === 'fulfilled' && a.value === 1, 'first ' + JSON.stringify(a))
-    expect(b.status === 'rejected' && b.reason instanceof ServerAuthenticationError, 'second ' + String((b as PromiseRejectedResult).reason))
+    expect(
+      b.status === 'rejected' && b.reason instanceof ServerAuthenticationError,
+      'second ' + String((b as PromiseRejectedResult).reason),
+    )
     expect(c.status === 'fulfilled' && c.value === 2, 'third ' + JSON.stringify(c))
   })
 
@@ -722,7 +784,9 @@ export async function conformance(
 
     // Deny first: the redirect after it must never be asked.
     const taken = await withRedirect(async (seen) => {
-      const value = await call('__rsc.middleware', ['conformance-deny', 'conformance-redirect']).catch((e: unknown) => e)
+      const value = await call('__rsc.middleware', ['conformance-deny', 'conformance-redirect']).catch(
+        (e: unknown) => e,
+      )
 
       expect(value !== true, 'deny then redirect answered true')
 
@@ -738,9 +802,10 @@ export async function conformance(
 
     expect(value === true, 'the page it guards was refused: ' + String(value))
 
-    const other = await call('__rsc.middleware', ['conformance-page'], { url: 'https://app.test/conformance/orders/8', params: { order: '8' } }).catch(
-      (e: unknown) => e,
-    )
+    const other = await call('__rsc.middleware', ['conformance-page'], {
+      url: 'https://app.test/conformance/orders/8',
+      params: { order: '8' },
+    }).catch((e: unknown) => e)
 
     expect(other !== true, 'another order answered true')
 
@@ -810,7 +875,10 @@ export async function conformance(
 
     const moved = await versionsOf({ since: { 'conformance:changed': before } })
 
-    expect(typeof moved['conformance:changed'] === 'number' && moved['conformance:changed'] !== before, 'from ' + before + ': ' + JSON.stringify(moved))
+    expect(
+      typeof moved['conformance:changed'] === 'number' && moved['conformance:changed'] !== before,
+      'from ' + before + ': ' + JSON.stringify(moved),
+    )
   })
 
   await check('a version is the time of the change, and never comes round again', async () => {
@@ -875,7 +943,10 @@ export async function conformance(
       mine !== undefined || naming().length === 0,
       `the purge arrived before the change was made: conformance:changed was still ${before}`,
     )
-    expect(mine !== undefined, `nothing was posted naming conformance:changed within 5s (got ${JSON.stringify(arrived.slice(from).map(({ purge }) => purge.body))})`)
+    expect(
+      mine !== undefined,
+      `nothing was posted naming conformance:changed within 5s (got ${JSON.stringify(arrived.slice(from).map(({ purge }) => purge.body))})`,
+    )
 
     const { purge } = mine!
 
@@ -892,7 +963,10 @@ export async function conformance(
     const unknown = Object.keys(body).filter((key) => !['tags', 'paths', 'all'].includes(key))
 
     expect(unknown.length === 0, 'unknown keys: ' + unknown.join(', '))
-    expect(Array.isArray(body.tags) && body.tags.every((t) => typeof t === 'string'), 'tags is ' + JSON.stringify(body.tags))
+    expect(
+      Array.isArray(body.tags) && body.tags.every((t) => typeof t === 'string'),
+      'tags is ' + JSON.stringify(body.tags),
+    )
     expect((body.tags as string[]).length <= 100, 'more than 100 tags in one call')
   })
 
@@ -916,7 +990,8 @@ export async function conformance(
   // alone. Skipped where the manifest leaves the functions out (NEW).
   if (!types || types.functions?.includes('Conformance.guardedAction')) {
     const session = { authorization: 'Bearer conformance' }
-    const signedIn = <T>(run: () => Promise<T>) => withRequest(new Request('https://app.test/', { headers: session }), run)
+    const signedIn = <T>(run: () => Promise<T>) =>
+      withRequest(new Request('https://app.test/', { headers: session }), run)
     const ran = async () => {
       const count = await call('Conformance.ranGuarded')
 
@@ -940,14 +1015,23 @@ export async function conformance(
       const wrong = targets.filter((t) => standings[t] !== 'guarded' && standings[t] !== 'public')
 
       expect(wrong.length === 0, 'no standing, or not guarded or public: ' + wrong.join(', '))
-      expect(standings['Conformance.guardedAction'] === 'guarded', 'Conformance.guardedAction is ' + JSON.stringify(standings['Conformance.guardedAction']))
-      expect(standings['Conformance.publicAction'] === 'public', 'Conformance.publicAction is ' + JSON.stringify(standings['Conformance.publicAction']))
+      expect(
+        standings['Conformance.guardedAction'] === 'guarded',
+        'Conformance.guardedAction is ' + JSON.stringify(standings['Conformance.guardedAction']),
+      )
+      expect(
+        standings['Conformance.publicAction'] === 'public',
+        'Conformance.publicAction is ' + JSON.stringify(standings['Conformance.publicAction']),
+      )
     })
 
     await check('a guarded action runs for a caller its guard lets through', async () => {
       const before = await ran()
 
-      expect((await signedIn(() => call('Conformance.guardedAction', 'kept'))) === 'kept', 'did not answer its argument')
+      expect(
+        (await signedIn(() => call('Conformance.guardedAction', 'kept'))) === 'kept',
+        'did not answer its argument',
+      )
       expect((await ran()) === before + 1, 'Conformance.ranGuarded did not count the run')
     })
 
@@ -955,7 +1039,7 @@ export async function conformance(
       const before = await ran()
       const error = await rejection(() => call('Conformance.guardedAction', 'stranger'))
 
-      expect(error instanceof ServerAuthenticationError, 'not the engine\'s ServerAuthenticationError: ' + String(error))
+      expect(error instanceof ServerAuthenticationError, "not the engine's ServerAuthenticationError: " + String(error))
       expect((await ran()) === before, 'its body ran')
     })
 
@@ -1004,7 +1088,11 @@ export async function conformance(
     })
 
     await check('a malformed call is a 400: not JSON, no function, args not a list', async () => {
-      for (const body of ['not json', JSON.stringify({ args: [] }), JSON.stringify({ function: 'Conformance.echo', args: 'x' })]) {
+      for (const body of [
+        'not json',
+        JSON.stringify({ args: [] }),
+        JSON.stringify({ function: 'Conformance.echo', args: 'x' }),
+      ]) {
         const status = await statusOf(body)
 
         expect(status === 400, `${body} answered ${status}`)
@@ -1031,16 +1119,22 @@ export async function conformance(
   }
 
   if (previousSecret !== undefined) {
-    await check('a call with the previous secret is answered, while RSC_HOST_CALL_SECRET_PREVIOUS names it', async () => {
-      expect(
-        previousSecret !== null,
-        'no previous secret: start the adapter with RSC_HOST_CALL_SECRET_PREVIOUS=<old> and run the suite with --previous-secret <old>',
-      )
+    await check(
+      'a call with the previous secret is answered, while RSC_HOST_CALL_SECRET_PREVIOUS names it',
+      async () => {
+        expect(
+          previousSecret !== null,
+          'no previous secret: start the adapter with RSC_HOST_CALL_SECRET_PREVIOUS=<old> and run the suite with --previous-secret <old>',
+        )
 
-      const value = await previousSecret!('Conformance.echo', 'rotated').catch((e: unknown) => e)
+        const value = await previousSecret!('Conformance.echo', 'rotated').catch((e: unknown) => e)
 
-      expect(value === 'rotated', `the previous secret was refused: ${value instanceof Error ? value.message : String(value)}`)
-    })
+        expect(
+          value === 'rotated',
+          `the previous secret was refused: ${value instanceof Error ? value.message : String(value)}`,
+        )
+      },
+    )
   }
 
   return results
@@ -1098,12 +1192,14 @@ export function backendTraceProblem(error: unknown): string | null {
   const cause = (error as { cause?: unknown } | null)?.cause
 
   if (!(cause instanceof Error) || !cause.name.startsWith('Backend ')) {
-    return 'no backend trace: the reply had no debug { type, message, trace } - is the adapter\'s debug on (Laravel: APP_DEBUG=true; Go: RSC_DEBUG=1)?'
+    return "no backend trace: the reply had no debug { type, message, trace } - is the adapter's debug on (Laravel: APP_DEBUG=true; Go: RSC_DEBUG=1)?"
   }
 
-  if (cause.name === 'Backend ' || cause.name === 'Backend Error') return 'debug has no type: the exception\'s class, e.g. ' + 'RuntimeException'
+  if (cause.name === 'Backend ' || cause.name === 'Backend Error')
+    return "debug has no type: the exception's class, e.g. " + 'RuntimeException'
   if (!cause.message) return 'debug has no message'
-  if (!(cause.stack ?? '').split('\n').some((line) => line.startsWith('    at '))) return 'debug has no trace: a list of frames, where it failed'
+  if (!(cause.stack ?? '').split('\n').some((line) => line.startsWith('    at ')))
+    return 'debug has no trace: a list of frames, where it failed'
 
   return null
 }
@@ -1129,7 +1225,8 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
   }
 
   async function build(): Promise<ConformanceResult[]> {
-    const manifest = typeof options.manifest === 'string' ? JSON.parse(readFileSync(options.manifest, 'utf-8')) : options.manifest
+    const manifest =
+      typeof options.manifest === 'string' ? JSON.parse(readFileSync(options.manifest, 'utf-8')) : options.manifest
 
     if (options.calls) {
       const functions: unknown = manifest?.functions
@@ -1151,21 +1248,22 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
   }
 
   async function suite() {
-  return await conformance(client(options.secret), {
-    purges: listening?.inbox,
-    revalidated,
-    manifest: options.manifest,
-    wrongSecret: client(options.secret + '-wrong'),
-    previousSecret: options.previousSecret ? client(options.previousSecret) : null,
-    debug: options.debug,
-    probe: (name, headers) => probeHostAction({ endpoint: options.endpoint, secret: options.secret, fetch: doFetch, headers }, name),
-    raw: (body, { secret = true } = {}) =>
-      doFetch(options.endpoint, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', ...(secret ? { 'x-rsc-host-secret': options.secret } : {}) },
-        body,
-      }),
-  })
+    return await conformance(client(options.secret), {
+      purges: listening?.inbox,
+      revalidated,
+      manifest: options.manifest,
+      wrongSecret: client(options.secret + '-wrong'),
+      previousSecret: options.previousSecret ? client(options.previousSecret) : null,
+      debug: options.debug,
+      probe: (name, headers) =>
+        probeHostAction({ endpoint: options.endpoint, secret: options.secret, fetch: doFetch, headers }, name),
+      raw: (body, { secret = true } = {}) =>
+        doFetch(options.endpoint, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...(secret ? { 'x-rsc-host-secret': options.secret } : {}) },
+          body,
+        }),
+    })
   }
 }
 
@@ -1191,7 +1289,9 @@ export function conformsTo(value: unknown, schema: Schema, defs: Record<string, 
   }
 
   if (Array.isArray(schema.enum)) {
-    return (schema.enum as unknown[]).includes(value) ? null : `${at}: ${JSON.stringify(value)} is not one of ${JSON.stringify(schema.enum)}`
+    return (schema.enum as unknown[]).includes(value)
+      ? null
+      : `${at}: ${JSON.stringify(value)} is not one of ${JSON.stringify(schema.enum)}`
   }
 
   const kind = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value
@@ -1199,7 +1299,8 @@ export function conformsTo(value: unknown, schema: Schema, defs: Record<string, 
   switch (schema.type) {
     case 'string':
       if (kind !== 'string') return `${at}: expected a string, got ${JSON.stringify(value)}`
-      if (schema.format === 'date-time' && Number.isNaN(Date.parse(value as string))) return `${at}: ${JSON.stringify(value)} is not a date-time`
+      if (schema.format === 'date-time' && Number.isNaN(Date.parse(value as string)))
+        return `${at}: ${JSON.stringify(value)} is not a date-time`
       return null
     case 'integer':
       return Number.isInteger(value) ? null : `${at}: expected an integer, got ${JSON.stringify(value)}`
@@ -1252,7 +1353,9 @@ export function report(results: ConformanceResult[]): boolean {
 
   const failed = results.filter((r) => !r.ok).length
 
-  stdout.write(failed === 0 ? `\n  conforms: ${results.length} cases\n` : `\n  ${failed} of ${results.length} cases failed\n`)
+  stdout.write(
+    failed === 0 ? `\n  conforms: ${results.length} cases\n` : `\n  ${failed} of ${results.length} cases failed\n`,
+  )
 
   return failed === 0
 }
@@ -1269,13 +1372,23 @@ if (import.meta.url === pathToFileURL(argv[1] ?? '').href || argv[1]?.endsWith('
   const secret = flag('secret')
 
   if (!endpoint || !secret) {
-    stderr.write('usage: rsc-kit-conformance --endpoint <url> --secret <secret> --previous-secret <old> --purge-port <port> [--manifest rsc-host.json] [--calls "<command>"] [--debug]\n')
+    stderr.write(
+      'usage: rsc-kit-conformance --endpoint <url> --secret <secret> --previous-secret <old> --purge-port <port> [--manifest rsc-host.json] [--calls "<command>"] [--debug]\n',
+    )
     exit(2)
   }
 
   const purgePort = flag('purge-port')
 
-  runConformance({ endpoint, secret, previousSecret: flag('previous-secret'), manifest: flag('manifest'), purgePort: purgePort ? Number(purgePort) : undefined, debug: argv.includes('--debug'), calls: flag('calls')?.split(/\s+/).filter(Boolean) })
+  runConformance({
+    endpoint,
+    secret,
+    previousSecret: flag('previous-secret'),
+    manifest: flag('manifest'),
+    purgePort: purgePort ? Number(purgePort) : undefined,
+    debug: argv.includes('--debug'),
+    calls: flag('calls')?.split(/\s+/).filter(Boolean),
+  })
     .then((results) => exit(report(results) ? 0 : 1))
     .catch((error: unknown) => {
       stderr.write('rsc-kit-conformance: ' + (error instanceof Error ? error.message : String(error)) + '\n')

@@ -10,7 +10,9 @@ const config = defineConfig({
   plugins: [
     nitro({ rollupConfig: { external: [/^@sentry\//] } }),
 
-    tanstackStart({ prerender: { enabled: true, crawlLinks: false, filter: ({ path }) => path === '/static' || path === '/' } }),
+    tanstackStart({
+      prerender: { enabled: true, crawlLinks: false, filter: ({ path }) => path === '/static' || path === '/' },
+    }),
     viteReact(),
   ],
 })

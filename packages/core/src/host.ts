@@ -22,16 +22,47 @@ import {
   matchRoute,
   retentionKey,
   sharedDepth,
-} from "./routing.js";
-import { PARAM_PLACEHOLDER, keptAtBuildName, pathKey, patternKey, storedPayloadName, type KeptAtBuildMeta } from "./prerender.js";
-import { apiKey } from "./apiPrerender.js";
-import { setPurgeSubdomains } from "./purge.js";
-import { bareHost, hostPath, hostSegment, routableHost, siteFromRequest, subdomainHref, subdomainRedirect } from "./hostRouting.js";
-import type { FrozenApiResponse } from "./apiPrerender.js";
-import { withRevalidation } from "./revalidate.js";
-import { withoutPayloadKey } from "./js/payloadKey.js";
-import { cachingFor, createPageCache, etagOf, finishCacheable, keptAtBuildAge, keptBodyOf, keptUrl, matches, noteReadsSoFar, pageMemoryStore, payloadRefusal, payloadShape, setPublicHeaders, type KeptAnswer, type PageCache } from "./pageCache.js";
-import { inlineHashes, newNonce, policyHeaderName, policyValue, type InlineHashes } from "./csp.js";
+} from './routing.js'
+import {
+  PARAM_PLACEHOLDER,
+  keptAtBuildName,
+  pathKey,
+  patternKey,
+  storedPayloadName,
+  type KeptAtBuildMeta,
+} from './prerender.js'
+import { apiKey } from './apiPrerender.js'
+import { setPurgeSubdomains } from './purge.js'
+import {
+  bareHost,
+  hostPath,
+  hostSegment,
+  routableHost,
+  siteFromRequest,
+  subdomainHref,
+  subdomainRedirect,
+} from './hostRouting.js'
+import type { FrozenApiResponse } from './apiPrerender.js'
+import { withRevalidation } from './revalidate.js'
+import { withoutPayloadKey } from './js/payloadKey.js'
+import {
+  cachingFor,
+  createPageCache,
+  etagOf,
+  finishCacheable,
+  keptAtBuildAge,
+  keptBodyOf,
+  keptUrl,
+  matches,
+  noteReadsSoFar,
+  pageMemoryStore,
+  payloadRefusal,
+  payloadShape,
+  setPublicHeaders,
+  type KeptAnswer,
+  type PageCache,
+} from './pageCache.js'
+import { inlineHashes, newNonce, policyHeaderName, policyValue, type InlineHashes } from './csp.js'
 /**
  * @internal For a host adapter that embeds the engine. An app imports this
  * from `@rsc-kit/core/revalidate`.
@@ -42,7 +73,7 @@ import { inlineHashes, newNonce, policyHeaderName, policyValue, type InlineHashe
  * answer is null, which the caller in front serves as not-found.tsx, and the
  * internal endpoints answer a plain 404.
  */
-const RENDER_NOT_FOUND = Symbol("render-not-found");
+const RENDER_NOT_FOUND = Symbol('render-not-found')
 
 /**
  * Requests a matched page or its guard answered with notFound().
@@ -53,21 +84,21 @@ const RENDER_NOT_FOUND = Symbol("render-not-found");
  * backend as though it were not this app's, and its not-found.tsx never
  * showed. Asked with pageSaidNotFound().
  */
-const notFoundRequests = new WeakSet<Request>();
+const notFoundRequests = new WeakSet<Request>()
 
 /**
  * The route that said it, so not-found.tsx can be the nearest one above it.
  *
  * A url no route owns has none, and is answered by the root one.
  */
-const notFoundFrom = new WeakMap<Request, string>();
+const notFoundFrom = new WeakMap<Request, string>()
 
 function saidNotFound(request: Request, route?: string): null {
-  notFoundRequests.add(request);
+  notFoundRequests.add(request)
 
-  if (route !== undefined) notFoundFrom.set(request, route);
+  if (route !== undefined) notFoundFrom.set(request, route)
 
-  return null;
+  return null
 }
 
 /**
@@ -76,68 +107,67 @@ function saidNotFound(request: Request, route?: string): null {
  * nearest not-found.tsx above it.
  */
 export function notFoundRouteOf(request: Request): string | undefined {
-  return notFoundFrom.get(withoutPayloadKey(request));
+  return notFoundFrom.get(withoutPayloadKey(request))
 }
 
 /** Whether a page or guard of this app answered the request with notFound(). */
 export function pageSaidNotFound(request: Request): boolean {
-  return notFoundRequests.has(withoutPayloadKey(request));
+  return notFoundRequests.has(withoutPayloadKey(request))
 }
 
-export { revalidate } from "./revalidate.js";
-import { PENDING_BOUNDARY, askedWithoutScript, noscriptRefresh, wantsWhole, withNoscriptRefresh } from "./whole.js";
-import { inlineFlight, inlineFlightStart } from "./inlineFlight.js";
-import { currentNotFound, withRedirect } from "./redirect.js";
-import { compressed } from "./compress.js";
-import { installedCacheStore, setCacheBuild, withCache } from "./cache.js";
-import { drafting, forwarded, markDraft, notFoundRowSent, renderAsNobody, takeAfterWork, withoutVisitorCookies, withRequest, withResponseDraft, withUrl } from "./request.js";
-import { requestInDraft } from "./draft.js";
-import { criticalAssetsOf, linkHeader, mergeAssets, type CriticalAssets } from "./earlyHints.js";
-import type { Redirection } from "./redirect.js";
+export { revalidate } from './revalidate.js'
+import { PENDING_BOUNDARY, askedWithoutScript, noscriptRefresh, wantsWhole, withNoscriptRefresh } from './whole.js'
+import { inlineFlight, inlineFlightStart } from './inlineFlight.js'
+import { currentNotFound, withRedirect } from './redirect.js'
+import { compressed } from './compress.js'
+import { installedCacheStore, setCacheBuild, withCache } from './cache.js'
+import {
+  drafting,
+  forwarded,
+  markDraft,
+  notFoundRowSent,
+  renderAsNobody,
+  takeAfterWork,
+  withoutVisitorCookies,
+  withRequest,
+  withResponseDraft,
+  withUrl,
+} from './request.js'
+import { requestInDraft } from './draft.js'
+import { criticalAssetsOf, linkHeader, mergeAssets, type CriticalAssets } from './earlyHints.js'
+import type { Redirection } from './redirect.js'
 /**
  * @internal For a host adapter that embeds the engine. An app imports this
  * from `@rsc-kit/core/redirect` - the one the guides teach, and the one an
  * editor should offer first.
  */
-export { redirect } from "./redirect.js";
+export { redirect } from './redirect.js'
 // Re-exported, not redefined: routing.ts is the one implementation, shared with
 // the prerenderer and the generated bundle, and this stays the adapter's
 // public surface so a host imports from one place.
 /** @internal For a host adapter. An app never matches its own routes. */
-export { matchIntercept, matchRoute, sharedDepth } from "./routing.js";
-export type { MatchedRoute } from "./routing.js";
-import {
-  FLIGHT_TYPE,
-  HEADER,
-  HTML_TYPE,
-  PER_CLIENT,
-  PER_REQUEST,
-  REVALIDATE,
-  EDGE,
-  VARY_ON_RSC,
-} from "./headers.js";
-import type { MatchedApiRoute, MatchedRoute } from "./routing.js";
-import {
-  ServerAuthenticationError,
-  ServerAuthorizationError,
-} from "./js/errors.js";
-import type { RouteManifest } from "./manifest.js";
-import { assertSigningSecret, serveChanges } from "./changed.js";
-import { sharedChange } from "./sharedRenders.js";
-import { purgeUrl } from "./purge.js";
-import { routeSpan, tracedEngine } from "./tracing.js";
+export { matchIntercept, matchRoute, sharedDepth } from './routing.js'
+export type { MatchedRoute } from './routing.js'
+import { FLIGHT_TYPE, HEADER, HTML_TYPE, PER_CLIENT, PER_REQUEST, REVALIDATE, EDGE, VARY_ON_RSC } from './headers.js'
+import type { MatchedApiRoute, MatchedRoute } from './routing.js'
+import { ServerAuthenticationError, ServerAuthorizationError } from './js/errors.js'
+import type { RouteManifest } from './manifest.js'
+import { assertSigningSecret, serveChanges } from './changed.js'
+import { sharedChange } from './sharedRenders.js'
+import { purgeUrl } from './purge.js'
+import { routeSpan, tracedEngine } from './tracing.js'
 
 /** The built server bundle. Only the parts a host calls. */
 export interface RscEngine {
   /** The route table this bundle was built from. */
-  manifest?(): RouteManifest;
+  manifest?(): RouteManifest
   /** A short id of this build's client, for the version the host answers with when given none. */
-  buildId?(): Promise<string>;
+  buildId?(): Promise<string>
   /** The stylesheet and client entry every document links, for the Link header a CDN sends ahead. */
-  criticalAssets?(): CriticalAssets;
-  installHostFn(fn: (name: string, ...args: unknown[]) => unknown): void;
+  criticalAssets?(): CriticalAssets
+  installHostFn(fn: (name: string, ...args: unknown[]) => unknown): void
   /** For /_rsc/health: null with no backend, "ok" when it answers, else why not. */
-  checkBackend?(timeoutMs?: number): Promise<string | null>;
+  checkBackend?(timeoutMs?: number): Promise<string | null>
   handleRscStream(
     component: string,
     props?: Record<string, unknown>,
@@ -148,7 +178,7 @@ export interface RscEngine {
     from?: number,
     pageKey?: string,
     pathname?: string | null,
-  ): Promise<{ stream: ReadableStream; segmentDepth: number }>;
+  ): Promise<{ stream: ReadableStream; segmentDepth: number }>
   handleRscHtmlStream(
     component: string,
     props?: Record<string, unknown>,
@@ -160,12 +190,12 @@ export interface RscEngine {
     pageKey?: string,
     bootstrap?: boolean,
   ): Promise<{
-    htmlStream: ReadableStream;
+    htmlStream: ReadableStream
     /** The same render as the payload the browser hydrates from, streamed into the document. */
-    rscPayload?: ReadableStream;
+    rscPayload?: ReadableStream
     /** Never set: only a post's action can refuse with 429. */
-    limit?: undefined;
-  }>;
+    limit?: undefined
+  }>
   /**
    * A form posted to the page's own url before the page had a runtime to
    * catch it: React wrote the action's id into the form, and this runs that
@@ -183,7 +213,7 @@ export interface RscEngine {
     pageKey: string,
     bootstrap: boolean,
     formData: FormData,
-  ): Promise<{ htmlStream: ReadableStream; rscPayload?: ReadableStream; limit?: number | null }>;
+  ): Promise<{ htmlStream: ReadableStream; rscPayload?: ReadableStream; limit?: number | null }>
   /**
    * Finish a shell frozen at build time, against data that exists now.
    *
@@ -213,39 +243,36 @@ export interface RscEngine {
      */
     params?: Record<string, string>,
   ): Promise<{
-    htmlStream: ReadableStream;
+    htmlStream: ReadableStream
     /**
      * Whether React could replay the recorded tree, known once the stream
      * has ended. False means every hole was client-rendered instead of
      * filled here - see `unresumable` below.
      */
-    replayed?: () => boolean;
+    replayed?: () => boolean
     /** The payload the browser hydrates from, streamed into the document. */
-    rscPayload?: ReadableStream;
-  }>;
+    rscPayload?: ReadableStream
+  }>
   handleRscRevalidate?(
     target: string,
     page: unknown,
     /** Set on a refresh a change triggered: a shared section renders once per key. */
     share?: string,
-  ): Promise<{ rscPayload: string }>;
+  ): Promise<{ rscPayload: string }>
   /**
    * Run a route's middleware without rendering anything.
    *
    * For a frozen page: the host reads it from disk and the engine never sees
    * the request, so the check has to be asked for separately.
    */
-  runRouteMiddleware?(
-    component: string,
-    props: Record<string, unknown>,
-  ): Promise<void>;
+  runRouteMiddleware?(component: string, props: Record<string, unknown>): Promise<void>
   handleAction(
     actionId: string,
     body: Uint8Array | string | FormData,
     contentType?: string,
     page?: unknown,
     takeRevalidated?: () => string[],
-  ): Promise<{ stream: ReadableStream; limit?: number | null }>;
+  ): Promise<{ stream: ReadableStream; limit?: number | null }>
   /**
    * Answer one read declared with `query()`, or null if that id is not one.
    *
@@ -263,7 +290,7 @@ export interface RscEngine {
     | { stream: ReadableStream; cacheControl: string }
     | { status: number; message: string; errors?: Record<string, string[]>; refusal?: unknown }
     | null
-  >;
+  >
   /**
    * Answer a `route.ts` — an api endpoint rather than a page.
    *
@@ -271,30 +298,25 @@ export interface RscEngine {
    * without it the url falls through to page routing, which is what that
    * bundle would have done anyway.
    */
-  handleApiRoute?(
-    name: string,
-    request: Request,
-    params: Record<string, string>,
-    allow: string,
-  ): Promise<Response>;
+  handleApiRoute?(name: string, request: Request, params: Record<string, string>, allow: string): Promise<Response>
 }
 
 export interface RscHostOptions {
   /** The built server bundle — `import * as engine from './build/rsc/index.js'`. */
-  engine: RscEngine;
+  engine: RscEngine
   /**
    * The route table. Defaults to the one the bundle was built with, which is
    * almost always what you want — a manifest passed separately can go stale
    * against the bundle it is describing.
    */
-  manifest?: RouteManifest;
+  manifest?: RouteManifest
   /**
    * Functions the app's server components call as `await rpc('name', ...args)`.
    *
    * In the Laravel host this crosses a socket into PHP. Here they are just
    * functions, which is the whole reason a JS host is smaller.
    */
-  rpc?: Record<string, (...args: unknown[]) => unknown>;
+  rpc?: Record<string, (...args: unknown[]) => unknown>
   /**
    * Where a host call goes when this process cannot answer it.
    *
@@ -303,13 +325,13 @@ export interface RscHostOptions {
    * builds one of these over an ordinary POST, which is how a host written in
    * another language answers without implementing the socket framing.
    */
-  hostCalls?: (name: string, ...args: unknown[]) => Promise<unknown>;
+  hostCalls?: (name: string, ...args: unknown[]) => Promise<unknown>
   /**
    * Called when a request's host is a subdomain of the site that no route
    * begins with, so it is served by path. The dev server passes one that
    * says so; production passes none.
    */
-  onUnroutedHost?: (host: string, segment: string) => void;
+  onUnroutedHost?: (host: string, segment: string) => void
   /**
    * Props for a page, given whatever its url bound.
    *
@@ -317,10 +339,7 @@ export interface RscHostOptions {
    * session or resolves a tenant does it here — this is the one place the
    * engine cannot supply anything for.
    */
-  props?: (
-    match: MatchedRoute,
-    request: Request,
-  ) => Record<string, unknown> | Promise<Record<string, unknown>>;
+  props?: (match: MatchedRoute, request: Request) => Record<string, unknown> | Promise<Record<string, unknown>>
   /**
    * Reads what the prerenderer wrote, if this build has any.
    *
@@ -332,12 +351,9 @@ export interface RscHostOptions {
    * being rendered now — so a partial prerender is a valid state, not a
    * broken one.
    */
-  prerendered?: (name: string) => Promise<string | null> | string | null;
+  prerendered?: (name: string) => Promise<string | null> | string | null
   /** Serve a built browser asset. Return null for anything not found. */
-  assets?: (
-    pathname: string,
-    request: Request,
-  ) => Promise<Response | null> | Response | null;
+  assets?: (pathname: string, request: Request) => Promise<Response | null> | Response | null
   /**
    * Identifies this build to the client, which says it back on every
    * navigation and is sent to load the document when it differs. For an
@@ -345,7 +361,7 @@ export interface RscHostOptions {
    * document it renders says that id, so a version named here would
    * disagree with what the client was told and refuse every navigation.
    */
-  version?: string;
+  version?: string
   /**
    * The most an action body may be, in bytes. 8 MB unless said otherwise.
    *
@@ -356,7 +372,7 @@ export interface RscHostOptions {
    * of the body is kept. Raise it for an app that uploads larger files
    * through actions; a proxy in front usually has its own limit too.
    */
-  maxActionBody?: number;
+  maxActionBody?: number
   /**
    * Other sites allowed to post here: an action, a query, a form, or a POST,
    * PUT, PATCH or DELETE to a route.ts. Origins as a browser sends them -
@@ -366,7 +382,7 @@ export interface RscHostOptions {
    * it came from elsewhere. A caller that is not a browser - a webhook, a
    * server - sends neither Sec-Fetch-Site nor Origin, and is never refused.
    */
-  trustedOrigins?: readonly string[];
+  trustedOrigins?: readonly string[]
   /**
    * gzip what this host answers, for a request that accepts it.
    *
@@ -377,7 +393,7 @@ export interface RscHostOptions {
    * every byte raw, which was a port's whole mobile performance story. Off
    * for a deployment that would rather its proxy did it.
    */
-  compress?: boolean;
+  compress?: boolean
   /**
    * Keep a `revalidate` page in the engine, so it is served without a render
    * until it is `revalidate` seconds old or a tag it used changes: ISR on
@@ -389,7 +405,7 @@ export interface RscHostOptions {
    * the edge keeps the page, and a copy here would sit in the memory
    * of an app that sleeps. Off in development, where a kept page hides edits.
    */
-  pageCache?: boolean | { maxBytes?: number };
+  pageCache?: boolean | { maxBytes?: number }
 }
 
 /**
@@ -397,14 +413,17 @@ export interface RscHostOptions {
  * Vercel function. Memory there is a store few requests ever find.
  */
 function shortLivedInstances(): boolean {
-  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
 
-  return (globalThis as { navigator?: { userAgent?: string } }).navigator?.userAgent === "Cloudflare-Workers" || Boolean(env?.VERCEL);
+  return (
+    (globalThis as { navigator?: { userAgent?: string } }).navigator?.userAgent === 'Cloudflare-Workers' ||
+    Boolean(env?.VERCEL)
+  )
 }
 
 /** Whether an edge in front keeps pages itself, and is told what changed. */
 function edgeKeepsPages(): boolean {
-  return purgeUrl() !== undefined;
+  return purgeUrl() !== undefined
 }
 
 /**
@@ -432,9 +451,9 @@ function edgeKeepsPages(): boolean {
  */
 function inScript(value: string): string {
   return JSON.stringify(value)
-    .replace(/</g, "\\u003c")
-    .replace(/\u2028/g, "\\u2028")
-    .replace(/\u2029/g, "\\u2029");
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
 }
 
 /**
@@ -445,13 +464,13 @@ function inScript(value: string): string {
  * A payload request never counts, whatever it accepts.
  */
 function isNavigation(request: Request): boolean {
-  if (request.headers.has(HEADER.rsc)) return false;
+  if (request.headers.has(HEADER.rsc)) return false
 
-  const mode = request.headers.get("sec-fetch-mode");
+  const mode = request.headers.get('sec-fetch-mode')
 
-  if (mode) return mode === "navigate";
+  if (mode) return mode === 'navigate'
 
-  return (request.headers.get("accept") ?? "").includes("text/html");
+  return (request.headers.get('accept') ?? '').includes('text/html')
 }
 
 /**
@@ -465,14 +484,10 @@ function isNavigation(request: Request): boolean {
  * the answer a form post is meant to get: go there, with a GET.
  */
 function afterFormPost(to: Redirection): Redirection {
-  return { ...to, status: 303 };
+  return { ...to, status: 303 }
 }
 
-function redirectResponse(
-  to: Redirection,
-  isPayloadRequest: boolean,
-  revalidated: string[] = [],
-): Response {
+function redirectResponse(to: Redirection, isPayloadRequest: boolean, revalidated: string[] = []): Response {
   if (isPayloadRequest) {
     return new Response(null, {
       status: 204,
@@ -482,15 +497,15 @@ function redirectResponse(
         // What an action that redirected also revalidated - see
         // followActionRedirect. Without it the client cannot tell a redirect
         // that changed what a layout reads from one that did not.
-        ...(revalidated.length ? { [HEADER.revalidate]: revalidated.join(",") } : {}),
+        ...(revalidated.length ? { [HEADER.revalidate]: revalidated.join(',') } : {}),
       },
-    });
+    })
   }
 
   return new Response(null, {
     status: to.status,
     headers: { Location: to.location, Vary: VARY_ON_RSC },
-  });
+  })
 }
 
 /**
@@ -505,7 +520,7 @@ function lateNoindex(nonce?: string): string {
   return (
     '<meta name="robots" content="noindex">' +
     `<script${nonceAttribute(nonce)}>document.head.appendChild(document.currentScript.previousSibling)</script>`
-  );
+  )
 }
 
 /**
@@ -514,7 +529,7 @@ function lateNoindex(nonce?: string): string {
  * so nothing to escape.
  */
 function nonceAttribute(nonce?: string): string {
-  return nonce ? ` nonce="${nonce}"` : "";
+  return nonce ? ` nonce="${nonce}"` : ''
 }
 
 /**
@@ -524,15 +539,28 @@ function nonceAttribute(nonce?: string): string {
  * a request that does not say: those are answered as they always were.
  */
 const SUBRESOURCE = new Set([
-  "image", "script", "style", "font", "audio", "video", "track", "manifest",
-  "object", "embed", "worker", "sharedworker", "serviceworker",
-  "audioworklet", "paintworklet", "xslt",
-]);
+  'image',
+  'script',
+  'style',
+  'font',
+  'audio',
+  'video',
+  'track',
+  'manifest',
+  'object',
+  'embed',
+  'worker',
+  'sharedworker',
+  'serviceworker',
+  'audioworklet',
+  'paintworklet',
+  'xslt',
+])
 
 function forSubresource(request: Request): boolean {
-  const dest = request.headers.get("sec-fetch-dest");
+  const dest = request.headers.get('sec-fetch-dest')
 
-  return dest !== null && SUBRESOURCE.has(dest);
+  return dest !== null && SUBRESOURCE.has(dest)
 }
 
 /**
@@ -555,10 +583,10 @@ function appendLateRedirect(
   // An engine that answered with a finished body rather than a stream has no
   // late window at all: the render was over before this was called, so the
   // caller's own check already saw everything there was to see.
-  if (typeof stream?.getReader !== "function") return stream;
+  if (typeof stream?.getReader !== 'function') return stream
 
-  const encoder = new TextEncoder();
-  const reader = stream.getReader();
+  const encoder = new TextEncoder()
+  const reader = stream.getReader()
 
   // Read-and-re-emit rather than pipeThrough(new TransformStream(...)): a
   // TransformStream from a different realm than the stream it is piped into
@@ -566,33 +594,31 @@ function appendLateRedirect(
   // own web streams is exactly that case.
   return new ReadableStream({
     async pull(controller) {
-      const { done, value } = await reader.read();
+      const { done, value } = await reader.read()
 
       if (!done) {
-        controller.enqueue(value);
+        controller.enqueue(value)
 
-        return;
+        return
       }
 
-      const to = taken();
+      const to = taken()
 
       // replace, so Back does not return to a url that redirected.
       if (to) {
         controller.enqueue(
-          encoder.encode(
-            `<script${nonceAttribute(nonce)}>location.replace(${inScript(to.location)})</script>`,
-          ),
-        );
+          encoder.encode(`<script${nonceAttribute(nonce)}>location.replace(${inScript(to.location)})</script>`),
+        )
       } else if (missing()) {
-        controller.enqueue(encoder.encode(lateNoindex(nonce)));
+        controller.enqueue(encoder.encode(lateNoindex(nonce)))
       }
 
-      controller.close();
+      controller.close()
     },
     cancel(reason) {
-      return reader.cancel(reason);
+      return reader.cancel(reason)
     },
-  });
+  })
 }
 
 /**
@@ -605,16 +631,16 @@ function appendLateRedirect(
  * the visitor being turned away.
  */
 function refusalStatus(error: unknown): number | null {
-  if (error instanceof ServerAuthenticationError) return 401;
-  if (error instanceof ServerAuthorizationError) return 403;
+  if (error instanceof ServerAuthenticationError) return 401
+  if (error instanceof ServerAuthorizationError) return 403
 
   // Named rather than matched by identity, because the error may have been
   // raised by another copy of the module: an app's actions are bundled apart
   // from the engine, and instanceof is false across that seam.
-  const name = (error as { name?: string } | null)?.name;
+  const name = (error as { name?: string } | null)?.name
 
-  if (name === "ServerAuthenticationError") return 401;
-  if (name === "ServerAuthorizationError") return 403;
+  if (name === 'ServerAuthenticationError') return 401
+  if (name === 'ServerAuthorizationError') return 403
 
   // A status the host chose — a throttle's 429, a policy's 403, a 503 while
   // a dependency is down or the app is in maintenance — carried on the error
@@ -623,12 +649,11 @@ function refusalStatus(error: unknown): number | null {
   // collapsing a 503 to a 500 tells a client to give up rather than come
   // back. Bounded to errors: a host answering 200 or 3xx should not turn a
   // failed render into a success or a redirect with no Location.
-  const carried = (error as { refusalStatus?: unknown } | null)?.refusalStatus;
+  const carried = (error as { refusalStatus?: unknown } | null)?.refusalStatus
 
-  if (typeof carried === "number" && carried >= 400 && carried <= 599)
-    return carried;
+  if (typeof carried === 'number' && carried >= 400 && carried <= 599) return carried
 
-  return null;
+  return null
 }
 
 /** A refusal's own answer: its message, its status, and its Retry-After when it gave one. */
@@ -645,7 +670,7 @@ function refusalStatus(error: unknown): number | null {
  * Cache-Control; everything else - a refusal, a 404, an action's stream -
  * is private, no-store.
  */
-const UNKNOWN = new WeakSet<Response>();
+const UNKNOWN = new WeakSet<Response>()
 
 /**
  * The 404 for an action or a read this build does not have. Only this one is
@@ -653,41 +678,41 @@ const UNKNOWN = new WeakSet<Response>();
  * answer, for the caller to show.
  */
 function unknownId(): Response {
-  const response = new Response("Not found", { status: 404 });
+  const response = new Response('Not found', { status: 404 })
 
-  UNKNOWN.add(response);
+  UNKNOWN.add(response)
 
-  return response;
+  return response
 }
 
 function answered(response: Response | null): Response | null {
-  if (!response) return response;
+  if (!response) return response
 
-  const headers = new Headers(response.headers);
+  const headers = new Headers(response.headers)
 
-  if (!UNKNOWN.has(response)) headers.set(HEADER.answered, "1");
-  headers.delete("CDN-Cache-Control");
-  if (!headers.has("Cache-Control")) headers.set("Cache-Control", PER_CLIENT);
+  if (!UNKNOWN.has(response)) headers.set(HEADER.answered, '1')
+  headers.delete('CDN-Cache-Control')
+  if (!headers.has('Cache-Control')) headers.set('Cache-Control', PER_CLIENT)
 
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
 
 function refusedWith(error: unknown, status: number): Response {
   return new Response(refusalMessage(error), {
     status,
     headers: retryAfter((error as { retryAfter?: number } | null)?.retryAfter),
-  });
+  })
 }
 
 /** `Retry-After`, in whole seconds, or nothing: a wait the refusal did not give is not invented. */
 function retryAfter(seconds: number | null | undefined): Record<string, string> {
-  return typeof seconds === "number" && seconds >= 0 ? { "Retry-After": String(Math.ceil(seconds)) } : {};
+  return typeof seconds === 'number' && seconds >= 0 ? { 'Retry-After': String(Math.ceil(seconds)) } : {}
 }
 
 function refusalMessage(error: unknown): string {
-  const message = (error as { message?: string } | null)?.message;
+  const message = (error as { message?: string } | null)?.message
 
-  return typeof message === "string" && message !== "" ? message : "Refused.";
+  return typeof message === 'string' && message !== '' ? message : 'Refused.'
 }
 
 /**
@@ -713,64 +738,61 @@ function refusalMessage(error: unknown): string {
  * every legitimate post that arrived through a proxy.
  */
 export function originAllowed(request: Request, url: URL, trusted: readonly string[] = []): boolean {
-  const site = request.headers.get("sec-fetch-site");
+  const site = request.headers.get('sec-fetch-site')
 
-  if (site === "same-origin" || site === "none") return true;
+  if (site === 'same-origin' || site === 'none') return true
 
-  const origin = request.headers.get("origin");
+  const origin = request.headers.get('origin')
 
-  if (origin && trusted.includes(origin.toLowerCase())) return true;
-  if (site) return false;
-  if (!origin) return true;
+  if (origin && trusted.includes(origin.toLowerCase())) return true
+  if (site) return false
+  if (!origin) return true
 
-  const expected =
-    forwarded(request, "host") ??
-    request.headers.get("host") ??
-    url.host;
+  const expected = forwarded(request, 'host') ?? request.headers.get('host') ?? url.host
 
   try {
-    const from = new URL(origin);
+    const from = new URL(origin)
 
     // The same name over http is not the same origin as it over https: a
     // page anyone on the network could have rewritten, posting with the
     // cookies of the one they could not. Only that direction - a proxy that
     // ends TLS and does not say so leaves this side believing it is http.
-    const secure = (forwarded(request, "proto") ?? url.protocol.slice(0, -1)) === "https";
+    const secure = (forwarded(request, 'proto') ?? url.protocol.slice(0, -1)) === 'https'
 
-    return from.host === expected && !(secure && from.protocol === "http:");
+    return from.host === expected && !(secure && from.protocol === 'http:')
   } catch {
     // "null" - a sandboxed iframe, a redirected cross-site post - and anything
     // else that is not a url is not one this can vouch for.
-    return false;
+    return false
   }
 }
 
 /** trustedOrigins as Origin headers spell them, or a thrown error naming the bad one. */
 function trustedOriginsOf(origins: readonly string[] | undefined): string[] {
   return (origins ?? []).map((origin) => {
-    let parsed: URL | null = null;
+    let parsed: URL | null = null
 
     try {
-      parsed = new URL(origin);
+      parsed = new URL(origin)
     } catch {}
 
-    if (!parsed || parsed.origin === "null" || parsed.origin !== origin.replace(/\/$/, "").toLowerCase()) {
+    if (!parsed || parsed.origin === 'null' || parsed.origin !== origin.replace(/\/$/, '').toLowerCase()) {
       throw new Error(
         `[rsc-kit] trustedOrigins: ${JSON.stringify(origin)} is not an origin. ` +
           "Write the scheme and host as a browser sends them, with no path: 'https://app.example.com'.",
-      );
+      )
     }
 
-    return parsed.origin;
-  });
+    return parsed.origin
+  })
 }
 
-const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
-const DEFAULT_MAX_ACTION_BODY = 8 * 1024 * 1024;
+const DEFAULT_MAX_ACTION_BODY = 8 * 1024 * 1024
 
 /** A form post whose body passed the ceiling: answered 413, never rendered. */
-const TOO_LARGE = Symbol("too large");
+const TOO_LARGE = Symbol('too large')
 
 /**
  * The body, read whole, or null once it has passed the ceiling.
@@ -780,43 +802,40 @@ const TOO_LARGE = Symbol("too large");
  * need not be true. Reading stops at the first byte over: what was held is
  * dropped, and the caller answers 413 rather than holding the rest.
  */
-async function readBodyUpTo(
-  request: Request,
-  limit: number,
-): Promise<Uint8Array | null> {
-  const declared = Number(request.headers.get("content-length"));
+async function readBodyUpTo(request: Request, limit: number): Promise<Uint8Array | null> {
+  const declared = Number(request.headers.get('content-length'))
 
-  if (Number.isFinite(declared) && declared > limit) return null;
-  if (!request.body) return new Uint8Array(0);
+  if (Number.isFinite(declared) && declared > limit) return null
+  if (!request.body) return new Uint8Array(0)
 
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let held = 0;
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let held = 0
 
   for (;;) {
-    const { done, value } = await reader.read();
+    const { done, value } = await reader.read()
 
-    if (done) break;
+    if (done) break
 
-    held += value.byteLength;
+    held += value.byteLength
 
     if (held > limit) {
-      await reader.cancel().catch(() => {});
-      return null;
+      await reader.cancel().catch(() => {})
+      return null
     }
 
-    chunks.push(value);
+    chunks.push(value)
   }
 
-  const body = new Uint8Array(held);
-  let at = 0;
+  const body = new Uint8Array(held)
+  let at = 0
 
   for (const chunk of chunks) {
-    body.set(chunk, at);
-    at += chunk.byteLength;
+    body.set(chunk, at)
+    at += chunk.byteLength
   }
 
-  return body;
+  return body
 }
 
 /**
@@ -826,9 +845,9 @@ async function readBodyUpTo(
  * where anything goes.
  */
 function pageHref(request: Request, url: URL): string {
-  const asked = new URL(request.url);
+  const asked = new URL(request.url)
 
-  return new URL(asked.pathname + asked.search, url.origin).href;
+  return new URL(asked.pathname + asked.search, url.origin).href
 }
 
 /**
@@ -842,20 +861,20 @@ function pageHref(request: Request, url: URL): string {
  * is returned never initialises, and a `const` read from the closure then
  * throws on every request instead of being undefined.
  */
-const MAX_QUERY = 8_000;
+const MAX_QUERY = 8_000
 
 /**
  * The host segment a routed url begins with, by url. Kept beside the url
  * rather than in it, so the pathname stays what a page and a stored file
  * are keyed by, and the matcher alone is told the leading part is the host's.
  */
-const hostOf = new WeakMap<URL, string>();
+const hostOf = new WeakMap<URL, string>()
 
 /** The stored file a response was read from, which is what its compressed bytes are kept under. */
-const storedAs = new WeakMap<Response, string>();
+const storedAs = new WeakMap<Response, string>()
 
 function matchPage(routes: RouteManifest, url: URL): MatchedRoute | null {
-  return matchRoute(routes, url.pathname, hostOf.get(url) ?? null);
+  return matchRoute(routes, url.pathname, hostOf.get(url) ?? null)
 }
 
 /**
@@ -868,11 +887,11 @@ function matchPage(routes: RouteManifest, url: URL): MatchedRoute | null {
  * kept by the service worker.
  */
 function isGuarded(match: { route: { middleware?: string[]; hostMiddleware?: string[] } } | null | undefined): boolean {
-  return (match?.route.middleware?.length ?? 0) > 0 || (match?.route.hostMiddleware?.length ?? 0) > 0;
+  return (match?.route.middleware?.length ?? 0) > 0 || (match?.route.hostMiddleware?.length ?? 0) > 0
 }
 
 /** What a stored file's name may end in beyond its url, which a url must not name itself. */
-const STORED_SUFFIX = /\.(?:ppr|seg\d+|redirect|postponed|ppr-meta|meta|isr)$/;
+const STORED_SUFFIX = /\.(?:ppr|seg\d+|redirect|postponed|ppr-meta|meta|isr)$/
 
 /**
  * The name a url's stored files are under, or null when it may not read any.
@@ -885,14 +904,14 @@ const STORED_SUFFIX = /\.(?:ppr|seg\d+|redirect|postponed|ppr-meta|meta|isr)$/;
  * and never one ending in a suffix the build adds to a name.
  */
 function storedKeyFor(pathname: string, match: MatchedRoute | null): string | null {
-  if (!match) return null;
+  if (!match) return null
 
-  const key = pathKey(pathname);
+  const key = pathKey(pathname)
 
-  if (key === "index" && pathname.replace(/\//g, "") !== "") return null;
-  if (STORED_SUFFIX.test(key.slice(key.lastIndexOf("/") + 1))) return null;
+  if (key === 'index' && pathname.replace(/\//g, '') !== '') return null
+  if (STORED_SUFFIX.test(key.slice(key.lastIndexOf('/') + 1))) return null
 
-  return key;
+  return key
 }
 
 /**
@@ -904,106 +923,94 @@ function storedKeyFor(pathname: string, match: MatchedRoute | null): string | nu
  * that trusted it acted for a tenant the visitor was not on.
  */
 export function queryAndParams(match: MatchedRoute, request: Request): Record<string, unknown> {
-  return { ...Object.fromEntries(new URL(request.url).searchParams), ...match.params };
+  return { ...Object.fromEntries(new URL(request.url).searchParams), ...match.params }
 }
 
-export function createRscHandler(
-  options: RscHostOptions,
-): (request: Request) => Promise<Response | null> {
-  const { assets } = options;
+export function createRscHandler(options: RscHostOptions): (request: Request) => Promise<Response | null> {
+  const { assets } = options
   // A span around each render, middleware, action, query and api route, when
   // the app registered an OpenTelemetry SDK; the engine as it was otherwise.
-  const engine = tracedEngine(options.engine);
+  const engine = tracedEngine(options.engine)
   // The build's own id, which is also what every document says it is - the
   // two must agree, or a client's honest claim is a 409 on every request.
   // A version named by the app applies only to an engine with no id of its
   // own. Resolved on the first request: the engine reads it from a build
   // product it only has at runtime.
-  let version = engine.buildId ? undefined : options.version;
+  let version = engine.buildId ? undefined : options.version
   // Told to the cache once, so answers kept across requests are this build's.
-  let cacheBuildSet = false;
+  let cacheBuildSet = false
   // The edge contract's marker, as the build left it beside the pages - see edgeMarker.
-  let edgeMarkerRead: { build: string; static: Set<string> } | null = null;
-  const maxActionBody = options.maxActionBody ?? DEFAULT_MAX_ACTION_BODY;
-  const trustedOrigins = trustedOriginsOf(options.trustedOrigins);
-  const compress = options.compress ?? true;
+  let edgeMarkerRead: { build: string; static: Set<string> } | null = null
+  const maxActionBody = options.maxActionBody ?? DEFAULT_MAX_ACTION_BODY
+  const trustedOrigins = trustedOriginsOf(options.trustedOrigins)
+  const compress = options.compress ?? true
   // The page cache, made on the first request: the app installs its store in
   // register(), which runs after the handler is made.
-  let pages: PageCache | null | undefined;
-  const pageCacheOption = edgeKeepsPages() ? false : (options.pageCache ?? true);
+  let pages: PageCache | null | undefined
+  const pageCacheOption = edgeKeepsPages() ? false : (options.pageCache ?? true)
   // A revalidate page's build copy is served wherever pages are kept: by the
   // engine, or by an edge in front. Not where the app said pageCache: false.
-  const keepsBuildCopies = options.pageCache !== false;
+  const keepsBuildCopies = options.pageCache !== false
   // Annotated rather than inferred: the narrowing below is lost inside the
   // closures that use it, and every one of them runs after the throw.
-  const manifest: RouteManifest | undefined =
-    options.manifest ?? engine.manifest?.();
+  const manifest: RouteManifest | undefined = options.manifest ?? engine.manifest?.()
 
   if (!manifest) {
-    throw new Error(
-      "No route table. Pass `manifest`, or build with a plugin version that embeds one in the bundle.",
-    );
+    throw new Error('No route table. Pass `manifest`, or build with a plugin version that embeds one in the bundle.')
   }
 
-  const routes: RouteManifest = manifest;
+  const routes: RouteManifest = manifest
   // Each page's layouts as a client holds them, for payloadRefusal().
-  let routeChains: Set<string> | undefined;
+  let routeChains: Set<string> | undefined
 
   // An app that signs names refuses to serve, in production, without a key
   // every instance shares - once, on the first request, so a host that only
   // has its environment at request time (a Worker) is asked when it has it.
-  let signingChecked = !routes.build?.refreshOn;
+  let signingChecked = !routes.build?.refreshOn
 
   // Only when this host has functions of its own. Installing unconditionally
   // overwrites whatever was already registered — a prerenderer sharing the
   // same engine instance, or a host that set its own up first — and the
   // symptom is every call failing as unregistered.
-  if (options.rpc || options.hostCalls)
-    installHostFunctions(options.rpc ?? {}, options.hostCalls);
+  if (options.rpc || options.hostCalls) installHostFunctions(options.rpc ?? {}, options.hostCalls)
 
-  function installHostFunctions(
-    fns: NonNullable<RscHostOptions["rpc"]>,
-    remote: RscHostOptions["hostCalls"],
-  ): void {
+  function installHostFunctions(fns: NonNullable<RscHostOptions['rpc']>, remote: RscHostOptions['hostCalls']): void {
     engine.installHostFn(async (name: string, ...args: unknown[]) => {
-      const fn = fns[name];
+      const fn = fns[name]
 
-      if (fn) return await fn(...args);
+      if (fn) return await fn(...args)
 
       // A remote transport cannot enumerate what the backend registered, so
       // an unknown name is the backend's to reject — with a message naming the
       // function, which is more than this side could say.
-      if (remote) return await remote(name, ...args);
+      if (remote) return await remote(name, ...args)
 
       // Louder than returning null: a typo in a server component otherwise
       // renders as missing data with nothing anywhere saying why.
       throw new Error(
-        `No host function named ${JSON.stringify(name)}. Registered: ${Object.keys(fns).join(", ") || "(none)"}`,
-      );
-    });
+        `No host function named ${JSON.stringify(name)}. Registered: ${Object.keys(fns).join(', ') || '(none)'}`,
+      )
+    })
   }
 
-  async function propsFor(
-    match: MatchedRoute,
-    request: Request,
-  ): Promise<Record<string, unknown>> {
-    return options.props ? await options.props(match, request) : match.params;
+  async function propsFor(match: MatchedRoute, request: Request): Promise<Record<string, unknown>> {
+    return options.props ? await options.props(match, request) : match.params
   }
 
   /** The page a server action was invoked from, so it can re-render regions of it. */
   /** Whether a document at this url is served from the route's pattern shell: no page or shell of its own, and one for the pattern. */
   async function servedFromPatternShell(url: URL, match: MatchedRoute): Promise<boolean> {
-    const source = options.prerendered;
+    const source = options.prerendered
 
-    if (!source) return false;
+    if (!source) return false
 
-    const key = storedKeyFor(url.pathname, match);
+    const key = storedKeyFor(url.pathname, match)
 
-    if (key === null) return false;
-    if ((await source(`${key}.html`)) !== null) return false;
-    if ((await source(`${key}.ppr.html`)) !== null) return false;
+    if (key === null) return false
+    if ((await source(`${key}.html`)) !== null) return false
+    if ((await source(`${key}.ppr.html`)) !== null) return false
 
-    return (await source(`${patternKey(match.route)}.ppr.html`)) !== null;
+    return (await source(`${patternKey(match.route)}.ppr.html`)) !== null
   }
 
   function pageContext(match: MatchedRoute, props: Record<string, unknown>, url?: string, href?: string) {
@@ -1023,13 +1030,11 @@ export function createRscHandler(
       parallelSlots: match.route.slots,
       // What may be named in X-RSC-Revalidate — see renderRevalidated.
       sections: match.route.sections,
-    };
+    }
   }
 
-  function withVersion(
-    headers: Record<string, string>,
-  ): Record<string, string> {
-    return version ? { ...headers, [HEADER.version]: version } : headers;
+  function withVersion(headers: Record<string, string>): Record<string, string> {
+    return version ? { ...headers, [HEADER.version]: version } : headers
   }
 
   // A build made for export ships a client that asks for payloads by url,
@@ -1037,44 +1042,44 @@ export function createRscHandler(
   // server is a reasonable thing to do — previewing an export, or one build
   // used both ways — and without this every navigation 404s in the console
   // while the page itself looks fine.
-  const payloadName = manifest.build?.payloadName || "";
+  const payloadName = manifest.build?.payloadName || ''
   /** The site's own hosts; any other host is routed with its segment in front of the path. */
-  const siteHosts = manifest.build?.hosts ?? [];
+  const siteHosts = manifest.build?.hosts ?? []
   /** rscKit({ subdomains }): the directories served on their own host, and only there. */
-  const subdomains = manifest.build?.subdomains ?? [];
+  const subdomains = manifest.build?.subdomains ?? []
 
-  setPurgeSubdomains(subdomains);
+  setPurgeSubdomains(subdomains)
   /** Whether responses say what built them. How they were served is always said. */
-  const identify = Boolean(manifest.build?.identify);
+  const identify = Boolean(manifest.build?.identify)
   // rscKit({ headers }): every response, and every page an edge serves.
-  const pageHeaders = manifest.build?.headers ?? {};
+  const pageHeaders = manifest.build?.headers ?? {}
   // rscKit({ contentSecurityPolicy }): the author's policy, plus what each
   // document's own inline code needs - see csp.ts.
-  const policy = manifest.build?.contentSecurityPolicy;
-  const policyName = policy ? policyHeaderName(policy) : "";
+  const policy = manifest.build?.contentSecurityPolicy
+  const policyName = policy ? policyHeaderName(policy) : ''
   /** The nonce a request's render puts on its scripts: only one rendered for it, never one a cache keeps. */
-  const nonces = new WeakMap<Request, string>();
+  const nonces = new WeakMap<Request, string>()
   /** Answers that are a page's document, the only ones the policy is written for. */
-  const documents = new WeakSet<Response>();
+  const documents = new WeakSet<Response>()
   /** What a stored document or shell's inline code hashes to, known before it is sent. */
-  const hashedAs = new WeakMap<Response, InlineHashes>();
-  const hashesByFile = new Map<string, InlineHashes>();
+  const hashedAs = new WeakMap<Response, InlineHashes>()
+  const hashesByFile = new Map<string, InlineHashes>()
 
   /** A stored file's hashes, worked out once: the file is the same until the next build. */
   async function hashesOfFile(name: string, html: string): Promise<InlineHashes> {
-    let found = hashesByFile.get(name);
+    let found = hashesByFile.get(name)
 
     if (!found) {
-      found = await inlineHashes(html);
-      hashesByFile.set(name, found);
+      found = await inlineHashes(html)
+      hashesByFile.set(name, found)
     }
 
-    return found;
+    return found
   }
   /** How a response was answered, for X-RSC-Kit: a file the build wrote, or a shell of one. */
-  const servedFrom = new WeakMap<Response, "stored" | "shell">();
+  const servedFrom = new WeakMap<Response, 'stored' | 'shell'>()
   /** What a stored document's head names, read once per file, for the Link header. */
-  const hinted = new WeakMap<Response, CriticalAssets>();
+  const hinted = new WeakMap<Response, CriticalAssets>()
   /**
    * Shells this server cannot finish, by key.
    *
@@ -1086,8 +1091,8 @@ export function createRscHandler(
    * such a shell still pays that; every one after it renders the page
    * whole, which is correct and only costs what the shell saved.
    */
-  const unresumable = new Set<string>();
-  const hintsByKey = new Map<string, CriticalAssets>();
+  const unresumable = new Set<string>()
+  const hintsByKey = new Map<string, CriticalAssets>()
 
   /**
    * The page a payload url belongs to, if this is one.
@@ -1097,21 +1102,17 @@ export function createRscHandler(
    * and matching only the plain name leaves that as a 404 no page reports.
    */
   const payloadNames = new RegExp(
-    "/" +
-      payloadName
-        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-        .replace(/^index\\\./, "index(\\.seg\\d+)?\\.") +
-      "$",
-  );
+    '/' + payloadName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/^index\\\./, 'index(\\.seg\\d+)?\\.') + '$',
+  )
 
   function pageForPayload(pathname: string): string | null {
-    if (payloadName === "") return null;
+    if (payloadName === '') return null
 
-    const match = payloadNames.exec(pathname);
+    const match = payloadNames.exec(pathname)
 
-    if (!match) return null;
+    if (!match) return null
 
-    return pathname.slice(0, match.index) || "/";
+    return pathname.slice(0, match.index) || '/'
   }
 
   // One memo table per request, opened at the outermost point so that
@@ -1127,37 +1128,37 @@ export function createRscHandler(
    * same fields from what is returned.
    */
   async function formPostOf(request: Request, url: URL): Promise<FormData | typeof TOO_LARGE | null> {
-    if (request.method !== "POST" || !engine.handleRscFormPost) return null;
-    if (request.headers.has(HEADER.rsc)) return null;
+    if (request.method !== 'POST' || !engine.handleRscFormPost) return null
+    if (request.headers.has(HEADER.rsc)) return null
 
-    const type = request.headers.get("content-type") ?? "";
+    const type = request.headers.get('content-type') ?? ''
 
-    if (!/^(?:application\/x-www-form-urlencoded|multipart\/form-data)/i.test(type)) return null;
-    if (!matchPage(routes, url)) return null;
-    if (!originAllowed(request, url, trustedOrigins)) return null;
+    if (!/^(?:application\/x-www-form-urlencoded|multipart\/form-data)/i.test(type)) return null
+    if (!matchPage(routes, url)) return null
+    if (!originAllowed(request, url, trustedOrigins)) return null
 
     // Through the same ceiling as an action. This path is reached with no
     // guard and no session - any page url - and formData() reads whatever
     // arrives: 50 MB posted to / was held whole while the action endpoint
     // refused the same body with 413.
-    const body = await readBodyUpTo(request, maxActionBody);
+    const body = await readBodyUpTo(request, maxActionBody)
 
-    if (body === null) return TOO_LARGE;
+    if (body === null) return TOO_LARGE
 
     try {
-      return await new Response(body as unknown as BodyInit, { headers: { "content-type": type } }).formData();
+      return await new Response(body as unknown as BodyInit, { headers: { 'content-type': type } }).formData()
     } catch {
-      return null;
+      return null
     }
   }
 
   /** Build copies' meta by key, misses included, at most KEPT_METAS_CAP: a url per key, and urls are made up freely. */
-  const keptMetas = new Map<string, KeptAtBuildMeta | null>();
-  const KEPT_METAS_CAP = 10_000;
+  const keptMetas = new Map<string, KeptAtBuildMeta | null>()
+  const KEPT_METAS_CAP = 10_000
 
   /** The ETag of each stored answer this process has served: a digest, worked out once per file. */
-  const storedTags = new Map<string, string>();
-  const STORED_TAGS_CAP = 10_000;
+  const storedTags = new Map<string, string>()
+  const STORED_TAGS_CAP = 10_000
 
   /**
    * What a stored answer's compressed bytes are kept under.
@@ -1180,69 +1181,77 @@ export function createRscHandler(
     // segment depth from another, and its bytes are the whole body. With the
     // values in the key, every X-RSC-Segments or X-RSC-Referer a client
     // chose was an entry of its own, compressed again.
-    const file = storedAs.get(response);
+    const file = storedAs.get(response)
 
-    if (file === undefined) return undefined;
+    if (file === undefined) return undefined
 
-    return `stored\n${version ?? ""}\n${file}`;
+    return `stored\n${version ?? ''}\n${file}`
   }
 
   return async function handle(request: Request): Promise<Response | null> {
-    if (version === undefined && engine.buildId) version = await engine.buildId();
+    if (version === undefined && engine.buildId) version = await engine.buildId()
 
     if (!cacheBuildSet) {
-      setCacheBuild(version);
-      cacheBuildSet = true;
+      setCacheBuild(version)
+      cacheBuildSet = true
     }
 
     if (!signingChecked) {
-      assertSigningSecret();
-      signingChecked = true;
+      assertSigningSecret()
+      signingChecked = true
     }
 
     // A page that exports revalidate is judged as it arrived - its ?_rsc=
     // key is part of check 1 - and answered for as the app sees it.
-    const arrived = request;
+    const arrived = request
 
-    request = withoutPayloadKey(request);
+    request = withoutPayloadKey(request)
 
     // Matched as the router will match it, host and all: read off the path
     // alone, a tenant's page was judged by the page the site's own host has
     // there - kept when it never asked to be, and by its settings.
-    const asked = new URL(request.url);
-    const askedHost = siteHosts.length > 0 && !asked.pathname.startsWith(HEADER.endpoints) ? requestHost(request, asked) : null;
-    const routedAs = askedHost === null ? asked : onHost(asked, askedHost);
-    const page = matchPage(routes, routedAs);
+    const asked = new URL(request.url)
+    const askedHost =
+      siteHosts.length > 0 && !asked.pathname.startsWith(HEADER.endpoints) ? requestHost(request, asked) : null
+    const routedAs = askedHost === null ? asked : onHost(asked, askedHost)
+    const page = matchPage(routes, routedAs)
 
-    if (page) routeSpan(request.method, page.route);
+    if (page) routeSpan(request.method, page.route)
 
     // Draft mode: an editor seeing the page as it is now. Never answered from
     // a kept copy, and never kept - so it is not a request a cache judges at
     // all. A request without the cookie pays a string search for this.
-    const draft = await requestInDraft(arrived);
-    const caching = draft ? null : cachingFor(arrived, page?.route.revalidate);
+    const draft = await requestInDraft(arrived)
+    const caching = draft ? null : cachingFor(arrived, page?.route.revalidate)
 
-    if (caching && (page?.route.hostMiddleware?.length ?? 0) > 0) caching.refused ??= "host-middleware";
+    if (caching && (page?.route.hostMiddleware?.length ?? 0) > 0) caching.refused ??= 'host-middleware'
 
     // A payload whose headers are not the router's for this page renders,
     // but is not public - see payloadRefusal().
     if (caching) {
-      caching.refused ??= payloadRefusal(arrived, version, page ? layoutChain(page.route.layouts, page.params) : [], (routeChains ??= new Set(routes.routes.map((route) => route.layouts.join(",")))));
+      caching.refused ??= payloadRefusal(
+        arrived,
+        version,
+        page ? layoutChain(page.route.layouts, page.params) : [],
+        (routeChains ??= new Set(routes.routes.map((route) => route.layouts.join(',')))),
+      )
     }
 
     if (pages === undefined) {
-      const store = pageCacheOption === false ? null : installedCacheStore();
+      const store = pageCacheOption === false ? null : installedCacheStore()
 
       if (pageCacheOption !== false && !store && shortLivedInstances()) {
         console.warn(
           "[rsc-kit] revalidate pages are kept in this instance's memory, which this platform starts and stops per request: few requests will find one. Install a shared store with installCacheStore() - Workers KV, Redis - or set pageCache: false.",
-        );
+        )
       }
 
       pages =
         pageCacheOption === false
           ? null
-          : createPageCache(store ?? pageMemoryStore(typeof pageCacheOption === "object" ? pageCacheOption.maxBytes : undefined));
+          : createPageCache(
+              store ?? pageMemoryStore(typeof pageCacheOption === 'object' ? pageCacheOption.maxBytes : undefined),
+            )
     }
 
     // The url as it arrived names the answer whole - the query, and the
@@ -1254,58 +1263,65 @@ export function createRscHandler(
     // payloads can be made to share one.
     //
     // The query sorted and without campaign tags - see keptUrl().
-    const kept = keptUrl(arrived.url);
-    const pageKey = pages && caching && !caching.refused ? `${version ?? ""}|${hostOf.get(routedAs) ?? ""}|${kept.url}|${payloadShape(arrived)}` : null;
+    const kept = keptUrl(arrived.url)
+    const pageKey =
+      pages && caching && !caching.refused
+        ? `${version ?? ''}|${hostOf.get(routedAs) ?? ''}|${kept.url}|${payloadShape(arrived)}`
+        : null
 
     if (pages && pageKey) {
-      const hit = await pages.lookup(pageKey, arrived);
+      const hit = await pages.lookup(pageKey, arrived)
 
       if (hit) {
         // Refreshed as the url it was kept for, never with this visitor's tags.
-        if (hit.stale && !kept.campaign) refreshKept(pages, pageKey, arrived, page!.route);
+        if (hit.stale && !kept.campaign) refreshKept(pages, pageKey, arrived, page!.route)
 
-        return await finishKept(request, hit.response, pageKey);
+        return await finishKept(request, hit.response, pageKey)
       }
 
       // Nothing kept from a visit yet: the copy the build rendered, while it
       // is young enough. Stale, it is sent and replaced behind the visitor
       // the same way - and what replaces it is kept in the store, never the
       // copy itself, so no instance can put an older page over a newer one.
-      const built = await keptAtBuild(arrived, routedAs, page!, keptUrl(request.url).url);
+      const built = await keptAtBuild(arrived, routedAs, page!, keptUrl(request.url).url)
 
       if (built) {
-        if (built.stale && !kept.campaign) refreshKept(pages, pageKey, arrived, page!.route);
+        if (built.stale && !kept.campaign) refreshKept(pages, pageKey, arrived, page!.route)
 
-        return await finishKept(request, built.response, `built|${pageKey}`);
+        return await finishKept(request, built.response, `built|${pageKey}`)
       }
 
       // Rendered for the tags it carries, so not the copy every url without
       // them is answered from.
-      if (kept.campaign) return await answer(request, caching, null, draft);
+      if (kept.campaign) return await answer(request, caching, null, draft)
 
-      const run = await pages.once(pageKey, () => answer(request, caching, pageKey, false));
+      const run = await pages.once(pageKey, () => answer(request, caching, pageKey, false))
 
-      if (run.led) return run.value ?? null;
+      if (run.led) return run.value ?? null
 
       // Another request rendered it while this one waited.
-      const after = await pages.lookup(pageKey, arrived);
+      const after = await pages.lookup(pageKey, arrived)
 
-      if (after) return await finishKept(request, after.response, pageKey);
+      if (after) return await finishKept(request, after.response, pageKey)
     }
 
     // An edge in front keeps the page, so there is no store here to refresh
     // into: the build's copy while it is fresh, and a render after that,
     // which the edge keeps. Never when the app turned the page cache off.
     if (!pages && keepsBuildCopies && caching && !caching.refused && page) {
-      const built = await keptAtBuild(arrived, routedAs, page, keptUrl(request.url).url);
+      const built = await keptAtBuild(arrived, routedAs, page, keptUrl(request.url).url)
 
       if (built && !built.stale) {
-        return await finishKept(request, built.response, `built|${version ?? ""}|${hostOf.get(routedAs) ?? ""}|${kept.url}|${payloadShape(arrived)}`);
+        return await finishKept(
+          request,
+          built.response,
+          `built|${version ?? ''}|${hostOf.get(routedAs) ?? ''}|${kept.url}|${payloadShape(arrived)}`,
+        )
       }
     }
 
-    return await answer(request, caching, pageKey, draft);
-  };
+    return await answer(request, caching, pageKey, draft)
+  }
 
   /**
    * A revalidate page's build copy, as the answer a visit would have kept:
@@ -1318,116 +1334,127 @@ export function createRscHandler(
    * rendered each page at its bare url, and a page reading its query renders
    * something else for one.
    */
-  async function keptAtBuild(arrived: Request, url: URL, match: MatchedRoute, keptHref: string): Promise<KeptAnswer | null> {
-    const read = options.prerendered;
+  async function keptAtBuild(
+    arrived: Request,
+    url: URL,
+    match: MatchedRoute,
+    keptHref: string,
+  ): Promise<KeptAnswer | null> {
+    const read = options.prerendered
 
-    if (!read || new URL(keptHref).search !== "") return null;
+    if (!read || new URL(keptHref).search !== '') return null
     // The router asking for not-found.tsx's payload: the build kept no such thing.
-    if (arrived.headers.get(HEADER.notFound) !== null) return null;
+    if (arrived.headers.get(HEADER.notFound) !== null) return null
 
-    const key = storedKeyFor(url.pathname, match);
+    const key = storedKeyFor(url.pathname, match)
 
-    if (key === null) return null;
+    if (key === null) return null
 
-    const meta = await keptMetaOf(key, read);
+    const meta = await keptMetaOf(key, read)
 
     // Another build's copy names components this bundle may call otherwise.
-    if (!meta || meta.version !== (version ?? null)) return null;
+    if (!meta || meta.version !== (version ?? null)) return null
 
-    const age = await keptAtBuildAge(meta);
+    const age = await keptAtBuildAge(meta)
 
-    if (!age) return null;
+    if (!age) return null
 
-    const payload = arrived.headers.get(HEADER.rsc) !== null;
-    let name = keptAtBuildName(key, "html");
-    let body: string | null;
-    let headers: Headers;
+    const payload = arrived.headers.get(HEADER.rsc) !== null
+    let name = keptAtBuildName(key, 'html')
+    let body: string | null
+    let headers: Headers
 
     if (payload) {
       // The variant for the depth this client holds, as for a frozen page.
-      const chain = layoutChain(meta.layouts, match.params);
-      const shared = sharedDepth(arrived.headers.get(HEADER.segments), chain);
-      const variant = shared > 0 ? await read(keptAtBuildName(key, shared)) : null;
+      const chain = layoutChain(meta.layouts, match.params)
+      const shared = sharedDepth(arrived.headers.get(HEADER.segments), chain)
+      const variant = shared > 0 ? await read(keptAtBuildName(key, shared)) : null
 
-      name = keptAtBuildName(key, variant !== null ? shared : 0);
-      body = variant ?? (await read(name));
+      name = keptAtBuildName(key, variant !== null ? shared : 0)
+      body = variant ?? (await read(name))
       headers = new Headers(
         withVersion({
-          "Content-Type": FLIGHT_TYPE,
+          'Content-Type': FLIGHT_TYPE,
           [HEADER.segmentDepth]: String(variant !== null ? shared : 0),
-          [HEADER.layouts]: chain.join(","),
+          [HEADER.layouts]: chain.join(','),
           Vary: VARY_ON_RSC,
         }),
-      );
+      )
     } else {
-      body = await read(name);
-      headers = new Headers(withVersion({ "Content-Type": HTML_TYPE, Vary: VARY_ON_RSC }));
+      body = await read(name)
+      headers = new Headers(withVersion({ 'Content-Type': HTML_TYPE, Vary: VARY_ON_RSC }))
     }
 
-    if (body === null) return null;
+    if (body === null) return null
 
     for (const [header, value] of Object.entries(pageHeaders)) {
-      if (!headers.has(header)) headers.set(header, value);
+      if (!headers.has(header)) headers.set(header, value)
     }
 
     // A digest of the bytes, worked out once per file: the file is the same
     // until the next deploy.
-    const tagKey = `built\n${version ?? ""}\n${name}`;
-    let etag = storedTags.get(tagKey);
+    const tagKey = `built\n${version ?? ''}\n${name}`
+    let etag = storedTags.get(tagKey)
 
     if (etag === undefined) {
-      etag = await etagOf(new TextEncoder().encode(body).buffer as ArrayBuffer);
+      etag = await etagOf(new TextEncoder().encode(body).buffer as ArrayBuffer)
 
-      if (storedTags.size >= STORED_TAGS_CAP) storedTags.delete(storedTags.keys().next().value!);
+      if (storedTags.size >= STORED_TAGS_CAP) storedTags.delete(storedTags.keys().next().value!)
 
-      storedTags.set(tagKey, etag);
+      storedTags.set(tagKey, etag)
     }
 
-    setPublicHeaders(headers, meta.revalidate, 200, meta.tags, etag);
-    headers.set("Age", String(Math.floor(age.age / 1000)));
+    setPublicHeaders(headers, meta.revalidate, 200, meta.tags, etag)
+    headers.set('Age', String(Math.floor(age.age / 1000)))
 
     if (!payload) {
       // Hashes, never a nonce: the copy is the same for everyone.
-      if (policy) headers.set(policyName, policyValue(policy, { hashes: await hashesOfFile(name, body) }));
+      if (policy) headers.set(policyName, policyValue(policy, { hashes: await hashesOfFile(name, body) }))
 
-      let found = hintsByKey.get(name);
+      let found = hintsByKey.get(name)
 
       if (!found) {
-        found = criticalAssetsOf(body);
-        hintsByKey.set(name, found);
+        found = criticalAssetsOf(body)
+        hintsByKey.set(name, found)
       }
 
-      const link = linkHeader(mergeAssets(found, engine.criticalAssets?.() ?? null));
+      const link = linkHeader(mergeAssets(found, engine.criticalAssets?.() ?? null))
 
-      if (link) headers.set("Link", link);
+      if (link) headers.set('Link', link)
     }
 
-    if (matches(arrived.headers.get("If-None-Match"), etag)) {
-      return { response: new Response(null, { status: 304, headers }), stale: age.stale };
+    if (matches(arrived.headers.get('If-None-Match'), etag)) {
+      return { response: new Response(null, { status: 304, headers }), stale: age.stale }
     }
 
-    return { response: new Response(arrived.method === "HEAD" ? null : body, { status: 200, headers }), stale: age.stale };
+    return {
+      response: new Response(arrived.method === 'HEAD' ? null : body, { status: 200, headers }),
+      stale: age.stale,
+    }
   }
 
   /** A build copy's meta, parsed once per key - a miss too, which is most urls. */
-  async function keptMetaOf(key: string, read: NonNullable<RscHostOptions["prerendered"]>): Promise<KeptAtBuildMeta | null> {
-    if (keptMetas.has(key)) return keptMetas.get(key)!;
+  async function keptMetaOf(
+    key: string,
+    read: NonNullable<RscHostOptions['prerendered']>,
+  ): Promise<KeptAtBuildMeta | null> {
+    if (keptMetas.has(key)) return keptMetas.get(key)!
 
-    let meta: KeptAtBuildMeta | null = null;
+    let meta: KeptAtBuildMeta | null = null
 
     try {
-      const raw = await read(keptAtBuildName(key, "meta"));
+      const raw = await read(keptAtBuildName(key, 'meta'))
 
-      meta = raw === null ? null : (JSON.parse(raw) as KeptAtBuildMeta);
+      meta = raw === null ? null : (JSON.parse(raw) as KeptAtBuildMeta)
     } catch {
       // A copy this build wrote and cannot read back is no copy.
     }
 
-    if (keptMetas.size >= KEPT_METAS_CAP) keptMetas.delete(keptMetas.keys().next().value!);
+    if (keptMetas.size >= KEPT_METAS_CAP) keptMetas.delete(keptMetas.keys().next().value!)
 
-    keptMetas.set(key, meta);
+    keptMetas.set(key, meta)
 
-    return meta;
+    return meta
   }
 
   /**
@@ -1438,66 +1465,79 @@ export function createRscHandler(
    * turns out private, keeps nothing, so the stale copy stays until its
    * window ends.
    */
-  function refreshKept(pages: PageCache, pageKey: string, arrived: Request, route: { revalidate?: number; hostMiddleware?: readonly string[] }): void {
-    if (pages.busy(pageKey)) return;
+  function refreshKept(
+    pages: PageCache,
+    pageKey: string,
+    arrived: Request,
+    route: { revalidate?: number; hostMiddleware?: readonly string[] },
+  ): void {
+    if (pages.busy(pageKey)) return
 
-    const headers = new Headers(arrived.headers);
+    const headers = new Headers(arrived.headers)
 
-    headers.delete("If-None-Match");
-    headers.delete("If-Modified-Since");
+    headers.delete('If-None-Match')
+    headers.delete('If-Modified-Since')
 
-    const fresh = new Request(arrived.url, { method: "GET", headers });
-    const caching = cachingFor(fresh, route.revalidate);
+    const fresh = new Request(arrived.url, { method: 'GET', headers })
+    const caching = cachingFor(fresh, route.revalidate)
 
-    if (!caching) return;
+    if (!caching) return
 
     const work = pages
       .once(pageKey, () => answer(withoutPayloadKey(fresh), caching, pageKey, false))
       .then(async (run) => {
-        await run.value?.body?.cancel();
+        await run.value?.body?.cancel()
       })
       .catch((error) => {
-        console.warn(`[rsc-kit] refreshing the kept copy of ${caching.path} failed; the stale copy is served until it is rendered:`, error);
-      });
+        console.warn(
+          `[rsc-kit] refreshing the kept copy of ${caching.path} failed; the stale copy is served until it is rendered:`,
+          error,
+        )
+      })
 
     // A Worker keeps the isolate alive only for what is handed to waitUntil.
-    const context = (arrived as Request & { context?: { waitUntil?: (p: Promise<unknown>) => void } }).context;
+    const context = (arrived as Request & { context?: { waitUntil?: (p: Promise<unknown>) => void } }).context
 
-    if (typeof context?.waitUntil === "function") context.waitUntil(work);
+    if (typeof context?.waitUntil === 'function') context.waitUntil(work)
   }
 
   /** A page the engine kept, sent the way a rendered one would be. */
   async function finishKept(request: Request, response: Response, pageKey: string): Promise<Response> {
-    response.headers.set("X-RSC-Kit", "cached");
+    response.headers.set('X-RSC-Kit', 'cached')
 
-    if (identify) response.headers.set("X-Powered-By", "rsc-kit");
+    if (identify) response.headers.set('X-Powered-By', 'rsc-kit')
 
     if (compress) {
       // Compressed once per copy, like a stored page: the ETag is a digest of
       // the body, so the page and its ETag name these bytes and no others.
       // Gzipped again on every hit, a 100 kB page cost three times what
       // serving it uncompressed did.
-      const etag = response.headers.get("ETag");
+      const etag = response.headers.get('ETag')
 
-      return await compressed(request, response, etag ? `kept\n${pageKey}\n${etag}` : undefined);
+      return await compressed(request, response, etag ? `kept\n${pageKey}\n${etag}` : undefined)
     }
 
-    return response;
+    return response
   }
 
-  async function answer(request: Request, caching: ReturnType<typeof cachingFor>, pageKey: string | null, draft: boolean): Promise<Response | null> {
+  async function answer(
+    request: Request,
+    caching: ReturnType<typeof cachingFor>,
+    pageKey: string | null,
+    draft: boolean,
+  ): Promise<Response | null> {
     return await withRequest(request, () =>
       withCache(() =>
         // Open for the whole request and sealed the moment an answer exists,
         // so middleware — which runs before any rendering — can put headers on
         // it, and a component, which runs after, is told why it cannot.
         withResponseDraft(async ({ taken, seal }) => {
-          if (caching) renderAsNobody();
-          if (draft) markDraft();
+          if (caching) renderAsNobody()
+          if (draft) markDraft()
 
           // A render a cache may keep goes out the same for everyone, so it
           // gets no nonce: its scripts are hashed once its body is whole.
-          if (policy && !(caching && !caching.refused)) nonces.set(request, newNonce());
+          if (policy && !(caching && !caching.refused)) nonces.set(request, newNonce())
 
           // Work after() queued, once there is an answer - and when there is
           // none: a page that said notFound() or threw had queued its audit
@@ -1507,76 +1547,81 @@ export function createRscHandler(
           // there where it can; a process keeps a detached promise. What a
           // component queues later, as the body streams, goes the same way.
           const runAfterWork = () => {
-            const context = (request as Request & { context?: { waitUntil?: (p: Promise<unknown>) => void } }).context;
+            const context = (request as Request & { context?: { waitUntil?: (p: Promise<unknown>) => void } }).context
             const keep = (work: Promise<void>) => {
-              if (typeof context?.waitUntil === "function") context.waitUntil(work);
-            };
-            const pending = takeAfterWork(keep);
+              if (typeof context?.waitUntil === 'function') context.waitUntil(work)
+            }
+            const pending = takeAfterWork(keep)
 
-            if (pending) keep(pending);
-          };
-
-          let rendered: Response | null;
-
-          try {
-            rendered = await route(request);
-          } catch (error) {
-            runAfterWork();
-
-            throw error;
+            if (pending) keep(pending)
           }
 
-          seal();
+          let rendered: Response | null
+
+          try {
+            rendered = await route(request)
+          } catch (error) {
+            runAfterWork()
+
+            throw error
+          }
+
+          seal()
 
           if (!rendered) {
             // The page said notFound(): the entry in front renders the 404
             // in a scope of its own, and needs what this one read.
-            if (caching) noteReadsSoFar(caching);
+            if (caching) noteReadsSoFar(caching)
 
-            runAfterWork();
+            runAfterWork()
 
-            return null;
+            return null
           }
 
-          let response = rendered;
-          const collected = taken();
-          const isDocument = documents.has(rendered);
+          let response = rendered
+          const collected = taken()
+          const isDocument = documents.has(rendered)
 
           // Under whatever the answer already has, and before the middleware's,
           // so a page or a middleware that asked for its own value keeps it.
           for (const [name, value] of Object.entries(pageHeaders)) {
-            if (!response.headers.has(name)) response.headers.set(name, value);
+            if (!response.headers.has(name)) response.headers.set(name, value)
           }
 
           collected.forEach((value, name) => {
             // Set-Cookie is applied below, once per cookie: iterating a Headers
             // gives it joined in some runtimes and per-cookie in others, and a
             // joined one is a single malformed cookie the browser discards.
-            if (name.toLowerCase() === "set-cookie") return;
+            if (name.toLowerCase() === 'set-cookie') return
 
             // set, not append: a middleware asking for a header means that
             // value, not that value added to whatever the host already chose.
-            response.headers.set(name, value);
-          });
+            response.headers.set(name, value)
+          })
 
           // Appended, because several cookies are several headers.
           for (const cookie of collected.getSetCookie()) {
-            response.headers.append("Set-Cookie", cookie);
+            response.headers.append('Set-Cookie', cookie)
           }
 
           // A draft is for the one visitor who asked, so nothing between them
           // and this server keeps it - nor the answer that turned draft mode
           // on or off. Over whatever a middleware or the page said.
-          if (draft || drafting() !== draft) response.headers.set("Cache-Control", PER_CLIENT);
+          if (draft || drafting() !== draft) response.headers.set('Cache-Control', PER_CLIENT)
 
           // A page a shared cache may keep, rendered whole and judged. Not a
           // stored answer: that one was frozen for nobody, and says so.
           if (caching && !servedFrom.has(response)) {
-            const hints = hinted.get(response);
+            const hints = hinted.get(response)
 
-            response = await finishCacheable(request, response, caching, () => pageSaidNotFound(request) || notFoundRowSent());
+            response = await finishCacheable(
+              request,
+              response,
+              caching,
+              () => pageSaidNotFound(request) || notFoundRowSent(),
+            )
 
-            if (hints) hinted.set(response, hints);
+            if (hints) hinted.set(response, hints)
           }
 
           // The policy, with this document's own inline code allowed: by hash
@@ -1586,33 +1631,33 @@ export function createRscHandler(
           // keeps the headers with the page. A middleware's own policy is left
           // as it is.
           if (policy && isDocument && !response.headers.has(policyName)) {
-            const from = servedFrom.get(response);
-            const nonce = from === "stored" ? undefined : nonces.get(request);
-            let hashes = hashedAs.get(response) ?? null;
+            const from = servedFrom.get(response)
+            const nonce = from === 'stored' ? undefined : nonces.get(request)
+            let hashes = hashedAs.get(response) ?? null
 
             if (!hashes && !nonce) {
-              const kept = keptBodyOf(response);
+              const kept = keptBodyOf(response)
 
-              hashes = await inlineHashes(kept ? new TextDecoder().decode(kept) : await response.clone().text());
+              hashes = await inlineHashes(kept ? new TextDecoder().decode(kept) : await response.clone().text())
             }
 
-            response.headers.set(policyName, policyValue(policy, { hashes, nonce }));
+            response.headers.set(policyName, policyValue(policy, { hashes, nonce }))
           }
 
           // How this answer was served - the header a developer reads in the
           // Network tab, the way X-Nextjs-Cache is. Always: it names no
           // product, and a CDN rule or a check can key on it.
-          response.headers.set("X-RSC-Kit", servedFrom.get(response) ?? "rendered");
+          response.headers.set('X-RSC-Kit', servedFrom.get(response) ?? 'rendered')
 
           // What the document needs first, as a Link header: a CDN sends it
           // ahead as 103 Early Hints, and the stylesheet, the entry and the
           // fonts download while the HTML is still being written. Every
           // document, stored ones included - a stored document's own head
           // names its fonts; a rendered one's is not known until too late.
-          if (response.status === 200 && (response.headers.get("Content-Type") ?? "").startsWith("text/html")) {
-            const link = linkHeader(mergeAssets(hinted.get(response) ?? null, engine.criticalAssets?.() ?? null));
+          if (response.status === 200 && (response.headers.get('Content-Type') ?? '').startsWith('text/html')) {
+            const link = linkHeader(mergeAssets(hinted.get(response) ?? null, engine.criticalAssets?.() ?? null))
 
-            if (link) response.headers.set("Link", link);
+            if (link) response.headers.set('Link', link)
           }
 
           // A stored answer's ETag, and a 304 for a browser or a cache that
@@ -1622,45 +1667,50 @@ export function createRscHandler(
           // change to server code alone keeps the id and changes the page.
           // Not one sent no-store - nothing holds it to ask - and not one
           // that carries an ETag of its own.
-          const stored = servedFrom.get(response) === "stored" && response.status === 200 ? storedKey(response) : undefined;
+          const stored =
+            servedFrom.get(response) === 'stored' && response.status === 200 ? storedKey(response) : undefined
 
-          if (stored !== undefined && !response.headers.has("ETag") && !/\bno-store\b/i.test(response.headers.get("Cache-Control") ?? "")) {
-            let etag = storedTags.get(stored);
+          if (
+            stored !== undefined &&
+            !response.headers.has('ETag') &&
+            !/\bno-store\b/i.test(response.headers.get('Cache-Control') ?? '')
+          ) {
+            let etag = storedTags.get(stored)
 
             if (etag === undefined && response.body !== null) {
-              etag = await etagOf(await response.clone().arrayBuffer());
+              etag = await etagOf(await response.clone().arrayBuffer())
 
-              if (storedTags.size >= STORED_TAGS_CAP) storedTags.delete(storedTags.keys().next().value!);
+              if (storedTags.size >= STORED_TAGS_CAP) storedTags.delete(storedTags.keys().next().value!)
 
-              storedTags.set(stored, etag);
+              storedTags.set(stored, etag)
             }
 
             if (etag !== undefined) {
-              response.headers.set("ETag", etag);
+              response.headers.set('ETag', etag)
 
-              if (matches(request.headers.get("If-None-Match"), etag)) {
-                const headers = new Headers(response.headers);
+              if (matches(request.headers.get('If-None-Match'), etag)) {
+                const headers = new Headers(response.headers)
 
-                headers.delete("Content-Length");
+                headers.delete('Content-Length')
 
-                if (identify) headers.set("X-Powered-By", "rsc-kit");
+                if (identify) headers.set('X-Powered-By', 'rsc-kit')
 
-                runAfterWork();
+                runAfterWork()
 
-                return new Response(null, { status: 304, headers });
+                return new Response(null, { status: 304, headers })
               }
             }
           }
 
           // Kept by the engine, when finishCacheable sent it public.
-          if (pages && pageKey) await pages.keep(pageKey, response);
+          if (pages && pageKey) await pages.keep(pageKey, response)
 
           // What built it. The name only, never the version - a version in
           // every response is what a vulnerability scanner filters on - and
           // off for a team whose policy strips every framework identifier.
-          if (identify) response.headers.set("X-Powered-By", "rsc-kit");
+          if (identify) response.headers.set('X-Powered-By', 'rsc-kit')
 
-          runAfterWork();
+          runAfterWork()
 
           // Last, over the finished answer, headers and all. A stored answer
           // is the same bytes for everyone and is compressed once, keyed by
@@ -1674,21 +1724,21 @@ export function createRscHandler(
             const answer = await compressed(
               request,
               response,
-              servedFrom.get(response) === "stored" ? storedKey(response) : undefined,
-            );
+              servedFrom.get(response) === 'stored' ? storedKey(response) : undefined,
+            )
 
-            const from = servedFrom.get(response);
+            const from = servedFrom.get(response)
 
-            if (answer !== response && from) servedFrom.set(answer, from);
+            if (answer !== response && from) servedFrom.set(answer, from)
 
-            return answer;
+            return answer
           }
 
-          return response;
+          return response
         }),
       ),
-    );
-  };
+    )
+  }
 
   /**
    * route(), with what rscKit({ subdomains }) asks of every answer: a redirect
@@ -1700,46 +1750,46 @@ export function createRscHandler(
    * the client, which places it the same way.
    */
   async function route(request: Request): Promise<Response | null> {
-    const response = await routeOnHost(request);
-    const location = response?.headers.get("location");
+    const response = await routeOnHost(request)
+    const location = response?.headers.get('location')
 
-    if (!response || subdomains.length === 0 || !location?.startsWith("/") || location.startsWith("//")) return response;
+    if (!response || subdomains.length === 0 || !location?.startsWith('/') || location.startsWith('//')) return response
 
-    const host = forwarded(request, "host") ?? request.headers.get("host") ?? new URL(request.url).host;
-    const placed = subdomainHref(location, subdomains, siteFromRequest(host, siteHosts, subdomains), host);
+    const host = forwarded(request, 'host') ?? request.headers.get('host') ?? new URL(request.url).host
+    const placed = subdomainHref(location, subdomains, siteFromRequest(host, siteHosts, subdomains), host)
 
-    if (placed === location) return response;
+    if (placed === location) return response
 
-    const headers = new Headers(response.headers);
+    const headers = new Headers(response.headers)
 
-    headers.set("location", placed);
+    headers.set('location', placed)
 
-    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
   }
 
   /** The host the visitor asked for. Behind a proxy the url names this process instead. */
   function requestHost(request: Request, url: URL): string {
-    const named = forwarded(request, "host") ?? request.headers.get("host") ?? url.host;
+    const named = forwarded(request, 'host') ?? request.headers.get('host') ?? url.host
     // A fully qualified name ends in a dot - acme.example.com. - and is the
     // same host: left on, the site's own name was routed as a tenant's.
-    const host = named.replace(/\.(?=$|:)/, "");
+    const host = named.replace(/\.(?=$|:)/, '')
 
     // A header is a string anyone can send. One that is not a host - a slash
     // in it became a tenant segment with a slash in it - is not believed.
-    return /^[\w.-]+(:\d+)?$|^\[[\da-f:.]+\](:\d+)?$/i.test(host) ? host : url.host;
+    return /^[\w.-]+(:\d+)?$|^\[[\da-f:.]+\](:\d+)?$/i.test(host) ? host : url.host
   }
 
   /** The url the router matches for this path on this host: the host's segment in front, when a route begins with it. */
   function onHost(url: URL, host: string): URL {
-    const segment = hostSegment(host, siteHosts);
+    const segment = hostSegment(host, siteHosts)
 
-    if (segment === null || !routableHost(segment, routes.routes)) return url;
+    if (segment === null || !routableHost(segment, routes.routes)) return url
 
-    const routed = new URL(hostPath(host, url.pathname, siteHosts) + url.search, url.origin);
+    const routed = new URL(hostPath(host, url.pathname, siteHosts) + url.search, url.origin)
 
-    hostOf.set(routed, segment);
+    hostOf.set(routed, segment)
 
-    return routed;
+    return routed
   }
 
   /**
@@ -1752,22 +1802,22 @@ export function createRscHandler(
    * up as the site's own /login.
    */
   function refererUrl(request: Request, url: URL): URL | null {
-    const referer = request.headers.get(HEADER.referer);
+    const referer = request.headers.get(HEADER.referer)
 
-    if (!referer) return null;
+    if (!referer) return null
 
     try {
-      const parsed = new URL(referer, url.origin);
-      const host = parsed.origin === url.origin ? requestHost(request, url) : parsed.host;
+      const parsed = new URL(referer, url.origin)
+      const host = parsed.origin === url.origin ? requestHost(request, url) : parsed.host
 
-      return onHost(new URL(parsed.pathname, url.origin), host);
+      return onHost(new URL(parsed.pathname, url.origin), host)
     } catch {
-      return null;
+      return null
     }
   }
 
   async function routeOnHost(request: Request): Promise<Response | null> {
-    let url = new URL(request.url);
+    let url = new URL(request.url)
 
     // rscKit({ subdomains }): a page under one of those directories has one
     // url, on its subdomain, so the path form on the site's own host is sent
@@ -1776,20 +1826,20 @@ export function createRscHandler(
     // it is this process that answers the page.
     if (
       subdomains.length > 0 &&
-      (request.method === "GET" || request.method === "HEAD") &&
+      (request.method === 'GET' || request.method === 'HEAD') &&
       !request.headers.has(HEADER.rsc) &&
       pageForPayload(url.pathname) === null
     ) {
-      const host = forwarded(request, "host") ?? request.headers.get("host") ?? url.host;
-      const to = subdomainRedirect(host, url.pathname, siteHosts, subdomains);
+      const host = forwarded(request, 'host') ?? request.headers.get('host') ?? url.host
+      const to = subdomainRedirect(host, url.pathname, siteHosts, subdomains)
 
       if (to !== null) {
-        const proto = forwarded(request, "proto") || url.protocol.replace(/:$/, "");
+        const proto = forwarded(request, 'proto') || url.protocol.replace(/:$/, '')
 
         return new Response(null, {
           status: 301,
-          headers: { Location: `${proto}://${to}${url.search}`, "Cache-Control": "no-store" },
-        });
+          headers: { Location: `${proto}://${to}${url.search}`, 'Cache-Control': 'no-store' },
+        })
       }
     }
 
@@ -1808,27 +1858,27 @@ export function createRscHandler(
     // whatever host its page is on, and with the segment in front it is
     // /merchant/_rsc/changes: no route, and a 404 for every one.
     if (siteHosts.length > 0 && !url.pathname.startsWith(HEADER.endpoints)) {
-      const host = requestHost(request, url);
-      const segment = hostSegment(host, siteHosts);
+      const host = requestHost(request, url)
+      const segment = hostSegment(host, siteHosts)
 
       if (segment !== null && routableHost(segment, routes.routes)) {
-        url = onHost(url, host);
-      } else if (segment !== null && host && siteHosts.some((site) => bareHost(host).endsWith("." + site))) {
+        url = onHost(url, host)
+      } else if (segment !== null && host && siteHosts.some((site) => bareHost(host).endsWith('.' + site))) {
         // A label under the site's own host, not a foreign one: a foreign
         // host is a proxy's internal name as often as a mistake.
-        options.onUnroutedHost?.(host, segment);
+        options.onUnroutedHost?.(host, segment)
       }
     }
 
     // An action, posted to the url of the page that shows it: run behind that
     // page's middleware, so what guards a page - here or in front of the app -
     // guards what it can do. Before anything that answers a url from disk.
-    if (request.method === "POST" && request.headers.has(HEADER.action)) {
+    if (request.method === 'POST' && request.headers.has(HEADER.action)) {
       if (!originAllowed(request, url, trustedOrigins)) {
-        return new Response("Cross-origin action", { status: 403 });
+        return new Response('Cross-origin action', { status: 403 })
       }
 
-      return answered(await handleAction(request, url));
+      return answered(await handleAction(request, url))
     }
 
     // A read, asked of the url of the page that reads it, behind the same
@@ -1836,46 +1886,46 @@ export function createRscHandler(
     // load never carries. The origin check is depth here: a cross-origin page
     // cannot read this answer - CORS sees to that - but it could still cause
     // the read to run with the visitor's cookies.
-    if (request.method === "GET" && request.headers.has(HEADER.query)) {
+    if (request.method === 'GET' && request.headers.has(HEADER.query)) {
       if (!originAllowed(request, url, trustedOrigins)) {
-        return new Response("Cross-origin query", { status: 403 });
+        return new Response('Cross-origin query', { status: 403 })
       }
 
-      return answered(await handleQuery(request, url));
+      return answered(await handleQuery(request, url))
     }
 
-    const asPayload = pageForPayload(url.pathname);
+    const asPayload = pageForPayload(url.pathname)
 
     if (asPayload !== null) {
       // Rewritten to the page it is asking about, with the header the rest of
       // this handler reads — one path through, however the client asked.
-      const host = hostOf.get(url);
+      const host = hostOf.get(url)
 
-      url = new URL(asPayload + url.search, url.origin);
-      if (host !== undefined) hostOf.set(url, host);
-      const headers = new Headers(request.headers);
+      url = new URL(asPayload + url.search, url.origin)
+      if (host !== undefined) hostOf.set(url, host)
+      const headers = new Headers(request.headers)
 
-      headers.set(HEADER.rsc, "1");
-      request = new Request(url, { method: request.method, headers });
+      headers.set(HEADER.rsc, '1')
+      request = new Request(url, { method: request.method, headers })
     }
 
     if (assets) {
-      const asset = await assets(url.pathname, request);
+      const asset = await assets(url.pathname, request)
 
-      if (asset) return asset;
+      if (asset) return asset
     }
 
     // Api routes first. A url is one or the other, and a page that shares a
     // path with a route.ts would otherwise win by accident of ordering.
-    const api = matchApiRoute(routes, url.pathname);
+    const api = matchApiRoute(routes, url.pathname)
 
     // The sitemap the build writes itself when the app has none: stored, with
     // no route.ts behind it, so nothing above looks for it. Every server
     // build answered it 404 while the report said it was written.
-    if (!api && url.pathname === "/sitemap.xml") {
-      const stored = await storedAnswer(request, url);
+    if (!api && url.pathname === '/sitemap.xml') {
+      const stored = await storedAnswer(request, url)
 
-      if (stored) return stored;
+      if (stored) return stored
     }
 
     if (api && engine.handleApiRoute) {
@@ -1886,22 +1936,22 @@ export function createRscHandler(
       // true`, an embedded widget's api), where it runs without the cookies
       // instead: the forgery needs them, and a bearer key does not.
       if (!SAFE_METHODS.has(request.method) && !originAllowed(request, url, trustedOrigins)) {
-        if (!api.route.crossOrigin) return new Response("Cross-origin request", { status: 403 });
+        if (!api.route.crossOrigin) return new Response('Cross-origin request', { status: 403 })
 
-        request = withoutVisitorCookies(request);
+        request = withoutVisitorCookies(request)
       }
 
       // The guards above it run first, exactly as they would for a page in the
       // same directory. A route.ts is colocated with the pages it belongs
       // with, so adding one under a guarded path must not open a way around
       // the guard.
-      const refused = await refuseApiUnlessAllowed(request, api);
+      const refused = await refuseApiUnlessAllowed(request, api)
 
-      if (refused) return refused;
+      if (refused) return refused
 
-      const stored = await frozenApi(request, url, api);
+      const stored = await frozenApi(request, url, api)
 
-      if (stored) return stored;
+      if (stored) return stored
 
       // A redirect() thrown from the handler is the route's answer, not a
       // fault: a real Location, because whoever asked is meant to go there
@@ -1909,21 +1959,16 @@ export function createRscHandler(
       // export that lives on a signed url. notFound() is its 404.
       return await withRedirect(async (taken) => {
         try {
-          return await engine.handleApiRoute!(
-            api.route.name,
-            request,
-            api.params,
-            allowFor(api.route),
-          );
+          return await engine.handleApiRoute!(api.route.name, request, api.params, allowFor(api.route))
         } catch (error) {
-          const redirected = taken();
+          const redirected = taken()
 
-          if (redirected) return redirectResponse(redirected, false);
-          if (currentNotFound(error)) return new Response("Not found", { status: 404 });
+          if (redirected) return redirectResponse(redirected, false)
+          if (currentNotFound(error)) return new Response('Not found', { status: 404 })
 
-          throw error;
+          throw error
         }
-      });
+      })
     }
 
     // A tab waiting to hear that a name its page refreshes on has changed.
@@ -1933,19 +1978,19 @@ export function createRscHandler(
     // backend answering with the right secret. For a platform deciding when to
     // route to it, which an open port alone does not say.
     if (url.pathname === HEADER.healthPath) {
-      return await health(request);
+      return await health(request)
     }
 
     // On Workers with RSC_CHANGES_HUB, held by the hub rather than here; a
     // hub's own poke is the one POST.
     if (url.pathname === HEADER.changesPath) {
-      return await serveChanges(request);
+      return await serveChanges(request)
     }
 
     // The edge contract, for a platform's edge. The whole prefix is reserved,
     // and is a 404 to anyone without the token.
     if (url.pathname.startsWith(EDGE.prefix)) {
-      return await serveEdgeContract(request, url);
+      return await serveEdgeContract(request, url)
     }
 
     // A form submitted before the page had a runtime: the browser posts it
@@ -1954,15 +1999,15 @@ export function createRscHandler(
     // what the guide promises for a form that had to work without
     // javascript. Same-origin, as an action is; anything else that is not
     // a read is not this host's.
-    const posted = await formPostOf(request, url);
+    const posted = await formPostOf(request, url)
 
     if (posted === TOO_LARGE) {
-      return new Response(`Form body over ${maxActionBody} bytes`, { status: 413 });
+      return new Response(`Form body over ${maxActionBody} bytes`, { status: 413 })
     }
 
-    const formPost = posted;
+    const formPost = posted
 
-    if (!formPost && request.method !== "GET" && request.method !== "HEAD") return null;
+    if (!formPost && request.method !== 'GET' && request.method !== 'HEAD') return null
 
     // An image, a script, a stylesheet - a browser's /favicon.ico - is never
     // answered by a page. A dynamic route claims nearly every path, so a
@@ -1972,10 +2017,10 @@ export function createRscHandler(
     // extension: a page may live at /docs/v1.2. A route.ts, above, still
     // answers such a request - an image endpoint is a route, not a page.
     if (forSubresource(request) && matchPage(routes, url)) {
-      return new Response("Not found", {
+      return new Response('Not found', {
         status: 404,
-        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
-      });
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+      })
     }
 
     // A client saying which build it runs, and it is not this one: its
@@ -1985,13 +2030,19 @@ export function createRscHandler(
     // worker that serves the last build's document first, that is every
     // returning visitor's first navigation after a deploy, not an open tab.
     // A 409 sends the client to load the document instead, from this build.
-    const claimed = request.headers.get(HEADER.version);
+    const claimed = request.headers.get(HEADER.version)
 
-    if (claimed !== null && claimed !== "" && version && claimed !== version && request.headers.get(HEADER.rsc) !== null) {
+    if (
+      claimed !== null &&
+      claimed !== '' &&
+      version &&
+      claimed !== version &&
+      request.headers.get(HEADER.rsc) !== null
+    ) {
       return new Response(null, {
         status: 409,
-        headers: withVersion({ "X-RSC-Location": url.pathname + url.search, "Cache-Control": "no-store" }),
-      });
+        headers: withVersion({ 'X-RSC-Location': url.pathname + url.search, 'Cache-Control': 'no-store' }),
+      })
     }
 
     // The page said, after its shell was sent, that this url names nothing.
@@ -2001,34 +2052,34 @@ export function createRscHandler(
     // the document instead of being handed a tree its manifest cannot read.
     // Anyone may ask for it: not-found.tsx is public by construction.
     if (request.headers.get(HEADER.notFound) !== null && request.headers.get(HEADER.rsc) !== null) {
-      return saidNotFound(request, matchPage(routes, url)?.route.component);
+      return saidNotFound(request, matchPage(routes, url)?.route.component)
     }
 
     // One named region of this page, asked for without mutating anything to
     // earn it. What an action invalidated does not come through here — that
     // travels back inside the action's own answer, which is the whole point of
     // marking rather than telling the client to go and ask.
-    const revalidating = request.headers.get(HEADER.revalidate);
+    const revalidating = request.headers.get(HEADER.revalidate)
 
     if (revalidating !== null && request.headers.get(HEADER.rsc) !== null) {
-      return await handleRevalidate(request, url, revalidating);
+      return await handleRevalidate(request, url, revalidating)
     }
 
     // An intercepted navigation renders the page you are already on, with the
     // interceptor dropped into one of its slots — so the modal opens over it
     // and the url changes. Only ever on a client navigation: a hard load has
     // no referer to open over and gets the real page.
-    const interceptSlot = request.headers.get(HEADER.intercept);
+    const interceptSlot = request.headers.get(HEADER.intercept)
 
     if (interceptSlot !== null && request.headers.get(HEADER.rsc) !== null) {
-      return await handleIntercept(request, url, interceptSlot);
+      return await handleIntercept(request, url, interceptSlot)
     }
 
     // Only now. A frozen page is a whole page, and both requests above ask for
     // something smaller than one: answering a named region with the whole
     // document puts the entire page inside that region, and answering an
     // interception with it replaces the page the modal was opening over.
-    const match = matchPage(routes, url);
+    const match = matchPage(routes, url)
 
     // Never in draft mode: what was stored is the published page, and the
     // visitor asked for the one as it is now. Rendered below instead, whole.
@@ -2037,30 +2088,30 @@ export function createRscHandler(
       // for everyone, and whether this caller may see it, are different
       // questions. The build answers the first; this answers the second, and
       // only then is the frozen page handed over.
-      const refusal = await refuseUnlessAllowed(request, match);
+      const refusal = await refuseUnlessAllowed(request, match)
 
       // Null, as a render that calls notFound() answers: the caller in front
       // serves not-found.tsx with a 404, the same for a guard as for a page.
-      if (refusal === RENDER_NOT_FOUND) return saidNotFound(request, match?.route.component);
-      if (refusal) return refusal;
+      if (refusal === RENDER_NOT_FOUND) return saidNotFound(request, match?.route.component)
+      if (refusal) return refusal
 
-      const frozen = await servePrerendered(request, url, match, options.prerendered);
+      const frozen = await servePrerendered(request, url, match, options.prerendered)
 
       // A whole page from a file, or a shell of one with the holes rendered
       // now: the header says which. servePrerendered marks the shell.
-      if (frozen && !servedFrom.has(frozen)) servedFrom.set(frozen, "stored");
+      if (frozen && !servedFrom.has(frozen)) servedFrom.set(frozen, 'stored')
 
-      if (frozen) return frozen;
+      if (frozen) return frozen
     }
 
-    if (!match) return null;
+    if (!match) return null
 
-    const props = await propsFor(match, request);
+    const props = await propsFor(match, request)
     const layouts = match.route.layouts.map((component) => ({
       component,
       props: {},
-    }));
-    const chain = layoutChain(match.route.layouts, match.params);
+    }))
+    const chain = layoutChain(match.route.layouts, match.params)
 
     // A payload request says so with a header on the page's own url, so one
     // route serves both the document and the navigation that follows it.
@@ -2072,16 +2123,16 @@ export function createRscHandler(
         // when the SHELL is ready, so a redirect thrown above every Suspense
         // boundary rejects here — before a byte is written, with a status line
         // still available. Nothing is buffered to make that true.
-        let htmlStream: ReadableStream;
+        let htmlStream: ReadableStream
         // The payload the browser hydrates from: streamed into the document
         // when it goes out as a 200, let go on every other exit.
-        let rscPayload: ReadableStream | undefined;
+        let rscPayload: ReadableStream | undefined
         // A form posted without javascript whose action refused with 429.
-        let limit: number | null | undefined;
-        const letGo = () => void rscPayload?.cancel().catch(() => {});
+        let limit: number | null | undefined
+        const letGo = () => void rscPayload?.cancel().catch(() => {})
 
         try {
-          ({ htmlStream, rscPayload, limit } = formPost
+          ;({ htmlStream, rscPayload, limit } = formPost
             ? await engine.handleRscFormPost!(
                 match.route.component,
                 props,
@@ -2107,7 +2158,7 @@ export function createRscHandler(
                 // boundary — the boundary is itself a client component, so leaving
                 // it in means no page could ever be JS-free.
                 true,
-              ));
+              ))
         } catch (error) {
           // A rejected shell is how a redirect above every boundary arrives:
           // React could not finish the shell, because the component that would
@@ -2118,9 +2169,9 @@ export function createRscHandler(
           // production — so testing the caught value for a redirect signal
           // fails exactly where it matters, and the answer is a 500 with the
           // destination sitting in a scope nobody read.
-          const refused = taken();
+          const refused = taken()
 
-          if (refused) return redirectResponse(formPost ? afterFormPost(refused) : refused, false);
+          if (refused) return redirectResponse(formPost ? afterFormPost(refused) : refused, false)
 
           // The page said this url names nothing. Null rather than a rendered
           // 404: null is already how this host says "not mine", and the caller
@@ -2128,30 +2179,31 @@ export function createRscHandler(
           // path, so a page that calls notFound() and a url that matched no
           // route are indistinguishable to whoever is asking — which is the
           // point of a 404.
-          if (currentNotFound(error)) return saidNotFound(request, match.route.component);
+          if (currentNotFound(error)) return saidNotFound(request, match.route.component)
 
           // A guard refusing is not a failed render. Without this a visitor
           // who may not see the page gets a 500, which reads as the
           // application being broken rather than them being turned away —
           // and a host middleware refusal arrives exactly here, because the
           // engine asks before it renders anything.
-          const status = refusalStatus(error);
+          const status = refusalStatus(error)
 
-          if (status) return refusedWith(error, status);
+          if (status) return refusedWith(error, status)
 
           // A form that named an action the build never registered: nothing
           // of this app's, answered as the action endpoint answers it.
-          if (formPost && (error as { unknownAction?: boolean } | null)?.unknownAction) return new Response("Not found", { status: 404 });
+          if (formPost && (error as { unknownAction?: boolean } | null)?.unknownAction)
+            return new Response('Not found', { status: 404 })
 
-          throw error;
+          throw error
         }
 
-        const early = taken();
+        const early = taken()
 
         if (early) {
-          letGo();
+          letGo()
 
-          return redirectResponse(formPost ? afterFormPost(early) : early, false);
+          return redirectResponse(formPost ? afterFormPost(early) : early, false)
         }
 
         // Above every boundary, so the shell resolving means the page did not
@@ -2159,9 +2211,9 @@ export function createRscHandler(
         // — the digest carries it to the boundary instead, and the status
         // stays 200 because the status line has gone.
         if (currentNotFound()) {
-          letGo();
+          letGo()
 
-          return saidNotFound(request, match.route.component);
+          return saidNotFound(request, match.route.component)
         }
 
         // The payload beside the HTML: the browser hydrates from it rather
@@ -2171,64 +2223,57 @@ export function createRscHandler(
         // - see whole.ts. Never after a post: asking again would be a GET,
         // and the engine renders a post's answer whole to begin with.
         if (!formPost && !wantsWhole(request.headers)) {
-          htmlStream = withNoscriptRefresh(htmlStream, noscriptRefresh(url.pathname + url.search));
+          htmlStream = withNoscriptRefresh(htmlStream, noscriptRefresh(url.pathname + url.search))
         }
 
-        const body = rscPayload
-          ? inlineFlight(htmlStream, rscPayload, inlineFlightStart(chain.join(",")))
-          : htmlStream;
+        const body = rscPayload ? inlineFlight(htmlStream, rscPayload, inlineFlightStart(chain.join(','))) : htmlStream
 
         const answered = new Response(appendLateRedirect(body, taken, missing, nonces.get(request)), {
           ...(limit !== undefined ? { status: 429 } : {}),
           headers: withVersion({
             ...retryAfter(limit),
-            "Content-Type": HTML_TYPE,
-            [HEADER.layouts]: chain.join(","),
+            'Content-Type': HTML_TYPE,
+            [HEADER.layouts]: chain.join(','),
             // A refused form post is never a payload, and what holds a client
             // after a 429 may read only a few names here. The one that counts
             // is the one a browser's action carries and this post does not:
             // with it, a hold on this form is not a hold on those.
             Vary: limit !== undefined ? HEADER.action : VARY_ON_RSC,
             // The page's second url, for one kind of browser: not one to index.
-            ...(askedWithoutScript(request.headers) ? { "X-Robots-Tag": "noindex" } : {}),
+            ...(askedWithoutScript(request.headers) ? { 'X-Robots-Tag': 'noindex' } : {}),
             // The answer to a post is the result of something that happened
             // once; nothing may keep it.
             // Rendered for this request, so it may be this visitor's: never
             // public. A guarded one is not kept at all.
-            "Cache-Control": formPost
-              ? "no-store"
-              : isGuarded(match)
-                ? PER_CLIENT
-                : PER_REQUEST,
+            'Cache-Control': formPost ? 'no-store' : isGuarded(match) ? PER_CLIENT : PER_REQUEST,
           }),
-        });
+        })
 
-        documents.add(answered);
+        documents.add(answered)
 
-        return answered;
-      });
+        return answered
+      })
     }
 
-    const from = sharedDepth(request.headers.get(HEADER.segments), chain);
+    const from = sharedDepth(request.headers.get(HEADER.segments), chain)
 
     // A boot - X-RSC and no segments - of a document served from a pattern
     // shell: the shell was rendered for no url, and the client hydrates
     // this payload against it, so the hooks are told nothing here either
     // and read the browser's url once hydration is done. A navigation to
     // the same url renders for it, as it is client-rendered, not hydrated.
-    const boot = request.headers.get(HEADER.segments) === null;
-    const pathname =
-      boot && (await servedFromPatternShell(url, match)) ? null : url.pathname;
+    const boot = request.headers.get(HEADER.segments) === null
+    const pathname = boot && (await servedFromPatternShell(url, match)) ? null : url.pathname
 
     // Proposed by the host, decided by the engine: an interceptor can force a
     // wider render than the client asked for, so what goes back is the depth
     // that came out, never the one that went in.
     return await withRedirect(async (taken) => {
-      let stream: ReadableStream;
-      let segmentDepth: number;
+      let stream: ReadableStream
+      let segmentDepth: number
 
       try {
-        ({ stream, segmentDepth } = await engine.handleRscStream(
+        ;({ stream, segmentDepth } = await engine.handleRscStream(
           match.route.component,
           props,
           layouts,
@@ -2238,43 +2283,43 @@ export function createRscHandler(
           from,
           url.pathname,
           pathname,
-        ));
+        ))
       } catch (error) {
         // Same reasoning as the document path: what the render recorded is
         // reliable, what React re-raised is not.
-        const refused = taken();
+        const refused = taken()
 
-        if (refused) return redirectResponse(refused, true);
+        if (refused) return redirectResponse(refused, true)
 
         // Same answer the document path gives, so a client navigating to a
         // url and a browser loading it fresh agree about whether it exists.
-        if (currentNotFound(error)) return saidNotFound(request, match.route.component);
+        if (currentNotFound(error)) return saidNotFound(request, match.route.component)
 
         // A payload request is guarded exactly as the document is. Narrowing
         // a request must never narrow what is checked.
-        const status = refusalStatus(error);
+        const status = refusalStatus(error)
 
-        if (status) return refusedWith(error, status);
-        throw error;
+        if (status) return refusedWith(error, status)
+        throw error
       }
 
-      const early = taken();
+      const early = taken()
 
       // 204 and a header. A payload request that redirected later than this
       // carries the destination in the error digest instead, and the client's
       // RedirectBoundary performs it.
-      if (early) return redirectResponse(early, true);
+      if (early) return redirectResponse(early, true)
 
       return new Response(stream, {
         headers: withVersion({
-          "Content-Type": FLIGHT_TYPE,
+          'Content-Type': FLIGHT_TYPE,
           [HEADER.segmentDepth]: String(segmentDepth),
-          [HEADER.layouts]: chain.join(","),
+          [HEADER.layouts]: chain.join(','),
           Vary: VARY_ON_RSC,
-          "Cache-Control": PER_CLIENT,
+          'Cache-Control': PER_CLIENT,
         }),
-      });
-    });
+      })
+    })
   }
 
   /**
@@ -2323,30 +2368,25 @@ export function createRscHandler(
    * and must see now. `backend` is "none" for an app without one.
    */
   async function health(request: Request): Promise<Response> {
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      return new Response("Method not allowed.", { status: 405 });
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return new Response('Method not allowed.', { status: 405 })
     }
 
-    const backend = engine.checkBackend ? await engine.checkBackend() : null;
-    const ok = backend === null || backend === "ok";
+    const backend = engine.checkBackend ? await engine.checkBackend() : null
+    const ok = backend === null || backend === 'ok'
 
     // Why it is not ready names the app's insides - the backend is down, it
     // refuses the secret - so the reason goes only to a probe holding the
     // host-call secret: the platform that generated it. Not to localhost,
     // which behind a reverse proxy on the same machine is every visitor.
     // Everyone else gets the status, which is all a router needs.
-    const told = probeHoldsSecret(request);
-    const body = told
-      ? { ok, version: version ?? null, backend: backend ?? "none" }
-      : { ok };
+    const told = probeHoldsSecret(request)
+    const body = told ? { ok, version: version ?? null, backend: backend ?? 'none' } : { ok }
 
-    return new Response(
-      request.method === "HEAD" ? null : JSON.stringify(body),
-      {
-        status: ok ? 200 : 503,
-        headers: { "content-type": "application/json", "cache-control": "no-store" },
-      },
-    );
+    return new Response(request.method === 'HEAD' ? null : JSON.stringify(body), {
+      status: ok ? 200 : 503,
+      headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+    })
   }
 
   /**
@@ -2355,40 +2395,36 @@ export function createRscHandler(
    * still names it, so a rotation fails no probe.
    */
   function probeHoldsSecret(request: Request): boolean {
-    return holdsSecret(request, "x-rsc-host-secret", "RSC_HOST_CALL_SECRET", "RSC_HOST_CALL_SECRET_PREVIOUS");
+    return holdsSecret(request, 'x-rsc-host-secret', 'RSC_HOST_CALL_SECRET', 'RSC_HOST_CALL_SECRET_PREVIOUS')
   }
 
   /** Whether the request's header holds the secret in one of the environment's variables, compared in constant time. */
   function holdsSecret(request: Request, header: string, ...variables: string[]): boolean {
-    const given = request.headers.get(header) ?? "";
-    let held = false;
+    const given = request.headers.get(header) ?? ''
+    let held = false
 
     // Every variable is compared, not the first match returned: how long the
     // check takes says nothing about which one held.
     for (const variable of variables) {
-      const expected = (typeof process === "undefined" ? undefined : process.env[variable]) ?? "";
+      const expected = (typeof process === 'undefined' ? undefined : process.env[variable]) ?? ''
 
       // An unset secret matches nothing, the empty string included.
-      if (expected === "" || given.length !== expected.length) continue;
+      if (expected === '' || given.length !== expected.length) continue
 
-      let differ = 0;
+      let differ = 0
 
-      for (let i = 0; i < expected.length; i++) differ |= expected.charCodeAt(i) ^ given.charCodeAt(i);
+      for (let i = 0; i < expected.length; i++) differ |= expected.charCodeAt(i) ^ given.charCodeAt(i)
 
-      held = held || differ === 0;
+      held = held || differ === 0
     }
 
-    return held;
+    return held
   }
 
-  async function frozenApi(
-    request: Request,
-    url: URL,
-    api: MatchedApiRoute,
-  ): Promise<Response | null> {
-    if (isGuarded(api) || drafting()) return null;
+  async function frozenApi(request: Request, url: URL, api: MatchedApiRoute): Promise<Response | null> {
+    if (isGuarded(api) || drafting()) return null
 
-    return await storedAnswer(request, url);
+    return await storedAnswer(request, url)
   }
 
   /**
@@ -2397,22 +2433,22 @@ export function createRscHandler(
    * when the app has no sitemap.ts.
    */
   async function storedAnswer(request: Request, url: URL): Promise<Response | null> {
-    if (!options.prerendered) return null;
-    if (request.method !== "GET" && request.method !== "HEAD") return null;
+    if (!options.prerendered) return null
+    if (request.method !== 'GET' && request.method !== 'HEAD') return null
 
-    const storedName = apiKey(url.pathname);
-    const stored = await options.prerendered(storedName);
+    const storedName = apiKey(url.pathname)
+    const stored = await options.prerendered(storedName)
 
-    if (stored === null) return null;
+    if (stored === null) return null
 
-    let frozen: FrozenApiResponse;
+    let frozen: FrozenApiResponse
 
     try {
-      frozen = JSON.parse(stored) as FrozenApiResponse;
+      frozen = JSON.parse(stored) as FrozenApiResponse
     } catch {
       // A file this host wrote and cannot read back is a bug, not a request
       // to answer badly. Falling through runs the route, which is correct.
-      return null;
+      return null
     }
 
     // The build said whether this route's answer depends on the query. A route
@@ -2423,17 +2459,17 @@ export function createRscHandler(
     // Defaulting to varying when the field is absent: a file written by an
     // older build did not record this, and serving it for every query would be
     // guessing on the unsafe side.
-    if (url.search && frozen.varies !== false) return null;
+    if (url.search && frozen.varies !== false) return null
 
-    const answer = new Response(request.method === "HEAD" ? null : frozen.body, {
+    const answer = new Response(request.method === 'HEAD' ? null : frozen.body, {
       status: frozen.status,
       headers: withVersion(Object.fromEntries(frozen.headers)),
-    });
+    })
 
-    servedFrom.set(answer, "stored");
-    storedAs.set(answer, storedName);
+    servedFrom.set(answer, 'stored')
+    storedAs.set(answer, storedName)
 
-    return answer;
+    return answer
   }
 
   /**
@@ -2444,26 +2480,24 @@ export function createRscHandler(
    */
   async function shellAt(
     pathname: string,
-    read: NonNullable<RscHostOptions["prerendered"]>,
+    read: NonNullable<RscHostOptions['prerendered']>,
   ): Promise<string | Response> {
     // Matched from the url asked for, never from anything else the caller sent.
-    const route = matchRoute(routes, pathname);
+    const route = matchRoute(routes, pathname)
 
-    if (!route) return new Response("No such page", { status: 404 });
+    if (!route) return new Response('No such page', { status: 404 })
 
     if (isGuarded(route)) {
-      return new Response("This route is not edge-cacheable", { status: 404 });
+      return new Response('This route is not edge-cacheable', { status: 404 })
     }
 
-    const key = storedKeyFor(pathname, route);
+    const key = storedKeyFor(pathname, route)
 
-    if (key === null) return new Response("No such page", { status: 404 });
+    if (key === null) return new Response('No such page', { status: 404 })
 
-    const shell =
-      (await read(`${key}.ppr.html`)) ??
-      (await read(`${patternKey(route.route)}.ppr.html`));
+    const shell = (await read(`${key}.ppr.html`)) ?? (await read(`${patternKey(route.route)}.ppr.html`))
 
-    return shell ?? new Response("No shell for this page", { status: 404 });
+    return shell ?? new Response('No shell for this page', { status: 404 })
   }
 
   /**
@@ -2482,59 +2516,60 @@ export function createRscHandler(
   async function resumeAt(
     request: Request,
     target: URL,
-    read: NonNullable<RscHostOptions["prerendered"]>,
+    read: NonNullable<RscHostOptions['prerendered']>,
   ): Promise<Response> {
-    const pathname = target.pathname;
-    const route = matchRoute(routes, pathname);
+    const pathname = target.pathname
+    const route = matchRoute(routes, pathname)
 
-    if (!route) return new Response("No such page", { status: 404 });
+    if (!route) return new Response('No such page', { status: 404 })
 
     // The holes render for the visitor's url, not for this endpoint's: a
     // component reading the search params would otherwise find `?url=…`.
     // Absolute, as the request's own url is: searchParams() parses it whole.
     return await withUrl(target.href, async () => {
-      const key = storedKeyFor(pathname, route);
+      const key = storedKeyFor(pathname, route)
 
-      if (key === null) return new Response("No such page", { status: 404 });
+      if (key === null) return new Response('No such page', { status: 404 })
 
-      const pattern = patternKey(route.route);
+      const pattern = patternKey(route.route)
 
-      let shellKey: string | null = null;
+      let shellKey: string | null = null
 
-      if ((await read(`${key}.ppr.html`)) !== null) shellKey = key;
-      else if ((await read(`${pattern}.ppr.html`)) !== null) shellKey = pattern;
+      if ((await read(`${key}.ppr.html`)) !== null) shellKey = key
+      else if ((await read(`${pattern}.ppr.html`)) !== null) shellKey = pattern
 
       // Read from our own artifacts. Never from the request body — that is
       // the difference between this and the protocol it is modelled on.
-      const state =
-        shellKey === null ? null : await read(`${shellKey}.postponed.json`);
+      const state = shellKey === null ? null : await read(`${shellKey}.postponed.json`)
 
-      if (state === null)
-        return new Response("Nothing to resume", { status: 404 });
+      if (state === null) return new Response('Nothing to resume', { status: 404 })
 
       // Under a policy the holes' scripts run only by the nonce the edge put
       // in the page's policy. Without one they would be refused in the
       // browser, so they are refused here, where the edge can see it.
-      const nonce = policy ? edgeNonceOf(request) : undefined;
+      const nonce = policy ? edgeNonceOf(request) : undefined
 
       // Checked before the route's middleware runs, and only once the path is
       // a shell: a resume for any other path is a 404 with or without a
       // nonce, so a 400 always means an edge that failed to send one.
       if (policy && !nonce) {
-        return new Response(`A resume under a Content-Security-Policy needs the ${EDGE.nonce} the page's policy names`, {
-          status: 400,
-        });
+        return new Response(
+          `A resume under a Content-Security-Policy needs the ${EDGE.nonce} the page's policy names`,
+          {
+            status: 400,
+          },
+        )
       }
 
       // The same refusal the document would get, before a byte of the holes
       // is rendered. Nothing below runs for a caller this turns away.
-      const refusal = await refuseUnlessAllowed(request, route);
+      const refusal = await refuseUnlessAllowed(request, route)
 
-      if (refusal === RENDER_NOT_FOUND) return new Response("Not found", { status: 404 });
-      if (refusal) return refusal;
+      if (refusal === RENDER_NOT_FOUND) return new Response('Not found', { status: 404 })
+      if (refusal) return refusal
 
       if (!engine.handleRscResume) {
-        return new Response("This engine cannot resume", { status: 500 });
+        return new Response('This engine cannot resume', { status: 500 })
       }
 
       const { htmlStream } = await engine.handleRscResume(
@@ -2546,9 +2581,9 @@ export function createRscHandler(
         {},
         JSON.parse(state),
         nonce,
-        shellKey === key ? pathname : "",
+        shellKey === key ? pathname : '',
         pathname,
-      );
+      )
 
       // Carries the build version so a caller holding a cached shell can tell
       // that it no longer belongs to this origin. A shell from an older build
@@ -2557,13 +2592,13 @@ export function createRscHandler(
       // good. Nothing else would ever report it.
       return new Response(htmlStream, {
         headers: withVersion({
-          "Content-Type": HTML_TYPE,
+          'Content-Type': HTML_TYPE,
           // Rendered for whoever asked. Never cacheable.
-          "Cache-Control": PER_CLIENT,
+          'Cache-Control': PER_CLIENT,
           ...(edgeMarkerRead ? { [EDGE.build]: edgeMarkerRead.build } : {}),
         }),
-      });
-    });
+      })
+    })
   }
 
   /**
@@ -2577,27 +2612,25 @@ export function createRscHandler(
    * ignores the body. Both answers name the build in Edge-Build.
    */
   async function serveEdgeContract(request: Request, url: URL): Promise<Response> {
-    const answer = await edgeContractAnswer(request, url);
+    const answer = await edgeContractAnswer(request, url)
 
     // Every answer here depends on the token, a 404 included: stored by a
     // cache in between, one would be served to callers with the wrong token
     // or none - and a stored 404 would hide a real page from the edge.
     try {
-      answer.headers.set("Cache-Control", "private, no-store");
-      return answer;
+      answer.headers.set('Cache-Control', 'private, no-store')
+      return answer
     } catch {
       return new Response(answer.body, {
         status: answer.status,
-        headers: { ...Object.fromEntries(answer.headers), "Cache-Control": "private, no-store" },
-      });
+        headers: { ...Object.fromEntries(answer.headers), 'Cache-Control': 'private, no-store' },
+      })
     }
   }
 
   /** Whether the edge mints a nonce per response: `Edge-Accept: nonce`. */
   function acceptsNonce(request: Request): boolean {
-    return (request.headers.get(EDGE.accept) ?? "")
-      .split(",")
-      .some((token) => token.trim().toLowerCase() === "nonce");
+    return (request.headers.get(EDGE.accept) ?? '').split(',').some((token) => token.trim().toLowerCase() === 'nonce')
   }
 
   /**
@@ -2607,43 +2640,43 @@ export function createRscHandler(
    * guess.
    */
   function edgeNonceOf(request: Request): string | undefined {
-    const nonce = request.headers.get(EDGE.nonce)?.trim() ?? "";
+    const nonce = request.headers.get(EDGE.nonce)?.trim() ?? ''
 
-    return /^[A-Za-z0-9+/_-]{22,128}={0,2}$/.test(nonce) ? nonce : undefined;
+    return /^[A-Za-z0-9+/_-]{22,128}={0,2}$/.test(nonce) ? nonce : undefined
   }
 
   async function edgeContractAnswer(request: Request, url: URL): Promise<Response> {
-    const missing = new Response("Not found", { status: 404 });
-    const read = options.prerendered;
+    const missing = new Response('Not found', { status: 404 })
+    const read = options.prerendered
 
-    if (!read || !holdsSecret(request, EDGE.token, EDGE.tokenEnv)) return missing;
+    if (!read || !holdsSecret(request, EDGE.token, EDGE.tokenEnv)) return missing
 
-    const marker = await edgeMarker(read);
+    const marker = await edgeMarker(read)
 
-    if (!marker) return missing;
+    if (!marker) return missing
 
-    const { build } = marker;
+    const { build } = marker
 
-    if (url.pathname === EDGE.pagePath && (request.method === "GET" || request.method === "HEAD")) {
-      const asked = url.searchParams.get("path");
-      const pathname = contractPathname(asked, url);
+    if (url.pathname === EDGE.pagePath && (request.method === 'GET' || request.method === 'HEAD')) {
+      const asked = url.searchParams.get('path')
+      const pathname = contractPathname(asked, url)
 
-      if (pathname === null) return missing;
+      if (pathname === null) return missing
 
       // Whole only for a path the marker names, and only from the document
       // the build stored for it; anything else is a shell or nothing.
-      const complete = marker.static.has(asked!);
+      const complete = marker.static.has(asked!)
 
       // A shell under a policy needs a nonce for its holes, which only an
       // edge that mints one per response can give it. Any other edge would
       // send the placeholder as it is, and the holes would be refused.
-      const edgeNonce = !complete && policy !== undefined;
+      const edgeNonce = !complete && policy !== undefined
 
-      if (edgeNonce && !acceptsNonce(request)) return missing;
+      if (edgeNonce && !acceptsNonce(request)) return missing
 
-      const found = complete ? await pageAt(pathname, read) : await shellAt(pathname, read);
+      const found = complete ? await pageAt(pathname, read) : await shellAt(pathname, read)
 
-      if (found instanceof Response) return found;
+      if (found instanceof Response) return found
 
       // A shell's holes are moved into place by script, so it carries the
       // tag that sends a browser running none to this path's whole answer,
@@ -2654,7 +2687,7 @@ export function createRscHandler(
       // only to a url whose query is empty or campaign tags, and the second
       // load goes without those. The marked url has a query of its own, so
       // no edge answers it from its cache.
-      const html = !complete && found.includes(PENDING_BOUNDARY) ? found + noscriptRefresh(pathname) : found;
+      const html = !complete && found.includes(PENDING_BOUNDARY) ? found + noscriptRefresh(pathname) : found
 
       // The page's policy with its own hashes, as the app sends it - and for
       // a shell, the placeholder where the edge puts the nonce it mints.
@@ -2666,7 +2699,7 @@ export function createRscHandler(
               nonce: edgeNonce ? EDGE.noncePlaceholder : null,
             }),
           }
-        : { ...pageHeaders };
+        : { ...pageHeaders }
 
       // A static page's Cache-Control, as its document goes out from here:
       // the host's, which wins over the app's on the document too. Without it the
@@ -2677,20 +2710,20 @@ export function createRscHandler(
       // names none.
       if (complete) {
         for (const name of Object.keys(headers)) {
-          if (name.toLowerCase() === "cache-control") delete headers[name];
+          if (name.toLowerCase() === 'cache-control') delete headers[name]
         }
 
-        headers["Cache-Control"] = REVALIDATE;
+        headers['Cache-Control'] = REVALIDATE
       }
 
       return new Response(
-        request.method === "HEAD"
+        request.method === 'HEAD'
           ? null
           : JSON.stringify({
               v: 2,
               build,
               html,
-              state: "",
+              state: '',
               ...(complete ? { complete: true } : {}),
               ...(edgeNonce ? { nonce: EDGE.noncePlaceholder } : {}),
               // What the page itself goes out with, so the edge's copy does too.
@@ -2698,28 +2731,28 @@ export function createRscHandler(
             }),
         {
           headers: {
-            "Content-Type": "application/json",
+            'Content-Type': 'application/json',
             // Fixed for the build, so no ETag. And never stored on the way:
             // it was answered only for the token, and a cache between the
             // edge and here would hand it to callers without one.
-            "Cache-Control": "private, no-store",
+            'Cache-Control': 'private, no-store',
             [EDGE.build]: build,
           },
         },
-      );
+      )
     }
 
-    if (url.pathname === EDGE.resumePath && request.method === "POST") {
-      const raw = url.searchParams.get("url");
-      const at = raw === null ? -1 : raw.indexOf("?");
-      const pathname = contractPathname(at === -1 ? raw : raw!.slice(0, at), url);
+    if (url.pathname === EDGE.resumePath && request.method === 'POST') {
+      const raw = url.searchParams.get('url')
+      const at = raw === null ? -1 : raw.indexOf('?')
+      const pathname = contractPathname(at === -1 ? raw : raw!.slice(0, at), url)
 
-      if (pathname === null) return missing;
+      if (pathname === null) return missing
 
-      return await resumeAt(request, new URL(pathname + (at === -1 ? "" : raw!.slice(at)), url.origin), read);
+      return await resumeAt(request, new URL(pathname + (at === -1 ? '' : raw!.slice(at)), url.origin), read)
     }
 
-    return missing;
+    return missing
   }
 
   /**
@@ -2729,13 +2762,13 @@ export function createRscHandler(
    */
   async function pageAt(
     pathname: string,
-    read: NonNullable<RscHostOptions["prerendered"]>,
+    read: NonNullable<RscHostOptions['prerendered']>,
   ): Promise<string | Response> {
-    const route = matchRoute(routes, pathname);
-    const key = route && !isGuarded(route) ? storedKeyFor(pathname, route) : null;
-    const html = key === null ? null : await read(`${key}.html`);
+    const route = matchRoute(routes, pathname)
+    const key = route && !isGuarded(route) ? storedKeyFor(pathname, route) : null
+    const html = key === null ? null : await read(`${key}.html`)
 
-    return html ?? new Response("No such page", { status: 404 });
+    return html ?? new Response('No such page', { status: 404 })
   }
 
   /**
@@ -2745,19 +2778,22 @@ export function createRscHandler(
    * is what may go whole.
    */
   async function edgeMarker(
-    read: NonNullable<RscHostOptions["prerendered"]>,
+    read: NonNullable<RscHostOptions['prerendered']>,
   ): Promise<{ build: string; static: Set<string> } | null> {
-    if (edgeMarkerRead) return edgeMarkerRead;
+    if (edgeMarkerRead) return edgeMarkerRead
 
     try {
-      const marker = JSON.parse((await read(EDGE.storedMarker)) ?? "null") as { build?: string; static?: string[] } | null;
+      const marker = JSON.parse((await read(EDGE.storedMarker)) ?? 'null') as {
+        build?: string
+        static?: string[]
+      } | null
 
-      if (marker?.build) edgeMarkerRead = { build: marker.build, static: new Set(marker.static ?? []) };
+      if (marker?.build) edgeMarkerRead = { build: marker.build, static: new Set(marker.static ?? []) }
     } catch {
       // A marker this build wrote and cannot read back: no edge, not a guess.
     }
 
-    return edgeMarkerRead;
+    return edgeMarkerRead
   }
 
   /**
@@ -2766,14 +2802,14 @@ export function createRscHandler(
    * dot segment, a query or fragment inside it, an encoded slash.
    */
   function contractPathname(path: string | null, base: URL): string | null {
-    if (!path || !path.startsWith("/")) return null;
+    if (!path || !path.startsWith('/')) return null
 
-    const pathname = new URL(path, base.origin).pathname;
+    const pathname = new URL(path, base.origin).pathname
 
     try {
-      return decodeURIComponent(pathname) === path ? pathname : null;
+      return decodeURIComponent(pathname) === path ? pathname : null
     } catch {
-      return null;
+      return null
     }
   }
 
@@ -2781,25 +2817,25 @@ export function createRscHandler(
     request: Request,
     url: URL,
     route: MatchedRoute | null,
-    source: NonNullable<RscHostOptions["prerendered"]>,
+    source: NonNullable<RscHostOptions['prerendered']>,
   ): Promise<Response | null> {
-    const key = storedKeyFor(url.pathname, route);
+    const key = storedKeyFor(url.pathname, route)
 
-    if (key === null) return null;
+    if (key === null) return null
 
-    const read = async (name: string) => await source(name);
+    const read = async (name: string) => await source(name)
 
     // Before anything else: a route that only redirects was frozen as the
     // redirect itself, so there is no page under this url and never will be.
-    const frozenRedirect = await read(`${key}.redirect.json`);
+    const frozenRedirect = await read(`${key}.redirect.json`)
 
     if (frozenRedirect !== null) {
       const to = JSON.parse(frozenRedirect) as {
-        status: number;
-        location: string;
-      };
+        status: number
+        location: string
+      }
 
-      return redirectResponse(to, request.headers.get(HEADER.rsc) !== null);
+      return redirectResponse(to, request.headers.get(HEADER.rsc) !== null)
     }
 
     if (request.headers.get(HEADER.rsc) === null) {
@@ -2807,57 +2843,57 @@ export function createRscHandler(
       // pattern. Nothing in a shell varies by param, so one shell serves every
       // url its route matches — which is the only way a route whose urls were
       // never listed gets anything frozen at all.
-      const whole = await read(`${key}.html`);
+      const whole = await read(`${key}.html`)
 
       // A whole page is finished. Nothing to resume, nothing to render.
       if (whole !== null) {
         const response = new Response(whole, {
           headers: withVersion({
-            "Content-Type": HTML_TYPE,
+            'Content-Type': HTML_TYPE,
             Vary: VARY_ON_RSC,
             // A guarded page is still stored - the content is the same for
             // everyone allowed to see it - but it is never public: the guard
             // ran for this visitor, and no cache between may answer the next.
-            "Cache-Control": isGuarded(route) ? PER_CLIENT : REVALIDATE,
+            'Cache-Control': isGuarded(route) ? PER_CLIENT : REVALIDATE,
           }),
-        });
+        })
 
         // Its head is in hand, so its fonts are too. Read once per file.
-        let found = hintsByKey.get(key);
+        let found = hintsByKey.get(key)
 
         if (!found) {
-          found = criticalAssetsOf(whole);
-          hintsByKey.set(key, found);
+          found = criticalAssetsOf(whole)
+          hintsByKey.set(key, found)
         }
 
-        hinted.set(response, found);
-        storedAs.set(response, `${key}.html`);
-        documents.add(response);
+        hinted.set(response, found)
+        storedAs.set(response, `${key}.html`)
+        documents.add(response)
 
-        if (policy) hashedAs.set(response, await hashesOfFile(`${key}.html`, whole));
+        if (policy) hashedAs.set(response, await hashesOfFile(`${key}.html`, whole))
 
-        return response;
+        return response
       }
 
       // Then a shell, under this url or under the route's pattern. Which of the
       // two answered is tracked, because the state that resumes it sits beside
       // the file that was found rather than beside the url that was asked for.
-      let shellKey: string | null = null;
-      let shell = await read(`${key}.ppr.html`);
+      let shellKey: string | null = null
+      let shell = await read(`${key}.ppr.html`)
 
       if (shell !== null) {
-        shellKey = key;
+        shellKey = key
       } else if (route) {
-        const pattern = patternKey(route.route);
+        const pattern = patternKey(route.route)
 
-        shell = await read(`${pattern}.ppr.html`);
+        shell = await read(`${pattern}.ppr.html`)
 
-        if (shell !== null) shellKey = pattern;
+        if (shell !== null) shellKey = pattern
       }
 
-      if (shell === null || shellKey === null) return null;
+      if (shell === null || shellKey === null) return null
 
-      const state = await read(`${shellKey}.postponed.json`);
+      const state = await read(`${shellKey}.postponed.json`)
 
       // Written by the build that froze the shell, and read here for the
       // one question that matters: was it this build?
@@ -2876,19 +2912,19 @@ export function createRscHandler(
       // rebuilt. The shell is still correct html, so it is still served -
       // only the resume is refused, and the page is rendered whole instead.
       // Proven unfinishable by an earlier request in this process.
-      if (unresumable.has(shellKey)) return null;
+      if (unresumable.has(shellKey)) return null
 
-      const meta = await read(`${shellKey}.ppr-meta.json`);
-      const frozenBy = meta === null ? null : (JSON.parse(meta) as { version?: string | null }).version ?? null;
+      const meta = await read(`${shellKey}.ppr-meta.json`)
+      const frozenBy = meta === null ? null : ((JSON.parse(meta) as { version?: string | null }).version ?? null)
 
       if (state !== null && version && frozenBy && frozenBy !== version) {
         console.warn(
           `[rsc-kit] The stored shell for ${url.pathname} was built by ${frozenBy}, and this server is ${version}. ` +
             "Resuming it would replay one build's tree against another's components, so the page is being rendered " +
-            "whole instead. Rebuild the prerendered output with the server bundle - a cached .output is the usual cause.",
-        );
+            'whole instead. Rebuild the prerendered output with the server bundle - a cached .output is the usual cause.',
+        )
 
-        return null;
+        return null
       }
 
       // A crawler is answered with the finished page, rendered now: a shell
@@ -2896,13 +2932,13 @@ export function createRscHandler(
       // exists. See crawler.ts.
       // And so is a browser that runs no script, which the shell sent back
       // to ask - see whole.ts.
-      if (wantsWhole(request.headers)) return null;
+      if (wantsWhole(request.headers)) return null
 
       // A shell with no state cannot be finished by anyone. It was frozen with
       // its fallbacks showing and there is no record of what came next, so
       // serving it would be serving a page that stays on its loading state for
       // good. Fall through and render the page now instead.
-      if (state === null || !engine.handleRscResume || !route) return null;
+      if (state === null || !engine.handleRscResume || !route) return null
 
       // A shell stored for the pattern was frozen with a placeholder for
       // every param - the build had no url to render for - and the tree
@@ -2916,14 +2952,14 @@ export function createRscHandler(
       const forShape =
         shellKey === key
           ? route.params
-          : Object.fromEntries(Object.keys(route.params).map((name) => [name, PARAM_PLACEHOLDER]));
+          : Object.fromEntries(Object.keys(route.params).map((name) => [name, PARAM_PLACEHOLDER]))
 
       // In a render scope, so a notFound() in a hole is recorded for the
       // stream's end - see lateNoindex.
-      let missing = () => false;
-      const resume = engine.handleRscResume;
+      let missing = () => false
+      const resume = engine.handleRscResume
       const { htmlStream, replayed, rscPayload } = await withRedirect((_, said) => {
-        missing = said;
+        missing = said
 
         return resume(
           route.route.component,
@@ -2944,12 +2980,12 @@ export function createRscHandler(
           // A shell found under the route's pattern was frozen for no particular
           // url, so it was rendered with no page key. Handing one over now would
           // key the tree differently from the one being resumed.
-          shellKey === key ? url.pathname : "",
+          shellKey === key ? url.pathname : '',
           // But the url itself, for the hooks: the holes are rendered for it.
           url.pathname,
           route.params,
-        );
-      });
+        )
+      })
 
       // A shell stored for the pattern has no title of the page's: its
       // generateMetadata streamed under its own boundary, the probe left that
@@ -2962,11 +2998,11 @@ export function createRscHandler(
       // The payload, streamed with the holes; declared straight after the
       // shell, which is whole, because the runtime it imports may load
       // before the holes' first flush. Only a shell with a runtime to read it.
-      const inline = rscPayload && shell.includes("<script") ? inlineFlight(htmlStream, rscPayload) : null;
+      const inline = rscPayload && shell.includes('<script') ? inlineFlight(htmlStream, rscPayload) : null
 
-      if (!inline) void rscPayload?.cancel().catch(() => {});
+      if (!inline) void rscPayload?.cancel().catch(() => {})
 
-      const resumed = inline ?? htmlStream;
+      const resumed = inline ?? htmlStream
       const body = new ReadableStream({
         async start(controller) {
           // One chunk, not three: a compressor flushes on every chunk, and
@@ -2975,70 +3011,70 @@ export function createRscHandler(
             new TextEncoder().encode(
               shell +
                 // A stored shell has holes by definition, filled by script.
-                (shell.includes(PENDING_BOUNDARY) ? noscriptRefresh(url.pathname + url.search) : "") +
-                (inline ? inlineFlightStart(layoutChain(route.route.layouts, route.params).join(",")) : ""),
+                (shell.includes(PENDING_BOUNDARY) ? noscriptRefresh(url.pathname + url.search) : '') +
+                (inline ? inlineFlightStart(layoutChain(route.route.layouts, route.params).join(',')) : ''),
             ),
-          );
+          )
 
-          const reader = resumed.getReader();
+          const reader = resumed.getReader()
 
           try {
             while (true) {
-              const { done, value } = await reader.read();
+              const { done, value } = await reader.read()
 
-              if (done) break;
+              if (done) break
 
-              controller.enqueue(value);
+              controller.enqueue(value)
             }
 
-            if (missing()) controller.enqueue(new TextEncoder().encode(lateNoindex(nonces.get(request))));
+            if (missing()) controller.enqueue(new TextEncoder().encode(lateNoindex(nonces.get(request))))
           } finally {
-            controller.close();
+            controller.close()
 
             // React reports a refused replay as the stream ends. The page
             // that just went out has holes the browser will fill; the next
             // request for this shell does not have to repeat that.
             if (replayed && !replayed() && !unresumable.has(shellKey)) {
-              unresumable.add(shellKey);
+              unresumable.add(shellKey)
               console.warn(
                 `[rsc-kit] The stored shell for ${shellKey} cannot be finished by this server: React found different ` +
-                  "components in the slots it recorded, so its holes were left to the browser. Pages under it will be " +
-                  "rendered whole from now on. A replay matches a slot by component name, so something renamed a " +
+                  'components in the slots it recorded, so its holes were left to the browser. Pages under it will be ' +
+                  'rendered whole from now on. A replay matches a slot by component name, so something renamed a ' +
                   "component between the build and this server - a bundler run over the build's output, or code that " +
-                  "renders a different component above a <Suspense> than it did at build.",
-              );
+                  'renders a different component above a <Suspense> than it did at build.',
+              )
             }
           }
         },
-      });
+      })
 
       const withHoles = new Response(body, {
         headers: withVersion({
-          "Content-Type": HTML_TYPE,
+          'Content-Type': HTML_TYPE,
           Vary: VARY_ON_RSC,
           // The shell is cacheable; this response is not. It carries the holes,
           // which were rendered for whoever asked.
-          "Cache-Control": PER_CLIENT,
+          'Cache-Control': PER_CLIENT,
         }),
-      });
+      })
 
-      servedFrom.set(withHoles, "shell");
-      documents.add(withHoles);
+      servedFrom.set(withHoles, 'shell')
+      documents.add(withHoles)
 
       // The shell's own scripts by hash, the holes' by the nonce.
-      if (policy) hashedAs.set(withHoles, await hashesOfFile(`${shellKey}.ppr.html`, shell));
+      if (policy) hashedAs.set(withHoles, await hashesOfFile(`${shellKey}.ppr.html`, shell))
 
       // The shell's head is the document's head; its fonts are known too.
-      let found = hintsByKey.get(shellKey);
+      let found = hintsByKey.get(shellKey)
 
       if (!found) {
-        found = criticalAssetsOf(shell);
-        hintsByKey.set(shellKey, found);
+        found = criticalAssetsOf(shell)
+        hintsByKey.set(shellKey, found)
       }
 
-      hinted.set(withHoles, found);
+      hinted.set(withHoles, found)
 
-      return withHoles;
+      return withHoles
     }
 
     // Only the document is ever served frozen for a shell. The payload is what
@@ -3046,46 +3082,45 @@ export function createRscHandler(
     // would hand back the same fallbacks the shell already shows, and the page
     // would never finish loading.
 
-    const meta = await read(`${key}.meta.json`);
+    const meta = await read(`${key}.meta.json`)
 
     // Both or neither: without the chain there is no way to know which depth a
     // payload is for, and guessing means handing the client a segment for a
     // boundary it does not have.
-    if (meta === null) return null;
+    if (meta === null) return null
 
     // By identity, as the client holds it: the stored file names the layouts,
     // and the url says which values they were rendered for.
-    const chain = layoutChain((JSON.parse(meta).layouts ?? []) as string[], route?.params ?? {});
-    const shared = sharedDepth(request.headers.get(HEADER.segments), chain);
+    const chain = layoutChain((JSON.parse(meta).layouts ?? []) as string[], route?.params ?? {})
+    const shared = sharedDepth(request.headers.get(HEADER.segments), chain)
 
     // The variant for exactly this depth, or the whole document. Anything else
     // would be a payload for a boundary the client is not holding.
-    const variant =
-      shared > 0 ? await read(storedPayloadName(key, shared)) : null;
-    const payload = variant ?? (await read(storedPayloadName(key)));
+    const variant = shared > 0 ? await read(storedPayloadName(key, shared)) : null
+    const payload = variant ?? (await read(storedPayloadName(key)))
 
-    if (payload === null) return null;
+    if (payload === null) return null
 
     // As cacheable as the document it boots: the same build-time bytes for
     // everyone, unless a guard above the route decides who may have them.
     // Marked no-store, the service worker refused to keep it, and a
     // precached page rendered offline and never hydrated - the markup was
     // there and the payload it boots from was not.
-    const guarded = isGuarded(route);
+    const guarded = isGuarded(route)
 
     const answer = new Response(payload, {
       headers: withVersion({
-        "Content-Type": FLIGHT_TYPE,
+        'Content-Type': FLIGHT_TYPE,
         [HEADER.segmentDepth]: String(variant ? shared : 0),
-        [HEADER.layouts]: chain.join(","),
+        [HEADER.layouts]: chain.join(','),
         Vary: VARY_ON_RSC,
-        "Cache-Control": guarded ? PER_CLIENT : REVALIDATE,
+        'Cache-Control': guarded ? PER_CLIENT : REVALIDATE,
       }),
-    });
+    })
 
-    storedAs.set(answer, storedPayloadName(key, variant ? shared : 0));
+    storedAs.set(answer, storedPayloadName(key, variant ? shared : 0))
 
-    return answer;
+    return answer
   }
 
   /**
@@ -3108,9 +3143,9 @@ export function createRscHandler(
     // never touches the engine, so a route guarded only by the host would be
     // handed over without anyone being asked — the guard would hold right up
     // until the build froze the page, then silently stop.
-    if (!match) return null;
+    if (!match) return null
 
-    if (!isGuarded(match)) return null;
+    if (!isGuarded(match)) return null
 
     // A route that declares middleware and an engine that cannot run it is not
     // "no middleware" — it is a check that silently does not happen. Refusing
@@ -3119,64 +3154,57 @@ export function createRscHandler(
     // plugin, where the export did not exist.
     if (!engine.runRouteMiddleware) {
       return new Response(
-        "This route declares middleware, and the engine cannot run it. " +
-          "Rebuild the app against the current @rsc-kit/core.",
+        'This route declares middleware, and the engine cannot run it. ' +
+          'Rebuild the app against the current @rsc-kit/core.',
         { status: 500 },
-      );
+      )
     }
 
-    const asPayload = action || request.headers.get(HEADER.rsc) !== null;
+    const asPayload = action || request.headers.get(HEADER.rsc) !== null
 
     return await withRedirect(async (taken) => {
       try {
-        await engine.runRouteMiddleware!(
-          match.route.component,
-          await propsFor(match, request),
-        );
+        await engine.runRouteMiddleware!(match.route.component, await propsFor(match, request))
       } catch (error) {
-        const refused = taken();
+        const refused = taken()
 
-        if (refused) return redirectResponse(refused, asPayload);
+        if (refused) return redirectResponse(refused, asPayload)
 
         // notFound() from a guard: this caller is to be told there is no such
         // page, as a render that called it would tell them. It escaped as an
         // error here, while the same guard answered 404 on a page rendered
         // per request - the check held until the build stored the page.
-        if (currentNotFound(error)) return RENDER_NOT_FOUND;
+        if (currentNotFound(error)) return RENDER_NOT_FOUND
 
         // A visitor who may not see this page has not caused a server
         // error. Answering 500 makes a guarded route indistinguishable from
         // a broken one, in the logs and to the person looking at it.
-        const status = refusalStatus(error);
+        const status = refusalStatus(error)
 
-        if (status) return refusedWith(error, status);
+        if (status) return refusedWith(error, status)
 
-        throw error;
+        throw error
       }
 
-      const refused = taken();
+      const refused = taken()
 
-      return refused ? redirectResponse(refused, asPayload) : null;
-    });
+      return refused ? redirectResponse(refused, asPayload) : null
+    })
   }
 
-  async function handleRevalidate(
-    request: Request,
-    url: URL,
-    target: string,
-  ): Promise<Response> {
+  async function handleRevalidate(request: Request, url: URL, target: string): Promise<Response> {
     if (!engine.handleRscRevalidate) {
-      return new Response("This build cannot revalidate", { status: 501 });
+      return new Response('This build cannot revalidate', { status: 501 })
     }
 
-    const match = matchPage(routes, url);
+    const match = matchPage(routes, url)
 
-    if (!match) return new Response("No such page", { status: 404 });
+    if (!match) return new Response('No such page', { status: 404 })
 
     // Scoped like the render paths: a guard above the target may refuse, and
     // that refusal is an answer rather than a failure.
     return await withRedirect(async (taken) => {
-      let rscPayload: string;
+      let rscPayload: string
 
       try {
         // A refresh a change triggered names the change. Tabs asking about
@@ -3184,49 +3212,44 @@ export function createRscHandler(
         // shared section answers with one render. Keyed on the versions as
         // the engine reads them, never on the header's text - see
         // sharedChange() - and on the host the page was routed for.
-        const changedBy = request.headers.get(HEADER.changedBy);
+        const changedBy = request.headers.get(HEADER.changedBy)
         // Never a draft: that render is this visitor's alone.
-        const change = changedBy && !drafting() ? await sharedChange(changedBy) : null;
-        const share = change ? url.host + url.pathname + url.search + " " + change : undefined;
+        const change = changedBy && !drafting() ? await sharedChange(changedBy) : null
+        const share = change ? url.host + url.pathname + url.search + ' ' + change : undefined
 
-        ({ rscPayload } = await engine.handleRscRevalidate!(
+        ;({ rscPayload } = await engine.handleRscRevalidate!(
           target,
           pageContext(match, await propsFor(match, request)),
           share,
-        ));
+        ))
       } catch (error) {
-        const refused = taken();
+        const refused = taken()
 
-        if (refused) return redirectResponse(refused, true);
+        if (refused) return redirectResponse(refused, true)
 
-        throw error;
+        throw error
       }
 
-      const refused = taken();
+      const refused = taken()
 
-      if (refused) return redirectResponse(refused, true);
+      if (refused) return redirectResponse(refused, true)
 
       return new Response(rscPayload, {
         headers: withVersion({
-          "Content-Type": FLIGHT_TYPE,
+          'Content-Type': FLIGHT_TYPE,
           // Echoed so the client can tell which region it is holding.
           [HEADER.revalidate]: target,
           Vary: VARY_ON_RSC,
-          "Cache-Control": "private, no-store",
+          'Cache-Control': 'private, no-store',
         }),
-      });
-    });
+      })
+    })
   }
 
-  async function handleIntercept(
-    request: Request,
-    url: URL,
-    slot: string,
-  ): Promise<Response> {
-    const intercept = matchIntercept(routes, url.pathname, slot);
+  async function handleIntercept(request: Request, url: URL, slot: string): Promise<Response> {
+    const intercept = matchIntercept(routes, url.pathname, slot)
 
-    if (!intercept)
-      return new Response("No interceptor for this url", { status: 404 });
+    if (!intercept) return new Response('No interceptor for this url', { status: 404 })
 
     // The guards of the route being intercepted, before anything is rendered.
     //
@@ -3239,32 +3262,32 @@ export function createRscHandler(
     //
     // Derived from the url, never from X-RSC-Referer. The referer is a header
     // the caller writes, and guarding by it means the caller picks the guard.
-    const intercepted = matchPage(routes, url);
+    const intercepted = matchPage(routes, url)
 
     // Nothing to guard means nothing to serve. A url that matches an
     // interceptor but no route has no middleware chain to consult, so there is
     // no way to know whether this caller may see it — and an interceptor
     // stands in for a route, so a url with no route behind it is not a page
     // anyone was entitled to open a modal over.
-    if (!intercepted) return new Response("No such page", { status: 404 });
+    if (!intercepted) return new Response('No such page', { status: 404 })
 
-    const refusal = await refuseUnlessAllowed(request, intercepted);
+    const refusal = await refuseUnlessAllowed(request, intercepted)
 
-    if (refusal === RENDER_NOT_FOUND) return new Response("Not found", { status: 404 });
-    if (refusal) return refusal;
+    if (refusal === RENDER_NOT_FOUND) return new Response('Not found', { status: 404 })
+    if (refusal) return refusal
 
-    const from = refererUrl(request, url);
-    const under = from ? matchPage(routes, from) : null;
+    const from = refererUrl(request, url)
+    const under = from ? matchPage(routes, from) : null
 
     // Without a page to open over there is nothing to intercept: render the
     // interceptor on its own rather than answering with the wrong page.
-    const component = under ? under.route.component : intercept.component;
-    const props = under ? await propsFor(under, request) : intercept.params;
-    const chain = under ? under.route.layouts : [];
+    const component = under ? under.route.component : intercept.component
+    const props = under ? await propsFor(under, request) : intercept.params
+    const chain = under ? under.route.layouts : []
     // Compared and sent by identity; see layoutChain.
-    const held = under ? layoutChain(under.route.layouts, under.params) : [];
-    const slots = under ? under.route.slots : {};
-    const loadings = under ? under.route.loadings : [];
+    const held = under ? layoutChain(under.route.layouts, under.params) : []
+    const slots = under ? under.route.slots : {}
+    const loadings = under ? under.route.loadings : []
 
     // The interceptor alone, when there is a page to open it over and this
     // build can render a region on its own.
@@ -3285,20 +3308,20 @@ export function createRscHandler(
         // the interceptor rather than the default this route would otherwise
         // fill it with.
         parallelSlots: { [slot]: intercept.component },
-      });
+      })
 
       return new Response(rscPayload, {
         headers: withVersion({
-          "Content-Type": FLIGHT_TYPE,
+          'Content-Type': FLIGHT_TYPE,
           // Says what this payload is, so the client puts it in the slot
           // instead of treating it as a segment of the page.
           [HEADER.revalidate]: slot,
           Vary: VARY_ON_RSC,
           // Per-client by construction: which region this is was chosen by a
           // request header, so a shared cache has nothing useful to key on.
-          "Cache-Control": "private, no-store",
+          'Cache-Control': 'private, no-store',
         }),
-      });
+      })
     }
 
     const { stream, segmentDepth } = await engine.handleRscStream(
@@ -3310,17 +3333,17 @@ export function createRscHandler(
       {},
       sharedDepth(request.headers.get(HEADER.segments), held),
       retentionKey(url.pathname, slot),
-    );
+    )
 
     return new Response(stream, {
       headers: withVersion({
-        "Content-Type": FLIGHT_TYPE,
+        'Content-Type': FLIGHT_TYPE,
         [HEADER.segmentDepth]: String(segmentDepth),
-        [HEADER.layouts]: held.join(","),
+        [HEADER.layouts]: held.join(','),
         Vary: VARY_ON_RSC,
-        "Cache-Control": PER_CLIENT,
+        'Cache-Control': PER_CLIENT,
       }),
-    });
+    })
   }
 
   /**
@@ -3334,54 +3357,54 @@ export function createRscHandler(
   async function refuseApiUnlessAllowed(
     request: Request,
     api: {
-      route: { name: string; middleware?: string[]; hostMiddleware?: string[] };
-      params: Record<string, string>;
+      route: { name: string; middleware?: string[]; hostMiddleware?: string[] }
+      params: Record<string, string>
     },
   ): Promise<Response | null> {
-    if (!isGuarded(api)) return null;
+    if (!isGuarded(api)) return null
 
     // A route that declares middleware and an engine that cannot run it is not
     // "no middleware" — it is a check that silently does not happen.
     if (!engine.runRouteMiddleware) {
       return new Response(
-        "This route declares middleware, and the engine cannot run it. " +
-          "Rebuild the app against the current @rsc-kit/core.",
+        'This route declares middleware, and the engine cannot run it. ' +
+          'Rebuild the app against the current @rsc-kit/core.',
         { status: 500 },
-      );
+      )
     }
 
     return await withRedirect(async (taken) => {
       try {
-        await engine.runRouteMiddleware!(api.route.name, api.params);
+        await engine.runRouteMiddleware!(api.route.name, api.params)
       } catch (error) {
         // A redirect is a refusal here. Where it was going is told rather than
         // followed, so a client can decide for itself.
-        const redirected = taken();
+        const redirected = taken()
 
-        if (redirected) return apiRedirect(request, redirected);
+        if (redirected) return apiRedirect(request, redirected)
 
         // notFound() from a guard: no such endpoint, for this caller.
-        if (currentNotFound(error)) return new Response("Not found", { status: 404 });
+        if (currentNotFound(error)) return new Response('Not found', { status: 404 })
 
         // A visitor who may not use this endpoint has not caused a server
         // error, and answering 500 makes a guarded route indistinguishable
         // from a broken one. Null means the middleware threw something that is
         // not a refusal, which is a real fault and says so.
-        const status = refusalStatus(error);
+        const status = refusalStatus(error)
 
-        if (status === null) throw error;
+        if (status === null) throw error
 
-        return new Response(status === 401 ? "Unauthorized" : "Forbidden", {
+        return new Response(status === 401 ? 'Unauthorized' : 'Forbidden', {
           status,
-        });
+        })
       }
 
-      const redirected = taken();
+      const redirected = taken()
 
-      if (redirected) return apiRedirect(request, redirected);
+      if (redirected) return apiRedirect(request, redirected)
 
-      return null;
-    });
+      return null
+    })
   }
 
   /**
@@ -3395,19 +3418,16 @@ export function createRscHandler(
    * a header, and decides for itself.
    */
   function apiRedirect(request: Request, to: Redirection): Response {
-    if (isNavigation(request)) return redirectResponse(to, false);
+    if (isNavigation(request)) return redirectResponse(to, false)
 
-    return new Response("Unauthorized", {
+    return new Response('Unauthorized', {
       status: 401,
-      headers: { "X-RSC-Redirect": to.location },
-    });
+      headers: { 'X-RSC-Redirect': to.location },
+    })
   }
 
-  async function handleQuery(
-    request: Request,
-    url: URL,
-  ): Promise<Response | null> {
-    if (!engine.handleQuery) return unknownId();
+  async function handleQuery(request: Request, url: URL): Promise<Response | null> {
+    if (!engine.handleQuery) return unknownId()
 
     // The header is the only way here, and the reason is CSRF as much as
     // routing. A GET carrying no unusual header is a SIMPLE request: any page
@@ -3416,95 +3436,92 @@ export function createRscHandler(
     // This header is not CORS-safelisted, so a browser preflights it and
     // nothing here answers a preflight: the protection a POST carrying
     // X-RSC-Action has.
-    const id = url.searchParams.get(HEADER.queryId);
-    const args = url.searchParams.get(HEADER.queryArgs);
+    const id = url.searchParams.get(HEADER.queryId)
+    const args = url.searchParams.get(HEADER.queryArgs)
 
-    if (!id || args === null)
-      return new Response("Missing id or args", { status: 400 });
+    if (!id || args === null) return new Response('Missing id or args', { status: 400 })
 
     // Enforced here as well as in the client, because the limit is what keeps
     // an attacker from making this endpoint decode megabytes of their payload
     // per request.
-    if (url.search.length > MAX_QUERY)
-      return new Response("Query too large", { status: 414 });
+    if (url.search.length > MAX_QUERY) return new Response('Query too large', { status: 414 })
 
     // The page it was read from decides first whether this visitor may read
     // here at all, and the engine answers only the queries that page reads
     // (actionRoutes.ts), so another page's url is no way around its guard.
-    const match = matchPage(routes, url);
-    const refusal = await refuseUnlessAllowed(request, match, true);
+    const match = matchPage(routes, url)
+    const refusal = await refuseUnlessAllowed(request, match, true)
 
-    if (refusal === RENDER_NOT_FOUND) return new Response("Not found", { status: 404 });
-    if (refusal) return refusal;
+    if (refusal === RENDER_NOT_FOUND) return new Response('Not found', { status: 404 })
+    if (refusal) return refusal
 
-    const answered = await engine.handleQuery(id, args, match?.route.component ?? "");
+    const answered = await engine.handleQuery(id, args, match?.route.component ?? '')
 
     // Unknown id, registered-but-not-a-query and a query of another page's
     // are the same answer on purpose.
-    if (!answered) return unknownId();
+    if (!answered) return unknownId()
 
     // The read refused. Answered as a status with the message in the body, so
     // the fetcher rejects with something a person can read — a failure rendered
     // into a 200 would reach the browser as React's opaque error instead.
-    if (!("stream" in answered)) {
+    if (!('stream' in answered)) {
       return new Response(
         JSON.stringify({ message: answered.message, errors: answered.errors, refusal: answered.refusal }),
         {
           status: answered.status,
           headers: withVersion({
-            "Content-Type": "application/json",
-            "Cache-Control": PER_CLIENT,
+            'Content-Type': 'application/json',
+            'Cache-Control': PER_CLIENT,
           }),
         },
-      );
+      )
     }
 
     return new Response(answered.stream, {
       headers: withVersion({
-        "Content-Type": FLIGHT_TYPE,
-        "Cache-Control": answered.cacheControl,
+        'Content-Type': FLIGHT_TYPE,
+        'Cache-Control': answered.cacheControl,
         // The answer is narrowed by who is asking whenever a read touches the
         // session, and the request that carries that is the cookie. Without
         // this a shared cache keyed on the url alone hands one visitor
         // another's answer — for any query that opted out of no-store.
         // And the header, though the url already differs from the page's:
         // the same url without it is the page.
-        Vary: "Cookie, " + HEADER.query,
+        Vary: 'Cookie, ' + HEADER.query,
       }),
-    });
+    })
   }
 
   async function handleAction(request: Request, url: URL): Promise<Response> {
     // Present: the only way here is a POST that carries it.
-    const actionId = request.headers.get(HEADER.action)!;
+    const actionId = request.headers.get(HEADER.action)!
 
     // The body travels as application/octet-stream so a host that parses
     // multipart cannot consume it first; its real type rides in a header.
-    const body = await readBodyUpTo(request, maxActionBody);
+    const body = await readBodyUpTo(request, maxActionBody)
 
     if (body === null) {
       return new Response(`Action body over ${maxActionBody} bytes`, {
         status: 413,
-      });
+      })
     }
 
-    const contentType =
-      request.headers.get(HEADER.contentType) ?? "text/plain;charset=UTF-8";
+    const contentType = request.headers.get(HEADER.contentType) ?? 'text/plain;charset=UTF-8'
 
     // The page it was posted to is the page it was invoked from: anything the
     // action invalidates is re-rendered against it, and its middleware - the
     // engine's and the host's - decides first whether this visitor may act
     // here at all. The engine then answers only the actions this page shows
     // (actionRoutes.ts), so another page's url is no way around it.
-    const match = matchPage(routes, url);
-    const refusal = await refuseUnlessAllowed(request, match, true);
+    const match = matchPage(routes, url)
+    const refusal = await refuseUnlessAllowed(request, match, true)
 
-    if (refusal === RENDER_NOT_FOUND) return new Response("Not found", { status: 404 });
-    if (refusal) return refusal;
+    if (refusal === RENDER_NOT_FOUND) return new Response('Not found', { status: 404 })
+    if (refusal) return refusal
 
     const page = match
       ? pageContext(match, await propsFor(match, request), url.pathname, pageHref(request, url))
-      : undefined;
+      : undefined
 
     // Scoped to this action: revalidate() called anywhere inside it, at any
     // depth, marks here and nowhere else — two requests can be in flight and
@@ -3515,29 +3532,29 @@ export function createRscHandler(
     // after signing in was a 500. Caught, it is the instruction the client
     // already knows how to read.
     return await withRedirect(async (redirected) => {
-      let stream: ReadableStream;
-      let limit: number | null | undefined;
-      let marked: () => string[] = () => [];
+      let stream: ReadableStream
+      let limit: number | null | undefined
+      let marked: () => string[] = () => []
 
       try {
-        ({ stream, limit } = await withRevalidation((taken) => {
-          marked = taken;
+        ;({ stream, limit } = await withRevalidation((taken) => {
+          marked = taken
 
-          return engine.handleAction(actionId, body, contentType, page, taken);
-        }));
+          return engine.handleAction(actionId, body, contentType, page, taken)
+        }))
       } catch (error) {
-        const to = redirected();
+        const to = redirected()
 
         // What it revalidated before redirecting goes with the redirect:
         // dropped, revalidate('all') then redirect() left every layout as it
         // was, and the one way to ask for them did nothing.
-        if (to) return redirectResponse(to, true, marked());
+        if (to) return redirectResponse(to, true, marked())
 
         // An id the build never registered: nothing of this app's, said the
         // way a url nothing owns is.
-        if ((error as { unknownAction?: boolean } | null)?.unknownAction) return unknownId();
+        if ((error as { unknownAction?: boolean } | null)?.unknownAction) return unknownId()
 
-        throw error;
+        throw error
       }
 
       // Refused with 429: answered as one, so whatever is in front can see a
@@ -3548,11 +3565,10 @@ export function createRscHandler(
       return new Response(stream, {
         ...(limit !== undefined ? { status: 429 } : {}),
         headers: withVersion({
-          "Content-Type": "text/x-component; charset=utf-8",
+          'Content-Type': 'text/x-component; charset=utf-8',
           ...(limit !== undefined ? { Vary: HEADER.action, ...retryAfter(limit) } : {}),
         }),
-      });
-    });
+      })
+    })
   }
 }
-

@@ -21,7 +21,12 @@ const LEDGER: Row[] = [
   { mark: '○', url: '/orders', size: '86 kB' },
   { mark: '◐', url: '/locale', size: '86 kB', note: 'dynamic — called cookies(), headers()' },
   { mark: '◐', url: '/dashboard', size: '85 kB', note: 'data took longer than the build budget' },
-  { mark: '◐', url: '/posts/_slug_', size: '85 kB', note: 'one shell for every url — add generateStaticParams to store each' },
+  {
+    mark: '◐',
+    url: '/posts/_slug_',
+    size: '85 kB',
+    note: 'one shell for every url — add generateStaticParams to store each',
+  },
   { mark: 'ƒ', url: '/guarded/api/secret', note: 'guarded by middleware' },
   {
     mark: '✗',
@@ -33,7 +38,7 @@ const LEDGER: Row[] = [
 const MARKS: Record<Row['mark'], string> = {
   '○': 'static',
   '◐': 'partial',
-  'ƒ': 'dynamic',
+  ƒ: 'dynamic',
   '✗': 'refused',
   '⚠': 'warning',
 }
@@ -64,8 +69,8 @@ function Ledger() {
         <span>
           2 actions run no middleware: <b>addToTotal, placeOrder</b> (src/actions.ts)
           <br />
-          Nothing checks who calls them. Fine for a public one; otherwise build it from an action client, so the
-          check cannot be forgotten.
+          Nothing checks who calls them. Fine for a public one; otherwise build it from an action client, so the check
+          cannot be forgotten.
         </span>
       </div>
     </figure>
@@ -144,9 +149,9 @@ export default function Page() {
           The build tells you <em>the truth.</em>
         </h1>
         <p className="lede">
-          Every route is rendered at build time. What is not static says why. What cannot be right is refused,
-          with the fix named. Nothing ships JavaScript until you write <code>"use client"</code> — this page never
-          did. It is also exactly what an agent reads instead of guessing.
+          Every route is rendered at build time. What is not static says why. What cannot be right is refused, with the
+          fix named. Nothing ships JavaScript until you write <code>"use client"</code> — this page never did. It is
+          also exactly what an agent reads instead of guessing.
         </p>
         <div className="cta">
           <pre className="install">
@@ -181,20 +186,25 @@ export default function Page() {
         title="Nothing is dynamic by declaration"
         evidence={
           <>
-            <Good>○</Good>  /pricing               84 kB{'\n'}
-            <span className="warn">◐</span>  /account               85 kB{'\n'}
-            {'   '}<C>dynamic — called cookies()</C>{'\n'}
-            <Bad>✗</Bad>  /orders{'\n'}
-            {'   '}<Bad>reads the request before anything can paint.</Bad>{'\n'}
-            {'   '}<Bad>Add a loading.tsx beside it, or a &lt;Suspense&gt; above.</Bad>
+            <Good>○</Good> /pricing 84 kB{'\n'}
+            <span className="warn">◐</span> /account 85 kB{'\n'}
+            {'   '}
+            <C>dynamic — called cookies()</C>
+            {'\n'}
+            <Bad>✗</Bad> /orders{'\n'}
+            {'   '}
+            <Bad>reads the request before anything can paint.</Bad>
+            {'\n'}
+            {'   '}
+            <Bad>Add a loading.tsx beside it, or a &lt;Suspense&gt; above.</Bad>
           </>
         }
       >
         <p>
-          There is no <code>export const dynamic</code>. A page is frozen at build time unless it reads the request,
-          and the build prints which read did it. A page that blocks above every <code>&lt;Suspense&gt;</code> is
-          refused with the fix named, not stored blank. All of it lands in a <code>build-report.json</code> a CI
-          step can assert on.
+          There is no <code>export const dynamic</code>. A page is frozen at build time unless it reads the request, and
+          the build prints which read did it. A page that blocks above every <code>&lt;Suspense&gt;</code> is refused
+          with the fix named, not stored blank. All of it lands in a <code>build-report.json</code> a CI step can assert
+          on.
         </p>
         <a href={`${DOCS}/guides/static-generation`}>Static generation →</a>
       </Section>
@@ -205,27 +215,33 @@ export default function Page() {
         title="The structure is exposed, and the guardrails are real"
         evidence={
           <>
-            <C>&gt; list_routes</C>{'\n'}
-            19 static, 7 partial prerender, 4 dynamic{'\n'}
-            <C>(from the last build, just now)</C>{'\n'}
+            <C>&gt; list_routes</C>
             {'\n'}
-            /locale   86 kB  — a stored shell, the rest per request{'\n'}
+            19 static, 7 partial prerender, 4 dynamic{'\n'}
+            <C>(from the last build, just now)</C>
+            {'\n'}
+            {'\n'}
+            /locale 86 kB — a stored shell, the rest per request{'\n'}
             {'    '}dynamic — called cookies(), headers(){'\n'}
             {'\n'}
             actions: 8, 6 built from an action client{'\n'}
             <span className="warn">2 run NO middleware:</span> addToTotal, placeOrder{'\n'}
             {'\n'}
-            <C>&gt; how_to({'{'} topic: <S>'forms'</S> {'}'})</C>{'\n'}
-            <C>&gt; read_guide({'{'} slug: <S>'server-actions'</S> {'}'})</C>
+            <C>
+              &gt; how_to({'{'} topic: <S>'forms'</S> {'}'})
+            </C>
+            {'\n'}
+            <C>
+              &gt; read_guide({'{'} slug: <S>'server-actions'</S> {'}'})
+            </C>
           </>
         }
       >
         <p>
-          Not a framework that builds your app for you — one an agent can build correctly on. The build refuses
-          what cannot be right. Every project ships an <code>AGENTS.md</code> for the rules that compile either
-          way, a <code>.mcp.json</code> to a server that answers from the last build with every guide bundled, and
-          tests that hit the deployed handler with no port and no browser. <code>bun run check</code> is the whole
-          loop.
+          Not a framework that builds your app for you — one an agent can build correctly on. The build refuses what
+          cannot be right. Every project ships an <code>AGENTS.md</code> for the rules that compile either way, a{' '}
+          <code>.mcp.json</code> to a server that answers from the last build with every guide bundled, and tests that
+          hit the deployed handler with no port and no browser. <code>bun run check</code> is the whole loop.
         </p>
         <a href={`${DOCS}/guides/mcp`}>Working with an agent →</a>
       </Section>
@@ -238,21 +254,26 @@ export default function Page() {
           <>
             <K>export const</K> createPost = client{'\n'}
             {'  '}.input(schema){'\n'}
-            {'  '}.handler(<K>async</K> ({'{'} input, ctx, fieldErrors {'}'}) =&gt; {'{'}{'\n'}
-            {'    '}<K>if</K> (<K>await</K> slugTaken(input.slug)){'\n'}
-            {'      '}<K>return</K> fieldErrors({'{'} slug: <S>'Already taken'</S> {'}'}){'\n'}
+            {'  '}.handler(<K>async</K> ({'{'} input, ctx, fieldErrors {'}'}) =&gt; {'{'}
+            {'\n'}
+            {'    '}
+            <K>if</K> (<K>await</K> slugTaken(input.slug)){'\n'}
+            {'      '}
+            <K>return</K> fieldErrors({'{'} slug: <S>'Already taken'</S> {'}'}){'\n'}
             {'    '}revalidate(<S>'posts'</S>){'\n'}
-            {'    '}<K>return</K> save(input, ctx.user){'\n'}
-            {'  '}{'}'}){'\n'}
+            {'    '}
+            <K>return</K> save(input, ctx.user){'\n'}
+            {'  '}
+            {'}'}){'\n'}
             <C>{'// → { data } | { validationErrors } | { serverError }'}</C>
           </>
         }
       >
         <p>
           <code>createActionClient()</code> chains middleware with typed <code>ctx</code>, validates with any Standard
-          Schema, and <em>returns</em> what went wrong — React strips a thrown message in production, and the field
-          it named goes with it. <code>revalidate('posts')</code> re-renders one named section and sends it back with
-          the action's own answer: one request. The build lists every action not built this way.
+          Schema, and <em>returns</em> what went wrong — React strips a thrown message in production, and the field it
+          named goes with it. <code>revalidate('posts')</code> re-renders one named section and sends it back with the
+          action's own answer: one request. The build lists every action not built this way.
         </p>
         <a href={`${DOCS}/guides/server-actions`}>Server actions →</a>
       </Section>
@@ -264,13 +285,17 @@ export default function Page() {
         evidence={
           <>
             &lt;<K>Form</K> action={'{'}createPost{'}'} schema={'{'}schema{'}'}&gt;{'\n'}
-            {'  '}{'{'}({'{'} pending, error {'}'}) =&gt; ({'\n'}
+            {'  '}
+            {'{'}({'{'} pending, error {'}'}) =&gt; ({'\n'}
             {'    '}&lt;&gt;{'\n'}
             {'      '}&lt;input name=<S>"title"</S> /&gt;{'\n'}
-            {'      '}{'{'}error(<S>'title'</S>) &amp;&amp; &lt;p&gt;{'{'}error(<S>'title'</S>){'}'}&lt;/p&gt;{'}'}{'\n'}
+            {'      '}
+            {'{'}error(<S>'title'</S>) &amp;&amp; &lt;p&gt;{'{'}error(<S>'title'</S>){'}'}&lt;/p&gt;{'}'}
+            {'\n'}
             {'      '}&lt;button disabled={'{'}pending{'}'}&gt;Save&lt;/button&gt;{'\n'}
             {'    '}&lt;/&gt;{'\n'}
-            {'  '}){'}'}{'\n'}
+            {'  '}){'}'}
+            {'\n'}
             &lt;/<K>Form</K>&gt;{'\n'}
             <C>{'// a real <form action>: submits with no JS, then upgrades'}</C>
           </>
@@ -278,8 +303,8 @@ export default function Page() {
       >
         <p>
           A real form: it submits without JavaScript, then upgrades. The schema runs in the browser and again in the
-          action; field errors land on the field. Uncontrolled by default, and read with two words:{' '}
-          <code>error()</code> for a field's error, <code>field()</code> to bind one. shadcn's <code>Field</code> fits as it is.
+          action; field errors land on the field. Uncontrolled by default, and read with two words: <code>error()</code>{' '}
+          for a field's error, <code>field()</code> to bind one. shadcn's <code>Field</code> fits as it is.
         </p>
         <a href={`${DOCS}/guides/forms`}>Forms →</a>
       </Section>
@@ -293,19 +318,22 @@ export default function Page() {
             &lt;<K>Link</K> href=<S>"/search"</S> search={'{{'} q: <S>'shoes'</S>, page: 2 {'}}'} /&gt;{'\n'}
             {'\n'}
             &lt;<K>Link</K> href=<S>"/search"</S> search={'{{'} page: <Bad>'2'</Bad> {'}}'} /&gt;{'\n'}
-            <Bad>{'                              ~~~'}</Bad>{'\n'}
-            <C>Type 'string' is not assignable to type 'number'.</C>{'\n'}
+            <Bad>{'                              ~~~'}</Bad>
+            {'\n'}
+            <C>Type 'string' is not assignable to type 'number'.</C>
+            {'\n'}
             {'\n'}
             &lt;<K>Link</K> href=<Bad>"/serach"</Bad> /&gt;{'\n'}
-            <Bad>{'           ~~~~~~~~~'}</Bad>{'\n'}
+            <Bad>{'           ~~~~~~~~~'}</Bad>
+            {'\n'}
             <C>'/serach' is not a route this app answers.</C>
           </>
         }
       >
         <p>
-          An href that no route answers stops compiling. Export a <code>searchParams</code> schema beside a page and
-          the values arrive parsed — and the same schema types every <code>&lt;Link search&gt;</code> to it. Bad
-          params are a 404, a bad query reaches the error boundary, a bad body is a 422.
+          An href that no route answers stops compiling. Export a <code>searchParams</code> schema beside a page and the
+          values arrive parsed — and the same schema types every <code>&lt;Link search&gt;</code> to it. Bad params are
+          a 404, a bad query reaches the error boundary, a bad body is a 422.
         </p>
         <a href={`${DOCS}/guides/typed-routes`}>Typed routes →</a>
       </Section>
@@ -318,7 +346,8 @@ export default function Page() {
           <>
             nitro({'{'} preset: <S>'bun'</S> {'}'}){'\n'}
             nitro({'{'} preset: <S>'node'</S> {'}'}){'\n'}
-            nitro({'{'} preset: <S>'cloudflare_module'</S> {'}'})   <C>← this page</C>{'\n'}
+            nitro({'{'} preset: <S>'cloudflare_module'</S> {'}'}) <C>← this page</C>
+            {'\n'}
             nitro({'{'} preset: <S>'vercel'</S> {'}'}){'\n'}
             nitro({'{'} preset: <S>'netlify'</S> {'}'}){'\n'}
             nitro({'{'} preset: <S>'deno_deploy'</S> {'}'}){'\n'}
@@ -355,14 +384,14 @@ export default function Page() {
         }
       >
         <p>
-          For a new React app, start here. Measured against Next 16 on the same two pages, it serves a stored page
-          at nearly four times the rate with none of the JavaScript, and a page rendered per visitor at nearly
-          three times the rate with half of it. Your users never see the framework; they see the page arrive.
+          For a new React app, start here. Measured against Next 16 on the same two pages, it serves a stored page at
+          nearly four times the rate with none of the JavaScript, and a page rendered per visitor at nearly three times
+          the rate with half of it. Your users never see the framework; they see the page arrive.
         </p>
         <p>
-          It is version {__RSC_KIT_VERSION__}: the API still changes between minor versions, and every change is in
-          the release notes. Next has the larger ecosystem and the longer record. If you need either more than speed,
-          that is still the reason to pick it.
+          It is version {__RSC_KIT_VERSION__}: the API still changes between minor versions, and every change is in the
+          release notes. Next has the larger ecosystem and the longer record. If you need either more than speed, that
+          is still the reason to pick it.
         </p>
         <a href={`${REPO}/tree/main/bench`}>The benchmark, and how to re-run it →</a>
         <a href={`${DOCS}/coming-from-next`}>Coming from Next.js →</a>

@@ -177,7 +177,6 @@ export { notThePrefix, unnamedBackend, backendTypo }
 
 export { apiStatic, apiDynamic, apiQuery, pageAsApi, apiAsRoute, apiAsRouteNamed, apiTypo, fetched, badFetch }
 
-
 // ── Search params, per route ─────────────────────────────────────────────────
 //
 // Keys required by the schema's input are required on the link; every value
@@ -268,7 +267,6 @@ function refreshes(): void {
   void refresh('order')
 }
 void refreshes
-
 
 // A page's refreshOn typed from its route's pattern, with no schema.
 import type { PageRefreshOn } from '../../src/js/section'

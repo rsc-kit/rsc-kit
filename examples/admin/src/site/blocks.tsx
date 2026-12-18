@@ -17,13 +17,21 @@ export const hero = defineBlock({
     heading: z.string().min(3).max(80),
     lead: z.string().max(300).optional(),
     action: z.string().max(30).optional(),
-    href: z.string().regex(/^\/[a-z0-9\-/]*$/, 'A path on this site, starting with /').optional(),
+    href: z
+      .string()
+      .regex(/^\/[a-z0-9\-/]*$/, 'A path on this site, starting with /')
+      .optional(),
   }),
   fields: {
     lead: { type: 'textarea' },
     action: { label: 'Button', description: 'Its words. Left empty, there is no button.' },
     // Asked for once the button has words, and only then: each hero reads its own.
-    href: { label: 'Button goes to', description: 'A path on this site: /contact.', visible: { when: 'action' }, required: { when: 'action' } },
+    href: {
+      label: 'Button goes to',
+      description: 'A path on this site: /contact.',
+      visible: { when: 'action' },
+      required: { when: 'action' },
+    },
   },
   render: ({ data }) => (
     <section className="flex flex-col items-start gap-4 py-16">

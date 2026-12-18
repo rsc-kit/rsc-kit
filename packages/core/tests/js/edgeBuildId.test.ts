@@ -54,7 +54,9 @@ describe('edgeBuildId', () => {
   })
 
   test('a whole page moves it too: an edge may hold it as a static page', () => {
-    expect(edgeBuildId('c1', stored({ ...BUILD, 'about.html': '<html>Changed</html>' }))).not.toBe(edgeBuildId('c1', stored(BUILD)))
+    expect(edgeBuildId('c1', stored({ ...BUILD, 'about.html': '<html>Changed</html>' }))).not.toBe(
+      edgeBuildId('c1', stored(BUILD)),
+    )
   })
 
   test("a revalidate page's build copy does not: its bytes are data, refreshed on its own clock", () => {
@@ -64,7 +66,9 @@ describe('edgeBuildId', () => {
   })
 
   test('a stored payload alone does not: a static page names its own by hash, in its document', () => {
-    expect(edgeBuildId('c1', stored({ ...BUILD, 'about.flight': 'changed' }))).toBe(edgeBuildId('c1', stored({ ...BUILD, 'about.flight': 'before' })))
+    expect(edgeBuildId('c1', stored({ ...BUILD, 'about.flight': 'changed' }))).toBe(
+      edgeBuildId('c1', stored({ ...BUILD, 'about.flight': 'before' })),
+    )
   })
 
   test('fits the contract: 1-128 bytes of [A-Za-z0-9._-]', () => {
@@ -96,12 +100,17 @@ describe('storedPayloadAssets', () => {
   test('a document with no head, or no payload, is not listed', () => {
     const dir = stored({ 'a.html': '<p>no head</p>', 'a.flight': 'x', 'a.meta.json': '{}', 'b.html': '<head></head>' })
 
-    expect(storedPayloadAssets(dir, mkdtempSync(join(tmpdir(), 'client-')), [{ path: '/a', key: 'a' }, { path: '/b', key: 'b' }])).toEqual([])
+    expect(
+      storedPayloadAssets(dir, mkdtempSync(join(tmpdir(), 'client-')), [
+        { path: '/a', key: 'a' },
+        { path: '/b', key: 'b' },
+      ]),
+    ).toEqual([])
   })
 })
 
 describe('normalisePageHeaders', () => {
-  test('takes the contract\'s names in any case, and spells them its way', () => {
+  test("takes the contract's names in any case, and spells them its way", () => {
     expect(normalisePageHeaders({ 'x-frame-options': 'DENY', 'Referrer-Policy': ' no-referrer ' })).toEqual({
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'no-referrer',
@@ -113,7 +122,7 @@ describe('normalisePageHeaders', () => {
     expect(() => normalisePageHeaders({ 'X-Custom': '1' })).toThrow(/Set it in a middleware instead/)
   })
 
-  test('refuses the renderer\'s own: Cache-Control and Link differ per response', () => {
+  test("refuses the renderer's own: Cache-Control and Link differ per response", () => {
     expect(() => normalisePageHeaders({ 'Cache-Control': 'public' })).toThrow(/the renderer's to set/)
     expect(() => normalisePageHeaders({ link: '</a.css>; rel=preload' })).toThrow(/the renderer's to set/)
   })
@@ -121,6 +130,8 @@ describe('normalisePageHeaders', () => {
   test('refuses an empty value, a line break, and a name given twice', () => {
     expect(() => normalisePageHeaders({ 'X-Frame-Options': '' })).toThrow(/a value on one line/)
     expect(() => normalisePageHeaders({ 'X-Frame-Options': 'DENY\r\nSet-Cookie: a=1' })).toThrow(/a value on one line/)
-    expect(() => normalisePageHeaders({ 'X-Frame-Options': 'DENY', 'x-frame-options': 'SAMEORIGIN' })).toThrow(/named twice/)
+    expect(() => normalisePageHeaders({ 'X-Frame-Options': 'DENY', 'x-frame-options': 'SAMEORIGIN' })).toThrow(
+      /named twice/,
+    )
   })
 })

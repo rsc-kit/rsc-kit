@@ -7,7 +7,14 @@ import { describe, expect, test, beforeAll } from 'bun:test'
 import { mkdtempSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { clientPackages, hasClientDirective, packageDir, packageEntryInGraph, polyfillsToTrace, traceableByName } from '../../src/clientPackages'
+import {
+  clientPackages,
+  hasClientDirective,
+  packageDir,
+  packageEntryInGraph,
+  polyfillsToTrace,
+  traceableByName,
+} from '../../src/clientPackages'
 
 let root: string
 
@@ -45,34 +52,51 @@ beforeAll(() => {
   // The case that started this: a generated wrapper that imports react, says
   // nothing about it, and puts the directive in a re-exported file rather
   // than the entry.
-  pkg('@acme/wrapper', { dependencies: { '@acme/core': '1.0.0', '@acme/runtime': '1.0.0' } }, {
-    'dist/index.js': "export * from './components.js'\n",
-    'dist/components.js': "/* licence */\n// generated\n'use client';\nimport React from 'react'\nexport const X = () => null\n",
-  })
+  pkg(
+    '@acme/wrapper',
+    { dependencies: { '@acme/core': '1.0.0', '@acme/runtime': '1.0.0' } },
+    {
+      'dist/index.js': "export * from './components.js'\n",
+      'dist/components.js':
+        "/* licence */\n// generated\n'use client';\nimport React from 'react'\nexport const X = () => null\n",
+    },
+  )
 
   // The runtime the wrapper calls into: react as a peer, and never reached
   // by plugin-rsc's crawl because the wrapper above it declared nothing.
   // Its own React-using dependency comes along; its plain one does not.
-  pkg('@acme/runtime', { peerDependencies: { react: '*' }, dependencies: { '@acme/lit-bridge': '1.0.0', '@acme/parser': '1.0.0' } }, {
-    'index.js': "import { useRef } from 'react'\nexport const create = () => useRef\n",
-  })
+  pkg(
+    '@acme/runtime',
+    { peerDependencies: { react: '*' }, dependencies: { '@acme/lit-bridge': '1.0.0', '@acme/parser': '1.0.0' } },
+    {
+      'index.js': "import { useRef } from 'react'\nexport const create = () => useRef\n",
+    },
+  )
   pkg('@acme/lit-bridge', { dependencies: { react: '*' } }, { 'index.js': "import React from 'react'\n" })
   pkg('@acme/parser', {}, { 'index.js': 'export const parse = () => 1\n' })
   pkg('@acme/core', {}, { 'index.js': 'export const core = 1\n' })
 
   // A library written for React: react as a peer, plugin-rsc bundles it.
-  pkg('@acme/ui', { peerDependencies: { react: '*' } }, {
-    'index.js': "'use client'\nexport const Button = () => null\n",
-  })
+  pkg(
+    '@acme/ui',
+    { peerDependencies: { react: '*' } },
+    {
+      'index.js': "'use client'\nexport const Button = () => null\n",
+    },
+  )
 
   // No directive anywhere: external is right.
   pkg('@acme/server-only', {}, { 'index.js': 'export const answer = 42\n' })
 
   // The words in a string, not as a directive.
-  pkg('@acme/mentions-it', {}, {
-    'index.js': "export const note = 'a file starting with \"use client\" is a client file'\n",
-    'lib/late.js': "const x = 1\n'use client'\nexport { x }\n",
-  })
+  pkg(
+    '@acme/mentions-it',
+    {},
+    {
+      'index.js': 'export const note = \'a file starting with "use client" is a client file\'\n',
+      'lib/late.js': "const x = 1\n'use client'\nexport { x }\n",
+    },
+  )
 
   pkg('@acme/dev-wrapper', {}, { 'index.js': "'use client'\nexport const Y = () => null\n" })
 })
@@ -129,7 +153,10 @@ describe('a polyfill somewhere in the graph', () => {
     // and still what the built server has to evaluate first.
     const nested = mkdtempSync(join(tmpdir(), 'graph-'))
 
-    writeFileSync(join(nested, 'package.json'), JSON.stringify({ name: 'app', dependencies: { '@acme/webauthn': '1.0.0' } }))
+    writeFileSync(
+      join(nested, 'package.json'),
+      JSON.stringify({ name: 'app', dependencies: { '@acme/webauthn': '1.0.0' } }),
+    )
 
     const store = join(nested, 'node_modules', '.store')
     const put = (name: string, manifest: object, at: string) => {
@@ -153,7 +180,10 @@ describe('a polyfill somewhere in the graph', () => {
 
     // The app sees only its direct dependency, as a symlink into the store.
     mkdirSync(join(nested, 'node_modules', '@acme'), { recursive: true })
-    symlinkSync(join(store, 'webauthn', 'node_modules', '@acme', 'webauthn'), join(nested, 'node_modules', '@acme', 'webauthn'))
+    symlinkSync(
+      join(store, 'webauthn', 'node_modules', '@acme', 'webauthn'),
+      join(nested, 'node_modules', '@acme', 'webauthn'),
+    )
 
     expect(packageEntryInGraph(nested, 'reflect-metadata')).toBe(realpathSync(join(polyfill, 'Reflect.js')))
     expect(packageEntryInGraph(nested, 'nothing-like-it')).toBeNull()

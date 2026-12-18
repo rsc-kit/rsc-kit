@@ -3,7 +3,12 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { inBlock } from '../conditions.js'
 import type { BlockSpec, Field as FieldSpec } from '../resource.js'
 import { Button } from './components/ui/button.js'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './components/ui/dropdown-menu.js'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './components/ui/dropdown-menu.js'
 import { FieldDescription, FieldError, FieldGroup, FieldLegend, FieldSet } from './components/ui/field.js'
 import { controlsOf, FieldList, useConditions, type FieldStates } from './fields.js'
 import { format } from '../admin/messages.js'
@@ -25,20 +30,37 @@ interface Item {
  * browser like any other, and shows the server's refusal under itself. Each
  * block keeps a key of its own, so moving one moves what was typed into it.
  */
-export function BlocksField({ field, value, error }: { field: FieldSpec; value: unknown; error: (name: string) => string | undefined }) {
+export function BlocksField({
+  field,
+  value,
+  error,
+}: {
+  field: FieldSpec
+  value: unknown
+  error: (name: string) => string | undefined
+}) {
   const kinds = field.blocks ?? []
   const messages = useMessages()
   const prefix = useId()
   // A list's rows are its one kind's data, posted as blocks of that kind.
   const list = field.type === 'list'
-  const saved: { type: string; data?: Record<string, unknown>; from?: number }[] = !Array.isArray(value) ? [] : list ? (value as Record<string, unknown>[]).map((data) => ({ type: kinds[0]!.name, data: data ?? {} })) : (value as { type: string; data?: Record<string, unknown>; from?: number }[])
+  const saved: { type: string; data?: Record<string, unknown>; from?: number }[] = !Array.isArray(value)
+    ? []
+    : list
+      ? (value as Record<string, unknown>[]).map((data) => ({ type: kinds[0]!.name, data: data ?? {} }))
+      : (value as { type: string; data?: Record<string, unknown>; from?: number }[])
   // A kind the app no longer offers has no fields to draw; it is left out,
   // and saving drops it.
   const retired = saved.filter((item) => !kinds.some((kind) => kind.name === item.type)).length
   const [items, setItems] = useState<Item[]>(() =>
     saved
       .filter((item) => kinds.some((kind) => kind.name === item.type))
-      .map((item, index) => ({ key: `${prefix}-${index}`, type: item.type, data: item.data ?? {}, ...(typeof item.from === 'number' ? { from: item.from } : {}) })),
+      .map((item, index) => ({
+        key: `${prefix}-${index}`,
+        type: item.type,
+        data: item.data ?? {},
+        ...(typeof item.from === 'number' ? { from: item.from } : {}),
+      })),
   )
   const [made, setMade] = useState(0)
 
@@ -64,58 +86,82 @@ export function BlocksField({ field, value, error }: { field: FieldSpec; value: 
   const remove = (at: number) => setItems((current) => current.filter((_, index) => index !== at))
 
   const box = useRef<HTMLDivElement>(null)
-  const uniques = useMemo(() => (list ? kinds[0]!.fields.filter((inner) => inner.unique).map((inner) => inner.name) : []), [list, kinds])
+  const uniques = useMemo(
+    () => (list ? kinds[0]!.fields.filter((inner) => inner.unique).map((inner) => inner.name) : []),
+    [list, kinds],
+  )
   const taken = useTaken(box, field.name, uniques, items.map((item) => item.key).join(' '))
 
   return (
     <FieldSet>
       <FieldLegend variant="label">{field.label}</FieldLegend>
       {field.description && <FieldDescription>{field.description}</FieldDescription>}
-      {items.length === 0 && <p className="text-sm text-muted-foreground">{list ? messages.noRows : messages.noBlocks}</p>}
+      {items.length === 0 && (
+        <p className="text-sm text-muted-foreground">{list ? messages.noRows : messages.noBlocks}</p>
+      )}
       {retired > 0 && (
-        <p className="text-sm text-muted-foreground">{retired === 1 ? messages.retiredBlock : format(messages.retiredBlocks, { count: retired })}</p>
+        <p className="text-sm text-muted-foreground">
+          {retired === 1 ? messages.retiredBlock : format(messages.retiredBlocks, { count: retired })}
+        </p>
       )}
       <div ref={box} className="contents">
-      {items.map((item, index) => {
-        const kind = kinds.find((candidate) => candidate.name === item.type)!
-        const base = `${field.name}.${index}.`
+        {items.map((item, index) => {
+          const kind = kinds.find((candidate) => candidate.name === item.type)!
+          const base = `${field.name}.${index}.`
 
-        return (
-          <div key={item.key} className="rounded-lg border">
-            <div className="flex items-center gap-1 border-b px-3 py-2">
-              <span className="text-sm font-medium">{list ? format(messages.row, { number: index + 1 }) : kind.label}</span>
-              <input type="hidden" name={`${base}type`} value={item.type} />
-              {item.from !== undefined && <input type="hidden" name={`${base}from`} value={item.from} />}
-              <div className="ml-auto flex gap-1">
-                <Button type="button" variant="ghost" size="icon-sm" aria-label={messages.moveUp} disabled={index === 0} onClick={() => move(index, index - 1)}>
-                  <ArrowUp />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={messages.moveDown}
-                  disabled={index === items.length - 1}
-                  onClick={() => move(index, index + 1)}
-                >
-                  <ArrowDown />
-                </Button>
-                <Button type="button" variant="ghost" size="icon-sm" aria-label={messages.remove} onClick={() => remove(index)}>
-                  <Trash2 />
-                </Button>
+          return (
+            <div key={item.key} className="rounded-lg border">
+              <div className="flex items-center gap-1 border-b px-3 py-2">
+                <span className="text-sm font-medium">
+                  {list ? format(messages.row, { number: index + 1 }) : kind.label}
+                </span>
+                <input type="hidden" name={`${base}type`} value={item.type} />
+                {item.from !== undefined && <input type="hidden" name={`${base}from`} value={item.from} />}
+                <div className="ml-auto flex gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={messages.moveUp}
+                    disabled={index === 0}
+                    onClick={() => move(index, index - 1)}
+                  >
+                    <ArrowUp />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={messages.moveDown}
+                    disabled={index === items.length - 1}
+                    onClick={() => move(index, index + 1)}
+                  >
+                    <ArrowDown />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={messages.remove}
+                    onClick={() => remove(index)}
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
               </div>
+              <div className="p-3">
+                <FieldGroup>
+                  <BlockKind value={kind.name}>
+                    <BlockFields kind={kind} base={base} data={item.data} error={error} taken={taken[index]} />
+                  </BlockKind>
+                </FieldGroup>
+              </div>
+              {error(`${field.name}.${index}`) && (
+                <FieldError className="px-3 pb-3">{error(`${field.name}.${index}`)}</FieldError>
+              )}
             </div>
-            <div className="p-3">
-              <FieldGroup>
-                <BlockKind value={kind.name}>
-                  <BlockFields kind={kind} base={base} data={item.data} error={error} taken={taken[index]} />
-                </BlockKind>
-              </FieldGroup>
-            </div>
-            {error(`${field.name}.${index}`) && <FieldError className="px-3 pb-3">{error(`${field.name}.${index}`)}</FieldError>}
-          </div>
-        )
-      })}
+          )
+        })}
       </div>
       {error(field.name) && <FieldError>{error(field.name)}</FieldError>}
       <div>
@@ -125,25 +171,24 @@ export function BlocksField({ field, value, error }: { field: FieldSpec; value: 
             {messages.addRow}
           </Button>
         ) : (
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button type="button" variant="outline" />}>
-            <Plus />
-            {messages.addBlock}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            {kinds.map((kind) => (
-              <DropdownMenuItem key={kind.name} onClick={() => add(kind)}>
-                {kind.label}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button type="button" variant="outline" />}>
+              <Plus />
+              {messages.addBlock}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              {kinds.map((kind) => (
+                <DropdownMenuItem key={kind.name} onClick={() => add(kind)}>
+                  {kind.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
     </FieldSet>
   )
 }
-
 
 /**
  * One block's fields, with their conditions applied as the editor types:
@@ -166,14 +211,18 @@ function BlockFields({
 }) {
   const box = useRef<HTMLDivElement>(null)
   const fields = useMemo(() => kind.fields.map((inner) => inBlock(inner, base)), [kind, base])
-  const values = useMemo(() => Object.fromEntries(Object.entries(data).map(([name, value]) => [base + name, value])), [data, base])
+  const values = useMemo(
+    () => Object.fromEntries(Object.entries(data).map(([name, value]) => [base + name, value])),
+    [data, base],
+  )
   const decided = useConditions(box, fields, values)
   const states = useMemo((): FieldStates => {
     if (!taken || taken.size === 0) return decided
 
     const withheld = new Map(decided.withheld)
 
-    for (const [name, values] of taken) withheld.set(base + name, new Set([...(decided.withheld.get(base + name) ?? []), ...values]))
+    for (const [name, values] of taken)
+      withheld.set(base + name, new Set([...(decided.withheld.get(base + name) ?? []), ...values]))
 
     return { ...decided, withheld }
   }, [decided, taken, base])
@@ -190,7 +239,12 @@ function BlockFields({
  * another row holds first, read from their controls as they change. `order`
  * changes when a row is added, moved or removed, and the rows are read again.
  */
-function useTaken(box: RefObject<HTMLElement | null>, name: string, uniques: string[], order: string): ReadonlyMap<string, ReadonlySet<string>>[] {
+function useTaken(
+  box: RefObject<HTMLElement | null>,
+  name: string,
+  uniques: string[],
+  order: string,
+): ReadonlyMap<string, ReadonlySet<string>>[] {
   const [picked, setPicked] = useState<string[][]>([])
 
   useEffect(() => {
@@ -201,7 +255,9 @@ function useTaken(box: RefObject<HTMLElement | null>, name: string, uniques: str
     const rows = order === '' ? 0 : order.split(' ').length
     const read = () => {
       const data = controlsOf(element)
-      const now = Array.from({ length: rows }, (_, at) => uniques.map((unique) => String(data.get(`${name}.${at}.${unique}`) ?? '')))
+      const now = Array.from({ length: rows }, (_, at) =>
+        uniques.map((unique) => String(data.get(`${name}.${at}.${unique}`) ?? '')),
+      )
 
       setPicked((before) => (JSON.stringify(before) === JSON.stringify(now) ? before : now))
     }
@@ -232,16 +288,19 @@ function useTaken(box: RefObject<HTMLElement | null>, name: string, uniques: str
   // and both take it back, again and again.
   return useMemo(
     () =>
-      picked.map((_, at) =>
-        new Map(
-          uniques.map((unique, which) => {
-            const owners = new Map<string, number>()
+      picked.map(
+        (_, at) =>
+          new Map(
+            uniques.map((unique, which) => {
+              const owners = new Map<string, number>()
 
-            picked.forEach((row, index) => row[which] !== '' && !owners.has(row[which]!) && owners.set(row[which]!, index))
+              picked.forEach(
+                (row, index) => row[which] !== '' && !owners.has(row[which]!) && owners.set(row[which]!, index),
+              )
 
-            return [unique, new Set([...owners].filter(([, owner]) => owner !== at).map(([value]) => value))]
-          }),
-        ),
+              return [unique, new Set([...owners].filter(([, owner]) => owner !== at).map(([value]) => value))]
+            }),
+          ),
       ),
     [picked, uniques],
   )

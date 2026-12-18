@@ -32,7 +32,9 @@ const flags = { unlisted: [], guarded: [], sample: [], query: [] }
 for (let i = 0; i < rest.length; i += 2) flags[rest[i].replace(/^--/, '')]?.push(rest[i + 1])
 
 if (!outDir || !base || !token) {
-  console.error('usage: EDGE_TOKEN=… edge-conformance.mjs <.output dir> <base url> [--unlisted p] [--guarded p] [--sample pattern=path] [--query url]')
+  console.error(
+    'usage: EDGE_TOKEN=… edge-conformance.mjs <.output dir> <base url> [--unlisted p] [--guarded p] [--sample pattern=path] [--query url]',
+  )
   process.exit(2)
 }
 
@@ -57,7 +59,10 @@ const bytes = (s) => new TextEncoder().encode(s).length
 
 console.log('marker')
 check(marker.v === 2, 'v is 2')
-check(typeof marker.build === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(marker.build), 'build is 1-128 bytes of [A-Za-z0-9._-]')
+check(
+  typeof marker.build === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(marker.build),
+  'build is 1-128 bytes of [A-Za-z0-9._-]',
+)
 check(Array.isArray(marker.shells), 'shells is a list')
 check(marker.shells.length <= 200, 'at most 200 shells')
 check(new Set(marker.shells).size === marker.shells.length, 'no duplicates')
@@ -69,7 +74,11 @@ check(
       bytes(p) <= 200 &&
       !/[?#]/.test(p) &&
       !p.includes('[[') &&
-      (p === '/' || p.slice(1).split('/').every((s) => s !== '' && s !== '.' && s !== '..')) &&
+      (p === '/' ||
+        p
+          .slice(1)
+          .split('/')
+          .every((s) => s !== '' && s !== '.' && s !== '..')) &&
       p.split('/').every((s, i, all) => !s.startsWith('[...') || i === all.length - 1),
   ),
   'every shell is an absolute, decoded path of at most 200 bytes, a catch-all only last',
@@ -85,7 +94,11 @@ check(
       p.startsWith('/') &&
       bytes(p) <= 200 &&
       !/[?#[\]]/.test(p) &&
-      (p === '/' || p.slice(1).split('/').every((s) => s !== '' && s !== '.' && s !== '..')),
+      (p === '/' ||
+        p
+          .slice(1)
+          .split('/')
+          .every((s) => s !== '' && s !== '.' && s !== '..')),
   ),
   'every static is an absolute, decoded, concrete path of at most 200 bytes',
 )
@@ -99,7 +112,10 @@ for (const list of ['headers', 'query', 'cookies']) {
 // shells only an edge minting a nonce per response (Edge-Accept: nonce) may
 // serve. An edge that does not reads `shells` alone.
 const nonceShells = marker.nonceShells ?? []
-check(marker.nonceShells !== null && Array.isArray(nonceShells) && nonceShells.length <= 200, 'nonceShells, if any, is a list of at most 200, never null')
+check(
+  marker.nonceShells !== null && Array.isArray(nonceShells) && nonceShells.length <= 200,
+  'nonceShells, if any, is a list of at most 200, never null',
+)
 check(!nonceShells.some((p) => marker.shells.includes(p) || statics.includes(p)), 'no nonce shell is in another list')
 
 const shellOf = (path, headers = { 'Edge-Token': token }) =>
@@ -116,27 +132,48 @@ const resumeOf = (url, state, headers = { 'Edge-Token': token }) =>
 // page itself goes out with - an edge sends them with its copy.
 const ALLOWED = new Set(
   [
-    'Content-Language', 'Link', 'Cache-Control', 'X-Robots-Tag', 'Content-Security-Policy', 'Content-Security-Policy-Report-Only', 'Permissions-Policy',
-    'Referrer-Policy', 'Strict-Transport-Security', 'X-Frame-Options', 'X-Content-Type-Options',
-    'Cross-Origin-Opener-Policy', 'Cross-Origin-Embedder-Policy', 'Cross-Origin-Resource-Policy', 'X-DNS-Prefetch-Control',
+    'Content-Language',
+    'Link',
+    'Cache-Control',
+    'X-Robots-Tag',
+    'Content-Security-Policy',
+    'Content-Security-Policy-Report-Only',
+    'Permissions-Policy',
+    'Referrer-Policy',
+    'Strict-Transport-Security',
+    'X-Frame-Options',
+    'X-Content-Type-Options',
+    'Cross-Origin-Opener-Policy',
+    'Cross-Origin-Embedder-Policy',
+    'Cross-Origin-Resource-Policy',
+    'X-DNS-Prefetch-Control',
   ].map((name) => name.toLowerCase()),
 )
 const checkHeaders = (headers, direct) => {
   if (headers === undefined) return
   const entries = Object.entries(headers ?? {})
   check(
-    headers !== null && typeof headers === 'object' && entries.length <= 16 && entries.every(([n, v]) => ALLOWED.has(n.toLowerCase()) && typeof v === 'string'),
+    headers !== null &&
+      typeof headers === 'object' &&
+      entries.length <= 16 &&
+      entries.every(([n, v]) => ALLOWED.has(n.toLowerCase()) && typeof v === 'string'),
     'headers are at most 16, each from the allowed list',
   )
   const differ = entries.filter(([n, v]) => direct.headers.get(n) !== v).map(([n]) => n)
-  check(differ.length === 0, `and the page served directly has each${differ.length ? `: not ${differ.join(', ')}` : ''}`)
+  check(
+    differ.length === 0,
+    `and the page served directly has each${differ.length ? `: not ${differ.join(', ')}` : ''}`,
+  )
 }
 
 // Answered only for the token, so nothing on the way may keep it.
 // The contract's `private, no-store`, both directives: `no-store` alone still
 // lets a shared cache that ignores it keep a copy.
 const unstored = (response) => {
-  const directives = (response.headers.get('Cache-Control') ?? '').toLowerCase().split(',').map((d) => d.trim())
+  const directives = (response.headers.get('Cache-Control') ?? '')
+    .toLowerCase()
+    .split(',')
+    .map((d) => d.trim())
 
   return directives.includes('private') && directives.includes('no-store')
 }
@@ -166,27 +203,37 @@ for (const path of paths) {
     continue
   }
 
-  check(shell.headers.get('Edge-Build') === marker.build, 'shell says the marker\'s build')
+  check(shell.headers.get('Edge-Build') === marker.build, "shell says the marker's build")
   check(unstored(shell), 'shell is Cache-Control: private, no-store')
   const body = await shell.json()
-  check(body.v === 2 && body.build === marker.build && typeof body.html === 'string' && typeof body.state === 'string', 'shell is { v, build, html, state }')
+  check(
+    body.v === 2 && body.build === marker.build && typeof body.html === 'string' && typeof body.state === 'string',
+    'shell is { v, build, html, state }',
+  )
   check(!body.complete, 'and not complete')
   check(!('nonce' in body), 'and names no nonce: a plain shell needs none')
 
   const etag = shell.headers.get('ETag')
-  if (etag) check((await shellOf(path, { 'Edge-Token': token, 'If-None-Match': etag })).status === 304, 'If-None-Match is a 304')
+  if (etag)
+    check(
+      (await shellOf(path, { 'Edge-Token': token, 'If-None-Match': etag })).status === 304,
+      'If-None-Match is a 304',
+    )
 
   const resumed = await resumeOf(path, body.state)
   const holes = await resumed.text()
   check(resumed.status === 200, `resume is ${resumed.status}`)
   check((resumed.headers.get('Content-Type') ?? '').startsWith('text/html'), 'resume is text/html')
-  check(resumed.headers.get('Edge-Build') === marker.build, 'resume says the marker\'s build')
+  check(resumed.headers.get('Edge-Build') === marker.build, "resume says the marker's build")
   check(unstored(resumed), 'resume is Cache-Control: private, no-store')
   check(!resumed.headers.get('Content-Encoding'), 'resume is not compressed, though the request accepted gzip')
   check(!/<!DOCTYPE|<html[\s>]/i.test(holes), 'resume never starts a second document')
 
   const page = body.html + holes
-  check(/^\s*<!DOCTYPE html>/i.test(page) && /<\/html>\s*$/i.test(page) && (page.match(/<html[\s>]/gi) ?? []).length === 1, 'shell + holes is one document')
+  check(
+    /^\s*<!DOCTYPE html>/i.test(page) && /<\/html>\s*$/i.test(page) && (page.match(/<html[\s>]/gi) ?? []).length === 1,
+    'shell + holes is one document',
+  )
 
   const served = await fetch(`${base}${encodeURI(path)}`, { headers: { Accept: 'text/html' } })
   const direct = await served.text()
@@ -202,7 +249,10 @@ const noncePaths = nonceShells.flatMap((p) => (p.includes('[') ? (samples[p] ? [
 for (const path of noncePaths) {
   console.log(`${path} (nonce shell)`)
 
-  check((await shellOf(path)).status === 404, 'without Edge-Accept: nonce, a 404: an edge that cannot mint one never gets it')
+  check(
+    (await shellOf(path)).status === 404,
+    'without Edge-Accept: nonce, a 404: an edge that cannot mint one never gets it',
+  )
 
   const shell = await shellOf(path, { 'Edge-Token': token, 'Edge-Accept': 'nonce' })
 
@@ -219,7 +269,10 @@ for (const path of noncePaths) {
   const policyNames = Object.keys(body.headers ?? {}).filter(isPolicy)
   const policyName = policyNames[0]
   const policy = policyName ? body.headers[policyName] : ''
-  check(policyNames.length > 0 && policyNames.every((n) => body.headers[n].includes(`'nonce-${placeholder}'`)), 'its policy names the placeholder as a nonce source')
+  check(
+    policyNames.length > 0 && policyNames.every((n) => body.headers[n].includes(`'nonce-${placeholder}'`)),
+    'its policy names the placeholder as a nonce source',
+  )
   check(
     !body.html.includes(placeholder) &&
       !body.state.includes(placeholder) &&
@@ -233,23 +286,48 @@ for (const path of noncePaths) {
     (await shellOf(path, { 'Edge-Token': token, 'If-None-Match': etag ?? '"x"' })).status === 404,
     'a re-check without Edge-Accept: nonce is a 404, never a 304',
   )
-  if (etag) check((await shellOf(path, { 'Edge-Token': token, 'Edge-Accept': 'nonce', 'If-None-Match': etag })).status === 304, 'If-None-Match with Edge-Accept: nonce is a 304')
-  check((await shellOf(path, { 'Edge-Token': token, 'Edge-Accept': 'gzip, NONCE' })).status === 200, 'Edge-Accept is a list, matched without regard to case')
+  if (etag)
+    check(
+      (await shellOf(path, { 'Edge-Token': token, 'Edge-Accept': 'nonce', 'If-None-Match': etag })).status === 304,
+      'If-None-Match with Edge-Accept: nonce is a 304',
+    )
+  check(
+    (await shellOf(path, { 'Edge-Token': token, 'Edge-Accept': 'gzip, NONCE' })).status === 200,
+    'Edge-Accept is a list, matched without regard to case',
+  )
 
-  check((await resumeOf(path, body.state)).status === 400, 'a resume without Edge-Nonce is a 400, refused before it renders')
-  for (const [what, bad] of [['shorter than 128 bits', 'k3Vb9QmX2rT7wLp0Zc4n'], ['longer than 128 characters', 'A'.repeat(129)], ['not base64', 'k3Vb9QmX2rT7wLp0Zc4nHg!!']]) {
-    check((await resumeOf(path, body.state, { 'Edge-Token': token, 'Edge-Nonce': bad })).status === 400, `a resume with a nonce ${what} is a 400`)
+  check(
+    (await resumeOf(path, body.state)).status === 400,
+    'a resume without Edge-Nonce is a 400, refused before it renders',
+  )
+  for (const [what, bad] of [
+    ['shorter than 128 bits', 'k3Vb9QmX2rT7wLp0Zc4n'],
+    ['longer than 128 characters', 'A'.repeat(129)],
+    ['not base64', 'k3Vb9QmX2rT7wLp0Zc4nHg!!'],
+  ]) {
+    check(
+      (await resumeOf(path, body.state, { 'Edge-Token': token, 'Edge-Nonce': bad })).status === 400,
+      `a resume with a nonce ${what} is a 400`,
+    )
   }
 
   const resumed = await resumeOf(path, body.state, { 'Edge-Token': token, 'Edge-Nonce': NONCE })
   const holes = await resumed.text()
   check(resumed.status === 200 && unstored(resumed), 'a resume with Edge-Nonce is a 200, private, no-store')
-  const scripts = (holes.match(/<script\b[^>]*>/gi) ?? []).filter((tag) => !/\ssrc=|type="application\/json"/i.test(tag))
-  check(scripts.every((tag) => tag.includes(`nonce="${NONCE}"`)), `every inline script in the holes carries the edge's nonce (${scripts.length})`)
+  const scripts = (holes.match(/<script\b[^>]*>/gi) ?? []).filter(
+    (tag) => !/\ssrc=|type="application\/json"/i.test(tag),
+  )
+  check(
+    scripts.every((tag) => tag.includes(`nonce="${NONCE}"`)),
+    `every inline script in the holes carries the edge's nonce (${scripts.length})`,
+  )
 
   const served = await fetch(`${base}${encodeURI(path)}`, { headers: { Accept: 'text/html' } })
   await served.arrayBuffer()
-  const direct = (served.headers.get(policyName ?? 'content-security-policy') ?? '').replace(/'nonce-[^']+'/g, `'nonce-${placeholder}'`)
+  const direct = (served.headers.get(policyName ?? 'content-security-policy') ?? '').replace(
+    /'nonce-[^']+'/g,
+    `'nonce-${placeholder}'`,
+  )
   check(direct === policy, 'and the policy is the page served directly, its nonce aside')
 }
 
@@ -257,7 +335,10 @@ for (const path of noncePaths) {
 // only ever answers a nonce shell, so an edge can read one as its own bug.
 if (nonceShells.length) {
   for (const path of [...statics.slice(0, 1), '/__edge-conformance/no-such-page']) {
-    check((await resumeOf(path, '')).status === 404, `a resume for ${path}, which has no shell, is a 404 without a nonce`)
+    check(
+      (await resumeOf(path, '')).status === 404,
+      `a resume for ${path}, which has no shell, is a 404 without a nonce`,
+    )
   }
 }
 
@@ -274,20 +355,30 @@ for (const path of statics) {
     continue
   }
 
-  check(answer.headers.get('Edge-Build') === marker.build, 'page says the marker\'s build')
+  check(answer.headers.get('Edge-Build') === marker.build, "page says the marker's build")
   check(unstored(answer), 'page is Cache-Control: private, no-store')
   const body = await answer.json()
-  check(body.v === 2 && body.build === marker.build && body.complete === true && body.state === '', 'page is { v, build, html, state: "", complete: true }')
+  check(
+    body.v === 2 && body.build === marker.build && body.complete === true && body.state === '',
+    'page is { v, build, html, state: "", complete: true }',
+  )
   check(/^\s*<!DOCTYPE html>/i.test(body.html) && /<\/html>\s*$/i.test(body.html), 'html is a whole document')
   check(!('nonce' in body), 'and names no nonce')
 
   // A static page can change while the build stands too (an on-demand
   // revalidation), and then it says so with an ETag.
   const etag = answer.headers.get('ETag')
-  if (etag) check((await shellOf(path, { 'Edge-Token': token, 'If-None-Match': etag })).status === 304, 'If-None-Match is a 304')
+  if (etag)
+    check(
+      (await shellOf(path, { 'Edge-Token': token, 'If-None-Match': etag })).status === 304,
+      'If-None-Match is a 304',
+    )
 
   const direct = await fetch(`${base}${encodeURI(path)}`, { headers: { Accept: 'text/html' } })
-  check(direct.status === 200 && (await direct.text()) === body.html, 'and it is the page served directly, byte for byte')
+  check(
+    direct.status === 200 && (await direct.text()) === body.html,
+    'and it is the page served directly, byte for byte',
+  )
   checkHeaders(body.headers, direct)
 
   // What it needs to become interactive: scripts, styles and anything it
@@ -304,10 +395,14 @@ for (const path of statics) {
   for (const href of new Set(linked)) {
     const asset = await fetch(`${base}${href}`)
     await asset.arrayBuffer()
-    if (asset.status !== 200 || !/immutable/.test(asset.headers.get('Cache-Control') ?? '')) mutable.push(`${href} (${asset.status})`)
+    if (asset.status !== 200 || !/immutable/.test(asset.headers.get('Cache-Control') ?? ''))
+      mutable.push(`${href} (${asset.status})`)
   }
 
-  check(mutable.length === 0, `every script, style and preload it links is an immutable asset${mutable.length ? `: not ${mutable.join(', ')}` : ''}`)
+  check(
+    mutable.length === 0,
+    `every script, style and preload it links is an immutable asset${mutable.length ? `: not ${mutable.join(', ')}` : ''}`,
+  )
 }
 
 for (const url of flags.query) {
@@ -318,7 +413,10 @@ for (const url of flags.query) {
   // A nonce shell is asked for as an edge minting nonces would: without
   // Edge-Accept: nonce it is rightly a 404, and its resume needs Edge-Nonce.
   const nonce = nonceShells.some((pattern) => matches(pattern, decodeURIComponent(pathname)))
-  const page = await shellOf(decodeURIComponent(pathname), nonce ? { 'Edge-Token': token, 'Edge-Accept': 'nonce' } : undefined)
+  const page = await shellOf(
+    decodeURIComponent(pathname),
+    nonce ? { 'Edge-Token': token, 'Edge-Accept': 'nonce' } : undefined,
+  )
 
   if (page.status !== 200) {
     fail(`${pathname}'s shell is ${page.status}, not 200`)
@@ -326,7 +424,9 @@ for (const url of flags.query) {
   }
 
   const { state } = await page.json()
-  const holes = await (await resumeOf(url, state, nonce ? { 'Edge-Token': token, 'Edge-Nonce': NONCE } : undefined)).text()
+  const holes = await (
+    await resumeOf(url, state, nonce ? { 'Edge-Token': token, 'Edge-Nonce': NONCE } : undefined)
+  ).text()
 
   check(Boolean(value) && holes.includes(value), `the holes were rendered for the visitor's query (${value})`)
 }
@@ -338,7 +438,9 @@ check(refused.status === 404, 'a page without Edge-Token is a 404')
 check(unstored(refused), 'and the 404 is Cache-Control: private, no-store too')
 check((await shellOf(first, { 'Edge-Token': `${token}x` })).status === 404, 'a page with a wrong Edge-Token is a 404')
 check((await resumeOf(first, '', {})).status === 404, 'a resume without Edge-Token is a 404')
-const unknown = await fetch(`${base}/_edge/nothing?path=${encodeURIComponent(first)}`, { headers: { 'Edge-Token': token } })
+const unknown = await fetch(`${base}/_edge/nothing?path=${encodeURIComponent(first)}`, {
+  headers: { 'Edge-Token': token },
+})
 check(unknown.status === 404, 'any other path under /_edge/, with the token, is a 404')
 check(unstored(unknown), 'and private, no-store too')
 // A static page is whole: it has no holes, so nothing to resume.

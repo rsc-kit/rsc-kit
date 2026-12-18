@@ -66,7 +66,10 @@ test("a forwarded request carries none of the visitor's X-RSC- headers", () => {
 })
 
 describe('a server with a backend to hand urls to', () => {
-  let engine: { default: (request: Request) => Promise<Response>; installBackendForward: (fn: ((request: Request) => Response) | null) => void }
+  let engine: {
+    default: (request: Request) => Promise<Response>
+    installBackendForward: (fn: ((request: Request) => Response) | null) => void
+  }
   const forwarded: string[] = []
 
   beforeAll(async () => {
@@ -82,7 +85,9 @@ describe('a server with a backend to hand urls to', () => {
   afterAll(() => engine.installBackendForward(null))
 
   test('does not hand it the host-call endpoint behind a front controller', async () => {
-    const answer = await engine.default(new Request('http://x.test/index.php/__rsc/host-call', { method: 'POST', body: '{}' }))
+    const answer = await engine.default(
+      new Request('http://x.test/index.php/__rsc/host-call', { method: 'POST', body: '{}' }),
+    )
 
     expect(answer.status).toBe(404)
     expect(forwarded).toEqual([])

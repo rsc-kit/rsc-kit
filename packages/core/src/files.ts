@@ -174,7 +174,9 @@ export function prerenderedBeside(moduleUrl: string, dirName: string, levels = 4
   return async (name: string): Promise<string | null> => {
     reader ??= resolveDir()
 
-    return await (await reader)(name)
+    return await (
+      await reader
+    )(name)
   }
 }
 

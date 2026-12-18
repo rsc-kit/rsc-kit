@@ -6,7 +6,10 @@ import { hydrated, showing, tapLink } from './helpers'
 // its stylesheets by link[rel=stylesheet][href] and inserts one it cannot
 // find, fetching the file the page was spared; so the link stays, as print,
 // where React finds it and the screen ignores it.
-test('a page that hydrates paints from its inlined stylesheet, and React does not fetch it again', async ({ request, page }) => {
+test('a page that hydrates paints from its inlined stylesheet, and React does not fetch it again', async ({
+  request,
+  page,
+}) => {
   const response = await request.get('/')
   const html = await response.text()
 

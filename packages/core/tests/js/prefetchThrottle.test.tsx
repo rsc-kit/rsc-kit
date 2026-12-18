@@ -284,7 +284,13 @@ describe('a link to a route.ts', () => {
     const original = Object.getOwnPropertyDescriptor(window, 'location')
     Object.defineProperty(window, 'location', {
       configurable: true,
-      value: { ...window.location, origin: 'https://example.test', set href(v: string) { went.push(v) } },
+      value: {
+        ...window.location,
+        origin: 'https://example.test',
+        set href(v: string) {
+          went.push(v)
+        },
+      },
     })
 
     // And says why, before it goes: a document load is the one thing the
@@ -350,8 +356,7 @@ describe('a link on screen', () => {
     // makes a tap feel instant there.
     touchDevice(false)
     const calls: [string, boolean][] = []
-    ;(window as any).__rsc_prefetch = (u: string, _ttl: number | undefined, intent: boolean) =>
-      calls.push([u, intent])
+    ;(window as any).__rsc_prefetch = (u: string, _ttl: number | undefined, intent: boolean) => calls.push([u, intent])
 
     const a = await render(<Link href="/on-screen">x</Link>)
 
@@ -393,7 +398,10 @@ describe('a link on screen', () => {
     const shown = await render(<Link href="/tab-shown">x</Link>)
     const gone = await render(<Link href="/tab-gone">x</Link>)
 
-    intersect!([{ target: shown, isIntersecting: true }, { target: gone, isIntersecting: true }])
+    intersect!([
+      { target: shown, isIntersecting: true },
+      { target: gone, isIntersecting: true },
+    ])
     intersect!([{ target: gone, isIntersecting: false }])
     calls.length = 0
 
@@ -405,7 +413,7 @@ describe('a link on screen', () => {
     expect(calls).not.toContain('/tab-gone')
   })
 
-  test('coming back into view does not spend the page\'s budget twice', async () => {
+  test("coming back into view does not spend the page's budget twice", async () => {
     touchDevice(false)
     const calls: string[] = []
     ;(window as any).__rsc_prefetch = (u: string) => calls.push(u)
@@ -432,8 +440,7 @@ describe('a link on screen', () => {
     // click instead of after it.
     touchDevice(false)
     const calls: [string, boolean][] = []
-    ;(window as any).__rsc_prefetch = (u: string, _ttl: number | undefined, intent: boolean) =>
-      calls.push([u, intent])
+    ;(window as any).__rsc_prefetch = (u: string, _ttl: number | undefined, intent: boolean) => calls.push([u, intent])
 
     const a = await render(<Link href="/tapped">x</Link>)
 
@@ -448,7 +455,11 @@ describe('a link on screen', () => {
     touchDevice(false)
     ;(window as any).__rsc_prefetch = () => {}
 
-    const a = await render(<Link href="/never" prefetch={false}>x</Link>)
+    const a = await render(
+      <Link href="/never" prefetch={false}>
+        x
+      </Link>,
+    )
 
     expect(observed).not.toContain(a)
   })
@@ -485,7 +496,8 @@ describe('a link on screen', () => {
     expect(calls).not.toContain('/item/12')
 
     // Past the budget, a touch still fetches it - with intent.
-    ;(window as any).__rsc_prefetch = (u: string, _ttl: number | undefined, intent: boolean) => calls.push(`${u}:${intent}`)
+    ;(window as any).__rsc_prefetch = (u: string, _ttl: number | undefined, intent: boolean) =>
+      calls.push(`${u}:${intent}`)
     await act(async () => {
       anchors[13]!.dispatchEvent(new Event('touchstart', { bubbles: true }))
     })
@@ -518,8 +530,7 @@ describe('a link on screen', () => {
   test('a press is intent, for a click quicker than the hover settles', async () => {
     touchDevice(true)
     const calls: [string, boolean][] = []
-    ;(window as any).__rsc_prefetch = (u: string, _ttl: number | undefined, intent: boolean) =>
-      calls.push([u, intent])
+    ;(window as any).__rsc_prefetch = (u: string, _ttl: number | undefined, intent: boolean) => calls.push([u, intent])
 
     const a = await render(<Link href="/pressed">x</Link>)
 
@@ -851,5 +862,4 @@ describe('once the page is known to be the previous build', () => {
 
     expect(sent).toEqual([])
   })
-
 })

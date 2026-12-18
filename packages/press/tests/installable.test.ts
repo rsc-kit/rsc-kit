@@ -2,7 +2,14 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import * as z from 'zod'
 import { ActionValidationError } from '@rsc-kit/core/action'
 import { bulkRecords, deleteRecord, saveRecord } from './acting'
-import { digestOf, fetchManifest, manifestProblems, memoryInstallations, newInstallation, publicHttps } from '../src/installable'
+import {
+  digestOf,
+  fetchManifest,
+  manifestProblems,
+  memoryInstallations,
+  newInstallation,
+  publicHttps,
+} from '../src/installable'
 import type { PluginManifest, PluginRequest } from '../src/installable'
 import { memorySource } from '../src/memory'
 import { definePanel } from '../src/admin/panel'
@@ -49,7 +56,11 @@ const server = Bun.serve({
         if (call.query.cursor !== undefined) {
           const from = rows.findIndex((row) => row.id === call.query.cursor) + 1
 
-          return Response.json({ rows: rows.slice(from, from + 1), next: rows[from + 1] ? rows[from]!.id : null, prev: call.query.cursor })
+          return Response.json({
+            rows: rows.slice(from, from + 1),
+            next: rows[from + 1] ? rows[from]!.id : null,
+            prev: call.query.cursor,
+          })
         }
 
         return Response.json({ rows, total: rows.length })
@@ -59,9 +70,11 @@ const server = Bun.serve({
         return found ? Response.json({ row: found }) : new Response(null, { status: 404 })
       }
       case 'create': {
-        if (String(call.values.author).toLowerCase() === 'spam') return Response.json({ errors: { author: ['That author is blocked.'] } }, { status: 422 })
+        if (String(call.values.author).toLowerCase() === 'spam')
+          return Response.json({ errors: { author: ['That author is blocked.'] } }, { status: 422 })
         // Saved, and answered without the row.
-        if (call.values.author === 'Quiet') return rows.push({ id: String(rows.length + 1), ...call.values } as Review), Response.json({})
+        if (call.values.author === 'Quiet')
+          return (rows.push({ id: String(rows.length + 1), ...call.values } as Review), Response.json({}))
 
         const row = { id: String(rows.length + 1), ...call.values } as Review
 
@@ -70,7 +83,10 @@ const server = Bun.serve({
         return Response.json({ row })
       }
       case 'delete':
-        reviews.set(verified.installation, rows.filter((row) => row.id !== call.id))
+        reviews.set(
+          verified.installation,
+          rows.filter((row) => row.id !== call.id),
+        )
 
         return Response.json({})
       case 'bulk':
@@ -121,7 +137,10 @@ const products = defineResource<Product>()({
   name: 'products',
   key: 'id',
   title: 'name',
-  source: memorySource<Product, z.infer<typeof productForm>>([{ id: 1, name: 'Lamp' }], 'id', (id, values) => ({ id, ...values })),
+  source: memorySource<Product, z.infer<typeof productForm>>([{ id: 1, name: 'Lamp' }], 'id', (id, values) => ({
+    id,
+    ...values,
+  })),
   table: (col) => [col.text('name')],
   form: productForm,
 })
@@ -130,7 +149,8 @@ const local = (url: URL) => url.hostname === 'localhost'
 let current: Tenant = acme
 const store = memoryInstallations('tests')
 
-definePanel({ theme,
+definePanel({
+  theme,
   path: '/installs',
   resources: [products],
   tenancy: { tenants: () => [acme, globex], current: () => current, switch: () => {} },
@@ -172,11 +192,15 @@ describe('a manifest', () => {
   })
 
   test('with a field the panel does not know is refused, since it could be a permission read as nothing', () => {
-    expect(problems((m) => ((m as unknown as Record<string, unknown>).admin = true))).toEqual(['manifest: unknown field "admin"'])
+    expect(problems((m) => ((m as unknown as Record<string, unknown>).admin = true))).toEqual([
+      'manifest: unknown field "admin"',
+    ])
   })
 
   test('reading a resource the panel does not have, or relating to one it was not granted, is refused', () => {
-    expect(problems((m) => (m.scopes = ['read:invoices']))).toContain('scopes: read:invoices names a resource this panel does not have')
+    expect(problems((m) => (m.scopes = ['read:invoices']))).toContain(
+      'scopes: read:invoices names a resource this panel does not have',
+    )
     expect(problems((m) => (m.scopes = []))).toEqual(
       expect.arrayContaining([
         expect.stringContaining('columns[2].relation: products is neither its own resource nor one its scopes read'),
@@ -187,12 +211,18 @@ describe('a manifest', () => {
   })
 
   test('taking a name the panel has, or its own page, is refused', () => {
-    expect(problems((m) => (m.resources[0]!.name = 'orders'))).toContain('resources[0].name: this panel already has a resource named orders')
-    expect(problems((m) => (m.resources[0]!.name = 'plugins'))).toContain("resources[0].name: plugins is the panel's own")
+    expect(problems((m) => (m.resources[0]!.name = 'orders'))).toContain(
+      'resources[0].name: this panel already has a resource named orders',
+    )
+    expect(problems((m) => (m.resources[0]!.name = 'plugins'))).toContain(
+      "resources[0].name: plugins is the panel's own",
+    )
   })
 
   test('an endpoint on another origin is refused: a plugin is one origin', () => {
-    expect(problems((m) => (m.endpoint = 'https://elsewhere.example.com/rpc'))).toContain('endpoint: must be on the same origin as the manifest')
+    expect(problems((m) => (m.endpoint = 'https://elsewhere.example.com/rpc'))).toContain(
+      'endpoint: must be on the same origin as the manifest',
+    )
   })
 })
 
@@ -200,7 +230,17 @@ describe('where a panel may send a call', () => {
   test('by default, https to a public name', () => {
     expect(publicHttps(new URL('https://plugin.example.com/x'))).toBe(true)
 
-    for (const url of ['http://plugin.example.com', 'https://localhost', 'https://169.254.169.254', 'https://10.0.0.1', 'https://[::1]', 'https://db.internal', 'https://localhost.', 'https://metadata.google.internal.', 'https://intranet']) {
+    for (const url of [
+      'http://plugin.example.com',
+      'https://localhost',
+      'https://169.254.169.254',
+      'https://10.0.0.1',
+      'https://[::1]',
+      'https://db.internal',
+      'https://localhost.',
+      'https://metadata.google.internal.',
+      'https://intranet',
+    ]) {
       expect(publicHttps(new URL(url))).toBe(false)
     }
   })
@@ -210,7 +250,9 @@ describe('where a panel may send a call', () => {
   })
 
   test('one the rule does not allow is never fetched', async () => {
-    await expect(fetchManifest(`${origin}/manifest.json`, publicHttps, ['products'])).rejects.toThrow('does not install plugins from that address')
+    await expect(fetchManifest(`${origin}/manifest.json`, publicHttps, ['products'])).rejects.toThrow(
+      'does not install plugins from that address',
+    )
   })
 
   test('what was reviewed has a digest, and the same manifest has the same one', async () => {
@@ -224,10 +266,17 @@ describe('where a panel may send a call', () => {
 
 describe('a signed call', () => {
   const sign = async (body: string, secret: string, now = Date.now()) =>
-    new Request('https://plugin.example.com/rpc', { method: 'POST', body, headers: await signedHeaders('inst-1', secret, body, now) })
+    new Request('https://plugin.example.com/rpc', {
+      method: 'POST',
+      body,
+      headers: await signedHeaders('inst-1', secret, body, now),
+    })
 
-  test('verifies with its installation\'s secret', async () => {
-    expect(await verifyPluginRequest(await sign('{"a":1}', 's3cret'), () => 's3cret')).toEqual({ installation: 'inst-1', body: { a: 1 } })
+  test("verifies with its installation's secret", async () => {
+    expect(await verifyPluginRequest(await sign('{"a":1}', 's3cret'), () => 's3cret')).toEqual({
+      installation: 'inst-1',
+      body: { a: 1 },
+    })
   })
 
   test('is refused when the body changed, the secret differs, the installation is unknown, or it is old', async () => {
@@ -251,16 +300,20 @@ describe('an installed plugin', () => {
     await install(acme)
 
     expect((await allowedResource('/installs', 'reviews')).resource.label).toBe('Reviews')
-    expect((await unguarded(panelAt('/installs'), { tenant: globex })).map((resource) => resource.name)).toEqual(['products'])
+    expect((await unguarded(panelAt('/installs'), { tenant: globex })).map((resource) => resource.name)).toEqual([
+      'products',
+    ])
 
     current = globex
     await expect(allowedResource('/installs', 'reviews')).rejects.toThrow('no resource reviews')
     current = acme
   })
 
-  test('is sent its saves as the form parsed them, with the installation\'s tenant', async () => {
+  test("is sent its saves as the form parsed them, with the installation's tenant", async () => {
     received.length = 0
-    await saveRecord('/installs', 'reviews', null, submit({ author: 'Ada', rating: '5', productId: '1' })).catch(() => {})
+    await saveRecord('/installs', 'reviews', null, submit({ author: 'Ada', rating: '5', productId: '1' })).catch(
+      () => {},
+    )
 
     expect(received.find((call) => call.type === 'create')).toEqual({
       type: 'create',
@@ -273,26 +326,40 @@ describe('an installed plugin', () => {
   test('a save the panel can check is refused before the plugin is asked', async () => {
     received.length = 0
 
-    const refused = await saveRecord('/installs', 'reviews', null, submit({ author: 'A', rating: '9' })).catch((error: unknown) => error)
+    const refused = await saveRecord('/installs', 'reviews', null, submit({ author: 'A', rating: '9' })).catch(
+      (error: unknown) => error,
+    )
 
-    expect((refused as ActionValidationError).errors).toEqual({ author: ['At least 2 characters'], rating: ['At most 5'] })
+    expect((refused as ActionValidationError).errors).toEqual({
+      author: ['At least 2 characters'],
+      rating: ['At most 5'],
+    })
     expect(received).toEqual([])
   })
 
   test('a relation to a product it may read is checked as the visitor before it is sent', async () => {
-    const refused = await saveRecord('/installs', 'reviews', null, submit({ author: 'Bea', rating: '4', productId: '99' })).catch((error: unknown) => error)
+    const refused = await saveRecord(
+      '/installs',
+      'reviews',
+      null,
+      submit({ author: 'Bea', rating: '4', productId: '99' }),
+    ).catch((error: unknown) => error)
 
     expect((refused as ActionValidationError).errors).toEqual({ productId: ['Choose one of the listed products.'] })
   })
 
   test('that saves and answers without the row is a save that happened, not one taken back', async () => {
-    const refused = await saveRecord('/installs', 'reviews', null, submit({ author: 'Quiet', rating: '4' })).catch((error: unknown) => error)
+    const refused = await saveRecord('/installs', 'reviews', null, submit({ author: 'Quiet', rating: '4' })).catch(
+      (error: unknown) => error,
+    )
 
     expect((refused as Error).message).toContain('saved, and answered without the row')
   })
 
-  test('its 422 lands under the form\'s fields, as Laravel\'s does', async () => {
-    const refused = await saveRecord('/installs', 'reviews', null, submit({ author: 'spam', rating: '3' })).catch((error: unknown) => error)
+  test("its 422 lands under the form's fields, as Laravel's does", async () => {
+    const refused = await saveRecord('/installs', 'reviews', null, submit({ author: 'spam', rating: '3' })).catch(
+      (error: unknown) => error,
+    )
 
     expect(refused).toBeInstanceOf(ActionValidationError)
     expect((refused as ActionValidationError).errors).toEqual({ author: ['That author is blocked.'] })
@@ -304,7 +371,10 @@ describe('an installed plugin', () => {
 
     const told = received.find((call) => call.type === 'change')
 
-    expect(told).toMatchObject({ type: 'change', change: { resource: 'products', id: '1', change: 'updated', values: { name: 'Desk lamp' } } })
+    expect(told).toMatchObject({
+      type: 'change',
+      change: { resource: 'products', id: '1', change: 'updated', values: { name: 'Desk lamp' } },
+    })
   })
 
   test('may answer a list by cursor, with no count', async () => {
@@ -340,8 +410,15 @@ describe('an installed plugin', () => {
 
 describe('a panel that takes installs', () => {
   test('keeps its plugins page: no resource of its own may be named plugins', () => {
-    const named = defineResource<Product>()({ ...{ name: 'plugins', key: 'id', title: 'name' }, source: products.source, table: (col) => [col.text('name')], form: productForm })
+    const named = defineResource<Product>()({
+      ...{ name: 'plugins', key: 'id', title: 'name' },
+      source: products.source,
+      table: (col) => [col.text('name')],
+      form: productForm,
+    })
 
-    expect(() => definePanel({ theme, path: '/clash', resources: [named], installs: { store } })).toThrow('no resource may be named plugins')
+    expect(() => definePanel({ theme, path: '/clash', resources: [named], installs: { store } })).toThrow(
+      'no resource may be named plugins',
+    )
   })
 })

@@ -57,7 +57,7 @@ describe('an action says who may call it', () => {
     expect(actionStanding({})).toBe('undeclared')
   })
 
-  test('a backend stub and the engine\'s own action are their own', () => {
+  test("a backend stub and the engine's own action are their own", () => {
     const stub = markHostAction(async () => 1, 'Orders.create')
 
     expect(actionStanding(stub)).toBe('host')
@@ -174,12 +174,15 @@ describe('bound arguments are declared and checked', () => {
 })
 
 describe('.input(formData): the posted form, unread', () => {
-  const kept = open.args(z.tuple([z.string()])).input(formData).handler(async ({ args, input }) => ({
-    to: args[0],
-    form: input instanceof FormData,
-    file: (input.get('photo') as File).name,
-    tags: input.getAll('tags'),
-  }))
+  const kept = open
+    .args(z.tuple([z.string()]))
+    .input(formData)
+    .handler(async ({ args, input }) => ({
+      to: args[0],
+      form: input instanceof FormData,
+      file: (input.get('photo') as File).name,
+      tags: input.getAll('tags'),
+    }))
 
   test('arrives as the FormData itself, files and repeated names as posted', async () => {
     const form = new FormData()

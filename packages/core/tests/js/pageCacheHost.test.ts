@@ -23,7 +23,10 @@ beforeAll(async () => {
   handler = (revalidate) =>
     createRscHandler({
       engine,
-      manifest: { ...manifest, routes: manifest.routes.map((r: { component: string }) => ({ ...r, revalidate: revalidate[r.component] })) },
+      manifest: {
+        ...manifest,
+        routes: manifest.routes.map((r: { component: string }) => ({ ...r, revalidate: revalidate[r.component] })),
+      },
     } as never)
 }, 120_000)
 
@@ -82,7 +85,8 @@ test('only the shapes the router asks a whole page in are kept', async () => {
 
 test('two payloads at one url and key are still two entries', async () => {
   const { payloadShape } = await import('../../src/pageCache')
-  const shape = (headers: Record<string, string>) => payloadShape(new Request('https://fixture.test/?_rsc=same', { headers }))
+  const shape = (headers: Record<string, string>) =>
+    payloadShape(new Request('https://fixture.test/?_rsc=same', { headers }))
 
   expect(shape({ 'X-RSC': '1', 'X-RSC-Segments': 'app/layout' })).not.toBe(shape({ 'X-RSC': '1' }))
   // A prefetch is the navigation it stands in for.

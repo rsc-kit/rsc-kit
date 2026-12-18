@@ -19,9 +19,15 @@ assertServerRuntime('securityReview.test.ts')
 const route = (url: string, component: string, extra: Record<string, unknown> = {}) => ({
   url,
   component,
-  segments: url === '/' ? [] : url.slice(1).split('/').map((part) =>
-    part.startsWith('[') ? { type: 'param', value: part.slice(1, -1) } : { type: 'static', value: part },
-  ),
+  segments:
+    url === '/'
+      ? []
+      : url
+          .slice(1)
+          .split('/')
+          .map((part) =>
+            part.startsWith('[') ? { type: 'param', value: part.slice(1, -1) } : { type: 'static', value: part },
+          ),
   layouts: ['app/layout'],
   middleware: [],
   loadings: [],
@@ -46,7 +52,10 @@ function manifest(): RouteManifest {
     apis: [
       {
         name: 'app/admin/export/route',
-        segments: [{ type: 'static', value: 'admin' }, { type: 'static', value: 'export' }],
+        segments: [
+          { type: 'static', value: 'admin' },
+          { type: 'static', value: 'export' },
+        ],
         methods: ['GET'],
         middleware: [],
         hostMiddleware: ['auth'],
@@ -109,7 +118,7 @@ const handler = (extra: Record<string, unknown> = {}) =>
 const text = async (response: Response | null) => (response?.body ? await response.text() : '')
 
 describe('a stored file is read only by the url it was stored for', () => {
-  test('a url naming a guarded page\'s shell is not handed it', async () => {
+  test("a url naming a guarded page's shell is not handed it", async () => {
     signedIn = false
 
     const response = await handler()(new Request('https://x.test/admin.ppr'))
@@ -117,7 +126,7 @@ describe('a stored file is read only by the url it was stored for', () => {
     expect(await text(response)).not.toContain('ADMIN SHELL')
   })
 
-  test('a url spelling the root\'s file name does not skip the root\'s guard', async () => {
+  test("a url spelling the root's file name does not skip the root's guard", async () => {
     signedIn = false
 
     for (const headers of [{}, { 'X-RSC': 'true' }] as Record<string, string>[]) {
@@ -130,7 +139,7 @@ describe('a stored file is read only by the url it was stored for', () => {
   })
 })
 
-describe('a guard written in the host\'s vocabulary', () => {
+describe("a guard written in the host's vocabulary", () => {
   test('keeps the edge shell endpoint from handing out the shell', async () => {
     signedIn = false
 
@@ -191,7 +200,7 @@ describe('a form posted without a runtime', () => {
   })
 })
 
-describe('a page\'s props', () => {
+describe("a page's props", () => {
   test('take a route param over a query of the same name', () => {
     // [domain] binds only from the host; ?domain= was whoever wrote the link.
     const props = queryAndParams(

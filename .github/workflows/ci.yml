@@ -49,6 +49,9 @@ jobs:
       - name: Lint
         run: bun lint --no-script --quiet .
 
+      - name: Formatted
+        run: bun fmt --no-script --check .
+
       # rsc-kit's own client runtime, gzipped, against a limit: it grew by
       # half without anyone noticing. Raising the limit is a deliberate edit.
       - name: Client runtime size

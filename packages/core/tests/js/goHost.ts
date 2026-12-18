@@ -140,7 +140,10 @@ export async function startGoHost(secret: string): Promise<{ address: string; ki
 
   if (built.exitCode !== 0) throw new Error(`go build failed: ${built.stderr.toString()}`)
 
-  const server = Bun.spawn([binary, '-secret', secret, '-addr', '127.0.0.1:0'], { stdout: 'pipe', env: { ...process.env } })
+  const server = Bun.spawn([binary, '-secret', secret, '-addr', '127.0.0.1:0'], {
+    stdout: 'pipe',
+    env: { ...process.env },
+  })
   const reader = (server.stdout as ReadableStream<Uint8Array>).getReader()
   const decoder = new TextDecoder()
   let banner = ''

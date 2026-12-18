@@ -19,38 +19,40 @@
  */
 
 const timing =
-  typeof performance !== "undefined" && typeof performance.mark === "function" && typeof performance.measure === "function";
+  typeof performance !== 'undefined' &&
+  typeof performance.mark === 'function' &&
+  typeof performance.measure === 'function'
 
-let open = false;
+let open = false
 
 export function navigationStarted(url: string): void {
-  if (!timing) return;
+  if (!timing) return
 
   try {
-    performance.mark("rsc-kit:navigate:start", { detail: url });
-    open = true;
+    performance.mark('rsc-kit:navigate:start', { detail: url })
+    open = true
   } catch {
     // An older User Timing without mark options: the measure below still works
     // from a plain mark.
-    performance.mark("rsc-kit:navigate:start");
-    open = true;
+    performance.mark('rsc-kit:navigate:start')
+    open = true
   }
 }
 
-export function navigationReached(phase: "decoded" | "applied"): void {
-  if (!timing || !open) return;
+export function navigationReached(phase: 'decoded' | 'applied'): void {
+  if (!timing || !open) return
 
-  performance.mark(`rsc-kit:navigate:${phase}`);
+  performance.mark(`rsc-kit:navigate:${phase}`)
 }
 
 /** The commit that put the page on screen. Closes the open navigation, if one is. */
 export function navigationCommitted(): void {
-  if (!timing || !open) return;
+  if (!timing || !open) return
 
-  open = false;
+  open = false
 
   try {
-    performance.measure("rsc-kit:navigate", "rsc-kit:navigate:start");
+    performance.measure('rsc-kit:navigate', 'rsc-kit:navigate:start')
   } catch {
     // The start mark was cleared by the page; nothing to measure from.
   }
@@ -58,5 +60,5 @@ export function navigationCommitted(): void {
 
 /** A navigation that ended before a commit - aborted, overtaken, redirected. */
 export function navigationAbandoned(): void {
-  open = false;
+  open = false
 }

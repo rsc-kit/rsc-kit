@@ -7,25 +7,25 @@
  * only the engine can say which happened, and when.
  */
 export interface ServedRequest {
-  method: string;
+  method: string
   /** The url's path, never its query string: a query carries what people typed. */
-  pathname: string;
-  status: number;
+  pathname: string
+  status: number
   /** From the request arriving to the last byte sent, or to the stream ending early. */
-  durationMs: number;
+  durationMs: number
   /** The client went away before the body was sent - a closed tab, a navigation elsewhere. */
-  aborted: boolean;
+  aborted: boolean
   /** The render failed: the handler threw, or the body errored partway. */
-  error?: unknown;
+  error?: unknown
   /**
    * Only the headers instrumentation.ts names in `onRequestHeaders`, by
    * lowercase name, and only those the request had. Nothing else is passed:
    * not cookies, not authorization.
    */
-  headers: Readonly<Record<string, string>>;
+  headers: Readonly<Record<string, string>>
 }
 
-export type OnRequest = (served: ServedRequest) => unknown;
+export type OnRequest = (served: ServedRequest) => unknown
 
 /**
  * Run the handler and call onRequest once the response it answers is over.
@@ -40,12 +40,12 @@ export async function observeServed(
   onRequest: OnRequest,
   headerNames: readonly string[] = [],
 ): Promise<Response> {
-  const started = performance.now();
-  let reported = false;
+  const started = performance.now()
+  let reported = false
 
   const report = (status: number, aborted: boolean, error?: unknown) => {
-    if (reported) return;
-    reported = true;
+    if (reported) return
+    reported = true
 
     const served: ServedRequest = {
       method: request.method,
@@ -55,78 +55,78 @@ export async function observeServed(
       aborted,
       headers: pickHeaders(request.headers, headerNames),
       ...(error === undefined ? {} : { error }),
-    };
+    }
 
     try {
-      Promise.resolve(onRequest(served)).catch(failed);
+      Promise.resolve(onRequest(served)).catch(failed)
     } catch (thrown) {
-      failed(thrown);
+      failed(thrown)
     }
-  };
+  }
 
-  let response: Response;
+  let response: Response
 
   try {
-    response = await serve(request);
+    response = await serve(request)
   } catch (error) {
-    report(500, false, error);
-    throw error;
+    report(500, false, error)
+    throw error
   }
 
   if (!response.body) {
-    report(response.status, false);
-    return response;
+    report(response.status, false)
+    return response
   }
 
-  const reader = response.body.getReader();
+  const reader = response.body.getReader()
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
-        const { done, value } = await reader.read();
+        const { done, value } = await reader.read()
 
         if (done) {
-          controller.close();
-          report(response.status, false);
+          controller.close()
+          report(response.status, false)
         } else {
-          controller.enqueue(value);
+          controller.enqueue(value)
         }
       } catch (error) {
-        controller.error(error);
-        report(response.status, false, error);
+        controller.error(error)
+        report(response.status, false, error)
       }
     },
     cancel(reason) {
-      report(response.status, true);
-      return reader.cancel(reason);
+      report(response.status, true)
+      return reader.cancel(reason)
     },
-  });
+  })
 
-  return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+  return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers })
 }
 
 function pickHeaders(headers: Headers, names: readonly string[]): Readonly<Record<string, string>> {
-  const picked: Record<string, string> = {};
+  const picked: Record<string, string> = {}
 
   for (const name of names) {
-    const value = headers.get(name);
-    if (value !== null) picked[name.toLowerCase()] = value;
+    const value = headers.get(name)
+    if (value !== null) picked[name.toLowerCase()] = value
   }
 
-  return Object.freeze(picked);
+  return Object.freeze(picked)
 }
 
 function failed(error: unknown): void {
-  console.error("[rsc-kit] instrumentation.ts onRequest() failed:", error);
+  console.error('[rsc-kit] instrumentation.ts onRequest() failed:', error)
 }
 
 /** What srvx puts on a request under Bun: the server that took it. */
-type BunTimeout = { timeout(request: Request, seconds: number): void };
+type BunTimeout = { timeout(request: Request, seconds: number): void }
 
 /**
  * Bun's own idle timeout, which a connection goes back to once its response
  * is over. Nothing sets another: not Nitro's bun preset, not srvx.
  */
-const BUN_IDLE_SECONDS = 10;
+const BUN_IDLE_SECONDS = 10
 
 /**
  * Let a response be quiet for as long as its render takes, under Bun.
@@ -150,61 +150,61 @@ export async function quietAllowed(
   request: Request,
   serve: (request: Request) => Promise<Response>,
 ): Promise<Response> {
-  const server = (request as { runtime?: { bun?: { server?: Partial<BunTimeout> } } }).runtime?.bun?.server;
+  const server = (request as { runtime?: { bun?: { server?: Partial<BunTimeout> } } }).runtime?.bun?.server
 
-  if (typeof server?.timeout !== "function") return serve(request);
+  if (typeof server?.timeout !== 'function') return serve(request)
 
-  const timer = server as BunTimeout;
-  let restored = false;
+  const timer = server as BunTimeout
+  let restored = false
   const restore = () => {
-    if (restored) return;
-    restored = true;
+    if (restored) return
+    restored = true
 
     try {
-      timer.timeout(request, BUN_IDLE_SECONDS);
+      timer.timeout(request, BUN_IDLE_SECONDS)
     } catch {
       // The socket is gone already: nothing is left to time.
     }
-  };
+  }
 
-  timer.timeout(request, 0);
+  timer.timeout(request, 0)
 
-  let response: Response;
+  let response: Response
 
   try {
-    response = await serve(request);
+    response = await serve(request)
   } catch (error) {
-    restore();
-    throw error;
+    restore()
+    throw error
   }
 
   if (!response.body) {
-    restore();
-    return response;
+    restore()
+    return response
   }
 
-  const reader = response.body.getReader();
+  const reader = response.body.getReader()
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
-        const { done, value } = await reader.read();
+        const { done, value } = await reader.read()
 
         if (done) {
-          restore();
-          controller.close();
+          restore()
+          controller.close()
         } else {
-          controller.enqueue(value);
+          controller.enqueue(value)
         }
       } catch (error) {
-        restore();
-        controller.error(error);
+        restore()
+        controller.error(error)
       }
     },
     cancel(reason) {
-      restore();
-      return reader.cancel(reason);
+      restore()
+      return reader.cancel(reason)
     },
-  });
+  })
 
-  return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+  return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers })
 }

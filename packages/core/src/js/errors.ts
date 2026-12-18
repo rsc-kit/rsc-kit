@@ -8,41 +8,41 @@
  * failed because the visitor was signed out. Each instance is marked under a
  * registry symbol both copies share, and instanceof reads the mark.
  */
-const KIND = Symbol.for("rsc-kit.error-kind");
+const KIND = Symbol.for('rsc-kit.error-kind')
 
 function mark(error: Error, kind: string): void {
-  Object.defineProperty(error, KIND, { value: kind });
+  Object.defineProperty(error, KIND, { value: kind })
 }
 
 function isKind(value: unknown, kind: string): boolean {
-  return typeof value === "object" && value !== null && (value as Record<symbol, unknown>)[KIND] === kind;
+  return typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[KIND] === kind
 }
 
 export class ServerValidationError extends Error {
   /** Whichever copy of this module threw it; see KIND. */
   static [Symbol.hasInstance](value: unknown): boolean {
-    return isKind(value, "ServerValidationError");
+    return isKind(value, 'ServerValidationError')
   }
 
-  public readonly errors: Record<string, string[]>;
+  public readonly errors: Record<string, string[]>
 
   constructor(message: string, errors: Record<string, string[]>) {
-    super(message);
-    this.name = "ServerValidationError";
-    mark(this, "ServerValidationError");
-    this.errors = errors;
+    super(message)
+    this.name = 'ServerValidationError'
+    mark(this, 'ServerValidationError')
+    this.errors = errors
   }
 
   /** The messages about one input or another, by field name - a nested one dot-joined. */
   get fieldErrors(): Record<string, string[]> {
-    const { "": _form, ...fields } = this.errors;
+    const { '': _form, ...fields } = this.errors
 
-    return fields;
+    return fields
   }
 
   /** The messages about the input as a whole, kept under "" in `errors`. */
   get formErrors(): string[] {
-    return this.errors[""] ?? [];
+    return this.errors[''] ?? []
   }
 }
 
@@ -58,10 +58,10 @@ export class ServerValidationError extends Error {
  * outside a Form) is cleared by the next form's submit instead of being taken
  * for that form's redirect. Nothing else needs to read it.
  */
-let lastRedirect: string | null = null;
+let lastRedirect: string | null = null
 
 export function noteRedirected(location: string): void {
-  lastRedirect = location;
+  lastRedirect = location
 }
 
 /**
@@ -72,88 +72,88 @@ export function noteRedirected(location: string): void {
  * the page had when the action was called; the hash is not the page.
  */
 export function redirectedBack(location: string, from: string): boolean {
-  const to = new URL(location, window.location.href);
+  const to = new URL(location, window.location.href)
 
-  return to.origin === window.location.origin && to.pathname + to.search === from;
+  return to.origin === window.location.origin && to.pathname + to.search === from
 }
 
 /** The redirect the action just performed, if it did - read once. */
 export function redirectedTo(): string | null {
-  const location = lastRedirect;
+  const location = lastRedirect
 
-  lastRedirect = null;
+  lastRedirect = null
 
-  return location;
+  return location
 }
 
 export class ServerRedirectError extends Error {
   /** Whichever copy of this module threw it; see KIND. */
   static [Symbol.hasInstance](value: unknown): boolean {
-    return isKind(value, "ServerRedirectError");
+    return isKind(value, 'ServerRedirectError')
   }
 
-  public readonly location: string;
+  public readonly location: string
   /** What the action revalidated before it redirected. */
-  public readonly revalidated: string[];
+  public readonly revalidated: string[]
 
   constructor(location: string, revalidated: string[] = []) {
-    super(`Server action redirected to ${location}`);
-    this.name = "ServerRedirectError";
-    mark(this, "ServerRedirectError");
-    this.location = location;
-    this.revalidated = revalidated;
+    super(`Server action redirected to ${location}`)
+    this.name = 'ServerRedirectError'
+    mark(this, 'ServerRedirectError')
+    this.location = location
+    this.revalidated = revalidated
   }
 }
 
 export class ServerAuthenticationError extends Error {
   /** Whichever copy of this module threw it; see KIND. */
   static [Symbol.hasInstance](value: unknown): boolean {
-    return isKind(value, "ServerAuthenticationError");
+    return isKind(value, 'ServerAuthenticationError')
   }
 
-  constructor(message: string = "Unauthenticated.") {
-    super(message);
-    this.name = "ServerAuthenticationError";
-    mark(this, "ServerAuthenticationError");
+  constructor(message: string = 'Unauthenticated.') {
+    super(message)
+    this.name = 'ServerAuthenticationError'
+    mark(this, 'ServerAuthenticationError')
   }
 }
 
 export class ServerAuthorizationError extends Error {
   /** Whichever copy of this module threw it; see KIND. */
   static [Symbol.hasInstance](value: unknown): boolean {
-    return isKind(value, "ServerAuthorizationError");
+    return isKind(value, 'ServerAuthorizationError')
   }
 
-  constructor(message: string = "This action is unauthorized.") {
-    super(message);
-    this.name = "ServerAuthorizationError";
-    mark(this, "ServerAuthorizationError");
+  constructor(message: string = 'This action is unauthorized.') {
+    super(message)
+    this.name = 'ServerAuthorizationError'
+    mark(this, 'ServerAuthorizationError')
   }
 }
 
 export class ServerDumpError extends Error {
   /** Whichever copy of this module threw it; see KIND. */
   static [Symbol.hasInstance](value: unknown): boolean {
-    return isKind(value, "ServerDumpError");
+    return isKind(value, 'ServerDumpError')
   }
 
   constructor() {
-    super("Server returned a dump response.");
-    this.name = "ServerDumpError";
-    mark(this, "ServerDumpError");
+    super('Server returned a dump response.')
+    this.name = 'ServerDumpError'
+    mark(this, 'ServerDumpError')
   }
 }
 
 export class ServerSessionExpiredError extends Error {
   /** Whichever copy of this module threw it; see KIND. */
   static [Symbol.hasInstance](value: unknown): boolean {
-    return isKind(value, "ServerSessionExpiredError");
+    return isKind(value, 'ServerSessionExpiredError')
   }
 
-  constructor(message: string = "Your session has expired. Please refresh the page.") {
-    super(message);
-    this.name = "ServerSessionExpiredError";
-    mark(this, "ServerSessionExpiredError");
+  constructor(message: string = 'Your session has expired. Please refresh the page.') {
+    super(message)
+    this.name = 'ServerSessionExpiredError'
+    mark(this, 'ServerSessionExpiredError')
   }
 }
 
@@ -174,40 +174,35 @@ export async function throwForFailedAction(response: Response): Promise<void> {
   // an expired session's is a 401. Read first, the header decides for both.
   // Read after `ok`, the 204 fell through to the Flight decoder with an
   // empty body, and the form waited forever.
-  const location = response.headers.get("X-RSC-Redirect");
+  const location = response.headers.get('X-RSC-Redirect')
 
-  if (location !== null && location !== "") {
-    throw new ServerRedirectError(
-      location,
-      response.headers.get("X-RSC-Revalidate")?.split(",") ?? [],
-    );
+  if (location !== null && location !== '') {
+    throw new ServerRedirectError(location, response.headers.get('X-RSC-Revalidate')?.split(',') ?? [])
   }
 
   // A refusal is a payload whatever its status - a rate limit's is a 429 -
   // and the decoder reads it as the action's answer.
-  if (response.ok || isPayload(response)) return;
+  if (response.ok || isPayload(response)) return
 
   if (response.status === 422) {
-    const payload = (await response.json().catch(() => null)) as
-      | { message?: string; errors?: Record<string, string[]> }
-      | null;
+    const payload = (await response.json().catch(() => null)) as {
+      message?: string
+      errors?: Record<string, string[]>
+    } | null
 
-    throw new ServerValidationError(
-      payload?.message ?? "Validation failed",
-      payload?.errors ?? {},
-    );
+    throw new ServerValidationError(payload?.message ?? 'Validation failed', payload?.errors ?? {})
   }
 
   if (response.status === 413) {
-    throw new Error("Server action refused: the body is over the host's maxActionBody");
+    throw new Error("Server action refused: the body is over the host's maxActionBody")
   }
 
   // In development the renderer says what failed, and the overlay shows it
   // (devErrorOverlay.ts, installed by the dev browser entry only - a hook,
   // so none of it is in the runtime every production page loads).
-  await (globalThis as { __rscKitDevActionError?: (r: Response) => Promise<void> }).__rscKitDevActionError?.(response);
+  await (globalThis as { __rscKitDevActionError?: (r: Response) => Promise<void> }).__rscKitDevActionError?.(response)
 
-  throw new Error(`Server action failed with ${response.status}`);
+  throw new Error(`Server action failed with ${response.status}`)
 }
 
 /**
@@ -220,17 +215,17 @@ export async function throwForFailedAction(response: Response): Promise<void> {
  */
 export function limitedResult(response: Response): { serverError: string; retryAfter: number | null } {
   // Seconds, as every CDN sends it. An HTTP date is read as no wait given.
-  const header = response.headers.get("Retry-After");
-  const seconds = Number(header);
-  const retryAfter = header && seconds >= 0 ? Math.ceil(seconds) : null;
+  const header = response.headers.get('Retry-After')
+  const seconds = Number(header)
+  const retryAfter = header && seconds >= 0 ? Math.ceil(seconds) : null
 
   return {
     serverError:
       retryAfter === null
-        ? "Too many attempts. Try again later."
-        : `Too many attempts. Try again in ${retryAfter} second${retryAfter === 1 ? "" : "s"}.`,
+        ? 'Too many attempts. Try again later.'
+        : `Too many attempts. Try again in ${retryAfter} second${retryAfter === 1 ? '' : 's'}.`,
     retryAfter,
-  };
+  }
 }
 
 /**
@@ -243,21 +238,21 @@ export function limitedResult(response: Response): { serverError: string; retryA
  * decoder reports the decoder's confusion rather than the status.
  */
 export function throwForFailedPayload(response: Response): void {
-  if (response.ok) return;
+  if (response.ok) return
 
   // A 404 that is a payload is the not-found page, rendered: a url a
   // pattern's shell answered with a 200 and a page that, run for real,
   // found no row - a subcategory under the wrong category. The page is
   // what the visitor should see; refusing it left the shell's content on
   // screen with nothing hydrated behind it, and every tap dead.
-  if (isPayload(response)) return;
+  if (isPayload(response)) return
 
-  throw new Error(`${response.url} answered ${response.status}`);
+  throw new Error(`${response.url} answered ${response.status}`)
 }
 
 /** Whether a response is a Flight payload, whatever its status. */
 export function isPayload(response: Response): boolean {
-  return (response.headers.get("Content-Type") ?? "").includes("text/x-component");
+  return (response.headers.get('Content-Type') ?? '').includes('text/x-component')
 }
 
 /**
@@ -267,9 +262,9 @@ export function isPayload(response: Response): boolean {
  * with something honest has no other way to find out.
  */
 export function reportClientFailure(scope: string, error: unknown): void {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("rsc-client-error", { detail: { scope, error } }));
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('rsc-client-error', { detail: { scope, error } }))
   }
 
-  console.error(`[rsc-kit] ${scope}`, error);
+  console.error(`[rsc-kit] ${scope}`, error)
 }

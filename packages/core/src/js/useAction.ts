@@ -1,16 +1,16 @@
-"use client";
+'use client'
 
-import { useCallback, useLayoutEffect, useRef, useState, useTransition } from "react";
-import type { ActionResult } from "../action.js";
-import { ServerValidationError, redirectedBack } from "./errors.js";
+import { useCallback, useLayoutEffect, useRef, useState, useTransition } from 'react'
+import type { ActionResult } from '../action.js'
+import { ServerValidationError, redirectedBack } from './errors.js'
 
 // Any action: createActionClient's handler(), with or without a schema, or a
 // plain "use server" function - the stub the build writes for a backend
 // action is one, and resolves with its value rather than an ActionResult.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AnyAction = (...args: any[]) => Promise<any>;
+type AnyAction = (...args: any[]) => Promise<any>
 
-type Resolved<A extends AnyAction> = Awaited<ReturnType<A>>;
+type Resolved<A extends AnyAction> = Awaited<ReturnType<A>>
 
 // What it can be called with. A backend stub has two signatures - its own
 // parameters, then the form that posts to it, last so a bind keeps the form's
@@ -20,16 +20,16 @@ type Resolved<A extends AnyAction> = Awaited<ReturnType<A>>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ArgsOf<A extends AnyAction> = A extends { (...args: infer First): any; (...args: infer Form): any }
   ? First | Form
-  : Parameters<A>;
+  : Parameters<A>
 
-type DataOf<A extends AnyAction> = Resolved<A> extends ActionResult<infer D, any> ? D : never;
+type DataOf<A extends AnyAction> = Resolved<A> extends ActionResult<infer D, any> ? D : never
 
-type RefusalOf<A extends AnyAction> = Resolved<A> extends ActionResult<any, infer R> ? R : never;
+type RefusalOf<A extends AnyAction> = Resolved<A> extends ActionResult<any, infer R> ? R : never
 
 /** The whole result, refusal type included - see `.refusal(schema)`. */
-type ResultOf<A extends AnyAction> = ActionResult<DataOf<A>, RefusalOf<A>>;
+type ResultOf<A extends AnyAction> = ActionResult<DataOf<A>, RefusalOf<A>>
 
-export type UseActionStatus = "idle" | "executing" | "hasSucceeded" | "hasErrored";
+export type UseActionStatus = 'idle' | 'executing' | 'hasSucceeded' | 'hasErrored'
 
 export interface UseActionOptions<A extends AnyAction> {
   /**
@@ -38,17 +38,17 @@ export interface UseActionOptions<A extends AnyAction> {
    * puts the optimistic state back when the transition ends, so a failed
    * action takes its change back on its own.
    */
-  optimistic?: (...args: ArgsOf<A>) => void;
+  optimistic?: (...args: ArgsOf<A>) => void
   /** The action answered with data: no serverError, no validationErrors. */
-  onSuccess?: (data: DataOf<A>) => void;
+  onSuccess?: (data: DataOf<A>) => void
   /**
    * The action refused or failed. With a serverError, that message; with
    * validationErrors, the first one - so a button with no field beside it
    * still has something to show.
    */
-  onError?: (message: string, result: ResultOf<A>) => void;
+  onError?: (message: string, result: ResultOf<A>) => void
   /** After either, for state that tracks the call rather than its outcome. */
-  onSettled?: (result: ResultOf<A>) => void;
+  onSettled?: (result: ResultOf<A>) => void
 }
 
 /**
@@ -76,101 +76,101 @@ export interface UseActionOptions<A extends AnyAction> {
  * page it was called from - Laravel's back() - is a success like any other.
  */
 export function useAction<A extends AnyAction>(action: A, options: UseActionOptions<A> = {}) {
-  type Result = ResultOf<A>;
+  type Result = ResultOf<A>
 
-  const [isPending, startTransition] = useTransition();
-  const [result, setResult] = useState<Result>({});
-  const [settled, setSettled] = useState<"hasSucceeded" | "hasErrored" | null>(null);
+  const [isPending, startTransition] = useTransition()
+  const [result, setResult] = useState<Result>({})
+  const [settled, setSettled] = useState<'hasSucceeded' | 'hasErrored' | null>(null)
 
   // Read when the action runs, not when execute was made: execute keeps one
   // identity across renders, so an onClick built on it is not rebuilt, and a
   // callback closing over newer state is still the one called.
-  const latest = useRef({ action, options });
+  const latest = useRef({ action, options })
 
   useLayoutEffect(() => {
-    latest.current = { action, options };
-  });
+    latest.current = { action, options }
+  })
 
-  const calls = useRef(0);
-  const answered = useRef(0);
+  const calls = useRef(0)
+  const answered = useRef(0)
 
   const run = useCallback(async (args: ArgsOf<A>): Promise<Result> => {
-    const { action, options } = latest.current;
+    const { action, options } = latest.current
 
-    const mine = ++calls.current;
+    const mine = ++calls.current
 
-    const from = window.location.pathname + window.location.search;
-    let next: Result;
+    const from = window.location.pathname + window.location.search
+    let next: Result
 
     try {
       // Inside the try: an optimistic update that threw left executeAsync
       // never settling, and it is a failure like any other on the way.
-      options.optimistic?.(...args);
+      options.optimistic?.(...args)
 
       // An ActionResult, whoever wrote the action: one built on the client,
       // or the stub the build writes for a backend's.
-      next = (await action(...args)) as Result;
+      next = (await action(...args)) as Result
     } catch (error) {
       // A failure on the way: the endpoint refusing the request itself (422),
       // the network, an optimistic update that threw.
       next =
         error instanceof ServerValidationError
           ? { validationErrors: error.errors }
-          : { serverError: error instanceof Error ? error.message : String(error) };
+          : { serverError: error instanceof Error ? error.message : String(error) }
     }
 
     // Gone elsewhere, nothing to settle - but back() to this page is the
     // action succeeding, and the page it re-rendered is still this one.
-    if (next.redirected !== undefined && !redirectedBack(next.redirected, from)) return next;
+    if (next.redirected !== undefined && !redirectedBack(next.redirected, from)) return next
 
     // An answer older than one already shown is returned to whoever awaited
     // it and settles nothing: it used to arrive last and leave the button
     // saying the call had failed after the newer one succeeded.
-    if (mine < answered.current) return next;
+    if (mine < answered.current) return next
 
-    answered.current = mine;
+    answered.current = mine
 
-    setResult(next);
-    setSettled(next.serverError !== undefined || next.validationErrors ? "hasErrored" : "hasSucceeded");
+    setResult(next)
+    setSettled(next.serverError !== undefined || next.validationErrors ? 'hasErrored' : 'hasSucceeded')
 
     if (next.serverError !== undefined) {
-      options.onError?.(next.serverError, next);
+      options.onError?.(next.serverError, next)
     } else if (next.validationErrors) {
-      options.onError?.(Object.values(next.validationErrors).flat()[0] ?? "Invalid input.", next);
+      options.onError?.(Object.values(next.validationErrors).flat()[0] ?? 'Invalid input.', next)
     } else {
-      options.onSuccess?.(next.data as DataOf<A>);
+      options.onSuccess?.(next.data as DataOf<A>)
     }
 
-    options.onSettled?.(next);
+    options.onSettled?.(next)
 
-    return next;
-  }, []);
+    return next
+  }, [])
 
   const executeAsync = useCallback(
     (...args: ArgsOf<A>): Promise<Result> =>
       new Promise((resolve) => {
         startTransition(async () => {
-          resolve(await run(args));
-        });
+          resolve(await run(args))
+        })
       }),
     [run],
-  );
+  )
 
   const execute = useCallback(
     (...args: ArgsOf<A>): void => {
-      void executeAsync(...args);
+      void executeAsync(...args)
     },
     [executeAsync],
-  );
+  )
 
   const reset = useCallback(() => {
-    setResult({});
-    setSettled(null);
-  }, []);
+    setResult({})
+    setSettled(null)
+  }, [])
 
-  const status: UseActionStatus = isPending ? "executing" : (settled ?? "idle");
+  const status: UseActionStatus = isPending ? 'executing' : (settled ?? 'idle')
 
-  return { execute, executeAsync, isPending, status, result, reset };
+  return { execute, executeAsync, isPending, status, result, reset }
 }
 
-export default useAction;
+export default useAction

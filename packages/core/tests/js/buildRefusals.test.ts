@@ -88,7 +88,7 @@ describe('a stylesheet importing Tailwind', () => {
 
   test('says nothing when an @source, a glob or source() covers the app', () => {
     expect(project({ 'src/app/styles.css': "@import 'tailwindcss';\n@source '../';\n" })).toEqual([])
-    expect(project({ 'src/styles.css': "@import 'tailwindcss';\n@source \"./app/**/*.tsx\";\n" })).toEqual([])
+    expect(project({ 'src/styles.css': '@import \'tailwindcss\';\n@source "./app/**/*.tsx";\n' })).toEqual([])
     expect(project({ 'src/styles.css': "@import 'tailwindcss' source('.');\n" })).toEqual([])
   })
 

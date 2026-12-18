@@ -14,7 +14,12 @@ const seed: PageRow[] = [
     blocks: [
       {
         type: 'hero',
-        data: { heading: 'Ship the admin with the app', lead: 'Pages, forms and panels from one package - edited at /admin/pages, live on the next visit.', action: 'Get in touch', href: '/contact' },
+        data: {
+          heading: 'Ship the admin with the app',
+          lead: 'Pages, forms and panels from one package - edited at /admin/pages, live on the next visit.',
+          action: 'Get in touch',
+          href: '/contact',
+        },
       },
       {
         type: 'features',
@@ -36,7 +41,12 @@ const seed: PageRow[] = [
     title: 'About',
     slug: 'about',
     published: true,
-    blocks: [{ type: 'text', data: { heading: 'About', body: 'This page is a row in memory.\n\nEdit it in the panel, and reload.' } }],
+    blocks: [
+      {
+        type: 'text',
+        data: { heading: 'About', body: 'This page is a row in memory.\n\nEdit it in the panel, and reload.' },
+      },
+    ],
   },
   { id: 3, title: 'Coming soon', slug: 'soon', published: false, blocks: [] },
 ]

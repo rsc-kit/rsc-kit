@@ -37,10 +37,16 @@ async function run(path: string, id: string) {
       withResponseDraft(async ({ taken }) => {
         const outcome = await previewRecord(path, 'posts', id).then(
           () => null,
-          (error: unknown) => (isRedirectSignal(error) ? { to: (error as { location: string }).location } : { failed: String(error) }),
+          (error: unknown) =>
+            isRedirectSignal(error) ? { to: (error as { location: string }).location } : { failed: String(error) },
         )
 
-        return { outcome, cookies: taken().getSetCookie().map((cookie) => cookie.split('=')[0]) }
+        return {
+          outcome,
+          cookies: taken()
+            .getSetCookie()
+            .map((cookie) => cookie.split('=')[0]),
+        }
       }),
     ),
   )
@@ -57,7 +63,10 @@ describe('previewing a record', () => {
     definePanel({ theme, path: '/p2', resources: [posts((row) => (row.slug ? `/blog/${row.slug}` : null))] })
     definePanel({ theme, path: '/p3', resources: [posts()] })
 
-    for (const [path, id] of [['/p2', '2'], ['/p3', '1']] as const) {
+    for (const [path, id] of [
+      ['/p2', '2'],
+      ['/p3', '1'],
+    ] as const) {
       const { outcome, cookies } = await run(path, id)
 
       expect(outcome).toMatchObject({ failed: expect.stringContaining('no page to preview') })

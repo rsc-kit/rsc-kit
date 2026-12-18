@@ -69,7 +69,11 @@ describe('asking the browser for them', () => {
 
     expect(preloadImages(PAYLOAD)).toBe(2)
     expect(created.map((c) => c.src)).toEqual(['/i/a@256.webp', '/i/b@48.webp'])
-    expect(created[0]).toMatchObject({ srcset: '/i/a@256.webp 1x, /i/a@512.webp 2x', sizes: '256px', fetchPriority: 'low' })
+    expect(created[0]).toMatchObject({
+      srcset: '/i/a@256.webp 1x, /i/a@512.webp 2x',
+      sizes: '256px',
+      fetchPriority: 'low',
+    })
     expect(order.slice(0, 3)).toEqual(['sizes', 'srcset', 'src'])
 
     // The same page prefetched again asks for nothing.
@@ -112,6 +116,13 @@ describe('how many', () => {
     }
 
     expect(preloadImages(payload)).toBe(6)
-    expect(created).toEqual(['/many/0.webp', '/many/1.webp', '/many/2.webp', '/many/3.webp', '/many/4.webp', '/many/5.webp'])
+    expect(created).toEqual([
+      '/many/0.webp',
+      '/many/1.webp',
+      '/many/2.webp',
+      '/many/3.webp',
+      '/many/4.webp',
+      '/many/5.webp',
+    ])
   })
 })

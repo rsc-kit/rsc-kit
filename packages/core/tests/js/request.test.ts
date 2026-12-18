@@ -91,10 +91,7 @@ describe('during a build', () => {
     // everyone; answering synchronously could only mark the whole route
     // dynamic, because there would be nothing to suspend on.
     const settled = await withRequest(null, () =>
-      Promise.race([
-        headers().then(() => 'settled'),
-        new Promise((r) => setTimeout(() => r('still waiting'), 50)),
-      ]),
+      Promise.race([headers().then(() => 'settled'), new Promise((r) => setTimeout(() => r('still waiting'), 50))]),
     )
 
     expect(settled).toBe('still waiting')
@@ -145,8 +142,8 @@ describe('a host that forwards the parts rather than a Request', () => {
 
   test('and reports no Request object, because there is not one', async () => {
     await withRequest({ url: 'https://x.test/admin', headers: {} }, async () => {
-      expect((await request())).toBeNull()
-      expect((await url())).toBe('https://x.test/admin')
+      expect(await request()).toBeNull()
+      expect(await url()).toBe('https://x.test/admin')
     })
   })
 })
@@ -190,7 +187,7 @@ describe('withUrl', () => {
   // the page's own searchParams prop has to see that one.
   const { withUrl, searchParams } = require('../../src/request') as typeof import('../../src/request')
 
-  test('inside, url() and searchParams() are the page\'s; outside, the request\'s', async () => {
+  test("inside, url() and searchParams() are the page's; outside, the request's", async () => {
     await withRequest(new Request('http://x/_rsc/action', { method: 'POST' }), async () => {
       await withUrl('http://x/agent/test?c=25', async () => {
         expect(await url()).toBe('http://x/agent/test?c=25')
@@ -203,11 +200,14 @@ describe('withUrl', () => {
   })
 
   test('the request is still the request: headers and cookies are unchanged', async () => {
-    await withRequest(new Request('http://x/_rsc/action', { method: 'POST', headers: { cookie: 'session=abc' } }), async () => {
-      await withUrl('http://x/agent/test?c=25', async () => {
-        expect((await cookies()).get('session')?.value).toBe('abc')
-      })
-    })
+    await withRequest(
+      new Request('http://x/_rsc/action', { method: 'POST', headers: { cookie: 'session=abc' } }),
+      async () => {
+        await withUrl('http://x/agent/test?c=25', async () => {
+          expect((await cookies()).get('session')?.value).toBe('abc')
+        })
+      },
+    )
   })
 
   // The render inside is the request's render: a tag it reads and a failure

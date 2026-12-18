@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { layoutChain, paramsFor, segmentNames } from '../../src/routing'
 
-describe('a layout\'s params', () => {
-  test('are its own segments\' and those above it, never a deeper one\'s', () => {
+describe("a layout's params", () => {
+  test("are its own segments' and those above it, never a deeper one's", () => {
     const all = { team: 'acme', project: 'web' }
 
     expect(paramsFor('app/[team]/layout', all)).toEqual({ team: 'acme' })
@@ -30,7 +30,7 @@ describe('the chain a client holds', () => {
     expect(layoutChain(layouts, { team: 'globex' })[0]).toBe('app/layout')
   })
 
-  test('never puts a comma in an entry, which is the chain\'s separator', () => {
+  test("never puts a comma in an entry, which is the chain's separator", () => {
     expect(layoutChain(['app/[q]/layout'], { q: 'a,b' })[0]).not.toContain(',')
   })
 })

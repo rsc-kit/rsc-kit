@@ -26,8 +26,8 @@ function project(files: Record<string, string>): string {
 const components = (css: string) => JSON.stringify({ tailwind: { css } })
 const STYLES = 'resources/js/app/styles.css'
 
-describe("the stylesheet components.json names", () => {
-  test('named but never loaded: Laravel\'s app.css beside a styles.css that does not import it', () => {
+describe('the stylesheet components.json names', () => {
+  test("named but never loaded: Laravel's app.css beside a styles.css that does not import it", () => {
     const dir = project({
       'components.json': components('resources/css/app.css'),
       'resources/css/app.css': "@import 'tailwindcss';\n.dark {}\n",

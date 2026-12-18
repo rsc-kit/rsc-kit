@@ -53,7 +53,10 @@ describe('the kit downloaded', () => {
     const fetcher = (async (url: string) => {
       asked.push(String(url))
 
-      return new Response(null, { status: 302, headers: { location: 'https://github.com/rsc-kit/js-starter-kit/releases/tag/v0.2.0' } })
+      return new Response(null, {
+        status: 302,
+        headers: { location: 'https://github.com/rsc-kit/js-starter-kit/releases/tag/v0.2.0' },
+      })
     }) as unknown as typeof fetch
 
     expect(await latestRelease('rsc-kit/js-starter-kit', fetcher)).toBe('v0.2.0')
@@ -64,7 +67,9 @@ describe('the kit downloaded', () => {
     // GitHub answers a repository without one with a 404, not a redirect.
     const none = (async () => new Response('Not Found', { status: 404 })) as unknown as typeof fetch
 
-    await expect(latestRelease('rsc-kit/js-starter-kit', none)).rejects.toThrow('Could not find a release of rsc-kit/js-starter-kit: 404')
+    await expect(latestRelease('rsc-kit/js-starter-kit', none)).rejects.toThrow(
+      'Could not find a release of rsc-kit/js-starter-kit: 404',
+    )
   })
 
   test('asks codeload for the tag', async () => {
@@ -73,13 +78,25 @@ describe('the kit downloaded', () => {
       asked.push(String(url))
 
       return String(url).endsWith('/latest')
-        ? new Response(null, { status: 302, headers: { location: 'https://github.com/rsc-kit/go-starter-kit/releases/tag/v0.3.1' } })
+        ? new Response(null, {
+            status: 302,
+            headers: { location: 'https://github.com/rsc-kit/go-starter-kit/releases/tag/v0.3.1' },
+          })
         : new Response('gone', { status: 404 })
     }) as unknown as typeof fetch
     const dir = join(mkdtempSync(join(tmpdir(), 'kit-')), 'app')
 
     await expect(
-      createFromKit({ dir, name: 'x', kit: KITS.go!, install: false, git: false, invokedByBun: true, log: () => {}, fetch: fetcher }),
+      createFromKit({
+        dir,
+        name: 'x',
+        kit: KITS.go!,
+        install: false,
+        git: false,
+        invokedByBun: true,
+        log: () => {},
+        fetch: fetcher,
+      }),
     ).rejects.toThrow('404')
     expect(asked[1]).toBe('https://codeload.github.com/rsc-kit/go-starter-kit/tar.gz/refs/tags/v0.3.1')
   })

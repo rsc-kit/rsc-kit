@@ -11,9 +11,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { TOPICS, howTo, listTopics } from '../src/recipes'
 
-const CORE = JSON.parse(
-  readFileSync(join(import.meta.dir, '../../core/package.json'), 'utf-8'),
-) as { exports: Record<string, unknown> }
+const CORE = JSON.parse(readFileSync(join(import.meta.dir, '../../core/package.json'), 'utf-8')) as {
+  exports: Record<string, unknown>
+}
 
 const everyRecipe = TOPICS.map((topic) => howTo(topic)).join('\n')
 
@@ -111,7 +111,7 @@ describe('the recipes still describe this package', () => {
   })
 
   test("the authorization recipe says an action runs behind its page's middleware, and a public page's import opens it", () => {
-    expect(howTo('authorization')).toContain("runs behind the middleware of the page it was called\nfrom")
+    expect(howTo('authorization')).toContain('runs behind the middleware of the page it was called\nfrom')
     expect(howTo('authorization')).toContain('One a public page also imports runs there unguarded')
   })
 })

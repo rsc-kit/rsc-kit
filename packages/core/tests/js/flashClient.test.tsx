@@ -11,7 +11,12 @@ import type { FlashMessage } from '../../src/js/useFlash'
 
 /** The cookie flash('Saved.') then flash('Stock is low.', 'warning') sets, as the browser's jar holds it. */
 const queued = () => {
-  const value = encodeURIComponent(JSON.stringify([{ message: 'Saved.', kind: 'success' }, { message: 'Stock is low.', kind: 'warning' }]))
+  const value = encodeURIComponent(
+    JSON.stringify([
+      { message: 'Saved.', kind: 'success' },
+      { message: 'Stock is low.', kind: 'warning' },
+    ]),
+  )
 
   document.cookie = `${FLASH_COOKIE}=${value}; Path=/; Max-Age=60; SameSite=Lax`
 }

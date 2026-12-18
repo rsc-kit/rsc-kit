@@ -51,7 +51,11 @@ const type = (value: string) =>
 
 const click = (selector: string, init: MouseEventInit = {}) =>
   act(async () => {
-    host.querySelector(selector)!.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...(init as object) }) as never)
+    host
+      .querySelector(selector)!
+      .dispatchEvent(
+        new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...(init as object) }) as never,
+      )
   })
 
 const submit = () =>
@@ -204,7 +208,9 @@ describe('<Form warnUnsaved>', () => {
 describe('<UnsavedChanges>', () => {
   test("draws the app's own dialog", async () => {
     let request!: LeaveRequest
-    const guard = <UnsavedChanges>{(given) => ((request = given), given.open ? <p id="ask">sure?</p> : null)}</UnsavedChanges>
+    const guard = (
+      <UnsavedChanges>{(given) => ((request = given), given.open ? <p id="ask">sure?</p> : null)}</UnsavedChanges>
+    )
 
     await render(page(undefined, guard))
     await type('Lamps')

@@ -107,7 +107,13 @@ test('a plain string description is read off the source without loading it', () 
   })
   const byName = Object.fromEntries(commandFiles(dir).commands.map((c) => [c.name, c.description]))
 
-  expect(byName).toEqual({ a: 'Apply the database migrations', b: 'Drain the queue', c: undefined, d: undefined, e: undefined })
+  expect(byName).toEqual({
+    a: 'Apply the database migrations',
+    b: 'Drain the queue',
+    c: undefined,
+    d: undefined,
+    e: undefined,
+  })
 })
 
 // One character class for all three quotes, so an apostrophe inside double
@@ -142,7 +148,9 @@ test('the table imports each command lazily, so the server never evaluates one',
     { name: 'work', file: '/app/src/commands/work.ts' },
   ])
 
-  expect(module).toContain('"migrate": { load: () => import("/app/src/commands/migrate.ts"), description: "Apply \\"all\\" migrations" },')
+  expect(module).toContain(
+    '"migrate": { load: () => import("/app/src/commands/migrate.ts"), description: "Apply \\"all\\" migrations" },',
+  )
   expect(module).toContain('"work": { load: () => import("/app/src/commands/work.ts") },')
   expect(module).not.toMatch(/^import /m)
 })
@@ -329,7 +337,9 @@ test('a binary with commands is the server with no arguments, and a command with
 test('an app that stored no pages compiles the server alone, with or without commands', () => {
   // Every page rendered per visitor: the build stores nothing and writes no
   // inline module, and an entry importing one failed the compile.
-  expect(compileEntrySource(null)).toBe(compileEntrySource('rsc-static').replace('import "./rsc-static-inline.mjs";\n', ''))
+  expect(compileEntrySource(null)).toBe(
+    compileEntrySource('rsc-static').replace('import "./rsc-static-inline.mjs";\n', ''),
+  )
   expect(compileEntrySource(null)).not.toContain('-inline.mjs')
 
   const commands = compileEntryWithCommands(null, options())
@@ -345,7 +355,9 @@ test('the binary loads the polyfills only for a command, one after another, befo
   expect(source).not.toMatch(/^import "reflect-metadata"/m)
   expect(source.indexOf('import("reflect-metadata")')).toBeGreaterThan(source.indexOf('process.argv.length <= 2'))
   expect(source.indexOf('import("reflect-metadata")')).toBeLessThan(source.indexOf('import("./_ssr/rsc.mjs")'))
-  expect(source).toContain('.then(() => import("reflect-metadata"))\n      .then(() => (BARE_COMMANDS.includes(argv[0])')
+  expect(source).toContain(
+    '.then(() => import("reflect-metadata"))\n      .then(() => (BARE_COMMANDS.includes(argv[0])',
+  )
   expect(source).toContain('process.on("SIGTERM", onSignal)')
   expect(source).not.toContain('process.off(')
 })

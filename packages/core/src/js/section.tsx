@@ -1,12 +1,12 @@
-import { Fragment, createElement } from "react";
-import type { ComponentType, ReactNode } from "react";
-import { SlotBoundary } from "./SlotBoundary.js";
-import { RefreshOn, watchRender } from "./refreshOn.js";
-import type { RefreshOnList } from "./refreshOn.js";
-import type { ApiParams, PageProps } from "../routeSchema.js";
-import type { RoutePattern } from "../routes.js";
+import { Fragment, createElement } from 'react'
+import type { ComponentType, ReactNode } from 'react'
+import { SlotBoundary } from './SlotBoundary.js'
+import { RefreshOn, watchRender } from './refreshOn.js'
+import type { RefreshOnList } from './refreshOn.js'
+import type { ApiParams, PageProps } from '../routeSchema.js'
+import type { RoutePattern } from '../routes.js'
 
-export type { RefreshOnInput, RefreshOnList } from "./refreshOn.js";
+export type { RefreshOnInput, RefreshOnList } from './refreshOn.js'
 
 /**
  * A page's `export const refreshOn`, typed from its own url schema or from
@@ -26,7 +26,7 @@ export type PageRefreshOn<P extends RoutePattern | object = never, S = never> = 
   ? RefreshOnList<PageProps<never, S>>
   : [P] extends [string]
     ? RefreshOnList<{ params: Promise<ApiParams<P>>; searchParams: Promise<URLSearchParams> }>
-    : RefreshOnList<PageProps<P, S>>;
+    : RefreshOnList<PageProps<P, S>>
 
 /**
  * Mark a region of a page as separately refreshable.
@@ -57,10 +57,10 @@ export type PageRefreshOn<P extends RoutePattern | object = never, S = never> = 
  */
 
 /** Where the unwrapped component hangs off the wrapper section() returns. */
-const INNER = Symbol.for("@rsc-kit/core.section-component");
+const INNER = Symbol.for('@rsc-kit/core.section-component')
 
 /** Set on the wrapper of a section declared `shared`. */
-const SHARED = Symbol.for("@rsc-kit/core.section-shared");
+const SHARED = Symbol.for('@rsc-kit/core.section-shared')
 
 export interface SectionOptions<P> {
   /**
@@ -68,7 +68,7 @@ export interface SectionOptions<P> {
    * function of the section's props - the page's params and searchParams -
    * that makes them. When one is said to have changed, the section refreshes.
    */
-  refreshOn?: RefreshOnList<P>;
+  refreshOn?: RefreshOnList<P>
   /**
    * The section renders the same for everyone allowed to see the page, so
    * when a change makes many tabs ask for it, one render answers them all.
@@ -77,7 +77,7 @@ export interface SectionOptions<P> {
    * name, their data, what they may do: the first tab's render is what every
    * other tab is shown.
    */
-  shared?: boolean;
+  shared?: boolean
 }
 
 export function section<P extends Record<string, unknown>>(
@@ -85,28 +85,25 @@ export function section<P extends Record<string, unknown>>(
   Component: ComponentType<P>,
   options: SectionOptions<P> = {},
 ): ComponentType<P> {
-  const { refreshOn } = options;
+  const { refreshOn } = options
 
   // The names render inside the boundary, with the component, so a refresh -
   // which renders the inside alone - carries the versions it saw.
   const Inner: ComponentType<P> = refreshOn
     ? function RefreshOnSection(props: P): ReactNode {
-        const { Region, rendered } = watchRender(Component);
+        const { Region, rendered } = watchRender(Component)
 
         return createElement(
           Fragment,
           null,
           createElement(
             RefreshOn as ComponentType<never>,
-            { key: "refreshOn", target: name, refreshOn, props, rendered } as never,
+            { key: 'refreshOn', target: name, refreshOn, props, rendered } as never,
           ),
-          createElement(
-            Region as ComponentType<never>,
-            { key: "section", ...(props as object) } as never,
-          ),
-        );
+          createElement(Region as ComponentType<never>, { key: 'section', ...(props as object) } as never),
+        )
       }
-    : Component;
+    : Component
 
   // The boundary wraps the component here rather than at the call site, so a
   // page renders a section exactly like anything else.
@@ -117,16 +114,15 @@ export function section<P extends Record<string, unknown>>(
       SlotBoundary as ComponentType<{ name: string }>,
       { name },
       createElement(Inner as ComponentType<never>, props as never),
-    );
+    )
   }
 
-  Section.displayName = `Section(${name})`;
+  Section.displayName = `Section(${name})`
   // Reached through the route's own module, never through a shared map.
-  (Section as unknown as Record<symbol, unknown>)[INNER] = Inner;
-  if (options.shared)
-    (Section as unknown as Record<symbol, unknown>)[SHARED] = true;
+  ;(Section as unknown as Record<symbol, unknown>)[INNER] = Inner
+  if (options.shared) (Section as unknown as Record<symbol, unknown>)[SHARED] = true
 
-  return Section as ComponentType<P>;
+  return Section as ComponentType<P>
 }
 
 /**
@@ -141,19 +137,13 @@ export function section<P extends Record<string, unknown>>(
  * imports them all eagerly — so a lookup by name reached any page's region from
  * any url, bounded only by whatever guard happened to sit on the url asked for.
  */
-export function sectionComponent(
-  exported: unknown,
-): ComponentType<Record<string, unknown>> | undefined {
-  if (typeof exported !== "function") return undefined;
+export function sectionComponent(exported: unknown): ComponentType<Record<string, unknown>> | undefined {
+  if (typeof exported !== 'function') return undefined
 
-  return (exported as unknown as Record<symbol, unknown>)[INNER] as
-    ComponentType<Record<string, unknown>> | undefined;
+  return (exported as unknown as Record<symbol, unknown>)[INNER] as ComponentType<Record<string, unknown>> | undefined
 }
 
 /** Whether a section module's export was declared `shared`. */
 export function isSharedSection(exported: unknown): boolean {
-  return (
-    typeof exported === "function" &&
-    (exported as unknown as Record<symbol, unknown>)[SHARED] === true
-  );
+  return typeof exported === 'function' && (exported as unknown as Record<symbol, unknown>)[SHARED] === true
 }

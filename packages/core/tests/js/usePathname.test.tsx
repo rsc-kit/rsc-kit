@@ -16,18 +16,12 @@ import { usePathname } from '../../src/js/usePathname'
 function Nav() {
   const pathname = usePathname()
 
-  return createElement(
-    'a',
-    { className: pathname === '/dashboard' ? 'active' : undefined },
-    pathname,
-  )
+  return createElement('a', { className: pathname === '/dashboard' ? 'active' : undefined }, pathname)
 }
 
 describe('usePathname on the server', () => {
   test('answers with the url being rendered', () => {
-    const html = renderToString(
-      createElement(PathnameProvider, { value: '/dashboard', children: createElement(Nav) }),
-    )
+    const html = renderToString(createElement(PathnameProvider, { value: '/dashboard', children: createElement(Nav) }))
 
     expect(html).toContain('/dashboard')
     expect(html).toContain('class="active"')
@@ -36,9 +30,7 @@ describe('usePathname on the server', () => {
   test('a different url gets a different answer', () => {
     // The whole point: one process renders many pages, so this cannot come
     // from a module-level variable.
-    const html = renderToString(
-      createElement(PathnameProvider, { value: '/orders', children: createElement(Nav) }),
-    )
+    const html = renderToString(createElement(PathnameProvider, { value: '/orders', children: createElement(Nav) }))
 
     expect(html).toContain('/orders')
     expect(html).not.toContain('class="active"')
@@ -48,9 +40,7 @@ describe('usePathname on the server', () => {
     // The shell of a route that lists no urls, the holes that resume it and
     // the payload its document boots from all render this way, so hydration
     // agrees; the browser's url takes over once hydration is done.
-    const html = renderToString(
-      createElement(PathnameProvider, { value: null, children: createElement(Nav) }),
-    )
+    const html = renderToString(createElement(PathnameProvider, { value: null, children: createElement(Nav) }))
 
     expect(html).not.toContain('class="active"')
   })

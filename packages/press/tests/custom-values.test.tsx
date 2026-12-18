@@ -8,7 +8,8 @@ function Heading({ values }: CustomFieldProps<string>) {
   return <p>{`About ${String(values.name)}, ${typeof values.stock}`}</p>
 }
 
-const field = (name: string, type: Field['type'], extra: Partial<Field> = {}): Field => ({ name, label: name, type, required: false, ...extra }) as Field
+const field = (name: string, type: Field['type'], extra: Partial<Field> = {}): Field =>
+  ({ name, label: name, type, required: false, ...extra }) as Field
 
 describe("a custom field's values", () => {
   test('are what the form opened with until the form is in the page', () => {

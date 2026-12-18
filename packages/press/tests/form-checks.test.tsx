@@ -47,12 +47,17 @@ function club(options: Record<string, unknown>) {
     ...options,
   })
   const drawn: { form?: FormProps } = {}
-  const panel = definePanel({ theme: { ...theme, Form: (props) => ((drawn.form = props), null) }, path, resources: [members] })
+  const panel = definePanel({
+    theme: { ...theme, Form: (props) => ((drawn.form = props), null) },
+    path,
+    resources: [members],
+  })
 
   return { path, panel, drawn, members }
 }
 
-const visit = <T,>(url: string, run: () => Promise<T>) => withRequest(new Request(`http://panel.test${url}`), () => withCache(run))
+const visit = <T,>(url: string, run: () => Promise<T>) =>
+  withRequest(new Request(`http://panel.test${url}`), () => withCache(run))
 
 async function drawnPage(page: ReactElement<{ children: ReactElement }>, url: string) {
   const body = page.props.children
@@ -62,7 +67,13 @@ async function drawnPage(page: ReactElement<{ children: ReactElement }>, url: st
 }
 
 const create = (path: string, panel: ReturnType<typeof club>['panel']) =>
-  drawnPage(panel.Create({ params: Promise.resolve({ resource: 'members' }), searchParams: Promise.resolve(undefined as never) }) as never, `${path}/members/new`)
+  drawnPage(
+    panel.Create({
+      params: Promise.resolve({ resource: 'members' }),
+      searchParams: Promise.resolve(undefined as never),
+    }) as never,
+    `${path}/members/new`,
+  )
 
 const posted = (values: Record<string, string | string[]>) => {
   const data = new FormData()
@@ -80,7 +91,13 @@ describe('a resource', () => {
     expect(drawn.form!.precognitive).toEqual(['email'])
 
     await members.source.create({ name: 'Ada', email: 'ada@example.com', plan: 'pro' }, { tenant: null })
-    await drawnPage(panel.Edit({ params: Promise.resolve({ resource: 'members', id: '1' }), searchParams: Promise.resolve(undefined as never) }) as never, `${path}/members/1`)
+    await drawnPage(
+      panel.Edit({
+        params: Promise.resolve({ resource: 'members', id: '1' }),
+        searchParams: Promise.resolve(undefined as never),
+      }) as never,
+      `${path}/members/1`,
+    )
     expect(drawn.form!.precognitive).toEqual(['email'])
   })
 
@@ -142,11 +159,19 @@ describe('a blueprint', () => {
   })
 
   test('is refused a precognitive field the form lacks', () => {
-    expect(() => defineBlueprint({ name: 'fc-bad', form, theme: capture, precognitive: ['nope'], handle: () => {} })).toThrow('precognitive names nope')
+    expect(() =>
+      defineBlueprint({ name: 'fc-bad', form, theme: capture, precognitive: ['nope'], handle: () => {} }),
+    ).toThrow('precognitive names nope')
   })
 
-  test("gives a resource drawing it its precognitive fields", () => {
-    const blueprint = defineBlueprint({ name: 'fc-panel', form, precognitive: true, handle: () => {}, update: () => {} })
+  test('gives a resource drawing it its precognitive fields', () => {
+    const blueprint = defineBlueprint({
+      name: 'fc-panel',
+      form,
+      precognitive: true,
+      handle: () => {},
+      update: () => {},
+    })
     const resource = defineResource<{ id: number; name: string }>()({
       name: 'signups',
       key: 'id',
@@ -161,11 +186,21 @@ describe('a blueprint', () => {
 })
 
 describe('the browser checks', () => {
-  const field = (name: string, type: Field['type'], extra: Partial<Field> = {}) => ({ name, label: name, type, required: false, ...extra }) as Field
+  const field = (name: string, type: Field['type'], extra: Partial<Field> = {}) =>
+    ({ name, label: name, type, required: false, ...extra }) as Field
 
   test('keep the fields the browser reads as the save does, and drop the rest', () => {
-    const schema = z.object({ title: z.string().max(5), cover: z.string(), body: z.array(z.object({ text: z.string() })), price: z.number().nullable() })
-    const checks = browserChecks(schema, [field('title', 'text'), field('cover', 'image'), field('body', 'blocks'), field('price', 'number')], false)!
+    const schema = z.object({
+      title: z.string().max(5),
+      cover: z.string(),
+      body: z.array(z.object({ text: z.string() })),
+      price: z.number().nullable(),
+    })
+    const checks = browserChecks(
+      schema,
+      [field('title', 'text'), field('cover', 'image'), field('body', 'blocks'), field('price', 'number')],
+      false,
+    )!
 
     expect(Object.keys(checks.schema.properties).sort()).toEqual(['price', 'title'])
     // Null is never sent for an empty field - it is left out - so it is not a branch to fail.
@@ -190,13 +225,20 @@ describe('the browser checks', () => {
   const fields = [
     field('name', 'text'),
     field('email', 'email'),
-    field('plan', 'select', { options: [{ value: 'free', label: 'Free' }, { value: 'pro', label: 'Pro' }] } as never),
+    field('plan', 'select', {
+      options: [
+        { value: 'free', label: 'Free' },
+        { value: 'pro', label: 'Pro' },
+      ],
+    } as never),
     field('age', 'number'),
   ]
   const check = (values: Record<string, string>) => {
     const checks = browserChecks(memberForm, fields, false)!
 
-    return browserCheck(checks, () => posted(values), fields, english)['~standard'].validate({}) as Promise<{ issues?: { message: string; path: PropertyKey[] }[] }>
+    return browserCheck(checks, () => posted(values), fields, english)['~standard'].validate({}) as Promise<{
+      issues?: { message: string; path: PropertyKey[] }[]
+    }>
   }
 
   test("refuse what the schema refuses, under the field and in the panel's words", async () => {
@@ -217,7 +259,14 @@ describe('the browser checks', () => {
 
   test('pass rather than hold a form when reading it fails', async () => {
     const checks = browserChecks(memberForm, fields, false)!
-    const failing = browserCheck(checks, () => { throw new Error('gone') }, fields, english)
+    const failing = browserCheck(
+      checks,
+      () => {
+        throw new Error('gone')
+      },
+      fields,
+      english,
+    )
 
     expect(((await failing['~standard'].validate({})) as { issues?: unknown }).issues).toBeUndefined()
   })

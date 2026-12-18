@@ -31,7 +31,10 @@ test('the dev server names an undeclared action on start, and one a save adds', 
   const root = scratch('devwarn-')
 
   mkdirSync(join(app, 'app'), { recursive: true })
-  writeFileSync(join(app, 'app/layout.tsx'), 'export default function L({ children }: any) { return <html><body>{children}</body></html> }\n')
+  writeFileSync(
+    join(app, 'app/layout.tsx'),
+    'export default function L({ children }: any) { return <html><body>{children}</body></html> }\n',
+  )
   writeFileSync(
     join(app, 'app/page.tsx'),
     "import * as a from '../actions'\nexport default function P() { return <main>{Object.keys(a).length}</main> }\n",

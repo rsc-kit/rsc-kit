@@ -23,13 +23,20 @@ export function toolSpawn(
 
   const unsafe = args.find((arg) => !/^[\w@./:=-]+$/.test(arg))
 
-  if (unsafe !== undefined) throw new Error(`${command} is run through the shell on Windows, and ${JSON.stringify(unsafe)} is not an argument it passes on as written.`)
+  if (unsafe !== undefined)
+    throw new Error(
+      `${command} is run through the shell on Windows, and ${JSON.stringify(unsafe)} is not an argument it passes on as written.`,
+    )
 
   return { command, args: [...args], shell: true }
 }
 
 /** spawnSync, with a package manager started the way its platform needs - see toolSpawn. */
-export function runTool(command: string, args: readonly string[], options: SpawnSyncOptions): SpawnSyncReturns<string | Buffer> {
+export function runTool(
+  command: string,
+  args: readonly string[],
+  options: SpawnSyncOptions,
+): SpawnSyncReturns<string | Buffer> {
   const how = toolSpawn(command, args)
 
   return spawnSync(how.command, how.args, { ...options, shell: how.shell })

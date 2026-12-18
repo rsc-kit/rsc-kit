@@ -16,49 +16,49 @@
  * contain; this route just renders one file per section it returns.
  */
 
-import { getIndexedTopLevel, type IndexedEntry } from "@cloudflare/nimbus-docs";
-import { config } from "virtual:nimbus/config";
+import { getIndexedTopLevel, type IndexedEntry } from '@cloudflare/nimbus-docs'
+import { config } from 'virtual:nimbus/config'
 
-export const prerender = true;
+export const prerender = true
 
 interface SectionProps {
-  slug: string;
-  label: string;
-  members: IndexedEntry[];
+  slug: string
+  label: string
+  members: IndexedEntry[]
 }
 
 export async function getStaticPaths() {
-  const { groups } = await getIndexedTopLevel();
-  return groups
-    // Versioning: hidden versions don't get a per-section llms.txt
-    // index. They're URL-reachable for direct navigation, but every
-    // agent-discovery surface should treat them as if they don't exist.
-    .filter((group) => !group.hidden)
-    .map((group) => ({
-      params: { section: group.slug },
-      props: {
-        slug: group.slug,
-        label: group.label,
-        members: group.members,
-      } as SectionProps,
-    }));
+  const { groups } = await getIndexedTopLevel()
+  return (
+    groups
+      // Versioning: hidden versions don't get a per-section llms.txt
+      // index. They're URL-reachable for direct navigation, but every
+      // agent-discovery surface should treat them as if they don't exist.
+      .filter((group) => !group.hidden)
+      .map((group) => ({
+        params: { section: group.slug },
+        props: {
+          slug: group.slug,
+          label: group.label,
+          members: group.members,
+        } as SectionProps,
+      }))
+  )
 }
 
 export async function GET({ props }: { props: SectionProps }) {
-  const { label, members } = props;
+  const { label, members } = props
 
-  const lines = [`# ${label}`, "", "## Pages", ""];
+  const lines = [`# ${label}`, '', '## Pages', '']
 
   for (const item of members) {
-    const description = item.description ? ` — ${item.description}` : "";
-    lines.push(
-      `- [${item.title}](${new URL(item.markdownUrl, config.site).href})${description}`,
-    );
+    const description = item.description ? ` — ${item.description}` : ''
+    lines.push(`- [${item.title}](${new URL(item.markdownUrl, config.site).href})${description}`)
   }
 
-  lines.push("");
+  lines.push('')
 
-  return new Response(lines.join("\n"), {
-    headers: { "Content-Type": "text/plain; charset=utf-8" },
-  });
+  return new Response(lines.join('\n'), {
+    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+  })
 }

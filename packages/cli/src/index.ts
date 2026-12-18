@@ -86,7 +86,12 @@ if (command === 'init') {
     const info = await appInfo(process.cwd())
 
     if (rest.includes('--json')) stdout.write(JSON.stringify(info) + '\n')
-    else stdout.write(Object.entries(info).map(([k, v]) => `  ${k}: ${v}`).join('\n') + '\n')
+    else
+      stdout.write(
+        Object.entries(info)
+          .map(([k, v]) => `  ${k}: ${v}`)
+          .join('\n') + '\n',
+      )
   } catch (error) {
     stdout.write(`\n  rsc-kit info: ${error instanceof Error ? error.message : String(error)}\n\n`)
     exit(1)

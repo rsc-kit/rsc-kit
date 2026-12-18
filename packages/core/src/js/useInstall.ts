@@ -1,4 +1,4 @@
-"use client";
+'use client'
 
 /**
  * Installing the app, from a button of its own.
@@ -22,65 +22,65 @@
  * app's own window.
  */
 
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore } from 'react'
 
 interface InstallPrompt extends Event {
-  prompt(): Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+  prompt(): Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 
 interface InstallState {
-  canInstall: boolean;
-  installed: boolean;
-  ios: boolean;
+  canInstall: boolean
+  installed: boolean
+  ios: boolean
 }
 
 type Captured = {
-  __rsc_install_prompt?: InstallPrompt | null;
-  __rsc_installed?: boolean;
-};
+  __rsc_install_prompt?: InstallPrompt | null
+  __rsc_installed?: boolean
+}
 
-const listeners = new Set<() => void>();
-const SERVER: InstallState = { canInstall: false, installed: false, ios: false };
-let current: InstallState = SERVER;
+const listeners = new Set<() => void>()
+const SERVER: InstallState = { canInstall: false, installed: false, ios: false }
+let current: InstallState = SERVER
 
 function standalone(): boolean {
   return (
-    window.matchMedia?.("(display-mode: standalone)").matches === true ||
+    window.matchMedia?.('(display-mode: standalone)').matches === true ||
     (navigator as { standalone?: boolean }).standalone === true
-  );
+  )
 }
 
 function onIos(): boolean {
   return (
     /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     // iPadOS asks for the desktop site and says it is a Mac.
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
-  );
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  )
 }
 
 /** The snapshot, replaced only when something changed - useSyncExternalStore compares by identity. */
 function read(): InstallState {
-  const w = window as unknown as Captured;
-  const installed = w.__rsc_installed === true || standalone();
+  const w = window as unknown as Captured
+  const installed = w.__rsc_installed === true || standalone()
   const next: InstallState = {
     canInstall: !installed && w.__rsc_install_prompt != null,
     installed,
     ios: !installed && onIos(),
-  };
-
-  if (next.canInstall !== current.canInstall || next.installed !== current.installed || next.ios !== current.ios) {
-    current = next;
   }
 
-  return current;
+  if (next.canInstall !== current.canInstall || next.installed !== current.installed || next.ios !== current.ios) {
+    current = next
+  }
+
+  return current
 }
 
 function notify(): void {
-  for (const listener of listeners) listener();
+  for (const listener of listeners) listener()
 }
 
-let listening = false;
+let listening = false
 
 /**
  * The browser's own events, from the first subscriber on. Anything that came
@@ -89,29 +89,29 @@ let listening = false;
  * never listens.
  */
 function listen(): void {
-  if (listening) return;
+  if (listening) return
 
-  listening = true;
+  listening = true
 
-  const w = window as unknown as Captured;
+  const w = window as unknown as Captured
 
-  window.addEventListener("beforeinstallprompt", (event) => {
-    w.__rsc_install_prompt = event as InstallPrompt;
-    notify();
-  });
-  window.addEventListener("appinstalled", () => {
-    w.__rsc_install_prompt = null;
-    w.__rsc_installed = true;
-    notify();
-  });
-  window.matchMedia?.("(display-mode: standalone)").addEventListener?.("change", notify);
+  window.addEventListener('beforeinstallprompt', (event) => {
+    w.__rsc_install_prompt = event as InstallPrompt
+    notify()
+  })
+  window.addEventListener('appinstalled', () => {
+    w.__rsc_install_prompt = null
+    w.__rsc_installed = true
+    notify()
+  })
+  window.matchMedia?.('(display-mode: standalone)').addEventListener?.('change', notify)
 }
 
 function subscribe(listener: () => void): () => void {
-  listen();
-  listeners.add(listener);
+  listen()
+  listeners.add(listener)
 
-  return () => listeners.delete(listener);
+  return () => listeners.delete(listener)
 }
 
 /**
@@ -119,23 +119,23 @@ function subscribe(listener: () => void): () => void {
  * or `unavailable` when there is no offer to act on - on iOS, in a browser
  * that makes none, or once it has been used: an offer can be shown once.
  */
-async function install(): Promise<"accepted" | "dismissed" | "unavailable"> {
-  const w = window as unknown as Captured;
-  const offer = w.__rsc_install_prompt;
+async function install(): Promise<'accepted' | 'dismissed' | 'unavailable'> {
+  const w = window as unknown as Captured
+  const offer = w.__rsc_install_prompt
 
-  if (!offer) return "unavailable";
+  if (!offer) return 'unavailable'
 
-  w.__rsc_install_prompt = null;
-  notify();
-  await offer.prompt();
+  w.__rsc_install_prompt = null
+  notify()
+  await offer.prompt()
 
-  return (await offer.userChoice).outcome;
+  return (await offer.userChoice).outcome
 }
 
 export function useInstall(): InstallState & { install: typeof install } {
-  const state = useSyncExternalStore(subscribe, read, () => SERVER);
+  const state = useSyncExternalStore(subscribe, read, () => SERVER)
 
-  return { ...state, install };
+  return { ...state, install }
 }
 
-export default useInstall;
+export default useInstall

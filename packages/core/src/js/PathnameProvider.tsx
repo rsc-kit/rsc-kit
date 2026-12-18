@@ -1,4 +1,4 @@
-"use client";
+'use client'
 
 /**
  * The url the server rendered, handed to the client hooks.
@@ -13,12 +13,12 @@
  * in the same process, and a variable would hand one page the other's url.
  */
 
-import { createContext, useContext, useEffect } from "react";
-import type { ReactNode } from "react";
+import { createContext, useContext, useEffect } from 'react'
+import type { ReactNode } from 'react'
 
 // "/" with no provider at all - a component rendered outside the tree, a test.
 // null from a provider means the url is not known: see below.
-const PathnameContext = createContext<string | null>("/");
+const PathnameContext = createContext<string | null>('/')
 
 /**
  * `value` is null where the url is not known: the shell of a route that
@@ -37,15 +37,15 @@ export function PathnameProvider({ value, children }: { value: string | null; ch
   // global rather than a module, because this component and the runtime
   // are bundled apart.
   useEffect(() => {
-    const w = window as { __rsc_hydrated?: boolean; __rsc_on_hydrated?: () => void };
+    const w = window as { __rsc_hydrated?: boolean; __rsc_on_hydrated?: () => void }
 
-    if (w.__rsc_hydrated) return;
+    if (w.__rsc_hydrated) return
 
-    w.__rsc_hydrated = true;
-    w.__rsc_on_hydrated?.();
-  }, []);
+    w.__rsc_hydrated = true
+    w.__rsc_on_hydrated?.()
+  }, [])
 
-  return <PathnameContext.Provider value={value}>{children}</PathnameContext.Provider>;
+  return <PathnameContext.Provider value={value}>{children}</PathnameContext.Provider>
 }
 
 /**
@@ -54,5 +54,5 @@ export function PathnameProvider({ value, children }: { value: string | null; ch
  * live url is usePathname's, from the browser.
  */
 export function useRenderedPathname(): string {
-  return useContext(PathnameContext) ?? "";
+  return useContext(PathnameContext) ?? ''
 }

@@ -39,7 +39,9 @@ beforeEach(() => {
     )
   setDeserializer(async (stream: ReadableStream) => await new Response(stream).text())
   setCallServer(async () => null)
-  setNavigateHandler((_tree, key, _depth, inPlaceOf, keepsPrevious) => void shown.push({ key, inPlaceOf, keepsPrevious }))
+  setNavigateHandler(
+    (_tree, key, _depth, inPlaceOf, keepsPrevious) => void shown.push({ key, inPlaceOf, keepsPrevious }),
+  )
   setRestoreHandler(() => false)
   setInterceptManifest([])
   setHeldLayouts([])

@@ -53,7 +53,10 @@ describe('create --pwa', () => {
     // Static: a fallback renders with no request to render it for.
     const offline = readFileSync(join(dir, 'src/app/offline/page.tsx'), 'utf-8')
 
-    const code = offline.split('\n').filter((line) => !line.trimStart().startsWith('//')).join('\n')
+    const code = offline
+      .split('\n')
+      .filter((line) => !line.trimStart().startsWith('//'))
+      .join('\n')
 
     expect(code).not.toMatch(/cookies\(|headers\(|import /)
 

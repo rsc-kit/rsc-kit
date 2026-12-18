@@ -30,7 +30,8 @@ interface HostForms {
 function hostForms(): HostForms {
   const forms = (globalThis as Record<symbol, unknown>)[Symbol.for('rsc-kit.host-forms')] as HostForms | undefined
 
-  if (!forms) throw new Error('[forms] a form with an action needs the rsc-kit server entry, which says what the backend takes')
+  if (!forms)
+    throw new Error('[forms] a form with an action needs the rsc-kit server entry, which says what the backend takes')
 
   return forms
 }
@@ -47,7 +48,10 @@ export function targetOf(action: HostAction): string | null {
  * the form first draws, by which time the server entry has run.
  */
 export function hostSchema(action: HostAction): FormSchema {
-  return standardSchema((value) => ({ value: value as Record<string, unknown> }), () => hostForms().inputs[targetOf(action) ?? ''])
+  return standardSchema(
+    (value) => ({ value: value as Record<string, unknown> }),
+    () => hostForms().inputs[targetOf(action) ?? ''],
+  )
 }
 
 /**
@@ -62,7 +66,11 @@ export interface Caller {
 }
 
 /** A form must be able to draw what it was given, or say so rather than draw a text box. */
-export function requireDrawable(caller: string | Caller, action: HostAction, overrides: Record<string, FieldOverride | undefined>): void {
+export function requireDrawable(
+  caller: string | Caller,
+  action: HostAction,
+  overrides: Record<string, FieldOverride | undefined>,
+): void {
   const { name, key } = typeof caller === 'string' ? { name: `[forms] the form ${caller}`, key: false } : caller
   const target = targetOf(action)
 
@@ -73,7 +81,8 @@ export function requireDrawable(caller: string | Caller, action: HostAction, ove
     )
   }
 
-  const input = hostForms().inputs[target] as { properties?: Record<string, Record<string, unknown>>; 'x-key'?: boolean } | undefined
+  const input = hostForms().inputs[target] as
+    { properties?: Record<string, Record<string, unknown>>; 'x-key'?: boolean } | undefined
 
   if (!input) {
     if (Object.keys(overrides).length > 0 && !key) return
@@ -82,7 +91,9 @@ export function requireDrawable(caller: string | Caller, action: HostAction, ove
       `${name} calls ${target}, and the backend does not say it takes one object with named fields` +
         (key ? " and the record's key after it" : '') +
         '. Take a FormRequest in Laravel or a struct in Go' +
-        (key ? ', then the key: update(UpdateProductRequest $request, string $product).' : ', or list every field in fields.'),
+        (key
+          ? ', then the key: update(UpdateProductRequest $request, string $product).'
+          : ', or list every field in fields.'),
     )
   }
 
@@ -94,12 +105,16 @@ export function requireDrawable(caller: string | Caller, action: HostAction, ove
   }
 
   if (!key && input['x-key']) {
-    throw new Error(`${name} calls ${target} with the values alone, and it takes a record's key after them. Use it as a panel's update.`)
+    throw new Error(
+      `${name} calls ${target} with the values alone, and it takes a record's key after them. Use it as a panel's update.`,
+    )
   }
 
   for (const [field, schema] of Object.entries(input.properties ?? {})) {
     if (!schema.type && !schema.enum && !schema.anyOf && !overrides[field]?.type) {
-      throw new Error(`${name} cannot tell what ${target}'s ${field} is, which a file or an open type would be. Say it in fields.`)
+      throw new Error(
+        `${name} cannot tell what ${target}'s ${field} is, which a file or an open type would be. Say it in fields.`,
+      )
     }
   }
 }

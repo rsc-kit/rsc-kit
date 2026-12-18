@@ -4,7 +4,21 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, useTransition } f
 import type { ReactNode } from 'react'
 import Link from '@rsc-kit/core/Link'
 import { visit } from '@rsc-kit/core/router'
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Copy, Download, MoreHorizontal, Pencil, Search, Trash2, X } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  Columns3,
+  Copy,
+  Download,
+  MoreHorizontal,
+  Pencil,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react'
 import type { Filter } from '../resource.js'
 import type { TableBulkAction, TableProps, TableQuery, TableRowData } from '../admin/theme.js'
 import { Button } from './components/ui/button.js'
@@ -35,7 +49,8 @@ const ConfirmDialog = lazy(() => import('./table-confirm.js').then((module) => (
 const InputSheet = lazy(() => import('./quick-create.js').then((module) => ({ default: module.QuickCreateSheet })))
 
 /** What is asked before it happens: one row's delete, or an action over the ticked rows. */
-export type Confirming = { id: string } | { action: TableBulkAction; ids: string[] } | { action: TableBulkAction; row: string }
+export type Confirming =
+  { id: string } | { action: TableBulkAction; ids: string[] } | { action: TableBulkAction; row: string }
 
 /**
  * Every resource's table. One component for both modes, so a table looks and
@@ -73,8 +88,12 @@ export function DataTable({
   const [q, setQ] = useState(query.q)
   const [chosen, setChosen] = useState<Record<string, string>>(query.filters)
   // Read in client mode only, where it starts from the url's: a server-mode table's sort is the url's alone.
-  const [sorting, setSorting] = useState<{ key: string; desc: boolean } | null>(query.sort ? { key: query.sort, desc: query.dir === 'desc' } : null)
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set(columns.filter((column) => !column.visible).map((column) => column.key)))
+  const [sorting, setSorting] = useState<{ key: string; desc: boolean } | null>(
+    query.sort ? { key: query.sort, desc: query.dir === 'desc' } : null,
+  )
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(
+    () => new Set(columns.filter((column) => !column.visible).map((column) => column.key)),
+  )
   const [pageIndex, setPageIndex] = useState(0)
   const [confirming, setConfirming] = useState<Confirming | null>(null)
   // The dialog stays mounted once asked for, so it can animate closed.
@@ -135,8 +154,21 @@ export function DataTable({
     const searchable = columns.filter((column) => column.searchable).map((column) => column.key)
     const found = rows.filter(
       (row) =>
-        Object.entries(chosen).every(([key, value]) => !value || matches(filters.find((filter) => filter.key === key), row.values[key], value)) &&
-        (!needle || searchable.some((key) => String(row.values[key] ?? '').toLowerCase().includes(needle))),
+        Object.entries(chosen).every(
+          ([key, value]) =>
+            !value ||
+            matches(
+              filters.find((filter) => filter.key === key),
+              row.values[key],
+              value,
+            ),
+        ) &&
+        (!needle ||
+          searchable.some((key) =>
+            String(row.values[key] ?? '')
+              .toLowerCase()
+              .includes(needle),
+          )),
     )
 
     if (!sorting) return found
@@ -146,7 +178,9 @@ export function DataTable({
     return found.sort((a, b) => (desc ? -1 : 1) * compare(a.values[key], b.values[key]))
   }, [server, rows, q, chosen, columns, sorting, filters])
 
-  const pageCount = server ? Math.max(1, Math.ceil((total ?? 0) / perPage)) : Math.max(1, Math.ceil(visible.length / perPage))
+  const pageCount = server
+    ? Math.max(1, Math.ceil((total ?? 0) / perPage))
+    : Math.max(1, Math.ceil(visible.length / perPage))
   // A search that leaves fewer pages than the one being shown shows the last.
   const index = Math.min(pageIndex, pageCount - 1)
   const pageRows = server ? rows : visible.slice(index * perPage, (index + 1) * perPage)
@@ -179,7 +213,8 @@ export function DataTable({
     })
 
   /** The row's own actions, in the order the resource lists them. */
-  const offeredTo = (row: TableRowData) => (rowActions?.actions ?? []).filter((action) => row.actions?.includes(action.name))
+  const offeredTo = (row: TableRowData) =>
+    (rowActions?.actions ?? []).filter((action) => row.actions?.includes(action.name))
 
   const searchable = columns.some((column) => column.searchable)
   const hasActions = rows.some((row) => row.edit || row.duplicate || remove || offeredTo(row).length > 0)
@@ -298,7 +333,10 @@ export function DataTable({
                 const Arrow = sorted === 'asc' ? ArrowUp : sorted === 'desc' ? ArrowDown : ArrowUpDown
 
                 return (
-                  <TableHead key={column.key} aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}>
+                  <TableHead
+                    key={column.key}
+                    aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : undefined}
+                  >
                     {!column.sortable ? (
                       column.label
                     ) : server ? (
@@ -307,13 +345,25 @@ export function DataTable({
                         size="sm"
                         className="-ml-2.5 h-8"
                         nativeButton={false}
-                        render={<Link href={urlFor({ sort: column.key, dir: sorted === 'asc' ? 'desc' : 'asc', page: 1 }) as never} replace />}
+                        render={
+                          <Link
+                            href={
+                              urlFor({ sort: column.key, dir: sorted === 'asc' ? 'desc' : 'asc', page: 1 }) as never
+                            }
+                            replace
+                          />
+                        }
                       >
                         {column.label}
                         <Arrow className={sorted ? undefined : 'text-muted-foreground/60'} />
                       </Button>
                     ) : (
-                      <Button variant="ghost" size="sm" className="-ml-2.5 h-8" onClick={() => setSorting({ key: column.key, desc: sorted === 'asc' })}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="-ml-2.5 h-8"
+                        onClick={() => setSorting({ key: column.key, desc: sorted === 'asc' })}
+                      >
                         {column.label}
                         <Arrow className={sorted ? undefined : 'text-muted-foreground/60'} />
                       </Button>
@@ -334,7 +384,11 @@ export function DataTable({
                 <TableRow key={row.id} data-state={selected.has(row.id) ? 'selected' : undefined}>
                   {bulk && (
                     <TableCell>
-                      <Checkbox aria-label={messages.selectRow} checked={selected.has(row.id)} onCheckedChange={(on) => tick([row.id], on)} />
+                      <Checkbox
+                        aria-label={messages.selectRow}
+                        checked={selected.has(row.id)}
+                        onCheckedChange={(on) => tick([row.id], on)}
+                      />
                     </TableCell>
                   )}
                   {shownColumns.map((column) => (
@@ -363,7 +417,10 @@ export function DataTable({
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={shownColumns.length + (hasActions ? 1 : 0) + (bulk ? 1 : 0)} className="h-24 text-center text-muted-foreground">
+                <TableCell
+                  colSpan={shownColumns.length + (hasActions ? 1 : 0) + (bulk ? 1 : 0)}
+                  className="h-24 text-center text-muted-foreground"
+                >
                   {format(messages.noRecords, named)}
                 </TableCell>
               </TableRow>
@@ -390,22 +447,24 @@ export function DataTable({
                 {action.label}
               </Button>
             ))}
-            <Button size="icon-sm" variant="ghost" aria-label={messages.clearSelection} disabled={running} onClick={() => setSelected(new Set())}>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={messages.clearSelection}
+              disabled={running}
+              onClick={() => setSelected(new Set())}
+            >
               <X />
             </Button>
           </div>
         ) : count === null ? (
           <span />
         ) : (
-          <p className="text-sm text-muted-foreground">
-            {format(messages.count, counted(count, noun.one, noun.many))}
-          </p>
+          <p className="text-sm text-muted-foreground">{format(messages.count, counted(count, noun.one, noun.many))}</p>
         )}
         <div className="flex items-center gap-2">
           {!cursors && (
-            <span className="text-sm text-muted-foreground">
-              {format(messages.page, { page, pages: pageCount })}
-            </span>
+            <span className="text-sm text-muted-foreground">{format(messages.page, { page, pages: pageCount })}</span>
           )}
           {server && cursors ? (
             <>
@@ -427,10 +486,22 @@ export function DataTable({
             </>
           ) : (
             <>
-              <Button variant="outline" size="icon-sm" aria-label={messages.previousPage} disabled={index === 0} onClick={() => setPageIndex(index - 1)}>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label={messages.previousPage}
+                disabled={index === 0}
+                onClick={() => setPageIndex(index - 1)}
+              >
                 <ChevronLeft />
               </Button>
-              <Button variant="outline" size="icon-sm" aria-label={messages.nextPage} disabled={index >= pageCount - 1} onClick={() => setPageIndex(index + 1)}>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label={messages.nextPage}
+                disabled={index >= pageCount - 1}
+                onClick={() => setPageIndex(index + 1)}
+              >
                 <ChevronRight />
               </Button>
             </>
@@ -487,7 +558,17 @@ function Pager({ to, label, children }: { to: string | null; label: string; chil
     )
   }
 
-  return <Button variant="outline" size="icon-sm" aria-label={label} nativeButton={false} render={<Link href={to as never} replace />}>{children}</Button>
+  return (
+    <Button
+      variant="outline"
+      size="icon-sm"
+      aria-label={label}
+      nativeButton={false}
+      render={<Link href={to as never} replace />}
+    >
+      {children}
+    </Button>
+  )
 }
 
 function RowActions({
@@ -524,7 +605,12 @@ function RowActions({
           </DropdownMenuItem>
         )}
         {actions.map((action) => (
-          <DropdownMenuItem key={action.name} disabled={busy} {...(action.destructive ? { variant: 'destructive' as const } : {})} onClick={() => onAction(action)}>
+          <DropdownMenuItem
+            key={action.name}
+            disabled={busy}
+            {...(action.destructive ? { variant: 'destructive' as const } : {})}
+            onClick={() => onAction(action)}
+          >
             {action.label}
           </DropdownMenuItem>
         ))}
@@ -547,7 +633,10 @@ function RowActions({
  */
 function matches(filter: Filter | undefined, cell: unknown, value: string): boolean {
   if (!filter) return true
-  if (filter.type === 'text') return String(cell ?? '').toLowerCase().includes(value.toLowerCase())
+  if (filter.type === 'text')
+    return String(cell ?? '')
+      .toLowerCase()
+      .includes(value.toLowerCase())
 
   if (filter.type === 'dateRange') {
     const day = typeof cell === 'string' && /^\d{4}-\d{2}-\d{2}/.test(cell) ? cell.slice(0, 10) : null

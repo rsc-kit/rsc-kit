@@ -26,7 +26,10 @@ type Thing = { id: number; name: string }
 const form = z.object({ name: z.string() })
 const everything = { dir: 'asc' as const, page: 1, perPage: null, filters: {}, searchable: [] }
 
-function things(can: Partial<Record<'create' | 'update' | 'delete', Permission>>, bulkActions: BulkAction<Thing>[] = []) {
+function things(
+  can: Partial<Record<'create' | 'update' | 'delete', Permission>>,
+  bulkActions: BulkAction<Thing>[] = [],
+) {
   const source = memorySource<Thing, z.infer<typeof form>>(
     [
       { id: 1, name: 'one' },
@@ -36,7 +39,19 @@ function things(can: Partial<Record<'create' | 'update' | 'delete', Permission>>
     (id, values) => ({ id, ...values }),
   )
 
-  return { source, resource: defineResource<Thing>()({ name: 'things', key: 'id', title: 'name', source, table: (col) => [col.text('name')], form, can, bulkActions }) }
+  return {
+    source,
+    resource: defineResource<Thing>()({
+      name: 'things',
+      key: 'id',
+      title: 'name',
+      source,
+      table: (col) => [col.text('name')],
+      form,
+      can,
+      bulkActions,
+    }),
+  }
 }
 
 /** As a request does: flash, revalidate and the panel's reads all want one. */
@@ -44,9 +59,14 @@ const visit = <T,>(run: () => Promise<T>) => withRequest(new Request('http://pan
 
 // The saves that are let through flash a toast, which wants a response no
 // test has; what they did is read from the source instead.
-const settle = (promise: Promise<unknown>) => promise.then(() => undefined, () => undefined)
+const settle = (promise: Promise<unknown>) =>
+  promise.then(
+    () => undefined,
+    () => undefined,
+  )
 
-const names = async (source: ReturnType<typeof things>['source']) => (await source.list(everything, { tenant: null })).rows.map((row) => row.name)
+const names = async (source: ReturnType<typeof things>['source']) =>
+  (await source.list(everything, { tenant: null })).rows.map((row) => row.name)
 
 const post = (values: Record<string, string>) => {
   const data = new FormData()
@@ -57,7 +77,11 @@ const post = (values: Record<string, string>) => {
 }
 
 /** What the panel handed its theme: each themed piece's props, the async parts awaited. */
-async function drawnBy(node: ReactNode, drawn: Map<string, Record<string, unknown>>, themed: Map<unknown, string>): Promise<void> {
+async function drawnBy(
+  node: ReactNode,
+  drawn: Map<string, Record<string, unknown>>,
+  themed: Map<unknown, string>,
+): Promise<void> {
   if (Array.isArray(node)) {
     for (const child of node) await drawnBy(child, drawn, themed)
     return
@@ -80,7 +104,13 @@ async function drawnBy(node: ReactNode, drawn: Map<string, Record<string, unknow
   for (const value of Object.values(props)) await drawnBy(value as ReactNode, drawn, themed)
 }
 
-async function page(path: string, resource: ReturnType<typeof things>['resource'], render: 'Index' | 'Create' | 'Edit', params: Record<string, string>, authorize?: Authorize) {
+async function page(
+  path: string,
+  resource: ReturnType<typeof things>['resource'],
+  render: 'Index' | 'Create' | 'Edit',
+  params: Record<string, string>,
+  authorize?: Authorize,
+) {
   const captured: AdminTheme = { ...theme }
   const themed = new Map<unknown, string>()
 
@@ -94,7 +124,13 @@ async function page(path: string, resource: ReturnType<typeof things>['resource'
   const drawn = new Map<string, Record<string, unknown>>()
   const Page = panel[render] as (props: unknown) => ReactNode
 
-  await visit(() => drawnBy(Page({ params: Promise.resolve(params), searchParams: Promise.resolve({ dir: 'asc', page: 1 }) }), drawn, themed))
+  await visit(() =>
+    drawnBy(
+      Page({ params: Promise.resolve(params), searchParams: Promise.resolve({ dir: 'asc', page: 1 }) }),
+      drawn,
+      themed,
+    ),
+  )
 
   return { panel, drawn }
 }
@@ -120,8 +156,12 @@ describe("a resource's can", () => {
 
     definePanel({ theme, path: '/p-fn', resources: [resource] })
 
-    await expect(saveRecord('/p-fn', 'things', null, post({ name: 'three' }))).rejects.toThrow('not allowed to create things')
-    await expect(saveRecord('/p-fn', 'things', '1', post({ name: 'uno' }))).rejects.toThrow('not allowed to edit things')
+    await expect(saveRecord('/p-fn', 'things', null, post({ name: 'three' }))).rejects.toThrow(
+      'not allowed to create things',
+    )
+    await expect(saveRecord('/p-fn', 'things', '1', post({ name: 'uno' }))).rejects.toThrow(
+      'not allowed to edit things',
+    )
     expect(await names(source)).toEqual(['one', 'two'])
 
     role = 'member'
@@ -131,7 +171,9 @@ describe("a resource's can", () => {
 
   test('a bulk action whose can says no is refused and never runs', async () => {
     const ran: Thing[][] = []
-    const { resource } = things({}, [{ name: 'archive', label: 'Archive', can: false, run: (rows) => void ran.push(rows) }])
+    const { resource } = things({}, [
+      { name: 'archive', label: 'Archive', can: false, run: (rows) => void ran.push(rows) },
+    ])
 
     definePanel({ theme, path: '/p-bulk', resources: [resource] })
 
@@ -162,7 +204,10 @@ describe("a resource's can", () => {
     const table = drawn.get('Table')!
 
     expect(drawn.get('Index')!.create).toEqual({ href: '/p-ui-all/things/new', label: 'New thing' })
-    expect((table.rows as { edit?: string }[]).map((row) => row.edit)).toEqual(['/p-ui-all/things/1', '/p-ui-all/things/2'])
+    expect((table.rows as { edit?: string }[]).map((row) => row.edit)).toEqual([
+      '/p-ui-all/things/1',
+      '/p-ui-all/things/2',
+    ])
     expect(table.remove).toBeDefined()
     expect((table.bulk as { actions: { name: string }[] }).actions.map((action) => action.name)).toEqual(['delete'])
   })
@@ -188,29 +233,53 @@ describe("a resource's can", () => {
 
   test('is said once: read-only, or what may be done, not both, and only of create, update and delete', () => {
     const define = (extra: Record<string, unknown>) => () =>
-      defineResource<Thing>()({ name: 'odd', key: 'id', title: 'name', source: memorySource<Thing, z.infer<typeof form>>([], 'id', (id, values) => ({ id, ...values })), table: () => [], form, ...extra })
+      defineResource<Thing>()({
+        name: 'odd',
+        key: 'id',
+        title: 'name',
+        source: memorySource<Thing, z.infer<typeof form>>([], 'id', (id, values) => ({ id, ...values })),
+        table: () => [],
+        form,
+        ...extra,
+      })
 
-    expect(define({ readOnly: true, can: { delete: false } })).toThrow('read-only, so nobody may create, edit or delete it')
+    expect(define({ readOnly: true, can: { delete: false } })).toThrow(
+      'read-only, so nobody may create, edit or delete it',
+    )
     expect(define({ can: { publish: false } })).toThrow('can.publish is not one of create, update, delete')
     expect(define({ can: { delete: 'owner' } })).toThrow('can.delete is true, false or a function')
-    expect(define({ bulkActions: [{ name: 'a', label: 'A', can: 'yes', run: () => {} }] })).toThrow("the bulk action a's can is true, false or a function")
+    expect(define({ bulkActions: [{ name: 'a', label: 'A', can: 'yes', run: () => {} }] })).toThrow(
+      "the bulk action a's can is true, false or a function",
+    )
   })
 })
 
 describe("the panel's authorize, asked about one resource", () => {
   // One policy for the whole panel - a role table, Laravel's Gate - instead
   // of a can on every resource. It is asked first; a resource's can after.
-  const policy = (refuse: (ask: PanelAsk) => boolean, asked: PanelAsk[] = []): Authorize => (_, ask) => (ask ? (asked.push(ask), !refuse(ask)) : true)
+  const policy =
+    (refuse: (ask: PanelAsk) => boolean, asked: PanelAsk[] = []): Authorize =>
+    (_, ask) =>
+      ask ? (asked.push(ask), !refuse(ask)) : true
 
   test('is asked about each operation, and its no is a no however the resource says yes', async () => {
     const asked: PanelAsk[] = []
     const { source, resource } = things({}, [{ name: 'archive', label: 'Archive', run: () => {} }])
 
-    definePanel({ theme, path: '/pa-ops', resources: [resource], authorize: policy((ask) => ask.operation === 'delete' || ask.operation === 'action', asked) })
+    definePanel({
+      theme,
+      path: '/pa-ops',
+      resources: [resource],
+      authorize: policy((ask) => ask.operation === 'delete' || ask.operation === 'action', asked),
+    })
 
     await expect(visit(() => deleteRecord('/pa-ops', 'things', '1'))).rejects.toThrow('not allowed to delete things')
-    await expect(visit(() => bulkRecords('/pa-ops', 'things', 'delete', ['1']))).rejects.toThrow('not allowed to delete things')
-    await expect(visit(() => bulkRecords('/pa-ops', 'things', 'archive', ['1']))).rejects.toThrow('not allowed to Archive')
+    await expect(visit(() => bulkRecords('/pa-ops', 'things', 'delete', ['1']))).rejects.toThrow(
+      'not allowed to delete things',
+    )
+    await expect(visit(() => bulkRecords('/pa-ops', 'things', 'archive', ['1']))).rejects.toThrow(
+      'not allowed to Archive',
+    )
     expect(await names(source)).toEqual(['one', 'two'])
 
     await settle(visit(() => saveRecord('/pa-ops', 'things', '1', post({ name: 'uno' }))))
@@ -222,7 +291,13 @@ describe("the panel's authorize, asked about one resource", () => {
 
   test('what it refuses is not drawn', async () => {
     const { resource } = things({}, [{ name: 'archive', label: 'Archive', run: () => {} }])
-    const { drawn } = await page('/pa-ui', resource, 'Index', { resource: 'things' }, policy((ask) => ask.operation !== 'view' && ask.operation !== 'action'))
+    const { drawn } = await page(
+      '/pa-ui',
+      resource,
+      'Index',
+      { resource: 'things' },
+      policy((ask) => ask.operation !== 'view' && ask.operation !== 'action'),
+    )
     const table = drawn.get('Table')!
 
     expect(drawn.get('Index')!.create).toBeUndefined()
@@ -233,9 +308,27 @@ describe("the panel's authorize, asked about one resource", () => {
 
   test('a resource it may not view is gone: no link, a 404, and no action on it', async () => {
     const { source, resource } = things({})
-    const shown = defineResource<Thing>()({ name: 'others', key: 'id', title: 'name', source: memorySource<Thing, z.infer<typeof form>>([], 'id', (id, values) => ({ id, ...values })), table: (col) => [col.text('name')], form })
-    const panel = definePanel({ theme, path: '/pa-view', resources: [resource, shown], authorize: policy((ask) => ask.resource === 'things' && ask.operation === 'view') })
-    const refused = (run: () => unknown) => Promise.resolve().then(run).then(() => false, (error) => isNotFoundSignal(error))
+    const shown = defineResource<Thing>()({
+      name: 'others',
+      key: 'id',
+      title: 'name',
+      source: memorySource<Thing, z.infer<typeof form>>([], 'id', (id, values) => ({ id, ...values })),
+      table: (col) => [col.text('name')],
+      form,
+    })
+    const panel = definePanel({
+      theme,
+      path: '/pa-view',
+      resources: [resource, shown],
+      authorize: policy((ask) => ask.resource === 'things' && ask.operation === 'view'),
+    })
+    const refused = (run: () => unknown) =>
+      Promise.resolve()
+        .then(run)
+        .then(
+          () => false,
+          (error) => isNotFoundSignal(error),
+        )
 
     expect(await refused(() => visit(() => panel.middleware({ resource: 'things' })))).toBe(true)
     expect(await refused(() => visit(() => panel.middleware({ resource: 'others' })))).toBe(false)
@@ -248,6 +341,8 @@ describe("the panel's authorize, asked about one resource", () => {
     const { drawn } = await page('/pa-plain', resource, 'Index', { resource: 'things' }, () => true)
 
     expect(drawn.get('Index')!.create).toEqual({ href: '/pa-plain/things/new', label: 'New thing' })
-    expect((drawn.get('Table')!.bulk as { actions: { name: string }[] }).actions.map((action) => action.name)).toEqual(['delete'])
+    expect((drawn.get('Table')!.bulk as { actions: { name: string }[] }).actions.map((action) => action.name)).toEqual([
+      'delete',
+    ])
   })
 })

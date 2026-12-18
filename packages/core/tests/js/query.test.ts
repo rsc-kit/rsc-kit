@@ -43,9 +43,7 @@ describe('declaring a read', () => {
   })
 
   test('a query may widen, per query', () => {
-    expect(queryCacheControl(open.query(async () => 1, { cache: 'public', maxAge: 60 }))).toBe(
-      'public, max-age=60',
-    )
+    expect(queryCacheControl(open.query(async () => 1, { cache: 'public', maxAge: 60 }))).toBe('public, max-age=60')
   })
 })
 
@@ -176,9 +174,7 @@ describe('sending a read', () => {
   })
 
   test('a bound reference is refused rather than quietly posted', async () => {
-    const bound = (() => Promise.resolve('never claimed')) as never as (
-      ...a: never[]
-    ) => Promise<unknown>
+    const bound = (() => Promise.resolve('never claimed')) as never as (...a: never[]) => Promise<unknown>
 
     expect(() => fetchQuery(bound, [])).toThrow('bound reference')
   })
@@ -395,7 +391,10 @@ describe('what the browser is given when a read refuses', () => {
 
   test('and a plain-text failure still says something useful', async () => {
     globalThis.fetch = (async () =>
-      new Response('Database unavailable', { status: 500, headers: { 'X-RSC-Answered': '1' } })) as unknown as typeof fetch
+      new Response('Database unavailable', {
+        status: 500,
+        headers: { 'X-RSC-Answered': '1' },
+      })) as unknown as typeof fetch
 
     await expect(fetchQuery(reference('m#read'), [])).rejects.toThrow('Database unavailable')
   })
@@ -428,7 +427,10 @@ describe('an answer the app did not give', () => {
   const pending = async (read: Promise<unknown>) => {
     let settled = false
 
-    read.then(() => (settled = true), () => (settled = true))
+    read.then(
+      () => (settled = true),
+      () => (settled = true),
+    )
     await new Promise((resolve) => setTimeout(resolve, 5))
 
     return !settled
@@ -437,7 +439,13 @@ describe('an answer the app did not give', () => {
   test('a redirect from in front of the app loads the page, and the read waits for it', async () => {
     // What a browser gives for a redirect it was told not to follow - no
     // status, no headers - and what a server runtime's fetch gives.
-    const opaque = { type: 'opaqueredirect', status: 0, ok: false, headers: new Headers(), body: null } as unknown as Response
+    const opaque = {
+      type: 'opaqueredirect',
+      status: 0,
+      ok: false,
+      headers: new Headers(),
+      body: null,
+    } as unknown as Response
 
     for (const response of [() => opaque, () => new Response(null, { status: 302, headers: { Location: '/login' } })]) {
       window.location.href += '#again'
@@ -472,11 +480,20 @@ describe('an answer the app did not give', () => {
   })
 
   test("the app's own refusal is the read's to report", async () => {
-    answering(() => new Response(JSON.stringify({ message: 'Sign in first' }), { status: 401, headers: { 'X-RSC-Answered': '1' } }))
+    answering(
+      () =>
+        new Response(JSON.stringify({ message: 'Sign in first' }), { status: 401, headers: { 'X-RSC-Answered': '1' } }),
+    )
     await expect(fetchQuery(reference('m#read'), [])).rejects.toThrow('Sign in first')
 
     // A backend's own 404 is not a stale tab.
-    answering(() => new Response(JSON.stringify({ message: 'No longer exists' }), { status: 404, headers: { 'X-RSC-Answered': '1' } }))
+    answering(
+      () =>
+        new Response(JSON.stringify({ message: 'No longer exists' }), {
+          status: 404,
+          headers: { 'X-RSC-Answered': '1' },
+        }),
+    )
     await expect(fetchQuery(reference('m#read'), [])).rejects.toThrow('No longer exists')
 
     expect(reloads).toBe(0)

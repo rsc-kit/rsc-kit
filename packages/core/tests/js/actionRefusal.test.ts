@@ -70,7 +70,9 @@ describe('refuse()', () => {
   })
 
   test('a read keeps the message, and carries the checked data on the error', async () => {
-    const read = action.refusal(z.object({ plan: z.string() })).query(async () => refuse('Upgrade to see this', { plan: 'pro' }))
+    const read = action
+      .refusal(z.object({ plan: z.string() }))
+      .query(async () => refuse('Upgrade to see this', { plan: 'pro' }))
     const error = (await read().catch((e) => e)) as Error & { refusal?: unknown }
 
     expect(error.message).toBe('Upgrade to see this')
@@ -80,13 +82,17 @@ describe('refuse()', () => {
 
 describe('a backend refusal with data', () => {
   const reply = (body: unknown, status: number) =>
-    (async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })) as never
+    (async () =>
+      new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })) as never
 
   test('reaches the action as its own refusal, checked against the same schema', async () => {
     const call = httpHostCalls({
       endpoint: 'http://backend.test/_rsc/call',
       secret: 's',
-      fetch: reply({ error: 'Still in use', refusalStatus: 409, refusalData: { blockers: [{ id: 3, href: '/orders/3' }] } }, 409),
+      fetch: reply(
+        { error: 'Still in use', refusalStatus: 409, refusalData: { blockers: [{ id: 3, href: '/orders/3' }] } },
+        409,
+      ),
     })
     const remove = action.refusal(blockers).handler(async () => call('Projects.delete', 1))
 
@@ -137,7 +143,8 @@ describe('a backend refusal with data', () => {
 
 describe('turned away by the backend', () => {
   const reply = (body: unknown, status: number) =>
-    (async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })) as never
+    (async () =>
+      new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })) as never
   const backend = (body: unknown, status: number) =>
     httpHostCalls({ endpoint: 'http://backend.test/_rsc/call', secret: 's', fetch: reply(body, status) })
 
@@ -165,7 +172,10 @@ describe('turned away by the backend', () => {
   }
 
   test('a read refused with a status answers that status, its message and its checked data', async () => {
-    const call = backend({ error: 'Over your plan', refusalStatus: 402, refusalData: { plan: 'free', secret: 'x' } }, 402)
+    const call = backend(
+      { error: 'Over your plan', refusalStatus: 402, refusalData: { plan: 'free', secret: 'x' } },
+      402,
+    )
     const read = action.refusal(z.object({ plan: z.string() })).query(async () => call('Reports.show', 1))
 
     expect(queryRefusal(await read().catch((e) => e))).toEqual({
@@ -200,7 +210,8 @@ describe('turned away, behind a plain function', () => {
       const call = httpHostCalls({
         endpoint: 'http://backend.test/_rsc/call',
         secret: 's',
-        fetch: (async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })) as never,
+        fetch: (async () =>
+          new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })) as never,
       })
 
       expect(turnedAwayStatus(await call('Crons.run', 7).catch((e) => e))).toBe(status)

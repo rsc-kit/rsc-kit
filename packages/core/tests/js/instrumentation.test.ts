@@ -24,7 +24,16 @@ afterAll(() => {
 })
 
 async function renderInstrumented(): Promise<string> {
-  const { htmlStream } = await engine.handleRscHtmlStream('app/instrumented/page', {}, [], [], {}, {}, undefined, '/instrumented')
+  const { htmlStream } = await engine.handleRscHtmlStream(
+    'app/instrumented/page',
+    {},
+    [],
+    [],
+    {},
+    {},
+    undefined,
+    '/instrumented',
+  )
 
   return await new Response(htmlStream).text()
 }

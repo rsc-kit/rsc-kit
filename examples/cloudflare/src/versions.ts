@@ -16,7 +16,15 @@ const db = async (): Promise<D1> => ((await import('cloudflare:workers')).env as
 export const versions = () =>
   sqlVersions({
     dialect: 'sqlite',
-    query: async (text, params) => (await (await db()).prepare(text).bind(...params).all()).results,
+    query: async (text, params) =>
+      (
+        await (
+          await db()
+        )
+          .prepare(text)
+          .bind(...params)
+          .all()
+      ).results,
   })
 
 /** The stock the /live page shows, and the restock webhook changes. */

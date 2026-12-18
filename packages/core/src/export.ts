@@ -183,7 +183,8 @@ export async function exportSite(options: ExportOptions): Promise<{ pages: numbe
     if (policy) {
       const html = await read(`${key}.html`)
 
-      if (html === null) throw new Error(`Nothing to export at ${key}.html. Prerender and export must read the same output.`)
+      if (html === null)
+        throw new Error(`Nothing to export at ${key}.html. Prerender and export must read the same output.`)
 
       await write(`${dir}index.html`, withPolicyMeta(html, policyMeta(policy, await inlineHashes(html))))
     } else {
@@ -211,5 +212,3 @@ export async function exportSite(options: ExportOptions): Promise<{ pages: numbe
 
   return { pages, refused }
 }
-
-

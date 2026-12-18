@@ -21,11 +21,14 @@ function plugin(env: Record<string, string> = {}) {
   const nitroApp = {
     hooks: { hook: (name: string, fn: () => unknown) => void (name === 'close' && closeHooks.push(fn)) },
   }
-  const run = new Function('process', 'globalThis', 'console', SHUTDOWN_PLUGIN.replace('export default function', 'return function'))(
-    fakeProcess,
-    globalThis,
-    { error: (...args: unknown[]) => events.push('error ' + String(args[1])) },
-  ) as (app: typeof nitroApp) => void
+  const run = new Function(
+    'process',
+    'globalThis',
+    'console',
+    SHUTDOWN_PLUGIN.replace('export default function', 'return function'),
+  )(fakeProcess, globalThis, { error: (...args: unknown[]) => events.push('error ' + String(args[1])) }) as (
+    app: typeof nitroApp,
+  ) => void
 
   run(nitroApp)
 
@@ -33,7 +36,8 @@ function plugin(env: Record<string, string> = {}) {
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
-const shutdownHook = (fn: () => unknown) => void ((globalThis as { __rscKitShutdown?: () => unknown }).__rscKitShutdown = fn)
+const shutdownHook = (fn: () => unknown) =>
+  void ((globalThis as { __rscKitShutdown?: () => unknown }).__rscKitShutdown = fn)
 
 describe('stopping a built server', () => {
   test("on Nitro's close, after the drain: calls shutdown() and exits 0", async () => {

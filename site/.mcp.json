@@ -2,10 +2,7 @@
   "mcpServers": {
     "rsc-kit": {
       "command": "npx",
-      "args": [
-        "-y",
-        "@rsc-kit/mcp"
-      ]
+      "args": ["-y", "@rsc-kit/mcp"]
     }
   }
 }

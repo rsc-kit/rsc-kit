@@ -15,85 +15,85 @@
 // files, is bundled here. Direct dependencies only - a directive two levels
 // down is the concern of the package between, which declared it.
 
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync, openSync, readSync, closeSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync, openSync, readSync, closeSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 /** A directive at the top of a file: comments may precede it, code may not. */
-const DIRECTIVE = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*(?:'use client'|"use client")\s*;?/;
+const DIRECTIVE = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*(?:'use client'|"use client")\s*;?/
 
-const SOURCE = /\.(?:m?js|cjs|jsx)$/;
+const SOURCE = /\.(?:m?js|cjs|jsx)$/
 
 /** The most files read per package before giving up: a bound, not a budget. */
-const FILE_CAP = 3000;
+const FILE_CAP = 3000
 
 /** Enough of a file to hold a licence header and the directive after it. */
-const HEAD_BYTES = 2048;
+const HEAD_BYTES = 2048
 
 /** The packages plugin-rsc handles itself, and this one. */
-const OWN = new Set(["react", "react-dom", "react-server-dom-webpack", "@vitejs/plugin-rsc"]);
+const OWN = new Set(['react', 'react-dom', 'react-server-dom-webpack', '@vitejs/plugin-rsc'])
 
 interface PackageJson {
-  name?: string;
-  dependencies?: Record<string, string>;
-  peerDependencies?: Record<string, string>;
+  name?: string
+  dependencies?: Record<string, string>
+  peerDependencies?: Record<string, string>
 }
 
 function readJson(path: string): PackageJson | null {
   try {
-    return JSON.parse(readFileSync(path, "utf8")) as PackageJson;
+    return JSON.parse(readFileSync(path, 'utf8')) as PackageJson
   } catch {
-    return null;
+    return null
   }
 }
 
 /** Where `name` is installed, walking up from `from` the way resolution does. */
 export function packageDir(name: string, from: string): string | null {
-  let dir = from;
+  let dir = from
 
   for (;;) {
-    const candidate = join(dir, "node_modules", name);
+    const candidate = join(dir, 'node_modules', name)
 
-    if (existsSync(join(candidate, "package.json"))) return candidate;
+    if (existsSync(join(candidate, 'package.json'))) return candidate
 
-    const parent = dirname(dir);
+    const parent = dirname(dir)
 
-    if (parent === dir) return null;
+    if (parent === dir) return null
 
-    dir = parent;
+    dir = parent
   }
 }
 
 function realpathOf(path: string): string {
   try {
-    return realpathSync(path);
+    return realpathSync(path)
   } catch {
-    return path;
+    return path
   }
 }
 
 function headOf(path: string): string {
-  const fd = openSync(path, "r");
+  const fd = openSync(path, 'r')
 
   try {
-    const buffer = Buffer.alloc(HEAD_BYTES);
-    const read = readSync(fd, buffer, 0, HEAD_BYTES, 0);
+    const buffer = Buffer.alloc(HEAD_BYTES)
+    const read = readSync(fd, buffer, 0, HEAD_BYTES, 0)
 
-    return buffer.toString("utf8", 0, read);
+    return buffer.toString('utf8', 0, read)
   } finally {
-    closeSync(fd);
+    closeSync(fd)
   }
 }
 
 /** Whether any source file under `dir` opens with "use client". */
 export function hasClientDirective(dir: string): boolean {
-  return someSourceFile(dir, (path) => DIRECTIVE.test(headOf(path)));
+  return someSourceFile(dir, (path) => DIRECTIVE.test(headOf(path)))
 }
 
 /** An import of react-dom's server renderer, static or dynamic, ESM or CJS. */
-const SERVER_RENDERER_IMPORT = /["']react-dom\/server(?:\.[a-z]+)?["']/;
+const SERVER_RENDERER_IMPORT = /["']react-dom\/server(?:\.[a-z]+)?["']/
 
 /** The largest file worth reading whole for an import: a bundled dist, not a data table. */
-const WHOLE_FILE_CAP = 512 * 1024;
+const WHOLE_FILE_CAP = 512 * 1024
 
 /**
  * Whether any source file under `dir` imports react-dom/server.
@@ -107,64 +107,64 @@ const WHOLE_FILE_CAP = 512 * 1024;
 export function importsServerRenderer(dir: string): boolean {
   return someSourceFile(dir, (path) => {
     try {
-      if (statSync(path).size > WHOLE_FILE_CAP) return false;
+      if (statSync(path).size > WHOLE_FILE_CAP) return false
 
-      return SERVER_RENDERER_IMPORT.test(readFileSync(path, "utf8"));
+      return SERVER_RENDERER_IMPORT.test(readFileSync(path, 'utf8'))
     } catch {
-      return false;
+      return false
     }
-  });
+  })
 }
 
 /** Whether `test` holds for some source file under `dir`, within the cap. */
 function someSourceFile(dir: string, test: (path: string) => boolean): boolean {
-  const pending = [dir];
-  let seen = 0;
+  const pending = [dir]
+  let seen = 0
 
   while (pending.length) {
-    const current = pending.pop()!;
-    let entries: string[];
+    const current = pending.pop()!
+    let entries: string[]
 
     try {
-      entries = readdirSync(current);
+      entries = readdirSync(current)
     } catch {
-      continue;
+      continue
     }
 
     for (const entry of entries) {
-      if (entry === "node_modules" || entry.startsWith(".")) continue;
+      if (entry === 'node_modules' || entry.startsWith('.')) continue
 
-      const path = join(current, entry);
-      let stat;
+      const path = join(current, entry)
+      let stat
 
       try {
-        stat = statSync(path);
+        stat = statSync(path)
       } catch {
-        continue;
+        continue
       }
 
       if (stat.isDirectory()) {
-        pending.push(path);
-        continue;
+        pending.push(path)
+        continue
       }
 
-      if (!SOURCE.test(entry)) continue;
-      if (++seen > FILE_CAP) return false;
+      if (!SOURCE.test(entry)) continue
+      if (++seen > FILE_CAP) return false
 
       try {
-        if (test(path)) return true;
+        if (test(path)) return true
       } catch {
         // Unreadable is neither.
       }
     }
   }
 
-  return false;
+  return false
 }
 
 /** Whether a package says it uses React, as a peer or as a dependency. */
 function usesReact(manifest: PackageJson | null): boolean {
-  return !!manifest && ("react" in (manifest.peerDependencies ?? {}) || "react" in (manifest.dependencies ?? {}));
+  return !!manifest && ('react' in (manifest.peerDependencies ?? {}) || 'react' in (manifest.dependencies ?? {}))
 }
 
 /**
@@ -180,22 +180,22 @@ function usesReact(manifest: PackageJson | null): boolean {
  * a bundled package is bundled with it.
  */
 function reactDependenciesOf(dir: string, into: Set<string>, seen: Set<string>): void {
-  const manifest = readJson(join(dir, "package.json"));
+  const manifest = readJson(join(dir, 'package.json'))
 
   for (const name of Object.keys(manifest?.dependencies ?? {})) {
-    if (OWN.has(name) || seen.has(name)) continue;
+    if (OWN.has(name) || seen.has(name)) continue
 
-    seen.add(name);
+    seen.add(name)
 
     // From where the package really is: under Bun's store a symlink in the
     // app's node_modules points into .bun/<pkg>@<v>/node_modules/<pkg>, and
     // the dependency sits beside it there, not beside the symlink.
-    const depDir = packageDir(name, realpathOf(dir));
+    const depDir = packageDir(name, realpathOf(dir))
 
-    if (!depDir || !usesReact(readJson(join(depDir, "package.json")))) continue;
+    if (!depDir || !usesReact(readJson(join(depDir, 'package.json')))) continue
 
-    into.add(name);
-    reactDependenciesOf(depDir, into, seen);
+    into.add(name)
+    reactDependenciesOf(depDir, into, seen)
   }
 }
 
@@ -210,7 +210,7 @@ function reactDependenciesOf(dir: string, into: Set<string>, seen: Set<string>):
  * reaches through its dependant anyway. So: present by name, or not named.
  */
 export function traceableByName(names: readonly string[], root: string): string[] {
-  return names.filter((name) => packageDir(name, root) !== null);
+  return names.filter((name) => packageDir(name, root) !== null)
 }
 
 /**
@@ -229,7 +229,7 @@ export function traceableByName(names: readonly string[], root: string): string[
 export function polyfillsToTrace(names: readonly string[], root: string): RegExp[] {
   return names
     .filter((name) => packageEntryInGraph(root, name) !== null)
-    .map((name) => new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    .map((name) => new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
 }
 
 /**
@@ -242,39 +242,39 @@ export function polyfillsToTrace(names: readonly string[], root: string): RegExp
  * entry file is what `main` names, or index.js.
  */
 export function packageEntryInGraph(root: string, name: string, depth = 5): string | null {
-  const seen = new Set<string>();
-  let frontier = [root];
+  const seen = new Set<string>()
+  let frontier = [root]
 
   for (let level = 0; level <= depth && frontier.length; level++) {
-    const next: string[] = [];
+    const next: string[] = []
 
     for (const dir of frontier) {
-      const found = packageDir(name, realpathOf(dir));
+      const found = packageDir(name, realpathOf(dir))
 
       if (found) {
-        const manifest = readJson(join(found, "package.json")) as (PackageJson & { main?: string }) | null;
-        const entry = join(found, manifest?.main ?? "index.js");
+        const manifest = readJson(join(found, 'package.json')) as (PackageJson & { main?: string }) | null
+        const entry = join(found, manifest?.main ?? 'index.js')
 
-        return existsSync(entry) ? entry : existsSync(entry + ".js") ? entry + ".js" : null;
+        return existsSync(entry) ? entry : existsSync(entry + '.js') ? entry + '.js' : null
       }
 
-      const manifest = readJson(join(dir, "package.json"));
+      const manifest = readJson(join(dir, 'package.json'))
 
       for (const dep of Object.keys(manifest?.dependencies ?? {})) {
-        if (seen.has(dep)) continue;
+        if (seen.has(dep)) continue
 
-        seen.add(dep);
+        seen.add(dep)
 
-        const depDir = packageDir(dep, realpathOf(dir));
+        const depDir = packageDir(dep, realpathOf(dir))
 
-        if (depDir) next.push(depDir);
+        if (depDir) next.push(depDir)
       }
     }
 
-    frontier = next;
+    frontier = next
   }
 
-  return null;
+  return null
 }
 
 /**
@@ -283,29 +283,29 @@ export function packageEntryInGraph(root: string, name: string, depth = 5): stri
  * dependencies under each, which have to be bundled with it.
  */
 export function clientPackages(root: string): string[] {
-  const own = readJson(join(root, "package.json"));
+  const own = readJson(join(root, 'package.json'))
 
-  if (!own?.dependencies) return [];
+  if (!own?.dependencies) return []
 
-  const found = new Set<string>();
+  const found = new Set<string>()
 
   for (const name of Object.keys(own.dependencies)) {
-    if (OWN.has(name) || name.startsWith("@rsc-kit/")) continue;
+    if (OWN.has(name) || name.startsWith('@rsc-kit/')) continue
 
-    const dir = packageDir(name, root);
+    const dir = packageDir(name, root)
 
-    if (!dir) continue;
+    if (!dir) continue
 
-    const manifest = readJson(join(dir, "package.json"));
+    const manifest = readJson(join(dir, 'package.json'))
 
     // plugin-rsc's own rule: react as a peer, and the package is bundled already.
-    if (manifest?.peerDependencies && "react" in manifest.peerDependencies) continue;
+    if (manifest?.peerDependencies && 'react' in manifest.peerDependencies) continue
 
-    if (!hasClientDirective(dir)) continue;
+    if (!hasClientDirective(dir)) continue
 
-    found.add(name);
-    reactDependenciesOf(dir, found, new Set([name]));
+    found.add(name)
+    reactDependenciesOf(dir, found, new Set([name]))
   }
 
-  return [...found].sort();
+  return [...found].sort()
 }

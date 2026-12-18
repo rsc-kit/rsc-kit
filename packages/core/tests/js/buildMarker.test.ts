@@ -22,11 +22,17 @@ afterEach(() => {
 })
 
 test('names the compile script and the binary its --outfile writes', () => {
-  expect(compileStep(app({ compile: 'vite build && bun build --compile .output/server/compile.mjs --outfile dist/app' }))).toEqual({
+  expect(
+    compileStep(app({ compile: 'vite build && bun build --compile .output/server/compile.mjs --outfile dist/app' })),
+  ).toEqual({
     compile: 'compile',
     binary: 'dist/app',
   })
-  expect(compileStep(app({ compile: 'vite build && bun build --compile --splitting .output/server/compile.mjs --outfile dist/app' }))).toEqual({
+  expect(
+    compileStep(
+      app({ compile: 'vite build && bun build --compile --splitting .output/server/compile.mjs --outfile dist/app' }),
+    ),
+  ).toEqual({
     compile: 'compile',
     binary: 'dist/app',
   })
@@ -49,7 +55,9 @@ test('names compile:binary when there is one, which compiles without building ag
 })
 
 test('a compile that builds, with no compile:binary, is said to build twice', () => {
-  expect(compileRebuilds(app({ compile: 'bun --bun vite build && bun build --compile x.mjs --outfile dist/app' }))).toBe(true)
+  expect(
+    compileRebuilds(app({ compile: 'bun --bun vite build && bun build --compile x.mjs --outfile dist/app' })),
+  ).toBe(true)
   expect(compileRebuilds(app({ compile: 'bun build --compile x.mjs --outfile dist/app' }))).toBe(false)
   expect(compileRebuilds(app({ build: 'vite build' }))).toBe(false)
 })

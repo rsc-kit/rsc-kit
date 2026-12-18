@@ -18,19 +18,15 @@
  * own <Suspense> at the top of a page sat directly under the segment
  * boundary - a warning on every request that nothing could make go away.
  */
-const ENGINE_BOUNDARY = /^\s*at LoadingBoundary\b/;
+const ENGINE_BOUNDARY = /^\s*at LoadingBoundary\b/
 
-export function caughtByLoading(
-  componentStack: string | null | undefined,
-): boolean {
-  const frames = (componentStack ?? "")
-    .split("\n")
-    .filter((line) => /^\s*at /.test(line));
-  const at = frames.findIndex((line) => /^\s*at Suspense\b/.test(line));
+export function caughtByLoading(componentStack: string | null | undefined): boolean {
+  const frames = (componentStack ?? '').split('\n').filter((line) => /^\s*at /.test(line))
+  const at = frames.findIndex((line) => /^\s*at Suspense\b/.test(line))
 
-  if (at === -1) return false;
+  if (at === -1) return false
 
-  return ENGINE_BOUNDARY.test(frames[at + 1] ?? "");
+  return ENGINE_BOUNDARY.test(frames[at + 1] ?? '')
 }
 
 /**
@@ -44,18 +40,17 @@ export function caughtByLoading(
  * reason." on a dev console, every so often, for nothing. The same message
  * from the payload renderer means the same thing.
  */
-const CANCELLED =
-  /^The render was aborted by the server (?:without a reason|with a promise)\.$/;
+const CANCELLED = /^The render was aborted by the server (?:without a reason|with a promise)\.$/
 
 export function cancelledByConsumer(error: unknown): boolean {
-  if (error instanceof DOMException) return error.name === "AbortError";
+  if (error instanceof DOMException) return error.name === 'AbortError'
 
   const message =
-    typeof error === "object" && error !== null && "message" in error
+    typeof error === 'object' && error !== null && 'message' in error
       ? String((error as { message: unknown }).message)
-      : typeof error === "string"
+      : typeof error === 'string'
         ? error
-        : "";
+        : ''
 
-  return CANCELLED.test(message);
+  return CANCELLED.test(message)
 }

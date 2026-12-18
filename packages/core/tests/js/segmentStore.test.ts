@@ -374,7 +374,10 @@ describe('a page stays mounted when only its query moves', () => {
     seedSegment(1, '/chat?c=24', 'thread-24', '/chat')
     setSegment(1, '/chat?c=25', 'thread-25')
 
-    expect(identities(1)).toEqual([['/chat?c=24', '/chat'], ['/chat?c=25', '/chat?c=25']])
+    expect(identities(1)).toEqual([
+      ['/chat?c=24', '/chat'],
+      ['/chat?c=25', '/chat?c=25'],
+    ])
   })
 })
 
@@ -435,7 +438,11 @@ describe('a search on the page it is on', () => {
     // Searching alpha again, from beta: it is held, so it is shown as it is.
     setSegment(1, '/lookup?q=alpha', 'alpha-again', '/lookup?q=beta', true)
 
-    expect(identities(1).map(([key]) => key).sort()).toEqual(before.map(([key]) => key).sort())
+    expect(
+      identities(1)
+        .map(([key]) => key)
+        .sort(),
+    ).toEqual(before.map(([key]) => key).sort())
     expect(getSegmentState(1)!.activeKey).toBe('/lookup?q=alpha')
   })
 })

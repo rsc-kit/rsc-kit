@@ -79,7 +79,9 @@ function actionId(buildDir: string, exportName: string): string {
   const rsc = join(buildDir, 'dist/rsc')
   const assets = join(rsc, 'assets')
   const files = [
-    ...readdirSync(rsc).filter((f) => f.endsWith('.js')).map((f) => join(rsc, f)),
+    ...readdirSync(rsc)
+      .filter((f) => f.endsWith('.js'))
+      .map((f) => join(rsc, f)),
     ...(existsSync(assets) ? readdirSync(assets).map((f) => join(assets, f)) : []),
   ]
 
@@ -287,13 +289,20 @@ console.log(JSON.stringify({ actions, probe }))
 
     expect(byName.subscribe).toMatchObject({ standing: 'public', input: false, args: false })
     expect(byName.save).toMatchObject({ standing: 'guarded' })
-    expect(byName['Orders.cancel']).toEqual({ name: 'Orders.cancel', file: 'backend', standing: 'guarded', input: false, args: false })
+    expect(byName['Orders.cancel']).toEqual({
+      name: 'Orders.cancel',
+      file: 'backend',
+      standing: 'guarded',
+      input: false,
+      args: false,
+    })
     expect(byName['Contact.send']).toMatchObject({ file: 'backend', standing: 'public' })
-    expect(answer.actions.filter((a) => a.standing === 'public').map((a) => a.name).sort()).toEqual([
-      'Contact.send',
-      'bodyRan',
-      'subscribe',
-    ])
+    expect(
+      answer.actions
+        .filter((a) => a.standing === 'public')
+        .map((a) => a.name)
+        .sort(),
+    ).toEqual(['Contact.send', 'bodyRan', 'subscribe'])
 
     expect(answer.probe.passed).toEqual(['sloppy'])
     expect(answer.probe.refused.sort()).toEqual(['Orders.cancel', 'save'])

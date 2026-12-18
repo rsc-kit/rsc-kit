@@ -33,9 +33,15 @@ describe('where a post is allowed to come from', () => {
   test('the same name over http is not the origin of a page served over https', () => {
     // A page anyone on the network could have rewritten, posting with the
     // cookies of the one they could not.
-    expect(originAllowed(from({ origin: 'http://app.test', host: 'app.test', 'x-forwarded-proto': 'https' }), url)).toBe(false)
-    expect(originAllowed(from({ origin: 'http://app.test', host: 'app.test' }), new URL('https://app.test/_rsc/action'))).toBe(false)
-    expect(originAllowed(from({ origin: 'https://app.test', host: 'app.test', 'x-forwarded-proto': 'https' }), url)).toBe(true)
+    expect(
+      originAllowed(from({ origin: 'http://app.test', host: 'app.test', 'x-forwarded-proto': 'https' }), url),
+    ).toBe(false)
+    expect(
+      originAllowed(from({ origin: 'http://app.test', host: 'app.test' }), new URL('https://app.test/_rsc/action')),
+    ).toBe(false)
+    expect(
+      originAllowed(from({ origin: 'https://app.test', host: 'app.test', 'x-forwarded-proto': 'https' }), url),
+    ).toBe(true)
     // A proxy that ends TLS and does not say so: this side believes it is
     // http, and refusing would refuse every post it carries.
     expect(originAllowed(from({ origin: 'https://app.test', host: 'app.test' }), url)).toBe(true)
@@ -84,13 +90,28 @@ describe('Sec-Fetch-Site, which a browser sets and a page cannot', () => {
   test('same-origin passes, whatever a proxy did to Host', () => {
     // A proxy that forwards no X-Forwarded-Host leaves nothing to compare
     // Origin with; the browser has already said where the post came from.
-    expect(originAllowed(from({ 'sec-fetch-site': 'same-origin', origin: 'https://my-app.test', host: '127.0.0.1:5173' }), url)).toBe(true)
+    expect(
+      originAllowed(
+        from({ 'sec-fetch-site': 'same-origin', origin: 'https://my-app.test', host: '127.0.0.1:5173' }),
+        url,
+      ),
+    ).toBe(true)
     expect(originAllowed(from({ 'sec-fetch-site': 'none', host: 'renderer.test' }), url)).toBe(true)
   })
 
   test('cross-site and same-site are refused, even with an Origin that would have matched', () => {
-    expect(originAllowed(from({ 'sec-fetch-site': 'cross-site', origin: 'https://evil.example', host: 'renderer.test' }), url)).toBe(false)
-    expect(originAllowed(from({ 'sec-fetch-site': 'same-site', origin: 'http://other.renderer.test', host: 'renderer.test' }), url)).toBe(false)
+    expect(
+      originAllowed(
+        from({ 'sec-fetch-site': 'cross-site', origin: 'https://evil.example', host: 'renderer.test' }),
+        url,
+      ),
+    ).toBe(false)
+    expect(
+      originAllowed(
+        from({ 'sec-fetch-site': 'same-site', origin: 'http://other.renderer.test', host: 'renderer.test' }),
+        url,
+      ),
+    ).toBe(false)
     expect(originAllowed(from({ 'sec-fetch-site': 'cross-site', host: 'renderer.test' }), url)).toBe(false)
   })
 
@@ -100,6 +121,12 @@ describe('Sec-Fetch-Site, which a browser sets and a page cannot', () => {
 
     expect(originAllowed(admin, url, trusted)).toBe(true)
     expect(originAllowed(from({ origin: 'https://admin.example.com', host: 'renderer.test' }), url, trusted)).toBe(true)
-    expect(originAllowed(from({ 'sec-fetch-site': 'cross-site', origin: 'https://evil.example', host: 'renderer.test' }), url, trusted)).toBe(false)
+    expect(
+      originAllowed(
+        from({ 'sec-fetch-site': 'cross-site', origin: 'https://evil.example', host: 'renderer.test' }),
+        url,
+        trusted,
+      ),
+    ).toBe(false)
   })
 })

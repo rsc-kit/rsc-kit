@@ -201,8 +201,10 @@ export const english = {
   signOut: 'Sign out',
 
   // The plugins page.
-  pluginsDescription: 'Installed for this panel. A plugin runs on its own server; it sees what you grant it here and nothing else.',
-  pluginsTenantDescription: 'Installed for {tenant}. A plugin runs on its own server; it sees what you grant it here and nothing else.',
+  pluginsDescription:
+    'Installed for this panel. A plugin runs on its own server; it sees what you grant it here and nothing else.',
+  pluginsTenantDescription:
+    'Installed for {tenant}. A plugin runs on its own server; it sees what you grant it here and nothing else.',
   pluginRefused: 'That plugin cannot be installed',
   pluginInstall: 'Install {plugin}',
   pluginAdds: 'It adds',
@@ -215,7 +217,8 @@ export const english = {
   installing: 'Installing…',
   uninstall: 'Uninstall',
   removing: 'Removing…',
-  pluginSecretHelp: "Give the plugin these, so it can tell this panel's calls from anyone else's. The secret is shown until you confirm.",
+  pluginSecretHelp:
+    "Give the plugin these, so it can tell this panel's calls from anyone else's. The secret is shown until you confirm.",
   installation: 'Installation',
   secret: 'Secret',
   copySecret: 'Copy the secret',
@@ -248,7 +251,10 @@ export function format(template: string, values: Record<string, string | number>
 }
 
 /** The four ways a template names a resource, from its two forms. */
-export function nouns(singular: string, plural: string): { singular: string; Singular: string; plural: string; Plural: string } {
+export function nouns(
+  singular: string,
+  plural: string,
+): { singular: string; Singular: string; plural: string; Plural: string } {
   return { singular: singular.toLowerCase(), Singular: singular, plural: plural.toLowerCase(), Plural: plural }
 }
 

@@ -50,9 +50,13 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
  */
 function listUrl({ q, sort, dir, page, perPage, filters }: ListQuery): string {
   const [filter] = Object.entries(filters)
-  const search = new URLSearchParams({ select: FIELDS, limit: String(perPage ?? 0), skip: String(perPage ? (page - 1) * perPage : 0) })
+  const search = new URLSearchParams({
+    select: FIELDS,
+    limit: String(perPage ?? 0),
+    skip: String(perPage ? (page - 1) * perPage : 0),
+  })
 
-  if (sort) search.set('sortBy', sort), search.set('order', dir)
+  if (sort) (search.set('sortBy', sort), search.set('order', dir))
 
   if (filter) return `${API}/filter?${new URLSearchParams({ key: filter[0], value: filter[1] })}&${search}`
   if (q) return `${API}/search?${new URLSearchParams({ q })}&${search}`
@@ -72,7 +76,8 @@ const source: DataSource<Customer, Values> = {
     return response.ok ? ((await response.json()) as Customer) : null
   },
   create: (values) => call<Customer>(`${API}/add`, { method: 'POST', body: JSON.stringify(values) }),
-  update: (id, values) => call<Customer>(`${API}/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(values) }),
+  update: (id, values) =>
+    call<Customer>(`${API}/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(values) }),
   async delete(id) {
     await call(`${API}/${encodeURIComponent(id)}`, { method: 'DELETE' })
   },
@@ -87,12 +92,15 @@ export const customers = defineResource<Customer>()({
   source,
   table: (col) => [
     // A cell of your own: the app's shadcn Avatar, drawn on the server.
-    col.text('image').label('').cell((src: string, row: Customer) => (
-      <Avatar className="size-8">
-        <AvatarImage src={src} alt="" />
-        <AvatarFallback>{row.firstName.charAt(0)}</AvatarFallback>
-      </Avatar>
-    )),
+    col
+      .text('image')
+      .label('')
+      .cell((src: string, row: Customer) => (
+        <Avatar className="size-8">
+          <AvatarImage src={src} alt="" />
+          <AvatarFallback>{row.firstName.charAt(0)}</AvatarFallback>
+        </Avatar>
+      )),
     col.text('firstName').label('First name').searchable().sortable(),
     col.text('lastName').label('Last name').sortable(),
     col.text('email').searchable(),

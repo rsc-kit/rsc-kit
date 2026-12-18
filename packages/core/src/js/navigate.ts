@@ -6,30 +6,23 @@
  * duplicate bundling of react-server-dom-webpack.
  */
 
-import {
-  announceDocumentLoad,
-  isStaleAssetError,
-  loadDocumentOnce,
-} from "./staleAssets.js";
-import { isUpdated, markStale } from "./updateStore.js";
-import { navigationAbandoned, navigationCommitted, navigationReached, navigationStarted } from "./perf.js";
-import { preloadChunks } from "./chunkPreload.js";
-import { isExternalUrl, isSafeRedirect } from "../safeUrl.js";
-import { isPayload, redirectedBack, reportClientFailure } from "./errors.js";
-import { depthPayloadName, keyedPayloadUrl } from "./payloadKey.js";
-import type { Route } from "../routes.js";
-import { isReachable, reportReachable } from "./onlineStore.js";
-import { clearSlots, setSlot } from "./slotStore.js";
+import { announceDocumentLoad, isStaleAssetError, loadDocumentOnce } from './staleAssets.js'
+import { isUpdated, markStale } from './updateStore.js'
+import { navigationAbandoned, navigationCommitted, navigationReached, navigationStarted } from './perf.js'
+import { preloadChunks } from './chunkPreload.js'
+import { isExternalUrl, isSafeRedirect } from '../safeUrl.js'
+import { isPayload, redirectedBack, reportClientFailure } from './errors.js'
+import { depthPayloadName, keyedPayloadUrl } from './payloadKey.js'
+import type { Route } from '../routes.js'
+import { isReachable, reportReachable } from './onlineStore.js'
+import { clearSlots, setSlot } from './slotStore.js'
 // Shared with the host: it stores a page under this key and the client looks
 // under it, so the format cannot live in two places.
-import { retentionKey as retentionKeyFor } from "../routing.js";
+import { retentionKey as retentionKeyFor } from '../routing.js'
 
-type ReactNode = unknown;
-type Deserializer = (
-  stream: ReadableStream,
-  options: Record<string, unknown>,
-) => Promise<ReactNode>;
-type CallServerFn = (id: string, args: unknown[]) => Promise<unknown>;
+type ReactNode = unknown
+type Deserializer = (stream: ReadableStream, options: Record<string, unknown>) => Promise<ReactNode>
+type CallServerFn = (id: string, args: unknown[]) => Promise<unknown>
 
 interface CacheEntry {
   /**
@@ -40,11 +33,11 @@ interface CacheEntry {
    * it the first time a navigation asks, which is the moment those chunks
    * are wanted.
    */
-  body: Promise<string | null>;
+  body: Promise<string | null>
   /** The decoded page, on first read. */
-  readonly tree: Promise<ReactNode>;
+  readonly tree: Promise<ReactNode>
   /** Every byte has arrived, so `tree` has nothing left to wait for. */
-  settled: boolean;
+  settled: boolean
   /**
    * The page from the bytes still arriving: what a navigation reads when it
    * takes the entry before it has settled. `tree` decodes the whole text,
@@ -57,17 +50,17 @@ interface CacheEntry {
    * what that request would have done. Null when there is no page to read:
    * a redirect, or a request that failed.
    */
-  follow(): Promise<ReactNode>;
+  follow(): Promise<ReactNode>
   /** Stop the request, for a navigation that took the entry and was overtaken. */
-  cancel(): void;
-  expiresAt: number;
+  cancel(): void
+  expiresAt: number
   /**
    * What the server said about the payload. A prefetch is a real request, so
    * it comes back partial like any other — losing that and treating it as a
    * whole document replaces the root with a page that has no layouts.
    */
-  segmentDepth: number;
-  layouts: string[] | null;
+  segmentDepth: number
+  layouts: string[] | null
   /**
    * The slot this payload fills, when it is one region rather than a segment.
    *
@@ -77,13 +70,13 @@ interface CacheEntry {
    * renders the modal *as* the page, with nothing around it. Only after a
    * hover, which is why a scripted click never finds it.
    */
-  slot: string | null;
+  slot: string | null
   /**
    * The chain held when this was prefetched. A partial payload is only valid
    * against the chain it was rendered for; navigate somewhere else first and
    * it no longer composes.
    */
-  heldWhenFetched: string;
+  heldWhenFetched: string
   /**
    * Where the prefetch was sent instead, when the host answered a redirect.
    * The entry leaves the cache - a hover must not navigate - but a click
@@ -95,40 +88,41 @@ interface CacheEntry {
    * blanked the page about half the time. The navigation reads this and
    * follows it, the way it follows a redirect on its own request.
    */
-  redirectTo: string | null;
+  redirectTo: string | null
   /** The request failed or was aborted; a navigation that took the entry asks again. */
-  failed: boolean;
+  failed: boolean
 }
 
 interface InterceptEntry {
   /** A regular expression's source, written by the build. */
-  pattern: string;
-  slot: string;
+  pattern: string
+  slot: string
 }
 
-let version = "";
+let version = ''
 /** Pages a navigation is fetching right now, so a prefetch does not ask again. */
-const navigating = new Set<string>();
+const navigating = new Set<string>()
 let onNavigate:
-  ((tree: ReactNode, key: string, segmentDepth: number, inPlaceOf?: string | null, keepsPrevious?: boolean) => void) | null = null;
-let onRestore: ((key: string, maxAge?: number) => boolean) | null = null;
+  | ((tree: ReactNode, key: string, segmentDepth: number, inPlaceOf?: string | null, keepsPrevious?: boolean) => void)
+  | null = null
+let onRestore: ((key: string, maxAge?: number) => boolean) | null = null
 /**
  * Re-render the whole document in place, for revalidate("all"): the page the
  * visitor is on, not a page they went to. Without one registered, the
  * navigation handler at depth 0 is used, which shows the tree as a page.
  */
-let onReplaceRoot: ((tree: ReactNode) => void) | null = null;
+let onReplaceRoot: ((tree: ReactNode) => void) | null = null
 
 /** Whether a navigation to the key would reveal a held page, asked without revealing it. */
-let isHeldPage: ((key: string, maxAge?: number) => boolean) | null = null;
+let isHeldPage: ((key: string, maxAge?: number) => boolean) | null = null
 /** Drop the pages held behind the one on screen - after a mutation. */
-let dropHeld: (() => void) | null = null;
+let dropHeld: (() => void) | null = null
 /**
  * Render a decoded page in the background, hidden, before the click - see
  * warm(). Given the same tree the navigation will hand to onNavigate, so
  * that the navigation is a reveal of work already done rather than a render.
  */
-let onPrerender: ((tree: ReactNode, key: string, segmentDepth: number) => void) | null = null;
+let onPrerender: ((tree: ReactNode, key: string, segmentDepth: number) => void) | null = null
 
 /**
  * How stale a held page may be and still be revealed by a link.
@@ -139,22 +133,22 @@ let onPrerender: ((tree: ReactNode, key: string, segmentDepth: number) => void) 
  * as fresh. Thirty seconds covers leaving a form to check something and coming
  * straight back, which is the case this exists for.
  */
-let revealWithin = 30_000;
+let revealWithin = 30_000
 
 export function setRevealWindow(ms: number): void {
-  revealWithin = ms;
+  revealWithin = ms
 }
-let flightDeserializer: Deserializer | null = null;
-let callServerFn: CallServerFn | null = null;
-let activeController: AbortController | null = null;
-const cache = new Map<string, CacheEntry>();
+let flightDeserializer: Deserializer | null = null
+let callServerFn: CallServerFn | null = null
+let activeController: AbortController | null = null
+const cache = new Map<string, CacheEntry>()
 /** In-flight prefetches, so one the pointer moved away from can be dropped. */
-const prefetchControllers = new Map<string, AbortController>();
-let interceptManifest: InterceptEntry[] = [];
+const prefetchControllers = new Map<string, AbortController>()
+let interceptManifest: InterceptEntry[] = []
 
 // The layout chain currently mounted, outermost first. Sent so the server can
 // skip re-rendering the layouts still on screen.
-let heldLayouts: string[] = [];
+let heldLayouts: string[] = []
 
 /**
  * The chain each page was shown under, by retention key.
@@ -171,19 +165,19 @@ let heldLayouts: string[] = [];
  * Bounded like the payload cache: a key that is no longer held is never
  * asked for, so the oldest can go.
  */
-const chainOf = new Map<string, string[]>();
-const MAX_CHAINS = 64;
+const chainOf = new Map<string, string[]>()
+const MAX_CHAINS = 64
 
 function rememberChain(key: string): void {
-  chainOf.delete(key);
-  chainOf.set(key, heldLayouts);
+  chainOf.delete(key)
+  chainOf.set(key, heldLayouts)
 
   while (chainOf.size > MAX_CHAINS) {
-    const oldest = chainOf.keys().next().value as string | undefined;
+    const oldest = chainOf.keys().next().value as string | undefined
 
-    if (oldest === undefined) break;
+    if (oldest === undefined) break
 
-    chainOf.delete(oldest);
+    chainOf.delete(oldest)
   }
 }
 
@@ -195,7 +189,7 @@ function rememberChain(key: string): void {
  * default. Left to itself the next navigation shares the whole chain, replaces
  * only the page below it, and the modal stays open over the new one.
  */
-let interceptedAtDepth: number | null = null;
+let interceptedAtDepth: number | null = null
 
 /**
  * The url showing underneath an open interception.
@@ -206,15 +200,15 @@ let interceptedAtDepth: number | null = null;
  * nothing, rather than fetching and rebuilding a page that is already on
  * screen with everything the user typed into it.
  */
-let interceptedOver: string | null = null;
+let interceptedOver: string | null = null
 
 /**
  * The url an interception was opened from, whichever way it was rendered -
  * the page still on screen under the modal. Only stillShowing asks.
  */
-let interceptedFrom: string | null = null;
+let interceptedFrom: string | null = null
 
-const DEFAULT_PREFETCH_TTL = 30_000;
+const DEFAULT_PREFETCH_TTL = 30_000
 /**
  * How long a payload the host marked `public` is kept.
  *
@@ -224,7 +218,7 @@ const DEFAULT_PREFETCH_TTL = 30_000;
  * minutes, and a landing page read for a minute before the tap on Sign in
  * was, at thirty, an expired entry and a round trip on a phone.
  */
-const STATIC_PREFETCH_TTL = 300_000;
+const STATIC_PREFETCH_TTL = 300_000
 
 /**
  * How many prefetched payloads are kept. Entries carry a TTL but were only
@@ -232,24 +226,23 @@ const STATIC_PREFETCH_TTL = 300_000;
  * nav held every payload it had ever fetched. On insert, anything expired
  * goes, and past the cap the oldest goes - insertion order is age.
  */
-const MAX_CACHED = 50;
+const MAX_CACHED = 50
 
 function makeRoom(): void {
-  const now = Date.now();
+  const now = Date.now()
 
   for (const [key, entry] of cache) {
-    if (entry.expiresAt <= now && !prefetchControllers.has(key))
-      cache.delete(key);
+    if (entry.expiresAt <= now && !prefetchControllers.has(key)) cache.delete(key)
   }
 
   while (cache.size >= MAX_CACHED) {
-    const oldest = cache.keys().next().value as string | undefined;
+    const oldest = cache.keys().next().value as string | undefined
 
-    if (oldest === undefined) break;
+    if (oldest === undefined) break
 
-    prefetchControllers.get(oldest)?.abort();
-    prefetchControllers.delete(oldest);
-    cache.delete(oldest);
+    prefetchControllers.get(oldest)?.abort()
+    prefetchControllers.delete(oldest)
+    cache.delete(oldest)
   }
 }
 
@@ -261,7 +254,7 @@ function makeRoom(): void {
  * url — so an exported build gives payloads their own addresses and the client
  * asks for those instead.
  */
-let staticPayloadSuffix: string | null = null;
+let staticPayloadSuffix: string | null = null
 
 /**
  * The route table, on a static host only - as the question asked of it.
@@ -278,15 +271,12 @@ let staticPayloadSuffix: string | null = null;
  * imports that - before it starts the app, so the matcher is here by the first
  * question. Null everywhere else, and every question answers null.
  */
-export type StaticMatcher = (
-  pathname: string,
-  held: string[],
-) => { depth: number; chain: string[] } | null;
+export type StaticMatcher = (pathname: string, held: string[]) => { depth: number; chain: string[] } | null
 
-let staticMatcher: StaticMatcher | null = null;
+let staticMatcher: StaticMatcher | null = null
 
 export function setStaticMatcher(matcher: StaticMatcher | null): void {
-  staticMatcher = matcher;
+  staticMatcher = matcher
 }
 
 /**
@@ -297,14 +287,14 @@ export function setStaticMatcher(matcher: StaticMatcher | null): void {
  * requested — the export looks correct and retention silently never happens.
  */
 export function seedStaticChain(url: string): boolean {
-  const segments = staticSegments(url);
+  const segments = staticSegments(url)
 
-  if (!segments) return false;
+  if (!segments) return false
 
-  heldLayouts = segments.chain;
-  rememberChain(retentionKey(url, null));
+  heldLayouts = segments.chain
+  rememberChain(retentionKey(url, null))
 
-  return true;
+  return true
 }
 
 /**
@@ -316,15 +306,12 @@ export function seedStaticChain(url: string): boolean {
  * chain and applied later, and reading live state here labels its payload
  * with a depth it was not rendered for.
  */
-function staticSegments(
-  url: string,
-  held: string[] = heldLayouts,
-): { depth: number; chain: string[] } | null {
-  return staticMatcher && staticMatcher(new URL(url, window.location.origin).pathname, held);
+function staticSegments(url: string, held: string[] = heldLayouts): { depth: number; chain: string[] } | null {
+  return staticMatcher && staticMatcher(new URL(url, window.location.origin).pathname, held)
 }
 
 export function setStaticPayloads(suffix: string | null): void {
-  staticPayloadSuffix = suffix;
+  staticPayloadSuffix = suffix
 }
 
 /** The url to request a payload from, which is the page's own unless exported. */
@@ -334,30 +321,28 @@ export function setStaticPayloads(suffix: string | null): void {
  * the document. A static payload is a file with its own name already.
  */
 function keyed(url: string, headers: Record<string, string>): string {
-  return staticPayloadSuffix === null ? keyedPayloadUrl(url, headers) : url;
+  return staticPayloadSuffix === null ? keyedPayloadUrl(url, headers) : url
 }
 
 /** The url a page boots from: its payload, at its own url when the app answers it. */
 export function bootPayloadUrl(url: string): string {
-  return keyed(payloadUrl(url), { "X-RSC": "1" });
+  return keyed(payloadUrl(url), { 'X-RSC': '1' })
 }
 
 export function payloadUrl(url: string, held: string[] = heldLayouts): string {
-  if (staticPayloadSuffix === null) return url;
+  if (staticPayloadSuffix === null) return url
 
-  const parsed = new URL(url, window.location.origin);
-  const path = parsed.pathname.replace(/\/+$/, "");
-  const segments = staticSegments(url, held);
+  const parsed = new URL(url, window.location.origin)
+  const path = parsed.pathname.replace(/\/+$/, '')
+  const segments = staticSegments(url, held)
 
   // The variant for exactly the depth this client shares. Asking for the whole
   // document when a segment would do is not merely wasteful: it replaces the
   // root, and replacing the root throws away every page retained behind it.
   const name =
-    segments && segments.depth > 0
-      ? depthPayloadName(staticPayloadSuffix, segments.depth)
-      : staticPayloadSuffix;
+    segments && segments.depth > 0 ? depthPayloadName(staticPayloadSuffix, segments.depth) : staticPayloadSuffix
 
-  return `${path}/${name}${parsed.search}`;
+  return `${path}/${name}${parsed.search}`
 }
 
 /**
@@ -368,13 +353,10 @@ export function payloadUrl(url: string, held: string[] = heldLayouts): string {
  * rendered whole but applied as a segment nests a boundary inside itself,
  * which does not error, it recurses until the renderer stops responding.
  */
-const staticFetches = new WeakMap<
-  Response,
-  { depth: number; chain: string[] }
->();
+const staticFetches = new WeakMap<Response, { depth: number; chain: string[] }>()
 
 export function setVersion(v: string): void {
-  version = v;
+  version = v
 }
 
 /**
@@ -384,26 +366,29 @@ export function setVersion(v: string): void {
  * visitor's wait, and a page with no worker has nothing to tell.
  */
 async function tellWorkerServerBuild(build: string | null): Promise<void> {
-  if (!build || typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  if (!build || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
 
-  const worker = navigator.serviceWorker.controller;
+  const worker = navigator.serviceWorker.controller
 
-  if (!worker) return;
+  if (!worker) return
 
   await new Promise<void>((resolve) => {
-    const channel = new MessageChannel();
+    const channel = new MessageChannel()
     const done = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    const timer = setTimeout(done, 300);
+      clearTimeout(timer)
+      resolve()
+    }
+    const timer = setTimeout(done, 300)
 
-    channel.port1.onmessage = done;
-    worker.postMessage({ type: "rsc-kit:server-build", version: build }, [channel.port2]);
-  });
+    channel.port1.onmessage = done
+    worker.postMessage({ type: 'rsc-kit:server-build', version: build }, [channel.port2])
+  })
 
   // And look for the successor now rather than on the next navigation.
-  void navigator.serviceWorker.getRegistration().then((registration) => registration?.update()).catch(() => {});
+  void navigator.serviceWorker
+    .getRegistration()
+    .then((registration) => registration?.update())
+    .catch(() => {})
 }
 
 /**
@@ -413,30 +398,30 @@ async function tellWorkerServerBuild(build: string | null): Promise<void> {
  * the next request can say what is already mounted.
  */
 export function setHeldLayouts(chain: string[]): void {
-  heldLayouts = chain;
-  rememberChain(retentionKey(window.location.href, null));
+  heldLayouts = chain
+  rememberChain(retentionKey(window.location.href, null))
 }
 
 export function getHeldLayouts(): string[] {
-  return heldLayouts;
+  return heldLayouts
 }
 
 export function setNavigateHandler(
   fn: (tree: ReactNode, key: string, segmentDepth: number, inPlaceOf?: string | null, keepsPrevious?: boolean) => void,
 ): void {
-  onNavigate = fn;
+  onNavigate = fn
 }
 
 export function setReplaceRootHandler(fn: ((tree: ReactNode) => void) | null): void {
-  onReplaceRoot = fn;
+  onReplaceRoot = fn
 }
 
 export function setHeldHandlers(
   held: ((key: string, maxAge?: number) => boolean) | null,
   drop: (() => void) | null,
 ): void {
-  isHeldPage = held;
-  dropHeld = drop;
+  isHeldPage = held
+  dropHeld = drop
 }
 
 /**
@@ -451,12 +436,12 @@ export function setHeldHandlers(
  */
 export function forgetOtherPages(): void {
   for (const [key, controller] of prefetchControllers) {
-    controller.abort();
-    prefetchControllers.delete(key);
+    controller.abort()
+    prefetchControllers.delete(key)
   }
 
-  cache.clear();
-  dropHeld?.();
+  cache.clear()
+  dropHeld?.()
 }
 
 /**
@@ -473,25 +458,23 @@ export function forgetOtherPages(): void {
  * that asked for 'all' still showed the old team's name in the sidebar.
  */
 export async function followActionRedirect(location: string, revalidated: string[] = []): Promise<void> {
-  forgetOtherPages();
+  forgetOtherPages()
 
-  if (revalidated.some((target) => target !== "page")) heldLayouts = [];
+  if (revalidated.some((target) => target !== 'page')) heldLayouts = []
 
   // back() to the page the form is on is that page again, not a new one: the
   // reader stays where they were, as refresh() keeps them. Regenerating
   // recovery codes halfway down a settings page jumped to its top.
-  const back = redirectedBack(location, window.location.pathname + window.location.search);
-  const positions = back && scrollPositions();
+  const back = redirectedBack(location, window.location.pathname + window.location.search)
+  const positions = back && scrollPositions()
 
-  await go(location as Route, { replace: true, preserveScroll: back });
+  await go(location as Route, { replace: true, preserveScroll: back })
 
-  if (positions) restoreScroll(positions);
+  if (positions) restoreScroll(positions)
 }
 
-export function setPrerenderHandler(
-  fn: ((tree: ReactNode, key: string, segmentDepth: number) => void) | null,
-): void {
-  onPrerender = fn;
+export function setPrerenderHandler(fn: ((tree: ReactNode, key: string, segmentDepth: number) => void) | null): void {
+  onPrerender = fn
 }
 
 /**
@@ -500,18 +483,16 @@ export function setPrerenderHandler(
  * Returning true means the page was restored with its client state intact and
  * no request was made.
  */
-export function setRestoreHandler(
-  fn: (key: string, maxAge?: number) => boolean,
-): void {
-  onRestore = fn;
+export function setRestoreHandler(fn: (key: string, maxAge?: number) => boolean): void {
+  onRestore = fn
 }
 
 export function setDeserializer(fn: Deserializer): void {
-  flightDeserializer = fn;
+  flightDeserializer = fn
 }
 
 export function setCallServer(fn: CallServerFn): void {
-  callServerFn = fn;
+  callServerFn = fn
 }
 
 /**
@@ -522,25 +503,29 @@ export function setCallServer(fn: CallServerFn): void {
  * the backend's, not a page. Baked into the generated browser entry from the
  * route tree and the config.
  */
-let apiRoutePatterns: RegExp[] = [];
+let apiRoutePatterns: RegExp[] = []
 
 export function setApiRoutes(patterns: string[]): void {
   apiRoutePatterns = patterns.map(
     (pattern) =>
       new RegExp(
-        "^" +
+        '^' +
           pattern
-            .split("/")
+            .split('/')
             .map((part) =>
               // A catch-all takes zero segments or more, as the server's
               // does: /api/[...rest] answers /api too. The `?` makes the
               // slash before it optional, and the group keeps /apix out.
-              part.startsWith("[...") ? "?(/.*)?" : part.startsWith("[") ? "[^/]+" : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+              part.startsWith('[...')
+                ? '?(/.*)?'
+                : part.startsWith('[')
+                  ? '[^/]+'
+                  : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
             )
-            .join("/") +
-          "/?$",
+            .join('/') +
+          '/?$',
       ),
-  );
+  )
 }
 
 /**
@@ -552,27 +537,27 @@ export function setApiRoutes(patterns: string[]): void {
  * it went returns to a page that redirects again.
  */
 function loadDocument(url: string, reason: string, replace?: boolean): void {
-  announceDocumentLoad(url, reason);
+  announceDocumentLoad(url, reason)
 
-  if (replace) window.location.replace(url);
-  else window.location.href = url;
+  if (replace) window.location.replace(url)
+  else window.location.href = url
 }
 
 /** Whether a url is one a route.ts answers, or the backend's by name. */
 export function isApiRoute(url: string): boolean {
-  if (apiRoutePatterns.length === 0) return false;
+  if (apiRoutePatterns.length === 0) return false
 
   try {
-    const { pathname } = new URL(url, window.location.origin);
+    const { pathname } = new URL(url, window.location.origin)
 
-    return apiRoutePatterns.some((pattern) => pattern.test(pathname));
+    return apiRoutePatterns.some((pattern) => pattern.test(pathname))
   } catch {
-    return false;
+    return false
   }
 }
 
 export function setInterceptManifest(entries: InterceptEntry[]): void {
-  interceptManifest = entries;
+  interceptManifest = entries
 }
 
 /**
@@ -580,29 +565,29 @@ export function setInterceptManifest(entries: InterceptEntry[]): void {
  * Returns the matching slot name, or null if no match.
  */
 function matchIntercept(url: string): string | null {
-  if (interceptManifest.length === 0) return null;
+  if (interceptManifest.length === 0) return null
 
-  let pathname: string;
+  let pathname: string
   // Decoded, as the server compares a static segment: /café arrives as
   // /caf%C3%A9, and an interceptor under a directory spelled outside ASCII
   // matched only on the server. A path that decodes to nothing is no
   // interceptor's there either. The entries come most specific first, the
   // order the server ranks them in, so the first that matches is the one.
   try {
-    pathname = decodeURI(new URL(url, window.location.origin).pathname);
+    pathname = decodeURI(new URL(url, window.location.origin).pathname)
   } catch {
-    return null;
+    return null
   }
 
   for (const entry of interceptManifest) {
-    if (new RegExp(entry.pattern).test(pathname)) return entry.slot;
+    if (new RegExp(entry.pattern).test(pathname)) return entry.slot
   }
 
-  return null;
+  return null
 }
 
 export function renderTree(tree: ReactNode): void {
-  onNavigate?.(tree, retentionKey(window.location.href, null), 0);
+  onNavigate?.(tree, retentionKey(window.location.href, null), 0)
 }
 
 /**
@@ -612,29 +597,24 @@ export function renderTree(tree: ReactNode): void {
  * intercepted route is a different rendering of the same URL, so it retains
  * separately from the full page.
  */
-export function retentionKey(
-  url: string,
-  interceptSlot: string | null,
-): string {
-  let path: string;
+export function retentionKey(url: string, interceptSlot: string | null): string {
+  let path: string
 
   try {
-    const parsed = new URL(url, window.location.origin);
-    path = parsed.pathname + parsed.search;
+    const parsed = new URL(url, window.location.origin)
+    path = parsed.pathname + parsed.search
   } catch {
-    path = url.split("#")[0];
+    path = url.split('#')[0]
   }
 
-  return retentionKeyFor(path, interceptSlot);
+  return retentionKeyFor(path, interceptSlot)
 }
 
 export function getCallServer(): CallServerFn {
   if (!callServerFn) {
-    throw new Error(
-      "A server action was called before the page hydrated.",
-    );
+    throw new Error('A server action was called before the page hydrated.')
   }
-  return callServerFn;
+  return callServerFn
 }
 
 function fetchRscPayload(
@@ -647,7 +627,7 @@ function fetchRscPayload(
   // were identical — so a click could queue behind several prefetches the user
   // had already moved past. Over HTTP/1.1 a browser opens ~6 connections per
   // origin, which a sweep across a nav bar fills on its own.
-  priority: "high" | "low" = "high",
+  priority: 'high' | 'low' = 'high',
   /**
    * A prefetch is speculative: a 409 on one must not load a document the
    * visitor never asked for. A viewport prefetch of the sign-in link, sent
@@ -664,68 +644,68 @@ function fetchRscPayload(
   notFound = false,
 ): Promise<Response> {
   const headers: Record<string, string> = {
-    "X-RSC": "true",
-    "X-RSC-Version": version,
-  };
+    'X-RSC': 'true',
+    'X-RSC-Version': version,
+  }
 
   if (notFound) {
-    headers["X-RSC-Not-Found"] = "1";
+    headers['X-RSC-Not-Found'] = '1'
   }
 
   if (chain.length) {
-    headers["X-RSC-Segments"] = chain.join(",");
+    headers['X-RSC-Segments'] = chain.join(',')
   }
 
   if (interceptSlot) {
-    headers["X-RSC-Intercept"] = interceptSlot;
+    headers['X-RSC-Intercept'] = interceptSlot
   }
 
   if (refererUrl) {
-    headers["X-RSC-Referer"] = refererUrl;
+    headers['X-RSC-Referer'] = refererUrl
   }
 
   // `priority` is not in every lib.dom yet; browsers without it ignore it.
-  const asked = staticSegments(url, chain);
+  const asked = staticSegments(url, chain)
   const request = fetch(keyed(payloadUrl(url, chain), headers), {
     // Beside the key, not in it: a prefetch is answered as the click would
     // be. The backend is told, so a guard on a link the visitor only scrolled
     // past does not remember it as where they were going.
-    headers: speculative ? { ...headers, "X-RSC-Prefetch": "1" } : headers,
+    headers: speculative ? { ...headers, 'X-RSC-Prefetch': '1' } : headers,
     signal,
     priority,
   } as RequestInit).catch((err: unknown) => {
     // Nothing answered at all. An abort is our own doing, not the network's —
     // leaving a link cancels its prefetch, and that must not read as offline.
-    if (!(err instanceof DOMException && err.name === "AbortError")) {
-      reportReachable(false);
+    if (!(err instanceof DOMException && err.name === 'AbortError')) {
+      reportReachable(false)
     }
 
-    throw err;
-  });
+    throw err
+  })
 
   return request.then(async (response) => {
     // What this payload was asked for, so the apply side cannot work out a
     // different answer from state that has moved on since.
-    if (asked) staticFetches.set(response, asked);
+    if (asked) staticFetches.set(response, asked)
 
     // Something answered, whatever it said. A 500 is a reachable server.
-    reportReachable(true);
+    reportReachable(true)
     // Adopt the server's build version from the first response that carries
     // one. Until we know it we send an empty version, which the middleware
     // treats as "no opinion"; afterwards a redeploy mid-session answers 409.
-    const served = response.headers.get("X-RSC-Version");
+    const served = response.headers.get('X-RSC-Version')
 
-    if (served && version === "") {
-      version = served;
+    if (served && version === '') {
+      version = served
     }
 
     if (response.status === 409) {
-      const location = response.headers.get("X-RSC-Location");
+      const location = response.headers.get('X-RSC-Location')
       // Server-chosen, so checked again here: the engine refuses these at the
       // source, but a host in front of it can put anything on the header.
       // Once per url: a worker still serving the last build's document would
       // answer the load with it, and the next click would be here again.
-      const to = isSafeRedirect(location ?? url) ? (location ?? url) : url;
+      const to = isSafeRedirect(location ?? url) ? (location ?? url) : url
 
       // The worker first. It serves a stored document from its cache, and
       // its cache is the build this page came from - the document it would
@@ -736,23 +716,23 @@ function fetchRscPayload(
       // Only in a build that wrote a worker: `false` here is a literal from
       // the build (vite.ts), and the call and the function go with it. See
       // updateStore.ts for why the test is written out.
-      if (typeof __RSC_OFFLINE__ == "undefined" || __RSC_OFFLINE__) await tellWorkerServerBuild(served);
+      if (typeof __RSC_OFFLINE__ == 'undefined' || __RSC_OFFLINE__) await tellWorkerServerBuild(served)
 
       // The server's word is the confirmation, whoever asked: from here a
       // navigation is a document load, without asking again. A tap on
       // another link while this one's document loads goes there, rather
       // than being told 409 and refused by the once-per-url guard.
-      markStale();
+      markStale()
 
-      if (speculative) throw new Error("Page from an earlier build; the next navigation reloads");
+      if (speculative) throw new Error('Page from an earlier build; the next navigation reloads')
 
-      if (loadDocumentOnce(to)) throw LEAVING;
+      if (loadDocumentOnce(to)) throw LEAVING
 
-      throw new Error("Page from an earlier build, even after reloading");
+      throw new Error('Page from an earlier build, even after reloading')
     }
 
-    return response;
-  });
+    return response
+  })
 }
 
 /**
@@ -771,7 +751,7 @@ function deserializeResponse(response: Response, whole?: boolean): Promise<React
   // a failed refresh the page never sees.
   return whole
     ? response.arrayBuffer().then((bytes) => deserializeStream(new Response(bytes).body!))
-    : deserializeStream(response.body!);
+    : deserializeStream(response.body!)
 }
 
 function deserializeStream(stream: ReadableStream): Promise<ReactNode> {
@@ -779,14 +759,14 @@ function deserializeStream(stream: ReadableStream): Promise<ReactNode> {
     callServer:
       callServerFn ??
       (async () => {
-        throw new Error("Server actions not initialized");
+        throw new Error('Server actions not initialized')
       }),
-  });
+  })
 }
 
-declare const __RSC_OFFLINE__: boolean | undefined;
-declare const __RSC_SITE_HOST__: string | null | undefined;
-declare const __RSC_SUBDOMAINS__: readonly string[] | null | undefined;
+declare const __RSC_OFFLINE__: boolean | undefined
+declare const __RSC_SITE_HOST__: string | null | undefined
+declare const __RSC_SUBDOMAINS__: readonly string[] | null | undefined
 
 /**
  * subdomainHref (hostRouting.ts) for the browser, written small: it ships in
@@ -794,27 +774,27 @@ declare const __RSC_SUBDOMAINS__: readonly string[] | null | undefined;
  * tests/js/subdomains.test.ts holds them to it.
  */
 export function placed(url: string, host = location.hostname): string {
-  const labels = typeof __RSC_SUBDOMAINS__ == "object" && __RSC_SUBDOMAINS__;
+  const labels = typeof __RSC_SUBDOMAINS__ == 'object' && __RSC_SUBDOMAINS__
 
   // First and alone, so an app without subdomains, whose build defines this
   // as null, ships none of what follows.
-  if (!labels) return url;
+  if (!labels) return url
 
-  const site = typeof __RSC_SITE_HOST__ == "string" && __RSC_SITE_HOST__;
+  const site = typeof __RSC_SITE_HOST__ == 'string' && __RSC_SITE_HOST__
 
-  if (!site || url[0] != "/" || url[1] == "/") return url;
+  if (!site || url[0] != '/' || url[1] == '/') return url
 
-  const bare = site.split(":")[0];
-  const onLabel = labels.some((label) => host == label + "." + bare);
+  const bare = site.split(':')[0]
+  const onLabel = labels.some((label) => host == label + '.' + bare)
 
   // A preview, a platform's name, localhost: no subdomain to go to.
-  if (!onLabel && host.replace(/^www\./, "") != bare) return url;
+  if (!onLabel && host.replace(/^www\./, '') != bare) return url
 
-  const [, first, rest] = /^\/([^/?#]+)(.*)/.exec(url) ?? [];
+  const [, first, rest] = /^\/([^/?#]+)(.*)/.exec(url) ?? []
 
-  if (labels.includes(first)) return `//${first}.${site}${rest[0] == "/" ? rest : "/" + rest}`;
+  if (labels.includes(first)) return `//${first}.${site}${rest[0] == '/' ? rest : '/' + rest}`
 
-  return onLabel ? "//" + site + url : url;
+  return onLabel ? '//' + site + url : url
 }
 
 /**
@@ -825,11 +805,7 @@ export function placed(url: string, host = location.hostname): string {
  * to claim — not whatever happens to be mounted.
  */
 function isUsable(cached: CacheEntry | undefined, chain: string[]): boolean {
-  return (
-    cached !== undefined &&
-    cached.expiresAt > Date.now() &&
-    cached.heldWhenFetched === chain.join(",")
-  );
+  return cached !== undefined && cached.expiresAt > Date.now() && cached.heldWhenFetched === chain.join(',')
 }
 
 /**
@@ -840,12 +816,12 @@ function isUsable(cached: CacheEntry | undefined, chain: string[]): boolean {
  * worth doing when the shell is in hand, never worth an extra request.
  */
 export function isPrefetched(url: string): boolean {
-  if (isExternalUrl(url)) return false;
+  if (isExternalUrl(url)) return false
 
-  const interceptSlot = matchIntercept(url);
-  const cacheKey = retentionKeyFor(url, interceptSlot);
+  const interceptSlot = matchIntercept(url)
+  const cacheKey = retentionKeyFor(url, interceptSlot)
 
-  return isUsable(cache.get(cacheKey), claimedChain(interceptSlot));
+  return isUsable(cache.get(cacheKey), claimedChain(interceptSlot))
 }
 
 /**
@@ -858,9 +834,7 @@ export function isPrefetched(url: string): boolean {
  * had already fetched.
  */
 function claimedChain(interceptSlot: string | null): string[] {
-  return !interceptSlot && interceptedAtDepth !== null
-    ? heldLayouts.slice(0, interceptedAtDepth)
-    : heldLayouts;
+  return !interceptSlot && interceptedAtDepth !== null ? heldLayouts.slice(0, interceptedAtDepth) : heldLayouts
 }
 
 /**
@@ -871,25 +845,25 @@ function claimedChain(interceptSlot: string | null): string[] {
  * browser's own limit for HTTP redirects is 20; this is smaller because these
  * are full renders, not header exchanges.
  */
-const MAX_REDIRECTS = 8;
+const MAX_REDIRECTS = 8
 
 /** The page this app last put under the address bar: path and query. */
-let shown: string | null = null;
+let shown: string | null = null
 
 /**
  * Follow the browser's own moves through history, from boot. Back and forward
  * reveal the page you were on, with its state.
  */
 export function watchHistory(): void {
-  if (shown !== null) return;
+  if (shown !== null) return
 
-  shown = retentionKey(window.location.href, null);
-  window.addEventListener("popstate", popped);
+  shown = retentionKey(window.location.href, null)
+  window.addEventListener('popstate', popped)
   // A url written without this router - nuqs's shallow update - says so with
   // the same event, and is what is showing from then on.
-  window.addEventListener("rsc-navigate", () => {
-    shown = retentionKey(window.location.href, null);
-  });
+  window.addEventListener('rsc-navigate', () => {
+    shown = retentionKey(window.location.href, null)
+  })
 }
 
 /**
@@ -898,27 +872,27 @@ export function watchHistory(): void {
  * than leaving two of them to go back through.
  */
 function entered(url: string, replace?: boolean): void {
-  const same = url === window.location.pathname + window.location.search + window.location.hash;
+  const same = url === window.location.pathname + window.location.search + window.location.hash
 
-  history[replace || same ? "replaceState" : "pushState"](null, "", url);
-  shown = retentionKey(url, null);
+  history[replace || same ? 'replaceState' : 'pushState'](null, '', url)
+  shown = retentionKey(url, null)
 }
 
 /** Where a page arrived at by a link starts: its hash's element, or the top. Once React has committed. */
 function settle(url: string): void {
   requestAnimationFrame(() => {
-    const at = url.indexOf("#");
-    let target: Element | null = null;
+    const at = url.indexOf('#')
+    let target: Element | null = null
 
     try {
-      if (at >= 0) target = document.getElementById(decodeURIComponent(url.slice(at + 1)));
+      if (at >= 0) target = document.getElementById(decodeURIComponent(url.slice(at + 1)))
     } catch {
       // A hash that is not an encoded id names nothing.
     }
 
-    if (target) target.scrollIntoView();
-    else window.scrollTo(0, 0);
-  });
+    if (target) target.scrollIntoView()
+    else window.scrollTo(0, 0)
+  })
 }
 
 /**
@@ -927,17 +901,17 @@ function settle(url: string): void {
  * threw the reader to the top.
  */
 function popped(): void {
-  const to = retentionKey(window.location.href, null);
+  const to = retentionKey(window.location.href, null)
 
-  if (to === shown && interceptedOver === null) return;
+  if (to === shown && interceptedOver === null) return
 
-  shown = to;
+  shown = to
   // Wherever the browser just went; not a literal this app wrote.
-  void go(window.location.href as Route, { replace: true, restore: true });
+  void go(window.location.href as Route, { replace: true, restore: true })
 }
 
 /** fetchRscPayload's word that it has sent the page to load the document. */
-const LEAVING = new Error("Page from an earlier build; reloading");
+const LEAVING = new Error('Page from an earlier build; reloading')
 
 /**
  * Until the document this page was sent to replaces it.
@@ -951,14 +925,14 @@ const LEAVING = new Error("Page from an earlier build; reloading");
  */
 function leaving(): Promise<void> {
   return new Promise((resolve) => {
-    setTimeout(resolve, 10_000);
-    addEventListener("pageshow", () => resolve());
-    addEventListener("popstate", () => resolve());
-  });
+    setTimeout(resolve, 10_000)
+    addEventListener('pageshow', () => resolve())
+    addEventListener('popstate', () => resolve())
+  })
 }
 
 /** The navigation in flight, and where to. */
-let going: { url: string; done: Promise<void> } | null = null;
+let going: { url: string; done: Promise<void> } | null = null
 
 /**
  * Go to a url, the way a Link does.
@@ -978,50 +952,50 @@ let going: { url: string; done: Promise<void> } | null = null;
  * go(), and are never answered by one that started before them.
  */
 export function navigate(url: Route, opts?: Parameters<typeof go>[1]): Promise<void> {
-  if (going?.url === url) return going.done;
+  if (going?.url === url) return going.done
 
-  const done = go(url, opts);
-  const now = (going = { url, done });
+  const done = go(url, opts)
+  const now = (going = { url, done })
   const clear = () => {
-    if (going === now) going = null;
-  };
+    if (going === now) going = null
+  }
 
-  done.then(clear, clear);
+  done.then(clear, clear)
 
-  return done;
+  return done
 }
 
 async function go(
   url: Route,
   opts?: {
-    replace?: boolean;
-    preserveScroll?: boolean;
-    restore?: boolean;
+    replace?: boolean
+    preserveScroll?: boolean
+    restore?: boolean
     /**
      * Internal: this url is the page on screen asked again with another query
      * - a search on the page it is on. The page keeps its place while the new
      * one loads, rather than a second page mounting beside it with every
      * fallback showing. Back still returns to the one it left.
      */
-    inPlace?: boolean;
+    inPlace?: boolean
     /** Internal: how many redirects led here. */
-    redirectsFollowed?: number;
+    redirectsFollowed?: number
     /**
      * This url's page decided it does not exist after the shell was sent:
      * ask for the not-found page and render it where the page was. The url
      * and the history entry stay; what a prefetch kept is not the answer.
      */
-    notFound?: boolean;
+    notFound?: boolean
     /** Internal: a refresh a change asked for, not the visitor - see deserializeResponse. */
-    background?: boolean;
+    background?: boolean
   },
 ): Promise<void> {
-  const redirectsFollowed = opts?.redirectsFollowed ?? 0;
+  const redirectsFollowed = opts?.redirectsFollowed ?? 0
 
   // rscKit({ subdomains }): visit('/merchant/orders'), a redirect to it, or a
   // root path on a subdomain goes to the host it belongs on - another origin
   // is a document load, below.
-  url = placed(url) as Route;
+  url = placed(url) as Route
 
   // The worker has said a newer build is live. This page's client cannot
   // load what that build's payloads name, so the next navigation is the
@@ -1029,21 +1003,19 @@ async function go(
   // advice. Not for a restore: going back to a page still held asks the
   // server for nothing.
   if (!opts?.restore && isUpdated()) {
-    loadDocument(url, "newer-build", opts?.replace);
+    loadDocument(url, 'newer-build', opts?.replace)
 
-    return leaving();
+    return leaving()
   }
 
   if (redirectsFollowed > MAX_REDIRECTS) {
-    throw new Error(
-      `Too many redirects following a navigation (${MAX_REDIRECTS}); last was ${url}`,
-    );
+    throw new Error(`Too many redirects following a navigation (${MAX_REDIRECTS}); last was ${url}`)
   }
 
   // External URLs can't be fetched (CORS) — go directly to full page navigation
   if (isExternalUrl(url)) {
-    loadDocument(url, "external", opts?.replace);
-    return;
+    loadDocument(url, 'external', opts?.replace)
+    return
   }
 
   // A route.ts answers with a Response, not a page: a download, a redirect
@@ -1051,13 +1023,13 @@ async function go(
   // So does a url the app named as its backend's, which may bounce to another
   // site - an OAuth start - that a fetch cannot follow.
   if (isApiRoute(url)) {
-    loadDocument(url, "api-route", opts?.replace);
-    return;
+    loadDocument(url, 'api-route', opts?.replace)
+    return
   }
 
   // A place on the page already showing - "#x", or this url with a hash -
   // is the browser's: it scrolls, and asks the server for nothing.
-  const at = url.indexOf("#");
+  const at = url.indexOf('#')
 
   if (
     at >= 0 &&
@@ -1065,18 +1037,18 @@ async function go(
     interceptedOver === null &&
     (at === 0 || retentionKey(url, null) === retentionKey(window.location.href, null))
   ) {
-    const hash = url.slice(at);
+    const hash = url.slice(at)
 
-    if (opts?.replace) window.location.replace(hash);
-    else window.location.hash = hash;
+    if (opts?.replace) window.location.replace(hash)
+    else window.location.hash = hash
 
-    return;
+    return
   }
 
   // Abort any in-flight navigation
-  activeController?.abort();
+  activeController?.abort()
 
-  navigationStarted(url);
+  navigationStarted(url)
 
   // Not window.stop(). It used to be called here while the document was
   // still loading, to free a single-threaded server for the new request -
@@ -1086,18 +1058,16 @@ async function go(
   // finished arriving rendered a document with nothing in it. The server
   // has workers; the page keeps loading.
 
-  const controller = new AbortController();
-  activeController = controller;
+  const controller = new AbortController()
+  activeController = controller
 
   // Check if this URL matches an intercept pattern.
   // If so, send the intercept slot + current URL as referer so the server
   // renders the full tree with the interceptor in the right slot.
-  const interceptSlot = matchIntercept(url);
-  const currentUrl = interceptSlot
-    ? window.location.pathname + window.location.search
-    : undefined;
+  const interceptSlot = matchIntercept(url)
+  const currentUrl = interceptSlot ? window.location.pathname + window.location.search : undefined
 
-  const activityKey = retentionKey(url, interceptSlot);
+  const activityKey = retentionKey(url, interceptSlot)
 
   // A page still being held is revealed rather than refetched, whichever
   // gesture asked for it — the back button or a link. Both mean "the page I
@@ -1111,29 +1081,24 @@ async function go(
   // Closing an interception. The page underneath was never replaced, so this
   // is a matter of emptying the slot — no request, and nothing rebuilt. The
   // form behind the modal is still the one the user was filling in.
-  if (
-    !interceptSlot &&
-    interceptedOver !== null &&
-    retentionKey(url, null) === retentionKey(interceptedOver, null)
-  ) {
-    clearSlots();
-    interceptedOver = null;
-    interceptedFrom = null;
-    interceptedAtDepth = null;
+  if (!interceptSlot && interceptedOver !== null && retentionKey(url, null) === retentionKey(interceptedOver, null)) {
+    clearSlots()
+    interceptedOver = null
+    interceptedFrom = null
+    interceptedAtDepth = null
 
-    entered(url, opts?.replace);
-    window.dispatchEvent(new CustomEvent("rsc-navigate", { detail: url }));
-    navigationCommitted();
+    entered(url, opts?.replace)
+    window.dispatchEvent(new CustomEvent('rsc-navigate', { detail: url }))
+    navigationCommitted()
 
-    return;
+    return
   }
 
   // Not when the target is the page already showing: asking for this page
   // again means asking the server again, and revealing what is already there
   // would make refresh a no-op. Not while an interception is opening or
   // closing either — those rebuild the chain deliberately.
-  const askingForThisPage =
-    retentionKey(window.location.href, null) === retentionKey(url, null);
+  const askingForThisPage = retentionKey(window.location.href, null) === retentionKey(url, null)
   //
   // And not while an interception is on screen. Leaving a modal has to
   // re-render the layout that owns the slot, because that is what empties it;
@@ -1141,63 +1106,57 @@ async function go(
   // whose url has already changed.
   const mayReveal =
     opts?.restore === true ||
-    (!askingForThisPage &&
-      !interceptSlot &&
-      interceptedOver === null &&
-      interceptedAtDepth === null);
+    (!askingForThisPage && !interceptSlot && interceptedOver === null && interceptedAtDepth === null)
 
   // Unbounded for the back button, bounded for a link.
-  if (
-    mayReveal &&
-    onRestore?.(activityKey, opts?.restore ? undefined : revealWithin)
-  ) {
+  if (mayReveal && onRestore?.(activityKey, opts?.restore ? undefined : revealWithin)) {
     // A restored tree carries its own slot contents, so the flag only has to
     // reflect whether what is now showing is an intercepted view.
     if (!interceptSlot) {
-      interceptedAtDepth = null;
-      interceptedFrom = null;
+      interceptedAtDepth = null
+      interceptedFrom = null
     }
 
     // Its layouts are the ones on screen now - see chainOf.
-    const chain = chainOf.get(activityKey);
+    const chain = chainOf.get(activityKey)
 
-    if (chain) heldLayouts = chain;
+    if (chain) heldLayouts = chain
 
-    entered(url, opts?.replace);
+    entered(url, opts?.replace)
 
     // A link to a page still held arrives at its top, as a link does: the
     // window's scroll is the page being left's. Back and forward are the
     // browser's to place.
-    if (!opts?.restore && !opts?.preserveScroll) settle(url);
+    if (!opts?.restore && !opts?.preserveScroll) settle(url)
 
-    window.dispatchEvent(new CustomEvent("rsc-navigate", { detail: url }));
-    navigationCommitted();
+    window.dispatchEvent(new CustomEvent('rsc-navigate', { detail: url }))
+    navigationCommitted()
 
-    return;
+    return
   }
 
   // A prefetched payload was rendered against the chain held at prefetch time.
-  let segmentDepth = 0;
-  let nextLayouts: string[] | null = null;
+  let segmentDepth = 0
+  let nextLayouts: string[] | null = null
   /** The slot this answer fills, when it is one region rather than a segment. */
-  let slotPayload: string | null = null;
+  let slotPayload: string | null = null
   /** The cache entry this navigation is using, whose metadata settles with it. */
-  let reused: CacheEntry | null = null;
-  const previousUrl = window.location.pathname + window.location.search;
+  let reused: CacheEntry | null = null
+  const previousUrl = window.location.pathname + window.location.search
 
   try {
-    const cacheKey = retentionKeyFor(url, interceptSlot);
-    const cached = opts?.notFound ? undefined : cache.get(cacheKey);
-    let treePromise: Promise<ReactNode>;
+    const cacheKey = retentionKeyFor(url, interceptSlot)
+    const cached = opts?.notFound ? undefined : cache.get(cacheKey)
+    let treePromise: Promise<ReactNode>
 
-    const chain = claimedChain(interceptSlot);
+    const chain = claimedChain(interceptSlot)
 
     // A partial payload only composes against the chain it was rendered for —
     // the one this navigation is about to claim, not whatever is mounted.
     // Hovering a link inside a modal prefetches it against the full chain, so
     // reusing that here would skip the layout holding the modal and leave it
     // open over the page behind it.
-    const usable = isUsable(cached, chain);
+    const usable = isUsable(cached, chain)
 
     if (usable) {
       // Read after the tree resolves, not now. A prefetch fills these in when
@@ -1206,41 +1165,41 @@ async function go(
       // interceptor is applied as a whole document and the modal renders *as*
       // the page. The fields are set before the tree promise resolves, so
       // waiting for it is what makes them true.
-      reused = cached!;
-      cache.delete(cacheKey);
+      reused = cached!
+      cache.delete(cacheKey)
 
       if (reused.settled) {
-        treePromise = reused.tree;
+        treePromise = reused.tree
       } else {
         // Still arriving, so read it as it comes - see follow(). The request
         // is this navigation's from here: leaving the link, or an action
         // dropping the other prefetches, must not cut short a page the
         // visitor is waiting on, and being overtaken by another navigation
         // must stop it as it would a request of its own.
-        const arriving = reused;
+        const arriving = reused
 
-        prefetchControllers.delete(cacheKey);
-        controller.signal.addEventListener("abort", () => arriving.cancel(), { once: true });
+        prefetchControllers.delete(cacheKey)
+        controller.signal.addEventListener('abort', () => arriving.cancel(), { once: true })
 
         // A request that dies is asked again, as a prefetch that died before
         // the click is; the entry says which it was once it has settled.
         treePromise = arriving.follow().catch((error) =>
           arriving.body.then(() => {
-            if (arriving.failed) return null;
+            if (arriving.failed) return null
 
-            throw error;
+            throw error
           }),
-        );
+        )
       }
     } else {
-      cache.delete(cacheKey);
+      cache.delete(cacheKey)
 
       // Marked while in flight, so a prefetch of the same page - a held
       // tap's replay landing beside the idle viewport prefetch of the link
       // it came from - does not ask for it a second time.
-      navigating.add(cacheKey);
+      navigating.add(cacheKey)
 
-      let response: Response;
+      let response: Response
 
       try {
         response = await fetchRscPayload(
@@ -1249,12 +1208,12 @@ async function go(
           interceptSlot ?? undefined,
           currentUrl,
           chain,
-          "high",
+          'high',
           false,
           opts?.notFound === true,
-        );
+        )
       } finally {
-        navigating.delete(cacheKey);
+        navigating.delete(cacheKey)
       }
 
       // The check is for a host that answered the page instead of the
@@ -1267,7 +1226,7 @@ async function go(
       // anything — so this is still a navigation, not a page load. A redirect
       // decided later than that cannot travel here; it arrives in the payload
       // as an error digest and RedirectBoundary performs it.
-      const redirectTo = response.headers.get("X-RSC-Redirect");
+      const redirectTo = response.headers.get('X-RSC-Redirect')
 
       if (redirectTo) {
         // The url that redirected was never pushed - the history entry is
@@ -1278,61 +1237,55 @@ async function go(
         await go(redirectTo as Route, {
           replace: opts?.replace,
           redirectsFollowed: redirectsFollowed + 1,
-        });
+        })
 
-        return;
+        return
       }
 
-      const contentType = response.headers.get("Content-Type") ?? "";
+      const contentType = response.headers.get('Content-Type') ?? ''
 
-      if (
-        staticPayloadSuffix === null &&
-        !contentType.includes("text/x-component")
-      ) {
-        loadDocument(url, `not-a-payload:${response.status}:${contentType.split(";")[0]}`, opts?.replace);
-        return;
+      if (staticPayloadSuffix === null && !contentType.includes('text/x-component')) {
+        loadDocument(url, `not-a-payload:${response.status}:${contentType.split(';')[0]}`, opts?.replace)
+        return
       }
 
       // Headers on a server; worked out locally on a static host, where there
       // is nothing to send them.
-      const served = staticFetches.get(response) ?? null;
+      const served = staticFetches.get(response) ?? null
 
-      segmentDepth =
-        Number(
-          response.headers.get("X-RSC-Segment-Depth") ?? served?.depth ?? 0,
-        ) || 0;
+      segmentDepth = Number(response.headers.get('X-RSC-Segment-Depth') ?? served?.depth ?? 0) || 0
 
       // Named region rather than a segment — see the apply below.
-      slotPayload = response.headers.get("X-RSC-Revalidate");
+      slotPayload = response.headers.get('X-RSC-Revalidate')
 
-      const servedLayouts = response.headers.get("X-RSC-Layouts");
+      const servedLayouts = response.headers.get('X-RSC-Layouts')
 
       if (servedLayouts !== null) {
-        nextLayouts = servedLayouts === "" ? [] : servedLayouts.split(",");
+        nextLayouts = servedLayouts === '' ? [] : servedLayouts.split(',')
       } else if (served) {
-        nextLayouts = served.chain;
+        nextLayouts = served.chain
       }
 
-      treePromise = deserializeResponse(response, opts?.background);
+      treePromise = deserializeResponse(response, opts?.background)
     }
 
-    let tree: ReactNode;
+    let tree: ReactNode
 
     try {
-      tree = await treePromise;
-      navigationReached("decoded");
+      tree = await treePromise
+      navigationReached('decoded')
     } catch (error) {
       // A navigation another one overtook: its request was aborted, and
       // the decoder reports that as a failure of the payload. It is not one
       // - nothing of it was going to be shown - so it ends here, quietly,
       // rather than as a rejection nobody is waiting on.
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) return
 
-      throw error;
+      throw error
     }
 
     if (reused) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) return
 
       // The prefetch this navigation took did not come back as a page. A
       // redirect is asked again, for real, and so is a failure: the cache no
@@ -1343,34 +1296,34 @@ async function go(
       // guard redirects before anything renders, and the destination the
       // prefetch warmed is still here, so this is one short round trip.
       if (reused.redirectTo || reused.failed) {
-        await go(url, opts);
+        await go(url, opts)
 
-        return;
+        return
       }
 
-      segmentDepth = reused.segmentDepth;
-      nextLayouts = reused.layouts;
-      slotPayload = reused.slot;
+      segmentDepth = reused.segmentDepth
+      nextLayouts = reused.layouts
+      slotPayload = reused.slot
     }
 
-    if (controller.signal.aborted) return;
+    if (controller.signal.aborted) return
 
-    entered(url, opts?.replace);
+    entered(url, opts?.replace)
 
-    if (nextLayouts !== null) heldLayouts = nextLayouts;
-    rememberChain(activityKey);
+    if (nextLayouts !== null) heldLayouts = nextLayouts
+    rememberChain(activityKey)
 
     // The answer is one region, not a piece of the page: the host rendered
     // only the interceptor because the page underneath is already mounted and
     // still correct. Putting it in the slot leaves that page — and everything
     // typed into it — exactly as it was.
     if (slotPayload !== null) {
-      setSlot(slotPayload, tree as ReactNode);
-      interceptedOver = interceptedOver ?? previousUrl;
-      interceptedFrom = interceptedFrom ?? previousUrl;
-      interceptedAtDepth = null;
+      setSlot(slotPayload, tree as ReactNode)
+      interceptedOver = interceptedOver ?? previousUrl
+      interceptedFrom = interceptedFrom ?? previousUrl
+      interceptedAtDepth = null
 
-      return;
+      return
     }
 
     // A slot rendered for the page being left has no claim on the one being
@@ -1378,13 +1331,13 @@ async function go(
     // layout that stays mounted keeps what an action last rendered into it.
     // Leaving an interception empties them all, as it always did: the
     // interceptor sits in a slot of a layout that stays.
-    clearSlots(interceptedAtDepth !== null || interceptedOver !== null ? 0 : segmentDepth);
+    clearSlots(interceptedAtDepth !== null || interceptedOver !== null ? 0 : segmentDepth)
 
-    interceptedOver = null;
-    interceptedAtDepth = interceptSlot ? segmentDepth : null;
-    interceptedFrom = interceptSlot ? (interceptedFrom ?? previousUrl) : null;
+    interceptedOver = null
+    interceptedAtDepth = interceptSlot ? segmentDepth : null
+    interceptedFrom = interceptSlot ? (interceptedFrom ?? previousUrl) : null
 
-    navigationReached("applied");
+    navigationReached('applied')
     // A replace to the same path with a new query is the page it replaces,
     // moved: the entry left behind can never be gone back to, and mounting a
     // new one showed every fallback in the page - a new chat's first message
@@ -1392,36 +1345,38 @@ async function go(
     // Back still restores the one it came from - except a search on the page
     // it is on, which asks for the same place and keeps the old page behind it.
     const inPlaceOf =
-      (opts?.replace || opts?.inPlace) && !interceptSlot && new URL(url, window.location.origin).pathname === new URL(previousUrl, window.location.origin).pathname
+      (opts?.replace || opts?.inPlace) &&
+      !interceptSlot &&
+      new URL(url, window.location.origin).pathname === new URL(previousUrl, window.location.origin).pathname
         ? retentionKey(previousUrl, null)
-        : null;
-    onNavigate?.(tree, activityKey, segmentDepth, inPlaceOf, !opts?.replace);
+        : null
+    onNavigate?.(tree, activityKey, segmentDepth, inPlaceOf, !opts?.replace)
 
     // Intercepted navigations preserve scroll (e.g. modal over current page),
     // and a page come back to is where the browser left it: back to one no
     // longer held was fetched, and then thrown to the top.
-    if (!opts?.preserveScroll && !opts?.restore && !interceptSlot) settle(url);
+    if (!opts?.preserveScroll && !opts?.restore && !interceptSlot) settle(url)
 
-    window.dispatchEvent(new CustomEvent("rsc-navigate", { detail: url }));
+    window.dispatchEvent(new CustomEvent('rsc-navigate', { detail: url }))
   } catch (err) {
-    navigationAbandoned();
+    navigationAbandoned()
 
-    if (err instanceof DOMException && err.name === "AbortError") return;
+    if (err instanceof DOMException && err.name === 'AbortError') return
 
     // Told 409, and the document load has begun: not a failure.
-    if (err === LEAVING) return leaving();
+    if (err === LEAVING) return leaving()
 
     // A chunk the deploy no longer serves: the browser would have loaded the
     // document, and the new names with it. Do what it would have done.
     if (isStaleAssetError(err)) {
-      loadDocument(url, `stale-asset:${String((err as Error)?.message ?? err).slice(0, 120)}`, opts?.replace);
+      loadDocument(url, `stale-asset:${String((err as Error)?.message ?? err).slice(0, 120)}`, opts?.replace)
 
-      return leaving();
+      return leaving()
     }
 
     // A refresh a change asked for is not the visitor's to hear about: the
     // page they are reading stays, and the watcher asks again.
-    if (opts?.background) throw err;
+    if (opts?.background) throw err
 
     // Nothing answered, and the browser says it is online: the server is
     // down, not the visitor's connection - a stopped dev server, a deploy
@@ -1430,23 +1385,21 @@ async function go(
     // that does nothing reads as a broken link. Offline, the page stays, so
     // a visitor on a train keeps what they had, with useOnline() false.
     if (!isReachable() && navigator.onLine) {
-      loadDocument(url, "unreachable", opts?.replace);
+      loadDocument(url, 'unreachable', opts?.replace)
 
-      return;
+      return
     }
 
     // Without this a navigation that fails does nothing observable: the click
     // clears its own pending state and the page stays as it was, with no
     // error, no fallback and nothing for an app to react to. Dispatched before
     // rethrowing, so a programmatic caller still sees the failure.
-    window.dispatchEvent(
-      new CustomEvent("rsc-navigate-error", { detail: { url, error: err } }),
-    );
+    window.dispatchEvent(new CustomEvent('rsc-navigate-error', { detail: { url, error: err } }))
 
-    throw err;
+    throw err
   } finally {
     if (activeController === controller) {
-      activeController = null;
+      activeController = null
     }
   }
 }
@@ -1465,10 +1418,10 @@ async function go(
  * the submit sits over the same page.
  */
 export function stillShowing(url: string): boolean {
-  const key = retentionKey(url, null);
-  const now = retentionKey(window.location.pathname + window.location.search, null);
+  const key = retentionKey(url, null)
+  const now = retentionKey(window.location.pathname + window.location.search, null)
 
-  return key === now || (interceptedFrom !== null && key === retentionKey(interceptedFrom, null));
+  return key === now || (interceptedFrom !== null && key === retentionKey(interceptedFrom, null))
 }
 
 /**
@@ -1484,41 +1437,41 @@ export function stillShowing(url: string): boolean {
  */
 export function applyRevalidations(from: string, revalidated: Record<string, ReactNode>): void {
   // What was fetched or held before the write is from before it.
-  forgetOtherPages();
+  forgetOtherPages()
 
   if (!stillShowing(from)) {
-    refresh("all").catch((error) => reportClientFailure("revalidate", error));
+    refresh('all').catch((error) => reportClientFailure('revalidate', error))
 
-    return;
+    return
   }
 
   for (const [target, tree] of Object.entries(revalidated)) {
-    applyRevalidated(target, tree);
+    applyRevalidated(target, tree)
   }
 }
 
 export function applyRevalidated(target: string, tree: ReactNode): void {
-  const url = window.location.pathname + window.location.search;
-  const key = retentionKey(url, null);
+  const url = window.location.pathname + window.location.search
+  const key = retentionKey(url, null)
 
-  if (target === "all") {
+  if (target === 'all') {
     // The whole document again, in place. Not a navigation to this url:
     // the visible entry may be keyed by the url the document loaded with,
     // and showing the tree under the current one made a second entry and
     // remounted the app under it.
-    if (onReplaceRoot) onReplaceRoot(tree);
-    else onNavigate?.(tree, key, 0);
+    if (onReplaceRoot) onReplaceRoot(tree)
+    else onNavigate?.(tree, key, 0)
 
-    return;
+    return
   }
 
-  if (target === "page") {
-    onNavigate?.(tree, key, heldLayouts.length);
+  if (target === 'page') {
+    onNavigate?.(tree, key, heldLayouts.length)
 
-    return;
+    return
   }
 
-  setSlot(target, tree);
+  setSlot(target, tree)
 }
 
 /**
@@ -1538,50 +1491,51 @@ export function applyRevalidated(target: string, tree: ReactNode): void {
  * form leaves the layouts alone, which is what makes it cheap and also why a
  * count living in a layout will not move until you ask for 'all'.
  */
-export async function refresh(target = "page", changedBy?: string): Promise<void> {
-  const url = window.location.pathname + window.location.search;
+export async function refresh(target = 'page', changedBy?: string): Promise<void> {
+  const url = window.location.pathname + window.location.search
 
-  if (target !== "page" && target !== "all") {
+  if (target !== 'page' && target !== 'all') {
     // One section moved, not everything: the pages held behind this one and
     // what a hover prefetched stay. A polled or watched section refreshes on
     // every tick, and each tick dropped them - back() became a request and a
     // lost form on any page with a live table.
     const headers: Record<string, string> = {
-      "X-RSC": "true",
-      "X-RSC-Version": version,
-      "X-RSC-Revalidate": target,
+      'X-RSC': 'true',
+      'X-RSC-Version': version,
+      'X-RSC-Revalidate': target,
       // Which change asked: tabs asking about the same one share a render
       // of a shared section. Only ever set by the watcher.
-      ...(changedBy ? { "X-RSC-Changed": changedBy } : {}),
-    };
-    const response = await fetch(keyed(payloadUrl(url), headers), { headers });
+      ...(changedBy ? { 'X-RSC-Changed': changedBy } : {}),
+    }
+    const response = await fetch(keyed(payloadUrl(url), headers), { headers })
 
     // A followed redirect to the login page, or a proxy's error page, is a
     // 200 that is not a payload - and the decoder's confusion is not the news.
     if (!response.ok || !isPayload(response)) {
       throw new Error(
-        `Could not revalidate ${target}: the server answered ${response.status}` + (response.ok ? " with something that is not a payload" : ""),
-      );
+        `Could not revalidate ${target}: the server answered ${response.status}` +
+          (response.ok ? ' with something that is not a payload' : ''),
+      )
     }
 
-    setSlot(target, await deserializeResponse(response, changedBy !== undefined));
+    setSlot(target, await deserializeResponse(response, changedBy !== undefined))
 
-    return;
+    return
   }
 
   // Asked because the data moved on; what was fetched or held before is
   // from before.
-  forgetOtherPages();
+  forgetOtherPages()
 
-  const interceptSlot = matchIntercept(url);
-  const cacheKey = retentionKeyFor(url, interceptSlot);
+  const interceptSlot = matchIntercept(url)
+  const cacheKey = retentionKeyFor(url, interceptSlot)
 
   // Never from the cache: refreshing asks what the server says now, not what
   // it said a moment ago.
-  cache.delete(cacheKey);
+  cache.delete(cacheKey)
 
-  if (target === "all") {
-    heldLayouts = [];
+  if (target === 'all') {
+    heldLayouts = []
   }
 
   // A refresh is not a navigation: the same page stays under the reader, so
@@ -1594,25 +1548,24 @@ export async function refresh(target = "page", changedBy?: string): Promise<void
   // a code block, any pane with its own overflow. The window survives because
   // the document element is not the thing being replaced, which is why this
   // looks fine until a page has a second scroller in it.
-  const positions = scrollPositions();
+  const positions = scrollPositions()
 
-  await go(url as Route, { replace: true, preserveScroll: true, background: changedBy !== undefined });
+  await go(url as Route, { replace: true, preserveScroll: true, background: changedBy !== undefined })
 
-  restoreScroll(positions);
+  restoreScroll(positions)
 }
 
 interface ScrollPosition {
-  tag: string;
-  top: number;
-  left: number;
+  tag: string
+  top: number
+  left: number
 }
 
 /** Every element that can scroll, whether or not it currently is. */
 function scrollables(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>("*")].filter(
-    (el) =>
-      el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth,
-  );
+  return [...document.querySelectorAll<HTMLElement>('*')].filter(
+    (el) => el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth,
+  )
 }
 
 /**
@@ -1631,13 +1584,13 @@ function scrollables(): HTMLElement[] {
  */
 function scrollPositions(): ScrollPosition[] {
   return [
-    { tag: "window", top: window.scrollY, left: window.scrollX },
+    { tag: 'window', top: window.scrollY, left: window.scrollX },
     ...scrollables().map((el) => ({
       tag: el.tagName,
       top: el.scrollTop,
       left: el.scrollLeft,
     })),
-  ];
+  ]
 }
 
 /**
@@ -1655,33 +1608,31 @@ function scrollPositions(): ScrollPosition[] {
  * also makes this untestable in an automated browser, where the tab under test
  * is usually not the visible one.
  */
-const RESTORE_ATTEMPTS = 5;
+const RESTORE_ATTEMPTS = 5
 
 function restoreScroll(positions: ScrollPosition[]): void {
-  const [win, ...inner] = positions;
+  const [win, ...inner] = positions
 
   const apply = (attempt: number) => {
     if (window.scrollY !== win.top || window.scrollX !== win.left) {
-      window.scrollTo(win.left, win.top);
+      window.scrollTo(win.left, win.top)
     }
 
-    const now = scrollables();
+    const now = scrollables()
 
     for (let i = 0; i < inner.length && i < now.length; i++) {
       // A different element here means the page came back a different shape,
       // and guessing further would scroll something nobody touched.
-      if (now[i].tagName !== inner[i].tag) break;
+      if (now[i].tagName !== inner[i].tag) break
 
-      if (inner[i].top !== 0 && now[i].scrollTop !== inner[i].top)
-        now[i].scrollTop = inner[i].top;
-      if (inner[i].left !== 0 && now[i].scrollLeft !== inner[i].left)
-        now[i].scrollLeft = inner[i].left;
+      if (inner[i].top !== 0 && now[i].scrollTop !== inner[i].top) now[i].scrollTop = inner[i].top
+      if (inner[i].left !== 0 && now[i].scrollLeft !== inner[i].left) now[i].scrollLeft = inner[i].left
     }
 
-    if (attempt < RESTORE_ATTEMPTS) setTimeout(() => apply(attempt + 1), 16);
-  };
+    if (attempt < RESTORE_ATTEMPTS) setTimeout(() => apply(attempt + 1), 16)
+  }
 
-  apply(1);
+  apply(1)
 }
 
 /**
@@ -1699,36 +1650,36 @@ function restoreScroll(positions: ScrollPosition[]): void {
  */
 export function prefetch(url: string, cacheForMs?: number, intent = false): void {
   // Never a route.ts: fetching one runs it, and a hover is not a click.
-  if (isApiRoute(url)) return;
+  if (isApiRoute(url)) return
 
   // Never the page the visitor is on. A logo link to / on the home page,
   // in view, was a 14 KB payload for the page already on screen.
-  if (retentionKey(url, null) === retentionKey(window.location.href, null)) return;
+  if (retentionKey(url, null) === retentionKey(window.location.href, null)) return
 
   // Nor a page still held behind this one, which a navigation would reveal
   // rather than fetch: the page just left, whose link is on every page,
   // was one wasted payload per navigation.
-  if (!matchIntercept(url) && isHeldPage?.(retentionKey(url, null), revealWithin)) return;
+  if (!matchIntercept(url) && isHeldPage?.(retentionKey(url, null), revealWithin)) return
 
   // Nor anything, once this page is known to be the previous build: the
   // next navigation is a document load, and a payload it would not use is
   // a 409 for nothing - one per tap, measured.
-  if (isUpdated()) return;
+  if (isUpdated()) return
 
-  if (isExternalUrl(url)) return;
+  if (isExternalUrl(url)) return
 
-  const ttl = cacheForMs ?? DEFAULT_PREFETCH_TTL;
-  const interceptSlot = matchIntercept(url);
+  const ttl = cacheForMs ?? DEFAULT_PREFETCH_TTL
+  const interceptSlot = matchIntercept(url)
 
-  const held = { intent, explicitTtl: cacheForMs !== undefined };
+  const held = { intent, explicitTtl: cacheForMs !== undefined }
 
   if (interceptSlot) {
     // Intercepted route — only prefetch the intercepted variant
-    const currentUrl = window.location.pathname + window.location.search;
-    const cacheKey = retentionKeyFor(url, interceptSlot);
-    prefetchUrl(cacheKey, url, ttl, interceptSlot, currentUrl, held);
+    const currentUrl = window.location.pathname + window.location.search
+    const cacheKey = retentionKeyFor(url, interceptSlot)
+    prefetchUrl(cacheKey, url, ttl, interceptSlot, currentUrl, held)
   } else {
-    prefetchUrl(retentionKeyFor(url, null), url, ttl, undefined, undefined, held);
+    prefetchUrl(retentionKeyFor(url, null), url, ttl, undefined, undefined, held)
   }
 }
 
@@ -1764,9 +1715,9 @@ function warm(entry: CacheEntry, cacheKey: string, followed: Set<string> = new S
   // freezing on the first tap after a hard reload, with nothing in the
   // console and the network idle. Navigation caps the same walk at
   // MAX_REDIRECTS; this is the warm's own cap.
-  if (followed.has(cacheKey) || followed.size > MAX_REDIRECTS) return;
+  if (followed.has(cacheKey) || followed.size > MAX_REDIRECTS) return
 
-  followed.add(cacheKey);
+  followed.add(cacheKey)
 
   // The tree is read by the navigation that takes the entry, and a decode
   // that fails - a chunk the deploy no longer serves - fails there, where it
@@ -1774,23 +1725,23 @@ function warm(entry: CacheEntry, cacheKey: string, followed: Set<string> = new S
   entry.body
     .then((text) => {
       if (entry.redirectTo) {
-        const destinationKey = retentionKeyFor(entry.redirectTo, matchIntercept(entry.redirectTo));
-        const destination = cache.get(destinationKey);
+        const destinationKey = retentionKeyFor(entry.redirectTo, matchIntercept(entry.redirectTo))
+        const destination = cache.get(destinationKey)
 
-        if (destination) warm(destination, destinationKey, followed);
+        if (destination) warm(destination, destinationKey, followed)
 
-        return;
+        return
       }
 
-      if (text === null) return;
+      if (text === null) return
 
       // The page about to show: its pictures ahead of every other page's.
-      preloadImages(text, "high");
+      preloadImages(text, 'high')
 
       // Taken by a click before it had all arrived, which read it as it came:
       // the page is on its way to the screen, and decoding it again here would
       // be the same chunks asked for twice.
-      if (cache.get(cacheKey) !== entry) return;
+      if (cache.get(cacheKey) !== entry) return
 
       return entry.tree.then((tree) => {
         if (
@@ -1799,12 +1750,12 @@ function warm(entry: CacheEntry, cacheKey: string, followed: Set<string> = new S
           !isUsable(entry, claimedChain(null)) ||
           cache.get(cacheKey) !== entry
         )
-          return;
+          return
 
-        onPrerender?.(tree, cacheKey, entry.segmentDepth);
-      });
+        onPrerender?.(tree, cacheKey, entry.segmentDepth)
+      })
     })
-    .catch(() => {});
+    .catch(() => {})
 }
 
 /**
@@ -1819,14 +1770,14 @@ function warm(entry: CacheEntry, cacheKey: string, followed: Set<string> = new S
  * arrive is pictures not asked for early, which is all this ever was: the
  * page loads them itself, and a stale build is the next navigation's news.
  */
-let imagePreload: Promise<typeof import("./imagePreload.js") | void> | undefined;
+let imagePreload: Promise<typeof import('./imagePreload.js') | void> | undefined
 
 function imagePreloader(): NonNullable<typeof imagePreload> {
-  return (imagePreload ??= import("./imagePreload.js").catch(() => {}));
+  return (imagePreload ??= import('./imagePreload.js').catch(() => {}))
 }
 
-function preloadImages(payload: string, priority?: "high"): void {
-  void imagePreloader().then((loaded) => loaded?.preloadImages(payload, priority));
+function preloadImages(payload: string, priority?: 'high'): void {
+  void imagePreloader().then((loaded) => loaded?.preloadImages(payload, priority))
 }
 
 function prefetchUrl(
@@ -1837,67 +1788,59 @@ function prefetchUrl(
   refererUrl?: string,
   held: { intent: boolean; explicitTtl: boolean } = { intent: false, explicitTtl: false },
 ): void {
-  const chain = claimedChain(interceptSlot ?? null);
-  const existing = cache.get(cacheKey);
+  const chain = claimedChain(interceptSlot ?? null)
+  const existing = cache.get(cacheKey)
 
   if (existing && existing.expiresAt > Date.now()) {
     // Fetched as it came into view, undecoded; the touch says decode it.
-    if (held.intent) warm(existing, cacheKey);
+    if (held.intent) warm(existing, cacheKey)
 
-    return;
+    return
   }
 
   // A navigation is already fetching it; the answer is on its way.
-  if (navigating.has(cacheKey)) return;
+  if (navigating.has(cacheKey)) return
 
-  cache.delete(cacheKey);
-  makeRoom();
+  cache.delete(cacheKey)
+  makeRoom()
 
-  const controller = new AbortController();
-  prefetchControllers.set(cacheKey, controller);
+  const controller = new AbortController()
+  prefetchControllers.set(cacheKey, controller)
   // Beside the request - see imagePreloader.
-  void imagePreloader();
+  void imagePreloader()
 
-  let decoded: Promise<ReactNode> | null = null;
+  let decoded: Promise<ReactNode> | null = null
   // Settled once the response has said whether there is a page to follow: its
   // bytes as they arrive, or nothing for a redirect or a failure.
-  let arriving!: (stream: ReadableStream | null) => void;
-  let followed = false;
+  let arriving!: (stream: ReadableStream | null) => void
+  let followed = false
   const followable = new Promise<ReadableStream | null>((resolve) => {
-    arriving = resolve;
-  });
+    arriving = resolve
+  })
   const entry: CacheEntry = {
     body: Promise.resolve(null),
     get tree() {
-      return (decoded ??= this.body.then((text) => (text === null ? null : deserializeResponse(new Response(text)))));
+      return (decoded ??= this.body.then((text) => (text === null ? null : deserializeResponse(new Response(text)))))
     },
     settled: false,
     follow() {
-      followed = true;
+      followed = true
 
-      return followable.then((stream) => (stream ? deserializeStream(stream) : null));
+      return followable.then((stream) => (stream ? deserializeStream(stream) : null))
     },
     cancel: () => controller.abort(),
     expiresAt: Date.now() + ttl,
     segmentDepth: 0,
     layouts: null,
     slot: null,
-    heldWhenFetched: chain.join(","),
+    heldWhenFetched: chain.join(','),
     redirectTo: null,
     failed: false,
-  };
+  }
 
   // Low priority: the browser then lets a real navigation overtake a queue of
   // speculative requests instead of serving them in the order they were made.
-  entry.body = fetchRscPayload(
-    url,
-    controller.signal,
-    interceptSlot,
-    refererUrl,
-    chain,
-    "low",
-    true,
-  )
+  entry.body = fetchRscPayload(url, controller.signal, interceptSlot, refererUrl, chain, 'low', true)
     .then((response) => {
       // On a static host there are no headers to read, and dropping the depth
       // is not a small loss: the entry then claims a segment is a whole
@@ -1906,7 +1849,7 @@ function prefetchUrl(
       // A prefetch that lands on a redirect is not followed: that would
       // navigate on hover. The click asks the guard again, for real - see
       // the reused entry in navigate().
-      const redirectTo = response.headers.get("X-RSC-Redirect");
+      const redirectTo = response.headers.get('X-RSC-Redirect')
 
       if (redirectTo) {
         // The guard's answer is kept, for the entry's TTL, and the
@@ -1917,13 +1860,13 @@ function prefetchUrl(
         // on a phone, the two slowest things a navigation can do, and the
         // port's "Sign in is slow from home". Next's prefetch follows the
         // redirect the same way.
-        entry.redirectTo = redirectTo;
+        entry.redirectTo = redirectTo
 
-        if (!isExternalUrl(redirectTo) && isSafeRedirect(redirectTo)) prefetch(redirectTo, ttl);
+        if (!isExternalUrl(redirectTo) && isSafeRedirect(redirectTo)) prefetch(redirectTo, ttl)
 
-        arriving(null);
+        arriving(null)
 
-        return null;
+        return null
       }
 
       // Not a payload: a 404 page, the backend's HTML, a proxy's error. A
@@ -1931,38 +1874,29 @@ function prefetchUrl(
       // was handed that text to decode as a tree, and the page stayed where
       // it was with the answer only in the network tab. Failed, so the click
       // asks for itself and makes the navigation's own decision.
-      if (
-        staticPayloadSuffix === null &&
-        !(response.headers.get("Content-Type") ?? "").includes("text/x-component")
-      ) {
-        throw new Error("not a payload");
+      if (staticPayloadSuffix === null && !(response.headers.get('Content-Type') ?? '').includes('text/x-component')) {
+        throw new Error('not a payload')
       }
 
-      entry.slot = response.headers.get("X-RSC-Revalidate");
+      entry.slot = response.headers.get('X-RSC-Revalidate')
 
-      const local = staticFetches.get(response) ?? null;
+      const local = staticFetches.get(response) ?? null
 
-      entry.segmentDepth =
-        Number(
-          response.headers.get("X-RSC-Segment-Depth") ?? local?.depth ?? 0,
-        ) || 0;
+      entry.segmentDepth = Number(response.headers.get('X-RSC-Segment-Depth') ?? local?.depth ?? 0) || 0
 
-      const served = response.headers.get("X-RSC-Layouts");
+      const served = response.headers.get('X-RSC-Layouts')
 
       if (served !== null) {
-        entry.layouts = served === "" ? [] : served.split(",");
+        entry.layouts = served === '' ? [] : served.split(',')
       } else if (local) {
-        entry.layouts = local.chain;
+        entry.layouts = local.chain
       }
 
       // Marked public: the build's bytes, the same for everyone, and held
       // for as long as Next holds a static page - unless the link said how
       // long. A deploy is caught by the version handshake, not by the clock.
-      if (
-        !held.explicitTtl &&
-        /\bpublic\b/.test(response.headers.get("Cache-Control") ?? "")
-      ) {
-        entry.expiresAt = Math.max(entry.expiresAt, Date.now() + STATIC_PREFETCH_TTL);
+      if (!held.explicitTtl && /\bpublic\b/.test(response.headers.get('Cache-Control') ?? '')) {
+        entry.expiresAt = Math.max(entry.expiresAt, Date.now() + STATIC_PREFETCH_TTL)
       }
 
       // The bytes, not the page: decoding is the navigation's, see CacheEntry
@@ -1973,41 +1907,41 @@ function prefetchUrl(
       // Read twice: whole, for the cache, and from the first byte by a click
       // that lands before the last of them - see follow(). The second read is
       // let go as soon as the first is complete and nobody took it.
-      const copy = response.clone().body;
+      const copy = response.clone().body
 
-      arriving(copy);
+      arriving(copy)
 
       return response.text().then((text) => {
-        entry.settled = true;
+        entry.settled = true
 
-        if (!followed) copy?.cancel();
+        if (!followed) copy?.cancel()
 
-        preloadImages(text);
+        preloadImages(text)
         // And the code for its client components, so the first visit to a
         // page does not wait on a chunk after it has arrived.
-        preloadChunks(text);
+        preloadChunks(text)
 
-        return text;
-      });
+        return text
+      })
     })
     .catch(() => {
-      entry.failed = true;
+      entry.failed = true
       // Only its own: a prefetch cancelled and asked again has a newer entry here.
-      if (cache.get(cacheKey) === entry) cache.delete(cacheKey);
-      arriving(null);
-      return null;
+      if (cache.get(cacheKey) === entry) cache.delete(cacheKey)
+      arriving(null)
+      return null
     })
     .finally(() => {
       // Settled, so there is nothing left to abort. A completed prefetch stays
       // in the cache — only an in-flight one is ever dropped.
       if (prefetchControllers.get(cacheKey) === controller) {
-        prefetchControllers.delete(cacheKey);
+        prefetchControllers.delete(cacheKey)
       }
-    });
+    })
 
-  cache.set(cacheKey, entry);
+  cache.set(cacheKey, entry)
 
-  if (held.intent) warm(entry, cacheKey);
+  if (held.intent) warm(entry, cacheKey)
 }
 
 /**
@@ -2020,15 +1954,15 @@ function prefetchUrl(
  * payload is still good.
  */
 export function cancelPrefetch(url: string): void {
-  if (isExternalUrl(url)) return;
+  if (isExternalUrl(url)) return
 
-  const interceptSlot = matchIntercept(url);
-  const cacheKey = retentionKeyFor(url, interceptSlot);
-  const controller = prefetchControllers.get(cacheKey);
+  const interceptSlot = matchIntercept(url)
+  const cacheKey = retentionKeyFor(url, interceptSlot)
+  const controller = prefetchControllers.get(cacheKey)
 
-  if (!controller) return;
+  if (!controller) return
 
-  prefetchControllers.delete(cacheKey);
-  cache.delete(cacheKey);
-  controller.abort();
+  prefetchControllers.delete(cacheKey)
+  cache.delete(cacheKey)
+  controller.abort()
 }

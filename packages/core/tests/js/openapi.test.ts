@@ -34,7 +34,12 @@ describe('buildOpenApi', () => {
       // The page that renders the document is a route.ts too, and not the API.
       { pattern: '/reference', methods: ['GET'], guarded: false, module: { openapi: false } },
       // A CORS preflight export, and a method the route keeps out.
-      { pattern: '/api/upload', methods: ['OPTIONS', 'POST', 'DELETE'], guarded: false, module: { openapi: { DELETE: false } } },
+      {
+        pattern: '/api/upload',
+        methods: ['OPTIONS', 'POST', 'DELETE'],
+        guarded: false,
+        module: { openapi: { DELETE: false } },
+      },
     ],
     {
       info: { title: 'Shop', version: '2.0.0' },
@@ -67,11 +72,14 @@ describe('buildOpenApi', () => {
     const { get, patch } = doc.paths['/api/orders/{id}']
 
     expect(get.requestBody).toBeUndefined()
-    expect(patch.requestBody.content['application/json'].schema.properties.title).toEqual({ type: 'string', minLength: 1 })
+    expect(patch.requestBody.content['application/json'].schema.properties.title).toEqual({
+      type: 'string',
+      minLength: 1,
+    })
     expect(patch.responses['422']).toBeDefined()
   })
 
-  test('a guarded route names the session; the scheme is declared once beside the app\'s own', () => {
+  test("a guarded route names the session; the scheme is declared once beside the app's own", () => {
     const { get } = doc.paths['/api/orders/{id}']
 
     expect(get.security).toEqual([{ session: [] }])

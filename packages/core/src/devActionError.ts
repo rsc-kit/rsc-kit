@@ -14,19 +14,19 @@
  */
 
 /** The header that marks the answer as this, so a proxy's own 500 is not read as one. */
-export const DEV_ACTION_ERROR = "X-RSC-Dev-Error";
+export const DEV_ACTION_ERROR = 'X-RSC-Dev-Error'
 
 export interface DevActionError {
-  message: string;
+  message: string
   /** The renderer's frames. */
-  stack: string;
+  stack: string
   /** Where the backend says it failed: Laravel's app.debug, Go's Debug. */
-  backend?: { type: string; message: string; frames: string[] };
+  backend?: { type: string; message: string; frames: string[] }
 }
 
 /** Whether the request is a server action's call. */
 export function isActionCall(request: Request): boolean {
-  return request.method === "POST" && request.headers.get("X-RSC-Action") !== null;
+  return request.method === 'POST' && request.headers.get('X-RSC-Action') !== null
 }
 
 /**
@@ -34,33 +34,33 @@ export function isActionCall(request: Request): boolean {
  * cause a failed host call carries (hostCalls' withBackendTrace).
  */
 export function devActionError(error: unknown): DevActionError {
-  const failure = error instanceof Error ? error : new Error(String(error));
-  const marker = "\nCaused in the backend by ";
-  const own = (failure.stack ?? failure.message).split(marker)[0]!;
-  const cause = failure.cause;
-  const described: DevActionError = { message: failure.message, stack: own };
+  const failure = error instanceof Error ? error : new Error(String(error))
+  const marker = '\nCaused in the backend by '
+  const own = (failure.stack ?? failure.message).split(marker)[0]!
+  const cause = failure.cause
+  const described: DevActionError = { message: failure.message, stack: own }
 
-  if (cause instanceof Error && cause.name.startsWith("Backend ")) {
+  if (cause instanceof Error && cause.name.startsWith('Backend ')) {
     described.backend = {
-      type: cause.name.slice("Backend ".length),
+      type: cause.name.slice('Backend '.length),
       message: cause.message,
-      frames: (cause.stack ?? "")
-        .split("\n")
-        .filter((line) => line.startsWith("    at "))
-        .map((line) => line.slice("    at ".length)),
-    };
+      frames: (cause.stack ?? '')
+        .split('\n')
+        .filter((line) => line.startsWith('    at '))
+        .map((line) => line.slice('    at '.length)),
+    }
   }
 
-  return described;
+  return described
 }
 
 export function devActionErrorResponse(error: unknown): Response {
   return new Response(JSON.stringify(devActionError(error)), {
     status: 500,
     headers: {
-      "Content-Type": "application/json",
-      "Cache-Control": "no-store",
-      [DEV_ACTION_ERROR]: "1",
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+      [DEV_ACTION_ERROR]: '1',
     },
-  });
+  })
 }

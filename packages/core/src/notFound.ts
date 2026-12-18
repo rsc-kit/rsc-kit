@@ -66,8 +66,7 @@ const SCOPE = Symbol.for('@rsc-kit/core.redirect-scope')
 
 export function recordNotFound(): void {
   const scope = (globalThis as Record<symbol, unknown>)[SCOPE] as
-    | { getStore(): { notFound?: boolean } | undefined }
-    | undefined
+    { getStore(): { notFound?: boolean } | undefined } | undefined
 
   const store = scope?.getStore()
 
@@ -85,9 +84,7 @@ export class NotFoundSignal extends Error {
 
 /** Whether this is a missing page, whichever copy of the class threw it. */
 export function isNotFoundSignal(error: unknown): error is NotFoundSignal {
-  return (
-    typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[MARK] === true
-  )
+  return typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[MARK] === true
 }
 
 /**

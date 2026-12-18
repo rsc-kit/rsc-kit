@@ -25,7 +25,17 @@ const manifest = {
   version: 'b1',
   build: { hosts: own, subdomains: ['merchant'] },
   // A page under app/merchant, which is what routes the subdomain there.
-  routes: [{ name: 'app/merchant/dashboard/page', segments: [{ type: 'static', value: 'merchant' }, { type: 'static', value: 'dashboard' }], layouts: [], middleware: [] }],
+  routes: [
+    {
+      name: 'app/merchant/dashboard/page',
+      segments: [
+        { type: 'static', value: 'merchant' },
+        { type: 'static', value: 'dashboard' },
+      ],
+      layouts: [],
+      middleware: [],
+    },
+  ],
   intercepts: [],
   apis: [api(['merchant', 'go']), api(['merchant', 'home']), api(['merchant', 'ping'])],
 } as unknown as RouteManifest
@@ -111,7 +121,9 @@ describe('placing an href', () => {
       expect(subdomainHref('/merchant/orders', ['merchant'], 'shop.test', host)).toBe('/merchant/orders')
       expect(subdomainHref('/pricing', ['merchant'], 'shop.test', host)).toBe('/pricing')
     }
-    expect(subdomainHref('/merchant/orders', ['merchant'], 'shop.test', 'www.shop.test')).toBe('//merchant.shop.test/orders')
+    expect(subdomainHref('/merchant/orders', ['merchant'], 'shop.test', 'www.shop.test')).toBe(
+      '//merchant.shop.test/orders',
+    )
   })
 
   test('leaves what is not a root path, and everything when none are named', () => {
@@ -141,7 +153,15 @@ describe('the option', () => {
   })
 
   test('needs the site host and a directory to serve', () => {
-    const routes = [{ component: 'app/merchant/orders/page', segments: [{ type: 'static', value: 'merchant' }, { type: 'static', value: 'orders' }] }] as never
+    const routes = [
+      {
+        component: 'app/merchant/orders/page',
+        segments: [
+          { type: 'static', value: 'merchant' },
+          { type: 'static', value: 'orders' },
+        ],
+      },
+    ] as never
 
     expect(subdomainProblem(routes, ['merchant'], true)).toBeNull()
     expect(subdomainProblem(routes, [], false)).toBeNull()
@@ -152,7 +172,13 @@ describe('the option', () => {
 
 describe('what a platform in front is told', () => {
   test('a purge of a path under the folder names the path visitors use too', () => {
-    expect(visitorPaths(['/merchant/orders', '/merchant', '/pricing'], ['merchant'])).toEqual(['/merchant/orders', '/merchant', '/pricing', '/orders', '/'])
+    expect(visitorPaths(['/merchant/orders', '/merchant', '/pricing'], ['merchant'])).toEqual([
+      '/merchant/orders',
+      '/merchant',
+      '/pricing',
+      '/orders',
+      '/',
+    ])
     expect(visitorPaths(['/merchant/orders'], [])).toEqual(['/merchant/orders'])
   })
 
@@ -163,7 +189,13 @@ describe('what a platform in front is told', () => {
       { component: 'app/pricing/page', segments: [st('pricing')] },
     ]
 
-    expect(edgeShells(routes.map((r) => ({ type: 'shell', component: r.component })), routes, ['merchant']).shells).toEqual(['/pricing'])
+    expect(
+      edgeShells(
+        routes.map((r) => ({ type: 'shell', component: r.component })),
+        routes,
+        ['merchant'],
+      ).shells,
+    ).toEqual(['/pricing'])
     expect(
       edgeStatic(
         [

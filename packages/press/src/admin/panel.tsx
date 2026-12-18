@@ -26,12 +26,48 @@ import {
 import { digestOf, fetchManifest, RESERVED, scopeWords } from '../installable.js'
 import type { Installs } from '../installable.js'
 import type { PanelPlugin } from '../plugin.js'
-import { allowOf, askerOf, contextOf, paramsAt, pathAt, registerPanel, resourcesFor, segmentsOf, unguarded, viewable } from './registry.js'
+import {
+  allowOf,
+  askerOf,
+  contextOf,
+  paramsAt,
+  pathAt,
+  registerPanel,
+  resourcesFor,
+  segmentsOf,
+  unguarded,
+  viewable,
+} from './registry.js'
 import type { Asker, Authorize } from './registry.js'
 import type { PanelHandle, PanelParams, PanelVisit, Tenancy } from './registry.js'
-import { allows, browserChecks, copyOf, countOf, filterQuery, granted, humanize, narrowedBy, narrowedChoices, quickable, relatedRows, rowActionFields, settled, uploadsItself } from '../resource.js'
+import {
+  allows,
+  browserChecks,
+  copyOf,
+  countOf,
+  filterQuery,
+  granted,
+  humanize,
+  narrowedBy,
+  narrowedChoices,
+  quickable,
+  relatedRows,
+  rowActionFields,
+  settled,
+  uploadsItself,
+} from '../resource.js'
 import type { Facts } from '../conditions.js'
-import type { BrowserChecks, Column, Field, Filter, Option, QuickCreate, Resource, RowAction, SourceContext } from '../resource.js'
+import type {
+  BrowserChecks,
+  Column,
+  Field,
+  Filter,
+  Option,
+  QuickCreate,
+  Resource,
+  RowAction,
+  SourceContext,
+} from '../resource.js'
 import type { UploadActions } from '../uploads.js'
 import type { AdminTheme, NavItem, PanelUser, PluginsProps, TableRowData } from './theme.js'
 import { format, merged, nouns } from './messages.js'
@@ -192,19 +228,26 @@ export function definePanel(definition: PanelDefinition) {
   // same name above them would be one param for two things.
   const clash = segments.find((name, index) => name === 'resource' || name === 'id' || segments.indexOf(name) !== index)
 
-  if (clash) throw new Error(`[press] a panel's path cannot have a second [${clash}]; [resource] and [id] are the panel's own`)
+  if (clash)
+    throw new Error(`[press] a panel's path cannot have a second [${clash}]; [resource] and [id] are the panel's own`)
 
   if (tenancy) {
     const remembered = tenancy.param === undefined
 
     if (!remembered && (tenancy.current !== undefined || tenancy.switch !== undefined)) {
-      throw new Error(`[press] a tenancy whose param names the tenant has no current() or switch(): the url is both; say one or the other`)
+      throw new Error(
+        `[press] a tenancy whose param names the tenant has no current() or switch(): the url is both; say one or the other`,
+      )
     }
     if (!remembered && !segments.includes(tenancy.param)) {
-      throw new Error(`[press] tenancy.param is ${JSON.stringify(tenancy.param)}, which is not a segment of the panel's path ${path}`)
+      throw new Error(
+        `[press] tenancy.param is ${JSON.stringify(tenancy.param)}, which is not a segment of the panel's path ${path}`,
+      )
     }
     if (remembered && (typeof tenancy.current !== 'function' || typeof tenancy.switch !== 'function')) {
-      throw new Error(`[press] a tenancy takes param - the url segment that names the tenant - or current() and switch()`)
+      throw new Error(
+        `[press] a tenancy takes param - the url segment that names the tenant - or current() and switch()`,
+      )
     }
   }
 
@@ -215,7 +258,8 @@ export function definePanel(definition: PanelDefinition) {
 
   const reserved = installs ? names.find((name) => RESERVED.includes(name)) : undefined
 
-  if (reserved) throw new Error(`[press] a panel that takes installs has a plugins page, so no resource may be named ${reserved}`)
+  if (reserved)
+    throw new Error(`[press] a panel that takes installs has a plugins page, so no resource may be named ${reserved}`)
 
   const pluginNames = plugins.map((plugin) => plugin.name)
   const pluginTwice = pluginNames.find((name, index) => pluginNames.indexOf(name) !== index)
@@ -239,19 +283,32 @@ export function definePanel(definition: PanelDefinition) {
   // layout draws at once; asked per visit when it was given a function.
   const given = definition.messages
   const fixed = typeof given === 'function' ? null : merged(given)
-  const wordsAt = async (params: PanelParams): Promise<Messages> => fixed ?? merged(await (given as Exclude<typeof given, Partial<Messages> | undefined>)(params))
+  const wordsAt = async (params: PanelParams): Promise<Messages> =>
+    fixed ?? merged(await (given as Exclude<typeof given, Partial<Messages> | undefined>)(params))
 
   const facts = async (context: SourceContext): Promise<Facts> => (await definition.facts?.(context)) ?? {}
-  const handle: PanelHandle = { path, resources, authorize, plugins, tenancy, signOut: definition.signOut ?? null, installs, messages: wordsAt, facts }
+  const handle: PanelHandle = {
+    path,
+    resources,
+    authorize,
+    plugins,
+    tenancy,
+    signOut: definition.signOut ?? null,
+    installs,
+    messages: wordsAt,
+    facts,
+  }
 
   registerPanel(handle)
 
   /** A url of the panel, under where this visit is. Typed routes are the app's; the panel's are its own. */
   const to = (base: string, ...parts: string[]) => [base, ...parts].join('/')
-  const duplicateHref = (base: string, resource: Resource, id: string) => `${to(base, resource.name, 'new')}?${new URLSearchParams({ from: id })}`
+  const duplicateHref = (base: string, resource: Resource, id: string) =>
+    `${to(base, resource.name, 'new')}?${new URLSearchParams({ from: id })}`
   const links = definition.nav ?? []
   const outside = (href: string) => href.startsWith('/') || /^[a-z][a-z\d+.-]*:/i.test(href)
-  const hrefOf = (base: string, link: PanelLink) => (outside(link.href) ? link.href : to(base, link.href.replace(/^\.\//, '')))
+  const hrefOf = (base: string, link: PanelLink) =>
+    outside(link.href) ? link.href : to(base, link.href.replace(/^\.\//, ''))
 
   /**
    * Where this visit is: the panel's path with the url's segments filled in.
@@ -286,7 +343,9 @@ export function definePanel(definition: PanelDefinition) {
       let found = listed.get(name)
 
       if (!found) {
-        found = related.source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, context).then(({ rows }) => rows)
+        found = related.source
+          .list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, context)
+          .then(({ rows }) => rows)
         listed.set(name, found)
       }
 
@@ -295,13 +354,21 @@ export function definePanel(definition: PanelDefinition) {
       return (await found).map((row) => ({
         value: String(row[related.key]),
         label: String(row[related.title]),
-        ...(narrowing.length > 0 ? { visible: { all: narrowing.map(([column, field]) => ({ when: field, is: String(row[column] ?? '') })) } } : {}),
+        ...(narrowing.length > 0
+          ? { visible: { all: narrowing.map(([column, field]) => ({ when: field, is: String(row[column] ?? '') })) } }
+          : {}),
       }))
     }
   }
 
   /** The form's fields, each relation given its choices - a block's too: the create form's, or the edit form's. */
-  async function fieldsFor(base: string, resource: Resource, context: SourceContext, record: Record<string, unknown> | null = null, inSheet = false): Promise<Field[]> {
+  async function fieldsFor(
+    base: string,
+    resource: Resource,
+    context: SourceContext,
+    record: Record<string, unknown> | null = null,
+    inSheet = false,
+  ): Promise<Field[]> {
     const editing = record !== null
     const others = await related(context)
     const of = choices(context, others)
@@ -314,11 +381,21 @@ export function definePanel(definition: PanelDefinition) {
 
           // A + for a relation to a resource created in a sheet - not from
           // inside a sheet, which would open one over another.
-          const quick = top && !inSheet && field.relation ? await quickOf(base, others.find((other) => other.name === field.relation), context, 'pick') : null
+          const quick =
+            top && !inSheet && field.relation
+              ? await quickOf(
+                  base,
+                  others.find((other) => other.name === field.relation),
+                  context,
+                  'pick',
+                )
+              : null
           const plus = quick ? { quick } : {}
 
           if (fetched) {
-            const values = Object.values(field.where!).map((name) => (record?.[name] === undefined || record[name] === null ? '' : String(record[name])))
+            const values = Object.values(field.where!).map((name) =>
+              record?.[name] === undefined || record[name] === null ? '' : String(record[name]),
+            )
 
             return {
               ...field,
@@ -329,26 +406,44 @@ export function definePanel(definition: PanelDefinition) {
           }
 
           if (field.relation) return { ...field, options: await of(field.relation, field.where), ...plus }
-          if (field.blocks) return { ...field, blocks: await Promise.all(field.blocks.map(async (block) => ({ ...block, fields: await filled(block.fields) }))) }
+          if (field.blocks)
+            return {
+              ...field,
+              blocks: await Promise.all(
+                field.blocks.map(async (block) => ({ ...block, fields: await filled(block.fields) })),
+              ),
+            }
 
           return field
         }),
       )
 
     // Facts and editing settled here, as the save settles them.
-    return settled(await filled(editing ? resource.editFields : resource.fields, true), { editing, facts: await facts(context) })
+    return settled(await filled(editing ? resource.editFields : resource.fields, true), {
+      editing,
+      facts: await facts(context),
+    })
   }
 
   /** A row action's input, as its sheet draws it: a relation's rows to choose from, and the panel's facts settled. */
   async function inputFor(action: RowAction, context: SourceContext): Promise<Field[]> {
     const of = choices(context, await related(context))
-    const fields = await Promise.all(rowActionFields(action).map(async (field) => (field.relation ? { ...field, options: await of(field.relation, field.where) } : field)))
+    const fields = await Promise.all(
+      rowActionFields(action).map(async (field) =>
+        field.relation ? { ...field, options: await of(field.relation, field.where) } : field,
+      ),
+    )
 
     return settled(fields, { editing: false, facts: await facts(context) })
   }
 
   /** A resource's create form for a sheet, where it offers one and the visitor may create there. */
-  async function quickOf(base: string, resource: Resource | undefined, context: SourceContext, from: 'list' | 'pick'): Promise<QuickCreate | null> {
+  async function quickOf(
+    base: string,
+    resource: Resource | undefined,
+    context: SourceContext,
+    from: 'list' | 'pick',
+  ): Promise<QuickCreate | null> {
     if (!resource?.quickCreate || !(await allows(resource, 'create', context))) return null
 
     const fields = await fieldsFor(base, resource, context, null, true)
@@ -370,7 +465,12 @@ export function definePanel(definition: PanelDefinition) {
   }
 
   /** What a resource's form checks before it is sent: in the browser, and with the server as fields are left where the resource says. */
-  function formChecks(resource: Resource, schema: Resource['schema'], fields: Field[], editing: boolean): { precognitive?: true | string[]; checks?: BrowserChecks } {
+  function formChecks(
+    resource: Resource,
+    schema: Resource['schema'],
+    fields: Field[],
+    editing: boolean,
+  ): { precognitive?: true | string[]; checks?: BrowserChecks } {
     const checks = browserChecks(schema, fields, editing)
 
     return { ...(resource.precognitive ? { precognitive: resource.precognitive } : {}), ...(checks ? { checks } : {}) }
@@ -380,7 +480,12 @@ export function definePanel(definition: PanelDefinition) {
   function uploadsOf(base: string, resource: Resource, id: string | null): { uploads?: UploadActions } {
     if (!uploadsItself(id === null ? resource.fields : resource.editFields)) return {}
 
-    return { uploads: { sign: signRecordUpload.bind(null, base, resource.name, id), keep: keepRecordUpload.bind(null, base, resource.name, id) } }
+    return {
+      uploads: {
+        sign: signRecordUpload.bind(null, base, resource.name, id),
+        keep: keepRecordUpload.bind(null, base, resource.name, id),
+      },
+    }
   }
 
   // What every part of one visit asks: may this visitor be here, in which
@@ -405,7 +510,9 @@ export function definePanel(definition: PanelDefinition) {
     }
   })
   // The resources this visitor may see, each permission behind authorize.
-  const available = cache(async (base: string, context: SourceContext) => viewable(await resourcesFor(handle, context, asker(base)), asker(base)))
+  const available = cache(async (base: string, context: SourceContext) =>
+    viewable(await resourcesFor(handle, context, asker(base)), asker(base)),
+  )
   // Every resource, for a relation's choices and titles.
   const related = cache((context: SourceContext) => unguarded(handle, context))
   // The words for this visit, asked once per request however many parts draw.
@@ -425,7 +532,10 @@ export function definePanel(definition: PanelDefinition) {
 
     if (name === undefined) return context
 
-    return { resource: (await available(base, context)).find((resource) => resource.name === name) ?? notFound(), context }
+    return {
+      resource: (await available(base, context)).find((resource) => resource.name === name) ?? notFound(),
+      context,
+    }
   }
 
   /**
@@ -441,7 +551,8 @@ export function definePanel(definition: PanelDefinition) {
 
     if (params.resource === undefined) return
 
-    const resource = (await available(base, context)).find((candidate) => candidate.name === params.resource) ?? notFound()
+    const resource =
+      (await available(base, context)).find((candidate) => candidate.name === params.resource) ?? notFound()
 
     // An edit page changes a record: one this visitor may not edit is not
     // theirs to open. A new page cannot be told apart here - it has the
@@ -495,7 +606,13 @@ export function definePanel(definition: PanelDefinition) {
 
     if (!user) return null
 
-    return <theme.UserMenu user={user} messages={await words(base)} {...(definition.signOut ? { signOut: signOut.bind(null, base) } : {})} />
+    return (
+      <theme.UserMenu
+        user={user}
+        messages={await words(base)}
+        {...(definition.signOut ? { signOut: signOut.bind(null, base) } : {})}
+      />
+    )
   }
 
   /** A resource's own icon, drawn; the theme draws a default for one without. */
@@ -515,7 +632,12 @@ export function definePanel(definition: PanelDefinition) {
         kind: own.has(resource.name) ? 'resource' : 'installed',
         ...iconOf(resource),
       })),
-      ...links.map((link): NavItem => ({ href: hrefOf(base, link), label: link.label, kind: 'link', ...(link.icon ? { icon: <link.icon /> } : {}) })),
+      ...links.map((link): NavItem => ({
+        href: hrefOf(base, link),
+        label: link.label,
+        kind: 'link',
+        ...(link.icon ? { icon: <link.icon /> } : {}),
+      })),
       ...(installs ? [{ href: to(base, 'plugins'), label: messages.plugins, kind: 'plugins' } as const] : []),
     ]
   }
@@ -535,7 +657,9 @@ export function definePanel(definition: PanelDefinition) {
     const context = await visitor(base)
     const messages = await words(base)
 
-    return <theme.Nav items={context ? navOf(await available(base, context), base, messages) : []} messages={messages} />
+    return (
+      <theme.Nav items={context ? navOf(await available(base, context), base, messages) : []} messages={messages} />
+    )
   }
 
   function crumbsOf(listed: Resource[], base: string, messages: Messages) {
@@ -546,7 +670,9 @@ export function definePanel(definition: PanelDefinition) {
         labels={{
           ...(installs ? { plugins: messages.plugins } : {}),
           // A link under the panel names its page: Admin / Settings.
-          ...Object.fromEntries(links.filter((link) => !outside(link.href)).map((link) => [link.href.split('/')[0]!, link.label])),
+          ...Object.fromEntries(
+            links.filter((link) => !outside(link.href)).map((link) => [link.href.split('/')[0]!, link.label]),
+          ),
           ...Object.fromEntries(listed.map((resource) => [resource.name, resource.label])),
         }}
         messages={messages}
@@ -562,7 +688,11 @@ export function definePanel(definition: PanelDefinition) {
     const context = await visitor(base)
     const messages = await words(base)
 
-    return context ? crumbsOf(await available(base, context), base, messages) : <theme.Breadcrumbs root={base} title={title} labels={{}} messages={messages} />
+    return context ? (
+      crumbsOf(await available(base, context), base, messages)
+    ) : (
+      <theme.Breadcrumbs root={base} title={title} labels={{}} messages={messages} />
+    )
   }
 
   type Framed = { children: ReactNode; params?: Promise<Record<string, unknown>> }
@@ -584,7 +714,8 @@ export function definePanel(definition: PanelDefinition) {
   function frame({ children, params }: Framed, messages: Messages) {
     // The crumbs before they know the resources. A path with a segment has no
     // root to link until the params are read, so it shows none meanwhile.
-    const crumbsMeanwhile = segments.length === 0 ? <theme.Breadcrumbs root={path} title={title} labels={{}} messages={messages} /> : null
+    const crumbsMeanwhile =
+      segments.length === 0 ? <theme.Breadcrumbs root={path} title={title} labels={{}} messages={messages} /> : null
 
     return (
       <theme.Shell
@@ -596,14 +727,12 @@ export function definePanel(definition: PanelDefinition) {
             <Suspense fallback={<theme.Loading kind="menu" />}>
               <Tenants place={params} />
             </Suspense>
+          ) : segments.length === 0 ? (
+            brand(path, messages)
           ) : (
-            segments.length === 0 ? (
-              brand(path, messages)
-            ) : (
-              <Suspense fallback={<theme.Loading kind="menu" />}>
-                <Brand place={params} />
-              </Suspense>
-            )
+            <Suspense fallback={<theme.Loading kind="menu" />}>
+              <Brand place={params} />
+            </Suspense>
           )
         }
         nav={
@@ -637,20 +766,30 @@ export function definePanel(definition: PanelDefinition) {
       (await available(base, context)).map(async (resource) => {
         // An installed plugin is somebody else's server: one that is down
         // leaves its card blank, not the dashboard broken.
-        const total = await countOf(resource.source, context)
-          .catch((error: unknown) => {
-            console.error(`[press] counting ${resource.name} failed`, error)
+        const total = await countOf(resource.source, context).catch((error: unknown) => {
+          console.error(`[press] counting ${resource.name} failed`, error)
 
-            return null
-          })
+          return null
+        })
 
-        return { name: resource.name, label: resource.label, href: to(base, resource.name), total, locale: resource.locale ?? messages.locale, ...iconOf(resource) }
+        return {
+          name: resource.name,
+          label: resource.label,
+          href: to(base, resource.name),
+          total,
+          locale: resource.locale ?? messages.locale,
+          ...iconOf(resource),
+        }
       }),
     )
 
     return (
       <theme.Dashboard
-        description={context.tenant ? format(messages.dashboardTenantDescription, { tenant: context.tenant.name }) : messages.dashboardDescription}
+        description={
+          context.tenant
+            ? format(messages.dashboardTenantDescription, { tenant: context.tenant.name })
+            : messages.dashboardDescription
+        }
         counts={counts}
         messages={messages}
         widgets={plugins.flatMap((plugin) =>
@@ -678,7 +817,11 @@ export function definePanel(definition: PanelDefinition) {
    * however many columns name it. A source that cannot find many is listed
    * whole, as it always was.
    */
-  async function titlesFor(resource: Resource, rows: Record<string, unknown>[], context: SourceContext): Promise<(column: Column, value: unknown) => unknown> {
+  async function titlesFor(
+    resource: Resource,
+    rows: Record<string, unknown>[],
+    context: SourceContext,
+  ): Promise<(column: Column, value: unknown) => unknown> {
     const named = new Map<string, Set<string>>()
 
     for (const column of resource.columns.filter((candidate) => candidate.relation !== undefined)) {
@@ -688,7 +831,8 @@ export function definePanel(definition: PanelDefinition) {
         const value: unknown = row[column.key]
 
         // A select of several names a row per pick.
-        for (const one of Array.isArray(value) ? value : [value]) if (one !== null && one !== undefined) ids.add(String(one))
+        for (const one of Array.isArray(value) ? value : [value])
+          if (one !== null && one !== undefined) ids.add(String(one))
       }
 
       named.set(column.relation!, ids)
@@ -700,7 +844,8 @@ export function definePanel(definition: PanelDefinition) {
         [...named].map(async ([name, ids]) => {
           const related = resources.find((candidate) => candidate.name === name)!
           // No row names one, so there is nothing to find - and a query for no ids is one most databases refuse.
-          const found = related.source.findMany && ids.size === 0 ? [] : await relatedRows(related.source, [...ids], context)
+          const found =
+            related.source.findMany && ids.size === 0 ? [] : await relatedRows(related.source, [...ids], context)
 
           return [name, new Map(found.map((row) => [String(row[related.key]), String(row[related.title])]))] as const
         }),
@@ -708,9 +853,14 @@ export function definePanel(definition: PanelDefinition) {
     )
 
     const titleOf = (column: Column, value: unknown) =>
-      (value === null || value === undefined || column.relation === undefined ? undefined : titles.get(column.relation)?.get(String(value))) ?? value
+      (value === null || value === undefined || column.relation === undefined
+        ? undefined
+        : titles.get(column.relation)?.get(String(value))) ?? value
 
-    return (column, value) => (Array.isArray(value) && column.relation !== undefined ? value.map((one) => titleOf(column, one)).join(', ') : titleOf(column, value))
+    return (column, value) =>
+      Array.isArray(value) && column.relation !== undefined
+        ? value.map((one) => titleOf(column, one)).join(', ')
+        : titleOf(column, value)
   }
 
   /**
@@ -725,11 +875,20 @@ export function definePanel(definition: PanelDefinition) {
 
         const relation = (await related(context)).find((candidate) => candidate.name === filter.relation)
 
-        if (!relation) throw new Error(`[press] ${resource.name}: the filter ${filter.key} names ${filter.relation}, which is not a resource of this panel`)
+        if (!relation)
+          throw new Error(
+            `[press] ${resource.name}: the filter ${filter.key} names ${filter.relation}, which is not a resource of this panel`,
+          )
 
-        const { rows } = await relation.source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, context)
+        const { rows } = await relation.source.list(
+          { dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] },
+          context,
+        )
 
-        return { ...filter, options: rows.map((row) => ({ value: String(row[relation.key]), label: String(row[relation.title]) })) }
+        return {
+          ...filter,
+          options: rows.map((row) => ({ value: String(row[relation.key]), label: String(row[relation.title]) })),
+        }
       }),
     )
   }
@@ -741,7 +900,10 @@ export function definePanel(definition: PanelDefinition) {
    * pages do, and asks again here: a refusal, or a resource with no export,
    * is a 404.
    */
-  async function exportList(request: Request, { params }: { params: Promise<Record<string, unknown>> }): Promise<Response> {
+  async function exportList(
+    request: Request,
+    { params }: { params: Promise<Record<string, unknown>> },
+  ): Promise<Response> {
     const base = await baseOf(params)
     const { resource, context } = await enter(base, String((await params).resource))
 
@@ -749,7 +911,9 @@ export function definePanel(definition: PanelDefinition) {
 
     const asked = new URL(request.url).searchParams
     const q = asked.get('q') || undefined
-    const sort = resource.columns.some((column) => column.sortable && column.key === asked.get('sort')) ? asked.get('sort')! : undefined
+    const sort = resource.columns.some((column) => column.sortable && column.key === asked.get('sort'))
+      ? asked.get('sort')!
+      : undefined
     const { rows } = await resource.source.list(
       {
         ...(q ? { q } : {}),
@@ -788,7 +952,9 @@ export function definePanel(definition: PanelDefinition) {
     // The url's values, as the table shows them; the source is told them by type.
     const filters: Record<string, string> = Object.fromEntries(
       Object.entries(rest).flatMap(([key, value]) =>
-        typeof value === 'string' && value !== '' && resource.filters.some((filter) => filter.key === key) ? [[key, value]] : [],
+        typeof value === 'string' && value !== '' && resource.filters.some((filter) => filter.key === key)
+          ? [[key, value]]
+          : [],
       ),
     )
     const told = filterQuery(resource.filters, filters)
@@ -817,7 +983,11 @@ export function definePanel(definition: PanelDefinition) {
     const [mayEdit, mayDelete, bulkOffered] = await Promise.all([
       allows(resource, 'update', context),
       allows(resource, 'delete', context),
-      resource.readOnly ? [] : Promise.all(resource.bulkActions.map(async (action) => ((await granted(action.can, context)) ? [action] : []))).then((each) => each.flat()),
+      resource.readOnly
+        ? []
+        : Promise.all(
+            resource.bulkActions.map(async (action) => ((await granted(action.can, context)) ? [action] : [])),
+          ).then((each) => each.flat()),
     ])
     const bulkShown = [
       ...bulkOffered.map(({ name, label, destructive }) => ({ name, label, destructive: destructive ?? false })),
@@ -826,13 +996,24 @@ export function definePanel(definition: PanelDefinition) {
     // A page of a list paged by cursor: the pager asks for the cursor it was
     // handed, with the search, filters and sort the visitor is on.
     const cursorUrl = (at: string | null | undefined) =>
-      at ? cursorHref(to(base, resource.name), { ...(q ? { q } : {}), ...(sortable ? { sort: sortable } : {}), dir, filters }, at) : null
-    const cursors = server && 'next' in listed ? { prev: cursorUrl(listed.prev), next: cursorUrl(listed.next) } : undefined
+      at
+        ? cursorHref(
+            to(base, resource.name),
+            { ...(q ? { q } : {}), ...(sortable ? { sort: sortable } : {}), dir, filters },
+            at,
+          )
+        : null
+    const cursors =
+      server && 'next' in listed ? { prev: cursorUrl(listed.prev), next: cursorUrl(listed.next) } : undefined
 
     const shown = await titlesFor(resource, rows, context)
     // Each row's own actions: those this visitor may run, and whose when says
     // yes for the row. Asked again when one runs.
-    const rowOffered = (await Promise.all(resource.rowActions.map(async (action) => ((await granted(action.can, context)) ? [action] : [])))).flat()
+    const rowOffered = (
+      await Promise.all(
+        resource.rowActions.map(async (action) => ((await granted(action.can, context)) ? [action] : [])),
+      )
+    ).flat()
     const mayExport = resource.export !== null && (await granted(resource.export.can, context))
     const mayDuplicate = resource.duplicate !== null && (await allows(resource, 'create', context))
 
@@ -843,18 +1024,38 @@ export function definePanel(definition: PanelDefinition) {
         return {
           id,
           cells: Object.fromEntries(
-            await Promise.all(resource.columns.map(async (column) => [column.key, await draw(theme, column, shown(column, row[column.key]), row, messages)] as const)),
+            await Promise.all(
+              resource.columns.map(
+                async (column) =>
+                  [column.key, await draw(theme, column, shown(column, row[column.key]), row, messages)] as const,
+              ),
+            ),
           ),
-          values: Object.fromEntries(resource.columns.map((column) => [column.key, plain(shown(column, row[column.key]))])),
+          values: Object.fromEntries(
+            resource.columns.map((column) => [column.key, plain(shown(column, row[column.key]))]),
+          ),
           ...(mayEdit ? { edit: to(base, resource.name, encodeURIComponent(id)) } : {}),
           ...(mayDuplicate ? { duplicate: duplicateHref(base, resource, id) } : {}),
           ...(rowOffered.length > 0
-            ? { actions: (await Promise.all(rowOffered.map(async (action) => (!action.when || (await action.when(row, context)) ? [action.name] : [])))).flat() }
+            ? {
+                actions: (
+                  await Promise.all(
+                    rowOffered.map(async (action) =>
+                      !action.when || (await action.when(row, context)) ? [action.name] : [],
+                    ),
+                  )
+                ).flat(),
+              }
             : {}),
         }
       }),
     )
-    const listQuery = new URLSearchParams({ ...(q ? { q } : {}), ...(sortable ? { sort: sortable } : {}), dir, ...filters }).toString()
+    const listQuery = new URLSearchParams({
+      ...(q ? { q } : {}),
+      ...(sortable ? { sort: sortable } : {}),
+      dir,
+      ...filters,
+    }).toString()
 
     return (
       <theme.Table
@@ -875,19 +1076,25 @@ export function definePanel(definition: PanelDefinition) {
         filters={await filtersFor(resource, context)}
         noun={{ one: resource.singular, many: resource.label }}
         messages={messages}
-        {...(bulkShown.length > 0 ? { bulk: { actions: bulkShown, run: bulkRecords.bind(null, base, resource.name) } } : {})}
+        {...(bulkShown.length > 0
+          ? { bulk: { actions: bulkShown, run: bulkRecords.bind(null, base, resource.name) } }
+          : {})}
         {...(mayDelete ? { remove: deleteRecord.bind(null, base, resource.name) } : {})}
         {...(rowOffered.length > 0
           ? {
               rowActions: {
-                actions: await Promise.all(rowOffered.map(async (action) => ({
-                  name: action.name,
-                  label: action.label,
-                  destructive: action.destructive ?? false,
-                  ...(action.input ? { fields: await inputFor(action, context) } : {}),
-                }))),
+                actions: await Promise.all(
+                  rowOffered.map(async (action) => ({
+                    name: action.name,
+                    label: action.label,
+                    destructive: action.destructive ?? false,
+                    ...(action.input ? { fields: await inputFor(action, context) } : {}),
+                  })),
+                ),
                 run: rowAction.bind(null, base, resource.name),
-                ...(rowOffered.some((action) => action.input) ? { submit: rowActionInput.bind(null, base, resource.name) } : {}),
+                ...(rowOffered.some((action) => action.input)
+                  ? { submit: rowActionInput.bind(null, base, resource.name) }
+                  : {}),
               },
             }
           : {})}
@@ -906,15 +1113,30 @@ export function definePanel(definition: PanelDefinition) {
     const named = nouns(resource.singular, resource.label)
     const quick = mayCreate ? await quickOf(base, resource, context, 'list') : null
     const quickly = quick ? { quick } : {}
-    const actionsOffered = (await Promise.all(resource.resourceActions.map(async (action) => ((await granted(action.can, context)) ? [action] : [])))).flat()
+    const actionsOffered = (
+      await Promise.all(
+        resource.resourceActions.map(async (action) => ((await granted(action.can, context)) ? [action] : [])),
+      )
+    ).flat()
 
     return (
       <theme.Index
         title={resource.label}
         {...(resource.description ? { description: resource.description } : {})}
-        {...(mayCreate ? { create: { href: to(base, resource.name, 'new'), label: format(messages.newRecord, named), ...quickly } } : {})}
+        {...(mayCreate
+          ? { create: { href: to(base, resource.name, 'new'), label: format(messages.newRecord, named), ...quickly } }
+          : {})}
         {...(actionsOffered.length > 0
-          ? { actions: { actions: actionsOffered.map(({ name, label, destructive }) => ({ name, label, destructive: destructive ?? false })), run: resourceAction.bind(null, base, resource.name) } }
+          ? {
+              actions: {
+                actions: actionsOffered.map(({ name, label, destructive }) => ({
+                  name,
+                  label,
+                  destructive: destructive ?? false,
+                })),
+                run: resourceAction.bind(null, base, resource.name),
+              },
+            }
           : {})}
         table={<Table params={params} searchParams={searchParams} />}
         messages={messages}
@@ -936,7 +1158,11 @@ export function definePanel(definition: PanelDefinition) {
     return (
       <theme.Form
         title={format(messages.newRecord, named)}
-        description={original ? format(messages.duplicateDescription, { title: String(original[resource.title]) }) : format(messages.createDescription, named)}
+        description={
+          original
+            ? format(messages.duplicateDescription, { title: String(original[resource.title]) })
+            : format(messages.createDescription, named)
+        }
         action={saveRecord.bind(null, base, resource.name, null)}
         fields={fields}
         values={original ? copyOf(fields, original, resource.duplicate!.except) : {}}
@@ -981,7 +1207,9 @@ export function definePanel(definition: PanelDefinition) {
         unsavedChanges={definition.unsavedChanges !== false}
         messages={messages}
         {...(resource.preview?.(record) ? { preview: previewRecord.bind(null, base, resource.name, id) } : {})}
-        {...(resource.duplicate && (await allows(resource, 'create', context)) ? { duplicate: duplicateHref(base, resource, id) } : {})}
+        {...(resource.duplicate && (await allows(resource, 'create', context))
+          ? { duplicate: duplicateHref(base, resource, id) }
+          : {})}
       />
     )
   }
@@ -992,7 +1220,11 @@ export function definePanel(definition: PanelDefinition) {
    * gone since, an id typed by hand - starts an empty form, so ?from= reads
    * nothing the visitor could not open.
    */
-  async function duplicated(resource: Resource, from: string | null, context: SourceContext): Promise<Record<string, unknown> | null> {
+  async function duplicated(
+    resource: Resource,
+    from: string | null,
+    context: SourceContext,
+  ): Promise<Record<string, unknown> | null> {
     // Entering the resource was the visitor's view of it, and find is theirs: scoped to their tenant.
     if (!from || !resource.duplicate) return null
 
@@ -1000,7 +1232,13 @@ export function definePanel(definition: PanelDefinition) {
   }
 
   /** The installed plugins, a manifest under review, and the form to start one. */
-  async function PluginsBody({ params, searchParams }: { params?: Promise<Record<string, unknown>>; searchParams: Promise<PluginsSearch> }) {
+  async function PluginsBody({
+    params,
+    searchParams,
+  }: {
+    params?: Promise<Record<string, unknown>>
+    searchParams: Promise<PluginsSearch>
+  }) {
     const base = await baseOf(params)
     const context = await enter(base)
 
@@ -1016,7 +1254,11 @@ export function definePanel(definition: PanelDefinition) {
     // Once installed, the review is over: the install re-renders this url in place, ?review= and all.
     if (review && allowed && !installed.some((installation) => installation.manifestUrl === review)) {
       try {
-        const manifest = await fetchManifest(review, allowOf(handle), resources.map((resource) => resource.name))
+        const manifest = await fetchManifest(
+          review,
+          allowOf(handle),
+          resources.map((resource) => resource.name),
+        )
 
         reviewing = {
           label: manifest.label,
@@ -1035,7 +1277,11 @@ export function definePanel(definition: PanelDefinition) {
 
     return (
       <theme.Plugins
-        description={context.tenant ? format(messages.pluginsTenantDescription, { tenant: context.tenant.name }) : messages.pluginsDescription}
+        description={
+          context.tenant
+            ? format(messages.pluginsTenantDescription, { tenant: context.tenant.name })
+            : messages.pluginsDescription
+        }
         allowed={allowed}
         messages={messages}
         review={reviewPlugin.bind(null, base)}
@@ -1048,7 +1294,13 @@ export function definePanel(definition: PanelDefinition) {
           scopes: installation.manifest.scopes,
           ...(allowed ? { uninstall: uninstallPlugin.bind(null, base, installation.id) } : {}),
           ...(allowed && !installation.secretSeen
-            ? { secret: { installation: installation.id, secret: installation.secret, copied: secretCopied.bind(null, base, installation.id) } }
+            ? {
+                secret: {
+                  installation: installation.id,
+                  secret: installation.secret,
+                  copied: secretCopied.bind(null, base, installation.id),
+                },
+              }
             : {}),
         }))}
       />
@@ -1105,11 +1357,26 @@ export function definePanel(definition: PanelDefinition) {
 export type Panel = ReturnType<typeof definePanel>
 
 /** A cell: the column's own cell(), the theme's drawing of its format, or the value as text. */
-async function draw(theme: AdminTheme, column: Column, value: unknown, row: unknown, messages: Messages): Promise<ReactNode> {
+async function draw(
+  theme: AdminTheme,
+  column: Column,
+  value: unknown,
+  row: unknown,
+  messages: Messages,
+): Promise<ReactNode> {
   if (column.cell) return column.cell(value, row)
-  if (column.format === 'text' || column.format === 'relation') return Array.isArray(value) ? value.join(', ') : String(value ?? '')
+  if (column.format === 'text' || column.format === 'relation')
+    return Array.isArray(value) ? value.join(', ') : String(value ?? '')
 
-  return <theme.Cell format={column.format} value={value} locale={column.locale ?? messages.locale} messages={messages} {...(column.currency ? { currency: column.currency } : {})} />
+  return (
+    <theme.Cell
+      format={column.format}
+      value={value}
+      locale={column.locale ?? messages.locale}
+      messages={messages}
+      {...(column.currency ? { currency: column.currency } : {})}
+    />
+  )
 }
 
 /** A value the browser can sort and search by. */
@@ -1138,7 +1405,12 @@ function plain(value: unknown): string | number | boolean | null {
 
 /** The record a create page is told to start from: ?from=, as URLSearchParams or as an app's own schema read it. */
 function fromOf(search: unknown): string | null {
-  const from = search instanceof URLSearchParams ? search.get('from') : typeof search === 'object' && search !== null ? (search as { from?: unknown }).from : null
+  const from =
+    search instanceof URLSearchParams
+      ? search.get('from')
+      : typeof search === 'object' && search !== null
+        ? (search as { from?: unknown }).from
+        : null
 
   return typeof from === 'string' && from !== '' ? from : null
 }

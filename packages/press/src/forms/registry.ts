@@ -28,7 +28,10 @@ export interface FormHandle {
  * On globalThis because a dev server can evaluate this module more than once.
  */
 const KEY = Symbol.for('@rsc-kit/press.forms')
-const forms: Map<string, FormHandle> = ((globalThis as Record<symbol, unknown>)[KEY] ??= new Map()) as Map<string, FormHandle>
+const forms: Map<string, FormHandle> = ((globalThis as Record<symbol, unknown>)[KEY] ??= new Map()) as Map<
+  string,
+  FormHandle
+>
 
 export function registerForm(form: FormHandle): void {
   forms.set(form.name, form)
@@ -37,7 +40,8 @@ export function registerForm(form: FormHandle): void {
 export function formNamed(name: string): FormHandle {
   const form = forms.get(name)
 
-  if (!form) throw new Error(`[forms] no form named ${name}; defineBlueprint({ name: ${JSON.stringify(name)} }) has not run`)
+  if (!form)
+    throw new Error(`[forms] no form named ${name}; defineBlueprint({ name: ${JSON.stringify(name)} }) has not run`)
 
   return form
 }

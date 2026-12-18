@@ -52,7 +52,12 @@ async function tokenFor(key: string, place: string, scope: UploadScope): Promise
 }
 
 /** The key in a token, or null: not press's, for another field, form or tenant, or too old. */
-export async function keyIn(token: string, place: string, scope: UploadScope, now = Date.now()): Promise<string | null> {
+export async function keyIn(
+  token: string,
+  place: string,
+  scope: UploadScope,
+  now = Date.now(),
+): Promise<string | null> {
   const parts = /^press-upload:([\w-]+)\.(\d{1,16})\.([\s\S]+)$/.exec(token)
 
   if (!parts) return null
@@ -76,10 +81,13 @@ export function claiming(field: Field, path: string, scope: Omit<UploadScope, 'f
 }
 
 const tooLarge = (field: Field, size: number, words: UploadWords): string | null =>
-  field.maxSize !== undefined && size > field.maxSize ? format(words.fileTooLarge, { size: sizeOf(field.maxSize) }) : null
+  field.maxSize !== undefined && size > field.maxSize
+    ? format(words.fileTooLarge, { size: sizeOf(field.maxSize) })
+    : null
 
 /** A file of a type the field does not take, said for an image field as an image. */
-export const wrongType = (field: Field, words: UploadWords): string => (field.type === 'image' ? words.chooseImage : words.fileNotAccepted)
+export const wrongType = (field: Field, words: UploadWords): string =>
+  field.type === 'image' ? words.chooseImage : words.fileNotAccepted
 
 /** Why a whole file is refused, or null. */
 export async function refusalOf(field: Field, file: File, words: UploadWords): Promise<string | null> {
@@ -87,7 +95,12 @@ export async function refusalOf(field: Field, file: File, words: UploadWords): P
 }
 
 /** An upload's target and the token the form posts for it. Null when the storage takes files through the server. */
-export async function signUpload(slot: UploadSlot, request: UploadRequest, scope: UploadScope, words: UploadWords): Promise<SignedUpload | ReturnType<typeof fieldErrors>> {
+export async function signUpload(
+  slot: UploadSlot,
+  request: UploadRequest,
+  scope: UploadScope,
+  words: UploadWords,
+): Promise<SignedUpload | ReturnType<typeof fieldErrors>> {
   const { field, storage, path, place } = slot
 
   if (!storage.presign) return null
@@ -96,7 +109,12 @@ export async function signUpload(slot: UploadSlot, request: UploadRequest, scope
 
   if (refused !== null) return fieldErrors({ file: [refused] })
 
-  const to = await storage.presign({ ...claiming(field, path, scope), name: request.name, type: request.type, size: request.size })
+  const to = await storage.presign({
+    ...claiming(field, path, scope),
+    name: request.name,
+    type: request.type,
+    size: request.size,
+  })
 
   if (typeof to?.url !== 'string' || typeof to.key !== 'string' || to.key === '') {
     throw new Error(`[press] the storage of ${path} answered presign without a url and a key`)
@@ -123,7 +141,12 @@ export async function signUpload(slot: UploadSlot, request: UploadRequest, scope
  * before the form is saved, and its value is the app's own JSON, where press
  * cannot find a key to claim later.
  */
-export async function keepUpload(slot: UploadSlot, form: FormData, scope: UploadScope, words: UploadWords): Promise<KeptUpload | ReturnType<typeof fieldErrors>> {
+export async function keepUpload(
+  slot: UploadSlot,
+  form: FormData,
+  scope: UploadScope,
+  words: UploadWords,
+): Promise<KeptUpload | ReturnType<typeof fieldErrors>> {
   const { field, storage, path, place } = slot
 
   // A file field's upload is kept by the save, once the rest of the form passes.
@@ -134,7 +157,9 @@ export async function keepUpload(slot: UploadSlot, form: FormData, scope: Upload
   if (typeof token === 'string' && storage.claim) {
     const key = await keyIn(token, place, scope)
 
-    return key === null ? fieldErrors({ file: [words.uploadExpired] }) : { url: await storage.claim(key, claiming(field, path, scope)) }
+    return key === null
+      ? fieldErrors({ file: [words.uploadExpired] })
+      : { url: await storage.claim(key, claiming(field, path, scope)) }
   }
 
   const file = form.get('file')

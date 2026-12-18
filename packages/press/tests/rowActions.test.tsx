@@ -47,15 +47,26 @@ function sites(extra: Partial<ResourceDefinition<Site, typeof form>> = {}, rows:
   return { source, resource }
 }
 
-const visit = <T,>(run: () => Promise<T>, url = 'http://panel.test/admin') => withRequest(new Request(url), () => withCache(run))
+const visit = <T,>(run: () => Promise<T>, url = 'http://panel.test/admin') =>
+  withRequest(new Request(url), () => withCache(run))
 
 // A run that is let through flashes a toast, which wants a response no test has.
-const settle = (promise: Promise<unknown>) => promise.then(() => undefined, () => undefined)
+const settle = (promise: Promise<unknown>) =>
+  promise.then(
+    () => undefined,
+    () => undefined,
+  )
 
 const states = async (source: ReturnType<typeof sites>['source']) =>
-  (await source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant: null })).rows.map((row) => `${row.name}:${row.state}`)
+  (await source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant: null })).rows.map(
+    (row) => `${row.name}:${row.state}`,
+  )
 
-async function drawnBy(node: ReactNode, drawn: Map<string, Record<string, unknown>>, themed: Map<unknown, string>): Promise<void> {
+async function drawnBy(
+  node: ReactNode,
+  drawn: Map<string, Record<string, unknown>>,
+  themed: Map<unknown, string>,
+): Promise<void> {
   if (Array.isArray(node)) {
     for (const child of node) await drawnBy(child, drawn, themed)
     return
@@ -78,7 +89,11 @@ async function drawnBy(node: ReactNode, drawn: Map<string, Record<string, unknow
 }
 
 /** The list page's Index and Table props, as the theme is handed them. */
-async function listed(path: string, resource: ReturnType<typeof sites>['resource'], search: Record<string, unknown> = {}) {
+async function listed(
+  path: string,
+  resource: ReturnType<typeof sites>['resource'],
+  search: Record<string, unknown> = {},
+) {
   const captured: AdminTheme = { ...theme }
   const themed = new Map<unknown, string>()
 
@@ -92,10 +107,23 @@ async function listed(path: string, resource: ReturnType<typeof sites>['resource
   const drawn = new Map<string, Record<string, unknown>>()
   const Index = panel.Index as (props: unknown) => ReactNode
 
-  await visit(() => drawnBy(Index({ params: Promise.resolve({ resource: 'sites' }), searchParams: Promise.resolve({ dir: 'asc', page: 1, ...search }) }), drawn, themed))
+  await visit(() =>
+    drawnBy(
+      Index({
+        params: Promise.resolve({ resource: 'sites' }),
+        searchParams: Promise.resolve({ dir: 'asc', page: 1, ...search }),
+      }),
+      drawn,
+      themed,
+    ),
+  )
 
   // The Index's own table prop is drawn too: Index is themed, so its children are walked from its props.
-  return { panel, index: drawn.get('Index') as unknown as IndexProps, table: drawn.get('Table') as unknown as TableProps }
+  return {
+    panel,
+    index: drawn.get('Index') as unknown as IndexProps,
+    table: drawn.get('Table') as unknown as TableProps,
+  }
 }
 
 const pause = {
@@ -132,7 +160,9 @@ describe('row actions', () => {
     const { table } = await listed('/ra2', resource)
 
     expect(table.rowActions?.actions.map((action) => action.name)).toEqual(['pause'])
-    await expect(visit(() => rowAction('/ra2', 'sites', 'pause', '2'))).rejects.toThrow('Pause is not offered for this site')
+    await expect(visit(() => rowAction('/ra2', 'sites', 'pause', '2'))).rejects.toThrow(
+      'Pause is not offered for this site',
+    )
     await expect(visit(() => rowAction('/ra2', 'sites', 'purge', '1'))).rejects.toThrow('not allowed to Purge')
     await expect(visit(() => rowAction('/ra2', 'sites', 'pause', '99'))).rejects.toThrow('no site 99')
     await expect(visit(() => rowAction('/ra2', 'sites', 'nope', '1'))).rejects.toThrow('sites has no row action nope')
@@ -149,10 +179,14 @@ describe('row actions', () => {
 
   test('are checked when the resource is defined', () => {
     expect(() => sites({ rowActions: [pause, pause] })).toThrow('two row actions are named pause')
-    expect(() => sites({ rowActions: [{ ...pause, when: true as never }] })).toThrow("when is a function of the row")
+    expect(() => sites({ rowActions: [{ ...pause, when: true as never }] })).toThrow('when is a function of the row')
     expect(() => sites({ rowActions: [{ ...pause, name: 'two words' }] })).toThrow("a row action's name is a word")
-    expect(() => sites({ resourceActions: [{ name: 'sync', label: 'Sync', run: () => {}, can: 'yes' as never }] })).toThrow("can is true, false or a function")
-    expect(() => sites({ resourceActions: [{ name: 'sync', label: 'Sync', run: () => {}, destructive: 'yes' as never }] })).toThrow("destructive is true or false")
+    expect(() =>
+      sites({ resourceActions: [{ name: 'sync', label: 'Sync', run: () => {}, can: 'yes' as never }] }),
+    ).toThrow('can is true, false or a function')
+    expect(() =>
+      sites({ resourceActions: [{ name: 'sync', label: 'Sync', run: () => {}, destructive: 'yes' as never }] }),
+    ).toThrow('destructive is true or false')
   })
 })
 
@@ -169,20 +203,31 @@ describe('a row action that asks for input', () => {
     const { table } = await listed('/ri1', resource)
     const [offered] = table.rowActions!.actions
 
-    expect(offered!.fields!.map((field) => [field.name, field.type, field.required])).toEqual([['message', 'textarea', true]])
+    expect(offered!.fields!.map((field) => [field.name, field.type, field.required])).toEqual([
+      ['message', 'textarea', true],
+    ])
     expect(typeof table.rowActions!.submit).toBe('function')
   })
 
-  test('runs with the values its schema checked, and a refusal is that field\'s, with nothing run', async () => {
+  test("runs with the values its schema checked, and a refusal is that field's, with nothing run", async () => {
     const said: unknown[] = []
-    const { resource } = sites({ rowActions: [{ ...reply, run: (row: Site, _context: unknown, input: { message: string }) => void said.push([row.name, input.message]) }] })
+    const { resource } = sites({
+      rowActions: [
+        {
+          ...reply,
+          run: (row: Site, _context: unknown, input: { message: string }) => void said.push([row.name, input.message]),
+        },
+      ],
+    })
 
     definePanel({ theme, path: '/ri2', resources: [resource] })
 
     const short = new FormData()
 
     short.set('message', 'hi')
-    await expect(visit(() => rowActionInput('/ri2', 'sites', 'reply', '1', short))).rejects.toMatchObject({ errors: { message: [expect.any(String)] } })
+    await expect(visit(() => rowActionInput('/ri2', 'sites', 'reply', '1', short))).rejects.toMatchObject({
+      errors: { message: [expect.any(String)] },
+    })
     expect(said).toEqual([])
 
     const typed = new FormData()
@@ -194,7 +239,12 @@ describe('a row action that asks for input', () => {
 
   test('is never run without its input, and one without input is never posted a form', async () => {
     let ran = 0
-    const { resource } = sites({ rowActions: [{ ...reply, run: () => void ran++ }, { ...pause, run: () => void ran++ }] })
+    const { resource } = sites({
+      rowActions: [
+        { ...reply, run: () => void ran++ },
+        { ...pause, run: () => void ran++ },
+      ],
+    })
 
     definePanel({ theme, path: '/ri3', resources: [resource] })
 
@@ -202,7 +252,9 @@ describe('a row action that asks for input', () => {
 
     typed.set('message', 'On it.')
     await expect(visit(() => rowAction('/ri3', 'sites', 'reply', '1'))).rejects.toThrow('Reply asks for input first')
-    await expect(visit(() => rowActionInput('/ri3', 'sites', 'pause', '1', typed))).rejects.toThrow('Pause asks for no input')
+    await expect(visit(() => rowActionInput('/ri3', 'sites', 'pause', '1', typed))).rejects.toThrow(
+      'Pause asks for no input',
+    )
     expect(ran).toBe(0)
   })
 
@@ -220,18 +272,34 @@ describe('a row action that asks for input', () => {
     const typed = new FormData()
 
     typed.set('message', 'On it.')
-    await expect(visit(() => rowActionInput('/ri4', 'sites', 'reply', '2', typed))).rejects.toThrow('Reply is not offered for this site')
-    await expect(visit(() => rowActionInput('/ri4', 'sites', 'note', '1', typed))).rejects.toThrow('not allowed to Note')
+    await expect(visit(() => rowActionInput('/ri4', 'sites', 'reply', '2', typed))).rejects.toThrow(
+      'Reply is not offered for this site',
+    )
+    await expect(visit(() => rowActionInput('/ri4', 'sites', 'note', '1', typed))).rejects.toThrow(
+      'not allowed to Note',
+    )
     await expect(visit(() => rowActionInput('/ri4', 'sites', 'reply', '99', typed))).rejects.toThrow('no site 99')
     expect(ran).toBe(0)
   })
 
   test('is checked when the resource is defined', () => {
-    expect(() => sites({ rowActions: [{ ...reply, input: { message: 'string' } as never, run: () => {} }] })).toThrow("reply's input is a schema")
-    expect(() => sites({ rowActions: [{ ...pause, fields: { message: {} } }] })).toThrow('pause has fields and no input')
-    expect(() => sites({ rowActions: [{ ...reply, fields: { message: { type: 'custom', component: (() => null) as never, layout: 'full' } }, run: () => {} }] })).toThrow(
-      "an action's input is drawn in a sheet, without files",
+    expect(() => sites({ rowActions: [{ ...reply, input: { message: 'string' } as never, run: () => {} }] })).toThrow(
+      "reply's input is a schema",
     )
+    expect(() => sites({ rowActions: [{ ...pause, fields: { message: {} } }] })).toThrow(
+      'pause has fields and no input',
+    )
+    expect(() =>
+      sites({
+        rowActions: [
+          {
+            ...reply,
+            fields: { message: { type: 'custom', component: (() => null) as never, layout: 'full' } },
+            run: () => {},
+          },
+        ],
+      }),
+    ).toThrow("an action's input is drawn in a sheet, without files")
   })
 })
 
@@ -249,9 +317,13 @@ describe('resource actions', () => {
     expect(index.actions?.actions).toEqual([{ name: 'sync', label: 'Sync now', destructive: false }])
 
     // A destructive one is handed to the theme as one, to ask about first.
-    const purging = sites({ resourceActions: [{ name: 'purge', label: 'Purge bots', destructive: true, run: () => {} }] })
+    const purging = sites({
+      resourceActions: [{ name: 'purge', label: 'Purge bots', destructive: true, run: () => {} }],
+    })
 
-    expect((await listed('/rs1b', purging.resource)).index.actions?.actions).toEqual([{ name: 'purge', label: 'Purge bots', destructive: true }])
+    expect((await listed('/rs1b', purging.resource)).index.actions?.actions).toEqual([
+      { name: 'purge', label: 'Purge bots', destructive: true },
+    ])
 
     // As the button runs it: the action the page bound, its name bound to that, and the FormData a form posts.
     const button = (index.actions!.run as (...args: unknown[]) => Promise<unknown>).bind(null, 'sync')
@@ -265,15 +337,21 @@ describe('resource actions', () => {
 describe('export', () => {
   const exported = (panel: ReturnType<typeof definePanel>, query = '') =>
     visit(
-      () => (panel.export as (request: Request, context: { params: Promise<Record<string, unknown>> }) => Promise<Response>)(
-        new Request(`http://panel.test${panel.path}/sites/export${query}`),
-        { params: Promise.resolve({ resource: 'sites' }) },
-      ),
+      () =>
+        (
+          panel.export as (request: Request, context: { params: Promise<Record<string, unknown>> }) => Promise<Response>
+        )(new Request(`http://panel.test${panel.path}/sites/export${query}`), {
+          params: Promise.resolve({ resource: 'sites' }),
+        }),
       `http://panel.test${panel.path}/sites/export${query}`,
     )
 
   test("is the list's search and filters as CSV, every row, with the table's link to it", async () => {
-    const rows: Site[] = Array.from({ length: 30 }, (_, index) => ({ id: index + 1, name: `Site ${index + 1}`, state: index % 2 ? 'paused' : 'running' }))
+    const rows: Site[] = Array.from({ length: 30 }, (_, index) => ({
+      id: index + 1,
+      name: `Site ${index + 1}`,
+      state: index % 2 ? 'paused' : 'running',
+    }))
     const { resource } = sites({ export: { filename: 'all sites' }, perPage: 10 }, rows)
     const { panel, table } = await listed('/ex1', resource, { state: 'running' })
 
@@ -307,6 +385,10 @@ describe('export', () => {
 
     expect(await exported(plain).then(() => false, isNotFoundSignal)).toBe(true)
     expect((await listed('/ex4', refused)).table.export).toBeUndefined()
-    expect(await exported(definePanel({ theme, path: '/ex5', resources: [sites({ export: { can: false } }).resource] })).then(() => false, isNotFoundSignal)).toBe(true)
+    expect(
+      await exported(
+        definePanel({ theme, path: '/ex5', resources: [sites({ export: { can: false } }).resource] }),
+      ).then(() => false, isNotFoundSignal),
+    ).toBe(true)
   })
 })

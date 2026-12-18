@@ -1,4 +1,4 @@
-"use client";
+'use client'
 
 /**
  * The page-level view transition, with WebKit left out of it.
@@ -26,9 +26,9 @@
  * and swallows a second tap; and reduced motion should mean none.
  */
 
-import { ViewTransition, useEffect, useState } from "react";
-import type { ReactNode } from "react";
-import { useNonce } from "./useNonce.js";
+import { ViewTransition, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { useNonce } from './useNonce.js'
 
 /**
  * Whether this browser rasterises a transition snapshot at full element
@@ -37,12 +37,16 @@ import { useNonce } from "./useNonce.js";
  * snapshot size, so all of them are right to skip. Not a bug to "fix".
  */
 export function snapshotsWholePage(): boolean {
-  return typeof navigator !== "undefined" && navigator.vendor === "Apple Computer, Inc.";
+  return typeof navigator !== 'undefined' && navigator.vendor === 'Apple Computer, Inc.'
 }
 
 /** Whether the visitor asked for no motion; a transition then costs a snapshot for nothing. */
 export function prefersReducedMotion(): boolean {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
 }
 
 /** The rules a page fade needs, for the class the navigation carries. */
@@ -52,41 +56,41 @@ export function pageTransitionCss(transition: string, durationMs: number): strin
     `::view-transition-group(*),::view-transition-old(root),::view-transition-new(root){animation-duration:${durationMs}ms}` +
     `::view-transition{pointer-events:none}` +
     `@media (prefers-reduced-motion:reduce){::view-transition-old(*),::view-transition-new(*),::view-transition-group(*){animation:none}}`
-  );
+  )
 }
 
 export function PageTransition({
   children,
   className,
-  transition = "page",
+  transition = 'page',
   duration = 120,
-  webkit = "skip",
+  webkit = 'skip',
 }: {
-  children: ReactNode;
+  children: ReactNode
   /** On the wrapper element the pair is made of; carry the body's layout here. */
-  className?: string;
+  className?: string
   /** The view-transition class a navigation gets, for CSS of your own on top. */
-  transition?: string;
+  transition?: string
   /** How long the fade runs, in milliseconds. The group and root pairs match it. */
-  duration?: number;
+  duration?: number
   /**
    * What WebKit gets. `skip` for an app with long pages - the default,
    * since a landing page usually is one; `run` for an app whose pages are
    * a screen tall, where the snapshot is small and the fade is fine.
    */
-  webkit?: "skip" | "run";
+  webkit?: 'skip' | 'run'
 }) {
-  const [skip, setSkip] = useState(false);
+  const [skip, setSkip] = useState(false)
   // React inserts this style itself in the browser when it was not in the
   // HTML it hydrated, and under a policy a style without the nonce is refused.
-  const nonce = useNonce();
+  const nonce = useNonce()
 
   useEffect(() => {
-    if ((webkit === "skip" && snapshotsWholePage()) || prefersReducedMotion()) setSkip(true);
-  }, [webkit]);
+    if ((webkit === 'skip' && snapshotsWholePage()) || prefersReducedMotion()) setSkip(true)
+  }, [webkit])
 
   return (
-    <ViewTransition default={{ "rsc-navigation": skip ? "none" : transition, default: "none" }}>
+    <ViewTransition default={{ 'rsc-navigation': skip ? 'none' : transition, default: 'none' }}>
       <div className={className}>
         <style href={`rsc-kit-page-transition-${transition}`} precedence="rsc-kit" nonce={nonce}>
           {pageTransitionCss(transition, duration)}
@@ -94,5 +98,5 @@ export function PageTransition({
         {children}
       </div>
     </ViewTransition>
-  );
+  )
 }

@@ -50,7 +50,10 @@ async function mount(): Promise<() => Seen> {
 
 /** What Chrome hands the page: an event with prompt() and a userChoice. */
 function offer(outcome: 'accepted' | 'dismissed') {
-  const event = new Event('beforeinstallprompt') as Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
+  const event = new Event('beforeinstallprompt') as Event & {
+    prompt: () => Promise<void>
+    userChoice: Promise<{ outcome: string }>
+  }
   let prompted = 0
 
   event.prompt = async () => {
@@ -150,7 +153,8 @@ describe('on iOS', () => {
 
     Object.defineProperty(navigator, 'userAgent', {
       configurable: true,
-      get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+      get: () =>
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
     })
 
     try {

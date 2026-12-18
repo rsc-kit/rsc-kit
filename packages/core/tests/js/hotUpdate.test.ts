@@ -64,7 +64,7 @@ function fakeNitro() {
 }
 
 describe('nitro and the rsc environment', () => {
-  test('nitro\'s hotUpdate is kept out of the rsc environment', async () => {
+  test("nitro's hotUpdate is kept out of the rsc environment", async () => {
     const nitro = fakeNitro()
     const plugins = (await resolvedPlugins([nitro.plugin])) as {
       name?: string

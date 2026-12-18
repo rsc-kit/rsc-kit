@@ -21,14 +21,24 @@ import { groupsOf, ResourceForm } from '../src/shadcn/resource-form'
 
 type Product = { id: number; name: string; description: string; price: number; seoTitle: string; sku: string }
 
-const form = z.object({ name: z.string(), description: z.string(), price: z.number(), seoTitle: z.string(), sku: z.string() })
+const form = z.object({
+  name: z.string(),
+  description: z.string(),
+  price: z.number(),
+  seoTitle: z.string(),
+  sku: z.string(),
+})
 
 const products = (sections?: FormSection[]) =>
   defineResource<Product>()({
     name: 'products',
     key: 'id',
     title: 'name',
-    source: memorySource<Product, z.infer<typeof form>>([{ id: 1, name: 'Lamp', description: '', price: 3, seoTitle: '', sku: 'L1' }], 'id', (id, values) => ({ id, ...values })),
+    source: memorySource<Product, z.infer<typeof form>>(
+      [{ id: 1, name: 'Lamp', description: '', price: 3, seoTitle: '', sku: 'L1' }],
+      'id',
+      (id, values) => ({ id, ...values }),
+    ),
     table: (col) => [col.text('name')],
     form,
     fields: { description: { type: 'textarea' } },
@@ -48,11 +58,20 @@ describe('a resource with sections', () => {
   })
 
   test('is refused at startup for a field it lacks, one named twice, a section with no title or fields, or three columns', () => {
-    expect(() => products([{ title: 'Details', fields: ['nmae'] }])).toThrow('a section names nmae, which the form does not have')
-    expect(() => products([{ title: 'A', fields: ['name'] }, { title: 'B', fields: ['name'] }])).toThrow('the field name is in two sections')
+    expect(() => products([{ title: 'Details', fields: ['nmae'] }])).toThrow(
+      'a section names nmae, which the form does not have',
+    )
+    expect(() =>
+      products([
+        { title: 'A', fields: ['name'] },
+        { title: 'B', fields: ['name'] },
+      ]),
+    ).toThrow('the field name is in two sections')
     expect(() => products([{ title: '', fields: ['name'] }])).toThrow('every section has a title')
     expect(() => products([{ title: 'Empty', fields: [] }])).toThrow('the section Empty names no fields')
-    expect(() => products([{ title: 'Wide', fields: ['name'], columns: 3 as never }])).toThrow("the section Wide's columns is 1 or 2")
+    expect(() => products([{ title: 'Wide', fields: ['name'], columns: 3 as never }])).toThrow(
+      "the section Wide's columns is 1 or 2",
+    )
   })
 })
 
@@ -79,13 +98,23 @@ describe('groupsOf', () => {
 
 describe('the drawn form', () => {
   const draw = (sections?: FormSection[], values: Record<string, unknown> = {}) =>
-    renderToStaticMarkup(<ResourceForm action={async () => undefined} fields={products().fields} values={values} {...(sections ? { sections } : {})} submit="Save" cancel="/admin/products" />)
+    renderToStaticMarkup(
+      <ResourceForm
+        action={async () => undefined}
+        fields={products().fields}
+        values={values}
+        {...(sections ? { sections } : {})}
+        submit="Save"
+        cancel="/admin/products"
+      />,
+    )
 
   test('draws a heading per section and every field once, a collapsed one closed', () => {
     const html = draw(layout)
 
     for (const heading of ['Pricing', 'Details', 'What the shop shows', 'SEO']) expect(html).toContain(heading)
-    for (const name of ['name', 'description', 'price', 'seoTitle', 'sku']) expect(html.split(`name="${name}"`).length - 1).toBe(1)
+    for (const name of ['name', 'description', 'price', 'seoTitle', 'sku'])
+      expect(html.split(`name="${name}"`).length - 1).toBe(1)
     expect(html).toMatch(/<details class="[^"]*"><summary/)
     expect(html.match(/type="submit"/g)?.length).toBe(1)
   })
@@ -140,7 +169,13 @@ describe('the panel', () => {
       const found: { props?: FormProps } = {}
 
       await withRequest(new Request(`http://panel.test${path}`), () =>
-        withCache(() => drawnBy(Page({ params: Promise.resolve({ resource: 'products', id: '1' }), searchParams: Promise.resolve({}) }), found, Form)),
+        withCache(() =>
+          drawnBy(
+            Page({ params: Promise.resolve({ resource: 'products', id: '1' }), searchParams: Promise.resolve({}) }),
+            found,
+            Form,
+          ),
+        ),
       )
 
       return found.props

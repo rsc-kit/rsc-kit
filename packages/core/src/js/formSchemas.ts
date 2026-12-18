@@ -47,7 +47,9 @@ export function setFormSchemas(load: Index | null): void {
 function table(): Promise<Map<string, Load>> {
   byId ??= index!()
     .then(async ({ entries }) => {
-      const named = await Promise.all(entries.map(async ([reference, load]) => [await actionId(reference as object), load] as const))
+      const named = await Promise.all(
+        entries.map(async ([reference, load]) => [await actionId(reference as object), load] as const),
+      )
 
       return new Map(named.filter((entry): entry is readonly [string, Load] => entry[0] !== null))
     })
@@ -91,7 +93,10 @@ export function backendSchemaOf(action: unknown): Promise<StandardSchemaV1 | nul
 
       if (!load) return null
 
-      const [{ default: described }, { fromJsonSchema }] = await Promise.all([load(), import('json-schema-to-standard')])
+      const [{ default: described }, { fromJsonSchema }] = await Promise.all([
+        load(),
+        import('json-schema-to-standard'),
+      ])
       // A blank control is "", and to a form that is a field left empty - as
       // it is to Laravel's `sometimes` and Go's zero value.
       const schema = fromJsonSchema(described.schema as never, { messages: described.messages, emptyIsMissing: true })

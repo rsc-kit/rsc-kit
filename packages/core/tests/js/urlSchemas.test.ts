@@ -6,12 +6,7 @@
 // exactly like a schema that passed.
 
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test'
-import {
-  isSearchParamsError,
-  parseParams,
-  parseSearchParams,
-  searchParamsToObject,
-} from '../../src/routeSchema'
+import { isSearchParamsError, parseParams, parseSearchParams, searchParamsToObject } from '../../src/routeSchema'
 import { isNotFoundSignal } from '../../src/notFound'
 import { assertServerRuntime } from './serverRuntime'
 

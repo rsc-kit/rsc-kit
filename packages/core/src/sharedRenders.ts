@@ -8,10 +8,10 @@
 // than the change it was asked for, and a refresh that is not about a change
 // - refresh() by hand, an action's - is never shared at all.
 
-import { versionSource } from "./changed.js";
+import { versionSource } from './changed.js'
 
 /** At most this many names in one change a render is shared for. */
-const MAX_NAMES = 32;
+const MAX_NAMES = 32
 
 /**
  * The change a refresh says it was asked for (`X-RSC-Changed`, as
@@ -26,68 +26,64 @@ const MAX_NAMES = 32;
  * current names no change to share, and the tab gets a render of its own.
  */
 export async function sharedChange(changedBy: string): Promise<string | null> {
-  const claimed: Record<string, number> = {};
-  const parts = changedBy.split(",");
+  const claimed: Record<string, number> = {}
+  const parts = changedBy.split(',')
 
-  if (parts.length > MAX_NAMES) return null;
+  if (parts.length > MAX_NAMES) return null
 
   for (const part of parts) {
-    const at = part.lastIndexOf("@");
-    const name = part.slice(0, at).trim();
-    const version = part.slice(at + 1).trim();
+    const at = part.lastIndexOf('@')
+    const name = part.slice(0, at).trim()
+    const version = part.slice(at + 1).trim()
 
-    if (at <= 0 || !/^\d{1,16}$/.test(version)) return null;
+    if (at <= 0 || !/^\d{1,16}$/.test(version)) return null
 
-    claimed[name] = Number(version);
+    claimed[name] = Number(version)
   }
 
-  let moved: Record<string, number>;
+  let moved: Record<string, number>
 
   try {
-    moved = await versionSource().changed(claimed, 0);
+    moved = await versionSource().changed(claimed, 0)
   } catch {
-    return null;
+    return null
   }
 
-  if (Object.keys(moved).length > 0) return null;
+  if (Object.keys(moved).length > 0) return null
 
   return Object.keys(claimed)
     .sort()
-    .map((name) => JSON.stringify(name) + "@" + claimed[name])
-    .join(",");
+    .map((name) => JSON.stringify(name) + '@' + claimed[name])
+    .join(',')
 }
 
 /** How long one change's render is kept for tabs still arriving. */
-export const SHARED_RENDER_MS = 10_000;
+export const SHARED_RENDER_MS = 10_000
 
 /** At most this many renders are held at once; the oldest is dropped first. */
-const MAX_HELD = 500;
+const MAX_HELD = 500
 
-const held = new Map<string, { payload: Promise<string>; at: number }>();
+const held = new Map<string, { payload: Promise<string>; at: number }>()
 
 /**
  * The render for `key`: the one already done or under way, or `render`'s.
  * A render that fails is not kept - the next tab tries again.
  */
-export function shareRender(
-  key: string,
-  render: () => Promise<string>,
-): Promise<string> {
-  const now = Date.now();
-  const found = held.get(key);
+export function shareRender(key: string, render: () => Promise<string>): Promise<string> {
+  const now = Date.now()
+  const found = held.get(key)
 
-  if (found && now - found.at < SHARED_RENDER_MS) return found.payload;
+  if (found && now - found.at < SHARED_RENDER_MS) return found.payload
 
-  for (const [k, entry] of held)
-    if (now - entry.at >= SHARED_RENDER_MS) held.delete(k);
-  while (held.size >= MAX_HELD) held.delete(held.keys().next().value as string);
+  for (const [k, entry] of held) if (now - entry.at >= SHARED_RENDER_MS) held.delete(k)
+  while (held.size >= MAX_HELD) held.delete(held.keys().next().value as string)
 
-  const payload = render();
+  const payload = render()
 
-  held.set(key, { payload, at: now });
+  held.set(key, { payload, at: now })
   payload.catch(() => {
-    if (held.get(key)?.payload === payload) held.delete(key);
-  });
+    if (held.get(key)?.payload === payload) held.delete(key)
+  })
 
-  return payload;
+  return payload
 }

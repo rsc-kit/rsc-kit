@@ -4,7 +4,14 @@ import { createActionClient } from '../../src/action'
 
 const open = createActionClient().public()
 const save = open.handler(async () => 1)
-const oneString: { '~standard': { version: 1; vendor: string; validate: (v: unknown) => { value: [string] }; types?: { input: [string]; output: [string] } } } = {
+const oneString: {
+  '~standard': {
+    version: 1
+    vendor: string
+    validate: (v: unknown) => { value: [string] }
+    types?: { input: [string]; output: [string] }
+  }
+} = {
   '~standard': { version: 1, vendor: 't', validate: (v) => ({ value: v as [string] }) },
 }
 const forOne = open.args(oneString).handler(async () => 1)

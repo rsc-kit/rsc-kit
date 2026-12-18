@@ -153,13 +153,7 @@ export const HTML_TYPE = 'text/html; charset=utf-8'
  * `X-RSC` alone, will hand one client another's answer. They are materially
  * different bodies, not variations in presentation.
  */
-export const VARY_ON_RSC = [
-  HEADER.rsc,
-  HEADER.segments,
-  HEADER.revalidate,
-  HEADER.intercept,
-  HEADER.referer,
-].join(', ')
+export const VARY_ON_RSC = [HEADER.rsc, HEADER.segments, HEADER.revalidate, HEADER.intercept, HEADER.referer].join(', ')
 
 /**
  * What a response says about being stored, when it must not be.

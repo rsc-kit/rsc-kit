@@ -6,7 +6,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { useMessages } from './messages.js'
 
 // The sheet and the form in it load when a + is first pressed.
-const QuickCreateSheet = lazy(() => import('./quick-create.js').then((module) => ({ default: module.QuickCreateSheet })))
+const QuickCreateSheet = lazy(() =>
+  import('./quick-create.js').then((module) => ({ default: module.QuickCreateSheet })),
+)
 
 /** A select field's control, loaded by fields.tsx only for a form that has one. */
 export function SelectControl(props: { id: string; field: FieldSpec; value: unknown; invalid: boolean }) {
@@ -16,7 +18,17 @@ export function SelectControl(props: { id: string; field: FieldSpec; value: unkn
 }
 
 /** A select of one. */
-function SingleControl({ id, field, value, invalid }: { id: string; field: FieldSpec; value: unknown; invalid: boolean }) {
+function SingleControl({
+  id,
+  field,
+  value,
+  invalid,
+}: {
+  id: string
+  field: FieldSpec
+  value: unknown
+  invalid: boolean
+}) {
   // An optional select can be left empty: its first choice is "None",
   // which arrives as "" and is left out of the values, as any empty
   // optional field is. A required one starts on its first real choice.
@@ -33,7 +45,11 @@ function SingleControl({ id, field, value, invalid }: { id: string; field: Field
   // select starts again on what is chosen if it is still offered. If not,
   // nothing is picked for the visitor: a required select asks "Choose one"
   // and the browser holds the submit; an optional one is "None".
-  const offered = options.some((option) => option.value === chosen.current) ? chosen.current : field.required ? null : ''
+  const offered = options.some((option) => option.value === chosen.current)
+    ? chosen.current
+    : field.required
+      ? null
+      : ''
   const picks = (option: Option) => {
     chosen.current = option.value
     setCreated((before) => [...before, option])
@@ -41,27 +57,27 @@ function SingleControl({ id, field, value, invalid }: { id: string; field: Field
 
   return (
     <Creatable field={field} trigger={trigger} onCreated={picks}>
-    <Select
-      key={options.map((option) => option.value).join('\u0000')}
-      name={field.name}
-      items={options}
-      defaultValue={offered}
-      required={field.required}
-      onValueChange={(next) => {
-        chosen.current = next === null || next === undefined ? '' : String(next)
-      }}
-    >
-      <SelectTrigger ref={trigger} id={id} aria-invalid={invalid || undefined} className="w-full">
-        <SelectValue placeholder={words.chooseOne} />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      <Select
+        key={options.map((option) => option.value).join('\u0000')}
+        name={field.name}
+        items={options}
+        defaultValue={offered}
+        required={field.required}
+        onValueChange={(next) => {
+          chosen.current = next === null || next === undefined ? '' : String(next)
+        }}
+      >
+        <SelectTrigger ref={trigger} id={id} aria-invalid={invalid || undefined} className="w-full">
+          <SelectValue placeholder={words.chooseOne} />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </Creatable>
   )
 }
@@ -72,7 +88,17 @@ function SingleControl({ id, field, value, invalid }: { id: string; field: Field
  * trigger lists what is picked. Picks the options no longer offer are let go,
  * as a single select's are.
  */
-function MultipleControl({ id, field, value, invalid }: { id: string; field: FieldSpec; value: unknown; invalid: boolean }) {
+function MultipleControl({
+  id,
+  field,
+  value,
+  invalid,
+}: {
+  id: string
+  field: FieldSpec
+  value: unknown
+  invalid: boolean
+}) {
   const words = useMessages()
   const trigger = useRef<HTMLButtonElement>(null)
   const [created, setCreated] = useState<Option[]>([])
@@ -88,30 +114,30 @@ function MultipleControl({ id, field, value, invalid }: { id: string; field: Fie
 
   return (
     <Creatable field={field} trigger={trigger} onCreated={picks}>
-    <Select
-      key={options.map((option) => option.value).join('\u0000')}
-      multiple
-      name={field.name}
-      items={options}
-      defaultValue={offered}
-      required={field.required}
-      onValueChange={(next) => {
-        chosen.current = Array.isArray(next) ? next.map(String) : []
-      }}
-    >
-      <SelectTrigger ref={trigger} id={id} aria-invalid={invalid || undefined} className="w-full">
-        <SelectValue placeholder={words.chooseSome}>
-          {(picked: string[]) => (picked.length === 0 ? words.chooseSome : picked.map(labelOf).join(', '))}
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      <Select
+        key={options.map((option) => option.value).join('\u0000')}
+        multiple
+        name={field.name}
+        items={options}
+        defaultValue={offered}
+        required={field.required}
+        onValueChange={(next) => {
+          chosen.current = Array.isArray(next) ? next.map(String) : []
+        }}
+      >
+        <SelectTrigger ref={trigger} id={id} aria-invalid={invalid || undefined} className="w-full">
+          <SelectValue placeholder={words.chooseSome}>
+            {(picked: string[]) => (picked.length === 0 ? words.chooseSome : picked.map(labelOf).join(', '))}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </Creatable>
   )
 }
@@ -123,7 +149,17 @@ function MultipleControl({ id, field, value, invalid }: { id: string; field: Fie
  * city in the country already chosen. The + is drawn once the page can open
  * a sheet; until then, and without JavaScript, the select is all there is.
  */
-function Creatable({ field, trigger, onCreated, children }: { field: FieldSpec; trigger: RefObject<HTMLElement | null>; onCreated: (option: Option) => void; children: ReactNode }) {
+function Creatable({
+  field,
+  trigger,
+  onCreated,
+  children,
+}: {
+  field: FieldSpec
+  trigger: RefObject<HTMLElement | null>
+  onCreated: (option: Option) => void
+  children: ReactNode
+}) {
   const [ready, setReady] = useState(false)
   // Loaded on the first press, and kept so it can close as it opened.
   const [used, setUsed] = useState(false)
@@ -138,7 +174,13 @@ function Creatable({ field, trigger, onCreated, children }: { field: FieldSpec; 
     const form = trigger.current?.closest('form')
     const data = form ? new FormData(form) : null
 
-    setValues(Object.fromEntries(Object.entries(field.where ?? {}).flatMap(([column, name]) => (data?.get(name) ? [[column, data.get(name)]] : []))))
+    setValues(
+      Object.fromEntries(
+        Object.entries(field.where ?? {}).flatMap(([column, name]) =>
+          data?.get(name) ? [[column, data.get(name)]] : [],
+        ),
+      ),
+    )
     setUsed(true)
     setOpen(true)
   }
@@ -147,7 +189,14 @@ function Creatable({ field, trigger, onCreated, children }: { field: FieldSpec; 
     <div className="flex w-full items-center gap-2">
       <div className="min-w-0 flex-1">{children}</div>
       {ready && (
-        <Button type="button" variant="outline" size="icon" aria-label={field.quick.title} title={field.quick.title} onClick={opens}>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          aria-label={field.quick.title}
+          title={field.quick.title}
+          onClick={opens}
+        >
           <Plus />
         </Button>
       )}
@@ -174,7 +223,9 @@ function Creatable({ field, trigger, onCreated, children }: { field: FieldSpec; 
 function optionIn(result: unknown): Option | null {
   const data = (result as { data?: { value?: unknown; label?: unknown } } | null)?.data
 
-  return typeof data?.value === 'string' && data.value !== '' ? { value: data.value, label: String(data.label ?? data.value) } : null
+  return typeof data?.value === 'string' && data.value !== ''
+    ? { value: data.value, label: String(data.label ?? data.value) }
+    : null
 }
 
 /**

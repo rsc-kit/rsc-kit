@@ -1,4 +1,4 @@
-"use client";
+'use client'
 
 // The engine's own Suspense: the one a loading.tsx becomes.
 //
@@ -12,14 +12,8 @@
 // segment boundary and was reported as a loading.tsx catching the whole
 // segment - a warning nobody could make go away, on every request. Now the
 // engine's boundary is the one rendered by LoadingBoundary, and only that.
-import { Suspense, type ReactNode } from "react";
+import { Suspense, type ReactNode } from 'react'
 
-export function LoadingBoundary({
-  fallback,
-  children,
-}: {
-  fallback: ReactNode;
-  children: ReactNode;
-}) {
-  return <Suspense fallback={fallback}>{children}</Suspense>;
+export function LoadingBoundary({ fallback, children }: { fallback: ReactNode; children: ReactNode }) {
+  return <Suspense fallback={fallback}>{children}</Suspense>
 }

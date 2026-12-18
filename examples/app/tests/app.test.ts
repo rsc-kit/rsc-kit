@@ -113,7 +113,9 @@ describe('a query over GET', () => {
   })
 
   test('with it, an id the page does not import is a 404', async () => {
-    const res = await app.fetch('/?_rsc_query=x%23y&_rsc_args=%5B%5D', { headers: { 'X-RSC-Query': '1', 'Sec-Fetch-Site': 'same-origin' } })
+    const res = await app.fetch('/?_rsc_query=x%23y&_rsc_args=%5B%5D', {
+      headers: { 'X-RSC-Query': '1', 'Sec-Fetch-Site': 'same-origin' },
+    })
 
     expect(res.status).toBe(404)
   })

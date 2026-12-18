@@ -90,7 +90,10 @@ declare global {
 type Answer<T> = T | HostReply | Promise<T | HostReply>
 
 type Guards = {
-  [HOST_MIDDLEWARE]?: (call: { args: [names: string[], page?: { url: string | null; params: Record<string, string> }]; headers: Headers }) => Answer<true>
+  [HOST_MIDDLEWARE]?: (call: {
+    args: [names: string[], page?: { url: string | null; params: Record<string, string> }]
+    headers: Headers
+  }) => Answer<true>
   [CHANGED_FUNCTION]?: (call: { args: [query: ChangedQuery]; headers: Headers }) => Answer<ChangedAnswer>
 }
 
@@ -139,7 +142,11 @@ export const hostReply = {
    * With data it reaches an action as `refuse()` does, as `result.refusal`.
    */
   refuse: (status: number, message = 'Refused.', data?: unknown): Reply =>
-    reply(data === undefined ? { error: message, refusalStatus: status } : { error: message, refusalStatus: status, refusalData: data }),
+    reply(
+      data === undefined
+        ? { error: message, refusalStatus: status }
+        : { error: message, refusalStatus: status, refusalData: data },
+    ),
   /** The input was refused, by field: an action returns these as validationErrors. */
   invalid: (errors: Record<string, string[]>): Reply => reply({ validationErrors: errors }),
   /** An unexpected failure, as an adapter answers a crash: an error, not a refusal. */
@@ -156,7 +163,13 @@ function isReply(value: unknown): value is Reply {
   return typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[REPLY] === true
 }
 
-async function answer(host: TestHost, name: string, args: unknown[], headers: Headers, probe = false): Promise<HostCallReply> {
+async function answer(
+  host: TestHost,
+  name: string,
+  args: unknown[],
+  headers: Headers,
+  probe = false,
+): Promise<HostCallReply> {
   // By a name only known at runtime: a typed host has no index signature.
   const handler = (host as Record<string, HostHandler | undefined>)[name]
 
@@ -192,8 +205,7 @@ export function testHostFetch(host: TestHost): typeof fetch {
   return (async (_input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers)
     const body = JSON.parse(String(init?.body ?? '{}')) as
-      | { function: string; args?: unknown[]; probe?: boolean }
-      | { calls: { function: string; args?: unknown[] }[] }
+      { function: string; args?: unknown[]; probe?: boolean } | { calls: { function: string; args?: unknown[] }[] }
 
     // The renderer's own headers are not the visitor's.
     headers.delete('x-rsc-host-secret')
@@ -216,7 +228,8 @@ export function testHostFetch(host: TestHost): typeof fetch {
       if (probed.unauthenticated) return new Response(JSON.stringify(probed), { status: 401 })
       if (probed.unauthorized) return new Response(JSON.stringify(probed), { status: 403 })
       if (probed.redirect) return json(probed)
-      if (probed.error !== undefined) return new Response(JSON.stringify(probed), { status: probed.refusalStatus ?? 500 })
+      if (probed.error !== undefined)
+        return new Response(JSON.stringify(probed), { status: probed.refusalStatus ?? 500 })
 
       return json({ probe: 'passed' })
     }

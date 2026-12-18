@@ -9,7 +9,7 @@ import * as forms from '../src/forms/actions'
 
 const exported = { ...admin, ...forms } as Record<string, unknown>
 
-describe('press\'s actions', () => {
+describe("press's actions", () => {
   test('are each guarded or public, and public only where anyone may call them', () => {
     const standings = Object.fromEntries(
       Object.entries(exported)
@@ -18,7 +18,11 @@ describe('press\'s actions', () => {
     )
 
     expect(Object.values(standings)).not.toContain('undeclared')
-    expect(Object.keys(standings).filter((name) => standings[name] === 'public').sort()).toEqual(['keepFormUpload', 'signFormUpload', 'signOut', 'submitForm'])
+    expect(
+      Object.keys(standings)
+        .filter((name) => standings[name] === 'public')
+        .sort(),
+    ).toEqual(['keepFormUpload', 'signFormUpload', 'signOut', 'submitForm'])
   })
 
   test('a probe of a panel action, with nothing to say which panel, is refused', async () => {

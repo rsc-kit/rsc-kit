@@ -43,7 +43,5 @@ noop(
 // Without defaultValues there is nothing to narrow from, and everything is
 // permitted — which is what a form that has not declared its shape should get.
 noop(
-  <Form action={async () => ({})}>
-    {({ field, error }) => String([field('anything').value, error('anything')])}
-  </Form>,
+  <Form action={async () => ({})}>{({ field, error }) => String([field('anything').value, error('anything')])}</Form>,
 )

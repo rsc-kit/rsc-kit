@@ -37,7 +37,9 @@ export function assertSafeRedirect(value: string): void {
   if (isSafeRedirect(value)) return
 
   throw new Error(
-    'Not a url a redirect may go to: ' + JSON.stringify(value) + '. ' +
+    'Not a url a redirect may go to: ' +
+      JSON.stringify(value) +
+      '. ' +
       'A destination has to be a path or an http(s) url — any other scheme is ' +
       'handed to the browser as something to run rather than somewhere to go.',
   )

@@ -64,11 +64,7 @@ function TodoList({
   }
 
   return (
-    <Form
-      action={save}
-      onError={onError}
-      optimistic={(data: { title?: string }) => addOptimistic(String(data.title))}
-    >
+    <Form action={save} onError={onError} optimistic={(data: { title?: string }) => addOptimistic(String(data.title))}>
       <input name="title" defaultValue="second" />
       <PendingProbe />
       <ul>

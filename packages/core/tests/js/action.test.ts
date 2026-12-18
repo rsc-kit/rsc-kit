@@ -15,9 +15,7 @@ const action = createActionClient({ onError: () => 'Something went wrong.' })
 
 describe('input', () => {
   test('reaches the handler parsed, not raw', async () => {
-    const run = action
-      .input(z.object({ count: z.coerce.number() }))
-      .handler(async ({ input }) => input.count + 1)
+    const run = action.input(z.object({ count: z.coerce.number() })).handler(async ({ input }) => input.count + 1)
 
     expect(await run({ count: '41' })).toEqual({ data: 42 })
   })
@@ -49,9 +47,7 @@ describe('input', () => {
     body.append('tags', 'a')
     body.append('tags', 'b')
 
-    const run = action
-      .input(z.object({ tags: z.array(z.string()) }))
-      .handler(async ({ input }) => input.tags)
+    const run = action.input(z.object({ tags: z.array(z.string()) })).handler(async ({ input }) => input.tags)
 
     expect(await run(body)).toEqual({ data: ['a', 'b'] })
   })
@@ -66,13 +62,11 @@ describe('files', () => {
 
     body.set('avatar', new File(['hello'], 'me.png', { type: 'image/png' }))
 
-    const run = action
-      .input(z.object({ avatar: z.instanceof(File) }))
-      .handler(async ({ input }) => ({
-        name: input.avatar.name,
-        type: input.avatar.type,
-        text: await input.avatar.text(),
-      }))
+    const run = action.input(z.object({ avatar: z.instanceof(File) })).handler(async ({ input }) => ({
+      name: input.avatar.name,
+      type: input.avatar.type,
+      text: await input.avatar.text(),
+    }))
 
     expect(await run(body)).toEqual({
       data: { name: 'me.png', type: 'image/png', text: 'hello' },
@@ -128,7 +122,7 @@ describe('middleware', () => {
   // What a middleware found is that call's alone. Calls overlap - each
   // awaits its lookup - and every handler sees its own caller; a later call
   // whose middleware found nobody does not see the last one's.
-  test('is the call\'s own, however many run at once', async () => {
+  test("is the call's own, however many run at once", async () => {
     const whoami = action
       .input(z.object({ id: z.number().optional() }))
       .use(async ({ input, next }) => {
@@ -207,13 +201,11 @@ describe('middleware', () => {
 
 describe('failing from inside the handler', () => {
   test('fieldErrors names the fields, for what a schema cannot know', async () => {
-    const run = action
-      .input(z.object({ name: z.string() }))
-      .handler(async ({ input }) => {
-        if (input.name === 'taken') fieldErrors({ name: 'Already taken' })
+    const run = action.input(z.object({ name: z.string() })).handler(async ({ input }) => {
+      if (input.name === 'taken') fieldErrors({ name: 'Already taken' })
 
-        return 'saved'
-      })
+      return 'saved'
+    })
 
     expect(await run({ name: 'taken' })).toEqual({ validationErrors: { name: ['Already taken'] } })
     expect(await run({ name: 'free' })).toEqual({ data: 'saved' })
@@ -238,9 +230,11 @@ describe('failing from inside the handler', () => {
       onError: (e) => (e instanceof Expected ? e.message : 'Something went wrong.'),
     })
 
-    expect(await client.handler(async () => {
-      throw new Expected('Plan limit reached')
-    })()).toEqual({ serverError: 'Plan limit reached' })
+    expect(
+      await client.handler(async () => {
+        throw new Expected('Plan limit reached')
+      })(),
+    ).toEqual({ serverError: 'Plan limit reached' })
   })
 })
 

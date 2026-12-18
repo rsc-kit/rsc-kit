@@ -13,9 +13,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import Form from '../../src/js/Form'
 
 const render = (props: Record<string, unknown>) =>
-  renderToStaticMarkup(
-    createElement(Form as never, props as never, createElement('input', { name: 'title' })),
-  )
+  renderToStaticMarkup(createElement(Form as never, props as never, createElement('input', { name: 'title' })))
 
 describe('a form posting to a url', () => {
   test('carries the action and the method a browser needs', () => {

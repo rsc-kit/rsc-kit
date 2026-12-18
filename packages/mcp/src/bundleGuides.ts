@@ -89,7 +89,9 @@ export function bundleGuides(from: string | string[], into: string, repoRoot: st
   const index: GuideEntry[] = []
 
   for (const dir of Array.isArray(from) ? from : [from]) {
-    for (const file of readdirSync(dir).filter((f) => f.endsWith('.mdx')).sort()) {
+    for (const file of readdirSync(dir)
+      .filter((f) => f.endsWith('.mdx'))
+      .sort()) {
       const slug = basename(file, '.mdx')
       const { entry, body } = toMarkdown(readFileSync(join(dir, file), 'utf-8'), repoRoot)
 

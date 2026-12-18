@@ -19,40 +19,40 @@
  * `key[]`. Every one of those decodes back to what was given.
  */
 export function buildFormData(data: Record<string, unknown>): FormData {
-  const formData = new FormData();
+  const formData = new FormData()
 
-  for (const [key, val] of Object.entries(data)) appendValue(formData, key, val);
+  for (const [key, val] of Object.entries(data)) appendValue(formData, key, val)
 
-  return formData;
+  return formData
 }
 
 function appendValue(formData: FormData, key: string, val: unknown): void {
-  if (val === null || val === undefined) return;
+  if (val === null || val === undefined) return
 
   if (val instanceof File || val instanceof Blob) {
-    formData.append(key, val);
-  } else if (typeof val === "boolean") {
-    formData.append(key, val ? "1" : "0");
+    formData.append(key, val)
+  } else if (typeof val === 'boolean') {
+    formData.append(key, val ? '1' : '0')
   } else if (Array.isArray(val)) {
     // Scalars repeat under key[]. A list holding an object or a list gives
     // every element an index, so each element's fields stay together on the
     // way back - the scalars too: beside key[1][name], ['a', {..}, 'c'] sent
     // 'a' and 'c' as key[] and decoded with 'c' overwritten by the object.
     // Counted over what is sent, so a null left out leaves no hole.
-    const indexed = val.some((item) => item !== null && typeof item === "object" && !(item instanceof Blob));
-    let i = 0;
+    const indexed = val.some((item) => item !== null && typeof item === 'object' && !(item instanceof Blob))
+    let i = 0
 
     for (const item of val) {
-      if (item != null) appendValue(formData, indexed ? `${key}[${i++}]` : `${key}[]`, item);
+      if (item != null) appendValue(formData, indexed ? `${key}[${i++}]` : `${key}[]`, item)
     }
-  } else if (typeof val === "object" && !(val instanceof Date)) {
+  } else if (typeof val === 'object' && !(val instanceof Date)) {
     for (const [prop, inner] of Object.entries(val as Record<string, unknown>)) {
-      appendValue(formData, `${key}[${prop}]`, inner);
+      appendValue(formData, `${key}[${prop}]`, inner)
     }
   } else if (val instanceof Date) {
-    formData.append(key, val.toISOString());
+    formData.append(key, val.toISOString())
   } else {
-    formData.append(key, String(val));
+    formData.append(key, String(val))
   }
 }
 
@@ -69,7 +69,7 @@ function pathOf(name: string): string[] {
   // characters counted, and `a[b.c]` split in two.
   return [...name.matchAll(/\[([^\]]*)\]|[^.[]+|^$/g)]
     .map((match) => match[1] ?? match[0])
-    .filter((piece, index, all) => piece !== "" || index === all.length - 1);
+    .filter((piece, index, all) => piece !== '' || index === all.length - 1)
 }
 
 /**
@@ -78,27 +78,31 @@ function pathOf(name: string): string[] {
  * issue paths are joined with dots, and so are a backend's.
  */
 export function canonicalName(name: string): string {
-  return /[[\]]/.test(name) ? pathOf(name).filter((piece) => piece !== "").join(".") : name;
+  return /[[\]]/.test(name)
+    ? pathOf(name)
+        .filter((piece) => piece !== '')
+        .join('.')
+    : name
 }
 
 /** Whether a piece names an array index rather than a property. */
-const isIndex = (piece: string): boolean => /^\d+$/.test(piece);
+const isIndex = (piece: string): boolean => /^\d+$/.test(piece)
 
 // The highest index a name may give. A list is as long as its last index
 // says, so `items[30000000][n]` - twenty bytes - was a list of thirty million
 // holes that every later pass walked.
-const MAX_INDEX = 9999;
+const MAX_INDEX = 9999
 
 // Never a field: reaching through one of these is reaching the prototype every
 // object in the process shares, and a field named `__proto__[isAdmin]` set it
 // there - before a schema, a guard or the action had been asked anything.
-const FORBIDDEN = new Set(["__proto__", "constructor", "prototype"]);
+const FORBIDDEN = new Set(['__proto__', 'constructor', 'prototype'])
 
 /** Whether a name is one a form can mean: no prototype in it, no absurd index. */
 const placeable = (path: string[]): boolean =>
-  path.every((piece) => !FORBIDDEN.has(piece) && !(isIndex(piece) && Number(piece) > MAX_INDEX));
+  path.every((piece) => !FORBIDDEN.has(piece) && !(isIndex(piece) && Number(piece) > MAX_INDEX))
 
-const has = (container: object, key: string): boolean => Object.prototype.hasOwnProperty.call(container, key);
+const has = (container: object, key: string): boolean => Object.prototype.hasOwnProperty.call(container, key)
 
 /**
  * Put one value at one path, making the containers it passes through.
@@ -109,40 +113,36 @@ const has = (container: object, key: string): boolean => Object.prototype.hasOwn
  * a list's `length` - is left out rather than thrown on: the names are the
  * visitor's, and a schema refuses what is missing in its own words.
  */
-function place(
-  root: Record<string, unknown>,
-  path: string[],
-  value: unknown,
-): void {
-  let node: Record<string, unknown> | unknown[] = root;
+function place(root: Record<string, unknown>, path: string[], value: unknown): void {
+  let node: Record<string, unknown> | unknown[] = root
 
   for (let i = 0; i < path.length - 1; i++) {
-    const key = path[i];
+    const key = path[i]
 
-    if (Array.isArray(node) && !isIndex(key)) return;
+    if (Array.isArray(node) && !isIndex(key)) return
 
-    const container = node as Record<string, unknown>;
+    const container = node as Record<string, unknown>
 
-    if (!has(container, key) || container[key] === null || typeof container[key] !== "object") {
+    if (!has(container, key) || container[key] === null || typeof container[key] !== 'object') {
       // An index makes an array, and so does the empty piece a trailing `[]`
       // leaves - `tags[]` has to reach an array to be pushed into, and building
       // an object there is how this first went wrong.
-      const next = path[i + 1];
+      const next = path[i + 1]
 
-      container[key] = isIndex(next) || next === "" ? [] : {};
+      container[key] = isIndex(next) || next === '' ? [] : {}
     }
 
-    node = container[key] as Record<string, unknown> | unknown[];
+    node = container[key] as Record<string, unknown> | unknown[]
   }
 
-  const last = path[path.length - 1];
+  const last = path[path.length - 1]
 
   // The empty piece a trailing `[]` leaves: push rather than assign, so
   // `tags[]` twice is two entries rather than one overwriting the other.
-  if (last === "") {
-    if (Array.isArray(node)) node.push(value);
+  if (last === '') {
+    if (Array.isArray(node)) node.push(value)
   } else if (!Array.isArray(node) || isIndex(last)) {
-    (node as Record<string, unknown>)[last] = value;
+    ;(node as Record<string, unknown>)[last] = value
   }
 }
 
@@ -169,51 +169,49 @@ function place(
  * Files are kept. They were dropped for being non-strings, which meant a schema
  * checking an upload was handed undefined and refused a file that was there.
  */
-export function formDataToObject<T extends Record<string, unknown> = Record<string, unknown>>(
-  formData: FormData,
-): T {
-  const obj: Record<string, unknown> = {};
+export function formDataToObject<T extends Record<string, unknown> = Record<string, unknown>>(formData: FormData): T {
+  const obj: Record<string, unknown> = {}
 
   for (const name of new Set(formData.keys())) {
-    const all = formData.getAll(name);
-    const path = pathOf(name);
+    const all = formData.getAll(name)
+    const path = pathOf(name)
 
-    if (!placeable(path)) continue;
+    if (!placeable(path)) continue
 
     // A name used more than once is the array case, and it has no brackets
     // to say so - `tags` twice is `['a', 'b']`. Nested as well: a multiple
     // select named `filters.tags` kept only the last one chosen.
-    if (path[path.length - 1] !== "" && all.length > 1) {
-      place(obj, path, all);
-      continue;
+    if (path[path.length - 1] !== '' && all.length > 1) {
+      place(obj, path, all)
+      continue
     }
 
-    for (const value of all) place(obj, path, value);
+    for (const value of all) place(obj, path, value)
   }
 
-  return obj as T;
+  return obj as T
 }
 
 // ── Coercing what a form posts to what a schema means ─────────────────────
 
 type JsonSchema = {
-  type?: string | string[];
-  properties?: Record<string, JsonSchema>;
-  items?: JsonSchema | JsonSchema[];
-  required?: string[];
-  anyOf?: JsonSchema[];
-  oneOf?: JsonSchema[];
-  const?: unknown;
-  enum?: unknown[];
-};
+  type?: string | string[]
+  properties?: Record<string, JsonSchema>
+  items?: JsonSchema | JsonSchema[]
+  required?: string[]
+  anyOf?: JsonSchema[]
+  oneOf?: JsonSchema[]
+  const?: unknown
+  enum?: unknown[]
+}
 
 type WithJsonSchema = {
-  "~standard"?: {
+  '~standard'?: {
     jsonSchema?: {
-      input?: (options: { target: string; libraryOptions?: Record<string, unknown> }) => unknown;
-    };
-  };
-};
+      input?: (options: { target: string; libraryOptions?: Record<string, unknown> }) => unknown
+    }
+  }
+}
 
 /**
  * What a schema is asked for. A leaf JSON Schema cannot say - a Date, a
@@ -222,9 +220,9 @@ type WithJsonSchema = {
  * `z.date()` beside twenty fields still reads the twenty the way they mean.
  * A library that does not know the option ignores it.
  */
-const JSON_SCHEMA_OPTIONS = { target: "draft-2020-12", libraryOptions: { unrepresentable: "any" } };
+const JSON_SCHEMA_OPTIONS = { target: 'draft-2020-12', libraryOptions: { unrepresentable: 'any' } }
 
-const jsonSchemas = new WeakMap<object, JsonSchema | null>();
+const jsonSchemas = new WeakMap<object, JsonSchema | null>()
 
 /**
  * The JSON Schema a Standard Schema describes itself with, if it can.
@@ -234,43 +232,43 @@ const jsonSchemas = new WeakMap<object, JsonSchema | null>();
  * posted and the schema has to read strings.
  */
 function jsonSchemaOf(schema: unknown): JsonSchema | null {
-  if (schema === null || typeof schema !== "object") return null;
+  if (schema === null || typeof schema !== 'object') return null
 
-  const cached = jsonSchemas.get(schema);
+  const cached = jsonSchemas.get(schema)
 
-  if (cached !== undefined) return cached;
+  if (cached !== undefined) return cached
 
-  let json: JsonSchema | null = null;
+  let json: JsonSchema | null = null
 
-  const produce = (schema as WithJsonSchema)["~standard"]?.jsonSchema?.input;
+  const produce = (schema as WithJsonSchema)['~standard']?.jsonSchema?.input
 
   try {
-    if (typeof produce === "function") {
-      json = produce(JSON_SCHEMA_OPTIONS) as JsonSchema;
+    if (typeof produce === 'function') {
+      json = produce(JSON_SCHEMA_OPTIONS) as JsonSchema
     }
   } catch (error) {
-    json = null;
+    json = null
 
     // A schema that has the method and still refused: every field of this
     // form now arrives as the string it was posted, and a z.boolean() in it
     // fails on "on" - which looks like the form's fault. Said once, in
     // development, with the library's own reason.
-    if (typeof produce === "function" && import.meta.env?.DEV) {
+    if (typeof produce === 'function' && import.meta.env?.DEV) {
       console.warn(
         "[rsc-kit] this form's schema cannot describe itself as JSON Schema, so its values are " +
-          "validated as the strings the form posted: " +
+          'validated as the strings the form posted: ' +
           (error instanceof Error ? error.message : String(error)),
-      );
+      )
     }
   }
 
-  jsonSchemas.set(schema, json);
+  jsonSchemas.set(schema, json)
 
-  return json;
+  return json
 }
 
 const hasType = (schema: JsonSchema, type: string): boolean =>
-  Array.isArray(schema.type) ? schema.type.includes(type) : schema.type === type;
+  Array.isArray(schema.type) ? schema.type.includes(type) : schema.type === type
 
 /**
  * Which branch of a union the value is for.
@@ -280,41 +278,44 @@ const hasType = (schema: JsonSchema, type: string): boolean =>
  * Otherwise the first branch whose type the value could be.
  */
 function branchFor(branches: JsonSchema[], value: unknown): JsonSchema | null {
-  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
-    const record = value as Record<string, unknown>;
+  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+    const record = value as Record<string, unknown>
     const byDiscriminator = branches.find((branch) =>
       Object.entries(branch.properties ?? {}).some(
         ([key, prop]) => prop.const !== undefined && record[key] === String(prop.const),
       ),
-    );
+    )
 
-    if (byDiscriminator) return byDiscriminator;
+    if (byDiscriminator) return byDiscriminator
   }
 
   // What was typed is a string, and a union that takes a string takes it as
   // typed: "007" for string-or-number was 7, and a postcode lost its zeros.
-  if (typeof value === "string") {
+  if (typeof value === 'string') {
     // A literal's branch takes only its own string: "on" beside
     // z.literal('auto') is still the boolean's.
     const asTyped = branches.find(
       (branch) =>
-        hasType(branch, "string") &&
+        hasType(branch, 'string') &&
         (branch.const === undefined || branch.const === value) &&
         (branch.enum === undefined || branch.enum.includes(value)),
-    );
+    )
 
-    if (asTyped) return asTyped;
+    if (asTyped) return asTyped
   }
 
   return (
     branches.find((branch) =>
-      typeof value === "string"
-        ? hasType(branch, "string") || hasType(branch, "number") || hasType(branch, "integer") || hasType(branch, "boolean")
+      typeof value === 'string'
+        ? hasType(branch, 'string') ||
+          hasType(branch, 'number') ||
+          hasType(branch, 'integer') ||
+          hasType(branch, 'boolean')
         : Array.isArray(value)
-          ? hasType(branch, "array")
-          : hasType(branch, "object"),
+          ? hasType(branch, 'array')
+          : hasType(branch, 'object'),
     ) ?? null
-  );
+  )
 }
 
 /**
@@ -339,55 +340,55 @@ function branchFor(branches: JsonSchema[], value: unknown): JsonSchema | null {
  * file, and a value the schema does not describe is passed through as posted.
  */
 export function coerceToSchema(value: unknown, schema: JsonSchema | null | undefined): unknown {
-  if (!schema) return value;
+  if (!schema) return value
 
-  const branches = schema.anyOf ?? schema.oneOf;
+  const branches = schema.anyOf ?? schema.oneOf
 
   if (branches) {
-    const branch = branchFor(branches, value);
+    const branch = branchFor(branches, value)
 
-    return branch ? coerceToSchema(value, branch) : value;
+    return branch ? coerceToSchema(value, branch) : value
   }
 
-  if (hasType(schema, "boolean")) {
-    if (value === undefined) return false;
-    if (typeof value === "string") {
-      const v = value.trim().toLowerCase();
+  if (hasType(schema, 'boolean')) {
+    if (value === undefined) return false
+    if (typeof value === 'string') {
+      const v = value.trim().toLowerCase()
 
-      if (v === "on" || v === "1" || v === "true") return true;
-      if (v === "" || v === "0" || v === "off" || v === "false") return false;
+      if (v === 'on' || v === '1' || v === 'true') return true
+      if (v === '' || v === '0' || v === 'off' || v === 'false') return false
     }
 
-    return value;
+    return value
   }
 
-  if (hasType(schema, "number") || hasType(schema, "integer")) {
-    if (typeof value === "string" && !hasType(schema, "string")) {
-      const v = value.trim();
+  if (hasType(schema, 'number') || hasType(schema, 'integer')) {
+    if (typeof value === 'string' && !hasType(schema, 'string')) {
+      const v = value.trim()
 
-      if (v === "") return undefined;
-      if (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(v)) return Number(v);
+      if (v === '') return undefined
+      if (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(v)) return Number(v)
     }
 
-    return value;
+    return value
   }
 
-  if (hasType(schema, "array")) {
+  if (hasType(schema, 'array')) {
     // A list with nothing in it posts nothing at all: no checkbox ticked, a
     // list the person emptied. That is an empty list, not a missing field.
-    if (value === undefined) return [];
+    if (value === undefined) return []
 
-    const list = Array.isArray(value) ? value : [value];
-    const items = Array.isArray(schema.items) ? null : schema.items;
+    const list = Array.isArray(value) ? value : [value]
+    const items = Array.isArray(schema.items) ? null : schema.items
 
-    return items ? list.map((item) => coerceToSchema(item, items)) : list;
+    return items ? list.map((item) => coerceToSchema(item, items)) : list
   }
 
-  if (hasType(schema, "object") || schema.properties) {
-    if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+  if (hasType(schema, 'object') || schema.properties) {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
 
-    const record = { ...(value as Record<string, unknown>) };
-    const required = schema.required ?? [];
+    const record = { ...(value as Record<string, unknown>) }
+    const required = schema.required ?? []
 
     for (const [key, prop] of Object.entries(schema.properties ?? {})) {
       // A control left blank posts "", and a field the schema does not
@@ -396,17 +397,16 @@ export function coerceToSchema(value: unknown, schema: JsonSchema | null | undef
       // boolean branch would read "" as false and write a value nobody
       // chose. Decided before coercion, so no branch gets to. A required
       // field keeps its "" so the schema can say it is required.
-      const coerced =
-        record[key] === "" && !required.includes(key) ? undefined : coerceToSchema(record[key], prop);
+      const coerced = record[key] === '' && !required.includes(key) ? undefined : coerceToSchema(record[key], prop)
 
-      if (coerced === undefined) delete record[key];
-      else record[key] = coerced;
+      if (coerced === undefined) delete record[key]
+      else record[key] = coerced
     }
 
-    return record;
+    return record
   }
 
-  return value;
+  return value
 }
 
 /**
@@ -421,7 +421,7 @@ export function decodeFormData<T extends Record<string, unknown> = Record<string
   formData: FormData,
   schema?: unknown,
 ): T {
-  const values = formDataToObject(formData);
+  const values = formDataToObject(formData)
 
-  return coerceToSchema(values, jsonSchemaOf(schema)) as T;
+  return coerceToSchema(values, jsonSchemaOf(schema)) as T
 }

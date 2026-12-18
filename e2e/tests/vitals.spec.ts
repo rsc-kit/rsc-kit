@@ -3,7 +3,11 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 // <WebVitals endpoint>: the real web-vitals, in Chromium, posting to a route.ts
 // of the app's own - through the engine's cross-site rule for a POST and the
 // enforced CSP this app runs under.
-type Batch = { path: string; navigations: number; metrics: Array<{ name: string; value: number; rating: string; id: string }> }
+type Batch = {
+  path: string
+  navigations: number
+  metrics: Array<{ name: string; value: number; rating: string; id: string }>
+}
 
 const received = async (request: APIRequestContext) => (await (await request.get('/api/vitals')).json()) as Batch[]
 const names = (batches: Batch[]) => batches.flatMap((b) => b.metrics.map((m) => m.name)).sort()
@@ -29,7 +33,10 @@ test.beforeEach(async ({ request }) => {
   await request.delete('/api/vitals')
 })
 
-test('leaving for another document sends LCP, CLS, FCP and TTFB in one batch, for the page loaded', async ({ page, request }) => {
+test('leaving for another document sends LCP, CLS, FCP and TTFB in one batch, for the page loaded', async ({
+  page,
+  request,
+}) => {
   await page.goto('/vitals')
   await measuring(page)
   // A real hidden: the browser unloads the document.
@@ -53,7 +60,8 @@ test('an interaction is reported as INP when the tab is hidden', async ({ page, 
   // that and there is nothing to report yet.
   await page.evaluate(() => {
     new PerformanceObserver((list) => {
-      if (list.getEntries().some((e) => (e as PerformanceEventTiming).interactionId)) (window as { __timed?: boolean }).__timed = true
+      if (list.getEntries().some((e) => (e as PerformanceEventTiming).interactionId))
+        (window as { __timed?: boolean }).__timed = true
     }).observe({ type: 'event', durationThreshold: 40 } as PerformanceObserverInit)
   })
   await page.locator('#count').tap()
@@ -69,7 +77,10 @@ test('an interaction is reported as INP when the tab is hidden', async ({ page, 
   expect(inp.value).toBeGreaterThanOrEqual(80)
 })
 
-test('a client navigation is the same document: the batch names the page loaded and counts the move', async ({ page, request }) => {
+test('a client navigation is the same document: the batch names the page loaded and counts the move', async ({
+  page,
+  request,
+}) => {
   await page.goto('/vitals')
   await measuring(page)
   await page.locator('a[href="/vitals/next"]').tap()

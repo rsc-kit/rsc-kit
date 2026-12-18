@@ -1,5 +1,15 @@
 import type { ComponentType, ReactNode } from 'react'
-import type { BrowserChecks, Field, Filter, Format, FormSection, QuickCreate, StepsOption, TableMode, Tenant } from '../resource.js'
+import type {
+  BrowserChecks,
+  Field,
+  Filter,
+  Format,
+  FormSection,
+  QuickCreate,
+  StepsOption,
+  TableMode,
+  Tenant,
+} from '../resource.js'
 import type { UploadActions } from '../uploads.js'
 import type { Messages } from './messages.js'
 
@@ -161,7 +171,10 @@ export interface IndexProps extends Worded {
   /** The Table, as a section the panel refreshes on its own. */
   table: ReactNode
   /** Buttons for the resource's own actions, beside New. */
-  actions?: { actions: { name: string; label: string; destructive: boolean }[]; run: (action: string) => Promise<unknown> }
+  actions?: {
+    actions: { name: string; label: string; destructive: boolean }[]
+    run: (action: string) => Promise<unknown>
+  }
 }
 
 /** A column as the browser needs it: what to call it, and what it may do. The cells come drawn. */

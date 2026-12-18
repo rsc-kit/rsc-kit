@@ -1,5 +1,5 @@
 /** What instrumentation-client.ts's onError is handed beside the error. */
-export type ErrorInfo = { url: string; at: number; error: string };
+export type ErrorInfo = { url: string; at: number; error: string }
 
 /**
  * instrumentation-client.ts's onError, set by the generated entry as
@@ -12,7 +12,7 @@ export type ErrorInfo = { url: string; at: number; error: string };
  * page that went blank. This is where it hears.
  */
 declare global {
-  var __rscOnError: ((error: unknown, info: ErrorInfo) => unknown) | undefined;
+  var __rscOnError: ((error: unknown, info: ErrorInfo) => unknown) | undefined
 }
 
 /**
@@ -26,7 +26,7 @@ declare global {
  * tab's inspector next.
  */
 export function kept(error: unknown, errorInfo: unknown): void {
-  console.error(error, errorInfo);
+  console.error(error, errorInfo)
 
   const info: ErrorInfo = {
     url: location.href,
@@ -34,13 +34,13 @@ export function kept(error: unknown, errorInfo: unknown): void {
     // Its stack, not the component stack: a production build minifies
     // the names that one is made of.
     error: String((error as Error)?.stack ?? error),
-  };
+  }
 
   // The app's first: a tab with no storage still reports.
-  globalThis.__rscOnError?.(error, info);
+  globalThis.__rscOnError?.(error, info)
 
   try {
-    sessionStorage.setItem("rsc-kit:error", JSON.stringify(info));
+    sessionStorage.setItem('rsc-kit:error', JSON.stringify(info))
   } catch {
     // No storage: the console still has it.
   }

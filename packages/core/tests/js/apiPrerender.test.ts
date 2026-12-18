@@ -191,9 +191,7 @@ describe('serving what was stored', () => {
     )
 
     for (const url of ['/api/pricing', '/api/pricing?utm_source=x&fbclid=y']) {
-      expect((await handle()(new Request('https://app.test' + url)))?.headers.get('X-Fixture')).toBe(
-        'from-disk',
-      )
+      expect((await handle()(new Request('https://app.test' + url)))?.headers.get('X-Fixture')).toBe('from-disk')
     }
   })
 
@@ -223,10 +221,10 @@ describe('serving what was stored', () => {
       JSON.stringify({ status: 200, headers: [['x-fixture', 'old-build']], body: '{}' }),
     )
 
-    expect((await handle()(new Request('https://app.test/api/whoami')))?.headers.get('X-Fixture'))
-      .toBe('old-build')
-    expect((await handle()(new Request('https://app.test/api/whoami?x=1')))?.headers.get('X-Fixture'))
-      .not.toBe('old-build')
+    expect((await handle()(new Request('https://app.test/api/whoami')))?.headers.get('X-Fixture')).toBe('old-build')
+    expect((await handle()(new Request('https://app.test/api/whoami?x=1')))?.headers.get('X-Fixture')).not.toBe(
+      'old-build',
+    )
   })
 
   test('a POST is never answered from disk', async () => {
@@ -251,10 +249,7 @@ describe('the stored file is the same bytes every build', () => {
     // between running this file alone and running it in the suite.
     // Two fresh runs, not one against `out` — a test above overwrites that
     // file on purpose to prove the host reads from disk.
-    const [a, b] = [
-      mkdtempSync(join(tmpdir(), 'api-det-a-')),
-      mkdtempSync(join(tmpdir(), 'api-det-b-')),
-    ]
+    const [a, b] = [mkdtempSync(join(tmpdir(), 'api-det-a-')), mkdtempSync(join(tmpdir(), 'api-det-b-'))]
 
     await prerenderApiRoutes(engine, engine.manifest(), writeTo(a))
     await prerenderApiRoutes(engine, engine.manifest(), writeTo(b))
@@ -278,10 +273,16 @@ describe('robots.txt, sitemap.xml and llms.txt from a file beside the root layou
     } as never)
 
   test('are api routes the build synthesised, with no guard on them', () => {
-    const manifest = engine.manifest() as { apis: { name: string; segments: { type: string; value: string }[]; middleware: string[]; methods: string[] }[] }
+    const manifest = engine.manifest() as {
+      apis: { name: string; segments: { type: string; value: string }[]; middleware: string[]; methods: string[] }[]
+    }
     const sitemap = manifest.apis.find((a) => a.name === 'app/sitemap.xml/route')
 
-    expect(sitemap).toMatchObject({ segments: [{ type: 'static', value: 'sitemap.xml' }], middleware: [], methods: ['GET'] })
+    expect(sitemap).toMatchObject({
+      segments: [{ type: 'static', value: 'sitemap.xml' }],
+      middleware: [],
+      methods: ['GET'],
+    })
     expect(manifest.apis.some((a) => a.name === 'app/robots.txt/route')).toBe(true)
     expect(manifest.apis.some((a) => a.name === 'app/llms.txt/route')).toBe(true)
   })
@@ -315,7 +316,10 @@ describe('routes that wait out the budget', () => {
   test('wait it out together, and their lines keep the manifest order', async () => {
     const route = (name: string) => ({
       name,
-      segments: [{ type: 'static', value: 'api' }, { type: 'static', value: name }],
+      segments: [
+        { type: 'static', value: 'api' },
+        { type: 'static', value: name },
+      ],
       methods: ['GET'],
       middleware: [],
     })
@@ -328,11 +332,7 @@ describe('routes that wait out the budget', () => {
     }
 
     const started = performance.now()
-    const results = await prerenderApiRoutes(
-      engine,
-      { routes: [], apis: names.map(route) } as never,
-      async () => {},
-    )
+    const results = await prerenderApiRoutes(engine, { routes: [], apis: names.map(route) } as never, async () => {})
     const took = performance.now() - started
 
     expect(results.map((r) => r.url)).toEqual(['/api/a', '/api/b', '/api/c', '/api/quick'])

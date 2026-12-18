@@ -15,7 +15,10 @@ import { assertServerRuntime } from './serverRuntime'
 assertServerRuntime('compress.test.ts')
 
 const accepting = (url = 'https://x.test/', init: RequestInit = {}) =>
-  new Request(url, { ...init, headers: { 'accept-encoding': 'gzip, deflate, br', ...(init.headers as Record<string, string>) } })
+  new Request(url, {
+    ...init,
+    headers: { 'accept-encoding': 'gzip, deflate, br', ...(init.headers as Record<string, string>) },
+  })
 
 const html = (size = 4096, headers: Record<string, string> = {}) =>
   new Response('<p>' + 'x'.repeat(size) + '</p>', { headers: { 'content-type': 'text/html', ...headers } })
@@ -24,7 +27,9 @@ describe('what is compressed', () => {
   test('a text answer, for a request that accepts gzip', () => {
     expect(shouldCompress(accepting(), html())).toBe(true)
     expect(shouldCompress(new Request('https://x.test/'), html())).toBe(false)
-    expect(shouldCompress(accepting(), new Response('x', { headers: { 'content-type': 'text/x-component' } }))).toBe(true)
+    expect(shouldCompress(accepting(), new Response('x', { headers: { 'content-type': 'text/x-component' } }))).toBe(
+      true,
+    )
   })
 
   test('not an image, a HEAD, a 204, an already-encoded answer, or a no-transform one', () => {
@@ -45,7 +50,9 @@ describe('the compressed answer', () => {
     const body = '<p>' + 'hello '.repeat(1000) + '</p>'
     const answer = await compressed(
       accepting(),
-      new Response(body, { headers: { 'content-type': 'text/html', 'content-length': String(body.length), vary: 'X-RSC' } }),
+      new Response(body, {
+        headers: { 'content-type': 'text/html', 'content-length': String(body.length), vary: 'X-RSC' },
+      }),
     )
 
     expect(answer.headers.get('content-encoding')).toBe('gzip')
@@ -123,7 +130,10 @@ describe('the compressed answer', () => {
 
     expect(shell.length).toBeLessThan(1024)
 
-    const answer = await compressed(accepting(), new Response(body, { headers: { 'content-type': 'text/x-component' } }))
+    const answer = await compressed(
+      accepting(),
+      new Response(body, { headers: { 'content-type': 'text/x-component' } }),
+    )
     const reader = answer.body!.getReader()
     const chunks: Uint8Array[] = []
     const first = await Promise.race([
@@ -208,13 +218,29 @@ describe('the compressed answer', () => {
     forgetCompressed()
 
     const body = 'stored '.repeat(1000)
-    const first = await compressed(accepting(), new Response(body, { headers: { 'content-type': 'text/html' } }), 'v1\n/')
-    const second = await compressed(accepting(), new Response('DIFFERENT ' + body, { headers: { 'content-type': 'text/html' } }), 'v1\n/')
+    const first = await compressed(
+      accepting(),
+      new Response(body, { headers: { 'content-type': 'text/html' } }),
+      'v1\n/',
+    )
+    const second = await compressed(
+      accepting(),
+      new Response('DIFFERENT ' + body, { headers: { 'content-type': 'text/html' } }),
+      'v1\n/',
+    )
 
     // The second answer for the same key is the first's bytes: stored means
     // the same bytes for everyone, and the key carries the build.
     expect(await second.text()).toBe(await first.text())
-    expect(gunzipSync(new Uint8Array(await (await compressed(accepting(), new Response(body, { headers: { 'content-type': 'text/html' } }), 'v1\n/')).arrayBuffer())).toString()).toBe(body)
+    expect(
+      gunzipSync(
+        new Uint8Array(
+          await (
+            await compressed(accepting(), new Response(body, { headers: { 'content-type': 'text/html' } }), 'v1\n/')
+          ).arrayBuffer(),
+        ),
+      ).toString(),
+    ).toBe(body)
   })
 })
 
@@ -249,11 +275,14 @@ describe('what is compressed once', () => {
     forgetCompressed()
 
     const body = 'held '.repeat(1000)
-    const make = (status = 200) => new Response(status === 304 ? null : body, { status, headers: { 'content-type': 'text/html' } })
+    const make = (status = 200) =>
+      new Response(status === 304 ? null : body, { status, headers: { 'content-type': 'text/html' } })
 
     await compressed(accepting(), make(), 'k')
 
-    expect((await compressed(accepting('https://x.test/', { method: 'HEAD' }), make(), 'k')).headers.get('content-encoding')).toBeNull()
+    expect(
+      (await compressed(accepting('https://x.test/', { method: 'HEAD' }), make(), 'k')).headers.get('content-encoding'),
+    ).toBeNull()
     expect((await compressed(accepting(), make(304), 'k')).headers.get('content-encoding')).toBeNull()
     expect((await compressed(new Request('https://x.test/'), make(), 'k')).headers.get('content-encoding')).toBeNull()
   })
@@ -262,7 +291,13 @@ describe('what is compressed once', () => {
     forgetCompressed()
 
     // Random bytes, so each compresses to about its own size: 4 MB apiece.
-    const big = () => new Response(Buffer.from(crypto.getRandomValues(new Uint8Array(65536))).toString('base64').repeat(48), { headers: { 'content-type': 'text/plain' } })
+    const big = () =>
+      new Response(
+        Buffer.from(crypto.getRandomValues(new Uint8Array(65536)))
+          .toString('base64')
+          .repeat(48),
+        { headers: { 'content-type': 'text/plain' } },
+      )
 
     for (let i = 0; i < 6; i++) await compressed(accepting(), big(), `big-${i}`)
 
@@ -283,7 +318,13 @@ describe('what is compressed once', () => {
     // big-0 survived the ones written before it was asked for again: a
     // second request for it reuses the bytes, so the count does not move.
     const before = compressedHeld().entries
-    const untouchable = { status: 200, headers: new Headers({ 'content-type': 'text/plain' }), get body(): never { throw new Error('evicted') } } as unknown as Response
+    const untouchable = {
+      status: 200,
+      headers: new Headers({ 'content-type': 'text/plain' }),
+      get body(): never {
+        throw new Error('evicted')
+      },
+    } as unknown as Response
 
     await compressed(accepting(), untouchable, 'big-13')
     expect(compressedHeld().entries).toBe(before)
@@ -295,7 +336,8 @@ describe('what is compressed once', () => {
 
     const page = 'small page '.repeat(200)
 
-    for (let i = 0; i < 1500; i++) await compressed(accepting(), new Response(page, { headers: { 'content-type': 'text/html' } }), `page-${i}`)
+    for (let i = 0; i < 1500; i++)
+      await compressed(accepting(), new Response(page, { headers: { 'content-type': 'text/html' } }), `page-${i}`)
 
     expect(compressedHeld().entries).toBe(1500)
   })
@@ -306,7 +348,17 @@ describe('through the host', () => {
     version: 'b1',
     routes: [],
     intercepts: [],
-    apis: [{ name: 'app/api/big/route', segments: [{ type: 'static', value: 'api' }, { type: 'static', value: 'big' }], methods: ['GET'], middleware: [] }],
+    apis: [
+      {
+        name: 'app/api/big/route',
+        segments: [
+          { type: 'static', value: 'api' },
+          { type: 'static', value: 'big' },
+        ],
+        methods: ['GET'],
+        middleware: [],
+      },
+    ],
   }
   const engine = {
     manifest: () => manifest,
@@ -408,7 +460,9 @@ describe('a stored page and its payload', () => {
     const held = compressedHeld().entries
 
     for (const segments of ['app/layout', 'nonsense', 'x'.repeat(40)]) {
-      const again = await handle(accepting('https://x.test/login', { headers: { 'X-RSC': '1', 'X-RSC-Segments': segments } }))
+      const again = await handle(
+        accepting('https://x.test/login', { headers: { 'X-RSC': '1', 'X-RSC-Segments': segments } }),
+      )
 
       expect(gunzipSync(new Uint8Array(await again!.arrayBuffer())).toString()).toBe(flight)
     }

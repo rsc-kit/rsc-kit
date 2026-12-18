@@ -57,7 +57,15 @@ function engine() {
     async handleRscStream() {
       return { stream: text(''), segmentDepth: 0 }
     },
-    async handleRscHtmlStream(_c: unknown, _p: unknown, _l: unknown, _lo: unknown, _s: unknown, _o: unknown, nonce: unknown) {
+    async handleRscHtmlStream(
+      _c: unknown,
+      _p: unknown,
+      _l: unknown,
+      _lo: unknown,
+      _s: unknown,
+      _o: unknown,
+      nonce: unknown,
+    ) {
       nonces.push(nonce)
 
       return { htmlStream: text(`<html><body><script${nonce ? ` nonce="${nonce}"` : ''}>run()</script></body></html>`) }
@@ -98,7 +106,9 @@ describe('a page rendered per request', () => {
 
   test('no policy, no header and no nonce', async () => {
     const e = engine()
-    const response = (await createRscHandler({ engine: e as never, manifest: manifestOf(undefined) })(new Request('http://x/posts/one')))!
+    const response = (await createRscHandler({ engine: e as never, manifest: manifestOf(undefined) })(
+      new Request('http://x/posts/one'),
+    ))!
 
     expect(response.headers.has('Content-Security-Policy')).toBe(false)
     expect(e.nonces).toEqual([undefined])
@@ -117,7 +127,9 @@ test('a page a cache keeps gets no nonce: its scripts are hashed from the body i
   )
 
   // And the same for a revalidation the browser asks for: a 304 has no body.
-  const again = (await handler(new Request('http://x/posts/one', { headers: { 'If-None-Match': response.headers.get('ETag')! } })))!
+  const again = (await handler(
+    new Request('http://x/posts/one', { headers: { 'If-None-Match': response.headers.get('ETag')! } }),
+  ))!
 
   expect(again.status).toBe(304)
   expect(policyOf(again)).toBe(policyOf(response))
@@ -128,7 +140,8 @@ test('a stored page is allowed by hash, with no nonce, so it stays one answer fo
   const handler = createRscHandler({
     engine: e as never,
     manifest: manifestOf({}),
-    prerendered: (name) => (name === 'posts/one.html' ? '<html><head><style>p{}</style></head><body><script>boot()</script>' : null),
+    prerendered: (name) =>
+      name === 'posts/one.html' ? '<html><head><style>p{}</style></head><body><script>boot()</script>' : null,
   })
   const response = (await handler(new Request('http://x/posts/one')))!
 
@@ -138,13 +151,17 @@ test('a stored page is allowed by hash, with no nonce, so it stays one answer fo
   expect(nonceIn(policyOf(response))).toBeUndefined()
 })
 
-test("a shell is allowed by its hashes, and the holes resumed for this request by its nonce", async () => {
+test('a shell is allowed by its hashes, and the holes resumed for this request by its nonce', async () => {
   const e = engine()
   const store = new Map([
     ['posts/one.ppr.html', '<html><body><script>boot()</script>'],
     ['posts/one.postponed.json', '{}'],
   ])
-  const handler = createRscHandler({ engine: e as never, manifest: manifestOf({}), prerendered: (name) => store.get(name) ?? null })
+  const handler = createRscHandler({
+    engine: e as never,
+    manifest: manifestOf({}),
+    prerendered: (name) => store.get(name) ?? null,
+  })
   const response = (await handler(new Request('http://x/posts/one')))!
   const nonce = e.nonces[0] as string
 

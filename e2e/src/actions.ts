@@ -10,7 +10,12 @@ import { hostAction, markHostAction } from '@rsc-kit/core/internal/form-args'
 
 /** A Standard Schema, as much of one as these need. */
 type Schema<Out> = {
-  '~standard': { version: 1; vendor: string; validate: (value: unknown) => { value: Out }; types?: { input: unknown; output: Out } }
+  '~standard': {
+    version: 1
+    vendor: string
+    validate: (value: unknown) => { value: Out }
+    types?: { input: unknown; output: Out }
+  }
 }
 
 // Nothing here is behind a sign-in: every action the demo's pages post is
@@ -101,7 +106,11 @@ const blocked = httpHostCalls({
   secret: 's',
   fetch: (async () =>
     new Response(
-      JSON.stringify({ error: 'Still in use', refusalStatus: 409, refusalData: { blockers: [{ id: 7, href: '/orders/7' }] } }),
+      JSON.stringify({
+        error: 'Still in use',
+        refusalStatus: 409,
+        refusalData: { blockers: [{ id: 7, href: '/orders/7' }] },
+      }),
       { status: 409, headers: { 'Content-Type': 'application/json' } },
     )) as never,
 })
@@ -157,7 +166,13 @@ markHostAction(notifyMe, 'Notification')
 // A sign-up behind a <Honeypot />: remembers which fields reached it, so a
 // test can tell a dropped post from one that ran, and see the trap never does.
 export const subscribe = open.input(fields).handler(async ({ input }) => {
-  ;(await cookies()).set('subscribed', Object.keys(input).filter((key) => !key.startsWith('$ACTION')).join(','), { path: '/' })
+  ;(await cookies()).set(
+    'subscribed',
+    Object.keys(input)
+      .filter((key) => !key.startsWith('$ACTION'))
+      .join(','),
+    { path: '/' },
+  )
   revalidate('all')
 })
 

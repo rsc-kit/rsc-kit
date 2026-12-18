@@ -209,9 +209,9 @@ describe('a cookie name is a token, and nothing escapes it', () => {
   // let that input close the pair and open another. A browser reads the first
   // name=value it sees, so the forged one wins.
   test('a name carrying its own attributes is refused', () => {
-    expect(() =>
-      serializeCookie({ name: 'session=attacker; Path=/; HttpOnly; x', value: 'v', options: {} }),
-    ).toThrow(/not a usable cookie name/i)
+    expect(() => serializeCookie({ name: 'session=attacker; Path=/; HttpOnly; x', value: 'v', options: {} })).toThrow(
+      /not a usable cookie name/i,
+    )
   })
 
   test('and so is one with a space or a semicolon in it', () => {
@@ -220,19 +220,17 @@ describe('a cookie name is a token, and nothing escapes it', () => {
   })
 
   test('an ordinary name still works', () => {
-    expect(serializeCookie({ name: 'pref_theme', value: 'dark', options: {} })).toBe(
-      'pref_theme=dark; Path=/',
-    )
+    expect(serializeCookie({ name: 'pref_theme', value: 'dark', options: {} })).toBe('pref_theme=dark; Path=/')
   })
 
   test('a path or domain cannot smuggle further attributes', () => {
-    expect(() =>
-      serializeCookie({ name: 'a', value: 'b', options: { path: '/; Domain=attacker.test' } }),
-    ).toThrow(/separator/i)
+    expect(() => serializeCookie({ name: 'a', value: 'b', options: { path: '/; Domain=attacker.test' } })).toThrow(
+      /separator/i,
+    )
 
-    expect(() =>
-      serializeCookie({ name: 'a', value: 'b', options: { domain: 'x.test; Secure' } }),
-    ).toThrow(/separator/i)
+    expect(() => serializeCookie({ name: 'a', value: 'b', options: { domain: 'x.test; Secure' } })).toThrow(
+      /separator/i,
+    )
   })
 })
 

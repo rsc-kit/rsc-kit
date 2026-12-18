@@ -34,7 +34,10 @@ function shop({ quickCreate = true, create = true as Permission } = {}) {
     singular: 'Category',
     key: 'id',
     title: 'name',
-    source: memorySource<Category, z.infer<typeof categoryForm>>([{ id: 1, name: 'Lamps' }], 'id', (id, values) => ({ id, ...values })),
+    source: memorySource<Category, z.infer<typeof categoryForm>>([{ id: 1, name: 'Lamps' }], 'id', (id, values) => ({
+      id,
+      ...values,
+    })),
     table: (col) => [col.text('name')],
     form: categoryForm,
     // A relation inside the sheet's form gets no + of its own.
@@ -61,7 +64,8 @@ function shop({ quickCreate = true, create = true as Permission } = {}) {
   return { path, panel, drawn, categories }
 }
 
-const visit = <T,>(url: string, run: () => Promise<T>) => withRequest(new Request(`http://panel.test${url}`), () => withCache(run))
+const visit = <T,>(url: string, run: () => Promise<T>) =>
+  withRequest(new Request(`http://panel.test${url}`), () => withCache(run))
 
 async function drawnPage(page: ReactElement<{ children: ReactElement }>, url: string) {
   const body = page.props.children
@@ -71,7 +75,13 @@ async function drawnPage(page: ReactElement<{ children: ReactElement }>, url: st
 }
 
 async function productForm_({ path, panel, drawn }: ReturnType<typeof shop>): Promise<FormProps> {
-  await drawnPage(panel.Create({ params: Promise.resolve({ resource: 'products' }), searchParams: Promise.resolve(undefined as never) }) as never, `${path}/products/new`)
+  await drawnPage(
+    panel.Create({
+      params: Promise.resolve({ resource: 'products' }),
+      searchParams: Promise.resolve(undefined as never),
+    }) as never,
+    `${path}/products/new`,
+  )
 
   return drawn.form!
 }
@@ -110,7 +120,11 @@ describe('a resource with quickCreate', () => {
   test('gives its list page New with the sheet, still a link to the create page', async () => {
     const index = await categoriesIndex(shop())
 
-    expect(index.create).toMatchObject({ href: expect.stringMatching(/\/categories\/new$/), label: 'New category', quick: { title: 'New category' } })
+    expect(index.create).toMatchObject({
+      href: expect.stringMatching(/\/categories\/new$/),
+      label: 'New category',
+      quick: { title: 'New category' },
+    })
   })
 
   test('offers neither to a visitor who may not create there', async () => {
@@ -123,7 +137,10 @@ describe('a resource with quickCreate', () => {
   test('saves from a relation as the create page does, and answers the option to pick', async () => {
     const { path, categories } = shop()
 
-    expect(await quickCreateRecord(path, 'categories', 'pick', posted([['name', 'Desks']]))).toEqual({ value: '2', label: 'Desks' })
+    expect(await quickCreateRecord(path, 'categories', 'pick', posted([['name', 'Desks']]))).toEqual({
+      value: '2',
+      label: 'Desks',
+    })
     expect((await categories.source.find('2', { tenant: null }))?.name).toBe('Desks')
   })
 
@@ -144,7 +161,9 @@ describe('a resource with quickCreate', () => {
     let cookie = ''
     const answered = await withRequest(new Request(`http://panel.test${path}/categories`), () =>
       withResponseDraft(({ taken }) =>
-        withCache(() => quickCreateRecord(path, 'categories', 'list', posted([['name', 'Desks']]))).finally(() => (cookie = decodeURIComponent(taken().get('set-cookie') ?? ''))),
+        withCache(() => quickCreateRecord(path, 'categories', 'list', posted([['name', 'Desks']]))).finally(
+          () => (cookie = decodeURIComponent(taken().get('set-cookie') ?? '')),
+        ),
       ),
     )
 
@@ -156,37 +175,49 @@ describe('a resource with quickCreate', () => {
   test('is refused to a visitor who may not create, the button not being the guard', async () => {
     const { path } = shop({ create: false })
 
-    await expect(quickCreateRecord(path, 'categories', 'pick', posted([['name', 'Desks']]))).rejects.toThrow('not allowed to create categories')
+    await expect(quickCreateRecord(path, 'categories', 'pick', posted([['name', 'Desks']]))).rejects.toThrow(
+      'not allowed to create categories',
+    )
   })
 })
 
 describe('a resource without it', () => {
-  test('gives no +, a plain New, and refuses the sheet\'s save', async () => {
+  test("gives no +, a plain New, and refuses the sheet's save", async () => {
     const plain = shop({ quickCreate: false })
 
     expect((await productForm_(plain)).fields.find((field) => field.name === 'categoryId')!.quick).toBeUndefined()
     expect((await categoriesIndex(plain)).create).not.toHaveProperty('quick')
-    await expect(quickCreateRecord(plain.path, 'categories', 'pick', posted([['name', 'Desks']]))).rejects.toThrow('not created in a sheet')
+    await expect(quickCreateRecord(plain.path, 'categories', 'pick', posted([['name', 'Desks']]))).rejects.toThrow(
+      'not created in a sheet',
+    )
   })
 })
 
 describe('defining quickCreate', () => {
-  const define = (form: z.ZodObject, fields: object = {}, readOnly = false) => () =>
-    defineResource<{ id: number }>()({
-      name: 'things',
-      key: 'id',
-      title: 'id',
-      source: memorySource<{ id: number }, never>([], 'id', (id) => ({ id })),
-      table: (col) => [col.text('id')],
-      form,
-      fields: fields as never,
-      readOnly,
-      quickCreate: true,
-    })
+  const define =
+    (form: z.ZodObject, fields: object = {}, readOnly = false) =>
+    () =>
+      defineResource<{ id: number }>()({
+        name: 'things',
+        key: 'id',
+        title: 'id',
+        source: memorySource<{ id: number }, never>([], 'id', (id) => ({ id })),
+        table: (col) => [col.text('id')],
+        form,
+        fields: fields as never,
+        readOnly,
+        quickCreate: true,
+      })
 
-  test('refuses a form with a file, in a list\'s rows too, and a read-only resource', () => {
-    expect(define(z.object({ logo: z.url() }), { logo: { type: 'image', storage: { put: async () => '' } } })).toThrow('quickCreate needs a form without files')
-    expect(define(z.object({ rows: z.array(z.object({ doc: z.url() })) }), { rows: { fields: { doc: { type: 'file', storage: { put: async () => '' } } } } })).toThrow('and rows has one')
+  test("refuses a form with a file, in a list's rows too, and a read-only resource", () => {
+    expect(define(z.object({ logo: z.url() }), { logo: { type: 'image', storage: { put: async () => '' } } })).toThrow(
+      'quickCreate needs a form without files',
+    )
+    expect(
+      define(z.object({ rows: z.array(z.object({ doc: z.url() })) }), {
+        rows: { fields: { doc: { type: 'file', storage: { put: async () => '' } } } },
+      }),
+    ).toThrow('and rows has one')
     expect(define(z.object({ rows: z.array(z.object({ a: z.string() })) }))().quickCreate).toBe(true)
     expect(define(z.object({ name: z.string() }), {}, true)).toThrow('a read-only resource has nothing to quickCreate')
     expect(define(z.object({ name: z.string() }))().quickCreate).toBe(true)
@@ -194,7 +225,7 @@ describe('defining quickCreate', () => {
 })
 
 describe('the sheet', () => {
-  test('draws its fields under ids of their own, apart from the page form\'s', () => {
+  test("draws its fields under ids of their own, apart from the page form's", () => {
     const fields = [{ name: 'name', label: 'Name', type: 'text' as const, required: true }]
     const page = renderToStaticMarkup(<FieldList fields={fields} values={{}} error={() => undefined} />)
     const sheet = renderToStaticMarkup(

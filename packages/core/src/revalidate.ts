@@ -17,12 +17,12 @@
 // be in flight at once and marking is per-request state. In Laravel this is a
 // `scoped()` binding on the container.
 
-import type { RevalidateTarget } from "./routes.js";
+import type { RevalidateTarget } from './routes.js'
 
 /** What this needs from a runtime: somewhere to keep per-action state. */
 interface Scope {
-  getStore(): Set<string> | undefined;
-  run<T>(store: Set<string>, fn: () => T): T;
+  getStore(): Set<string> | undefined
+  run<T>(store: Set<string>, fn: () => T): T
 }
 
 /**
@@ -37,12 +37,12 @@ interface Scope {
  * The engine installs its host callable on globalThis for exactly this
  * reason. This is the same crossing.
  */
-const SCOPE = Symbol.for("@rsc-kit/core.revalidation-scope");
+const SCOPE = Symbol.for('@rsc-kit/core.revalidation-scope')
 
-const globals = globalThis as Record<symbol | string, unknown>;
+const globals = globalThis as Record<symbol | string, unknown>
 
-let ready: Promise<void> | null = null;
-let warned = false;
+let ready: Promise<void> | null = null
+let warned = false
 
 /**
  * AsyncLocalStorage, wherever this happens to be running.
@@ -62,18 +62,18 @@ export async function resolveScope(
   // would otherwise never reach it.
   from: Record<string, unknown> = globals,
 ): Promise<Scope> {
-  const Ambient = from.AsyncLocalStorage as (new () => Scope) | undefined;
+  const Ambient = from.AsyncLocalStorage as (new () => Scope) | undefined
 
-  if (Ambient) return new Ambient();
+  if (Ambient) return new Ambient()
 
-  const { AsyncLocalStorage } = await import("node:async_hooks");
+  const { AsyncLocalStorage } = await import('node:async_hooks')
 
-  return new AsyncLocalStorage<Set<string>>() as Scope;
+  return new AsyncLocalStorage<Set<string>>() as Scope
 }
 
 /** The scope, once resolved. Null before the first action runs. */
 function scope(): Scope | null {
-  return (globals[SCOPE] as Scope | undefined) ?? null;
+  return (globals[SCOPE] as Scope | undefined) ?? null
 }
 
 /**
@@ -90,12 +90,12 @@ function scope(): Scope | null {
  * function is called during an ordinary render.
  */
 export function revalidate(target: RevalidateTarget): void {
-  scope()?.getStore()?.add(target);
+  scope()?.getStore()?.add(target)
 }
 
 /** Whether anything is listening, for a host that wants to warn about the rest. */
 export function isRevalidating(): boolean {
-  return scope()?.getStore() !== undefined;
+  return scope()?.getStore() !== undefined
 }
 
 /**
@@ -104,20 +104,18 @@ export function isRevalidating(): boolean {
  * The marks are read *after* the action has run, because what it invalidated
  * is only known once its work is done.
  */
-export async function withRevalidation<T>(
-  run: (taken: () => string[]) => Promise<T>,
-): Promise<T> {
+export async function withRevalidation<T>(run: (taken: () => string[]) => Promise<T>): Promise<T> {
   if (!globals[SCOPE]) {
     // Resolved once and shared, for the same reason the scope itself is: a
     // second copy of this module must not end up with a second scope.
     ready ??= resolveScope().then((resolved) => {
-      globals[SCOPE] ??= resolved;
-    });
+      globals[SCOPE] ??= resolved
+    })
 
-    await ready;
+    await ready
   }
 
-  const marked = new Set<string>();
+  const marked = new Set<string>()
 
-  return await scope()!.run(marked, () => run(() => [...marked]));
+  return await scope()!.run(marked, () => run(() => [...marked]))
 }

@@ -14,8 +14,7 @@ afterEach(() => {
   said.length = 0
 })
 
-const result = (type: string, reason: string | null) =>
-  ({ url: '/offline', type, reason }) as never
+const result = (type: string, reason: string | null) => ({ url: '/offline', type, reason }) as never
 
 describe('why /offline cannot be the fallback', () => {
   test('a dynamic page: "because it called cookies()"', () => {
@@ -26,9 +25,10 @@ describe('why /offline cannot be the fallback', () => {
   })
 
   test('a shell: the reason is a sentence already, and takes no "it"', () => {
-    offlineFallback([], [
-      result('shell', 'connection() awaited by AuthLinks, AuthDialogSlot streams per request; the rest is stored'),
-    ])
+    offlineFallback(
+      [],
+      [result('shell', 'connection() awaited by AuthLinks, AuthDialogSlot streams per request; the rest is stored')],
+    )
 
     expect(said[0]).toBe(
       'offline: /offline cannot be the fallback, because connection() awaited by AuthLinks, AuthDialogSlot streams per request. A fallback has to be servable with no network at all.',
@@ -46,4 +46,3 @@ describe('why /offline cannot be the fallback', () => {
     expect(said).toHaveLength(0)
   })
 })
-

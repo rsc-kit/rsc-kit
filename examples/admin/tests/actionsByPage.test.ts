@@ -18,7 +18,9 @@ beforeAll(async () => {
 
   // The ids the build wrote down for every action it found: press's own, by
   // the file each is in - the example has a submitForm of its own too.
-  const written = JSON.parse(readFileSync(join(import.meta.dir, '../node_modules/.nitro/vite/services/rsc/rsc-actions.json'), 'utf8')) as {
+  const written = JSON.parse(
+    readFileSync(join(import.meta.dir, '../node_modules/.nitro/vite/services/rsc/rsc-actions.json'), 'utf8'),
+  ) as {
     actions: { id: string; name: string; file: string }[]
   }
 

@@ -1,5 +1,5 @@
-import { reportClientFailure, throwForFailedPayload } from "./errors.js";
-import { reportReachable } from "./onlineStore.js";
+import { reportClientFailure, throwForFailedPayload } from './errors.js'
+import { reportReachable } from './onlineStore.js'
 
 /**
  * Fetch the payload the page hydrates from, and account for it failing.
@@ -21,29 +21,29 @@ export async function fetchPagePayload(
   // so the browser hands over the preloaded response instead of asking again.
   asPage = true,
 ): Promise<Response> {
-  let response: Response;
+  let response: Response
 
   try {
-    response = await fetchImpl(url, asPage ? { headers: { "X-RSC": "1" } } : {});
+    response = await fetchImpl(url, asPage ? { headers: { 'X-RSC': '1' } } : {})
   } catch (err) {
     // Nothing answered, so the app is offline as far as the router is
     // concerned — which is what useOffline reads.
-    reportReachable(false);
-    reportClientFailure("could not fetch the page payload", err);
+    reportReachable(false)
+    reportClientFailure('could not fetch the page payload', err)
 
-    throw err;
+    throw err
   }
 
   // Something answered, whatever it said.
-  reportReachable(true);
+  reportReachable(true)
 
   try {
-    throwForFailedPayload(response);
+    throwForFailedPayload(response)
   } catch (err) {
-    reportClientFailure("the server could not render this page", err);
+    reportClientFailure('the server could not render this page', err)
 
-    throw err;
+    throw err
   }
 
-  return response;
+  return response
 }

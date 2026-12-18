@@ -33,7 +33,12 @@ function posts() {
 
     if (!found) {
       found = memorySource<Post, z.infer<typeof form>>(
-        tenant === 'acme' ? [{ id: 1, title: 'One' }, { id: 2, title: 'Two' }] : [{ id: 3, title: 'Three' }],
+        tenant === 'acme'
+          ? [
+              { id: 1, title: 'One' },
+              { id: 2, title: 'Two' },
+            ]
+          : [{ id: 3, title: 'Three' }],
         'id',
         (id, values) => ({ id, ...values }),
       )
@@ -44,27 +49,46 @@ function posts() {
   })
 
   return {
-    resource: defineResource<Post>()({ name: 'posts', key: 'id', title: 'title', source, table: (col) => [col.text('title')], form }),
+    resource: defineResource<Post>()({
+      name: 'posts',
+      key: 'id',
+      title: 'title',
+      source,
+      table: (col) => [col.text('title')],
+      form,
+    }),
     titles: async (tenant: Tenant) =>
-      (await source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant })).rows.map((row) => row.title),
+      (await source.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant })).rows.map(
+        (row) => row.title,
+      ),
   }
 }
 
-const visit = <T,>(url: string, run: () => Promise<T>) => withRequest(new Request(`http://panel.test${url}`), () => withCache(run))
+const visit = <T,>(url: string, run: () => Promise<T>) =>
+  withRequest(new Request(`http://panel.test${url}`), () => withCache(run))
 
 /** The table's props, as a page at that team's url hands them to the theme. */
 async function tableAt(panel: ReturnType<typeof definePanel>, team: string): Promise<TableProps> {
   const params = Promise.resolve({ team, resource: 'posts' })
-  const element = (panel.Table as (props: unknown) => ReactElement<{ children: ReactElement }>)({ params, searchParams: Promise.resolve({ dir: 'asc', page: 1 }) })
+  const element = (panel.Table as (props: unknown) => ReactElement<{ children: ReactElement }>)({
+    params,
+    searchParams: Promise.resolve({ dir: 'asc', page: 1 }),
+  })
   let found: ReactElement = element
 
   // Into the section's boundary, to the component the panel drew.
   while (typeof found.type !== 'function' || (found.type as { name?: string }).name !== 'TableBody') {
-    const inner = (found.props as { children?: ReactElement }).children ?? (found.type as (props: unknown) => ReactElement)(found.props)
+    const inner =
+      (found.props as { children?: ReactElement }).children ??
+      (found.type as (props: unknown) => ReactElement)(found.props)
     found = inner
   }
 
-  return (await visit(`/${team}/admin/posts`, () => (found.type as (props: unknown) => Promise<ReactElement<TableProps>>)(found.props))).props
+  return (
+    await visit(`/${team}/admin/posts`, () =>
+      (found.type as (props: unknown) => Promise<ReactElement<TableProps>>)(found.props),
+    )
+  ).props
 }
 
 const notFoundIn = (run: () => Promise<unknown>) =>
@@ -89,7 +113,7 @@ const panelAt = (path: string, authorize?: (params: Record<string, string>) => b
 }
 
 describe('a panel whose tenant is in its url', () => {
-  test('shows the team the url names, links under it, and is a 404 for a team that is not the visitor\'s', async () => {
+  test("shows the team the url names, links under it, and is a 404 for a team that is not the visitor's", async () => {
     const { panel } = panelAt('/[team]/u1')
 
     const atAcme = await tableAt(panel, 'acme')
@@ -115,11 +139,13 @@ describe('a panel whose tenant is in its url', () => {
     await deleteRecord('/globex/u2', 'posts', '3').catch(() => {})
     expect(await titles(globex)).toEqual([])
 
-    await expect(deleteRecord('/initech/u2', 'posts', '1')).rejects.toThrow("no tenant chosen, or not one of this visitor's")
+    await expect(deleteRecord('/initech/u2', 'posts', '1')).rejects.toThrow(
+      "no tenant chosen, or not one of this visitor's",
+    )
     expect(await titles(acme)).toEqual(['One', 'Two'])
   })
 
-  test('authorize is handed the url\'s segments', async () => {
+  test("authorize is handed the url's segments", async () => {
     const seen: Record<string, string>[] = []
     const { panel } = panelAt('/[team]/u3', (params) => (seen.push(params), params.team !== 'globex'))
 
@@ -145,12 +171,17 @@ describe('a panel whose tenant is in its url', () => {
   })
 
   test('is said once, and only of a segment the path has', () => {
-    const define = (path: string, tenancy: object) => () => definePanel({ theme, path, resources: [], tenancy: tenancy as never })
+    const define = (path: string, tenancy: object) => () =>
+      definePanel({ theme, path, resources: [], tenancy: tenancy as never })
 
-    expect(define('/[team]/v1', { tenants: () => [], param: 'org' })).toThrow('tenancy.param is "org", which is not a segment')
+    expect(define('/[team]/v1', { tenants: () => [], param: 'org' })).toThrow(
+      'tenancy.param is "org", which is not a segment',
+    )
     expect(define('/[team]/v2', { tenants: () => [], param: 'team', current: () => acme })).toThrow('the url is both')
     expect(define('/v3', { tenants: () => [] })).toThrow('takes param')
-    expect(() => definePanel({ theme, path: '/[resource]/v4', resources: [] })).toThrow('[resource] and [id] are the panel\'s own')
+    expect(() => definePanel({ theme, path: '/[resource]/v4', resources: [] })).toThrow(
+      "[resource] and [id] are the panel's own",
+    )
     expect(() => definePanel({ theme, path: '/[Team]/v5', resources: [] })).toThrow("a panel's path")
     expect(definePanel({ theme, path: '/[team]/v6', resources: [] }).path).toBe('/[team]/v6')
   })

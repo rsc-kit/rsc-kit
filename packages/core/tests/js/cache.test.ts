@@ -6,7 +6,15 @@
  */
 
 import { beforeEach, describe, expect, test } from 'bun:test'
-import { cache, forgetCached, installCacheStore, isCaching, memoryCacheStore, setCacheBuild, withCache } from '../../src/cache'
+import {
+  cache,
+  forgetCached,
+  installCacheStore,
+  isCaching,
+  memoryCacheStore,
+  setCacheBuild,
+  withCache,
+} from '../../src/cache'
 import { changed, installVersionSource, memoryVersions } from '../../src/changed'
 import { cookies, withRequest } from '../../src/request'
 
@@ -287,18 +295,21 @@ describe('across requests', () => {
 
   test('concurrent asks for one key start one lookup', async () => {
     let calls = 0
-    const slow = cache(async () => {
-      calls++
-      await new Promise((resolve) => setTimeout(resolve, 20))
+    const slow = cache(
+      async () => {
+        calls++
+        await new Promise((resolve) => setTimeout(resolve, 20))
 
-      return calls
-    }, { key: 'slow', revalidate: 60 })
+        return calls
+      },
+      { key: 'slow', revalidate: 60 },
+    )
 
     expect(await Promise.all([slow(), slow(), slow()])).toEqual([1, 1, 1])
     expect(calls).toBe(1)
   })
 
-  test('runs as nobody: reading cookies throws instead of keeping one visitor\'s answer for all', async () => {
+  test("runs as nobody: reading cookies throws instead of keeping one visitor's answer for all", async () => {
     const whoami = cache(async () => (await cookies()).get('session') ?? null, { key: 'whoami', revalidate: 60 })
     const visitor = new Request('https://app.test/', { headers: { cookie: 'session=alice' } })
 
@@ -372,7 +383,10 @@ test('a shared cache() answer cannot hold what a per-request cache() memoised fo
   const { cache, withCache } = await import('../../src/cache')
   const { cookies, withRequest } = await import('../../src/request')
   const currentUser = cache(async () => (await cookies()).get('session')?.value ?? 'guest')
-  const greeting = cache(async () => `Hello ${await currentUser()}`, { key: `greeting-${Math.random()}`, revalidate: 3600 })
+  const greeting = cache(async () => `Hello ${await currentUser()}`, {
+    key: `greeting-${Math.random()}`,
+    revalidate: 3600,
+  })
 
   const visit = () =>
     withRequest(new Request('http://x/', { headers: { cookie: 'session=ada' } }), () =>

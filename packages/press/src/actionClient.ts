@@ -61,14 +61,22 @@ export const uploadRequest: StandardSchemaV1<UploadRequest, UploadRequest> = {
     version: 1,
     vendor: 'press',
     validate: (value) => {
-      const { field, block = null, name, type, size } = (typeof value === 'object' && value !== null ? value : {}) as Partial<UploadRequest>
+      const {
+        field,
+        block = null,
+        name,
+        type,
+        size,
+      } = (typeof value === 'object' && value !== null ? value : {}) as Partial<UploadRequest>
       const fits =
         [field, name, type].every((part) => typeof part === 'string' && part.length <= 1024) &&
         (block === null || typeof block === 'string') &&
         Number.isSafeInteger(size) &&
         size! >= 0
 
-      return fits ? { value: { field, block, name, type, size } as UploadRequest } : { issues: [{ message: 'This page is out of date. Reload it and try again.' }] }
+      return fits
+        ? { value: { field, block, name, type, size } as UploadRequest }
+        : { issues: [{ message: 'This page is out of date. Reload it and try again.' }] }
     },
   },
 }
@@ -82,7 +90,10 @@ export function one<K extends Kind>(kind: K): StandardSchemaV1<Of<K>, Of<K>> {
       version: 1,
       vendor: 'press',
       validate: (value) => {
-        const checked = tuple['~standard'].validate([value]) as { value?: unknown[]; issues?: readonly { message: string }[] }
+        const checked = tuple['~standard'].validate([value]) as {
+          value?: unknown[]
+          issues?: readonly { message: string }[]
+        }
 
         return checked.issues ? { issues: checked.issues } : { value: checked.value![0] as Of<K> }
       },

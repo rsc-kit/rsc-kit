@@ -45,7 +45,11 @@ export async function buildConformance(
       await run()
       results.push({ case: 'a build: ' + name, ok: true })
     } catch (error) {
-      results.push({ case: 'a build: ' + name, ok: false, detail: error instanceof Error ? error.message : String(error) })
+      results.push({
+        case: 'a build: ' + name,
+        ok: false,
+        detail: error instanceof Error ? error.message : String(error),
+      })
     }
   }
 
@@ -82,7 +86,10 @@ export async function buildConformance(
       const none = await value('Conformance.emptyList')
 
       expect(Array.isArray(none) && none.length === 0, 'emptyList answered ' + JSON.stringify(none))
-      expect(Date.parse(String(await value('Conformance.time'))) === Date.parse('2026-01-02T03:04:05Z'), 'the time arrived as another')
+      expect(
+        Date.parse(String(await value('Conformance.time'))) === Date.parse('2026-01-02T03:04:05Z'),
+        'the time arrived as another',
+      )
       expect((await value('Conformance.double', 21)) === 42, 'double(21) is not 42')
     })
 
@@ -93,12 +100,18 @@ export async function buildConformance(
       await check(`${what} needs a visitor (${name})`, async () => {
         const answer = await backend.ask(name, [])
 
-        expect(visitorRead(answer) !== null, 'it was answered, and would be stored for everyone: ' + JSON.stringify(answer))
+        expect(
+          visitorRead(answer) !== null,
+          'it was answered, and would be stored for everyone: ' + JSON.stringify(answer),
+        )
       })
     }
 
     await check('calls asked after one that needed a visitor are still answered', async () => {
-      const [, after] = await Promise.all([backend.ask('Conformance.cookie', ['again']), value('Conformance.echo', 'after a visitor')])
+      const [, after] = await Promise.all([
+        backend.ask('Conformance.cookie', ['again']),
+        value('Conformance.echo', 'after a visitor'),
+      ])
 
       expect(after === 'after a visitor', 'got ' + JSON.stringify(after))
     })
@@ -106,7 +119,10 @@ export async function buildConformance(
     await check('many calls at once are each answered with their own', async () => {
       const answers = await Promise.all(Array.from({ length: 40 }, (_, i) => value('Conformance.double', 100 + i)))
 
-      expect(answers.every((answer, i) => answer === 2 * (100 + i)), JSON.stringify(answers))
+      expect(
+        answers.every((answer, i) => answer === 2 * (100 + i)),
+        JSON.stringify(answers),
+      )
     })
 
     await check('a failure carries its message', async () => {

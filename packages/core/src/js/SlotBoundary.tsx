@@ -1,10 +1,10 @@
-"use client";
+'use client'
 
-import { startTransition, useContext, useEffect, useState } from "react";
-import type { ReactNode } from "react";
-import { getSlotState, subscribeToSlot } from "./slotStore.js";
-import { RedirectBoundary } from "./RedirectBoundary.js";
-import { SegmentDepthContext } from "./segmentDepth.js";
+import { startTransition, useContext, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { getSlotState, subscribeToSlot } from './slotStore.js'
+import { RedirectBoundary } from './RedirectBoundary.js'
+import { SegmentDepthContext } from './segmentDepth.js'
 
 /**
  * The seam a re-rendered slot is swapped in at.
@@ -30,23 +30,19 @@ import { SegmentDepthContext } from "./segmentDepth.js";
  */
 export function SlotBoundary({ name, children }: { name: string; children: ReactNode }) {
   // Which navigation replaces this region - see clearSlots.
-  const depth = useContext(SegmentDepthContext);
-  const [state, setState] = useState(() => getSlotState(name));
+  const depth = useContext(SegmentDepthContext)
+  const [state, setState] = useState(() => getSlotState(name))
 
   useEffect(() => {
-    const sync = () => startTransition(() => setState(getSlotState(name)));
-    const unsubscribe = subscribeToSlot(name, sync, depth);
+    const sync = () => startTransition(() => setState(getSlotState(name)))
+    const unsubscribe = subscribeToSlot(name, sync, depth)
 
     // A write between the render and this subscription would otherwise wait
     // for the next one.
-    sync();
+    sync()
 
-    return unsubscribe;
-  }, [name, depth]);
+    return unsubscribe
+  }, [name, depth])
 
-  return (
-    <RedirectBoundary>
-      {(state.tree === undefined ? children : state.tree) as ReactNode}
-    </RedirectBoundary>
-  );
+  return <RedirectBoundary>{(state.tree === undefined ? children : state.tree) as ReactNode}</RedirectBoundary>
 }

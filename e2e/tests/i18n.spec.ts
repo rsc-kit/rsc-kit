@@ -9,7 +9,11 @@ const site = 'http://localhost:4630'
 test.use({ baseURL: site })
 
 test('each language is its own stored page, with its own <html lang>', async ({ page }) => {
-  for (const [path, lang, title] of [['/en', 'en', 'Welcome'], ['/fr', 'fr', 'Bienvenue'], ['/fr/about', 'fr', 'À propos']]) {
+  for (const [path, lang, title] of [
+    ['/en', 'en', 'Welcome'],
+    ['/fr', 'fr', 'Bienvenue'],
+    ['/fr/about', 'fr', 'À propos'],
+  ]) {
     const response = await page.goto(path)
 
     expect(response?.headers()['x-rsc-kit']).toBe('stored')
@@ -30,7 +34,9 @@ test('dates and numbers are formatted for the language', async ({ page }) => {
 
 test('the head links every translation and the canonical url, absolute', async ({ request }) => {
   const html = await (await request.get('/fr/about')).text()
-  const links = [...html.matchAll(/<link rel="(canonical|alternate)"[^>]*>/gi)].map((m) => m[0].replace('hrefLang', 'hreflang'))
+  const links = [...html.matchAll(/<link rel="(canonical|alternate)"[^>]*>/gi)].map((m) =>
+    m[0].replace('hrefLang', 'hreflang'),
+  )
 
   expect(links).toContain('<link rel="canonical" href="https://example.com/fr/about"/>')
   expect(links).toContain('<link rel="alternate" hreflang="en" href="https://example.com/en/about"/>')

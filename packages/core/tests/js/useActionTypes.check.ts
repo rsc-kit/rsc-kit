@@ -8,9 +8,7 @@ import { useAction } from '../../src/js/useAction'
 
 const action = createActionClient()
 
-const archive = action
-  .input(z.object({ id: z.number() }))
-  .handler(async ({ input }) => ({ archived: input.id }))
+const archive = action.input(z.object({ id: z.number() })).handler(async ({ input }) => ({ archived: input.id }))
 
 const ping = action.handler(async () => 'pong' as const)
 
@@ -35,7 +33,12 @@ export function Check() {
   execute()
   void executeAsync({ id: 2 }).then((r) => r.data?.archived)
 
-  const bare = useAction(ping, { onSuccess: (data) => { const p: 'pong' = data; void p } })
+  const bare = useAction(ping, {
+    onSuccess: (data) => {
+      const p: 'pong' = data
+      void p
+    },
+  })
   bare.execute()
 
   return null

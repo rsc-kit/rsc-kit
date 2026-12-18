@@ -16,9 +16,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { interpretReply, type HostCallReply } from './hostCalls.js'
 
 /** What the backend said: an answer, or what of a visitor the call read. */
-export type BuildAnswer =
-  | { visitor: string[] }
-  | { status: number; reply: HostCallReply | null; text: string }
+export type BuildAnswer = { visitor: string[] } | { status: number; reply: HostCallReply | null; text: string }
 
 /** Whatever answers a build's calls. */
 export interface BuildAnswerer {
@@ -143,7 +141,10 @@ export async function answerAtBuild(
     if (scope) return new Promise(() => {})
 
     throw new Error(
-      saidCall(name) + ' reads ' + read.join(', ') + ', and a build has no visitor. ' +
+      saidCall(name) +
+        ' reads ' +
+        read.join(', ') +
+        ', and a build has no visitor. ' +
         'Nothing is being rendered here that could wait for one.',
     )
   }

@@ -14,14 +14,17 @@ interface Signature {
 }
 
 /** A JSON object: what a manifest's every map and schema has to be. */
-export const isMap = (value: unknown): value is JsonSchema => typeof value === 'object' && value !== null && !Array.isArray(value)
+export const isMap = (value: unknown): value is JsonSchema =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 function resolved(schema: JsonSchema, defs: Record<string, JsonSchema>): JsonSchema {
   const ref = schema.$ref
 
   if (typeof ref === 'string' && ref.startsWith('#/defs/')) return defs[ref.slice(7)] ?? schema
 
-  return Array.isArray(schema.anyOf) ? { ...schema, anyOf: (schema.anyOf as JsonSchema[]).map((option) => resolved(option, defs)) } : schema
+  return Array.isArray(schema.anyOf)
+    ? { ...schema, anyOf: (schema.anyOf as JsonSchema[]).map((option) => resolved(option, defs)) }
+    : schema
 }
 
 const KEY_TYPES = ['string', 'integer', 'number']
@@ -31,7 +34,10 @@ const KEY_TYPES = ['string', 'integer', 'number']
  * record's key: a panel's update is told which record as its second argument,
  * update(values, id). Nothing else can be a form. `x-key` marks the second.
  */
-export function formInputs(types: Record<string, Signature>, defs: Record<string, JsonSchema>): Record<string, JsonSchema> {
+export function formInputs(
+  types: Record<string, Signature>,
+  defs: Record<string, JsonSchema>,
+): Record<string, JsonSchema> {
   const inputs: Record<string, JsonSchema> = {}
 
   for (const [name, signature] of Object.entries(types)) {

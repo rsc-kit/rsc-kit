@@ -49,7 +49,11 @@ function useRscKitAdapter(): AdapterInterface {
         // The url only. Nothing on the server needs to know, so nothing is
         // fetched — but our own useSearchParams listens for this event rather
         // than for history changes, so it is told.
-        window.history[history === 'push' ? 'pushState' : 'replaceState'](history === 'push' ? null : window.history.state, '', url)
+        window.history[history === 'push' ? 'pushState' : 'replaceState'](
+          history === 'push' ? null : window.history.state,
+          '',
+          url,
+        )
         window.dispatchEvent(new CustomEvent('rsc-navigate', { detail: url }))
 
         if (scroll) window.scrollTo(0, 0)

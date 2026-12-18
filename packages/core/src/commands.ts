@@ -61,7 +61,8 @@ export function defineCommand(command: CommandFunction): CommandFunction {
 }
 
 /** Resolves after the event loop has taken a turn, which is when it hands out the signals that arrived while it was busy. */
-const nextTurn = () => new Promise<void>((resolve) => (typeof setImmediate === 'function' ? setImmediate(resolve) : setTimeout(resolve, 0)))
+const nextTurn = () =>
+  new Promise<void>((resolve) => (typeof setImmediate === 'function' ? setImmediate(resolve) : setTimeout(resolve, 0)))
 
 /**
  * The entry that loads the app owns the process's SIGTERM and SIGINT, and
@@ -258,7 +259,9 @@ export async function runCommand(argv: readonly string[], options: RunCommandOpt
       const module = await command.load()
 
       if (typeof module.default !== 'function') {
-        throw new TypeError(`src/commands/${name} has no default export. Export a function: export default async (args) => {}`)
+        throw new TypeError(
+          `src/commands/${name} has no default export. Export a function: export default async (args) => {}`,
+        )
       }
 
       // Opted in, and only then: a migration that needs the schema should not
@@ -335,7 +338,11 @@ function describeError(error: unknown, stack: boolean): string {
   while (current !== undefined && current !== null && !seen.has(current)) {
     seen.add(current)
     parts.push(
-      current instanceof Error ? (stack ? (current.stack ?? `${current.name}: ${current.message}`) : current.message) : String(current),
+      current instanceof Error
+        ? stack
+          ? (current.stack ?? `${current.name}: ${current.message}`)
+          : current.message
+        : String(current),
     )
     current = current instanceof Error ? current.cause : undefined
   }

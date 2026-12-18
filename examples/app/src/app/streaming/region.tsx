@@ -29,5 +29,9 @@ export function Clock() {
     return () => clearInterval(id)
   }, [])
 
-  return <p><strong>{ms}ms</strong> since hydration</p>
+  return (
+    <p>
+      <strong>{ms}ms</strong> since hydration
+    </p>
+  )
 }

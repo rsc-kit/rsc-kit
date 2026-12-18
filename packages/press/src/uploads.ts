@@ -116,7 +116,13 @@ export interface UploadRequest {
 }
 
 /** Where to send the file; null for a storage with no `presign`, which takes it through the server. */
-export type SignedUpload = { to: Required<Pick<PresignedUpload, 'url' | 'method'>> & { headers?: Record<string, string>; fields?: Record<string, string> }; token: string } | null
+export type SignedUpload = {
+  to: Required<Pick<PresignedUpload, 'url' | 'method'>> & {
+    headers?: Record<string, string>
+    fields?: Record<string, string>
+  }
+  token: string
+} | null
 
 export interface KeptUpload {
   url: string

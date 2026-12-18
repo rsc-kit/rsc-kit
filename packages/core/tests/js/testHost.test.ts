@@ -52,7 +52,7 @@ describe('a handler', () => {
 })
 
 describe('the protocol answers', () => {
-  test('unauthenticated and unauthorized are the engine\'s own errors', async () => {
+  test("unauthenticated and unauthorized are the engine's own errors", async () => {
     expect((await failure(() => client({ X: () => hostReply.unauthenticated() })('X'))).name).toBe(
       'ServerAuthenticationError',
     )
@@ -65,7 +65,7 @@ describe('the protocol answers', () => {
     expect((await failure(() => client({ X: () => hostReply.refuse(429, 'Slow down.') })('X'))).refusalStatus).toBe(429)
   })
 
-  test('a 404 is the engine\'s notFound(), so the page answers with not-found.tsx', async () => {
+  test("a 404 is the engine's notFound(), so the page answers with not-found.tsx", async () => {
     const error = await failure(() => client({ X: () => hostReply.refuse(404, 'No such app.') })('X'))
 
     expect(isNotFoundSignal(error)).toBe(true)
@@ -77,7 +77,7 @@ describe('the protocol answers', () => {
     expect(error.errors).toEqual({ name: ['Taken.'] })
   })
 
-  test('redirect is the engine\'s redirect', async () => {
+  test("redirect is the engine's redirect", async () => {
     const taken = await withRedirect(async (seen) => {
       await failure(() => client({ X: () => hostReply.redirect('/login') })('X'))
 
@@ -89,7 +89,7 @@ describe('the protocol answers', () => {
 })
 
 describe('a failure from the backend in development', () => {
-  test('carries the backend\'s trace as its cause and on its stack', async () => {
+  test("carries the backend's trace as its cause and on its stack", async () => {
     const call = httpHostCalls({
       endpoint: 'http://test-host/__rsc/host-call',
       secret: 'test',
@@ -97,7 +97,11 @@ describe('a failure from the backend in development', () => {
         new Response(
           JSON.stringify({
             error: 'boom',
-            debug: { type: 'RuntimeException', message: 'boom', trace: ['app/Rsc/Orders.php:42 App\\Rsc\\Orders->recent()'] },
+            debug: {
+              type: 'RuntimeException',
+              message: 'boom',
+              trace: ['app/Rsc/Orders.php:42 App\\Rsc\\Orders->recent()'],
+            },
           }),
           { status: 500, headers: { 'content-type': 'application/json' } },
         )) as unknown as typeof fetch,

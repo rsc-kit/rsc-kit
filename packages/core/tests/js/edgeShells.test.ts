@@ -4,13 +4,25 @@
  */
 
 import { describe, expect, test } from 'bun:test'
-import { edgeGuarded, edgeShells, edgeStatic, MAX_SHELLS, MAX_STATIC, edgeMarker, matchesPattern } from '../../src/edgeShells'
+import {
+  edgeGuarded,
+  edgeShells,
+  edgeStatic,
+  MAX_SHELLS,
+  MAX_STATIC,
+  edgeMarker,
+  matchesPattern,
+} from '../../src/edgeShells'
 import type { RouteSegment } from '../../src/manifest'
 
 const s = (value: string): RouteSegment => ({ type: 'static', value })
 const p = (value: string): RouteSegment => ({ type: 'param', value })
 const all = (value: string): RouteSegment => ({ type: 'catchAll', value })
-const route = (component: string, segments: RouteSegment[], guards: { middleware?: string[]; hostMiddleware?: string[] } = {}) => ({
+const route = (
+  component: string,
+  segments: RouteSegment[],
+  guards: { middleware?: string[]; hostMiddleware?: string[] } = {},
+) => ({
   component,
   segments,
   ...guards,
@@ -33,7 +45,15 @@ describe('edgeShells', () => {
   test('a page stored whole, or rendered per request, is not a shell', () => {
     const routes = [route('app/about/page', [s('about')]), route('app/live/page', [s('live')])]
 
-    expect(edgeShells([{ type: 'frozen', component: 'app/about/page' }, { type: 'dynamic', component: 'app/live/page' }], routes).shells).toEqual([])
+    expect(
+      edgeShells(
+        [
+          { type: 'frozen', component: 'app/about/page' },
+          { type: 'dynamic', component: 'app/live/page' },
+        ],
+        routes,
+      ).shells,
+    ).toEqual([])
   })
 
   test('a guarded page is left out, by a middleware.ts or by the host', () => {
@@ -43,7 +63,12 @@ describe('edgeShells', () => {
       route('app/open/page', [s('open')]),
     ]
 
-    expect(edgeShells(routes.map((r) => shell(r.component)), routes).shells).toEqual(['/open'])
+    expect(
+      edgeShells(
+        routes.map((r) => shell(r.component)),
+        routes,
+      ).shells,
+    ).toEqual(['/open'])
   })
 
   test('route groups and slots are already out of the segments; one pattern is listed once', () => {
@@ -58,14 +83,22 @@ describe('edgeShells', () => {
       route('app/shop/[[...rest]]/page', [s('shop'), p('[...rest]')]),
     ]
 
-    expect(edgeShells(routes.map((r) => shell(r.component)), routes).shells).toEqual([])
+    expect(
+      edgeShells(
+        routes.map((r) => shell(r.component)),
+        routes,
+      ).shells,
+    ).toEqual([])
   })
 
   test('a pattern of exactly 200 bytes is listed, and a longer one is left out and said', () => {
     const fits = 'x'.repeat(199)
     const long = 'y'.repeat(200)
     const routes = [route(`app/${fits}/page`, [s(fits)]), route(`app/${long}/page`, [s(long)])]
-    const { shells, left } = edgeShells(routes.map((r) => shell(r.component)), routes)
+    const { shells, left } = edgeShells(
+      routes.map((r) => shell(r.component)),
+      routes,
+    )
 
     expect(shells).toEqual([`/${fits}`])
     expect(left[0]).toContain('over 200 bytes')
@@ -74,7 +107,10 @@ describe('edgeShells', () => {
   test(`at most ${MAX_SHELLS}, the shallowest kept, and the rest are said`, () => {
     const deep = route('app/a/b/c/page', [s('a'), s('b'), s('c')])
     const routes = [deep, ...Array.from({ length: MAX_SHELLS }, (_, i) => route(`app/p${i}/page`, [s(`p${i}`)]))]
-    const { shells, left } = edgeShells(routes.map((r) => shell(r.component)), routes)
+    const { shells, left } = edgeShells(
+      routes.map((r) => shell(r.component)),
+      routes,
+    )
 
     expect(shells).toHaveLength(MAX_SHELLS)
     expect(shells).not.toContain('/a/b/c')
@@ -83,12 +119,22 @@ describe('edgeShells', () => {
 })
 
 describe('edgeMarker', () => {
-  test('the contract v1 marker, with this framework\'s own payload requests to bypass', () => {
-    expect(edgeMarker('b7c1e0f4', [], [])).toEqual({ v: 2, build: 'b7c1e0f4', shells: [], static: [], bypass: { headers: ['X-RSC'], cookies: ['rsc-draft'] } })
+  test("the contract v1 marker, with this framework's own payload requests to bypass", () => {
+    expect(edgeMarker('b7c1e0f4', [], [])).toEqual({
+      v: 2,
+      build: 'b7c1e0f4',
+      shells: [],
+      static: [],
+      bypass: { headers: ['X-RSC'], cookies: ['rsc-draft'] },
+    })
   })
 
   test('under a policy the shells are nonceShells, for an edge that mints a nonce, and shells is empty', () => {
-    expect(edgeMarker('b7c1e0f4', [], ['/about'], ['/pricing'])).toMatchObject({ shells: [], static: ['/about'], nonceShells: ['/pricing'] })
+    expect(edgeMarker('b7c1e0f4', [], ['/about'], ['/pricing'])).toMatchObject({
+      shells: [],
+      static: ['/about'],
+      nonceShells: ['/pricing'],
+    })
   })
 })
 
@@ -97,7 +143,11 @@ const frozen = (component: string, url: string) => ({ type: 'frozen', component,
 describe('edgeStatic', () => {
   test('lists each frozen page as the path it was rendered at, never a pattern', () => {
     const routes = [route('app/page', []), route('app/posts/[slug]/page', [s('posts'), p('slug')])]
-    const results = [frozen('app/page', '/'), frozen('app/posts/[slug]/page', '/posts/a'), frozen('app/posts/[slug]/page', '/posts/b')]
+    const results = [
+      frozen('app/page', '/'),
+      frozen('app/posts/[slug]/page', '/posts/a'),
+      frozen('app/posts/[slug]/page', '/posts/b'),
+    ]
 
     expect(edgeStatic(results, routes, []).static).toEqual(['/', '/posts/a', '/posts/b'])
   })
@@ -154,7 +204,12 @@ describe('edgeGuarded', () => {
       route('app/c/page', [s('c')], { hostMiddleware: ['auth'] }),
       route('app/d/page', [s('d')]),
     ]
-    const results = [frozen('app/a/page', '/a'), shell('app/b/page'), frozen('app/c/page', '/c'), frozen('app/d/page', '/d')]
+    const results = [
+      frozen('app/a/page', '/a'),
+      shell('app/b/page'),
+      frozen('app/c/page', '/c'),
+      frozen('app/d/page', '/d'),
+    ]
 
     expect(edgeGuarded(results, routes)).toEqual(['app/middleware (2)', "the host's auth (1)"])
   })

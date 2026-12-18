@@ -17,15 +17,29 @@ function file(path: string) {
 
 describe('filesManifest', () => {
   test('lists every file once, its precompressed siblings as encodings, and leaves out what is excluded', () => {
-    for (const path of ['assets/app-1a2b3c4d.js', 'assets/app-1a2b3c4d.js.br', 'assets/app-1a2b3c4d.js.gz', 'sw.js', 'sw.js.zst', 'notes.txt.gz', 'favicon.ico', '_rsc_pages/index.html']) file(path)
+    for (const path of [
+      'assets/app-1a2b3c4d.js',
+      'assets/app-1a2b3c4d.js.br',
+      'assets/app-1a2b3c4d.js.gz',
+      'sw.js',
+      'sw.js.zst',
+      'notes.txt.gz',
+      'favicon.ico',
+      '_rsc_pages/index.html',
+    ])
+      file(path)
 
-    const manifest = filesManifest(dir, {
-      '/assets/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
-      '/sw.js': { headers: { 'cache-control': 'public, max-age=0, must-revalidate' } },
-      '/dashboard/**': { headers: { 'x-page': '1' } },
-      '/blog/:slug': { headers: { 'x-param': '1' } },
-      '/old': { redirect: '/new' },
-    }, { exclude: ['/_rsc_pages'] })
+    const manifest = filesManifest(
+      dir,
+      {
+        '/assets/**': { headers: { 'cache-control': 'public, max-age=31536000, immutable' } },
+        '/sw.js': { headers: { 'cache-control': 'public, max-age=0, must-revalidate' } },
+        '/dashboard/**': { headers: { 'x-page': '1' } },
+        '/blog/:slug': { headers: { 'x-param': '1' } },
+        '/old': { redirect: '/new' },
+      },
+      { exclude: ['/_rsc_pages'] },
+    )
 
     expect(manifest.files).toEqual(['/assets/app-1a2b3c4d.js', '/favicon.ico', '/notes.txt.gz', '/sw.js'])
     expect(manifest.precompressed).toEqual(['br', 'gzip', 'zstd'])
@@ -54,7 +68,15 @@ describe('filesManifest', () => {
     function fixture(): string {
       const root = mkdtempSync(join(dir, 'closed-'))
 
-      for (const path of ['assets/app-1a2b3c4d.js', 'sw.js', 'robots.txt', 'old.txt', 'api/spec.json', 'private/report.pdf', 'favicon.ico']) {
+      for (const path of [
+        'assets/app-1a2b3c4d.js',
+        'sw.js',
+        'robots.txt',
+        'old.txt',
+        'api/spec.json',
+        'private/report.pdf',
+        'favicon.ico',
+      ]) {
         mkdirSync(join(root, path, '..'), { recursive: true })
         writeFileSync(join(root, path), 'x')
       }
@@ -78,7 +100,12 @@ describe('filesManifest', () => {
 
       expect(resolve).not.toBeNull()
 
-      const manifest = filesManifest(fixture(), routeRules, { resolve, onLeftOut: (path, reason) => { why[path] = reason } })
+      const manifest = filesManifest(fixture(), routeRules, {
+        resolve,
+        onLeftOut: (path, reason) => {
+          why[path] = reason
+        },
+      })
 
       // /sw.js is under /:name.js, which a front cannot follow; /assets/app.js is not (one segment).
       expect(manifest.files).toEqual(['/assets/app-1a2b3c4d.js', '/favicon.ico', '/robots.txt'])
@@ -97,13 +124,18 @@ describe('filesManifest', () => {
 
       // /:name.js's literal prefix is /: everything goes to the app.
       expect(manifest.files).toEqual([])
-      expect(filesManifest(fixture(), { '/assets/:file': { headers: { 'x-a': '1' } }, '/old.txt': { redirect: '/new.txt' } }).files)
-        .toEqual(['/api/spec.json', '/favicon.ico', '/private/report.pdf', '/robots.txt', '/sw.js'])
+      expect(
+        filesManifest(fixture(), { '/assets/:file': { headers: { 'x-a': '1' } }, '/old.txt': { redirect: '/new.txt' } })
+          .files,
+      ).toEqual(['/api/spec.json', '/favicon.ico', '/private/report.pdf', '/robots.txt', '/sw.js'])
     })
 
     test('a precedence the manifest would state wrongly is left out, not guessed', async () => {
       // An exact rule is more specific than /**, whichever order the app wrote them in.
-      const routeRules = { '/sw.js': { headers: { 'cache-control': 'no-cache' } }, '/**': { headers: { 'cache-control': 'public' } } }
+      const routeRules = {
+        '/sw.js': { headers: { 'cache-control': 'no-cache' } },
+        '/**': { headers: { 'cache-control': 'public' } },
+      }
       const manifest = filesManifest(fixture(), routeRules, { resolve: await nitroRouteRules(app, routeRules, '') })
 
       expect(manifest.files).toContain('/sw.js')
@@ -119,7 +151,10 @@ describe('filesManifest', () => {
     writeFileSync(join(root, 'naïve file.txt'), 'x')
 
     const routeRules = { '/assets/**': { headers: { 'cache-control': 'immutable' } } }
-    const manifest = filesManifest(root, routeRules, { baseURL: '/docs/', resolve: await nitroRouteRules(app, routeRules, '/docs') })
+    const manifest = filesManifest(root, routeRules, {
+      baseURL: '/docs/',
+      resolve: await nitroRouteRules(app, routeRules, '/docs'),
+    })
 
     // Raw, as named on disk - a front decodes the request path before looking it up.
     expect(manifest.files).toEqual(['/docs/assets/a.js', '/docs/naïve file.txt'])

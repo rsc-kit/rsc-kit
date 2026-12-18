@@ -53,7 +53,14 @@ const counting = (rows: PageRow[], options: { revalidate?: number | false } = {}
   return { pages, asked: () => asked }
 }
 
-const page = (overrides: Partial<PageRow>): PageRow => ({ id: 1, title: 'About', slug: 'about', published: true, blocks: [], ...overrides })
+const page = (overrides: Partial<PageRow>): PageRow => ({
+  id: 1,
+  title: 'About',
+  slug: 'about',
+  published: true,
+  blocks: [],
+  ...overrides,
+})
 
 describe('a blocks field', () => {
   test('offers its kinds to the form as plain data', () => {
@@ -103,7 +110,13 @@ describe('a blocks field', () => {
     const { pages } = site()
     const parsed = await parse(
       pages.resource,
-      submit({ title: 'About', slug: 'About Us', 'blocks.0.type': 'hero', 'blocks.0.heading': 'Hi', 'blocks.1.type': 'gone' }),
+      submit({
+        title: 'About',
+        slug: 'About Us',
+        'blocks.0.type': 'hero',
+        'blocks.0.heading': 'Hi',
+        'blocks.1.type': 'gone',
+      }),
     )
 
     expect(parsed.ok).toBe(false)
@@ -113,7 +126,12 @@ describe('a blocks field', () => {
   test('needs the kinds it offers, and blocks do not nest', () => {
     expect(() => defineBlock({ name: 'Bad Name', form: z.object({}), render: () => null })).toThrow('lowercase')
     expect(() =>
-      defineBlock({ name: 'outer', form: z.object({ inner: z.array(z.any()) }), fields: { inner: { blocks: [hero] } }, render: () => null }),
+      defineBlock({
+        name: 'outer',
+        form: z.object({ inner: z.array(z.any()) }),
+        fields: { inner: { blocks: [hero] } },
+        render: () => null,
+      }),
     ).toThrow('blocks do not nest')
     expect(() => definePages({ blocks: [hero, hero], source: site().source })).toThrow('two blocks are named hero')
   })
@@ -135,8 +153,12 @@ describe('a page', () => {
   })
 
   test('unpublished, is shown to an editor in draft mode, and to nobody else', async () => {
-    const { pages } = site([page({ slug: 'about' }), page({ id: 2, slug: 'draft', title: 'Coming soon', published: false })])
-    const previewing = <T,>(run: () => Promise<T>) => withRequest(new Request('https://site.test/draft'), () => (markDraft(), run()))
+    const { pages } = site([
+      page({ slug: 'about' }),
+      page({ id: 2, slug: 'draft', title: 'Coming soon', published: false }),
+    ])
+    const previewing = <T>(run: () => Promise<T>) =>
+      withRequest(new Request('https://site.test/draft'), () => (markDraft(), run()))
 
     expect(await pages.find('draft')).toBeNull()
     expect((await previewing(() => pages.find('draft')))?.title).toBe('Coming soon')
@@ -170,13 +192,23 @@ describe('a page', () => {
 
     // app/[locale]/[...path]: the catch-all comes last, and is the one that names the page.
     expect(await pages.middleware({ locale: 'en', path: 'about' }).then(() => 'rendered')).toBe('rendered')
-    expect(await pages.generateMetadata({ params: Promise.resolve({ locale: 'en', path: 'about' }), searchParams: Promise.resolve(new URLSearchParams()) })).toMatchObject({ title: 'About' })
+    expect(
+      await pages.generateMetadata({
+        params: Promise.resolve({ locale: 'en', path: 'about' }),
+        searchParams: Promise.resolve(new URLSearchParams()),
+      }),
+    ).toMatchObject({ title: 'About' })
   })
 
   test('is titled and described by what was saved', async () => {
     const { pages } = site([page({ description: 'Who we are.' })])
 
-    expect(await pages.generateMetadata({ params: Promise.resolve({ path: 'about' }), searchParams: Promise.resolve(new URLSearchParams()) })).toEqual({
+    expect(
+      await pages.generateMetadata({
+        params: Promise.resolve({ path: 'about' }),
+        searchParams: Promise.resolve(new URLSearchParams()),
+      }),
+    ).toEqual({
       title: 'About',
       description: 'Who we are.',
     })
@@ -186,9 +218,13 @@ describe('a page', () => {
     const { pages } = site([page({ id: 1, slug: 'about' })])
     const values: PageValues = { title: 'Also about', slug: 'about', published: true, blocks: [] }
 
-    expect(await refusal(pages.resource.source.create(values, { tenant: null }))).toEqual({ slug: ['About is already at /about.'] })
+    expect(await refusal(pages.resource.source.create(values, { tenant: null }))).toEqual({
+      slug: ['About is already at /about.'],
+    })
     // Saving a page at its own address is not a clash.
-    expect(await refusal(pages.resource.source.update('1', { ...values, title: 'About us' }, { tenant: null }))).toBeNull()
+    expect(
+      await refusal(pages.resource.source.update('1', { ...values, title: 'About us' }, { tenant: null })),
+    ).toBeNull()
   })
 
   test('is looked up once, then served without asking the source', async () => {
@@ -203,7 +239,13 @@ describe('a page', () => {
 
   test('saved in the panel, is live on the next visit', async () => {
     const { pages } = counting([page({ slug: 'about' }), page({ id: 2, slug: 'team', title: 'Team' })])
-    const values = (overrides: Partial<PageValues>): PageValues => ({ title: 'About', slug: 'about', published: true, blocks: [], ...overrides })
+    const values = (overrides: Partial<PageValues>): PageValues => ({
+      title: 'About',
+      slug: 'about',
+      published: true,
+      blocks: [],
+      ...overrides,
+    })
 
     expect((await pages.find('about'))?.title).toBe('About')
 

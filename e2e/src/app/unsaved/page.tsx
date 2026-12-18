@@ -9,9 +9,14 @@ export default function UnsavedPage() {
       <h1>Unsaved</h1>
       <Form action={saveAndLeave} warnUnsaved="Leave the lamp?">
         <input id="title" name="title" defaultValue="Lamp" />
-        <button id="save" type="submit">save</button>
+        <button id="save" type="submit">
+          save
+        </button>
       </Form>
-      <Link href="/about">about</Link> <a id="plain" href="/honeypot">plain</a>
+      <Link href="/about">about</Link>{' '}
+      <a id="plain" href="/honeypot">
+        plain
+      </a>
     </main>
   )
 }

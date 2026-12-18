@@ -13,16 +13,27 @@ export function SettingsForm({ settings }: { settings: Settings }) {
         <>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Store name
-            <input name="storeName" defaultValue={settings.storeName} className="h-8 rounded-lg border border-input bg-transparent px-2.5 font-normal" />
+            <input
+              name="storeName"
+              defaultValue={settings.storeName}
+              className="h-8 rounded-lg border border-input bg-transparent px-2.5 font-normal"
+            />
             {error('storeName') && <span className="text-destructive">{error('storeName')}</span>}
           </label>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Support email
-            <input name="supportEmail" type="email" defaultValue={settings.supportEmail} className="h-8 rounded-lg border border-input bg-transparent px-2.5 font-normal" />
+            <input
+              name="supportEmail"
+              type="email"
+              defaultValue={settings.supportEmail}
+              className="h-8 rounded-lg border border-input bg-transparent px-2.5 font-normal"
+            />
             {error('supportEmail') && <span className="text-destructive">{error('supportEmail')}</span>}
           </label>
           <div className="flex items-center gap-3">
-            <Button type="submit" disabled={pending}>Save settings</Button>
+            <Button type="submit" disabled={pending}>
+              Save settings
+            </Button>
             {recentlySucceeded && <span className="text-sm text-muted-foreground">Saved.</span>}
           </div>
         </>

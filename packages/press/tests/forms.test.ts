@@ -23,9 +23,15 @@ const refusal = (promise: Promise<unknown>) =>
 
 const schema = z.object({ name: z.string().min(1), email: z.email(), message: z.string().min(10) })
 
-describe('a blueprint\'s form', () => {
+describe("a blueprint's form", () => {
   test('takes its fields from the schema, with overrides', () => {
-    const contact = defineBlueprint({ name: 'f1', form: schema, fields: { message: { type: 'textarea' } }, theme, handle: () => {} })
+    const contact = defineBlueprint({
+      name: 'f1',
+      form: schema,
+      fields: { message: { type: 'textarea' } },
+      theme,
+      handle: () => {},
+    })
 
     expect(contact.fields.map((field) => [field.name, field.type, field.required])).toEqual([
       ['name', 'text', true],
@@ -55,7 +61,7 @@ describe('a blueprint\'s form', () => {
     expect(sent).toEqual([])
   })
 
-  test('leaves a refusal from handle to reach the form, as a backend\'s 422 does', async () => {
+  test("leaves a refusal from handle to reach the form, as a backend's 422 does", async () => {
     defineBlueprint({
       name: 'f3b',
       form: schema,
@@ -66,7 +72,9 @@ describe('a blueprint\'s form', () => {
       },
     })
 
-    const errors = await refusal(submitForm('f3b', null, submit({ name: 'Ada', email: 'ada@example.com', message: 'Hello there, friend.' })))
+    const errors = await refusal(
+      submitForm('f3b', null, submit({ name: 'Ada', email: 'ada@example.com', message: 'Hello there, friend.' })),
+    )
 
     expect(errors).toEqual({ email: ['That address is blocked.'] })
   })
@@ -76,14 +84,31 @@ describe('a blueprint\'s form', () => {
 
     defineBlueprint({ name: 'f4', form: schema, theme, handle: (values) => void sent.push(values) })
 
-    expect(await submitForm('f4', null, submit({ name: 'Bot', email: 'bot@example.com', message: 'Buy my things today.', homepage: 'https://spam.example' }))).toBeUndefined()
+    expect(
+      await submitForm(
+        'f4',
+        null,
+        submit({
+          name: 'Bot',
+          email: 'bot@example.com',
+          message: 'Buy my things today.',
+          homepage: 'https://spam.example',
+        }),
+      ),
+    ).toBeUndefined()
     expect(sent).toEqual([])
   })
 
   test('is refused a name that is not a url segment, both done and redirect, and a field its trap would shadow', () => {
-    expect(() => defineBlueprint({ name: 'Contact Us', form: schema, theme, handle: () => {} })).toThrow('lowercase letters, digits and dashes')
-    expect(() => defineBlueprint({ name: 'f5', form: schema, theme, handle: () => {}, done: 'Thanks', redirect: '/thanks' })).toThrow('both done and redirect')
-    expect(() => defineBlueprint({ name: 'f6', form: z.object({ homepage: z.string() }), theme, handle: () => {} })).toThrow('bot trap')
+    expect(() => defineBlueprint({ name: 'Contact Us', form: schema, theme, handle: () => {} })).toThrow(
+      'lowercase letters, digits and dashes',
+    )
+    expect(() =>
+      defineBlueprint({ name: 'f5', form: schema, theme, handle: () => {}, done: 'Thanks', redirect: '/thanks' }),
+    ).toThrow('both done and redirect')
+    expect(() =>
+      defineBlueprint({ name: 'f6', form: z.object({ homepage: z.string() }), theme, handle: () => {} }),
+    ).toThrow('bot trap')
   })
 
   test('that was never defined is not found', async () => {
@@ -98,7 +123,8 @@ describe('a form from a backend function', () => {
   // What the build generates: a stub that calls the backend by name.
   const contactSend = async (values: Record<string, unknown>) => {
     calls.push(['Contact.send', values])
-    if ((values as { email: string }).email === 'taken@example.com') throw new ActionValidationError({ email: ['Taken.'] })
+    if ((values as { email: string }).email === 'taken@example.com')
+      throw new ActionValidationError({ email: ['Taken.'] })
   }
   const avatarsSet = async (_values: Record<string, unknown>) => {}
   const typo = async (_values: Record<string, unknown>) => {}
@@ -136,7 +162,12 @@ describe('a form from a backend function', () => {
   test('draws what the backend says it takes, with the checks the browser can make', () => {
     install()
 
-    const form = defineBlueprint({ name: 'h2', actions: { create: contactSend }, fields: { name: { label: 'Your name' } }, theme })
+    const form = defineBlueprint({
+      name: 'h2',
+      actions: { create: contactSend },
+      fields: { name: { label: 'Your name' } },
+      theme,
+    })
 
     expect(form.fields.map((field) => [field.name, field.type, field.required])).toEqual([
       ['name', 'text', true],
@@ -154,16 +185,26 @@ describe('a form from a backend function', () => {
     calls.length = 0
     defineBlueprint({ name: 'h3', actions: { create: contactSend }, theme })
 
-    await submitForm('h3', null, submit({ name: 'Ada', email: 'ada@example.com', age: '36', topic: 'sales', terms: 'on' }))
+    await submitForm(
+      'h3',
+      null,
+      submit({ name: 'Ada', email: 'ada@example.com', age: '36', topic: 'sales', terms: 'on' }),
+    )
 
-    expect(calls).toEqual([['Contact.send', { name: 'Ada', email: 'ada@example.com', age: 36, topic: 'sales', terms: true }]])
+    expect(calls).toEqual([
+      ['Contact.send', { name: 'Ada', email: 'ada@example.com', age: 36, topic: 'sales', terms: true }],
+    ])
   })
 
   test('leaves every check to the backend, whose refusal lands under its field', async () => {
     install()
     defineBlueprint({ name: 'h4', actions: { create: contactSend }, theme })
 
-    expect(await refusal(submitForm('h4', null, submit({ name: 'Ada', email: 'taken@example.com', topic: 'sales', terms: 'on' })))).toEqual({ email: ['Taken.'] })
+    expect(
+      await refusal(
+        submitForm('h4', null, submit({ name: 'Ada', email: 'taken@example.com', topic: 'sales', terms: 'on' })),
+      ),
+    ).toEqual({ email: ['Taken.'] })
   })
 
   test('still drops what a bot filled in, without calling the backend', async () => {
@@ -181,21 +222,36 @@ describe('a form from a backend function', () => {
 
     expect(() => defineBlueprint({ name: 'h6', actions: { create: typo }, theme }).fields).toThrow('Contact.sned')
     expect(() => defineBlueprint({ name: 'h7', actions: { create: avatarsSet }, theme }).fields).toThrow('photo')
-    expect(defineBlueprint({ name: 'h8', actions: { create: avatarsSet }, fields: { photo: { type: 'text' } }, theme }).fields[0]?.name).toBe('photo')
+    expect(
+      defineBlueprint({ name: 'h8', actions: { create: avatarsSet }, fields: { photo: { type: 'text' } }, theme })
+        .fields[0]?.name,
+    ).toBe('photo')
   })
 
   test('says so for a function the build did not generate', () => {
     install()
 
-    expect(() => defineBlueprint({ name: 'h11', actions: { create: async () => {} }, theme }).fields).toThrow('not one the build generated')
+    expect(() => defineBlueprint({ name: 'h11', actions: { create: async () => {} }, theme }).fields).toThrow(
+      'not one the build generated',
+    )
   })
 
   test('points a name at the generated action', () => {
-    expect(() => defineBlueprint({ name: 'h12', actions: { create: 'Contact.send' }, theme } as never)).toThrow('each the action the build generated')
+    expect(() => defineBlueprint({ name: 'h12', actions: { create: 'Contact.send' }, theme } as never)).toThrow(
+      'each the action the build generated',
+    )
   })
 
   test('takes a schema or an action, not both', () => {
     expect(() => defineBlueprint({ name: 'h9', theme } as never)).toThrow('not both')
-    expect(() => defineBlueprint({ name: 'h10', form: schema, actions: { create: contactSend }, theme, handle: () => {} } as never)).toThrow('not both')
+    expect(() =>
+      defineBlueprint({
+        name: 'h10',
+        form: schema,
+        actions: { create: contactSend },
+        theme,
+        handle: () => {},
+      } as never),
+    ).toThrow('not both')
   })
 })

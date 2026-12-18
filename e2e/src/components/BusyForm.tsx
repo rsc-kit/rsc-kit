@@ -11,8 +11,14 @@ export function BusyForm() {
     <Form action={busy}>
       {({ formError }) => (
         <>
-          <button type="submit" id="submit">submit</button>
-          {formError && <p id="form-error" role="alert">{formError}</p>}
+          <button type="submit" id="submit">
+            submit
+          </button>
+          {formError && (
+            <p id="form-error" role="alert">
+              {formError}
+            </p>
+          )}
         </>
       )}
     </Form>
@@ -46,7 +52,9 @@ export function InvalidForm() {
       {({ error, formError }) => (
         <>
           <input name="name" />
-          <button type="submit" id="invalid-submit">submit</button>
+          <button type="submit" id="invalid-submit">
+            submit
+          </button>
           {error('name') && <p id="invalid-field">{error('name')}</p>}
           {formError && <p id="invalid-form">{formError}</p>}
         </>
@@ -88,8 +96,14 @@ export function GoneForm() {
     <Form action={runCron}>
       {({ formError }) => (
         <>
-          <button type="submit" id="gone-submit">run</button>
-          {formError && <p id="gone-error" role="alert">{formError}</p>}
+          <button type="submit" id="gone-submit">
+            run
+          </button>
+          {formError && (
+            <p id="gone-error" role="alert">
+              {formError}
+            </p>
+          )}
         </>
       )}
     </Form>
@@ -122,10 +136,18 @@ export function BlockedForm() {
     <Form action={deleteProject}>
       {({ formError, formRefusal }) => (
         <>
-          <button type="submit" id="blocked-submit">delete</button>
-          {formError && <p id="blocked-error" role="alert">{formError}</p>}
+          <button type="submit" id="blocked-submit">
+            delete
+          </button>
+          {formError && (
+            <p id="blocked-error" role="alert">
+              {formError}
+            </p>
+          )}
           {(formRefusal as Blockers | undefined)?.blockers.map((b) => (
-            <a key={b.id} className="blocker" href={b.href}>Order {b.id}</a>
+            <a key={b.id} className="blocker" href={b.href}>
+              Order {b.id}
+            </a>
           ))}
         </>
       )}

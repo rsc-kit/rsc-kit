@@ -55,7 +55,7 @@ describe('the names of functions survive the bundle', () => {
 })
 
 describe('the worker script', () => {
-  test('is served with no-cache, so a browser never installs a previous deploy\'s list against a new server', () => {
+  test("is served with no-cache, so a browser never installs a previous deploy's list against a new server", () => {
     const options = setupWith({})
 
     // max-age=0, not no-cache: Cloudflare's browser cache TTL rewrote
@@ -63,8 +63,13 @@ describe('the worker script', () => {
     expect(options.routeRules['/sw.js'].headers['cache-control']).toBe('public, max-age=0, must-revalidate')
   })
 
-  test('and an app\'s own rule for it is kept', () => {
-    const options = setupWith({ routeRules: { '/sw.js': { headers: { 'cache-control': 'max-age=60', 'x-mine': '1' } }, '/api/**': { cors: true } } })
+  test("and an app's own rule for it is kept", () => {
+    const options = setupWith({
+      routeRules: {
+        '/sw.js': { headers: { 'cache-control': 'max-age=60', 'x-mine': '1' } },
+        '/api/**': { cors: true },
+      },
+    })
 
     expect(options.routeRules['/sw.js'].headers).toEqual({ 'cache-control': 'max-age=60', 'x-mine': '1' })
     expect(options.routeRules['/api/**']).toEqual({ cors: true })
@@ -80,7 +85,7 @@ describe('the other files the build writes under a fixed name', () => {
     expect(options.routeRules[path].headers['cache-control']).toBe('public, max-age=0, must-revalidate')
   })
 
-  test('an app\'s own header for one is kept', () => {
+  test("an app's own header for one is kept", () => {
     const options = setupWith({ routeRules: { '/_app/**': { headers: { 'cache-control': 'max-age=3600' } } } })
 
     expect(options.routeRules['/_app/**'].headers['cache-control']).toBe('max-age=3600')
@@ -89,6 +94,10 @@ describe('the other files the build writes under a fixed name', () => {
   test('and a public/ file is left to the app', () => {
     const options = setupWith({})
 
-    expect(Object.keys(options.routeRules).filter((p) => !p.startsWith('/_') && !p.startsWith('/sw') && p !== '/manifest.webmanifest' && p !== '/assets/**')).toEqual([])
+    expect(
+      Object.keys(options.routeRules).filter(
+        (p) => !p.startsWith('/_') && !p.startsWith('/sw') && p !== '/manifest.webmanifest' && p !== '/assets/**',
+      ),
+    ).toEqual([])
   })
 })

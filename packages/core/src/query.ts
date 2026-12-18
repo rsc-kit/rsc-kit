@@ -66,10 +66,7 @@ export interface QueryOptions {
  * For the builder, `createActionClient().query()`, which has assembled the
  * function it registers.
  */
-export function markQuery<F extends (...args: never[]) => unknown>(
-  fn: F,
-  options: QueryOptions = {},
-): F {
+export function markQuery<F extends (...args: never[]) => unknown>(fn: F, options: QueryOptions = {}): F {
   // Non-enumerable, so the mark does not show up in anything that walks the
   // function's own keys — a bundler's export analysis, a test's snapshot.
   Object.defineProperty(fn, QUERY_MARK, { value: true })
@@ -100,11 +97,7 @@ export class QueryValidationError extends Error {
 
 /** Whether this is a query refusal, whichever copy of the class built it. */
 export function isQueryValidationError(error: unknown): error is QueryValidationError {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    (error as Record<symbol, unknown>)[VALIDATION_MARK] === true
-  )
+  return typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[VALIDATION_MARK] === true
 }
 
 /**

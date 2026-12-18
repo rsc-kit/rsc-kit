@@ -9,8 +9,8 @@ export default function DashboardPage() {
     <>
       <h1>Dashboard</h1>
       <p>
-        The list below is behind a Suspense boundary, so the page paints
-        immediately and the slow part streams in after it.
+        The list below is behind a Suspense boundary, so the page paints immediately and the slow part streams in after
+        it.
       </p>
 
       <Suspense fallback={<p className="muted">Loading activity…</p>}>

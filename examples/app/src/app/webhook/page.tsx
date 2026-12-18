@@ -18,9 +18,9 @@ export default function TagsPage() {
     <main>
       <h1>A section refreshed by a webhook</h1>
       <p>
-        The stock section declares <code>refreshOn: ['stock']</code>. The restock route - a supplier's webhook, here
-        a button - calls <code>changed('stock')</code>, and the section refreshes in every tab that shows it.
-        Nothing polls.
+        The stock section declares <code>refreshOn: ['stock']</code>. The restock route - a supplier's webhook, here a
+        button - calls <code>changed('stock')</code>, and the section refreshes in every tab that shows it. Nothing
+        polls.
       </p>
 
       <Stock />

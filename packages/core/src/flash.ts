@@ -1,7 +1,7 @@
-import { cookies } from "./request.js";
-import { FLASH_COOKIE, readFlash, type FlashKind } from "./flashCookie.js";
+import { cookies } from './request.js'
+import { FLASH_COOKIE, readFlash, type FlashKind } from './flashCookie.js'
 
-export type { FlashKind, FlashMessage } from "./flashCookie.js";
+export type { FlashKind, FlashMessage } from './flashCookie.js'
 
 /**
  * A message for the next page the visitor sees: "Saved." after a save that
@@ -18,15 +18,15 @@ export type { FlashKind, FlashMessage } from "./flashCookie.js";
  * Two calls in one request are two messages. Unread, it lapses after a
  * minute, so a message never turns up on some later, unrelated page.
  */
-export async function flash(message: string, kind: FlashKind = "success"): Promise<void> {
-  const jar = await cookies();
-  const queued = readFlash(jar.get(FLASH_COOKIE)?.value);
+export async function flash(message: string, kind: FlashKind = 'success'): Promise<void> {
+  const jar = await cookies()
+  const queued = readFlash(jar.get(FLASH_COOKIE)?.value)
 
   // Readable by script on purpose (no HttpOnly): the browser is what takes it.
   // It holds a message the app chose, never data.
   jar.set(FLASH_COOKIE, JSON.stringify([...queued, { message, kind }]), {
-    path: "/",
+    path: '/',
     maxAge: 60,
-    sameSite: "lax",
-  });
+    sameSite: 'lax',
+  })
 }

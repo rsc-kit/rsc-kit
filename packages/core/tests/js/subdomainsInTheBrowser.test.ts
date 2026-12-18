@@ -20,7 +20,18 @@ describe("the router's copy of subdomainHref", () => {
     globals.__RSC_SUBDOMAINS__ = ['merchant']
 
     try {
-      const hrefs = ['/merchant/orders', '/merchant', '/merchant?tab=1', '/merchant#top', '/merchants', '/pricing', '/', '//acme.com/x', '#top', 'https://acme.com']
+      const hrefs = [
+        '/merchant/orders',
+        '/merchant',
+        '/merchant?tab=1',
+        '/merchant#top',
+        '/merchants',
+        '/pricing',
+        '/',
+        '//acme.com/x',
+        '#top',
+        'https://acme.com',
+      ]
 
       for (const host of ['shop.test', 'merchant.shop.test', 'other.shop.test']) {
         for (const href of hrefs) {

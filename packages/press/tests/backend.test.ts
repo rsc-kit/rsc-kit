@@ -16,7 +16,10 @@ const form = z.object({ email: z.string().min(1) })
  * throws as ActionValidationError.
  */
 const users = (failure: Error) => {
-  const memory = memorySource<Row, z.infer<typeof form>>([{ id: 1, email: 'a@x.test' }], 'id', (id, values) => ({ id, ...values }))
+  const memory = memorySource<Row, z.infer<typeof form>>([{ id: 1, email: 'a@x.test' }], 'id', (id, values) => ({
+    id,
+    ...values,
+  }))
 
   return defineResource<Row>()({
     name: 'users',
@@ -37,8 +40,12 @@ const submit = (email: string) => {
 }
 
 describe('a backend that refuses a save', () => {
-  test('leaves the save as the schema\'s refusal does, so its fields reach the form', async () => {
-    definePanel({ theme, path: '/b1', resources: [users(new ActionValidationError({ email: ['The email has already been taken.'] }))] })
+  test("leaves the save as the schema's refusal does, so its fields reach the form", async () => {
+    definePanel({
+      theme,
+      path: '/b1',
+      resources: [users(new ActionValidationError({ email: ['The email has already been taken.'] }))],
+    })
 
     const schema = await saveRecord('/b1', 'users', null, submit('')).catch((error: unknown) => error)
 

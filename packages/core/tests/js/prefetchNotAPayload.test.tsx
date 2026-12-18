@@ -80,7 +80,8 @@ const settle = () => new Promise((r) => setTimeout(r, 5))
 
 test('a hovered link to a url that answers a 404 page loads that page on click', async () => {
   installServer({
-    '/login/google': () => new Response('<h1>Not Found</h1>', { status: 404, headers: { 'Content-Type': 'text/html' } }),
+    '/login/google': () =>
+      new Response('<h1>Not Found</h1>', { status: 404, headers: { 'Content-Type': 'text/html' } }),
   })
 
   prefetch('/login/google')

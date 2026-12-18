@@ -23,9 +23,14 @@ test('believed from this machine, and from a request with no peer address', () =
   }
 })
 
-test('a proxy that appends leaves the visitor\'s value on the left, and the one it wrote is read', () => {
+test("a proxy that appends leaves the visitor's value on the left, and the one it wrote is read", () => {
   // From this machine: the proxy beside the renderer appended last.
-  expect(forwarded(from('127.0.0.1', { 'x-forwarded-host': 'evil.test, example.com', 'x-forwarded-proto': 'http, https' }), 'host')).toBe('example.com')
+  expect(
+    forwarded(
+      from('127.0.0.1', { 'x-forwarded-host': 'evil.test, example.com', 'x-forwarded-proto': 'http, https' }),
+      'host',
+    ),
+  ).toBe('example.com')
   expect(forwarded(from('127.0.0.1', { 'x-forwarded-proto': 'http, https' }), 'proto')).toBe('https')
 
   // Two trusted proxies: the outer one's, second from the right.
@@ -38,7 +43,7 @@ test('a proxy that appends leaves the visitor\'s value on the left, and the one 
   expect(forwarded(from('10.0.0.2', { 'x-forwarded-host': 'example.com' }), 'host')).toBe('example.com')
 })
 
-test('a stranger\'s are not believed, until the deployment says a proxy is in front', () => {
+test("a stranger's are not believed, until the deployment says a proxy is in front", () => {
   const request = from('203.0.113.9', { 'x-forwarded-host': 'evil.test', 'x-forwarded-proto': 'https' })
 
   expect(forwardedTrusted(request)).toBe(false)
@@ -59,7 +64,15 @@ test('an origin check compares against the host the request named, not one a str
 })
 
 test('RSC_TRUST_FORWARDED counts proxies: 1 or true is one, a number is that many, anything else none', () => {
-  for (const [value, hops] of [['1', 1], ['true', 1], ['2', 2], ['0', 0], ['yes', 0], ['', 0], ['-1', 0]] as const) {
+  for (const [value, hops] of [
+    ['1', 1],
+    ['true', 1],
+    ['2', 2],
+    ['0', 0],
+    ['yes', 0],
+    ['', 0],
+    ['-1', 0],
+  ] as const) {
     process.env.RSC_TRUST_FORWARDED = value
     expect(trustedHops()).toBe(hops)
   }

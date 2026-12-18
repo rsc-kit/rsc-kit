@@ -21,36 +21,36 @@
  * first was stopped.
  */
 
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
-const LOCK = "rsc-kit-dev.json";
+const LOCK = 'rsc-kit-dev.json'
 
 export interface DevServerHolder {
-  pid: number;
-  url?: string;
+  pid: number
+  url?: string
 }
 
-const lockPath = (cacheDir: string) => join(cacheDir, LOCK);
+const lockPath = (cacheDir: string) => join(cacheDir, LOCK)
 
 function alive(pid: number): boolean {
   try {
-    process.kill(pid, 0);
+    process.kill(pid, 0)
 
-    return true;
+    return true
   } catch (error) {
     // EPERM: it exists, and belongs to someone else.
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
   }
 }
 
 function read(cacheDir: string): DevServerHolder | null {
   try {
-    const held = JSON.parse(readFileSync(lockPath(cacheDir), "utf-8")) as DevServerHolder;
+    const held = JSON.parse(readFileSync(lockPath(cacheDir), 'utf-8')) as DevServerHolder
 
-    return Number.isInteger(held?.pid) ? held : null;
+    return Number.isInteger(held?.pid) ? held : null
   } catch {
-    return null;
+    return null
   }
 }
 
@@ -60,29 +60,29 @@ function read(cacheDir: string): DevServerHolder | null {
  * This process's own (a restart) is kept.
  */
 export function claimDevServer(cacheDir: string, pid = process.pid): DevServerHolder | null {
-  const held = read(cacheDir);
+  const held = read(cacheDir)
 
-  if (held && held.pid !== pid && alive(held.pid)) return held;
+  if (held && held.pid !== pid && alive(held.pid)) return held
 
-  mkdirSync(cacheDir, { recursive: true });
-  writeFileSync(lockPath(cacheDir), JSON.stringify({ pid }));
+  mkdirSync(cacheDir, { recursive: true })
+  writeFileSync(lockPath(cacheDir), JSON.stringify({ pid }))
 
-  return null;
+  return null
 }
 
 /** Records where this server listens, for the message a second one prints. */
 export function recordDevServerUrl(cacheDir: string, url: string, pid = process.pid): void {
-  if (read(cacheDir)?.pid !== pid) return;
+  if (read(cacheDir)?.pid !== pid) return
 
-  writeFileSync(lockPath(cacheDir), JSON.stringify({ pid, url }));
+  writeFileSync(lockPath(cacheDir), JSON.stringify({ pid, url }))
 }
 
 /** Lets go of the lock, if this process holds it. */
 export function releaseDevServer(cacheDir: string, pid = process.pid): void {
-  if (read(cacheDir)?.pid !== pid) return;
+  if (read(cacheDir)?.pid !== pid) return
 
   try {
-    rmSync(lockPath(cacheDir));
+    rmSync(lockPath(cacheDir))
   } catch {}
 }
 
@@ -95,7 +95,7 @@ export async function waitForDevServer(
   { pid = process.pid, every = 1000 }: { pid?: number; every?: number } = {},
 ): Promise<void> {
   while (claimDevServer(cacheDir, pid)) {
-    await new Promise((resolve) => setTimeout(resolve, every));
+    await new Promise((resolve) => setTimeout(resolve, every))
   }
 }
 
@@ -107,18 +107,18 @@ export async function waitForDevServer(
 export function startedAtATerminal(
   streams: { stdin?: { isTTY?: boolean }; stdout?: { isTTY?: boolean } } = process,
 ): boolean {
-  return Boolean(streams.stdin?.isTTY && streams.stdout?.isTTY);
+  return Boolean(streams.stdin?.isTTY && streams.stdout?.isTTY)
 }
 
 export function secondDevServerMessage(root: string, held: DevServerHolder, waits = true): string {
   return (
     `[rsc-kit] A dev server is already running for ${root} ` +
-    `(pid ${held.pid}${held.url ? `, ${held.url}` : ""}) - use that one` +
+    `(pid ${held.pid}${held.url ? `, ${held.url}` : ''}) - use that one` +
     (waits
-      ? ". This one waits and starts when it stops: "
+      ? '. This one waits and starts when it stops: '
       : `, or stop it (kill ${held.pid}) and run this again. This one exits: `) +
-    "two at once would share one pre-bundle cache " +
-    "and one hot file, and break each other (ERR_OUTDATED_OPTIMIZED_DEP). " +
-    "An editor, Herd or `artisan dev` may have started the first for you."
-  );
+    'two at once would share one pre-bundle cache ' +
+    'and one hot file, and break each other (ERR_OUTDATED_OPTIMIZED_DEP). ' +
+    'An editor, Herd or `artisan dev` may have started the first for you.'
+  )
 }

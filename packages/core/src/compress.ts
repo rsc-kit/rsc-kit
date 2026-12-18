@@ -13,13 +13,14 @@
 // the shell back until enough had accumulated - so each write is flushed
 // out, which costs a little ratio and keeps the stream a stream.
 
-import { deflate } from "./compressRuntime.js";
+import { deflate } from './compressRuntime.js'
 
 /** What is worth compressing: text of every kind, and the formats that are text. */
-const COMPRESSIBLE = /^(?:text\/|application\/(?:json|javascript|xml|manifest\+json|rss\+xml|atom\+xml)|image\/svg\+xml)/i;
+const COMPRESSIBLE =
+  /^(?:text\/|application\/(?:json|javascript|xml|manifest\+json|rss\+xml|atom\+xml)|image\/svg\+xml)/i
 
 /** Answers too small to be worth a compressor's frame. */
-const MIN_BYTES = 1024;
+const MIN_BYTES = 1024
 
 /**
  * How long a body that has begun is given to end, or to reach MIN_BYTES,
@@ -32,7 +33,7 @@ const MIN_BYTES = 1024;
  * the peek until that data was in. The loading state it carried reached
  * nobody, and the old page stayed on screen the whole time.
  */
-const PEEK_MS = 5;
+const PEEK_MS = 5
 
 /**
  * Answers compressed once - stored pages, and the copies of kept pages - so
@@ -42,55 +43,55 @@ const PEEK_MS = 5;
  * a count, a site with more stored files than the count recompressed on
  * every request once it was past it; and a count says nothing about memory.
  */
-const stored = new Map<string, Uint8Array>();
-let storedBytes = 0;
+const stored = new Map<string, Uint8Array>()
+let storedBytes = 0
 
-const STORED_BYTES = 32 * 1024 * 1024;
-const STORED_ENTRIES = 10_000;
+const STORED_BYTES = 32 * 1024 * 1024
+const STORED_ENTRIES = 10_000
 
 function storedGet(key: string): Uint8Array | undefined {
-  const bytes = stored.get(key);
+  const bytes = stored.get(key)
 
-  if (bytes === undefined) return undefined;
+  if (bytes === undefined) return undefined
 
   // Re-inserted, so the Map's order is least recently used first.
-  stored.delete(key);
-  stored.set(key, bytes);
+  stored.delete(key)
+  stored.set(key, bytes)
 
-  return bytes;
+  return bytes
 }
 
 function storedSet(key: string, bytes: Uint8Array): void {
-  const size = key.length + bytes.byteLength;
-  const had = stored.get(key);
+  const size = key.length + bytes.byteLength
+  const had = stored.get(key)
 
   if (had !== undefined) {
-    stored.delete(key);
-    storedBytes -= key.length + had.byteLength;
+    stored.delete(key)
+    storedBytes -= key.length + had.byteLength
   }
 
-  if (size > STORED_BYTES) return;
+  if (size > STORED_BYTES) return
 
-  stored.set(key, bytes);
-  storedBytes += size;
+  stored.set(key, bytes)
+  storedBytes += size
 
   while (storedBytes > STORED_BYTES || stored.size > STORED_ENTRIES) {
-    const [oldest, held] = stored.entries().next().value!;
+    const [oldest, held] = stored.entries().next().value!
 
-    stored.delete(oldest);
-    storedBytes -= oldest.length + held.byteLength;
+    stored.delete(oldest)
+    storedBytes -= oldest.length + held.byteLength
   }
 }
 
 function acceptsGzip(request: Request): boolean {
-  const accept = request.headers.get("accept-encoding") ?? "";
+  const accept = request.headers.get('accept-encoding') ?? ''
 
-  return /(?:^|,)\s*(?:gzip|\*)\s*(?:;\s*q=(?!0(?:\.0*)?\s*(?:,|$)))?/i.test(accept);
+  return /(?:^|,)\s*(?:gzip|\*)\s*(?:;\s*q=(?!0(?:\.0*)?\s*(?:,|$)))?/i.test(accept)
 }
 
 /** Whether this answer is one to compress at all. */
 export function shouldCompress(request: Request, response: Response): boolean {
-  return wouldCompress(request, response) && response.body !== null;
+  return wouldCompress(request, response) && response.body !== null
 }
 
 /**
@@ -100,38 +101,38 @@ export function shouldCompress(request: Request, response: Response): boolean {
  * bytes are in hand - and building it was most of what serving one cost.
  */
 function wouldCompress(request: Request, response: Response): boolean {
-  if (request.method === "HEAD") return false;
-  if (response.status === 204 || response.status === 304 || response.status < 200) return false;
-  if (response.headers.has("content-encoding")) return false;
-  if (/\bno-transform\b/i.test(response.headers.get("cache-control") ?? "")) return false;
-  const type = response.headers.get("content-type") ?? "";
+  if (request.method === 'HEAD') return false
+  if (response.status === 204 || response.status === 304 || response.status < 200) return false
+  if (response.headers.has('content-encoding')) return false
+  if (/\bno-transform\b/i.test(response.headers.get('cache-control') ?? '')) return false
+  const type = response.headers.get('content-type') ?? ''
 
-  if (!COMPRESSIBLE.test(type)) return false;
+  if (!COMPRESSIBLE.test(type)) return false
   // A stream of events is text, and must not be compressed: each message is
   // a few bytes that has to reach the browser the moment it is written, and
   // a compressor between them delivered nothing at all - not even headers -
   // to a browser that sent Accept-Encoding: gzip, which is every browser.
-  if (/^text\/event-stream\b/i.test(type)) return false;
+  if (/^text\/event-stream\b/i.test(type)) return false
 
-  const length = Number(response.headers.get("content-length"));
+  const length = Number(response.headers.get('content-length'))
 
-  if (Number.isFinite(length) && length > 0 && length < MIN_BYTES) return false;
+  if (Number.isFinite(length) && length > 0 && length < MIN_BYTES) return false
 
-  return acceptsGzip(request);
+  return acceptsGzip(request)
 }
 
 function withEncoding(response: Response, body: BodyInit): Response {
-  const headers = new Headers(response.headers);
+  const headers = new Headers(response.headers)
 
-  headers.set("Content-Encoding", "gzip");
-  headers.delete("Content-Length");
+  headers.set('Content-Encoding', 'gzip')
+  headers.delete('Content-Length')
 
-  const vary = headers.get("Vary");
+  const vary = headers.get('Vary')
 
-  if (!vary) headers.set("Vary", "Accept-Encoding");
-  else if (!/\baccept-encoding\b/i.test(vary) && vary.trim() !== "*") headers.set("Vary", vary + ", Accept-Encoding");
+  if (!vary) headers.set('Vary', 'Accept-Encoding')
+  else if (!/\baccept-encoding\b/i.test(vary) && vary.trim() !== '*') headers.set('Vary', vary + ', Accept-Encoding')
 
-  return new Response(body, { status: response.status, statusText: response.statusText, headers });
+  return new Response(body, { status: response.status, statusText: response.statusText, headers })
 }
 
 /**
@@ -142,31 +143,27 @@ function withEncoding(response: Response, body: BodyInit): Response {
  * once and kept; everything else is streamed through the compressor as it
  * is produced.
  */
-export async function compressed(
-  request: Request,
-  response: Response,
-  storedKey?: string,
-): Promise<Response> {
-  if (!wouldCompress(request, response)) return response;
+export async function compressed(request: Request, response: Response, storedKey?: string): Promise<Response> {
+  if (!wouldCompress(request, response)) return response
 
   if (storedKey !== undefined) {
-    const bytes = storedGet(storedKey);
+    const bytes = storedGet(storedKey)
 
-    if (bytes) return withEncoding(response, bytes as unknown as BodyInit);
+    if (bytes) return withEncoding(response, bytes as unknown as BodyInit)
   }
 
-  if (response.body === null) return response;
+  if (response.body === null) return response
 
-  const gzip = await deflate();
+  const gzip = await deflate()
 
-  if (!gzip) return response;
+  if (!gzip) return response
 
   if (storedKey !== undefined) {
-    const bytes = await gzip.whole(new Uint8Array(await response.arrayBuffer()));
+    const bytes = await gzip.whole(new Uint8Array(await response.arrayBuffer()))
 
-    storedSet(storedKey, bytes);
+    storedSet(storedKey, bytes)
 
-    return withEncoding(response, bytes as unknown as BodyInit);
+    return withEncoding(response, bytes as unknown as BodyInit)
   }
 
   // A Response made from a string or JSON carries no Content-Length for the
@@ -179,32 +176,32 @@ export async function compressed(
   // first byte. After it, only PEEK_MS: a body still being written after
   // that is a stream, and a stream is compressed from its first chunk - its
   // shell must not wait for the rest of it to decide a question of size.
-  const reader = response.body!.getReader();
-  const peeked: Uint8Array[] = [];
-  let size = 0;
-  let ended = false;
+  const reader = response.body!.getReader()
+  const peeked: Uint8Array[] = []
+  let size = 0
+  let ended = false
   // A read that lost the race is still a read: the next chunk is its, and
   // asking again would skip one.
-  let pending: ReturnType<typeof reader.read> | null = null;
+  let pending: ReturnType<typeof reader.read> | null = null
 
   while (size < MIN_BYTES) {
-    const read = pending ?? reader.read();
+    const read = pending ?? reader.read()
 
-    pending = read;
+    pending = read
 
-    const result = size === 0 ? await read : await within(read, PEEK_MS);
+    const result = size === 0 ? await read : await within(read, PEEK_MS)
 
-    if (result === null) break;
+    if (result === null) break
 
-    pending = null;
+    pending = null
 
     if (result.done) {
-      ended = true;
-      break;
+      ended = true
+      break
     }
 
-    peeked.push(result.value);
-    size += result.value.byteLength;
+    peeked.push(result.value)
+    size += result.value.byteLength
   }
 
   if (ended) {
@@ -212,66 +209,66 @@ export async function compressed(
       status: response.status,
       statusText: response.statusText,
       headers: response.headers,
-    });
+    })
   }
 
   const rest = new ReadableStream<Uint8Array>({
     start(controller) {
-      for (const chunk of peeked) controller.enqueue(chunk);
+      for (const chunk of peeked) controller.enqueue(chunk)
     },
     async pull(controller) {
-      const read = pending ?? reader.read();
+      const read = pending ?? reader.read()
 
-      pending = null;
+      pending = null
 
-      const { done, value } = await read;
+      const { done, value } = await read
 
-      if (done) controller.close();
-      else controller.enqueue(value);
+      if (done) controller.close()
+      else controller.enqueue(value)
     },
     cancel(reason) {
-      return reader.cancel(reason);
+      return reader.cancel(reason)
     },
-  });
+  })
 
-  return withEncoding(response, gzip.stream(rest));
+  return withEncoding(response, gzip.stream(rest))
 }
 
 /** What the promise settles with, or null if it has not within `ms`. */
 async function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined
 
   try {
     return await Promise.race([
       promise,
       new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), ms);
+        timer = setTimeout(() => resolve(null), ms)
       }),
-    ]);
+    ])
   } finally {
-    clearTimeout(timer);
+    clearTimeout(timer)
   }
 }
 
 function concat(chunks: Uint8Array[], size: number): Uint8Array {
-  const out = new Uint8Array(size);
-  let at = 0;
+  const out = new Uint8Array(size)
+  let at = 0
 
   for (const chunk of chunks) {
-    out.set(chunk, at);
-    at += chunk.byteLength;
+    out.set(chunk, at)
+    at += chunk.byteLength
   }
 
-  return out;
+  return out
 }
 
 /** For a test, or a redeploy that reuses the process: forget the stored bytes. */
 export function forgetCompressed(): void {
-  stored.clear();
-  storedBytes = 0;
+  stored.clear()
+  storedBytes = 0
 }
 
 /** For a test: how many answers are held compressed, and their size. */
 export function compressedHeld(): { entries: number; bytes: number } {
-  return { entries: stored.size, bytes: storedBytes };
+  return { entries: stored.size, bytes: storedBytes }
 }

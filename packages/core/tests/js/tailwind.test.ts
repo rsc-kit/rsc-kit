@@ -140,7 +140,7 @@ export default { plugins: [tailwindcss(), rscKit({ sourceDir: process.env.FIXTUR
 
     expect(proc.exitCode).toBe(0)
     // Still succeeds - but it says why the page will arrive unstyled.
-    expect(proc.stderr.toString()).toContain("imports Tailwind with no @source covering")
+    expect(proc.stderr.toString()).toContain('imports Tailwind with no @source covering')
 
     const assets = join(buildDir, 'dist/client/assets')
     const css = readdirSync(assets)

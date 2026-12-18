@@ -3,10 +3,27 @@ import Link from '@rsc-kit/core/Link'
 import { Copy, LayoutDashboard, Plus, Table2 } from 'lucide-react'
 import { format } from '../admin/messages.js'
 import { here } from '../dates.js'
-import type { BrandProps, CellProps, DashboardProps, FormProps, IndexProps, LoadingProps, PluginsProps, ShellProps } from '../admin/theme.js'
+import type {
+  BrandProps,
+  CellProps,
+  DashboardProps,
+  FormProps,
+  IndexProps,
+  LoadingProps,
+  PluginsProps,
+  ShellProps,
+} from '../admin/theme.js'
 import { Badge } from './components/ui/badge.js'
 import { Button } from './components/ui/button.js'
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './components/ui/card.js'
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from './components/ui/card.js'
 import { Separator } from './components/ui/separator.js'
 import {
   Sidebar,
@@ -90,7 +107,15 @@ export function Brand({ href, title, logo }: BrandProps) {
   )
 }
 
-function Heading({ title, description, action }: { title: string; description?: string | undefined; action?: ReactNode }) {
+function Heading({
+  title,
+  description,
+  action,
+}: {
+  title: string
+  description?: string | undefined
+  action?: ReactNode
+}) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="space-y-1">
@@ -108,11 +133,17 @@ export function Dashboard({ description, counts, widgets, messages }: DashboardP
       <Heading title={messages.dashboard} description={description} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {counts.map(({ name, label, href, total, locale, icon }) => (
-          <Link key={name} href={href as never} className="rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          <Link
+            key={name}
+            href={href as never}
+            className="rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
             <Card className="transition-colors hover:bg-muted/50">
               <CardHeader>
                 <CardDescription>{label}</CardDescription>
-                <CardTitle className="text-3xl font-semibold tabular-nums">{total === null ? '—' : total.toLocaleString(locale ?? messages.locale)}</CardTitle>
+                <CardTitle className="text-3xl font-semibold tabular-nums">
+                  {total === null ? '—' : total.toLocaleString(locale ?? messages.locale)}
+                </CardTitle>
                 <CardAction className="text-muted-foreground [&_svg]:size-4">{icon ?? <Table2 />}</CardAction>
               </CardHeader>
             </Card>
@@ -156,7 +187,13 @@ export function Index({ title, description, create, table, actions, messages }: 
                   busy={messages.working}
                   variant="outline"
                   {...(action.destructive
-                    ? { confirm: { title: format(messages.confirmResourceAction, { label: action.label }), description: messages.confirmUndone, cancel: messages.cancel } }
+                    ? {
+                        confirm: {
+                          title: format(messages.confirmResourceAction, { label: action.label }),
+                          description: messages.confirmUndone,
+                          cancel: messages.cancel,
+                        },
+                      }
                     : {})}
                 />
               ))}
@@ -195,7 +232,15 @@ export function Form({ title, description, preview, duplicate, messages, ...form
                   {messages.duplicate}
                 </Button>
               )}
-              {preview && <ActionButton action={preview} label={messages.preview} busy={messages.opening} variant="outline" leaves />}
+              {preview && (
+                <ActionButton
+                  action={preview}
+                  label={messages.preview}
+                  busy={messages.opening}
+                  variant="outline"
+                  leaves
+                />
+              )}
             </div>
           )
         }
@@ -265,7 +310,12 @@ export function Plugins({ description, allowed, review, reviewing, installed, me
                 <CardDescription>{plugin.description}</CardDescription>
                 {plugin.uninstall && (
                   <CardAction>
-                    <ActionButton action={plugin.uninstall} label={messages.uninstall} busy={messages.removing} variant="outline" />
+                    <ActionButton
+                      action={plugin.uninstall}
+                      label={messages.uninstall}
+                      busy={messages.removing}
+                      variant="outline"
+                    />
                   </CardAction>
                 )}
               </CardHeader>
@@ -287,7 +337,12 @@ export function Plugins({ description, allowed, review, reviewing, installed, me
                     <p className="text-sm">{messages.pluginSecretHelp}</p>
                     <SecretField installation={plugin.secret.installation} secret={plugin.secret.secret} />
                     <div>
-                      <ActionButton action={plugin.secret.copied} label={messages.secretCopied} busy={messages.saving} variant="outline" />
+                      <ActionButton
+                        action={plugin.secret.copied}
+                        label={messages.secretCopied}
+                        busy={messages.saving}
+                        variant="outline"
+                      />
                     </div>
                   </div>
                 )}
@@ -300,7 +355,9 @@ export function Plugins({ description, allowed, review, reviewing, installed, me
         <Card className="max-w-2xl">
           <CardHeader>
             <CardTitle>{messages.installAPlugin}</CardTitle>
-            <CardDescription>{installed.length === 0 ? messages.nothingInstalled : messages.addAnother}</CardDescription>
+            <CardDescription>
+              {installed.length === 0 ? messages.nothingInstalled : messages.addAnother}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <ManifestForm action={review} />
@@ -321,9 +378,11 @@ function formatter<T extends Intl.NumberFormat | Intl.DateTimeFormat>(key: strin
   return formats.get(key) as T
 }
 
-const money = (locale: string, currency: string) => formatter(`money:${locale}:${currency}`, () => new Intl.NumberFormat(locale, { style: 'currency', currency }))
+const money = (locale: string, currency: string) =>
+  formatter(`money:${locale}:${currency}`, () => new Intl.NumberFormat(locale, { style: 'currency', currency }))
 // Keyed by zone, the server's included: a formatter made without one keeps the TZ it was made in.
-const date = (locale: string, zone: string) => formatter(`date:${locale}:${zone}`, () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: zone }))
+const date = (locale: string, zone: string) =>
+  formatter(`date:${locale}:${zone}`, () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: zone }))
 
 export function Cell({ format: shape, value, locale, currency = 'USD', messages }: CellProps) {
   locale ??= messages.locale
@@ -332,7 +391,9 @@ export function Cell({ format: shape, value, locale, currency = 'USD', messages 
     case 'money':
       return <span className="tabular-nums">{money(locale, currency).format(Number(value))}</span>
     case 'badge':
-      return value === null || value === undefined || value === '' ? null : <Badge variant="outline">{String(value)}</Badge>
+      return value === null || value === undefined || value === '' ? null : (
+        <Badge variant="outline">{String(value)}</Badge>
+      )
     case 'boolean':
       return <Badge variant={value ? 'default' : 'outline'}>{value ? messages.yes : messages.no}</Badge>
     case 'date': {
@@ -341,7 +402,11 @@ export function Cell({ format: shape, value, locale, currency = 'USD', messages 
       // UTC, it is shown in UTC, or a server behind UTC shows the day before.
       const plain = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
 
-      return Number.isNaN(at.getTime()) ? String(value ?? '') : <time dateTime={plain ? value : at.toISOString()}>{date(locale, plain ? 'UTC' : here()).format(at)}</time>
+      return Number.isNaN(at.getTime()) ? (
+        String(value ?? '')
+      ) : (
+        <time dateTime={plain ? value : at.toISOString()}>{date(locale, plain ? 'UTC' : here()).format(at)}</time>
+      )
     }
   }
 }

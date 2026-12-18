@@ -10,10 +10,13 @@ const dev = 'http://localhost:4620'
 const badge = (page: Page) => page.locator('rsc-kit-dev-render')
 
 async function open(page: Page): Promise<void> {
-  if ((await badge(page).locator('button').getAttribute('aria-expanded')) !== 'true') await badge(page).locator('button').click()
+  if ((await badge(page).locator('button').getAttribute('aria-expanded')) !== 'true')
+    await badge(page).locator('button').click()
 }
 
-test('the badge says a page that reads nothing is stored whole, and names the cookie a page reads - after a client navigation too', async ({ page }) => {
+test('the badge says a page that reads nothing is stored whole, and names the cookie a page reads - after a client navigation too', async ({
+  page,
+}) => {
   const violations: string[] = []
 
   await page.addInitScript(() => {

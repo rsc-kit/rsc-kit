@@ -26,35 +26,35 @@
 // this verbatim"; these are read as well as served — an icon's size decides
 // what goes in the manifest, and its presence decides what goes in the head.
 
-import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
-import { isAppleSplash, splashMedia } from "./appleSplash.js";
-import type { ShareImages, ShareKind } from "./shareImages.js";
+import { existsSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { isAppleSplash, splashMedia } from './appleSplash.js'
+import type { ShareImages, ShareKind } from './shareImages.js'
 
 /** One found file, and where it will be served from. */
 export interface AppAsset {
   /** The file's name in the app directory. */
-  file: string;
+  file: string
   /** The url it is served at. */
-  href: string;
+  href: string
 }
 
 export interface AppAssets {
-  favicon: AppAsset | null;
-  icons: AppAsset[];
-  appleIcon: AppAsset | null;
+  favicon: AppAsset | null
+  icons: AppAsset[]
+  appleIcon: AppAsset | null
   /** For the manifest's screenshots: wide for desktop, narrow for a phone. */
-  screenshots: AppAsset[];
+  screenshots: AppAsset[]
   /** iOS launch screens, each with the media query its size maps to. */
-  appleSplash: (AppAsset & { media: string | null })[];
+  appleSplash: (AppAsset & { media: string | null })[]
   /**
    * Share images by the folder they sit in, "" being app/ itself. The route
    * that shows one is found by walking up from its own folder.
    */
-  shareImages: Record<string, Partial<Record<ShareKind, AppAsset>>>;
+  shareImages: Record<string, Partial<Record<ShareKind, AppAsset>>>
 }
 
-const IMAGE = /\.(png|svg|jpg|jpeg|webp|gif|avif)$/i;
+const IMAGE = /\.(png|svg|jpg|jpeg|webp|gif|avif)$/i
 
 /**
  * Where these are served from.
@@ -64,7 +64,7 @@ const IMAGE = /\.(png|svg|jpg|jpeg|webp|gif|avif)$/i;
  * these, in either direction. The exception is the favicon, which browsers ask
  * for at `/favicon.ico` whatever any markup says.
  */
-export const ASSET_BASE = "/_app";
+export const ASSET_BASE = '/_app'
 
 /**
  * A file's path as a url path: each segment encoded, the slashes kept.
@@ -75,16 +75,16 @@ export const ASSET_BASE = "/_app";
  * untouched, so `icon-192.png` is `icon-192.png`.
  */
 export function assetHref(file: string): string {
-  return `${ASSET_BASE}/${file.split("/").map(encodeURIComponent).join("/")}`;
+  return `${ASSET_BASE}/${file.split('/').map(encodeURIComponent).join('/')}`
 }
 
 /** The file path a url path names, which is what the build writes and the dev server reads. */
 export function assetFile(href: string): string {
   try {
-    return decodeURIComponent(href);
+    return decodeURIComponent(href)
   } catch {
     // A stray % is not an encoding. Left as it came, it matches nothing.
-    return href;
+    return href
   }
 }
 
@@ -92,7 +92,7 @@ function assetsIn(dir: string, match: (name: string) => boolean): AppAsset[] {
   return readdirSync(dir)
     .filter(match)
     .sort()
-    .map((file) => ({ file, href: assetHref(file) }));
+    .map((file) => ({ file, href: assetHref(file) }))
 }
 
 /** What the app declared by putting a file where it could be found. */
@@ -105,43 +105,32 @@ export function appAssets(appDir: string): AppAssets {
       appleSplash: [],
       screenshots: [],
       shareImages: {},
-    };
+    }
   }
 
-  const names = readdirSync(appDir);
-  const has = (name: string) => names.includes(name);
+  const names = readdirSync(appDir)
+  const has = (name: string) => names.includes(name)
 
   return {
     // Served where a browser looks for it regardless of markup: a request for
     // /favicon.ico goes out whether or not a link tag exists, and answering it
     // from somewhere else means answering a 404 to the request that matters.
-    favicon: has("favicon.ico")
-      ? { file: "favicon.ico", href: "/favicon.ico" }
-      : null,
-    icons: assetsIn(
-      appDir,
-      (name) => /^icon[-\w]*/.test(name) && IMAGE.test(name),
-    ),
-    appleIcon:
-      assetsIn(
-        appDir,
-        (name) => /^apple-icon[-\w]*/.test(name) && IMAGE.test(name),
-      )[0] ?? null,
-    screenshots: assetsIn(appDir, (name) =>
-      /^screenshot-(wide|narrow)[-\w]*\.(png|jpe?g|webp)$/i.test(name),
-    ),
+    favicon: has('favicon.ico') ? { file: 'favicon.ico', href: '/favicon.ico' } : null,
+    icons: assetsIn(appDir, (name) => /^icon[-\w]*/.test(name) && IMAGE.test(name)),
+    appleIcon: assetsIn(appDir, (name) => /^apple-icon[-\w]*/.test(name) && IMAGE.test(name))[0] ?? null,
+    screenshots: assetsIn(appDir, (name) => /^screenshot-(wide|narrow)[-\w]*\.(png|jpe?g|webp)$/i.test(name)),
     appleSplash: assetsIn(appDir, isAppleSplash).map((asset) => ({
       ...asset,
       media: splashMedia(asset.file),
     })),
     shareImages: shareImagesIn(appDir),
-  };
+  }
 }
 
 const SHARE_FILES: Record<ShareKind, RegExp> = {
   openGraph: /^opengraph-image[-\w]*/,
   twitter: /^twitter-image[-\w]*/,
-};
+}
 
 /**
  * Folders that are not part of the url tree, so a file in one answers no route:
@@ -149,7 +138,7 @@ const SHARE_FILES: Record<ShareKind, RegExp> = {
  * and anything hidden.
  */
 function isRouteFolder(name: string): boolean {
-  return !/^(?:[._@]|\(\.{1,3}\))/.test(name) && name !== "node_modules";
+  return !/^(?:[._@]|\(\.{1,3}\))/.test(name) && name !== 'node_modules'
 }
 
 /**
@@ -159,36 +148,36 @@ function isRouteFolder(name: string): boolean {
  * folders may each have an opengraph-image.png and one flat /_app/ name would
  * make the second silently overwrite the first.
  */
-function shareImagesIn(appDir: string): AppAssets["shareImages"] {
-  const found: AppAssets["shareImages"] = {};
+function shareImagesIn(appDir: string): AppAssets['shareImages'] {
+  const found: AppAssets['shareImages'] = {}
 
   const walk = (folder: string): void => {
-    const dir = join(appDir, folder);
-    const entries = readdirSync(dir, { withFileTypes: true });
+    const dir = join(appDir, folder)
+    const entries = readdirSync(dir, { withFileTypes: true })
 
     for (const kind of Object.keys(SHARE_FILES) as ShareKind[]) {
       const name = entries
         .filter((e) => e.isFile() && SHARE_FILES[kind].test(e.name) && IMAGE.test(e.name))
         .map((e) => e.name)
-        .sort()[0];
+        .sort()[0]
 
       if (name) {
-        const file = folder === "" ? name : `${folder}/${name}`;
+        const file = folder === '' ? name : `${folder}/${name}`
 
-        (found[folder] ??= {})[kind] = { file, href: assetHref(file) };
+        ;(found[folder] ??= {})[kind] = { file, href: assetHref(file) }
       }
     }
 
     for (const entry of entries) {
       if (entry.isDirectory() && isRouteFolder(entry.name)) {
-        walk(folder === "" ? entry.name : `${folder}/${entry.name}`);
+        walk(folder === '' ? entry.name : `${folder}/${entry.name}`)
       }
     }
-  };
+  }
 
-  walk("");
+  walk('')
 
-  return found;
+  return found
 }
 
 /** The urls only, which is all a page being rendered needs of them. */
@@ -196,23 +185,21 @@ export function shareImageUrls(assets: AppAssets): ShareImages {
   return Object.fromEntries(
     Object.entries(assets.shareImages).map(([folder, kinds]) => [
       folder,
-      Object.fromEntries(
-        Object.entries(kinds).map(([kind, asset]) => [kind, asset.href]),
-      ),
+      Object.fromEntries(Object.entries(kinds).map(([kind, asset]) => [kind, asset.href])),
     ]),
-  );
+  )
 }
 
 export function typeOf(file: string): string {
-  const extension = file.slice(file.lastIndexOf(".") + 1).toLowerCase();
+  const extension = file.slice(file.lastIndexOf('.') + 1).toLowerCase()
 
-  return extension === "svg"
-    ? "image/svg+xml"
-    : extension === "jpg" || extension === "jpeg"
-      ? "image/jpeg"
-      : extension === "ico"
-        ? "image/x-icon"
-        : `image/${extension}`;
+  return extension === 'svg'
+    ? 'image/svg+xml'
+    : extension === 'jpg' || extension === 'jpeg'
+      ? 'image/jpeg'
+      : extension === 'ico'
+        ? 'image/x-icon'
+        : `image/${extension}`
 }
 
 /** Every asset found, favicon first: what the build copies and the dev server answers. */
@@ -224,7 +211,7 @@ export function allAppAssets(assets: AppAssets): AppAsset[] {
     ...assets.appleSplash,
     ...assets.screenshots,
     ...Object.values(assets.shareImages).flatMap((kinds) => Object.values(kinds)),
-  ];
+  ]
 }
 
 /**
@@ -232,53 +219,51 @@ export function allAppAssets(assets: AppAssets): AppAsset[] {
  * elements - the same on every page. The share images are not here: which one
  * a page shows depends on where the page is, and that is decided as it renders.
  */
-export function headTags(
-  assets: AppAssets,
-): { tag: "link" | "meta"; props: Record<string, string> }[] {
-  const tags: { tag: "link" | "meta"; props: Record<string, string> }[] = [];
+export function headTags(assets: AppAssets): { tag: 'link' | 'meta'; props: Record<string, string> }[] {
+  const tags: { tag: 'link' | 'meta'; props: Record<string, string> }[] = []
 
   if (assets.favicon) {
     tags.push({
-      tag: "link",
-      props: { rel: "icon", href: assets.favicon.href, type: "image/x-icon" },
-    });
+      tag: 'link',
+      props: { rel: 'icon', href: assets.favicon.href, type: 'image/x-icon' },
+    })
   }
 
   for (const icon of assets.icons) {
     // A maskable icon is for a launcher, padded for its mask; as a tab's icon
     // it would be the small one. It goes in the manifest and nowhere else.
-    if (/(^|-)maskable\b/i.test(icon.file)) continue;
+    if (/(^|-)maskable\b/i.test(icon.file)) continue
 
     tags.push({
-      tag: "link",
-      props: { rel: "icon", href: icon.href, type: typeOf(icon.file) },
-    });
+      tag: 'link',
+      props: { rel: 'icon', href: icon.href, type: typeOf(icon.file) },
+    })
   }
 
   if (assets.appleIcon) {
     tags.push({
-      tag: "link",
-      props: { rel: "apple-touch-icon", href: assets.appleIcon.href },
-    });
+      tag: 'link',
+      props: { rel: 'apple-touch-icon', href: assets.appleIcon.href },
+    })
   }
 
   // Only the sizes a device has: a query that matches nothing is bytes in
   // every page for no one, and the build names those files instead.
-  const splashes = assets.appleSplash.filter((splash) => splash.media !== null);
+  const splashes = assets.appleSplash.filter((splash) => splash.media !== null)
 
   for (const splash of splashes) {
     tags.push({
-      tag: "link",
-      props: { rel: "apple-touch-startup-image", href: splash.href, media: splash.media! },
-    });
+      tag: 'link',
+      props: { rel: 'apple-touch-startup-image', href: splash.href, media: splash.media! },
+    })
   }
 
   // Safari shows a launch screen only to an app launched from the home
   // screen as an app. Whoever put these in app/ meant that.
   if (splashes.length > 0) {
-    tags.push({ tag: "meta", props: { name: "mobile-web-app-capable", content: "yes" } });
-    tags.push({ tag: "meta", props: { name: "apple-mobile-web-app-capable", content: "yes" } });
+    tags.push({ tag: 'meta', props: { name: 'mobile-web-app-capable', content: 'yes' } })
+    tags.push({ tag: 'meta', props: { name: 'apple-mobile-web-app-capable', content: 'yes' } })
   }
 
-  return tags;
+  return tags
 }

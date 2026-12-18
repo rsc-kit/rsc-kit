@@ -13,8 +13,11 @@ export default defineCommand(async (_args, context) => {
 
   // Already aborted when the stop came before the command did: an `abort`
   // listener added now would wait for an event that has happened.
-  if (!signal.aborted) await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))
+  if (!signal.aborted)
+    await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))
 
   // Read now, not destructured above: it is undefined until the stop.
-  console.log(`work: stopped, deadline ${typeof context.deadline === 'number' && context.deadline > Date.now() ? 'set' : 'missing'}`)
+  console.log(
+    `work: stopped, deadline ${typeof context.deadline === 'number' && context.deadline > Date.now() ? 'set' : 'missing'}`,
+  )
 })

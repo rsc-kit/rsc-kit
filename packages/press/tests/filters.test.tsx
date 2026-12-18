@@ -18,7 +18,12 @@ import { memorySource } from '../src/memory'
 type Event = { id: number; message: string; at: string; level: 'info' | 'error'; siteId: number }
 type Site = { id: number; name: string }
 
-const eventForm = z.object({ message: z.string(), at: z.string(), level: z.enum(['info', 'error']), siteId: z.number() })
+const eventForm = z.object({
+  message: z.string(),
+  at: z.string(),
+  level: z.enum(['info', 'error']),
+  siteId: z.number(),
+})
 const siteForm = z.object({ name: z.string() })
 
 const seed: Event[] = [
@@ -28,8 +33,15 @@ const seed: Event[] = [
 ]
 
 function resources(filters: ResourceDefinition<Event, typeof eventForm>['filters'], asked: ListQuery[] = []) {
-  const source = memorySource<Event, z.infer<typeof eventForm>>(seed.map((row) => ({ ...row })), 'id', (id, values) => ({ id, ...values }))
-  const recorded = { ...source, list: (query: ListQuery, context: { tenant: null }) => (asked.push(query), source.list(query, context)) }
+  const source = memorySource<Event, z.infer<typeof eventForm>>(
+    seed.map((row) => ({ ...row })),
+    'id',
+    (id, values) => ({ id, ...values }),
+  )
+  const recorded = {
+    ...source,
+    list: (query: ListQuery, context: { tenant: null }) => (asked.push(query), source.list(query, context)),
+  }
 
   return [
     defineResource<Event>()({
@@ -46,7 +58,14 @@ function resources(filters: ResourceDefinition<Event, typeof eventForm>['filters
       name: 'sites',
       key: 'id',
       title: 'name',
-      source: memorySource<Site, z.infer<typeof siteForm>>([{ id: 1, name: 'Blog' }, { id: 2, name: 'Shop' }], 'id', (id, values) => ({ id, ...values })),
+      source: memorySource<Site, z.infer<typeof siteForm>>(
+        [
+          { id: 1, name: 'Blog' },
+          { id: 2, name: 'Shop' },
+        ],
+        'id',
+        (id, values) => ({ id, ...values }),
+      ),
       table: (col) => [col.text('name')],
       form: siteForm,
     }),
@@ -55,7 +74,11 @@ function resources(filters: ResourceDefinition<Event, typeof eventForm>['filters
 
 const visit = <T,>(run: () => Promise<T>) => withRequest(new Request('http://panel.test/admin'), () => withCache(run))
 
-async function tableOf(path: string, list: ReturnType<typeof resources>, search: Record<string, unknown>): Promise<TableProps> {
+async function tableOf(
+  path: string,
+  list: ReturnType<typeof resources>,
+  search: Record<string, unknown>,
+): Promise<TableProps> {
   const panel = definePanel({ theme, path, resources: list })
   // The section's boundary is the engine's; the panel's body is its child.
   const boundary = (panel.Table as (props: unknown) => ReactElement<{ children: ReactElement }>)({
@@ -64,7 +87,8 @@ async function tableOf(path: string, list: ReturnType<typeof resources>, search:
   })
   const body = boundary.props.children
 
-  return (await visit(async () => (body.type as (props: unknown) => Promise<ReactElement<TableProps>>)(body.props))).props
+  return (await visit(async () => (body.type as (props: unknown) => Promise<ReactElement<TableProps>>)(body.props)))
+    .props
 }
 
 describe('filterQuery', () => {
@@ -75,7 +99,9 @@ describe('filterQuery', () => {
   ]
 
   test('tells a select as it is, text under contains, a range under between', () => {
-    expect(filterQuery(filters, { level: 'error', message: 'deploy', at: '2026-12-01..2026-12-06', other: 'x' })).toEqual({
+    expect(
+      filterQuery(filters, { level: 'error', message: 'deploy', at: '2026-12-01..2026-12-06', other: 'x' }),
+    ).toEqual({
       filters: { level: 'error' },
       contains: { message: 'deploy' },
       between: { at: { from: '2026-12-01', to: '2026-12-06' } },
@@ -95,7 +121,11 @@ describe('a table with text, date range and relation filters', () => {
     const list = resources(['level', { key: 'message', type: 'text' }, { key: 'at', type: 'dateRange' }], asked)
     const table = await tableOf('/f1', list, { message: 'DEPLOY', at: '2026-12-02..2026-12-31' })
 
-    expect(asked[0]).toMatchObject({ filters: {}, contains: { message: 'DEPLOY' }, between: { at: { from: '2026-12-02', to: '2026-12-31' } } })
+    expect(asked[0]).toMatchObject({
+      filters: {},
+      contains: { message: 'DEPLOY' },
+      between: { at: { from: '2026-12-02', to: '2026-12-31' } },
+    })
     expect(table.rows.map((row) => row.id)).toEqual(['2'])
     expect(table.query.filters).toEqual({ message: 'DEPLOY', at: '2026-12-02..2026-12-31' })
     expect(table.filters.map((filter) => [filter.key, filter.type, filter.label])).toEqual([
@@ -109,16 +139,45 @@ describe('a table with text, date range and relation filters', () => {
     const list = resources([{ key: 'siteId', type: 'relation' }])
     const table = await tableOf('/f2', list, { siteId: '2' })
 
-    expect(table.filters).toEqual([{ key: 'siteId', label: 'Site', type: 'select', relation: 'sites', options: [{ value: '1', label: 'Blog' }, { value: '2', label: 'Shop' }] }])
+    expect(table.filters).toEqual([
+      {
+        key: 'siteId',
+        label: 'Site',
+        type: 'select',
+        relation: 'sites',
+        options: [
+          { value: '1', label: 'Blog' },
+          { value: '2', label: 'Shop' },
+        ],
+      },
+    ])
     expect(table.rows.map((row) => row.id)).toEqual(['3'])
   })
 
   test('is checked when the resource is defined', () => {
-    expect(() =>
-      defineResource<Event>()({ name: 'bad', key: 'id', title: 'message', source: memorySource<Event, never>([], 'id', () => seed[0]!), table: (col) => [col.text('message')], form: eventForm, filters: [{ key: 'message', type: 'relation' }] }).filters,
+    expect(
+      () =>
+        defineResource<Event>()({
+          name: 'bad',
+          key: 'id',
+          title: 'message',
+          source: memorySource<Event, never>([], 'id', () => seed[0]!),
+          table: (col) => [col.text('message')],
+          form: eventForm,
+          filters: [{ key: 'message', type: 'relation' }],
+        }).filters,
     ).toThrow('the relation filter message needs a relation')
-    expect(() =>
-      defineResource<Event>()({ name: 'bad2', key: 'id', title: 'message', source: memorySource<Event, never>([], 'id', () => seed[0]!), table: (col) => [col.text('message')], form: eventForm, filters: [{ key: 'message', type: 'range' as never }] }).filters,
-    ).toThrow("type is select, relation, text or dateRange")
+    expect(
+      () =>
+        defineResource<Event>()({
+          name: 'bad2',
+          key: 'id',
+          title: 'message',
+          source: memorySource<Event, never>([], 'id', () => seed[0]!),
+          table: (col) => [col.text('message')],
+          form: eventForm,
+          filters: [{ key: 'message', type: 'range' as never }],
+        }).filters,
+    ).toThrow('type is select, relation, text or dateRange')
   })
 })

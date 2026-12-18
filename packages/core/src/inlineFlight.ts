@@ -22,10 +22,10 @@
 //
 // Read in the browser by js/inlinePayload.ts.
 
-const encoder = new TextEncoder();
+const encoder = new TextEncoder()
 
 /** One chunk of the payload, as data. */
-const BLOCK = '<script type="application/json" data-rsc>';
+const BLOCK = '<script type="application/json" data-rsc>'
 
 /**
  * What ends every write that ends in a block. The reader takes a block once
@@ -33,11 +33,11 @@ const BLOCK = '<script type="application/json" data-rsc>';
  * then its text may still be arriving. A block written just before the
  * stream waits on a slow hole would otherwise sit unread until the hole came.
  */
-const PAST = "<!---->";
+const PAST = '<!---->'
 
 /** The block that declares the payload is coming, and what the page is built from. */
 export function inlineFlightStart(layouts: string): string {
-  return `<script type="application/json" data-rsc="l">${script(layouts)}</script>${PAST}`;
+  return `<script type="application/json" data-rsc="l">${script(layouts)}</script>${PAST}`
 }
 
 /**
@@ -49,15 +49,15 @@ export function inlineFlightStart(layouts: string): string {
  * so the payload - is complete.
  */
 export const READ_BLOCKS =
-  "(function(){var d=document,p=[];" +
+  '(function(){var d=document,p=[];' +
   "function r(){for(var s;(s=p[0])&&(s.nextSibling||d.readyState!=='loading');){p.shift();" +
-  "var v=JSON.parse(s.textContent),q=self.__rsc_f=self.__rsc_f||[];" +
+  'var v=JSON.parse(s.textContent),q=self.__rsc_f=self.__rsc_f||[];' +
   "if(s.getAttribute('data-rsc')==='l')self.__rsc_l=v;else q.push(v)}}" +
   "function a(n){n.nodeName==='SCRIPT'&&n.hasAttribute('data-rsc')&&p.push(n)}" +
   "d.querySelectorAll('script[data-rsc]').forEach(a);" +
-  "var o=new MutationObserver(function(m){for(var i=0;i<m.length;i++)m[i].addedNodes.forEach(a);r()});" +
-  "o.observe(d,{childList:true,subtree:true});" +
-  "d.addEventListener('DOMContentLoaded',function(){o.disconnect();r()});r()})();";
+  'var o=new MutationObserver(function(m){for(var i=0;i<m.length;i++)m[i].addedNodes.forEach(a);r()});' +
+  'o.observe(d,{childList:true,subtree:true});' +
+  "d.addEventListener('DOMContentLoaded',function(){o.disconnect();r()});r()})();"
 
 /**
  * The HTML with the payload interleaved, and an end marker once both have
@@ -68,97 +68,97 @@ export const READ_BLOCKS =
 export function inlineFlight(
   html: ReadableStream<Uint8Array>,
   flight: ReadableStream<Uint8Array>,
-  prelude = "",
+  prelude = '',
 ): ReadableStream<Uint8Array> {
-  const htmlReader = html.getReader();
-  const flightReader = flight.getReader();
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  let pending: string[] = prelude ? [prelude] : [];
-  let scheduled: ReturnType<typeof setTimeout> | null = null;
-  let flightDone = false;
-  let htmlDone = false;
-  let closed = false;
+  const htmlReader = html.getReader()
+  const flightReader = flight.getReader()
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  let pending: string[] = prelude ? [prelude] : []
+  let scheduled: ReturnType<typeof setTimeout> | null = null
+  let flightDone = false
+  let htmlDone = false
+  let closed = false
 
   return new ReadableStream<Uint8Array>({
     start(controller) {
       const flush = () => {
-        scheduled = null;
+        scheduled = null
 
-        if (closed) return;
+        if (closed) return
         if (pending.length) {
-          controller.enqueue(encoder.encode(pending.join("") + PAST));
-          pending = [];
+          controller.enqueue(encoder.encode(pending.join('') + PAST))
+          pending = []
         }
         if (flightDone && htmlDone) {
-          closed = true;
-          controller.enqueue(encoder.encode(`${BLOCK}null</script>${PAST}`));
-          controller.close();
+          closed = true
+          controller.enqueue(encoder.encode(`${BLOCK}null</script>${PAST}`))
+          controller.close()
         }
-      };
+      }
       // After the task React is flushing in, so never between its pieces.
       const later = () => {
-        scheduled ??= setTimeout(flush, 0);
-      };
+        scheduled ??= setTimeout(flush, 0)
+      }
 
       const readHtml = async () => {
         for (;;) {
-          const { done, value } = await htmlReader.read();
+          const { done, value } = await htmlReader.read()
 
-          if (done) break;
-          if (!closed) controller.enqueue(value);
+          if (done) break
+          if (!closed) controller.enqueue(value)
           // Anything the payload had waiting goes after this flush, not in it.
-          if (pending.length) later();
+          if (pending.length) later()
         }
-        htmlDone = true;
-        later();
-      };
+        htmlDone = true
+        later()
+      }
 
       const readFlight = async () => {
         for (;;) {
-          const { done, value } = await flightReader.read();
+          const { done, value } = await flightReader.read()
 
-          if (done) break;
-          pending.push(`${BLOCK}${chunk(value)}</script>`);
-          later();
+          if (done) break
+          pending.push(`${BLOCK}${chunk(value)}</script>`)
+          later()
         }
         // A character split across the last two chunks would be held here.
-        const tail = decoder.decode();
+        const tail = decoder.decode()
 
-        if (tail) pending.push(`${BLOCK}${script(tail)}</script>`);
-        flightDone = true;
-        later();
-      };
+        if (tail) pending.push(`${BLOCK}${script(tail)}</script>`)
+        flightDone = true
+        later()
+      }
 
       const fail = (error: unknown) => {
-        if (closed) return;
-        closed = true;
-        void htmlReader.cancel(error).catch(() => {});
-        void flightReader.cancel(error).catch(() => {});
-        controller.error(error);
-      };
+        if (closed) return
+        closed = true
+        void htmlReader.cancel(error).catch(() => {})
+        void flightReader.cancel(error).catch(() => {})
+        controller.error(error)
+      }
 
-      readHtml().catch(fail);
-      readFlight().catch(fail);
+      readHtml().catch(fail)
+      readFlight().catch(fail)
     },
     cancel(reason) {
-      closed = true;
-      if (scheduled) clearTimeout(scheduled);
-      void htmlReader.cancel(reason).catch(() => {});
-      void flightReader.cancel(reason).catch(() => {});
+      closed = true
+      if (scheduled) clearTimeout(scheduled)
+      void htmlReader.cancel(reason).catch(() => {})
+      void flightReader.cancel(reason).catch(() => {})
     },
-  });
+  })
 
   // Text as a string, which compresses with the page. A chunk that is not
   // UTF-8 - a typed array in the payload - goes as base64.
   function chunk(value: Uint8Array): string {
     try {
-      return script(decoder.decode(value, { stream: true }));
+      return script(decoder.decode(value, { stream: true }))
     } catch {
-      let binary = "";
+      let binary = ''
 
-      for (const byte of value) binary += String.fromCharCode(byte);
+      for (const byte of value) binary += String.fromCharCode(byte)
 
-      return `{"b":${script(btoa(binary))}}`;
+      return `{"b":${script(btoa(binary))}}`
     }
   }
 }
@@ -169,7 +169,7 @@ export function inlineFlight(
  */
 function script(text: string): string {
   return JSON.stringify(text)
-    .replace(/</g, "\\u003c")
-    .replace(/\u2028/g, "\\u2028")
-    .replace(/\u2029/g, "\\u2029");
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
 }

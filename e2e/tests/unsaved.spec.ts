@@ -50,7 +50,7 @@ test('nothing typed, nothing asked', async ({ page }) => {
   expect(seen).toEqual([])
 })
 
-test('a plain anchor and a reload are the browser\'s to ask about', async ({ page }) => {
+test("a plain anchor and a reload are the browser's to ask about", async ({ page }) => {
   const { seen } = dialogs(page)
 
   await typed(page, '/unsaved')
@@ -77,7 +77,9 @@ test('back asks nothing, and the form it left still has what was typed, and stil
 
   await typed(page, '/unsaved')
   // Left through the router, then returned to: the page was held.
-  await page.evaluate(() => void (window as never as { __rsc_navigate(url: string): Promise<void> }).__rsc_navigate('/about'))
+  await page.evaluate(
+    () => void (window as never as { __rsc_navigate(url: string): Promise<void> }).__rsc_navigate('/about'),
+  )
   await expect(heading(page)).toHaveText('About')
   await page.goBack()
   await expect(page.locator('#title:visible')).toHaveValue('Lamps')

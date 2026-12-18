@@ -18,7 +18,10 @@ assertServerRuntime('guardNotFound.test.ts')
 const route = (url: string, component: string) => ({
   url,
   component,
-  segments: url.slice(1).split('/').map((value) => ({ type: 'static', value })),
+  segments: url
+    .slice(1)
+    .split('/')
+    .map((value) => ({ type: 'static', value })),
   layouts: ['app/layout'],
   middleware: ['app/admin/middleware'],
   loadings: [],
@@ -35,7 +38,10 @@ const manifest = () =>
     apis: [
       {
         name: 'app/admin/export/route',
-        segments: [{ type: 'static', value: 'admin' }, { type: 'static', value: 'export' }],
+        segments: [
+          { type: 'static', value: 'admin' },
+          { type: 'static', value: 'export' },
+        ],
         methods: ['GET'],
         middleware: ['app/admin/middleware'],
       },

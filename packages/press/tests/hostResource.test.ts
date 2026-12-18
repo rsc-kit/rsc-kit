@@ -20,7 +20,8 @@ const calls: unknown[][] = []
 // What the build generates: stubs that call the backend by name.
 const usersStore = async (values: Record<string, unknown>) => {
   calls.push(['Users.store', values])
-  if (values.email === 'taken@example.com') throw new ActionValidationError({ email: ['The email has already been taken.'] })
+  if (values.email === 'taken@example.com')
+    throw new ActionValidationError({ email: ['The email has already been taken.'] })
 
   return { id: '9', ...values }
 }
@@ -63,7 +64,11 @@ const install = () => {
 }
 
 const source = () => {
-  const memory = memorySource<User, Record<string, unknown>>([{ id: '1', email: 'a@x.test', role: 'member' }], 'id', (id, values) => ({ id: String(id), ...values }) as User)
+  const memory = memorySource<User, Record<string, unknown>>(
+    [{ id: '1', email: 'a@x.test', role: 'member' }],
+    'id',
+    (id, values) => ({ id: String(id), ...values }) as User,
+  )
 
   return { list: memory.list, find: memory.find, delete: memory.delete }
 }
@@ -84,7 +89,11 @@ const teams = defineResource<{ id: string; name: string }>()({
   name: 'teams',
   key: 'id',
   title: 'name',
-  source: memorySource<{ id: string; name: string }, { name: string }>([{ id: 't1', name: 'Core' }], 'id', (id, values) => ({ id: String(id), name: values.name })),
+  source: memorySource<{ id: string; name: string }, { name: string }>(
+    [{ id: 't1', name: 'Core' }],
+    'id',
+    (id, values) => ({ id: String(id), name: values.name }),
+  ),
   table: (col) => [col.text('name')],
   form: z.object({ name: z.string() }),
 })
@@ -102,7 +111,7 @@ beforeEach(() => {
   install()
 })
 
-describe('a resource saved by the backend\'s actions', () => {
+describe("a resource saved by the backend's actions", () => {
   test('waits for the server entry, so it can be defined before it runs', () => {
     delete (globalThis as Record<symbol, unknown>)[KEY]
 
@@ -125,13 +134,28 @@ describe('a resource saved by the backend\'s actions', () => {
       ['role', true],
     ])
     expect(resource.fields.find((field) => field.name === 'team_id')?.relation).toBe('teams')
-    expect(resource.filters).toEqual([{ key: 'role', label: 'Role', type: 'select', options: [{ value: 'admin', label: 'Admin' }, { value: 'member', label: 'Member' }] }])
+    expect(resource.filters).toEqual([
+      {
+        key: 'role',
+        label: 'Role',
+        type: 'select',
+        options: [
+          { value: 'admin', label: 'Admin' },
+          { value: 'member', label: 'Member' },
+        ],
+      },
+    ])
   })
 
-  test('creates with the values alone, and updates with the record\'s key after them', async () => {
+  test("creates with the values alone, and updates with the record's key after them", async () => {
     definePanel({ theme, path: '/h1', resources: [users(), teams] })
 
-    await saveRecord('/h1', 'users', null, submit({ email: 'b@x.test', password: 'secret123', role: 'admin', team_id: 't1' })).catch(() => {})
+    await saveRecord(
+      '/h1',
+      'users',
+      null,
+      submit({ email: 'b@x.test', password: 'secret123', role: 'admin', team_id: 't1' }),
+    ).catch(() => {})
     await saveRecord('/h1', 'users', '1', submit({ email: 'c@x.test', password: '', role: 'member' })).catch(() => {})
 
     expect(calls).toEqual([
@@ -144,7 +168,12 @@ describe('a resource saved by the backend\'s actions', () => {
   test('a backend refusal lands under the fields', async () => {
     definePanel({ theme, path: '/h2', resources: [users(), teams] })
 
-    const refused = await saveRecord('/h2', 'users', null, submit({ email: 'taken@example.com', password: 'secret123', role: 'admin' })).catch((error: unknown) => error)
+    const refused = await saveRecord(
+      '/h2',
+      'users',
+      null,
+      submit({ email: 'taken@example.com', password: 'secret123', role: 'admin' }),
+    ).catch((error: unknown) => error)
 
     expect(refused).toBeInstanceOf(ActionValidationError)
     expect((refused as ActionValidationError).errors).toEqual({ email: ['The email has already been taken.'] })
@@ -153,7 +182,12 @@ describe('a resource saved by the backend\'s actions', () => {
   test('a relation the visitor cannot see is refused before the backend is asked', async () => {
     definePanel({ theme, path: '/h3', resources: [users(), teams] })
 
-    const refused = await saveRecord('/h3', 'users', null, submit({ email: 'd@x.test', password: 'secret123', role: 'admin', team_id: 'nope' })).catch((error: unknown) => error)
+    const refused = await saveRecord(
+      '/h3',
+      'users',
+      null,
+      submit({ email: 'd@x.test', password: 'secret123', role: 'admin', team_id: 'nope' }),
+    ).catch((error: unknown) => error)
 
     expect((refused as ActionValidationError).errors).toEqual({ team_id: ['Choose one of the listed teams.'] })
     expect(calls).toEqual([])

@@ -136,7 +136,16 @@ describe('the report the build leaves behind', () => {
     const { buildReport } = await import('../../src/buildReport')
     const report = JSON.parse(
       buildReport(
-        [{ url: '/orders', component: 'app/orders/page', type: 'blocked', reason: 'reads the request before anything can paint.', warning: null, clientJs: null }],
+        [
+          {
+            url: '/orders',
+            component: 'app/orders/page',
+            type: 'blocked',
+            reason: 'reads the request before anything can paint.',
+            warning: null,
+            clientJs: null,
+          },
+        ],
         [],
       ),
     )
@@ -156,9 +165,7 @@ describe('the report the build leaves behind', () => {
     })
 
     expect(
-      byInterest([of('/d', 'frozen'), of('/c', 'shell'), of('/b', 'blocked'), of('/a', 'error')]).map(
-        (r) => r.url,
-      ),
+      byInterest([of('/d', 'frozen'), of('/c', 'shell'), of('/b', 'blocked'), of('/a', 'error')]).map((r) => r.url),
     ).toEqual(['/a', '/b', '/c', '/d'])
   })
 })

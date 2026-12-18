@@ -66,7 +66,17 @@ export function QuickCreateSheet({
  * create page still - opened in a new tab, or followed without JavaScript -
  * and the sheet once the page can open one. The save refreshes the table.
  */
-export function QuickCreateLink({ href, label, quick, icon }: { href: string; label: string; quick: QuickCreate; icon?: ReactNode }) {
+export function QuickCreateLink({
+  href,
+  label,
+  quick,
+  icon,
+}: {
+  href: string
+  label: string
+  quick: QuickCreate
+  icon?: ReactNode
+}) {
   const [open, setOpen] = useState(false)
   const opens = (event: MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return

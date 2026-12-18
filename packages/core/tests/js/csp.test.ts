@@ -68,14 +68,16 @@ describe('inlineHashes', () => {
 describe('extend', () => {
   // The policy as checked, before each page's own script-src and style-src.
   const written = (options: { extend?: Record<string, string | string[]> }) =>
-    normaliseContentSecurityPolicy(options)!.directives.map(([name, sources]) => [name, ...sources].join(' ')).join('; ')
+    normaliseContentSecurityPolicy(options)!
+      .directives.map(([name, sources]) => [name, ...sources].join(' '))
+      .join('; ')
   const extended = (extend: Record<string, string | string[]>) => written({ extend })
   const DEFAULT = "default-src 'self'; base-uri 'self'; object-src 'none'; style-src-attr 'unsafe-inline'"
 
   test("keeps the default, and a directive it doesn't name starts from its fallback", () => {
-    expect(extended({ 'script-src': 'https://a.example', 'frame-src': ['https://a.example', 'https://b.example'] })).toBe(
-      `${DEFAULT}; script-src 'self' https://a.example; frame-src 'self' https://a.example https://b.example`,
-    )
+    expect(
+      extended({ 'script-src': 'https://a.example', 'frame-src': ['https://a.example', 'https://b.example'] }),
+    ).toBe(`${DEFAULT}; script-src 'self' https://a.example; frame-src 'self' https://a.example https://b.example`)
   })
 
   test('empty is the default', () => {
@@ -91,11 +93,15 @@ describe('extend', () => {
   test('a fallback that is extended too is inherited as extended, whichever is written first', () => {
     const tail = "script-src-elem 'self' https://a.example https://b.example; script-src 'self' https://a.example"
 
-    expect(extended({ 'script-src-elem': 'https://b.example', 'script-src': 'https://a.example' })).toBe(`${DEFAULT}; ${tail}`)
-    expect(extended({ 'img-src': 'data:', 'default-src': 'https://a.example' })).toContain("img-src 'self' https://a.example data:")
-    expect(extended({ 'worker-src': 'blob:', 'child-src': 'https://c.example', 'script-src': 'https://a.example' })).toContain(
-      "worker-src 'self' https://c.example blob:",
+    expect(extended({ 'script-src-elem': 'https://b.example', 'script-src': 'https://a.example' })).toBe(
+      `${DEFAULT}; ${tail}`,
     )
+    expect(extended({ 'img-src': 'data:', 'default-src': 'https://a.example' })).toContain(
+      "img-src 'self' https://a.example data:",
+    )
+    expect(
+      extended({ 'worker-src': 'blob:', 'child-src': 'https://c.example', 'script-src': 'https://a.example' }),
+    ).toContain("worker-src 'self' https://c.example blob:")
   })
 
   test('one that falls back to nothing is only what is written', () => {
@@ -122,10 +128,12 @@ describe('extend', () => {
     expect(() => normaliseContentSecurityPolicy({ extend: null as any })).toThrow('extend is an object')
     expect(() => normaliseContentSecurityPolicy({ extend: [] as any })).toThrow('extend is an object')
     expect(() => extended({ 'script-src': "'nonce-abc'" })).toThrow('no nonce at all')
-    expect(() => extended({ 'script-src': 'https://a.example', 'SCRIPT-SRC': 'https://b.example' })).toThrow('named twice')
+    expect(() => extended({ 'script-src': 'https://a.example', 'SCRIPT-SRC': 'https://b.example' })).toThrow(
+      'named twice',
+    )
   })
 
-  test('the page\'s own hashes and nonce land beside the added source', () => {
+  test("the page's own hashes and nonce land beside the added source", () => {
     const value = policyValue(normaliseContentSecurityPolicy({ extend: { 'script-src': 'https://a.example' } })!, {
       hashes: { scripts: ["'sha256-A'"], styles: [] },
       nonce: 'abc',
@@ -214,7 +222,9 @@ describe('the <meta> a static export carries', () => {
     const p = policy({ 'default-src': "'self'", 'frame-ancestors': "'none'", 'report-uri': '/r?a=1&b=2' })
     const meta = policyMeta(p, { scripts: ["'sha256-A'"], styles: [] })
 
-    expect(meta).toBe(`<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-A'; style-src 'self'">`)
+    expect(meta).toBe(
+      `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-A'; style-src 'self'">`,
+    )
     expect(withPolicyMeta('<html><head><meta charset="utf-8"><script>a()</script>', meta)).toBe(
       `<html><head><meta charset="utf-8">${meta}<script>a()</script>`,
     )
@@ -225,7 +235,9 @@ describe('the <meta> a static export carries', () => {
   })
 
   test('at the top of <head> when there is no charset', () => {
-    expect(withPolicyMeta('<html><head lang="en"><title>x</title>', '<meta>')).toBe('<html><head lang="en"><meta><title>x</title>')
+    expect(withPolicyMeta('<html><head lang="en"><title>x</title>', '<meta>')).toBe(
+      '<html><head lang="en"><meta><title>x</title>',
+    )
   })
 })
 
@@ -254,7 +266,7 @@ describe('the policy in vite dev', () => {
   test("the dev server's own socket, on a page the backend serves", () => {
     // my-app.test: Vite's HMR client falls back from the page's host to
     // ws://localhost:<port>, which default-src 'self' refused.
-    expect(dev(policy())).toContain('connect-src \'self\' ws://localhost:* ws://127.0.0.1:*')
+    expect(dev(policy())).toContain("connect-src 'self' ws://localhost:* ws://127.0.0.1:*")
     expect(dev(policy({ 'connect-src': "'self' https://api.test" }))).toContain(
       "connect-src 'self' https://api.test ws://localhost:*",
     )

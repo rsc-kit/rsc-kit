@@ -9,8 +9,8 @@ export default function HomePage() {
     <main className="mx-auto flex min-h-svh max-w-xl flex-col justify-center gap-4 p-8">
       <h1 className="text-3xl font-semibold tracking-tight">@rsc-kit/press</h1>
       <p className="text-muted-foreground">
-        A panel over three data sources: a per-team catalogue paged on the server, categories paged in the browser,
-        and customers from a REST API.
+        A panel over three data sources: a per-team catalogue paged on the server, categories paged in the browser, and
+        customers from a REST API.
       </p>
       <div className="flex gap-2">
         <Button nativeButton={false} render={<Link href="/admin" />}>

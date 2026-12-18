@@ -14,7 +14,13 @@ test('a streamed page is reported after its last byte, without its query string'
   await expect.poll(() => served(request, trace)).toHaveLength(1)
   const [entry] = await served(request, trace)
 
-  expect(entry).toMatchObject({ method: 'GET', pathname: '/slow', status: 200, aborted: false, headers: { 'x-trace': trace } })
+  expect(entry).toMatchObject({
+    method: 'GET',
+    pathname: '/slow',
+    status: 200,
+    aborted: false,
+    headers: { 'x-trace': trace },
+  })
   expect(entry.durationMs as number).toBeGreaterThanOrEqual(900)
   expect(JSON.stringify(entry)).not.toContain('private')
   expect(JSON.stringify(entry)).not.toContain('session')

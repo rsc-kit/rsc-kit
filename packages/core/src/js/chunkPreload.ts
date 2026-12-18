@@ -18,58 +18,58 @@
  */
 
 /** Client components per prefetched page. The ones a page renders first come first in its payload. */
-const PER_PAGE = 8;
+const PER_PAGE = 8
 /** Across the document: a page of a hundred links is not a hundred pages of code. */
-const PER_DOCUMENT = 64;
+const PER_DOCUMENT = 64
 
-const asked = new Set<string>();
-let loader: ((id: string) => Promise<unknown> | undefined) | null = null;
+const asked = new Set<string>()
+let loader: ((id: string) => Promise<unknown> | undefined) | null = null
 
 /** How a client reference id becomes its chunk - set by the browser entry, which has the map. */
 export function setChunkLoader(load: typeof loader): void {
-  loader = load;
+  loader = load
 }
 
 /** The ids of the client components a flight payload renders, in order. */
 export function clientIdsIn(payload: string): string[] {
-  const ids: string[] = [];
-  const row = /(?:^|\n)[0-9a-f]+:I\["([^"]+)"/g;
-  let match: RegExpExecArray | null;
+  const ids: string[] = []
+  const row = /(?:^|\n)[0-9a-f]+:I\["([^"]+)"/g
+  let match: RegExpExecArray | null
 
   while ((match = row.exec(payload)) !== null && ids.length < PER_PAGE) {
-    if (!ids.includes(match[1]!)) ids.push(match[1]!);
+    if (!ids.includes(match[1]!)) ids.push(match[1]!)
   }
 
-  return ids;
+  return ids
 }
 
 const idle: (fn: () => void) => void =
-  typeof requestIdleCallback === "function"
+  typeof requestIdleCallback === 'function'
     ? (fn) => void requestIdleCallback(fn, { timeout: 2000 })
-    : (fn) => void setTimeout(fn, 1);
+    : (fn) => void setTimeout(fn, 1)
 
 /** Load the chunks a payload's client components live in, at idle. Returns how many were asked for. */
 export function preloadChunks(payload: string): number {
-  if (!loader || typeof document === "undefined") return 0;
-  if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return 0;
+  if (!loader || typeof document === 'undefined') return 0
+  if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return 0
 
-  const fresh = clientIdsIn(payload).filter((id) => !asked.has(id));
-  const room = PER_DOCUMENT - asked.size;
-  const wanted = fresh.slice(0, Math.max(0, room));
+  const fresh = clientIdsIn(payload).filter((id) => !asked.has(id))
+  const room = PER_DOCUMENT - asked.size
+  const wanted = fresh.slice(0, Math.max(0, room))
 
-  for (const id of wanted) asked.add(id);
+  for (const id of wanted) asked.add(id)
 
   if (wanted.length > 0) {
-    const load = loader;
+    const load = loader
 
     idle(() => {
       for (const id of wanted) {
         // A chunk that fails to load here is asked for again when the page
         // renders, and fails there where it is handled.
-        void load(id)?.catch(() => {});
+        void load(id)?.catch(() => {})
       }
-    });
+    })
   }
 
-  return wanted.length;
+  return wanted.length
 }

@@ -67,7 +67,11 @@ describe('what the host is asked', () => {
   test('the page the names are about, as a second argument', async () => {
     const asked = hostAnswering(true)
 
-    await engine.runRouteMiddleware('app/host-guard-orders/[order]/page', { order: '42', tab: 'items', skipped: { x: 1 } })
+    await engine.runRouteMiddleware('app/host-guard-orders/[order]/page', {
+      order: '42',
+      tab: 'items',
+      skipped: { x: 1 },
+    })
 
     // Only what the route binds: a page's props carry its query beside its
     // params, and ?order=8 must never stand in for {order}.
@@ -75,7 +79,7 @@ describe('what the host is asked', () => {
     expect(asked[0].args[1]).toEqual({ url: null, params: { order: '42' } })
   })
 
-  test('the url is the visitor\'s, under the host a proxy forwarded', async () => {
+  test("the url is the visitor's, under the host a proxy forwarded", async () => {
     const asked = hostAnswering(true)
     const { withRequest } = await import('../../src/request')
 
@@ -106,7 +110,9 @@ describe('what the host is asked', () => {
     expect(asked).toHaveLength(1)
 
     // A second request is a second visit, asked again.
-    await withRequest(new Request('http://app.test/host-guard'), () => engine.runRouteMiddleware('app/host-guard/page', {}))
+    await withRequest(new Request('http://app.test/host-guard'), () =>
+      engine.runRouteMiddleware('app/host-guard/page', {}),
+    )
 
     expect(asked).toHaveLength(2)
   })
@@ -206,9 +212,9 @@ describe('the guard runs before anything renders', () => {
     // ask for less of a page and see whether less of it is guarded.
     hostAnswering(false)
 
-    await expect(
-      engine.handleRscStream('app/host-guard/page', {}, [], [], {}, {}, 0, '/host-guard'),
-    ).rejects.toThrow(/refused/)
+    await expect(engine.handleRscStream('app/host-guard/page', {}, [], [], {}, {}, 0, '/host-guard')).rejects.toThrow(
+      /refused/,
+    )
   })
 })
 

@@ -71,7 +71,12 @@ export function valuesFrom(target: { fields: Field[] }, form: FormData, editing 
       // use - and a field that is not a number stays text for it to refuse.
       // A decimal number only, as a number input writes one: Number() alone
       // would also read "0x1A" as 26 and "0b11" as 3.
-      if ((field.type === 'number' || field.numeric) && typeof value === 'string' && DECIMAL.test(value.trim()) && Number.isFinite(Number(value))) {
+      if (
+        (field.type === 'number' || field.numeric) &&
+        typeof value === 'string' &&
+        DECIMAL.test(value.trim()) &&
+        Number.isFinite(Number(value))
+      ) {
         return [[field.name, Number(value)]]
       }
 
@@ -161,7 +166,6 @@ function blocksFrom(field: Field, form: FormData): PostedBlock[] {
   return out
 }
 
-
 /**
  * A select of several: each pick a value of its own under the field's name,
  * none at all when nothing is picked - an empty array, which is an answer. A
@@ -170,5 +174,7 @@ function blocksFrom(field: Field, form: FormData): PostedBlock[] {
 function picksFrom(field: Field, form: FormData): unknown[] {
   const picks = form.getAll(field.name).filter((pick): pick is string => typeof pick === 'string' && pick !== '')
 
-  return field.numeric ? picks.map((pick) => (DECIMAL.test(pick.trim()) && Number.isFinite(Number(pick)) ? Number(pick) : pick)) : picks
+  return field.numeric
+    ? picks.map((pick) => (DECIMAL.test(pick.trim()) && Number.isFinite(Number(pick)) ? Number(pick) : pick))
+    : picks
 }

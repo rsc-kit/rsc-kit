@@ -4,7 +4,18 @@
 // start - write once, share, and clear away what nothing uses.
 
 import { afterEach, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { parseAst } from 'vite'
@@ -53,11 +64,19 @@ function tracedSharp(root: string) {
       version: '1.0.0',
       exports: { '.': { import: './dist/index.mjs', require: './dist/index.cjs' } },
       dependencies: { 'detect-libc': '1.0.0' },
-      optionalDependencies: { '@img/sharp-darwin-arm64': '1.0.0', '@img/sharp-linux-x64': '1.0.0', '@img/sharp-linuxmusl-x64': '1.0.0' },
+      optionalDependencies: {
+        '@img/sharp-darwin-arm64': '1.0.0',
+        '@img/sharp-linux-x64': '1.0.0',
+        '@img/sharp-linuxmusl-x64': '1.0.0',
+      },
     },
     'project/.output/server/node_modules/sharp/dist/index.mjs':
       'import { family } from "detect-libc";\nexport default () => family;\n',
-    'project/.output/server/node_modules/detect-libc/package.json': { name: 'detect-libc', version: '1.0.0', main: 'lib/detect-libc.js' },
+    'project/.output/server/node_modules/detect-libc/package.json': {
+      name: 'detect-libc',
+      version: '1.0.0',
+      main: 'lib/detect-libc.js',
+    },
     'project/.output/server/node_modules/detect-libc/lib/detect-libc.js': 'exports.family = "glibc"\n',
     'project/.output/server/node_modules/@img/sharp-darwin-arm64/package.json': {
       name: '@img/sharp-darwin-arm64',
@@ -74,9 +93,21 @@ function tracedSharp(root: string) {
 test('the platform is the compile script target, or the build machine without one', () => {
   expect(targetPlatform('bun build --compile x.mjs', mac)).toEqual(mac)
   expect(targetPlatform(undefined, mac)).toEqual(mac)
-  expect(targetPlatform('bun build --compile --target=bun-linux-x64 x', mac)).toEqual({ os: 'linux', arch: 'x64', libc: 'glibc' })
-  expect(targetPlatform('bun build --compile --target bun-linux-arm64-musl x', mac)).toEqual({ os: 'linux', arch: 'arm64', libc: 'musl' })
-  expect(targetPlatform('bun build --compile --target=bun-linux-x64-baseline x', mac)).toEqual({ os: 'linux', arch: 'x64', libc: 'glibc' })
+  expect(targetPlatform('bun build --compile --target=bun-linux-x64 x', mac)).toEqual({
+    os: 'linux',
+    arch: 'x64',
+    libc: 'glibc',
+  })
+  expect(targetPlatform('bun build --compile --target bun-linux-arm64-musl x', mac)).toEqual({
+    os: 'linux',
+    arch: 'arm64',
+    libc: 'musl',
+  })
+  expect(targetPlatform('bun build --compile --target=bun-linux-x64-baseline x', mac)).toEqual({
+    os: 'linux',
+    arch: 'x64',
+    libc: 'glibc',
+  })
   expect(targetPlatform('bun build --compile --target=bun-windows-x64 x', mac)).toEqual({ os: 'win32', arch: 'x64' })
 })
 
@@ -92,7 +123,7 @@ test("a package's os, cpu and libc are read the way npm reads them", () => {
   expect(runsOn({ libc: ['glibc'] }, mac)).toBe(true)
 })
 
-test("compiled for the build machine, the traced packages travel as they are", () => {
+test('compiled for the build machine, the traced packages travel as they are', () => {
   const { server, project } = tracedSharp(scratch())
   const { packages, missing } = nativeSet(join(server, 'node_modules'), project, mac)
 
@@ -106,7 +137,11 @@ test('a package with nothing native stays in the bundle, and an app with only th
   write(root, {
     'server/compile.mjs': 'import "./index.mjs";\n',
     'server/index.mjs': 'import "reflect-metadata";\n',
-    'server/node_modules/.nf3/reflect-metadata@0.2.2/package.json': { name: 'reflect-metadata', version: '0.2.2', main: 'Reflect.js' },
+    'server/node_modules/.nf3/reflect-metadata@0.2.2/package.json': {
+      name: 'reflect-metadata',
+      version: '0.2.2',
+      main: 'Reflect.js',
+    },
     'server/node_modules/.nf3/reflect-metadata@0.2.2/Reflect.js': '',
   })
   symlinkSync('.nf3/reflect-metadata@0.2.2', join(root, 'server/node_modules/reflect-metadata'))
@@ -120,7 +155,11 @@ test('one named in serverExternalPackages goes to disk, with what it depends on'
   const root = scratch()
 
   write(root, {
-    'server/node_modules/reads-files/package.json': { name: 'reads-files', version: '1.0.0', dependencies: { helper: '1.0.0' } },
+    'server/node_modules/reads-files/package.json': {
+      name: 'reads-files',
+      version: '1.0.0',
+      dependencies: { helper: '1.0.0' },
+    },
     'server/node_modules/helper/package.json': { name: 'helper', version: '1.0.0' },
     'server/node_modules/tslib/package.json': { name: 'tslib', version: '2.0.0' },
   })
@@ -140,12 +179,16 @@ test("a traced package linked from Nitro's store is followed", () => {
 
   const tree = writeCompileTree({ serverDir: server, projectRoot: project, target: mac, parse })
 
-  expect(tree && 'packages' in tree && tree.packages.sort()).toEqual(['@img/sharp-darwin-arm64', 'detect-libc', 'sharp'])
+  expect(tree && 'packages' in tree && tree.packages.sort()).toEqual([
+    '@img/sharp-darwin-arm64',
+    'detect-libc',
+    'sharp',
+  ])
   expect(existsSync(join(server, '../compile/.native/node_modules/sharp/dist/index.mjs'))).toBe(true)
   expect(readFileSync(join(server, '../compile/node_modules/sharp/index.cjs'), 'utf-8')).toContain('rsc-kit-native.cjs')
 })
 
-test("compiled for another platform without its packages, they are named, with the command that installs them", () => {
+test('compiled for another platform without its packages, they are named, with the command that installs them', () => {
   const { server, project } = tracedSharp(scratch())
   const linux = { os: 'linux', arch: 'x64', libc: 'glibc' as const }
   const { missing } = nativeSet(join(server, 'node_modules'), project, linux)
@@ -169,11 +212,20 @@ test("compiled for another platform with its packages installed, those replace t
   const { server, project } = tracedSharp(root)
 
   write(root, {
-    'project/node_modules/@img/sharp-linux-x64/package.json': { name: '@img/sharp-linux-x64', version: '1.0.0', os: ['linux'], cpu: ['x64'] },
+    'project/node_modules/@img/sharp-linux-x64/package.json': {
+      name: '@img/sharp-linux-x64',
+      version: '1.0.0',
+      os: ['linux'],
+      cpu: ['x64'],
+    },
     'project/node_modules/@img/sharp-linux-x64/lib/sharp.node': 'linux binary',
   })
 
-  const { packages, missing } = nativeSet(join(server, 'node_modules'), project, { os: 'linux', arch: 'x64', libc: 'glibc' })
+  const { packages, missing } = nativeSet(join(server, 'node_modules'), project, {
+    os: 'linux',
+    arch: 'x64',
+    libc: 'glibc',
+  })
 
   expect(missing).toEqual([])
   expect(packages.get('@img/sharp-linux-x64')).toBe(join(project, 'node_modules/@img/sharp-linux-x64'))
@@ -188,7 +240,11 @@ test('a platform package with no counterpart for the target is left behind, not 
     'project/.output/server/node_modules/fsevents/package.json': { name: 'fsevents', version: '2.0.0', os: ['darwin'] },
   })
 
-  const { packages, missing } = nativeSet(join(server, 'node_modules'), project, { os: 'linux', arch: 'x64', libc: 'glibc' })
+  const { packages, missing } = nativeSet(join(server, 'node_modules'), project, {
+    os: 'linux',
+    arch: 'x64',
+    libc: 'glibc',
+  })
 
   expect(packages.has('fsevents')).toBe(false)
   expect(missing.map((m) => m.name)).toEqual(['@img/sharp-linux-x64'])
@@ -200,7 +256,10 @@ test('names in imports and requires become paths into the tree; anything else is
   write(root, {
     'node_modules/a/package.json': { name: 'a', main: 'index.js' },
     'node_modules/a/index.js': '',
-    'node_modules/b/package.json': { name: 'b', exports: { '.': { import: './b.mjs', require: './b.cjs' }, './sub': './sub.js' } },
+    'node_modules/b/package.json': {
+      name: 'b',
+      exports: { '.': { import: './b.mjs', require: './b.cjs' }, './sub': './sub.js' },
+    },
     'node_modules/b/b.mjs': '',
     'node_modules/b/b.cjs': '',
     'node_modules/b/sub.js': '',
@@ -262,7 +321,9 @@ test('a traced app is compiled from a copy whose imports of a package reach its 
   expect(readFileSync(join(compile, '.native/node_modules/sharp/dist/index.mjs'), 'utf-8')).toContain(
     'from "../../detect-libc/lib/detect-libc.js"',
   )
-  expect(readFileSync(join(compile, 'natives.mjs'), 'utf-8')).toContain('sharp-darwin-arm64/lib/sharp.node" with { type: "file" }')
+  expect(readFileSync(join(compile, 'natives.mjs'), 'utf-8')).toContain(
+    'sharp-darwin-arm64/lib/sharp.node" with { type: "file" }',
+  )
   // Nothing the binary would never read from here.
   expect(existsSync(join(compile, 'node_modules/sharp/dist'))).toBe(false)
 })
@@ -343,7 +404,7 @@ test('a start clears trees nothing has touched for a day, and leaves recent ones
   expect(readdirSync(dir).sort()).toEqual(['a'.repeat(16), 'c'.repeat(16), 'not-ours'])
 })
 
-test("a directory it cannot write to says so, and names the variable", () => {
+test('a directory it cannot write to says so, and names the variable', () => {
   const root = scratch()
   const run = runtime(root, 'a'.repeat(16))
 

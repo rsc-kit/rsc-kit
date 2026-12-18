@@ -131,7 +131,10 @@ const MEMORY = Symbol.for('@rsc-kit/press.installations')
 
 /** Installations in memory: for a demo, a test, a single process. Gone on restart. */
 export function memoryInstallations(name = 'default'): Installations {
-  const all = ((globalThis as Record<symbol, unknown>)[MEMORY] ??= new Map()) as Map<string, Map<string, Installation[]>>
+  const all = ((globalThis as Record<symbol, unknown>)[MEMORY] ??= new Map()) as Map<
+    string,
+    Map<string, Installation[]>
+  >
   const kept = all.get(name) ?? new Map<string, Installation[]>()
 
   all.set(name, kept)
@@ -141,11 +144,17 @@ export function memoryInstallations(name = 'default'): Installations {
   return {
     list: async (tenant) => [...(kept.get(of(tenant)) ?? [])],
     add: async (tenant, installation) => void kept.set(of(tenant), [...(kept.get(of(tenant)) ?? []), installation]),
-    remove: async (tenant, id) => void kept.set(of(tenant), (kept.get(of(tenant)) ?? []).filter((candidate) => candidate.id !== id)),
+    remove: async (tenant, id) =>
+      void kept.set(
+        of(tenant),
+        (kept.get(of(tenant)) ?? []).filter((candidate) => candidate.id !== id),
+      ),
     seen: async (tenant, id) =>
       void kept.set(
         of(tenant),
-        (kept.get(of(tenant)) ?? []).map((candidate) => (candidate.id === id ? { ...candidate, secretSeen: true } : candidate)),
+        (kept.get(of(tenant)) ?? []).map((candidate) =>
+          candidate.id === id ? { ...candidate, secretSeen: true } : candidate,
+        ),
       ),
   }
 }
@@ -158,7 +167,8 @@ const FORMATS: ManifestFormat[] = ['text', 'money', 'badge', 'boolean', 'date']
 /** The panel's own url segments under its path, which no resource may take. */
 export const RESERVED = ['plugins', 'new']
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 function text(value: unknown, max: number): value is string {
   return typeof value === 'string' && value.trim() !== '' && value.length <= max
@@ -166,7 +176,8 @@ function text(value: unknown, max: number): value is string {
 
 /** Keys a manifest object may have. One it does not know is refused: a newer field read as nothing could be a permission ignored. */
 function only(where: string, value: Record<string, unknown>, keys: string[], problems: string[]) {
-  for (const key of Object.keys(value)) if (!keys.includes(key)) problems.push(`${where}: unknown field ${JSON.stringify(key)}`)
+  for (const key of Object.keys(value))
+    if (!keys.includes(key)) problems.push(`${where}: unknown field ${JSON.stringify(key)}`)
 }
 
 /**
@@ -179,17 +190,25 @@ export function manifestProblems(manifest: unknown, manifestUrl: string, host: s
 
   if (!isObject(manifest)) return ['the manifest is not a JSON object']
 
-  only('manifest', manifest, ['name', 'label', 'description', 'version', 'endpoint', 'scopes', 'resources', 'events'], problems)
+  only(
+    'manifest',
+    manifest,
+    ['name', 'label', 'description', 'version', 'endpoint', 'scopes', 'resources', 'events'],
+    problems,
+  )
 
-  if (typeof manifest.name !== 'string' || !NAME.test(manifest.name)) problems.push('name: lowercase letters, digits and dashes, at most 40')
+  if (typeof manifest.name !== 'string' || !NAME.test(manifest.name))
+    problems.push('name: lowercase letters, digits and dashes, at most 40')
   if (!text(manifest.label, 60)) problems.push('label: required, at most 60 characters')
-  if (manifest.description !== undefined && !text(manifest.description, 300)) problems.push('description: at most 300 characters')
+  if (manifest.description !== undefined && !text(manifest.description, 300))
+    problems.push('description: at most 300 characters')
   if (manifest.version !== undefined && !text(manifest.version, 30)) problems.push('version: at most 30 characters')
 
   try {
     const endpoint = new URL(String(manifest.endpoint), manifestUrl)
 
-    if (endpoint.origin !== new URL(manifestUrl).origin) problems.push('endpoint: must be on the same origin as the manifest')
+    if (endpoint.origin !== new URL(manifestUrl).origin)
+      problems.push('endpoint: must be on the same origin as the manifest')
   } catch {
     problems.push('endpoint: not a url')
   }
@@ -216,7 +235,9 @@ export function manifestProblems(manifest: unknown, manifestUrl: string, host: s
     return problems
   }
 
-  const own = resources.flatMap((resource) => (isObject(resource) && typeof resource.name === 'string' ? [resource.name] : []))
+  const own = resources.flatMap((resource) =>
+    isObject(resource) && typeof resource.name === 'string' ? [resource.name] : [],
+  )
   const reachable = (name: string) => own.includes(name) || readable.includes(name)
 
   for (const [index, resource] of resources.entries()) {
@@ -230,7 +251,21 @@ export function manifestProblems(manifest: unknown, manifestUrl: string, host: s
     only(
       where,
       resource,
-      ['name', 'label', 'singular', 'key', 'title', 'description', 'columns', 'form', 'filters', 'perPage', 'mode', 'readOnly', 'bulkActions'],
+      [
+        'name',
+        'label',
+        'singular',
+        'key',
+        'title',
+        'description',
+        'columns',
+        'form',
+        'filters',
+        'perPage',
+        'mode',
+        'readOnly',
+        'bulkActions',
+      ],
       problems,
     )
 
@@ -242,7 +277,8 @@ export function manifestProblems(manifest: unknown, manifestUrl: string, host: s
     else if (own.indexOf(name) !== index) problems.push(`${where}.name: two resources are named ${name}`)
 
     for (const key of ['label', 'singular', 'description'] as const) {
-      if (resource[key] !== undefined && !text(resource[key], key === 'description' ? 300 : 60)) problems.push(`${where}.${key}: too long, or empty`)
+      if (resource[key] !== undefined && !text(resource[key], key === 'description' ? 300 : 60))
+        problems.push(`${where}.${key}: too long, or empty`)
     }
 
     const form = resource.form
@@ -274,23 +310,53 @@ export function manifestProblems(manifest: unknown, manifestUrl: string, host: s
         continue
       }
 
-      only(at, property, ['type', 'format', 'enum', 'minLength', 'maxLength', 'minimum', 'maximum', 'pattern', 'title', 'description', 'relation'], problems)
+      only(
+        at,
+        property,
+        [
+          'type',
+          'format',
+          'enum',
+          'minLength',
+          'maxLength',
+          'minimum',
+          'maximum',
+          'pattern',
+          'title',
+          'description',
+          'relation',
+        ],
+        problems,
+      )
 
-      if (!['string', 'number', 'integer', 'boolean'].includes(property.type as string)) problems.push(`${at}.type: string, number, integer or boolean`)
-      if (property.format !== undefined && !['email', 'date', 'date-time', 'textarea'].includes(property.format as string)) {
+      if (!['string', 'number', 'integer', 'boolean'].includes(property.type as string))
+        problems.push(`${at}.type: string, number, integer or boolean`)
+      if (
+        property.format !== undefined &&
+        !['email', 'date', 'date-time', 'textarea'].includes(property.format as string)
+      ) {
         problems.push(`${at}.format: email, date, date-time or textarea`)
       }
-      if (property.enum !== undefined && (!Array.isArray(property.enum) || property.enum.length === 0 || property.enum.some((option) => !text(option, 60)))) {
+      if (
+        property.enum !== undefined &&
+        (!Array.isArray(property.enum) ||
+          property.enum.length === 0 ||
+          property.enum.some((option) => !text(option, 60)))
+      ) {
         problems.push(`${at}.enum: a list of strings`)
       }
       for (const bound of ['minLength', 'maxLength', 'minimum', 'maximum'] as const) {
-        if (property[bound] !== undefined && typeof property[bound] !== 'number') problems.push(`${at}.${bound}: a number`)
+        if (property[bound] !== undefined && typeof property[bound] !== 'number')
+          problems.push(`${at}.${bound}: a number`)
       }
       // Only the browser runs it - a pattern run on the server is a regular
       // expression a stranger wrote, and one can be made to take minutes.
-      if (property.pattern !== undefined && !text(property.pattern, 200)) problems.push(`${at}.pattern: at most 200 characters`)
+      if (property.pattern !== undefined && !text(property.pattern, 200))
+        problems.push(`${at}.pattern: at most 200 characters`)
       if (property.relation !== undefined && !(typeof property.relation === 'string' && reachable(property.relation))) {
-        problems.push(`${at}.relation: ${String(property.relation)} is neither its own resource nor one its scopes read`)
+        problems.push(
+          `${at}.relation: ${String(property.relation)} is neither its own resource nor one its scopes read`,
+        )
       }
     }
 
@@ -314,10 +380,14 @@ export function manifestProblems(manifest: unknown, manifestUrl: string, host: s
         only(where2, column, ['key', 'label', 'format', 'relation', 'sortable', 'searchable'], problems)
 
         if (typeof column.key !== 'string' || !KEY.test(column.key)) problems.push(`${where2}.key: a field name`)
-        if (column.label !== undefined && !text(column.label, 60)) problems.push(`${where2}.label: at most 60 characters`)
-        if (column.format !== undefined && !FORMATS.includes(column.format as ManifestFormat)) problems.push(`${where2}.format: ${FORMATS.join(', ')}`)
+        if (column.label !== undefined && !text(column.label, 60))
+          problems.push(`${where2}.label: at most 60 characters`)
+        if (column.format !== undefined && !FORMATS.includes(column.format as ManifestFormat))
+          problems.push(`${where2}.format: ${FORMATS.join(', ')}`)
         if (column.relation !== undefined && !(typeof column.relation === 'string' && reachable(column.relation))) {
-          problems.push(`${where2}.relation: ${String(column.relation)} is neither its own resource nor one its scopes read`)
+          problems.push(
+            `${where2}.relation: ${String(column.relation)} is neither its own resource nor one its scopes read`,
+          )
         }
       }
     }
@@ -326,24 +396,37 @@ export function manifestProblems(manifest: unknown, manifestUrl: string, host: s
       const filters = Array.isArray(resource.filters) ? resource.filters : []
 
       for (const filter of filters) {
-        if (typeof filter !== 'string' || !(properties[filter] as ManifestProperty | undefined)?.enum) problems.push(`${where}.filters: ${String(filter)} is not an enum field`)
+        if (typeof filter !== 'string' || !(properties[filter] as ManifestProperty | undefined)?.enum)
+          problems.push(`${where}.filters: ${String(filter)} is not an enum field`)
       }
     }
 
-    if (resource.perPage !== undefined && !(Number.isInteger(resource.perPage) && (resource.perPage as number) >= 1 && (resource.perPage as number) <= 100)) {
+    if (
+      resource.perPage !== undefined &&
+      !(Number.isInteger(resource.perPage) && (resource.perPage as number) >= 1 && (resource.perPage as number) <= 100)
+    ) {
       problems.push(`${where}.perPage: 1 to 100`)
     }
-    if (resource.mode !== undefined && resource.mode !== 'server' && resource.mode !== 'client') problems.push(`${where}.mode: server or client`)
-    if (resource.readOnly !== undefined && typeof resource.readOnly !== 'boolean') problems.push(`${where}.readOnly: true or false`)
+    if (resource.mode !== undefined && resource.mode !== 'server' && resource.mode !== 'client')
+      problems.push(`${where}.mode: server or client`)
+    if (resource.readOnly !== undefined && typeof resource.readOnly !== 'boolean')
+      problems.push(`${where}.readOnly: true or false`)
 
     if (resource.bulkActions !== undefined) {
       const actions = Array.isArray(resource.bulkActions) ? resource.bulkActions : null
 
       if (!actions || actions.length > 10) problems.push(`${where}.bulkActions: a list of at most 10`)
-      else if (resource.readOnly === true && actions.length > 0) problems.push(`${where}.bulkActions: a read-only resource has none`)
+      else if (resource.readOnly === true && actions.length > 0)
+        problems.push(`${where}.bulkActions: a read-only resource has none`)
       else {
         for (const action of actions) {
-          if (!isObject(action) || typeof action.name !== 'string' || !NAME.test(action.name) || action.name === 'delete' || !text(action.label, 40)) {
+          if (
+            !isObject(action) ||
+            typeof action.name !== 'string' ||
+            !NAME.test(action.name) ||
+            action.name === 'delete' ||
+            !text(action.label, 40)
+          ) {
             problems.push(`${where}.bulkActions: each needs a name (not delete) and a label`)
           }
         }
@@ -357,7 +440,8 @@ export function manifestProblems(manifest: unknown, manifestUrl: string, host: s
     if (!events) problems.push('events: a list of resource names')
     else {
       for (const event of events) {
-        if (typeof event !== 'string' || !reachable(event)) problems.push(`events: ${String(event)} is neither its own resource nor one its scopes read`)
+        if (typeof event !== 'string' || !reachable(event))
+          problems.push(`events: ${String(event)} is neither its own resource nor one its scopes read`)
       }
     }
   }
@@ -366,7 +450,11 @@ export function manifestProblems(manifest: unknown, manifestUrl: string, host: s
 }
 
 /** The scopes, as the person installing reads them. */
-export function scopeWords(manifest: PluginManifest, labelOf: (resource: string) => string, template: string = english.pluginScopeRead): string[] {
+export function scopeWords(
+  manifest: PluginManifest,
+  labelOf: (resource: string) => string,
+  template: string = english.pluginScopeRead,
+): string[] {
   return manifest.scopes.map((scope) => {
     const label = labelOf(scope.slice('read:'.length))
 
@@ -384,7 +472,8 @@ export function publicHttps(url: URL): boolean {
   // in it is a machine on this network, not a host on the internet.
   const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '')
 
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) return false
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal'))
+    return false
   if (/^[\d.]+$/.test(host) || host.includes(':') || !host.includes('.')) return false
 
   return true
@@ -430,7 +519,11 @@ async function bounded(response: Response, limit: number): Promise<string> {
 }
 
 /** A manifest, fetched and checked. Redirects are refused: a url allowed once must not lead somewhere that was not. */
-export async function fetchManifest(manifestUrl: string, allow: (url: URL) => boolean, host: string[]): Promise<PluginManifest> {
+export async function fetchManifest(
+  manifestUrl: string,
+  allow: (url: URL) => boolean,
+  host: string[],
+): Promise<PluginManifest> {
   let url: URL
 
   try {
@@ -441,7 +534,11 @@ export async function fetchManifest(manifestUrl: string, allow: (url: URL) => bo
 
   if (!allow(url)) throw new Error('This panel does not install plugins from that address.')
 
-  const response = await fetch(url, { headers: { accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(5000) }).catch(() => null)
+  const response = await fetch(url, {
+    headers: { accept: 'application/json' },
+    redirect: 'error',
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => null)
 
   if (!response?.ok) throw new Error(`The manifest could not be fetched${response ? ` (${response.status})` : ''}.`)
 
@@ -469,7 +566,11 @@ function canonical(value: unknown): string {
 
   const record = value as Record<string, unknown>
 
-  return `{${Object.keys(record).filter((key) => record[key] !== undefined).sort().map((key) => `${JSON.stringify(key)}:${canonical(record[key])}`).join(',')}}`
+  return `{${Object.keys(record)
+    .filter((key) => record[key] !== undefined)
+    .sort()
+    .map((key) => `${JSON.stringify(key)}:${canonical(record[key])}`)
+    .join(',')}}`
 }
 
 /**
@@ -485,7 +586,14 @@ export async function digestOf(manifest: PluginManifest): Promise<string> {
 }
 
 export function newInstallation(manifestUrl: string, manifest: PluginManifest): Installation {
-  return { id: crypto.randomUUID(), manifestUrl, manifest, secret: newSecret(), secretSeen: false, installedAt: new Date().toISOString() }
+  return {
+    id: crypto.randomUUID(),
+    manifestUrl,
+    manifest,
+    secret: newSecret(),
+    secretSeen: false,
+    installedAt: new Date().toISOString(),
+  }
 }
 
 /** What a plugin's endpoint is sent. `tenant` is the installation's, never one the browser named. */
@@ -518,10 +626,17 @@ export async function callPlugin(
   // Checked again on every call: the rule can tighten after the install.
   if (!allow(endpoint)) throw new Error(`[press] the plugin ${name}'s endpoint is no longer allowed`)
 
-  const body = JSON.stringify({ ...call, tenant: context.tenant ? { id: context.tenant.id, name: context.tenant.name } : null })
+  const body = JSON.stringify({
+    ...call,
+    tenant: context.tenant ? { id: context.tenant.id, name: context.tenant.name } : null,
+  })
   const response = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json', ...(await signedHeaders(installation.id, installation.secret, body)) },
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json',
+      ...(await signedHeaders(installation.id, installation.secret, body)),
+    },
     body,
     redirect: 'error',
     signal: AbortSignal.timeout(timeout),
@@ -538,12 +653,17 @@ export async function callPlugin(
     const message = `[press] the plugin ${name} answered ${response.status} with something that is not JSON`
 
     // A 2xx to a write is a write that happened, whatever came with it.
-    throw response.ok && (call.type === 'create' || call.type === 'update') ? new WrittenError(message) : new Error(message)
+    throw response.ok && (call.type === 'create' || call.type === 'update')
+      ? new WrittenError(message)
+      : new Error(message)
   }
 
   if (response.status === 422 && isObject(json) && isObject(json.errors)) {
     const errors = Object.fromEntries(
-      Object.entries(json.errors).map(([field, messages]) => [field, ([] as unknown[]).concat(messages).map(String).slice(0, 5)]),
+      Object.entries(json.errors).map(([field, messages]) => [
+        field,
+        ([] as unknown[]).concat(messages).map(String).slice(0, 5),
+      ]),
     )
 
     throw new ActionValidationError(errors)
@@ -561,7 +681,11 @@ const row = (value: unknown, plugin: string): Record<string, unknown> => {
 }
 
 /** A resource's five calls, made to the plugin. */
-function remoteSource(installation: Installation, resource: string, allow: (url: URL) => boolean): DataSource<Record<string, unknown>, Record<string, unknown>> {
+function remoteSource(
+  installation: Installation,
+  resource: string,
+  allow: (url: URL) => boolean,
+): DataSource<Record<string, unknown>, Record<string, unknown>> {
   const plugin = installation.manifest.name
   const call = (body: PluginCall, context: SourceContext) => callPlugin(installation, body, context, allow)
   // Asked after the plugin answered 2xx to a save: the record is written, so
@@ -586,7 +710,11 @@ function remoteSource(installation: Installation, resource: string, allow: (url:
       const rows = answer.rows.map((value) => row(value, plugin))
 
       return paged
-        ? { rows, next: (answer.next as string | null) ?? null, prev: (answer.prev as string | null | undefined) ?? null }
+        ? {
+            rows,
+            next: (answer.next as string | null) ?? null,
+            prev: (answer.prev as string | null | undefined) ?? null,
+          }
         : { rows, total: answer.total as number }
     },
     async find(id, context) {
@@ -652,8 +780,10 @@ export function jsonSchemaForm(form: ManifestResource['form']): FormSchema {
       const string = String(given)
 
       if (property.enum && !property.enum.includes(string)) fail(`One of ${property.enum.join(', ')}`)
-      else if (property.minLength !== undefined && string.length < property.minLength) fail(`At least ${property.minLength} characters`)
-      else if (property.maxLength !== undefined && string.length > property.maxLength) fail(`At most ${property.maxLength} characters`)
+      else if (property.minLength !== undefined && string.length < property.minLength)
+        fail(`At least ${property.minLength} characters`)
+      else if (property.maxLength !== undefined && string.length > property.maxLength)
+        fail(`At most ${property.maxLength} characters`)
       else out[name] = string
     }
 
@@ -686,7 +816,9 @@ export function resourcesOf(installation: Installation, allow: (url: URL) => boo
       source: remoteSource(installation, described.name, allow),
       table: (col) =>
         described.columns.map((column) => {
-          const built = column.relation ? col.relation(column.key, column.relation) : col[column.format ?? 'text'](column.key)
+          const built = column.relation
+            ? col.relation(column.key, column.relation)
+            : col[column.format ?? 'text'](column.key)
 
           if (column.label) built.label(column.label)
           if (column.sortable) built.sortable()
@@ -720,7 +852,12 @@ export function resourcesOf(installation: Installation, allow: (url: URL) => boo
         run: async (rows: Record<string, unknown>[], context: SourceContext) => {
           const answer = await callPlugin(
             installation,
-            { type: 'bulk', resource: described.name, action: action.name, ids: rows.map((found) => String(found[described.key])) },
+            {
+              type: 'bulk',
+              resource: described.name,
+              action: action.name,
+              ids: rows.map((found) => String(found[described.key])),
+            },
             context,
             allow,
           )

@@ -16,7 +16,7 @@ const project = (pkg: unknown) => {
 
 describe('the build createTestApp runs', () => {
   // These tests run under Bun, so the runtime half of the decision is Bun's.
-  test('is the project\'s own build script, through the package manager of the runtime', () => {
+  test("is the project's own build script, through the package manager of the runtime", () => {
     expect(buildCommand(project({ scripts: { build: 'bun --bun vite build' } }))).toEqual(['bun', ['run', 'build']])
   })
 

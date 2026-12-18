@@ -93,13 +93,7 @@ export interface RouteContext<
   S extends StandardSchemaV1 = never,
   B extends StandardSchemaV1 = never,
 > {
-  params: Promise<
-    [P] extends [never]
-      ? Record<string, string>
-      : P extends ApiPattern
-        ? ApiParams<P>
-        : ParamsOf<P>
-  >
+  params: Promise<[P] extends [never] ? Record<string, string> : P extends ApiPattern ? ApiParams<P> : ParamsOf<P>>
   searchParams: Promise<[S] extends [never] ? URLSearchParams : ParamsOf<S>>
   /** Undefined for a method with no body; a promise of the parsed body otherwise. */
   body: [B] extends [never] ? Promise<unknown> | undefined : Promise<ParamsOf<B>>
@@ -114,10 +108,7 @@ export type RouteHandler<
   P extends ApiPattern | StandardSchemaV1 = never,
   S extends StandardSchemaV1 = never,
   B extends StandardSchemaV1 = never,
-> = (
-  request: Request,
-  context: RouteContext<P, S, B>,
-) => Response | Promise<Response>
+> = (request: Request, context: RouteContext<P, S, B>) => Response | Promise<Response>
 
 /**
  * The mark that says a refusal came from a route schema.
@@ -142,9 +133,7 @@ export class SearchParamsError extends Error {
 
 /** Whether this is a refused query string, whichever copy of the class built it. */
 export function isSearchParamsError(error: unknown): error is SearchParamsError {
-  return (
-    typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[MARK] === true
-  )
+  return typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[MARK] === true
 }
 
 /**
@@ -267,11 +256,7 @@ export class BodyError extends Error {
  * them — the refusal would surface as an unhandled 500.
  */
 export function isBodyError(error: unknown): error is BodyError {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    (error as Record<symbol, unknown>)[BODY_MARK] === true
-  )
+  return typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[BODY_MARK] === true
 }
 
 /**
@@ -281,10 +266,7 @@ export function isBodyError(error: unknown): error is BodyError {
  * is posted to by both. Anything else is handed to the schema as the raw text,
  * which is the only honest thing to do with a body this does not understand.
  */
-export async function parseBody(
-  schema: StandardSchemaV1 | undefined,
-  request: Request,
-): Promise<unknown> {
+export async function parseBody(schema: StandardSchemaV1 | undefined, request: Request): Promise<unknown> {
   if (!schema) return undefined
 
   const type = request.headers.get('Content-Type') ?? ''

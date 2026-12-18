@@ -58,7 +58,10 @@ export async function tell(plugins: PanelPlugin[], change: RecordChange): Promis
     try {
       await plugin.onChange?.(change)
     } catch (error) {
-      console.error(`[press] the plugin ${plugin.name} failed on ${change.change} of ${change.resource} ${change.id}`, error)
+      console.error(
+        `[press] the plugin ${plugin.name} failed on ${change.change} of ${change.resource} ${change.id}`,
+        error,
+      )
     }
   }
 }

@@ -15,23 +15,23 @@
 
 export interface ActionRouteGraphs {
   /** What a module imports in the rsc environment, statically or not. */
-  server(id: string): readonly string[];
+  server(id: string): readonly string[]
   /** What a module imports on the client side: the ssr scan's graph. */
-  client(id: string): readonly string[];
+  client(id: string): readonly string[]
   /**
    * The names one module imports from another - `"*"` for all of them, as
    * `import * as` and `export * from` take - or undefined when it was not
    * read, which is all of them too. Per function: a page that imports one
    * action of a file is posted that one, not its neighbours.
    */
-  names?(importer: string, imported: string, side: "server" | "client"): readonly string[] | undefined;
+  names?(importer: string, imported: string, side: 'server' | 'client'): readonly string[] | undefined
   /** Every "use server" module, by its id, with the key its action ids begin with. */
-  serverReferences: ReadonlyMap<string, string>;
+  serverReferences: ReadonlyMap<string, string>
   /** Every "use client" module by its id in the rsc graph, with the ids it goes by on the client side. */
-  clientReferences: ReadonlyMap<string, readonly string[]>;
+  clientReferences: ReadonlyMap<string, readonly string[]>
 }
 
-const bare = (id: string) => id.split("?")[0]!;
+const bare = (id: string) => id.split('?')[0]!
 
 /**
  * The actions the files of one page reach, as `key#name` - or `key#*` for
@@ -42,72 +42,72 @@ const bare = (id: string) => id.split("?")[0]!;
  * nothing is pruned that a graph names, and a name nobody read is all of them.
  */
 export function actionsReached(files: readonly string[], graphs: ActionRouteGraphs): string[] {
-  const reached = new Set<string>();
-  const serverSeen = new Set<string>();
-  const clientSeen = new Set<string>();
-  const references = new Map<string, string>();
+  const reached = new Set<string>()
+  const serverSeen = new Set<string>()
+  const clientSeen = new Set<string>()
+  const references = new Map<string, string>()
 
-  for (const [id, key] of graphs.serverReferences) references.set(bare(id), key);
+  for (const [id, key] of graphs.serverReferences) references.set(bare(id), key)
 
   /** What `importer` takes of the action module `key`, added to the page's. */
-  const take = (importer: string, imported: string, key: string, side: "server" | "client") => {
-    const names = graphs.names?.(importer, imported, side) ?? ["*"];
+  const take = (importer: string, imported: string, key: string, side: 'server' | 'client') => {
+    const names = graphs.names?.(importer, imported, side) ?? ['*']
 
-    for (const name of names) reached.add(key + "#" + name);
-  };
+    for (const name of names) reached.add(key + '#' + name)
+  }
 
   const walkClient = (start: string) => {
-    const queue = [start];
+    const queue = [start]
 
     while (queue.length > 0) {
-      const id = queue.pop()!;
+      const id = queue.pop()!
 
-      if (clientSeen.has(id)) continue;
-      clientSeen.add(id);
+      if (clientSeen.has(id)) continue
+      clientSeen.add(id)
 
       for (const next of graphs.client(id)) {
-        const key = references.get(bare(next));
+        const key = references.get(bare(next))
 
         // On the client side an action module is a stub that calls the
         // server; what it imports there is nothing the page can post.
-        if (key !== undefined) take(id, next, key, "client");
-        else queue.push(next);
+        if (key !== undefined) take(id, next, key, 'client')
+        else queue.push(next)
       }
     }
-  };
+  }
 
   // A page's own file that is an action module is all of its actions.
   for (const file of files) {
-    const key = references.get(bare(file));
+    const key = references.get(bare(file))
 
-    if (key !== undefined) reached.add(key + "#*");
+    if (key !== undefined) reached.add(key + '#*')
   }
 
-  const queue = [...files];
+  const queue = [...files]
 
   while (queue.length > 0) {
-    const id = queue.pop()!;
-    const at = bare(id);
+    const id = queue.pop()!
+    const at = bare(id)
 
-    if (serverSeen.has(id)) continue;
-    serverSeen.add(id);
+    if (serverSeen.has(id)) continue
+    serverSeen.add(id)
 
-    const client = graphs.clientReferences.get(id) ?? graphs.clientReferences.get(at);
+    const client = graphs.clientReferences.get(id) ?? graphs.clientReferences.get(at)
 
-    if (client) for (const as of client) walkClient(as);
+    if (client) for (const as of client) walkClient(as)
 
     for (const next of graphs.server(id)) {
-      const key = references.get(bare(next));
+      const key = references.get(bare(next))
 
-      if (key !== undefined) take(id, next, key, "server");
+      if (key !== undefined) take(id, next, key, 'server')
 
       // Walked into on the server all the same: an action that answers with
       // UI hands the browser whatever that UI shows.
-      queue.push(next);
+      queue.push(next)
     }
   }
 
-  return [...reached].sort();
+  return [...reached].sort()
 }
 
 /**
@@ -116,30 +116,30 @@ export function actionsReached(files: readonly string[], graphs: ActionRouteGrap
  * pages sharing one layout's actions does not repeat them a hundred times.
  */
 export interface ActionRoutes {
-  keys: string[];
-  pages: Record<string, number[]>;
+  keys: string[]
+  pages: Record<string, number[]>
 }
 
 export function actionRoutes(pages: Record<string, readonly string[]>, graphs: ActionRouteGraphs): ActionRoutes {
-  const keys: string[] = [];
-  const index = new Map<string, number>();
-  const out: Record<string, number[]> = {};
+  const keys: string[] = []
+  const index = new Map<string, number>()
+  const out: Record<string, number[]> = {}
 
   for (const [page, files] of Object.entries(pages)) {
     out[page] = actionsReached(files, graphs).map((key) => {
-      let at = index.get(key);
+      let at = index.get(key)
 
       if (at === undefined) {
-        at = keys.length;
-        keys.push(key);
-        index.set(key, at);
+        at = keys.length
+        keys.push(key)
+        index.set(key, at)
       }
 
-      return at;
-    });
+      return at
+    })
   }
 
-  return { keys, pages: out };
+  return { keys, pages: out }
 }
 
 /**
@@ -148,16 +148,16 @@ export function actionRoutes(pages: Record<string, readonly string[]>, graphs: A
  * has no finished graph to read, and allows every action on every page.
  */
 export function actionAllowedOn(table: ActionRoutes | null, page: string, actionId: string): boolean {
-  if (!table) return true;
+  if (!table) return true
 
-  const reached = table.pages[page];
+  const reached = table.pages[page]
 
-  if (!reached) return false;
+  if (!reached) return false
 
-  const hash = actionId.indexOf("#");
-  const all = (hash === -1 ? actionId : actionId.slice(0, hash)) + "#*";
+  const hash = actionId.indexOf('#')
+  const all = (hash === -1 ? actionId : actionId.slice(0, hash)) + '#*'
 
-  return reached.some((at) => table.keys[at] === actionId || table.keys[at] === all);
+  return reached.some((at) => table.keys[at] === actionId || table.keys[at] === all)
 }
 
 /**
@@ -167,43 +167,57 @@ export function actionAllowedOn(table: ActionRoutes | null, page: string, action
  * of a literal takes everything; one of anything else names no module.
  */
 export function importedNames(program: { body: readonly unknown[] }, code: string): Map<string, Set<string>> {
-  const out = new Map<string, Set<string>>();
+  const out = new Map<string, Set<string>>()
   const add = (from: string, names: readonly string[]) => {
-    const set = out.get(from) ?? new Set<string>();
+    const set = out.get(from) ?? new Set<string>()
 
-    for (const name of names) set.add(name);
-    out.set(from, set);
-  };
-  const nameOf = (node: { name?: string; value?: string }) => node.name ?? String(node.value);
+    for (const name of names) set.add(name)
+    out.set(from, set)
+  }
+  const nameOf = (node: { name?: string; value?: string }) => node.name ?? String(node.value)
 
   for (const raw of program.body) {
     const node = raw as {
-      type: string;
-      importKind?: string;
-      exportKind?: string;
-      source?: { value: string } | null;
-      specifiers?: { type: string; importKind?: string; exportKind?: string; imported?: { name?: string; value?: string }; local?: { name?: string; value?: string } }[];
-    };
+      type: string
+      importKind?: string
+      exportKind?: string
+      source?: { value: string } | null
+      specifiers?: {
+        type: string
+        importKind?: string
+        exportKind?: string
+        imported?: { name?: string; value?: string }
+        local?: { name?: string; value?: string }
+      }[]
+    }
 
     // A type is no action: erased before anything runs.
-    if (!node.source || node.importKind === "type" || node.exportKind === "type") continue;
+    if (!node.source || node.importKind === 'type' || node.exportKind === 'type') continue
 
-    if (node.type === "ImportDeclaration") {
+    if (node.type === 'ImportDeclaration') {
       add(
         node.source.value,
-        (node.specifiers ?? []).filter((spec) => spec.importKind !== "type").map((spec) =>
-          spec.type === "ImportDefaultSpecifier" ? "default" : spec.type === "ImportNamespaceSpecifier" ? "*" : nameOf(spec.imported ?? spec.local!),
-        ),
-      );
-    } else if (node.type === "ExportNamedDeclaration") {
-      add(node.source.value, (node.specifiers ?? []).filter((spec) => spec.exportKind !== "type").map((spec) => nameOf(spec.local!)));
-    } else if (node.type === "ExportAllDeclaration") {
-      add(node.source.value, ["*"]);
+        (node.specifiers ?? [])
+          .filter((spec) => spec.importKind !== 'type')
+          .map((spec) =>
+            spec.type === 'ImportDefaultSpecifier'
+              ? 'default'
+              : spec.type === 'ImportNamespaceSpecifier'
+                ? '*'
+                : nameOf(spec.imported ?? spec.local!),
+          ),
+      )
+    } else if (node.type === 'ExportNamedDeclaration') {
+      add(
+        node.source.value,
+        (node.specifiers ?? []).filter((spec) => spec.exportKind !== 'type').map((spec) => nameOf(spec.local!)),
+      )
+    } else if (node.type === 'ExportAllDeclaration') {
+      add(node.source.value, ['*'])
     }
   }
 
-  for (const match of code.matchAll(/\bimport\s*\(\s*(["'`])([^"'`]+)\1\s*[,)]/g)) add(match[2]!, ["*"]);
+  for (const match of code.matchAll(/\bimport\s*\(\s*(["'`])([^"'`]+)\1\s*[,)]/g)) add(match[2]!, ['*'])
 
-  return out;
+  return out
 }
-

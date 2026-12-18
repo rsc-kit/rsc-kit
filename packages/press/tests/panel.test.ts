@@ -26,7 +26,9 @@ describe('a panel', () => {
   })
 
   test('two resources of one name are refused', () => {
-    expect(() => definePanel({ theme, path: '/twice', resources: [things(), things()] })).toThrow('two resources are named things')
+    expect(() => definePanel({ theme, path: '/twice', resources: [things(), things()] })).toThrow(
+      'two resources are named things',
+    )
   })
 
   test('an action finds its resource through the panel, and only once authorize allows it', async () => {
@@ -43,10 +45,23 @@ describe('a panel', () => {
 
   test('its middleware answers 404 before anything is sent: a refused visitor, an unknown resource, a missing record', async () => {
     let allowed = true
-    const source = memorySource([{ id: 1, name: 'one' }], 'id', (id, values: z.infer<typeof form>) => ({ id, ...values }))
-    const panel = definePanel({ theme,
+    const source = memorySource([{ id: 1, name: 'one' }], 'id', (id, values: z.infer<typeof form>) => ({
+      id,
+      ...values,
+    }))
+    const panel = definePanel({
+      theme,
       path: '/mw',
-      resources: [defineResource<{ id: number; name: string }>()({ name: 'things', key: 'id', title: 'name', source, table: () => [], form })],
+      resources: [
+        defineResource<{ id: number; name: string }>()({
+          name: 'things',
+          key: 'id',
+          title: 'name',
+          source,
+          table: () => [],
+          form,
+        }),
+      ],
       authorize: () => allowed,
     })
     const refused = (params?: Record<string, string>) =>

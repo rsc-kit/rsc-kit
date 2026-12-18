@@ -1,6 +1,6 @@
-"use client";
+'use client'
 
-import { useEffect } from "react";
+import { useEffect } from 'react'
 
 /**
  * Keeps document.title on the page you are actually looking at.
@@ -22,8 +22,8 @@ import { useEffect } from "react";
  */
 export function DocumentTitle({ title }: { title: string }) {
   useEffect(() => {
-    if (document.title !== title) document.title = title;
-  }, [title]);
+    if (document.title !== title) document.title = title
+  }, [title])
 
-  return null;
+  return null
 }

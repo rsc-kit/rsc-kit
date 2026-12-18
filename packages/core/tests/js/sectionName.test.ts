@@ -9,12 +9,22 @@ import { sectionNameMismatch } from '../../src/vite'
 
 describe('a section name', () => {
   test('the same as its file is fine', () => {
-    expect(sectionNameMismatch('/app/src/app/orders/orders.section.tsx', "export default section('orders', Orders)")).toBeNull()
-    expect(sectionNameMismatch('/app/src/app/x/repos.section.tsx', 'const Repos = section(\n  "repos",\n  ReposList, { refreshOn: [] })')).toBeNull()
+    expect(
+      sectionNameMismatch('/app/src/app/orders/orders.section.tsx', "export default section('orders', Orders)"),
+    ).toBeNull()
+    expect(
+      sectionNameMismatch(
+        '/app/src/app/x/repos.section.tsx',
+        'const Repos = section(\n  "repos",\n  ReposList, { refreshOn: [] })',
+      ),
+    ).toBeNull()
   })
 
   test('a different one is refused, naming the file and both fixes', () => {
-    const message = sectionNameMismatch('/app/src/app/admin/table.section.tsx', "const T = section('admin-table', Body)")
+    const message = sectionNameMismatch(
+      '/app/src/app/admin/table.section.tsx',
+      "const T = section('admin-table', Body)",
+    )
 
     expect(message).toContain('/app/src/app/admin/table.section.tsx')
     expect(message).toContain('Rename the file to admin-table.section.tsx')

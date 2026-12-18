@@ -1,6 +1,6 @@
-"use client";
+'use client'
 
-import { createContext, useContext } from "react";
+import { createContext, useContext } from 'react'
 
 /**
  * Whether the enclosing <Link> is mid-navigation, for the thing inside it
@@ -12,8 +12,8 @@ import { createContext, useContext } from "react";
  */
 export const LinkStatusContext = createContext<{ pending: boolean }>({
   pending: false,
-});
+})
 
 export function useLinkStatus(): { pending: boolean } {
-  return useContext(LinkStatusContext);
+  return useContext(LinkStatusContext)
 }

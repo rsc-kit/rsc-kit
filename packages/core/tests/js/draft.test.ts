@@ -118,7 +118,9 @@ describe('the cookie', () => {
   })
 
   test('enable() needs a response it can still set a cookie on', async () => {
-    await expect(withRequest(new Request('https://app.test/'), async () => (await draftMode()).enable())).rejects.toThrow(/response/)
+    await expect(
+      withRequest(new Request('https://app.test/'), async () => (await draftMode()).enable()),
+    ).rejects.toThrow(/response/)
   })
 })
 
@@ -206,7 +208,9 @@ describe('the host call', () => {
     })
 
     await withRequest(new Request('https://app.test/blog/hello'), () => (markDraft(), call('Posts.find', 'hello')))
-    await withRequest(new Request('https://app.test/blog/hello', { headers: { 'x-rsc-draft': '1' } }), () => call('Posts.find', 'hello'))
+    await withRequest(new Request('https://app.test/blog/hello', { headers: { 'x-rsc-draft': '1' } }), () =>
+      call('Posts.find', 'hello'),
+    )
 
     expect(seen[0]!['x-rsc-draft']).toBe('1')
     // The header is the engine's to send, never the visitor's to forward.
@@ -241,7 +245,8 @@ describe('the host', () => {
       ['docs.meta.json', JSON.stringify({ layouts: ['app/layout'] })],
       ['docs.seg1.flight', 'stored payload'],
     ])
-    const html = (text: string) => new ReadableStream({ start: (c) => (c.enqueue(new TextEncoder().encode(text)), c.close()) })
+    const html = (text: string) =>
+      new ReadableStream({ start: (c) => (c.enqueue(new TextEncoder().encode(text)), c.close()) })
     const engine = {
       async handleRscStream(component: string) {
         rendered.push('rsc ' + component)
@@ -277,7 +282,9 @@ describe('the host', () => {
     expect(rendered).toEqual(['html app/docs/page'])
 
     // Its navigation too: the stored payload is the published one.
-    const payload = (await handle(new Request('http://x/docs', { headers: { cookie, 'X-RSC': '1', 'X-RSC-Segments': 'app/layout' } })))!
+    const payload = (await handle(
+      new Request('http://x/docs', { headers: { cookie, 'X-RSC': '1', 'X-RSC-Segments': 'app/layout' } }),
+    ))!
 
     expect(await payload.text()).toBe('fresh payload')
     expect(payload.headers.get('cache-control')).toBe('private, no-store')

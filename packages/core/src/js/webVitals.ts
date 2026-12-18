@@ -1,4 +1,4 @@
-"use client";
+'use client'
 
 /**
  * Core Web Vitals from real visitors: LCP, INP and CLS, with FCP and TTFB.
@@ -16,17 +16,17 @@
  * buffered since navigation start, so loading it late loses nothing.
  */
 
-import { useEffect, useEffectEvent } from "react";
-import { subscribeVitals, vitalsBatch, type VitalsReport } from "./vitalsReport.js";
+import { useEffect, useEffectEvent } from 'react'
+import { subscribeVitals, vitalsBatch, type VitalsReport } from './vitalsReport.js'
 
-export type { Metric } from "web-vitals";
-export type { SentMetric, VitalsBatch, VitalsPage, VitalsReport } from "./vitalsReport.js";
+export type { Metric } from 'web-vitals'
+export type { SentMetric, VitalsBatch, VitalsPage, VitalsReport } from './vitalsReport.js'
 
 /** Each metric as it is reported, with the page it was measured on. */
 export function useWebVitals(report: VitalsReport): void {
-  const onMetric = useEffectEvent(report);
+  const onMetric = useEffectEvent(report)
 
-  useEffect(() => subscribeVitals((metric, page) => onMetric(metric, page)), []);
+  useEffect(() => subscribeVitals((metric, page) => onMetric(metric, page)), [])
 }
 
 /**
@@ -36,14 +36,14 @@ export function useWebVitals(report: VitalsReport): void {
  */
 export function WebVitals({ endpoint }: { endpoint: string }): null {
   useEffect(() => {
-    const batch = vitalsBatch(endpoint);
-    const unsubscribe = subscribeVitals(batch.report);
+    const batch = vitalsBatch(endpoint)
+    const unsubscribe = subscribeVitals(batch.report)
 
     return () => {
-      unsubscribe();
-      batch.stop();
-    };
-  }, [endpoint]);
+      unsubscribe()
+      batch.stop()
+    }
+  }, [endpoint])
 
-  return null;
+  return null
 }

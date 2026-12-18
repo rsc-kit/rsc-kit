@@ -27,37 +27,37 @@
 // answer waits for its slowest read. A different url is a different entry in
 // every cache, so the streamed copy a CDN keeps is never the whole one.
 
-import { WHOLE_HEADER, WHOLE_PARAM } from "./js/payloadKey.js";
-import { isCrawler } from "./crawler.js";
+import { WHOLE_HEADER, WHOLE_PARAM } from './js/payloadKey.js'
+import { isCrawler } from './crawler.js'
 
 /** React's mark for a boundary sent as its fallback, to be swapped by script. */
-export const PENDING_BOUNDARY = "<!--$?-->";
+export const PENDING_BOUNDARY = '<!--$?-->'
 
 /** Whether these headers ask for the finished document: a crawler's, or a marked request's. */
 export function wantsWhole(headers: Headers): boolean {
-  return headers.get(WHOLE_HEADER) === "1" || isCrawler(headers.get("user-agent"));
+  return headers.get(WHOLE_HEADER) === '1' || isCrawler(headers.get('user-agent'))
 }
 
 /** Whether the request, as the app sees it, was the marked one. */
 export function askedWithoutScript(headers: Headers): boolean {
-  return headers.get(WHOLE_HEADER) === "1";
+  return headers.get(WHOLE_HEADER) === '1'
 }
 
 /** The tag that sends a browser without script to this page's whole answer. */
 export function noscriptRefresh(url: string): string {
-  const parsed = new URL(url, "http://whole.invalid");
+  const parsed = new URL(url, 'http://whole.invalid')
 
-  parsed.searchParams.set(WHOLE_PARAM, "1");
+  parsed.searchParams.set(WHOLE_PARAM, '1')
 
   // Quoted inside content, so a `;` or a space in the query is the url's own.
   const to = (parsed.pathname + parsed.search)
-    .replace(/'/g, "%27")
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+    .replace(/'/g, '%27')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
 
-  return `<noscript><meta http-equiv="refresh" content="0;url='${to}'"></noscript>`;
+  return `<noscript><meta http-equiv="refresh" content="0;url='${to}'"></noscript>`
 }
 
 /**
@@ -73,74 +73,74 @@ export function noscriptRefresh(url: string): string {
  * rendered page could serve.
  */
 export function withNoscriptRefresh(html: ReadableStream<Uint8Array>, tag: string): ReadableStream<Uint8Array> {
-  const reader = html.getReader();
-  const decoder = new TextDecoder();
-  const encoder = new TextEncoder();
-  let first: string | null = "";
-  let held: Uint8Array[] = [];
-  let closed = false;
+  const reader = html.getReader()
+  const decoder = new TextDecoder()
+  const encoder = new TextEncoder()
+  let first: string | null = ''
+  let held: Uint8Array[] = []
+  let closed = false
 
   return new ReadableStream<Uint8Array>({
     start(controller) {
-      let decided: Promise<void> | null = null;
+      let decided: Promise<void> | null = null
 
       const decide = () =>
         new Promise<void>((resolve) => {
           setTimeout(() => {
             if (!closed) {
-              if (first !== null && first.includes(PENDING_BOUNDARY)) held.push(encoder.encode(tag));
+              if (first !== null && first.includes(PENDING_BOUNDARY)) held.push(encoder.encode(tag))
 
-              const size = held.reduce((total, chunk) => total + chunk.byteLength, 0);
-              const out = new Uint8Array(size);
-              let at = 0;
+              const size = held.reduce((total, chunk) => total + chunk.byteLength, 0)
+              const out = new Uint8Array(size)
+              let at = 0
 
               for (const chunk of held) {
-                out.set(chunk, at);
-                at += chunk.byteLength;
+                out.set(chunk, at)
+                at += chunk.byteLength
               }
 
-              if (size > 0) controller.enqueue(out);
+              if (size > 0) controller.enqueue(out)
             }
 
-            first = null;
-            held = [];
-            resolve();
-          }, 0);
-        });
+            first = null
+            held = []
+            resolve()
+          }, 0)
+        })
 
       void (async () => {
         try {
           while (true) {
-            const { done, value } = await reader.read();
+            const { done, value } = await reader.read()
 
-            if (done) break;
-            if (closed) return;
+            if (done) break
+            if (closed) return
 
             if (first !== null) {
-              first += decoder.decode(value, { stream: true });
-              held.push(value);
-              decided ??= decide();
-              continue;
+              first += decoder.decode(value, { stream: true })
+              held.push(value)
+              decided ??= decide()
+              continue
             }
 
-            controller.enqueue(value);
+            controller.enqueue(value)
           }
 
           // A document that ended with its first flush still decides first.
-          await decided;
+          await decided
 
-          if (!closed) controller.close();
+          if (!closed) controller.close()
         } catch (error) {
-          if (!closed) controller.error(error);
+          if (!closed) controller.error(error)
         }
 
-        closed = true;
-      })();
+        closed = true
+      })()
     },
     cancel(reason) {
-      closed = true;
+      closed = true
 
-      return reader.cancel(reason);
+      return reader.cancel(reason)
     },
-  });
+  })
 }

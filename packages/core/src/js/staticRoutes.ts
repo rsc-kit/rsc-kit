@@ -9,25 +9,25 @@
  * of route matching that a server-backed page could never reach.
  */
 
-import type { ManifestRoute } from "../manifest.js";
+import type { ManifestRoute } from '../manifest.js'
 // Shared with the host, which answers the same question for a server.
-import { layoutChain, matchRoute, sharedDepth } from "../routing.js";
-import { setStaticMatcher } from "./navigate.js";
+import { layoutChain, matchRoute, sharedDepth } from '../routing.js'
+import { setStaticMatcher } from './navigate.js'
 
 export function setStaticRoutes(routes: ManifestRoute[]): void {
   // One manifest for every question: matchRoute indexes a table once per
   // object it is handed.
-  const manifest = { routes };
+  const manifest = { routes }
 
   setStaticMatcher((pathname, held) => {
-    const match = matchRoute(manifest as never, pathname);
+    const match = matchRoute(manifest as never, pathname)
 
-    if (!match) return null;
+    if (!match) return null
 
     // A new array each time: the caller assigns it to the chain it holds.
-    const chain = layoutChain(match.route.layouts, match.params);
+    const chain = layoutChain(match.route.layouts, match.params)
 
     // By identity, as a server compares it: see layoutChain.
-    return { depth: sharedDepth(held.join(","), chain), chain };
-  });
+    return { depth: sharedDepth(held.join(','), chain), chain }
+  })
 }

@@ -82,7 +82,8 @@ export function buildProcess(options: BuildProcessOptions): BuildAnswerer & { cl
     const error = new Error(
       `The backend's build process ${why} while answering ${names.slice(0, 3).join(', ')}` +
         (names.length > 3 ? ` and ${names.length - 3} more` : '') +
-        ` (${shown}).` + (stderr.trim() ? `\n${stderr.trim()}` : ''),
+        ` (${shown}).` +
+        (stderr.trim() ? `\n${stderr.trim()}` : ''),
     )
 
     for (const call of calls) call.reject(error)
@@ -246,7 +247,13 @@ export function buildProcess(options: BuildProcessOptions): BuildAnswerer & { cl
 
 /** A line, as an answer. */
 function read(line: string): BuildAnswer {
-  const { id: _, last: __, visitor, status, ...reply } = JSON.parse(line) as HostCallReply & {
+  const {
+    id: _,
+    last: __,
+    visitor,
+    status,
+    ...reply
+  } = JSON.parse(line) as HostCallReply & {
     id: number
     last?: boolean
     visitor?: unknown

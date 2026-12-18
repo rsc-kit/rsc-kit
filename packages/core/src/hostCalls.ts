@@ -11,7 +11,18 @@
 // reply may still carry `revalidate` — a Go host that answers this endpoint
 // gets the same semantics the socket has, without the framing.
 
-import { actionPage, checkedCall, inAction, drafting, headers as incomingHeaders, passSetCookies, renderingAsNobody, requestClientIp, prefetching, requestRenderId } from './request.js'
+import {
+  actionPage,
+  checkedCall,
+  inAction,
+  drafting,
+  headers as incomingHeaders,
+  passSetCookies,
+  renderingAsNobody,
+  requestClientIp,
+  prefetching,
+  requestRenderId,
+} from './request.js'
 import { revalidate } from './revalidate.js'
 import type { RevalidateTarget } from './routes.js'
 import { ActionRefusal, ActionValidationError } from './action.js'
@@ -267,7 +278,17 @@ function withBackendTrace(failure: Error, debug: NonNullable<HostCallReply['debu
  * Names a fixed header may not take: the protocol's own, and the visitor's,
  * which are forwarded per render and must not be one value for everyone.
  */
-const RESERVED_HEADERS = new Set(['host', 'content-type', 'content-length', 'cookie', 'authorization', 'forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto'])
+const RESERVED_HEADERS = new Set([
+  'host',
+  'content-type',
+  'content-length',
+  'cookie',
+  'authorization',
+  'forwarded',
+  'x-forwarded-for',
+  'x-forwarded-host',
+  'x-forwarded-proto',
+])
 
 /**
  * Where a url nothing here owns is forwarded: the same path and query, on the
@@ -332,37 +353,37 @@ export function hostCallPath(env: Record<string, string | undefined>, configured
  */
 export function asksForHostCall(pathname: string, path: string): boolean {
   const normalise = (value: string): string => {
-    let decoded = value;
+    let decoded = value
 
     for (let i = 0; i < 4; i++) {
-      let next: string;
+      let next: string
 
       try {
-        next = decodeURIComponent(decoded);
+        next = decodeURIComponent(decoded)
       } catch {
-        break;
+        break
       }
 
-      if (next === decoded) break;
-      decoded = next;
+      if (next === decoded) break
+      decoded = next
     }
 
-    const segments: string[] = [];
+    const segments: string[] = []
 
     // A segment's ;parameters and trailing space are not part of its name to
     // some servers, so they are not to this one either.
-    for (const raw of decoded.replace(/\\/g, "/").toLowerCase().split("/")) {
-      const segment = raw.replace(/;.*$/, "").trim();
+    for (const raw of decoded.replace(/\\/g, '/').toLowerCase().split('/')) {
+      const segment = raw.replace(/;.*$/, '').trim()
 
-      if (segment === "" || segment === ".") continue;
-      if (segment === "..") segments.pop();
-      else segments.push(segment);
+      if (segment === '' || segment === '.') continue
+      if (segment === '..') segments.pop()
+      else segments.push(segment)
     }
 
-    return "/" + segments.join("/") + "/";
-  };
+    return '/' + segments.join('/') + '/'
+  }
 
-  return normalise(pathname).includes(normalise(path));
+  return normalise(pathname).includes(normalise(path))
 }
 
 /**
@@ -374,7 +395,7 @@ export function asksForHostCall(pathname: string, path: string): boolean {
  */
 export function withoutProtocolHeaders(headers: Headers): void {
   for (const name of [...headers.keys()]) {
-    if (name.toLowerCase().startsWith("x-rsc")) headers.delete(name);
+    if (name.toLowerCase().startsWith('x-rsc')) headers.delete(name)
   }
 }
 
@@ -392,7 +413,9 @@ export function backendHeaders(value: string | Record<string, string> | undefine
   if (value === undefined || value === '') return {}
 
   const refuse = (why: string): never => {
-    throw new Error(`RSC_BACKEND_HEADERS must be a JSON object of header names to strings, e.g. {"X-Preview-Token":"..."}: ${why}`)
+    throw new Error(
+      `RSC_BACKEND_HEADERS must be a JSON object of header names to strings, e.g. {"X-Preview-Token":"..."}: ${why}`,
+    )
   }
 
   let parsed: unknown = value
@@ -461,15 +484,18 @@ export async function probeHostAction(
   if (response.status === 200 && reply?.probe === 'passed') return 'passed'
   // A guard that aborted with a status of its own - a 404 for what this
   // caller may not know exists. Not 422: a probe is never validated.
-  if (response.status >= 400 && response.status < 500 && response.status !== 422 && typeof reply?.refusalStatus === 'number')
+  if (
+    response.status >= 400 &&
+    response.status < 500 &&
+    response.status !== 422 &&
+    typeof reply?.refusalStatus === 'number'
+  )
     return 'refused'
 
   return 'errored'
 }
 
-export function httpHostCalls(
-  options: HttpHostCallsOptions,
-): (name: string, ...args: unknown[]) => Promise<unknown> {
+export function httpHostCalls(options: HttpHostCallsOptions): (name: string, ...args: unknown[]) => Promise<unknown> {
   const {
     endpoint,
     secret,
@@ -483,7 +509,9 @@ export function httpHostCalls(
   const fixed = backendHeaders(options.headers ?? {})
 
   if (!secret) {
-    throw new Error('httpHostCalls needs a secret: the value the backend holds as RSC_HOST_CALL_SECRET. Without one, anyone who can reach the endpoint can call it.')
+    throw new Error(
+      'httpHostCalls needs a secret: the value the backend holds as RSC_HOST_CALL_SECRET. Without one, anyone who can reach the endpoint can call it.',
+    )
   }
 
   const forwarded = forwardHeaders.map((name) => name.toLowerCase())
@@ -516,7 +544,10 @@ export function httpHostCalls(
     const page = actionPage()
 
     if (page !== null) {
-      headers[PAGE_HEADER] = JSON.stringify(page).replace(/[\u007f-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))
+      headers[PAGE_HEADER] = JSON.stringify(page).replace(
+        /[\u007f-\uffff]/g,
+        (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'),
+      )
     } else {
       // An action is a request of its own to the backend, as a form's POST
       // is: what it flashes is for the render after it, so it carries no id.
@@ -663,7 +694,9 @@ export function httpHostCalls(
       } catch (error) {
         if (controller.signal.aborted) throw new Error(`Host call ${label} timed out after ${timeoutMs}ms`)
 
-        throw new Error(`Host call ${label} lost its answer part-way: ${error instanceof Error ? error.message : String(error)}`)
+        throw new Error(
+          `Host call ${label} lost its answer part-way: ${error instanceof Error ? error.message : String(error)}`,
+        )
       } finally {
         clearTimeout(timer)
         controller.signal.removeEventListener('abort', late)
@@ -856,7 +889,10 @@ export function httpHostCalls(
     // one that failed before reading the calls: wrong secret, down, too many.
     // Every call fails with what the backend said, and none is sent again:
     // they may have run, and an action run twice is worse than one reported.
-    const said = parsed && typeof (parsed as HostCallReply).error === 'string' ? (parsed as HostCallReply).error : text.slice(0, 200)
+    const said =
+      parsed && typeof (parsed as HostCallReply).error === 'string'
+        ? (parsed as HostCallReply).error
+        : text.slice(0, 200)
     const failure = new Error(
       `Host call ${label} was not answered as a batch (${status}${said ? `: ${said}` : ''}). ` +
         'A backend answers { "calls": [...] } line by line or as { "replies": [...] }: ' +
@@ -866,7 +902,13 @@ export function httpHostCalls(
     for (const call of calls) call.reject(failure)
   }
 
-  function enqueue(name: string, args: unknown[], headers: Record<string, string>, trace: Record<string, string>, span: Span): Promise<Settled> {
+  function enqueue(
+    name: string,
+    args: unknown[],
+    headers: Record<string, string>,
+    trace: Record<string, string>,
+    span: Span,
+  ): Promise<Settled> {
     return new Promise<Settled>((resolve, reject) => {
       const key = JSON.stringify(headers)
       let bucket = buckets.get(key)
@@ -1039,15 +1081,12 @@ export function interpretReply(
 
   if (status >= 400) {
     throw new Error(
-      `Host call ${JSON.stringify(name)} failed: ${status}`.trim() +
-        (text ? ` — ${text.slice(0, 200)}` : ''),
+      `Host call ${JSON.stringify(name)} failed: ${status}`.trim() + (text ? ` — ${text.slice(0, 200)}` : ''),
     )
   }
 
   if (reply === null) {
-    throw new Error(
-      `Host call ${JSON.stringify(name)} returned a body that is not JSON: ${text.slice(0, 200)}`,
-    )
+    throw new Error(`Host call ${JSON.stringify(name)} returned a body that is not JSON: ${text.slice(0, 200)}`)
   }
 
   markRevalidated(reply.revalidate, onRevalidate)

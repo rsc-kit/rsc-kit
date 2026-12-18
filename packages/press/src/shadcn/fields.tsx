@@ -71,8 +71,16 @@ export function FieldList({
     const key = field.name.slice(base.length)
     const required = field.required || (states?.required.has(field.name) ?? false)
     const withheld = states?.withheld.get(field.name)
-    const options = withheld && field.options ? field.options.filter((option) => !withheld.has(option.value)) : field.options
-    const drawn = fieldOf(required === field.required && options === field.options ? field : { ...field, required, ...(options ? { options } : {}) }, values, error, ids)
+    const options =
+      withheld && field.options ? field.options.filter((option) => !withheld.has(option.value)) : field.options
+    const drawn = fieldOf(
+      required === field.required && options === field.options
+        ? field
+        : { ...field, required, ...(options ? { options } : {}) },
+      values,
+      error,
+      ids,
+    )
     const control = columns === 2 && WIDE.has(field.type) ? <div className="sm:col-span-2">{drawn}</div> : drawn
 
     if (!field.visible && !field.disabled) return <Fragment key={key}>{control}</Fragment>
@@ -105,7 +113,9 @@ function statesOf(fields: FieldSpec[], raw: Read): FieldStates {
     required: names((field) => field.requiredWhen !== undefined && holds(field.requiredWhen, read)),
     withheld: new Map(
       fields.flatMap((field) => {
-        const off = (field.options ?? []).filter((option) => option.visible !== undefined && !holds(option.visible, read)).map((option) => option.value)
+        const off = (field.options ?? [])
+          .filter((option) => option.visible !== undefined && !holds(option.visible, read))
+          .map((option) => option.value)
 
         return off.length > 0 ? [[field.name, new Set(off)] as const] : []
       }),
@@ -122,8 +132,20 @@ export function controlsOf(within: HTMLElement): FormData {
   const data = new FormData()
 
   for (const control of Array.from(within.querySelectorAll('input, select, textarea'))) {
-    if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement || control instanceof HTMLTextAreaElement) || control.name === '') continue
-    if (control instanceof HTMLInputElement && (control.type === 'file' || ((control.type === 'checkbox' || control.type === 'radio') && !control.checked))) continue
+    if (
+      !(
+        control instanceof HTMLInputElement ||
+        control instanceof HTMLSelectElement ||
+        control instanceof HTMLTextAreaElement
+      ) ||
+      control.name === ''
+    )
+      continue
+    if (
+      control instanceof HTMLInputElement &&
+      (control.type === 'file' || ((control.type === 'checkbox' || control.type === 'radio') && !control.checked))
+    )
+      continue
 
     data.append(control.name, control.value)
   }
@@ -131,7 +153,8 @@ export function controlsOf(within: HTMLElement): FormData {
   return data
 }
 
-const same = (one: ReadonlySet<string>, other: ReadonlySet<string>) => one.size === other.size && [...one].every((name) => other.has(name))
+const same = (one: ReadonlySet<string>, other: ReadonlySet<string>) =>
+  one.size === other.size && [...one].every((name) => other.has(name))
 const sameStates = (one: FieldStates, other: FieldStates) =>
   same(one.hidden, other.hidden) &&
   same(one.disabled, other.disabled) &&
@@ -146,7 +169,11 @@ const sameStates = (one: FieldStates, other: FieldStates) =>
  * render. A slug follows its source until it is edited by hand. The server
  * applies all of it again.
  */
-export function useConditions(form: RefObject<HTMLElement | null>, fields: FieldSpec[], values: Record<string, unknown>): FieldStates {
+export function useConditions(
+  form: RefObject<HTMLElement | null>,
+  fields: FieldSpec[],
+  values: Record<string, unknown>,
+): FieldStates {
   const initial: Read = (name) => {
     const value = values[name]
 
@@ -162,7 +189,10 @@ export function useConditions(form: RefObject<HTMLElement | null>, fields: Field
 
   useEffect(() => {
     const element = form.current
-    const conditional = fields.filter((field) => field.visible || field.disabled || field.requiredWhen || field.options?.some((option) => option.visible))
+    const conditional = fields.filter(
+      (field) =>
+        field.visible || field.disabled || field.requiredWhen || field.options?.some((option) => option.visible),
+    )
     const derived = fields.filter((field) => field.from)
 
     if (!element || (conditional.length === 0 && derived.length === 0)) return
@@ -188,7 +218,8 @@ export function useConditions(form: RefObject<HTMLElement | null>, fields: Field
         const target = element.querySelector(`[name="${CSS.escape(field.name)}"]`)
         const made = slugify(String(read(field.from!.field)))
 
-        if (target instanceof HTMLInputElement && (target.value === '' || target.value === last.get(field.name))) target.value = made
+        if (target instanceof HTMLInputElement && (target.value === '' || target.value === last.get(field.name)))
+          target.value = made
 
         last.set(field.name, made)
       }
@@ -212,8 +243,14 @@ export function useConditions(form: RefObject<HTMLElement | null>, fields: Field
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(update)
     }
-    const typed = [['input', update], ['change', update]] as const
-    const chosen = [['click', soon], ['keyup', soon]] as const
+    const typed = [
+      ['input', update],
+      ['change', update],
+    ] as const
+    const chosen = [
+      ['click', soon],
+      ['keyup', soon],
+    ] as const
 
     for (const [name, listener] of typed) element.addEventListener(name, listener)
     for (const [name, listener] of chosen) document.addEventListener(name, listener)
@@ -228,7 +265,12 @@ export function useConditions(form: RefObject<HTMLElement | null>, fields: Field
   return states
 }
 
-function fieldOf(field: FieldSpec, values: Record<string, unknown>, error: (name: string) => string | undefined, ids: string) {
+function fieldOf(
+  field: FieldSpec,
+  values: Record<string, unknown>,
+  error: (name: string) => string | undefined,
+  ids: string,
+) {
   const id = `${ids}${field.name}`
   const invalid = !!error(field.name)
 
@@ -260,11 +302,19 @@ function fieldOf(field: FieldSpec, values: Record<string, unknown>, error: (name
         {field.required && <span className="text-destructive">*</span>}
       </FieldLabel>
       {field.type === 'file' || field.type === 'image' ? (
-        <FileControl key={String(values[field.name] ?? '')} id={id} field={field} value={values[field.name]} invalid={invalid} />
+        <FileControl
+          key={String(values[field.name] ?? '')}
+          id={id}
+          field={field}
+          value={values[field.name]}
+          invalid={invalid}
+        />
       ) : (
         <Control id={id} field={field} value={values[field.name]} invalid={invalid} />
       )}
-      {(field.description ?? limitOf(field)) && <FieldDescription>{field.description ?? limitOf(field)}</FieldDescription>}
+      {(field.description ?? limitOf(field)) && (
+        <FieldDescription>{field.description ?? limitOf(field)}</FieldDescription>
+      )}
       {invalid && <FieldError>{error(field.name)}</FieldError>}
     </Field>
   )
@@ -298,7 +348,9 @@ export function useBrowserErrors(form: React.RefObject<HTMLFormElement | null>):
       const { name, validationMessage } = event.target
 
       event.preventDefault()
-      setErrors((current) => (current[name] === validationMessage ? current : { ...current, [name]: validationMessage }))
+      setErrors((current) =>
+        current[name] === validationMessage ? current : { ...current, [name]: validationMessage },
+      )
 
       // Cancelling the bubble also cancels the browser's focus on the first
       // wrong field. Every control's 'invalid' fires before the next task, so
@@ -387,5 +439,7 @@ function Control({ id, field, value, invalid }: { id: string; field: FieldSpec; 
 
 /** A file field's size limit, said under it when the app said nothing else. */
 function limitOf(field: FieldSpec): string | undefined {
-  return (field.type === 'file' || field.type === 'image') && field.maxSize !== undefined ? `Up to ${sizeOf(field.maxSize)}.` : undefined
+  return (field.type === 'file' || field.type === 'image') && field.maxSize !== undefined
+    ? `Up to ${sizeOf(field.maxSize)}.`
+    : undefined
 }

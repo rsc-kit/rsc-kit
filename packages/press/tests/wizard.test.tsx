@@ -25,7 +25,12 @@ import { theme } from './theme'
 
 type Product = { id: number; name: string; sku: string; price: number; notes?: string }
 
-const productForm = z.object({ name: z.string().min(2), sku: z.string().min(3), price: z.number().min(1), notes: z.string().optional() })
+const productForm = z.object({
+  name: z.string().min(2),
+  sku: z.string().min(3),
+  price: z.number().min(1),
+  notes: z.string().optional(),
+})
 const sections = [
   { title: 'Details', fields: ['name', 'sku'] },
   { title: 'Pricing', fields: ['price'] },
@@ -46,12 +51,17 @@ function shop() {
     steps: true,
   })
   const drawn: { form?: FormProps } = {}
-  const panel = definePanel({ theme: { ...theme, Form: (props) => ((drawn.form = props), null) }, path, resources: [products] })
+  const panel = definePanel({
+    theme: { ...theme, Form: (props) => ((drawn.form = props), null) },
+    path,
+    resources: [products],
+  })
 
   return { path, panel, drawn, products }
 }
 
-const visit = <T,>(url: string, run: () => Promise<T>) => withRequest(new Request(`http://panel.test${url}`), () => withCache(run))
+const visit = <T,>(url: string, run: () => Promise<T>) =>
+  withRequest(new Request(`http://panel.test${url}`), () => withCache(run))
 
 async function drawnPage(page: ReactElement<{ children: ReactElement }>, url: string) {
   const body = page.props.children
@@ -75,7 +85,10 @@ async function asked(action: (...args: never[]) => Promise<unknown>, args: unkno
       beginCheck(fields, null)
 
       try {
-        const result = (await (action as (...a: unknown[]) => Promise<{ validationErrors?: Record<string, string[]> } | undefined>)(...args)) ?? {}
+        const result =
+          (await (action as (...a: unknown[]) => Promise<{ validationErrors?: Record<string, string[]> } | undefined>)(
+            ...args,
+          )) ?? {}
 
         return result.validationErrors ?? {}
       } finally {
@@ -89,11 +102,23 @@ describe('a resource with steps', () => {
   test('draws its create page in steps, and its edit page as sections', async () => {
     const { path, panel, drawn, products } = shop()
 
-    await drawnPage(panel.Create({ params: Promise.resolve({ resource: 'products' }), searchParams: Promise.resolve(undefined as never) }) as never, `${path}/products/new`)
+    await drawnPage(
+      panel.Create({
+        params: Promise.resolve({ resource: 'products' }),
+        searchParams: Promise.resolve(undefined as never),
+      }) as never,
+      `${path}/products/new`,
+    )
     expect(drawn.form).toMatchObject({ steps: true, sections })
 
     await products.source.create({ name: 'Lamp', sku: 'LMP', price: 5 }, { tenant: null })
-    await drawnPage(panel.Edit({ params: Promise.resolve({ resource: 'products', id: '1' }), searchParams: Promise.resolve(undefined as never) }) as never, `${path}/products/1`)
+    await drawnPage(
+      panel.Edit({
+        params: Promise.resolve({ resource: 'products', id: '1' }),
+        searchParams: Promise.resolve(undefined as never),
+      }) as never,
+      `${path}/products/1`,
+    )
     expect(drawn.form!.steps).toBeUndefined()
     expect(drawn.form!.sections).toEqual(sections)
   })
@@ -103,14 +128,22 @@ describe('a resource with steps', () => {
 
     expect(checksEarly(admin.saveRecord)).toBe(true)
 
-    const errors = await asked(admin.saveRecord, [path, 'products', null, posted({ name: 'L', sku: 'LMP' })], ['name', 'sku'])
+    const errors = await asked(
+      admin.saveRecord,
+      [path, 'products', null, posted({ name: 'L', sku: 'LMP' })],
+      ['name', 'sku'],
+    )
 
     expect(Object.keys(errors)).toContain('name')
     expect(errors.sku).toBeUndefined()
 
     // Every field this step has is right; the price a later step asks for
     // is core's to leave out of the answer, and still nothing is saved.
-    const passing = await asked(admin.saveRecord, [path, 'products', null, posted({ name: 'Lamp', sku: 'LMP', price: '3' })], ['name', 'sku'])
+    const passing = await asked(
+      admin.saveRecord,
+      [path, 'products', null, posted({ name: 'Lamp', sku: 'LMP', price: '3' })],
+      ['name', 'sku'],
+    )
 
     expect(passing).toEqual({})
     expect(await products.source.find('1', { tenant: null })).toBeNull()
@@ -126,8 +159,12 @@ describe('a resource with steps', () => {
       form: productForm,
     } as const
 
-    expect(() => defineResource<Product>()({ ...base, table: () => [], steps: true })).toThrow('steps are its sections, and it has none')
-    expect(() => defineResource<Product>()({ ...base, table: () => [], sections, steps: true, readOnly: true })).toThrow('no form to draw in steps')
+    expect(() => defineResource<Product>()({ ...base, table: () => [], steps: true })).toThrow(
+      'steps are its sections, and it has none',
+    )
+    expect(() =>
+      defineResource<Product>()({ ...base, table: () => [], sections, steps: true, readOnly: true }),
+    ).toThrow('no form to draw in steps')
   })
 })
 
@@ -148,7 +185,13 @@ describe('the steps', () => {
   })
 
   test("ask about a block's own fields as the server names them", () => {
-    expect(checkedNames([field('name'), field('content', 'blocks'), field('items', 'list')])).toEqual(['name', 'content', 'content.*.*', 'items', 'items.*.*'])
+    expect(checkedNames([field('name'), field('content', 'blocks'), field('items', 'list')])).toEqual([
+      'name',
+      'content',
+      'content.*.*',
+      'items',
+      'items.*.*',
+    ])
   })
 })
 
@@ -191,22 +234,45 @@ describe('a blueprint with steps', () => {
       handle: (values) => void sent.push(values),
     })
 
-    const errors = await asked(forms.submitForm, ['wz-check', null, posted({ name: 'Ada', email: 'nope' })], ['name', 'email'])
+    const errors = await asked(
+      forms.submitForm,
+      ['wz-check', null, posted({ name: 'Ada', email: 'nope' })],
+      ['name', 'email'],
+    )
 
     expect(Object.keys(errors)).toContain('email')
     expect(errors.name).toBeUndefined()
-    expect(await asked(forms.submitForm, ['wz-check', null, posted({ name: 'Ada', email: 'ada@example.com' })], ['name', 'email'])).not.toHaveProperty('name')
+    expect(
+      await asked(
+        forms.submitForm,
+        ['wz-check', null, posted({ name: 'Ada', email: 'ada@example.com' })],
+        ['name', 'email'],
+      ),
+    ).not.toHaveProperty('name')
     expect(sent).toEqual([])
   })
 
   test('is refused a section naming a field the form lacks', () => {
-    expect(() => defineBlueprint({ name: 'wz-bad', form, theme: capture, sections: [{ title: 'You', fields: ['nope'] }], handle: () => {} })).toThrow(
-      'a section names nope',
-    )
+    expect(() =>
+      defineBlueprint({
+        name: 'wz-bad',
+        form,
+        theme: capture,
+        sections: [{ title: 'You', fields: ['nope'] }],
+        handle: () => {},
+      }),
+    ).toThrow('a section names nope')
   })
 
   test('gives a resource drawing it its sections and steps', () => {
-    const blueprint = defineBlueprint({ name: 'wz-panel', form, sections: [{ title: 'You', fields: ['name', 'email'] }], steps: true, handle: () => {}, update: () => {} })
+    const blueprint = defineBlueprint({
+      name: 'wz-panel',
+      form,
+      sections: [{ title: 'You', fields: ['name', 'email'] }],
+      steps: true,
+      handle: () => {},
+      update: () => {},
+    })
     const resource = defineResource<{ id: number; name: string }>()({
       name: 'signups',
       key: 'id',

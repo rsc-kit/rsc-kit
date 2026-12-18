@@ -25,7 +25,17 @@ import { BlockKind, Uploads, uploadNow } from './upload.js'
  * the whole window, for a page editor. It stays inside the form, so closing
  * it keeps what was done until the form is saved.
  */
-export function CustomField({ id, field, value: stored, error }: { id: string; field: FieldSpec; value: unknown; error: string | undefined }) {
+export function CustomField({
+  id,
+  field,
+  value: stored,
+  error,
+}: {
+  id: string
+  field: FieldSpec
+  value: unknown
+  error: string | undefined
+}) {
   const Component = field.component!
   const [value, setValue] = useState(stored)
   const [open, setOpen] = useState(false)
@@ -51,7 +61,10 @@ export function CustomField({ id, field, value: stored, error }: { id: string; f
   }, [open])
 
   const upload = async (file: File): Promise<{ url: string }> => {
-    if (!uploads) throw new Error(`[press] the custom field ${field.name} has no storage to upload to: { type: 'custom', component, storage }`)
+    if (!uploads)
+      throw new Error(
+        `[press] the custom field ${field.name} has no storage to upload to: { type: 'custom', component, storage }`,
+      )
 
     return uploadNow(uploads, { field: field.name, block, file, failed: messages.uploadFailed })
   }
@@ -88,7 +101,12 @@ export function CustomField({ id, field, value: stored, error }: { id: string; f
             </Button>
           </div>
           {open && (
-            <div role="dialog" aria-modal="true" aria-label={field.label} className="fixed inset-0 z-50 flex flex-col bg-background">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={field.label}
+              className="fixed inset-0 z-50 flex flex-col bg-background"
+            >
               <div className="flex items-center gap-2 border-b px-4 py-2">
                 <span className="text-sm font-medium">{field.label}</span>
                 {invalid && <span className="text-sm text-destructive">{error}</span>}
@@ -124,7 +142,8 @@ function useFormFields(): Record<string, unknown> {
 
     const data = new FormData()
 
-    for (const [name, value] of Object.entries(posted)) for (const one of Array.isArray(value) ? value : [value]) data.append(name, one)
+    for (const [name, value] of Object.entries(posted))
+      for (const one of Array.isArray(value) ? value : [value]) data.append(name, one)
 
     return valuesFrom({ fields }, data)
   }, [posted, fields, opened])

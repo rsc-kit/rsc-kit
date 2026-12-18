@@ -24,19 +24,19 @@
 // expires, inside what is signed, so a cookie kept past its Max-Age is
 // refused too.
 
-import { DRAFT_COOKIE, DRAFT_HINT_COOKIE } from "./headers.js";
-import { cookies, drafting, requestPageUrl } from "./request.js";
-import { revalidate } from "./revalidate.js";
-import { signFor, verifyFor } from "./changed.js";
+import { DRAFT_COOKIE, DRAFT_HINT_COOKIE } from './headers.js'
+import { cookies, drafting, requestPageUrl } from './request.js'
+import { revalidate } from './revalidate.js'
+import { signFor, verifyFor } from './changed.js'
 
-export { DRAFT_COOKIE } from "./headers.js";
+export { DRAFT_COOKIE } from './headers.js'
 
 /** How long draft mode lasts unless enable() is told otherwise: an hour. */
-export const DRAFT_MAX_AGE = 3600;
+export const DRAFT_MAX_AGE = 3600
 
 export interface DraftModeOptions {
   /** Seconds until the cookie, and the signature inside it, expire. An hour by default. */
-  maxAge?: number;
+  maxAge?: number
 }
 
 export interface DraftMode {
@@ -45,19 +45,19 @@ export interface DraftMode {
    * a cache keeps for everyone and inside `cache()` across requests: each of
    * those is the published page by construction.
    */
-  readonly isEnabled: boolean;
+  readonly isEnabled: boolean
   /**
    * Turn draft mode on for this visitor, from a server action, a route.ts or
    * middleware - anywhere a cookie can still be set. Called in an action, the
    * page it was called from renders again in draft mode in the same answer.
    */
-  enable(options?: DraftModeOptions): Promise<void>;
+  enable(options?: DraftModeOptions): Promise<void>
   /** Turn it off again. Same rule about where. */
-  disable(): Promise<void>;
+  disable(): Promise<void>
 }
 
 /** The key's purpose, so no other signature the app hands out is one of these. */
-const PURPOSE = "draft-mode";
+const PURPOSE = 'draft-mode'
 
 /**
  * The visitor's draft mode, for this request.
@@ -70,41 +70,42 @@ const PURPOSE = "draft-mode";
 export async function draftMode(): Promise<DraftMode> {
   return {
     get isEnabled() {
-      return drafting();
+      return drafting()
     },
 
     async enable(options = {}) {
-      const maxAge = Math.floor(options.maxAge ?? DRAFT_MAX_AGE);
+      const maxAge = Math.floor(options.maxAge ?? DRAFT_MAX_AGE)
 
-      if (!(maxAge > 0)) throw new Error(`[rsc-kit] draftMode().enable(): maxAge is seconds above 0, got ${options.maxAge}`);
+      if (!(maxAge > 0))
+        throw new Error(`[rsc-kit] draftMode().enable(): maxAge is seconds above 0, got ${options.maxAge}`)
 
-      const expires = Math.floor(Date.now() / 1000) + maxAge;
-      const value = `${expires}.${await signFor(PURPOSE, String(expires))}`;
-      const jar = await cookies();
-      const secure = requestPageUrl()?.startsWith("https:") ?? false;
+      const expires = Math.floor(Date.now() / 1000) + maxAge
+      const value = `${expires}.${await signFor(PURPOSE, String(expires))}`
+      const jar = await cookies()
+      const secure = requestPageUrl()?.startsWith('https:') ?? false
 
       // Lax, not Strict: the editor follows a link from the panel - or from
       // an email - to the page, and Strict would leave the cookie behind on
       // exactly that request.
-      jar.set(DRAFT_COOKIE, value, { path: "/", maxAge, httpOnly: true, sameSite: "lax", secure });
-      jar.set(DRAFT_HINT_COOKIE, "1", { path: "/", maxAge, sameSite: "lax", secure });
+      jar.set(DRAFT_COOKIE, value, { path: '/', maxAge, httpOnly: true, sameSite: 'lax', secure })
+      jar.set(DRAFT_HINT_COOKIE, '1', { path: '/', maxAge, sameSite: 'lax', secure })
 
       // Every page this tab prefetched or kept behind this one is the
       // published version: an action's answer drops them on the client, and
       // brings the page it was called from back rendered as a draft.
-      revalidate("all");
+      revalidate('all')
     },
 
     async disable() {
-      const jar = await cookies();
+      const jar = await cookies()
 
-      jar.delete(DRAFT_COOKIE, { path: "/" });
-      jar.delete(DRAFT_HINT_COOKIE, { path: "/" });
+      jar.delete(DRAFT_COOKIE, { path: '/' })
+      jar.delete(DRAFT_HINT_COOKIE, { path: '/' })
 
       // And the other way round: nothing rendered as a draft stays on the client.
-      revalidate("all");
+      revalidate('all')
     },
-  };
+  }
 }
 
 /**
@@ -113,18 +114,18 @@ export async function draftMode(): Promise<DraftMode> {
  * simply not draft mode.
  */
 export async function validDraftCookie(value: string, now = Date.now()): Promise<boolean> {
-  const dot = value.indexOf(".");
+  const dot = value.indexOf('.')
 
-  if (dot <= 0 || value.length > 200) return false;
+  if (dot <= 0 || value.length > 200) return false
 
-  const expires = Number(value.slice(0, dot));
+  const expires = Number(value.slice(0, dot))
 
-  if (!Number.isSafeInteger(expires) || expires * 1000 <= now) return false;
+  if (!Number.isSafeInteger(expires) || expires * 1000 <= now) return false
 
   try {
-    return await verifyFor(PURPOSE, String(expires), value.slice(dot + 1));
+    return await verifyFor(PURPOSE, String(expires), value.slice(dot + 1))
   } catch {
-    return false;
+    return false
   }
 }
 
@@ -134,25 +135,25 @@ export async function validDraftCookie(value: string, now = Date.now()): Promise
  * and nothing else: no parsing, no signature.
  */
 export async function requestInDraft(request: Request): Promise<boolean> {
-  const header = request.headers.get("cookie");
+  const header = request.headers.get('cookie')
 
-  if (header === null || !header.includes(`${DRAFT_COOKIE}=`)) return false;
+  if (header === null || !header.includes(`${DRAFT_COOKIE}=`)) return false
 
-  for (const part of header.split(";")) {
-    const eq = part.indexOf("=");
+  for (const part of header.split(';')) {
+    const eq = part.indexOf('=')
 
-    if (eq === -1 || part.slice(0, eq).trim() !== DRAFT_COOKIE) continue;
+    if (eq === -1 || part.slice(0, eq).trim() !== DRAFT_COOKIE) continue
 
-    let value = part.slice(eq + 1).trim();
+    let value = part.slice(eq + 1).trim()
 
     try {
-      value = decodeURIComponent(value);
+      value = decodeURIComponent(value)
     } catch {
       // Left as it arrived, which then fails the check.
     }
 
-    if (await validDraftCookie(value)) return true;
+    if (await validDraftCookie(value)) return true
   }
 
-  return false;
+  return false
 }

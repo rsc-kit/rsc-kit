@@ -28,7 +28,12 @@ describe('renderFailureAdvice', () => {
   })
 
   test('a connection that failed: what has to be running, and connection()', () => {
-    for (const reason of ['connect ECONNREFUSED 127.0.0.1:5432', 'fetch failed', 'Unable to connect. Is the computer able to access the url?', 'getaddrinfo ENOTFOUND db']) {
+    for (const reason of [
+      'connect ECONNREFUSED 127.0.0.1:5432',
+      'fetch failed',
+      'Unable to connect. Is the computer able to access the url?',
+      'getaddrinfo ENOTFOUND db',
+    ]) {
       const advice = renderFailureAdvice([{ url: '/orders', reason }])
 
       expect(advice).toContain("couldn't reach something")
@@ -37,7 +42,7 @@ describe('renderFailureAdvice', () => {
     }
   })
 
-  test('anything else: the error is the page\'s own', () => {
+  test("anything else: the error is the page's own", () => {
     for (const reason of ["undefined is not an object (evaluating 'a.b')", null]) {
       const advice = renderFailureAdvice([{ url: '/x', reason }])
 
@@ -59,7 +64,14 @@ describe('renderFailureAdvice', () => {
 
   test('the refusal of a page whose hole threw gives the same advice', () => {
     const refused = (reason: string) =>
-      new NotPrerenderable([{ url: '/a', component: 'app/a/page', type: 'blocked', reason: `could not be rendered at build time: ${reason}` } as never]).message
+      new NotPrerenderable([
+        {
+          url: '/a',
+          component: 'app/a/page',
+          type: 'blocked',
+          reason: `could not be rendered at build time: ${reason}`,
+        } as never,
+      ]).message
 
     expect(refused(SENT)).toContain('"use client"')
     expect(refused(SENT)).not.toContain('rpc(')

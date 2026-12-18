@@ -11,7 +11,7 @@ import { manifestWarning, sizeOf, webManifest } from '../../src/webManifest'
 const base = { id: '/', name: 'Orders', icons: ['icon-192.png', 'icon-512.png'], backgroundColor: '#0b0b0c' }
 
 describe('what gets written', () => {
-  test('is the spec\'s names, not ours', () => {
+  test("is the spec's names, not ours", () => {
     const json = JSON.parse(webManifest({ ...base, shortName: 'Ord', themeColor: '#0b0b0c' }))
 
     expect(json.short_name).toBe('Ord')
@@ -46,7 +46,7 @@ describe('what gets written', () => {
     expect(icons.map((i: { purpose: string }) => i.purpose)).toEqual(['any', 'maskable'])
   })
 
-  test('the fields an installed app is identified and launched by, in the spec\'s names', () => {
+  test("the fields an installed app is identified and launched by, in the spec's names", () => {
     const json = JSON.parse(
       webManifest({
         ...base,
@@ -62,13 +62,21 @@ describe('what gets written', () => {
     expect(json.orientation).toBe('portrait')
     expect(json.categories).toEqual(['productivity'])
     expect(json.shortcuts).toEqual([
-      { name: 'New order', short_name: 'New', url: '/orders/new', icons: [{ src: '/icon-96.png', type: 'image/png', sizes: '96x96', purpose: 'any' }] },
+      {
+        name: 'New order',
+        short_name: 'New',
+        url: '/orders/new',
+        icons: [{ src: '/icon-96.png', type: 'image/png', sizes: '96x96', purpose: 'any' }],
+      },
     ])
   })
 
   test('screenshots carry their size and form factor, read from the name', () => {
     const json = JSON.parse(
-      webManifest({ ...base, screenshots: ['/_app/screenshot-wide-1280x720.png', '/_app/screenshot-narrow-750x1334.webp'] }),
+      webManifest({
+        ...base,
+        screenshots: ['/_app/screenshot-wide-1280x720.png', '/_app/screenshot-narrow-750x1334.webp'],
+      }),
     )
 
     expect(json.screenshots).toEqual([
@@ -80,13 +88,12 @@ describe('what gets written', () => {
   test('none of them written when not given', () => {
     const json = JSON.parse(webManifest({ name: 'Orders' }))
 
-    for (const key of ['id', 'scope', 'orientation', 'categories', 'shortcuts', 'screenshots']) expect(json).not.toHaveProperty(key)
+    for (const key of ['id', 'scope', 'orientation', 'categories', 'shortcuts', 'screenshots'])
+      expect(json).not.toHaveProperty(key)
   })
 
   test('an svg icon keeps its own media type', () => {
-    expect(JSON.parse(webManifest({ ...base, icons: ['icon.svg'] })).icons[0].type).toBe(
-      'image/svg+xml',
-    )
+    expect(JSON.parse(webManifest({ ...base, icons: ['icon.svg'] })).icons[0].type).toBe('image/svg+xml')
   })
 
   test('anything the spec allows can be passed through', () => {

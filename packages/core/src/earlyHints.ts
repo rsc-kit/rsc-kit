@@ -14,11 +14,11 @@
 
 export interface CriticalAssets {
   /** Stylesheets the document links: `<link rel="stylesheet">`. */
-  styles: string[];
+  styles: string[]
   /** The client entry: `<script type="module">`'s import. */
-  modules: string[];
+  modules: string[]
   /** Fonts the document preloads: `<link rel="preload" as="font">`. */
-  fonts: string[];
+  fonts: string[]
 }
 
 /** One `Link` header value for the set. Empty string for an empty set. */
@@ -63,13 +63,13 @@ export function criticalAssetsOf(html: string): CriticalAssets {
     // at the lowest.
     if (rel === 'stylesheet') {
       if (ATTR('media', tag)?.toLowerCase() !== 'print') found.styles.push(href)
-    }
-    else if (rel === 'preload' && ATTR('as', tag)?.toLowerCase() === 'font') found.fonts.push(href)
+    } else if (rel === 'preload' && ATTR('as', tag)?.toLowerCase() === 'font') found.fonts.push(href)
   }
 
   // The bootstrap script is the last thing in the body, after the shell; its
   // import names the entry. The tail, then, and the head for a short page.
-  const entry = /import\(["'](\/[^"']+\.js)["']\)/.exec(html.slice(-4096)) ?? /import\(["'](\/[^"']+\.js)["']\)/.exec(head)
+  const entry =
+    /import\(["'](\/[^"']+\.js)["']\)/.exec(html.slice(-4096)) ?? /import\(["'](\/[^"']+\.js)["']\)/.exec(head)
 
   if (entry) found.modules.push(entry[1])
 

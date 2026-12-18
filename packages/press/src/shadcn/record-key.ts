@@ -14,4 +14,7 @@ export const RecordKey = createContext<string | null>(null)
  * The form's fields and the values it opened with, for a custom field's
  * `values`: read by the fields, as the save reads them.
  */
-export const FormFields = createContext<{ fields: Field[]; values: Record<string, unknown> }>({ fields: [], values: {} })
+export const FormFields = createContext<{ fields: Field[]; values: Record<string, unknown> }>({
+  fields: [],
+  values: {},
+})

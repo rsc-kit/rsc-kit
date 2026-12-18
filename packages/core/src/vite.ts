@@ -5785,6 +5785,7 @@ import { backendVersions, installBackendVersionSource } from ${JSON.stringify(jo
 import { RefreshOn, watchRender } from ${JSON.stringify(join(packageDir, "js/refreshOn"))}
 import { prerenderedBeside } from ${JSON.stringify(join(packageDir, "files"))}
 import { observeServed, quietAllowed } from ${JSON.stringify(join(packageDir, "served"))}
+import { inRequestSpan } from ${JSON.stringify(join(packageDir, "tracing"))}
 import { inlineFlight, inlineFlightStart } from ${JSON.stringify(join(packageDir, "inlineFlight"))}
 import { renderToReadableStream, decodeReply, decodeAction, decodeFormState, loadServerAction } from '@vitejs/plugin-rsc/rsc'
 import { isQuery, queryCacheControl, isQueryValidationError, queryRefusal } from ${JSON.stringify(join(packageDir, "query"))}
@@ -8863,7 +8864,28 @@ let devHandler: ((request: Request) => Promise<Response | null>) | null = null
 ${devServer && devOverlay ? "let devRenders: typeof import(" + JSON.stringify(join(packageDir, "devRenders")) + ") | null = null\n" : ""}
 export default async function handler(request: Request): Promise<Response> {
   // Bun.serve() would cut a quiet stream at 10 s; see quietAllowed.
-  return quietAllowed(request, observed)
+  return quietAllowed(request, traced)
+}
+
+// The request's span, when the app registered an OpenTelemetry SDK - see
+// tracing.ts. Around everything this entry answers: a page, a 404, a request
+// passed on to the backend. Flushed through the platform's waitUntil where
+// it has one, since a Worker is frozen once the response is over.
+async function traced(request: Request): Promise<Response> {
+  if (request.headers.get('x-rsc-kit-startup') !== null) return observed(request)
+
+  // register() before the span: an SDK set up there - where a Worker can
+  // first read the binding its exporter needs - would otherwise miss each
+  // isolate's first request, whose span began against no provider. One that
+  // failed is left to the engine, which asks again and reports it where it
+  // always has; this request goes untraced.
+  if (!(await instrumented().then(() => true, () => false))) return observed(request)
+
+  const host = request as Request & { waitUntil?: (p: Promise<unknown>) => void; context?: { waitUntil?: (p: Promise<unknown>) => void } }
+  const waitUntil = host.context?.waitUntil ?? host.waitUntil
+  const keep = typeof waitUntil === 'function' ? (work: Promise<unknown>) => waitUntil.call(host.context?.waitUntil ? host.context : host, work) : undefined
+
+  return (await inRequestSpan(request, () => observed(request), keep))!
 }
 
 async function observed(request: Request): Promise<Response> {

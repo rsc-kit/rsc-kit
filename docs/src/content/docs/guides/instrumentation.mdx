@@ -131,6 +131,72 @@ as it streams, `onRequest()` isn't awaited, and one that throws or rejects is
 reported rather than failing the page. Static files are served before the app
 and aren't reported. It is called in development too.
 
+## Tracing
+
+Register an [OpenTelemetry](https://opentelemetry.io/docs/languages/js/) SDK in
+`register()`, and every request is traced: the route, each render, each
+backend call:
+
+```ts title="src/instrumentation.ts"
+import { trace } from '@opentelemetry/api'
+import { BasicTracerProvider, BatchSpanProcessor } from '@opentelemetry/sdk-trace-base'
+import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
+
+export function register() {
+  trace.setGlobalTracerProvider(
+    new BasicTracerProvider({
+      spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter({ url: process.env.OTLP_URL }))],
+    }),
+  )
+}
+```
+
+Any SDK that registers through `@opentelemetry/api` works the same way:
+`@opentelemetry/sdk-node`, `@vercel/otel`, or a vendor's own. Without one,
+nothing is recorded and nothing is wrapped.
+
+What a request records:
+
+| Span | What it covers |
+| --- | --- |
+| `GET /posts/[id]` | The request, named by its route rather than its url, from arrival to the last byte |
+| `rsc-kit.render` | A page's render, until its stream is over, so a slow Suspense boundary is inside it |
+| `rsc-kit.middleware` | The page's `middleware.ts` guards |
+| `rsc-kit.action` | A server action |
+| `rsc-kit.query` | A [query](/guides/queries/) the browser called |
+| `rsc-kit.api_route` | A `route.ts` handler |
+| `rsc-kit.rpc` | One `rpc()` call to the backend, named by the function in `rpc.method` |
+
+A redirect, a `notFound()` or a refused action is the page's answer, not an
+error. It is recorded as `rsc_kit.outcome` rather than as a failed span.
+
+### Following a request into the backend
+
+Each `rpc()` call sends a `traceparent` header, so a backend that reads it
+continues the same trace: the request, its render and the backend's query
+appear as one tree. Calls batched into one request carry the first call's.
+A `traceparent` that arrives with the request, from a proxy or a load
+balancer, is continued too.
+
+### On every host
+
+It works the same on Node, Bun, Workers and serverless functions:
+
+- **Spans nest without a context manager.** Workers and some SDKs install
+  none, and OpenTelemetry's own context then gets lost at the first `await`.
+  rsc-kit tracks the parent itself, so a render is still inside its request.
+- **Spans are flushed before the instance stops.** A Worker or a serverless
+  function is frozen when its response ends, and spans waiting in a batch
+  would never be sent. Where the host has `waitUntil`, each request's spans
+  are flushed as it ends.
+- **Register in `register()`, not at the top of the file**, so a Worker can
+  read the exporter's url from a binding. Each isolate's first request waits
+  for it, and is traced.
+
+The app's `@opentelemetry/api` must be 1.9 or newer. rsc-kit pins 1.9, which
+is what the current SDKs accept, and a provider registered by an older copy
+isn't used.
+
 ## Using it in a command
 
 A [command](/guides/commands/) doesn't import this file unless it exports

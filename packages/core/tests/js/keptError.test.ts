@@ -58,4 +58,26 @@ describe("the error that took the page down", () => {
     expect(JSON.parse(stored.get("rsc-kit:error")!).error).toBe("plain");
     logged.mockRestore();
   });
+
+  // React hands an error it handled at the root to nothing but the root's
+  // handlers: an error tracker on window.onerror never hears of it.
+  test("instrumentation-client.ts's onError is handed the error and the record", () => {
+    define("location", { href: "https://app.test/agent" });
+    define("sessionStorage", undefined);
+    const logged = spyOn(console, "error").mockImplementation(() => {});
+    const reported: unknown[][] = [];
+    globalThis.__rscOnError = (...args) => reported.push(args);
+    const error = new Error("boom");
+
+    try {
+      kept(error, null);
+    } finally {
+      delete globalThis.__rscOnError;
+      logged.mockRestore();
+    }
+
+    expect(reported).toHaveLength(1);
+    expect(reported[0]![0]).toBe(error);
+    expect(reported[0]![1]).toMatchObject({ url: "https://app.test/agent", error: expect.stringContaining("Error: boom") });
+  });
 });

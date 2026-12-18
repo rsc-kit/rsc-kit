@@ -164,6 +164,36 @@ it shouldn't be. Inside `register()`, which runs at the first request, it is
 there. The same file works unchanged on a server, where both moments have the
 environment.
 
+## In the browser
+
+`src/instrumentation-client.ts` is the browser's half, also Next's name. The
+page imports it before anything else, so its top level runs before the page
+hydrates, which is where an error tracker or an analytics snippet starts:
+
+```ts title="src/instrumentation-client.ts"
+import * as Sentry from '@sentry/browser'
+
+Sentry.init({ dsn: import.meta.env.VITE_SENTRY_DSN })
+
+// Every error React handled at the root: thrown and not caught, caught by an
+// error.tsx, or recovered from (a hydration mismatch it rendered over).
+export function onError(error: unknown, info: { url: string; at: number; error: string }) {
+  Sentry.captureException(error)
+}
+```
+
+`onError` is the reason the file exists rather than an import in a layout.
+React hands an error it handled to the root's own handlers and to nothing
+else: not `window.onerror`, not `unhandledrejection`. A tracker that only
+listens there never hears of a page that went blank. `info` is the record
+[kept in the tab](/guides/errors/#reading-an-error-after-the-page-went-blank):
+where, when, and the stack as text. A redirect and a chunk a deploy no longer
+serves are not errors, and are not reported.
+
+Both parts are optional, and without the file the page is what it was. It is
+picked up when the dev server starts, like `instrumentation.ts`; a change to
+it after that reloads the page.
+
 ## When it runs
 
 | Where | When |

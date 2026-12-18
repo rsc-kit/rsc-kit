@@ -843,7 +843,11 @@ A PAGE THAT WENT BLANK (an error no error.tsx caught unmounts it): the last
 error the page threw is kept in the tab's sessionStorage under rsc-kit:error -
 JSON { url, at, error: its stack } - readable from the tab's inspector after
 the fact, through reloads. A chunk a deploy no longer serves is not kept (the
-page reloads instead).
+page reloads instead). To send each to an error tracker as it happens, export
+onError(error, info) from src/instrumentation-client.ts - the browser's half of
+instrumentation.ts, imported before the page hydrates (init the tracker at its
+top level). React hands root-handled errors (uncaught, caught by error.tsx,
+recovered hydration) to nothing else: window.onerror never sees them.
 An error.tsx on the route never sees either - a redirect or a missing page is
 the page's answer, not a failure, and nothing should check isNotFoundDigest -
 and the same holds

@@ -463,7 +463,7 @@ export async function createViteRscApp(
         return;
       }
 
-      console.error(error, errorInfo);
+      kept(error, errorInfo);
   };
 
   const rootOptions = {

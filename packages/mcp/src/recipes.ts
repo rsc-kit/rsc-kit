@@ -2798,6 +2798,12 @@ The compile step is two scripts: compile is "vite build && bun run compile:binar
 compile:binary is the bun build --compile alone, and .output/rsc-kit.json names
 compile:binary so a deploy that has just built does not build again. Keep both;
 do NOT put vite build back inside compile:binary.
+compile:aot is the same compile with Bun 1.5's --aot (experimental): machine
+code, about half the binary and a faster start, run after a build like
+compile:binary. It compiles for the machine it runs on, has no module-loader
+hooks (OpenTelemetry instrumentation-* packages patch nothing), and runs only
+code compiled into it - an app with native packages adds
+--aot-allow-code-from-disk to the script, or the binary stops at start.
 
 The other direction: a dependency with "use client" files that does NOT
 declare react as a peerDependency (generated wrappers, workspace packages

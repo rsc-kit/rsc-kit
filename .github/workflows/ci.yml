@@ -482,6 +482,10 @@ jobs:
         working-directory: e2e
         run: ./binary-resume.sh
 
+      - name: The machine-code binary resumes a page and serves stored ones
+        working-directory: e2e
+        run: ./binary-resume.sh --aot
+
       # And prints the binary's size and start times with and without them.
       - name: A compiled binary loads native packages, from any directory
         working-directory: e2e

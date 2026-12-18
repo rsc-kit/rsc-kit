@@ -14,8 +14,14 @@
 # a different shape bundles differently and may never collide - this one did,
 # every time, until the names were pinned at build.
 #
+# With --aot, the same checks on the binary compile:aot makes: Bun 1.5's
+# machine code, which loads no code the build did not see, and then serves
+# the pages it stored.
+#
 # Needs e2e/.core.tgz (bun run core).
 set -euo pipefail
+
+aot=${1:-}
 
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
@@ -61,7 +67,12 @@ printf "export const description = 'Says it ran'\nexport default async function 
 
 grep -q -- '--splitting' package.json || { echo "::error::the scaffold's compile script has no --splitting"; exit 1; }
 
-bun run compile >/dev/null
+if [ "$aot" = --aot ]; then
+  bun run build >/dev/null
+  bun run compile:aot >/dev/null
+else
+  bun run compile >/dev/null
+fi
 PORT=4690 ./dist/app > server.log 2>&1 &
 pid=$!
 for _ in $(seq 1 50); do curl -sf -o /dev/null http://localhost:4690/ && break; sleep 0.2; done
@@ -86,11 +97,17 @@ if ! ./dist/app --help 2>&1 | grep -q "noop"; then
   failed=1
 fi
 
+# A page the build stored is served from the binary as stored.
+if ! curl -sI http://localhost:4690/ | grep -qi "^x-rsc-kit: stored"; then
+  echo "::error::/ was not served as a stored page"
+  failed=1
+fi
+
 if grep -q "instead it rendered" server.log; then
   echo "::error::the binary refused the replay:"
   grep -oE "Expected the resume to render <[A-Za-z0-9_$]+> in this slot but instead it rendered <[A-Za-z0-9_$]+>" server.log | head -1
   failed=1
 fi
 
-[ "$failed" = 0 ] && echo "binary resume: holes filled at the origin, no mismatch"
+[ "$failed" = 0 ] && echo "binary resume${aot:+ ($aot)}: holes filled at the origin, stored page served, no mismatch"
 exit "$failed"

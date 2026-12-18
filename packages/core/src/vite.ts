@@ -5756,6 +5756,7 @@ import { SegmentBoundary } from ${JSON.stringify(join(packageDir, "js/SegmentBou
 import { LoadingBoundary } from ${JSON.stringify(join(packageDir, "js/LoadingBoundary"))}
 import { DocumentTitle } from ${JSON.stringify(join(packageDir, "js/DocumentTitle"))}
 import { depthOf, fileWins, folderOf, nearestShareImage } from ${JSON.stringify(join(packageDir, "shareImages"))}
+import { againstBase, metadataBaseOf } from ${JSON.stringify(join(packageDir, "metadataBase"))}
 import { SlotBoundary } from ${JSON.stringify(join(packageDir, "js/SlotBoundary"))}
 import { RouteErrorBoundary } from ${JSON.stringify(join(packageDir, "js/RouteErrorBoundary"))}
 import __rsc_assets from 'virtual:vite-rsc/assets-manifest'
@@ -6889,14 +6890,8 @@ async function renderTree(
   // against its metadataBase.
   const metadataHead = (md: Record<string, unknown> | null): unknown[] => {
     const head: unknown[] = []
-    const base = md?.metadataBase ? String(md.metadataBase) : null
-    const absolute = (value: unknown): string => {
-      const text = String(value instanceof URL ? value.href : value)
-
-      if (!base || /^[a-z][a-z0-9+.-]*:/i.test(text)) return text
-
-      return new URL(text, base).href
-    }
+    const base = metadataBaseOf(md?.metadataBase)
+    const absolute = (value: unknown, share = false): string => againstBase(value, base, share)
 
     for (const [i, found] of APP_HEAD.entries()) {
       head.push(createElement(found.tag, { key: '__a' + i, ...found.props }))
@@ -6919,10 +6914,10 @@ async function renderTree(
     const ogFile = shared('openGraph')
     const twitterFile = shared('twitter')
 
-    if (ogFile) head.push(createElement('meta', { key: '__og', property: 'og:image', content: absolute(ogFile.href) }))
+    if (ogFile) head.push(createElement('meta', { key: '__og', property: 'og:image', content: absolute(ogFile.href, true) }))
 
     if (twitterFile) {
-      head.push(createElement('meta', { key: '__tw', name: 'twitter:image', content: absolute(twitterFile.href) }))
+      head.push(createElement('meta', { key: '__tw', name: 'twitter:image', content: absolute(twitterFile.href, true) }))
 
       // The card a twitter image implies, unless the page named its own.
       if ((md?.twitter as { card?: unknown } | undefined)?.card == null) {
@@ -6993,7 +6988,7 @@ async function renderTree(
         createElement('meta', {
           key: '__m_' + k + '_' + String(v).slice(0, 40),
           [isProperty(k) ? 'property' : 'name']: k,
-          content: isUrlKey(k) ? absolute(v) : String(v),
+          content: isUrlKey(k) ? absolute(v, true) : String(v),
         })
 
       // One image, or several. Each becomes its own og:image plus the size and
@@ -7047,10 +7042,10 @@ async function renderTree(
       if (md.alternates) {
         const alt = md.alternates as { canonical?: unknown; languages?: Record<string, unknown> }
 
-        if (alt.canonical != null) head.push(createElement('link', { key: '__canon', rel: 'canonical', href: absolute(alt.canonical) }))
+        if (alt.canonical != null) head.push(createElement('link', { key: '__canon', rel: 'canonical', href: absolute(alt.canonical, true) }))
 
         for (const [lang, href] of Object.entries(alt.languages ?? {})) {
-          if (href != null) head.push(createElement('link', { key: '__hl_' + lang, rel: 'alternate', hrefLang: lang, href: absolute(href) }))
+          if (href != null) head.push(createElement('link', { key: '__hl_' + lang, rel: 'alternate', hrefLang: lang, href: absolute(href, true) }))
         }
       }
 
@@ -8302,6 +8297,9 @@ export async function resolveMetadata(
     for (const [k, v] of Object.entries(from)) {
       if (k === 'title') continue
       if (k === 'other') Object.assign(other, v as Record<string, unknown>)
+      // A base read from an unset variable is no base, not one that takes
+      // away the base a layout above set.
+      else if (k === 'metadataBase' && (v == null || v === '')) continue
       else merged[k] = v
 
       // openGraph and twitter are replaced whole by a nearer segment's, so

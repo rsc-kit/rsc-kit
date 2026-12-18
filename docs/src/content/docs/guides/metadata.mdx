@@ -209,8 +209,44 @@ Facebook, Slack and LinkedIn ignore a relative image URL without saying so, and
 the link unfurls with no image. Set `metadataBase` on the root layout and every
 relative `url`, image and icon below it is made absolute. Without it, an
 `opengraph-image.png` in `app/` goes out as `/_app/opengraph-image.png`, which
-works in a browser and nowhere else.
+works in a browser and nowhere else. In dev, a relative share URL with no
+`metadataBase` is warned about once.
 :::
+
+### From the environment
+
+The address doesn't have to be written into the source:
+
+```tsx title="src/app/layout.tsx"
+export const metadata: Metadata = {
+  metadataBase: process.env.APP_URL,
+};
+```
+
+An unset or empty variable is no base, quietly, and the URLs stay relative.
+So the same line works where `APP_URL` is only set at runtime: pages stored at
+build keep relative URLs, and pages rendered per request get the address. A
+value that isn't a URL, such as `example.com` without `https://`, is warned
+about once and treated as unset.
+
+A site on several domains gives each its own base from the host's segment,
+rather than one for all of them:
+
+```tsx title="src/app/[domain]/layout.tsx"
+import { hostUrl } from '@rsc-kit/core/routes';
+
+export async function generateMetadata({ params }: { params: Promise<{ domain: string }> }): Promise<Metadata> {
+  const { domain } = await params;
+
+  // acme -> https://acme.example.com/, acme.com -> https://acme.com/
+  return { metadataBase: `https:${hostUrl(domain, '/')}` };
+}
+```
+
+`domain` is the subdomain for a host under the site's own and the whole host
+for a custom domain, and `hostUrl` turns either into the address. The domain is
+part of the URL, so nothing reads the request and the page stays cacheable. See
+[Domains](/guides/domains).
 
 `og:` tags render with `property=` and `twitter:` tags with `name=`, because
 that is what each scraper reads.

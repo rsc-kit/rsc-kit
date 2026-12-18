@@ -1477,6 +1477,14 @@ LinkedIn refuse a relative one silently - the link unfurls with no image and
 nothing says why. metadataBase makes every relative url, image and icon
 absolute. Same name as Next, so a port carries it across.
 
+It can come from the environment: metadataBase: process.env.APP_URL. Unset or
+empty is NO BASE, quietly - the urls stay relative - so the line works where
+the variable is set only at runtime: pages stored at build stay relative, pages
+rendered per request get the address. Not a url ('example.com', no https://)
+warns once and counts as unset. In dev a relative share url with no base warns
+once. A site on several domains sets it per tenant in app/[domain]/layout.tsx:
+generateMetadata returns { metadataBase: \`https:\${hostUrl(domain, '/')}\` }.
+
 Use the structured objects: openGraph and twitter are typed, an image can be
 { url, width, height, alt }, and it is the shape a Next app already has. A flat
 'og:title' or 'twitter:card' key at the top level was removed and throws an

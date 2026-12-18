@@ -744,11 +744,11 @@ function fetchRscPayload(
       // than being told 409 and refused by the once-per-url guard.
       markStale();
 
-      if (speculative) throw new Error("Page from an earlier build; the next navigation reloads");
+      if (speculative) throw STALE;
 
       if (loadDocumentOnce(to)) throw LEAVING;
 
-      throw new Error("Page from an earlier build, even after reloading");
+      throw STALE;
     }
 
     return response;
@@ -794,10 +794,15 @@ declare const __RSC_SUBDOMAINS__: readonly string[] | null | undefined;
  * tests/js/subdomains.test.ts holds them to it.
  */
 export function placed(url: string, host = location.hostname): string {
-  const site = typeof __RSC_SITE_HOST__ == "string" && __RSC_SITE_HOST__;
   const labels = typeof __RSC_SUBDOMAINS__ == "object" && __RSC_SUBDOMAINS__;
 
-  if (!site || !labels || url[0] != "/" || url[1] == "/") return url;
+  // First and alone, so an app without subdomains, whose build defines this
+  // as null, ships none of what follows.
+  if (!labels) return url;
+
+  const site = typeof __RSC_SITE_HOST__ == "string" && __RSC_SITE_HOST__;
+
+  if (!site || url[0] != "/" || url[1] == "/") return url;
 
   const bare = site.split(":")[0];
   const onLabel = labels.some((label) => host == label + "." + bare);
@@ -933,6 +938,13 @@ function popped(): void {
 
 /** fetchRscPayload's word that it has sent the page to load the document. */
 const LEAVING = new Error("Page from an earlier build; reloading");
+
+/**
+ * A page from an earlier build that this navigation will not replace: a
+ * prefetch, whose failure is dropped unread and whose next navigation is the
+ * load, or a load already tried from here (loadDocumentOnce).
+ */
+const STALE = new Error("Page from an earlier build");
 
 /**
  * Until the document this page was sent to replaces it.

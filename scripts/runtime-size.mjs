@@ -43,6 +43,10 @@ import { join } from 'node:path'
 // 0.53: a backend stub resolves with an ActionResult on the server, so the
 // transport no longer reads X-RSC-Plain or rethrows a refusal - -196 B, the
 // limit unchanged.
+// 0.58: an action's or a read's answer the app did not give loads the page
+// (+71 B), paid for by an app without subdomains shipping none of placed(),
+// User Timing without its pre-2021 fallback, and one earlier-build error
+// where there were two - the limit unchanged.
 const LIMIT_GZIP = 9_790
 
 // What an app ships: Vite replaces import.meta.env.DEV with false and drops

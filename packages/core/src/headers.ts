@@ -96,6 +96,15 @@ export const HEADER = {
   query: 'X-RSC-Query',
 
   /**
+   * On every answer the app gives an action or a read. What lacks it was
+   * answered by something in front of the app - a sign-in page an expired
+   * session was sent to, an access rule, basic auth - and the browser loads
+   * the page for it instead, going through that itself (staleAssets.ts,
+   * leftFor). Read by the client as a literal.
+   */
+  answered: 'X-RSC-Answered',
+
+  /**
    * A read is asked of its page's own url, with these two in the search: the
    * query's id and its encoded arguments. Named so no page's own search
    * parameter is taken for them.

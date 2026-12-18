@@ -34,9 +34,7 @@ const MIXED_REACT = /Invalid hook call|Cannot read properties of null \(reading 
 export function isStaleAssetError(error: unknown): boolean {
   const message = String((error as { message?: string } | null)?.message ?? error);
 
-  if (STALE_MODULE.test(message)) return true;
-
-  return !!import.meta.env?.DEV && MIXED_REACT.test(message);
+  return STALE_MODULE.test(message) || (!!import.meta.env?.DEV && MIXED_REACT.test(message));
 }
 
 /**
@@ -93,7 +91,30 @@ export function announceDocumentLoad(url: string, reason: string): void {
 
 /** True when the page is being reloaded for it; false when the error is something else, or reloading already failed. */
 export function recoverFromStaleAssets(error: unknown): boolean {
-  if (!isStaleAssetError(error)) return false;
+  return isStaleAssetError(error) && loadDocumentOnce();
+}
 
-  return loadDocumentOnce();
+/**
+ * Whether an action's or a read's answer is one to load the page for, and
+ * the page is now being loaded.
+ *
+ * The app marks every answer it means to be used (X-RSC-Answered). Unmarked
+ * and short of 413 is one of two things, both of which a load handles:
+ *
+ * - Something in front of the app answered: an expired session sent to a
+ *   proxy's, an access rule's or a host's sign-in. Its redirect, which the
+ *   fetch is told not to follow - followed, a sign-in on another origin is a
+ *   CORS failure and one on this origin an HTML page handed to the decoder -
+ *   or its 401 or 403. The browser goes through it on a load.
+ * - The app's 404 for an id this build does not have, left unmarked on
+ *   purpose: a tab from before a deploy. The load is this build's page. A
+ *   backend's own 404 is marked, and the caller's to show.
+ *
+ * A 413, a 429 and a 5xx keep their own handling - a body too large, a wait
+ * to show on the form, a server that is down - none of which a load helps.
+ * Once per url, as every load here: a read a page makes as it mounts would
+ * otherwise load it for ever. The second time, the call fails as before.
+ */
+export function leftFor(response: Response): boolean {
+  return response.status < 413 && !response.headers.has("X-RSC-Answered") && loadDocumentOnce();
 }

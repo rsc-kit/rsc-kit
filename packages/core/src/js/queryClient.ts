@@ -17,6 +17,8 @@
 // `fetchQuery(getListings, [kind])` is the same call as a GET. Nothing has to
 // know a list of query ids, on either side of the build.
 
+import { leftFor } from './staleAssets.js'
+
 /**
  * Sent on every read, and required by the endpoint.
  *
@@ -187,7 +189,12 @@ async function send(id: string, args: unknown[]): Promise<unknown> {
       [QUERY_HEADER]: '1',
       Accept: 'text/x-component',
     },
+    // As an action's: a redirect is something in front of the app. See leftFor.
+    redirect: 'manual',
   })
+
+  // Pending while the page loads for it, rather than an error for a moment.
+  if (leftFor(res)) return new Promise(() => {})
 
   if (!res.ok || !res.body) {
     throw await failureFrom(res)

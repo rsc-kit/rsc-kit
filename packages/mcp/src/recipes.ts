@@ -622,6 +622,13 @@ not (Go Refuse(503, "busy"), Laravel abort(429)), and a backend's 401, 403 or
 Through a generated stub they are formError, and awaited directly
 { serverError } - a backend 404 in an action
 is its message, never a 500 (an action has no not-found page).
+AN ANSWER THE APP DID NOT GIVE LOADS THE PAGE: every action and query answer
+carries X-RSC-Answered; one without it that is a redirect, a 401 or a 403 (a
+proxy's sign-in - Cloudflare Access, nginx auth_request, basic auth, a host's
+protected paths) and the 404 for an id an old tab still calls after a deploy
+reload the page once, the call left pending - no code for either. A 413, 429 or
+5xx from in front keeps its handling. Every action and query answer is private,
+no-store unless the query set cache, and never carries CDN-Cache-Control.
 A JS action whose handler RETURNS a stub's result hands it on as its own:
 .handler(async ({ ctx }) => orders.cancel(ctx.order)) answers { serverError }
 when the backend refuses, and its data is the backend's value. A handler that

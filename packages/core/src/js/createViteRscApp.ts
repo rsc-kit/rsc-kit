@@ -4,7 +4,7 @@
 // the bun engine's createRscApp + the hand-rolled webpack shim — the plugin
 // resolves client references itself.
 import { SEARCH_PARAMS_FALLBACK } from "./useSearchParams.js";
-import { recoverFromStaleAssets } from "./staleAssets.js";
+import { leftFor, recoverFromStaleAssets } from "./staleAssets.js";
 import { kept } from "./keptError.js";
 import { afterHydration, replayEarlyClicks } from "./earlyClicks.js";
 import { parseRedirectDigest } from "../redirectDigest.js";
@@ -160,7 +160,14 @@ export async function createViteRscApp(
         ),
       },
       body,
+      // A redirect is never the app's answer to an action: something in front
+      // of it sent the session to sign in. See leftFor.
+      redirect: "manual",
     });
+
+    // The page is being loaded for this answer: the action stays pending
+    // while it goes, rather than flashing an error nobody can act on.
+    if (leftFor(res)) return new Promise(() => {});
 
     // Rate limited by something in front of the app, which answers in its
     // own words: a refusal for the form to show, not a failure.

@@ -27,6 +27,7 @@ import {
 } from '@opentelemetry/api'
 import type { ManifestRoute } from './manifest.js'
 import { isRedirectSignal } from './redirectDigest.js'
+import { requestUrl } from './requestUrl.js'
 import { isNotFoundSignal } from './notFound.js'
 import { ActionRefusal, ActionValidationError } from './action.js'
 import { ServerAuthenticationError, ServerAuthorizationError } from './js/errors.js'
@@ -225,7 +226,7 @@ export function inRequestSpan(
   work: () => Promise<Response | null>,
   keep?: (work: Promise<unknown>) => void,
 ): Promise<Response | null> {
-  const url = new URL(request.url)
+  const url = requestUrl(request)
   const [span, ctx] = start(
     request.method,
     {

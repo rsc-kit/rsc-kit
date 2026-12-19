@@ -56,10 +56,19 @@ interface Slot {
    */
   headers: Headers
   original: Request | null
-  /** The visitor's address, when the server knows it - see clientAddress(). */
-  ip: string | null
-  /** Whether the request's X-Forwarded-Host and -Proto are believed - see forwardedTrusted(). */
-  forwarded: boolean
+  /** What the request arrived as: what the two below are worked out from. */
+  from: RequestLike
+  /**
+   * The visitor's address, when the server knows it - see clientAddress().
+   * `undefined` until something asks: a page that never reads it does not pay
+   * for reading the peer and splitting X-Forwarded-For. See visitorIp().
+   */
+  ip: string | null | undefined
+  /**
+   * Whether the request's X-Forwarded-Host and -Proto are believed - see
+   * forwardedTrusted(). `undefined` until something asks, as `ip`.
+   */
+  forwarded: boolean | undefined
   /** The backend guard checks this request has passed - see guardsPassed(). */
   guards: Set<string>
   /** This request's id on the backend's host calls - see requestRenderId(). */
@@ -768,7 +777,21 @@ export function requestClientIp(): string | null {
 
   readVisitor(store, 'requestClientIp()')
 
+  return visitorIp(store)
+}
+
+/** The store's visitor address, worked out the first time it is asked for. */
+function visitorIp(store: Slot): string | null {
+  if (store.ip === undefined) store.ip = store.from ? clientAddress(store.from) : null
+
   return store.ip
+}
+
+/** Whether the store's forwarded headers are believed, worked out the first time it is asked. */
+function forwardedBelieved(store: Slot): boolean {
+  if (store.forwarded === undefined) store.forwarded = store.from ? forwardedTrusted(store.from) : false
+
+  return store.forwarded
 }
 
 /**
@@ -880,8 +903,9 @@ export function requestPageUrl(): string | null {
 
   try {
     const url = new URL(store.url)
-    const host = store.forwarded ? (trustedHop(store.headers.get('x-forwarded-host')) ?? undefined) : undefined
-    const forwarded = store.forwarded ? (trustedHop(store.headers.get('x-forwarded-proto')) ?? undefined) : undefined
+    const believed = forwardedBelieved(store)
+    const host = believed ? (trustedHop(store.headers.get('x-forwarded-host')) ?? undefined) : undefined
+    const forwarded = believed ? (trustedHop(store.headers.get('x-forwarded-proto')) ?? undefined) : undefined
     const proto = forwarded === 'http' || forwarded === 'https' ? forwarded : url.protocol.slice(0, -1)
 
     // Rebuilt rather than assigned to url.host, which keeps this server's
@@ -1090,8 +1114,11 @@ export async function withRequest<T>(from: RequestLike, run: () => Promise<T>): 
     writes: isRequest && from.method !== 'GET' && from.method !== 'HEAD',
     headers: from ? (isRequest ? from.headers : new Headers(from.headers)) : new Headers(),
     original: isRequest ? from : null,
-    ip: from ? clientAddress(from) : null,
-    forwarded: from ? forwardedTrusted(from) : false,
+    from,
+    // Worked out when asked: most renders never read either, and every one
+    // of them paid for the peer address and the forwarded chain.
+    ip: undefined,
+    forwarded: undefined,
     guards: new Set(),
     read: false,
     readBy: [],

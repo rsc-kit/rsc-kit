@@ -339,6 +339,24 @@ many sites thanks each in its own words:
 
 Without it the blueprint's `done` shows. A blueprint that redirects refuses it.
 
+## Which page it was sent from
+
+A form is sent to the page it is on, so inside `handle`, `url()` is that page's
+url, query string included. One contact form on many pages can say where each
+message came from:
+
+```ts
+import { url } from '@rsc-kit/core/request'
+
+handle: async (values) => {
+  const page = new URL((await url())!).pathname
+  await messages.create({ ...values, page })
+},
+```
+
+It is the same with or without JavaScript. Reading it does not keep the page
+from being stored: only sending the form runs on the server.
+
 ## In an admin panel
 
 A resource takes the blueprint as its `form`, and its create and edit pages are

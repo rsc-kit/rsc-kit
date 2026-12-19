@@ -486,6 +486,13 @@ const FACTS: Fact[] = [
     why: "only a compiled binary meets it, and a Laravel app's renderer is not usually shipped as one, so the skill does not teach compiling",
   },
   {
+    fact: '--aot stops a compiled binary loading .env from the directory it runs in, which a plain binary does, so compile:aot passes --compile-autoload-dotenv',
+    recipe: /passes --compile-autoload-dotenv so they behave alike/,
+    guide: /turns it back on with `--compile-autoload-dotenv`/,
+    boost: null,
+    why: "only a compiled binary meets it, and a Laravel app's renderer is not usually shipped as one, so the skill does not teach compiling",
+  },
+  {
     fact: '--sourcemap with --compile writes .map files beside the binary (one per chunk with --splitting), which the binary does not read, so only dist/app is shipped',
     recipe: /rm -f dist\/\*\.map/,
     guide: /rm -f dist\/\*\.map/,

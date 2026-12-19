@@ -2815,6 +2815,8 @@ compile:binary. It compiles for the machine it runs on, has no module-loader
 hooks (OpenTelemetry instrumentation-* packages patch nothing), and runs only
 code compiled into it - an app with native packages adds
 --aot-allow-code-from-disk to the script, or the binary stops at start.
+--aot also stops a binary loading .env from where it runs, which a plain one
+does; the script passes --compile-autoload-dotenv so they behave alike - keep it.
 
 The other direction: a dependency with "use client" files that does NOT
 declare react as a peerDependency (generated wrappers, workspace packages

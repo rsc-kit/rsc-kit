@@ -169,7 +169,9 @@ describe('every host', () => {
     expect(bun.build).toBe('bun --bun vite build')
     expect(bun.compile).toBe('bun --bun vite build && bun run compile:binary')
     expect(bun['compile:binary']).toMatch(/^bun build --compile --splitting /)
-    expect(bun['compile:aot']).toMatch(/^bun build --compile --aot --splitting .output\/server\/compile.mjs /)
+    expect(bun['compile:aot']).toMatch(
+      /^bun build --compile --aot --compile-autoload-dotenv --splitting .output\/server\/compile.mjs /,
+    )
 
     // Node and a Worker have no such runtime to insist on.
     expect(t.scripts(app({ host: 'node' })).dev).toBe('vite')

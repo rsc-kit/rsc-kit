@@ -7,12 +7,13 @@ import { describe, expect, test } from 'bun:test'
 import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import * as z from 'zod'
+import { draw } from './draw'
 import { isActionValidationError } from '@rsc-kit/core/action'
 import { withCache } from '@rsc-kit/core/cache'
 import { withRequest, withResponseDraft } from '@rsc-kit/core/request'
 import { quickCreateRecord } from './acting'
 import { definePanel } from '../src/admin/panel'
-import type { FormProps, IndexProps } from '../src/admin/theme'
+import type { FormProps, IndexButtonsProps } from '../src/admin/theme'
 import { memorySource } from '../src/memory'
 import { defineResource } from '../src/resource'
 import type { Permission } from '../src/resource'
@@ -54,9 +55,13 @@ function shop({ quickCreate = true, create = true as Permission } = {}) {
     form: productForm,
     fields: { categoryId: { relation: 'categories' } },
   })
-  const drawn: { form?: FormProps; index?: IndexProps } = {}
+  const drawn: { form?: FormProps; buttons?: IndexButtonsProps } = {}
   const panel = definePanel({
-    theme: { ...theme, Form: (props) => ((drawn.form = props), null), Index: (props) => ((drawn.index = props), null) },
+    theme: {
+      ...theme,
+      Form: (props) => ((drawn.form = props), null),
+      IndexButtons: (props) => ((drawn.buttons = props), null),
+    },
     path,
     resources: [products, categories],
   })
@@ -67,11 +72,8 @@ function shop({ quickCreate = true, create = true as Permission } = {}) {
 const visit = <T,>(url: string, run: () => Promise<T>) =>
   withRequest(new Request(`http://panel.test${url}`), () => withCache(run))
 
-async function drawnPage(page: ReactElement<{ children: ReactElement }>, url: string) {
-  const body = page.props.children
-  const drawn = await visit(url, () => (body.type as (props: unknown) => Promise<ReactElement>)(body.props))
-
-  ;(drawn.type as (props: unknown) => unknown)(drawn.props)
+async function drawnPage(page: unknown, url: string) {
+  await visit(url, () => draw(page))
 }
 
 async function productForm_({ path, panel, drawn }: ReturnType<typeof shop>): Promise<FormProps> {
@@ -86,7 +88,7 @@ async function productForm_({ path, panel, drawn }: ReturnType<typeof shop>): Pr
   return drawn.form!
 }
 
-async function categoriesIndex({ path, panel, drawn }: ReturnType<typeof shop>): Promise<IndexProps> {
+async function categoriesIndex({ path, panel, drawn }: ReturnType<typeof shop>): Promise<IndexButtonsProps> {
   const page = (panel.Index as (props: unknown) => ReactElement<{ children: ReactElement }>)({
     params: Promise.resolve({ resource: 'categories' }),
     searchParams: Promise.resolve({ dir: 'asc', page: 1 }),
@@ -94,7 +96,7 @@ async function categoriesIndex({ path, panel, drawn }: ReturnType<typeof shop>):
 
   await drawnPage(page, `${path}/categories`)
 
-  return drawn.index!
+  return drawn.buttons!
 }
 
 const posted = (entries: [string, string][]) => {

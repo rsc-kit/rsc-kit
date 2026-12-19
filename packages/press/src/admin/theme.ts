@@ -46,13 +46,22 @@ export interface AdminTheme {
   Breadcrumbs: ComponentType<BreadcrumbsProps>
   UserMenu: ComponentType<UserMenuProps>
 
+  /**
+   * Every page's heading over what it shows: the dashboard, a list, a create
+   * or edit form. The heading comes from the panel's definition, so it is in
+   * the stored shell; what waits on the visitor arrives in its slots.
+   */
+  Page: ComponentType<PageProps>
+  /** The dashboard's cards and widgets, under its heading. */
   Dashboard: ComponentType<DashboardProps>
-  /** A resource's list page around its table. */
-  Index: ComponentType<IndexProps>
+  /** New and the resource's own actions, beside the list page's heading: they wait on who the visitor is. */
+  IndexButtons: ComponentType<IndexButtonsProps>
   /** A resource's rows: searching, sorting, paging, filters and bulk actions, in either mode. */
   Table: ComponentType<TableProps>
-  /** A create or edit page, and its form. */
+  /** A create or edit page's form, under its heading. */
   Form: ComponentType<FormProps>
+  /** Duplicate and Preview, beside an edit page's heading. */
+  FormButtons: ComponentType<FormButtonsProps>
   Plugins: ComponentType<PluginsProps>
 
   /** A value in a column with a format: money, a badge, yes or no, a date. A column's own cell() is drawn instead. */
@@ -68,7 +77,12 @@ export interface Worded {
 
 /** What shows while a page, or a part of the shell, waits for the request. No messages: see AdminTheme. */
 export interface LoadingProps {
-  kind: 'dashboard' | 'table' | 'form' | 'menu'
+  /**
+   * dashboard, table, form: a whole page, heading and all - what shows when
+   * not even the url is known yet. Under a heading already drawn: rows, the
+   * search box and the rows; cards, the dashboard's; fields, a form's.
+   */
+  kind: 'dashboard' | 'table' | 'form' | 'rows' | 'cards' | 'fields' | 'menu'
 }
 
 export interface ShellProps extends Worded {
@@ -143,8 +157,20 @@ export interface CellProps extends Worded {
   currency?: string
 }
 
+/**
+ * A page: its heading, and what it shows under it. A title or description
+ * that waits on the visitor - a record's name, a tenant's - is handed still
+ * to come, in a boundary of its own.
+ */
+export interface PageProps extends Worded {
+  title: ReactNode
+  description?: ReactNode
+  /** IndexButtons or FormButtons, still to come: beside the heading. */
+  buttons?: ReactNode
+  children: ReactNode
+}
+
 export interface DashboardProps extends Worded {
-  description: string
   counts: {
     name: string
     label: string
@@ -159,20 +185,17 @@ export interface DashboardProps extends Worded {
   widgets: { key: string; title: string; description?: string; content: ReactNode }[]
 }
 
-export interface IndexProps extends Worded {
-  title: string
-  description?: string
+export interface IndexButtonsProps extends Worded {
   /**
    * The new-record link, absent for a read-only resource. With quick - a
    * resource with quickCreate - it opens the create form in a sheet, and is
    * still the link without JavaScript.
    */
   create?: { href: string; label: string; quick?: QuickCreate }
-  /** The Table, as a section the panel refreshes on its own. */
-  table: ReactNode
   /** Buttons for the resource's own actions, beside New. */
   actions?: {
-    actions: { name: string; label: string; destructive: boolean }[]
+    /** confirm: what a destructive one asks under its question, where the resource says. */
+    actions: { name: string; label: string; destructive: boolean; confirm?: string }[]
     run: (action: string) => Promise<unknown>
   }
 }
@@ -200,6 +223,8 @@ export interface TableRowData {
   duplicate?: string
   /** The names of the table's rowActions this row is offered: those whose when says yes. */
   actions?: string[]
+  /** For a row action with input that says describe or values: its sheet's description and the values its form starts with, for this row. */
+  inputs?: Record<string, { description?: string; values?: Record<string, unknown> }>
 }
 
 /** A bulk action as the table offers it; the work is the server's. */
@@ -207,6 +232,8 @@ export interface TableBulkAction {
   name: string
   label: string
   destructive: boolean
+  /** What it asks under its question, in place of "This cannot be undone.", where the resource says. */
+  confirm?: string
   /** A row action's input: the form its sheet draws, posted to the table's rowActions.submit. */
   fields?: Field[]
 }
@@ -263,8 +290,6 @@ export interface TableProps extends Worded {
 }
 
 export interface FormProps extends Worded {
-  title: string
-  description: string
   /** Saves the record. A refusal is a 422 whose messages belong under their fields. */
   action: (form: FormData) => Promise<unknown>
   /** Each field, a relation's with its choices. */
@@ -301,12 +326,15 @@ export interface FormProps extends Worded {
   cancel: string
   /** Whether to ask before a link or a closed tab loses what was typed. Off when the panel says so. */
   unsavedChanges: boolean
+}
+
+export interface FormButtonsProps extends Worded {
   /**
-   * Turns on draft mode and goes to the record on the site. Only on an edit
-   * page, and only for a resource that says where its records are seen.
+   * Turns on draft mode and goes to the record on the site. Only for a
+   * resource that says where its records are seen.
    */
   preview?: () => Promise<unknown>
-  /** Where Duplicate goes: the create form filled from this record. Only on an edit page. */
+  /** Where Duplicate goes: the create form filled from this record. */
   duplicate?: string
 }
 

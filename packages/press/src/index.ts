@@ -8,6 +8,7 @@ export type {
   ColumnBuilder,
   Columns,
   DataSource,
+  ListSource,
   BlockSpec,
   Field,
   FieldType,

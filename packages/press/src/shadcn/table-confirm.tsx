@@ -67,8 +67,9 @@ function confirmTitle(confirming: Confirming | null, noun: { one: string; many: 
 }
 
 function confirmDescription(confirming: Confirming | null, messages: Messages): string {
-  if (confirming && 'row' in confirming) return messages.confirmUndone
-  if (confirming && 'ids' in confirming && confirming.action.name !== 'delete') return messages.confirmUndone
+  if (confirming && 'row' in confirming) return confirming.action.confirm ?? messages.confirmUndone
+  if (confirming && 'ids' in confirming && confirming.action.name !== 'delete')
+    return confirming.action.confirm ?? messages.confirmUndone
 
   const many = confirming !== null && 'ids' in confirming && confirming.ids.length > 1
 

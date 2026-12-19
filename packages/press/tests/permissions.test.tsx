@@ -114,7 +114,7 @@ async function page(
   const captured: AdminTheme = { ...theme }
   const themed = new Map<unknown, string>()
 
-  for (const key of ['Index', 'Table', 'Form'] as const) {
+  for (const key of ['Page', 'IndexButtons', 'Table', 'Form'] as const) {
     const named = () => null
     captured[key] = named as never
     themed.set(named, key)
@@ -189,7 +189,7 @@ describe("a resource's can", () => {
     const { drawn } = await page('/p-ui', resource, 'Index', { resource: 'things' })
     const table = drawn.get('Table')!
 
-    expect(drawn.get('Index')!.create).toBeUndefined()
+    expect(drawn.get('IndexButtons')?.create).toBeUndefined()
     expect((table.rows as { id: string; edit?: string }[]).map((row) => [row.id, 'edit' in row])).toEqual([
       ['1', false],
       ['2', false],
@@ -203,7 +203,7 @@ describe("a resource's can", () => {
     const { drawn } = await page('/p-ui-all', resource, 'Index', { resource: 'things' })
     const table = drawn.get('Table')!
 
-    expect(drawn.get('Index')!.create).toEqual({ href: '/p-ui-all/things/new', label: 'New thing' })
+    expect(drawn.get('IndexButtons')?.create).toEqual({ href: '/p-ui-all/things/new', label: 'New thing' })
     expect((table.rows as { edit?: string }[]).map((row) => row.edit)).toEqual([
       '/p-ui-all/things/1',
       '/p-ui-all/things/2',
@@ -226,9 +226,21 @@ describe("a resource's can", () => {
     expect(await refused(() => visit(() => panel.middleware({ resource: 'things' })))).toBe(false)
     expect(await refused(() => visit(() => panel.middleware({ resource: 'things', id: '1' })))).toBe(true)
 
+    // A new page has the list's params, and is told apart by its url: its
+    // heading is in the stored shell, so it is refused before that is sent.
+    const at = (url: string) =>
+      refused(() =>
+        withRequest(new Request(`http://panel.test${url}`), () =>
+          withCache(() => panel.middleware({ resource: 'things' })),
+        ),
+      )
+
+    expect(await at('/p-404/things/new')).toBe(true)
+    expect(await at('/p-404/things')).toBe(false)
+
     const { drawn } = await page('/p-404-new', things({ create: false }).resource, 'Index', { resource: 'things' })
 
-    expect(drawn.get('Index')!.create).toBeUndefined()
+    expect(drawn.get('IndexButtons')?.create).toBeUndefined()
   })
 
   test('is said once: read-only, or what may be done, not both, and only of create, update and delete', () => {
@@ -300,7 +312,7 @@ describe("the panel's authorize, asked about one resource", () => {
     )
     const table = drawn.get('Table')!
 
-    expect(drawn.get('Index')!.create).toBeUndefined()
+    expect(drawn.get('IndexButtons')?.create).toBeUndefined()
     expect((table.rows as { edit?: string }[]).map((row) => row.edit)).toEqual([undefined, undefined])
     expect(table.remove).toBeUndefined()
     expect((table.bulk as { actions: { name: string }[] }).actions.map((action) => action.name)).toEqual(['archive'])
@@ -340,7 +352,7 @@ describe("the panel's authorize, asked about one resource", () => {
     const { resource } = things({})
     const { drawn } = await page('/pa-plain', resource, 'Index', { resource: 'things' }, () => true)
 
-    expect(drawn.get('Index')!.create).toEqual({ href: '/pa-plain/things/new', label: 'New thing' })
+    expect(drawn.get('IndexButtons')?.create).toEqual({ href: '/pa-plain/things/new', label: 'New thing' })
     expect((drawn.get('Table')!.bulk as { actions: { name: string }[] }).actions.map((action) => action.name)).toEqual([
       'delete',
     ])

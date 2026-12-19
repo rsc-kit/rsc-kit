@@ -7,7 +7,7 @@ import { format } from '../admin/messages.js'
 import { Button } from './components/ui/button.js'
 import { Field, FieldDescription, FieldError, FieldLabel } from './components/ui/field.js'
 import { useMessages } from './messages.js'
-import { FormFields, RecordKey } from './record-key.js'
+import { About, FormFields, RecordKey } from './record-key.js'
 import { valuesFrom } from '../values.js'
 import { BlockKind, Uploads, uploadNow } from './upload.js'
 
@@ -42,6 +42,7 @@ export function CustomField({
   const { pending } = useFormStatus()
   const messages = useMessages()
   const record = useContext(RecordKey)
+  const about = useContext(About)
   const uploads = useContext(Uploads)
   const block = useContext(BlockKind)
   const invalid = error !== undefined
@@ -79,6 +80,7 @@ export function CustomField({
       error={error}
       disabled={pending}
       record={record}
+      about={about}
       values={form}
       upload={upload}
     />

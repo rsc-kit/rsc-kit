@@ -4,7 +4,7 @@ import { PanelBreadcrumbs } from './breadcrumbs.js'
 import { DataTable } from './data-table.js'
 import { PanelNav } from './nav.js'
 import { BlueprintForm } from './blueprint-form.js'
-import { Brand, Cell, Dashboard, Form, Index, Loading, Plugins, Shell } from './pages.js'
+import { Brand, Cell, Dashboard, Form, FormButtons, IndexButtons, Loading, Page, Plugins, Shell } from './pages.js'
 import { TenantSwitcher } from './tenant-switcher.js'
 import { UserMenu } from './user-menu.js'
 
@@ -25,10 +25,12 @@ export const shadcn: AdminTheme & FormsTheme = {
   Nav: PanelNav,
   Breadcrumbs: PanelBreadcrumbs,
   UserMenu,
+  Page,
   Dashboard,
-  Index,
+  IndexButtons,
   Table: DataTable,
   Form,
+  FormButtons,
   Plugins,
   Cell,
   Loading,

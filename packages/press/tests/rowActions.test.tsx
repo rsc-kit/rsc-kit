@@ -8,11 +8,12 @@ import type { ReactNode } from 'react'
 import * as z from 'zod'
 import { isNotFoundSignal } from '@rsc-kit/core/not-found'
 import { withCache } from '@rsc-kit/core/cache'
-import { withRequest } from '@rsc-kit/core/request'
+import { withRequest, withResponseDraft } from '@rsc-kit/core/request'
+import { refuse } from '@rsc-kit/core/action'
 import { sectionComponent } from '@rsc-kit/core/section'
 import { resourceAction, rowAction, rowActionInput } from './acting'
 import { definePanel } from '../src/admin/panel'
-import type { AdminTheme, IndexProps, TableProps } from '../src/admin/theme'
+import type { AdminTheme, IndexButtonsProps, TableProps } from '../src/admin/theme'
 import { theme } from './theme'
 import { defineResource } from '../src/resource'
 import type { ResourceDefinition } from '../src/resource'
@@ -88,7 +89,7 @@ async function drawnBy(
   for (const value of Object.values(props)) await drawnBy(value as ReactNode, drawn, themed)
 }
 
-/** The list page's Index and Table props, as the theme is handed them. */
+/** The list page's buttons and Table props, as the theme is handed them. */
 async function listed(
   path: string,
   resource: ReturnType<typeof sites>['resource'],
@@ -97,8 +98,8 @@ async function listed(
   const captured: AdminTheme = { ...theme }
   const themed = new Map<unknown, string>()
 
-  for (const key of ['Index', 'Table'] as const) {
-    const named = (props: { table?: ReactNode }) => props.table ?? null
+  for (const key of ['Page', 'IndexButtons', 'Table'] as const) {
+    const named = () => null
     captured[key] = named as never
     themed.set(named, key)
   }
@@ -118,10 +119,10 @@ async function listed(
     ),
   )
 
-  // The Index's own table prop is drawn too: Index is themed, so its children are walked from its props.
+  // A themed piece's props are walked on: the page's buttons and its table are slots of it.
   return {
     panel,
-    index: drawn.get('Index') as unknown as IndexProps,
+    index: drawn.get('IndexButtons') as unknown as IndexButtonsProps,
     table: drawn.get('Table') as unknown as TableProps,
   }
 }
@@ -391,4 +392,158 @@ describe('export', () => {
       ).then(() => false, isNotFoundSignal),
     ).toBe(true)
   })
+})
+
+describe('an action says its own words', () => {
+  const drafted = <T,>(run: () => Promise<T>) =>
+    withResponseDraft(() => withRequest(new Request('http://panel.test/admin'), () => withCache(run)))
+
+  test("a destructive one's confirm is handed to the theme, and only a destructive one may say one", async () => {
+    const purge = {
+      name: 'purge',
+      label: 'Purge',
+      destructive: true,
+      confirm: 'Every paused site goes.',
+      run: () => {},
+    }
+    const { resource } = sites({
+      rowActions: [{ ...pause, destructive: true, confirm: 'The site stops answering.' }],
+      resourceActions: [purge],
+      bulkActions: [{ ...purge, run: () => {} }],
+    })
+    const { index, table } = await listed('/cf1', resource)
+
+    expect(index.actions?.actions).toEqual([
+      { name: 'purge', label: 'Purge', destructive: true, confirm: 'Every paused site goes.' },
+    ])
+    expect(table.rowActions?.actions[0]?.confirm).toBe('The site stops answering.')
+    expect(table.bulk?.actions.find((action) => action.name === 'purge')?.confirm).toBe('Every paused site goes.')
+
+    expect(() => sites({ rowActions: [{ ...pause, confirm: 'Sure?' }] })).toThrow('is not destructive')
+    expect(() => sites({ resourceActions: [{ ...purge, confirm: '' }] })).toThrow('confirm is the words it asks with')
+  })
+
+  test("a row action's describe and values are its sheet's, for each row it is offered on", async () => {
+    const { resource } = sites({
+      rowActions: [
+        {
+          name: 'rename',
+          label: 'Rename',
+          input: z.object({ name: z.string() }),
+          when: (row: Site) => row.state === 'running',
+          describe: (row: Site) => `Currently ${row.name}.`,
+          values: (row: Site) => ({ name: row.name }),
+          run: () => {},
+        },
+      ],
+    })
+    const { table } = await listed('/ds1', resource)
+
+    expect(table.rows.map((row) => [row.id, row.inputs])).toEqual([
+      ['1', { rename: { description: 'Currently Blog.', values: { name: 'Blog' } } }],
+      ['2', undefined],
+    ])
+    expect(() => sites({ rowActions: [{ ...pause, describe: () => 'x' }] })).toThrow('it has no input')
+  })
+
+  test("refuse() is what the visitor reads; any other failure is the panel's own words", async () => {
+    const { resource } = sites({
+      resourceActions: [
+        {
+          name: 'slow',
+          label: 'Slow',
+          run: () => refuse('Too many at once - try in a minute.', undefined, { status: 429 }),
+        },
+        { name: 'broken', label: 'Broken', run: () => Promise.reject(new Error('connection refused at 10.0.0.4')) },
+      ],
+    })
+    const panel = definePanel({ theme, path: '/rf1', resources: [resource] })
+
+    expect(await drafted(() => panel.act.resource('sites', 'slow'))).toMatchObject({
+      serverError: 'Too many at once - try in a minute.',
+    })
+    expect(await drafted(() => panel.act.resource('sites', 'broken'))).toMatchObject({
+      serverError: 'Something went wrong.',
+    })
+  })
+})
+
+describe('panel.act', () => {
+  const drafted = <T,>(run: () => Promise<T>) =>
+    withResponseDraft(() => withRequest(new Request('http://panel.test/admin'), () => withCache(run)))
+
+  test("runs the panel's actions as its pages do, checks and all, for an app's own tests", async () => {
+    const said: unknown[] = []
+    const { source, resource } = sites({
+      rowActions: [
+        pause,
+        {
+          name: 'note',
+          label: 'Note',
+          input: z.object({ text: z.string().min(3), loud: z.boolean() }),
+          run: (row: Site, _context: unknown, input: { text: string; loud: boolean }) =>
+            void said.push([row.name, input.text, input.loud]),
+        },
+      ],
+      resourceActions: [{ name: 'sync', label: 'Sync', run: () => 'Synced.' }],
+    })
+    const panel = definePanel({ theme, path: '/ac1', resources: [resource] })
+
+    expect(await drafted(() => panel.act.row('sites', 'pause', '1'))).not.toHaveProperty('serverError')
+    expect(await states(source)).toEqual(['Blog:paused', 'Shop:paused'])
+    // when is asked again: the row is paused now.
+    expect((await drafted(() => panel.act.row('sites', 'pause', '1'))).serverError).toBeString()
+
+    expect(await drafted(() => panel.act.row('sites', 'note', '2', { text: 'no' }))).toMatchObject({
+      validationErrors: { text: [expect.any(String)] },
+    })
+    await drafted(() => panel.act.row('sites', 'note', '2', { text: 'Back soon', loud: true }))
+    expect(said).toEqual([['Shop', 'Back soon', true]])
+
+    expect(await drafted(() => panel.act.resource('sites', 'sync'))).not.toHaveProperty('serverError')
+  })
+})
+
+describe('a read-only resource', () => {
+  test('lists from a source that only lists and finds, with no form, and refuses a save', async () => {
+    const rows: Site[] = [{ id: 1, name: 'Blog', state: 'running' }]
+    const resource = defineResource<Site>()({
+      name: 'logs',
+      key: 'id',
+      title: 'name',
+      readOnly: true,
+      source: {
+        list: async () => ({ rows, total: rows.length }),
+        find: async (id) => rows.find((row) => String(row.id) === id) ?? null,
+      },
+      table: (col) => [col.text('name')],
+      rowActions: [pause],
+    })
+
+    expect(resource.can).toEqual({})
+    await expect(resource.source.create({}, { tenant: null })).rejects.toThrow('[press] logs is read-only')
+
+    const panel = definePanel({ theme, path: '/ro1', resources: [resource] })
+
+    await drafted(() => panel.act.row('logs', 'pause', '1'))
+    expect(rows[0]!.state).toBe('paused')
+  })
+
+  test('still filters by the enums a form names', () => {
+    const resource = defineResource<Site>()({
+      name: 'logs',
+      key: 'id',
+      title: 'name',
+      readOnly: true,
+      source: { list: async () => ({ rows: [], total: 0 }), find: async () => null },
+      table: (col) => [col.text('name')],
+      form: z.object({ state: z.enum(['running', 'paused']) }),
+      filters: ['state'],
+    })
+
+    expect(resource.filters.map((filter) => [filter.key, filter.type])).toEqual([['state', 'select']])
+  })
+
+  const drafted = <T,>(run: () => Promise<T>) =>
+    withResponseDraft(() => withRequest(new Request('http://panel.test/admin'), () => withCache(run)))
 })

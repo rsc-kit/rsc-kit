@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ReactElement } from 'react'
 import * as z from 'zod'
+import { draw } from './draw'
 import { fieldErrors, isActionValidationError } from '@rsc-kit/core/action'
 import { withCache } from '@rsc-kit/core/cache'
 import { withRequest } from '@rsc-kit/core/request'
@@ -591,16 +592,16 @@ describe('a relation field inside a block', () => {
       path: '/h-block',
       resources: [categories(), resource],
     })
-    const create = panel.Create({
-      params: Promise.resolve({ resource: 'posts' }),
-      searchParams: Promise.resolve(undefined as never),
-    }) as ReactElement<{ children: ReactElement }>
-    const body = create.props.children
-    const page = await withRequest(new Request('http://panel.test/h-block/posts/new'), () =>
-      withCache(() => (body.type as (props: unknown) => Promise<ReactElement>)(body.props)),
+    await withRequest(new Request('http://panel.test/h-block/posts/new'), () =>
+      withCache(() =>
+        draw(
+          panel.Create({
+            params: Promise.resolve({ resource: 'posts' }),
+            searchParams: Promise.resolve(undefined as never),
+          }),
+        ),
+      ),
     )
-
-    ;(page.type as (props: unknown) => unknown)(page.props)
 
     expect(
       drawn[0]!.find((field) => field.name === 'body')!.blocks![0]!.fields.find((field) => field.name === 'categoryId')!
@@ -1079,16 +1080,16 @@ describe('a write-only field inside a block', () => {
       path: '/h-wo-block',
       resources: [users],
     })
-    const edit = panel.Edit({
-      params: Promise.resolve({ resource: 'users', id: '1' }),
-      searchParams: Promise.resolve(undefined as never),
-    }) as ReactElement<{ children: ReactElement }>
-    const body = edit.props.children
-    const page = await withRequest(new Request('http://panel.test/h-wo-block/users/1/edit'), () =>
-      withCache(() => (body.type as (props: unknown) => Promise<ReactElement>)(body.props)),
+    await withRequest(new Request('http://panel.test/h-wo-block/users/1/edit'), () =>
+      withCache(() =>
+        draw(
+          panel.Edit({
+            params: Promise.resolve({ resource: 'users', id: '1' }),
+            searchParams: Promise.resolve(undefined as never),
+          }),
+        ),
+      ),
     )
-
-    ;(page.type as (props: unknown) => unknown)(page.props)
 
     expect(JSON.stringify(drawn[0]!.values)).not.toContain('sk-live-1')
 

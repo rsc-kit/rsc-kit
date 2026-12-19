@@ -1659,6 +1659,13 @@ const FACTS: Fact[] = [
     boost: null,
     why: "the Laravel starter kit's ^19.2 range already installs 19.3 fresh; an existing app meets the floor only as a peer warning, which names the version",
   },
+  {
+    fact: 'a native package is copied into the output, and into a compiled binary, only when the server imports it; one only installed, playwright for the e2e tests, is left out',
+    recipe: /Nitro traces the ones the\nserver IMPORTS into \.output\/server\/node_modules/,
+    guide: /One that is only installed/,
+    boost: null,
+    why: 'nothing to do in an app: a Laravel app builds with the same plugin, and a package it does not import was never one it used',
+  },
 ]
 
 describe('what agents are told', () => {

@@ -99,7 +99,7 @@ import {
   packageDir as installedPackageDir,
   packageEntryInGraph,
   polyfillsToTrace,
-  traceableByName,
+  tracedPackage,
 } from './clientPackages.js'
 import type { ManifestIntercept, ManifestRoute, RouteManifest, RouteSegment } from './manifest.js'
 
@@ -11473,18 +11473,16 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // reflect-metadata runs it after the chunk that checks for it.
         // Traced, each is copied into .output/server/node_modules and
         // imported by the built server the way its author expected.
-        // Only the ones the tracer can find by name. It says so, once per
-        // name, for every entry it cannot - a list of every native package
-        // anyone might install is mostly ones this app does not have, and
-        // one the app has only through a dependency, under an isolated
-        // store, is reached through that dependency and not by name.
+        // Only the ones the server imports: named, sharp installed for a
+        // script and playwright for the e2e tests were in every build -
+        // and, compiled, written to disk on the binary's first start.
         // And the polyfills, by pattern: bundled, one merged into the chunk
         // of the dependency that checks for it, after that chunk's imports -
         // and the server did not boot. External, the entry's import of it
         // comes first. See polyfillsToTrace.
         nitro.options.traceDeps = [
           ...(nitro.options.traceDeps ?? []),
-          ...traceableByName([...DEFAULT_SERVER_EXTERNALS, ...(options.serverExternalPackages ?? [])], projectRoot),
+          ...[...DEFAULT_SERVER_EXTERNALS, ...(options.serverExternalPackages ?? [])].map(tracedPackage),
           ...polyfillsToTrace(FIRST_POLYFILLS, projectRoot),
         ]
 

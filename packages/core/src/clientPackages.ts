@@ -200,17 +200,18 @@ function reactDependenciesOf(dir: string, into: Set<string>, seen: Set<string>):
 }
 
 /**
- * Of the packages a build would trace by name, the ones the tracer can find.
+ * A package as Nitro's tracer matches it: kept outside the bundle, and traced
+ * - copied into the output - only where the server's code imports it. Nitro
+ * places the pattern between its own anchors, the start of an import or a
+ * node_modules directory in a path, so it is not anchored here.
  *
- * Nitro's tracer resolves a name the way Node does: up the directory tree
- * from the project, `node_modules` by `node_modules`. A package that is in
- * the graph only through a dependency - under an isolated store, never
- * hoisted - is not resolvable that way, and naming it earns "could not
- * resolve `traceInclude` entry" once per build, for a package the tracer
- * reaches through its dependant anyway. So: present by name, or not named.
+ * Never a name: Nitro copies a package it is given by name whether or not
+ * anything imports it, and resolves the name up the tree from the project,
+ * which under an isolated store it cannot do for a package the app has only
+ * through a dependency.
  */
-export function traceableByName(names: readonly string[], root: string): string[] {
-  return names.filter((name) => packageDir(name, root) !== null)
+export function tracedPackage(name: string): RegExp {
+  return new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
 }
 
 /**
@@ -222,14 +223,10 @@ export function traceableByName(names: readonly string[], root: string): string[
  * chunk's own imports - tsyringe, under @peculiar/x509 - evaluate before the
  * chunk's body installs the polyfill: the server did not boot. Left
  * external, the entry's import of it is the first import there is, and the
- * tracer copies the file by the path it was resolved to. A pattern rather
- * than a name so the tracer does not also try to resolve the name from the
- * project root, which under an isolated store it cannot.
+ * tracer copies the file by the path it was resolved to.
  */
 export function polyfillsToTrace(names: readonly string[], root: string): RegExp[] {
-  return names
-    .filter((name) => packageEntryInGraph(root, name) !== null)
-    .map((name) => new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+  return names.filter((name) => packageEntryInGraph(root, name) !== null).map(tracedPackage)
 }
 
 /**

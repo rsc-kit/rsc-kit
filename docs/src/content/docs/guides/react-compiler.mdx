@@ -152,6 +152,14 @@ at runtime, which breaks the compiler's assumptions.
 The compiler only applies to client components. A server component renders
 once and is thrown away, so there is nothing to memoise in it.
 
+## Libraries
+
+The compiler skips `node_modules`, so turning it on compiles your code and
+not your dependencies. A library that wants its components memoised compiles
+them before it publishes. `@rsc-kit/press` does: its client components ship
+compiled for React 19, whether your app uses the compiler or not, and there is
+nothing to add to the compiler's sources for it.
+
 ## Confirming it ran
 
 The compiler puts a cache array at the top of every component it compiled.

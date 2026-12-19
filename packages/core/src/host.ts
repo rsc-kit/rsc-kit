@@ -33,6 +33,7 @@ import {
 } from './prerender.js'
 import { apiKey } from './apiPrerender.js'
 import { setPurgeSubdomains } from './purge.js'
+import { requestUrl } from './requestUrl.js'
 import {
   bareHost,
   hostPath,
@@ -845,7 +846,7 @@ async function readBodyUpTo(request: Request, limit: number): Promise<Uint8Array
  * where anything goes.
  */
 function pageHref(request: Request, url: URL): string {
-  const asked = new URL(request.url)
+  const asked = requestUrl(request)
 
   return new URL(asked.pathname + asked.search, url.origin).href
 }
@@ -923,7 +924,7 @@ function storedKeyFor(pathname: string, match: MatchedRoute | null): string | nu
  * that trusted it acted for a tenant the visitor was not on.
  */
 export function queryAndParams(match: MatchedRoute, request: Request): Record<string, unknown> {
-  return { ...Object.fromEntries(new URL(request.url).searchParams), ...match.params }
+  return { ...Object.fromEntries(requestUrl(request).searchParams), ...match.params }
 }
 
 export function createRscHandler(options: RscHostOptions): (request: Request) => Promise<Response | null> {
@@ -1210,7 +1211,7 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
     // Matched as the router will match it, host and all: read off the path
     // alone, a tenant's page was judged by the page the site's own host has
     // there - kept when it never asked to be, and by its settings.
-    const asked = new URL(request.url)
+    const asked = requestUrl(request)
     const askedHost =
       siteHosts.length > 0 && !asked.pathname.startsWith(HEADER.endpoints) ? requestHost(request, asked) : null
     const routedAs = askedHost === null ? asked : onHost(asked, askedHost)
@@ -1720,7 +1721,7 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
           // plain bytes and compresses the page once, so gzip here would be
           // garbage in the middle of a document. The edge drops
           // Accept-Encoding, but this does not rely on it.
-          if (compress && !new URL(request.url).pathname.startsWith(EDGE.prefix)) {
+          if (compress && !requestUrl(request).pathname.startsWith(EDGE.prefix)) {
             const answer = await compressed(
               request,
               response,
@@ -1755,7 +1756,7 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
 
     if (!response || subdomains.length === 0 || !location?.startsWith('/') || location.startsWith('//')) return response
 
-    const host = forwarded(request, 'host') ?? request.headers.get('host') ?? new URL(request.url).host
+    const host = forwarded(request, 'host') ?? request.headers.get('host') ?? requestUrl(request).host
     const placed = subdomainHref(location, subdomains, siteFromRequest(host, siteHosts, subdomains), host)
 
     if (placed === location) return response
@@ -1817,7 +1818,7 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
   }
 
   async function routeOnHost(request: Request): Promise<Response | null> {
-    let url = new URL(request.url)
+    let url = requestUrl(request)
 
     // rscKit({ subdomains }): a page under one of those directories has one
     // url, on its subdomain, so the path form on the site's own host is sent

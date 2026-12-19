@@ -41,6 +41,18 @@ describe('the host-call endpoint, as a url a browser asked for', () => {
     }
   })
 
+  // The shortcut a request with nothing encoded takes must not miss a
+  // spelling the full reading would catch.
+  test('is caught whichever way it is spelled, and the shortcut only passes what is not', () => {
+    for (const url of ['/%5F%5Frsc/host-call', '/__rsc;x/host-call', '/__rsc /host-call']) {
+      expect(asksForHostCall(url, path), url).toBe(true)
+    }
+
+    for (const url of ['/shop/rsc/host-call', '/api/host-call', '/static']) {
+      expect(asksForHostCall(url, path), url).toBe(false)
+    }
+  })
+
   test('follows a configured path', () => {
     expect(asksForHostCall('/index.php/internal/calls', '/internal/calls')).toBe(true)
     expect(asksForHostCall('/index.php/__rsc/host-call', '/internal/calls')).toBe(false)

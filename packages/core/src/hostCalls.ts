@@ -352,6 +352,29 @@ export function hostCallPath(env: Record<string, string | undefined>, configured
  * routes the same tail.
  */
 export function asksForHostCall(pathname: string, path: string): boolean {
+  let endpoint = normalisedEndpoints.get(path)
+
+  if (endpoint === undefined) {
+    endpoint = normalisedPath(path)
+    normalisedEndpoints.set(path, endpoint)
+  }
+
+  // Asked of every request. A path with nothing to decode, no backslash, no
+  // ;parameter and no space is only lowercased and stripped of dot segments
+  // below - and neither can make a segment appear that its text does not
+  // already spell. So without the endpoint's first segment in it, it is not
+  // the endpoint.
+  const first = endpoint.split('/')[1]
+
+  if (first && !/[%\\;\s]/.test(pathname) && !pathname.toLowerCase().includes(first)) return false
+
+  return normalisedPath(pathname).includes(endpoint)
+}
+
+/** The endpoint's own path, normalised once: it is the same on every request. */
+const normalisedEndpoints = new Map<string, string>()
+
+function normalisedPath(value: string): string {
   const normalise = (value: string): string => {
     let decoded = value
 
@@ -383,7 +406,7 @@ export function asksForHostCall(pathname: string, path: string): boolean {
     return '/' + segments.join('/') + '/'
   }
 
-  return normalise(pathname).includes(normalise(path))
+  return normalise(value)
 }
 
 /**

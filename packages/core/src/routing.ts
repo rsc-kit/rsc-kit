@@ -255,6 +255,9 @@ function bindSegments(
  * decoding it throws, and that was a 500 before any guard ran.
  */
 function decoded(part: string): string | null {
+  // Nothing encoded, nothing to decode: most parts, on every request.
+  if (!part.includes('%')) return part
+
   try {
     return decodeURIComponent(part)
   } catch {

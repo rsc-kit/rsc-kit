@@ -6,13 +6,14 @@ import { changed } from '@rsc-kit/core/changed'
 import { draftMode } from '@rsc-kit/core/draft'
 import type { GenerateMetadata, Metadata } from '@rsc-kit/core/metadata'
 import { notFound } from '@rsc-kit/core/not-found'
+import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema'
 import { standardSchema } from '../standard.js'
 import type { Issue } from '../standard.js'
 import { Blocks } from '../blocks.js'
 import type { Block, BlockValue } from '../blocks.js'
 import { defineResource } from '../resource.js'
 import { extrasOf } from '../resource.js'
-import type { DataSource } from '../resource.js'
+import type { DataSource, FieldOverride, FormSchema } from '../resource.js'
 
 /** A page as it is stored. */
 export interface PageRow {
@@ -28,7 +29,10 @@ export interface PageRow {
 /** What an editor saves. */
 export type PageValues = Omit<PageRow, 'id'>
 
-export interface PagesDefinition {
+// oxlint-disable-next-line typescript/no-empty-object-type -- no fields of the app's own
+type None = {}
+
+export interface PagesDefinition<Own extends object = None> {
   /** The resource's name in the panel, and its url segment there. pages by default. */
   name?: string
   /** The kinds of block a page is built from, in the order an editor is offered them. */
@@ -37,7 +41,30 @@ export interface PagesDefinition {
    * Where pages are kept. Its list() is also how a page is found by its
    * address: it is asked for filters: { slug }, and must honour it.
    */
-  source: DataSource<PageRow, PageValues>
+  source: DataSource<PageRow & NoInfer<Own>, PageValues & NoInfer<Own>>
+  /**
+   * Fields of the app's own on every page - a social image, noindex, a
+   * publish date - as an object schema of just those. The form shows them
+   * after press's own, a save is checked by both, and the source is handed
+   * them with the rest. It must describe itself as JSON Schema (zod 4.2+
+   * does), or the form could not show them.
+   */
+  schema?: StandardSchemaV1<any, Own>
+  /** Those fields as the app says them, over what the schema said: a label, an upload's storage, a textarea. */
+  fields?: Record<string, FieldOverride | undefined>
+  /**
+   * A page's metadata, from what press made of it - its title and
+   * description - and the page itself: where the app's own fields become
+   * an openGraph image, robots or a canonical url.
+   */
+  metadata?: (page: PageRow & Own, metadata: Metadata) => Metadata | Promise<Metadata>
+  /**
+   * Whether a visitor is served the page: published by default. Asked on
+   * every request, after the cache, so a page with a publish date goes live
+   * on the first request after it, not when the lookup expires. An editor in
+   * draft mode sees every page whatever it answers.
+   */
+  live?: (page: PageRow & Own) => boolean
   /** The slug served at the catch-all's root - the site's home page. home by default. */
   home?: string
   /** The sidebar's icon in the panel. */
@@ -106,6 +133,65 @@ const pageSchema = standardSchema<PageValues>(
   }),
 )
 
+type Described = { properties?: Record<string, unknown>; required?: string[] }
+
+/**
+ * press's page schema and the app's own fields as one: each checks what it
+ * knows, both refusals are shown together, and the values are merged. The
+ * JSON Schema is merged too, which is where the form learns the fields.
+ */
+function withOwn(own: StandardSchemaV1<any, object>): FormSchema {
+  const json = (own['~standard'] as { jsonSchema?: { input?: (options: { target: string }) => unknown } }).jsonSchema
+    ?.input
+
+  if (!json)
+    throw new Error(
+      '[press] definePages schema must describe itself as JSON Schema (zod 4.2+ does), or the form cannot show its fields',
+    )
+
+  const merged = (options: { target: string }) => {
+    const mine = pageSchema['~standard'].jsonSchema!.input() as Described
+    const theirs = json(options) as Described
+    const taken = Object.keys(theirs.properties ?? {}).find((name) => name in (mine.properties ?? {}))
+
+    if (taken) throw new Error(`[press] definePages schema has ${taken}, which is press's own`)
+
+    return {
+      ...theirs,
+      ...mine,
+      properties: { ...mine.properties, ...theirs.properties },
+      required: [...(mine.required ?? []), ...(theirs.required ?? [])],
+    }
+  }
+
+  // Asked once here, so a clash is said at definePages rather than when the panel first draws the form.
+  merged({ target: 'draft-2020-12' })
+
+  return {
+    '~standard': {
+      version: 1,
+      vendor: '@rsc-kit/press',
+      validate: async (input: unknown) => {
+        const [base, extra] = await Promise.all([
+          pageSchema['~standard'].validate(input),
+          own['~standard'].validate(input),
+        ])
+        const issues = [...(base.issues ?? []), ...(extra.issues ?? [])]
+
+        if (issues.length > 0) return { issues }
+
+        return {
+          value: {
+            ...(extra as { value: Record<string, unknown> }).value,
+            ...(base as { value: PageValues }).value,
+          },
+        }
+      },
+      jsonSchema: { input: merged, output: merged },
+    },
+  } as FormSchema
+}
+
 /**
  * Pages an editor builds in the panel from the app's blocks - a landing
  * page, an about page, a pricing page - served by one catch-all route:
@@ -125,10 +211,12 @@ const pageSchema = standardSchema<PageValues>(
  * save in the panel is live on the next visit all the same; nothing is
  * rebuilt.
  */
-export function definePages(definition: PagesDefinition) {
+export function definePages<Own extends object = None>(definition: PagesDefinition<Own>) {
   const home = definition.home ?? 'home'
   const blocks = definition.blocks
-  const source = definition.source
+  // The app's fields ride along with press's own: one row type inside, typed by the app outside.
+  const source = definition.source as unknown as DataSource<PageRow, PageValues>
+  const live = (definition.live ?? ((page: PageRow) => page.published)) as (page: PageRow) => boolean
   const everywhere = { tenant: null }
 
   if (!SLUG.test(home)) throw new Error(`[press] home is a slug: ${JSON.stringify(home)}`)
@@ -195,24 +283,23 @@ export function definePages(definition: PagesDefinition) {
       col.text('slug').searchable().sortable(),
       col.boolean('published').sortable(),
     ],
-    form: pageSchema,
+    form: definition.schema ? withOwn(definition.schema) : pageSchema,
     fields: {
       slug: { description: `Its address, without the leading slash. ${home} is the home page.` },
       description: { type: 'textarea', description: 'For search engines and link previews.' },
       blocks: { label: 'Content', blocks },
+      ...definition.fields,
     },
+    // A page started from another: an unpublished one kept as a layout is
+    // how a site offers them. Its address is its own, and it starts a draft.
+    duplicate: { except: ['slug', 'published'] },
   })
 
-  const lookup = async (path: string): Promise<PageRow | null> => {
+  // The page at an address, live or not: whether a visitor is served it is
+  // asked after the cache, so a publish date is not held back by a kept answer.
+  const lookup = async (path: string): Promise<PageRow | null> =>
     // The home page lives at the root, not also at /home.
-    if (path === home) return null
-
-    const page = await bySlug(path === '' ? home : path)
-
-    // An editor previewing sees a page before it is published. Never kept:
-    // cache() runs this fresh in draft mode and stores nothing.
-    return page?.published || (page && (await draftMode()).isEnabled) ? page : null
-  }
+    path === home ? null : bySlug(path === '' ? home : path)
 
   const revalidate = definition.revalidate ?? 60
 
@@ -230,8 +317,13 @@ export function definePages(definition: PagesDefinition) {
   // A catch-all is handed every url nothing else answers. One that could not
   // be a slug is no page, said without asking the source or keeping the
   // answer: a run of junk paths was a query each, and pushed real pages out.
-  const find = async (path: string): Promise<PageRow | null> =>
-    path === '' || (path.length <= 200 && SLUG.test(path)) ? kept(path) : null
+  const found = async (path: string): Promise<PageRow | null> => {
+    const page = path === '' || (path.length <= 200 && SLUG.test(path)) ? await kept(path) : null
+
+    // An editor previewing sees a page before it is live.
+    return page && (live(page) || (await draftMode()).isEnabled) ? page : null
+  }
+  const find = found as (path: string) => Promise<(PageRow & Own) | null>
 
   // The catch-all's value, whatever it is named. It is the last param: a
   // catch-all comes last, and a route may have others before it - a tenant's
@@ -271,7 +363,9 @@ export function definePages(definition: PagesDefinition) {
 
     if (!page) return {}
 
-    return { title: page.title, ...(page.description ? { description: page.description } : {}) } satisfies Metadata
+    const metadata: Metadata = { title: page.title, ...(page.description ? { description: page.description } : {}) }
+
+    return definition.metadata ? definition.metadata(page, metadata) : metadata
   }
 
   return { resource, Page, generateMetadata, middleware, find, blocks }

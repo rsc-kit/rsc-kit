@@ -1159,6 +1159,12 @@ const FACTS: Fact[] = [
     boost: 'definePages',
   },
   {
+    fact: "definePages takes the app's own fields as a schema, maps them with metadata, and decides who is served with live",
+    recipe: /FIELDS OF YOUR OWN: definePages\(\{ schema, fields, metadata, live \}\)/,
+    guide: /## Fields of your own/,
+    boost: 'live: (page)',
+  },
+  {
     fact: 'duplicate fills the create form from a record, leaving out except, files and write-only fields',
     recipe: /DUPLICATE: defineResource\(\{ duplicate/,
     guide: /## Duplicating a record/,

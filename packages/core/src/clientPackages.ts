@@ -118,6 +118,19 @@ export function importsServerRenderer(dir: string): boolean {
 
 /** Whether `test` holds for some source file under `dir`, within the cap. */
 function someSourceFile(dir: string, test: (path: string) => boolean): boolean {
+  for (const path of sourceFiles(dir)) {
+    try {
+      if (test(path)) return true
+    } catch {
+      // Unreadable is neither.
+    }
+  }
+
+  return false
+}
+
+/** The source files under `dir`, outside node_modules and dot directories, up to the cap. */
+function* sourceFiles(dir: string): Generator<string> {
   const pending = [dir]
   let seen = 0
 
@@ -149,17 +162,11 @@ function someSourceFile(dir: string, test: (path: string) => boolean): boolean {
       }
 
       if (!SOURCE.test(entry)) continue
-      if (++seen > FILE_CAP) return false
+      if (++seen > FILE_CAP) return
 
-      try {
-        if (test(path)) return true
-      } catch {
-        // Unreadable is neither.
-      }
+      yield path
     }
   }
-
-  return false
 }
 
 /** Whether a package says it uses React, as a peer or as a dependency. */
@@ -305,4 +312,47 @@ export function clientPackages(root: string): string[] {
   }
 
   return [...found].sort()
+}
+
+/**
+ * The "use client" files of the app's dependencies, for Vite's dependency
+ * scanner - what engineClientEntries is for the engine's own.
+ *
+ * plugin-rsc hands the browser a dependency's client component as the file
+ * itself, not through a pre-bundle, so the scanner never enters it, and Vite
+ * leaves a bare import inside node_modules as it is. A CommonJS module one of
+ * those files imports then reaches the browser unconverted: press's
+ * components, compiled by the React Compiler, import react/compiler-runtime,
+ * and Base UI under them imports use-sync-external-store/shim. Neither
+ * exports a name to an ESM import, so the first panel opened in dev threw
+ * "does not provide an export named" and React unmounted the page. An app
+ * whose own client code imported the same modules never saw it, because the
+ * scanner found them there. Scanned from these files, every bare import they
+ * make is pre-bundled at startup, as the app's own are.
+ *
+ * Direct dependencies, with or without react among their peers: a package
+ * clientPackages bundles serves its client files the same way. The engine's
+ * own are engineClientEntries'.
+ */
+export function dependencyClientEntries(root: string): string[] {
+  const own = readJson(join(root, 'package.json'))
+  const files: string[] = []
+
+  for (const name of Object.keys(own?.dependencies ?? {})) {
+    if (OWN.has(name) || name === '@rsc-kit/core') continue
+
+    const dir = packageDir(name, root)
+
+    if (!dir) continue
+
+    for (const path of sourceFiles(realpathOf(dir))) {
+      try {
+        if (DIRECTIVE.test(headOf(path))) files.push(path)
+      } catch {
+        // Unreadable is not a client file.
+      }
+    }
+  }
+
+  return files.sort()
 }

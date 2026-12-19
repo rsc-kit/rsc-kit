@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
   clientPackages,
+  dependencyClientEntries,
   hasClientDirective,
   packageDir,
   packageEntryInGraph,
@@ -210,4 +211,24 @@ test('a native package is matched where it is imported, and only there', () => {
   expect(sharp.test('/app/node_modules/not-sharp/index.js')).toBe(false)
   expect(prisma.test('@prisma/client/runtime')).toBe(true)
   expect(nitro(tracedPackage('a.b')).test('axb')).toBe(false)
+})
+
+// plugin-rsc serves a dependency's client component to the browser as the file
+// itself, which the dependency scanner never enters: a CommonJS module that
+// file imports - react/compiler-runtime under press - reached the browser
+// unconverted. Its client files are handed to the scanner instead.
+describe("the scanner's entries from dependencies", () => {
+  const entries = () => dependencyClientEntries(root).map((file) => file.slice(realpathSync(root).length + 1))
+
+  test('are the files with the directive, in a package with react as a peer or without', () => {
+    expect(entries()).toEqual(['node_modules/@acme/ui/index.js', 'node_modules/@acme/wrapper/dist/components.js'])
+  })
+
+  test('leave out a file that only mentions it, a devDependency, and one not installed', () => {
+    const found = entries().join('\n')
+
+    expect(found).not.toContain('mentions-it')
+    expect(found).not.toContain('dev-wrapper')
+    expect(found).not.toContain('missing')
+  })
 })

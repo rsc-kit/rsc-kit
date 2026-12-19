@@ -95,6 +95,7 @@ import {
 import type { CommandFile } from './commandFiles.js'
 import {
   clientPackages,
+  dependencyClientEntries,
   importsServerRenderer,
   packageDir as installedPackageDir,
   packageEntryInGraph,
@@ -11837,9 +11838,12 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
             // Entries are globs: a route group's parentheses, or a bracket
             // in a dynamic segment, would otherwise read as pattern syntax
             // and match nothing - and the scanner would crawl nothing, quietly.
-            ...[join(genDir, 'entry.browser.tsx'), ...engineClientEntries(), ...clientEntries(sourceDir)].map((file) =>
-              file.replace(/[()[\]{}*?!+@]/g, '\\$&'),
-            ),
+            ...[
+              join(genDir, 'entry.browser.tsx'),
+              ...engineClientEntries(),
+              ...dependencyClientEntries(projectRoot),
+              ...clientEntries(sourceDir),
+            ].map((file) => file.replace(/[()[\]{}*?!+@]/g, '\\$&')),
           ],
           rolldownOptions: {
             ...(_config.optimizeDeps?.rolldownOptions ?? {}),

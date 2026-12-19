@@ -160,7 +160,7 @@ The scaffold has the script; it compiles the build that is already there:
 
 ```bash
 bun run build
-bun run compile:aot   # bun build --compile --aot --splitting .output/server/compile.mjs --outfile dist/app
+bun run compile:aot   # bun build --compile --aot --compile-autoload-dotenv --splitting .output/server/compile.mjs --outfile dist/app
 ./dist/app
 ```
 
@@ -179,6 +179,9 @@ deploy can name `compile:aot` where it named `compile:binary`.
 `--aot` is experimental in Bun, and what it changes:
 
 - It compiles for the machine it runs on. Build on the platform you deploy to.
+- A binary reads `.env` from the directory it runs in, and `--aot` turns that
+  off. The script turns it back on with `--compile-autoload-dotenv`, so the two
+  binaries read the same settings.
 - A binary with [native packages](#native-packages-in-a-binary) loads them from
   disk, and an AOT binary runs only code compiled into it. Add
   `--aot-allow-code-from-disk` to the script; without it the binary stops at

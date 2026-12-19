@@ -154,8 +154,11 @@ export function scripts(o: Options): Record<string, string> {
                 compile: `${vite} build && bun run compile:binary`,
                 'compile:binary': 'bun build --compile --splitting .output/server/compile.mjs --outfile dist/app',
                 // The same binary as machine code: Bun 1.5's --aot, experimental.
-                // Opt in by running it, or by naming it in a deploy.
-                'compile:aot': 'bun build --compile --aot --splitting .output/server/compile.mjs --outfile dist/app',
+                // Opt in by running it, or by naming it in a deploy. --aot stops
+                // a binary reading .env from where it runs, which a plain one
+                // does; the flag keeps the two alike.
+                'compile:aot':
+                  'bun build --compile --aot --compile-autoload-dotenv --splitting .output/server/compile.mjs --outfile dist/app',
               }
             : {}),
         }),

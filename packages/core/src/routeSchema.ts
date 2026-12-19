@@ -248,6 +248,39 @@ export class BodyError extends Error {
 }
 
 /**
+ * A json body that does not parse, read by the route itself.
+ *
+ * A SyntaxError still, so a route that catches one to answer its own way
+ * goes on catching it. One that does not is answered the way a schema answers
+ * the same body - 422 with the error on the body as a whole - rather than as
+ * the server's own failure: the 500 said the server was broken, and logged a
+ * stack for every client that posted something that was not json.
+ */
+class MalformedJson extends SyntaxError {
+  public readonly errors: Record<string, string[]> = { '': ['The request body could not be read.'] }
+
+  constructor(cause: unknown) {
+    super('The request body is not valid JSON.', { cause })
+    this.name = 'SyntaxError'
+    ;(this as unknown as Record<symbol, boolean>)[BODY_MARK] = true
+  }
+}
+
+/** Make request.json() on this request refuse malformed json as a body error. */
+export function refuseMalformedJson(request: Request): void {
+  const json = request.json
+
+  request.json = async function (this: Request) {
+    try {
+      return await json.call(this)
+    } catch (error) {
+      if (error instanceof SyntaxError) throw new MalformedJson(error)
+      throw error
+    }
+  }
+}
+
+/**
  * Whether this is a refused body, whichever copy of the class built it.
  *
  * The mark rather than instanceof, for the reason every check in this package

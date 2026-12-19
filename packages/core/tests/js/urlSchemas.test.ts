@@ -241,6 +241,42 @@ describe('an api route with schemas', () => {
     expect(res?.status).toBe(422)
   })
 
+  test('malformed json a route read itself, with no schema, is refused as a body too', async () => {
+    const post = (headers: Record<string, string> = {}) =>
+      call('/api/echo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: '{"name":',
+      })
+
+    const res = await post()
+
+    expect(res?.status).toBe(422)
+    expect(await res!.json()).toMatchObject({ errors: { '': ['The request body could not be read.'] } })
+
+    // And a route that catches it still catches a SyntaxError.
+    const caught = await post({ 'X-Catch': '1' })
+
+    expect(caught?.status).toBe(400)
+    expect(await caught!.json()).toEqual({ caught: true })
+
+    const fine = await call('/api/echo', { method: 'POST', body: '{"name":"Ada"}' })
+
+    expect(await fine!.json()).toEqual({ name: 'Ada' })
+  })
+
+  test('OPTIONS is answered with what the route answers, unless it exports its own', async () => {
+    const res = await call('/api/items/7', { method: 'OPTIONS' })
+
+    expect(res?.status).toBe(204)
+    expect(res!.headers.get('Allow')).toBe('GET, POST, HEAD, OPTIONS')
+
+    const refused = await call('/api/items/7', { method: 'PUT' })
+
+    expect(refused?.status).toBe(405)
+    expect(refused!.headers.get('Allow')).toBe('GET, POST, HEAD, OPTIONS')
+  })
+
   test('a form encoding posts to the same schema', async () => {
     // An api route answers a url, and urls are posted to by forms as well as
     // by fetch. Refusing one would be a limitation the schema invented.

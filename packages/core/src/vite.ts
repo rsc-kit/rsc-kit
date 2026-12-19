@@ -5804,7 +5804,7 @@ import { shareRender } from ${JSON.stringify(join(packageDir, 'sharedRenders'))}
 import { PathnameProvider } from ${JSON.stringify(join(packageDir, 'js/PathnameProvider'))}
 import { DefaultRouteError } from ${JSON.stringify(join(packageDir, 'js/DefaultRouteError'))}
 import { clientAddress, guardsPassed, markAction, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, renderedAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, 'request'))}
-import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyError } from ${JSON.stringify(join(packageDir, 'routeSchema'))}
+import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyError, refuseMalformedJson } from ${JSON.stringify(join(packageDir, 'routeSchema'))}
 import { notFoundDigest, isNotFoundSignal, recordNotFound } from ${JSON.stringify(join(packageDir, 'notFound'))}
 import { noteRequestRead, notePageProps, urlOf } from ${JSON.stringify(join(packageDir, 'request'))}
 import { redirectDigest } from ${JSON.stringify(join(packageDir, 'redirectDigest'))}
@@ -5972,10 +5972,17 @@ export async function handleApiRoute(
   const handler = mod?.[method] ?? (method === 'HEAD' ? mod?.GET : undefined)
 
   if (!handler) {
+    // OPTIONS asks what the url answers, and the route's exports already say:
+    // a route that did not write one is not refusing to be asked. One that
+    // answers a cross-origin preflight exports its own, with its CORS headers.
+    if (method === 'OPTIONS') return new Response(null, { status: 204, headers: { Allow: allow } })
+
     // Allow is not optional on a 405: without it a client cannot tell which
     // methods would have worked, and neither can a person reading the logs.
     return new Response('Method not allowed', { status: 405, headers: { Allow: allow } })
   }
+
+  if (hasBody(method)) refuseMalformedJson(request)
 
   // Awaited by the handler, not before it - the same shape a page's props have,
   // and for more than symmetry. A route that never awaits its query string

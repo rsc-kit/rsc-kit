@@ -136,13 +136,16 @@ export function matchApiRoute(manifest: RouteManifest, pathname: string): Matche
 }
 
 /**
- * What a 405 should say this route does answer.
+ * What a 405, and an OPTIONS request, say this route answers.
  *
- * HEAD is included whenever GET is, because it is answered by GET.
+ * HEAD is included whenever GET is, because it is answered by GET, and
+ * OPTIONS always, because the engine answers it for a route that did not.
  */
 export function allowFor(route: ManifestApiRoute): string {
-  const methods =
-    route.methods.includes('HEAD') || !route.methods.includes('GET') ? route.methods : [...route.methods, 'HEAD']
+  const methods = [...route.methods]
+
+  if (methods.includes('GET') && !methods.includes('HEAD')) methods.push('HEAD')
+  if (!methods.includes('OPTIONS')) methods.push('OPTIONS')
 
   return methods.join(', ')
 }

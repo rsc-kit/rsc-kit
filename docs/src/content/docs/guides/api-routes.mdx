@@ -47,15 +47,23 @@ export function GET(): Response {
 POST /api/echo  {"name":"Ada"} → 201 {"greeting":"Hello, Ada"}
 POST /api/echo  {}               → 422 {"error":"name is required"}
 GET  /api/echo                   → 200 {"usage":"POST { \"name\": \"…\" }"}
-PUT  /api/echo                   → 405  Allow: GET, POST, HEAD
+PUT  /api/echo                   → 405  Allow: GET, POST, HEAD, OPTIONS
+OPTIONS /api/echo                → 204  Allow: GET, POST, HEAD, OPTIONS
 ```
 
 - A method you didn't export is answered **405**, with an `Allow` header naming
   the ones you did.
 - `HEAD` is answered by your `GET` with the body stripped.
+- `OPTIONS` is answered **204** with the same `Allow` header, unless you export
+  your own. A route answering a cross-origin preflight still exports it, for its
+  CORS headers.
 - A `route.ts` that exports no method fails the build.
 
 Read the body with the web API: `request.json()`, `.formData()`, `.text()`.
+A body that isn't JSON, when your route doesn't catch the error, is answered
+**422** as the client's mistake, in the same shape a [body schema](/guides/url-validation/#validating-an-api-route)
+refuses it with: `{"errors": {"": ["The request body could not be read."]}}`.
+Catch the `SyntaxError` to answer your own way.
 
 ## Dynamic segments
 

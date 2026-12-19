@@ -1218,6 +1218,12 @@ export async function POST(request: Request, { params, body }: RouteContext<type
 }
 \`\`\`
 
+A method not exported is 405 with Allow; OPTIONS is answered 204 with the same
+Allow unless exported (export it only for a CORS preflight's headers). Malformed
+json the route reads itself and does not catch is 422
+{ errors: { '': ['The request body could not be read.'] } }, the body-schema
+shape - still a SyntaxError to a route that catches it.
+
 TYPE THE CONTEXT: RouteContext<'/api/items/[id]'> types params from the
 route's segments (the pattern is checked against the routes the build found);
 RouteContext<typeof params> from a schema. Every field is a PROMISE - a sync

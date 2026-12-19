@@ -53,7 +53,7 @@ const counting = (rows: PageRow[], options: { revalidate?: number | false } = {}
   return { pages, asked: () => asked }
 }
 
-const page = (overrides: Partial<PageRow>): PageRow => ({
+const page = <Row extends Partial<PageRow> & Record<string, unknown>>(overrides: Row): PageRow & Row => ({
   id: 1,
   title: 'About',
   slug: 'about',
@@ -282,5 +282,126 @@ describe('a page', () => {
 
     expect(asked()).toBe(2)
     expect(() => site([], { revalidate: 0 })).toThrow('revalidate is seconds')
+  })
+})
+
+describe("a page's own fields", () => {
+  const seo = z.object({
+    image: z.string().optional(),
+    noindex: z.boolean().optional(),
+    publishAt: z.string().optional(),
+  })
+  type Seo = z.infer<typeof seo>
+
+  const extended = (rows: (PageRow & Seo)[] = [], options: { now?: () => string } = {}) => {
+    const source = memorySource<PageRow & Seo, PageValues & Seo>(rows, 'id', (id, values) => ({ id, ...values }))
+    const now = options.now ?? (() => '2026-12-19T12:00')
+
+    return definePages({
+      blocks: [hero, quote],
+      source,
+      schema: seo,
+      fields: { image: { label: 'Social image' } },
+      metadata: (row, metadata) => ({
+        ...metadata,
+        ...(row.image ? { openGraph: { images: row.image } } : {}),
+        ...(row.noindex ? { robots: { index: false } } : {}),
+      }),
+      live: (row) => row.published && (!row.publishAt || row.publishAt <= now()),
+    })
+  }
+
+  const metadataOf = (pages: ReturnType<typeof extended>, path: string) =>
+    pages.generateMetadata({ params: Promise.resolve({ path }), searchParams: Promise.resolve(new URLSearchParams()) })
+
+  test('are shown in the form after press’s own, as the app says them', () => {
+    const pages = extended()
+
+    expect(pages.resource.fields.map((field) => field.name)).toEqual([
+      'title',
+      'slug',
+      'description',
+      'published',
+      'blocks',
+      'image',
+      'noindex',
+      'publishAt',
+    ])
+    expect(pages.resource.fields.find((field) => field.name === 'image')?.label).toBe('Social image')
+  })
+
+  test('are checked and saved with the rest, and both refusals are shown together', async () => {
+    const pages = extended()
+
+    expect(
+      await parse(pages.resource, submit({ title: 'About', slug: 'about', image: '/og.png', noindex: 'on' })),
+    ).toEqual({
+      ok: true,
+      values: { title: 'About', slug: 'about', published: false, blocks: [], image: '/og.png', noindex: true },
+    })
+
+    const strict = definePages({
+      blocks: [hero],
+      source: memorySource<PageRow & { image: string }, PageValues & { image: string }>([], 'id', (id, values) => ({
+        id,
+        ...values,
+      })),
+      schema: z.object({ image: z.string().startsWith('/') }),
+    })
+    const refused = await parse(strict.resource, submit({ title: '', slug: 'about', image: 'og.png' }))
+
+    expect(Object.keys(refused.ok ? {} : refused.errors).sort()).toEqual(['image', 'title'])
+  })
+
+  test('become its metadata as the app maps them', async () => {
+    const pages = extended([page({ image: '/og.png', noindex: true, description: 'Who we are.' })])
+
+    expect(await metadataOf(pages, 'about')).toEqual({
+      title: 'About',
+      description: 'Who we are.',
+      openGraph: { images: '/og.png' },
+      robots: { index: false },
+    })
+  })
+
+  test('decide when a page is live, asked on every request rather than kept', async () => {
+    let now = '2026-12-19T12:00'
+    const pages = extended([page({ publishAt: '2026-12-20T09:00' })], { now: () => now })
+
+    expect(await pages.find('about')).toBeNull()
+    expect(
+      await pages.middleware({ path: 'about' }).then(
+        () => 'rendered',
+        () => 'refused',
+      ),
+    ).toBe('refused')
+
+    // The lookup is still kept; whether it is live is not.
+    now = '2026-12-20T09:00'
+    expect((await pages.find('about'))?.title).toBe('About')
+
+    // An editor previews it before then.
+    now = '2026-12-19T12:00'
+    expect(
+      (await withRequest(new Request('https://site.test/about'), () => (markDraft(), pages.find('about'))))?.title,
+    ).toBe('About')
+  })
+
+  test('may not be press’s own', () => {
+    expect(() =>
+      definePages({
+        blocks: [hero],
+        source: memorySource<PageRow, PageValues>([], 'id', (id, values) => ({ id, ...values })),
+        schema: z.object({ slug: z.string() }),
+      }),
+    ).toThrow("definePages schema has slug, which is press's own")
+  })
+})
+
+describe('a page started from another', () => {
+  test('copies its content, but not its address or whether it is published', () => {
+    const { pages } = site()
+
+    expect(pages.resource.duplicate).toEqual({ except: ['slug', 'published'] })
   })
 })

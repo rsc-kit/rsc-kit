@@ -208,6 +208,57 @@ An unpublished page is shown only to an editor in
 turns draft mode on and opens the page at its address. Nobody else sees it, and
 it is never kept.
 
+## Fields of your own
+
+A page has a title, a slug, a description, Published and its blocks. Anything
+else a site needs on every page, such as a social image, `noindex` or a
+publish date, is a schema of those fields alone. `metadata` maps them onto the
+page's metadata, and `live` decides when a visitor is served the page:
+
+```tsx title="src/site/pages.ts"
+import * as z from 'zod'
+
+export const site = definePages({
+  blocks,
+  source,
+  schema: z.object({
+    image: z.url().optional(),
+    noindex: z.boolean().optional(),
+    publishAt: z.iso.datetime({ local: true }).optional(),
+  }),
+  fields: {
+    image: { type: 'image', storage, label: 'Social image' },
+    publishAt: { type: 'datetime', label: 'Publish at' },
+  },
+  metadata: (page, metadata) => ({
+    ...metadata,
+    ...(page.image ? { openGraph: { images: page.image } } : {}),
+    ...(page.noindex ? { robots: { index: false } } : {}),
+  }),
+  live: (page) => page.published && (!page.publishAt || new Date(page.publishAt) <= new Date()),
+})
+```
+
+- The form shows the fields after press's own. A save is checked by both
+  schemas, and both sets of errors show together.
+- The source is handed the fields with the rest, so its table needs the
+  columns. A name press already uses, such as `slug`, is refused when the
+  site starts.
+- `metadata` gets the page and the title and description press made of it,
+  and returns the page's [metadata](/guides/metadata/).
+- `live` is asked on every request, after the kept lookup, so a page with a
+  publish date goes live on the first visit after it. It is `page.published`
+  by default. An editor in draft mode sees every page whatever it answers.
+- The schema must describe itself as JSON Schema, as zod 4.2 and later do.
+  Without that the form can't show the fields.
+
+### Starting a page from another
+
+**Duplicate** on a page opens a new page with its title, description, blocks
+and your own fields filled in. The slug is left empty and Published off. A
+site offers layouts this way: keep a few unpublished pages as starting points,
+and duplicate one to start a new page.
+
 ## Where pages are kept
 
 `source` is a [data source](/guides/admin/data-sources/) of rows shaped

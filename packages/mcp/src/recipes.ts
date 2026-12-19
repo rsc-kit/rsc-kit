@@ -4188,6 +4188,18 @@ false to ask every request. A save in the panel calls changed('press:pages'), so
 it is live on the next visit; a write straight to the database shows on expiry,
 or at once after the app calls changed('press:pages') itself.
 
+FIELDS OF YOUR OWN: definePages({ schema, fields, metadata, live }). schema is
+an object schema of just the app's fields (z.object({ image, noindex,
+publishAt })); the form shows them after press's own, both schemas check a
+save, and the source gets them with the rest (add the columns). A name press
+uses (slug, title...) throws. fields overrides them (an image's storage, a
+label). metadata: (page, metadata) => ({ ...metadata, openGraph, robots }) maps
+them onto the page's metadata. live: (page) => boolean is who a visitor is
+served, page.published by default, asked every request after the kept lookup,
+so a publish date goes live on the first visit after it; draft mode sees all.
+Duplicate on a page copies it with the slug empty and Published off: keep
+unpublished pages as layouts and duplicate one to start a page.
+
 BLOCKS IN ANY RESOURCE: fields: { body: { blocks: [text, quote] } } on a
 z.array(z.any()) property gives it the block editor; draw it with
 <Blocks blocks={[text, quote]} value={post.body} /> from @rsc-kit/press.

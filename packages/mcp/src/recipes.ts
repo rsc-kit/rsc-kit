@@ -4199,7 +4199,14 @@ served, page.published by default, asked every request after the kept lookup,
 so a publish date goes live on the first visit after it; draft mode sees all.
 A CDN keeps its copy past a publish date (nothing is saved then): schedule
 changed('press:pages') for each date in the app's queue, which purges it. A
-sitemap or menu filters with site.live, the same rule, never published.
+sitemap or menu filters with site.live, the same rule, never published; a list
+read a page at a time (a blog archive) puts the date rule in its own where, or
+filtering a page of 10 afterwards leaves 9. BLOG: posts are pages under blog/
+with an own field kind: z.enum(['page','post']), one definePages, plus
+definePages({ table: (col) => [col.badge('kind')], filters: ['kind'] }) so the
+admin table shows and filters them; the archive is src/app/blog/page.tsx with
+its own query. Never a second definePages for posts: its Preview and sitemap
+urls would miss the blog/ prefix.
 Duplicate on a page copies it with the slug empty and Published off (an empty
 slug is refused on save); definePages({ duplicate: { except: ['publishAt'] } })
 leaves out the app's own fields too. Keep unpublished pages as layouts and

@@ -398,6 +398,53 @@ describe("a page's own fields", () => {
     expect(rows.filter(pages.live).map((row) => row.slug)).toEqual(['about'])
   })
 
+  test('are columns and filters in the table, so a blog is pages with a kind', async () => {
+    const kind = z.object({ kind: z.enum(['page', 'post']).default('page'), publishAt: z.string().optional() })
+    type Kind = z.infer<typeof kind>
+    const source = memorySource<PageRow & Kind, PageValues & Kind>(
+      [
+        page({ id: 1, slug: 'about', kind: 'page' as const }),
+        page({ id: 2, slug: 'blog/hello', title: 'Hello', kind: 'post' as const }),
+      ],
+      'id',
+      (id, values) => ({ id, ...values }),
+    )
+    const pages = definePages({
+      blocks: [hero],
+      source,
+      schema: kind,
+      table: (col) => [col.badge('kind'), col.text('publishAt').sortable()],
+      filters: ['kind'],
+    })
+
+    expect(pages.resource.columns.map((column) => column.key)).toEqual([
+      'title',
+      'slug',
+      'published',
+      'kind',
+      'publishAt',
+    ])
+    expect(pages.resource.filters).toEqual([
+      {
+        key: 'kind',
+        label: 'Kind',
+        type: 'select',
+        options: [
+          { value: 'page', label: 'Page' },
+          { value: 'post', label: 'Post' },
+        ],
+      },
+    ])
+    const posts = await pages.resource.source.list(
+      { dir: 'asc', page: 1, perPage: 10, filters: { kind: 'post' }, searchable: [] },
+      { tenant: null },
+    )
+    expect(posts.rows.map((row) => row.slug)).toEqual(['blog/hello'])
+    // Served at its own address, under blog/.
+    expect((await pages.find('blog/hello'))?.title).toBe('Hello')
+    expect(pages.resource.preview?.(posts.rows[0]!)).toBe('/blog/hello')
+  })
+
   test('may not be press’s own', () => {
     expect(() =>
       definePages({

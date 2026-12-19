@@ -3963,6 +3963,11 @@ A page may replace done for itself: <signup.Form done="You're on the list." />
 - one blueprint, each site's own thank-you. Absent, the blueprint's done
 shows; on a blueprint with redirect it is refused.
 
+Which page it was sent from: a form posts to its own page, so in handle()
+url() from @rsc-kit/core/request is that page's url, query included, with or
+without JavaScript - new URL((await url())!).pathname. Do NOT add a hidden
+field for it, or read Referer.
+
 CHECKS: the schema's constraints become the browser's (required, minlength,
 type="email", pattern), with the message under the field. The schema checks
 every submission on the server again, and handle() only gets values that

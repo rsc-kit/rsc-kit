@@ -492,6 +492,12 @@ const FACTS: Fact[] = [
     boost: '<signup.Form done=',
   },
   {
+    fact: "inside a blueprint's handle, url() is the url of the page the form was sent from, query included, with or without JavaScript",
+    recipe: /Which page it was sent from: a form posts to its own page, so in handle\(\)/,
+    guide: /inside `handle`, `url\(\)` is that page's/,
+    boost: 'Which page a form was sent from',
+  },
+  {
     fact: "press ships its client components compiled by the React Compiler, and an app's compiler skips node_modules, so nothing is added to its sources for press",
     recipe: /do not add press to its sources/,
     guide: /nothing to add to the compiler's sources for it/,

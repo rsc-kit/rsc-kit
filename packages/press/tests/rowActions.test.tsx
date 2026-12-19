@@ -13,7 +13,7 @@ import { refuse } from '@rsc-kit/core/action'
 import { sectionComponent } from '@rsc-kit/core/section'
 import { resourceAction, rowAction, rowActionInput } from './acting'
 import { definePanel } from '../src/admin/panel'
-import type { AdminTheme, IndexProps, TableProps } from '../src/admin/theme'
+import type { AdminTheme, IndexButtonsProps, TableProps } from '../src/admin/theme'
 import { theme } from './theme'
 import { defineResource } from '../src/resource'
 import type { ResourceDefinition } from '../src/resource'
@@ -89,7 +89,7 @@ async function drawnBy(
   for (const value of Object.values(props)) await drawnBy(value as ReactNode, drawn, themed)
 }
 
-/** The list page's Index and Table props, as the theme is handed them. */
+/** The list page's buttons and Table props, as the theme is handed them. */
 async function listed(
   path: string,
   resource: ReturnType<typeof sites>['resource'],
@@ -98,8 +98,8 @@ async function listed(
   const captured: AdminTheme = { ...theme }
   const themed = new Map<unknown, string>()
 
-  for (const key of ['Index', 'Table'] as const) {
-    const named = (props: { table?: ReactNode }) => props.table ?? null
+  for (const key of ['Page', 'IndexButtons', 'Table'] as const) {
+    const named = () => null
     captured[key] = named as never
     themed.set(named, key)
   }
@@ -119,10 +119,10 @@ async function listed(
     ),
   )
 
-  // The Index's own table prop is drawn too: Index is themed, so its children are walked from its props.
+  // A themed piece's props are walked on: the page's buttons and its table are slots of it.
   return {
     panel,
-    index: drawn.get('Index') as unknown as IndexProps,
+    index: drawn.get('IndexButtons') as unknown as IndexButtonsProps,
     table: drawn.get('Table') as unknown as TableProps,
   }
 }

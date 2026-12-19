@@ -6,11 +6,12 @@
 import { describe, expect, test } from 'bun:test'
 import type { ReactElement } from 'react'
 import * as z from 'zod'
+import { draw, text } from './draw'
 import { withCache } from '@rsc-kit/core/cache'
 import { withRequest } from '@rsc-kit/core/request'
 import { defineBlock } from '../src/blocks'
 import { definePanel } from '../src/admin/panel'
-import type { FormProps, TableProps } from '../src/admin/theme'
+import type { FormButtonsProps, FormProps, PageProps, TableProps } from '../src/admin/theme'
 import { memorySource } from '../src/memory'
 import { copyOf, defineResource, fieldsOf } from '../src/resource'
 import type { Permission, SourceContext } from '../src/resource'
@@ -79,9 +80,13 @@ function shop({
     can: { create },
     duplicate,
   })
-  const drawn: FormProps[] = []
+  const drawn: { forms: FormProps[]; buttons: FormButtonsProps[] } = { forms: [], buttons: [] }
   const panel = definePanel({
-    theme: { ...theme, Form: (props) => (drawn.push(props), null) },
+    theme: {
+      ...theme,
+      Form: (props) => (drawn.forms.push(props), null),
+      FormButtons: (props) => (drawn.buttons.push(props), null),
+    },
     path,
     resources: [products],
   })
@@ -92,35 +97,37 @@ function shop({
 const visit = <T,>(url: string, run: () => Promise<T>) =>
   withRequest(new Request(`http://panel.test${url}`), () => withCache(run))
 
-/** The create page's form, at /new with this query. */
-async function created({ path, panel, drawn }: ReturnType<typeof shop>, search: unknown): Promise<FormProps> {
-  const page = panel.Create({
-    params: Promise.resolve({ resource: 'products' }),
-    searchParams: Promise.resolve(search as never),
-  }) as ReactElement<{ children: ReactElement }>
-  const body = page.props.children
-  const form = await visit(`${path}/products/new`, () =>
-    (body.type as (props: unknown) => Promise<ReactElement>)(body.props),
-  )
+/** The create page's form, at /new with this query, and the description over it. */
+async function created(
+  { path, panel, drawn }: ReturnType<typeof shop>,
+  search: unknown,
+): Promise<FormProps & { description: string }> {
+  return visit(`${path}/products/new`, async () => {
+    const page = await draw(
+      panel.Create({
+        params: Promise.resolve({ resource: 'products' }),
+        searchParams: Promise.resolve(search as never),
+      }),
+    )
+    // The plain description is the shell's; a duplicate's replaces it once the query is read.
+    const heading = page.findLast((piece) => piece.type === theme.Page)!.props as unknown as PageProps
 
-  ;(form.type as (props: unknown) => unknown)(form.props)
-
-  return drawn.at(-1)!
+    return { ...drawn.forms.at(-1)!, description: await text(heading.description) }
+  })
 }
 
-async function edited({ path, panel, drawn }: ReturnType<typeof shop>): Promise<FormProps> {
-  const page = panel.Edit({
-    params: Promise.resolve({ resource: 'products', id: '1' }),
-    searchParams: Promise.resolve(undefined as never),
-  }) as ReactElement<{ children: ReactElement }>
-  const body = page.props.children
-  const form = await visit(`${path}/products/1/edit`, () =>
-    (body.type as (props: unknown) => Promise<ReactElement>)(body.props),
+/** What an edit page offers beside its heading. */
+async function edited({ path, panel, drawn }: ReturnType<typeof shop>): Promise<FormButtonsProps> {
+  await visit(`${path}/products/1/edit`, () =>
+    draw(
+      panel.Edit({
+        params: Promise.resolve({ resource: 'products', id: '1' }),
+        searchParams: Promise.resolve(undefined as never),
+      }),
+    ),
   )
 
-  ;(form.type as (props: unknown) => unknown)(form.props)
-
-  return drawn.at(-1)!
+  return drawn.buttons.at(-1)!
 }
 
 async function tableOf({ path, panel }: ReturnType<typeof shop>): Promise<TableProps> {

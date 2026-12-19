@@ -3874,10 +3874,16 @@ AUTH: the panel has no login of its own; authorize asks the app's. It runs on
 every page AND every save, delete and tenant switch (actions are public
 endpoints). A refusal is a 404. Do NOT guard only the pages.
 THEME: an AdminTheme is an object of components - Shell, Brand,
-TenantSwitcher, Nav, Breadcrumbs, UserMenu, Dashboard, Index, Table, Form,
-Plugins, Cell, Loading. Each gets data, bound server actions and drawn
-elements as props, never a component, so any may be a client component. The
-panel owns the guard, the data and the Suspense boundaries; a theme only draws.
+TenantSwitcher, Nav, Breadcrumbs, UserMenu, Page, Dashboard, IndexButtons,
+Table, Form, FormButtons, Plugins, Cell, Loading. Each gets data, bound server
+actions and drawn elements as props, never a component, so any may be a client
+component. The panel owns the guard, the data and the Suspense boundaries;
+a theme only draws. Page is every page's heading (title, description, buttons)
+over its children: it is drawn from the definition, before the visitor is
+asked about, so the build stores it in the shell. A title or description may
+be an element still to come (an edit page's record title), not only a string.
+Loading's kinds: dashboard/table/form are a whole page; rows/cards/fields are
+what waits under a heading already drawn; menu is the sidebar's.
 TENANTS: current() is read from the session; the panel refuses a current
 tenant that is not in tenants() (a forged cookie). switch() runs in a server
 action, so cookies().set works there.
@@ -3889,6 +3895,7 @@ sections by their files. Each re-exports from the panel:
   src/app/admin/page.tsx                            export default panel.Dashboard
   src/app/admin/[resource]/page.tsx                 export const params = resourceParams
                                                     export const searchParams = listSearch
+                                                    export const generateStaticParams = panel.staticParams
                                                     export default panel.Index
   src/app/admin/[resource]/admin-table.section.tsx  export default panel.Table
   src/app/admin/[resource]/new/page.tsx             export const params = resourceParams

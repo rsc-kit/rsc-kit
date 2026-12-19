@@ -10,6 +10,7 @@ import { memorySource } from '../src/memory'
 import { defineResource } from '../src/resource'
 import { theme } from './theme'
 import * as z from 'zod'
+import { draw } from './draw'
 import { ALWAYS, holds, NEVER, resolved, settle, slugify } from '../src/conditions'
 import { saveRecord, submitForm } from './acting'
 import { defineBlueprint } from '../src/forms/blueprint'
@@ -457,16 +458,16 @@ describe('facts, end to end', () => {
       resources: [payments],
       facts: (context) => (asked.push(context), { mode }),
     })
-    const create = panel.Create({
-      params: Promise.resolve({ resource: 'payments' }),
-      searchParams: Promise.resolve(undefined as never),
-    }) as ReactElement<{ children: ReactElement }>
-    const body = create.props.children
-    const page = await withRequest(new Request('http://panel.test/c-facts/payments/new'), () =>
-      withCache(() => (body.type as (props: unknown) => Promise<ReactElement>)(body.props)),
+    await withRequest(new Request('http://panel.test/c-facts/payments/new'), () =>
+      withCache(() =>
+        draw(
+          panel.Create({
+            params: Promise.resolve({ resource: 'payments' }),
+            searchParams: Promise.resolve(undefined as never),
+          }),
+        ),
+      ),
     )
-
-    ;(page.type as (props: unknown) => unknown)(page.props)
 
     // In test mode the receipt is off, and the email never shows: decided before the browser sees them.
     expect(drawn[0]!.fields.find((field) => field.name === 'send_receipt')!.disabled).toEqual(ALWAYS)

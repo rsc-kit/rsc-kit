@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import type { ReactElement } from 'react'
+import { createElement } from 'react'
 import * as z from 'zod'
+import { draw, handed } from './draw'
 import { withCache } from '@rsc-kit/core/cache'
 import { withRequest } from '@rsc-kit/core/request'
 import { definePanel } from '../src/admin/panel'
@@ -98,12 +99,8 @@ const products = (rows: Product[], perPage = 10) =>
 const visit = <T>(url: string, run: () => Promise<T>) =>
   withRequest(new Request(`http://panel.test${url}`), () => withCache(run))
 
-/** What a page hands the theme: the element inside its boundary, run, and its props read. */
-const inside = async <P>(url: string, boundary: unknown): Promise<P> => {
-  const body = (boundary as ReactElement<{ children: ReactElement }>).props.children
-
-  return (await visit(url, () => (body.type as (props: unknown) => Promise<ReactElement<P>>)(body.props))).props
-}
+/** What a page hands a piece of the theme. */
+const inside = <P>(url: string, page: unknown, piece: unknown): Promise<P> => visit(url, () => handed<P>(piece, page))
 
 const search = (page = 1) => Promise.resolve({ dir: 'asc' as const, page })
 
@@ -111,13 +108,16 @@ const search = (page = 1) => Promise.resolve({ dir: 'asc' as const, page })
 const tableOf = (panel: ReturnType<typeof definePanel>, page = 1) =>
   inside<TableProps>(
     `${panel.path}/products`,
-    (panel.Table as (props: unknown) => unknown)({
+    // As an element, as a page holds it: the section's own boundary is the engine's.
+    createElement(panel.Table as (props: Record<string, unknown>) => null, {
       params: Promise.resolve({ resource: 'products' }),
       searchParams: search(page),
     }),
+    theme.Table,
   )
 
-const dashboardOf = (panel: ReturnType<typeof definePanel>) => inside<DashboardProps>(panel.path, panel.Dashboard())
+const dashboardOf = (panel: ReturnType<typeof definePanel>) =>
+  inside<DashboardProps>(panel.path, panel.Dashboard(), theme.Dashboard)
 
 describe('a relation column', () => {
   const rows = (): Product[] => [
@@ -248,15 +248,16 @@ describe('a relation column', () => {
     const drawn: Field[][] = []
     const reading: AdminTheme = { ...theme, Form: (props) => (drawn.push(props.fields), null) }
     const panel = definePanel({ theme: reading, path: '/s-form', resources: [products([]), categories(source)] })
-    const page = await inside<{ fields: Field[] }>(
-      '/s-form/products/new',
-      panel.Create({
-        params: Promise.resolve({ resource: 'products' }),
-        searchParams: Promise.resolve(undefined as never),
-      }),
+    await visit('/s-form/products/new', () =>
+      draw(
+        panel.Create({
+          params: Promise.resolve({ resource: 'products' }),
+          searchParams: Promise.resolve(undefined as never),
+        }),
+      ),
     )
 
-    expect(page.fields.find((field) => field.name === 'categoryId')!.options).toEqual([
+    expect(drawn[0]!.find((field) => field.name === 'categoryId')!.options).toEqual([
       { value: '1', label: 'Lighting' },
       { value: '2', label: 'Desks' },
       { value: '3', label: 'Chairs' },

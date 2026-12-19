@@ -2,7 +2,7 @@ import { Suspense } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 import { cache } from '@rsc-kit/core/cache'
 import { notFound } from '@rsc-kit/core/not-found'
-import { connection } from '@rsc-kit/core/request'
+import { connection, url } from '@rsc-kit/core/request'
 import { section } from '@rsc-kit/core/section'
 import {
   bulkRecords,
@@ -554,12 +554,28 @@ export function definePanel(definition: PanelDefinition) {
     const resource =
       (await available(base, context)).find((candidate) => candidate.name === params.resource) ?? notFound()
 
+    // A new page has the list's params, so it is told apart by its url. Its
+    // heading is in the stored shell, sent before the form decides anything:
+    // one this visitor may not create with is refused here, not halfway down.
+    if (
+      params.id === undefined &&
+      (await creating(base, resource.name)) &&
+      !(await allows(resource, 'create', context))
+    )
+      notFound()
+
     // An edit page changes a record: one this visitor may not edit is not
-    // theirs to open. A new page cannot be told apart here - it has the
-    // list's params - so it refuses itself.
+    // theirs to open.
     if (params.id !== undefined && !(await allows(resource, 'update', context))) notFound()
 
     if (params.id !== undefined && !(await resource.source.find(params.id, context))) notFound()
+  }
+
+  /** Whether this request is for a resource's new page. */
+  async function creating(base: string, name: string): Promise<boolean> {
+    const at = await url()
+
+    return at !== null && new URL(at, 'http://press.invalid').pathname === to(base, name, 'new')
   }
 
   /** What the layout hands each of its parts: the url's params, still to come. */
@@ -785,11 +801,6 @@ export function definePanel(definition: PanelDefinition) {
 
     return (
       <theme.Dashboard
-        description={
-          context.tenant
-            ? format(messages.dashboardTenantDescription, { tenant: context.tenant.name })
-            : messages.dashboardDescription
-        }
         counts={counts}
         messages={messages}
         widgets={plugins.flatMap((plugin) =>
@@ -802,6 +813,44 @@ export function definePanel(definition: PanelDefinition) {
         )}
       />
     )
+  }
+
+  /**
+   * The dashboard's heading, in the stored shell. Its description names the
+   * tenant, which is the visitor's, so with tenancy it waits on its own.
+   */
+  async function DashboardPage({ params }: { params?: Promise<Record<string, unknown>> }) {
+    const base = await baseOf(params)
+    const messages = await words(base)
+
+    return (
+      <theme.Page
+        title={messages.dashboard}
+        description={
+          tenancy ? (
+            <Suspense fallback={null}>
+              <DashboardDescription base={base} />
+            </Suspense>
+          ) : (
+            messages.dashboardDescription
+          )
+        }
+        messages={messages}
+      >
+        <Suspense fallback={<theme.Loading kind="cards" />}>
+          <DashboardBody {...(params ? { params } : {})} />
+        </Suspense>
+      </theme.Page>
+    )
+  }
+
+  async function DashboardDescription({ base }: { base: string }) {
+    const context = await enter(base)
+    const messages = await words(base)
+
+    return context.tenant
+      ? format(messages.dashboardTenantDescription, { tenant: context.tenant.name })
+      : messages.dashboardDescription
   }
 
   /**
@@ -1128,7 +1177,30 @@ export function definePanel(definition: PanelDefinition) {
 
   async function IndexBody({ params, searchParams }: Props<{ resource: string }, ListSearch>) {
     const base = await baseOf(params)
-    const { resource, context } = await enter(base, (await params).resource)
+    const name = (await params).resource
+    const resource = await named(base, name)
+
+    return (
+      <theme.Page
+        title={resource.label}
+        {...(resource.description ? { description: resource.description } : {})}
+        buttons={
+          <Suspense fallback={null}>
+            <IndexButtons base={base} name={name} />
+          </Suspense>
+        }
+        messages={await words(base)}
+      >
+        <Suspense fallback={<theme.Loading kind="rows" />}>
+          <Table params={params} searchParams={searchParams} />
+        </Suspense>
+      </theme.Page>
+    )
+  }
+
+  /** New and the resource's actions: what this visitor may do here. */
+  async function IndexButtons({ base, name }: { base: string; name: string }) {
+    const { resource, context } = await enter(base, name)
     const mayCreate = await allows(resource, 'create', context)
     const messages = await words(base)
     const named = nouns(resource.singular, resource.label)
@@ -1141,9 +1213,7 @@ export function definePanel(definition: PanelDefinition) {
     ).flat()
 
     return (
-      <theme.Index
-        title={resource.label}
-        {...(resource.description ? { description: resource.description } : {})}
+      <theme.IndexButtons
         {...(mayCreate
           ? { create: { href: to(base, resource.name, 'new'), label: format(messages.newRecord, named), ...quickly } }
           : {})}
@@ -1160,10 +1230,75 @@ export function definePanel(definition: PanelDefinition) {
               },
             }
           : {})}
-        table={<Table params={params} searchParams={searchParams} />}
         messages={messages}
       />
     )
+  }
+
+  /**
+   * The list pages' urls, for `[resource]/page.tsx`'s generateStaticParams:
+   * each of the panel's own resources, so its heading is stored at build. A
+   * panel whose path has segments cannot list them, and stores one shell.
+   */
+  const staticParams = () => (segments.length === 0 ? resources.map((resource) => ({ resource: resource.name })) : [])
+
+  /**
+   * A resource by its name in the url. One of the panel's own needs nobody's
+   * cookie, so with the url listed (panel.staticParams) a heading made from
+   * it is drawn at build into the stored shell: the middleware has let the
+   * visitor in before that shell is sent. One a tenant installed is found as
+   * the visitor.
+   */
+  async function named(base: string, name: string): Promise<Resource> {
+    return resources.find((candidate) => candidate.name === name) ?? (await enter(base, name)).resource
+  }
+
+  async function CreatePage({ params, searchParams }: CreateProps) {
+    const base = await baseOf(params)
+    const name = (await params).resource
+    const resource = await named(base, name)
+    const messages = await words(base)
+    const created = format(messages.createDescription, nouns(resource.singular, resource.label))
+
+    return (
+      <theme.Page
+        title={format(messages.newRecord, nouns(resource.singular, resource.label))}
+        // A duplicate says which record it copies: that is in the query, so
+        // it replaces the plain description once the request is read.
+        description={
+          resource.duplicate ? (
+            <Suspense fallback={created}>
+              <CreateDescription base={base} name={name} searchParams={searchParams} />
+            </Suspense>
+          ) : (
+            created
+          )
+        }
+        messages={messages}
+      >
+        <Suspense fallback={<theme.Loading kind="fields" />}>
+          <CreateBody params={params} searchParams={searchParams} />
+        </Suspense>
+      </theme.Page>
+    )
+  }
+
+  async function CreateDescription({
+    base,
+    name,
+    searchParams,
+  }: {
+    base: string
+    name: string
+    searchParams: CreateProps['searchParams']
+  }) {
+    const original = await duplicatedOf(base, name, fromOf(await searchParams))
+    const { resource } = await enter(base, name)
+    const messages = await words(base)
+
+    return original
+      ? format(messages.duplicateDescription, { title: String(original[resource.title]) })
+      : format(messages.createDescription, nouns(resource.singular, resource.label))
   }
 
   async function CreateBody({ params, searchParams }: CreateProps) {
@@ -1175,16 +1310,10 @@ export function definePanel(definition: PanelDefinition) {
     const messages = await words(base)
     const named = nouns(resource.singular, resource.label)
     const fields = await fieldsFor(base, resource, context)
-    const original = await duplicated(resource, fromOf(await searchParams), context)
+    const original = await duplicatedOf(base, resource.name, fromOf(await searchParams))
 
     return (
       <theme.Form
-        title={format(messages.newRecord, named)}
-        description={
-          original
-            ? format(messages.duplicateDescription, { title: String(original[resource.title]) })
-            : format(messages.createDescription, named)
-        }
         action={saveRecord.bind(null, base, resource.name, null)}
         fields={fields}
         values={original ? copyOf(fields, original, resource.duplicate!.except) : {}}
@@ -1201,13 +1330,71 @@ export function definePanel(definition: PanelDefinition) {
     )
   }
 
+  /** The record an edit page is of: found once, by its title, its buttons and its form. */
+  const edited = cache(async (base: string, name: string, id: string) => {
+    const { resource, context } = await enter(base, name)
+
+    return (await allows(resource, 'update', context)) ? await resource.source.find(id, context) : null
+  })
+
+  async function EditPage(props: Props<{ resource: string; id: string }>) {
+    const { params } = props
+    const { resource: name, id } = await params
+    const base = await baseOf(params)
+    const resource = await named(base, name)
+    const messages = await words(base)
+
+    return (
+      <theme.Page
+        title={
+          <Suspense fallback={null}>
+            <RecordTitle base={base} name={name} id={id} />
+          </Suspense>
+        }
+        description={format(messages.editDescription, nouns(resource.singular, resource.label))}
+        buttons={
+          <Suspense fallback={null}>
+            <EditButtons base={base} name={name} id={id} />
+          </Suspense>
+        }
+        messages={messages}
+      >
+        <Suspense fallback={<theme.Loading kind="fields" />}>
+          <EditBody {...props} />
+        </Suspense>
+      </theme.Page>
+    )
+  }
+
+  async function RecordTitle({ base, name, id }: { base: string; name: string; id: string }) {
+    const record = await edited(base, name, id)
+
+    return record ? String(record[(await named(base, name)).title]) : null
+  }
+
+  async function EditButtons({ base, name, id }: { base: string; name: string; id: string }) {
+    const record = await edited(base, name, id)
+
+    if (!record) return null
+
+    const { resource, context } = await enter(base, name)
+
+    return (
+      <theme.FormButtons
+        {...(resource.preview?.(record) ? { preview: previewRecord.bind(null, base, resource.name, id) } : {})}
+        {...(resource.duplicate && (await allows(resource, 'create', context))
+          ? { duplicate: duplicateHref(base, resource, id) }
+          : {})}
+        messages={await words(base)}
+      />
+    )
+  }
+
   async function EditBody({ params }: Props<{ resource: string; id: string }>) {
     const { resource: name, id } = await params
     const base = await baseOf(params)
     const { resource, context } = await enter(base, name)
-    const record = (await allows(resource, 'update', context)) ? await resource.source.find(id, context) : null
-
-    if (!record) notFound()
+    const record = (await edited(base, name, id)) ?? notFound()
 
     // Only the form's fields reach the browser, not every column the record has.
     const editFields = await fieldsFor(base, resource, context, record)
@@ -1215,8 +1402,6 @@ export function definePanel(definition: PanelDefinition) {
 
     return (
       <theme.Form
-        title={String(record[resource.title])}
-        description={format(messages.editDescription, nouns(resource.singular, resource.label))}
         action={saveRecord.bind(null, base, resource.name, id)}
         fields={editable(editFields)}
         values={valuesFor(editFields, record, true)}
@@ -1228,13 +1413,16 @@ export function definePanel(definition: PanelDefinition) {
         cancel={to(base, resource.name)}
         unsavedChanges={definition.unsavedChanges !== false}
         messages={messages}
-        {...(resource.preview?.(record) ? { preview: previewRecord.bind(null, base, resource.name, id) } : {})}
-        {...(resource.duplicate && (await allows(resource, 'create', context))
-          ? { duplicate: duplicateHref(base, resource, id) }
-          : {})}
       />
     )
   }
+
+  /** duplicated(), once a render: the create page's description and its form both ask. */
+  const duplicatedOf = cache(async (base: string, name: string, from: string | null) => {
+    const { resource, context } = await enter(base, name)
+
+    return duplicated(resource, from, context)
+  })
 
   /**
    * The record a Duplicate starts from: one the visitor may see, of a
@@ -1336,7 +1524,7 @@ export function definePanel(definition: PanelDefinition) {
   function Dashboard(props: { params?: Promise<Record<string, unknown>> } = {}) {
     return (
       <Suspense fallback={<theme.Loading kind="dashboard" />}>
-        <DashboardBody {...props} />
+        <DashboardPage {...props} />
       </Suspense>
     )
   }
@@ -1352,7 +1540,7 @@ export function definePanel(definition: PanelDefinition) {
   function Create(props: CreateProps) {
     return (
       <Suspense fallback={<theme.Loading kind="form" />}>
-        <CreateBody {...props} />
+        <CreatePage {...props} />
       </Suspense>
     )
   }
@@ -1360,7 +1548,7 @@ export function definePanel(definition: PanelDefinition) {
   function Edit(props: Props<{ resource: string; id: string }>) {
     return (
       <Suspense fallback={<theme.Loading kind="form" />}>
-        <EditBody {...props} />
+        <EditPage {...props} />
       </Suspense>
     )
   }
@@ -1395,6 +1583,7 @@ export function definePanel(definition: PanelDefinition) {
     middleware,
     export: exportList,
     act,
+    staticParams,
     Layout,
     Dashboard,
     Index,

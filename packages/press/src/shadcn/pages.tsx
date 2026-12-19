@@ -7,8 +7,10 @@ import type {
   BrandProps,
   CellProps,
   DashboardProps,
+  FormButtonsProps,
   FormProps,
-  IndexProps,
+  IndexButtonsProps,
+  PageProps,
   LoadingProps,
   PluginsProps,
   ShellProps,
@@ -107,19 +109,12 @@ export function Brand({ href, title, logo }: BrandProps) {
   )
 }
 
-function Heading({
-  title,
-  description,
-  action,
-}: {
-  title: string
-  description?: string | undefined
-  action?: ReactNode
-}) {
+function Heading({ title, description, action }: { title: ReactNode; description?: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        {/* A title still to come - a record's - holds its line meanwhile. */}
+        <h1 className="min-h-8 text-2xl font-semibold tracking-tight">{title}</h1>
         {description && <p className="text-sm text-muted-foreground">{description}</p>}
       </div>
       {action}
@@ -127,10 +122,18 @@ function Heading({
   )
 }
 
-export function Dashboard({ description, counts, widgets, messages }: DashboardProps) {
+export function Page({ title, description, buttons, children }: PageProps) {
   return (
     <>
-      <Heading title={messages.dashboard} description={description} />
+      <Heading title={title} description={description} action={buttons} />
+      {children}
+    </>
+  )
+}
+
+export function Dashboard({ counts, widgets, messages }: DashboardProps) {
+  return (
+    <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {counts.map(({ name, label, href, total, locale, icon }) => (
           <Link
@@ -167,86 +170,66 @@ export function Dashboard({ description, counts, widgets, messages }: DashboardP
   )
 }
 
-export function Index({ title, description, create, table, actions, messages }: IndexProps) {
+export function IndexButtons({ create, actions, messages }: IndexButtonsProps) {
   const offered = actions?.actions ?? []
 
+  if (!create && offered.length === 0) return null
+
   return (
-    <>
-      <Heading
-        title={title}
-        description={description}
-        action={
-          (create || offered.length > 0) && (
-            <div className="flex flex-wrap items-center gap-2">
-              {offered.map((action) => (
-                // A form each, so it runs before the page has javascript.
-                <ActionButton
-                  key={action.name}
-                  action={actions!.run.bind(null, action.name)}
-                  label={action.label}
-                  busy={messages.working}
-                  variant="outline"
-                  {...(action.destructive
-                    ? {
-                        confirm: {
-                          title: format(messages.confirmResourceAction, { label: action.label }),
-                          description: action.confirm ?? messages.confirmUndone,
-                          cancel: messages.cancel,
-                        },
-                      }
-                    : {})}
-                />
-              ))}
-              {create &&
-                (create.quick ? (
-                  <QuickCreateLink href={create.href} label={create.label} quick={create.quick} />
-                ) : (
-                  <Button nativeButton={false} render={<Link href={create.href as never} />}>
-                    <Plus />
-                    {create.label}
-                  </Button>
-                ))}
-            </div>
-          )
-        }
-      />
-      {table}
-    </>
+    <div className="flex flex-wrap items-center gap-2">
+      {offered.map((action) => (
+        // A form each, so it runs before the page has javascript.
+        <ActionButton
+          key={action.name}
+          action={actions!.run.bind(null, action.name)}
+          label={action.label}
+          busy={messages.working}
+          variant="outline"
+          {...(action.destructive
+            ? {
+                confirm: {
+                  title: format(messages.confirmResourceAction, { label: action.label }),
+                  description: action.confirm ?? messages.confirmUndone,
+                  cancel: messages.cancel,
+                },
+              }
+            : {})}
+        />
+      ))}
+      {create &&
+        (create.quick ? (
+          <QuickCreateLink href={create.href} label={create.label} quick={create.quick} />
+        ) : (
+          <Button nativeButton={false} render={<Link href={create.href as never} />}>
+            <Plus />
+            {create.label}
+          </Button>
+        ))}
+    </div>
   )
 }
 
-export function Form({ title, description, preview, duplicate, messages, ...form }: FormProps) {
+export function Form(form: FormProps) {
+  return <ResourceForm {...form} />
+}
+
+// Beside the heading, apart from the form: it shows what is saved, so it is
+// not a way to submit what is being typed.
+export function FormButtons({ preview, duplicate, messages }: FormButtonsProps) {
+  if (!preview && !duplicate) return null
+
   return (
-    <>
-      <Heading
-        title={title}
-        description={description}
-        // Beside the heading, apart from the form: it shows what is saved,
-        // so it is not a way to submit what is being typed.
-        action={
-          (preview || duplicate) && (
-            <div className="flex flex-wrap items-center gap-2">
-              {duplicate && (
-                <Button variant="outline" nativeButton={false} render={<Link href={duplicate as never} />}>
-                  <Copy />
-                  {messages.duplicate}
-                </Button>
-              )}
-              {preview && (
-                <ActionButton
-                  action={preview}
-                  label={messages.preview}
-                  busy={messages.opening}
-                  variant="outline"
-                  leaves
-                />
-              )}
-            </div>
-          )
-        }
-      />
-      <ResourceForm {...form} />
-    </>
+    <div className="flex flex-wrap items-center gap-2">
+      {duplicate && (
+        <Button variant="outline" nativeButton={false} render={<Link href={duplicate as never} />}>
+          <Copy />
+          {messages.duplicate}
+        </Button>
+      )}
+      {preview && (
+        <ActionButton action={preview} label={messages.preview} busy={messages.opening} variant="outline" leaves />
+      )}
+    </div>
   )
 }
 
@@ -416,24 +399,26 @@ export function Loading({ kind }: LoadingProps) {
 
   return (
     <Busy className="flex flex-col gap-6">
-      <div className="space-y-2">
-        <Skeleton className="h-7 w-48" />
-        <Skeleton className="h-4 w-72" />
-      </div>
-      {kind === 'dashboard' && (
+      {(kind === 'dashboard' || kind === 'table' || kind === 'form') && (
+        <div className="space-y-2">
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="h-4 w-72" />
+        </div>
+      )}
+      {(kind === 'dashboard' || kind === 'cards') && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {[0, 1, 2, 3].map((index) => (
             <Skeleton key={index} className="h-28 rounded-xl" />
           ))}
         </div>
       )}
-      {kind === 'table' && (
+      {(kind === 'table' || kind === 'rows') && (
         <>
           <Skeleton className="h-8 w-full sm:max-w-xs" />
           <Skeleton className="h-80 w-full rounded-lg" />
         </>
       )}
-      {kind === 'form' && <Skeleton className="h-96 w-full max-w-2xl rounded-xl" />}
+      {(kind === 'form' || kind === 'fields') && <Skeleton className="h-96 w-full max-w-2xl rounded-xl" />}
     </Busy>
   )
 }

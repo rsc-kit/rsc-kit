@@ -42,15 +42,32 @@ theme the result as props. A theme is an object of components, typed
 | --- | --- |
 | `Shell` | The frame: `brand`, `nav`, `user` and `crumbs` arrive drawn, and the page as `children` |
 | `Brand`, `TenantSwitcher`, `Nav`, `Breadcrumbs`, `UserMenu` | What goes in the frame |
-| `Dashboard`, `Index`, `Form`, `Plugins` | Each page |
+| `Page` | Every page's heading - `title`, `description`, `buttons` beside it - over its `children` |
+| `Dashboard`, `Form`, `Plugins` | What a page shows under its heading: the cards and widgets, a create or edit form |
+| `IndexButtons`, `FormButtons` | Beside a heading: New and a resource's actions on a list, Duplicate and Preview on an edit page |
 | `Table` | A resource's rows, in server or client mode |
 | `Cell` | A `money`, `badge`, `boolean` or `date` value, with the column's `locale` and `currency` when it has them |
-| `Loading` | What shows while a page waits for the request |
+| `Loading` | What shows while a page, or a part of one, waits for the request |
 
 Every prop is data, a server action already bound, or an element already
 drawn - never a component - so any of them may be a client component. The
 panel keeps the Suspense boundaries, because it knows which parts read the
 request; a theme only draws what shows meanwhile.
+
+## What waits, and what does not
+
+A page's heading is the panel's definition - a resource's `label` and
+`description`, New thing, Add a thing to things - so `Page` is drawn before
+anyone is asked who the visitor is, and the build stores it in the page's
+shell. What waits on the visitor arrives in its slots, each in a boundary of
+its own: `buttons`, the rows or cards or form under it, and on an edit page
+the record's title. A `title` or `description` may therefore be an element
+still to come, not only a string; draw it where a string would go.
+
+`Loading` is handed a `kind`. `dashboard`, `table` and `form` are a whole page,
+heading and all, for when not even the url is known yet. Under a heading
+already drawn, `rows` is a table's search box and rows, `cards` the
+dashboard's, `fields` a form's. `menu` is the sidebar's.
 
 Every component but `Loading` is also handed `messages`: the words a theme
 draws of its own - Cancel, Delete, Page 2 of 5 - in the app's language, or

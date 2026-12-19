@@ -1492,6 +1492,19 @@ const FACTS: Fact[] = [
     why: 'the Boost skill does not describe press read-only resources; an author reaches it from the tables guide',
   },
   {
+    fact: "a press list page's route exports generateStaticParams = panel.staticParams, so each resource's list is stored with its heading drawn",
+    recipe: /export const generateStaticParams = panel\.staticParams/,
+    guide: /`generateStaticParams` lists a page for each of the panel's resources/,
+    boost: /generateStaticParams = panel\.staticParams/,
+  },
+  {
+    fact: "a press theme's Page draws every page's heading from the definition, before the visitor is asked about, with the buttons and the data in boundaries of their own",
+    recipe: /Page is every page's heading \(title, description, buttons\)/,
+    guide: /so `Page` is drawn before\s+anyone is asked who the visitor is/,
+    boost: null,
+    why: 'the Boost skill does not describe press themes beyond replacing one page, which still works',
+  },
+  {
     fact: "panel.act runs a press panel's row, resource and bulk actions with all their checks for an app's tests, answering a refusal rather than throwing it",
     recipe: /TESTING ACTIONS: panel\.act\.row/,
     guide: /## Testing its actions/,

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ReactElement } from 'react'
 import * as z from 'zod'
+import { draw } from './draw'
 import { isActionValidationError } from '@rsc-kit/core/action'
 import { withCache } from '@rsc-kit/core/cache'
 import { withRequest } from '@rsc-kit/core/request'
@@ -118,16 +119,16 @@ describe('a relation narrowed by another field', () => {
       path: '/o-draw',
       resources: [cities(), offices()],
     })
-    const create = panel.Create({
-      params: Promise.resolve({ resource: 'offices' }),
-      searchParams: Promise.resolve(undefined as never),
-    }) as ReactElement<{ children: ReactElement }>
-    const body = create.props.children
-    const page = await withRequest(new Request('http://panel.test/o-draw/offices/new'), () =>
-      withCache(() => (body.type as (props: unknown) => Promise<ReactElement>)(body.props)),
+    await withRequest(new Request('http://panel.test/o-draw/offices/new'), () =>
+      withCache(() =>
+        draw(
+          panel.Create({
+            params: Promise.resolve({ resource: 'offices' }),
+            searchParams: Promise.resolve(undefined as never),
+          }),
+        ),
+      ),
     )
-
-    ;(page.type as (props: unknown) => unknown)(page.props)
 
     expect(drawn[0]!.find((field) => field.name === 'cityId')!.options).toEqual([
       { value: '1', label: 'Berlin', visible: { when: 'country', is: 'de' } },
@@ -161,16 +162,16 @@ describe('a relation narrowed by another field', () => {
       path: '/o-fetch',
       resources: [cities(true), offices()],
     })
-    const create = panel.Create({
-      params: Promise.resolve({ resource: 'offices' }),
-      searchParams: Promise.resolve(undefined as never),
-    }) as ReactElement<{ children: ReactElement }>
-    const body = create.props.children
-    const page = await withRequest(new Request('http://panel.test/o-fetch/offices/new'), () =>
-      withCache(() => (body.type as (props: unknown) => Promise<ReactElement>)(body.props)),
+    await withRequest(new Request('http://panel.test/o-fetch/offices/new'), () =>
+      withCache(() =>
+        draw(
+          panel.Create({
+            params: Promise.resolve({ resource: 'offices' }),
+            searchParams: Promise.resolve(undefined as never),
+          }),
+        ),
+      ),
     )
-
-    ;(page.type as (props: unknown) => unknown)(page.props)
 
     const city = drawn[0]!.find((field) => field.name === 'cityId')!
 

@@ -16,7 +16,7 @@ import { saveRecord } from './acting'
 import { definePanel } from '../src/admin/panel'
 import { english, format } from '../src/admin/messages'
 import type { Messages } from '../src/admin/messages'
-import type { AdminTheme, FormProps, IndexProps, ShellProps, TableProps } from '../src/admin/theme'
+import type { AdminTheme, FormProps, IndexButtonsProps, PageProps, ShellProps, TableProps } from '../src/admin/theme'
 import { memorySource } from '../src/memory'
 import { defineResource } from '../src/resource'
 import { DataTable } from '../src/shadcn/data-table'
@@ -81,6 +81,8 @@ async function drawnBy(node: ReactNode, drawn: Map<unknown, Record<string, unkno
 
   if (Object.values(captured).includes(node.type as never)) {
     drawn.set(node.type, props)
+    // A page's slots are drawn in boundaries of their own, under it.
+    if (node.type === Page) for (const value of Object.values(props)) await drawnBy(value as ReactNode, drawn)
     return
   }
 
@@ -95,16 +97,17 @@ async function drawnBy(node: ReactNode, drawn: Map<unknown, Record<string, unkno
 }
 
 const Form = () => null
-const Index = () => null
+const Page = (_: PageProps) => null
+const IndexButtons = () => null
 const Table = () => null
-const captured: AdminTheme = { ...theme, Form, Index, Table }
+const captured: AdminTheme = { ...theme, Form, Page, IndexButtons, Table }
 
 /** What the create page hands the theme's Form, at this url. */
 async function createdAt(
   panel: ReturnType<typeof definePanel>,
   url: string,
   params: Record<string, string>,
-): Promise<FormProps> {
+): Promise<FormProps & Pick<PageProps, 'title' | 'description'>> {
   const drawn = new Map<unknown, Record<string, unknown>>()
 
   await withRequest(new Request(`http://panel.test${url}`), () =>
@@ -119,7 +122,9 @@ async function createdAt(
     ),
   )
 
-  return drawn.get(Form) as unknown as FormProps
+  const { title, description } = drawn.get(Page) as unknown as PageProps
+
+  return { ...(drawn.get(Form) as unknown as FormProps), title, description }
 }
 
 describe('a panel given no messages', () => {
@@ -321,10 +326,11 @@ describe('the shadcn theme', () => {
       ),
     )
 
-    const index = drawn.get(Index) as unknown as IndexProps
+    const buttons = drawn.get(IndexButtons) as unknown as IndexButtonsProps
 
-    expect(index.create?.label).toBe('Nouveau product')
-    expect(index.messages.locale).toBe('fr')
+    expect(buttons.create?.label).toBe('Nouveau product')
+    expect(buttons.messages.locale).toBe('fr')
+    expect((drawn.get(Page) as { messages: { locale: string } }).messages.locale).toBe('fr')
   })
 })
 

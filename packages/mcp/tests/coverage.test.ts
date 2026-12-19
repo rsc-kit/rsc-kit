@@ -1165,6 +1165,12 @@ const FACTS: Fact[] = [
     boost: 'live: (page)',
   },
   {
+    fact: 'a blog is press pages under blog/ with an own kind field, shown and filtered in the table, never a second definePages',
+    recipe: /BLOG: posts are pages under blog\//,
+    guide: /### A blog/,
+    boost: 'blog/',
+  },
+  {
     fact: 'duplicate fills the create form from a record, leaving out except, files and write-only fields',
     recipe: /DUPLICATE: defineResource\(\{ duplicate/,
     guide: /## Duplicating a record/,

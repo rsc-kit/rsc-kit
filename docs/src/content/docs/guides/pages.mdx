@@ -282,6 +282,54 @@ export default async function sitemap() {
 }
 ```
 
+Filtering afterwards suits a list read whole, as a sitemap is. A list read a
+page at a time, such as a blog archive, must leave out scheduled pages in its
+own query: filtering a page of ten afterwards leaves it with nine, and the
+paging is off. Put the same rule in the `where`, and keep `site.live` as a
+check:
+
+```ts
+const posts = await db
+  .select()
+  .from(pages)
+  .where(and(eq(pages.kind, 'post'), eq(pages.published, true), lte(pages.publishAt, new Date())))
+  .orderBy(desc(pages.publishAt))
+  .limit(10)
+  .offset((page - 1) * 10)
+```
+
+### A blog
+
+A post is a page whose slug starts with `blog/`, with a field of your own
+saying which it is. One `definePages` serves both from the same catch-all,
+so a post's Preview, its 404 and its `live` rule work as a page's do. `table`
+adds your fields as columns, and `filters` lets an editor see the posts alone:
+
+```tsx title="src/site/pages.ts"
+export const site = definePages({
+  blocks,
+  source,
+  schema: z.object({
+    kind: z.enum(['page', 'post']).default('page'),
+    publishAt: z.iso.datetime({ local: true }).optional(),
+    category: z.string().optional(),
+    excerpt: z.string().max(300).optional(),
+  }),
+  table: (col) => [col.badge('kind'), col.date('publishAt').sortable()],
+  filters: ['kind'],
+  duplicate: { except: ['publishAt'] },
+  live: (page) => page.published && (!page.publishAt || new Date(page.publishAt) <= new Date()),
+})
+```
+
+The archive is a route of its own, `src/app/blog/page.tsx`, listing posts
+with its own query as above. A catch-all needs at least one segment, so
+`/blog` is the archive's and `/blog/hello` the post's. A category page and
+an RSS feed are the same query, filtered by `category`.
+
+Don't define a second `definePages` for posts: its Preview button and a
+sitemap built from it would point at the site's root, not under `/blog`.
+
 ### Starting a page from another
 
 **Duplicate** on a page opens a new page with its title, description, blocks

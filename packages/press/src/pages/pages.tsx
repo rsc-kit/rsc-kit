@@ -13,7 +13,7 @@ import { Blocks } from '../blocks.js'
 import type { Block, BlockValue } from '../blocks.js'
 import { defineResource } from '../resource.js'
 import { extrasOf } from '../resource.js'
-import type { DataSource, FieldOverride, FormSchema } from '../resource.js'
+import type { ColumnBuilder, Columns, DataSource, FieldOverride, FilterDefinition, FormSchema } from '../resource.js'
 
 /** A page as it is stored. */
 export interface PageRow {
@@ -65,6 +65,14 @@ export interface PagesDefinition<Own extends object = None> {
    * draft mode sees every page whatever it answers.
    */
   live?: (page: PageRow & Own) => boolean
+  /**
+   * Columns of the app's own, after the title, slug and Published: a kind,
+   * a publish date. Sortable or searchable as in any resource, which the
+   * source is asked to honour.
+   */
+  table?: (col: Columns<PageRow & Own>) => ColumnBuilder[]
+  /** Filters above the table, as a resource's: an enum field of the app's own is a select of its values. */
+  filters?: ((keyof Own & string) | FilterDefinition<PageRow & Own>)[]
   /**
    * Fields a duplicate leaves empty, besides the slug and Published, which it
    * always does: the app's own that belong to one page, such as a publish date.
@@ -287,7 +295,9 @@ export function definePages<Own extends object = None>(definition: PagesDefiniti
       col.text('title').searchable().sortable(),
       col.text('slug').searchable().sortable(),
       col.boolean('published').sortable(),
+      ...(definition.table?.(col as unknown as Columns<PageRow & Own>) ?? []),
     ],
+    ...(definition.filters ? { filters: definition.filters as FilterDefinition<PageRow>[] } : {}),
     form: definition.schema ? withOwn(definition.schema) : pageSchema,
     fields: {
       slug: { description: `Its address, without the leading slash. ${home} is the home page.` },

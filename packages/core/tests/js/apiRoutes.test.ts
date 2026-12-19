@@ -76,19 +76,19 @@ describe('matching an api route', () => {
 
 describe('what a 405 says is allowed', () => {
   test('lists what the file exports', () => {
-    expect(allowFor(api('/x', ['GET', 'POST']))).toBe('GET, POST, HEAD')
+    expect(allowFor(api('/x', ['GET', 'POST']))).toBe('GET, POST, HEAD, OPTIONS')
   })
 
   test('adds HEAD wherever GET is, because GET answers it', () => {
-    expect(allowFor(api('/x', ['GET']))).toBe('GET, HEAD')
+    expect(allowFor(api('/x', ['GET']))).toBe('GET, HEAD, OPTIONS')
   })
 
   test('but not to a route with no GET', () => {
-    expect(allowFor(api('/x', ['POST']))).toBe('POST')
+    expect(allowFor(api('/x', ['POST']))).toBe('POST, OPTIONS')
   })
 
   test('and does not repeat one the route exported itself', () => {
-    expect(allowFor(api('/x', ['GET', 'HEAD']))).toBe('GET, HEAD')
+    expect(allowFor(api('/x', ['GET', 'HEAD', 'OPTIONS']))).toBe('GET, HEAD, OPTIONS')
   })
 })
 

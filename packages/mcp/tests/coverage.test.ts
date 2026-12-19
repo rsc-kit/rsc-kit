@@ -1666,6 +1666,13 @@ const FACTS: Fact[] = [
     boost: null,
     why: 'nothing to do in an app: a Laravel app builds with the same plugin, and a package it does not import was never one it used',
   },
+  {
+    fact: 'an api route that does not export OPTIONS answers it 204 with Allow, and malformed json a route reads and does not catch is 422 in the body-schema shape',
+    recipe: /OPTIONS is answered 204 with the same\nAllow unless exported/,
+    guide: /`OPTIONS` is answered \*\*204\*\* with the same `Allow` header/,
+    boost: null,
+    why: 'Boost follows the release that carries it',
+  },
 ]
 
 describe('what agents are told', () => {

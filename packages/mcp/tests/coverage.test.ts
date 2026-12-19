@@ -1495,7 +1495,7 @@ const FACTS: Fact[] = [
     fact: "a press list page's route exports generateStaticParams = panel.staticParams, so each resource's list is stored with its heading drawn",
     recipe: /export const generateStaticParams = panel\.staticParams/,
     guide: /`generateStaticParams` lists a page for each of the panel's resources/,
-    boost: /generateStaticParams = panel\.staticParams/,
+    boost: 'generateStaticParams = panel.staticParams',
   },
   {
     fact: "a press theme's Page draws every page's heading from the definition, before the visitor is asked about, with the buttons and the data in boundaries of their own",

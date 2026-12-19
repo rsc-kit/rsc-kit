@@ -3790,10 +3790,16 @@ readOnly resource (an action is not an edit). INPUT: a row action with
 input: z.object({...}) (+ fields? overrides) opens a sheet form first; run
 gets (row, context, input) with what the schema checked, a refusal lands on
 its field and nothing runs; no file/image/full-screen fields in the sheet.
+describe: (row, context) => string is drawn under the sheet's title (and
+handed to a custom field as about), values: (row, context) => ({...}) fills
+its form; both asked per offered row as the table is drawn. CONFIRM: a
+destructive bulk, row or resource action may say confirm: 'Their orders go
+too.' in place of "This cannot be undone."; confirm without destructive throws.
 resourceActions: [{ name, label, run: (context) => ..., can?, destructive? }]
 are buttons above the table, each a form (works without JS); destructive:
 true asks in a dialog first, and the button is disabled until JS loads. SAYING NO: refuse('reason') (@rsc-kit/core/action)
-in source.delete or any of these runs shows the reason as an error toast;
+in source.delete or any of these runs shows the reason as an error toast
+(any other throw shows "Something went wrong.", never its message);
 the row stays, ticked rows stay ticked. A bulk delete stops at the refused
 row - the ones before it are deleted, and a toast says how many.
 EXPORT (CSV): export: true | { can?, filename? } on a resource adds an
@@ -3808,7 +3814,16 @@ and the visitor. Left out is allowed. A bulk action takes can the same way.
 What is not allowed is not drawn (New button, edit link, Delete, the bulk
 action), its pages 404, and the action is refused when it runs - the button
 is not the guard. readOnly and can together throw: readOnly is everyone
-refused all three.
+refused all three. READ-ONLY: readOnly: true takes a source of list + find
+alone (no create/update/delete) and no form; form is only for enum filters.
+
+TESTING ACTIONS: panel.act.row(resource, action, id, input?),
+panel.act.resource(resource, action), panel.act.bulk(resource, action, ids)
+run them as the page posts them (authorize, can, when, input schema, run)
+inside withResponseDraft(() => withRequest(request with the cookie, ...)),
+and answer { data } | { validationErrors } | { serverError } - a refusal is
+the answer, never thrown. input is values ({ close: true }) or FormData; a
+panel path with segments takes the url last: '/acme/admin'.
 
 ONE POLICY: the panel's authorize(params, ask?) is also asked about each
 resource, before its can: ask is { resource, operation: 'view' | 'create' |

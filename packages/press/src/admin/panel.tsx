@@ -990,7 +990,12 @@ export function definePanel(definition: PanelDefinition) {
           ).then((each) => each.flat()),
     ])
     const bulkShown = [
-      ...bulkOffered.map(({ name, label, destructive }) => ({ name, label, destructive: destructive ?? false })),
+      ...bulkOffered.map(({ name, label, destructive, confirm }) => ({
+        name,
+        label,
+        destructive: destructive ?? false,
+        ...(confirm ? { confirm } : {}),
+      })),
       ...(mayDelete ? [{ name: 'delete', label: messages.delete, destructive: true }] : []),
     ]
     // A page of a list paged by cursor: the pager asks for the cursor it was
@@ -1020,6 +1025,30 @@ export function definePanel(definition: PanelDefinition) {
     const drawn: TableRowData[] = await Promise.all(
       rows.map(async (row) => {
         const id = String(row[resource.key])
+        const offered = (
+          await Promise.all(
+            rowOffered.map(async (action) => (!action.when || (await action.when(row, context)) ? [action] : [])),
+          )
+        ).flat()
+        // A sheet's words and starting values for this row, from the actions that say them.
+        const inputs = Object.fromEntries(
+          await Promise.all(
+            offered
+              .filter((action) => action.input && (action.describe || action.values))
+              .map(
+                async (action) =>
+                  [
+                    action.name,
+                    {
+                      ...(action.describe ? { description: await action.describe(row, context) } : {}),
+                      ...(action.values
+                        ? { values: (await action.values(row, context)) as Record<string, unknown> }
+                        : {}),
+                    },
+                  ] as const,
+              ),
+          ),
+        )
 
         return {
           id,
@@ -1036,17 +1065,8 @@ export function definePanel(definition: PanelDefinition) {
           ),
           ...(mayEdit ? { edit: to(base, resource.name, encodeURIComponent(id)) } : {}),
           ...(mayDuplicate ? { duplicate: duplicateHref(base, resource, id) } : {}),
-          ...(rowOffered.length > 0
-            ? {
-                actions: (
-                  await Promise.all(
-                    rowOffered.map(async (action) =>
-                      !action.when || (await action.when(row, context)) ? [action.name] : [],
-                    ),
-                  )
-                ).flat(),
-              }
-            : {}),
+          ...(rowOffered.length > 0 ? { actions: offered.map((action) => action.name) } : {}),
+          ...(Object.keys(inputs).length > 0 ? { inputs } : {}),
         }
       }),
     )
@@ -1088,6 +1108,7 @@ export function definePanel(definition: PanelDefinition) {
                     name: action.name,
                     label: action.label,
                     destructive: action.destructive ?? false,
+                    ...(action.confirm ? { confirm: action.confirm } : {}),
                     ...(action.input ? { fields: await inputFor(action, context) } : {}),
                   })),
                 ),
@@ -1129,10 +1150,11 @@ export function definePanel(definition: PanelDefinition) {
         {...(actionsOffered.length > 0
           ? {
               actions: {
-                actions: actionsOffered.map(({ name, label, destructive }) => ({
+                actions: actionsOffered.map(({ name, label, destructive, confirm }) => ({
                   name,
                   label,
                   destructive: destructive ?? false,
+                  ...(confirm ? { confirm } : {}),
                 })),
                 run: resourceAction.bind(null, base, resource.name),
               },
@@ -1351,7 +1373,50 @@ export function definePanel(definition: PanelDefinition) {
     )
   }
 
-  return { path, resources, middleware, export: exportList, Layout, Dashboard, Index, Table, Create, Edit, Plugins }
+  /**
+   * The panel's actions, called as its pages call them: the panel's authorize,
+   * the action's can and when, its input's schema, then run. For an app's own
+   * tests, inside a request for the visitor acting. Each answers as an action
+   * does - data, validationErrors or serverError - and a panel whose path has
+   * segments is told which one: `{ at: '/teams/acme/admin' }`.
+   */
+  const act = {
+    row: (resource: string, action: string, id: string, input?: FormData | Record<string, unknown>, at = path) =>
+      input === undefined
+        ? rowAction(at, resource, action, id)
+        : rowActionInput(at, resource, action, id, input instanceof FormData ? input : posted(input)),
+    resource: (resource: string, action: string, at = path) => resourceAction(at, resource, action),
+    bulk: (resource: string, action: string, ids: string[], at = path) => bulkRecords(at, resource, action, ids),
+  }
+
+  return {
+    path,
+    resources,
+    middleware,
+    export: exportList,
+    act,
+    Layout,
+    Dashboard,
+    Index,
+    Table,
+    Create,
+    Edit,
+    Plugins,
+  }
+}
+
+/** Values as a form posts them: a toggle sent when on, a list as its items, nothing for null. */
+function posted(values: Record<string, unknown>): FormData {
+  const form = new FormData()
+
+  for (const [name, value] of Object.entries(values)) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item === null || item === undefined || item === false) continue
+      form.append(name, item === true ? 'on' : item instanceof Blob ? item : String(item))
+    }
+  }
+
+  return form
 }
 
 export type Panel = ReturnType<typeof definePanel>

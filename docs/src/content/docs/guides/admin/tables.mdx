@@ -151,7 +151,15 @@ bulkActions: [
 `run` is given the rows themselves, each found by the source's `find` as the
 visitor: an id the browser sent that is not theirs, or is already gone, never
 reaches it. It runs after `authorize`, like every save. A `destructive` action
-asks first, as Delete does. One action takes 1,000 rows at a time; a longer
+asks first, as Delete does, under "This cannot be undone." unless it says
+what is about to go with `confirm`:
+
+```ts
+{ name: 'purge', label: 'Purge', destructive: true, confirm: 'Their orders and invoices are deleted with them.', run: purgeAll },
+```
+
+`confirm` is for a destructive action, and one that is not throws: nothing
+would ask it. Row and resource actions take it too. One action takes 1,000 rows at a time; a longer
 list of ids is refused before any is looked up. A resource sets its own with
 `bulkLimit: 5000`. Each id is a `find`, so the limit is how many one click may
 cost.
@@ -213,6 +221,26 @@ and a refusal is shown on its field with nothing run. `when` and `can` are
 asked again, as for any row action. The sheet holds no files, images or
 full-screen fields: an action that needs one is a page of its own.
 
+The sheet can show the row it acts on, and start from its values:
+
+```ts
+{
+  name: 'reply',
+  label: 'Reply',
+  input: z.object({ body: z.string().min(1), close: z.boolean().default(true) }),
+  describe: (message) => `${message.name} wrote: ${message.body}`,
+  values: (message) => ({ close: message.type !== 'bug' }),
+  run: sendReply,
+}
+```
+
+`describe` is drawn under the sheet's title, and `values` fill its form. Both
+are asked as the table is drawn, once for each row the action is offered on,
+and run where the source does - so keep them to what the row already holds.
+A [field you draw yourself](/guides/admin/forms/#a-field-you-draw-yourself)
+in the sheet is handed the description as `about`: a reply box that drafts
+with AI knows what it is replying to.
+
 ## Resource actions and export
 
 `resourceActions` are buttons above the table, for the resource as a whole:
@@ -223,10 +251,12 @@ resourceActions: [{ name: 'sync', label: 'Sync now', run: async ({ tenant }) => 
 
 Each is a form, so it works before the page has JavaScript, and takes `can`
 as a row action does. One that cannot be undone says `destructive: true` and
-asks first:
+asks first, with `confirm` saying what goes:
 
 ```ts
-resourceActions: [{ name: 'purge', label: 'Purge spam', destructive: true, run: purgeSpam }],
+resourceActions: [
+  { name: 'purge', label: 'Purge spam', destructive: true, confirm: 'Every message marked spam is deleted.', run: purgeSpam },
+],
 ```
 
 The question is a dialog, which needs JavaScript, so until the page has it the
@@ -235,7 +265,9 @@ button is disabled: a destructive action never runs unasked.
 ### Saying no
 
 A delete, a bulk action, a row action or a resource action can refuse with
-`refuse()` from `@rsc-kit/core/action`, and the reason is shown as an error toast:
+`refuse()` from `@rsc-kit/core/action`, and the reason is shown as an error toast.
+Anything else a `run` throws is shown as "Something went wrong.", since an
+error's message is written for whoever reads the log, not the visitor:
 
 ```ts
 source: {
@@ -277,19 +309,34 @@ one whose id is `new` is by the create page.
 ## A table that only lists
 
 `readOnly: true` lists and searches a resource, and never creates, edits or
-deletes from the panel - a log, a feed, a plugin's own records:
+deletes from the panel - a log, a feed, a plugin's own records. Its source
+only lists and finds, and it needs no form:
 
 ```ts
 export const messages = defineResource<Message>()({
   name: 'messages',
   key: 'id',
   title: 'subject',
-  source: messagesSource,
   readOnly: true,
+  mode: 'client',
+  source: {
+    list: async () => {
+      const rows = await db.select().from(messagesTable)
+
+      return { rows, total: rows.length }
+    },
+    find: async (id) => (await db.select().from(messagesTable).where(eq(messagesTable.id, id)))[0] ?? null,
+  },
   table: (col) => [col.text('subject').searchable(), col.text('from'), col.date('sentAt').sortable()],
-  form: z.object({}),
 })
 ```
+
+With `mode: 'client'` it is listed once and searched in the browser, as
+here; a long one pages on the server like any table. `find` is what its row
+actions are run on. A `form` is only for its filters -
+`form: z.object({ status: z.enum(['open', 'closed']) })` with
+`filters: ['status']` - and is never drawn. Should a save reach the source
+anyway, it is refused.
 
 ## Who may create, edit and delete
 

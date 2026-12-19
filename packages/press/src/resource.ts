@@ -187,6 +187,11 @@ export interface CustomFieldProps<Value = unknown> {
    */
   record: string | null
   /**
+   * What the form is about, where it says: a row action's describe, for the
+   * row it runs on - the message a reply answers. Null elsewhere.
+   */
+  about: string | null
+  /**
    * Uploads a file to the field's `storage` and answers the url to put in the
    * value: straight to the bucket where the storage has `presign`, through
    * the server where it has `put`. Rejects with a message to show. The file
@@ -443,6 +448,8 @@ export interface Field {
 export interface QuickCreate {
   /** New category. */
   title: string
+  /** Under the title: a row action's describe, for its row. */
+  description?: string
   /** Create category. */
   submit: string
   fields: Field[]
@@ -604,6 +611,12 @@ export async function countOf<Row>(
   return (await source.list({ dir: 'asc', page: 1, perPage: 1, filters: {}, searchable: [] }, context)).total ?? null
 }
 
+/**
+ * A source for a read-only resource: it lists and finds, and saves nothing.
+ * Finding is for its row actions, each handed the row it was run on.
+ */
+export type ListSource<Row> = Pick<DataSource<Row, never>, 'list' | 'find' | 'findMany' | 'count'>
+
 /** A source for a resource whose saves are a backend's actions: it lists, finds and deletes. */
 export type ReadSource<Row> = Pick<DataSource<Row, never>, 'list' | 'find' | 'delete' | 'findMany' | 'count'>
 
@@ -647,6 +660,8 @@ export interface BulkAction<Row = any> {
   label: string
   /** Asked about first, as a delete is. */
   destructive?: boolean
+  /** What a destructive one asks under its question, in place of "This cannot be undone.": what is about to go. */
+  confirm?: string
   /** What happened to the rows, for the toast: 'published' says "3 products published.", as Delete says "deleted". */
   done?: string
   /** Returns its own words for the toast, or leaves them to `done`. */
@@ -662,6 +677,8 @@ export interface RowAction<Row = any, Input = any> {
   label: string
   /** Asked about first, as a delete is. An action with input asks with its form instead. */
   destructive?: boolean
+  /** What a destructive one asks under its question, in place of "This cannot be undone.": what is about to go. */
+  confirm?: string
   /** What happened to the row, for the toast: 'paused' says "Product paused.". */
   done?: string
   /** Offered for this row only where it says yes: Pause on a running one, Resume on a paused one. Asked again when it runs. */
@@ -675,6 +692,14 @@ export interface RowAction<Row = any, Input = any> {
   input?: FormSchema
   /** The input form's fields as the app says them, over what the schema said: a textarea, a label. */
   fields?: Record<string, FieldOverride | undefined>
+  /**
+   * Under the sheet's title, for this row: the message being replied to, the
+   * order being refunded. A custom field in the form is handed it as `about`.
+   * Asked as the table is drawn, for each row the action is offered on.
+   */
+  describe?: (row: Row, context: SourceContext) => string | Promise<string>
+  /** What the form starts with for this row: a refund's amount, the row's own note. Asked as describe is. */
+  values?: (row: Row, context: SourceContext) => Partial<Input> | Promise<Partial<Input>>
   /** Returns its own words for the toast, or leaves them to `done`. Handed the input's values when it has one. */
   run(row: Row, context: SourceContext, input: Input): void | string | Promise<void | string>
   /** Who may run it: everyone the panel lets in, unless said. */
@@ -692,6 +717,8 @@ export interface ResourceAction {
   label: string
   /** Asked about first: Purge, Recount everything. */
   destructive?: boolean
+  /** What it asks under its question, in place of "This cannot be undone.": what is about to go. */
+  confirm?: string
   /** Returns its own words for the toast, or leaves it to say "<label>: done.". */
   run: (context: SourceContext) => void | string | Promise<void | string>
   can?: Permission
@@ -880,6 +907,33 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
 }
 
 /**
+ * A resource the panel lists and never saves: a log, a feed, the accounts
+ * people signed up with. Its source lists and finds; there is no form to
+ * fill in, and `form` is only for what the filters read - an enum's values.
+ * Row and resource actions still run: an action is not an edit.
+ */
+export interface ReadOnlyResourceDefinition<Row, Schema extends FormSchema> extends Omit<
+  ResourceDefinition<Row, Schema>,
+  | 'source'
+  | 'form'
+  | 'fields'
+  | 'readOnly'
+  | 'can'
+  | 'bulkActions'
+  | 'sections'
+  | 'steps'
+  | 'precognitive'
+  | 'duplicate'
+  | 'quickCreate'
+  | 'preview'
+> {
+  readOnly: true
+  source: ListSource<Row>
+  /** The fields an enum filter reads its choices from; none unless said. */
+  form?: Schema
+}
+
+/**
  * A resource saved by the backend's own actions, with no schema in
  * TypeScript: the generated stubs for a Laravel FormRequest or a Go struct.
  * The create form is drawn from what `create` takes, the edit form from what
@@ -919,6 +973,9 @@ export interface BlueprintResourceDefinition<Row> extends Omit<
  * defineResource<Product>()({ ... }).
  */
 export function defineResource<Row>() {
+  function define<Schema extends FormSchema = FormSchema>(
+    definition: ReadOnlyResourceDefinition<Row, Schema>,
+  ): Resource<Row, Schema>
   function define<Schema extends FormSchema>(definition: ResourceDefinition<Row, Schema>): Resource<Row, Schema>
   function define<Create extends HostAction, Update extends HostAction>(
     definition: HostResourceDefinition<Row, Create, Update>,
@@ -927,6 +984,9 @@ export function defineResource<Row>() {
   function define(
     definition: (
       | ResourceDefinition<Row, FormSchema>
+      // What a read-only resource leaves out is refused below, so it is read as optional here.
+      | (ReadOnlyResourceDefinition<Row, FormSchema> &
+          Partial<Omit<ResourceDefinition<Row, FormSchema>, 'source' | 'form' | 'readOnly'>>)
       | HostResourceDefinition<Row, HostAction, HostAction>
       | BlueprintResourceDefinition<Row>
     ) & {
@@ -951,7 +1011,11 @@ export function defineResource<Row>() {
       )
     }
 
-    if (!blueprint && (actions === undefined) === (definition.form === undefined)) {
+    if (
+      !blueprint &&
+      !(definition.readOnly && actions === undefined) &&
+      (actions === undefined) === (definition.form === undefined)
+    ) {
       throw new Error(`[press] ${definition.name} needs a form schema, or the backend's actions, and not both`)
     }
 
@@ -964,13 +1028,17 @@ export function defineResource<Row>() {
 
     if (actions !== undefined && definition.readOnly) {
       throw new Error(
-        `[press] ${definition.name} is read-only, so it has no actions to save with; list it with a source alone and a form schema`,
+        `[press] ${definition.name} is read-only, so it has no actions to save with; list it with a source alone`,
       )
     }
 
     const overrides = (definition.fields ?? {}) as Overrides
     const host = actions as { create: HostAction; update: HostAction } | undefined
-    const schema = blueprint ? blueprint.schema : host ? hostSchema(host.create) : (definition.form as FormSchema)
+    const schema = blueprint
+      ? blueprint.schema
+      : host
+        ? hostSchema(host.create)
+        : ((definition.form as FormSchema | undefined) ?? NO_FIELDS)
     const editSchema = blueprint ? blueprint.editSchema : host ? hostSchema(host.update) : schema
 
     // A backend's types arrive with the server entry, which runs after this
@@ -1075,13 +1143,15 @@ export function defineResource<Row>() {
       ? {
           list: (query, context) => definition.source.list(query, context),
           find: (id, context) => definition.source.find(id, context),
-          delete: (id, context) => definition.source.delete(id, context),
+          delete: (id, context) => (definition.source as ReadSource<Row>).delete(id, context),
           ...extrasOf(definition.source),
           // A blueprint's saves are told whose record it is, as a source's are.
           create: async (values, context) => ((await saves.create(values, context)) ?? {}) as Row,
           update: async (id, values, context) => ((await saves.update(values, id, context)) ?? {}) as Row,
         }
-      : (definition.source as DataSource<Row, Record<string, unknown>>)
+      : definition.readOnly
+        ? readOnly(definition.name, definition.source as ListSource<Row>)
+        : (definition.source as DataSource<Row, Record<string, unknown>>)
     const bulkActions = definition.bulkActions ?? []
     const bulkNames = bulkActions.map((action) => action.name)
 
@@ -1105,6 +1175,7 @@ export function defineResource<Row>() {
     }
 
     for (const action of bulkActions) {
+      confirmable(definition.name, 'bulk action', action)
       if (action.can !== undefined && typeof action.can !== 'boolean' && typeof action.can !== 'function') {
         throw new Error(`[press] ${definition.name}: the bulk action ${action.name}'s can is true, false or a function`)
       }
@@ -1137,6 +1208,7 @@ export function defineResource<Row>() {
         if ('destructive' in action && action.destructive !== undefined && typeof action.destructive !== 'boolean') {
           throw new Error(`[press] ${definition.name}: the ${kind} ${action.name}'s destructive is true or false`)
         }
+        confirmable(definition.name, kind, action)
       }
     }
 
@@ -1152,6 +1224,18 @@ export function defineResource<Row>() {
         throw new Error(
           `[press] ${definition.name}: the row action ${action.name} has fields and no input to draw them from`,
         )
+      for (const said of ['describe', 'values'] as const) {
+        const given = (action as RowAction)[said]
+
+        if (given !== undefined && typeof given !== 'function')
+          throw new Error(
+            `[press] ${definition.name}: the row action ${action.name}'s ${said} is a function of the row`,
+          )
+        if (given !== undefined && input === undefined)
+          throw new Error(
+            `[press] ${definition.name}: the row action ${action.name}'s ${said} is for its form, and it has no input`,
+          )
+      }
       // Drawn in a sheet, as a quick create is: nothing that needs a page.
       if (input !== undefined)
         sheetable(`${definition.name}'s row action ${action.name}`, rowActionFields(action as RowAction))
@@ -2761,4 +2845,46 @@ function tooWide(list: Field[]): Field | undefined {
       field.layout === 'full' ||
       (field.blocks ?? []).some((block) => tooWide(block.fields) !== undefined),
   )
+}
+
+/** A read-only resource's schema where it says none: no fields, so nothing to filter by an enum. */
+const NO_FIELDS = {
+  '~standard': {
+    version: 1,
+    vendor: 'press',
+    validate: () => ({ value: {} }),
+    jsonSchema: {
+      input: () => ({ type: 'object', properties: {} }),
+      output: () => ({ type: 'object', properties: {} }),
+    },
+  },
+} as unknown as FormSchema
+
+/** A read-only resource's source, whole: the saves the panel never offers refuse, should one be sent anyway. */
+function readOnly<Row>(name: string, source: ListSource<Row>): DataSource<Row, Record<string, unknown>> {
+  const refused = () => Promise.reject(new Error(`[press] ${name} is read-only`))
+
+  return {
+    list: (query, context) => source.list(query, context),
+    find: (id, context) => source.find(id, context),
+    ...extrasOf(source),
+    create: refused,
+    update: refused,
+    delete: refused,
+  }
+}
+
+/** An action's confirm: words a destructive one asks with, and only that. */
+function confirmable(
+  resource: string,
+  kind: string,
+  action: { name: string; destructive?: boolean; confirm?: string },
+) {
+  if (action.confirm === undefined) return
+  if (typeof action.confirm !== 'string' || action.confirm.trim() === '')
+    throw new Error(`[press] ${resource}: the ${kind} ${action.name}'s confirm is the words it asks with`)
+  if (!action.destructive)
+    throw new Error(
+      `[press] ${resource}: the ${kind} ${action.name} has a confirm and is not destructive, so nothing asks it`,
+    )
 }

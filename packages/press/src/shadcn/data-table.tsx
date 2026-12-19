@@ -103,7 +103,11 @@ export function DataTable({
   const [running, startRun] = useTransition()
   // The row action whose form is open, and the row it is for. Kept once
   // opened, so the sheet can animate closed.
-  const [inputting, setInputting] = useState<{ action: TableBulkAction; row: string } | null>(null)
+  const [inputting, setInputting] = useState<{
+    action: TableBulkAction
+    row: string
+    input: NonNullable<TableRowData['inputs']>[string] | undefined
+  } | null>(null)
   const [inputOpen, setInputOpen] = useState(false)
 
   // New rows - another page, a search, the table after an action - start
@@ -404,7 +408,7 @@ export function DataTable({
                         onAction={(action) => {
                           // Its form is what asks: a destructive one with input is not asked twice.
                           if (action.fields && rowActions?.submit) {
-                            setInputting({ action, row: row.id })
+                            setInputting({ action, row: row.id, input: row.inputs?.[action.name] })
                             setInputOpen(true)
                           } else if (action.destructive) confirm({ action, row: row.id })
                           else runRow(action, row.id)
@@ -518,7 +522,9 @@ export function DataTable({
               submit: inputting.action.label,
               fields: inputting.action.fields ?? [],
               action: rowActions.submit.bind(null, inputting.action.name, inputting.row),
+              ...(inputting.input?.description ? { description: inputting.input.description } : {}),
             }}
+            values={inputting.input?.values ?? {}}
             open={inputOpen}
             onOpenChange={setInputOpen}
           />

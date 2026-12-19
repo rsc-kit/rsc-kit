@@ -5,7 +5,8 @@ import Link from '@rsc-kit/core/Link'
 import { Plus } from 'lucide-react'
 import type { QuickCreate } from '../resource.js'
 import { Button } from './components/ui/button.js'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from './components/ui/sheet.js'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet.js'
+import { About } from './record-key.js'
 import { ResourceForm } from './resource-form.js'
 
 /**
@@ -36,24 +37,31 @@ export function QuickCreateSheet({
       <SheetContent>
         <SheetHeader>
           <SheetTitle>{quick.title}</SheetTitle>
+          {quick.description && (
+            <SheetDescription className="max-h-40 overflow-y-auto whitespace-pre-wrap">
+              {quick.description}
+            </SheetDescription>
+          )}
         </SheetHeader>
         <div className="contents" onSubmit={stop} onChange={stop} onInput={stop} onReset={stop} onInvalid={stop}>
           {open && (
-            <ResourceForm
-              action={quick.action}
-              fields={quick.fields}
-              values={values}
-              submit={quick.submit}
-              {...(quick.checks ? { checks: quick.checks } : {})}
-              cancel=""
-              sheet={{
-                onCancel: () => onOpenChange(false),
-                onSuccess: (result) => {
-                  onOpenChange(false)
-                  onCreated?.(result)
-                },
-              }}
-            />
+            <About value={quick.description ?? null}>
+              <ResourceForm
+                action={quick.action}
+                fields={quick.fields}
+                values={values}
+                submit={quick.submit}
+                {...(quick.checks ? { checks: quick.checks } : {})}
+                cancel=""
+                sheet={{
+                  onCancel: () => onOpenChange(false),
+                  onSuccess: (result) => {
+                    onOpenChange(false)
+                    onCreated?.(result)
+                  },
+                }}
+              />
+            </About>
           )}
         </div>
       </SheetContent>

@@ -230,3 +230,36 @@ const productsSource = memorySource<Product, Values>(
 The third argument makes a new row from a create's values and its id.
 `examples/admin` in the repository is a whole panel: a per-team catalogue, a
 client-mode table, a REST API and a plugin.
+
+## Testing its actions
+
+`panel.act` runs a panel's actions the way its pages post them: the panel's
+`authorize`, the resource's and the action's `can`, a row action's `when`, its
+input's schema, then `run`. A test calls it inside a request for whoever is
+acting, and reads the answer an action gives - `data`, `validationErrors` or
+`serverError`:
+
+```ts
+import { withRequest, withResponseDraft } from '@rsc-kit/core/request'
+import { panel } from '@/admin/panel'
+
+const as = (cookie: string, run: () => Promise<unknown>) =>
+  withResponseDraft(() => withRequest(new Request('http://app.test/admin', { headers: { cookie } }), run))
+
+test('a reply is sent and closes the message', async () => {
+  const answer = await as(adminCookie, () => panel.act.row('support', 'reply', messageId, { body: 'On it.', close: true }))
+
+  expect(answer).not.toHaveProperty('serverError')
+})
+
+test('nobody else may purge', async () => {
+  expect(await as(memberCookie, () => panel.act.resource('users', 'purge'))).toHaveProperty('serverError')
+})
+```
+
+`act.row(resource, action, id, input?)`, `act.resource(resource, action)` and
+`act.bulk(resource, action, ids)`. A row action's input is given as values -
+a toggle `true` or `false` - or as the `FormData` a form would post. A panel
+whose path has segments, `/[team]/admin`, is told which with a last argument,
+`'/acme/admin'`. A refusal is never thrown: it is the answer, as the page
+would have shown it.

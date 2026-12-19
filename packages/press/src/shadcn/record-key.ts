@@ -10,6 +10,9 @@ import type { Field } from '../resource.js'
  */
 export const RecordKey = createContext<string | null>(null)
 
+/** What the form is about, for its custom fields: a row action's describe, in its sheet. */
+export const About = createContext<string | null>(null)
+
 /**
  * The form's fields and the values it opened with, for a custom field's
  * `values`: read by the fields, as the save reads them.

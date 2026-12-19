@@ -190,7 +190,7 @@ export function Index({ title, description, create, table, actions, messages }: 
                     ? {
                         confirm: {
                           title: format(messages.confirmResourceAction, { label: action.label }),
-                          description: messages.confirmUndone,
+                          description: action.confirm ?? messages.confirmUndone,
                           cancel: messages.cancel,
                         },
                       }

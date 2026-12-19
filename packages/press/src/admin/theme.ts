@@ -172,7 +172,8 @@ export interface IndexProps extends Worded {
   table: ReactNode
   /** Buttons for the resource's own actions, beside New. */
   actions?: {
-    actions: { name: string; label: string; destructive: boolean }[]
+    /** confirm: what a destructive one asks under its question, where the resource says. */
+    actions: { name: string; label: string; destructive: boolean; confirm?: string }[]
     run: (action: string) => Promise<unknown>
   }
 }
@@ -200,6 +201,8 @@ export interface TableRowData {
   duplicate?: string
   /** The names of the table's rowActions this row is offered: those whose when says yes. */
   actions?: string[]
+  /** For a row action with input that says describe or values: its sheet's description and the values its form starts with, for this row. */
+  inputs?: Record<string, { description?: string; values?: Record<string, unknown> }>
 }
 
 /** A bulk action as the table offers it; the work is the server's. */
@@ -207,6 +210,8 @@ export interface TableBulkAction {
   name: string
   label: string
   destructive: boolean
+  /** What it asks under its question, in place of "This cannot be undone.", where the resource says. */
+  confirm?: string
   /** A row action's input: the form its sheet draws, posted to the table's rowActions.submit. */
   fields?: Field[]
 }

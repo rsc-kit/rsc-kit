@@ -486,6 +486,13 @@ const FACTS: Fact[] = [
     why: "only a compiled binary meets it, and a Laravel app's renderer is not usually shipped as one, so the skill does not teach compiling",
   },
   {
+    fact: "press ships its client components compiled by the React Compiler, and an app's compiler skips node_modules, so nothing is added to its sources for press",
+    recipe: /do not add press to its sources/,
+    guide: /nothing to add to the compiler's sources for it/,
+    boost: null,
+    why: 'nothing for an app to do: press is compiled before it is published, whatever the app compiles',
+  },
+  {
     fact: '--aot stops a compiled binary loading .env from the directory it runs in, which a plain binary does, so compile:aot passes --compile-autoload-dotenv',
     recipe: /passes --compile-autoload-dotenv so they behave alike/,
     guide: /turns it back on with `--compile-autoload-dotenv`/,

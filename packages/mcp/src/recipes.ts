@@ -3595,6 +3595,10 @@ In the app's stylesheet, after tailwind and shadcn:
 Without it the panel renders unstyled - the line is Tailwind's @source for the
 theme's components.
 
+press ships compiled by the React Compiler (its client components, React 19
+target). An app's own compiler skips node_modules and does not need to reach
+press; do not add press to its sources.
+
 A RESOURCE:
 \`\`\`ts
 import * as z from 'zod'

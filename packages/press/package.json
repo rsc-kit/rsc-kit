@@ -46,7 +46,7 @@
   "scripts": {
     "test": "tsc --noEmit && bun test tests",
     "typecheck": "bun check --no-script",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp src/shadcn/styles.css dist/shadcn/styles.css",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/react-compiler.mjs && cp src/shadcn/styles.css dist/shadcn/styles.css",
     "prepack": "bun run build"
   },
   "peerDependencies": {
@@ -59,11 +59,12 @@
     "@rsc-kit/core": "workspace:*",
     "@types/bun": "^1.4.2",
     "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "oxc-transform-react": "0.163.0",
     "react": "^19.3.0",
-    "typescript": "^7.0.2",
-    "zod": "^4.6.5",
     "react-dom": "^19.3.0",
-    "@types/react-dom": "^19.3.0"
+    "typescript": "^7.0.2",
+    "zod": "^4.6.5"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

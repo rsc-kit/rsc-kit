@@ -235,7 +235,7 @@ export function DataTable({
           <form
             action={href}
             method="get"
-            className="relative w-full sm:max-w-xs"
+            className="relative min-w-0 flex-1 basis-40 sm:max-w-xs"
             onSubmit={(event) => {
               event.preventDefault()
               if (server) go(urlFor({ q, page: 1 }))

@@ -5780,6 +5780,16 @@ import { againstBase, metadataBaseOf } from ${JSON.stringify(join(packageDir, 'm
 import { SlotBoundary } from ${JSON.stringify(join(packageDir, 'js/SlotBoundary'))}
 import { RouteErrorBoundary } from ${JSON.stringify(join(packageDir, 'js/RouteErrorBoundary'))}
 import __rsc_assets from 'virtual:vite-rsc/assets-manifest'
+// The SSR entry, imported once in a build. Each render asked for it again,
+// and an import() of a module already loaded is still a lookup and a promise
+// on every request. Asked each time in development, where the module runner
+// hands back the edited module.
+let __rsc_ssr: any
+async function ssrEntry(): Promise<any> {
+  if (import.meta.env.DEV) return await (import.meta as any).viteRsc.loadModule('ssr', 'index')
+
+  return (__rsc_ssr ??= await (import.meta as any).viteRsc.loadModule('ssr', 'index'))
+}
 ${
   // The backend's actions, so defineBlueprint({ actions: { create: contact.send } }) can tell
   // which backend function a stub calls: the stub is the key, by identity.
@@ -7533,7 +7543,7 @@ export async function handleRscHtmlStream(
     await renderTree(component, props, layouts, loadings, parallelSlots, slotOverrides, 0, pageKey, bootstrap),
     { onError: flightOnError },
   )
-  const ssr = await (import.meta as any).viteRsc.loadModule('ssr', 'index')
+  const ssr = await ssrEntry()
 
   // A page with no runtime hydrates nothing: straight into the HTML.
   if (!bootstrap) {
@@ -7644,7 +7654,7 @@ export async function handleRscFormPost(
     await renderTree(component, props, layouts, loadings, parallelSlots, slotOverrides, 0, pageKey, bootstrap),
     { onError: flightOnError },
   )
-  const ssr = await (import.meta as any).viteRsc.loadModule('ssr', 'index')
+  const ssr = await ssrEntry()
   // Whole: a form posted to the page's url came from a browser with no
   // runtime, and a boundary swapped in by script may never be swapped there.
   const htmlStream = await ssr.handleSsr(flight, nonce, undefined, bootstrap, formState, requestSearch(), true)
@@ -7725,7 +7735,7 @@ export async function handleRscResume(
     { onError: flightOnError },
   )
 
-  const ssr = await (import.meta as any).viteRsc.loadModule('ssr', 'index')
+  const ssr = await ssrEntry()
   // Whether React could replay the recorded tree at all. A bundler that
   // merges scopes renames components, and a name is how React matches a
   // slot: the same page, built once and bundled again - which is what
@@ -8430,7 +8440,7 @@ export async function handleRsc(
   const flight = renderToReadableStream(tree, { onError: flightOnError })
   const [forHtml, forPayload] = flight.tee()
   const rscPayload = await new Response(forPayload).text()
-  const ssr = await (import.meta as any).viteRsc.loadModule('ssr', 'index')
+  const ssr = await ssrEntry()
   const htmlStream = await ssr.handleSsr(forHtml, undefined, undefined, bootstrap)
   const body = await new Response(htmlStream).text()
 
@@ -8810,7 +8820,7 @@ export async function handleRscPprShell(
       // Quiet about a redirect: during the probe it is a classification, not
       // a failure, and React would otherwise print a stack for every one.
       const flight = watchForQuiet(renderToReadableStream(tree, { onError: noteFailure }))
-      const ssr = await (import.meta as any).viteRsc.loadModule('ssr', 'index')
+      const ssr = await ssrEntry()
       // The flight stream stays open across this. A Flight stream that has
       // closed tells the decoder the connection ended, so the boundary waiting
       // on it errors rather than staying pending — and an errored boundary is
@@ -9455,13 +9465,23 @@ ${SSR_SERVICE}`
  * one that owns rendering.
  */
 const SSR_SERVICE = `
-export default {
-  fetch: async (request: Request): Promise<Response> => {
-    const rsc = await import.meta.viteRsc.loadModule<{
-      default: (request: Request) => Promise<Response>
-    }>('rsc', 'index')
+type RscEntry = { default: (request: Request) => Promise<Response> }
 
-    return rsc.default(request)
+// Imported once in a build: every request comes through here, and an
+// import() of a module already loaded still cost a lookup and a promise on
+// each - about a sixth of a stored page's time. Asked each time in
+// development, where the module runner hands back the edited module.
+let rscEntry: RscEntry | undefined
+
+export default {
+  fetch: (request: Request): Promise<Response> => {
+    if (rscEntry && !import.meta.env.DEV) return rscEntry.default(request)
+
+    return import.meta.viteRsc.loadModule<RscEntry>('rsc', 'index').then((rsc) => {
+      rscEntry = rsc
+
+      return rsc.default(request)
+    })
   },
 }
 `

@@ -6,6 +6,8 @@
  * closes the tab mid-stream ends it early. Only the engine holds the body, so
  * only the engine can say which happened, and when.
  */
+import { requestUrl } from './requestUrl.js'
+
 export interface ServedRequest {
   method: string
   /** The url's path, never its query string: a query carries what people typed. */
@@ -49,7 +51,7 @@ export async function observeServed(
 
     const served: ServedRequest = {
       method: request.method,
-      pathname: new URL(request.url).pathname,
+      pathname: requestUrl(request).pathname,
       status,
       durationMs: performance.now() - started,
       aborted,

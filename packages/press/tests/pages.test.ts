@@ -387,6 +387,17 @@ describe("a page's own fields", () => {
     ).toBe('About')
   })
 
+  test('are listed by the same rule a visit is served by', () => {
+    const pages = extended([], { now: () => '2026-12-19T12:00' })
+    const rows = [
+      page({ id: 1, slug: 'about' }),
+      page({ id: 2, slug: 'launch', publishAt: '2026-12-20T09:00' }),
+      page({ id: 3, slug: 'draft', published: false }),
+    ]
+
+    expect(rows.filter(pages.live).map((row) => row.slug)).toEqual(['about'])
+  })
+
   test('may not be press’s own', () => {
     expect(() =>
       definePages({
@@ -403,5 +414,28 @@ describe('a page started from another', () => {
     const { pages } = site()
 
     expect(pages.resource.duplicate).toEqual({ except: ['slug', 'published'] })
+  })
+
+  test('leaves out the app’s own fields it is told to', () => {
+    const pages = definePages({
+      blocks: [hero],
+      source: memorySource<PageRow & { publishAt?: string }, PageValues & { publishAt?: string }>(
+        [],
+        'id',
+        (id, values) => ({ id, ...values }),
+      ),
+      schema: z.object({ publishAt: z.string().optional() }),
+      duplicate: { except: ['publishAt'] },
+    })
+
+    expect(pages.resource.duplicate).toEqual({ except: ['slug', 'published', 'publishAt'] })
+  })
+
+  test('cannot be saved with its slug left empty, which would make it the home page', async () => {
+    const { pages } = site([page({ id: 1, slug: 'home', title: 'Home' })])
+    const parsed = await parse(pages.resource, submit({ title: 'Home (copy)', slug: '' }))
+
+    expect(parsed.ok).toBe(false)
+    expect(Object.keys(parsed.ok ? {} : parsed.errors)).toEqual(['slug'])
   })
 })

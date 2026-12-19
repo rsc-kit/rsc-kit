@@ -4197,8 +4197,13 @@ label). metadata: (page, metadata) => ({ ...metadata, openGraph, robots }) maps
 them onto the page's metadata. live: (page) => boolean is who a visitor is
 served, page.published by default, asked every request after the kept lookup,
 so a publish date goes live on the first visit after it; draft mode sees all.
-Duplicate on a page copies it with the slug empty and Published off: keep
-unpublished pages as layouts and duplicate one to start a page.
+A CDN keeps its copy past a publish date (nothing is saved then): schedule
+changed('press:pages') for each date in the app's queue, which purges it. A
+sitemap or menu filters with site.live, the same rule, never published.
+Duplicate on a page copies it with the slug empty and Published off (an empty
+slug is refused on save); definePages({ duplicate: { except: ['publishAt'] } })
+leaves out the app's own fields too. Keep unpublished pages as layouts and
+duplicate one to start a page.
 
 BLOCKS IN ANY RESOURCE: fields: { body: { blocks: [text, quote] } } on a
 z.array(z.any()) property gives it the block editor; draw it with

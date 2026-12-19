@@ -252,10 +252,43 @@ export const site = definePages({
 - The schema must describe itself as JSON Schema, as zod 4.2 and later do.
   Without that the form can't show the fields.
 
+### Publishing on a date
+
+`live` is asked on every visit, so the engine serves a scheduled page on
+time. A CDN in front keeps its copy, a 404 before the date or the page after
+an end date, until the copy expires or is purged. Nothing is saved when the
+date passes, so purge it then: schedule `changed('press:pages')` for each
+date in the app's job queue. It drops the engine's copy and, with a
+[CDN purge](/guides/edge-caching/#purging-a-cdn-when-data-changes), the CDN's.
+
+```ts
+import { changed } from '@rsc-kit/core/changed'
+
+await queue.sendAfter('pages-changed', {}, {}, page.publishAt)
+// the worker:
+await changed('press:pages')
+```
+
+### Listing pages
+
+A sitemap, a menu or an index lists the pages a visitor would be served.
+`site.live` is the rule `live` set, so a list never links to a 404:
+
+```ts title="src/app/sitemap.ts"
+export default async function sitemap() {
+  const { rows } = await pagesSource.list({ dir: 'asc', page: 1, perPage: 1000, filters: {}, searchable: [] }, { tenant: null })
+
+  return rows.filter(site.live).map((page) => ({ url: page.slug === 'home' ? '/' : `/${page.slug}` }))
+}
+```
+
 ### Starting a page from another
 
 **Duplicate** on a page opens a new page with its title, description, blocks
-and your own fields filled in. The slug is left empty and Published off. A
+and your own fields filled in. The slug is left empty and Published off, and
+a save refuses an empty slug, so a copy never becomes the home page. Fields of
+your own that belong to one page are left out with
+`duplicate: { except: ['publishAt'] }`. A
 site offers layouts this way: keep a few unpublished pages as starting points,
 and duplicate one to start a new page.
 

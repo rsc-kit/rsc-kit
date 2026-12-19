@@ -65,6 +65,11 @@ export interface PagesDefinition<Own extends object = None> {
    * draft mode sees every page whatever it answers.
    */
   live?: (page: PageRow & Own) => boolean
+  /**
+   * Fields a duplicate leaves empty, besides the slug and Published, which it
+   * always does: the app's own that belong to one page, such as a publish date.
+   */
+  duplicate?: { except: string[] }
   /** The slug served at the catch-all's root - the site's home page. home by default. */
   home?: string
   /** The sidebar's icon in the panel. */
@@ -292,7 +297,7 @@ export function definePages<Own extends object = None>(definition: PagesDefiniti
     },
     // A page started from another: an unpublished one kept as a layout is
     // how a site offers them. Its address is its own, and it starts a draft.
-    duplicate: { except: ['slug', 'published'] },
+    duplicate: { except: ['slug', 'published', ...(definition.duplicate?.except ?? [])] },
   })
 
   // The page at an address, live or not: whether a visitor is served it is
@@ -368,7 +373,14 @@ export function definePages<Own extends object = None>(definition: PagesDefiniti
     return definition.metadata ? definition.metadata(page, metadata) : metadata
   }
 
-  return { resource, Page, generateMetadata, middleware, find, blocks }
+  /**
+   * Whether a visitor is served a page, by the same rule find() uses - for
+   * anything that lists pages, a sitemap or a menu, so it never lists one
+   * that would 404. Draft mode is not asked: a list is for visitors.
+   */
+  const isLive = live as (page: PageRow & Own) => boolean
+
+  return { resource, Page, generateMetadata, middleware, find, live: isLive, blocks }
 }
 
 export type Pages = ReturnType<typeof definePages>

@@ -25,7 +25,9 @@ aot=${1:-}
 
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
-trap 'kill "${pid:-}" 2>/dev/null || true; rm -rf "$work"' EXIT
+# What the binary said, on any failure: a curl that exits early says only how
+# the connection ended, and the cause is in the server's log.
+trap 'status=$?; if [ "$status" != 0 ] && [ -f "$work/app/server.log" ]; then echo "--- server.log"; tail -50 "$work/app/server.log"; fi; kill "${pid:-}" 2>/dev/null || true; rm -rf "$work"' EXIT
 
 cd "$work"
 bun "$here/../packages/create/src/index.ts" app --yes --host=bun --no-git --no-install >/dev/null

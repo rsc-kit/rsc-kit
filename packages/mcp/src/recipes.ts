@@ -3929,6 +3929,10 @@ export default function ContactPage() {
 The form reads nothing from the request: the page stays static and is stored
 by the build. Do NOT add connection() or a Suspense boundary for it.
 
+A page may replace done for itself: <signup.Form done="You're on the list." />
+- one blueprint, each site's own thank-you. Absent, the blueprint's done
+shows; on a blueprint with redirect it is refused.
+
 CHECKS: the schema's constraints become the browser's (required, minlength,
 type="email", pattern), with the message under the field. The schema checks
 every submission on the server again, and handle() only gets values that

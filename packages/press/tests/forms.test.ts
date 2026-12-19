@@ -99,6 +99,21 @@ describe("a blueprint's form", () => {
     expect(sent).toEqual([])
   })
 
+  test("shows a page's own done in place of the blueprint's, and refuses one where it redirects", () => {
+    const signup = defineBlueprint({ name: 'f5d', form: schema, theme, handle: () => {}, done: 'On the list.' })
+    const done = (element: unknown) => (element as { props: { done?: string } }).props.done
+
+    expect(done(signup.Form({}))).toBe('On the list.')
+    expect(done(signup.Form({ done: "You're on the list! We'll tell you when it launches." }))).toBe(
+      "You're on the list! We'll tell you when it launches.",
+    )
+
+    const redirecting = defineBlueprint({ name: 'f5r', form: schema, theme, handle: () => {}, redirect: '/thanks' })
+
+    expect(done(redirecting.Form({}))).toBeUndefined()
+    expect(() => redirecting.Form({ done: 'Thanks' })).toThrow('redirects')
+  })
+
   test('is refused a name that is not a url segment, both done and redirect, and a field its trap would shadow', () => {
     expect(() => defineBlueprint({ name: 'Contact Us', form: schema, theme, handle: () => {} })).toThrow(
       'lowercase letters, digits and dashes',

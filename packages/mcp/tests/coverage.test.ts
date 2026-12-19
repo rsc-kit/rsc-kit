@@ -486,6 +486,12 @@ const FACTS: Fact[] = [
     why: "only a compiled binary meets it, and a Laravel app's renderer is not usually shipped as one, so the skill does not teach compiling",
   },
   {
+    fact: "a page passes done to a blueprint's Form to replace the blueprint's done for itself; refused where the blueprint redirects",
+    recipe: /A page may replace done for itself: <signup\.Form done=/,
+    guide: /A page can say its own `done`, for that page alone/,
+    boost: '<signup.Form done=',
+  },
+  {
     fact: "press ships its client components compiled by the React Compiler, and an app's compiler skips node_modules, so nothing is added to its sources for press",
     recipe: /do not add press to its sources/,
     guide: /nothing to add to the compiler's sources for it/,

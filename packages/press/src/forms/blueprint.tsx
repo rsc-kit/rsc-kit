@@ -112,6 +112,12 @@ export interface BlueprintFormProps {
   values?: object
   /** The record's key: the form then updates it rather than creating one. */
   id?: string | number
+  /**
+   * What the visitor reads once it is sent, in place of the blueprint's
+   * `done`, for this page alone: the same sign-up thanking each site in its
+   * own words. Refused on a blueprint that redirects.
+   */
+  done?: string
 }
 
 /**
@@ -295,10 +301,16 @@ export function defineBlueprint(
 
   const { theme } = definition
 
-  function Form({ values, id }: BlueprintFormProps) {
+  function Form({ values, id, done: said }: BlueprintFormProps) {
     if (!theme) {
       throw new Error(
         `[forms] the blueprint ${name} has no theme to draw <${name}.Form /> with: theme: shadcn, from '@rsc-kit/press/shadcn'`,
+      )
+    }
+
+    if (said !== undefined && definition.redirect !== undefined) {
+      throw new Error(
+        `[forms] <${name}.Form done=... /> is given a message, and the blueprint ${name} redirects; a sent form shows one or goes to the other`,
       )
     }
 
@@ -317,7 +329,7 @@ export function defineBlueprint(
     const key = editing ? String(id) : null
     const done =
       definition.redirect === undefined
-        ? (definition.done ?? (editing ? 'Saved.' : 'Thank you. It was sent.'))
+        ? (said ?? definition.done ?? (editing ? 'Saved.' : 'Thank you. It was sent.'))
         : undefined
     // Facts and editing settled here, as the save settles them. Without
     // facts to ask for, the form is drawn at once.

@@ -330,6 +330,15 @@ export const signup = defineBlueprint({
 
 A form has `done` or `redirect`, not both.
 
+A page can say its own `done`, for that page alone. One sign-up form used by
+many sites thanks each in its own words:
+
+```tsx
+<signup.Form done="You're on the list! We'll email you when we launch." />
+```
+
+Without it the blueprint's `done` shows. A blueprint that redirects refuses it.
+
 ## In an admin panel
 
 A resource takes the blueprint as its `form`, and its create and edit pages are

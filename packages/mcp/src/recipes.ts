@@ -2788,8 +2788,9 @@ also the OLDEST rsc-kit runs on: an older one (3.0.0 included) stops the build
 with "nitro X is older than 3.0.261211-rc"; fix the pin and install again.
 
 Native dependencies (sharp, bcrypt, better-sqlite3, @prisma/client, puppeteer,
-...) are external to the server bundles by default; Nitro traces them into
-.output/server/node_modules with their binaries. Add one:
+...) are external to the server bundles by default; Nitro traces the ones the
+server IMPORTS into .output/server/node_modules with their binaries - one only
+installed (playwright for e2e tests, sharp for a script) is not copied. Add one:
 rscKit({ serverExternalPackages: ['@acme/native'] }). Same as Next's option.
 A compiled binary (bun run compile) carries those packages and writes them to
 disk on its first start, to $RSC_KIT_RUNTIME_DIR/<hash>/ (default: beside the
@@ -2799,7 +2800,8 @@ directory is safe to share: a later start writes nothing, two at once do not
 clash, and each version has its own hash folder (one untouched for a day is
 removed). What goes to disk: packages with a .node/.wasm (or os/cpu), packages
 depending on them, their dependencies, and anything in serverExternalPackages
-(name a pure-JS package there when it reads files beside its own code); pure JS
+(name a pure-JS package there when it reads files beside its own code) - each
+only if the server imports it; pure JS
 stays bundled. Compiling for another platform (--target=bun-linux-x64 on a Mac)
 needs that platform's packages installed beside the build machine's:
 bun install --os=darwin --os=linux --cpu=arm64 --cpu=x64. Without them

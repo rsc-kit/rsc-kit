@@ -238,6 +238,9 @@ Only what has to be on disk goes there:
 - any package you name in `serverExternalPackages`, for one that reads a data
   file from beside its own code.
 
+Each of these only if the server imports it. A package that is only installed
+is not in the binary.
+
 Each goes with its whole folder, and its JavaScript runs from disk too, since
 that is how it knows where its files are. Everything else, the app and pure
 JavaScript packages like `tslib`, stays in the bundle. An app with no native

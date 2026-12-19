@@ -13,7 +13,7 @@ import {
   packageDir,
   packageEntryInGraph,
   polyfillsToTrace,
-  traceableByName,
+  tracedPackage,
 } from '../../src/clientPackages'
 
 let root: string
@@ -188,12 +188,6 @@ describe('a polyfill somewhere in the graph', () => {
     expect(packageEntryInGraph(nested, 'reflect-metadata')).toBe(realpathSync(join(polyfill, 'Reflect.js')))
     expect(packageEntryInGraph(nested, 'nothing-like-it')).toBeNull()
 
-    // Found for the polyfill, which is imported by file - and NOT named to
-    // the tracer, which resolves by name up the tree and cannot see into
-    // the store. Naming it there was "could not resolve `traceInclude`
-    // entry" once per build, for a package it traces through x509 anyway.
-    expect(traceableByName(['reflect-metadata', '@acme/webauthn', 'sharp'], nested)).toEqual(['@acme/webauthn'])
-
     // And kept outside the bundle by pattern, so the entry's import of it
     // evaluates before the chunk that checks for it. Bundled, it was merged
     // into that chunk, after tsyringe, and the server did not boot.
@@ -202,4 +196,18 @@ describe('a polyfill somewhere in the graph', () => {
     expect(patterns.map((p) => p.source)).toEqual(['reflect-metadata'])
     expect(patterns[0].test('/store/node_modules/reflect-metadata/Reflect.js')).toBe(true)
   })
+})
+
+// Nitro wraps each pattern the same way before matching an import or a path.
+test('a native package is matched where it is imported, and only there', () => {
+  const nitro = (pattern: RegExp) => new RegExp(`(?:^|[/\\\\]node_modules[/\\\\])(?:${pattern.source})(?:[/\\\\]|$)`)
+  const sharp = nitro(tracedPackage('sharp'))
+  const prisma = nitro(tracedPackage('@prisma/client'))
+
+  expect(sharp.test('sharp')).toBe(true)
+  expect(sharp.test('/app/node_modules/sharp/lib/index.js')).toBe(true)
+  expect(sharp.test('sharp-cli')).toBe(false)
+  expect(sharp.test('/app/node_modules/not-sharp/index.js')).toBe(false)
+  expect(prisma.test('@prisma/client/runtime')).toBe(true)
+  expect(nitro(tracedPackage('a.b')).test('axb')).toBe(false)
 })

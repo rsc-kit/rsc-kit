@@ -256,12 +256,13 @@ export function defineBlueprint(definition: SchemaBlueprintDefinition<FormSchema
     // facts to ask for, the form is drawn at once.
     const draw = (facts: Facts) => {
       const fields = settled(createFields(), { editing, facts })
-      const checks = browserChecks(schema, editing ? editable(fields) : fields, editing)
+      const drawn = editing ? editable(fields, values) : fields
+      const checks = browserChecks(schema, drawn, editing)
 
       return (
         <Draw
           action={submitForm.bind(null, name, key)}
-          fields={editing ? editable(fields) : fields}
+          fields={drawn}
           values={valuesFor(fields, values)}
           submit={definition.submit ?? (editing ? 'Save' : 'Send')}
           {...(sections.length > 0 ? { sections } : {})}
@@ -349,13 +350,22 @@ export function valuesFor(fields: Field[], values: object | undefined, inBlocks 
 
 /**
  * The fields as an edit draws them: a write-only one is not required there,
- * since leaving it empty is how it is kept.
+ * since leaving it empty is how it is kept. Given the record, a secret says
+ * whether it holds one - `stored`, a yes or no - and nothing more of it.
  */
-export function editable(fields: Field[]): Field[] {
+export function editable(fields: Field[], record?: object): Field[] {
+  const values = record as Record<string, unknown> | undefined
+
   return fields.map((field) => {
     if (field.blocks)
       return { ...field, blocks: field.blocks.map((block) => ({ ...block, fields: editable(block.fields) })) }
 
-    return field.writeOnly && field.required ? { ...field, required: false } : field
+    const drawn = field.writeOnly && field.required ? { ...field, required: false } : field
+
+    if (field.type !== 'secret' || !values) return drawn
+
+    const had = values[field.name]
+
+    return { ...drawn, stored: had !== undefined && had !== null && had !== '' }
   })
 }

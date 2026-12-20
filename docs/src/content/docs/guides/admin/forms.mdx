@@ -56,7 +56,7 @@ fields: {
 
 | Key | What it does |
 | --- | --- |
-| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `date`, `datetime`, `file`, `image`, `blocks`, `list` or `custom`. |
+| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `date`, `datetime`, `file`, `image`, `blocks`, `list`, `custom` or `secret`. |
 | `label` | The field's label, when the humanized name is not the word. |
 | `description` | Help under the field. |
 | `required` | Required, for a schema that cannot say so, or a condition: required only while it holds. |
@@ -64,6 +64,7 @@ fields: {
 | `relation`, `where` | Another resource, offered as a select, and narrowed by the form's other fields. See [Relations](#relations). |
 | `storage`, `accept`, `maxSize` | An upload. See [Files and images](/guides/admin/uploads/). |
 | `writeOnly` | A password, a token: saved, never told to a plugin, and never sent back to the edit form. See [below](#fields-that-are-only-written). A schema says the same with `.meta({ writeOnly: true })`. |
+| `type: 'secret'` | A credential: an API key, a signing secret, an SMTP password. Write-only, drawn as a password with Set or Not set and a Clear. See [Secret fields](#secret-fields). |
 | `component`, `layout` | A field you draw yourself. See [below](#a-field-you-draw-yourself). |
 | `blocks` | The kinds a `blocks` field offers. See [Pages from blocks](/guides/pages/). |
 | `fields` | A list's row fields, said the same way. See [Rows of the same fields](#rows-of-the-same-fields). |
@@ -201,6 +202,66 @@ new, and its write-only fields are what was typed.
 
 A blueprint on a page of your own has no record to read, so inside its blocks
 a write-only value is still sent to the form: one left out would be lost.
+
+## Secret fields
+
+An API key, a webhook's signing secret, an SMTP password: a value the form
+takes and never shows again.
+
+```ts
+defineResource<Mailer>()({
+  // ...
+  form: z.object({
+    name: z.string(),
+    apiKey: z.string().min(20).nullable().optional(),
+  }),
+  fields: { apiKey: { type: 'secret', label: 'API key' } },
+})
+```
+
+- **An edit says whether one is stored, never what.** The field is a password
+  input that starts empty, with Set or Not set under it, and an eye to show
+  what is being typed.
+- **Left empty, it keeps what is stored**: `update` is not given the field.
+- **Clear empties it**: the field is saved as `null` where the schema takes
+  one, `''` where it does not - whatever was typed beside it. A schema that
+  requires the field refuses that, so a required secret is replaced, never
+  cleared.
+- **On a create**, empty is no value, and the schema says whether that will do.
+- **Nothing that shows a record may name one**: a column, and so the CSV
+  export, a filter, or the resource's `title` naming a secret is refused when
+  the resource is defined.
+- **A plugin is not told it**: `onChange` gets the saved values without the
+  field, as it does any write-only field - it learns the key changed, not the
+  key.
+
+The same field in a [blueprint](/guides/blueprints/) works the same on a page
+of your own: hand `<settings.Form id={...} values={record} />` the record as it
+is, and the form reads only whether the secret has a value.
+
+```ts
+export const smtp = defineBlueprint({
+  name: 'smtp',
+  form: z.object({ host: z.string(), password: z.string().nullable().optional() }),
+  fields: { password: { type: 'secret' } },
+  update: async (values, key) => saveSmtp(key, values),
+})
+```
+
+Its words are the panel's [`messages`](/guides/admin/translating/):
+`secretSet`, `secretNotSet`, `secretKeep` (the empty input's placeholder),
+`secretClear` and `showPassword`.
+
+### What the browser is never sent
+
+The stored value is not in the input, not in the form's values, not in a
+hidden input, and not in the props the page hands the form: the field crosses
+with `stored: true` or `false`, and nothing else of the record. It is checked
+on the server only - its pattern and lengths stay out of the schema the
+browser checks against, and out of the input's attributes. Clear posts
+`press-clear` with the field's name. A secret is a field of the form, not of
+a block or a list's rows: either is saved whole, so the value would have to
+go to the browser to come back.
 
 ## A field you draw yourself
 

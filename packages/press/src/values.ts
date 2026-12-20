@@ -16,6 +16,12 @@ export const isToken = (value: string): boolean => value.startsWith(UPLOAD_TOKEN
 export const UPLOAD_TOKEN = 'press-upload:'
 
 /**
+ * The name a secret field's Clear posts under, its value the field's name:
+ * the one way to empty a secret, since leaving it empty keeps what is stored.
+ */
+export const CLEAR_SECRET = 'press-clear'
+
+/**
  * A submitted form's values as the schema expects them, by its fields: a
  * resource's, a public form's, a block's. A checkbox that is off is not in
  * FormData at all, so a toggle is whether its name arrived; an empty optional
@@ -58,6 +64,9 @@ export function valuesFrom(target: { fields: Field[] }, form: FormData, editing 
       if (field.type === 'file' || field.type === 'image') return fileFrom(field, form)
       if (field.type === 'custom') return customFrom(field, form)
       if (field.multiple) return [[field.name, picksFrom(field, form)]]
+      // Cleared: emptied whatever was typed, null where the schema takes one.
+      if (field.type === 'secret' && form.getAll(CLEAR_SECRET).includes(field.name))
+        return [[field.name, field.nullable ? null : '']]
 
       const value = made.get(field.name) ?? form.get(field.name)
 

@@ -1,5 +1,8 @@
 import type { ComponentType } from 'react'
+import type { PanelLink } from './admin/panel.js'
+import { isRange, satisfies } from './range.js'
 import type { Resource, Tenant } from './resource.js'
+import { version } from './version.js'
 
 /** What happened to a record, told to every plugin after it happened. */
 export interface RecordChange {
@@ -41,6 +44,25 @@ export interface PanelPlugin {
    * already written, and the person saving it is not the plugin's audience.
    */
   onChange?: (change: RecordChange) => void | Promise<void>
+  /**
+   * Links in the panel's sidebar, after the panel's own `nav` and in the
+   * order the plugins were given, read as the panel's are: a relative href
+   * is under the panel - at the visitor's tenant in a panel under
+   * '/[team]/admin' - and one starting with / or a scheme is as it is. A
+   * visitor the panel's authorize refuses sees none of them.
+   *
+   * The page a link opens is the app's to mount, as any page under the
+   * panel's folder is: the plugin exports it, and the app's
+   * src/app/admin/reports/page.tsx is `export { default } from 'the-plugin/reports'`.
+   */
+  nav?: PanelLink[]
+  /**
+   * The versions of press it was written for, as a package.json range:
+   * '^0.65', '>=0.65.0 <0.70.0', '^0.65 || ^1'. definePanel refuses to start
+   * with a plugin whose range the installed press is not in, rather than
+   * leave it to fail on the first page that reaches what changed.
+   */
+  press?: string
 }
 
 /**
@@ -50,6 +72,24 @@ export interface PanelPlugin {
  */
 export function definePlugin<Plugin extends PanelPlugin>(plugin: Plugin): Plugin {
   return plugin
+}
+
+/**
+ * Refuses a plugin written for another press, and a range that does not read
+ * as one. A prerelease of press is below its release: 0.66.0-rc.1 is not in
+ * '^0.66'. See range.ts for what a range may say.
+ */
+export function supported(plugin: PanelPlugin, running: string = version): void {
+  const range = plugin.press
+
+  if (range === undefined) return
+  if (typeof range !== 'string' || !isRange(range)) {
+    throw new Error(
+      `[press] the plugin ${plugin.name} says it needs press ${JSON.stringify(range)}, which is not a range press reads: ` +
+        "'^0.65', '~0.65.1', '>=0.65.0', '0.65.2', joined with ||",
+    )
+  }
+  if (!satisfies(running, range)) throw new Error(`[press] ${plugin.name} needs press ${range}; this is ${running}`)
 }
 
 /** Every plugin's onChange, in the order the plugins were given. */

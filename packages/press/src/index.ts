@@ -48,6 +48,7 @@ export type { Block, BlockDefinition, BlockValue } from './blocks.js'
 export { memorySource } from './memory.js'
 export { perTenant } from './tenant.js'
 export { definePlugin } from './plugin.js'
+export { version } from './version.js'
 export type { PanelPlugin, RecordChange, Widget } from './plugin.js'
 export { memoryInstallations, manifestProblems, publicHttps } from './installable.js'
 export type {

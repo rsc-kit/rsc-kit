@@ -157,6 +157,7 @@ export type FieldType =
   | 'file'
   | 'image'
   | 'custom'
+  | 'secret'
 
 /**
  * What a custom field's component is given. Its value is any JSON - an
@@ -403,6 +404,12 @@ export interface Field {
    * own word for it. A plugin told of the change is not told this field.
    */
   writeOnly?: boolean
+  /**
+   * A secret field on an edit: whether the record holds a value. The value
+   * itself never reaches the form - this is all the browser is told. Set by
+   * press; absent on a create.
+   */
+  stored?: boolean
   /**
    * In a list's rows, a select whose value one row picked is not offered to
    * the others, and a save with two the same is refused.
@@ -1225,6 +1232,19 @@ export function defineResource<Row>() {
         throw new Error(`[press] ${definition.name}: precognitive names ${unchecked}, which the form does not have`)
     }
 
+    const built = definition
+      .table(columns<Row>())
+      .map((column) => column.build())
+      .map((column) => (definition.locale && !column.locale ? { ...column, locale: definition.locale } : column))
+
+    shownNoSecret(
+      definition.name,
+      createFields(),
+      built.map((column) => column.key),
+      (definition.filters ?? []).map((declared) => (typeof declared === 'string' ? declared : declared.key)),
+      definition.title,
+    )
+
     return {
       name: definition.name,
       label: definition.label ?? humanize(definition.name),
@@ -1233,10 +1253,7 @@ export function defineResource<Row>() {
       key: definition.key,
       title: definition.title,
       source: source as Resource<Row>['source'],
-      columns: definition
-        .table(columns<Row>())
-        .map((column) => column.build())
-        .map((column) => (definition.locale && !column.locale ? { ...column, locale: definition.locale } : column)),
+      columns: built,
       get filters() {
         return filters()
       },
@@ -1267,6 +1284,30 @@ export function defineResource<Row>() {
   }
 
   return define
+}
+
+/**
+ * A secret is written and never read back, so nothing that shows a record
+ * may name one: not a column - nor the CSV, which is the columns - not a
+ * filter, which would answer whether a guess is right, and not the title the
+ * breadcrumbs and relations show.
+ */
+function shownNoSecret(owner: string, fields: Field[], columns: string[], filters: string[], title: string): void {
+  const secrets = new Set(fields.filter((field) => field.type === 'secret').map((field) => field.name))
+  const named = (where: string, name: string | undefined) => {
+    if (name !== undefined && secrets.has(name))
+      throw new Error(`[press] ${owner}'s ${name} is a secret field, and ${where} would show it`)
+  }
+
+  named(
+    'a column',
+    columns.find((key) => secrets.has(key)),
+  )
+  named(
+    'a filter',
+    filters.find((key) => secrets.has(key)),
+  )
+  named('the title', title)
 }
 
 /** A field as the app says it, over what the schema said. */
@@ -1363,6 +1404,8 @@ function applied(override: FieldOverride | undefined): Partial<Field> {
   return {
     ...(override.relation ? { type: 'select' as FieldType } : {}),
     ...rest,
+    // A secret is a write-only field drawn as one: never sent back, kept when left empty, never told.
+    ...(override.type === 'secret' ? { writeOnly: true } : {}),
     ...(typeof required === 'boolean' ? { required } : required ? { required: false, requiredWhen: required } : {}),
     ...(options ? { options: options.map(optionOf) } : {}),
     ...(blocks
@@ -1414,6 +1457,17 @@ function withSchemas(field: Field, override: FieldOverride | undefined): Field {
 
   if (!override?.blocks?.length)
     throw new Error(`[press] the blocks field ${field.name} needs blocks: [...] - the kinds it offers`)
+
+  // A blueprint drawn on a page of the app's sends a block's write-only values
+  // back to the form, since nothing there can say what the block held.
+  for (const block of override.blocks) {
+    const secret = block.fields.find((inner) => inner.type === 'secret')
+
+    if (secret)
+      throw new Error(
+        `[press] the block ${block.name} in ${field.name} has the secret field ${secret.name}; a secret is a field of the form, not of a block`,
+      )
+  }
 
   schemasOf.set(field, new Map(override.blocks.map((block) => [block.name, block.schema])))
 

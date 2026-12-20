@@ -306,6 +306,65 @@ describe('the layout', () => {
     expect((await visit(() => resolved(shell.nav))).props.items).toEqual([])
   })
 
+  test("lists each plugin's links after the app's, in plugin order, by the same rules, and none to a visitor refused", async () => {
+    let allowed = true
+    const panel = definePanel({
+      theme: reading,
+      path: '/h-plugin-links',
+      resources: [categories()],
+      authorize: () => allowed,
+      nav: [{ label: 'Settings', href: 'settings' }],
+      plugins: [
+        definePlugin({ name: 'reports', nav: [{ label: 'Reports', href: 'reports' }] }),
+        definePlugin({
+          name: 'help',
+          nav: [
+            { label: 'Help', href: '/help' },
+            { label: 'Status', href: 'https://status.example.com' },
+          ],
+        }),
+      ],
+    })
+    const shell = (panel.Layout({ children: null }) as ReactElement<{ nav: ReactElement; crumbs: ReactElement }>).props
+    const [nav, crumbs] = await visit(async () => [await resolved(shell.nav), await resolved(shell.crumbs)])
+
+    expect((nav!.props.items as NavItem[]).map(({ label, href, kind }) => [label, href, kind])).toEqual([
+      ['Dashboard', '/h-plugin-links', 'dashboard'],
+      ['Categories', '/h-plugin-links/categories', 'resource'],
+      ['Settings', '/h-plugin-links/settings', 'link'],
+      ['Reports', '/h-plugin-links/reports', 'link'],
+      ['Help', '/help', 'link'],
+      ['Status', 'https://status.example.com', 'link'],
+    ])
+    expect(crumbs!.props.labels).toEqual({ settings: 'Settings', reports: 'Reports', categories: 'Categories' })
+
+    allowed = false
+
+    expect((await visit(() => resolved(shell.nav))).props.items).toEqual([])
+  })
+
+  test("puts a plugin's relative link under the visitor's tenant in a panel with one in its url", async () => {
+    const panel = definePanel({
+      theme: reading,
+      path: '/[team]/h-plugin-team',
+      resources: [categories()],
+      tenancy: { tenants: () => [acme], param: 'team' },
+      plugins: [definePlugin({ name: 'reports', nav: [{ label: 'Reports', href: 'reports' }] })],
+    })
+    const shell = (
+      panel.Layout({ children: null, params: Promise.resolve({ team: 'acme' }) }) as ReactElement<{
+        nav: ReactElement
+      }>
+    ).props
+    const nav = await withRequest(new Request('http://panel.test/acme/h-plugin-team'), () =>
+      withCache(() => resolved(shell.nav)),
+    )
+
+    expect((nav.props.items as NavItem[]).find((item) => item.label === 'Reports')?.href).toBe(
+      '/acme/h-plugin-team/reports',
+    )
+  })
+
   test('asks the app once per request who the visitor is and what is installed, however many parts draw', async () => {
     const asked = { authorize: 0, about: 0, current: 0, tenants: 0, installed: 0 }
     const store = memoryInstallations('h-once')

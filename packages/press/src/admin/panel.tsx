@@ -28,6 +28,7 @@ import {
 } from './actions.js'
 import { digestOf, fetchManifest, RESERVED, scopeWords } from '../installable.js'
 import type { Installs } from '../installable.js'
+import { supported } from '../plugin.js'
 import type { PanelPlugin } from '../plugin.js'
 import {
   allowOf,
@@ -253,6 +254,10 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   const path = definition.path ?? '/admin'
   const title = definition.title ?? 'Admin'
   const plugins = definition.plugins ?? []
+
+  // First: a plugin written for another press may fail every check after this one, and say less.
+  for (const plugin of plugins) supported(plugin)
+
   const resources = [...definition.resources, ...plugins.flatMap((plugin) => plugin.resources ?? [])]
   const pages = {
     ...(definition.login !== undefined ? { login: definition.login } : {}),
@@ -473,7 +478,8 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   const to = (base: string, ...parts: string[]) => [base, ...parts].join('/')
   const duplicateHref = (base: string, resource: Resource, id: string) =>
     `${to(base, resource.name, 'new')}?${new URLSearchParams({ from: id })}`
-  const links = definition.nav ?? []
+  // The app's links, then each plugin's in the order the plugins were given.
+  const links = [...(definition.nav ?? []), ...plugins.flatMap((plugin) => plugin.nav ?? [])]
   const outside = (href: string) => href.startsWith('/') || /^[a-z][a-z\d+.-]*:/i.test(href)
   const hrefOf = (base: string, link: PanelLink) =>
     outside(link.href) ? link.href : to(base, link.href.replace(/^\.\//, ''))
@@ -1643,7 +1649,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     return (
       <theme.Form
         action={saveRecord.bind(null, base, resource.name, id)}
-        fields={editable(editFields)}
+        fields={editable(editFields, record)}
         values={valuesFor(editFields, record, true)}
         record={id}
         {...uploadsOf(base, resource, id)}
@@ -1889,7 +1895,8 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     if (!(await mayEditTenant(visitAt(base), tenant))) notFound()
 
     const messages = await words(base)
-    const fields = settled(fieldsOfTenant(profile), { editing: true, facts: await facts(context) })
+    const values = await profile.values(tenant)
+    const fields = editable(settled(fieldsOfTenant(profile), { editing: true, facts: await facts(context) }), values)
     const checks = browserChecks(profile.form, fields, true)
 
     return (
@@ -1901,7 +1908,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         <theme.Form
           action={updateTenant.bind(null, base)}
           fields={fields}
-          values={valuesFor(fields, await profile.values(tenant))}
+          values={valuesFor(fields, values)}
           record={tenant.id}
           {...(checks ? { checks } : {})}
           submit={messages.saveChanges}

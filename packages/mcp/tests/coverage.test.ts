@@ -919,6 +919,20 @@ const FACTS: Fact[] = [
     why: 'Boost follows the release that carries it',
   },
   {
+    fact: "an admin panel's tenancy.register path that the panel's own path could match (/admin/new beside /admin/[team]) throws at definePanel, naming the segment it would fill",
+    recipe: /NO url the panel's path could match/,
+    guide: /naming the segment it would fill/,
+    boost: null,
+    why: 'Boost follows the release that carries it',
+  },
+  {
+    fact: "a tenant form's create and update values are typed from its schema, and an image field uploads with the form when its storage has put; presign is refused",
+    recipe: /values are TYPED from\s+form/,
+    guide: /A storage that uploads from the browser\s+\(`presign`\) is refused/,
+    boost: null,
+    why: 'Boost follows the release that carries it',
+  },
+  {
     fact: "an admin panel refuses a current tenant that is not one of the visitor's",
     recipe: /refuses a current\s+tenant that is not in tenants\(\)/,
     guide: /is not one of the visitor's own/,

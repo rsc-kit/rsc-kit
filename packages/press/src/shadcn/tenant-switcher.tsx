@@ -31,7 +31,7 @@ function TenantAvatar({ tenant }: { tenant: Tenant }) {
 
 /** The sidebar's header in a panel with tenants: who you are working for, and the others you could be. */
 export function TenantSwitcher({ tenants, current, label, choose, register, profile }: TenantSwitcherProps) {
-  const { isMobile } = useSidebar()
+  const { isMobile, setOpenMobile } = useSidebar()
   const [pending, start] = useTransition()
 
   return (
@@ -84,16 +84,22 @@ export function TenantSwitcher({ tenants, current, label, choose, register, prof
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
                   {profile && (
-                    <DropdownMenuItem className="gap-2 p-2" render={<Link href={profile.href as never} />}>
-                      <div className="flex size-6 items-center justify-center rounded-md border">
+                    <DropdownMenuItem
+                      className="gap-2 p-2"
+                      render={<Link href={profile.href as never} onClick={() => isMobile && setOpenMobile(false)} />}
+                    >
+                      <div className="flex size-8 items-center justify-center rounded-lg border">
                         <Settings className="size-4" />
                       </div>
                       <span className="flex-1 truncate">{profile.label}</span>
                     </DropdownMenuItem>
                   )}
                   {register && (
-                    <DropdownMenuItem className="gap-2 p-2" render={<Link href={register.href as never} />}>
-                      <div className="flex size-6 items-center justify-center rounded-md border">
+                    <DropdownMenuItem
+                      className="gap-2 p-2"
+                      render={<Link href={register.href as never} onClick={() => isMobile && setOpenMobile(false)} />}
+                    >
+                      <div className="flex size-8 items-center justify-center rounded-lg border">
                         <Plus className="size-4" />
                       </div>
                       <span className="flex-1 truncate text-muted-foreground">{register.label}</span>

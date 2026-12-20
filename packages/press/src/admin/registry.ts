@@ -14,6 +14,7 @@ import type {
   Resource,
   SourceContext,
   Tenant,
+  ValuesOf,
 } from '../resource.js'
 import type { Facts } from '../conditions.js'
 
@@ -25,13 +26,20 @@ import type { Facts } from '../conditions.js'
 export type PanelParams = Record<string, string>
 
 /** A tenant's form: its schema, as a resource's, and what the schema cannot say about each field. */
-interface TenantForm {
+interface TenantForm<Schema extends FormSchema = FormSchema> {
   /** The page's heading, and the switcher's link to it. */
   title?: string
-  /** Any Standard Schema of an object: it checks every submission, on the server. */
-  form: FormSchema
-  /** Labels, descriptions and controls the schema cannot say. */
-  fields?: Record<string, FieldOverride | undefined>
+  /**
+   * Any Standard Schema of an object: it checks every submission, on the
+   * server, and its output is the values create() and update() are handed.
+   */
+  form: Schema
+  /**
+   * Labels, descriptions and controls the schema cannot say. A file or image
+   * field's storage is `put`, uploaded with the form: one with `presign` is
+   * for a resource's form.
+   */
+  fields?: Partial<Record<keyof ValuesOf<Schema> & string, FieldOverride>>
 }
 
 /**
@@ -39,7 +47,7 @@ interface TenantForm {
  * Mounted by the app at `path`, outside the panel's folder - a visitor with
  * no tenant has no panel to be in.
  */
-export interface TenantRegistration extends TenantForm {
+export interface TenantRegistration<Schema extends FormSchema = FormSchema> extends TenantForm<Schema> {
   /**
    * Where the app mounted `panel.RegisterTenant`: '/teams/new'. Outside the
    * panel's path, and without the tenant's segment; any other segment of the
@@ -47,7 +55,7 @@ export interface TenantRegistration extends TenantForm {
    */
   path: string
   /** Create it, the visitor its member, and answer it: the visitor lands in it. */
-  create: (values: Record<string, any>) => Tenant | Promise<Tenant>
+  create(values: ValuesOf<Schema>): Tenant | Promise<Tenant>
   /**
    * Whether this visitor may create one. Asked by the page, the switcher's
    * link and the action alike; only a literal true allows, and one that
@@ -57,16 +65,16 @@ export interface TenantRegistration extends TenantForm {
 }
 
 /** The current tenant's own settings: a page under the panel, at `${path}/tenant`. */
-export interface TenantProfile extends TenantForm {
+export interface TenantProfile<Schema extends FormSchema = FormSchema> extends TenantForm<Schema> {
   /** The tenant's values as the form starts from them. */
-  values: (tenant: Tenant) => object | Promise<object>
+  values(tenant: Tenant): Partial<ValuesOf<Schema>> | Promise<Partial<ValuesOf<Schema>>>
   /** Save them. The tenant is the visitor's current one, never one the browser named. */
-  update: (tenant: Tenant, values: Record<string, any>) => void | Promise<void>
+  update(tenant: Tenant, values: ValuesOf<Schema>): void | Promise<void>
   /** Whether this visitor may edit this tenant: only a literal true allows. Anyone in it, unless said. */
   authorize?: (tenant: Tenant) => boolean | Promise<boolean>
 }
 
-interface TenancyOf {
+interface TenancyOf<Register extends FormSchema, Profile extends FormSchema> {
   /** What a tenant is called in the switcher: 'Team', 'Store', 'Workspace'. */
   label?: string
   /** The tenants this visitor belongs to. */
@@ -75,9 +83,9 @@ interface TenancyOf {
    * A page to create a tenant. A signed-in visitor with none is sent there
    * instead of the panel's 404, and the switcher offers it.
    */
-  register?: TenantRegistration
+  register?: TenantRegistration<Register>
   /** A page to edit the current tenant, linked from the switcher. */
-  profile?: TenantProfile
+  profile?: TenantProfile<Profile>
 }
 
 /**
@@ -86,7 +94,10 @@ interface TenancyOf {
  * in its session or a cookie, and the panel asks it. A tenant the url names
  * is a claim like any other: it is one of `tenants()` or the panel is a 404.
  */
-export type Tenancy = TenancyOf &
+export type Tenancy<Register extends FormSchema = FormSchema, Profile extends FormSchema = FormSchema> = TenancyOf<
+  Register,
+  Profile
+> &
   (
     | {
         /**

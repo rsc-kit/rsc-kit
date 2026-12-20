@@ -38,7 +38,7 @@ export const english = {
   newTenantDescription: 'Name it, and you can start working in it.',
   newTenantSubmit: 'Create',
   /** The switcher's link to the current tenant's settings, and that page's heading, when the profile gives no title. */
-  tenantProfile: 'Settings',
+  tenantProfile: 'Team settings',
   tenantProfileDescription: 'Everything about {tenant}.',
   tenantSaved: 'Saved.',
   newRecord: 'New {singular}',

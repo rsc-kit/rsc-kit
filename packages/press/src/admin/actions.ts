@@ -632,14 +632,19 @@ export const registerTenant = registering
   .input(formData)
   .handler(async ({ input: form, ctx: { panel, register } }) => {
     const tenancy = panel.tenancy!
+    // A logo uploads with the form, kept by the field's storage as it is
+    // read; a create that then fails leaves no file behind.
+    const stored: StoredUpload[] = []
     const parsed = await parse({ schema: register.form, fields: fieldsOfTenant(register) }, form, {
       current: null,
+      form: 'tenant:register',
+      stored,
       messages: await panel.messages(panel.params),
     })
 
     if (!parsed.ok) return fieldErrors(parsed.errors)
 
-    const tenant = await register.create(parsed.values as Record<string, unknown>)
+    const tenant = await keepingOnlyIfSaved(stored, () => register.create(parsed.values as Record<string, unknown>))
     const to = pathAt(
       panel.path,
       tenancy.param === undefined ? panel.params : { ...panel.params, [tenancy.param]: tenant.id },
@@ -651,6 +656,17 @@ export const registerTenant = registering
     revalidate('all' as never)
     redirect(to as never)
   })
+
+/** The save, with the files its form stored discarded if it throws - unless it wrote first and said so. */
+async function keepingOnlyIfSaved<T>(stored: StoredUpload[], save: () => T | Promise<T>): Promise<T> {
+  try {
+    return await save()
+  } catch (error) {
+    if (!(error instanceof WrittenError)) await discard(stored)
+
+    throw error
+  }
+}
 
 /**
  * The current tenant's settings, saved. Which tenant is never posted: it is
@@ -667,13 +683,21 @@ export const updateTenant = inPanel
     if (!profile || !context?.tenant || !(await mayEditTenant(panel, context.tenant)))
       throw new ServerAuthorizationError('[press] not allowed')
 
+    const tenant = context.tenant
+    const stored: StoredUpload[] = []
+    // What it has now: a logo left as it was is kept, not cleared.
     const parsed = await parse({ schema: profile.form, fields: fieldsOfTenant(profile) }, form, {
+      current: { ...(await profile.values(tenant)) },
+      tenant,
+      record: tenant.id,
+      form: 'tenant:profile',
+      stored,
       messages: await wordsAt(path),
     })
 
     if (!parsed.ok) return fieldErrors(parsed.errors)
 
-    await profile.update(context.tenant, parsed.values as Record<string, unknown>)
+    await keepingOnlyIfSaved(stored, () => profile.update(tenant, parsed.values as Record<string, unknown>))
     await flash((await wordsAt(path)).tenantSaved)
     // The switcher shows the tenant's name, in the layout.
     revalidate('all' as never)

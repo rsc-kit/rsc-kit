@@ -151,9 +151,12 @@ async function body(element: ReactElement, name: string): Promise<unknown> {
 
 /** The form a page drew, under its heading. */
 async function formOf(page: Promise<unknown>): Promise<FormProps> {
-  const drawn = (await page) as ReactElement<{ children: ReactElement<FormProps> }>
+  let drawn = (await page) as ReactElement<{ children: ReactElement }>
 
-  return drawn.props.children.props
+  // Past a frame around the page - the registration's Bare - to its heading.
+  while (drawn.type !== theme.Page) drawn = drawn.props.children as ReactElement<{ children: ReactElement }>
+
+  return (drawn.props.children as ReactElement<FormProps>).props
 }
 
 const registrationPage = (setup: ReturnType<typeof setUp>, url = setup.registerPath) =>
@@ -331,11 +334,205 @@ describe('registering a tenant', () => {
       }) as Tenancy
 
     expect(() => definePanel({ theme, path: '/v1', resources: [], tenancy: tenancy('/v1/new') })).toThrow(
-      'inside the panel',
+      'is also a url of the panel at /v1',
     )
     expect(() =>
       definePanel({ theme, path: '/[team]/v2', resources: [], tenancy: tenancy('/[team]/new', 'team') }),
     ).toThrow('names the tenant')
+  })
+})
+
+describe('a registration path the panel could also reach', () => {
+  const tenancy = (path: string) =>
+    ({ tenants: () => [], param: 'team', register: { path, form: teamForm, create: () => acme } }) as Tenancy
+
+  test("is refused beside a tenant segment at the same depth: /c1/new would be a team named 'new'", () => {
+    expect(() => definePanel({ theme, path: '/c1/[team]', resources: [], tenancy: tenancy('/c1/new') })).toThrow(
+      'is also a url of the panel at /c1/[team] with [team] = new',
+    )
+  })
+
+  test("is refused where a tenant's resource page would be: /teams/admin under /[team]/admin", () => {
+    expect(() => definePanel({ theme, path: '/[team]/c2', resources: [], tenancy: tenancy('/teams/c2/new') })).toThrow(
+      'with [team] = teams',
+    )
+  })
+
+  test('is taken under a fixed segment the panel does not start with', () => {
+    expect(() =>
+      definePanel({ theme, path: '/c3/[team]', resources: [], tenancy: tenancy('/c3-teams/new') }),
+    ).not.toThrow()
+  })
+})
+
+describe('a logo uploaded with a tenant form', () => {
+  const png = () => {
+    const content = new Uint8Array(10)
+
+    content.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+
+    return new File([content], 'logo.png', { type: 'image/png' })
+  }
+  const withLogo = z.object({ name: z.string().min(2), logo: z.url().nullable().optional() })
+
+  function logoPanel(failCreate = false) {
+    const kept: string[] = []
+    const dropped: string[] = []
+    const created: unknown[] = []
+    const updated: unknown[] = []
+    const storage = {
+      async put(file: File) {
+        kept.push(file.name)
+
+        return `https://cdn.test/${file.name}`
+      },
+      async remove(url: string) {
+        dropped.push(url)
+      },
+    }
+    const n = ++paths
+    let logo: string | null = 'https://cdn.test/old.png'
+
+    definePanel({
+      theme,
+      path: `/l${n}`,
+      resources: [],
+      tenancy: {
+        tenants: () => [acme],
+        current: () => acme,
+        switch: () => {},
+        register: {
+          path: `/l${n}-teams/new`,
+          form: withLogo,
+          fields: { logo: { type: 'image', storage } },
+          create: (values) => {
+            if (failCreate) throw new Error('[app] taken')
+            created.push(values)
+            return { id: 'hooli', name: values.name }
+          },
+        },
+        profile: {
+          form: withLogo,
+          fields: { logo: { type: 'image', storage } },
+          values: () => ({ name: 'Acme', logo }),
+          update: (_, values) => {
+            updated.push(values)
+            if (values.logo !== undefined) logo = values.logo ?? null
+          },
+        },
+      },
+    })
+
+    return { n, kept, dropped, created, updated }
+  }
+
+  const withFile = (name: string, file?: File) => {
+    const form = named(name)
+
+    form.set('logo', file ?? new File([], '', { type: 'application/octet-stream' }))
+
+    return form
+  }
+
+  test("register stores it with the field's storage and hands create() its url", async () => {
+    const { n, kept, created } = logoPanel()
+
+    expect(await post(() => registerTenant(`/l${n}-teams/new`, withFile('Hooli', png())))).toEqual({ to: `/l${n}` })
+    expect(kept).toEqual(['logo.png'])
+    expect(created).toEqual([{ name: 'Hooli', logo: 'https://cdn.test/logo.png' }])
+  })
+
+  test('a create that fails leaves no file behind', async () => {
+    const { n, dropped, created } = logoPanel(true)
+
+    expect(await post(() => registerTenant(`/l${n}-teams/new`, withFile('Hooli', png())))).toEqual({
+      refused: '[app] taken',
+    })
+    expect(created).toEqual([])
+    expect(dropped).toEqual(['https://cdn.test/logo.png'])
+  })
+
+  test('the profile replaces it, keeps the one it has, and never saves a url it did not have', async () => {
+    const { n, updated } = logoPanel()
+    const kept = (name: string, url: string) => {
+      const form = named(name)
+
+      form.set('logo', url)
+
+      return form
+    }
+
+    expect(await post(() => updateTenant(`/l${n}`, withFile('Acme', png())))).toEqual({ to: `/l${n}/tenant` })
+    expect(await post(() => updateTenant(`/l${n}`, kept('Acme Corp', 'https://cdn.test/logo.png')))).toEqual({
+      to: `/l${n}/tenant`,
+    })
+    expect(await post(() => updateTenant(`/l${n}`, kept('Acme Corp', 'https://evil.test/x.png')))).toEqual({
+      to: `/l${n}/tenant`,
+    })
+    expect(updated).toEqual([
+      { name: 'Acme', logo: 'https://cdn.test/logo.png' },
+      { name: 'Acme Corp', logo: 'https://cdn.test/logo.png' },
+      { name: 'Acme Corp', logo: null },
+    ])
+  })
+
+  test('a field whose storage presigns, uploading from the browser, is refused at definePanel', () => {
+    expect(() =>
+      definePanel({
+        theme,
+        path: '/l-presign',
+        resources: [],
+        tenancy: {
+          tenants: () => [],
+          current: () => null,
+          switch: () => {},
+          profile: {
+            form: withLogo,
+            fields: {
+              logo: { type: 'image', storage: { presign: async () => ({ url: '' }), claim: async () => '' } as never },
+            },
+            values: () => ({}),
+            update: () => {},
+          },
+        },
+      }),
+    ).toThrow('give its storage put')
+  })
+})
+
+describe('tenant forms are typed from their schema', () => {
+  test('create, values and update see the fields the schema has, and no others', () => {
+    definePanel({
+      theme,
+      path: '/typed',
+      resources: [],
+      tenancy: {
+        tenants: () => [],
+        current: () => null,
+        switch: () => {},
+        register: {
+          path: '/typed-teams/new',
+          form: teamForm,
+          create: (values) => {
+            const name: string = values.name
+            // @ts-expect-error a field the schema does not have
+            void values.nmae
+
+            return { id: name, name }
+          },
+        },
+        profile: {
+          form: z.object({ name: z.string(), seats: z.number() }),
+          // @ts-expect-error seats is a number
+          values: () => ({ seats: 'ten' }),
+          update: (_, values) => {
+            const seats: number = values.seats
+
+            void seats
+          },
+        },
+      },
+    })
   })
 })
 
@@ -362,7 +559,7 @@ describe("a tenant's profile", () => {
   test('the switcher links to it when the profile allows', async () => {
     const setup = setUp()
 
-    expect((await switcherAt(setup)).profile).toEqual({ href: `${setup.base()}/tenant`, label: 'Settings' })
+    expect((await switcherAt(setup)).profile).toEqual({ href: `${setup.base()}/tenant`, label: 'Team settings' })
   })
 
   test('profile.authorize is asked with the current tenant', async () => {

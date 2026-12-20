@@ -14,6 +14,7 @@ import type {
   LoadingProps,
   PluginsProps,
   ShellProps,
+  BareProps,
 } from '../admin/theme.js'
 import { Badge } from './components/ui/badge.js'
 import { Button } from './components/ui/button.js'
@@ -53,6 +54,18 @@ import { ModeToggle } from './mode-toggle.js'
 import { ActionButton, ManifestForm, SecretField } from './plugin-forms.js'
 import { ResourceForm } from './resource-form.js'
 import { themeScript } from './theme-script.js'
+
+/** A page with no sidebar, centred: its words and the stored light or dark choice, as the Shell gives them. */
+export function Bare({ modeToggle, messages, children }: BareProps) {
+  return (
+    <PressMessages messages={messages}>
+      <TooltipProvider>
+        {modeToggle && <script dangerouslySetInnerHTML={{ __html: themeScript }} />}
+        <main className="mx-auto flex min-h-svh w-full max-w-xl flex-col justify-center gap-6 p-6">{children}</main>
+      </TooltipProvider>
+    </PressMessages>
+  )
+}
 
 /**
  * shadcn's sidebar layout: the sidebar, a header with the trigger and

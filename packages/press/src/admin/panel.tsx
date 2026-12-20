@@ -69,6 +69,7 @@ import type {
   Column,
   Field,
   Filter,
+  FormSchema,
   Option,
   QuickCreate,
   Resource,
@@ -85,7 +86,7 @@ import { cursorHref } from './url.js'
 import { editable, valuesFor } from '../forms/blueprint.js'
 export { listSearch, pluginsSearch, recordParams, resourceParams } from './url.js'
 
-export interface PanelDefinition {
+export interface PanelDefinition<Register extends FormSchema = FormSchema, Profile extends FormSchema = FormSchema> {
   /**
    * Where the panel's routes are: the folder under src/app it is mounted in.
    * A segment in brackets is the url's - '/[team]/admin' - and is handed to
@@ -126,7 +127,7 @@ export interface PanelDefinition {
   /** Sign the visitor out. Runs in a server action; the visitor lands on /. */
   signOut?: () => void | Promise<void>
   /** Whose records the panel shows: a switcher in the sidebar, and a tenant on every data source call. */
-  tenancy?: Tenancy
+  tenancy?: Tenancy<Register, Profile>
   /** Packages that add resources, dashboard widgets and reactions to changes. */
   plugins?: PanelPlugin[]
   /**
@@ -214,7 +215,9 @@ type CreateProps = { params: Promise<{ resource: string }>; searchParams?: Promi
  *     src/app/admin/[resource]/[id]/page.tsx           export const params = recordParams
  *                                                      export default panel.Edit
  */
-export function definePanel(definition: PanelDefinition) {
+export function definePanel<Register extends FormSchema = FormSchema, Profile extends FormSchema = FormSchema>(
+  definition: PanelDefinition<Register, Profile>,
+) {
   const path = definition.path ?? '/admin'
   const title = definition.title ?? 'Admin'
   const plugins = definition.plugins ?? []
@@ -269,11 +272,15 @@ export function definePanel(definition: PanelDefinition) {
           `[press] tenancy.register.path is where the app mounted panel.RegisterTenant, with no trailing slash: ${JSON.stringify(at)}`,
         )
       // A visitor with no tenant is sent there, so it is a page the panel's
-      // guard does not stand in front of: outside its folder, with no tenant
-      // in its url.
-      if (at === path || at.startsWith(`${path}/`))
+      // guard does not stand in front of - and one no url of the panel's can
+      // be. '/admin/new' beside '/admin/[team]' is the panel at a team named
+      // new: that team's dashboard, or the page, whichever the router chose.
+      const shadowed = shadows(path, at)
+
+      if (shadowed !== null)
         throw new Error(
-          `[press] tenancy.register.path ${at} is inside the panel, whose guard would turn away a visitor with no tenant; mount it outside ${path}`,
+          `[press] tenancy.register.path ${at} is also a url of the panel at ${path}${shadowed}, ` +
+            `whose guard turns away a visitor with no tenant; mount it where the panel's path cannot reach - '/teams/new', say`,
         )
       if (!remembered && segmentsOf(at).includes(tenancy.param))
         throw new Error(`[press] tenancy.register.path ${at} names the tenant, which it is there to create`)
@@ -286,6 +293,18 @@ export function definePanel(definition: PanelDefinition) {
 
     if (profile && (typeof profile.update !== 'function' || typeof profile.values !== 'function' || !profile.form))
       throw new Error(`[press] tenancy.profile takes a form schema, values() and update()`)
+
+    // A file uploads with the form; one the browser sends ahead, to a
+    // presigned url, needs a sign and keep of its own that a resource has.
+    for (const [which, form] of [
+      ['register', register],
+      ['profile', profile],
+    ] as const) {
+      if (form && uploadsItself(fieldsOfTenant(form)))
+        throw new Error(
+          `[press] tenancy.${which} has a field whose storage uploads from the browser (presign, or a custom field's upload); a tenant's form uploads with the form - give its storage put`,
+        )
+    }
   }
 
   const names = resources.map((resource) => resource.name)
@@ -778,6 +797,7 @@ export function definePanel(definition: PanelDefinition) {
         title={title}
         labels={{
           ...(installs ? { plugins: messages.plugins } : {}),
+          ...(tenancy?.profile ? { tenant: tenancy.profile.title ?? messages.tenantProfile } : {}),
           // A link under the panel names its page: Admin / Settings.
           ...Object.fromEntries(
             links.filter((link) => !outside(link.href)).map((link) => [link.href.split('/')[0]!, link.label]),
@@ -1681,24 +1701,28 @@ export function definePanel(definition: PanelDefinition) {
     const fields = settled(fieldsOfTenant(register), { editing: false, facts: {} })
     const checks = browserChecks(register.form, fields, false)
 
+    const Bare = theme.Bare ?? (({ children }: { children: ReactNode }) => children)
+
     return (
-      <theme.Page
-        title={register.title ?? messages.newTenant}
-        description={messages.newTenantDescription}
-        messages={messages}
-      >
-        <theme.Form
-          action={registerTenant.bind(null, href)}
-          fields={fields}
-          values={{}}
-          record={null}
-          {...(checks ? { checks } : {})}
-          submit={messages.newTenantSubmit}
-          cancel={await leaving(visit.params)}
-          unsavedChanges={definition.unsavedChanges !== false}
+      <Bare modeToggle={definition.modeToggle !== false} messages={messages}>
+        <theme.Page
+          title={register.title ?? messages.newTenant}
+          description={messages.newTenantDescription}
           messages={messages}
-        />
-      </theme.Page>
+        >
+          <theme.Form
+            action={registerTenant.bind(null, href)}
+            fields={fields}
+            values={{}}
+            record={null}
+            {...(checks ? { checks } : {})}
+            submit={messages.newTenantSubmit}
+            cancel={await leaving(visit.params)}
+            unsavedChanges={definition.unsavedChanges !== false}
+            messages={messages}
+          />
+        </theme.Page>
+      </Bare>
     )
   }
 
@@ -1795,6 +1819,33 @@ export function definePanel(definition: PanelDefinition) {
     RegisterTenant,
     TenantProfile,
   }
+}
+
+/**
+ * Whether a url pattern is also one of the panel's urls - its path, or a page
+ * under it - with each of the panel's segments taking whatever the url has
+ * there: how a team could be named so its url is that page. Null when not;
+ * else the segments it would fill, said for the error: ' with [team] = new'.
+ */
+function shadows(panelPath: string, at: string): string | null {
+  const panel = panelPath.split('/')
+  const given = at.split('/')
+
+  if (given.length < panel.length) return null
+
+  const filled: string[] = []
+
+  for (const [index, part] of panel.entries()) {
+    const there = given[index]!
+
+    if (part.startsWith('[')) {
+      if (there !== part) filled.push(`${part} = ${there}`)
+      continue
+    }
+    if (part !== there) return null
+  }
+
+  return filled.length > 0 ? ` with ${filled.join(', ')}` : ''
 }
 
 /** Values as a form posts them: a toggle sent when on, a list as its items, nothing for null. */

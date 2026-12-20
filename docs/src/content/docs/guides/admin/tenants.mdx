@@ -213,10 +213,40 @@ lands on its dashboard: at its url with `param`, or `switch`ed to and back at
 the panel's path with `current`. The switcher offers "New team" from then
 on, so a second team is made the same way.
 
+`create`'s values are typed from `form`: `values.nmae` fails the typecheck,
+as does a `profile.values` that answers a number where the schema has text.
+
 `path` is outside the panel: a visitor with no team has no panel to be in, so
-the page draws no sidebar - put it in a layout of your own, beside sign-up.
-It cannot name the tenant's segment, and a panel defined with either throws.
-Name the page with `title`, which is also the switcher's link.
+the page draws no sidebar, only the form centred on the screen. It cannot be
+a url the panel's own path could match, either: beside `/admin/[team]`,
+`/admin/new` is the panel for a team whose id is `new`, and its guard would
+turn away the very visitor the page is for. A panel defined with one throws,
+naming the segment it would fill - mount it where the panel cannot reach,
+`/teams/new`. Name the page with `title`, which is also the switcher's link.
+
+#### A logo
+
+An image field uploads with the form, as one on a resource's form does, when
+its storage has `put`:
+
+```ts
+register: {
+  path: '/teams/new',
+  form: z.object({ name: z.string().min(2), logo: z.string().nullable() }),
+  fields: { logo: { type: 'image', storage: uploads } },
+  create: ({ name, logo }) => createTeam(name, logo),
+},
+```
+
+`create` gets the stored url, and a `create` that throws discards the file
+again. On the profile, a logo left as it was keeps its url, and a url the
+team never had is dropped. A storage that uploads from the browser
+(`presign`) is refused when the panel is defined: its upload needs a
+resource's own actions to sign and keep it, which a team's form has not.
+
+The forms have no honeypot, as a public form's does: both are behind
+sign-in and the panel's `authorize`, so a bot that reaches them is already
+a signed-in visitor.
 
 #### Who may create one
 
@@ -257,7 +287,7 @@ tenancy: {
 src/app/[team]/admin/tenant/page.tsx    export default panel.TenantProfile
 ```
 
-The switcher links to it as "Settings", or the profile's `title`. `values`
+The switcher links to it as "Team settings", or the profile's `title`. `values`
 fills the form and `update` saves it, for the current team - the one the url
 or `current` names, checked against the visitor's own as every page is.
 Which team is never posted, so a save cannot reach another. `authorize` is

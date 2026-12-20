@@ -37,6 +37,12 @@ import type { Messages } from './messages.js'
 export interface AdminTheme {
   /** The frame every page sits in: navigation, header, the page itself. */
   Shell: ComponentType<ShellProps>
+  /**
+   * The frame of a page the panel draws outside its Shell - the one that
+   * creates a tenant, for a visitor with none to be in: no sidebar, the
+   * page alone. Its children are drawn as they are without one.
+   */
+  Bare?: ComponentType<BareProps>
   /** The panel's name and mark, where a panel with tenants has its switcher. */
   Brand: ComponentType<BrandProps>
   TenantSwitcher: ComponentType<TenantSwitcherProps>
@@ -83,6 +89,12 @@ export interface LoadingProps {
    * search box and the rows; cards, the dashboard's; fields, a form's.
    */
   kind: 'dashboard' | 'table' | 'form' | 'rows' | 'cards' | 'fields' | 'menu'
+}
+
+export interface BareProps extends Worded {
+  /** The light and dark switch's stored choice, applied before the first paint: off when the app has its own. */
+  modeToggle: boolean
+  children: ReactNode
 }
 
 export interface ShellProps extends Worded {

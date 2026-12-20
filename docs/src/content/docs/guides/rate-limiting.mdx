@@ -136,11 +136,6 @@ still shows your message; the browser reads it whatever the status. A form
 posted without JavaScript answers 429 with `Retry-After` too. Give
 `retryAfter`: without it a CDN or edge has no wait to hold the client for.
 
-An app on [ideal-auth](https://github.com/ramonmalcolm10/ideal-auth) already
-has this: its `createRateLimiter` takes the same store, and the
-[JavaScript starter kit](/hosts/js/starter-kit/) limits its login with it.
-Don't install an auth library for its limiter.
-
 ## What to count by
 
 | Key | Limits |
@@ -206,7 +201,7 @@ export const signIn = open.input(credentials).handler(async ({ input, fieldError
 
 <Aside type="caution" title="Better Auth's own limit does not cover this">
   Better Auth limits requests to its handler under `/api/auth`. A call through
-  `auth.api`, as a [server action signs in](/guides/authentication/#signing-in-from-a-server-action),
+  `auth.api`, as a [server action signs in](/guides/authentication/#signing-in),
   is not counted: its docs say server-side calls aren't rate limited. Limit
   that action as above. Its limiter is for its own endpoints, so an app's other
   actions need one of their own whichever way people sign in.
@@ -305,9 +300,6 @@ export const shared: Store = {
 - A key whose window has ended starts again at 1 in place, so expired rows are
   only clutter. Clear them now and then:
   `delete from rate_limits where reset_at < now()`.
-
-A store has the same shape as ideal-auth's `RateLimitStore`, so an app on
-ideal-auth hands this one to `createRateLimiter` as it is.
 
 On Cloudflare Workers, the
 [Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)

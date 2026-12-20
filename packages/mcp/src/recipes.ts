@@ -1292,27 +1292,25 @@ is a route, not a page - and a navigation or fetch() gets the page as always.
 **Signing in**: rsc-kit has NO LOGIN OF ITS OWN - bring a library. Sign-in is
 a <Form> posting to a public server action, never a client fetch, and needs no
 CSRF token (a cross-site POST is refused by Sec-Fetch-Site).
-- JS-only, email and password: ideal-auth. createAuth({ secret, cookie, hash,
-  resolveUser, resolveUserByCredentials }), the cookie bridge over cookies()
-  from @rsc-kit/core/request: get: (n) => (await cookies()).get(n)?.value, set
-  and delete likewise. auth().attempt({ email, password }, { remember }) signs
-  in (false on bad credentials), auth().logout() signs out, and
-  currentUser = cache(() => auth().user()) with cache from @rsc-kit/core/cache
-  (once per request, middleware included - React's cache() is not).
-- OAuth providers, organizations, two-factor: Better Auth. Mount it at
+- Better Auth: betterAuth({ database, emailAndPassword: { enabled: true },
+  plugins: [...theirs, rscKitCookies()] }) with rscKitCookies from
+  @rsc-kit/core/better-auth, LISTED LAST - it puts the cookies auth.api sets on
+  rsc-kit's response, so in an action auth.api.signInEmail({ body, headers:
+  await headers() }) signs in (it throws on bad credentials: catch and return
+  fieldErrors) and auth.api.signOut({ headers: await headers() }) signs out,
+  with nothing else to pass. Only in an action or middleware: a component
+  inside Suspense is too late, and the plugin skips the session refresh there.
+  Mount its endpoints (OAuth, passkeys, its browser client) at
   src/app/api/auth/[...all]/route.ts: GET = (r) => auth.handler(r), POST = GET.
-  Read with auth.api.getSession({ headers: await headers() }). In an action,
-  auth.api.signInEmail({ body, headers: await headers(), returnHeaders: true })
-  and then passSetCookies(result.headers.getSetCookie()) from
-  @rsc-kit/core/request - WITHOUT IT THE SESSION COOKIE IS LOST. Same for
-  signOut. Only in an action or middleware: a component is too late.
+  currentSession = cache(async () => auth.api.getSession({ headers: await
+  headers() })) with cache from @rsc-kit/core/cache (once per request,
+  middleware included - React's cache() is not).
 - A press panel asks the app's login: definePanel({ authorize, user, signOut }).
 
 **RATE LIMITS**: the app owns a small limiter (guides/rate-limiting: a
 src/lib/rate-limit.ts with limiter(most, windowMs, store?) over a bounded
 memory() store that, when full, FORGETS THE OLDEST window - never refuses a new key, or
-a flood of made-up addresses locks everyone out) - do NOT install an auth library for its limiter; an
-ideal-auth app may use its createRateLimiter instead. Keyed on
+a flood of made-up addresses locks everyone out) - do NOT install an auth library for its limiter. Keyed on
 rateKey(requestClientIp()) - an IPv6 address counted by its /64 - with requestClientIp from @rsc-kit/core/request (null when the server did not
 say; RSC_TRUST_FORWARDED=1 behind a balancer or Cloudflare, 2 behind both, or
 every visitor shares one count; a host that sets it, homeport, is left as set). On an action: an action client whose .use()

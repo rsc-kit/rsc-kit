@@ -73,9 +73,20 @@ export const runCron = open
   .input(fields)
   .handler(async () => refuse('That cron job no longer exists', undefined, { status: 404 }))
 
-// Refused with something to act on: the message, and data for the page.
+/** What a refused delete names: the records still using the project. */
+const blockers: Schema<{ blockers: { id: number; href: string }[] }> = {
+  '~standard': {
+    version: 1,
+    vendor: 'e2e',
+    validate: (value) => ({ value: value as { blockers: { id: number; href: string }[] } }),
+  },
+}
+
+// Refused with something to act on: the message, and data for the page,
+// which reaches it only through a declared .refusal(schema).
 export const deleteProject = open
   .input(fields)
+  .refusal(blockers)
   .handler(async () => refuse('Still in use', { blockers: [{ id: 7, href: '/orders/7' }] }, { status: 409 }))
 
 // A tab asks for the header it does not render: it is the layout's, and a
@@ -85,10 +96,13 @@ export const refreshDeskHeader = open.handler(async () => {
 })
 
 // An action that fails: in development the page opens the overlay with the
-// error and the app's own frame; in production it says nothing more than 500.
-export const notifyMe = open.handler(async () => {
-  throw new Error('The notification request could not be saved')
-})
+// error and its stack; in production it says nothing more than 500.
+// A handler's throw is answered as { serverError }, so this one is built
+// wrong instead: a middleware that returns without calling next(). The type
+// refuses one, so it is cast; a JavaScript file would not be told.
+export const notifyMe = createActionClient()
+  .use((async () => undefined) as never)
+  .handler(async () => 'saved')
 
 // A sign-up behind a <Honeypot />: remembers which fields reached it, so a
 // test can tell a dropped post from one that ran, and see the trap never does.

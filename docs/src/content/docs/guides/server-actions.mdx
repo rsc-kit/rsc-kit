@@ -631,11 +631,12 @@ if (result.validationErrors) {
 
 Only a call that failed another way rejects, with an `Error` naming the status.
 
-In development, an action that throws opens Vite's error overlay on the page,
-with its message and its stack. In production the page
-gets a bare 500 and the error stays in the server's log. An action answered by
-something other than your app, such as a proxy's 502, opens the overlay too,
-with the status and the text of what came back.
+A handler that throws answers with `serverError`, which is `onError`'s message
+or "Something went wrong.". An action built wrong, such as a middleware that
+returns without calling `next()`, opens Vite's error overlay in development,
+with its message and its stack. In production the page gets a bare 500. An
+action answered by something other than your app, such as a proxy's 502,
+opens the overlay too, with the status and the text of what came back.
 
 An expired session answers with a redirect, so the visitor lands on the login
 page rather than seeing a message about it. [Validation](/guides/validation)

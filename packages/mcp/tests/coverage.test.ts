@@ -441,9 +441,11 @@ const FACTS: Fact[] = [
     guide: /the dev server and the build stop\swith an error naming both files/,
   },
   {
-    fact: "a server action that fails in development opens Vite's error overlay with its error and its stack; production answers a bare 500",
-    recipe: /server ACTION that fails in development opens Vite's error overlay/,
-    guide: /an action that throws opens Vite's error overlay on the page/,
+    fact: "a server action built wrong opens Vite's error overlay in development with its error and its stack; production answers a bare 500",
+    recipe:
+      /server ACTION built wrong \(a middleware that returns\s+without calling next\(\)\) opens Vite's error overlay/,
+    guide:
+      /An action built wrong, such as a middleware that\s+returns without calling `next\(\)`, opens Vite's error overlay/,
   },
   {
     fact: "components.json's tailwind.css must be a stylesheet the app loads - styles.css or one it imports",

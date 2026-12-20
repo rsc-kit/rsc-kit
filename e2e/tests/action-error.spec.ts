@@ -13,8 +13,7 @@ test('in development, an action that failed opens the overlay with its error', a
   const overlay = page.locator('vite-error-overlay')
 
   await expect(overlay).toHaveCount(1)
-  await expect(overlay.locator('.message-body')).toContainText('The notification request could not be saved')
-  await expect(overlay.locator('.file')).toContainText('src/actions.ts')
+  await expect(overlay.locator('.message-body')).toContainText('A middleware returned without calling next()')
   // The caller still sees it fail.
   await expect(page.locator('#notify')).toContainText('failed:')
 })
@@ -32,7 +31,7 @@ test('in production, nothing about the failure reaches the page', async ({ page 
   const response = await answer
 
   expect(response.headers()['x-rsc-dev-error']).toBeUndefined()
-  expect(await response.text()).not.toContain('could not be saved')
+  expect(await response.text()).not.toContain('without calling next()')
   await expect(page.locator('#notify')).toHaveText('failed: Server action failed with 500')
   await expect(page.locator('vite-error-overlay')).toHaveCount(0)
 })

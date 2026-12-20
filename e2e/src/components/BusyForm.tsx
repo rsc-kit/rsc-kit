@@ -127,9 +127,7 @@ export function GoneDirect() {
   )
 }
 
-// A refusal with data: the message is formError, the data formRefusal,
-// typed unknown, so narrowed here.
-type Blockers = { blockers: { id: number; href: string }[] }
+// A refusal with data: the message is formError, the data formRefusal.
 
 export function BlockedForm() {
   return (
@@ -144,7 +142,7 @@ export function BlockedForm() {
               {formError}
             </p>
           )}
-          {(formRefusal as Blockers | undefined)?.blockers.map((b) => (
+          {formRefusal?.blockers.map((b) => (
             <a key={b.id} className="blocker" href={b.href}>
               Order {b.id}
             </a>

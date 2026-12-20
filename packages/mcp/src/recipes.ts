@@ -660,9 +660,11 @@ An action body - arguments and any uploaded files, read whole - is capped at
 8 MB; over it the answer is 413 before a byte is kept. rscKit({ maxActionBody })
 raises it. For large files, mint a pre-signed url and upload straight to storage.
 
-A server ACTION that fails in development opens Vite's error overlay on the
-page, with its error and its stack. Production answers a bare
-500. Fix the line the stack names; the overlay is not a bug. An action answered by
+A handler that throws answers { serverError } (onError's message, or
+"Something went wrong."). A server ACTION built wrong (a middleware that returns
+without calling next()) opens Vite's error overlay in development, with its
+error and its stack. Production answers a bare 500. Fix the line the stack
+names; the overlay is not a bug. An action answered by
 something other than the app (a proxy's 502, an error page) opens the overlay
 with the status and the answer's text.`,
   },

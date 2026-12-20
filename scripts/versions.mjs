@@ -6,6 +6,10 @@
 // CLI ships depending on a version of the engine that does not exist yet,
 // which fails at install time for everyone and never at build time for us.
 //
+// Press also carries its version as a constant, src/version.ts, which a
+// plugin's `press: '^0.65'` is checked against: written here with the
+// package.json, so the build that follows ships the tag's number.
+//
 //   node scripts/versions.mjs 0.1.1   set all three, and the cross-deps
 //   node scripts/versions.mjs --check verify they agree (used by CI)
 
@@ -19,6 +23,8 @@ const INTERNAL = ['@rsc-kit/core', 'create-rsc-kit', 'rsc-kit']
 
 const read = (p) => JSON.parse(readFileSync(join(root, 'packages', p, 'package.json'), 'utf8'))
 const write = (p, d) => writeFileSync(join(root, 'packages', p, 'package.json'), JSON.stringify(d, null, 2) + '\n')
+const PRESS_VERSION = join(root, 'packages', 'press', 'src', 'version.ts')
+const pressVersion = () => /export const version = '([^']+)'/.exec(readFileSync(PRESS_VERSION, 'utf8'))?.[1]
 
 const arg = process.argv[2]
 if (!arg) {
@@ -46,6 +52,10 @@ if (arg === '--check') {
     }
   }
 
+  if (pressVersion() !== version) {
+    problems.push(`packages/press/src/version.ts says ${pressVersion()}, expected ${version}`)
+  }
+
   if (problems.length) {
     for (const p of problems) console.error(`error: ${p}`)
     process.exit(1)
@@ -71,3 +81,9 @@ for (const p of PACKAGES) {
   write(p, pkg)
   console.log(`  ${pkg.name} -> ${arg}`)
 }
+
+writeFileSync(
+  PRESS_VERSION,
+  readFileSync(PRESS_VERSION, 'utf8').replace(/export const version = '[^']+'/, `export const version = '${arg}'`),
+)
+console.log(`  packages/press/src/version.ts -> ${arg}`)

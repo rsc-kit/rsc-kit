@@ -18,18 +18,21 @@ import type {
   SignUpProps,
   TwoFactorChallengeProps,
 } from '../admin/theme.js'
+import { english } from '../admin/messages.js'
 import type { Messages } from '../admin/messages.js'
 import { Button } from './components/ui/button.js'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/card.js'
+import { Checkbox } from './components/ui/checkbox.js'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSeparator } from './components/ui/field.js'
 import { Input } from './components/ui/input.js'
+import { PasswordInput } from './components/ui/password-input.js'
 import { refusedIn } from './messages.js'
 import { told } from './refused.js'
 
 type Posted = (form: FormData) => Promise<unknown>
 type ErrorOf = (name: string) => string | undefined
 
-/** A labelled input, its error under it. */
+/** A labelled input, its error under it. A password is Base UI's Password Field, with its eye labelled `show`. */
 function TextField({
   name,
   label,
@@ -39,6 +42,7 @@ function TextField({
   hint,
   aside,
   inputMode,
+  show,
 }: {
   name: string
   label: string
@@ -48,9 +52,17 @@ function TextField({
   hint?: ReactNode
   aside?: ReactNode
   inputMode?: 'numeric' | 'text'
+  show?: string
 }) {
   const id = `auth-${name}`
   const said = error(name)
+  const control = {
+    id,
+    name,
+    required: true,
+    ...(autoComplete ? { autoComplete } : {}),
+    'aria-invalid': !!said || undefined,
+  }
 
   return (
     <Field data-invalid={!!said || undefined}>
@@ -58,25 +70,24 @@ function TextField({
         <FieldLabel htmlFor={id}>{label}</FieldLabel>
         {aside}
       </div>
-      <Input
-        id={id}
-        name={name}
-        type={type}
-        required
-        {...(autoComplete ? { autoComplete } : {})}
-        {...(inputMode ? { inputMode } : {})}
-        aria-invalid={!!said || undefined}
-      />
+      {type === 'password' ? (
+        <PasswordInput {...control} toggleLabel={show ?? english.showPassword} />
+      ) : (
+        <Input {...control} type={type} {...(inputMode ? { inputMode } : {})} />
+      )}
       {said ? <FieldError>{said}</FieldError> : hint && <FieldDescription>{hint}</FieldDescription>}
     </Field>
   )
 }
 
-/** A checkbox the form posts as on, or not at all. */
+/**
+ * A checkbox the form posts as on, or not at all: Base UI's, whose hidden
+ * input carries the name and is left out of the form while unticked.
+ */
 function Tick({ name, label }: { name: string; label: string }) {
   return (
     <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" name={name} className="size-4 rounded border-input accent-primary" />
+      <Checkbox name={name} value="on" />
       {label}
     </label>
   )
@@ -198,6 +209,7 @@ export function SignIn({ to, password, register, passkey, providers = [], messag
               <TextField
                 name="password"
                 type="password"
+                show={messages.showPassword}
                 label={messages.password}
                 autoComplete="current-password"
                 error={error}
@@ -287,6 +299,7 @@ export function SignUp({ action, login, providers = [], messages }: SignUpProps)
             <TextField
               name="password"
               type="password"
+              show={messages.showPassword}
               label={messages.password}
               autoComplete="new-password"
               error={error}
@@ -294,6 +307,7 @@ export function SignUp({ action, login, providers = [], messages }: SignUpProps)
             <TextField
               name="confirm"
               type="password"
+              show={messages.showPassword}
               label={messages.confirmPassword}
               autoComplete="new-password"
               error={error}
@@ -333,6 +347,7 @@ export function PasswordReset({ token, action, login, messages }: PasswordResetP
                 <TextField
                   name="password"
                   type="password"
+                  show={messages.showPassword}
                   label={messages.newPassword}
                   autoComplete="new-password"
                   error={error}
@@ -340,6 +355,7 @@ export function PasswordReset({ token, action, login, messages }: PasswordResetP
                 <TextField
                   name="confirm"
                   type="password"
+                  show={messages.showPassword}
                   label={messages.confirmPassword}
                   autoComplete="new-password"
                   error={error}
@@ -389,6 +405,7 @@ function PasswordAction({
             <TextField
               name="password"
               type="password"
+              show={messages.showPassword}
               label={messages.currentPassword}
               autoComplete="current-password"
               error={error}

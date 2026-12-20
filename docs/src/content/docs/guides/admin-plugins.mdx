@@ -29,6 +29,8 @@ interface PanelPlugin {
   resources?: Resource[]                         // shown as if the app defined them
   widgets?: Widget[]                             // dashboard cards
   onChange?: (change: RecordChange) => void | Promise<void>
+  nav?: PanelLink[]                              // sidebar links, after the app's own
+  press?: string                                 // the press versions it supports: '^0.65'
 }
 ```
 
@@ -84,6 +86,86 @@ an app writes `plugins: [auditLog({ keep: 500 })]`.
 - **Resources** a plugin adds are ordinary `defineResource` resources. A name
   shared with one of the app's is refused when the panel is defined, as is the
   same plugin installed twice.
+
+## Shipping pages and routes in a package
+
+A report page, a webhook: a plugin exports them, and the app mounts each with
+one line, because pages and routes are found by their files and a package has
+none in the app.
+
+```tsx title="your-plugin/src/admin/report.tsx"
+export default async function Report() {
+  return <h1>Report</h1>
+}
+```
+
+```ts title="your-plugin/src/webhook.ts"
+export async function POST(request: Request): Promise<Response> {
+  const body = await request.text()
+
+  if (!(await verified(request.headers.get('x-signature'), body))) return new Response(null, { status: 400 })
+
+  await received(JSON.parse(body))
+
+  return new Response(null, { status: 204 })
+}
+```
+
+```tsx title="src/app/admin/report/page.tsx"
+export { default } from 'your-plugin/admin/report'
+```
+
+```ts title="src/app/hooks/your-plugin/route.ts"
+export { POST } from 'your-plugin/webhook'
+```
+
+The page is under the panel's folder, so the panel's layout draws the sidebar
+around it and its middleware guards it, as for any of the app's
+[pages of its own](/guides/admin/#pages-of-your-own). The plugin links to it
+with `nav`, and says which press it was written for with `press`:
+
+```ts title="your-plugin/src/index.ts"
+import { definePlugin } from '@rsc-kit/press'
+import { ChartBar } from 'lucide-react'
+
+export function reports() {
+  return definePlugin({
+    name: 'reports',
+    press: '^0.65',
+    nav: [{ label: 'Report', href: 'report', icon: ChartBar }],
+  })
+}
+```
+
+- **`nav`** links follow the panel's own `nav`, in the order the plugins were
+  given, and are read the same way: `report` is under the panel - at the
+  visitor's tenant in a panel at `/[team]/admin` - and `/help` or
+  `https://...` is as written. A visitor `authorize` refuses sees none.
+- **`press`** is a package.json range: `^0.65`, `~0.65.1`, `>=0.65.0 <0.70.0`,
+  `0.65.2`, alternatives joined with `||`. A 0.x caret holds the minor, as
+  npm's does: `^0.65` is `>=0.65.0 <0.66.0`. `definePanel` refuses to start
+  with a plugin outside its range - `[press] reports needs press ^0.65; this
+  is 0.66.0` - rather than leave it to fail on the first page that reaches
+  what changed. A prerelease of press counts as below its release, and is in
+  a range only where its release is too. The running version is exported as
+  `version` from `@rsc-kit/press`.
+- **A webhook reads the raw body.** A `route.ts` is handed the Web `Request`,
+  so a signature over the exact bytes is checked against
+  `await request.text()`, before anything parses it.
+- **A server-to-server POST is let through.** rsc-kit refuses a cross-site
+  POST by its `Sec-Fetch-Site` and `Origin` headers; a payment provider or a
+  queue sends neither, and passes. The route checks the sender itself - the
+  signature above.
+
+What a package cannot add by itself, because each is the app's:
+
+- **Tables and migrations.** Press has no database: a resource reads through
+  the data source the app gives it. Ship the schema - a Drizzle table, a
+  migration file - and tell the app to add it.
+- **Routes and pages.** They are found by their files, so each is a line in
+  the app, as above.
+- **Jobs.** Scheduled and queued work runs on the app's queue; export the
+  handler and let the app schedule it.
 
 ## Publishing it
 

@@ -21,6 +21,7 @@ const SelectControl = lazy(() => import('./field-select.js').then((module) => ({
 const SwitchControl = lazy(() => import('./field-switch.js').then((module) => ({ default: module.SwitchControl })))
 const BlocksField = lazy(() => import('./field-blocks.js').then((module) => ({ default: module.BlocksField })))
 const FileControl = lazy(() => import('./field-file.js').then((module) => ({ default: module.FileControl })))
+const SecretControl = lazy(() => import('./field-secret.js').then((module) => ({ default: module.SecretControl })))
 const CustomField = lazy(() => import('./field-custom.js').then((module) => ({ default: module.CustomField })))
 
 /**
@@ -309,6 +310,9 @@ function fieldOf(
           value={values[field.name]}
           invalid={invalid}
         />
+      ) : field.type === 'secret' ? (
+        // Not handed the value: a secret's control is drawn from the field alone.
+        <SecretControl id={id} field={field} invalid={invalid} />
       ) : (
         <Control id={id} field={field} value={values[field.name]} invalid={invalid} />
       )}

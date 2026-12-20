@@ -3281,6 +3281,18 @@ MUST post name.i.from for a block the record had. A blueprint on a page of
 your own still sends a block's write-only value (it has no record to restore
 it from).
 
+SECRET FIELDS: fields: { apiKey: { type: 'secret' } } - an API key, a signing
+secret, an SMTP password. Write-only (all of the above holds) and drawn as a
+password input that starts empty, with Set / Not set (field.stored) and a
+Clear checkbox posting press-clear=<field name>. Empty keeps what is stored;
+Clear saves null where the schema takes it, else ''; on a create empty is no
+value. The stored value never reaches the browser - not the input, the form's
+values, a hidden input or the props - and its pattern/lengths are checked on
+the server only. A column (and so the CSV export), a filter or the title
+naming a secret is refused at defineResource; a secret inside a block or a
+list's rows fails startup. onChange values leave it out. Works the same in a
+defineBlueprint form. Do NOT give the value to the form yourself.
+
 BULK ACTIONS: a resource that is not readOnly ticks rows and offers the
 panel's own Delete below the table. bulkActions: [{ name: 'publish', label:
 'Publish', destructive?: true, run: (rows, context) => ... }] adds more. run
@@ -3457,7 +3469,25 @@ onChange(change) runs after a save/delete is written, with { panel, resource,
 id, change, values?, tenant }; a plugin that throws is logged and never fails
 the save. Export a function of options returning the plugin. Publish with
 @rsc-kit/press and react as PEER dependencies and the npm keyword
-rsc-kit-admin-plugin.`,
+rsc-kit-admin-plugin.
+PLUGIN NAV: nav: [{ label, href, icon? }] - sidebar links after the panel's
+own, in plugin order, read the same way (relative = under the panel, at the
+tenant; '/...' or a scheme = as written); a refused visitor sees none.
+PLUGIN PRESS RANGE: press: '^0.65' - a package.json range (^ ~ >= > < <= =,
+exact, partials, space = and, ||; a 0.x caret holds the minor). definePanel
+throws "[press] <name> needs press <range>; this is <version>" outside it, and
+a range it cannot read is its own [press] error. A prerelease counts below its
+release. The running version is version from '@rsc-kit/press'.
+PAGES AND ROUTES IN A PACKAGE: pages and route.ts are found by their files, so
+the plugin exports them and the app mounts each with ONE line:
+  src/app/admin/report/page.tsx   export { default } from 'your-plugin/admin/report'
+  src/app/hooks/x/route.ts        export { POST } from 'your-plugin/webhook'
+A route gets the Web Request: a webhook checks a signature over
+await request.text() BEFORE parsing. A server-to-server POST (no
+Sec-Fetch-Site, no Origin) passes the cross-site check; the route checks the
+sender itself. A package cannot add tables/migrations (press has no
+database - ship the schema for the app), routes (one line each) or jobs (the
+app's queue runs them).`,
   },
   {
     topic: 'press-auth',

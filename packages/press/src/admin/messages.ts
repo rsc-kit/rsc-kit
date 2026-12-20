@@ -135,6 +135,13 @@ export const english = {
   chooseOne: 'Choose one',
   /** A select of several with nothing picked. */
   chooseSome: 'Choose any',
+  /** A secret field on an edit: whether the record holds one, and how to keep or empty it. */
+  secretSet: 'Set',
+  secretNotSet: 'Not set',
+  secretKeep: 'Leave empty to keep it',
+  secretClear: 'Clear',
+  /** The eye beside a password or a secret, for a screen reader: it shows what was typed. */
+  showPassword: 'Show password',
 
   // What a form asks before a link, or signing out, loses what was typed.
   leaveUnsaved: 'Leave without saving?',

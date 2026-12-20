@@ -608,6 +608,26 @@ const FACTS: Fact[] = [
     guide: /rsc-kit-admin-plugin/,
   },
   {
+    fact: "a plugin's nav links follow the panel's own, in plugin order, read the same way",
+    recipe: /PLUGIN NAV: nav: \[\{ label, href, icon\? \}\]/,
+    guide: /\*\*`nav`\*\* links follow the panel's own `nav`, in the order the plugins were/,
+  },
+  {
+    fact: "a plugin's press range is checked by definePanel, which refuses a press outside it",
+    recipe: /PLUGIN PRESS RANGE: press: '\^0\.65'[\s\S]*needs press <range>; this is <version>/,
+    guide: /\[press\] reports needs press \^0\.65; this\s+is 0\.66\.0/,
+  },
+  {
+    fact: "a plugin's pages and routes are mounted by the app, one line each; a webhook reads the raw body",
+    recipe: /export \{ default \} from 'your-plugin\/admin\/report'[\s\S]*await request\.text\(\) BEFORE parsing/,
+    guide: /## Shipping pages and routes in a package[\s\S]*await request\.text\(\)/,
+  },
+  {
+    fact: 'a secret field is write-only, shows Set or Not set with a Clear, and is never sent to the browser or shown',
+    recipe: /SECRET FIELDS: fields: \{ apiKey: \{ type: 'secret' \} \}[\s\S]*refused at defineResource/,
+    guide: /## Secret fields[\s\S]*Left empty, it keeps what is stored[\s\S]*What the browser is never sent/,
+  },
+  {
     fact: "an admin form is checked by the browser first, from the schema's constraints, with the message in FieldError; the server still checks every save",
     recipe: /BROWSER CHECK/,
     guide: /Checked in the browser first/,

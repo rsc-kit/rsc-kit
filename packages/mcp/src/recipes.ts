@@ -3613,7 +3613,7 @@ before anything is sent (enum, format, lengths, minimum, multipleOf) - only
 fields valuesFrom reads as the save does (text, textarea, number, select, toggle,
 email, date, datetime) and with required stripped (the attribute says it). A
 list's (repeater's) rows too: its minItems/maxItems/uniqueItems under the list's
-name, and each row's checkable fields under the row field's own name,
+name (an empty list too: .min(1) is refused before it posts), and each row's checkable fields under the row field's own name,
 lines.0.sku - the key the server's refusal has; a select of several (tags) under
 its name, never tags.1. Files, blocks and the rich editor stay server-only. It
 never holds a form the server would take: an unreadable keyword, a field drawn as

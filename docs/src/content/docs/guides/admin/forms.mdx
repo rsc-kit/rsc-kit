@@ -322,12 +322,13 @@ submit, with messages from [`messages`](/guides/admin/translating/):
 A list's rows are checked too, by the same rule as the form's fields:
 
 ```ts
-lines: z.array(z.object({ sku: z.string().regex(/^[A-Z]{3}$/), quantity: z.number().int().min(1) })).max(20),
+lines: z.array(z.object({ sku: z.string().regex(/^[A-Z]{3}$/), quantity: z.number().int().min(1) })).min(1).max(20),
 ```
 
 A row's wrong SKU shows under that row's field - the message is keyed
 `lines.0.sku`, as its input is named and as the server's refusal is - and a
-21st row under the list itself. A select of several is checked under its own
+21st row, or none at all, under the list itself: "Add at most 20.", "Add at
+least 1." (`checkMaxRows` and `checkMinRows` in the panel's messages). A select of several is checked under its own
 name, so too many tags is said beside the tags. A file, a blocks field and the
 rich editor are left to the server, in a row too.
 

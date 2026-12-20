@@ -37,3 +37,34 @@ export async function currentTeam(): Promise<Tenant | null> {
 export async function chooseTeam(id: string): Promise<void> {
   ;(await cookies()).set('team', id, { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 })
 }
+
+/** Demo only: a team kept in memory until the server restarts. A real app stores it, the user its member. */
+export async function createTeam(name: string, description?: string): Promise<Tenant> {
+  const base =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'team'
+  let id = base
+
+  for (let n = 2; teams.some((team) => team.id === id); n++) id = `${base}-${n}`
+
+  const team: Tenant = { id, name, ...(description ? { description } : {}) }
+
+  teams.push(team)
+
+  return team
+}
+
+export async function updateTeam(
+  id: string,
+  values: { name: string; description?: string | undefined },
+): Promise<void> {
+  const team = teams.find((candidate) => candidate.id === id)
+
+  if (!team) return
+
+  team.name = values.name
+  if (values.description) team.description = values.description
+  else delete team.description
+}

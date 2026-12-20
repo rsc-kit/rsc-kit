@@ -1,7 +1,7 @@
 export { definePanel, listSearch, pluginsSearch, recordParams, resourceParams } from './panel.js'
 export type { Panel, PanelDefinition, PanelLink } from './panel.js'
 export type { ListSearch, PluginsSearch } from './url.js'
-export type { Authorize, PanelAsk, Tenancy } from './registry.js'
+export type { Authorize, PanelAsk, Tenancy, TenantProfile, TenantRegistration } from './registry.js'
 export { english, format } from './messages.js'
 export type { Messages } from './messages.js'
 export type {

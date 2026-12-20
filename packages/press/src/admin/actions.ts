@@ -8,7 +8,18 @@ import { redirect } from '@rsc-kit/core/redirect'
 import { revalidate } from '@rsc-kit/core/revalidate'
 import { digestOf, fetchManifest, newInstallation } from '../installable.js'
 import { args, one, pressAction, uploadRequest } from '../actionClient.js'
-import { allowOf, contextOf, panelAt, pathAt, resourceIn, tellAll } from './registry.js'
+import {
+  allowOf,
+  contextOf,
+  fieldsOfTenant,
+  mayEditTenant,
+  mayRegister,
+  panelAt,
+  pathAt,
+  registrationAt,
+  resourceIn,
+  tellAll,
+} from './registry.js'
 import {
   allows,
   bulkToast,
@@ -598,6 +609,75 @@ export const switchTenant = inPanel
     // was unless the action says what it changed.
     revalidate('all' as never)
     redirect(to as never)
+  })
+
+/**
+ * A new tenant, from the registration page: the url it was bound under says
+ * which panel's, and the visitor must be let into that panel and allowed by
+ * the registration's own authorize - asked here, on every call, not only by
+ * the page that drew the form. Then the visitor is in it: its url, or
+ * switched to and the dashboard.
+ */
+const registering = pressAction.use(async ({ args: bound, next }) => {
+  const at = (bound as unknown[] | undefined)?.[0]
+  const panel = typeof at === 'string' ? registrationAt(at) : null
+
+  if (!panel || !(await mayRegister(panel))) throw new ServerAuthorizationError('[press] not allowed')
+
+  return next({ ctx: { panel, register: panel.tenancy!.register! } })
+})
+
+export const registerTenant = registering
+  .args(args('string'))
+  .input(formData)
+  .handler(async ({ input: form, ctx: { panel, register } }) => {
+    const tenancy = panel.tenancy!
+    const parsed = await parse({ schema: register.form, fields: fieldsOfTenant(register) }, form, {
+      current: null,
+      messages: await panel.messages(panel.params),
+    })
+
+    if (!parsed.ok) return fieldErrors(parsed.errors)
+
+    const tenant = await register.create(parsed.values as Record<string, unknown>)
+    const to = pathAt(
+      panel.path,
+      tenancy.param === undefined ? panel.params : { ...panel.params, [tenancy.param]: tenant.id },
+    )
+
+    if (to === null) throw new Error(`[press] ${JSON.stringify(tenant.id)} cannot be a url segment`)
+    if (tenancy.param === undefined) await tenancy.switch(tenant.id)
+
+    revalidate('all' as never)
+    redirect(to as never)
+  })
+
+/**
+ * The current tenant's settings, saved. Which tenant is never posted: it is
+ * the one the url or the app says the visitor is in, and one of theirs, or
+ * the save is refused - and then the profile's authorize, with that tenant.
+ */
+export const updateTenant = inPanel
+  .args(args('string'))
+  .input(formData)
+  .handler(async ({ args: [path], input: form, ctx: { panel } }) => {
+    const profile = panel.tenancy?.profile
+    const context = profile ? await contextOf(panel) : null
+
+    if (!profile || !context?.tenant || !(await mayEditTenant(panel, context.tenant)))
+      throw new ServerAuthorizationError('[press] not allowed')
+
+    const parsed = await parse({ schema: profile.form, fields: fieldsOfTenant(profile) }, form, {
+      messages: await wordsAt(path),
+    })
+
+    if (!parsed.ok) return fieldErrors(parsed.errors)
+
+    await profile.update(context.tenant, parsed.values as Record<string, unknown>)
+    await flash((await wordsAt(path)).tenantSaved)
+    // The switcher shows the tenant's name, in the layout.
+    revalidate('all' as never)
+    redirect(`${path}/tenant` as never)
   })
 
 /**

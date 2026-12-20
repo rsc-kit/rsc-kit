@@ -3871,6 +3871,22 @@ switcher navigates to the other team's url. authorize is handed the segments:
 authorize: ({ team }) => ... Giving param AND current/switch throws, as does a
 param the path lacks. Prefer it to a cookie; a cookie (current + switch) suits
 a panel at a fixed path.
+NEW TENANT: tenancy.register = { path: '/teams/new', form: z.object({...}),
+create: async (values) => ({ id, name }), authorize?: () => boolean } and
+src/app/teams/new/page.tsx exports panel.RegisterTenant. path is OUTSIDE the
+panel (a visitor with no tenant cannot enter it) and never names the tenant
+segment; both throw at definePanel. A signed-in visitor with NO tenants is
+redirected there instead of the 404; the switcher gets "New team"; after
+create the visitor lands on the new tenant's dashboard (its url with param,
+switch(id) with current). authorize answering anything but true - false, a
+throw - hides the link, 404s the page, refuses the action before create runs,
+and keeps the no-tenant 404. Defaults to anyone the panel lets in.
+TENANT SETTINGS: tenancy.profile = { form, values: (tenant) => ({...}),
+update: (tenant, values) => ..., authorize?: (tenant) => boolean } and
+src/app/admin/tenant/page.tsx exports panel.TenantProfile. It edits the
+CURRENT tenant only (never a posted id), membership-checked like every page;
+authorize false hides the switcher's Settings link, 404s the page and refuses
+the save before update runs. A resource named tenant then throws.
 OWN PAGES: a settings page or report is a page of the app's own in the
 panel's folder - src/app/admin/settings/page.tsx, built with <Form> - which
 panel.Layout and panel.middleware already cover. Link it with definePanel({

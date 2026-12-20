@@ -178,6 +178,93 @@ A tenant is `{ id, name }`, with an optional `description` - a plan, a role -
 shown under the name, and an `avatar` url. Without one the switcher shows the
 first letter. `label` names a tenant in the switcher, "Teams" unless said.
 
+### Creating a team
+
+Someone who has just signed up belongs to no team, and a panel with nothing to
+show them is a 404. Give the tenancy a `register` page and they are sent there
+instead, to create their first:
+
+```ts
+import * as z from 'zod'
+
+tenancy: {
+  tenants: () => teamsOf(currentUser()),
+  param: 'team',
+  register: {
+    path: '/teams/new',
+    form: z.object({ name: z.string().min(2) }),
+    create: async ({ name }) => {
+      const team = await createTeam(name, await currentUser())
+
+      return { id: team.slug, name: team.name }
+    },
+  },
+},
+```
+
+```txt
+src/app/teams/new/page.tsx    export default panel.RegisterTenant
+```
+
+The page draws `form` the way a resource's create page does - checked in the
+browser and again on the server, a refusal under its field - and `create`
+gets the values once they pass. It answers the new tenant, and the visitor
+lands on its dashboard: at its url with `param`, or `switch`ed to and back at
+the panel's path with `current`. The switcher offers "New team" from then
+on, so a second team is made the same way.
+
+`path` is outside the panel: a visitor with no team has no panel to be in, so
+the page draws no sidebar - put it in a layout of your own, beside sign-up.
+It cannot name the tenant's segment, and a panel defined with either throws.
+Name the page with `title`, which is also the switcher's link.
+
+#### Who may create one
+
+Anyone the panel's `authorize` lets in, unless `register.authorize` says
+otherwise - a plan with a limit, a role that may not:
+
+```ts
+register: {
+  path: '/teams/new',
+  form,
+  create,
+  authorize: async () => (await currentUser()).canCreateTeams,
+},
+```
+
+When it answers anything but `true` - `false`, or by throwing - the switcher
+has no "New team", the page is a 404, and the action refuses even when posted
+directly, before `create` runs. A visitor with no team whom it refuses is the
+404 they were before, not sent to a page they cannot use.
+
+### The team's settings
+
+`profile` edits the team the visitor is in, at the panel's `/tenant`:
+
+```ts
+tenancy: {
+  // ...
+  profile: {
+    form: z.object({ name: z.string().min(2), billingEmail: z.email() }),
+    values: (team) => settingsOf(team.id),
+    update: (team, values) => saveSettings(team.id, values),
+    authorize: async (team) => (await roleIn(team.id)) === 'owner',
+  },
+},
+```
+
+```txt
+src/app/[team]/admin/tenant/page.tsx    export default panel.TenantProfile
+```
+
+The switcher links to it as "Settings", or the profile's `title`. `values`
+fills the form and `update` saves it, for the current team - the one the url
+or `current` names, checked against the visitor's own as every page is.
+Which team is never posted, so a save cannot reach another. `authorize` is
+asked with that team, and refuses as `register`'s does: no link, a 404, and a
+refused save that never calls `update`. A panel with a profile cannot also
+have a resource named `tenant`.
+
 ## Scoping each source
 
 The tenant arrives as `context.tenant`, so a source over one table filters by

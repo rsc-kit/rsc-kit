@@ -905,6 +905,20 @@ const FACTS: Fact[] = [
     why: 'Boost follows the release that carries it',
   },
   {
+    fact: 'an admin panel with tenancy.register sends a signed-in visitor with no tenants to the page that creates one, and its authorize refuses the link, the page and the action alike',
+    recipe: /refuses the action before create runs/,
+    guide: /refuses even when posted\s+directly, before `create` runs/,
+    boost: null,
+    why: 'Boost follows the release that carries it',
+  },
+  {
+    fact: "an admin panel's tenancy.profile edits only the current tenant, at the panel's /tenant, behind its own authorize",
+    recipe: /edits the\s+CURRENT tenant only/,
+    guide: /Which team is never posted/,
+    boost: null,
+    why: 'Boost follows the release that carries it',
+  },
+  {
     fact: "an admin panel refuses a current tenant that is not one of the visitor's",
     recipe: /refuses a current\s+tenant that is not in tenants\(\)/,
     guide: /is not one of the visitor's own/,

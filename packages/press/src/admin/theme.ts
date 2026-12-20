@@ -113,6 +113,10 @@ export interface TenantSwitcherProps extends Worded {
   /** What the tenants are called: the tenancy's label, else messages.tenants. */
   label: string
   choose: (id: string) => Promise<unknown>
+  /** A link to create a tenant, for a visitor the registration allows; absent otherwise. */
+  register?: { href: string; label: string }
+  /** A link to the current tenant's settings, for a visitor the profile allows; absent otherwise. */
+  profile?: { href: string; label: string }
 }
 
 export interface NavItem {

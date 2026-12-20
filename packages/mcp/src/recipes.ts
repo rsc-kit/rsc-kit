@@ -3546,7 +3546,10 @@ export const panel = definePanel({
 GOTCHAS:
 - rscKitCookies() MUST BE LAST in betterAuth's plugins - it hands the cookies
   the plugins before it set to the response. Missing or not last, definePanel
-  throws a [press] error saying so.
+  throws a [press] error saying so. It also hands auth.api.getSession() the
+  cookies written earlier in the same request, so the page an action renders
+  again after a sign-in or a password change sees the new session - don't
+  rebuild the Cookie header from cookies() by hand.
 - THE CATCH-ALL ROUTE src/app/api/auth/[...all]/route.ts IS REQUIRED: OAuth
   comes back to /api/auth/callback/... and a reset link goes through
   /api/auth/reset-password/... - Better Auth's own endpoints. Press cannot see

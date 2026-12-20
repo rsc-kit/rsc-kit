@@ -9,6 +9,10 @@
  * middleware calls `auth.api.signInEmail({ body, headers: await headers() })`
  * and the cookie reaches the browser.
  *
+ * A session read later in the same request - the page an action renders
+ * again after signing in, or after a password change handed out a new
+ * session - sees the cookie that was just written, not the one that arrived.
+ *
  * A page reading the session after the response went out - inside a
  * Suspense boundary - cannot set a cookie, so a session refresh there is
  * skipped rather than written to the database and never sent: the next
@@ -19,7 +23,7 @@
  */
 
 import { createAuthMiddleware, setShouldSkipSessionRefresh } from 'better-auth/api'
-import { canSetCookies, passSetCookies } from './request.js'
+import { canSetCookies, passSetCookies, withWrittenCookies } from './request.js'
 
 /** A call through Better Auth's own handler - a route - answers with its cookies already. */
 const throughHandler = (ctx: object): boolean => '_flag' in ctx && (ctx as { _flag?: unknown })._flag === 'router'
@@ -29,6 +33,18 @@ export function rscKitCookies() {
     id: 'rsc-kit-cookies',
     hooks: {
       before: [
+        {
+          // What this request wrote - a sign-in's session - over what arrived.
+          matcher: () => true,
+          handler: createAuthMiddleware(async (ctx) => {
+            if (throughHandler(ctx)) return
+
+            const sent = ctx.headers ?? new Headers()
+            const current = withWrittenCookies(sent)
+
+            return current === sent ? undefined : { context: { headers: current } }
+          }),
+        },
         {
           matcher: (ctx: { path?: string }) => ctx.path === '/get-session',
           handler: createAuthMiddleware(async (ctx) => {

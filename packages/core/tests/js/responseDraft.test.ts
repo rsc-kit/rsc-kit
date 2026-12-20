@@ -8,7 +8,15 @@
  */
 
 import { describe, expect, test } from 'bun:test'
-import { cookies, responseHeaders, serializeCookie, withRequest, withResponseDraft } from '../../src/request'
+import {
+  cookies,
+  passSetCookies,
+  responseHeaders,
+  serializeCookie,
+  withRequest,
+  withResponseDraft,
+  withWrittenCookies,
+} from '../../src/request'
 import { assertServerRuntime } from './serverRuntime'
 
 assertServerRuntime('responseDraft.test.ts')
@@ -249,5 +257,34 @@ describe('a header object held past the response', () => {
         expect(held.get('X-Early')).toBe('yes')
       }),
     )
+  })
+})
+
+describe("another service's cookies", () => {
+  test('are read back decoded, as the ones that arrived are', async () => {
+    const value = await inRequest(async () => {
+      passSetCookies(['token=a%2Fb.c%3D; Path=/; HttpOnly'])
+
+      return (await cookies()).get('token')?.value
+    })
+
+    expect(value).toBe('a/b.c=')
+  })
+
+  test('reach headers read later, over the ones that arrived', async () => {
+    const header = await inRequest(async () => {
+      passSetCookies(['token=a%2Fb; Path=/', 'gone=; Max-Age=0'])
+      ;(await cookies()).delete('gone')
+
+      return withWrittenCookies(new Headers({ cookie: 'theme=dark; token=old; gone=1' })).get('cookie')
+    })
+
+    expect(header).toBe('theme=dark; token=a%2Fb')
+  })
+
+  test('leave the headers as they were when nothing was written', async () => {
+    const sent = new Headers({ cookie: 'theme=dark' })
+
+    expect(await inRequest(async () => withWrittenCookies(sent))).toBe(sent)
   })
 })

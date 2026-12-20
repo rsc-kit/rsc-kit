@@ -37,6 +37,28 @@ describe('a sign-in from an action', () => {
   })
 })
 
+describe('later in the same request', () => {
+  test('a session read finds the sign-in that just happened', async () => {
+    const email = await withResponseDraft(async () => {
+      await auth.api.signInEmail({
+        body: { email: 'merchant@ventorva.test', password: 'correct-horse-battery' },
+        headers: headersFrom(),
+      })
+
+      // The headers that arrived, with no session in them.
+      return (await auth.api.getSession({ headers: headersFrom() }))?.user.email
+    })
+
+    expect(email).toBe('merchant@ventorva.test')
+  })
+
+  test('nothing written, nothing changed: a visitor with no cookie has no session', async () => {
+    const session = await withResponseDraft(async () => auth.api.getSession({ headers: headersFrom() }))
+
+    expect(session).toBeNull()
+  })
+})
+
 describe('after the response went out', () => {
   test('nothing is set, and nothing is warned about', async () => {
     const warned: unknown[] = []

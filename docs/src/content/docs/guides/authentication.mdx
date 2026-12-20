@@ -47,6 +47,12 @@ the cookies it sets - a sign-in's session, a sign-out's clearing - on the
 response rsc-kit is building, so an action needs nothing else. Keep it last:
 it passes on what the plugins before it set.
 
+The page an action renders again reads the session it just wrote. A
+sign-in, or a password change that hands out a new session, sets a cookie
+the request did not arrive with, and `rscKitCookies()` gives
+`auth.api.getSession()` that cookie instead of the old one, so the page does
+not find the visitor signed out.
+
 `cache()` from `@rsc-kit/core/cache` runs the lookup once per request, however
 many of middleware, the layout and the page ask. It works in middleware and
 actions as well as in components, where React's `cache()` does not.

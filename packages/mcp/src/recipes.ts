@@ -661,7 +661,8 @@ An action body - arguments and any uploaded files, read whole - is capped at
 raises it. For large files, mint a pre-signed url and upload straight to storage.
 
 A handler that throws answers { serverError } (onError's message, or
-"Something went wrong."). A server ACTION built wrong (a middleware that returns
+"Something went wrong." with the error logged by console.error on the server;
+an onError given replaces that, so it logs or reports the error itself). A server ACTION built wrong (a middleware that returns
 without calling next()) opens Vite's error overlay in development, with its
 error and its stack. Production answers a bare 500. Fix the line the stack
 names; the overlay is not a bug. An action answered by

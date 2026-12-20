@@ -1023,6 +1023,11 @@ const FACTS: Fact[] = [
     guide: /Anything else a `run` throws is shown as "Something went wrong\."/,
   },
   {
+    fact: 'an action that throws with no onError answers "Something went wrong." and logs the error with console.error; an onError given replaces that',
+    recipe: /with the error logged by console\.error on the server/,
+    guide: /the error is logged on the server with `console\.error`/,
+  },
+  {
     fact: 'a press table shows a refused delete, bulk action, row action or resource action as an error toast, and a bulk delete stops at the refused row',
     recipe: /SAYING NO: refuse\('reason'\)/,
     guide: /A\sbulk delete stops at the first row refused/,

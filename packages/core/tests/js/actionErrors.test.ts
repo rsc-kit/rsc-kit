@@ -9,7 +9,7 @@
  * field errors had arrived intact.
  */
 
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import {
   ServerRedirectError,
   reportClientFailure,
@@ -148,5 +148,41 @@ describe('a refusal raised by another copy of the module', () => {
     expect(isActionValidationError(new Error('boom'))).toBe(false)
     expect(isActionValidationError(null)).toBe(false)
     expect(isActionValidationError({ errors: {} })).toBe(false)
+  })
+})
+
+describe('an action that threw, with no onError', () => {
+  // The visitor was told "Something went wrong." and nothing was written
+  // anywhere: the error was gone. It is logged now, and the answer is the same.
+  test('answers the generic message and logs the error', async () => {
+    const failure = new Error('the database is down')
+    const logged = spyOn(console, 'error').mockImplementation(() => {})
+
+    try {
+      const run = createActionClient().handler(async () => {
+        throw failure
+      })
+
+      expect(await run()).toEqual({ serverError: 'Something went wrong.' })
+      expect(logged).toHaveBeenCalledTimes(1)
+      expect(logged.mock.calls[0]).toContain(failure)
+    } finally {
+      logged.mockRestore()
+    }
+  })
+
+  test('an onError given is the whole of the handling: nothing else is logged', async () => {
+    const logged = spyOn(console, 'error').mockImplementation(() => {})
+
+    try {
+      const run = createActionClient({ onError: () => 'Try again.' }).handler(async () => {
+        throw new Error('the database is down')
+      })
+
+      expect(await run()).toEqual({ serverError: 'Try again.' })
+      expect(logged).not.toHaveBeenCalled()
+    } finally {
+      logged.mockRestore()
+    }
   })
 })

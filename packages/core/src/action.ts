@@ -584,8 +584,12 @@ export interface ActionClientOptions {
    *
    * Everything reaching here is a bug or an outage, and its message may say
    * more than a stranger should see — a query, a path, a host. Returning a
-   * fixed string is the safe default; return the message only for errors you
-   * raised deliberately.
+   * fixed string is the safe default; a message meant for the visitor is
+   * `refuse()`'s, which never reaches here.
+   *
+   * Without one, the browser is told "Something went wrong." and the error
+   * is logged with console.error. Given one, it is the whole of the handling:
+   * log or report the error here if it should be seen.
    */
   onError?: (error: unknown) => string
 }
@@ -651,7 +655,16 @@ export const formData: StandardSchemaV1<FormData, FormData> = Object.definePrope
 )
 
 export function createActionClient(options: ActionClientOptions = {}): ActionBuilder<Record<never, never>, undefined> {
-  const report = options.onError ?? (() => GENERIC)
+  // With no onError, the visitor is told the generic message and the error is
+  // logged where the server's output goes. Swallowed, an action that threw
+  // left "Something went wrong." on the page and nothing anywhere to debug.
+  const report =
+    options.onError ??
+    ((error: unknown) => {
+      console.error('[rsc-kit] An action threw:', error)
+
+      return GENERIC
+    })
 
   interface Built {
     middlewares: ActionMiddleware<never, never>[]

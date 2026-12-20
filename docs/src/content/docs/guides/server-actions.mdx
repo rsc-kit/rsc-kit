@@ -83,11 +83,18 @@ checks, the context and the types come from one declaration:
 import { createActionClient } from '@rsc-kit/core/action';
 
 export const action = createActionClient({
-  // A failure's message may name a query, a path or a host.
-  // Show something fixed unless you raised the error yourself.
-  onError: (error) => (error instanceof AppError ? error.message : 'Something went wrong.'),
+  // A failure's message may name a query, a path or a host: report it, and
+  // show something fixed. A message meant for the visitor is refuse()'s.
+  onError: (error) => {
+    Sentry.captureException(error);
+    return 'Something went wrong.';
+  },
 });
 ```
+
+`onError` is optional. Without it, the visitor is told "Something went wrong."
+and the error is logged on the server with `console.error`. With it, it is all
+the handling there is, so log or report the error there.
 
 ```ts title="src/actions.ts"
 'use server'
@@ -632,7 +639,8 @@ if (result.validationErrors) {
 Only a call that failed another way rejects, with an `Error` naming the status.
 
 A handler that throws answers with `serverError`, which is `onError`'s message
-or "Something went wrong.". An action built wrong, such as a middleware that
+or "Something went wrong.", and without an `onError` the error is in the
+server's log. An action built wrong, such as a middleware that
 returns without calling `next()`, opens Vite's error overlay in development,
 with its message and its stack. In production the page gets a bare 500. An
 action answered by something other than your app, such as a proxy's 502,

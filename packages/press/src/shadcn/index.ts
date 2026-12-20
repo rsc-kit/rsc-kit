@@ -4,7 +4,19 @@ import { PanelBreadcrumbs } from './breadcrumbs.js'
 import { DataTable } from './data-table.js'
 import { PanelNav } from './nav.js'
 import { BlueprintForm } from './blueprint-form.js'
-import { Brand, Cell, Dashboard, Form, FormButtons, IndexButtons, Loading, Page, Plugins, Shell } from './pages.js'
+import {
+  Bare,
+  Brand,
+  Cell,
+  Dashboard,
+  Form,
+  FormButtons,
+  IndexButtons,
+  Loading,
+  Page,
+  Plugins,
+  Shell,
+} from './pages.js'
 import { TenantSwitcher } from './tenant-switcher.js'
 import { UserMenu } from './user-menu.js'
 
@@ -20,6 +32,7 @@ export { useBrowserCheck } from './browser-check.js'
  */
 export const shadcn: AdminTheme & FormsTheme = {
   Shell,
+  Bare,
   Brand,
   TenantSwitcher,
   Nav: PanelNav,

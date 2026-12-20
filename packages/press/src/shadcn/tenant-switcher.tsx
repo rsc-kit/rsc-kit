@@ -1,8 +1,9 @@
 'use client'
 
 import { useTransition } from 'react'
+import Link from '@rsc-kit/core/Link'
 import { askToLeave } from '@rsc-kit/core/unsaved-changes'
-import { Check, ChevronsUpDown } from 'lucide-react'
+import { Check, ChevronsUpDown, Plus, Settings } from 'lucide-react'
 import type { TenantSwitcherProps } from '../admin/theme.js'
 import type { Tenant } from '../resource.js'
 import { Avatar, AvatarFallback, AvatarImage } from './components/ui/avatar.js'
@@ -12,6 +13,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './components/ui/dropdown-menu.js'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from './components/ui/sidebar.js'
@@ -28,8 +30,8 @@ function TenantAvatar({ tenant }: { tenant: Tenant }) {
 }
 
 /** The sidebar's header in a panel with tenants: who you are working for, and the others you could be. */
-export function TenantSwitcher({ tenants, current, label, choose }: TenantSwitcherProps) {
-  const { isMobile } = useSidebar()
+export function TenantSwitcher({ tenants, current, label, choose, register, profile }: TenantSwitcherProps) {
+  const { isMobile, setOpenMobile } = useSidebar()
   const [pending, start] = useTransition()
 
   return (
@@ -77,6 +79,35 @@ export function TenantSwitcher({ tenants, current, label, choose }: TenantSwitch
                 </DropdownMenuItem>
               ))}
             </DropdownMenuGroup>
+            {(register || profile) && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  {profile && (
+                    <DropdownMenuItem
+                      className="gap-2 p-2"
+                      render={<Link href={profile.href as never} onClick={() => isMobile && setOpenMobile(false)} />}
+                    >
+                      <div className="flex size-8 items-center justify-center rounded-lg border">
+                        <Settings className="size-4" />
+                      </div>
+                      <span className="flex-1 truncate">{profile.label}</span>
+                    </DropdownMenuItem>
+                  )}
+                  {register && (
+                    <DropdownMenuItem
+                      className="gap-2 p-2"
+                      render={<Link href={register.href as never} onClick={() => isMobile && setOpenMobile(false)} />}
+                    >
+                      <div className="flex size-8 items-center justify-center rounded-lg border">
+                        <Plus className="size-4" />
+                      </div>
+                      <span className="flex-1 truncate text-muted-foreground">{register.label}</span>
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuGroup>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>

@@ -37,6 +37,12 @@ import type { Messages } from './messages.js'
 export interface AdminTheme {
   /** The frame every page sits in: navigation, header, the page itself. */
   Shell: ComponentType<ShellProps>
+  /**
+   * The frame of a page the panel draws outside its Shell - the one that
+   * creates a tenant, for a visitor with none to be in: no sidebar, the
+   * page alone. Its children are drawn as they are without one.
+   */
+  Bare?: ComponentType<BareProps>
   /** The panel's name and mark, where a panel with tenants has its switcher. */
   Brand: ComponentType<BrandProps>
   TenantSwitcher: ComponentType<TenantSwitcherProps>
@@ -85,6 +91,12 @@ export interface LoadingProps {
   kind: 'dashboard' | 'table' | 'form' | 'rows' | 'cards' | 'fields' | 'menu'
 }
 
+export interface BareProps extends Worded {
+  /** The light and dark switch's stored choice, applied before the first paint: off when the app has its own. */
+  modeToggle: boolean
+  children: ReactNode
+}
+
 export interface ShellProps extends Worded {
   title: string
   /** The Brand, or the TenantSwitcher. */
@@ -113,6 +125,10 @@ export interface TenantSwitcherProps extends Worded {
   /** What the tenants are called: the tenancy's label, else messages.tenants. */
   label: string
   choose: (id: string) => Promise<unknown>
+  /** A link to create a tenant, for a visitor the registration allows; absent otherwise. */
+  register?: { href: string; label: string }
+  /** A link to the current tenant's settings, for a visitor the profile allows; absent otherwise. */
+  profile?: { href: string; label: string }
 }
 
 export interface NavItem {

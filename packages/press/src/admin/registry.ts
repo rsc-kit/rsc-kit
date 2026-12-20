@@ -4,8 +4,18 @@ import type { Installs } from '../installable.js'
 import type { PanelPlugin, RecordChange } from '../plugin.js'
 import type { Messages } from './messages.js'
 import { tell } from '../plugin.js'
-import { granted } from '../resource.js'
-import type { Operation, Permission, Resource, SourceContext, Tenant } from '../resource.js'
+import { fieldsOf, granted } from '../resource.js'
+import type {
+  Field,
+  FieldOverride,
+  FormSchema,
+  Operation,
+  Permission,
+  Resource,
+  SourceContext,
+  Tenant,
+  ValuesOf,
+} from '../resource.js'
 import type { Facts } from '../conditions.js'
 
 /**
@@ -15,11 +25,67 @@ import type { Facts } from '../conditions.js'
  */
 export type PanelParams = Record<string, string>
 
-interface TenancyOf {
+/** A tenant's form: its schema, as a resource's, and what the schema cannot say about each field. */
+interface TenantForm<Schema extends FormSchema = FormSchema> {
+  /** The page's heading, and the switcher's link to it. */
+  title?: string
+  /**
+   * Any Standard Schema of an object: it checks every submission, on the
+   * server, and its output is the values create() and update() are handed.
+   */
+  form: Schema
+  /**
+   * Labels, descriptions and controls the schema cannot say. A file or image
+   * field's storage is `put`, uploaded with the form: one with `presign` is
+   * for a resource's form.
+   */
+  fields?: Partial<Record<keyof ValuesOf<Schema> & string, FieldOverride>>
+}
+
+/**
+ * A page where a signed-in visitor creates a tenant: their first, or another.
+ * Mounted by the app at `path`, outside the panel's folder - a visitor with
+ * no tenant has no panel to be in.
+ */
+export interface TenantRegistration<Schema extends FormSchema = FormSchema> extends TenantForm<Schema> {
+  /**
+   * Where the app mounted `panel.RegisterTenant`: '/teams/new'. Outside the
+   * panel's path, and without the tenant's segment; any other segment of the
+   * panel's path it has is filled from the url as the panel's is.
+   */
+  path: string
+  /** Create it, the visitor its member, and answer it: the visitor lands in it. */
+  create(values: ValuesOf<Schema>): Tenant | Promise<Tenant>
+  /**
+   * Whether this visitor may create one. Asked by the page, the switcher's
+   * link and the action alike; only a literal true allows, and one that
+   * throws refuses. Anyone the panel lets in, unless said.
+   */
+  authorize?: () => boolean | Promise<boolean>
+}
+
+/** The current tenant's own settings: a page under the panel, at `${path}/tenant`. */
+export interface TenantProfile<Schema extends FormSchema = FormSchema> extends TenantForm<Schema> {
+  /** The tenant's values as the form starts from them. */
+  values(tenant: Tenant): Partial<ValuesOf<Schema>> | Promise<Partial<ValuesOf<Schema>>>
+  /** Save them. The tenant is the visitor's current one, never one the browser named. */
+  update(tenant: Tenant, values: ValuesOf<Schema>): void | Promise<void>
+  /** Whether this visitor may edit this tenant: only a literal true allows. Anyone in it, unless said. */
+  authorize?: (tenant: Tenant) => boolean | Promise<boolean>
+}
+
+interface TenancyOf<Register extends FormSchema, Profile extends FormSchema> {
   /** What a tenant is called in the switcher: 'Team', 'Store', 'Workspace'. */
   label?: string
   /** The tenants this visitor belongs to. */
   tenants: () => Tenant[] | Promise<Tenant[]>
+  /**
+   * A page to create a tenant. A signed-in visitor with none is sent there
+   * instead of the panel's 404, and the switcher offers it.
+   */
+  register?: TenantRegistration<Register>
+  /** A page to edit the current tenant, linked from the switcher. */
+  profile?: TenantProfile<Profile>
 }
 
 /**
@@ -28,7 +94,10 @@ interface TenancyOf {
  * in its session or a cookie, and the panel asks it. A tenant the url names
  * is a claim like any other: it is one of `tenants()` or the panel is a 404.
  */
-export type Tenancy = TenancyOf &
+export type Tenancy<Register extends FormSchema = FormSchema, Profile extends FormSchema = FormSchema> = TenancyOf<
+  Register,
+  Profile
+> &
   (
     | {
         /**
@@ -317,6 +386,62 @@ export function panelAt(at: string): PanelVisit {
   }
 
   throw new Error(`[press] no panel at ${at}; definePanel({ path: ${JSON.stringify(at)} }) has not run`)
+}
+
+/** A tenant form's fields, worked out once. */
+const tenantFields = new WeakMap<TenantForm, Field[]>()
+
+export function fieldsOfTenant(form: TenantForm): Field[] {
+  let fields = tenantFields.get(form)
+
+  if (!fields) tenantFields.set(form, (fields = fieldsOf(form.form, form.fields ?? {})))
+
+  return fields
+}
+
+/** An app's answer, true only when it said true: a false, a maybe, or a throw is a no. */
+async function saidYes(ask: () => unknown): Promise<boolean> {
+  try {
+    return (await ask()) === true
+  } catch (error) {
+    console.error('[press] an authorize threw, and was taken as a no:', error)
+
+    return false
+  }
+}
+
+/** The panel whose registration page is at this url, as a visit to it: its params are the panel's others. */
+export function registrationAt(at: string): PanelVisit | null {
+  for (const panel of panels.values()) {
+    const register = panel.tenancy?.register
+
+    if (!register) continue
+
+    const params = segmentsOf(register.path).length > 0 ? paramsAt(register.path, at) : register.path === at ? {} : null
+
+    if (params) return { ...panel, at, params }
+  }
+
+  return null
+}
+
+/** Whether this visitor may create a tenant here: let into the panel, and the registration's authorize says yes. */
+export async function mayRegister(panel: PanelVisit): Promise<boolean> {
+  const register = panel.tenancy?.register
+
+  if (!register) return false
+  if (!(await saidYes(() => panel.authorize(panel.params)))) return false
+
+  return saidYes(() => (register.authorize ? register.authorize() : true))
+}
+
+/** Whether this visitor may edit their current tenant: one of theirs, and the profile's authorize says yes. */
+export async function mayEditTenant(panel: PanelVisit, tenant: Tenant): Promise<boolean> {
+  const profile = panel.tenancy?.profile
+
+  if (!profile) return false
+
+  return saidYes(() => (profile.authorize ? profile.authorize(tenant) : true))
 }
 
 /**

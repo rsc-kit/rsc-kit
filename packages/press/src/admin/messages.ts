@@ -33,6 +33,14 @@ export const english = {
   plugins: 'Plugins',
   /** What the tenant switcher calls the tenants, when the tenancy gives no label. */
   tenants: 'Teams',
+  /** The switcher's link to the page that creates a tenant, and that page's heading, when the registration gives no title. */
+  newTenant: 'New team',
+  newTenantDescription: 'Name it, and you can start working in it.',
+  newTenantSubmit: 'Create',
+  /** The switcher's link to the current tenant's settings, and that page's heading, when the profile gives no title. */
+  tenantProfile: 'Team settings',
+  tenantProfileDescription: 'Everything about {tenant}.',
+  tenantSaved: 'Saved.',
   newRecord: 'New {singular}',
   createDescription: 'Add a {singular} to {plural}.',
   /** A create form filled from another record. */

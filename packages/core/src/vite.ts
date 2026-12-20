@@ -2073,6 +2073,15 @@ function warnIfTypesUnreachable(): void {
         `tsconfig.json does not include .rsc-kit, where the generated types are written.\n` +
           `  Add ".rsc-kit/**/*" to "include", or typed routes and rpc() fall back to string.`,
       )
+    } else if (
+      !include.some((entry) => typeof entry === 'string' && entry.includes('.rsc-kit') && !entry.endsWith('.d.ts'))
+    ) {
+      // `.rsc-kit/*.d.ts` reaches the declarations and not rsc-pages.ts,
+      // so every page's props go unchecked and nothing says so.
+      log(
+        `tsconfig.json includes only the declarations in .rsc-kit, so ${PAGE_CHECKS}, which checks each page's props, is not read.\n` +
+          `  Use ".rsc-kit/**/*" in "include".`,
+      )
     }
   } catch {
     // An unparseable tsconfig is the project's own problem, not this one's.
@@ -2114,6 +2123,12 @@ function writeHostBindings(manifest: RouteManifest): void {
   // The urls this build found, so a link to a page that does not exist fails
   // the typecheck instead of the browser.
   writeGenerated(join(typesDir, 'rsc-routes.d.ts'), renderRouteTypes(manifest))
+
+  // Every page held to the props the engine hands it, so a page that types
+  // its query as a parsed object with no schema behind it fails the typecheck
+  // instead of reading undefined on every request. A .ts, not a .d.ts - see
+  // renderPageChecks.
+  writeGenerated(join(typesDir, PAGE_CHECKS), renderPageChecks(manifest))
 
   // The bundle the host imports is generated, so nothing declares it. Written
   // here rather than left to the app: every app needs the identical file, and
@@ -4071,6 +4086,67 @@ function renderRouteTypes(manifest: RouteManifest): string {
     '    }',
     '  }',
     '}',
+    '',
+  ].join('\n')
+}
+
+/** The generated file that checks each page's props. */
+const PAGE_CHECKS = 'rsc-pages.ts'
+
+/**
+ * Each page's default export, checked against what the engine calls it with.
+ *
+ * Without a `searchParams` export a page is handed `Promise<URLSearchParams>`,
+ * and one that typed it `Promise<{ error?: string }>` destructured undefined
+ * on every request while tsc said nothing - its props were never compared to
+ * anything. This file compares them, one line per page, and a page whose
+ * props do not accept what it receives fails with a sentence naming it.
+ *
+ * A `.ts` file because the check has to be one the typechecker reports:
+ * `skipLibCheck`, which nearly every app sets, skips every error inside a
+ * `.d.ts`, and the same lines in rsc-routes.d.ts were silent. Types only, so
+ * nothing imports it and it never reaches a bundle. A JavaScript page is left
+ * out: without `allowJs` its import is an error of its own.
+ */
+function renderPageChecks(manifest: RouteManifest): string {
+  const checked = new Map<string, string>()
+
+  for (const route of manifest.routes) {
+    const component = components.get(route.component)
+
+    if (!component || checked.has(route.component) || !/\.tsx?$/.test(component.absPath)) continue
+
+    const target = relative(typesDir, component.absPath.replace(/\.tsx?$/, '')).replace(/\\/g, '/')
+    const file = relative(projectRoot, component.absPath).replace(/\\/g, '/')
+    const names = [...new Set(route.segments.filter((s) => s.type !== 'static').map((s) => s.value))]
+    const params = names.length > 0 ? '{ ' + names.map((name) => tsKey(name) + ': string').join('; ') + ' }' : '{}'
+
+    checked.set(
+      route.component,
+      '  PageAccepted<PageAccepts<typeof import(' +
+        JSON.stringify(target.startsWith('.') ? target : './' + target) +
+        '), ' +
+        (names.length > 0 ? names.map((name) => JSON.stringify(name)).join(' | ') : 'never') +
+        ', ' +
+        JSON.stringify(file) +
+        ', ' +
+        JSON.stringify(params) +
+        '>>,',
+    )
+  }
+
+  return [
+    '// @generated — do not edit. Written by the RSC build from the route tree.',
+    '//',
+    "// Each page's props against what the engine renders it with. A page that",
+    '// fails here typed its params or searchParams as something it is never',
+    '// handed, and would read undefined at runtime.',
+    '',
+    "import type { PageAccepted, PageAccepts } from '@rsc-kit/core/routes'",
+    '',
+    checked.size > 0
+      ? 'export type Pages = [\n' + [...checked.values()].sort().join('\n') + '\n]'
+      : 'export type Pages = []',
     '',
   ].join('\n')
 }
@@ -11237,7 +11313,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
           // which nobody commits and --check has no business comparing.
           ...(existsSync(typesDir)
             ? readdirSync(typesDir)
-                .filter((name) => name.endsWith('.d.ts'))
+                .filter((name) => name.endsWith('.d.ts') || name === PAGE_CHECKS)
                 .map((name) => join(typesDir, name))
             : []),
         ]

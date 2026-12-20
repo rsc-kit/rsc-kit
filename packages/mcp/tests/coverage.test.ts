@@ -1691,6 +1691,12 @@ const FACTS: Fact[] = [
     boost: null,
     why: 'Boost follows the release that carries it',
   },
+  {
+    fact: "without a searchParams schema a page is handed Promise<URLSearchParams>, read with (await searchParams).get('q'); a page whose props say otherwise - Promise<{ q?: string }> - fails the typecheck in .rsc-kit/rsc-pages.ts, naming the page and what it receives",
+    recipe: /WITHOUT a schema the page is handed `Promise<URLSearchParams>`[\s\S]*the\ntypecheck fails it/,
+    guide: /The check is `\.rsc-kit\/rsc-pages\.ts`, a `\.ts` file rather than a declaration/,
+    boost: "(await searchParams).get('error')",
+  },
 ]
 
 describe('what agents are told', () => {

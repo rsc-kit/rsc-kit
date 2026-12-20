@@ -87,15 +87,29 @@ first segment where they differ wins: a named directory over `[param]`, and
 ### Query strings
 
 A server component reads the query string from `searchParams`, which is a
-promise in the same way:
+promise in the same way. It resolves to a
+[`URLSearchParams`](https://developer.mozilla.org/en-US/docs/Web/API/URLSearchParams),
+so read a value with `get`:
 
 ```tsx title="src/app/search/page.tsx"
-export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const { q } = await searchParams;
+import type { PageProps } from '@rsc-kit/core/route-schema';
+
+export default async function SearchPage({ searchParams }: PageProps) {
+  const q = (await searchParams).get('q');  // /search?q=shoes → 'shoes', or null
 
   return <h1>Results for {q}</h1>;
 }
 ```
+
+`PageProps` is `{ params: Promise<Record<string, string>>; searchParams:
+Promise<URLSearchParams> }`; writing that type out works the same. To be
+handed a parsed, typed object instead - `{ q?: string }` - export a
+`searchParams` schema beside the page: see [URL validation](/guides/url-validation/).
+
+The typecheck holds every page to this. A page whose props say
+`searchParams: Promise<{ q?: string }>` with no schema behind it would read
+`undefined` on every request, so it fails to compile, naming the page and what
+it receives - see [typed routes](/guides/typed-routes/#page-props).
 
 A client component uses [`useSearchParams`](#reading-the-url-in-a-client-component)
 instead.

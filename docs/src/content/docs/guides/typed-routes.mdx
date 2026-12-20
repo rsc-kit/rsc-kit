@@ -190,6 +190,39 @@ an older project, add it the same way:
 "typecheck": "rsc-kit-typegen && tsc --noEmit"
 ```
 
+## Page props
+
+Every page is held to the props it is actually rendered with. A page that
+exports no `searchParams` schema is handed `Promise<URLSearchParams>`, so this
+reads `undefined` on every request, and fails the typecheck:
+
+```tsx title="src/app/(auth)/login/page.tsx"
+export default async function Login({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  const { error } = await searchParams;  // never set
+}
+```
+
+```text
+.rsc-kit/rsc-pages.ts(10,16): error TS2344: Type '"src/app/(auth)/login/page.tsx receives
+{ params: Promise<{}>; searchParams: Promise<URLSearchParams> }, which its props do not
+accept. Read the query with (await searchParams).get('name'), or export a searchParams
+schema to be handed an object."' does not satisfy the constraint '"accepted"'.
+```
+
+Read it with `(await searchParams).get('error')`, or export a `searchParams`
+schema and keep the object: see [URL validation](/guides/url-validation/). The
+same goes for `params`: a page under `posts/[slug]` that asks for
+`Promise<{ id: string }>` is told it receives `{ slug: string }`. A page that
+takes no props, only `params`, `PageProps<…>`, or `any` compiles as before, and
+so does a param narrowed to the values a layout lets through,
+`Promise<{ locale: 'en' | 'fr' }>`: the check is on which params a page asks
+for, not on how it narrows them.
+
+The check is `.rsc-kit/rsc-pages.ts`, a `.ts` file rather than a declaration
+because `skipLibCheck` skips every error in a `.d.ts`. Your tsconfig's
+`include` needs `.rsc-kit/**/*` to reach it; `.rsc-kit/*.d.ts` reaches the
+route types and not this, and the build warns when that is all it says.
+
 ## The build checks
 
 `vite build` runs the project's typecheck before it bundles, and stops on an
@@ -215,7 +248,9 @@ skipped.
 
 ## How it works
 
-The build writes one line per route into `rsc-routes.d.ts`. For a page with a
+The build writes one line per route into `rsc-routes.d.ts`, and one per page
+into `rsc-pages.ts`, which compares the page's default export to the props the
+engine calls it with. For a page with a
 `searchParams` export, that line reads the export's type from the page module.
 Nothing runs, and a page without the export costs nothing. The build also
 writes the `route.ts` files into their own narrower union, `ApiRoute`, which is

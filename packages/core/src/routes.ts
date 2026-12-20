@@ -482,3 +482,61 @@ export function hostUrl(name: string, path?: string): Route {
 
   return `/${host}${path === '/' ? '' : path.startsWith('/?') || path.startsWith('/#') ? path.slice(1) : path}` as Route
 }
+
+// ── Page props, checked against what the engine hands them ───────────────────
+//
+// A page is called with `{ params, searchParams }`, both promises, and what is
+// in them depends on the page's exports: its params schema's output or the
+// url's segments, its searchParams schema's output or a URLSearchParams. A
+// page that typed its props as something else - `Promise<{ error?: string }>`
+// for a query with no schema behind it - typechecked, and read undefined on
+// every request. The generated `.rsc-kit/rsc-pages.ts` holds each page to what
+// it receives:
+//
+//   export type Pages = [
+//     PageAccepted<PageAccepts<typeof import('../src/app/login/page'), never, 'src/app/login/page.tsx', '{}'>>,
+//   ]
+//
+// A `.ts` file and not a declaration on purpose: `skipLibCheck`, which nearly
+// every app sets, skips every error inside a `.d.ts`, and this check would be
+// one nobody ever saw.
+
+/**
+ * What the engine hands a page module's default export. `N` names the url's
+ * params, for a page that exports no params schema.
+ *
+ * A param's value is held to nothing but being there. Each is a string, but
+ * `{ locale: 'en' | 'fr' }` is how a page under a layout that lists its
+ * locales and refuses the rest says so, and it is not the bug this is for: a
+ * page asking for a param its url does not have, or a query as an object with
+ * no schema to make one, reads undefined.
+ */
+export type PagePropsFor<M, N extends string> = {
+  params: Promise<[M] extends [{ params: infer S }] ? OutputOf<S> : { [K in N]: any }>
+  searchParams: Promise<[M] extends [{ searchParams: infer S }] ? OutputOf<S> : URLSearchParams>
+}
+
+type Received<
+  M,
+  Params extends string,
+> = `{ params: Promise<${[M] extends [{ params: unknown }] ? "its params schema's output" : Params}>; searchParams: Promise<${[M] extends [{ searchParams: unknown }] ? "its searchParams schema's output" : 'URLSearchParams'}> }`
+
+/**
+ * `'accepted'` when the page's props take what it is rendered with, and
+ * otherwise a sentence naming the page and what it receives - which is the
+ * whole of the error the typechecker prints. Kept short: tsc cuts a type off
+ * at about 300 characters, and a long path has to leave room for the advice.
+ * For the generated file.
+ */
+export type PageAccepts<M, N extends string, File extends string, Params extends string> = [M] extends [
+  { default: infer Page },
+]
+  ? [Page] extends [(...args: never[]) => unknown]
+    ? [Page] extends [(props: PagePropsFor<M, N>) => unknown]
+      ? 'accepted'
+      : `${File} receives ${Received<M, Params>}, which its props do not accept. Read the query with (await searchParams).get('name'), or export a searchParams schema to be handed an object.`
+    : 'accepted'
+  : 'accepted'
+
+/** Fails, with the sentence above, for a page that does not accept its props. For the generated file. */
+export type PageAccepted<T extends 'accepted'> = T

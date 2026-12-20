@@ -181,8 +181,12 @@ export interface PanelLink {
   icon?: ComponentType
 }
 
-/** A type, not an interface: section() takes props that are a record, and an interface has no index signature. */
-type Props<P, S = never> = {
+/**
+ * A type, not an interface: section() takes props that are a record, and an interface has no index signature.
+ * A page whose route exports no searchParams schema is handed a URLSearchParams, so that is the default: `never`
+ * told the app's typecheck the edit page could not be rendered at all.
+ */
+type Props<P, S = URLSearchParams> = {
   params: Promise<P>
   searchParams: Promise<S>
 }

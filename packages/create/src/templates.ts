@@ -1624,6 +1624,10 @@ export const searchParams = z.object({ page: z.coerce.number().int().min(1).defa
 Bad \`params\` answer 404, bad \`searchParams\` reach the error boundary. Do
 not hand-parse \`Number(searchParams.get('page'))\`.
 
+Without a schema a page's \`searchParams\` is a \`Promise<URLSearchParams>\`:
+\`(await searchParams).get('q')\`, never \`const { q } = await searchParams\`.
+The typecheck fails a page whose props say otherwise.
+
 ## Api routes
 
 \`${o.sourceDir}/app/**/route.ts\`, exporting \`GET\`, \`POST\` and so on.

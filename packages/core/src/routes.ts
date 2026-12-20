@@ -1,8 +1,7 @@
 // Typed routes: the urls this app can actually answer, as a type.
 //
-// Laravel needs route() because the url lives in PHP and can move
-// independently of the name it is called by. Here the url *is* the file path,
-// so a name would be indirection that buys nothing. What is worth having is
+// The url *is* the file path, so a route name would be indirection that buys
+// nothing. What is worth having is
 // the other half — a link to a page that does not exist should fail at build
 // time rather than in the browser.
 //
@@ -20,8 +19,7 @@
 //   }
 //
 // Everything below is derived from that union. An app that never runs the
-// generator — a generic host, a Laravel app that has not rebuilt — registers
-// nothing, `RoutePattern` stays `string`, and every url-taking API is exactly
+// generator registers nothing, `RoutePattern` stays `string`, and every url-taking API is exactly
 // as permissive as it was before. That fallback is the reason this can ship
 // without a flag.
 
@@ -85,28 +83,7 @@ export type Route = Unregistered extends true
     | `${Filled<RoutePattern>}#${string}`
     | Filled<ApiPattern>
     | `${Filled<ApiPattern>}?${string}`
-    | BackendUrl
     | OffRoute
-
-// ── The backend's urls ───────────────────────────────────────────────────────
-//
-// `rscKit({ backendPaths: ['/gitlab'] })` names the prefixes the backend owns.
-// They are not in the route tree, so a link or a redirect to `/gitlab/connect`
-// needed a cast to compile, for a url the app itself had declared. They are a
-// place to go and, like a route.ts, a full page load.
-
-/** Augmented by the generated `rsc-routes.d.ts`, like `Register`. */
-export interface RegisterBackend {}
-
-/** The prefixes `backendPaths` named: `'/gitlab'`. */
-type BackendPrefix = RegisterBackend extends { paths: infer P extends string } ? P : never
-
-/**
- * A prefix and everything under it, at a segment boundary: `/gitlab`,
- * `/gitlab/connect?next=/`, never `/gitlabs`. `never` when nothing was named.
- */
-type BackendUrl =
-  BackendPrefix | `${BackendPrefix}/${string}` | `${BackendPrefix}?${string}` | `${BackendPrefix}#${string}`
 
 // ── Api routes ───────────────────────────────────────────────────────────────
 //

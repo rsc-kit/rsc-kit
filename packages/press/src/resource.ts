@@ -14,8 +14,6 @@ import type { ComponentType, ReactNode } from 'react'
 import { issuesToErrors } from '@rsc-kit/core/standardSchema'
 import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema'
 import { accepts, admitsNothing, IMAGE_TYPES, sizeOf } from './uploads.js'
-import { hostSchema, requireDrawable } from './forms/host.js'
-import type { HostAction, HostFields } from './forms/host.js'
 import { isBlueprint } from './forms/brand.js'
 import { english, format } from './admin/messages.js'
 import { claiming, isToken, keyIn, refusalOf } from './uploading.js'
@@ -532,7 +530,7 @@ export interface SourceContext {
 
 /**
  * One page of a list. Counted, { rows, total }, and the table numbers its
- * pages. By cursor, { rows, next, prev } - Laravel's cursorPaginate, a keyset
+ * pages. By cursor, { rows, next, prev } - a keyset
  * query, an API that hands back a cursor - and the table pages with Previous
  * and Next, asking for the cursor it was given. null is no page that way.
  */
@@ -541,8 +539,7 @@ export type ListPage<Row> =
 
 /**
  * Where a resource's rows live: five functions, and nothing about how. A
- * database (Drizzle, Prisma, SQL), a REST or GraphQL API, a Laravel app through
- * rpc(), a file, memory - the panel calls these and never anything else.
+ * database (Drizzle, Prisma, SQL), a REST or GraphQL API, a file, memory - the panel calls these and never anything else.
  *
  * In a panel with tenants, a source answers only for context.tenant. find()
  * returning null for another tenant's record is what makes its url a 404.
@@ -617,7 +614,7 @@ export async function countOf<Row>(
  */
 export type ListSource<Row> = Pick<DataSource<Row, never>, 'list' | 'find' | 'findMany' | 'count'>
 
-/** A source for a resource whose saves are a backend's actions: it lists, finds and deletes. */
+/** A source for a resource whose saves are its blueprint's: it lists, finds and deletes. */
 export type ReadSource<Row> = Pick<DataSource<Row, never>, 'list' | 'find' | 'delete' | 'findMany' | 'count'>
 
 /**
@@ -742,18 +739,15 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   columns: Column[]
   filters: Filter[]
   schema: Schema
-  /** The create form's fields. */
+  /** The form's fields, for a create and an edit alike. */
   fields: Field[]
-  /** The edit form's: the update action's, for a resource saved by a backend. */
-  editFields: Field[]
-  editSchema: FormSchema
   /** Headings over the form's fields; empty for one plain list. */
   sections: FormSection[]
   /** The create form one section at a time, and whether Next asks the server. */
   steps: StepsOption
   /** The fields checked with the server as they are left. */
   precognitive: PrecognitiveOption
-  /** The resources its fields name, known before the fields are: a backend's arrive with the server entry. */
+  /** The resources its fields name. */
   relations: string[]
   perPage: number
   mode: TableMode
@@ -934,29 +928,9 @@ export interface ReadOnlyResourceDefinition<Row, Schema extends FormSchema> exte
 }
 
 /**
- * A resource saved by the backend's own actions, with no schema in
- * TypeScript: the generated stubs for a Laravel FormRequest or a Go struct.
- * The create form is drawn from what `create` takes, the edit form from what
- * `update` takes, and every check is the backend's - its 422 lands under the
- * fields. `update` is called with the record's key after the values:
- * `update(UpdateProductRequest $request, string $product)`.
- */
-export interface HostResourceDefinition<Row, Create extends HostAction, Update extends HostAction> extends Omit<
-  ResourceDefinition<Row, FormSchema>,
-  'source' | 'form' | 'fields' | 'readOnly'
-> {
-  /** Lists, finds and deletes; the saves are the actions. */
-  source: ReadSource<Row>
-  /** `import * as products from '../server-actions/products'`, then `products.store`. */
-  actions: { create: Create; update: Update }
-  /** Labels, controls and relations the backend's types cannot say. */
-  fields?: Partial<Record<HostFields<Create> | HostFields<Update>, FieldOverride>>
-}
-
-/**
  * A resource whose form is a blueprint: the same fields, checks and saves a
- * page draws with `<product.Form />`. A blueprint that saves - a backend's
- * actions, or a schema's handle and update - needs only a source that lists,
+ * page draws with `<product.Form />`. A blueprint that saves - a schema's
+ * handle and update - needs only a source that lists,
  * finds and deletes; one that leaves saving to the resource needs a whole one.
  */
 export interface BlueprintResourceDefinition<Row> extends Omit<
@@ -977,9 +951,6 @@ export function defineResource<Row>() {
     definition: ReadOnlyResourceDefinition<Row, Schema>,
   ): Resource<Row, Schema>
   function define<Schema extends FormSchema>(definition: ResourceDefinition<Row, Schema>): Resource<Row, Schema>
-  function define<Create extends HostAction, Update extends HostAction>(
-    definition: HostResourceDefinition<Row, Create, Update>,
-  ): Resource<Row>
   function define(definition: BlueprintResourceDefinition<Row>): Resource<Row>
   function define(
     definition: (
@@ -987,12 +958,10 @@ export function defineResource<Row>() {
       // What a read-only resource leaves out is refused below, so it is read as optional here.
       | (ReadOnlyResourceDefinition<Row, FormSchema> &
           Partial<Omit<ResourceDefinition<Row, FormSchema>, 'source' | 'form' | 'readOnly'>>)
-      | HostResourceDefinition<Row, HostAction, HostAction>
       | BlueprintResourceDefinition<Row>
     ) & {
       form?: FormSchema | BlueprintParts
       fields?: unknown
-      actions?: { create?: unknown; update?: unknown }
       readOnly?: boolean
     },
   ): Resource<Row> {
@@ -1002,67 +971,26 @@ export function defineResource<Row>() {
       )
     }
 
-    const { actions } = definition
     const blueprint = isBlueprint(definition.form) ? definition.form : null
 
-    if (blueprint && (actions !== undefined || definition.fields !== undefined)) {
+    if (blueprint && definition.fields !== undefined) {
       throw new Error(
-        `[press] ${definition.name}'s form is the blueprint ${blueprint.name}, so its fields and actions are said there, not here`,
+        `[press] ${definition.name}'s form is the blueprint ${blueprint.name}, so its fields are said there, not here`,
       )
     }
 
-    if (
-      !blueprint &&
-      !(definition.readOnly && actions === undefined) &&
-      (actions === undefined) === (definition.form === undefined)
-    ) {
-      throw new Error(`[press] ${definition.name} needs a form schema, or the backend's actions, and not both`)
-    }
-
-    if (actions !== undefined && (typeof actions.create !== 'function' || typeof actions.update !== 'function')) {
-      throw new Error(
-        `[press] ${definition.name}'s actions are { create, update }, each the action the build generated: ` +
-          "import * as products from '../server-actions/products', then { create: products.store, update: products.update }",
-      )
-    }
-
-    if (actions !== undefined && definition.readOnly) {
-      throw new Error(
-        `[press] ${definition.name} is read-only, so it has no actions to save with; list it with a source alone`,
-      )
+    if (!blueprint && !definition.readOnly && definition.form === undefined) {
+      throw new Error(`[press] ${definition.name} needs a form schema`)
     }
 
     const overrides = (definition.fields ?? {}) as Overrides
-    const host = actions as { create: HostAction; update: HostAction } | undefined
-    const schema = blueprint
-      ? blueprint.schema
-      : host
-        ? hostSchema(host.create)
-        : ((definition.form as FormSchema | undefined) ?? NO_FIELDS)
-    const editSchema = blueprint ? blueprint.editSchema : host ? hostSchema(host.update) : schema
+    const schema = blueprint ? blueprint.schema : ((definition.form as FormSchema | undefined) ?? NO_FIELDS)
 
-    // A backend's types arrive with the server entry, which runs after this
-    // module: its fields wait for the first page that needs them. A schema's
-    // fail here, at startup.
-    const drawn: { create?: Field[]; edit?: Field[]; filters?: Filter[] } = {}
+    const drawn: { create?: Field[]; filters?: Filter[] } = {}
     const createFields = (): Field[] => {
       if (blueprint) return blueprint.fields
-      if (host)
-        requireDrawable(
-          { name: `[press] the ${definition.name} resource's create`, key: false },
-          host.create,
-          overrides,
-        )
 
       return (drawn.create ??= fieldsOf(schema, overrides))
-    }
-    const editFields = (): Field[] => {
-      if (blueprint) return blueprint.editFields
-      if (!host) return createFields()
-
-      requireDrawable({ name: `[press] the ${definition.name} resource's update`, key: true }, host.update, overrides)
-
-      return (drawn.edit ??= fieldsOf(editSchema, overrides))
     }
     const filters = (): Filter[] =>
       (drawn.filters ??= (definition.filters ?? []).map((declared): Filter => {
@@ -1103,28 +1031,14 @@ export function defineResource<Row>() {
         return { key, label: field.label, type: 'select', options: field.options }
       }))
 
-    // A blueprint's are checked when the panel first draws, as a backend's are.
-    if (!host && !blueprint) filters()
+    // A blueprint's are checked when the panel first draws.
+    if (!blueprint) filters()
 
-    const relations = blueprint
-      ? blueprint.relations
-      : host
-        ? Object.values(overrides).flatMap((override) => (override?.relation ? [override.relation] : []))
-        : relationsIn(createFields())
+    const relations = blueprint ? blueprint.relations : relationsIn(createFields())
 
-    // The saves: the backend's actions, the blueprint's own, or the source's.
-    const saves = blueprint
-      ? blueprint.create && blueprint.update
-        ? { create: blueprint.create, update: blueprint.update }
-        : null
-      : host
-        ? {
-            // A backend's action takes what its function takes, and knows its own tenant: the context stops here.
-            create: (values: Record<string, unknown>, _context: SourceContext) => host.create(values as never),
-            update: (values: Record<string, unknown>, id: string, _context: SourceContext) =>
-              (host.update as (values: unknown, id: string) => Promise<unknown>)(values, id),
-          }
-        : null
+    // The saves: the blueprint's own, or the source's.
+    const saves =
+      blueprint && blueprint.create && blueprint.update ? { create: blueprint.create, update: blueprint.update } : null
 
     if (
       blueprint &&
@@ -1288,9 +1202,8 @@ export function defineResource<Row>() {
       definition.precognitive ?? blueprint?.precognitive,
     )
 
-    // A schema's fields are known now; a backend's arrive later, and a name
-    // the form lacks then is one the edit form alone may have.
-    if (!host && !blueprint) {
+    // A schema's fields are known now.
+    if (!blueprint) {
       const known = new Set(createFields().map((field) => field.name))
       const unknown = sectioned.find((name) => !known.has(name))
 
@@ -1331,10 +1244,6 @@ export function defineResource<Row>() {
       get fields() {
         return createFields()
       },
-      get editFields() {
-        return editFields()
-      },
-      editSchema,
       sections,
       steps,
       precognitive,
@@ -1530,7 +1439,7 @@ type JsonSchema = {
   pattern?: string
   minItems?: number
   writeOnly?: boolean
-  /** A backend's conditional rule, as its host writes it: Laravel's required_if, Go's required_if tag. */
+  /** A conditional rule: the field shows, or is required, when another has a value. */
   'x-visible'?: {
     when: string
     is?: string | number | boolean | (string | number | boolean)[]
@@ -2816,8 +2725,7 @@ function uploads(field: Field): boolean {
 
 /**
  * A form a sheet can hold: nothing uploaded - in a block or a row either -
- * and no custom field that takes the whole screen. A backend's fields are
- * checked when they arrive.
+ * and no custom field that takes the whole screen.
  */
 export function quickable(name: string, fields: Field[]): void {
   const found = tooWide(fields)

@@ -42,9 +42,8 @@ A refused route has its boundary in the wrong place. Put the part that waits
 inside `<Suspense>`, and the route becomes a shell. [Partial prerendering](/guides/ppr)
 covers where boundaries go.
 
-Whatever a stored page read during the build is in the file, what
-[`rpc()` answered](/hosts/backend-answered-pages/#answered-at-build-time)
-included, until the next build: a page stored whole is not refreshed by a tag.
+Whatever a stored page read during the build is in the file until the next
+build: a page stored whole is not refreshed by a tag.
 If something should be current on every request, it has to read the request - `params`,
 `searchParams`, `headers()`, `cookies()` - or call
 [`connection()`](/guides/connection), which puts it behind a boundary instead
@@ -63,7 +62,6 @@ inside a <Suspense> or below a loading.tsx. A read above every boundary fails
 the build.
 
 • reads cookies() in Header
-• calls rpc("Shared.user")
 
 /account → app/account/page
 Seen in this dev render. The build decides by rendering the page with no
@@ -80,7 +78,6 @@ What it can say depends on the page:
 | --- | --- |
 | `○ Stored whole` | Nothing in this render read the request, so the build stores the page whole, as long as its data arrives within the 2 second budget. |
 | `◐ Not stored whole` | Something read the request, and each read is listed with the component that made it. |
-| `◐ Asks the backend` | The page calls `rpc()` and reads nothing else. The build asks the backend: an answer that is the same for everyone is stored, and a call that reads the visitor streams. |
 | `○ Kept 60 s` / `ƒ Private` | The page exports [`revalidate`](/guides/isr). Development judges each render with the same check production makes, so this is the verdict itself, with the read or header that made it private. The build renders a kept page ahead of its first visit, and fails one sent private for a read of the visitor. |
 
 Development renders every page per request and runs no build, so outside a

@@ -5,7 +5,7 @@ import type { PanelUser } from '@rsc-kit/press/admin'
 /**
  * The example's stand-in for an app's auth. A real app answers these from
  * its session: the user it signed in, the teams they belong to, the one they
- * last chose - a Laravel app through rpc(), a JS app through its auth library.
+ * last chose, through its auth library.
  */
 export const teams: Tenant[] = [
   { id: 'acme', name: 'Acme Inc', description: 'Enterprise' },

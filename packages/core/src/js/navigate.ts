@@ -496,12 +496,11 @@ export function setCallServer(fn: CallServerFn): void {
 }
 
 /**
- * The urls a route.ts answers, and everything under a prefix the app named in
- * `backendPaths`, so a link to one is treated as the anchor it is: no prefetch
- * - a hover must not run a route, or start an OAuth flow - and a full
- * navigation rather than a payload fetch, since the answer is a Response or
- * the backend's, not a page. Baked into the generated browser entry from the
- * route tree and the config.
+ * The urls a route.ts answers, so a link to one is treated as the anchor it
+ * is: no prefetch - a hover must not run a route, or start an OAuth flow - and
+ * a full navigation rather than a payload fetch, since the answer is a
+ * Response, not a page. Baked into the generated browser entry from the route
+ * tree.
  */
 let apiRoutePatterns: RegExp[] = []
 
@@ -543,7 +542,7 @@ function loadDocument(url: string, reason: string, replace?: boolean): void {
   else window.location.href = url
 }
 
-/** Whether a url is one a route.ts answers, or the backend's by name. */
+/** Whether a url is one a route.ts answers. */
 export function isApiRoute(url: string): boolean {
   if (apiRoutePatterns.length === 0) return false
 
@@ -668,8 +667,8 @@ function fetchRscPayload(
   const asked = staticSegments(url, chain)
   const request = fetch(keyed(payloadUrl(url, chain), headers), {
     // Beside the key, not in it: a prefetch is answered as the click would
-    // be. The backend is told, so a guard on a link the visitor only scrolled
-    // past does not remember it as where they were going.
+    // be. prefetching() is told, so a guard on a link the visitor only
+    // scrolled past does not remember it as where they were going.
     headers: speculative ? { ...headers, 'X-RSC-Prefetch': '1' } : headers,
     signal,
     priority,
@@ -1019,9 +1018,8 @@ async function go(
   }
 
   // A route.ts answers with a Response, not a page: a download, a redirect
-  // that decides where someone belongs, a sign-out. The browser goes there.
-  // So does a url the app named as its backend's, which may bounce to another
-  // site - an OAuth start - that a fetch cannot follow.
+  // that decides where someone belongs, a sign-out, an OAuth start that
+  // bounces to another site a fetch cannot follow. The browser goes there.
   if (isApiRoute(url)) {
     loadDocument(url, 'api-route', opts?.replace)
     return
@@ -1289,8 +1287,8 @@ async function go(
 
       // The prefetch this navigation took did not come back as a page. A
       // redirect is asked again, for real, and so is a failure: the cache no
-      // longer holds the entry. A guard that redirects also writes: Laravel's
-      // password.confirm and auth store where to come back to, and a
+      // longer holds the entry. A guard that redirects also writes - a sign-in
+      // guard stores where to come back to - and a
       // prefetch's writes are put back as they were. Followed from here, the
       // visitor confirmed their password and landed on the dashboard. The
       // guard redirects before anything renders, and the destination the
@@ -1869,7 +1867,7 @@ function prefetchUrl(
         return null
       }
 
-      // Not a payload: a 404 page, the backend's HTML, a proxy's error. A
+      // Not a payload: a 404 page, a proxy's error. A
       // navigation leaves for a document load on this; kept here, the click
       // was handed that text to decode as a tree, and the page stayed where
       // it was with the answer only in the network tab. Failed, so the click

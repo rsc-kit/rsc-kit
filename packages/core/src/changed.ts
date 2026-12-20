@@ -7,9 +7,7 @@
  *     export default section('repos', Repos, { refreshOn: ({ params }) => [`team:${params.team}:repos`] })
  *
  *     // and whatever changes it says so
- *     changed(`team:${team}:repos`)           // here, from a route.ts or an action
- *     reg.Changed(ctx, "team:1:repos")        // or the backend, from its webhook
- *     Rsc::changed("team:$team:repos");       // Laravel
+ *     changed(`team:${team}:repos`)           // from a route.ts, an action, a job
  *
  * A name has a version: a number that moves whenever something says the name
  * changed. Nothing else - not what changed, not the data. A page learns the
@@ -18,44 +16,23 @@
  * does. Data is never pushed, which is what keeps this working on a host that
  * cannot hold state: a version is a read.
  *
- * Where versions live is the source's business. Without a backend they are in
- * this process, which is one instance. With one, the backend keeps them - in
- * its cache or a table, shared by every instance it runs - and answers
- * `__rsc.changed`: given the versions a watcher holds, the ones that differ now.
- * A backend that can wait holds the call until one does; one that cannot
- * answers at once, and the watcher asks again on its interval. The protocol
- * is the same either way, and so is the page.
+ * Where versions live is the source's business: this process by default,
+ * which is one instance, or a store every instance shares - see
+ * installVersionSource(). A source that can wait holds the ask until a version
+ * moves; one that cannot answers at once, and the watcher asks again on its
+ * interval. The page is the same either way.
  */
 
 import { frame, keepaliveMs } from './events.js'
 import { HEADER } from './headers.js'
 import { purgeLater } from './purge.js'
-import { listenToBroadcast } from './broadcast.js'
-
-export { listenToBroadcast, type BroadcastOptions } from './broadcast.js'
-
-/** The reserved name a backend answers name versions on. */
-export const CHANGED_FUNCTION = '__rsc.changed'
-
-/** What `__rsc.changed` is asked. */
-export interface ChangedQuery {
-  /** The versions the asker holds. A name never changed is 0; -1 asks for every current version. */
-  since: Record<string, number>
-  /** How long the backend may hold the call waiting for one to differ, in ms. It may answer at once. */
-  wait?: number
-}
-
-/** What `__rsc.changed` answers: the versions among `since` that differ now. */
-export interface ChangedAnswer {
-  versions: Record<string, number>
-}
 
 /**
  * Where name versions are read from, and - when they live here - bumped.
  *
  * `changed` answers the versions among `since` that differ now, and may wait
  * up to `wait` ms for one to. Nothing else is required of it, which is why a
- * backend's cache, a table, this process's memory, or a pub/sub that answers
+ * cache, a table, this process's memory, or a pub/sub that answers
  * the moment a name moves all fit behind it.
  */
 export interface VersionSource {
@@ -87,8 +64,7 @@ export const LISTENING_POLL_MS = 30_000
 export const VERSIONS_KEPT_MS = 30 * 24 * 60 * 60 * 1000
 
 /**
- * Versions kept in this process: the source without a backend, and the one
- * tests use. A name not changed in `forgetAfter` ms (30 days) is forgotten,
+ * Versions kept in this process: the default source, and the one tests use. A name not changed in `forgetAfter` ms (30 days) is forgotten,
  * swept at most once an hour, so a process up for months does not hold every
  * name it ever saw.
  */
@@ -144,53 +120,6 @@ export function memoryVersions(options: { forgetAfter?: number } = {}): VersionS
       sweep()
       for (const name of names) versions.set(name, nextVersion(versions.get(name)))
       for (const wake of [...waiters]) wake()
-    },
-  }
-}
-
-type HostFn = (name: string, ...args: unknown[]) => Promise<unknown>
-
-/**
- * Versions kept by the backend, read through `__rsc.changed`.
- *
- * A backend that has not got the function - an adapter from before names, or
- * a host of plain rpc functions - is answered from this process instead,
- * found out on the first ask and remembered, so a page with names still works
- * on it: one instance, versions bumped by `changed()` here.
- */
-export function backendVersions(call: HostFn): VersionSource {
-  let local: VersionSource | null = null
-
-  // A backend's "no such function", or the test host's "no handler for".
-  const unknown = (error: unknown): boolean =>
-    /no host function named|has no handler for/i.test(error instanceof Error ? error.message : String(error))
-
-  return {
-    async changed(since, wait) {
-      if (local) return local.changed(since, wait)
-
-      try {
-        const answer = (await call(CHANGED_FUNCTION, {
-          since,
-          wait,
-        } satisfies ChangedQuery)) as Partial<ChangedAnswer> | null
-
-        return answer?.versions ?? {}
-      } catch (error) {
-        if (!unknown(error)) throw error
-
-        local = memoryVersions()
-
-        return local.changed(since, wait)
-      }
-    },
-    bump(names) {
-      if (local) return local.bump(names)
-
-      throw new Error(
-        'changed() bumps versions this process keeps, and a backend keeps these: say the name changed there - ' +
-          'reg.Changed(ctx, ...) in Go, Rsc::changed(...) in Laravel.',
-      )
     },
   }
 }
@@ -613,37 +542,25 @@ export function postgresVersions(
 export const LISTEN_PROBE_MS = 5_000
 
 const SOURCE = Symbol.for('rsc-kit.version-source')
-const BACKEND_SOURCE = Symbol.for('rsc-kit.backend-version-source')
 const LOCAL_SOURCE = Symbol.for('rsc-kit.local-version-source')
 const globals = globalThis as Record<symbol, unknown>
 
 /**
  * Install where versions are read from - a table, Redis, any store - for this
  * process; `null` takes it out again.
- *
- * The app's choice wins over the backend's: with a Go or Laravel backend that
- * writes its versions to a store this process can read too, reading it here
- * means watching costs the backend nothing.
  */
 export function installVersionSource(source: VersionSource | (() => VersionSource) | null): void {
   globals[SOURCE] = source
 }
 
-/** The engine's, when a backend is installed: its versions, read through it. Not for apps. */
-export function installBackendVersionSource(source: VersionSource | null): void {
-  globals[BACKEND_SOURCE] = source
-}
-
-/** The source in use: the app's, else the backend's, else this process's own. */
+/** The source in use: the app's, else this process's own. */
 export function versionSource(): VersionSource {
   // A factory, made into the store on first use: a store made in register()
   // would make its database client in the build too, which runs register()
   // without the database's settings.
   if (typeof globals[SOURCE] === 'function') globals[SOURCE] = (globals[SOURCE] as () => VersionSource)()
 
-  const chosen =
-    (globals[SOURCE] as VersionSource | null | undefined) ??
-    (globals[BACKEND_SOURCE] as VersionSource | null | undefined)
+  const chosen = globals[SOURCE] as VersionSource | null | undefined
 
   if (chosen) return chosen
 
@@ -681,9 +598,6 @@ export function versionSource(): VersionSource {
  *       changed(`team:${team}:repos`)
  *       return new Response(null, { status: 204 })
  *     }
- *
- * For an app that keeps its versions here. With a backend the versions are
- * its, and so is the call: `reg.Changed`, `Rsc::changed`.
  */
 export async function changed(...names: string[]): Promise<void> {
   await versionSource().bump(names)
@@ -748,10 +662,6 @@ const production = (): boolean => env('NODE_ENV') === 'production'
  * environment. Normally it does: `RSC_SIGNING_SECRET`, the same on every
  * instance, or a tab served by one is refused by another.
  *
- * Its own secret, not the backend's host-call secret: that one authorises
- * calls between the renderer and a backend, and an app with no backend has
- * no reason to have it. Two jobs, two keys - one leaking does not hand out
- * the other.
  */
 export function configureChanged(options: { secret?: string | null }): void {
   const state = keying()
@@ -980,7 +890,7 @@ export type SignedName = [version: number, signature: string]
 // One stream per open tab, and one ask of the source per process: every
 // stream's names are asked about together, on an interval, and a version that
 // moved is written to every stream holding its name. A thousand tabs on a
-// long-lived server cost the backend one call per interval, not a thousand.
+// long-lived server cost the store one read per interval, not a thousand.
 // On a host that answers each request in its own isolate the sharing is
 // whatever the isolate serves at once, and a lone stream asks for itself -
 // the same code, degrading to one small call per tab per interval.
@@ -1046,9 +956,8 @@ function sinceAll(): Record<string, number> {
 
 // ── Waking ───────────────────────────────────────────────────────────────────
 //
-// A backend that cannot hold a question open - PHP - is asked again on an
-// interval. Something that can say "a version moved" the moment it does -
-// a broadcast, a Redis channel - makes that interval a safety net: the
+// A store that cannot hold a question open is asked again on an interval. Something that can say "a version moved" the moment it does -
+// a Redis channel, a Postgres LISTEN - makes that interval a safety net: the
 // renderer asks the moment it is woken, and otherwise rarely.
 
 const WAKERS = Symbol.for('rsc-kit.wakers')
@@ -1075,13 +984,12 @@ function wakers(): Wakers {
  * Wake the renderer when a version may have moved, so it asks then rather
  * than on its next interval.
  *
- *     wakeOn(listenToBroadcast({ url, key }))           // a broadcast server
  *     wakeOn((wake) => subscriber.subscribe('rsc', wake)) // a Redis channel
  *
  * `listen` is given a function to call - it carries no names and no data;
  * the renderer asks wherever the versions live, as always. It is started
  * when the first tab starts watching, never in a build. With one installed,
- * a backend that answers at once is asked again every 30 seconds as a safety
+ * a store that answers at once is asked again every 30 seconds as a safety
  * net instead of every two.
  */
 /** What a listener is told besides how to wake: how to say it hears nothing. */
@@ -1146,12 +1054,6 @@ function startWakers(): void {
   if (state.started) return
   state.started = true
 
-  // Set in the environment, not guessed: a broadcast server to listen to.
-  const url = env('RSC_BROADCAST_URL')
-  const key = env('RSC_BROADCAST_KEY')
-
-  if (url && key) state.listens.push(listenToBroadcast({ url, key }))
-
   for (const listen of state.listens) start(listen)
 }
 
@@ -1171,12 +1073,11 @@ async function loop(): Promise<void> {
 
         for (const [name, version] of Object.entries(moved)) observe(name, version)
       } catch (error) {
-        // A backend blip is not the end of watching. Said once, not per interval.
+        // A store's blip is not the end of watching. Said once, not per interval.
         if (!warned) {
           warned = true
           console.warn(
-            '[rsc-kit] asking the backend for name versions failed: ' +
-              (error instanceof Error ? error.message : String(error)),
+            '[rsc-kit] reading name versions failed: ' + (error instanceof Error ? error.message : String(error)),
           )
         }
       }

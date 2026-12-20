@@ -114,40 +114,6 @@ inside `cache()` across requests outside draft mode. Asking for it does not
 make a page dynamic: a page that only asks is still prerendered, and its
 stored copy is the published one.
 
-## Reading it in a backend
-
-A Laravel function asks `$request->draft()`, beside Laravel's own
-`$request->prefetch()`, and may answer with what is not published yet:
-
-```php
-// app/Rsc/Posts.php
-public function find(Request $request, string $slug): Post
-{
-    $query = $request->draft() ? Post::query() : Post::published();
-
-    return $query->where('slug', $slug)->firstOrFail();
-}
-```
-
-On Go, `rsckit.Drafting(ctx)` is the same question:
-
-```go
-func (p *Posts) Find(ctx context.Context, slug string) (*Post, error) {
-	if rsckit.Drafting(ctx) {
-		return p.store.Latest(ctx, slug)
-	}
-
-	return p.store.Published(ctx, slug)
-}
-```
-
-Both are true only on a host call the renderer made for a visitor in draft
-mode, and a page's guards are asked the same. On the wire it is the header
-`X-RSC-Draft: 1`: the renderer checks the visitor's cookie before it sends it,
-never forwards one the browser sent, and the adapters believe it only past the
-host-call secret - a visitor who sends it to one of the app's own routes gets
-false.
-
 ## In production
 
 The cookie is signed, so a visitor cannot write one. It is signed with a key

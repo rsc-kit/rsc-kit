@@ -34,8 +34,6 @@ Commands are built into the same bundle as the pages. `@repo/database` and the
 logger are the same packages the pages use, and a binary carries the commands
 inside it.
 
-A Laravel app's commands are artisan's. See [Laravel commands](/hosts/laravel/commands).
-
 ## Writing a command
 
 A command is a file directly in `src/commands` with a default export. Wrap it in
@@ -258,8 +256,7 @@ a socket, on Node as on Bun.
 
 ## Running on a schedule
 
-A scheduler is a worker that runs whatever is due every minute, the way
-Laravel's `schedule:work` does:
+A scheduler is a worker that runs whatever is due every minute:
 
 ```ts title="src/commands/schedule.ts"
 import { setTimeout as sleep } from 'node:timers/promises'

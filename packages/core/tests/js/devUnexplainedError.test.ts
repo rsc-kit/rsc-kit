@@ -1,20 +1,20 @@
 import { describe, expect, test } from 'bun:test'
 import { answerAsText, unexplainedActionError } from '../../src/js/devErrorOverlay'
 
-// The shape of Laravel's debug page: what it says is in the body, among
+// The shape of a proxy's error page: what it says is in the body, among
 // scripts and styles that are not.
-const page = `<!DOCTYPE html><html><head><title>Laravel</title><style>body{color:red}</style></head>
-<body><script>const markdown = "# RscKit RendererNotRunningException"</script>
-<header><h1>RscKit\\RendererNotRunningException</h1></header>
-<p>No RSC renderer is running, so this page cannot be rendered. Run \`npm run dev\` &amp; try again.</p>
-<div><span>vendor/rsc-kit/laravel/src/RendererProxy.php</span> <span>:64</span></div></body></html>`
+const page = `<!DOCTYPE html><html><head><title>502</title><style>body{color:red}</style></head>
+<body><script>const markdown = "# UpstreamUnavailable"</script>
+<header><h1>Proxy\\UpstreamUnavailable</h1></header>
+<p>No app server is running, so this page cannot be served. Run \`npm run dev\` &amp; try again.</p>
+<div><span>proxy/upstream.conf</span> <span>:64</span></div></body></html>`
 
 describe('a failed action the renderer did not describe, in development', () => {
   test('an HTML page is its words, not its markup, scripts or styles', () => {
     expect(answerAsText(page, 'text/html; charset=UTF-8')).toEqual([
-      'RscKit\\RendererNotRunningException',
-      'No RSC renderer is running, so this page cannot be rendered. Run `npm run dev` & try again.',
-      'vendor/rsc-kit/laravel/src/RendererProxy.php :64',
+      'Proxy\\UpstreamUnavailable',
+      'No app server is running, so this page cannot be served. Run `npm run dev` & try again.',
+      'proxy/upstream.conf :64',
     ])
   })
 
@@ -29,7 +29,7 @@ describe('a failed action the renderer did not describe, in development', () => 
     const shown = unexplainedActionError(502, 'Bad Gateway', answerAsText(page, 'text/html'))
 
     expect(shown.message).toBe('Server action failed with 502 Bad Gateway')
-    expect(shown.stack).toContain('    No RSC renderer is running')
+    expect(shown.stack).toContain('    No app server is running')
 
     const long = unexplainedActionError(
       500,

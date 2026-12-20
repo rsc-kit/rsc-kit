@@ -147,7 +147,7 @@ async function uploadAt(
   // An edit's uploads are filed under its record, so it must be one of theirs.
   if (id !== null && !(await resource.source.find(id, context))) throw new Error(`[press] no ${name} ${id} here`)
 
-  const slot = uploadSlot(id === null ? resource.fields : resource.editFields, field, block)
+  const slot = uploadSlot(resource.fields, field, block)
 
   if (!slot) throw new Error(`[press] ${name} has no field ${field} that takes uploads`)
 
@@ -171,7 +171,7 @@ export const relationChoices = onResource
 
     await mustBeAllowed(resource, form === 'edit' ? 'update' : 'create', context)
 
-    const spec = (form === 'edit' ? resource.editFields : resource.fields).find((candidate) => candidate.name === field)
+    const spec = resource.fields.find((candidate) => candidate.name === field)
     const related = spec ? narrowedBy(spec, resources, name) : null
 
     if (!spec || !related) throw new Error(`[press] ${name} has no field ${field} narrowed from the server`)
@@ -292,11 +292,8 @@ async function written(
   if (id !== null && !current) throw new Error(`[press] no ${name} ${id} here`)
 
   // What the record had is what a file field may keep without uploading again.
-  // A backend's create and update may take different fields: a password
-  // required to create is optional to edit.
-  const target = id === null ? resource : { schema: resource.editSchema, fields: resource.editFields }
   const stored: StoredUpload[] = []
-  const parsed = await parse(target, form, {
+  const parsed = await parse(resource, form, {
     current: current as Record<string, unknown> | null,
     facts: await ctx.panel.facts(context),
     tenant: context.tenant,
@@ -309,7 +306,7 @@ async function written(
     // visitor: one from another tenant, or none at all, is not one of theirs.
     // Inside a block as at the top, and before a file is stored for a save
     // this refuses.
-    also: (values) => unrelatedIn(target.fields, values, resources, context, messages),
+    also: (values) => unrelatedIn(resource.fields, values, resources, context, messages),
   })
 
   if (!parsed.ok) return { errors: parsed.errors }
@@ -317,7 +314,7 @@ async function written(
 
   // Without what the form marks write-only: a plugin is told a user
   // changed, not the password they were given.
-  const values = tellable(target.fields, parsed.values as Record<string, unknown>)
+  const values = tellable(resource.fields, parsed.values as Record<string, unknown>)
   const tell = (changed: string) =>
     tellAll(
       panelAt(path),
@@ -344,7 +341,7 @@ async function written(
       throw error
     }
 
-    // The source threw, or a backend refused a field: the save did not
+    // The source threw, or refused a field: the save did not
     // happen, and the files stored for it are taken back.
     await discard(stored)
 

@@ -11,8 +11,7 @@
 // answer to a POST is a stored answer to something that was supposed to happen
 // once.
 
-import { buildBudget, withBuildCalls } from './buildScope.js'
-import { pathKey, storedAnswers } from './prerender.js'
+import { pathKey } from './prerender.js'
 import { UNPROBED, requestReadBy, withRequest, withResponseDraft } from './request.js'
 import { watchNondeterminism, whileRendering } from './nondeterminism.js'
 import type { ManifestApiRoute, RouteManifest } from './manifest.js'
@@ -193,7 +192,7 @@ export async function prerenderApiRoutes(
     // A guarded route answers differently depending on who is asking, which is
     // the whole purpose of the guard. Storing one answer and serving it to
     // everyone is how a guard is silently removed.
-    if (route.middleware.length > 0 || (route.hostMiddleware?.length ?? 0) > 0) {
+    if (route.middleware.length > 0) {
       return said('dynamic', 'guarded by middleware')
     }
 
@@ -215,33 +214,31 @@ export async function prerenderApiRoutes(
     // the cookie may already have left. Whether it went to the draft or stayed
     // on the Response depends on what else is running in the process; the
     // question here is only whether there was one.
-    const answered = await withBuildCalls((made) =>
-      withResponseDraft(({ taken }) =>
-        withRequest(null as never, async () => {
-          let readBy: string[] = []
-          let budget: { stop(): void } | undefined
+    const answered = await withResponseDraft(({ taken }) =>
+      withRequest(null as never, async () => {
+        let readBy: string[] = []
+        let budget: ReturnType<typeof setTimeout> | undefined
 
-          const response = await Promise.race([
-            whileRendering(() => engine.handleApiRoute!(route.name, request, {}, allowFor(route)))
-              .then(([value, reached]) => ({ value, reached }))
-              .catch((error) => ({ error })),
-            new Promise<null>((resolve) => {
-              budget = buildBudget(BUDGET_MS, () => {
-                readBy = requestReadBy()
-                resolve(null)
-              })
-            }),
-          ])
+        const response = await Promise.race([
+          whileRendering(() => engine.handleApiRoute!(route.name, request, {}, allowFor(route)))
+            .then(([value, reached]) => ({ value, reached }))
+            .catch((error) => ({ error })),
+          new Promise<null>((resolve) => {
+            budget = setTimeout(() => {
+              readBy = requestReadBy()
+              resolve(null)
+            }, BUDGET_MS)
+          }),
+        ])
 
-          budget?.stop()
+        clearTimeout(budget)
 
-          return { response, readBy: readBy.length ? readBy : requestReadBy(), drafted: taken(), made: made() }
-        }),
-      ),
+        return { response, readBy: readBy.length ? readBy : requestReadBy(), drafted: taken() }
+      }),
     )
 
     if (answered.response === null) {
-      const called = [...answered.readBy, ...answered.made.visitors]
+      const called = answered.readBy
       const why = called.length ? 'dynamic — called ' + called.join(', ') : 'did not answer within the build budget'
 
       return said('dynamic', why)
@@ -251,12 +248,7 @@ export async function prerenderApiRoutes(
       // Not a build failure. A route that throws with no request may be doing
       // exactly the right thing — refusing a caller it cannot identify — and
       // refusing the build over it would make that route unbuildable.
-      return said('dynamic', answered.made.failed.length ? answered.made.failed.join('; ') : 'threw without a request')
-    }
-
-    // Caught by the route, whose answer is then about a backend that was down.
-    if (answered.made.failed.length) {
-      return said('dynamic', answered.made.failed.join('; '))
+      return said('dynamic', 'threw without a request')
     }
 
     if (touched.size > 0) {
@@ -309,10 +301,7 @@ export async function prerenderApiRoutes(
       } satisfies FrozenApiResponse),
     )
 
-    const stores = answered.made.answered.length ? storedAnswers(answered.made.answered) : null
-    const reasons = [varies ? 'stored for the bare url — it reads the query string' : null, stores].filter(Boolean)
-
-    const result = said('frozen', reasons.length ? reasons.join('; ') : null)
+    const result = said('frozen', varies ? 'stored for the bare url — it reads the query string' : null)
 
     // The same warning a page gets: a stored answer keeps whatever Date.now()
     // or Math.random() returned at build time, and a json body has no browser

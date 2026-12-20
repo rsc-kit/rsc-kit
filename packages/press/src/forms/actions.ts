@@ -39,7 +39,7 @@ function uploadAt(name: string, key: string | null, field: string, block: string
 
   mustSave(definition, key)
 
-  const slot = uploadSlot(key === null ? definition.fields : definition.editFields, field, block)
+  const slot = uploadSlot(definition.fields, field, block)
 
   if (!slot) throw new Error(`[forms] the blueprint ${name} has no field ${field} that takes uploads`)
 
@@ -80,7 +80,7 @@ export const keepFormUpload = pressAction
 /**
  * One submit for every blueprint's form, bound by its component:
  * submitForm.bind(null, 'contact', null) to create, or with the record's key
- * to update it. The blueprint's own schema - or the backend - is the check,
+ * to update it. The blueprint's own schema is the check,
  * on the server, every time: the browser's checks are a courtesy to the
  * visitor, and anyone can post without them, with any key. Public: a page's
  * form is for anyone who can see the page, and its blueprint's own create
@@ -97,8 +97,7 @@ export const submitForm = pressAction
 
     mustSave(definition, key)
 
-    const target = key === null ? definition : { schema: definition.editSchema, fields: definition.editFields }
-    const parsed = await parse(target, form, {
+    const parsed = await parse(definition, form, {
       ...(key === null ? { current: null } : {}),
       record: key,
       form: uploadForm(name),
@@ -119,12 +118,11 @@ export const submitForm = pressAction
 
     mustSave(definition, key)
 
-    const target = key === null ? definition : { schema: definition.editSchema, fields: definition.editFields }
     // A page hands the form a key and no way to find its record, so nobody
     // here can say what a file field already held: parse leaves a kept value
     // out of an edit's values, and the update leaves that column as it is.
     const stored: StoredUpload[] = []
-    const parsed = await parse(target, form, {
+    const parsed = await parse(definition, form, {
       ...(key === null ? { current: null } : {}),
       record: key,
       form: uploadForm(name),

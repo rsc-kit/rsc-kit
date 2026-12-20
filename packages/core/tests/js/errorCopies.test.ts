@@ -1,5 +1,5 @@
 // The app and the server are bundled apart, so the class an app imports and
-// the one the rpc() client throws can be two copies of this module. A server
+// the one the engine throws can be two copies of this module. A server
 // component checking `instanceof ServerAuthenticationError` never matched.
 
 import { describe, expect, test } from 'bun:test'
@@ -24,6 +24,6 @@ describe('an error thrown by another copy of the module', () => {
 
   test('a plain error is none of them, and they are still Errors', () => {
     expect(new Error('Unauthenticated.') instanceof mine.ServerAuthenticationError).toBe(false)
-    expect(new mine.ServerValidationError('x', {}) instanceof Error).toBe(true)
+    expect(new mine.ServerAuthorizationError() instanceof Error).toBe(true)
   })
 })

@@ -74,7 +74,7 @@ describe('a stylesheet importing Tailwind', () => {
     expect(warning).toContain("@source '../';")
   })
 
-  test("in Laravel's place, beside the source directory, is pointed at it", () => {
+  test('beside the source directory, not above it, is pointed at it', () => {
     root = mkdtempSync(join(tmpdir(), 'rsc-tw-source-'))
     made.push(root)
     mkdirSync(join(root, 'resources/js/app'), { recursive: true })

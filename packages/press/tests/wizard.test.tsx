@@ -78,9 +78,9 @@ const posted = (values: Record<string, string>) => {
 
 /** What core's checkOnly does with a Next: the action run as a check, its refusal read. */
 async function asked(action: (...args: never[]) => Promise<unknown>, args: unknown[], fields: string[]) {
-  return withRequest(new Request('http://panel.test/_rsc/action', { method: 'POST' }), () =>
+  return withRequest(new Request('http://panel.test/', { method: 'POST' }), () =>
     withCache(async () => {
-      beginCheck(fields, null)
+      beginCheck(fields)
 
       try {
         const result =

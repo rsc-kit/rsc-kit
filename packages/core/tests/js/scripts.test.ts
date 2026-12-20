@@ -14,7 +14,7 @@ assertServerRuntime('scripts.test.ts')
 let html: string
 
 beforeAll(async () => {
-  const { buildFixtureOnce, bundlePath } = await import('./goHost')
+  const { buildFixtureOnce, bundlePath } = await import('./fixtureBuild')
 
   await buildFixtureOnce()
 

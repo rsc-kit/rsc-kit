@@ -24,26 +24,26 @@ function project(files: Record<string, string>): string {
 }
 
 const components = (css: string) => JSON.stringify({ tailwind: { css } })
-const STYLES = 'resources/js/app/styles.css'
+const STYLES = 'src/app/styles.css'
 
 describe('the stylesheet components.json names', () => {
-  test("named but never loaded: Laravel's app.css beside a styles.css that does not import it", () => {
+  test('named but never loaded: a global.css beside a styles.css that does not import it', () => {
     const dir = project({
-      'components.json': components('resources/css/app.css'),
-      'resources/css/app.css': "@import 'tailwindcss';\n.dark {}\n",
+      'components.json': components('src/global.css'),
+      'src/global.css': "@import 'tailwindcss';\n.dark {}\n",
       [STYLES]: "@import 'tailwindcss';\n@source '../';\n",
     })
 
-    expect(unloadedShadcnCss(dir, STYLES)).toBe('resources/css/app.css')
+    expect(unloadedShadcnCss(dir, STYLES)).toBe('src/global.css')
   })
 
   test('loaded: the app stylesheet itself, or one it imports', () => {
     expect(unloadedShadcnCss(project({ 'components.json': components(STYLES), [STYLES]: '' }), STYLES)).toBeNull()
 
     const imported = project({
-      'components.json': components('resources/css/app.css'),
-      'resources/css/app.css': "@import 'tailwindcss';\n",
-      [STYLES]: "@import '../../css/app.css';\n@source '../';\n",
+      'components.json': components('src/global.css'),
+      'src/global.css': "@import 'tailwindcss';\n",
+      [STYLES]: "@import '../global.css';\n@source '../';\n",
     })
 
     expect(unloadedShadcnCss(imported, STYLES)).toBeNull()

@@ -12,7 +12,7 @@ assertServerRuntime('events.test.ts')
 let handle: (request: Request) => Promise<Response | null>
 
 beforeAll(async () => {
-  const { buildFixtureOnce, bundlePath } = await import('./goHost')
+  const { buildFixtureOnce, bundlePath } = await import('./fixtureBuild')
 
   await buildFixtureOnce()
 

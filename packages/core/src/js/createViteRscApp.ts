@@ -116,24 +116,9 @@ export async function createViteRscApp(
 
     if (read) return await read
 
-    const encoded = await encodeReply(args)
-
-    // encodeReply returns FormData as soon as an argument contains a File.
-    // Sending that as multipart would make PHP consume php://input while
-    // parsing it, leaving the action with an empty body — so serialize it to
-    // raw bytes under an opaque content-type and send the real one in
-    // X-RSC-Content-Type for the worker to rebuild FormData from.
-    let body: BodyInit
-    let realContentType: string
-
-    if (encoded instanceof FormData) {
-      const serialized = new Response(encoded)
-      body = await serialized.arrayBuffer()
-      realContentType = serialized.headers.get('content-type') ?? 'multipart/form-data'
-    } else {
-      body = encoded as BodyInit
-      realContentType = 'text/plain;charset=UTF-8'
-    }
+    // FormData as soon as an argument contains a File, sent as multipart;
+    // a string otherwise, sent as text/plain.
+    const body = (await encodeReply(args)) as BodyInit
 
     // Posted to the page it was invoked from. It runs behind that page's
     // middleware - and whatever guards the url in front of the app - and
@@ -143,12 +128,7 @@ export async function createViteRscApp(
 
     const res = await fetch(from, {
       method: 'POST',
-      headers: {
-        'X-RSC-Action': id,
-        'X-RSC-Content-Type': realContentType,
-        'Content-Type': 'application/octet-stream',
-        'X-XSRF-TOKEN': decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] ?? ''),
-      },
+      headers: { 'X-RSC-Action': id },
       body,
       // A redirect is never the app's answer to an action: something in front
       // of it sent the session to sign in. See leftFor.

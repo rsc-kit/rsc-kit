@@ -20,25 +20,8 @@ function log(...args: unknown[]): void {
   console.error('[rsc-kit]', ...args)
 }
 
-/**
- * Config names, most specific first.
- *
- * A project's Vite config belongs at its root, so the ordinary case is the
- * root vite.config.* with rscKit() in its plugins. The vite.rsc.config.*
- * names exist for apps whose root config already drives a separate asset
- * pipeline — a Laravel app running laravel-vite-plugin, say, whose input,
- * outDir and manifest settings would otherwise apply to the RSC build too.
- */
-export const USER_CONFIG_NAMES = [
-  'vite.rsc.config.ts',
-  'vite.rsc.config.mts',
-  'vite.rsc.config.js',
-  'vite.rsc.config.mjs',
-  'vite.config.ts',
-  'vite.config.mts',
-  'vite.config.js',
-  'vite.config.mjs',
-] as const
+/** Config names: the root vite.config.* with rscKit() in its plugins. */
+export const USER_CONFIG_NAMES = ['vite.config.ts', 'vite.config.mts', 'vite.config.js', 'vite.config.mjs'] as const
 
 /**
  * Find the Vite config for the RSC build.
@@ -108,9 +91,6 @@ export function missingConfigMessage(root: string): string {
     "  import { defineConfig } from 'vite'",
     '',
     '  export default defineConfig({ plugins: [rscKit()] })',
-    '',
-    'If your root config already drives another asset pipeline (laravel-vite-plugin),',
-    'put the RSC build in vite.rsc.config.ts instead so the two do not share settings.',
   ].join('\n')
 }
 

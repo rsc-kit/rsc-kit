@@ -63,11 +63,7 @@ export default async function middleware() {
 ```
 
 Otherwise a settings link prefetched just after logout becomes where the next
-sign-in lands. The refusal is the same either way. A backend's guards are told
-too, by `x-rsc-prefetch` on each host call, and a cookie one sets during a
-prefetch never reaches the browser. On Laravel that call answers
-`$request->prefetch()` with true, and its session is left as it was; on Go,
-`rsckit.Prefetching(ctx)` is the same question.
+sign-in lands. The refusal is the same either way.
 
 ### Several checks
 
@@ -212,10 +208,7 @@ export const admin = base.use(async ({ next }) => {
 ```
 
 Keep both checks. The middleware is the page's guard, and the action's is the
-one that still holds when a public page imports it too. A backend's middleware
-(`export const middleware = ['auth']`) runs in its own request, so a Laravel or
-Go guard is a second lookup on that side; its own request cache handles it
-there.
+one that still holds when a public page imports it too.
 
 ### Every action says who may call it
 
@@ -239,10 +232,6 @@ sign-up, signing out. The build lists them on every run:
 ```text
 ℹ  2 public, callable by anyone: subscribe (src/server/news.ts); signOut (src/server/session.ts)
 ```
-
-A backend's actions are declared the same way: in Laravel a guard
-(`#[Middleware('auth')]`, `#[Authorize]`) or `#[PublicAction]`, in Go
-`rsckit.Guarded(...)` or `rsckit.Public`.
 
 Add another `.use()` for a role, and it applies to everything built from it:
 
@@ -276,10 +265,10 @@ export const cancelOrder = client
   .handler(async ({ ctx }) => orders.cancel(ctx.order))
 ```
 
-When `orders.cancel` is a backend's generated stub, the handler that returns
-its result hands it on as the action's own, so a refusal from the backend is
-this action's `serverError`. A handler that awaits a stub and carries on checks the
-result first: `if (r.serverError) refuse(r.serverError)`.
+When `orders.cancel` is another action, the handler that returns its result
+hands it on as the action's own, so its refusal is this action's
+`serverError`. A handler that awaits one and carries on checks the result
+first: `if (r.serverError) refuse(r.serverError)`.
 
 ### Testing who gets past
 

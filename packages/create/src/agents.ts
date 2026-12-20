@@ -1,5 +1,5 @@
 // The rsc-kit section of an AGENTS.md: the rules an agent follows in an
-// rsc-kit app, kept current the way Laravel Boost keeps its guidelines.
+// rsc-kit app, kept current with the version that wrote it.
 //
 // The package owns the section and regenerates it on request - `rsc-kit
 // agents` - and git shows the change for review. Everything outside the
@@ -22,8 +22,6 @@ export interface AgentsOptions {
   sourceDir: string
   env: boolean
   pwa: boolean
-  /** Whether actions are a backend's (Go, another server) rather than this app's JavaScript. */
-  backend?: boolean
 }
 
 /** What a start marker records. */
@@ -33,12 +31,12 @@ export interface AgentsStamp extends AgentsOptions {
 
 /** What the rules need from a scaffold's options. */
 export function agentsOptions(o: Options): AgentsOptions {
-  return { host: o.host, sourceDir: o.sourceDir, env: Boolean(o.env), pwa: Boolean(o.pwa), backend: Boolean(o.backend) }
+  return { host: o.host, sourceDir: o.sourceDir, env: Boolean(o.env), pwa: Boolean(o.pwa) }
 }
 
 /** The rules alone, for the options given: what the MCP server's `rules` tool answers. */
 export function rules(o: AgentsOptions): string {
-  return t.agents({ ...o, backend: o.backend ? 'yes' : undefined } as Options).trim()
+  return t.agents(o as Options).trim()
 }
 
 /** The section, between its markers, stamped with this version and the options. */
@@ -49,7 +47,6 @@ export function agentsSection(o: AgentsOptions): string {
     sourceDir: o.sourceDir,
     env: Boolean(o.env),
     pwa: Boolean(o.pwa),
-    backend: Boolean(o.backend),
   }
 
   return `${START} ${JSON.stringify(stamp)} -->\n${rules(o)}\n${END}\n`
@@ -106,7 +103,7 @@ export function updateAgents(dir: string, given: Partial<AgentsOptions> & { repl
       kind: 'refused',
       reason:
         'This AGENTS.md was written before rsc-kit recorded the options it was written for. ' +
-        'Say them once: --host bun|node|worker|laravel --source-dir <dir> [--env] [--pwa].',
+        'Say them once: --host bun|node|worker --source-dir <dir> [--env] [--pwa].',
     }
   }
 
@@ -115,7 +112,6 @@ export function updateAgents(dir: string, given: Partial<AgentsOptions> & { repl
     sourceDir: o.sourceDir,
     env: Boolean(o.env),
     pwa: Boolean(o.pwa),
-    backend: Boolean(o.backend),
   })
 
   if (existing === null || (stamp === null && given.replace)) {
@@ -153,7 +149,6 @@ export function agentsFlags(args: string[]): Partial<AgentsOptions> & { replace?
     else if (flag === '--source-dir') out.sourceDir = assertSourceDir(value() ?? '')
     else if (flag === '--env') out.env = true
     else if (flag === '--pwa') out.pwa = true
-    else if (flag === '--backend') out.backend = true
     else if (flag === '--replace') out.replace = true
   }
 

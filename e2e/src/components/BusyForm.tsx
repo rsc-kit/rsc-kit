@@ -5,7 +5,7 @@ import { Form } from '@rsc-kit/core/form'
 import { useAction } from '@rsc-kit/core/useAction'
 import { busy, deleteProject, invalid, runCron } from '../actions'
 
-// A form posting to an action the backend turns down.
+// A form posting to an action that turns it down.
 export function BusyForm() {
   return (
     <Form action={busy}>
@@ -25,7 +25,7 @@ export function BusyForm() {
   )
 }
 
-// The same stub awaited directly, as a button's handler does. The refusal is
+// The same action awaited directly, as a button's handler does. The refusal is
 // in the result, as an action built on the client answers one.
 export function BusyDirect() {
   const [said, setSaid] = useState('idle')
@@ -44,7 +44,7 @@ export function BusyDirect() {
   )
 }
 
-// The same for an input the backend refused: in a form, awaited directly, and
+// The same for a refused input: in a form, awaited directly, and
 // through useAction. Each must see the fields.
 export function InvalidForm() {
   return (
@@ -90,7 +90,7 @@ export function InvalidAction() {
   )
 }
 
-// A backend action whose record is gone, in a form and awaited directly.
+// An action whose record is gone, in a form and awaited directly.
 export function GoneForm() {
   return (
     <Form action={runCron}>
@@ -127,9 +127,7 @@ export function GoneDirect() {
   )
 }
 
-// A backend refusal with data: the message is formError, the data formRefusal,
-// as the backend wrote it - unknown, so narrowed here.
-type Blockers = { blockers: { id: number; href: string }[] }
+// A refusal with data: the message is formError, the data formRefusal.
 
 export function BlockedForm() {
   return (
@@ -144,7 +142,7 @@ export function BlockedForm() {
               {formError}
             </p>
           )}
-          {(formRefusal as Blockers | undefined)?.blockers.map((b) => (
+          {formRefusal?.blockers.map((b) => (
             <a key={b.id} className="blocker" href={b.href}>
               Order {b.id}
             </a>

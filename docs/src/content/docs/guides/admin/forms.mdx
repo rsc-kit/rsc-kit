@@ -1,6 +1,6 @@
 ---
 title: Forms
-description: An admin resource's form - any Standard Schema, checked in the browser and on the server, with choices, relations, a backend's actions or a blueprint.
+description: An admin resource's form - any Standard Schema, checked in the browser and on the server, with choices, relations or a blueprint.
 sidebar:
   order: 2
 ---
@@ -72,17 +72,15 @@ fields: {
 A schema's `z.iso.datetime()` (JSON Schema's `date-time`) is a `datetime`
 field without being told: a date and time control. The browser sends it
 without a zone and the server can't know the visitor's, so it is in the
-server's: set `TZ` where the renderer runs, and what is typed is read there.
+server's: set `TZ` where the server runs, and what is typed is read there.
 
 ```sh
 TZ=America/Jamaica
 ```
 
 Typed as 9:00, it is saved as the instant, `2026-12-01T14:00:00Z`, and shown
-as 9:00 again. Without `TZ` the field is in UTC. A Laravel or Go backend
-sends instants already, so only the renderer's `TZ` matters, set to the zone
-your editors work in (on Laravel, usually `APP_TIMEZONE`'s). Cloudflare
-Workers have no `TZ` and are always in UTC.
+as 9:00 again. Without `TZ` the field is in UTC. Set it to the zone your
+editors work in. Cloudflare Workers have no `TZ` and are always in UTC.
 
 A `date` is a day, not an instant, and shows the day it says, in any zone.
 A table's date column shows an instant on its day in `TZ` too.
@@ -498,55 +496,6 @@ picks: { fields: { productId: { relation: 'products', unique: true } } },
 - It is for a select - options or a relation - in a list's rows; anywhere
   else startup fails.
 
-## The backend's actions as the form
-
-When the backend already says what a record takes - a FormRequest, a Go struct
-with `validate` tags - the resource needs no schema of its own. Give it the
-backend's generated actions instead of `form`, and the source keeps only
-`list`, `find` and `delete`:
-
-```ts title="src/admin/resources/products.ts"
-import { store, update } from '../../server-actions/products'
-
-export const products = defineResource<Product>()({
-  name: 'products',
-  key: 'id',
-  title: 'name',
-  source: { list: (q) => rpc('Products.list', q), find: (id) => rpc('Products.find', id), delete: (id) => rpc('Products.delete', id) },
-  actions: { create: store, update },
-  fields: { category_id: { relation: 'categories' } },
-  table: (col) => [col.text('name'), col.money('price')],
-})
-```
-
-The create form is drawn from what `create` takes, and the edit form from what
-`update` takes, so a password required on one can be optional on the other.
-`fields` names the backend's fields - a misspelt one fails the typecheck - and
-adds what the rules cannot say, such as a relation. `create` is called with the
-values; `update` with the values, then the record's key:
-
-```php title="app/Rsc/Actions/Products.php"
-public function update(UpdateProductRequest $request, string $product): Product
-{
-    return tap(Product::findOrFail($product))->update($request->validated());
-}
-```
-
-```php title="app/Http/Requests/UpdateProductRequest.php"
-'sku' => ['required', Rule::unique('products')->ignore($this->route('product'))],
-```
-
-The key reaches the FormRequest as its route parameter, under the method's own
-name for it, so a unique rule ignores the record being edited as it would on
-`PUT /products/{product}` - and `Route::model()` binds it. In Go the update is
-`func(ctx context.Context, in ProductInput, id string)`. An update that takes
-only the values is refused at startup, since it could not be told which
-record, and so is a `create` that takes a key.
-
-The backend does every check. The panel still refuses a relation the visitor
-cannot see before the backend is asked. The actions themselves are written
-on the backend: [Laravel](/hosts/laravel/server-actions/), [Go](/hosts/go/server-actions/).
-
 ## A blueprint as the form
 
 The same form is often wanted outside the panel too: a settings page where
@@ -585,8 +534,8 @@ save leaves it to a whole source.
 A create says "Product created." and an edit "Product saved." on the list it
 lands on, and a delete says "Product deleted." in place, as a toast. Both use
 [`flash()`](/guides/server-actions#a-message-for-the-next-page). A save that
-the source refuses - a backend's 422 - shows under the fields instead. See
-[A Laravel or Go backend](/guides/admin/data-sources/#a-laravel-or-go-backend).
+the source refuses - an `ActionValidationError` from `create` or `update` -
+shows under the fields instead, with the values kept.
 
 ## Leaving with unsaved changes
 

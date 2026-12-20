@@ -138,28 +138,6 @@ The browser treats a link to a `route.ts` as an ordinary anchor. It is never
 prefetched, since a hover must not sign someone out, and clicking it is a full
 navigation rather than a payload fetch.
 
-## The backend's urls
-
-A prefix named in `backendPaths` is a `Route` too, so a link or a redirect to a
-URL the backend owns compiles as written:
-
-```tsx
-// vite.config.ts: rscKit({ backendPaths: ['/gitlab'] })
-<Link href="/gitlab/connect">Connect GitLab</Link>   // ✅
-redirect('/gitlab/connect');                          // ✅
-<Link href="/gitlabs">…</Link>                        // ❌ not the prefix
-```
-
-A dynamic segment in one matches any string. `backendPaths: ['/login/[provider]']`
-types `/login/google` and `/login/google/callback`, and leaves `/login` to the
-page.
-
-The prefix ends at a segment boundary, as it does on the server: `/gitlab`,
-anything under it, and a query or fragment, never `/gitlabs`. Nothing past the
-prefix is checked, because it's the backend's. Like a `route.ts`, the browser
-loads it as a document and never prefetches it. See [leaving the
-app](/guides/redirects/#leaving-the-app).
-
 ## Refreshing a section by name
 
 `revalidate()` in an action and `refresh()` in the browser take a region name.

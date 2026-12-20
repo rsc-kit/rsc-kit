@@ -16,8 +16,9 @@ import { tmpdir } from 'node:os'
 import { prerender } from '../../src/prerender'
 import { writeTo } from '../../src/files'
 import { withRequest } from '../../src/request'
-import { buildFixtureOnce, bundlePath } from './goHost'
+import { buildFixtureOnce, bundlePath } from './fixtureBuild'
 import { assertServerRuntime } from './serverRuntime'
+import { installFixtureData } from './fixtureBuild'
 
 assertServerRuntime('resumeReport.test.ts')
 
@@ -48,9 +49,9 @@ beforeAll(async () => {
   engine = await import(bundlePath)
   dir = mkdtempSync(join(tmpdir(), 'rsc-resume-report-'))
 
-  // The host the resumed render reads from; the build's probe never answers it.
-  engine.installHostFn(async (name: string, ms: number) => {
-    await new Promise((r) => setTimeout(r, ms))
+  // What the resumed render reads.
+  installFixtureData(async (_name, ms) => {
+    await new Promise((r) => setTimeout(r, Number(ms)))
 
     return { value: `${ms}ms` }
   })
@@ -69,7 +70,7 @@ beforeAll(async () => {
 
 afterAll(() => {
   rmSync(dir, { recursive: true, force: true })
-  engine?.installHostFn(async () => null)
+  installFixtureData(async () => null)
 })
 
 describe("a query read on a request's render", () => {

@@ -83,8 +83,8 @@ export function dayIn(at: Date, zone: string): string {
 
 /**
  * A saved date as a date input shows it. Text is the day it starts with:
- * a backend sends a date as `2026-11-30`, or as that midnight in UTC -
- * Laravel's and Go's JSON both - and read in another zone it would be the
+ * an API sends a date as `2026-11-30`, or as that midnight in UTC, and
+ * read in another zone it would be the
  * day before. A Date is what a driver in this process made of a DATE
  * column, midnight where the server is, so its day is the field's zone's.
  */

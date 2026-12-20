@@ -53,7 +53,7 @@ const seed: PageRow[] = [
 
 /**
  * The site's pages. Kept in memory here; a real app keeps them in its
- * database, or behind rpc() in Laravel or Go - a source whose list() honours
+ * database - a source whose list() honours
  * filters: { slug }.
  */
 export const site = definePages({

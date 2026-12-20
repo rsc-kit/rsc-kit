@@ -56,7 +56,7 @@ jobs:
         run: node scripts/versions.mjs "${GITHUB_REF_NAME#v}"
 
       # The five packages, and nothing else. `--filter "*"` built every
-      # example too - their whole dependency trees, and a `go run` - in the
+      # example too - their whole dependency trees - in the
       # job that holds the token to stage with.
       - name: Build
         run: |

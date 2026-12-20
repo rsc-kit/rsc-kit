@@ -4,3 +4,20 @@
 # Public forms became blueprints, which a panel draws too.
 /guides/public-forms  /guides/blueprints/  301
 /guides/public-forms/  /guides/blueprints/  301
+
+# rsc-kit became JavaScript only: the Go, Laravel and own-backend hosts left,
+# with the pages that described them.
+/hosts/laravel  /hosts/where-it-runs/  301
+/hosts/laravel/*  /hosts/where-it-runs/  301
+/hosts/go  /hosts/where-it-runs/  301
+/hosts/go/*  /hosts/where-it-runs/  301
+/hosts/your-own-backend  /hosts/where-it-runs/  301
+/hosts/your-own-backend/*  /hosts/where-it-runs/  301
+/hosts/backend-answered-pages  /guides/pages/  301
+/hosts/backend-answered-pages/  /guides/pages/  301
+/hosts/bap-vs-inertia  /guides/pages/  301
+/hosts/bap-vs-inertia/  /guides/pages/  301
+/coming-from-inertia  /coming-from-next/  301
+/coming-from-inertia/  /coming-from-next/  301
+/reference/how-it-works  /introduction/  301
+/reference/how-it-works/  /introduction/  301

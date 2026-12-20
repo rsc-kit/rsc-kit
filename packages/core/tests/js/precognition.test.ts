@@ -6,7 +6,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { z } from 'zod'
 import { createActionClient, fieldErrors, formData } from '../../src/action'
-import { httpHostCalls } from '../../src/hostCalls'
 import { CHECK_FIELD, checkOf, checkOnly } from '../../src/precognition'
 import { fieldMatches } from '../../src/js/checkField'
 import { withRequest } from '../../src/request'
@@ -181,87 +180,5 @@ describe('an action of the app own', () => {
 
     expect(await inRequest(() => checkOnly(action, [form({})], ['name']))).toEqual({ unsupported: true })
     expect(ran).toBe(false)
-  })
-})
-
-describe('a backend stub', () => {
-  function backend(reply: unknown, status = 200) {
-    const bodies: any[] = []
-    const call = httpHostCalls({
-      endpoint: 'http://127.0.0.1:9999/__rsc/host-call',
-      secret: 's',
-      fetch: (async (_: unknown, init: RequestInit) => {
-        bodies.push(JSON.parse(String(init.body)))
-
-        return new Response(JSON.stringify(reply), { status, headers: { 'content-type': 'application/json' } })
-      }) as unknown as typeof fetch,
-    })
-
-    // What the build writes: the stub calls its one function and nothing else.
-    const stub = async (data: FormData) => await call('Contact.send', Object.fromEntries(data))
-
-    return { bodies, stub }
-  }
-
-  test('sends its one call with validate, alone, and reads a 422 as the errors', async () => {
-    const { bodies, stub } = backend({ validationErrors: { email: ['Already subscribed.'], name: ['Required.'] } }, 422)
-
-    globals[FORMS] = { actions: new Map([[stub, 'Contact.send']]), validates: new Set(['Contact.send']) }
-
-    const checked = await inRequest(() => checkOnly(stub, [form({ email: 'a@b.co' })], ['email']))
-
-    expect(bodies).toEqual([{ function: 'Contact.send', args: [{ email: 'a@b.co' }], validate: ['email'] }])
-    // Kept to what was asked, whatever the backend answered for.
-    expect(checked).toEqual({ errors: { email: ['Already subscribed.'] } })
-  })
-
-  test('a null result is a pass', async () => {
-    const { stub } = backend({ result: null })
-
-    globals[FORMS] = { actions: new Map([[stub, 'Contact.send']]), validates: new Set(['Contact.send']) }
-
-    expect(await inRequest(() => checkOnly(stub, [form({ email: 'a@b.co' })], ['email']))).toEqual({})
-  })
-
-  // A backend that has never heard of `validate` would run the call.
-  test('is never sent a check its backend does not list', async () => {
-    const { bodies, stub } = backend({ result: null })
-
-    globals[FORMS] = { actions: new Map([[stub, 'Contact.send']]), validates: new Set() }
-
-    expect(await inRequest(() => checkOnly(stub, [form({})], ['email']))).toEqual({ unsupported: true })
-    expect(bodies).toEqual([])
-  })
-
-  test('a refusal is no verdict on the fields', async () => {
-    const { stub } = backend({ error: 'This action is unauthorized.', unauthorized: true }, 403)
-
-    globals[FORMS] = { actions: new Map([[stub, 'Contact.send']]), validates: new Set(['Contact.send']) }
-
-    expect(await inRequest(() => checkOnly(stub, [form({})], ['email']))).toEqual({})
-  })
-
-  test('the mark is gone when the check is over', async () => {
-    const { bodies, stub } = backend({ result: null })
-
-    globals[FORMS] = { actions: new Map([[stub, 'Contact.send']]), validates: new Set(['Contact.send']) }
-
-    await inRequest(async () => {
-      await checkOnly(stub, [form({})], ['email'])
-      await stub(form({ email: 'a@b.co' }))
-    })
-
-    expect(bodies[1]).toEqual({ function: 'Contact.send', args: [{ email: 'a@b.co' }] })
-  })
-
-  // Outside a request nothing can carry the mark to the call, and a call
-  // that went out unmarked would run.
-  test('is not checked with no request in scope', async () => {
-    const { bodies, stub } = backend({ result: null })
-
-    globals[FORMS] = { actions: new Map([[stub, 'Contact.send']]), validates: new Set(['Contact.send']) }
-
-    expect(await checkOnly(stub, [form({})], ['email'])).toEqual({ unsupported: true })
-    expect(bodies).toEqual([])
   })
 })

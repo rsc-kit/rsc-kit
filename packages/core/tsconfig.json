@@ -21,7 +21,6 @@
     "tests/js/apiRouteTypes.check.ts",
     "tests/js/eventsTypes.check.ts",
     "tests/js/eventsRoute.fixture.ts",
-    "tests/js/testHostTypes.check.ts",
     "tests/js/hostUrlTypes.check.ts"
   ]
 }

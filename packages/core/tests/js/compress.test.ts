@@ -362,7 +362,6 @@ describe('through the host', () => {
   }
   const engine = {
     manifest: () => manifest,
-    installHostFn: () => () => {},
     async handleApiRoute() {
       return Response.json({ rows: Array.from({ length: 500 }, (_, i) => ({ i, name: 'row ' + i })) })
     },
@@ -435,7 +434,7 @@ describe('a stored page and its payload', () => {
       intercepts: [],
       apis: [],
     }
-    const engine = { manifest: () => manifest, installHostFn: () => () => {} }
+    const engine = { manifest: () => manifest }
     const handle = createRscHandler({
       engine: engine as never,
       version: 'b7',

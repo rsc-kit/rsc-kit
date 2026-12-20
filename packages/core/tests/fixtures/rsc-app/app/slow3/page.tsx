@@ -1,7 +1,9 @@
-// Dynamic page: awaits a slow rpc() call. The Suspense boundary comes from
+// Dynamic page: awaits a slow load(). The Suspense boundary comes from
 // loading.tsx (the engine's `loadings` chain), which is the canonical shape.
+
+import { load } from '../../data'
 export default async function Slow3Page() {
-  const data = (await (globalThis as any).rpc('slowData', 3000)) as { value: string }
+  const data = (await load('slowData', 3000)) as { value: string }
 
   return (
     <main>

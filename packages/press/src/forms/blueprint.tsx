@@ -23,8 +23,6 @@ import type {
 import { keepFormUpload, signFormUpload, submitForm } from './actions.js'
 import { BLUEPRINT } from './brand.js'
 import type { BlueprintParts } from './brand.js'
-import { hostSchema, requireDrawable } from './host.js'
-import type { HostAction, HostFields } from './host.js'
 import { HONEYPOT } from './honeypot.js'
 import { registerForm } from './registry.js'
 import type { FormsTheme } from './theme.js'
@@ -81,30 +79,14 @@ export interface SchemaBlueprintDefinition<Schema extends FormSchema> extends Bl
   fields?: Partial<Record<keyof ValuesOf<Schema> & string, FieldOverride>>
   /**
    * What a new submission that passed the schema does: store it, send it,
-   * call a backend. Throw an ActionValidationError - or let a backend's 422
-   * through - and its messages land under the fields. The context is whose
+   * call an API. Throw an ActionValidationError and its messages land under
+   * the fields. The context is whose
    * record it is: the tenant a panel's visitor is working in, and null from
    * a page or a panel without tenants.
    */
   handle?: (values: ValuesOf<Schema>, context: SourceContext) => unknown
   /** What a submission of `<blueprint.Form id={...} />` does, with that key. */
   update?: (values: ValuesOf<Schema>, key: string, context: SourceContext) => unknown
-}
-
-export interface HostBlueprintDefinition<
-  Create extends HostAction,
-  Update extends HostAction,
-> extends BlueprintOptions {
-  /**
-   * The backend actions it saves with, as the build generated them:
-   * `import * as products from '../server-actions/products'`, then `products.store`.
-   * The create form is drawn from what `create` takes and the edit form from
-   * what `update` takes, and they do all the checking: a Laravel FormRequest,
-   * a Go struct. `update` is called with the key after the values.
-   */
-  actions: { create?: Create; update?: Update }
-  /** Labels, descriptions and controls the backend's types cannot say. */
-  fields?: Partial<Record<HostFields<Create> | HostFields<Update>, FieldOverride>>
 }
 
 export interface BlueprintFormProps {
@@ -133,22 +115,22 @@ export interface Blueprint extends BlueprintParts {
    *     <profile.Form id={user.id} values={user} />
    *
    * The key comes back from the browser like any field, so the update must
-   * check it may touch that record: a FormRequest's authorize(), a Go
-   * handler's own check.
+   * check it may touch that record.
    */
   Form: (props: BlueprintFormProps) => ReactNode
 }
 
 /**
  * A form defined once - its fields, its checks, what saving it does - and
- * drawn wherever it is needed: a page, a panel, or both. Either from a
- * Standard Schema with `handle` and `update`, or from the backend's own
- * actions, which draw the fields and do the checking:
+ * drawn wherever it is needed: a page, a panel, or both. From a Standard
+ * Schema with `handle` and `update`:
  *
  *     export const product = defineBlueprint({
  *       name: 'product',
  *       theme: shadcn,
- *       actions: { create: products.store, update: products.update },
+ *       form: productSchema,
+ *       handle: (values) => db.insert(products).values(values),
+ *       update: (values, id) => db.update(products).set(values).where(eq(products.id, id)),
  *     })
  *
  *     <product.Form />                              // creates
@@ -156,15 +138,7 @@ export interface Blueprint extends BlueprintParts {
  *     defineResource<Product>()({ ..., form: product })
  */
 export function defineBlueprint<Schema extends FormSchema>(definition: SchemaBlueprintDefinition<Schema>): Blueprint
-export function defineBlueprint<Create extends HostAction, Update extends HostAction>(
-  definition: HostBlueprintDefinition<Create, Update>,
-): Blueprint
-export function defineBlueprint(
-  definition: (SchemaBlueprintDefinition<FormSchema> | HostBlueprintDefinition<HostAction, HostAction>) & {
-    form?: FormSchema
-    actions?: { create?: unknown; update?: unknown }
-  },
-): Blueprint {
+export function defineBlueprint(definition: SchemaBlueprintDefinition<FormSchema>): Blueprint {
   const { name } = definition
 
   if (!/^[a-z0-9-]+$/.test(name)) {
@@ -177,51 +151,24 @@ export function defineBlueprint(
     )
   }
 
-  const { actions } = definition
-
-  if ((actions === undefined) === (definition.form === undefined)) {
-    throw new Error(`[forms] the blueprint ${name} needs a form schema, or the backend's actions, and not both`)
-  }
-
-  if (actions !== undefined) {
-    const given = [actions.create, actions.update].filter((action) => action !== undefined)
-
-    if (given.length === 0 || given.some((action) => typeof action !== 'function')) {
-      throw new Error(
-        `[forms] the blueprint ${name}'s actions are { create, update }, either or both, each the action the build generated: ` +
-          "import * as products from '../server-actions/products', then { create: products.store, update: products.update }",
-      )
-    }
+  if (definition.form === undefined) {
+    throw new Error(`[forms] the blueprint ${name} needs a form schema`)
   }
 
   const sections = sectionsChecked(`[forms] the blueprint ${name}`, definition.sections, definition.steps)
   const steps = definition.steps ?? false
   const precognitive = precognitiveChecked(`[forms] the blueprint ${name}`, definition.precognitive)
   const overrides = (definition.fields ?? {}) as Record<string, FieldOverride | undefined>
-  const host = actions as { create?: HostAction; update?: HostAction } | undefined
-  const schemaDefinition = definition as SchemaBlueprintDefinition<FormSchema>
+  const schema = definition.form
 
-  // A backend's create may be missing - a blueprint that only edits - so the
-  // edit form's description stands in for the create's schema, never used.
-  const schema = host ? hostSchema((host.create ?? host.update)!) : definition.form!
-  const editSchema = host ? hostSchema((host.update ?? host.create)!) : schema
+  const create: BlueprintParts['create'] = definition.handle
+    ? async (values, context) => definition.handle!(values as never, context)
+    : null
+  const update: BlueprintParts['update'] = definition.update
+    ? async (values, key, context) => definition.update!(values as never, key, context)
+    : null
 
-  const create: BlueprintParts['create'] = host
-    ? host.create
-      ? (values) => (host.create as (values: unknown) => Promise<unknown>)(values)
-      : null
-    : schemaDefinition.handle
-      ? async (values, context) => schemaDefinition.handle!(values as never, context)
-      : null
-  const update: BlueprintParts['update'] = host
-    ? host.update
-      ? (values, key) => (host.update as (values: unknown, key: string) => Promise<unknown>)(values, key)
-      : null
-    : schemaDefinition.update
-      ? async (values, key, context) => schemaDefinition.update!(values as never, key, context)
-      : null
-
-  const drawn: { create?: Field[]; edit?: Field[] } = {}
+  const drawn: { create?: Field[] } = {}
 
   const trapped = (fields: Field[]): Field[] => {
     if (definition.honeypot !== false && fields.some((field) => field.name === HONEYPOT)) {
@@ -236,33 +183,12 @@ export function defineBlueprint(
   function createFields(): Field[] {
     if (drawn.create) return drawn.create
 
-    if (host) {
-      if (!host.create)
-        throw new Error(
-          `[forms] the blueprint ${name} has no create action, so it cannot draw a form that creates; pass an id to edit`,
-        )
-
-      requireDrawable({ name: `[forms] the blueprint ${name}'s create`, key: false }, host.create, overrides)
-    }
-
     return (drawn.create = trapped(fieldsOf(schema, overrides)))
   }
 
-  function editFields(): Field[] {
-    if (drawn.edit) return drawn.edit
-    if (!host) return (drawn.edit = createFields())
-
-    if (!host.update)
-      throw new Error(`[forms] the blueprint ${name} has no update action, so it cannot draw a form that edits`)
-
-    requireDrawable({ name: `[forms] the blueprint ${name}'s update`, key: true }, host.update, overrides)
-
-    return (drawn.edit = trapped(fieldsOf(editSchema, overrides)))
-  }
-
-  // A backend's types arrive with the server entry, which runs after this
-  // module: those fields wait for the first render. A schema's fail here.
-  if (!host) {
+  // The fields are known now, so a section or a check naming one the form
+  // lacks fails here, at startup.
+  {
     const known = new Set(createFields().map((field) => field.name))
     const unknown = sections.flatMap((section) => section.fields).find((field) => !known.has(field))
 
@@ -278,18 +204,13 @@ export function defineBlueprint(
   const relations = Object.values(overrides).flatMap((override) => (override?.relation ? [override.relation] : []))
 
   // The ones a schema's fields name too, inside its blocks as well.
-  if (!host)
-    for (const relation of relationsIn(createFields())) if (!relations.includes(relation)) relations.push(relation)
+  for (const relation of relationsIn(createFields())) if (!relations.includes(relation)) relations.push(relation)
 
   registerForm({
     name,
     schema,
-    editSchema,
     get fields() {
       return createFields()
-    },
-    get editFields() {
-      return editFields()
     },
     create,
     update,
@@ -334,8 +255,8 @@ export function defineBlueprint(
     // Facts and editing settled here, as the save settles them. Without
     // facts to ask for, the form is drawn at once.
     const draw = (facts: Facts) => {
-      const fields = settled(editing ? editFields() : createFields(), { editing, facts })
-      const checks = browserChecks(editing ? editSchema : schema, editing ? editable(fields) : fields, editing)
+      const fields = settled(createFields(), { editing, facts })
+      const checks = browserChecks(schema, editing ? editable(fields) : fields, editing)
 
       return (
         <Draw
@@ -371,12 +292,8 @@ export function defineBlueprint(
     [BLUEPRINT]: true,
     name,
     schema,
-    editSchema,
     get fields() {
       return createFields()
-    },
-    get editFields() {
-      return editFields()
     },
     relations,
     sections,

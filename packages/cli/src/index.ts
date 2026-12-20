@@ -20,10 +20,6 @@ const HELP = `
     rsc-kit info [--json]         what a build of this app will produce, before
                                   building: a server (and its compile step and
                                   binary) or a static export (and its folder)
-    rsc-kit make:form <action>    write forms/<name>.ts: a public form drawn
-                                  from a backend action in rsc-host.json;
-                                  --name to choose its name, --force to
-                                  write over one that is there
     rsc-kit agents                bring the rsc-kit section of AGENTS.md up to
                                   this version's rules; review it in git.
                                   An older section without a stamp needs
@@ -37,8 +33,8 @@ const HELP = `
 `
 
 // Same trap as the scaffolder: `bunx rsc-kit init` reuses whatever bunx
-// downloaded first, and this is the door a Laravel project comes through — so
-// it is the one most likely to be years-old and silent about it. Started here
+// downloaded first, and this is the door an existing project comes through —
+// so it is the one most likely to be years-old and silent about it. Started here
 // so the request overlaps the work, and read at the end.
 const { checkForNewer, notifyIfStale, selfVersion } = await import('create-rsc-kit/stale')
 const staleCheck = checkForNewer('rsc-kit', selfVersion(import.meta.url))
@@ -70,7 +66,7 @@ if (command === 'init') {
     stdout.write('rsc-kit: generated files are current\n')
   } else {
     stdout.write(
-      'rsc-kit typegen --check: these are committed and no longer what the backend and the routes produce:\n' +
+      'rsc-kit typegen --check: these are committed and no longer what the routes produce:\n' +
         stale.map((f) => '  ' + f).join('\n') +
         '\nRun rsc-kit typegen and commit the result.\n',
     )
@@ -94,34 +90,6 @@ if (command === 'init') {
       )
   } catch (error) {
     stdout.write(`\n  rsc-kit info: ${error instanceof Error ? error.message : String(error)}\n\n`)
-    exit(1)
-  }
-} else if (command === 'make:form') {
-  // A public form from a backend action: the file the docs write by hand,
-  // with the generated action imported, for Laravel and Go alike.
-  const { makeForm } = await import('@rsc-kit/core/internal/typegen')
-  // `--name signup Contact.send`: the name is not the action, and it was
-  // read as one - "the backend has no action named signup".
-  const at = rest.indexOf('--name')
-  const name = at >= 0 ? rest[at + 1] : undefined
-  const action = rest.find((arg, i) => !arg.startsWith('--') && (at < 0 || i !== at + 1))
-
-  if (at >= 0 && (name === undefined || name.startsWith('--'))) {
-    stdout.write('\n  rsc-kit make:form --name needs a value: rsc-kit make:form Contact.send --name signup\n\n')
-    exit(1)
-  }
-
-  if (!action) {
-    stdout.write('\n  rsc-kit make:form needs an action, named as rpc() names it: rsc-kit make:form Contact.send\n\n')
-    exit(1)
-  }
-
-  try {
-    const file = await makeForm(process.cwd(), action, { ...(name ? { name } : {}), force: rest.includes('--force') })
-
-    stdout.write(`  Wrote ${file.slice(process.cwd().length + 1)}\n`)
-  } catch (error) {
-    stdout.write(`\n  rsc-kit make:form: ${error instanceof Error ? error.message : String(error)}\n\n`)
     exit(1)
   }
 } else if (command === 'agents') {

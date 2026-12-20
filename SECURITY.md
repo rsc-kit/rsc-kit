@@ -16,7 +16,7 @@ What helps, roughly in order:
 
 - The request that demonstrates it — a `curl` line is ideal, since most of the surface here is HTTP headers.
 - What you expected the server to refuse, and what it did instead.
-- Which host you ran (`createRscHandler` on Bun/Node/Workers, or the Laravel adapter), and the version.
+- Which host you ran (`createRscHandler` on Bun, Node or Workers), and the version.
 
 You will get an acknowledgement within a few days. If a report is valid we will
 agree a disclosure date with you and credit you in the advisory unless you would

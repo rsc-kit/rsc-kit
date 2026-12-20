@@ -30,7 +30,6 @@ const manifest = {
 
 const engine = {
   manifest: () => manifest,
-  installHostFn: () => () => {},
   handleApiRoute: async () => new Response('ok'),
 }
 

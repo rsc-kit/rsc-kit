@@ -58,7 +58,7 @@ describe('what reached for the request', () => {
 })
 
 describe('the note under the summary', () => {
-  test('is silent when nothing reached for the backend', () => {
+  test('is silent when nothing reached for the request', () => {
     expect(notes([{ reason: 'data took longer than the build budget' }])).toBe('')
     expect(notes([{ reason: null }, {}])).toBe('')
   })
@@ -74,25 +74,6 @@ describe('the note under the summary', () => {
     expect(notes([same, { type: 'shell', reason: 'called headers()' }])).not.toContain('root layout')
     // A single route is not a pattern.
     expect(notes([same])).not.toContain('root layout')
-  })
-
-  test('explains why the build did not simply make the call', () => {
-    const text = notes([{ reason: 'dynamic — called rpc("getUser")' }])
-
-    // The mark and the reason say what happened. This is the question they
-    // leave: the backend is running, so why did the build not use it.
-    expect(text).toContain('This build has no backend to ask')
-    expect(text).toContain('await connection()')
-  })
-
-  test('is printed once however many routes did it', () => {
-    const text = notes([
-      { reason: 'dynamic — called rpc("getUser")' },
-      { reason: 'dynamic — called rpc("getOrders")' },
-      { reason: 'dynamic — called rpc("getCart")' },
-    ])
-
-    expect(text.split('This build has no backend')).toHaveLength(2)
   })
 })
 

@@ -5,8 +5,6 @@ import { draftMode } from '@rsc-kit/core/draft'
 import { revalidate } from '@rsc-kit/core/revalidate'
 import { redirect } from '@rsc-kit/core/redirect'
 import { createActionClient, fieldErrors, refuse } from '@rsc-kit/core/action'
-import { httpHostCalls } from '@rsc-kit/core/adapter/host-calls'
-import { hostAction, markHostAction } from '@rsc-kit/core/internal/form-args'
 
 /** A Standard Schema, as much of one as these need. */
 type Schema<Out> = {
@@ -28,7 +26,9 @@ const fields: Schema<Record<string, string>> = {
     version: 1,
     vendor: 'e2e',
     validate: (value) => ({
-      value: Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, String(v)])),
+      value: Object.fromEntries(
+        Object.entries((value ?? {}) as Record<string, unknown>).map(([k, v]) => [k, String(v)]),
+      ),
     }),
   },
 }
@@ -58,74 +58,36 @@ export const renameProject = open.input(fields).handler(async ({ input }) => {
   revalidate('page')
 })
 
-// The backend these stubs call, standing in for Laravel's or Go's: the build's
-// stubs call the host global with the function's name, and so do these.
-const backend: Record<string, (...args: unknown[]) => Promise<unknown>> = {
-  // Refused (Go's Refuse(503, ...), Laravel's abort(429, ...)), with a
-  // message written for the person asking.
-  'Queue.busy': async () => refuse('The queue is busy, try again in a minute', undefined, { status: 503 }),
-  // Its INPUT refused (Laravel's ValidationException, a Go Invalid).
-  'Projects.create': async () => fieldErrors({ name: 'Name is required', '': 'Check the form' }),
-  // A record the platform could not find: Refuse(404, ...), as Go answers for
-  // a cron job that was deleted.
-  'Crons.run': async () => platform('Crons.run', 7),
-  // Refused with something to act on: Laravel's Rsc::refuse('Still in use',
-  // ['blockers' => ...]), Go's RefuseWith - as the endpoint answers it.
-  'Projects.delete': async () => blocked('Projects.delete', 7),
-  // Failed there - see notifyMe.
-  Notification: async () => failing('Notification', { email: 'a@b.c' }),
+// Refused, with a message written for the person asking.
+export const busy = open
+  .input(fields)
+  .handler(async () => refuse('The queue is busy, try again in a minute', undefined, { status: 503 }))
+
+// Its input refused.
+export const invalid = open
+  .input(fields)
+  .handler(async () => fieldErrors({ name: 'Name is required', '': 'Check the form' }))
+
+// A record that is gone: refused 404.
+export const runCron = open
+  .input(fields)
+  .handler(async () => refuse('That cron job no longer exists', undefined, { status: 404 }))
+
+/** What a refused delete names: the records still using the project. */
+const blockers: Schema<{ blockers: { id: number; href: string }[] }> = {
+  '~standard': {
+    version: 1,
+    vendor: 'e2e',
+    validate: (value) => ({ value: value as { blockers: { id: number; href: string }[] } }),
+  },
 }
 
-;(globalThis as { __e2eBackend?: unknown }).__e2eBackend = (name: string, ...args: unknown[]) => backend[name]!(...args)
-
-// Stubs as the build writes them for a backend action.
-export async function busy(...args: unknown[]) {
-  return await hostAction('__e2eBackend', 'Queue.busy', args, [])
-}
-
-markHostAction(busy, 'Queue.busy')
-
-export async function invalid(...args: unknown[]) {
-  return await hostAction('__e2eBackend', 'Projects.create', args, [])
-}
-
-markHostAction(invalid, 'Projects.create')
-
-const platform = httpHostCalls({
-  endpoint: 'http://platform.test/_rsc/call',
-  secret: 's',
-  fetch: (async () =>
-    new Response(JSON.stringify({ error: 'That cron job no longer exists', refusalStatus: 404 }), {
-      status: 404,
-      headers: { 'Content-Type': 'application/json' },
-    })) as never,
-})
-
-const blocked = httpHostCalls({
-  endpoint: 'http://platform.test/_rsc/call',
-  secret: 's',
-  fetch: (async () =>
-    new Response(
-      JSON.stringify({
-        error: 'Still in use',
-        refusalStatus: 409,
-        refusalData: { blockers: [{ id: 7, href: '/orders/7' }] },
-      }),
-      { status: 409, headers: { 'Content-Type': 'application/json' } },
-    )) as never,
-})
-
-export async function deleteProject(...args: unknown[]) {
-  return await hostAction('__e2eBackend', 'Projects.delete', args, [])
-}
-
-markHostAction(deleteProject, 'Projects.delete')
-
-export async function runCron(...args: unknown[]) {
-  return await hostAction('__e2eBackend', 'Crons.run', args, [])
-}
-
-markHostAction(runCron, 'Crons.run')
+// Refused with something to act on: the message, and data for the page,
+// which reaches it only through a declared .refusal(schema).
+export const deleteProject = open
+  .input(fields)
+  .refusal(blockers)
+  .handler(async () => refuse('Still in use', { blockers: [{ id: 7, href: '/orders/7' }] }, { status: 409 }))
 
 // A tab asks for the header it does not render: it is the layout's, and a
 // section, so it is refreshed by name from any page beneath it.
@@ -133,35 +95,14 @@ export const refreshDeskHeader = open.handler(async () => {
   revalidate('header')
 })
 
-// A stub for a backend action that failed there - Laravel with app.debug on,
-// Go with Debug: a 500 carrying the backend's own exception and frames. In
-// development the page opens the overlay with them; in production it says
-// nothing more than it did.
-const failing = httpHostCalls({
-  endpoint: 'http://backend.test/__rsc/host-call',
-  secret: 's',
-  fetch: (async () =>
-    new Response(
-      JSON.stringify({
-        error: 'Add [email] to fillable property to allow mass assignment on [App\\Models\\NotificationRequest].',
-        debug: {
-          type: 'Illuminate\\Database\\Eloquent\\MassAssignmentException',
-          message: 'Add [email] to fillable property to allow mass assignment on [App\\Models\\NotificationRequest].',
-          trace: [
-            'vendor/laravel/framework/src/Illuminate/Database/Eloquent/Model.php:711',
-            'app/Rsc/Actions/Notification.php:20 Illuminate\\Database\\Eloquent\\Model::__callStatic()',
-          ],
-        },
-      }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } },
-    )) as never,
-})
-
-export async function notifyMe(...args: unknown[]) {
-  return await hostAction('__e2eBackend', 'Notification', args, [])
-}
-
-markHostAction(notifyMe, 'Notification')
+// An action that fails: in development the page opens the overlay with the
+// error and its stack; in production it says nothing more than 500.
+// A handler's throw is answered as { serverError }, so this one is built
+// wrong instead: a middleware that returns without calling next(). The type
+// refuses one, so it is cast; a JavaScript file would not be told.
+export const notifyMe = createActionClient()
+  .use((async () => undefined) as never)
+  .handler(async () => 'saved')
 
 // A sign-up behind a <Honeypot />: remembers which fields reached it, so a
 // test can tell a dropped post from one that ran, and see the trap never does.

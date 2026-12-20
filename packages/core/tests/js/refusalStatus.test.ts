@@ -43,7 +43,6 @@ function handler(error: unknown) {
   return createRscHandler({
     engine: {
       manifest,
-      installHostFn: () => () => {},
       runRouteMiddleware: async () => {},
       handleRscHtmlStream: fail,
       handleRscStream: fail,

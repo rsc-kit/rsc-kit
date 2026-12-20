@@ -21,30 +21,15 @@ import {
 } from 'react'
 import { submitForm } from '../formSubmit.js'
 import type { PostedAnswer } from '../formSubmit.js'
-import { ServerValidationError, ServerDumpError, ServerRedirectError, redirectedTo, redirectedBack } from './errors.js'
+import { ServerRedirectError, redirectedTo, redirectedBack } from './errors.js'
 import { buildFormData, canonicalName, decodeFormData } from './formEncoding.js'
 import { TRAP_FIELD } from './honeypotField.js'
 import { createFormStore } from './formStore.js'
 import type { FormStore } from './formStore.js'
 import { validateWith } from './standardSchema.js'
-import { backendSchemaOf, isBackendSchema, preloadFormSchemas } from './formSchemas.js'
 import { CHECK_FIELD, errorsFor, fieldMatches } from './checkField.js'
 import { isServerReference } from './queryClient.js'
 import type { StandardSchemaV1 } from './standardSchema.js'
-
-/**
- * The schema a form checks with: the one it was given, or else the backend's
- * for its action - see formSchemas.ts. Undefined when there is neither.
- */
-async function schemaFor({
-  action,
-  schema,
-}: {
-  action: unknown
-  schema?: StandardSchemaV1
-}): Promise<StandardSchemaV1 | undefined> {
-  return schema ?? (await backendSchemaOf(action)) ?? undefined
-}
 
 /** Whether leaving these fields asks the server: every field, or the ones a precognitive list names. */
 function asksOnLeave(precognitive: boolean | readonly string[], names: string[]): boolean {
@@ -100,7 +85,7 @@ type Depth = [never, 0, 1, 2, 3]
 /**
  * Every name an error can be filed under in a value: its keys, a nested object's
  * `address.city`, and a list's `items.0.sku` - the shape a Standard Schema
- * issue and a backend's validation both produce.
+ * issue and an action's refusal both produce.
  */
 type Paths<T, D extends number = 3> = [D] extends [never]
   ? never
@@ -112,8 +97,8 @@ type Paths<T, D extends number = 3> = [D] extends [never]
       : never
 
 /**
- * What an action takes, read off the action: a generated stub's typed overload,
- * or the input of one built with `createActionClient().input(schema)`. Unknown
+ * What an action takes, read off the action: the input of one built with
+ * `createActionClient().input(schema)`, or a typed parameter of the app's own. Unknown
  * when it does not say - a url, or a function of a FormData - and then nothing
  * is claimed about its fields.
  */
@@ -121,11 +106,9 @@ type InputOfAction<A> = [A] extends [never]
   ? unknown // `action={signup as never}`: a cast says nothing about the input
   : 0 extends 1 & A
     ? unknown // any
-    : A extends { (input: infer I): Promise<unknown>; (form: FormData): Promise<unknown> }
+    : A extends (input: infer I) => Promise<unknown>
       ? Described<I>
-      : A extends (input: infer I) => Promise<unknown>
-        ? Described<I>
-        : unknown
+      : unknown
 
 /** An action's parameter, without the FormData a form posts it as; unknown if that was all it said. */
 type Described<I> = [Exclude<I, FormData | undefined>] extends [never] ? unknown : Exclude<I, FormData | undefined>
@@ -135,8 +118,8 @@ declare const NAMES: unique symbol
 /**
  * A form's FormData, naming its fields.
  *
- * For an action the app writes that takes a form and passes it on - to a stub
- * whose parameters are plain strings, say - which says nothing of its fields to
+ * For an action the app writes that takes a form and passes it on - to a
+ * function whose parameters are plain strings, say - which says nothing of its fields to
  * anything reading its type. Declared on the parameter, where the names live
  * with the code that reads them:
  *
@@ -313,10 +296,8 @@ interface FormRenderProps<
    * `items.*.name` names every item's name.
    *
    * The server is asked when the action can answer without running - a
-   * backend function that validates its input (Laravel's FormRequest), or a
    * createActionClient action with an input schema - and its guards and
-   * validation run while its body does not, which is Laravel's
-   * Precognition. Fields that fail the schema are not sent: a mistake the
+   * validation run while its body does not. Fields that fail the schema are not sent: a mistake the
    * browser can see costs no round trip. A file goes only when its field is
    * named.
    */
@@ -351,12 +332,10 @@ type RefusalOf<A> = A extends (...args: never[]) => Promise<infer R>
 
 /**
  * What the action resolves with, for `onSuccess`: its ActionResult, whoever
- * wrote it. Read off the first signature, where a stub has two - its last also
- * says Promise<void>, which is what lets it be a plain <form action>, and
- * awaited would read void into the result. Unknown for a url.
+ * wrote it. Unknown for a url.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type SuccessOf<A> = A extends { (...args: any[]): Promise<infer R>; (...args: any[]): unknown } ? Succeeded<R> : unknown
+type SuccessOf<A> = A extends (...args: any[]) => Promise<infer R> ? Succeeded<R> : unknown
 
 /**
  * An ActionResult as onSuccess sees it: what the action returned, or - when it
@@ -435,8 +414,7 @@ interface FormProps<
    */
   warnUnsaved?: boolean | string
   /**
-   * Ask the server about a field when it is left, as Laravel's Precognition
-   * does - the action's validation, filtered to that field, without running
+   * Ask the server about a field when it is left - the action's validation, filtered to that field, without running
    * it. Off by default: without it the server hears from this form only when
    * it is submitted, or when `validate()` is called.
    *
@@ -448,8 +426,7 @@ interface FormProps<
    *     <Form action={register} precognitive={['email']}>
    *
    * Each check passes the action's guards as the submit does, so a throttle
-   * counts it unless the limiter lets checks through - on Laravel,
-   * `$request->isPrecognitive()`. A `schema` checks on blur either way: it
+   * counts it unless the limiter lets checks through. A `schema` checks on blur either way: it
    * runs in the browser and costs nothing.
    */
   precognitive?: boolean | readonly string[]
@@ -467,8 +444,8 @@ interface FormProps<
   /** Called inside the transition with typed form data. Use it to call your useOptimistic setter. */
   optimistic?: (data: T) => void
   /**
-   * Called when a submit succeeds, with what the action resolved with - a
-   * backend stub's value, typed from the method, as useAction's is.
+   * Called when a submit succeeds, with what the action resolved with, typed
+   * as useAction's is.
    */
   onSuccess?: (result: SuccessOf<A>) => void
   /**
@@ -768,7 +745,7 @@ function trapOf(formData: FormData, data: Record<string, unknown>): [string, For
 
 /**
  * Actions that answered a check with "cannot be checked", so no form asks
- * them again. By reference: a stub bound in render is a new one each time,
+ * them again. By reference: an action bound in render is a new one each time,
  * and each form also remembers for itself.
  */
 const uncheckable = new WeakSet<object>()
@@ -890,7 +867,7 @@ export default function Form<
   const submits = useRef(0)
   // The newest submit whose answer has been shown - see handleSubmit.
   const answered = useRef(0)
-  // Read when a check runs rather than closed over: a stub bound in render
+  // Read when a check runs rather than closed over: an action bound in render
   // is a new function every time, and a check rebuilt with it would rebuild
   // touch, and with it the context every useField below subscribes through.
   const current = useRef({ action, schema: given, transform, precognitive })
@@ -915,7 +892,7 @@ export default function Form<
     // was looked up under that spelling, found nothing, and passed.
     const names = given.map(canonicalName)
     const { action, transform, precognitive } = current.current
-    const schema = await schemaFor(current.current)
+    const schema = current.current.schema
     const form = formRef.current
 
     if (!form) return true
@@ -1060,7 +1037,7 @@ export default function Form<
 
   const validate = useCallback(
     (...fields: string[]) => {
-      // Every field, as Precognition with no list: the schema's issues all
+      // Every field, as a check with no list: the schema's issues all
       // kept, the server asked about the whole form.
       return check(fields, true)
     },
@@ -1379,11 +1356,7 @@ export default function Form<
       // A browser older than the second argument ignores it.
       if (submitter?.name && !formData.has(submitter.name)) formData.append(submitter.name, submitter.value)
 
-      // The backend's, when the form was given none: loaded on the first
-      // check, and a settled promise by now - unless this submit is the
-      // first thing anyone did, which waits for it rather than posting
-      // something the browser could have said was wrong.
-      const schema = await schemaFor({ action, schema: given })
+      const schema = given
       const data = decodeFormData<T>(formData, schema)
       const trap = trapOf(formData, data)
       setCurrentData(data)
@@ -1464,19 +1437,6 @@ export default function Form<
         }
 
         for (const [key, value] of trap) formData.append(key, value)
-      }
-
-      // What was validated is what is posted. The backend's rules were the
-      // schema, and to them a blank optional field is absent (Laravel's
-      // `sometimes`); posted as "", it fails a rule the browser passed -
-      // "must have a value" for a field nobody filled in. Only a top-level
-      // name: a nested one's absence is the decoder's to say, not a key's.
-      if (!transform && isBackendSchema(schema)) {
-        for (const [key, value] of [...formData.entries()]) {
-          if (value === '' && !/[[.]/.test(key) && !Object.hasOwn(data, key) && !trap.some(([name]) => name === key)) {
-            formData.delete(key)
-          }
-        }
       }
 
       const mine = ++submits.current
@@ -1581,12 +1541,7 @@ export default function Form<
 
           answered.current = mine
 
-          if (err instanceof ServerValidationError) {
-            setErrors(err.errors)
-            onError?.(err.errors)
-          } else if (err instanceof ServerDumpError) {
-            // Dump overlay is already shown — silently swallow
-          } else if (onError) {
+          if (onError) {
             // Not rethrown. A rejected action never settles, and until it
             // settles React keeps the optimistic update on screen — so an
             // unexpected failure left the row showing as though the write had
@@ -1700,14 +1655,6 @@ export default function Form<
           // passing one alongside is what it warns about.
           method={isGetForm ? method : undefined}
           onSubmit={handleSubmit}
-          // The first field anyone enters starts loading the backend's schema
-          // index, so the first check does not wait on it. Once per page: a
-          // loaded index is a settled promise.
-          onFocus={(event) => {
-            rest.onFocus?.(event)
-
-            if (!given && typeof action === 'function') preloadFormSchemas()
-          }}
           // Every keystroke and every toggle, from any control in the form,
           // uncontrolled ones included: React's onInput here is the bubbling
           // `input` event. A caller's own handler still runs.

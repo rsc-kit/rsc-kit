@@ -356,7 +356,7 @@ describe('an installed plugin', () => {
     expect((refused as Error).message).toContain('saved, and answered without the row')
   })
 
-  test("its 422 lands under the form's fields, as Laravel's does", async () => {
+  test("its 422 lands under the form's fields", async () => {
     const refused = await saveRecord('/installs', 'reviews', null, submit({ author: 'spam', rating: '3' })).catch(
       (error: unknown) => error,
     )

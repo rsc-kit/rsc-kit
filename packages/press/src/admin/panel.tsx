@@ -484,7 +484,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
       )
 
     // Facts and editing settled here, as the save settles them.
-    return settled(await filled(editing ? resource.editFields : resource.fields, true), {
+    return settled(await filled(resource.fields, true), {
       editing,
       facts: await facts(context),
     })
@@ -515,7 +515,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     const messages = await words(base)
     const named = nouns(resource.singular, resource.label)
 
-    // A backend's fields arrive after startup, so they are checked here.
+    // A blueprint's fields are checked when the panel first draws.
     quickable(resource.name, fields)
 
     const checks = browserChecks(resource.schema, fields, false)
@@ -543,7 +543,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
 
   /** The actions a form's controls upload with, for a form with a field that does. */
   function uploadsOf(base: string, resource: Resource, id: string | null): { uploads?: UploadActions } {
-    if (!uploadsItself(id === null ? resource.fields : resource.editFields)) return {}
+    if (!uploadsItself(resource.fields)) return {}
 
     return {
       uploads: {
@@ -1525,7 +1525,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         record={id}
         {...uploadsOf(base, resource, id)}
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
-        {...formChecks(resource, resource.editSchema, editable(editFields), true)}
+        {...formChecks(resource, resource.schema, editable(editFields), true)}
         submit={messages.saveChanges}
         cancel={to(base, resource.name)}
         unsavedChanges={definition.unsavedChanges !== false}

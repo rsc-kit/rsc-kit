@@ -1,7 +1,6 @@
 # rsc-kit
 
-React Server Components as a Vite plugin, deployed wherever Nitro deploys —
-with or without a backend behind it.
+React Server Components as a Vite plugin, deployed wherever Nitro deploys.
 
 ```sh
 bun create rsc-kit@latest my-app
@@ -49,13 +48,6 @@ a browser sees — the network dominates that.
 frozen pages inside it. A file in `src/commands` runs from the same binary as
 `./app migrate`, for a release step or a worker.
 
-**And it can sit in front of a backend you already have.** With Laravel or Go
-behind it, the app is a BAP —
-[Backend-Answered Pages](https://docs.rsc-kit.dev/hosts/backend-answered-pages):
-the renderer owns routing and rendering, and a server component asks the
-backend for data with `await rpc('Orders.recent')`. The backend answers one
-private endpoint, `POST /__rsc/host-call`.
-
 ## What you get
 
 - File-based routing with layouts (which receive `params`), loading
@@ -69,14 +61,8 @@ private endpoint, `POST /__rsc/host-call`.
   that does not exist stops compiling
 - `middleware.ts` that runs before every render below it, on every path
 - Request and response access — `headers()`, `cookies()`, `responseHeaders()`
-- Backends as adapters: [Laravel](https://docs.rsc-kit.dev/hosts/laravel)
-  (`rsc-kit/laravel`) and [Go](https://docs.rsc-kit.dev/hosts/go)
-  (`github.com/rsc-kit/go`), with `rpc()` calls and action stubs typed from
-  the backend's own signatures. Another backend implements
-  [one endpoint](https://docs.rsc-kit.dev/hosts/your-own-backend) and checks
-  itself with `rsc-kit-conformance`.
 - Testing without a browser: `createTestApp()` from `@rsc-kit/core/testing`
-  fetches any url, with a fake backend if you have one
+  fetches any url
   ([guide](https://docs.rsc-kit.dev/guides/testing))
 
 ## Packages
@@ -108,14 +94,11 @@ bun create rsc-kit@latest my-app   # a new app
 cd my-app && bun run dev
 ```
 
-Adding it to a project you already have, including a Go module:
+Adding it to a project you already have:
 
 ```sh
 bunx rsc-kit@latest init
 ```
-
-In a Laravel app, `composer require rsc-kit/laravel && php artisan rsc:install`
-does both halves.
 
 Docs: https://docs.rsc-kit.dev
 

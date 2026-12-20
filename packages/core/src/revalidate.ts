@@ -14,8 +14,7 @@
 //   }
 //
 // Scoped to the action that is running, not global, because two requests can
-// be in flight at once and marking is per-request state. In Laravel this is a
-// `scoped()` binding on the container.
+// be in flight at once and marking is per-request state.
 
 import type { RevalidateTarget } from './routes.js'
 
@@ -33,9 +32,6 @@ interface Scope {
  * marks in one and the host reads the other — everything appears to work, the
  * action's answer simply never carries anything back, and no error is raised
  * on either side.
- *
- * The engine installs its host callable on globalThis for exactly this
- * reason. This is the same crossing.
  */
 const SCOPE = Symbol.for('@rsc-kit/core.revalidation-scope')
 

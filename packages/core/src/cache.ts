@@ -118,7 +118,7 @@ function nodeFor(root: ArgNode, args: unknown[]): ArgNode {
  *     await changed('pages')    // the next findPage() asks the database again
  *
  * Arguments and answer must be JSON. The function runs as nobody - no
- * cookies(), no headers(), no session on a backend call - because its
+ * cookies(), no headers() - because its
  * answer is handed to every visitor; a read throws instead of leaking.
  */
 export function cache<A extends unknown[], R>(fn: (...args: A) => R, options?: AcrossRequests<A>): (...args: A) => R {

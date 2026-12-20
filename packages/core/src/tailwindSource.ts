@@ -70,9 +70,8 @@ const covers = (base: string, dir: string) => dir === base || dir.startsWith(bas
 /**
  * A warning for each stylesheet importing Tailwind, when no stylesheet has an
  * `@source` covering `appDir`. Any stylesheet, not only the one importing
- * Tailwind: init's styles.css in a Laravel app imports resources/css/app.css
- * and carries the `@source` itself. Looks in the source directory and the one
- * above it, where a Laravel app's resources/css sits beside resources/js.
+ * Tailwind, since one may import another that carries the `@source`. Looks in
+ * the source directory and the one above it.
  */
 export function tailwindSourceWarnings(sourceDir: string, appDir: string, projectRoot: string): string[] {
   const parent = dirname(sourceDir)

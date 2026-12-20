@@ -9,8 +9,7 @@
 //
 // What is traced is what only the engine can see: which page a request was,
 // how long its render streamed, the middleware that ran first, an action or
-// a query by name, and each call to the backend - which carries the trace on
-// to it as `traceparent`, so a Laravel or Go span joins the same trace.
+// a query by name.
 
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
@@ -44,7 +43,7 @@ const tracer = () => trace.getTracer('rsc-kit')
  * an edge function's often does not - and without one every span here would
  * be a trace of its own. The engine already needs async context on every
  * host it runs on, so it keeps the chain itself, and sets OpenTelemetry's
- * too: an app's own span inside an rpc() function nests where it has one.
+ * too: an app's own span inside an action or a query nests where it has one.
  *
  * On the global, so two copies of this module - the host's and the
  * engine's - agree on the chain.
@@ -107,7 +106,7 @@ export function endFailed(span: Span, error: unknown): void {
 
 /**
  * Runs `work` inside a new active span, ended when it settles. Whatever the
- * work starts - a host call, a nested render - is its child.
+ * work starts - a fetch, a nested render - is its child.
  */
 export function inSpan<T>(
   name: string,
@@ -330,18 +329,6 @@ export function routeSpan(method: string, route: ManifestRoute): void {
 
   span.setAttribute('http.route', pattern)
   span.updateName(`${method} ${pattern}`)
-}
-
-/**
- * The headers that carry the active trace on to the backend: `traceparent`
- * and whatever else the registered propagator writes. Empty with no SDK.
- */
-export function traceHeaders(): Record<string, string> {
-  const carrier: Record<string, string> = {}
-
-  propagation.inject(parentContext(), carrier)
-
-  return carrier
 }
 
 type Engine = import('./host.js').RscEngine

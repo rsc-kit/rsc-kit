@@ -11,13 +11,18 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import { dirname, join } from 'node:path'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { buildFixtureOnce, bundlePath, outDir } from './goHost'
-import { memoryVersions } from '../../src/changed'
+import { buildFixtureOnce, bundlePath, outDir } from './fixtureBuild'
+import { installVersionSource, memoryVersions } from '../../src/changed'
 import { withRequest } from '../../src/request'
-
-/** The backend's name versions, kept here as the fake host's. */
-const versions = memoryVersions()
 import { assertServerRuntime } from './serverRuntime'
+import { installFixtureData } from './fixtureBuild'
+
+/** The app's name versions. */
+const versions = memoryVersions()
+
+/** A build's render: a request scope with no request, as the prerenderer opens. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const shellOf = (...args: unknown[]): Promise<any> => withRequest(null, () => engine.handleRscPprShell(...args))
 
 assertServerRuntime('engine.test.ts')
 
@@ -126,14 +131,9 @@ beforeAll(async () => {
   // development build — pinning production breaks the useForm suite depending
   // on file order. The assertions below hold in either build.
   engine = await import(bundlePath)
-  engine.installHostFn(async (fn: string, ...args: unknown[]) => {
+  installVersionSource(versions)
+  installFixtureData(async (fn: string, ...args: unknown[]) => {
     if (fn === 'getUser') return { display: 'ada' }
-    // Tag versions, answered as an adapter answers them.
-    if (fn === '__rsc.changed') {
-      const query = args[0] as { since: Record<string, number>; wait?: number }
-
-      return { versions: await versions.changed(query.since, 0) }
-    }
     if (fn === 'slowData') {
       await new Promise((r) => setTimeout(r, (args[0] as number) ?? 50))
       return { value: `arrived after ${args[0]}ms` }
@@ -151,7 +151,7 @@ describe('composition', () => {
     expect(payload).toContain('"html"')
   })
 
-  test('passes host call results into the tree', async () => {
+  test('passes its props into the tree', async () => {
     const { stream } = await engine.handleRscStream('app/page', { name: 'ada' }, LAYOUTS, [], {}, {})
 
     expect(await text(stream)).toContain('ada')
@@ -257,15 +257,13 @@ describe('suspense streaming', () => {
 
 describe('ppr classification', () => {
   /**
-   * The build asks handleRscPprShell to classify each route. It swaps php()
-   * for a probe that never resolves, so anything depending on per-request data
-   * stays suspended and only the static shell is flushed. The two flags decide
-   * whether a page may be frozen whole, cached as a shell, or left dynamic.
+   * The build asks handleRscPprShell to classify each route, in a scope with
+   * no request, so anything depending on per-request data stays suspended and
+   * only the static shell is flushed.
    */
-  test('reports a page with no host call as fully static', async () => {
-    const r = await engine.handleRscPprShell('app/static/page', {}, LAYOUTS, [], {})
+  test('reports a page that reads nothing of the request as fully static', async () => {
+    const r = await shellOf('app/static/page', {}, LAYOUTS, [], {})
 
-    expect(r.usedDynamicApis).toBe(false)
     expect(r.timedOut).toBe(false)
     // A static page renders to completion, so the shell IS the page.
     expect(r.shellHtml).toContain('Static hello from vite engine')
@@ -276,17 +274,7 @@ describe('ppr classification', () => {
     // after it is still waited for, and the page is still stored whole.
     let quietAt = 0
     const started = Date.now()
-    const r = await engine.handleRscPprShell(
-      'app/late/page',
-      {},
-      LAYOUTS,
-      [],
-      {},
-      '/late',
-      undefined,
-      undefined,
-      () => (quietAt = Date.now()),
-    )
+    const r = await shellOf('app/late/page', {}, LAYOUTS, [], {}, '/late', undefined, () => (quietAt = Date.now()))
 
     expect(quietAt - started).toBeLessThan(250)
     expect(r.timedOut).toBe(false)
@@ -295,39 +283,14 @@ describe('ppr classification', () => {
 
   test('a render waiting on what a build can never answer says so once', async () => {
     let told = 0
-    const r = await engine.handleRscPprShell(
-      'app/page',
-      {},
-      LAYOUTS,
-      ['app/loading'],
-      {},
-      '',
-      500,
-      undefined,
-      () => told++,
-    )
+    const r = await shellOf('app/page', {}, LAYOUTS, ['app/loading'], {}, '', 500, () => told++)
 
     expect(told).toBe(1)
     expect(r.timedOut).toBe(true)
   })
 
-  test('reports a page that awaits the host callable as dynamic', async () => {
-    const r = await engine.handleRscPprShell('app/page', {}, LAYOUTS, ['app/loading'], {})
-
-    expect(r.usedDynamicApis).toBe(true)
-    expect(r.timedOut).toBe(true)
-    // Named, so the build says which call rather than that data was slow.
-    expect(r.dynamicBecause).toEqual(['rpc("getUser")'])
-  })
-
-  test('the whole-page render reports its calls as well, and none when there are none', async () => {
-    const rendered = await engine.handleRsc('app/static/page', {}, null, LAYOUTS, [], {}, 0, '', true, false)
-
-    expect(rendered.dynamicBecause).toEqual([])
-  })
-
   test('captures the loading.tsx fallback as the shell when the page itself blocks', async () => {
-    const r = await engine.handleRscPprShell('app/page', {}, LAYOUTS, ['app/loading'], {})
+    const r = await shellOf('app/page', {}, LAYOUTS, ['app/loading'], {})
 
     // The page never renders, so the shell is the layout plus the boundary.
     expect(r.shellHtml).toContain('<nav>')
@@ -336,17 +299,16 @@ describe('ppr classification', () => {
 
   test('captures the page markup as the shell when only a child is dynamic', async () => {
     // This is the case PPR exists for: a real static shell with a hole in it.
-    const r = await engine.handleRscPprShell('app/slow2/page', {}, LAYOUTS, [], {})
+    const r = await shellOf('app/slow2/page', {}, LAYOUTS, [], {})
 
-    expect(r.usedDynamicApis).toBe(true)
     expect(r.shellHtml).toContain('id="slow2-shell"')
     expect(r.shellHtml).not.toContain('arrived after')
   })
 
-  test('leaves the real host callable installed afterwards', async () => {
-    await engine.handleRscPprShell('app/page', {}, LAYOUTS, ['app/loading'], {})
+  test('leaves request-time renders answered afterwards', async () => {
+    await shellOf('app/page', {}, LAYOUTS, ['app/loading'], {})
 
-    // The probe must not leak into subsequent request-time renders.
+    // The build's scope must not leak into subsequent request-time renders.
     const { stream } = await engine.handleRscStream('app/page', { name: 'ada' }, LAYOUTS, [], {}, {})
 
     expect(await text(stream)).toContain('ada')
@@ -546,39 +508,10 @@ describe('server actions', () => {
       standing: 'public',
       input: true,
       args: false,
-      target: null,
     })
     expect(out.find((a) => a.id.endsWith('#greet'))).toMatchObject({ standing: 'public', input: false, args: true })
     expect(out.find((a) => a.id.endsWith('#ask'))).toMatchObject({ standing: 'public', input: false, args: false })
     expect(out.some((a) => a.id === 'nope#missing')).toBe(false)
-  })
-
-  // A backend runs an action's guards against a request of its own, and the
-  // call is a POST to its endpoint: `signed` read that url and refused every
-  // link. The page the form was on is sent beside the call.
-  test('knows the page it was posted from, query string and params included', async () => {
-    const page = {
-      component: 'app/host-guard-orders/[order]/page',
-      props: { order: '8', tab: 'lines' },
-      url: '/host-guard-orders/8',
-      href: 'http://127.0.0.1:3000/host-guard-orders/8?expires=1&signature=abc',
-      layouts: [],
-      loadings: [],
-      parallelSlots: {},
-    }
-
-    const payload = await withRequest(
-      {
-        url: 'http://127.0.0.1:3000/_rsc/action',
-        headers: { 'x-forwarded-host': 'shop.test', 'x-forwarded-proto': 'https' },
-      },
-      async () => text((await act(serverActionId('postedFromPage'), JSON.stringify([]), 'text/plain', page)).stream),
-    )
-
-    // On the visitor's host, as the page's own guards were shown it; only
-    // the params its url binds, never the query standing in for one.
-    expect(payload).toContain('"url":"https://shop.test/host-guard-orders/8?expires=1&signature=abc"')
-    expect(payload).toContain('"params":{"order":"8"}')
   })
 
   // A url no route owns renders the root layout and not-found, and answers
@@ -687,132 +620,22 @@ describe('server actions', () => {
   })
 })
 
-describe('loading.tsx validation', () => {
-  const LAYOUT = `export default function L({ children }: any) { return <html><body>{children}</body></html> }\n`
-
-  /**
-   * Build a throwaway app tree and return the engine's exit code + output.
-   * Exit 1 means the build rejected it for a missing loading boundary.
-   */
-  async function buildApp(files: Record<string, string>) {
-    const dir = mkdtempSync(join(tmpdir(), 'larabun-validate-'))
-    // The generated entries must sit inside the project so their imports can
-    // resolve the project's node_modules; only the app source lives in tmp.
-    const buildDir = mkdtempSync(join(tmpRoot(), 'validate-'))
-
-    for (const [path, contents] of Object.entries(files)) {
-      mkdirSync(dirname(join(dir, path)), { recursive: true })
-      writeFileSync(join(dir, path), contents)
-    }
-
-    const proc = Bun.spawn(['bun', join(packageRoot, 'src/build-rsc-vite.ts')], {
-      cwd: packageRoot,
-      env: {
-        ...process.env,
-        RSC_PROJECT_ROOT: buildDir,
-        FIXTURE_SOURCE_DIR: dir,
-        RSC_OUT_DIR: buildDir,
-        RSC_VITE_CONFIG: join(packageRoot, 'tests/fixtures/vite.rsc.config.mjs'),
-      },
-      stdout: 'pipe',
-      stderr: 'pipe',
-    })
-
-    const [code, stderr] = [await proc.exited, await new Response(proc.stderr).text()]
-    rmSync(dir, { recursive: true, force: true })
-    rmSync(buildDir, { recursive: true, force: true })
-
-    return { code, stderr }
-  }
-
-  test('rejects a page whose own default export awaits the host callable', async () => {
-    const { code, stderr } = await buildApp({
-      'app/layout.tsx': LAYOUT,
-      'app/blocking/page.tsx':
-        `export default async function P() {\n` +
-        `  const d: any = await (globalThis as any).rpc('x')\n` +
-        `  return <main>{d}</main>\n` +
-        `}\n`,
-    })
-
-    expect(code).toBe(1)
-    expect(stderr).toContain('app/blocking/page')
-    expect(stderr).toContain('awaits rpc()')
-  })
-
-  test('accepts a blocking page that has a loading.tsx in its chain', async () => {
-    const { code } = await buildApp({
-      'app/layout.tsx': LAYOUT,
-      'app/loading.tsx': `export default function L() { return <div>loading</div> }\n`,
-      'app/blocking/page.tsx':
-        `export default async function P() {\n` +
-        `  const d: any = await (globalThis as any).rpc('x')\n` +
-        `  return <main>{d}</main>\n` +
-        `}\n`,
-    })
-
-    expect(code).toBe(0)
-  })
-
-  test('accepts a page that starts a host call without awaiting it', async () => {
-    // Starting the call and handing the promise to a client component, which
-    // unwraps it with use() inside its own boundary, lets the page paint at
-    // once — so no loading.tsx is required even though the default export is
-    // async and names rpc().
-    const { code } = await buildApp({
-      'app/layout.tsx': LAYOUT,
-      'app/deferred-promise/page.tsx':
-        `import { Suspense } from 'react'\n` +
-        `import Stats from './Stats'\n` +
-        `export default async function P() {\n` +
-        `  const promise: any = (globalThis as any).rpc('Stats.fetch')\n` +
-        `  return <Suspense fallback={<i>wait</i>}><Stats p={promise} /></Suspense>\n` +
-        `}\n`,
-      'app/deferred-promise/Stats.tsx':
-        `'use client'\n` +
-        `import { use } from 'react'\n` +
-        `export default function Stats({ p }: any) { return <p>{String(use(p))}</p> }\n`,
-    })
-
-    expect(code).toBe(0)
-  })
-
-  test('accepts a page whose slow work sits in a child behind its own Suspense', async () => {
-    // The page itself is synchronous, so it paints a shell immediately — no
-    // loading.tsx required even though the file calls rpc().
-    const { code } = await buildApp({
-      'app/layout.tsx': LAYOUT,
-      'app/deferred/page.tsx':
-        `import { Suspense } from 'react'\n` +
-        `async function Slow() {\n` +
-        `  const d: any = await (globalThis as any).rpc('x')\n` +
-        `  return <p>{d}</p>\n` +
-        `}\n` +
-        `export default function P() {\n` +
-        `  return <main><Suspense fallback={<i>wait</i>}><Slow /></Suspense></main>\n` +
-        `}\n`,
-    })
-
-    expect(code).toBe(0)
-  })
-})
-
 describe('app vite config', () => {
   /**
    * The plugin has no opinion about which plugins an app uses — the React
    * Compiler, Tailwind, anything else. An app declares them in its own
-   * vite.rsc.config and the engine merges them in.
+   * vite.config and the engine merges them in.
    */
   async function engineModule() {
     return import(join(packageRoot, 'src/build-rsc-vite.ts'))
   }
 
-  test('finds a vite.rsc.config in the app root', async () => {
+  test('finds the vite.config in the app root', async () => {
     const { findUserViteConfig } = await engineModule()
     const dir = mkdtempSync(join(tmpdir(), 'larabun-cfg-'))
-    writeFileSync(join(dir, 'vite.rsc.config.ts'), 'export default {}')
+    writeFileSync(join(dir, 'vite.config.ts'), 'export default {}')
 
-    expect(findUserViteConfig(dir)).toBe(join(dir, 'vite.rsc.config.ts'))
+    expect(findUserViteConfig(dir)).toBe(join(dir, 'vite.config.ts'))
 
     rmSync(dir, { recursive: true, force: true })
   })
@@ -1287,11 +1110,10 @@ describe('segment boundaries', () => {
   })
 
   test('do not make a static page look dynamic to the prerenderer', async () => {
-    // The boundary is a client component, but it touches no host call, so a
-    // page that was fully prerenderable must stay so.
-    const shell = await engine.handleRscPprShell('app/static/page', {}, LAYOUTS, [], {})
+    // The boundary is a client component, but it reads nothing of the
+    // request, so a page that was fully prerenderable must stay so.
+    const shell = await shellOf('app/static/page', {}, LAYOUTS, [], {})
 
-    expect(shell.usedDynamicApis).toBe(false)
     expect(shell.timedOut).toBe(false)
     expect(shell.shellHtml).toContain('Static hello from vite engine')
   })

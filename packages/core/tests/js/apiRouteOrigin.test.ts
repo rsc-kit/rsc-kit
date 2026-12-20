@@ -54,7 +54,6 @@ let seen: {
 
 const engine = {
   manifest: () => manifest,
-  installHostFn: () => () => {},
   async handleApiRoute(_name: string, request: Request) {
     ran++
     seen = {

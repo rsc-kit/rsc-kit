@@ -2,23 +2,19 @@
  * One dev server per app.
  *
  * Two `vite dev` processes in one project share everything that makes dev
- * work: Vite's pre-bundle cache, rsc-host.json and the hot file the backend
- * finds the renderer by. Each re-bundles the cache under the other, which
- * answers its next request with ERR_OUTDATED_OPTIMIZED_DEP; each writes the
- * hot file, and the one stopped first deletes it from under the one still
- * running, so the backend reports no renderer at all. Nothing pointed at the
- * cause. It happens easily: `artisan dev` started by an editor or Herd, and
- * `bun run dev` in a terminal.
+ * work: Vite's pre-bundle cache above all. Each re-bundles the cache under the
+ * other, which answers its next request with ERR_OUTDATED_OPTIMIZED_DEP.
+ * Nothing pointed at the cause. It happens easily: a dev server started by an
+ * editor task, and `bun run dev` in a terminal.
  *
  * So the first dev server holds a lock in Vite's cache directory - the thing
  * they share - and a second one names the first. What it does next depends
  * on who is watching. Started by a person at a terminal it exits: sitting
  * there it looked hung, and the person wanted this server, not a place in a
- * queue behind another. Started by anything else - `artisan dev`,
- * concurrently, an editor task - it waits and starts when the first stops:
- * `artisan dev` restarts a process that exits, so a refusal printed itself
- * five times and gave up, and the app was left with no dev server once the
- * first was stopped.
+ * queue behind another. Started by anything else - concurrently, an editor
+ * task - it waits and starts when the first stops: a supervisor restarts a
+ * process that exits, so a refusal printed itself five times and gave up, and
+ * the app was left with no dev server once the first was stopped.
  */
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -118,7 +114,7 @@ export function secondDevServerMessage(root: string, held: DevServerHolder, wait
       ? '. This one waits and starts when it stops: '
       : `, or stop it (kill ${held.pid}) and run this again. This one exits: `) +
     'two at once would share one pre-bundle cache ' +
-    'and one hot file, and break each other (ERR_OUTDATED_OPTIMIZED_DEP). ' +
-    'An editor, Herd or `artisan dev` may have started the first for you.'
+    'and break each other (ERR_OUTDATED_OPTIMIZED_DEP). ' +
+    'An editor task may have started the first for you.'
   )
 }

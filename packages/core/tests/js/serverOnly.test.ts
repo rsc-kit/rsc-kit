@@ -25,7 +25,6 @@ describe('serverOnlyEntry', () => {
     expect(serverOnlyEntry(join(SRC, 'redirect.js'), SRC)).toBe('redirect')
     expect(serverOnlyEntry(join(SRC, 'request.ts'), SRC)).toBe('request')
     expect(serverOnlyEntry(join(SRC, 'js/refreshOn.tsx'), SRC)).toBe('section')
-    expect(serverOnlyEntry(join(SRC, 'hostCalls.mjs') + '?v=1', SRC)).toBe('adapter/host-calls')
   })
 
   test('and nothing else: not a client file, not an app file, not another package', () => {
@@ -59,7 +58,6 @@ describe('the table', () => {
       'cache',
       'section',
       'host',
-      'adapter/host-calls',
       'commands',
       'prerender',
       'export',
@@ -67,7 +65,6 @@ describe('the table', () => {
       'internal/build',
       'embed',
       'internal/typegen',
-      'adapter/conformance',
       'testing',
       'vite',
     ]) {

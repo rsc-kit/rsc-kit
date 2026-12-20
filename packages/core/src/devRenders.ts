@@ -4,8 +4,7 @@
 // Loaded by the generated rsc entry under import.meta.env.DEV, so a
 // production server bundle has none of it. Each page render runs inside a
 // record held in async context; request.ts reports every read of the request
-// to it (OBSERVED_READS there) and the entry's host dispatcher every backend
-// call, from wherever in the render they happen - a component under a
+// to it (OBSERVED_READS there), from wherever in the render they happen - a component under a
 // Suspense boundary included, since async context follows the render as it
 // streams. The record is finished when the body has been sent, which is when
 // the last boundary has rendered.
@@ -31,7 +30,6 @@ const KEPT = 200
 
 interface Observed {
   reads: string[]
-  calls: string[]
   status: number
   cache: DevRenderFacts['cache']
   finished: boolean
@@ -46,13 +44,6 @@ const latest = new Map<string, Observed>()
   const observed = current.getStore()
 
   if (observed && !observed.reads.includes(read)) observed.reads.push(read)
-}
-
-/** A backend call the render made, as the build would name it: `rpc("Shared.user")`. */
-export function noteCall(name: string): void {
-  const observed = current.getStore()
-
-  if (observed && !observed.calls.includes(name)) observed.calls.push(name)
 }
 
 /** The path a render is remembered under: no query, no trailing slash. */
@@ -90,7 +81,7 @@ export async function observeRender(
 
   let finish = () => {}
   const done = new Promise<void>((resolve) => (finish = resolve))
-  const observed: Observed = { reads: [], calls: [], status: 0, cache: null, finished: false, done, finish: () => {} }
+  const observed: Observed = { reads: [], status: 0, cache: null, finished: false, done, finish: () => {} }
 
   observed.finish = () => {
     observed.finished = true
@@ -149,7 +140,6 @@ async function answer(url: URL, manifest: RouteManifest): Promise<Response> {
         }
       : null,
     reads: observed?.reads ?? [],
-    calls: observed?.calls ?? [],
     cache: observed?.cache ?? null,
     status: observed?.status ?? 0,
     streaming: observed ? !observed.finished : false,

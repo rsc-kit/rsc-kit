@@ -177,13 +177,8 @@ browser's `Sec-Fetch-Site` header. A beacon to your own `endpoint` is
 `same-origin`, so it passes. `<WebVitals>` sends to your own origin only. To
 send to another service, use `useWebVitals` and that service's own client.
 
-The endpoint can live on any backend behind the same origin. It is an ordinary
-`POST` with a JSON body, and it must not ask for a CSRF token, which a beacon
-cannot send:
-
-- **Laravel:** a route in `routes/api.php`, which has no CSRF check. A route in
-  `routes/web.php` answers the beacon with 419.
-- **Go:** an ordinary handler for `POST /api/vitals` that decodes the JSON body.
+The endpoint is an ordinary `POST` with a JSON body, and it must not ask for a
+CSRF token, which a beacon cannot send. A `route.ts` is one.
 
 ## How it loads
 

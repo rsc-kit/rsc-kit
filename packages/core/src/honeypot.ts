@@ -19,7 +19,7 @@ export function sprung(args: unknown[]): boolean {
       if (sprungForm(arg)) caught = true
     } else if (typeof arg === 'object' && arg !== null && Object.hasOwn(arg, TRAP_FIELD)) {
       // A FormData the encoder did not recognise as one arrives as its fields,
-      // an object - and the marker with them, as precognition's mark does.
+      // an object - and the marker with them, as a field check's mark does.
       const fields = arg as Record<string, unknown>
       const trap = String(fields[TRAP_FIELD] ?? '')
 

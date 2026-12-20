@@ -11,8 +11,7 @@ type Row = { id: number; email: string }
 const form = z.object({ email: z.string().min(1) })
 
 /**
- * A source whose backend has a rule the schema does not: Laravel's
- * unique:users,email, answered as 422 through rpc(), which the host call
+ * A source with a rule the schema does not - a unique email - which it
  * throws as ActionValidationError.
  */
 const users = (failure: Error) => {
@@ -39,7 +38,7 @@ const submit = (email: string) => {
   return data
 }
 
-describe('a backend that refuses a save', () => {
+describe('a source that refuses a save', () => {
   test("leaves the save as the schema's refusal does, so its fields reach the form", async () => {
     definePanel({
       theme,

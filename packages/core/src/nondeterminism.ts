@@ -7,9 +7,9 @@
 //
 // Nothing warns, because nothing failed. The page rendered perfectly.
 //
-// This is the same trick the prerenderer already plays on the host call: watch
-// what the render reaches for. The difference is that a host call can be stubbed
-// into a promise that never resolves, so its boundary becomes a hole — and there
+// This is the same trick the prerenderer already plays on cookies(): watch
+// what the render reaches for. The difference is that a request read suspends
+// on a promise that never resolves, so its boundary becomes a hole — and there
 // is nothing to hang on a synchronous `new Date()`. So this can report, and
 // cannot repair.
 

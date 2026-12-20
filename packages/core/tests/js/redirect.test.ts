@@ -53,7 +53,6 @@ const textStream = (text: string) =>
 function engineThat(when: 'shell' | 'late' | 'never', to = '/login') {
   return {
     manifest: () => manifestFor(),
-    installHostFn: () => () => {},
     async handleRscHtmlStream() {
       // Above every boundary: React cannot finish the shell, so the promise
       // for it rejects and nothing has been written.

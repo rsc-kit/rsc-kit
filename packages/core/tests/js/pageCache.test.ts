@@ -30,6 +30,7 @@ import { join } from 'node:path'
 import { assertServerRuntime } from './serverRuntime'
 import { gunzipSync } from 'node:zlib'
 import { compressedHeld } from '../../src/compress'
+import { installFixtureData } from './fixtureBuild'
 
 assertServerRuntime('pageCache.test.ts')
 
@@ -40,16 +41,16 @@ assertServerRuntime('pageCache.test.ts')
  */
 let engine: any
 let manifest: any
-/** Whether each backend call was made as nobody: no cookie forwarded, none kept. */
+/** Whether each data read was made as nobody: no cookie, none kept. */
 let calledAs: boolean[] = []
 
 beforeAll(async () => {
-  const { buildFixtureOnce, bundlePath } = await import('./goHost')
+  const { buildFixtureOnce, bundlePath } = await import('./fixtureBuild')
 
   await buildFixtureOnce()
   engine = await import(bundlePath)
   manifest = engine.manifest()
-  engine.installHostFn(async () => {
+  installFixtureData(async () => {
     calledAs.push(renderingAsNobody())
 
     return { display: 'Ada' }
@@ -57,7 +58,7 @@ beforeAll(async () => {
 }, 300_000)
 
 /** The fixture's handler, with these pages exporting revalidate. */
-const handler = (revalidate: Record<string, number>, hostMiddleware: Record<string, string[]> = {}) =>
+const handler = (revalidate: Record<string, number>) =>
   createRscHandler({
     engine: { ...engine, manifest: engine.manifest },
     manifest: {
@@ -65,7 +66,6 @@ const handler = (revalidate: Record<string, number>, hostMiddleware: Record<stri
       routes: manifest.routes.map((route: any) => ({
         ...route,
         revalidate: revalidate[route.component],
-        hostMiddleware: hostMiddleware[route.component] ?? route.hostMiddleware,
       })),
     },
   } as never)
@@ -117,7 +117,7 @@ describe('a page that exports revalidate', () => {
     }
   })
 
-  test('calls its backend as nobody, so a session cookie set on every call cannot make it private', async () => {
+  test('reads its data as nobody, so a session cookie set on every call cannot make it private', async () => {
     calledAs = []
     await handler({ 'app/page': 60 })(new Request('https://fixture.test/'))
     await handler({})(new Request('https://fixture.test/'))
@@ -207,15 +207,6 @@ describe('a page that exports revalidate', () => {
     expect(calledAs).toEqual([true, false])
 
     expect((await h(new Request('https://fixture.test/')))!.headers.get('x-rsc-kit')).toBe('cached')
-  })
-
-  test("is private when the route has host middleware, which runs against the visitor's session", async () => {
-    const response = (await handler(
-      { 'app/page': 60 },
-      { 'app/page': ['auth'] },
-    )(new Request('https://fixture.test/')))!
-
-    expect(response.headers.get('cache-status')).toBe('rsc-kit; fwd=bypass; detail=host-middleware')
   })
 
   test('that said notFound() leaves its judgement for the 404 the entry renders', async () => {

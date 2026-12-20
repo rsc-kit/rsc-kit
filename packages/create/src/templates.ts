@@ -4,20 +4,13 @@
 // each other — the compiler changes vite.config, Tailwind changes it and the
 // layout — and a template directory would need one copy per combination.
 
-import type { Compiler, Host, Options, Runtime } from './options.js'
+import type { Compiler, Host, Options } from './options.js'
 
 const PORT = 3000
 
 export interface Paths {
   /** Where the app/ route tree lives. */
   sourceDir: string
-  /**
-   * Where the build writes the route table, its report and the server
-   * entries. Left out, the default: .rsc-kit/, beside the generated types.
-   */
-  outDir?: string
-  /** Written while the dev server runs, for a backend that has to find it. */
-  hotFile?: string
 }
 
 /**
@@ -29,40 +22,18 @@ export interface Paths {
  * for the app's path, Nitro answers at its own, and every asset 404s while
  * every page still renders. rscKit() refuses the pair outright rather than
  * letting that happen quietly.
- *
- * Laravel keeps its own outDir, because bootstrap/ is already where a Laravel
- * application puts generated code, and its own hotFile, because the framework
- * has to find a running dev server.
  */
 export function paths(o: Options): Paths {
-  if (o.host !== 'laravel') {
-    return { sourceDir: o.sourceDir }
-  }
-
-  return {
-    sourceDir: o.sourceDir,
-    outDir: 'bootstrap/rsc/vite',
-    hotFile: 'public/rsc-hot',
-  }
+  return { sourceDir: o.sourceDir }
 }
 
-/**
- * The config the RSC build runs: the app's own, on every host.
- *
- * Laravel used to get a second file, vite.rsc.config.ts, on the reasoning
- * that laravel-vite-plugin and rscKit() cannot share one - which is true:
- * laravel-vite-plugin sets base, publicDir, outDir, the input list and the
- * server origin, and so does this build. But once the renderer owns the
- * frontend there is nothing left for laravel-vite-plugin to do: no @vite
- * directive, no public/hot, no Blade asset pipeline. The right answer is
- * one config with rscKit() in it, which is what the Laravel docs app runs.
- */
+/** The config the RSC build runs: the app's own, on every host. */
 export const configFile = (_o: Options): string => 'vite.config.ts'
 
 /**
  * The commands, under the names someone would guess.
  *
- * `dev` and `build`, even on Laravel where both are already taken. What to do
+ * `dev` and `build`, even where both are already taken. What to do
  * about that is init's decision and not this one — see mergeScripts, which
  * combines with the stock scripts and only steps aside for a script somebody
  * wrote themselves.
@@ -76,25 +47,6 @@ export function sibling(core: string, dir: 'cli' | 'mcp'): string {
 }
 
 export function scripts(o: Options): Record<string, string> {
-  if (o.host === 'laravel') {
-    return {
-      // The ordinary names. A Laravel application already has `dev` and
-      // `build`, and init combines rather than replaces. PHP's manifest is
-      // not here: vite.config.ts runs it (hostManifest), so no script that
-      // starts Vite can skip it.
-      dev: 'vite',
-      build: 'vite build',
-      // What the build wrote. There is no server file to start any more.
-      // On Node the app's .env is passed in, as Bun reads it unasked, so
-      // RSC_HOST_CALL_SECRET and APP_URL are there.
-      start:
-        o.runtime === 'bun'
-          ? 'bun .output/server/index.mjs'
-          : 'node --env-file-if-exists=.env .output/server/index.mjs',
-      ...lintScripts(o),
-    }
-  }
-
   // On Bun, Vite itself runs on Bun. `vite` is a bin with a node shebang, so
   // `bun run dev` alone still started it under Node - and a project that
   // imports `bun` or `bun:sqlite` failed at the first render with "Cannot
@@ -167,13 +119,11 @@ export function scripts(o: Options): Record<string, string> {
     // was not a Route yet.
     typecheck: 'rsc-kit-typegen && tsc --noEmit',
     ...lintScripts(o),
-    // Laravel returned above: its pages call into PHP that createTestApp does
-    // not run, and its tests are Pest, on the other side.
     ...testScripts(o),
   }
 }
 
-/** Over the source directory: resources/js in a Laravel app, not src. */
+/** Over the source directory. */
 function lintScripts(o: Options): Record<string, string> {
   return o.lint
     ? {
@@ -296,16 +246,13 @@ const sorted = (o: Record<string, string>) =>
  * preset is a string in a config file, not a server we write and keep working.
  */
 /**
- * Whether the server this app builds runs on Node: a Node app, and a Laravel
- * app unless its runtime is Bun. Everything that names a runtime - the types,
- * the MCP launcher - asks this, not the host: a Laravel app on Node was given
- * Bun's types and a `bunx` that a machine without Bun cannot start.
+ * Whether the server this app builds runs on Node. Everything that names a
+ * runtime - the types, the MCP launcher - asks this.
  */
-export const runsOnNode = (o: Pick<Options, 'host' | 'runtime'>): boolean =>
-  o.host === 'node' || (o.host === 'laravel' && o.runtime !== 'bun')
+export const runsOnNode = (o: Pick<Options, 'host'>): boolean => o.host === 'node'
 
-export const preset = (host: Host, runtime: Runtime = 'node'): string =>
-  host === 'worker' ? 'cloudflare_module' : host === 'laravel' ? runtime : host === 'node' ? 'node' : 'bun'
+export const preset = (host: Host): string =>
+  host === 'worker' ? 'cloudflare_module' : host === 'node' ? 'node' : 'bun'
 
 export function viteConfig(o: Options): string {
   const imports = ["import { defineConfig } from 'vite'"]
@@ -330,11 +277,6 @@ export function viteConfig(o: Options): string {
   // .output/public and serves them itself.
   const options = [
     `sourceDir: '${p.sourceDir}'`,
-    ...(p.outDir ? [`outDir: '${p.outDir}'`] : []),
-    ...(p.hotFile ? [`hotFile: '${p.hotFile}'`] : []),
-    // The actions and functions PHP offers, written as dev and every build
-    // start - reflection through Composer's autoloader, which only PHP has.
-    ...(o.host === 'laravel' ? ["hostManifest: { command: ['php', 'artisan', 'rsc:host-manifest'] }"] : []),
     // A service worker: the app survives a reload with no network. Off
     // unless asked for, because it outlives the code that installed it.
     ...(o.pwa ? ['offline: true'] : []),
@@ -358,7 +300,7 @@ export function viteConfig(o: Options): string {
   plugins.push(
     o.host === 'worker'
       ? `nitro({ preset: 'cloudflare_module', serveStatic: 'inline', compatibilityDate: '${new Date().toISOString().slice(0, 10)}' })`
-      : `nitro({ preset: ${JSON.stringify(preset(o.host, o.runtime))}, serveStatic: 'inline' })`,
+      : `nitro({ preset: ${JSON.stringify(preset(o.host))}, serveStatic: 'inline' })`,
   )
   plugins.push(`rscKit({
       ${options.join(',\n      ')},
@@ -1162,33 +1104,8 @@ export const styles = `@import 'tailwindcss';
 
 ${SOURCE}`
 
-/**
- * The same, for a project that already has a Tailwind stylesheet - Laravel's
- * resources/css/app.css. Imported rather than started over: it is where the
- * project's theme is, and where shadcn's init writes one. A second stylesheet
- * beside it, importing Tailwind on its own, left that theme in a file nothing
- * loaded - no colours, no dark mode, and nothing said why.
- */
-export function stylesImporting(path: string): string {
-  return `/* The project's stylesheet - Tailwind and its theme. Keep the theme there,
-   or move it here and delete that file; shadcn writes to the one named in
-   components.json. */
-@import '${path}';
-
-${SOURCE}`
-}
-
-/**
- * rsc-host.json too where a backend writes one - Laravel's rsc:host-manifest,
- * Go's: regenerated at every dev start and build from the backend's own
- * code, so a committed copy only goes stale and conflicts. The same rule as
- * init's.
- */
-export function gitignore(o: { backend?: string; host: string; sourceDir?: string }): string {
-  return gitignoreLines.replace(
-    'src/server-actions/\n',
-    `${o.sourceDir ?? 'src'}/server-actions/\n` + (o.backend || o.host === 'laravel' ? 'rsc-host.json\n' : ''),
-  )
+export function gitignore(_o: { host: string; sourceDir?: string }): string {
+  return gitignoreLines
 }
 
 const gitignoreLines = `node_modules
@@ -1199,9 +1116,8 @@ dist
 .DS_Store
 
 # Rewritten by the build every run: the types, the route table and the build
-# report, and the modules the app imports the backend's actions from.
+# report.
 .rsc-kit/
-src/server-actions/
 
 # Secrets. The example is the one to commit.
 .env
@@ -1259,7 +1175,7 @@ export function oxlintConfig(o: Options): string {
         },
         // The build rewrites these on every run, and lints nobody can act on
         // are lints people learn to ignore.
-        ignorePatterns: ['.rsc-kit', 'dist', `${o.sourceDir}/rsc-*.d.ts`, `${o.sourceDir}/server-actions/**`],
+        ignorePatterns: ['.rsc-kit', 'dist', `${o.sourceDir}/rsc-*.d.ts`],
       },
       null,
       2,
@@ -1342,21 +1258,13 @@ recipe for anything here (\`how_to\`). Ask it before guessing.
 
 Follow these on every change. Each is explained further down.
 
-${
-  o.host === 'laravel'
-    ? `- **Run \`${pm} typecheck\` before saying it is done**, and test the PHP side with Pest.`
-    : `- **A change is not done without its test**, and not done until \`${pm} check\` passes.
-  A route, action, query or api route that is added or changed gets one.`
-}
-${
-  o.host === 'laravel'
-    ? `- **Configuration is Laravel's**: a new setting goes in \`config/\` and \`.env.example\`.`
-    : `- **Every environment variable is declared in \`${o.sourceDir}/env.ts\`** - server or
+- **A change is not done without its test**, and not done until \`${pm} check\` passes.
+  A route, action, query or api route that is added or changed gets one.
+- **Every environment variable is declared in \`${o.sourceDir}/env.ts\`** - server or
   \`VITE_\` client schema - and in \`.env.example\`, rsc-kit's own included
   (\`RSC_SIGNING_SECRET\`, once a page uses \`refreshOn\`). Server code reads
   \`env\` from it, never \`process.env\`; a client component reads its \`VITE_\` value
-  from \`import.meta.env\`, already checked there.${o.env ? '' : ` No \`env.ts\` yet? \`how_to({ topic: 'env' })\` sets it up.`}`
-}
+  from \`import.meta.env\`, already checked there.${o.env ? '' : ` No \`env.ts\` yet? \`how_to({ topic: 'env' })\` sets it up.`}
 - **Pages paint at once.** A page is synchronous; each read is an async
   component under its own \`<Suspense>\`. Reach for \`loading.tsx\` only when a
   route's whole body is one read.
@@ -1369,46 +1277,18 @@ ${
   section in its own \`<Suspense>\` when it shows data that changes - never drawn
   again in each tab's page, where a tab switch replaces it with the page's
   fallback. Any page under the layout can refresh it by name.
-${
-  o.host === 'laravel' || o.backend
-    ? `- **Authorisation lives in the backend**, in the function the call reaches${
-        o.host === 'laravel'
-          ? " - \`#[Middleware('auth')]\`, \`#[Authorize]\`, a policy"
-          : ' - its guard or the handler'
-      } - never only in the component that shows the button. Every backend action is
-  declared guarded or public${
-    o.host === 'laravel' ? ' (\`#[PublicAction]\`)' : ' (\`rsckit.Guarded(...)\` or \`rsckit.Public\`)'
-  }, and the build fails on one that is neither.`
-    : `- **Every action and query is built from the client in \`${o.sourceDir}/server/client.ts\`**,
+- **Every action and query is built from the client in \`${o.sourceDir}/server/client.ts\`**,
   and authorisation is its \`.use()\` middleware - never a check written in a
   component. A bare \`'use server'\` function fails the build and answers 404:
-  every export is guarded (\`.use()\`) or public (\`.public()\`), on purpose.`
-}
-${
-  o.host === 'laravel' || o.backend
-    ? `- **A call to a backend action resolves with an \`ActionResult\`**, as any action does:
-  the value is \`result.data\`, a refusal \`result.serverError\`, invalid fields
-  \`result.validationErrors\`, a redirect (an expired session, a guard) \`result.redirected\`.
-  Nothing it answers throws, so no \`try\`/\`catch\`: check \`serverError\` and \`redirected\`
-  before any success toast or navigation after an \`await\` of a stub.
-  \`<Form>\` and \`useAction\` already skip \`onSuccess\` for both.
-`
-    : ''
-}- **Links and redirects are typed**: \`\`<Link href={\`/posts/\${slug}\`}>\`\`, a template
+  every export is guarded (\`.use()\`) or public (\`.public()\`), on purpose.
+- **Links and redirects are typed**: \`\`<Link href={\`/posts/\${slug}\`}>\`\`, a template
   literal, so a renamed route fails the typecheck. Never build urls by
   concatenation.
 - **Leaving the app is a document load**: \`redirect('https://other.site/…')\` works as
-  written.${
-    o.host === 'laravel' || o.backend
-      ? ` A url your backend owns (an OAuth start that bounces to another site) is named in
-  \`rscKit({ backendPaths: ['/gitlab'] })\` and then redirected to as written, no cast; unnamed, the
-  router fetches it as a page, the bounce fails, and nothing happens on the tap.`
-      : ''
-  }
+  written.
 - **Metadata is \`export const metadata\`** (or \`generateMetadata\`), never tags in
   a page's markup.
-- **Never edit generated files**: \`.rsc-kit/\`, \`${o.sourceDir}/server-actions/\`,
-  \`rsc-host.json\`. Change what they are generated from.
+- **Never edit generated files**: \`.rsc-kit/\`. Change what they are generated from.
 - **Secrets are generated, never invented or committed**: \`openssl rand -base64 32\`,
   kept in \`.env\` (ignored) and the platform's secret settings.
 - **Ask before guessing**: \`how_to\` has the pattern for anything here; a
@@ -1419,12 +1299,9 @@ ${
 \`\`\`sh
 ${pm} dev        # vite, with the engine in it
 ${pm} build      # builds and prerenders; prints what it froze
-${o.host === 'laravel' ? `${pm} typecheck` : `${pm} check      # typecheck, lint and tests — run before saying it is done`}
+${pm} check      # typecheck, lint and tests — run before saying it is done
 \`\`\`
-${
-  o.host === 'laravel'
-    ? ''
-    : `
+
 Tests live in \`tests/\` and go through the real build: \`createTestApp()\` from
 \`@rsc-kit/core/testing\` hands back the deployed Request → Response handler,
 so a test fetches a url and reads the response. Extend \`tests/app.test.ts\`;
@@ -1436,8 +1313,7 @@ stranger is turned away; an action gets a test of its refusal, and one that
 someone else's id is refused; an api route gets its 4xx. The exact shapes are
 in \`how_to({ topic: 'testing' })\`. Then \`${pm} check\`. Nothing here needs
 the app running - the build and the tests are the verification.
-`
-}
+
 **Read the build output.** It is not decoration — it says which routes were
 stored, which render per request, and why:
 
@@ -1654,11 +1530,8 @@ await changed(\`team:\${team}:repos\`)   // after the write commits
 \`\`\`
 
 Name the data with ids, as narrowly as it changes. More than one process
-needs a shared store, and production needs \`RSC_SIGNING_SECRET\` - ${
-    o.host === 'laravel'
-      ? "in the renderer's environment, beside the host-call secret, and in `.env.example`:"
-      : 'declared in `env.ts`, required in production, so a deploy without it fails at startup:'
-  }
+needs a shared store, and production needs \`RSC_SIGNING_SECRET\` - declared
+in \`env.ts\`, required in production, so a deploy without it fails at startup:
 \`how_to({ topic: 'refresh-on' })\`, or the Live data guide.
 
 ## Things that are not this project
@@ -1857,62 +1730,6 @@ import './env'
 // has arrived.
 export async function register() {}
 `
-}
-
-/**
- * The two lines that wire a backend: where host calls go, and the secret it
- * checks. Written when the project has a backend answering them - a Go
- * server, or anything speaking the contract - so the renderer needs no
- * configuring in development or in production. A Laravel app has both in
- * its .env already, under APP_URL.
- */
-export function backendEnv(backend: string, secret: string, signing: string): string {
-  return `# Where rpc() goes: a backend answering POST /__rsc/host-call. The renderer
-# reads both of these, in development (vite) and in production (the built
-# server). The backend checks the secret on every call; keep it out of git.
-RSC_BACKEND=${backend}
-RSC_HOST_CALL_SECRET=${secret}
-
-# Signs the names a page refreshes on (refreshOn), for the renderer alone.
-# Its own key, not the one above; the same on every instance in production.
-RSC_SIGNING_SECRET=${signing}
-`
-}
-
-export function backendEnvExample(backend: string): string {
-  return `# Copy to .env. The backend answering rpc(), and the secret it checks -
-# generate one: openssl rand -base64 32
-RSC_BACKEND=${backend}
-RSC_HOST_CALL_SECRET=
-
-# Signs refreshOn names; its own key, the same on every instance in
-# production - generate one the same way.
-RSC_SIGNING_SECRET=
-`
-}
-
-/**
- * What the backend has to do, said once at the end. Go gets its own, because
- * the project said it was Go; anything else gets the contract.
- */
-export function backendStep(go: boolean): string {
-  if (go) {
-    return [
-      'answer host calls from your Go server - go get github.com/rsc-kit/go, then:',
-      '',
-      '    reg := rsckit.NewRegistry()',
-      '    reg.Register("Orders.recent", func(ctx context.Context, args rsckit.Args) (any, error) { … })',
-      '    callback, _ := rsckit.NewCallbackHandler(reg, os.Getenv("RSC_HOST_CALL_SECRET"))',
-      '    mux.Handle("POST /__rsc/host-call", callback)',
-      '',
-      "  A page reads it with await rpc('Orders.recent'). https://rsc-kit.dev/hosts/go",
-    ].join('\n')
-  }
-
-  return [
-    'answer POST /__rsc/host-call from your backend, checking X-Rsc-Host-Secret',
-    '  against RSC_HOST_CALL_SECRET in .env. The contract: https://rsc-kit.dev/hosts/your-own-backend',
-  ].join('\n')
 }
 
 /** The example beside it - the one file that is committed. */

@@ -5,8 +5,7 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "rsc-kit-typegen": "./dist/typegen.js",
-    "rsc-kit-conformance": "./dist/conformance.js"
+    "rsc-kit-typegen": "./dist/typegen.js"
   },
   "sideEffects": false,
   "publishConfig": {
@@ -105,17 +104,9 @@
       "types": "./dist/host.d.ts",
       "default": "./dist/host.js"
     },
-    "./adapter/host-calls": {
-      "types": "./dist/hostCalls.d.ts",
-      "default": "./dist/hostCalls.js"
-    },
     "./commands": {
       "types": "./dist/commands.d.ts",
       "default": "./dist/commands.js"
-    },
-    "./adapter/manifest": {
-      "types": "./dist/manifest.d.ts",
-      "default": "./dist/manifest.js"
     },
     "./routing": {
       "types": "./dist/routing.d.ts",
@@ -173,10 +164,6 @@
       "types": "./dist/js/useSearchParams.d.ts",
       "default": "./dist/js/useSearchParams.js"
     },
-    "./adapter/conformance": {
-      "types": "./dist/conformance.d.ts",
-      "default": "./dist/conformance.js"
-    },
     "./internal/typegen": {
       "types": "./dist/typegen.d.ts",
       "default": "./dist/typegen.js"
@@ -216,10 +203,6 @@
     "./internal/form-encoding": {
       "types": "./dist/js/formEncoding.d.ts",
       "default": "./dist/js/formEncoding.js"
-    },
-    "./internal/form-args": {
-      "types": "./dist/formArgs.d.ts",
-      "default": "./dist/formArgs.js"
     },
     "./testing": {
       "types": "./dist/testing.d.ts",
@@ -307,8 +290,8 @@
   },
   "scripts": {
     "test": "bun test --isolate tests/js",
-    "typecheck": "bun check --no-script && bun check --no-script -p tests/js/routeTypes.tsconfig.json && bun check --no-script -p tests/js/testHostTypes.tsconfig.json && bun check --no-script -p tests/js/hostUrlTypes.tsconfig.json",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/typegen.js dist/conformance.js",
+    "typecheck": "bun check --no-script && bun check --no-script -p tests/js/routeTypes.tsconfig.json && bun check --no-script -p tests/js/hostUrlTypes.tsconfig.json",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/typegen.js",
     "prepack": "bun run build"
   },
   "repository": {
@@ -335,7 +318,6 @@
     "cloudflare-workers"
   ],
   "dependencies": {
-    "@opentelemetry/api": "~1.9.0",
-    "json-schema-to-standard": "^0.1.0"
+    "@opentelemetry/api": "~1.9.0"
   }
 }

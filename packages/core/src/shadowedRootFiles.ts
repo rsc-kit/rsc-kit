@@ -2,15 +2,14 @@
 //
 // The app serves a few files at the site's root from beside its root layout:
 // favicon.ico, robots.txt (or robots.ts), a sitemap, llms.txt. public/ is
-// served at the root too, and whatever serves it - Herd's or any nginx in
-// front of Laravel, Nitro's static handler - answers before the request
-// reaches the app. So a file of the same name there wins, and the app's is
-// never seen.
+// served at the root too, and whatever serves it - Nitro's static handler, an
+// nginx in front - answers before the request reaches the app. So a file of
+// the same name there wins, and the app's is never seen.
 //
-// It happens without anyone choosing it: Laravel's skeleton ships an empty
-// public/favicon.ico and a public/robots.txt. The empty favicon answers 404
-// through Herd, and the browser's console says only "favicon.ico not found"
-// on an app that has one. Said at dev start and at build, naming both files.
+// It happens without anyone choosing it: a template ships an empty
+// public/favicon.ico or a public/robots.txt, and the browser's console says
+// only "favicon.ico not found" on an app that has one. Said at dev start and
+// at build, naming both files.
 
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -23,7 +22,7 @@ export interface ShadowedRootFile {
   publicFile: string
   /** The app's own, which is never reached. */
   appFile: string
-  /** The public/ file is empty: a placeholder, Laravel's skeleton's own. */
+  /** The public/ file is empty: a template's placeholder. */
   empty: boolean
 }
 
@@ -79,9 +78,7 @@ export function shadowedRootFileMessage(file: ShadowedRootFile, root: string): s
 
   return (
     `[rsc-kit] ${pub} is answered at ${file.url}, not ${app}: public/ is served before the app is reached. ` +
-    (file.empty
-      ? `It is empty - a placeholder, as Laravel's skeleton ships - so ${file.url} answers nothing (Herd: 404). `
-      : '') +
+    (file.empty ? `It is empty - a placeholder - so ${file.url} answers nothing. ` : '') +
     `Delete ${pub} to serve the app's.`
   )
 }

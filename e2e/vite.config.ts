@@ -9,26 +9,11 @@ import { rscKit } from '@rsc-kit/core/vite'
 export default defineConfig({
   plugins: [
     nitro({ preset: 'bun', serveStatic: 'inline' }),
-    // /gitlab is a backend's, as in the app the handoff journeys were written for. A
-    // build only carries the forwarding to one when it declares a backend, and
-    // devFallback: '' does, with no address: the built server forwards where
-    // RSC_BACKEND says (playwright.config.ts) and is a plain 404 where it is unset.
     // Enforced, the default policy: every journey runs under it, so an inline
     // script or style the engine writes without a hash or nonce fails one.
     rscKit({
       sourceDir: 'src',
-      backendPaths: ['/gitlab'],
-      devFallback: '',
       contentSecurityPolicy: {},
-      // The backend stubs src/actions.ts writes by hand, standing in for the
-      // ones a build writes: what the backend would say of each.
-      hostStandings: {
-        'Queue.busy': 'guarded',
-        'Projects.create': 'guarded',
-        'Crons.run': 'guarded',
-        'Projects.delete': 'guarded',
-        Notification: 'public',
-      },
     }),
     react(),
   ],

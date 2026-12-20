@@ -2,7 +2,7 @@ import { DEFAULT_TRAP, TRAP_FIELD } from './honeypotField.js'
 
 /**
  * A field only a bot fills in. Put it inside a form that posts to a server
- * action - a `"use server"` function, or a Laravel or Go action - and a post
+ * action - a `"use server"` function - and a post
  * with it filled is answered as though it worked and dropped before the action
  * runs. Both fields are taken out of the form before the action sees it.
  *

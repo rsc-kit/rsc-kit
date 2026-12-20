@@ -40,7 +40,7 @@ const manifest = () =>
     routes: [
       route('/pricing', 'app/pricing/page'),
       route('/docs/[slug]', 'app/docs/[slug]/page'),
-      route('/admin', 'app/admin/page', { hostMiddleware: ['auth'] }),
+      route('/admin', 'app/admin/page', { middleware: ['app/admin/middleware'] }),
       route('/about', 'app/about/page'),
     ],
     intercepts: [],
@@ -74,7 +74,6 @@ const handler = (extra: Record<string, unknown> = {}) =>
   createRscHandler({
     engine: {
       manifest,
-      installHostFn: () => () => {},
       buildId: async () => 'client-id',
       // The host's guard on /admin turns away whoever asks, as signed out.
       async runRouteMiddleware(component: string) {
@@ -295,7 +294,7 @@ test('without the build the marker names, the endpoints are not there', async ()
   process.env.EDGE_TOKEN = TOKEN
 
   const response = await createRscHandler({
-    engine: { manifest, installHostFn: () => () => {}, buildId: async () => 'client-id' } as never,
+    engine: { manifest, buildId: async () => 'client-id' } as never,
     prerendered: async (name: string) => (name === '_edge.json' ? null : (FILES[name] ?? null)),
   } as never)(new Request('https://x.test/_edge/page?path=/pricing', { headers: { 'Edge-Token': TOKEN } }))
 

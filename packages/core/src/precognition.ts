@@ -1,25 +1,11 @@
 /**
  * Checking a form's fields against the server before it is submitted.
  *
- * Laravel calls this Precognition: the request runs the route's middleware
- * and its form request - authorization, then the rules for the fields named -
- * and stops before the controller. Here it is the same idea for any backend.
  * `<Form>` asks on blur and when its `validate()` is called, and the action's
- * guards and validation run while its body never does.
- *
- * Two kinds of action can be asked:
- *
- * - A generated stub for a backend function the backend lists in
- *   `validates` (rsc-host.json). The stub's one host call goes out with
- *   `validate: [fields]` - empty for every field - and the backend answers
- *   as it would the call: a 422 with `validationErrors`, or a null result
- *   when the fields pass.
- *   A function the backend does not list is never sent one: a backend that
- *   has never heard of `validate` would run the call.
- * - An action built by createActionClient with an input schema. Its schema
- *   and middleware run, and the handler is skipped.
- *
- * Anything else answers `unsupported`, and the form stops asking.
+ * guards and validation run while its body never does. Only an action built
+ * by createActionClient with an input schema can be asked: its schema and
+ * middleware run, and the handler is skipped. Anything else answers
+ * `unsupported`, and the form stops asking.
  */
 
 import { checksEarly, isActionRefusal, isActionValidationError, turnedAwayStatus } from './action.js'
@@ -95,30 +81,20 @@ function only(errors: Record<string, string[]>, fields: string[]): Record<string
   return Object.keys(kept).length > 0 ? kept : undefined
 }
 
-interface HostForms {
-  actions?: Map<unknown, string>
-  validates?: Set<string>
-}
-
 /**
  * Run `action` as a check of `fields`.
  *
- * Errors are kept to the fields asked about, whatever the backend sent: a
- * schema has no notion of one field, and a backend may answer for the whole
- * form. Anything that is not about the fields - a refusal, a redirect, a
+ * Errors are kept to the fields asked about: a schema has no notion of one
+ * field, and answers for the whole form. Anything that is not about the fields - a refusal, a redirect, a
  * guard turning the visitor away - is no verdict on them, and is left for the
  * submit to say.
  */
 export async function checkOnly(action: unknown, args: unknown[], fields: string[] | 'malformed'): Promise<Checked> {
-  const forms = (globalThis as Record<symbol, unknown>)[Symbol.for('rsc-kit.host-forms')] as HostForms | undefined
-  const target = forms?.actions?.get(action)
-  const checks = target !== undefined ? forms?.validates?.has(target) === true : checksEarly(action)
-
-  if (!checks || typeof action !== 'function') return { unsupported: true }
+  if (!checksEarly(action) || typeof action !== 'function') return { unsupported: true }
 
   if (fields === 'malformed') return {}
 
-  if (!beginCheck(fields, target ?? null)) return { unsupported: true }
+  if (!beginCheck(fields)) return { unsupported: true }
 
   try {
     const result = (await (action as (...a: unknown[]) => unknown)(...args)) as {
@@ -146,7 +122,7 @@ export async function checkOnly(action: unknown, args: unknown[], fields: string
   }
 }
 
-/** A refusal, a redirect or a turn-away: the backend answering, not failing. */
+/** A refusal, a redirect or a turn-away: an answer, not a failure. */
 function isAnswer(error: unknown): boolean {
   return isActionRefusal(error) || isRedirectSignal(error) || turnedAwayStatus(error) !== null
 }

@@ -54,20 +54,14 @@ can't take back. Without one, `Cache-Control`'s `s-maxage` still gives a cache
 that reads it the same lifetime. The two headers always agree, and only a
 public answer has either.
 
-### A kept page calls its backend as nobody
+### A kept page renders as nobody
 
-Its host calls carry no cookie and no `Authorization`, and a cookie the backend
-sets is dropped. `auth()->user()` is null there, as it is for every visitor a
-shared copy is served to. A page that needs to know who is asking is not one to
-keep.
+It reads no cookie and no `Authorization`, and a cookie it sets is dropped. No
+one is signed in there, as no one is for every visitor a shared copy is served
+to. A page that needs to know who is asking is not one to keep.
 
-A form in a kept page still posts as the visitor. The engine's actions, and
-Laravel 13's forgery check, accept a same-origin post by its `Sec-Fetch-Site`
-header, so it needs no token. A backend that still checks a token tied to the
-session should be asked for it by a component that awaits `connection()`,
-inside `<Suspense>`. In a static page that part is a hole filled per request
-with the visitor's own session. In a `revalidate` page it is a read of the
-visitor, so the page is sent private.
+A form in a kept page still posts as the visitor. The engine's actions accept
+a same-origin post by its `Sec-Fetch-Site` header, so it needs no token.
 
 ## Why a page was sent private
 
@@ -127,10 +121,6 @@ read, and it names neither this engine nor a platform, so a host can set it
 for any framework. `RSC_PURGE_URL` and `HOMEPORT_PURGE_URL` are no longer read,
 and `homeportPurge()` is now `cdnPurge()`, with no alias: set `CDN_PURGE_URL`
 and change the import.
-
-With a Laravel or Go backend, the change is made there, with `Rsc::changed()`
-or `reg.Changed()`, and never passes through the engine. So the backend posts
-the purge itself. Both do when `CDN_PURGE_URL` is set.
 
 ## Checking whether the CDN answered
 
@@ -228,9 +218,8 @@ page that shows something from `utm_source` should read it in the browser, or
 not export `revalidate`.
 
 On several instances, what keeps a change from being missed is the version
-source, not the store. With a Laravel or Go backend, the backend keeps the
-versions for every instance. An app without one installs a shared source, as it
-already must for `refreshOn`. On a Worker or Vercel with no backend, that is
+source, not the store. Install a shared source, as you already must for
+`refreshOn`. On a Worker or Vercel, that is
 `sqlVersions()` on D1 or `postgresVersions()`, not KV, whose writes take up to a
 minute to reach every location.
 

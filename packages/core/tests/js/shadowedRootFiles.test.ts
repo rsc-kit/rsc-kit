@@ -20,7 +20,7 @@ function project(app: Record<string, string>, pub: Record<string, string> | null
 }
 
 describe('a public/ file at a url the app answers', () => {
-  test("Laravel's empty favicon.ico and its robots.txt hide the app's favicon and robots.ts", () => {
+  test("an empty favicon.ico and a robots.txt in public/ hide the app's favicon and robots.ts", () => {
     const { root, appDir, publicDir } = project(
       { 'favicon.ico': 'icon', 'robots.ts': 'export default () => ({})', 'page.tsx': '' },
       { 'favicon.ico': '', 'robots.txt': 'User-agent: *\nDisallow:\n', 'index.php': '' },

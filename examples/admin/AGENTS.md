@@ -1,4 +1,4 @@
-<!-- rsc-kit:start {"version":"0.1.0","host":"bun","sourceDir":"src","env":false,"pwa":false,"backend":false} -->
+<!-- rsc-kit:start {"version":"0.1.0","host":"bun","sourceDir":"src","env":false,"pwa":false} -->
 # Working in this project
 
 React Server Components through `@rsc-kit/core`, a Vite plugin. Routes are
@@ -40,8 +40,7 @@ Follow these on every change. Each is explained further down.
   concatenation.
 - **Metadata is `export const metadata`** (or `generateMetadata`), never tags in
   a page's markup.
-- **Never edit generated files**: `.rsc-kit/`, `src/server-actions/`,
-  `rsc-host.json`. Change what they are generated from.
+- **Never edit generated files**: `.rsc-kit/`. Change what they are generated from.
 - **Secrets are generated, never invented or committed**: `openssl rand -base64 32`,
   kept in `.env` (ignored) and the platform's secret settings.
 - **Ask before guessing**: `how_to` has the pattern for anything here; a

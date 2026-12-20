@@ -50,72 +50,9 @@ exactly as the build will. Every build then writes the same answer to
   both.
 - **`output: "export"`**: `dir` is the static site. Serve it as files.
 
-Two fields are only in the build's file, because only the build knows them:
-`commands`, the app's [commands](/guides/commands), and `backendPaths`. Compare
-the rest with `info`.
-
-## Sending the backend's urls past the renderer
-
-`backendPaths` lists the URLs the app hands to its backend, so a proxy in
-front can send them straight there:
-
-```json
-{ "version": "0.30.53", "output": "server", "backendPaths": ["/auth", "/github"] }
-```
-
-```nginx
-location /auth/   { proxy_pass http://backend; }
-location = /auth  { proxy_pass http://backend; }
-location /        { proxy_pass http://renderer; }
-```
-
-- A path equal to a prefix, or under it (`/auth`, `/auth/callback`, but not
-  `/authors`), goes to the backend, for every method.
-- Everything else goes to the renderer.
-- The host-call endpoint (`/__rsc/host-call`, or `RSC_HOST_CALL_PATH`) is
-  refused from outside. Only the renderer calls it, straight to the backend.
-  The build refuses a `backendPaths` entry that would cover it, and the
-  renderer answers a browser's request for it with its not-found page instead
-  of forwarding it.
-
-The renderer forwards those URLs to the backend anyway, but every request it
-forwards costs its CPU and memory and is cut off by its timeouts.
-
-The list is the app's
-[`rscKit({ backendPaths })`](/hosts/backend-answered-pages/), normalised. It
-is `[]` when the app names none, so a proxy can tell "none" from a build too
-old to say (before 0.30.53). It holds the plain prefixes only, so "equal to one
-or under it" stays the whole rule: an entry with a dynamic segment
-(`'/login/[provider]'`) is left out, and reaches the backend through the
-renderer.
-
-The same list is `build.backendPaths` in the `routes.json` beside the entries,
-for a host that reads the route table.
-
-## A header on every request to the backend
-
-When something in front of the backend admits the renderer only with a header
-of its own, such as a private preview's access token, set
-`RSC_BACKEND_HEADERS` on the renderer to a JSON object:
-
-```ini
-RSC_BACKEND_HEADERS={"X-Preview-Token":"..."}
-```
-
-- They go on every request the renderer makes to `RSC_BACKEND`: host calls,
-  and the URLs it forwards. They go to no other origin.
-- The renderer reads them once, when it starts, so a new value needs a
-  restart.
-- A visitor's header with the same name is replaced, never passed through.
-- Malformed JSON stops the server at startup, with an error that names the
-  variable but never its value.
-- Names rsc-kit sets itself (`X-RSC-*`, `Cookie`, `Authorization`, `Host`,
-  `Content-Type`, the forwarding headers) are refused.
-- `httpHostCalls({ headers })` takes the same, for a host that embeds the
-  engine itself.
-
-This needs `@rsc-kit/core` 0.30.54. Production and a backend on loopback
-rarely need it.
+One field is only in the build's file, because only the build knows it:
+`commands`, the app's [commands](/guides/commands). Compare the rest with
+`info`.
 
 ## Pages an edge may serve from its cache
 
@@ -166,7 +103,7 @@ What rsc-kit puts in it:
 
 ## The files: `.output/files.json`
 
-A server in front of the app, such as nginx, a CDN or a PHP front controller,
+A server in front of the app, such as nginx or a CDN,
 can answer the app's files from disk without asking it. Every server build
 says what that takes:
 

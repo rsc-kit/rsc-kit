@@ -1,9 +1,7 @@
 // File-based routing for React Server Components, as a Vite plugin.
 //
-// Host-agnostic by design: it discovers an app/ route tree, generates the three
-// entries, and exposes a render contract over a global the host installs. What
-// that global is called, and how a route declares dynamic props, are options —
-// nothing here knows or cares which backend is driving it.
+// It discovers an app/ route tree, generates the three entries, and exposes a
+// render contract the host (host.ts, createRscHandler) serves.
 //
 //   import { rscKit } from '<package>/vite'
 //   export default defineConfig({ plugins: [rscKit(), react({ compiler: true })] })
@@ -31,9 +29,7 @@ import { spawnSync } from 'node:child_process'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import rsc, { getPluginApi } from '@vitejs/plugin-rsc'
-import { loadEnv, parseAst } from 'vite'
-import { hostSourceMap, withoutSources, type HostSource } from './hostSources.js'
-import { formInputs, isMap } from './hostInputs.js'
+import { parseAst } from 'vite'
 import { tailwindSourceWarnings } from './tailwindSource.js'
 import { stampDisplayNames } from './stableNames.js'
 import type { PrerenderResult } from './prerender.js'
@@ -79,7 +75,6 @@ import type { ClientLibraryImport } from './clientImports.js'
 import type { AppAssets } from './appAssets.js'
 import type { WebManifestOptions } from './webManifest.js'
 import type { Plugin, PluginOption, ResolvedConfig, ViteDevServer } from 'vite'
-import { backendFromEnv, backendHeaders, DEFAULT_HOST_CALL_PATH, hostCallPath, httpHostCalls } from './hostCalls.js'
 import {
   BARE_COMMANDS_ENVIRONMENT,
   BARE_COMMANDS_MODULE_ID,
@@ -125,7 +120,7 @@ export interface RscKitOptions {
    * In `vite dev`, a badge in the corner of every page saying how production
    * will answer it - stored whole, a shell with holes streamed, kept by a
    * shared cache, or private - and what this render read that decides it:
-   * `reads cookies() in Header`, `calls rpc("Shared.user")`. On by default;
+   * `reads cookies() in Header`. On by default;
    * `false` removes it. Never in a build: the code is loaded only by the dev
    * server.
    */
@@ -272,16 +267,6 @@ export interface RscKitOptions {
   /** Where the server bundles and generated entries go. Defaults to `.rsc-kit`, beside the types; leave it there. */
   outDir?: string
   /**
-   * A file the dev server writes its own url into, and removes on shutdown.
-   *
-   * Laravel's convention, and the reason it is worth adopting: a dev server
-   * picks its port at runtime — 5173 is the most contended port on a developer's
-   * machine, and Vite silently moves to the next free one — so anything holding
-   * a fixed url is wrong the moment a second project is running. A backend that
-   * reads this file follows the server instead of guessing at it.
-   */
-  hotFile?: string
-  /**
    * Packages the server bundles import at runtime rather than inline.
    *
    * For a dependency with a native binary, one that spawns a process, or one
@@ -293,63 +278,6 @@ export interface RscKitOptions {
    */
   serverExternalPackages?: string[]
   /**
-   * Where `rpc()` goes while `vite dev` is serving.
-   *
-   * Each part defaults to the environment: RSC_BACKEND, then APP_URL, for the
-   * backend; RSC_HOST_CALL_SECRET for the secret; RSC_HOST_CALL_PATH for the
-   * path. A Laravel app's .env already has the first two, which is the
-   * difference between "configure the dev server" and "it works".
-   *
-   * `endpoint` and `secret` are the dev server's alone: a built server reads
-   * its backend from the process it runs in, so a build carries no address
-   * and no secret. `path` is the backend's own route and is built in.
-   */
-  hostCall?: { endpoint?: string; secret?: string; path?: string }
-
-  /**
-   * Where the dev server hands a url it does not own.
-   *
-   * The route tree is only part of an application: /login, a Blade page, a
-   * webhook and an uploaded file under /storage all belong to the backend. So
-   * in development this origin is the whole app rather than the RSC half of
-   * it, and a browser can sit on it instead of on a proxy in front of it.
-   *
-   * Defaults to the same place host calls go — RSC_BACKEND, then APP_URL —
-   * because a second setting that could disagree with the first is a bug
-   * waiting to be filed. `false` restores the plain 404.
-   *
-   * The built server forwards too — the entry that carries this is the one
-   * Nitro bundles — and reads the origin from the process it runs in, as
-   * host calls do, so a build carries no address. The name predates that: it
-   * was the dev server's alone before Nitro built the server from the same
-   * entry.
-   */
-  devFallback?: string | false
-
-  /**
-   * Paths that belong to the backend, whatever page would also match them.
-   *
-   * A url nothing here owns is handed to the backend, but a page that matches
-   * is this app's: a dynamic root route such as `[team]/[app]` matches every
-   * two-segment url, renders, says `notFound()` - and a page that said that is
-   * never forwarded, so `/gitlab/connect` was the not-found page and the
-   * backend never saw it. Naming the prefixes the backend owns forwards them
-   * before any page is matched:
-   *
-   *     rscKit({ backendPaths: ['/auth', '/github', '/gitlab'] })
-   *
-   * Each is a prefix at a segment boundary - `/auth` is `/auth` and everything
-   * under it, never `/authors` - and every method goes, a POST as a GET. A
-   * team called `auth` is then unreachable, which is the price of the name.
-   * Without a backend where this runs, such a url is this app's not-found page.
-   *
-   * A whole segment in brackets is any one segment: `/login/[provider]` is
-   * `/login/google` and what is under it, and not `/login` itself. Not the
-   * first segment, and a page it would cover stops dev and the build.
-   */
-  backendPaths?: string[]
-
-  /**
    * Top-level directories served on their own subdomain, and only there:
    * `['merchant']` puts `app/merchant/orders/page.tsx` on
    * `merchant.example.com/orders`.
@@ -359,7 +287,7 @@ export interface RscKitOptions {
    * only one: `example.com/merchant/orders` answers 301 to it, a `Link`,
    * `visit()` or `redirect()` to `/merchant/orders` goes there, a root path
    * written on the subdomain goes back to the site, and the build's route
-   * table says so for a backend that names routes (Laravel's `route()`).
+   * table says so.
    * Needs the site's host (`hosts`), and a directory of that name.
    */
   subdomains?: string[]
@@ -373,13 +301,6 @@ export interface RscKitOptions {
    */
   packageDir?: string
   /**
-   * Name of the global the host installs for calling its own functions from a
-   * server component — `await rpc('getUser', id)`. The mechanism is
-   * host-agnostic; only the name is a convention, so a host that prefers
-   * something else can say so.
-   */
-  hostGlobal?: string
-  /**
    * What the build produces.
    *
    *   'server'  the default: pages are served by a host, and a payload is
@@ -391,61 +312,6 @@ export interface RscKitOptions {
   output?: 'server' | 'export'
   /** Where an exported site is written, relative to the project root. */
   exportPath?: string
-  /**
-   * Functions the host exposes to the app as server actions, by module and
-   * then by export: `{ "orders": { "create": "Orders.create" },
-   * "send-invite": { "default": "SendInvite" } }`.
-   *
-   * The build writes a "use server" module for each under `server-actions/`
-   * in the source directory - `server-actions/orders.ts` exporting `create` -
-   * each export calling the host global with its target, so app code imports
-   * an ordinary async function and never names the transport:
-   * `import * as orders from './server-actions/orders'`, then `orders.create`.
-   * Discovery belongs to the host, whose functions these are; only the
-   * rendering is here, because the modules land beside the app's source and
-   * that path is the build's.
-   *
-   * A host whose functions are already JavaScript passes nothing.
-   */
-  hostActions?: HostActions
-  /**
-   * Who may call each of `hostActions`, by target: `"guarded"` (a check runs
-   * before it, on the host) or `"public"` (anyone, on purpose). Required for
-   * every target, as the manifest's `standings` is: an action that is
-   * neither fails the build. Added to the manifest's, so a host whose stubs
-   * are not the build's says here what each is.
-   */
-  hostStandings?: Record<string, HostStanding>
-  /**
-   * The backend's command that writes its manifest, run as dev or a build
-   * starts so the manifest cannot go stale:
-   *
-   *     rscKit({ hostManifest: { command: ['go', 'run', './cmd/api', 'rsc-manifest'] } })
-   *     rscKit({ hostManifest: { command: ['php', 'artisan', 'rsc:host-manifest'] } })
-   *
-   * It writes rsc-host.json: the actions the build makes stubs for, and the
-   * names rpc() may be called with. Run once per process, from `cwd`
-   * (default: the project root). A failure fails a build; under dev it is
-   * reported and the manifest already on disk is used.
-   */
-  hostManifest?: {
-    command: string[]
-    cwd?: string
-    /**
-     * Where the backend's source is, relative to the project root, so the
-     * dev server runs the command again when it changes: `['backend']`, or
-     * `['app/Rsc']`. Without it the manifest is written once, as dev starts,
-     * and a function added to the backend is not typed until the next start.
-     */
-    watch?: string[]
-    /**
-     * How the build asks the backend what rpc() answers. The arguments the
-     * manifest names, added to `command`, unless given here: a whole command
-     * - `['./api', '-calls']` - or false to ask nothing, so every page that
-     * calls rpc() streams it.
-     */
-    calls?: string[] | false
-  }
 }
 
 // Resolved once per rscKit() call. One build runs in one process, so these are
@@ -666,12 +532,8 @@ let genDir: string
 let publicAssetsDir: string
 /** Where generated ambient declarations go — `.rsc-kit` at the project root. */
 let typesDir: string
-let hotFile: string
-let hostCallOptions: RscKitOptions['hostCall']
 let packageDir: string
-let backendPaths: string[] = []
 let subdomains: string[] = []
-let hostGlobal: string
 /** 'server' or 'export' — see RscKitOptions.output. */
 let output: string
 /** Where an exported site is written. */
@@ -724,39 +586,6 @@ let foundAssets: AppAssets = {
   screenshots: [],
   shareImages: {},
 }
-/** Host functions to generate stubs for — see RscKitOptions.hostActions. */
-let hostActions: HostActions
-/** What rpc() may be called with, from rsc-host-functions.json; null when the backend lists none. */
-let hostFunctions: string[] | null = null
-/** The backend's typed signatures, by function name, and the named types they refer to. */
-let hostTypes: Record<string, HostSignature> = {}
-let hostDefs: Record<string, JsonSchema> = {}
-/**
- * The functions the backend can check without running: given `validate`, it
- * runs the guards and the validation and stops there. Only these are ever
- * sent a check - a backend that has never heard of one would run the call.
- */
-let hostValidates: string[] = []
-/** Who may call each backend action, from rsc-host.json - see hostStandings(). */
-let hostActionStandings: Record<string, HostStanding> = {}
-/**
- * Each action's input as JSON Schema, with the backend's own messages, by
- * function: what `<Form>` checks in the browser - see js/formSchemas.ts.
- */
-let hostSchemas: Record<string, HostFormSchema> = {}
-/** Where the backend wrote each function, when it says. */
-let hostSources: Record<string, HostSource> = {}
-/** The command a build asks what rpc() answers; see hostManifest.calls. */
-let hostCallsCommand: { command: string[]; cwd: string } | null = null
-/**
- * The manifest commands run in this process, by project and command.
- *
- * Once, not on every config load: a dev server reloads its config when the
- * manifest changes, and running the command again there rewrote the file it
- * had just restarted for - a restart that never ended.
- */
-const hostManifestRan = new Set<string>()
-
 /**
  * This file's directory.
  *
@@ -833,70 +662,6 @@ function thisDir(): string {
   return dirname(fileURLToPath(import.meta.url))
 }
 
-/** The file a backend writes its action names into. */
-const HOST_FILE = 'rsc-host.json'
-/**
- * The folder of "use server" modules of the backend's action stubs, in the
- * source directory: one module per class, `server-actions/billing/invoices.ts`
- * for `Billing/Invoices`. The build's own - it writes every file in it and
- * removes the ones a backend no longer has.
- */
-const HOST_ACTIONS_DIR = 'server-actions'
-/** What every module the build writes there starts with - and what it removes by. */
-const HOST_ACTIONS_HEADER = '// @generated — do not edit. Written by the RSC build from the host action map.'
-
-/** The backend's actions by module - its path under server-actions/ - and then by export. */
-export type HostActions = Record<string, Record<string, string>>
-
-const HOST_MODULE_PATH = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/
-const JS_IDENTIFIER = /^[A-Za-z_$][\w$]*$/
-// Fine as a property - orders.delete - and not as a function's name, so
-// these are declared under another and exported under their own.
-const JS_RESERVED = new Set(
-  (
-    'break case catch class const continue debugger default delete do else enum export extends false finally for ' +
-    'function if import in instanceof new null return super switch this throw true try typeof var void while with ' +
-    'yield let static implements interface package private protected public await arguments eval'
-  ).split(' '),
-)
-
-/**
- * The action map, checked: a module path of lowercase words, and exports that
- * are identifiers or `default`. The flat `{ jsName: target }` of before is
- * named as such - read as modules it would write nothing and say nothing.
- */
-function checkHostActions(actions: unknown, from: string): HostActions {
-  if (!isMap(actions))
-    throw new Error(`[rsc-kit] ${from}: "actions" must be an object of { module: { export: "Function.name" } }.`)
-
-  for (const [module, exports] of Object.entries(actions)) {
-    if (typeof exports === 'string') {
-      throw new Error(
-        `[rsc-kit] ${from} lists actions the old way ({ "${module}": "${exports}" }). Actions are one module per class now - ` +
-          `{ "orders": { "create": "Orders.create" } } - so update the backend's adapter and run its manifest command.`,
-      )
-    }
-
-    if (!HOST_MODULE_PATH.test(module)) {
-      throw new Error(
-        `[rsc-kit] ${from}: "${module}" is not a module path - lowercase words joined by dashes, folders by slashes.`,
-      )
-    }
-
-    if (!isMap(exports))
-      throw new Error(`[rsc-kit] ${from}: actions["${module}"] must be an object of { export: "Function.name" }.`)
-
-    for (const [name, target] of Object.entries(exports)) {
-      if (!JS_IDENTIFIER.test(name))
-        throw new Error(`[rsc-kit] ${from}: "${name}" in "${module}" is not a name JavaScript can export.`)
-      if (typeof target !== 'string')
-        throw new Error(`[rsc-kit] ${from}: actions["${module}"]["${name}"] must be a function name.`)
-    }
-  }
-
-  return actions as HostActions
-}
-
 /** The `.ts` files under a folder, at any depth. */
 function tsFilesUnder(dir: string): string[] {
   if (!existsSync(dir)) return []
@@ -904,265 +669,6 @@ function tsFilesUnder(dir: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: 'utf-8' })
     .filter((f) => f.endsWith('.ts'))
     .map((f) => join(dir, f))
-}
-
-/**
- * What the backend offers the app, read from a file it wrote:
- *
- *     {
- *       "actions": { "ordersCreate": "Orders.create" },
- *       "functions": ["Orders.create", "Orders.recent"]
- *     }
- *
- * `actions` are the server actions the build writes "use server" stubs for,
- * by JavaScript name. `functions` are the names rpc() may be called with,
- * which the build turns into a type so a misspelt one fails the typecheck.
- *
- * A file rather than an environment variable, because the backend no longer
- * drives the build - `vite build` does. Discovery has to stay where the code
- * is (reflection through Composer's autoloader finds what a class inherits; a
- * regex would silently miss every inherited action), but the handoff is just
- * names, and a JSON file is something any language can write:
- *
- *     php artisan rsc:host-manifest
- *     go run ./backend -manifest rsc-host.json
- *
- * Absent is not an error: a backend-less app has no file. `hostManifest`
- * runs the command as dev or a build starts.
- */
-/** A JSON Schema, the subset a backend describes its types with. */
-type JsonSchema = Record<string, unknown>
-
-/** A typed backend function: its positional parameters and its result. */
-interface HostSignature {
-  params: JsonSchema[]
-  /** How many trailing parameters may be left out. */
-  optional?: number
-  /** The element type of a variadic last parameter. */
-  rest?: JsonSchema
-  /** Absent when it returns nothing. */
-  result?: JsonSchema
-}
-
-/** One action's entry under `schemas` in rsc-host.json. */
-export interface HostFormSchema {
-  schema: JsonSchema
-  /** Field path (`*` for any list index), then JSON Schema keyword, to a message. */
-  messages?: Record<string, Record<string, string>>
-}
-
-/**
- * `schemas` as the backend wrote it, or a loud refusal. A schema that is not
- * an object, or messages that are not strings, would load in the browser and
- * then check nothing, or say nothing - a form quietly less checked than the
- * backend says it is.
- */
-/** @internal */
-export function checkHostSchemas(raw: unknown, functions: string[] | null): Record<string, HostFormSchema> {
-  // An empty map is an empty list to PHP's json_encode.
-  if (raw === undefined || (Array.isArray(raw) && raw.length === 0)) return {}
-
-  const fail = (why: string): never => {
-    throw new Error(`[rsc-kit] ${HOST_FILE}: ${why}`)
-  }
-
-  if (!isMap(raw)) fail('"schemas" must map a function name to { schema, messages }.')
-
-  for (const [name, entry] of Object.entries(raw as Record<string, unknown>)) {
-    if (functions && !functions.includes(name))
-      fail(`"schemas" names ${name}, which is not one of the backend's functions.`)
-    if (!isMap(entry) || !isMap(entry.schema))
-      fail(`"schemas"."${name}" must be { schema: <a JSON Schema object>, messages? }.`)
-
-    const messages = (entry as Record<string, unknown>).messages
-
-    if (messages !== undefined && !(Array.isArray(messages) && messages.length === 0)) {
-      const ok =
-        isMap(messages) &&
-        Object.values(messages).every(
-          (m) =>
-            (Array.isArray(m) && m.length === 0) || (isMap(m) && Object.values(m).every((t) => typeof t === 'string')),
-        )
-
-      if (!ok) fail(`"schemas"."${name}".messages must map a field to { keyword: message }.`)
-    }
-  }
-
-  return Object.fromEntries(
-    Object.entries(raw as Record<string, { schema: JsonSchema; messages?: unknown }>).map(
-      ([name, { schema, messages }]) => [
-        name,
-        isMap(messages) && Object.keys(messages).length > 0
-          ? {
-              schema,
-              messages: Object.fromEntries(Object.entries(messages).filter(([, m]) => isMap(m))) as Record<
-                string,
-                Record<string, string>
-              >,
-            }
-          : { schema },
-      ],
-    ),
-  )
-}
-
-/**
- * Who may call each backend action, as the backend declared it: `guarded` (a
- * check runs before it - Laravel's guards, Go's) or `public` (anyone, on
- * purpose). Every action has one, the rule the engine holds its own actions
- * to (action.ts, ActionStanding): a backend that does not say is one from
- * before the rule, and its actions are not built rather than assumed safe.
- */
-export type HostStanding = 'guarded' | 'public'
-
-/** @internal */
-export function hostStandings(
-  actions: HostActions,
-  raw: unknown,
-  source: 'manifest' | 'option' = 'manifest',
-): Record<string, HostStanding> {
-  const where = source === 'manifest' ? HOST_FILE : 'rscKit({ hostStandings })'
-  const targets = [...new Set(Object.values(actions).flatMap((exports) => Object.values(exports)))].sort()
-
-  if (raw !== undefined && !isMap(raw)) {
-    throw new Error(
-      `[rsc-kit] ${where}: ${source === 'manifest' ? '"standings" ' : ''}must be an object of action names to "guarded" or "public".`,
-    )
-  }
-
-  const standings = (raw ?? {}) as Record<string, unknown>
-
-  for (const [name, standing] of Object.entries(standings)) {
-    if (standing !== 'guarded' && standing !== 'public') {
-      throw new Error(
-        `[rsc-kit] ${where}: ${name} is ${JSON.stringify(standing)}; a standing is "guarded" or "public".`,
-      )
-    }
-  }
-
-  const missing = targets.filter((name) => standings[name] === undefined)
-
-  if (missing.length > 0) {
-    throw new Error(
-      `[rsc-kit] ${where} has no standing for ${missing.join(', ')}. Every backend action is guarded - a check ` +
-        'runs before it - or public, said where it is written. ' +
-        (source === 'manifest'
-          ? 'Update rsc-kit/laravel or rsc-kit/go and run its manifest command; an action that is neither is refused there.'
-          : 'Give each of hostActions\' targets one in hostStandings: "guarded" or "public".'),
-    )
-  }
-
-  return standings as Record<string, HostStanding>
-}
-
-function fileHostManifest(root: string): {
-  actions: HostActions
-  functions: string[] | null
-  types: Record<string, HostSignature>
-  defs: Record<string, JsonSchema>
-  validates: string[]
-  schemas: Record<string, HostFormSchema>
-  sources: Record<string, HostSource>
-  calls: string[] | null
-  standings: Record<string, HostStanding>
-} {
-  const path = join(root, HOST_FILE)
-
-  if (!existsSync(path)) {
-    if (existsSync(join(root, 'rsc-host-actions.json'))) {
-      throw new Error(
-        '[rsc-kit] rsc-host-actions.json is the old manifest. The backend now writes ' +
-          HOST_FILE +
-          ' - { actions, functions } - so update the adapter and run its manifest command.',
-      )
-    }
-
-    return {
-      actions: {},
-      functions: null,
-      types: {},
-      defs: {},
-      validates: [],
-      schemas: {},
-      sources: {},
-      calls: null,
-      standings: {},
-    }
-  }
-
-  let parsed: {
-    actions?: unknown
-    functions?: unknown
-    types?: unknown
-    defs?: unknown
-    validates?: unknown
-    schemas?: unknown
-    sources?: unknown
-    calls?: unknown
-    standings?: unknown
-  }
-
-  try {
-    parsed = JSON.parse(readFileSync(path, 'utf-8')) as typeof parsed
-  } catch (error) {
-    throw new Error(`[rsc-kit] Could not read ${HOST_FILE}: ${(error as Error).message}`)
-  }
-
-  // An empty list is an empty map: PHP's json_encode writes an empty array
-  // as [] whatever it was declared as.
-  const actions = checkHostActions(
-    Array.isArray(parsed?.actions) && parsed.actions.length === 0 ? {} : (parsed?.actions ?? {}),
-    HOST_FILE,
-  )
-
-  const standings = hostStandings(actions, parsed?.standings)
-
-  const functions = parsed?.functions
-
-  if (functions !== undefined && (!Array.isArray(functions) || functions.some((n) => typeof n !== 'string'))) {
-    throw new Error(`[rsc-kit] ${HOST_FILE}: "functions" must be an array of names.`)
-  }
-
-  const validates = parsed?.validates
-
-  if (validates !== undefined && (!Array.isArray(validates) || validates.some((n) => typeof n !== 'string'))) {
-    throw new Error(`[rsc-kit] ${HOST_FILE}: "validates" must be an array of function names.`)
-  }
-
-  const calls = parsed?.calls
-
-  if (
-    calls !== undefined &&
-    (!Array.isArray(calls) || calls.length === 0 || calls.some((a) => typeof a !== 'string'))
-  ) {
-    throw new Error(
-      `[rsc-kit] ${HOST_FILE}: "calls" must be the arguments that make the manifest command answer calls.`,
-    )
-  }
-
-  return {
-    calls: (calls as string[] | undefined) ?? null,
-    standings,
-    types: isMap(parsed?.types) ? (parsed.types as Record<string, HostSignature>) : {},
-    defs: isMap(parsed?.defs) ? (parsed.defs as Record<string, JsonSchema>) : {},
-    actions,
-    // The reserved guard call is the engine's to make, not the app's.
-    functions: functions ? (functions as string[]).filter((n) => !n.startsWith('__rsc.')).sort() : null,
-    validates: (validates as string[] | undefined) ?? [],
-    schemas: checkHostSchemas(parsed?.schemas, (functions as string[] | undefined) ?? null),
-    // Only what a position can be read from. The editor's, and nothing the
-    // app does: a malformed one is a name with nowhere to go, not a failure.
-    sources: Object.fromEntries(
-      Object.entries(isMap(parsed?.sources) ? parsed.sources : {}).filter(
-        ([, at]) =>
-          isMap(at) &&
-          typeof at.file === 'string' &&
-          at.file !== '' &&
-          Number.isInteger(at.line) &&
-          (at.line as number) > 0,
-      ),
-    ) as unknown as Record<string, HostSource>,
-  }
 }
 
 /**
@@ -1206,145 +712,6 @@ export function normalisePageHeaders(raw: Record<string, string> | undefined): R
   return headers
 }
 
-/**
- * The prefixes a backend owns, as the matcher reads them: `/auth`, no trailing
- * slash. Refused rather than corrected where a mistake would silently send the
- * whole app, or its own endpoints, to the backend.
- */
-export function normaliseBackendPaths(
-  paths: readonly string[] | undefined,
-  hostCallPath: string = DEFAULT_HOST_CALL_PATH,
-): string[] {
-  const out: string[] = []
-
-  for (const raw of paths ?? []) {
-    const given = typeof raw === 'string' ? raw.trim() : ''
-
-    if (!given.startsWith('/')) {
-      throw new Error(
-        `[rsc-kit] backendPaths: ${JSON.stringify(raw)} is not a path. Each starts with a slash, as in '/auth'.`,
-      )
-    }
-
-    // After the slash check, so "/" is the root and not "not a path".
-    const path = given.replace(/\/+$/, '')
-
-    if (path === '') {
-      throw new Error(
-        "[rsc-kit] backendPaths: '/' is every url, and nothing would be left for this app. Name the prefixes the backend owns.",
-      )
-    }
-
-    if (path === '/_rsc' || path.startsWith('/_rsc/')) {
-      throw new Error(
-        `[rsc-kit] backendPaths: ${JSON.stringify(raw)} is this package's own endpoint, which the renderer answers.`,
-      )
-    }
-
-    // A proxy routes these prefixes to the backend from outside, and the
-    // host-call endpoint is for the renderer alone: named here, a proxy
-    // reading the list would open it to every browser.
-    if (hostCallPath === path || hostCallPath.startsWith(path + '/')) {
-      throw new Error(
-        `[rsc-kit] backendPaths: ${JSON.stringify(raw)} is the host-call endpoint (${hostCallPath}), which only the renderer calls. A proxy reading backendPaths would open it to browsers.`,
-      )
-    }
-
-    if (/[?#*]/.test(path)) {
-      throw new Error(
-        `[rsc-kit] backendPaths: ${JSON.stringify(raw)} is a prefix, not a pattern: no query, fragment or wildcard.`,
-      )
-    }
-
-    // A whole segment in brackets is any one segment: '/login/[provider]' is
-    // /login/google and what is under it. Not the first one - '/[team]' would
-    // be every url - and not a catch-all, which a prefix already is.
-    const parts = path.slice(1).split('/')
-
-    if (parts.some((part) => /[[\]]/.test(part) && !/^\[[A-Za-z_]\w*\]$/.test(part))) {
-      throw new Error(
-        `[rsc-kit] backendPaths: ${JSON.stringify(raw)} has a bracket that is not a whole segment. A dynamic segment is '[name]', as in '/login/[provider]'; a prefix already covers everything under it, so there is no '[...rest]'.`,
-      )
-    }
-
-    if (parts[0].startsWith('[')) {
-      throw new Error(
-        `[rsc-kit] backendPaths: ${JSON.stringify(raw)} starts with a dynamic segment, which is every url of that depth and leaves none for this app. Start with a fixed segment, as in '/login/[provider]'.`,
-      )
-    }
-
-    if (!out.includes(path)) out.push(path)
-  }
-
-  return out
-}
-
-/**
- * The prefixes a backend owns, as the route patterns the browser already reads
- * for a route.ts: the prefix, and everything under it.
- *
- * The router never fetches these as pages. A backend url that answers a
- * payload request with a redirect to another site - an OAuth start - is a hop
- * a fetch cannot make, so the navigation threw and the visitor stayed where
- * they were. Listed with the route.ts patterns it is a document load, with no
- * prefetch, wherever the router meets one: a click, a redirect, a hover.
- */
-export function backendPatterns(paths: readonly string[]): string[] {
-  return paths.flatMap((path) => [path, `${path}/[...rest]`])
-}
-
-/**
- * The ones that are plain prefixes, which is what a proxy in front reads from
- * routes.json and the build report: "a path equal to one or under it". One
- * with a dynamic segment is left out of that list rather than changing what
- * the list means - the proxy hands the url on like any other, and the
- * renderer, which reads them all, forwards it.
- */
-export function backendPrefixes(paths: readonly string[]): string[] {
-  return paths.filter((path) => !path.includes('['))
-}
-
-/**
- * A backend path as a TypeScript type: a string literal, or with a dynamic
- * segment a template literal type, `/login/${string}`. The text between is
- * escaped for the template - a backtick, a backslash or a `${` in a path was
- * written as it was and ended the type early, so routes.d.ts did not parse.
- */
-export function backendPathType(path: string): string {
-  if (!path.includes('[')) return JSON.stringify(path)
-
-  return (
-    '`' +
-    path
-      .split(/\[[^\]]+\]/)
-      .map((text) => text.replace(/[`\\]|\$(?=\{)/g, '\\$&'))
-      .join('${string}') +
-    '`'
-  )
-}
-
-/** A backend path as the source of a RegExp: the prefix, at a segment boundary. */
-export function backendPathSource(path: string): string {
-  return (
-    '^/' +
-    path
-      .slice(1)
-      .split('/')
-      .map((part) => (part.startsWith('[') ? '[^/]+' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
-      .join('/') +
-    '(?:/|$)'
-  )
-}
-
-/**
- * A page a dynamic backend path would take.
- *
- * A named prefix wins over every page, without asking one - that is what it
- * is for, and why it costs a request nothing. With a dynamic segment the
- * prefix can cover a page nobody meant it to: '/login/[provider]' is
- * /login/forgot too. Said once, where the app starts, rather than checked on
- * every request: the page would simply never render.
- */
 /** rscKit({ subdomains }), checked: labels a host can have, without a slash, once each. */
 export function normaliseSubdomains(labels: unknown): string[] {
   if (labels === undefined) return []
@@ -1404,61 +771,6 @@ export function subdomainProblem(
 }
 
 /**
- * A backend path under a folder served on its own subdomain: a proxy forwards
- * by the path visitors send, and on merchant.example.com that is /auth, never
- * /merchant/auth - the prefix would match nothing.
- */
-export function backendPathOnSubdomain(paths: readonly string[], labels: readonly string[]): string | null {
-  for (const path of paths) {
-    const first = path.slice(1).split('/')[0]
-
-    if (labels.includes(first)) {
-      return (
-        `[rsc-kit] backendPaths: ${JSON.stringify(path)} is under app/${first}/, which subdomains serves on ${first}.<site>, ` +
-        `where its visitors send ${JSON.stringify(path.slice(first.length + 1) || '/')}. Name the backend's urls as visitors send them.`
-      )
-    }
-  }
-
-  return null
-}
-
-/**
- * A page a backend path would take - a plain prefix or one with a bracketed
- * segment. The path goes to the backend before any page is asked, so that
- * page would never render. A dynamic page the prefix only shares urls with,
- * [team]/[app] under /auth, is not taken: that is what backendPaths is for.
- */
-export function pageUnderBackendPath(
-  routes: { component: string; segments: RouteSegment[] }[],
-  paths: readonly string[],
-): string | null {
-  for (const path of paths) {
-    const parts = path.slice(1).split('/')
-
-    for (const route of routes) {
-      const segments = route.segments.filter((segment) => segment.type !== 'host')
-
-      if (segments.length < parts.length) continue
-
-      const covered = parts.every((part, i) =>
-        part.startsWith('[') ? true : segments[i].type === 'static' && segments[i].value === part,
-      )
-
-      if (covered) {
-        return (
-          `[rsc-kit] backendPaths: ${JSON.stringify(path)} takes ${patternOf(segments)} (${route.component}), which would never render: ` +
-          'a backend path is sent to the backend before any page is asked. ' +
-          "Name the backend's urls one by one, or give them a prefix of their own, as in '/auth/[provider]'."
-        )
-      }
-    }
-  }
-
-  return null
-}
-
-/**
  * Options a host driving the build from outside once passed, and what an app
  * still passing one does now. Refused by name in resolvePaths.
  */
@@ -1468,10 +780,24 @@ const REMOVED_OPTIONS: Record<string, string> = {
     'remove it. A page that needs the request says so with `await connection()`, and a guard is a middleware.ts beside the page.',
   packageAlias:
     "remove it and install @rsc-kit/core, which resolves by its own name. For another name, use Vite's resolve.alias.",
-  devOrigin:
-    "remove it. A backend in front of `vite dev` proxies the page and Vite's own urls alike (hotFile tells it where).",
+  devOrigin: 'remove it. `vite dev` serves the whole app.',
   staticPayloads:
     "remove it. output: 'export' writes each page's payload as index.rsc and builds the client to ask for it.",
+  ...Object.fromEntries(
+    [
+      'hotFile',
+      'hostCall',
+      'devFallback',
+      'backendPaths',
+      'hostGlobal',
+      'hostActions',
+      'hostStandings',
+      'hostManifest',
+    ].map((key) => [
+      key,
+      'remove it. rsc-kit is JavaScript only: call your API from a server component, an action or a route.ts.',
+    ]),
+  ),
 }
 
 function resolvePaths(options: RscKitOptions): void {
@@ -1529,12 +855,8 @@ function resolvePaths(options: RscKitOptions): void {
   // there is nothing here to configure.
   publicAssetsDir = resolve(join(projectRoot, 'dist/client'))
   typesDir = join(projectRoot, '.rsc-kit')
-  hotFile = options.hotFile || process.env.RSC_HOT_FILE || ''
-  hostCallOptions = options.hostCall
   packageDir = resolve(options.packageDir || process.env.RSC_PACKAGE_DIR || thisDir())
   subdomains = normaliseSubdomains(options.subdomains)
-  backendPaths = normaliseBackendPaths(options.backendPaths, hostCallPath(process.env, options.hostCall?.path))
-  hostGlobal = options.hostGlobal || process.env.RSC_HOST_GLOBAL || 'rpc'
   output = options.output || process.env.RSC_OUTPUT || 'server'
   exportPath = options.exportPath || 'dist'
   // An export decides this for itself: the client has to ask for payloads by
@@ -1598,118 +920,6 @@ function resolvePaths(options: RscKitOptions): void {
       screenshots: foundAssets.screenshots.map((shot) => shot.href),
     }
   }
-  loadHostManifest(options, true)
-}
-
-/**
- * rsc-host.json as this process last read it, null when there was none. The
- * dev server restarts for a new manifest, not for a write: the backend's
- * manifest command rewrites the file on every dev start, so a second process
- * starting beside this one - `artisan dev` and a terminal - rewrote it with
- * the same bytes and restarted this server for nothing.
- */
-let hostFileText: string | null = null
-
-function hostFileOnDisk(): string | null {
-  try {
-    return readFileSync(join(projectRoot, HOST_FILE), 'utf-8')
-  } catch {
-    return null
-  }
-}
-
-function loadHostManifest(options: RscKitOptions, before = false): void {
-  hostFileText = hostFileOnDisk()
-
-  let manifest: ReturnType<typeof fileHostManifest>
-
-  try {
-    manifest = fileHostManifest(projectRoot)
-  } catch (error) {
-    // Read as the plugin is made, before the backend's command has run: a
-    // file it is about to write over - the old shape, from before an
-    // upgrade - is not yet the backend's answer. The command's is, and is
-    // checked when it lands.
-    if (!before || !options.hostManifest) throw error
-
-    manifest = {
-      actions: {},
-      functions: null,
-      types: {},
-      defs: {},
-      validates: [],
-      schemas: {},
-      sources: {},
-      calls: null,
-      standings: {},
-    }
-  }
-
-  hostActions = options.hostActions
-    ? checkHostActions(options.hostActions, 'rscKit({ hostActions })')
-    : manifest.actions
-  hostActionStandings = {
-    ...manifest.standings,
-    ...hostStandings(options.hostActions ? hostActions : {}, options.hostStandings ?? {}, 'option'),
-  }
-  hostFunctions = manifest.functions
-  hostTypes = manifest.types
-  hostDefs = manifest.defs
-  hostValidates = manifest.validates
-  hostSchemas = manifest.schemas
-  hostSources = manifest.sources
-  hostCallsCommand = buildCallsCommand(options.hostManifest, manifest.calls)
-}
-
-/** @internal What answers rpc() during a build, or null when nothing does. */
-export function buildCallsCommand(
-  spec: RscKitOptions['hostManifest'],
-  declared: string[] | null,
-): typeof hostCallsCommand {
-  if (!spec || spec.calls === false) return null
-
-  const command = spec.calls ?? (declared ? [...spec.command, ...declared] : null)
-
-  return command?.length ? { command, cwd: spec.cwd ? resolve(projectRoot, spec.cwd) : projectRoot } : null
-}
-
-/** Run the backend's manifest command, once per process; see the option. */
-function runHostManifest(options: RscKitOptions, isBuild: boolean, again = false): void {
-  const spec = options.hostManifest
-
-  if (!spec) return
-
-  const ran = projectRoot + '\0' + spec.command.join('\0')
-
-  if (hostManifestRan.has(ran) && !again) return
-
-  hostManifestRan.add(ran)
-
-  const [command, ...args] = spec.command
-
-  if (!command) throw new Error('[rsc-kit] hostManifest.command is empty.')
-
-  const run = spawnSync(command, args, {
-    cwd: spec.cwd ? resolve(projectRoot, spec.cwd) : projectRoot,
-    stdio: ['ignore', 'inherit', 'pipe'],
-    encoding: 'utf-8',
-  })
-
-  if (run.status === 0) {
-    loadHostManifest(options)
-
-    return
-  }
-
-  const message =
-    `the backend's manifest command failed (${spec.command.join(' ')}):\n` +
-    (run.error?.message ?? run.stderr ?? '').trim()
-
-  // A build from a stale manifest ships stubs for functions the backend no
-  // longer has; dev carries on with the one on disk, and says so.
-  if (isBuild) throw new Error(`[rsc-kit] ${message}`)
-
-  log(`${message}\n  Using the ${HOST_FILE} already on disk.`)
 }
 
 interface Component {
@@ -1746,15 +956,14 @@ function writeGenerated(path: string, content: string): void {
 /**
  * What the plugin knows about the route tree, written out for a host to read.
  *
- * The plugin already walks app/ to generate the entries, and every host has to
- * know the same things — which url a component answers, what layouts wrap it,
- * which slots and sections belong to it. Laravel scans the tree a second time
- * to work that out; a JS host would have to write a third. This is the one
- * answer, emitted where both can read it.
+ * The plugin already walks app/ to generate the entries, and anything in front
+ * of the app - a proxy, an edge - has to know the same things: which url a
+ * component answers, what layouts wrap it, which slots and sections belong to
+ * it. This is the one answer, emitted where it can be read.
  *
  * Urls are expressed as segments rather than as a pattern string, because the
- * pattern is the host's dialect: Laravel writes {slug}, Hono writes :slug, and
- * neither is the plugin's business.
+ * pattern is a router's dialect: Hono writes :slug, another {slug}, and neither
+ * is the plugin's business.
  */
 
 /** The names a top-level parameter directory can have to bind the host rather than a path segment. */
@@ -1859,65 +1068,6 @@ function routeManifest(): RouteManifest {
       names.filter((n) => SECTION_FILE.test(n + '.tsx') && dirOf(n) === dir),
     )
 
-  /**
-   * Host middleware named by a route.ts beside or above a page.
-   *
-   *     // app/admin/route.ts
-   *     export const middleware = ['auth', 'can:update,post']
-   *
-   * Read statically rather than imported, for the same reason
-   * generateStaticParams is detected by reading the source: this runs while the
-   * manifest is being built, before there is a bundle to execute.
-   *
-   * The names mean nothing here. They are the host's vocabulary — Laravel
-   * middleware aliases, a Go router's names — and the engine only carries them
-   * to whoever knows what they mean.
-   */
-  const middlewareIn = (absDir: string): string[] => {
-    // middleware.ts first: it is the file named for what this is. A guard
-    // the engine runs is its default export; the names a host runs are its
-    // `middleware` export, and a file may carry either or both. route.ts is
-    // read too, for the apps written before middleware.ts could.
-    for (const file of ['middleware.ts', 'middleware.tsx', 'route.ts', 'route.tsx']) {
-      const path = join(absDir, file)
-
-      if (!existsSync(path)) continue
-
-      const match = readFileSync(path, 'utf-8').match(/export\s+const\s+middleware\s*(?::[^=]+)?=\s*\[([^\]]*)\]/)
-
-      if (!match) continue
-
-      // Each quoted literal, rather than splitting the list on commas: a
-      // middleware name carries its arguments after a colon and those are
-      // comma-separated too, so splitting turns 'throttle:60,1' into a
-      // throttle of 60 and a middleware called 1.
-      return [...match[1].matchAll(/['"`]([^'"`]*)['"`]/g)].map((quoted) => quoted[1].trim()).filter(Boolean)
-    }
-
-    return []
-  }
-
-  /**
-   * Every host middleware above and on a page, outermost first.
-   *
-   * Order is the whole of it: an outer guard has to run before an inner one, or
-   * a check deciding whether the inner check is even reachable runs second.
-   * Duplicates are dropped, so a name repeated down the tree runs once, at the
-   * outermost point it was asked for.
-   */
-  const hostMiddleware = (dir: string): string[] => {
-    const parts = dir.split('/').filter(Boolean)
-    const found: string[] = []
-
-    for (let depth = 0; depth <= parts.length; depth++) {
-      for (const name of middlewareIn(join(sourceDir, ...parts.slice(0, depth)))) {
-        if (!found.includes(name)) found.push(name)
-      }
-    }
-
-    return found
-  }
-
   const routes: ManifestRoute[] = []
   const intercepts: ManifestIntercept[] = []
 
@@ -1967,11 +1117,9 @@ function routeManifest(): RouteManifest {
       middleware: ancestors(name, 'middleware').map((n) => n),
       slots,
       sections: sectionsOf(name, layouts),
-      hostMiddleware: hostMiddleware(dirOf(name)),
       staticParams: listsItsUrls(name, layouts, (n) => components.get(n)!.absPath),
       ...revalidateOf([...layouts, name].map((n) => components.get(n)!.absPath)),
       ...prerenderOf([...layouts, name].map((n) => components.get(n)!.absPath)),
-      ...declaredName(components.get(name)!.absPath),
     })
   }
 
@@ -1986,13 +1134,7 @@ function routeManifest(): RouteManifest {
       ...ownApis.map((api) => ({ file: api.name, segments: api.segments })),
       ...intercepts.map((entry) => ({ file: entry.component, segments: entry.segments })),
     ]) ??
-    sameRouteName([
-      ...routes.map((route) => ({ file: route.component, routeName: route.routeName })),
-      ...[...apiRoutes.values()].map((api) => ({ file: api.name, routeName: api.routeName })),
-    ]) ??
-    pageUnderBackendPath(routes, backendPaths) ??
-    subdomainProblem(routes, subdomains, siteHosts.length > 0) ??
-    backendPathOnSubdomain(backendPaths, subdomains)
+    subdomainProblem(routes, subdomains, siteHosts.length > 0)
 
   if (clash) throw new Error(clash)
 
@@ -2009,14 +1151,11 @@ function routeManifest(): RouteManifest {
       refreshOn: usesRefreshOn() || undefined,
       headers: Object.keys(pageHeaders).length ? pageHeaders : undefined,
       contentSecurityPolicy: devPolicy(),
-      // Always written, [] when none: a reader can tell "none" from a build
-      // too old to say. Prefixes only - see backendPrefixes.
-      backendPaths: backendPrefixes(backendPaths),
       subdomains: subdomains.length ? subdomains : undefined,
     },
     routes,
     intercepts,
-    apis: [...apiRoutes.values()].map(({ name, methods, generated, absPath, crossOrigin, routeName }) => ({
+    apis: [...apiRoutes.values()].map(({ name, methods, generated, absPath, crossOrigin }) => ({
       name,
       segments: urlSegments(name),
       methods,
@@ -2029,12 +1168,7 @@ function routeManifest(): RouteManifest {
       // A synthesised robots.txt or sitemap.xml runs no guard: it exists to be
       // read by anyone, and a guard on the root would 401 the crawler.
       middleware: generated ? [] : ancestors(name, 'middleware'),
-      // And the host's, for the same reason: `export const middleware =
-      // ['auth']` on a directory guards the route.ts files in it, or adding
-      // an endpoint under a guarded path opened a hole in it.
-      hostMiddleware: generated ? [] : hostMiddleware(dirOf(name)),
       ...(crossOrigin ? { crossOrigin } : {}),
-      ...(routeName ? { routeName } : {}),
     })),
   }
 }
@@ -2071,7 +1205,7 @@ function warnIfTypesUnreachable(): void {
     if (!covers('.rsc-kit')) {
       log(
         `tsconfig.json does not include .rsc-kit, where the generated types are written.\n` +
-          `  Add ".rsc-kit/**/*" to "include", or typed routes and rpc() fall back to string.`,
+          `  Add ".rsc-kit/**/*" to "include", or typed routes fall back to string.`,
       )
     } else if (
       !include.some((entry) => typeof entry === 'string' && entry.includes('.rsc-kit') && !entry.endsWith('.d.ts'))
@@ -2091,34 +1225,24 @@ function warnIfTypesUnreachable(): void {
 // ── What the app imports ─────────────────────────────────────────────────────
 
 /**
- * Write the modules the app's source imports but nobody writes by hand.
+ * Write the declarations the app's source relies on but nobody writes by hand.
  *
- * Two destinations, and the difference is whether anything imports the file.
- *
- * The stubs are imported by relative path, so they have to sit in the source
- * directory — that path is the app's, and only the build knows it.
- *
- * The declarations are not imported by anything. They are ambient, which needs
- * them inside the project and nothing more, so they go in `.rsc-kit/` at the
- * root: four generated files in `src/` sat among the app's own and had to be
- * gitignored one by one, and every one of them was noise beside the pages.
+ * They are not imported by anything. They are ambient, which needs them inside
+ * the project and nothing more, so they go in `.rsc-kit/` at the root rather
+ * than among the app's own files.
  *
  * Ambient still means the typechecker has to be told the directory exists —
  * see the warning below, because a tsconfig that does not include it turns
  * every one of these into a file nobody reads.
- *
- * Rewritten on every run. The failure they prevent is invisible at build
- * time — a stale stub calls a global that has since been renamed, and only
- * the browser ever finds out.
  */
-function writeHostBindings(manifest: RouteManifest): void {
+function writeBindings(manifest: RouteManifest): void {
   mkdirSync(sourceDir, { recursive: true })
   mkdirSync(typesDir, { recursive: true })
 
-  // The global is installed at runtime, so nothing in app source declares it
-  // and a typecheck cannot see it. Written whether or not there are actions:
-  // server components call it directly too.
-  writeHostGlobalTypes()
+  // Written by an earlier rsc-kit for the rpc() global, which is gone: left
+  // behind, it would go on declaring a function nothing installs.
+  rmSync(join(typesDir, 'rsc-env.d.ts'), { force: true })
+  rmSync(join(typesDir, 'rsc-env.d.ts.map'), { force: true })
 
   // The urls this build found, so a link to a page that does not exist fails
   // the typecheck instead of the browser.
@@ -2137,52 +1261,6 @@ function writeHostBindings(manifest: RouteManifest): void {
   writeGenerated(join(typesDir, 'rsc-engine.d.ts'), ENGINE_TYPES)
 
   warnIfTypesUnreachable()
-
-  writeHostActions()
-}
-
-/**
- * One "use server" module per backend class, under server-actions/. A module
- * the backend no longer has is removed - kept, its stubs would go on naming
- * targets the host has stopped answering for - and so is the single module
- * the build wrote before. Only files the build wrote: anything else in the
- * folder is the app's, and is left alone or, in the way, named.
- */
-function writeHostActions(): void {
-  const dir = join(sourceDir, HOST_ACTIONS_DIR)
-  const wanted = new Map(Object.keys(hostActions).map((module) => [join(dir, module + '.ts'), module]))
-  const ours = (file: string) => readFileSync(file, 'utf-8').slice(0, 200).includes('@generated')
-  const flat = join(sourceDir, 'server-actions.generated.ts')
-
-  if (existsSync(flat) && ours(flat)) rmSync(flat)
-
-  for (const file of tsFilesUnder(dir)) {
-    if (wanted.has(file) || !ours(file)) continue
-
-    rmSync(file)
-  }
-
-  for (const [file, module] of wanted) {
-    if (existsSync(file) && !ours(file)) {
-      throw new Error(
-        `[rsc-kit] ${relative(projectRoot, file)} is the app's, and the backend's ${module} actions are written there. ` +
-          `${HOST_ACTIONS_DIR}/ is the build's: move the file out of it.`,
-      )
-    }
-
-    mkdirSync(dirname(file), { recursive: true })
-    writeGenerated(file, renderHostActions(module))
-  }
-
-  // Folders a removed module leaves empty, deepest first.
-  if (existsSync(dir)) {
-    const folders = readdirSync(dir, { recursive: true, encoding: 'utf-8' })
-      .map((f) => join(dir, f))
-      .filter((f) => statSync(f).isDirectory())
-      .sort((a, b) => b.length - a.length)
-
-    for (const folder of [...folders, dir]) if (readdirSync(folder).length === 0) rmSync(folder, { recursive: true })
-  }
 }
 
 /**
@@ -3179,7 +2257,7 @@ export interface AuditedAction {
   file: string
   client: boolean
   query: boolean
-  /** action.ts's ActionStanding, with a backend action's own read from rsc-host.json. */
+  /** action.ts's ActionStanding. */
   standing: 'guarded' | 'public' | 'engine' | 'undeclared'
   /** Declared its input with `.input()`. */
   input: boolean
@@ -3198,7 +2276,6 @@ async function auditActions(engine: unknown, known: KnownAction[]): Promise<Audi
           standing: string
           input: boolean
           args: boolean
-          target: string | null
         }[]
       >
     }
@@ -3212,22 +2289,11 @@ async function auditActions(engine: unknown, known: KnownAction[]): Promise<Audi
   return (await audit(known.map((k) => k.id)))
     .filter((a) => a.standing !== 'engine')
     .map((a) => {
-      const at = byId.get(a.id)!
-      // A backend's stub stands as the backend declared it. One rsc-host.json
-      // does not name - written by hand, or from an option - is not declared.
-      const standing =
-        a.standing === 'host'
-          ? ((a.target !== null ? hostActionStandings[a.target] : undefined) ?? 'undeclared')
-          : (a.standing as AuditedAction['standing'])
-
       return {
-        ...at,
-        // The backend's own name, which is what its author knows it by.
-        name: a.standing === 'host' && a.target !== null ? a.target : at.name,
-        file: a.standing === 'host' ? 'backend' : at.file,
+        ...byId.get(a.id)!,
         client: a.client,
         query: a.query,
-        standing,
+        standing: a.standing as AuditedAction['standing'],
         input: a.input,
         args: a.args,
       }
@@ -3298,8 +2364,7 @@ function reportActions(audited: AuditedAction[], bundle: string): Error | null {
       (inline
         ? '     An inline "use server" function cannot say who may call it: move it into a "use server" module,\n' +
           '     built from an action client, and pass what it closed over with .bind() and .args(schema).\n'
-        : '') +
-      '     A backend action is declared where it is written: a guard, or #[PublicAction] / rsckit.Public.',
+        : ''),
   )
 }
 
@@ -3339,26 +2404,6 @@ export interface KnownAction {
   file: string
 }
 
-async function prerenderAfterBundles(
-  ...args: Parameters<typeof prerenderBundles>
-): ReturnType<typeof prerenderBundles> {
-  if (!hostCallsCommand) return prerenderBundles(...args)
-
-  const [{ buildProcess }, { installBuildAnswerer }] = await Promise.all([
-    import('./buildProcess.js'),
-    import('./buildScope.js'),
-  ])
-  const backend = buildProcess(hostCallsCommand)
-  const uninstall = installBuildAnswerer(backend)
-
-  try {
-    return await prerenderBundles(...args)
-  } finally {
-    uninstall()
-    backend.close()
-  }
-}
-
 async function prerenderBundles(
   bundle: string | null,
   staticDir: string,
@@ -3375,7 +2420,7 @@ async function prerenderBundles(
   // A missing bundle used to be a silent `return`, and under Nitro it was the
   // normal case: the path was assumed to be <outDir>/dist/rsc/index.js, Nitro
   // builds the rsc environment somewhere else entirely, and so every Nitro app
-  // — every scaffolded app, and Laravel — prerendered nothing at all. No
+  // — every scaffolded app — prerendered nothing at all. No
   // classification printed, no route frozen, and every page renders per
   // visitor. The caller resolves the path from the environment now, so this is
   // back to being the impossible case it reads as.
@@ -4057,13 +3102,6 @@ function renderRouteTypes(manifest: RouteManifest): string {
     // Api routes are a separate union, so Link refuses an api url and apiUrl()
     // refuses a page. Linking to an api route navigates the browser away to a
     // json document, which is the mistake worth catching.
-    // The prefixes rscKit({ backendPaths }) named, so a link or a redirect to
-    // one of the backend's urls compiles without a cast.
-    '  interface RegisterBackend {',
-    backendPaths.length > 0
-      ? '    paths:\n' + backendPaths.map((p) => '      | ' + backendPathType(p)).join('\n')
-      : '    // No backendPaths named.\n    paths: never',
-    '  }',
     // Regions: every section('name', …) the build read, and every @slot
     // directory. This is what types revalidate().
     '  interface RegisterRegions {',
@@ -4154,386 +3192,6 @@ function renderPageChecks(manifest: RouteManifest): string {
 /** A property name as TypeScript accepts it. */
 const tsKey = (name: string): string => (/^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name))
 
-/**
- * A backend's JSON Schema as a TypeScript type. Named types are written once,
- * in the RscHost namespace, and referred to; anything the schema does not say
- * is unknown rather than any, so a gap is visible where it is used.
- */
-function tsOf(schema: JsonSchema | undefined): string {
-  if (!schema || Object.keys(schema).length === 0) return 'unknown'
-
-  const ref = schema.$ref
-
-  if (typeof ref === 'string' && ref.startsWith('#/defs/')) return 'RscHost.' + ref.slice(7)
-
-  if (Array.isArray(schema.anyOf)) {
-    return [...new Set((schema.anyOf as JsonSchema[]).map(tsOf))].join(' | ')
-  }
-
-  // A backed enum: its values, each a literal.
-  if (Array.isArray(schema.enum)) {
-    return (schema.enum as unknown[]).map((v) => JSON.stringify(v)).join(' | ') || 'never'
-  }
-
-  switch (schema.type) {
-    case 'string':
-      return 'string'
-    case 'integer':
-    case 'number':
-      return 'number'
-    case 'boolean':
-      return 'boolean'
-    case 'null':
-      return 'null'
-    case 'array':
-      return 'Array<' + tsOf(schema.items as JsonSchema) + '>'
-    case 'object': {
-      const properties = schema.properties as Record<string, JsonSchema> | undefined
-
-      if (properties) {
-        const required = new Set((schema.required as string[] | undefined) ?? [])
-        const fields = Object.entries(properties).map(
-          ([name, s]) => tsKey(name) + (required.has(name) ? '' : '?') + ': ' + tsOf(s),
-        )
-
-        return '{ ' + fields.join('; ') + (fields.length ? ' }' : '}')
-      }
-
-      return 'Record<string, ' + tsOf(schema.additionalProperties as JsonSchema) + '>'
-    }
-    default:
-      return 'unknown'
-  }
-}
-
-/** A typed function's parameter list: positional, trailing pointers optional, a variadic rest. */
-function tsParams(sig: HostSignature): string {
-  const optionalFrom = sig.params.length - (sig.optional ?? 0)
-  const params = sig.params.map((p, i) => 'arg' + (i + 1) + (i >= optionalFrom ? '?' : '') + ': ' + tsOf(p))
-
-  if (sig.rest) params.push('...rest: Array<' + tsOf(sig.rest) + '>')
-
-  return params.join(', ')
-}
-
-/** A parameter's schema with its reference followed, for decoding a form into it. */
-function resolveParam(param: JsonSchema | undefined): JsonSchema | null {
-  const ref = param?.$ref
-
-  if (typeof ref === 'string' && ref.startsWith('#/defs/')) return hostDefs[ref.slice(7)] ?? null
-
-  return param ?? null
-}
-
-/**
- * The parameter a form lands on: the last one that is a struct.
- *
- * A form is one object, and a backend action may take others before it - the
- * team an action is scoped to, bound with `stub.bind(null, team)` - so it is
- * the struct at the end, not the first parameter, that the fields belong to.
- * -1 when no parameter is one, and then a form is not what the action takes.
- */
-function formParam(sig: HostSignature | undefined): number {
-  const params = sig?.params ?? []
-
-  for (let i = params.length - 1; i >= 0; i--) {
-    const schema = resolveParam(params[i])
-
-    if (schema && (schema.type === 'object' || schema.properties)) return i
-  }
-
-  return -1
-}
-
-/**
- * Every name a struct can be read or refused under, as a TypeScript type: its
- * fields, a nested object's `address.city`, and a list's `items.${number}`.
- * The dotted paths a validation reports, so `error()` is closed to them.
- */
-function fieldNames(schema: JsonSchema | null, prefix = '', depth = 3): string[] {
-  const properties = (schema?.properties ?? {}) as Record<string, JsonSchema>
-  const out: string[] = []
-
-  for (const [key, raw] of Object.entries(properties)) {
-    const prop = resolveParam(raw)
-    const path = prefix + key
-
-    out.push(path)
-
-    if (depth === 0 || !prop) continue
-
-    if (prop.type === 'array') {
-      out.push(path + '.${number}')
-
-      const item = resolveParam(prop.items as JsonSchema | undefined)
-
-      if (item?.properties) out.push(...fieldNames(item, path + '.${number}.', depth - 1))
-    } else if (prop.properties) {
-      out.push(...fieldNames(prop, path + '.', depth - 1))
-    }
-  }
-
-  return out
-}
-
-/** What a form posted to this action is: FormFields naming the struct's fields, or a plain FormData. */
-function formType(sig: HostSignature | undefined): string {
-  const index = formParam(sig)
-  const names = index < 0 ? [] : fieldNames(resolveParam(sig!.params[index]))
-
-  if (names.length === 0) return 'FormData'
-
-  const literal = (name: string) => (name.includes('${') ? '`' + name + '`' : JSON.stringify(name))
-
-  return 'FormFields<' + [...new Set(names)].map(literal).join(' | ') + '>'
-}
-
-/**
- * One class's "use server" module: each host function a plain async call. An
- * __invoke is the default export, and a method JavaScript reserves the name
- * of - delete, new - is declared under another and exported under its own.
- */
-function renderHostActions(module: string): string {
-  const lines = [HOST_ACTIONS_HEADER, '"use server";', '']
-  const exportsOf = hostActions[module] ?? {}
-  const taken = new Set(Object.keys(exportsOf))
-  const renamed: string[] = []
-
-  // The imports are written last, when it is known which types the stubs
-  // name: an unused one fails an app that typechecks with noUnusedLocals.
-  const importsAt = lines.length
-
-  for (const [exported, target] of Object.entries(exportsOf)) {
-    const sig = hostTypes[target]
-    // The default's own name is the module's - send-invite, sendInvite - so a
-    // stack trace says which action it was.
-    const own =
-      exported === 'default'
-        ? module
-            .split('/')
-            .pop()!
-            .replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase())
-        : exported
-    const plain = exported !== 'default' && !JS_RESERVED.has(exported)
-    let name = own
-
-    if (!plain) {
-      while (JS_RESERVED.has(name) || taken.has(name)) name = '_' + name
-
-      taken.add(name)
-      renamed.push(name + ' as ' + exported)
-    }
-
-    const declare = plain ? 'export async function ' : 'async function '
-
-    // Typed where the backend described it: its own parameters, or the form
-    // that posts to it, and what it returns. Untyped otherwise, as before.
-    if (sig) {
-      // An ActionResult, as an action built on createActionClient() answers -
-      // a HostResult, which is one marked as the backend's:
-      // the method's value is its data, a refusal its serverError, invalid
-      // fields its validationErrors, a redirect its redirected.
-      const result = 'Promise<HostResult<' + (sig.result ? tsOf(sig.result) : 'void') + '>>'
-
-      lines.push(declare + name + '(' + tsParams(sig) + '): ' + result + ';')
-
-      // The form overload is last, which is the one `stub.bind(null, team)`
-      // reads: bound, it is `(form: FormFields<…>) => …`, so a form's action
-      // keeps the struct's field names. Leading parameters are the ones the
-      // form does not fill; any after the struct are left to the backend.
-      const at = formParam(sig)
-      const leading = at > 0 ? sig.params.slice(0, at).map((p, i) => 'arg' + (i + 1) + ': ' + tsOf(p)) : []
-
-      // A plain <form action> takes a function returning void or
-      // Promise<void>, and a stub resolves with a result - so one of these was
-      // never a form's action, though it is called exactly as React calls one.
-      // Also a Promise<void> for that check alone: awaited, the value is still
-      // the result. Not `async`: an async function's declared return must be
-      // Promise<T> itself, and the intersection is not (TS1064).
-      lines.push(
-        declare.replace('async ', '') +
-          name +
-          '(' +
-          [...leading, 'form: ' + formType(sig)].join(', ') +
-          '): Promise<void> & ' +
-          result +
-          ';',
-      )
-    }
-
-    lines.push(declare + name + '(...args: unknown[]) {')
-    lines.push(
-      '  return await hostAction(' +
-        JSON.stringify(hostGlobal) +
-        ', ' +
-        JSON.stringify(target) +
-        ', args, ' +
-        JSON.stringify((sig?.params ?? []).map(resolveParam)) +
-        ');',
-    )
-    lines.push('}')
-    // Marked with the backend function it calls: the backend declared it
-    // guarded or public in rsc-host.json, and the engine reads that from here.
-    lines.push('markHostAction(' + name + ', ' + JSON.stringify(target) + ');')
-    lines.push('')
-  }
-
-  if (renamed.length > 0) lines.push('export { ' + renamed.join(', ') + ' };', '')
-
-  const stubs = lines.slice(importsAt).join('\n')
-  // Imported, not exported: what "use server" allows out is functions.
-  const imports = ['import { hostAction, markHostAction } from "@rsc-kit/core/internal/form-args";']
-
-  if (stubs.includes('Promise<HostResult<')) imports.push('import type { HostResult } from "@rsc-kit/core/action";')
-  if (stubs.includes('form: FormFields<')) imports.push('import type { FormFields } from "@rsc-kit/core/form";')
-
-  lines.splice(importsAt, 0, ...imports, '')
-
-  return lines.join('\n')
-}
-
-/**
- * The declaration, and the map that takes the editor past it.
- *
- * A .d.ts.map is how an editor opens the source of a declaration, and nothing
- * in it says the source is TypeScript: each rpc() overload maps to its line in
- * the backend's own file, so going to the definition of the call opens the PHP
- * or Go function rather than this declaration of it. The map alone moves when
- * the backend's lines do, so the declaration does not change under the app's
- * typecheck - or in a diff - because a comment was added in PHP.
- */
-function writeHostGlobalTypes(): void {
-  const path = join(typesDir, HOST_TYPES_FILE)
-  const types = renderHostGlobalTypes()
-  const map = hostSourceMap(types, HOST_TYPES_FILE, hostGlobal, (name) => {
-    const at = hostSources[name]
-
-    return at && { file: relative(typesDir, resolve(projectRoot, at.file)).replaceAll('\\', '/'), line: at.line }
-  })
-
-  if (map === null) {
-    rmSync(path + '.map', { force: true })
-    writeGenerated(path, types)
-
-    return
-  }
-
-  writeGenerated(path + '.map', map)
-  writeGenerated(path, types + '//# sourceMappingURL=' + HOST_TYPES_FILE + '.map\n')
-}
-
-const HOST_TYPES_FILE = 'rsc-env.d.ts'
-
-/** Ambient declaration for the host global, written beside the app's source. */
-function renderHostGlobalTypes(): string {
-  return [
-    '// @generated — do not edit.',
-    '//',
-    '// ' + hostGlobal + '() is installed on globalThis by the RSC worker, so it has no',
-    '// import to resolve. This declares it for the typechecker; run',
-    '// `tsc --noEmit` to catch calls to a host global that no longer exists.',
-    '//',
-    '// Deliberately not a module — no import/export — so the declaration is',
-    '// global to the project without every file having to reference it.',
-    '',
-    ...renderHostSignatures(),
-  ].join('\n')
-}
-
-/**
- * The rpc() declaration, as precisely as the backend described itself.
- *
- * A function the backend typed gets its own overload: its parameters, and
- * its result as the default type, so rpc('Orders.recent', 5) is Order[]
- * without a type argument. One it named but did not type takes anything and
- * returns what the caller says. With no list at all, any name.
- */
-function renderHostSignatures(): string[] {
-  const out: string[] = []
-  const typed = Object.keys(hostTypes)
-    .filter((name) => !name.startsWith('__rsc.'))
-    .sort()
-
-  if (Object.keys(hostDefs).length > 0) {
-    out.push("// The backend's own types, from " + HOST_FILE + '.', 'declare namespace RscHost {')
-
-    for (const name of Object.keys(hostDefs).sort()) {
-      const schema = hostDefs[name]!
-
-      out.push(
-        schema.type === 'object' && schema.properties
-          ? '  interface ' + name + ' ' + tsOf(schema)
-          : '  type ' + name + ' = ' + tsOf(schema) + ';',
-      )
-    }
-
-    out.push('}', '')
-  }
-
-  for (const name of typed) {
-    const sig = hostTypes[name]!
-    const params = tsParams(sig)
-    const at = hostSources[name]
-
-    // What hovering the call shows. Without the line, which the map has: it
-    // moves with every edit above it, and this file would with it.
-    if (at) out.push('/** ' + [at.name, at.file].filter(Boolean).join(' in ').replaceAll('*/', '* /') + ' */')
-
-    out.push(
-      'declare function ' +
-        hostGlobal +
-        '<T = ' +
-        (sig.result ? tsOf(sig.result) : 'void') +
-        '>(name: ' +
-        JSON.stringify(name) +
-        (params ? ', ' + params : '') +
-        '): Promise<T>;',
-    )
-  }
-
-  // Every function by name, its arguments and its result: what a test's fake
-  // backend is typed against (createTestApp({ host })), so a fake cannot
-  // answer for a function the backend does not have, or with a value it
-  // would never send.
-  if (hostFunctions?.length) {
-    out.push('interface RscHostFunctions {')
-
-    for (const name of hostFunctions) {
-      const sig = hostTypes[name]
-
-      out.push(
-        '  ' +
-          JSON.stringify(name) +
-          ': ' +
-          (sig
-            ? '{ args: [' + tsParams(sig) + ']; result: ' + (sig.result ? tsOf(sig.result) : 'void') + ' };'
-            : '{ args: unknown[]; result: unknown };'),
-      )
-    }
-
-    out.push('}', '')
-  }
-
-  const untyped = hostFunctions?.filter((name) => !hostTypes[name]) ?? null
-
-  if (untyped === null) {
-    out.push('declare function ' + hostGlobal + '<T = unknown>(name: string, ...args: unknown[]): Promise<T>;')
-  } else if (untyped.length > 0) {
-    // The names the backend listed, so a misspelt one fails the typecheck
-    // rather than the render.
-    out.push(
-      '// From ' + HOST_FILE + ', which the backend writes.',
-      'type RscHostFunction =',
-      ...untyped.map((name, i) => '  | ' + JSON.stringify(name) + (i === untyped.length - 1 ? ';' : '')),
-      'declare function ' + hostGlobal + '<T = unknown>(name: RscHostFunction, ...args: unknown[]): Promise<T>;',
-    )
-  }
-
-  out.push('')
-
-  return out
-}
-
 // ── Discovery ────────────────────────────────────────────────────────────────
 
 const ROUTE_FILES = ['page', 'layout', 'loading', 'error', 'not-found', 'default', 'middleware']
@@ -4609,7 +3267,6 @@ const apiRoutes = new Map<
     /** Synthesised from a convention file beside the root layout - see metadataRoutes. */
     generated?: { kind: MetadataRouteKind | 'openapi'; file: string }
     crossOrigin?: true
-    routeName?: string
   }
 >()
 
@@ -4645,50 +3302,6 @@ function commandsPlugin(): Plugin {
       if (id === '\0' + COMMANDS_MODULE_ID) return commandsModule(buildCommands())
       if (id === '\0' + BARE_COMMANDS_MODULE_ID)
         return bareCommandsModule(buildCommands(), join(packageDir, 'commands'))
-    },
-  }
-}
-
-const FORM_SCHEMAS_ID = 'virtual:rsc-kit/form-schemas'
-const FORM_SCHEMA_ID = 'virtual:rsc-kit/form-schema/'
-
-/**
- * The browser's side of `schemas` in rsc-host.json: an index of each action
- * stub with a schema beside a loader for its chunk, and one chunk per
- * function. The index imports the stubs themselves, so in the browser they
- * are the same references a form is handed, and their ids are React's -
- * never computed here. See js/formSchemas.ts.
- */
-function formSchemasPlugin(): Plugin {
-  return {
-    name: 'rsc-kit:form-schemas',
-    resolveId(id) {
-      if (id === FORM_SCHEMAS_ID || id.startsWith(FORM_SCHEMA_ID)) return '\0' + id
-    },
-    load(id) {
-      if (id === '\0' + FORM_SCHEMAS_ID) {
-        const modules = Object.entries(hostActions)
-        const imports = modules.map(
-          ([module], i) =>
-            `import * as __s${i} from ${JSON.stringify(join(sourceDir, HOST_ACTIONS_DIR, module + '.ts'))}`,
-        )
-        const entries = modules.flatMap(([, exports], i) =>
-          Object.entries(exports)
-            .filter(([, target]) => hostSchemas[target])
-            .map(
-              ([name, target]) =>
-                `  [__s${i}[${JSON.stringify(name)}], () => import(${JSON.stringify(FORM_SCHEMA_ID + target)})]`,
-            ),
-        )
-
-        return [...imports, `export const entries = [\n${entries.join(',\n')}\n]`, ''].join('\n')
-      }
-
-      if (id.startsWith('\0' + FORM_SCHEMA_ID)) {
-        const described = hostSchemas[id.slice(FORM_SCHEMA_ID.length + 1)]
-
-        return `export default ${JSON.stringify(described ?? null)}\n`
-      }
     },
   }
 }
@@ -4848,73 +3461,7 @@ function registerApiRoute(absPath: string): void {
     )
   }
 
-  apiRoutes.set(name, { name, absPath, methods, ...crossOriginOf(absPath), ...declaredName(absPath) })
-}
-
-/**
- * `export const name = 'verification.verify'` in a page or route.ts: the name
- * a host that names its routes calls it by. In the file it names rather than
- * a middleware.ts, because a middleware.ts covers the folders below it and a
- * name belongs to one route.
- *
- * A string literal the build can read, of a route name's characters: a value
- * it cannot read is refused rather than dropped, since dropping it leaves the
- * host's route('verification.verify') pointing nowhere with nothing said.
- */
-export function routeNameOf(file: string): { routeName?: string } {
-  const declared = exportedConst(file, 'name')
-
-  if (!declared) return {}
-
-  const value = unwrapTypes(declared.init)
-  const literal =
-    value?.type === 'Literal' && typeof value.value === 'string'
-      ? value.value
-      : value?.type === 'TemplateLiteral' && value.expressions.length === 0
-        ? (value.quasis[0]?.value?.cooked as string | undefined)
-        : undefined
-
-  if (literal === undefined || !/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(literal)) {
-    throw new Error(
-      `${file}: export const name must be a route name the build can read, like 'verification.verify'. Found: ${declared.source}`,
-    )
-  }
-
-  return { routeName: literal }
-}
-
-/**
- * The name each page and route.ts declared when the table was last built, by
- * file: an edit that changes one restarts the dev server, which writes the
- * table again. Only adding or removing a file did, so a name added to a page
- * already there was not the host's until the next start.
- */
-const declaredRouteNames = new Map<string, string | null>()
-
-function declaredName(file: string): { routeName?: string } {
-  const named = routeNameOf(file)
-
-  declaredRouteNames.set(file, named.routeName ?? null)
-
-  return named
-}
-
-/** Two routes that declare one name: a host can give it to only one of them. */
-export function sameRouteName(routes: { file: string; routeName?: string }[]): string | null {
-  const seen = new Map<string, string>()
-
-  for (const { file, routeName } of routes) {
-    if (!routeName) continue
-
-    const first = seen.get(routeName)
-
-    if (first)
-      return `[rsc-kit] ${first} and ${file} both export const name = '${routeName}'. A route has one name; rename one of them.`
-
-    seen.set(routeName, file)
-  }
-
-  return null
+  apiRoutes.set(name, { name, absPath, methods, ...crossOriginOf(absPath) })
 }
 
 /**
@@ -5353,36 +3900,6 @@ function urlSchemaExports(absPath: string): {
 // ── Codegen ──────────────────────────────────────────────────────────────────
 
 /**
- * The dev fall-through, emitted only when there is a backend to hand a url to.
- *
- * A JavaScript host has no backend — it IS the backend — so its entry should
- * not carry this code, its constants, or the branch that tests them. Nothing
- * generated is cheaper than something generated that returns early, and it
- * keeps every backend-shaped idea out of a runtime that has no backend.
- */
-const FALLBACK_CONSTS = `const FALLBACK_DEFAULT = __ORIGIN__
-
-// Where a url nothing here owns is handed on, read per request from the
-// environment this server runs in - RSC_BACKEND, or APP_URL beside a
-// host-call secret, exactly as host calls find their backend - so a build
-// carries no address and one binary runs against whichever backend its
-// deployment names. FALLBACK_DEFAULT is the development server's, or an
-// explicit rscKit({ devFallback }); a build never fills it from its own env.
-function fallbackOrigin(): string {
-  const env = (typeof process === 'undefined' ? {} : process.env) as Record<string, string | undefined>
-
-  return env.RSC_BACKEND || (env.RSC_HOST_CALL_SECRET ? env.APP_URL : '') || FALLBACK_DEFAULT
-}
-const FALLBACK_MARKER = 'x-rsc-renderer-fallback'
-const PROXIED_MARKER = 'x-rsc-proxied-by-backend'
-
-// RSC_BACKEND_HEADERS, read once at startup: on every url handed to the
-// backend, as on every host call, and on nothing sent anywhere else. Malformed
-// stops the server here rather than sending requests without them.
-const BACKEND_HEADERS = backendHeaders(typeof process === 'undefined' ? undefined : process.env.RSC_BACKEND_HEADERS)
-`
-
-/**
  * The render badge's server half (devRenders.ts), in the rsc entry `vite dev`
  * writes and in no other: each page render is observed, and the badge's
  * question answered. Behind import.meta.env.DEV as well, since under Nitro
@@ -5400,205 +3917,12 @@ function devOverlayServed(): string {
 `
 }
 
-/** Each backend call a dev render makes, for the badge: `rpc("Shared.user")`. */
-function devOverlayCall(): string {
-  if (!devServer || !devOverlay) return ''
-
-  return `    if (import.meta.env.DEV) devRenders?.noteCall(hostCallName(args))
-
-`
-}
-
-/**
- * The urls the app said belong to the backend, tested before any page is
- * matched. Emitted in both variants: a test's stand-in backend is reached by
- * the same prefixes as the real one.
- */
-function backendPathConsts(): string {
-  return `const BACKEND_PATHS: RegExp[] = ${JSON.stringify(backendPaths.map(backendPathSource))}.map((source) => new RegExp(source))
-
-// A prefix at a segment boundary: '/auth' is '/auth' and what is under it, not
-// '/authors'. '[name]' in one is any single segment.
-function onBackendPath(pathname: string): boolean {
-  return BACKEND_PATHS.some((prefix) => prefix.test(pathname))
-}
-
-// The backend's host-call endpoint, which only this server calls - straight to
-// the backend, never through here. A browser asking for it here was handed on
-// like any url nothing owns, so the secret was all that stood in front of it.
-// Spelled any way a backend's router would resolve to it - see asksForHostCall().
-function isHostCallPath(pathname: string): boolean {
-  return asksForHostCall(pathname, hostCallPath(typeof process === 'undefined' ? {} : process.env, ${JSON.stringify(hostCallOptions?.path ?? '')}))
-}
-`
-}
-
-/** With no backend configured: this app's not-found page, or a test's backend. */
-const NO_FALLBACK_BODY = `  if (isHostCallPath(new URL(request.url).pathname)) return await notFound(request)
-
-  // The app named this prefix as the backend's: no page is asked about it, so one
-  // that matches (a dynamic root route) cannot answer for it.
-  const toBackend = onBackendPath(new URL(request.url).pathname)
-  const answer = toBackend ? null : await devHandler(request)
-
-  if (answer) return answer
-
-  if (backendForward && (toBackend || !pageSaidNotFound(request))) return await backendForward(request)
-
-  return await notFound(request)
-`
-
-const FALLBACK_BODY = `  const FALLBACK_ORIGIN = fallbackOrigin()
-
-  if (isHostCallPath(new URL(request.url).pathname)) return await notFound(request)
-
-  // The app named this prefix as the backend's (rscKit({ backendPaths })): no
-  // page is asked about it. A dynamic root route such as [team]/[app] matches
-  // /gitlab/connect, renders, says notFound() - and a page that said that is not
-  // forwarded, so the backend's own route was the not-found page.
-  const toBackend = onBackendPath(new URL(request.url).pathname)
-  const answer = toBackend ? null : await devHandler(request)
-
-  if (answer) return answer
-
-  // A page of this app said there is nothing here - notFound() in it or in
-  // its guard, or a backend's 404. That is this app's not-found.tsx, not a
-  // url for the backend: forwarded, the backend answered with its own 404
-  // and the app's never showed.
-  if (!toBackend && pageSaidNotFound(request)) return await notFound(request)
-
-  // Nothing here owns this url. In development the backend usually does — a
-  // Blade page, /login, a webhook, an uploaded file under /storage — so the
-  // request is handed on rather than refused, and this origin is the whole
-  // application instead of the RSC half of it.
-  //
-  // FALLBACK_MARKER is what stops this looping. The backend's own fallback
-  // forwards what it cannot route BACK to this server, so without a marker a
-  // url neither side owns would bounce between them until something gave out.
-  // Seeing it, the backend answers 404 itself.
-  // Came from the backend's own proxy, so it has already been through that
-  // route table and the answer there was no. Sending it back asks the same
-  // question a second time.
-  // No backend named where this server runs: this app's own not-found, as
-  // an app without a backend answers - or a test's stand-in backend.
-  if (!FALLBACK_ORIGIN) {
-    if (backendForward) return await backendForward(request)
-
-    return await notFound(request)
-  }
-
-  if (request.headers.has(PROXIED_MARKER)) {
-    return new Response('Not found', { status: 404 })
-  }
-
-  // Built from the origin rather than by assigning onto a copy of this url.
-  // The URL host setter keeps whatever port is already there when the value it
-  // is given has none, so a portless backend — every Herd or Valet site —
-  // would inherit the dev server's own port and this server would call itself.
-  const here = new URL(request.url)
-  const target = backendTarget(FALLBACK_ORIGIN, here)
-
-  // A path cannot name another host - see backendTarget().
-  if (!target) return await notFound(request)
-
-  const headers = new Headers(request.headers)
-
-  // The visitor's X-RSC- headers are dropped: the ones the backend reads
-  // from here are set below, by this server - see withoutProtocolHeaders().
-  withoutProtocolHeaders(headers)
-
-  // Never forwarded: a vhost server routes on it, so telling Herd the host is
-  // localhost:5173 means it has no such site and answers 404. fetch sets it
-  // from the target instead.
-  headers.delete('host')
-  headers.set(FALLBACK_MARKER, '1')
-
-  // Set over whatever the visitor sent under the same name: the value is the
-  // deployment's, never the browser's.
-  for (const [name, value] of Object.entries(BACKEND_HEADERS)) headers.set(name, value)
-
-  // What the browser actually asked for. Without these the backend generates
-  // absolute urls — url(), route(), redirects, form actions — against its own
-  // origin rather than this one, and a redirect walks the browser off this
-  // server onto the backend.
-  //
-  // They only take effect if the backend trusts this proxy: Laravel needs the
-  // renderer's address in trustProxies. Sent regardless, because a header an
-  // untrusting backend ignores costs nothing, and the alternative is that
-  // there is no way to get it right at all.
-  headers.set('x-forwarded-host', here.host)
-  headers.set('x-forwarded-proto', here.protocol.replace(':', ''))
-
-  // And never the visitor's own. The backend trusts this proxy, so an
-  // X-Forwarded-For the browser wrote would be read as the client address -
-  // a visitor choosing their own IP for a throttle on /login. The chain is
-  // replaced by the one address the renderer itself derived - the peer, or
-  // the hop RSC_TRUST_FORWARDED says a proxy of this deployment appended -
-  // so the backend reads the same visitor here as in X-Rsc-Client-Ip.
-  for (const name of ['x-forwarded-for', 'forwarded', 'x-real-ip', 'x-client-ip', 'x-forwarded-port', 'x-forwarded-prefix']) {
-    headers.delete(name)
-  }
-
-  const visitor = clientAddress(request)
-
-  if (visitor !== null) headers.set('x-forwarded-for', visitor)
-
-  const hasBody = request.method !== 'GET' && request.method !== 'HEAD'
-
-  // A test's backend: the same request, answered in-process.
-  if (backendForward) {
-    return await backendForward(
-      new Request(target, {
-        method: request.method,
-        headers,
-        body: hasBody ? request.body : undefined,
-        ...(hasBody ? { duplex: 'half' } : {}),
-      } as RequestInit),
-    )
-  }
-
-  try {
-    return await fetch(target, {
-      method: request.method,
-      headers,
-      body: hasBody ? request.body : undefined,
-      // A redirect is the backend's answer and belongs to the browser.
-      // Following it here would return the destination's body under this url.
-      redirect: 'manual',
-      ...(hasBody ? { duplex: 'half' } : {}),
-    } as RequestInit)
-  } catch (error) {
-    return new Response(
-      // The cause, not just the wrapper: fetch reports every network failure
-      // as the same 'TypeError: fetch failed', and the refused address
-      // underneath it is the whole of the diagnosis.
-      'The backend at ' + FALLBACK_ORIGIN + ' is not answering: ' +
-        String((error as { cause?: unknown }).cause ?? error),
-      { status: 502 },
-    )
-  }
-`
-
-/**
- * Wire host calls when Nitro is the server.
- *
- * Every other arrangement installs this from outside: the dev server does it in
- * configureServer, and a generated server.ts passes hostCalls to
- * createRscHandler. Under Nitro there is no such file — this module IS the
- * server — so an rpc() page renders its loading fallback forever and the
- * backend never hears from it. Silent, which is the worst kind.
- *
- * Read at request time rather than at build time: the endpoint belongs to the
- * deployment, and baking it in would mean rebuilding to change where the
- * backend is.
- */
 /**
  * What a generated server.ts passes, for the arrangement that has no server.ts.
  *
  * props: a page reading `params` gets its url params from the engine, and the
  * query string is merged in here — `params.q` should mean the same thing
- * whether it arrived in the path or after the ?. Only the Laravel template
- * passed this before, so the other hosts quietly did not have it.
+ * whether it arrived in the path or after the ?.
  *
  * version: the client compares it on every navigation and falls back to a full
  * load when it changes. Without one, a browser keeps talking to a deployment
@@ -5635,29 +3959,6 @@ const NITRO_HANDLER_OPTIONS = `    props: queryAndParams,
     compress: import.meta.env.PROD,
 `
 
-const NITRO_HOST_CALLS = `
-let hostInstalled = false
-
-function installHostCallsOnce(): void {
-  if (hostInstalled) return
-  hostInstalled = true
-
-  // One installed already - a test's, through createTestApp({ host }) - is
-  // the host. Replacing it with the backend in .env would send the test's
-  // calls to a server that may not be running.
-  if (currentHost) return
-
-  // Both an address and a secret, or neither - decided where the dev server
-  // decides it. The path is the config's when it named one: the address and
-  // the secret are the deployment's and are never built in.
-  const backend = backendFromEnv(process.env, { path: __HOST_CALL_PATH__ })
-
-  if (!backend) return
-
-  installHostFn(httpHostCalls({ endpoint: backend.endpoint, secret: backend.secret, headers: backendHeaders(process.env.RSC_BACKEND_HEADERS) }))
-}
-
-`
 /**
  * The app's process bootstrap, if it has one: `instrumentation.ts` beside
  * `app/`, the name Next uses so a reader arriving from there knows what it
@@ -5762,7 +4063,7 @@ export function instrumentationImport(instrumentation: InstrumentationFile | nul
   )
 }
 
-function generateEntryRsc(fallbackOrigin: string | false = '', withCommands = false): string {
+function generateEntryRsc(withCommands = false): string {
   const instrumentation = instrumentationFile()
   // Every 404 page the app has, and the layouts each renders inside. Computed
   // here rather than looked up at runtime: not-found is not a route, so the
@@ -5867,20 +4168,11 @@ async function ssrEntry(): Promise<any> {
 
   return (__rsc_ssr ??= await (import.meta as any).viteRsc.loadModule('ssr', 'index'))
 }
-${
-  // The backend's actions, so defineBlueprint({ actions: { create: contact.send } }) can tell
-  // which backend function a stub calls: the stub is the key, by identity.
-  Object.keys(hostActions)
-    .map(
-      (module, i) =>
-        `import * as __rsc_host_actions_${i} from ${JSON.stringify(join(sourceDir, HOST_ACTIONS_DIR, module + '.ts'))}\n`,
-    )
-    .join('')
-}import { isSharedSection, sectionComponent } from ${JSON.stringify(join(packageDir, 'js/section'))}
+import { isSharedSection, sectionComponent } from ${JSON.stringify(join(packageDir, 'js/section'))}
 import { shareRender } from ${JSON.stringify(join(packageDir, 'sharedRenders'))}
 import { PathnameProvider } from ${JSON.stringify(join(packageDir, 'js/PathnameProvider'))}
 import { DefaultRouteError } from ${JSON.stringify(join(packageDir, 'js/DefaultRouteError'))}
-import { clientAddress, guardsPassed, markAction, noteNotFoundRow, noteRenderFailure, postedFrom, renderAsNobody, renderedAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, 'request'))}
+import { clientAddress, guardsPassed, markAction, noteNotFoundRow, noteRenderFailure, renderAsNobody, renderedAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, 'request'))}
 import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyError, refuseMalformedJson } from ${JSON.stringify(join(packageDir, 'routeSchema'))}
 import { notFoundDigest, isNotFoundSignal, recordNotFound } from ${JSON.stringify(join(packageDir, 'notFound'))}
 import { noteRequestRead, notePageProps, urlOf } from ${JSON.stringify(join(packageDir, 'request'))}
@@ -5890,9 +4182,6 @@ import { withoutPayloadKey } from ${JSON.stringify(join(packageDir, 'js/payloadK
 import { cachingOf, finishCacheable, keptBodyOf } from ${JSON.stringify(join(packageDir, 'pageCache'))}
 import { inlineHashes, newNonce, policyHeaderName, policyValue } from ${JSON.stringify(join(packageDir, 'csp'))}
 import { createRscHandler, notFoundRouteOf, pageSaidNotFound, queryAndParams } from ${JSON.stringify(join(packageDir, 'host'))}
-import { asksForHostCall, backendFromEnv, backendHeaders, backendTarget, hostCallPath, httpHostCalls, withoutProtocolHeaders } from ${JSON.stringify(join(packageDir, 'hostCalls'))}
-import { answerAtBuild, awaitingBuildAnswer, buildAnswerer, buildBudget, onBuildAnswer } from ${JSON.stringify(join(packageDir, 'buildScope'))}
-import { backendVersions, installBackendVersionSource } from ${JSON.stringify(join(packageDir, 'changed'))}
 import { RefreshOn, watchRender } from ${JSON.stringify(join(packageDir, 'js/refreshOn'))}
 import { prerenderedBeside } from ${JSON.stringify(join(packageDir, 'files'))}
 import { observeServed, quietAllowed } from ${JSON.stringify(join(packageDir, 'served'))}
@@ -5900,7 +4189,7 @@ import { inRequestSpan } from ${JSON.stringify(join(packageDir, 'tracing'))}
 import { inlineFlight, inlineFlightStart } from ${JSON.stringify(join(packageDir, 'inlineFlight'))}
 import { renderToReadableStream, decodeReply, decodeAction, decodeFormState, loadServerAction } from '@vitejs/plugin-rsc/rsc'
 import { isQuery, queryCacheControl, isQueryValidationError, queryRefusal } from ${JSON.stringify(join(packageDir, 'query'))}
-import { isClientBuilt, actionStanding, takesArgs, hostTarget, probeAction, declaresInput, limitOf } from ${JSON.stringify(join(packageDir, 'action'))}
+import { isClientBuilt, actionStanding, takesArgs, probeAction, declaresInput, limitOf } from ${JSON.stringify(join(packageDir, 'action'))}
 import { checkOf, checkOnly } from ${JSON.stringify(join(packageDir, 'precognition'))}
 import { actionAllowedOn } from ${JSON.stringify(join(packageDir, 'actionRoutes'))}
 import __actionRoutes from 'virtual:rsc-kit/action-routes'
@@ -5915,7 +4204,6 @@ import { Suspense, createElement, Fragment } from 'react'
 import { AsyncLocalStorage } from 'node:async_hooks'
 ${imports.join('\n')}
 
-type HostFn = (name: string, ...args: unknown[]) => Promise<unknown>
 type LayoutEntry = { component: string; props?: Record<string, unknown> }
 type SlotOverride = { component: string; props?: Record<string, unknown> }
 
@@ -6042,7 +4330,6 @@ export async function handleApiRoute(
   allow: string,
 ): Promise<Response> {
   await instrumented()
-  applyHost()
 
   const mod = apiRoutes[name]
   const method = request.method
@@ -6250,7 +4537,7 @@ export async function buildId(): Promise<string> {
 export async function probeActions(ids: string[]): Promise<Record<string, 'passed' | 'refused' | 'errored'>> {
   // createTestApp().anonymous(): each action's checks, run as a caller with
   // no cookie and no Authorization header, the body never reached. An action
-  // with no checks of its own to run (a backend's, the engine's) is not here.
+  // with no checks of its own to run (the engine's) is not here.
   const out: Record<string, 'passed' | 'refused' | 'errored'> = {}
 
   for (const id of ids) {
@@ -6291,7 +4578,6 @@ export async function auditActions(ids: string[]): Promise<{ id: string; client:
       standing: actionStanding(fn),
       input: declaresInput(fn),
       args: takesArgs(fn),
-      target: hostTarget(fn),
     })
   }
 
@@ -6317,45 +4603,6 @@ export async function getStaticParams(component: string, params: Record<string, 
   // under [locale] can list the slugs of that locale.
   return (await generate({ params })) as Record<string, string>[]
 }
-
-// The host installs its callable via installHostFn. The global must be set
-// synchronously INSIDE each render fn (applyHost) right before
-// renderToReadableStream — setting it once ahead of a separate render call does
-// not reach the Flight render.
-const HOST_GLOBAL = ${JSON.stringify(hostGlobal)}
-
-// For defineBlueprint({ actions: { create: contactSend } }): which backend function each
-// generated action calls, and what each function takes. On the global because
-// a form is defined as its module loads, and read when it first renders, by
-// which time this entry has run.
-;(globalThis as Record<symbol, unknown>)[Symbol.for('rsc-kit.host-forms')] = {
-  actions: new Map<unknown, string>(${
-    Object.keys(hostActions).length > 0
-      ? '[' +
-        Object.entries(hostActions)
-          .flatMap(([, exports], i) =>
-            Object.entries(exports).map(
-              ([name, target]) => `[__rsc_host_actions_${i}[${JSON.stringify(name)}], ${JSON.stringify(target)}]`,
-            ),
-          )
-          .join(', ') +
-        ']'
-      : ''
-  }),
-  inputs: ${JSON.stringify(formInputs(hostTypes, hostDefs))},
-  // Which of them the backend can check without running - see checkOnly().
-  validates: new Set<string>(${JSON.stringify(hostValidates)}),
-}
-
-/**
- * The reserved name a host answers route middleware on.
- *
- * Prefixed so it cannot collide with a function an application registered.
- * A host that has never heard of it answers "no such function", which
- * throws — the correct answer for a guarded route on a host that cannot
- * check the guard.
- */
-const HOST_MIDDLEWARE_FN = '__rsc.middleware'
 
 /**
  * instrumentation.ts's register(), once.
@@ -6417,116 +4664,6 @@ if (__instrumentation.register && !isolateRuntime && !(globalThis as Record<symb
       process.exit(1)
     }
   })
-}
-
-let currentHost: HostFn | null = null
-
-/**
- * What answers a url this app does not own, in place of the backend.
- *
- * For createTestApp({ backend }): a url the app forwards to its backend
- * reaches the test instead of a server that is not running, which answered
- * every one with a 502.
- */
-let backendForward: ((request: Request) => Response | Promise<Response>) | null = null
-
-export function installBackendForward(fn: ((request: Request) => Response | Promise<Response>) | null) {
-  backendForward = fn
-}
-
-/**
- * Whether the backend answers, for /_rsc/health: null when there is no
- * backend to ask, "ok" when it answered, and otherwise why not.
- *
- * Asks the route guards with none to run - every adapter passes an empty
- * list, so the call runs no app code and touches no data, yet it goes all
- * the way: the address, the network, the secret, the adapter. A port that is
- * open but answering with the wrong secret is not ready, and this says so.
- */
-export async function checkBackend(timeoutMs = 2000): Promise<string | null> {
-  if (typeof installHostCallsOnce === 'function') installHostCallsOnce()
-
-  const host = currentHost
-
-  if (!host) return null
-
-  let timer: ReturnType<typeof setTimeout> | undefined
-
-  try {
-    const answer = await Promise.race([
-      host('__rsc.middleware', []),
-      new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('no answer within ' + timeoutMs + 'ms')), timeoutMs)
-      }),
-    ])
-
-    return answer === true ? 'ok' : 'answered ' + JSON.stringify(answer) + ' to an empty guard check'
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error)
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
-export function installHostFn(fn: HostFn) {
-  currentHost = fn
-  // The host keeps the versions a page refreshes on, read through it.
-  // Uninstalled, they are this process's own again.
-  installBackendVersionSource(backendVersions(fn))
-  return () => {
-    if (currentHost === fn) {
-      currentHost = null
-      installBackendVersionSource(null)
-    }
-  }
-}
-
-/**
- * The probe's stand-in host, for whichever render is asking.
- *
- * Held in async context rather than on the global, because two prerenders
- * running at once each need their own. The previous shape saved the real host,
- * overwrote the global and restored it afterwards — correct for one render at
- * a time and silently wrong for two: the second overwrites the first's saved
- * value, and both pages then call whichever closure assigned last, so
- * usedDynamicApis is recorded against the wrong page and routes are
- * misclassified. Benign for a host that installs none; wrong for any host
- * that does.
- */
-const probeHost = new AsyncLocalStorage<(...args: unknown[]) => Promise<unknown>>()
-
-function applyHost() {
-  // A dispatcher, installed once. App code calls a global; which implementation
-  // that reaches is a question about the render it is inside.
-  //
-  ;(globalThis as Record<string, unknown>)[HOST_GLOBAL] = (...args: unknown[]) => {
-    // A build's answers before the installed host: nothing in a build is for
-    // anyone, and a host installed there would answer as though it were.
-    const fn = probeHost.getStore() ?? (buildAnswerer() ? (...a: unknown[]) => answerAtBuild(a) : currentHost)
-
-    // An optional call was here, and it answered every rpc() with undefined
-    // when no host was installed. undefined is a value: the component renders
-    // with it, the render succeeds, and a prerender freezes the result. The
-    // page then hydrates against an undefined prop, the client component reads
-    // a property of it, React unmounts the document, and the browser shows a
-    // blank page with nothing in the console.
-    //
-    // No backticks in this region — everything from the generated entry
-    // onward is a template literal, and one ends it here.
-    // Rejected rather than thrown: rpc() is documented to return a promise, so
-    // a caller that stores it before awaiting must get a rejection, not an
-    // exception from the call itself.
-    if (!fn) {
-      return Promise.reject(
-        new Error(
-          'No host callable is installed, so ' + String(args[0]) + ' cannot be answered. ' +
-            'A render that needs the host must either run with one installed or be probed.',
-        ),
-      )
-    }
-
-${devOverlayCall()}    return fn(...args)
-  }
 }
 
 /**
@@ -6902,7 +5039,7 @@ function buildElement(
 
 // Resolve route metadata into React elements. React 19 hoists <title>/<meta>
 // rendered anywhere in the tree into <head> — so the "vite way" for metadata is
-// to render it as elements, rather than a backend injecting a <head> string.
+// to render it as elements, rather than a server injecting a <head> string.
 /** Whether any file of this route generates its metadata - then it streams. */
 function metadataStreams(component: string, layouts: LayoutEntry[]): boolean {
   return [component, ...layouts.map((l) => l.component)].some((c) => Boolean(metadataMap[c]?.generate))
@@ -7347,108 +5484,7 @@ function segmentStart(
  */
 let middlewareChains: Record<string, string[]> | null = null
 
-let hostChains: Record<string, string[]> | null = null
-
-/** The params each guarded route's url binds, by the name runHostMiddleware is asked with. */
-let hostParamNames: Record<string, string[]> = {}
-
-function boundNames(segments: { type: string; value: string }[] | undefined): string[] {
-  return (segments ?? []).filter((segment) => segment.type !== 'static').map((segment) => segment.value)
-}
-
-/**
- * Guards the host runs, named by a route.ts and meaningless here.
- *
- * Asked before the engine's own middleware.ts guards, because a host's are the
- * coarser check — a session, a rate limit — and running application code to
- * decide whether application code may run is the wrong way round.
- *
- * It fails CLOSED, and that is the whole of its design. This call reaches
- * another process over a network, so it can time out, be refused, or answer
- * something unparseable — and every one of those is a guarded page rendered to
- * whoever asked, if the absence of a refusal is read as permission. Only a
- * literal true allows.
- */
-async function runHostMiddleware(component, props: Record<string, unknown> = {}) {
-  if (!hostChains) {
-    hostChains = {}
-
-    for (const route of manifest().routes) {
-      if (route.hostMiddleware?.length) {
-        hostChains[route.component] = route.hostMiddleware
-        hostParamNames[route.component] = boundNames(route.segments)
-      }
-    }
-
-    // Api routes, keyed by module name - the key runRouteMiddleware is asked with.
-    for (const api of manifest().apis ?? []) {
-      if (api.hostMiddleware?.length) {
-        hostChains[api.name] = api.hostMiddleware
-        hostParamNames[api.name] = boundNames(api.segments)
-      }
-    }
-  }
-
-  const names = hostChains[component] ?? []
-
-  if (names.length === 0) return
-
-  if (!currentHost) {
-    throw new Error(
-      'Route ' + component + ' declares host middleware (' + names.join(', ') +
-        ') but no host callable is installed, so it cannot be checked.',
-    )
-  }
-
-  // The page the names are about, as a second argument a host may ignore. The
-  // call itself is a POST from this renderer to an endpoint of the backend's,
-  // so a middleware reading the request it runs under saw that: a signed-url
-  // check verified the endpoint's url and refused every link, and a policy
-  // on a route param had no param to bind. The url is the visitor's,
-  // the params the route matched - strings only, a catch-all's list joined
-  // the way its url spells it. Only the names the route binds: a page's props
-  // carry its query beside them, and ?order=8 must not stand in for {order}.
-  const page = { url: requestPageUrl(), params: routeParams(props, hostParamNames[component] ?? []) }
-  const passed = guardsPassed()
-  const asked = JSON.stringify([names, page])
-
-  if (passed?.has(asked)) return
-
-  const answer = await currentHost(HOST_MIDDLEWARE_FN, names, page)
-
-  // Anything other than a literal true. A host answering null, undefined, a
-  // string, or an object it happened to build on the way to an error is not
-  // saying yes.
-  if (answer !== true) {
-    throw new Error('Host middleware refused ' + component + ' (' + names.join(', ') + ').')
-  }
-
-  passed?.add(asked)
-}
-
-
-/** A route's params as a backend can bind them: every value a string. */
-function routeParams(props: Record<string, unknown>, bound: string[]): Record<string, string> {
-  const params: Record<string, string> = {}
-
-  for (const name of bound) {
-    const value = props[name]
-
-    if (typeof value === 'string') params[name] = value
-    else if (Array.isArray(value) && value.every((part) => typeof part === 'string')) params[name] = value.join('/')
-  }
-
-  return params
-}
-
-/** The params a page's url binds, by its component. */
-function pageParamNames(component: string): string[] {
-  return boundNames(manifest().routes.find((route) => route.component === component)?.segments)
-}
-
 async function runMiddleware(component: string, props: Record<string, unknown> = {}): Promise<void> {
-  await runHostMiddleware(component, props)
-
   // Read from the route table rather than passed in, so every render path is
   // covered by construction and no host has to remember to forward them.
   if (!middlewareChains) {
@@ -7470,8 +5506,8 @@ async function runMiddleware(component: string, props: Record<string, unknown> =
 
   if (chain.length === 0) return
 
-  // Once per request, as the backend's guards above are. A host with a store
-  // of built pages asks before it looks in it, and when nothing is stored the
+  // Once per request. A host with a store of built pages asks before it
+  // looks in it, and when nothing is stored the
   // render asked again: every middleware.ts ran twice, set its cookies twice
   // and made its calls twice, on every page that was not stored. Keyed by the
   // props as well, and never recorded for a chain that threw.
@@ -7529,7 +5565,6 @@ async function runMiddleware(component: string, props: Record<string, unknown> =
  */
 export async function runRouteMiddleware(component: string, props: Record<string, unknown> = {}): Promise<void> {
   await instrumented()
-  applyHost()
 
   return runMiddleware(component, props)
 }
@@ -7549,7 +5584,6 @@ export async function handleRscStream(
   pathname: string | null | undefined = undefined,
 ): Promise<{ stream: ReadableStream; clientChunks: unknown; segmentDepth: number }> {
   await instrumented()
-  applyHost()
 
   // The host proposes how much the client already has; the engine decides what
   // is actually safe to skip and reports back what it rendered.
@@ -7621,7 +5655,6 @@ export async function handleRscHtmlStream(
   bootstrap = true,
 ): Promise<{ htmlStream: ReadableStream; rscPayload?: ReadableStream; clientChunks: unknown }> {
   await instrumented()
-  applyHost()
   await runMiddleware(component, props)
   const flight = renderToReadableStream(
     await renderTree(component, props, layouts, loadings, parallelSlots, slotOverrides, 0, pageKey, bootstrap),
@@ -7696,7 +5729,6 @@ export async function handleRscFormPost(
   formData: FormData = new FormData(),
 ): Promise<{ htmlStream: ReadableStream; limit?: number | null }> {
   await instrumented()
-  applyHost()
   await runMiddleware(component, props)
 
   // A <Honeypot /> filled in is a bot: the page renders as though the post
@@ -7720,8 +5752,7 @@ export async function handleRscFormPost(
     let result: unknown
 
     // A refusal is in the result, as it is to the same action called with a
-    // runtime. An action, so its host calls go alone - see inAction(). The page
-    // rendered after it is not, and batches as any render does.
+    // runtime.
     markAction(true)
 
     try {
@@ -7781,7 +5812,6 @@ export async function handleRscResume(
   params?: Record<string, string>,
 ): Promise<{ htmlStream: ReadableStream }> {
   await instrumented()
-  applyHost()
   await runMiddleware(component, params ?? props)
 
   // The tree must be shaped exactly as it was when the shell was frozen, or
@@ -7971,7 +6001,7 @@ async function renderRevalidated(target: string, page: PageContext, skipElsewher
     : undefined
 
   // A region of another page. An action names what it changed, not where
-  // it was called from - a backend's above all, which cannot know - so a
+  // it was called from, so a
   // region the calling page does not show is nothing to refresh here. A name
   // no page has is still a mistake, and refused below.
   if (!slotComponent && skipElsewhere && regionOfSomePage(target)) return SKIPPED
@@ -8015,7 +6045,6 @@ export async function handleQuery(
   | null
 > {
   await instrumented()
-  applyHost()
 
   let fn: unknown
 
@@ -8058,8 +6087,8 @@ export async function handleQuery(
     }
 
     // Turned away rather than failed, and said with the status a page would
-    // have answered: signed out, not allowed, nothing there, or a refusal the
-    // backend gave a status of its own. Each message was written to be seen;
+    // have answered: signed out, not allowed, nothing there, or a refusal
+    // with a status of its own. Each message was written to be seen;
     // as a 500 it was "Query failed." and a fetcher could not tell a 429 to
     // wait from a broken server.
     const turnedAway = queryRefusal(error)
@@ -8170,7 +6199,6 @@ export async function handleAction(
   takeRevalidated?: () => string[],
 ): Promise<{ stream: ReadableStream; limit?: number | null }> {
   await instrumented()
-  applyHost()
 
   // Every body arrives as bytes on its own socket frame — an upload because it
   // has to, the rest because the transport does not special-case them. What
@@ -8212,12 +6240,7 @@ export async function handleAction(
 
   refuseElsewhere(actionId, action, page?.component ?? '')
 
-  // The page it was posted from, for the backend's guards on the action - see
-  // postedFrom(). Its url as the page's own guards were shown it: on the
-  // visitor's host, the query string included, since a signature is in it.
-  // Set before a check as well as a run: a check runs the action's guards.
   markAction(true)
-  postedFrom(page?.href ? { url: (await withUrl(page.href, async () => requestPageUrl())) ?? page.href, params: routeParams(page.props, pageParamNames(page.component)) } : null)
 
   // A check, not a submit: <Form> asking whether the fields it names would
   // pass, before anyone presses the button. The action's guards and validation run; its body never does,
@@ -8255,21 +6278,19 @@ export async function handleAction(
   }
 
   // Every action answers with an ActionResult and keeps its refusals in it:
-  // one built on createActionClient() catches its own, a backend stub's
-  // hostAction() catches the backend's. What is thrown here is a failure, or
-  // a redirect, and leaves as one.
+  // one built on createActionClient() catches its own. What is thrown here is
+  // a failure, or a redirect, and leaves as one.
   let result: unknown
 
   try {
     result = await (action as (...a: unknown[]) => unknown)(...args)
   } finally {
     // What re-renders next is the page, not the action: its reads are its own.
-    postedFrom(null)
     markAction(false)
   }
 
-  // Read after the action has run: what it invalidated is only known once its
-  // host calls have been made. Rendering here rather than telling the browser
+  // Read after the action has run: what it invalidated is only known once it
+  // has. Rendering here rather than telling the browser
   // to ask is the whole point — the answer carries what went stale with it.
   const targets = takeRevalidated?.() ?? []
 
@@ -8461,12 +6482,6 @@ export async function resolveMetadata(
   return merged
 }
 
-// The name a host call was made with, so the build can say rpc("getUser")
-// rather than "this page reached for the host" and leave you to find which.
-function hostCallName(args: unknown[]): string {
-  return typeof args[0] === 'string' ? 'rpc(' + JSON.stringify(args[0]) + ')' : 'rpc()'
-}
-
 // Buffered render (worker: rsc / rscWithoutCallbacks — used at prerender time).
 export async function handleRsc(
   component: string,
@@ -8478,48 +6493,12 @@ export async function handleRsc(
   from = 0,
   pageKey = '',
   bootstrap = true,
-  canReachHost = true,
-): Promise<{ body: string; rscPayload: string; clientChunks: unknown; usedDynamicApis: boolean; dynamicBecause: string[]; clientComponents: string[]; serverReferences: boolean }> {
+): Promise<{ body: string; rscPayload: string; clientChunks: unknown; clientComponents: string[]; serverReferences: boolean }> {
   await instrumented()
-  applyHost()
-
-  // A build renders this with no host installed, so every rpc() has to suspend
-  // rather than answer — which is what marks the page as needing a request.
-  // Without the probe those calls found no host at all, and the page was
-  // frozen holding whatever undefined rendered to.
-  //
-  // Defaults to true because the other caller is an interception, which runs
-  // at request time with a real host and must not be probed.
-  let usedDynamicApis = false
-  const hostCalls: string[] = []
-
-  const needsVisitor = (said: string, build = false): Promise<never> => {
-    usedDynamicApis = true
-
-    if (!hostCalls.includes(said)) hostCalls.push(said)
-
-    // This render is read to its end, and one that waits for ever has none. A
-    // call the backend says needs a visitor only now - the shell probe found
-    // none, so it was not made there - fails instead: the page is not stored.
-    return build
-      ? Promise.reject(new Error(said + ' needs a visitor, and a build has none'))
-      : new Promise<never>(() => {})
-  }
-
-  const probe = (...args: unknown[]): Promise<unknown> =>
-    buildAnswerer() ? answerAtBuild(args, (said) => needsVisitor(said, true)) : needsVisitor(hostCallName(args))
-
-  // Not a generic arrow function: this file is generated as .tsx, where <T>
-  // parses as JSX and the build fails on a tag it cannot close.
-  const runWith = canReachHost
-    ? (fn: () => Promise<unknown>) => fn()
-    : (fn: () => Promise<unknown>) => probeHost.run(probe, fn)
 
   // renderTree (not bare buildElement) so the prerendered Flight payload carries
   // the same <title>/<meta> elements the live SPA payload does.
-  const tree = await runWith(() =>
-    renderTree(component, props, layouts, loadings, parallelSlots, {}, from, pageKey, bootstrap),
-  )
+  const tree = await renderTree(component, props, layouts, loadings, parallelSlots, {}, from, pageKey, bootstrap)
 
   const flight = renderToReadableStream(tree, { onError: flightOnError })
   const [forHtml, forPayload] = flight.tee()
@@ -8532,8 +6511,6 @@ export async function handleRsc(
     body,
     rscPayload,
     clientChunks: {},
-    usedDynamicApis,
-    dynamicBecause: hostCalls,
     // Client reference rows name the components the browser has to run. Shipping
     // no runtime would leave them as inert markup, so the host refuses — and
     // says which components forced the decision, since they are usually in a
@@ -8606,14 +6583,13 @@ export async function handleRscRevalidate(
   share?: string,
 ): Promise<{ rscPayload: string }> {
   await instrumented()
-  applyHost()
 
   // A shared section, asked for because of a change: this tab's guards run
   // on its own request, and then the render for that change - done once,
   // for whichever tab asked first - answers it.
   //
-  // As nobody, as a page kept for everyone is: no cookie on its host calls,
-  // so it cannot show the first visitor's session to every tab after them.
+  // As nobody, as a page kept for everyone is: no cookie in its request, so
+  // it cannot show the first visitor's session to every tab after them.
   // One that read the visitor anyway, or failed, is not shared: the tab
   // renders its own, and so does every tab asking for that section after it.
   const sharing = share && sharedSection(target, page) && !notShared.has(page.component + ' ' + target)
@@ -8686,7 +6662,6 @@ export async function handleRscPayload(
   pageKey = '',
 ): Promise<{ rscPayload: string }> {
   await instrumented()
-  applyHost()
 
   const flight = renderToReadableStream(
     await renderTree(component, props, layouts, loadings, parallelSlots, {}, from, pageKey),
@@ -8698,16 +6673,13 @@ export async function handleRscPayload(
 
 // PPR shell + classification (worker: rsc-ppr-shell — build-time).
 //
-// rpc() is replaced by a probe that records the call and never resolves, so
-// every subtree depending on per-request data stays suspended while everything
+// Every subtree waiting on per-request data stays suspended while everything
 // static renders normally. Whatever React has flushed when the deadline passes
 // IS the shell: layouts, static markup, and Suspense fallbacks.
 //
-// The two flags this returns are what the prerender pipeline classifies on:
-//   usedDynamicApis — the page touched rpc(), so it cannot be frozen whole
-//   timedOut        — the render never finished, i.e. it is still waiting on
-//                     data, so only the shell is safe to cache
-// A page that sets neither is genuinely static and can be prerendered fully.
+// timedOut is what the prerender pipeline classifies on: the render never
+// finished, i.e. it is still waiting on data, so only the shell is safe to
+// cache. A page that does not set it is static and can be prerendered fully.
 const PPR_SHELL_TIMEOUT_MS = Number(process.env.RSC_PPR_TIMEOUT_MS || 2000)
 // How long a render goes without a Flight row before it counts as waiting.
 const PPR_QUIET_MS = 50
@@ -8731,50 +6703,18 @@ export async function handleRscPprShell(
   // paints immediately: giving that the same budget spends two seconds per
   // route to learn nothing the first millisecond did not say.
   budgetMs = PPR_SHELL_TIMEOUT_MS,
-  // Whether this build can answer host calls.
-  //
-  // False at build: the call is answered by the backend's build process, where
-  // there is one, and suspends where there is not. connection() is how a page
-  // whose answer should not be stored opts out of the first.
-  //
-  // Asked of the caller rather than read from whatever host happens to be
-  // installed, because those are different statements: a test that installed
-  // one is not a build that can reach the host.
-  canReachHost = false,
   // Told once, when the render has stopped producing rows and is only
   // waiting. The budget still runs - a slow query can still land and be
   // stored - but the caller no longer has to hold a slot for a render that
   // is doing nothing but watching a clock.
   onQuiet?: () => void,
-): Promise<{ shellHtml: string; clientChunks: unknown; timedOut: boolean; usedDynamicApis: boolean; dynamicBecause: string[]; error?: string }> {
+): Promise<{ shellHtml: string; clientChunks: unknown; timedOut: boolean; error?: string }> {
   // Deliberately no middleware here. The probe is asking whether the content is
   // the same for everyone, which is a question about the page. Whether a
   // particular caller may see it is a question about the request, and there is
   // no request at build time — running a guard here would refuse every time
   // and make every guarded route dynamic for the wrong reason.
-  let usedDynamicApis = false
-
   await instrumented()
-  applyHost()
-
-  const hostCalls: string[] = []
-
-  const needsVisitor = (said: string): Promise<unknown> => {
-    usedDynamicApis = true
-
-    // Named, as the whole-page render names them: without it a page waiting
-    // on rpc() was reported as one whose data was merely slow.
-    if (!hostCalls.includes(said)) hostCalls.push(said)
-
-    // Never resolves: the awaiting component suspends and React renders its
-    // Suspense fallback into the shell instead of the real content.
-    return new Promise<unknown>(() => {})
-  }
-
-  // Asked of the backend when the build has one to ask: what is the same for
-  // everyone is answered, and what read the visitor is a hole.
-  const probe = (...args: unknown[]): Promise<unknown> =>
-    buildAnswerer() ? answerAtBuild(args, needsVisitor) : needsVisitor(hostCallName(args))
 
   let shellHtml = ''
   let completed = false
@@ -8783,7 +6723,7 @@ export async function handleRscPprShell(
 
   // The budget, declared before the error handler that consults it.
   const controller = new AbortController()
-  const budget = buildBudget(budgetMs, () => controller.abort())
+  const budget = setTimeout(() => controller.abort(), budgetMs)
 
   // Quiet is a stretch with no Flight row: what is left is awaiting something,
   // and whether that something ever answers is what the budget decides. A
@@ -8794,17 +6734,11 @@ export async function handleRscPprShell(
     if (!onQuiet) return
     clearTimeout(quietTimer)
     quietTimer = setTimeout(() => {
-      // Waiting for the backend is not quiet: its answer is work to come.
-      if (awaitingBuildAnswer()) return
-
       const told = onQuiet
       onQuiet = undefined
       told?.()
     }, PPR_QUIET_MS)
   }
-  const stopListening = onBuildAnswer(() => {
-    if (!awaitingBuildAnswer()) stir()
-  })
   const watchForQuiet = (stream: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> => {
     if (!onQuiet) return stream
 
@@ -8877,13 +6811,7 @@ export async function handleRscPprShell(
   // is nothing left to cancel by hand and no window in which the render is still
   // going after the caller has moved on.
 
-  // Everything the render does happens inside the scope, so the stand-in host
-  // travels with it rather than with the process.
-  const runWith = canReachHost
-    ? (fn: () => Promise<void>) => fn()
-    : (fn: () => Promise<void>) => probeHost.run(probe, fn)
-
-  const produce = runWith(async () => {
+  const produce = (async () => {
     try {
       // Params settle only when this probe is for one concrete url. A route
       // that listed its urls is being rendered for one of them, so the page
@@ -8930,11 +6858,10 @@ export async function handleRscPprShell(
     } catch (e: any) {
       error = e?.message ?? String(e)
     }
-  })
+  })()
 
   await produce
-  budget.stop()
-  stopListening()
+  clearTimeout(budget)
   clearTimeout(quietTimer)
 
   // timedOut used to mean the stopwatch ran out. It now means React has
@@ -8945,8 +6872,6 @@ export async function handleRscPprShell(
     shellHtml,
     clientChunks: {},
     timedOut: postponed !== null,
-    usedDynamicApis,
-    dynamicBecause: hostCalls,
     error,
     postponed,
     renderFailure,
@@ -8972,7 +6897,6 @@ export async function handleRscPprShell(
  * server rendering live pages it had already frozen. The gate is the mode, not
  * the file.
  */
-${backendPathConsts()}${fallbackOrigin === false ? '' : FALLBACK_CONSTS.replace('__ORIGIN__', JSON.stringify(fallbackOrigin))}${NITRO_HOST_CALLS.replace('__HOST_CALL_PATH__', JSON.stringify(hostCallOptions?.path ?? ''))}
 let devHandler: ((request: Request) => Promise<Response | null>) | null = null
 ${devServer && devOverlay ? 'let devRenders: typeof import(' + JSON.stringify(join(packageDir, 'devRenders')) + ') | null = null\n' : ''}
 export default async function handler(request: Request): Promise<Response> {
@@ -8981,8 +6905,7 @@ export default async function handler(request: Request): Promise<Response> {
 }
 
 // The request's span, when the app registered an OpenTelemetry SDK - see
-// tracing.ts. Around everything this entry answers: a page, a 404, a request
-// passed on to the backend. Flushed through the platform's waitUntil where
+// tracing.ts. Around everything this entry answers: a page, a 404. Flushed through the platform's waitUntil where
 // it has one, since a Worker is frozen once the response is over.
 async function traced(request: Request): Promise<Response> {
   if (request.headers.get('x-rsc-kit-startup') !== null) return observed(request)
@@ -9019,8 +6942,8 @@ ${devOverlayServed()}    return await serve(request)
     // is over already; the page is asked to load again.
     if (import.meta.env.DEV && isOutdatedOptimizedDep(error)) return outdatedDepResponse(request)
 
-    // A failed action, in development: its error and the backend's frames,
-    // for the browser's overlay. Left to the server's generic 500 the page
+    // A failed action, in development: its error and its frames, for the
+    // browser's overlay. Left to the server's generic 500 the page
     // said nothing, and the cause was in the terminal. Still printed there.
     if (import.meta.env.DEV && isActionCall(request)) {
       console.error(error)
@@ -9044,14 +6967,10 @@ async function serve(request: Request): Promise<Response> {
     return new Response(null, { status: 204 })
   }
 
-  installHostCallsOnce()
-
   devHandler ??= createRscHandler({
     engine: {
       manifest,
       getStaticParams,
-      installHostFn,
-      checkBackend,
       handleRsc,
       handleRscStream,
       handleRscHtmlStream,
@@ -9073,7 +6992,8 @@ ${NITRO_HANDLER_OPTIONS}${NITRO_PRERENDERED}    maxActionBody: ${maxActionBody =
     onUnroutedHost: import.meta.env.DEV ? sayUnroutedHost : undefined,
   })
 
-${fallbackOrigin === false ? NO_FALLBACK_BODY : FALLBACK_BODY}}
+  return (await devHandler(request)) ?? (await notFound(request))
+}
 
 /**
  * The page for a url nothing answers.
@@ -9280,7 +7200,7 @@ const EARLY = EARLY_CLICKS + READ_BLOCKS${webManifestOptions ? ' + INSTALL_CAPTU
 
 // Dev under a Content-Security-Policy: Vite's client gives the styles it
 // injects - CSS updates, the error overlay - the nonce of a
-// <meta property="csp-nonce">, as laravel-vite-plugin's @vite writes it. The
+// <meta property="csp-nonce">. The
 // boot script writes that tag from its own nonce, before the client loads.
 const DEV_NONCE_META = ${JSON.stringify(devServer && contentSecurityPolicy ? "(function(s){if(!s||!s.nonce)return;var m=document.createElement('meta');m.setAttribute('property','csp-nonce');m.nonce=s.nonce;document.head.appendChild(m)})(document.currentScript);" : '')}
 
@@ -9598,21 +7518,13 @@ function generateEntryBrowser(): string {
   const refreshModule = join(packageDir, 'js/navigate')
   const chunkPreload = join(packageDir, 'js/chunkPreload')
   const devErrorOverlay = join(packageDir, 'js/devErrorOverlay')
-  // Only when the backend described an action's input: otherwise no form
-  // looks for one, and the entry is what it was.
-  const formSchemas = Object.values(hostActions).some((exports) =>
-    Object.values(exports).some((target) => hostSchemas[target]),
-  )
-    ? `import { setFormSchemas } from ${JSON.stringify(join(packageDir, 'js/formSchemas'))}\n` +
-      `setFormSchemas(() => import(${JSON.stringify(FORM_SCHEMAS_ID)}))\n`
-    : ''
 
   return `// GENERATED by rscKit() — do not edit.
 ${clientInstrumentationImport(sourceDir)}import { createViteRscApp } from ${JSON.stringify(clientBootstrap)}
 import { refresh } from ${JSON.stringify(refreshModule)}
 import { setChunkLoader } from ${JSON.stringify(chunkPreload)}
 import * as clientReferences from 'virtual:vite-rsc/client-references'
-${formSchemas}${staticRoutes}
+${staticRoutes}
 // How a client component's id becomes its chunk, for loading the ones a
 // prefetched page uses before the tap - see chunkPreload.ts. The same map the
 // runtime loads them through, so a chunk loaded here is the one it finds.
@@ -9643,12 +7555,8 @@ if (import.meta.env.DEV) {
 createViteRscApp(document, ${JSON.stringify(interceptManifest())}, ${JSON.stringify({
     staticPayloads: staticPayloads || null,
     // Every route.ts, as a url pattern, so a link to one is treated as an
-    // anchor rather than prefetched and fetched as a page - and so is
-    // anything under a prefix the app named as the backend's.
-    apiRoutes: [
-      ...(routeManifest().apis ?? []).map((api) => patternOf(api.segments)),
-      ...backendPatterns(backendPaths),
-    ],
+    // anchor rather than prefetched and fetched as a page.
+    apiRoutes: (routeManifest().apis ?? []).map((api) => patternOf(api.segments)),
   })})
 
 // A server component is not a module the browser has, so Vite cannot replace
@@ -9751,75 +7659,6 @@ export function interceptManifest(
 // ── Validation ───────────────────────────────────────────────────────────────
 
 /**
- * Extract the body of a file's default-exported function.
- *
- * Only the page component's OWN body matters for the loading.tsx rule — sibling
- * components declared in the same file render behind their own boundaries, so
- * their host calls do not block the route's shell.
- */
-function defaultExportBody(source: string): string | null {
-  const match = source.match(/export\s+default\s+(?:async\s+)?function[^(]*\([^)]*\)\s*{/)
-  if (!match) return null
-
-  // Walk from the opening brace to its match, ignoring braces in strings.
-  let depth = 0
-  const start = match.index! + match[0].length - 1
-
-  for (let i = start; i < source.length; i++) {
-    const ch = source[i]
-    if (ch === '{') depth++
-    else if (ch === '}' && --depth === 0) return source.slice(start, i + 1)
-  }
-
-  return null
-}
-
-/**
- * Does the page component's own render block on the host callable?
- *
- * Only an awaited call blocks. Starting a call and handing the promise to a
- * child — for a client component to unwrap with use() inside its own Suspense
- * boundary — lets the page paint immediately and needs no loading.tsx.
- *
- * The check is deliberately syntactic: a call awaited indirectly, through a
- * variable, is not caught. That errs toward letting a build through rather than
- * rejecting a page that is actually fine.
- */
-function pageBlocksOnHostCall(source: string): boolean {
-  const isAsyncDefault = /export\s+default\s+async\s+function/.test(source)
-  if (!isAsyncDefault) return false
-
-  const body = defaultExportBody(source)
-
-  // Matches `await rpc(`, and the explicitly-qualified forms a typed codebase
-  // may use: `await globalThis.rpc(` / `await (globalThis as any).rpc(`.
-  const qualifier = '(?:\\(\\s*globalThis[^)]*\\)\\s*\\.\\s*|globalThis\\s*\\.\\s*)?'
-  const awaited = new RegExp(`\\bawait\\s+${qualifier}${hostGlobal}\\s*[<(]`)
-
-  return body !== null && awaited.test(body)
-}
-
-/** Walk up from the page directory to app/ looking for a loading file. */
-function hasLoadingInChain(pageDir: string): boolean {
-  let dir = pageDir
-
-  while (dir.startsWith(appDir)) {
-    if (findRouteFile(dir, 'loading')) return true
-    if (dir === appDir) break
-    dir = dirname(dir)
-  }
-
-  return false
-}
-
-/**
- * A route needs loading.tsx only when the PAGE ITSELF blocks — an async default
- * export awaiting the host callable, or the host resolving props dynamically. Both
- * suspend before anything can paint, so without a boundary the user sees a
- * blank screen. A page whose slow work lives in children behind their own
- * <Suspense> already paints a shell and needs nothing.
- */
-/**
  * An `error.tsx` has to be a client component.
  *
  * It is rendered inside a React error boundary, which is a class component in
@@ -9842,32 +7681,6 @@ function validateErrorBoundaries(): string[] {
   }
 
   return wrong
-}
-
-function validateLoadingBoundaries(): string[] {
-  const errors: string[] = []
-
-  for (const c of components.values()) {
-    if (!c.name.endsWith('/page') && c.name !== 'app/page') continue
-
-    const pageDir = dirname(c.absPath)
-    const source = readFileSync(c.absPath, 'utf-8')
-
-    let reason: string | null = null
-
-    // Only a guess, and wrong where the build asks the backend: the page waits
-    // for an answer that is stored with it. One that needs a visitor is refused
-    // by its own render, which names the call.
-    if (!hostCallsCommand && pageBlocksOnHostCall(source)) {
-      reason = `its default export awaits ${hostGlobal}()`
-    }
-
-    if (reason && !hasLoadingInChain(pageDir)) {
-      errors.push(`  ${c.name} — ${reason}, but has no loading.tsx in its directory chain`)
-    }
-  }
-
-  return errors
 }
 
 // ── Plugin ───────────────────────────────────────────────────────────────────
@@ -10445,7 +8258,6 @@ export const SERVER_ONLY: Record<string, string> = {
   'js/section': 'section',
   'js/refreshOn': 'section',
   host: 'host',
-  hostCalls: 'adapter/host-calls',
   commands: 'commands',
   prerender: 'prerender',
   export: 'export',
@@ -10453,7 +8265,6 @@ export const SERVER_ONLY: Record<string, string> = {
   'build-rsc-vite': 'internal/build',
   embed: 'embed',
   typegen: 'internal/typegen',
-  conformance: 'adapter/conformance',
   testing: 'testing',
   vite: 'vite',
 }
@@ -11306,8 +9117,6 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       },
       generatedFiles(): string[] {
         return [
-          join(projectRoot, HOST_FILE),
-          ...tsFilesUnder(join(sourceDir, HOST_ACTIONS_DIR)),
           // The type declarations only: the folder also holds the build's
           // own output - the route table, its report, the server entries -
           // which nobody commits and --check has no business comparing.
@@ -11707,7 +9516,6 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       // Here and not only in configResolved: the entries below are written
       // in this hook, and the 404's policy in them is dev's or the build's.
       devServer = env.command === 'serve'
-      runHostManifest(options, env.command === 'build')
 
       if (!existsSync(appDir)) {
         throw new Error(`[rsc-kit] No app directory at ${appDir} — nothing to build.`)
@@ -11723,8 +9531,8 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       registerMetadataRoutes(appDir)
       registerOpenApiRoutes()
 
-      // A file in public/ answered in place of the app's own - Laravel's
-      // empty favicon.ico and robots.txt. Once per message: this hook runs
+      // A file in public/ answered in place of the app's own - an empty
+      // favicon.ico or robots.txt left by a template. Once per message: this hook runs
       // again on every dev restart.
       for (const shadowed of shadowedRootFiles(appDir, join(projectRoot, 'public'))) {
         const message = shadowedRootFileMessage(shadowed, projectRoot)
@@ -11767,77 +9575,26 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         )
       }
 
-      const loadingErrors = validateLoadingBoundaries()
-
-      if (loadingErrors.length) {
-        throw new Error(
-          '[rsc-kit] A page that blocks before it can paint needs a loading.tsx boundary.\n\n' +
-            loadingErrors.join('\n') +
-            '\n\nAdd loading.tsx in the page directory (or a parent), or move the slow work\n' +
-            'into a child component wrapped in its own <Suspense> so the page can paint.',
-        )
-      }
-
       // Before the entries, because the app's own source imports these and the
       // module graph is walked as soon as this hook returns.
       const manifest = routeManifest()
 
-      writeHostBindings(manifest)
+      writeBindings(manifest)
 
       // Not emptied first: a dev server may be running from these very
       // files, and a build beside it deleting them reloaded it mid-render.
       // The names are fixed, so nothing stale is left to clear.
       mkdirSync(genDir, { recursive: true })
 
-      // Where a url this server does not own is handed on. Resolved exactly as
-      // host calls resolve their endpoint, from the app's own .env, so the two
-      // cannot end up pointing at different backends. Development only: a
-      // build's server.ts decides this for itself.
-      const backendEnv = loadEnv(env.mode, projectRoot, '')
-
-      // Only a backend this server could actually call. The shared secret is
-      // what makes one a backend rather than a url that happens to be in the
-      // environment — APP_URL is not a Laravel-only name, and a JavaScript
-      // host that sets it for its own reasons must not find its 404s being
-      // posted to it. Host calls gate on exactly the same pair, so the two
-      // cannot end up disagreeing about whether a backend is there.
-      //
-      // Naming devFallback explicitly opts in regardless: someone who wrote
-      // the address down means it.
-      const detected = backendFromEnv(backendEnv, hostCallOptions)?.origin ?? ''
-
-      // false turns forwarding off. A string from the config is fixed; what
-      // the env says is only the dev server's - a build reads its backend at
-      // runtime and bakes nothing in, so a binary is not tied to the machine
-      // that built it.
-      // Forwarding is for an app with a backend, and whether it has one is
-      // in its own files - rsc-host.json, a hostManifest, a hostCall - not in
-      // whatever environment it happened to be built in. A JavaScript-only
-      // app gets no forwarding code at all; it is the backend.
-      const declaresBackend = Boolean(
-        options.hostManifest || options.hostCall || existsSync(join(projectRoot, HOST_FILE)),
-      )
-      const fallbackOrigin: string | false =
-        options.devFallback === false
-          ? false
-          : typeof options.devFallback === 'string'
-            ? options.devFallback
-            : env.command === 'build'
-              ? declaresBackend
-                ? ''
-                : false
-              : detected || (declaresBackend ? '' : false)
-
       writeGenerated(
         join(genDir, 'entry.rsc.tsx'),
-        generateEntryRsc(fallbackOrigin, env.command === 'build' && existsSync(join(sourceDir, 'commands'))),
+        generateEntryRsc(env.command === 'build' && existsSync(join(sourceDir, 'commands'))),
       )
       writeGenerated(join(genDir, 'entry.ssr.tsx'), generateEntrySsr())
       writeGenerated(join(genDir, 'entry.browser.tsx'), generateEntryBrowser())
 
-      // Written beside the entries, for a host to read instead of walking the
-      // route tree itself. Laravel scans it a second time today; a JS host
-      // would otherwise have to write a third walk of the same directories.
+      // Written beside the entries, for a proxy or a platform in front of the
+      // app to read instead of walking the route tree itself.
       writeGenerated(join(outDir, 'routes.json'), JSON.stringify(manifest, null, 2))
 
       return {
@@ -12151,98 +9908,6 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
           createReadStream(file).pipe(res)
         })
 
-        // rpc() has to reach the backend while the dev server is serving.
-        //
-        // A built deployment installs this itself: the server running
-        // createRscHandler passes `hostCalls`. Nothing does that here, and with
-        // no host installed every rpc() is refused — so a page whose data comes
-        // from the backend renders its shell and then blanks, which reads as a
-        // hydration bug rather than a missing wire.
-        server.httpServer?.once('listening', async () => {
-          const env = server.environments?.rsc as
-            | {
-                runner?: { import(id: string): Promise<Record<string, unknown>> }
-              }
-            | undefined
-
-          if (!env?.runner) return
-
-          // The app's own .env, unprefixed. A Laravel app already has both of
-          // these, which is what makes this need no configuring: APP_URL is the
-          // backend and RSC_HOST_CALL_SECRET is the secret it checks.
-          const fromEnv = loadEnv(server.config.mode, projectRoot, '')
-          const backend = backendFromEnv(fromEnv, hostCallOptions)
-
-          if (!backend) return
-
-          const { endpoint, secret } = backend
-
-          try {
-            const entry = await env.runner.import(join(genDir, 'entry.rsc.tsx'))
-            const install = entry.installHostFn as ((fn: unknown) => void) | undefined
-
-            install?.(
-              httpHostCalls({
-                endpoint,
-                secret,
-                headers: backendHeaders(fromEnv.RSC_BACKEND_HEADERS),
-              }),
-            )
-          } catch (error) {
-            // Reported rather than thrown: the dev server is still useful for
-            // every page that needs no data, and a failure here would otherwise
-            // look like the server refusing to start.
-            server.config.logger.warn(
-              `[rsc-kit] could not wire host calls to ${endpoint}: ` +
-                (error instanceof Error ? error.message : String(error)),
-            )
-          }
-        })
-
-        // Written once the server is listening, because only then is the port
-        // known. Removed on shutdown so a backend can tell a dev server that is
-        // gone from one that is merely slow to answer.
-        if (hotFile) {
-          let written: string | null = null
-
-          // Only the url this server wrote: a file naming another server is
-          // that server's, and deleting it tells the backend the renderer is
-          // gone while it runs.
-          const remove = () => {
-            try {
-              if (written !== null && readFileSync(hotFile, 'utf-8') === written) rmSync(hotFile)
-            } catch {}
-          }
-
-          server.httpServer?.once('listening', () => {
-            // The url Vite resolved, not one built from the port. A dev server
-            // whose port is already taken on IPv4 binds IPv6 only and keeps the
-            // number — so http://127.0.0.1:<port> is a reachable-looking address
-            // that nothing answers, and the backend reports the renderer as down
-            // while it is plainly running.
-            const resolved = server.resolvedUrls?.local?.[0]
-            const address = server.httpServer?.address()
-
-            const url =
-              resolved ??
-              (typeof address === 'object' && address
-                ? `http://${address.family === 'IPv6' ? `[${address.address}]` : address.address}:${address.port}`
-                : null)
-
-            if (!url) return
-
-            mkdirSync(dirname(hotFile), { recursive: true })
-            written = url.replace(/\/$/, '')
-            writeFileSync(hotFile, written)
-          })
-
-          for (const signal of ['SIGINT', 'SIGTERM', 'exit'] as const) {
-            process.once(signal, remove)
-          }
-
-          server.httpServer?.once('close', remove)
-        }
-
         const shapes = new Set(ROUTE_FILES.map((name) => name))
 
         const affectsRouting = (file: string): boolean => {
@@ -12333,89 +9998,6 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
           // After Vite has invalidated the module, so the runner loads the edit.
           setTimeout(() => void checkActions([file]).catch(() => {}), 50)
         })
-
-        // A page or route.ts whose declared name changed. A file mid-edit that
-        // does not parse, or names nothing readable, waits for the next save:
-        // the restart that reads it would only fail on it.
-        server.watcher.on('change', (file) => {
-          if (!declaredRouteNames.has(file)) return
-
-          let now: string | null
-
-          try {
-            now = routeNameOf(file).routeName ?? null
-          } catch {
-            return
-          }
-
-          if (now === declaredRouteNames.get(file)) return
-
-          server.config.logger.info(
-            `[rsc-kit] ${relative(sourceDir, file)} is named ${now === null ? 'by its path' : `'${now}'`} now — restarting`,
-          )
-          restartOnce(server)
-        })
-
-        // The host actions are read once, in config(), from the file the
-        // backend writes; the "use server" stubs are generated from it. A
-        // backend that writes a new action - `make:rsc-action` under a running
-        // dev server - rewrites the file, and until the server started again
-        // the stub was not there to import. Any event: the file appears on a
-        // first action, changes on the next, and goes when the last is removed.
-        const hostActionsPath = join(projectRoot, HOST_FILE)
-        // What this server was started from, rather than what was last read:
-        // the watch below reads the file itself, before this hears of it.
-        let servedManifest = hostFileText
-        const hostActionsChanged = (file: string) => {
-          if (file !== hostActionsPath) return
-
-          const now = hostFileOnDisk()
-
-          if (now === servedManifest) return
-
-          const moved = withoutSources(now) === withoutSources(servedManifest)
-
-          servedManifest = now
-
-          // Only where the functions are: nothing the server renders with.
-          if (moved) {
-            loadHostManifest(options)
-            writeHostGlobalTypes()
-
-            return
-          }
-
-          server.config.logger.info(`[rsc-kit] ${relative(projectRoot, file)} changed — restarting`)
-          restartOnce(server)
-        }
-
-        server.watcher.add(hostActionsPath)
-
-        // The backend's own source, when the app says where it is: a function
-        // added in Go or PHP is typed in the editor a moment after it is saved,
-        // rather than at the next start. Its rewritten manifest restarts the
-        // server through the handler above.
-        const backendDirs = (options.hostManifest?.watch ?? []).map((dir) => resolve(projectRoot, dir))
-
-        if (backendDirs.length > 0) {
-          let timer: ReturnType<typeof setTimeout> | undefined
-
-          const backendChanged = (file: string) => {
-            if (!backendDirs.some((dir) => file === dir || file.startsWith(dir + '/'))) return
-
-            clearTimeout(timer)
-            timer = setTimeout(() => runHostManifest(options, false, true), 300)
-          }
-
-          for (const dir of backendDirs) server.watcher.add(dir)
-
-          server.watcher.on('add', backendChanged)
-          server.watcher.on('change', backendChanged)
-          server.watcher.on('unlink', backendChanged)
-        }
-        server.watcher.on('add', hostActionsChanged)
-        server.watcher.on('change', hostActionsChanged)
-        server.watcher.on('unlink', hostActionsChanged)
       },
     },
 
@@ -12515,7 +10097,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         routes,
         pathKey: pathKeyOf,
         build: clientBuild,
-      } = await prerenderAfterBundles(
+      } = await prerenderBundles(
         bundle,
         staticDir,
         clientOut ?? publicAssetsDir,
@@ -12648,9 +10230,6 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
                   output: 'server',
                   ...compileStep(projectRoot),
                   ...(buildCommands().length ? { commands: buildCommands().map((c) => c.name) } : {}),
-                  // The prefixes a proxy in front sends straight to the
-                  // backend: a path equal to one or under it. [] when none.
-                  backendPaths: backendPrefixes(backendPaths),
                 },
             null,
             2,
@@ -12799,7 +10378,6 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
     serverRendererInRsc(),
     metadataRoutesPlugin(),
     openApiPlugin(),
-    formSchemasPlugin(),
     commandsPlugin(),
     extendableClientReferences(),
     stableComponentNames(),

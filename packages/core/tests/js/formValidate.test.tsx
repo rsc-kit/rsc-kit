@@ -12,7 +12,6 @@ import { createRoot } from 'react-dom/client'
 import { describe, expect, test } from 'bun:test'
 import Form from '../../src/js/Form'
 import { CHECK_FIELD } from '../../src/js/checkField'
-import { ServerValidationError } from '../../src/js/errors'
 import { setQueryCodec } from '../../src/js/queryClient'
 
 // Flight encodes a server reference and refuses a function of the browser's
@@ -477,7 +476,7 @@ describe('leaving a field', () => {
 
       calls.push('submit')
       await answered
-      throw new ServerValidationError('Invalid.', { code: ['The code was invalid.'] })
+      return { validationErrors: { code: ['The code was invalid.'] } }
     }
     let answer: () => void = () => {}
     const answered = new Promise<void>((resolve) => (answer = resolve))
@@ -554,7 +553,7 @@ describe('leaving a field', () => {
       }
 
       calls.push('submit')
-      throw new ServerValidationError('Invalid.', { email: ['Taken.'], name: ['Required.'] })
+      return { validationErrors: { email: ['Taken.'], name: ['Required.'] } }
     }
 
     references.add(action)

@@ -15,7 +15,6 @@ import {
   type ReadableSpan,
 } from '@opentelemetry/sdk-trace-base'
 import { endsWith, inRequestSpan, inSpan, inStreamSpan, routePattern, tracedEngine } from '../../src/tracing'
-import { httpHostCalls } from '../../src/hostCalls'
 import { RedirectSignal } from '../../src/redirectDigest'
 import type { RscEngine } from '../../src/host'
 import { assertServerRuntime } from './serverRuntime'
@@ -173,52 +172,8 @@ describe('with an SDK registered', () => {
     expect(failed.events.some((e) => e.name === 'exception')).toBe(true)
   })
 
-  test('each backend call is a span, and the backend is sent its traceparent', async () => {
-    const seen: Record<string, string>[] = []
-    const call = httpHostCalls({
-      endpoint: 'http://127.0.0.1:9999/__rsc/host-call',
-      secret: 's3cret',
-      fetch: (async (_url: unknown, init: RequestInit) => {
-        seen.push(init.headers as Record<string, string>)
-        const body = JSON.parse(String(init.body))
-
-        return Response.json(
-          body.calls
-            ? { replies: body.calls.map((c: { function: string }) => ({ result: c.function })) }
-            : { result: body.function },
-        )
-      }) as unknown as typeof fetch,
-    })
-
-    await inSpan('rsc-kit.render', {}, async () => {
-      // Two reads in one tick: still one request, a batch.
-      expect(await Promise.all([call('Orders.recent'), call('Users.current')])).toEqual([
-        'Orders.recent',
-        'Users.current',
-      ])
-    })
-
-    const render = one('rsc-kit.render')
-    const calls = named('rsc-kit.rpc')
-
-    expect(seen).toHaveLength(1)
-    expect(calls.map((c) => c.attributes['rpc.method']).sort()).toEqual(['Orders.recent', 'Users.current'])
-
-    for (const c of calls) {
-      expect(parentOf(c)).toBe(render.spanContext().spanId)
-      expect(c.attributes['rsc_kit.batch_size']).toBe(2)
-      expect(c.attributes['rsc_kit.status']).toBe(200)
-    }
-
-    // The batch carries its first call's context: the backend's span is that call's child.
-    const first = calls.find((c) => c.attributes['rpc.method'] === 'Orders.recent')!
-
-    expect(seen[0]!.traceparent).toBe(`00-${render.spanContext().traceId}-${first.spanContext().spanId}-01`)
-  })
-
   test('the engine: a render, an action and a query are spans named for what they ran', async () => {
     const engine = {
-      installHostFn() {},
       handleRscStream: async () => ({ stream: streamOf('payload'), segmentDepth: 0 }),
       handleRscHtmlStream: async () => ({ htmlStream: streamOf('<html>') }),
       handleAction: async () => ({ stream: streamOf('result') }),

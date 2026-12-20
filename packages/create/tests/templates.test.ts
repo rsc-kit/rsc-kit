@@ -85,36 +85,11 @@ describe('every host', () => {
     expect(t.viteConfig(app({ host }))).toContain("serveStatic: 'inline'")
   })
 
-  test('laravel has its manifest written as vite starts, so no script can skip it', () => {
-    expect(t.viteConfig(app({ host: 'laravel' }))).toContain(
-      "hostManifest: { command: ['php', 'artisan', 'rsc:host-manifest'] }",
-    )
-    expect(t.viteConfig(app({ host: 'bun' }))).not.toContain('hostManifest')
-  })
-
   test('a Content-Security-Policy is the default, and --no-csp leaves it out', () => {
     expect(t.viteConfig(app({ csp: true }))).toContain('contentSecurityPolicy: {}')
     expect(t.viteConfig(app({ csp: false }))).not.toContain('contentSecurityPolicy')
     expect(parseArgs(['app', '--csp']).csp).toBe(true)
     expect(parseArgs(['app', '--no-csp']).csp).toBe(false)
-  })
-
-  test('laravel runs on node, which the app already has, with its .env read', () => {
-    expect(t.viteConfig(app({ host: 'laravel' }))).toContain('nitro({ preset: "node", serveStatic: \'inline\' })')
-    expect(t.scripts(app({ host: 'laravel' })).start).toBe('node --env-file-if-exists=.env .output/server/index.mjs')
-  })
-
-  test('laravel on bun, when the app says so, starts with bun, which reads .env itself', () => {
-    expect(t.viteConfig(app({ host: 'laravel', runtime: 'bun' }))).toContain(
-      'nitro({ preset: "bun", serveStatic: \'inline\' })',
-    )
-    expect(t.scripts(app({ host: 'laravel', runtime: 'bun' })).start).toBe('bun .output/server/index.mjs')
-  })
-
-  test('--runtime is node or bun, and nothing else quietly', () => {
-    expect(parseArgs(['--runtime=bun']).runtime).toBe('bun')
-    expect(parseArgs(['--runtime=node']).runtime).toBe('node')
-    expect(() => parseArgs(['--runtime=deno'])).toThrow('--runtime must be node or bun')
   })
 
   test.each(HOSTS)('%s runs dev through vite', (host) => {
@@ -132,31 +107,6 @@ describe('every host', () => {
       command: 'npx',
       args: ['-y', '@rsc-kit/mcp'],
     })
-  })
-
-  test("a Laravel app on Node gets Node's types and npx, and on Bun gets Bun's", () => {
-    // Keyed on the host, a Laravel app on Node was handed @types/bun and a
-    // bunx that a machine without Bun cannot start.
-    const on = (runtime?: 'node' | 'bun') => {
-      const o = app({ host: 'laravel', runtime })
-      const pkg = JSON.parse(t.packageJson(o)) as { devDependencies: Record<string, string> }
-      const types = (JSON.parse(t.tsconfig(o)) as { compilerOptions: { types: string[] } }).compilerOptions.types
-
-      return { dev: Object.keys(pkg.devDependencies), types, mcp: JSON.parse(t.mcp(o)).mcpServers['rsc-kit'] }
-    }
-
-    for (const node of [on(), on('node')]) {
-      expect(node.dev).toContain('@types/node')
-      expect(node.dev).not.toContain('@types/bun')
-      expect(node.types).toEqual(['node', 'vite/client'])
-      expect(node.mcp).toEqual({ command: 'npx', args: ['-y', '@rsc-kit/mcp'] })
-    }
-
-    const bun = on('bun')
-    expect(bun.dev).toContain('@types/bun')
-    expect(bun.dev).not.toContain('@types/node')
-    expect(bun.types).toEqual(['@types/bun', 'vite/client'])
-    expect(bun.mcp).toEqual({ command: 'bunx', args: ['@rsc-kit/mcp'] })
   })
 
   test('on Bun, Vite itself runs on Bun', () => {
@@ -319,11 +269,9 @@ describe('tailwind', () => {
 
 describe('the generated files', () => {
   test('ignore everything the build rewrites', () => {
-    // Committed, these go stale against a build that renamed a route or the
-    // host global, and the editor believes them. The declarations moved into
-    // .rsc-kit; the stub stays in src, because the app imports it.
+    // Committed, these go stale against a build that renamed a route, and
+    // the editor believes them.
     expect(t.gitignore(app())).toContain('.rsc-kit/')
-    expect(t.gitignore(app())).toContain('src/server-actions/')
   })
 
   test('and the secrets, with the example left committable', () => {
@@ -333,14 +281,6 @@ describe('the generated files', () => {
     expect(lines).toContain('.env')
     expect(lines).toContain('.env.*')
     expect(lines).toContain('!.env.example')
-  })
-
-  test('and rsc-host.json, where a backend writes it', () => {
-    // Regenerated from the backend's code at every dev start and build:
-    // committed, it goes stale and conflicts. Not listed where nothing writes it.
-    expect(t.gitignore(app({ backend: 'http://localhost:8080' })).split('\n')).toContain('rsc-host.json')
-    expect(t.gitignore(app({ host: 'laravel' })).split('\n')).toContain('rsc-host.json')
-    expect(t.gitignore(app())).not.toContain('rsc-host.json')
   })
 
   test('the tsconfig can see the declarations, wherever they moved to', () => {
@@ -379,12 +319,12 @@ describe('the generated files', () => {
   })
 
   test('the page names the file it is, wherever the source directory is', () => {
-    // In a Laravel app the page is resources/js/app/page.tsx; telling the
-    // reader to edit src/app/page.tsx sent them to a file that is not there.
-    const page = t.page(app({ sourceDir: 'resources/js' }))
+    // Telling the reader to edit src/app/page.tsx when the source directory
+    // is elsewhere sent them to a file that is not there.
+    const page = t.page(app({ sourceDir: 'lib' }))
 
-    expect(page).toContain('resources/js/app/page.tsx')
-    expect(page).toContain('resources/js/app/about/page.tsx')
+    expect(page).toContain('lib/app/page.tsx')
+    expect(page).toContain('lib/app/about/page.tsx')
     expect(page).not.toContain('src/app')
   })
 })
@@ -522,18 +462,6 @@ describe('AGENTS.md', () => {
 
   test('points the agent at the MCP server', () => {
     expect(t.agents(app())).toContain('.mcp.json')
-  })
-
-  test('tells a project with a backend that a stub resolves with an ActionResult', () => {
-    const said = 'A call to a backend action resolves with an `ActionResult`'
-
-    for (const agents of [t.agents(app({ host: 'laravel' })), t.agents(app({ host: 'node', backend: 'go' }))]) {
-      expect(agents).toContain(said)
-      expect(agents).toContain('result.serverError')
-      expect(agents).not.toContain('isRedirected')
-    }
-
-    expect(t.agents(app({ host: 'node', backend: undefined }))).not.toContain(said)
   })
 })
 

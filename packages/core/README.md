@@ -23,10 +23,6 @@ is underneath:
 - **A page ships no JavaScript until something on it needs some.** No client
   component and no server action in its tree means stored HTML, with no React
   in the browser ([guide](https://docs.rsc-kit.dev/guides/no-javascript)).
-- **It can sit in front of a backend you already have.** With Laravel or Go
-  behind it, a server component calls the backend with
-  `await rpc('Orders.recent')`, typed from the backend's own signatures. See
-  [Backend-Answered Pages](https://docs.rsc-kit.dev/hosts/backend-answered-pages).
 - **It compiles to a single binary** with `bun build --compile`, assets and
   frozen pages inside it. A file in `src/commands` is a release step or a
   worker in the same binary: `./app migrate`
@@ -49,13 +45,6 @@ export default defineConfig({
 React 19.2+ and Vite 8 are peer dependencies. The full walk-through is
 [Installation](https://docs.rsc-kit.dev/installation).
 
-With a backend, `rscKit({ hostManifest: { command, cwd, watch } })` runs the
-backend's manifest command — `php artisan rsc:host-manifest`, or a Go program
-calling `reg.WriteManifest` — when dev or a build starts, and again under dev
-when something in a `watch` directory changes. It writes `rsc-host.json`
-(`{ actions, functions, types, defs }`), from which the build generates typed
-`rpc()` overloads and server action stubs.
-
 ## What you get
 
 - File-based routing with layouts (which receive `params`), loading
@@ -77,25 +66,17 @@ when something in a `watch` directory changes. It writes `rsc-host.json`
 - Request and response access — `headers()`, `cookies()`, `responseHeaders()`
 - Offline and installable: a generated service worker, a web manifest, icons
   found by name, and a place to put your own push handlers
-- Testing without a browser: `createTestApp({ host, backend })` from
-  `@rsc-kit/core/testing` fetches any url, with `hostReply` to fake backend
-  answers ([guide](https://docs.rsc-kit.dev/guides/testing))
+- Testing without a browser: `createTestApp()` from
+  `@rsc-kit/core/testing` fetches any url ([guide](https://docs.rsc-kit.dev/guides/testing))
 - A build that explains itself — why each route is dynamic, what it ships, and
   a `build-report.json` that [`@rsc-kit/mcp`](https://www.npmjs.com/package/@rsc-kit/mcp)
   answers questions from
 
 ## Commands
 
-- `rsc-kit-typegen` writes the generated types without starting Vite;
-  `--check` exits non-zero when the committed `rsc-host.json` or types are
-  stale ([typed routes](https://docs.rsc-kit.dev/guides/typed-routes)).
-- `rsc-kit-conformance` checks a backend adapter against the host-call
-  contract ([your own backend](https://docs.rsc-kit.dev/hosts/your-own-backend)):
-
-  ```sh
-  npx -y -p @rsc-kit/core rsc-kit-conformance \
-    --endpoint http://127.0.0.1:8123/__rsc/host-call --secret test --manifest rsc-host.json
-  ```
+`rsc-kit-typegen` writes the generated route types without starting Vite;
+`--check` exits non-zero when the committed types are stale
+([typed routes](https://docs.rsc-kit.dev/guides/typed-routes)).
 
 ## Status
 

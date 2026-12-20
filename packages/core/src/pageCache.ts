@@ -16,17 +16,13 @@
 //   2. the render read nothing that belongs to one visitor: cookies(),
 //      headers(), request(), connection() - in the page, a layout, a
 //      Suspense'd child, metadata or middleware.ts
-//   3. host-middleware - Laravel route middleware runs against the session
-//   4. set-cookie  - nothing set a cookie
-//   5. nonce       - no CSP nonce, which a shared copy would give everyone
-//   6. status      - 200 or 404; a redirect, a 5xx or a render React reported
+//   3. set-cookie  - nothing set a cookie
+//   4. nonce       - no CSP nonce, which a shared copy would give everyone
+//   5. status      - 200 or 404; a redirect, a 5xx or a render React reported
 //                    as failed inside the payload (failed-render) never is
 //
 // A public answer carries `Cache-Tag`: the tags of every cache() answer the
 // render used, so a CDN can purge the copy when one of them changes.
-//
-// Backends render as nobody - see renderAsNobody() - so a session cookie set
-// by the backend on every call does not make every page private.
 
 import { HEADER, PER_CLIENT } from './headers.js'
 import { PAYLOAD_PARAM, payloadKey, withoutPayloadKey } from './js/payloadKey.js'
@@ -238,7 +234,6 @@ const logged = new Set<string>()
 const REASONS: Record<string, string> = {
   'payload-url':
     'a payload was asked for without its ?_rsc= key, or a document with one. The router always adds it; this was another client.',
-  'host-middleware': "the route has host middleware, which runs against the visitor's session.",
   'set-cookie': 'the answer set a cookie.',
   nonce: 'the answer carries a CSP nonce, which a shared copy would give every visitor.',
   status: 'only a 200 or a 404 is kept.',

@@ -33,15 +33,6 @@ module imports, such as a database client or a secret, stays on the server.
 Arguments and return values can be anything React can serialize, files
 included. See [File uploads](/guides/file-uploads).
 
-With a Laravel or Go backend, the backend's actions are generated as one
-module per class, and you call them the same way:
-
-```tsx
-import * as orders from './server-actions/orders'
-
-await orders.create(form)
-```
-
 <Aside type="danger" title="An action is a public endpoint">
   Anything exported from a `"use server"` module can be called by anyone who
   can reach your server, without your page. Check who is calling **in the
@@ -226,9 +217,9 @@ result.refusal           // what refuse() carried beside it, typed - see below
 result.redirected        // '/dashboard' - it redirect()ed
 ```
 
-- `serverError` is the backend's own message when the backend turned the call
-  down rather than failed: a refusal with a status (Go's `Refuse(503, "busy")`,
-  Laravel's `abort(429)`), not signed in, not allowed, or nothing there. Only a
+- `serverError` is the action's own message when it turned the call down
+  rather than failed: a refusal with a status (`refuse('Busy', undefined,
+  { status: 503 })`), not signed in, not allowed, or nothing there. Only a
   failure is replaced by `onError`'s message.
 - A read built with `.query()` rejects with the same message, and a page that
   reads through it answers 401, 403 or its not-found page.
@@ -280,9 +271,6 @@ export function Posts({ posts }) {
 - `onSuccess` gets what the handler returned. `onError` gets the
   `serverError`, or the first validation message. `onSettled` runs after
   either.
-- A backend's generated stub works the same way:
-  `useAction(verification.send)`. `onSuccess` gets what the backend returned
-  (`result.data`), and a refusal reaches `onError`.
 - `optimistic` runs inside the transition, before the call. A failed action
   undoes it on its own, because the optimistic state ends with the transition.
 - Neither call throws. Anything thrown on the way, the network included,
@@ -378,47 +366,10 @@ In a form, `formRefusal` carries the data beside `formError`:
   sends no data, and the server's log says so.
 - **Refuse from anywhere.** The handler's `refuse` is typed to the schema. The
   `refuse` exported from `@rsc-kit/core/action` takes anything, for a
-  middleware or a helper. A backend refuses the same way, with Laravel's
-  `Rsc::refuse()` or Go's `RefuseWith`, and its refusal arrives as the same
-  `result.refusal`.
+  middleware or a helper.
 - **Elsewhere:** `formRefusal` is typed from the form's `action`. A component
   further down reads it with `useForm<Values, Refusal>()`, and `useAction`
   returns the whole result, `refusal` included.
-
-### Generated actions
-
-A backend's generated action resolves with the same result as an action built
-on `createActionClient()`. **Nothing the backend answers throws:**
-
-```ts
-const result = await orders.cancel(id)
-
-if (result.serverError) toast.error(result.serverError)
-```
-
-- The backend's value is `result.data`, typed from the method or function.
-- A refusal is `result.serverError`, the backend's message. A backend that
-  turns the caller away answers 401 (not signed in), 403 (not allowed) or 404
-  (nothing there: Go's `Refuse(404, ...)`, Laravel's `abort(404)`, or the
-  action's own `notFound()`). An action has no not-found
-  page, so a 404 is the message, never a 500. The status itself isn't passed
-  on.
-- What the backend refused with beside its message (Laravel's
-  `Rsc::refuse('Still in use', $data)`, Go's `RefuseWith`) is `result.refusal`,
-  and a form's `formRefusal`. A stub has no `.refusal(schema)` to check it
-  against, so it is typed `unknown`: narrow it before reading it.
-- Input the backend refused, with `fieldErrors()` or a `ValidationException`,
-  is `result.validationErrors`.
-- A redirect is `result.redirected`, as for any action.
-- Only a real failure rejects: a backend that is down, a 500, a network error.
-
-Through a generated stub, `<Form action={orders.delete}>` and `useAction` read
-the result as they read any action's: the refusal as `formError` or `serverError`, the fields under
-their inputs. Check `serverError` and `redirected` before a success toast or a
-navigation after an `await`. A refusal's data is `formRefusal` or
-`result.refusal`, typed `unknown` since there is no `.refusal(schema)` to check
-it against. For it typed and checked, call the backend with `rpc()` from an
-action built with `createActionClient()` that declares one.
 
 ## Setting a cookie
 
@@ -444,6 +395,42 @@ The cookie is set on the action's response, so the next navigation carries it.
 are all an auth library needs, so you can wire in whichever one you use. See
 [Writing to the response](/guides/authorization#writing-to-the-response) for
 where else it works.
+
+## Saying it worked
+
+A save that leaves the visitor on the page returns its message, and the form
+that posted it shows it:
+
+```ts
+'use server';
+
+export const updatePassword = authed.input(passwordForm).handler(async ({ ctx, input }) => {
+  await users.setPassword(ctx.user.id, input.password);
+
+  return 'Password updated.';
+});
+```
+
+```tsx
+<Form action={updatePassword} onSuccess={(result) => toast.success(result.data)}>
+```
+
+`onSuccess` gets the action's result, typed from the handler, so `result.data`
+is a `string`, once `result.redirected` is ruled out. That is the one success
+without data: an action that sent the visitor [back to this
+page](/guides/redirects#back-to-the-same-page).
+
+```tsx
+onSuccess={(result) => {
+  if (result.redirected) return
+
+  toast.success(result.data) // string
+}}
+```
+
+Nothing is flashed and nothing renders for it, and a page the router kept
+shows no toast a second time. When the save changed what the page shows, call
+`revalidate()` before returning, and the answer carries the page with it.
 
 ## A message for the next page
 
@@ -621,21 +608,21 @@ button, or a double-click sends two requests.
 
 ## Handling errors
 
-Every action [returns its failures](#reading-the-result), a backend's
-generated stub included, so there is nothing to catch:
+Every action [returns its failures](#reading-the-result), so there is nothing
+to catch:
 
 | The action | The call resolves with |
 | --- | --- |
 | redirected | `{ redirected }`, and the navigation has started |
 | refused | `{ serverError }`, with its message |
-| answered 422 | `{ validationErrors }`. `<Form>` shows them. |
+| failed its schema, or returned `fieldErrors()` | `{ validationErrors }`. `<Form>` shows them. |
 
 ```tsx
 "use client";
 
-import * as posts from '../server-actions/posts';
+import { createPost } from './actions';
 
-const result = await posts.create(form);
+const result = await createPost(form);
 
 if (result.validationErrors) {
   // { title: ['Too short'], body: ['Required'] }
@@ -643,6 +630,13 @@ if (result.validationErrors) {
 ```
 
 Only a call that failed another way rejects, with an `Error` naming the status.
+
+A handler that throws answers with `serverError`, which is `onError`'s message
+or "Something went wrong.". An action built wrong, such as a middleware that
+returns without calling `next()`, opens Vite's error overlay in development,
+with its message and its stack. In production the page gets a bare 500. An
+action answered by something other than your app, such as a proxy's 502,
+opens the overlay too, with the status and the text of what came back.
 
 An expired session answers with a redirect, so the visitor lands on the login
 page rather than seeing a message about it. [Validation](/guides/validation)
@@ -663,7 +657,7 @@ the new ids. Nothing to handle in your code.
 Your app marks every answer it gives with `X-RSC-Answered`, and that is how the
 browser tells them apart: a redirect, a `401` or a `403` without the mark is
 the guard's, and a `404` for an unknown id is a stale tab. Your own refusals,
-a backend's `404` included, are marked and come back as `serverError`. A
+a `notFound()` included, are marked and come back as `serverError`. A
 `413`, `429` or `5xx` from in front keeps its usual handling, since a reload
 would not help. A page loads this way once; if the same answer comes back
 straight after, the call fails as before.

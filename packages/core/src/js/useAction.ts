@@ -2,25 +2,17 @@
 
 import { useCallback, useLayoutEffect, useRef, useState, useTransition } from 'react'
 import type { ActionResult } from '../action.js'
-import { ServerValidationError, redirectedBack } from './errors.js'
+import { redirectedBack } from './errors.js'
 
 // Any action: createActionClient's handler(), with or without a schema, or a
-// plain "use server" function - the stub the build writes for a backend
-// action is one, and resolves with its value rather than an ActionResult.
+// plain "use server" function, which resolves with its value rather than an
+// ActionResult.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyAction = (...args: any[]) => Promise<any>
 
 type Resolved<A extends AnyAction> = Awaited<ReturnType<A>>
 
-// What it can be called with. A backend stub has two signatures - its own
-// parameters, then the form that posts to it, last so a bind keeps the form's
-// fields - and Parameters<> reads only the last: execute() on a stub that
-// takes an optional object asked for a FormData. Matched against two, a
-// function with one signature fills both from it.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type ArgsOf<A extends AnyAction> = A extends { (...args: infer First): any; (...args: infer Form): any }
-  ? First | Form
-  : Parameters<A>
+type ArgsOf<A extends AnyAction> = Parameters<A>
 
 type DataOf<A extends AnyAction> = Resolved<A> extends ActionResult<infer D, any> ? D : never
 
@@ -73,7 +65,7 @@ export interface UseActionOptions<A extends AnyAction> {
  *
  * An action that redirected settles nothing: no callback runs and no state is
  * set, because the page is on its way somewhere else. A redirect back to the
- * page it was called from - Laravel's back() - is a success like any other.
+ * page it was called from is a success like any other.
  */
 export function useAction<A extends AnyAction>(action: A, options: UseActionOptions<A> = {}) {
   type Result = ResultOf<A>
@@ -107,16 +99,11 @@ export function useAction<A extends AnyAction>(action: A, options: UseActionOpti
       // never settling, and it is a failure like any other on the way.
       options.optimistic?.(...args)
 
-      // An ActionResult, whoever wrote the action: one built on the client,
-      // or the stub the build writes for a backend's.
+      // An ActionResult, or a plain function's value.
       next = (await action(...args)) as Result
     } catch (error) {
-      // A failure on the way: the endpoint refusing the request itself (422),
-      // the network, an optimistic update that threw.
-      next =
-        error instanceof ServerValidationError
-          ? { validationErrors: error.errors }
-          : { serverError: error instanceof Error ? error.message : String(error) }
+      // A failure on the way: the network, an optimistic update that threw.
+      next = { serverError: error instanceof Error ? error.message : String(error) }
     }
 
     // Gone elsewhere, nothing to settle - but back() to this page is the

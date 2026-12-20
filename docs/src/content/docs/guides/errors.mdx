@@ -75,15 +75,15 @@ browser. Log the digest where you log the error, and the two line up.
 
 ## Handling a refusal in a server component
 
-A refused `rpc()` throws an error you can check for, so a server component can
-show something else instead of failing:
+A guard that turns the visitor away throws an error you can check for, so a
+server component can show something else instead of failing:
 
 ```tsx
 import { ServerAuthenticationError } from '@rsc-kit/core/errors'
 
 async function Invite({ token }: { token: string }) {
   try {
-    return <Accept invite={await rpc('Invites.find', token)} />
+    return <Accept invite={await findInvite(token)} />
   } catch (error) {
     if (error instanceof ServerAuthenticationError) return <SignInToAccept />
     throw error
@@ -93,12 +93,13 @@ async function Invite({ token }: { token: string }) {
 
 | Error | When |
 | --- | --- |
-| `ServerAuthenticationError` | the backend answered 401 |
-| `ServerAuthorizationError` | the backend answered 403 |
+| `ServerAuthenticationError` | nobody is signed in; left uncaught, the page answers 401 |
+| `ServerAuthorizationError` | the visitor may not; left uncaught, the page answers 403 |
 
-A refusal with a status of its own (`abort(429)`, Go's `Refuse(503, …)`)
-carries it as `error.refusalStatus`, beside the backend's message. Left
-uncaught, the page answers with that status.
+A [`refuse()`](/guides/server-actions/) with a status of its own
+(`refuse('Busy', undefined, { status: 503 })`) carries it as
+`error.refusalStatus`, beside its message. Left uncaught, the page answers
+with that status.
 
 Rethrow what you don't handle, so a not-found or a redirect still works.
 
@@ -173,10 +174,7 @@ export default async function PostPage({ params }) {
 ```
 
 It throws, so nothing after it runs. If you wrap it in a `try`/`catch`, rethrow
-what you don't recognise, or the missing page becomes a blank region. A
-backend's 404 is the same signal, so a read you mean to be optional can be
-caught on purpose: `await rpc('Posts.related', id).catch(() => null)` renders
-the page without it.
+what you don't recognise, or the missing page becomes a blank region.
 
 ### Where you call it decides the status
 

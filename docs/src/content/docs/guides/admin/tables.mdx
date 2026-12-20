@@ -143,7 +143,7 @@ done to them below the table, with the panel's own **Delete**. Add your own:
 
 ```ts
 bulkActions: [
-  { name: 'publish', label: 'Publish', done: 'published', run: (rows) => rpc('Products.publish', rows.map((row) => row.id)) },
+  { name: 'publish', label: 'Publish', done: 'published', run: (rows) => publishProducts(rows.map((row) => row.id)) },
   { name: 'archive', label: 'Archive', destructive: true, run: archiveAll },
 ],
 ```
@@ -182,8 +182,8 @@ to one record rather than to its fields:
 
 ```ts
 rowActions: [
-  { name: 'pause', label: 'Pause', done: 'paused', when: (site) => site.state === 'running', run: (site) => rpc('Sites.pause', site.id) },
-  { name: 'resume', label: 'Resume', done: 'resumed', when: (site) => site.state === 'paused', run: (site) => rpc('Sites.resume', site.id) },
+  { name: 'pause', label: 'Pause', done: 'paused', when: (site) => site.state === 'running', run: (site) => pauseSite(site.id) },
+  { name: 'resume', label: 'Resume', done: 'resumed', when: (site) => site.state === 'paused', run: (site) => resumeSite(site.id) },
   { name: 'destroy', label: 'Destroy', destructive: true, can: ({ tenant }) => isOwner(tenant), run: destroySite },
 ],
 ```
@@ -209,7 +209,7 @@ rowActions: [
     label: 'Refund',
     input: z.object({ amount: z.coerce.number().positive(), reason: z.string().min(3) }),
     fields: { reason: { type: 'textarea' } },
-    run: (order, context, { amount, reason }) => rpc('Orders.refund', order.id, amount, reason),
+    run: (order, context, { amount, reason }) => refundOrder(order.id, amount, reason),
   },
 ],
 ```

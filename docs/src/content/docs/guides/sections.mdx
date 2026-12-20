@@ -76,9 +76,6 @@ export const placeOrder = client.input(order).handler(async ({ input }) => {
 The rest of the page is not rendered or fetched again, so state outside the
 section, such as a half-filled form beside it, stays as it was.
 
-With a backend, the backend names it: Go's `rsckit.Revalidate(ctx, "orders")`
-or Laravel's `Rsc::revalidate('orders')`.
-
 ### When the calling page has no such section
 
 An action says what it changed, not which page called it. When the page that

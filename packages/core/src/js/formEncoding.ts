@@ -11,8 +11,8 @@
 /**
  * Serialize form state into FormData for a server action.
  *
- * The contract between a form and the action it calls: booleans become "1"/"0"
- * so PHP sees something truthy, Files pass through untouched for native
+ * The contract between a form and the action it calls: booleans become "1"/"0",
+ * Files pass through untouched for native
  * uploads, null/undefined are dropped rather than sent as the string "null",
  * and a nested value nests - `{ items: [{ name }] }` is `items[0][name]`,
  * `{ address: { city } }` is `address[city]`, a list of scalars repeats under
@@ -75,7 +75,7 @@ function pathOf(name: string): string[] {
 /**
  * A field's name the way its errors are keyed: `items[0][name]` and
  * `items[0].name` are both `items.0.name`, and `tags[]` is `tags`. A schema's
- * issue paths are joined with dots, and so are a backend's.
+ * issue paths are joined with dots.
  */
 export function canonicalName(name: string): string {
   return /[[\]]/.test(name)

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { createRscHandler } from '../../src/host'
 import { siteFromRequest, subdomainHref, subdomainRedirect } from '../../src/hostRouting'
 import type { RouteManifest } from '../../src/manifest'
-import { backendPathOnSubdomain, normaliseSubdomains, subdomainProblem } from '../../src/vite'
+import { normaliseSubdomains, subdomainProblem } from '../../src/vite'
 import { visitorPaths } from '../../src/purge'
 import { edgeShells, edgeStatic } from '../../src/edgeShells'
 import { assertServerRuntime } from './serverRuntime'
@@ -42,7 +42,6 @@ const manifest = {
 
 const engine = {
   manifest: () => manifest,
-  installHostFn: () => () => {},
   handleApiRoute: async (name: string) =>
     name === 'app/merchant/go/route'
       ? new Response(null, { status: 302, headers: { Location: '/merchant/onboarding?step=2' } })
@@ -207,10 +206,5 @@ describe('what a platform in front is told', () => {
         ['merchant'],
       ).static,
     ).toEqual(['/pricing'])
-  })
-
-  test('a backend path under the folder stops the build: visitors there never send it', () => {
-    expect(backendPathOnSubdomain(['/merchant/auth'], ['merchant'])).toContain('its visitors send "/auth"')
-    expect(backendPathOnSubdomain(['/auth', '/merchants'], ['merchant'])).toBeNull()
   })
 })

@@ -1,6 +1,6 @@
 ---
 title: Files and images
-description: Upload fields in an admin form - where the file goes, what is checked, and what a backend receives.
+description: Upload fields in an admin form - where the file goes, what is checked, and what the source receives.
 sidebar:
   order: 5
 ---
@@ -57,7 +57,7 @@ said the file is, so store it only when it is a type you mean to serve: a
 bucket that serves whatever type it was told serves a page of HTML as one.
 
 `remove` is optional. It is given what `put` answered, for a file stored for
-a save that then did not happen - the source threw, or a backend refused a
+a save that then did not happen - the source threw or refused a
 field. Without it that file stays in the bucket.
 
 On a Worker the same function writes to an R2 binding:
@@ -179,83 +179,6 @@ the size and the `ETag` in one request, and give the copy that `ETag` as
 Without JavaScript the file arrives with the form. Add `put` to take it;
 without one the field is refused, saying it needs JavaScript.
 
-### Signed by Laravel
-
-Laravel signs uploads for any S3 disk, so `presign` and `claim` can be two
-functions of yours there:
-
-```php title="app/Rsc/Uploads.php"
-use Aws\S3\Exception\S3Exception;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
-
-class Uploads
-{
-    public function presign(): array
-    {
-        $key = 'rsc-tmp/'.Str::uuid();
-
-        // ['url' => …, 'headers' => …], which is what press reads.
-        return ['key' => $key, ...Storage::disk('s3')->temporaryUploadUrl($key, now()->addMinutes(10))];
-    }
-
-    public function claim(string $key, string $field, ?string $accept, ?int $maxSize): string
-    {
-        $disk = Storage::disk('s3');
-        $s3 = $disk->getClient();
-        $bucket = $disk->getConfig()['bucket'];
-        $source = $disk->path($key);
-        $kept = 'uploads/'.Str::uuid();
-        $refused = ValidationException::withMessages([$field => 'Choose another file.']);
-
-        try {
-            // One request, so the bytes, the size and the ETag are the same file's.
-            $sent = $s3->getObject(['Bucket' => $bucket, 'Key' => $source, 'Range' => 'bytes=0-1023']);
-            $type = (new \finfo(FILEINFO_MIME_TYPE))->buffer((string) $sent['Body']);
-            $size = (int) Str::afterLast($sent['ContentRange'], '/');
-
-            if (! in_array($type, explode(',', $accept ?? 'image/png,image/jpeg,image/webp')) || ($maxSize && $size > $maxSize)) {
-                throw $refused;
-            }
-
-            // Not $disk->copy(): it keeps the type the browser sent, and
-            // copies whatever the key holds by now.
-            $s3->copyObject([
-                'Bucket' => $bucket,
-                'CopySource' => $bucket.'/'.$source,
-                'CopySourceIfMatch' => $sent['ETag'],
-                'Key' => $disk->path($kept),
-                'MetadataDirective' => 'REPLACE',
-                'ContentType' => $type,
-                'CacheControl' => 'public, max-age=31536000, immutable',
-            ]);
-        } catch (S3Exception $e) {
-            // Gone, changed since it was checked, or empty.
-            throw in_array($e->getStatusCode(), [404, 412, 416]) ? $refused : $e;
-        }
-
-        return $disk->url($kept);
-    }
-}
-```
-
-```ts title="src/storage.ts"
-export const uploads: Storage = {
-  presign: () => rpc('Uploads.presign'),
-  claim: (key, { field, accept, maxSize }) => rpc('Uploads.claim', key, field, accept ?? null, maxSize ?? null),
-}
-```
-
-This `claim` compares types, so it needs an `accept` that lists them, as an
-image field's does: `application/pdf`, not `.pdf` or `image/*`.
-
-## With a Laravel or Go backend
-
-A Laravel or Go backend gets the url, not the file - `rpc()` carries JSON. Have
-it [sign the upload](#signed-by-laravel), or point `put` at the bucket the backend's own disk reads, and the url means the
-same on both sides.
-
 ## Any file, not only images
 
 ```ts
@@ -301,8 +224,8 @@ images unless the field says otherwise.
 - **Upload last.** The form is checked first with the file still a file - a
   [relation](/guides/admin/forms/#relations) too; only when nothing else is
   wrong is it stored. A refused save leaves nothing in the bucket.
-- **Taken back.** A file stored for a save the source then threw on, or a
-  backend refused, is handed to the storage's `remove`, when it has one. Not
+- **Taken back.** A file stored for a save the source then threw on or
+  refused, is handed to the storage's `remove`, when it has one. Not
   for a [`WrittenError`](/guides/admin/data-sources/#a-write-that-happened-then-failed):
   that save happened, and the record names the file.
 - **Checked twice.** `accept` and `maxSize` are checked in the browser as the

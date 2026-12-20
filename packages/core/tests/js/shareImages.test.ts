@@ -18,7 +18,7 @@ assertServerRuntime('shareImages.test.ts')
 let handle: (request: Request) => Promise<Response | null>
 
 beforeAll(async () => {
-  const { buildFixtureOnce, bundlePath } = await import('./goHost')
+  const { buildFixtureOnce, bundlePath } = await import('./fixtureBuild')
 
   await buildFixtureOnce()
 
@@ -124,7 +124,7 @@ describe('what the build copies and the dev server answers', () => {
   // file's path and in the url, and a flat name would let one folder's image
   // overwrite another's.
   test('every image is at a url that keeps its folder, from a file that exists', async () => {
-    const { appDir } = await import('./goHost')
+    const { appDir } = await import('./fixtureBuild')
     const found = allAppAssets(appAssets(join(appDir, 'app')))
     const hrefs = found.map((asset) => asset.href)
 

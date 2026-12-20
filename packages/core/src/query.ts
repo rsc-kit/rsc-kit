@@ -140,7 +140,7 @@ export function queryCacheControl(fn: unknown): string {
  * The status and message a read that was turned away answers with, or null
  * when it failed.
  *
- * Signed out, not allowed, nothing there, or a refusal the backend gave a
+ * Signed out, not allowed, nothing there, or a refusal given a
  * status of its own - each message was written to be seen, and as a 500 it
  * was "Query failed.", with a fetcher unable to tell a 429 that says wait
  * from a broken server. Matched by name and mark, never by class: the query

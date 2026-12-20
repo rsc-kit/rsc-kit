@@ -14,7 +14,7 @@ assertServerRuntime('shareMetadata.test.ts')
 let html: string
 
 beforeAll(async () => {
-  const { buildFixtureOnce, bundlePath } = await import('./goHost')
+  const { buildFixtureOnce, bundlePath } = await import('./fixtureBuild')
 
   await buildFixtureOnce()
 
@@ -109,7 +109,7 @@ describe("a Next app's metadata, verbatim", () => {
   let page: string
 
   beforeAll(async () => {
-    const { bundlePath } = await import('./goHost')
+    const { bundlePath } = await import('./fixtureBuild')
     const engine: any = await import(bundlePath)
     const handle = createRscHandler({
       engine: { ...engine, manifest: engine.manifest },
@@ -174,7 +174,7 @@ describe("a Next app's metadata, verbatim", () => {
 
 describe('the flat spelling', () => {
   test("a page still written with 'og:type' is refused by name, not rendered without its card", async () => {
-    const { bundlePath } = await import('./goHost')
+    const { bundlePath } = await import('./fixtureBuild')
     const engine: any = await import(bundlePath)
     const handle = createRscHandler({
       engine: { ...engine, manifest: engine.manifest },
@@ -209,7 +209,7 @@ describe('a metadataBase that is not set', () => {
   // metadataBase: process.env.APP_URL where APP_URL is runtime-only. An inner
   // segment's unset base used to replace the root layout's with undefined.
   test("leaves the root layout's base in place", async () => {
-    const { bundlePath } = await import('./goHost')
+    const { bundlePath } = await import('./fixtureBuild')
     const engine: any = await import(bundlePath)
     const handle = createRscHandler({
       engine: { ...engine, manifest: engine.manifest },

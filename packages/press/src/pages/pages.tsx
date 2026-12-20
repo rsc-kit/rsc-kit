@@ -244,7 +244,7 @@ export function definePages<Own extends object = None>(definition: PagesDefiniti
       (row) => row.slug === slug,
     ) ?? null
 
-  // An address is one page's. Checked here, so a memory or rpc source need
+  // An address is one page's. Checked here, so a memory or API source need
   // not, and refused under the field like the schema's own refusals.
   const unique = async (slug: string, id: string | null) => {
     const taken = await bySlug(slug)

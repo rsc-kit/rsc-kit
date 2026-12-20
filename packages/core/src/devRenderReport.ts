@@ -10,7 +10,7 @@
 //     kept by a shared cache, or sent private and why - is a fact.
 //   - Anything else is stored or not by the build, which renders the page
 //     with no request. Dev sees what this render reached for that a build
-//     cannot answer - cookies(), searchParams, rpc() - and says what the
+//     cannot answer - cookies(), searchParams - and says what the
 //     build does with a page that does that, as the rule it is. It never
 //     names a verdict the build has not reached.
 
@@ -31,8 +31,6 @@ export interface DevRenderFacts {
   } | null
   /** What the render read of the request, with where: `cookies() in Header`. */
   reads: string[]
-  /** Backend calls the render made: `rpc("Shared.user")`. */
-  calls: string[]
   /** A revalidate page's verdict, from its own response headers. */
   cache: { kept: boolean; detail: string | null } | null
   /** The response's status. */
@@ -43,7 +41,7 @@ export interface DevRenderFacts {
   unseen?: boolean
 }
 
-export type DevRenderKind = 'stored' | 'shell' | 'backend' | 'kept' | 'private' | 'none'
+export type DevRenderKind = 'stored' | 'shell' | 'kept' | 'private' | 'none'
 
 export interface DevRenderReport {
   path: string
@@ -65,7 +63,6 @@ export interface DevRenderReport {
 /** What a cache refusal's `detail` means, for one that is not a read. Matches pageCache.ts's log. */
 const REFUSALS: Record<string, string> = {
   'payload-url': 'a payload was asked for without its ?_rsc= key, or a document with one',
-  'host-middleware': "the route has backend middleware, which runs against the visitor's session",
   'set-cookie': 'the answer set a cookie',
   nonce: 'the answer carries a CSP nonce, which a shared copy would give every visitor',
   status: 'only a 200 or a 404 is kept',
@@ -93,11 +90,6 @@ function detailOf(read: string): string {
 /** One read, as a reason: `cookies() in Header` → `reads cookies() in Header`. */
 export function readReason(read: string): string {
   return (read.startsWith('connection()') ? 'calls ' : 'reads ') + read
-}
-
-/** One backend call, as a reason. */
-export function callReason(call: string): string {
-  return `calls ${call}`
 }
 
 export function describeRender(facts: DevRenderFacts): DevRenderReport {
@@ -145,7 +137,6 @@ export function describeRender(facts: DevRenderFacts): DevRenderReport {
   }
 
   const reads = facts.reads.filter((read) => BUILD_CANNOT_ANSWER.test(read)).map(readReason)
-  const calls = facts.calls.map(callReason)
 
   if (route.revalidate && route.revalidate > 0) {
     const revalidate = `revalidate: ${route.revalidate}`
@@ -163,7 +154,7 @@ export function describeRender(facts: DevRenderFacts): DevRenderReport {
         '○',
         `Kept ${route.revalidate} s`,
         `${when}, then kept by a shared cache and refreshed every ${route.revalidate} s behind a visitor.`,
-        [revalidate, ...calls.map((call) => `${call}, sent with no session`)],
+        [revalidate],
         JUDGED,
       )
     }
@@ -196,18 +187,7 @@ export function describeRender(facts: DevRenderFacts): DevRenderReport {
       '◐',
       'Not stored whole',
       'The build stores a shell and streams what reads the request, if each read is inside a <Suspense> or below a loading.tsx. A read above every boundary fails the build.',
-      [...reads, ...calls, ...unlisted],
-      OBSERVED,
-    )
-  }
-
-  if (calls.length) {
-    return report(
-      'backend',
-      '◐',
-      'Asks the backend',
-      'The build asks the backend for these: what it answers the same for everyone is stored with the page, and a call that reads the visitor - the session, a cookie - streams per request. A build with no backend to ask streams them all.',
-      [...calls, ...unlisted],
+      [...reads, ...unlisted],
       OBSERVED,
     )
   }

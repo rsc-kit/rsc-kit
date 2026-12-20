@@ -610,7 +610,7 @@ export type PluginRequest = PluginCall & { tenant: Tenant | null }
 
 /**
  * One signed call. A 404 is null; a 422 with `{ errors: { field: [message] } }`
- * is the form's field errors, exactly as Laravel's are; anything else that is
+ * is the form's field errors; anything else that is
  * not a 2xx is a failure with the plugin's name on it.
  */
 export async function callPlugin(

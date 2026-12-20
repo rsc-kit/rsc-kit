@@ -1,6 +1,6 @@
 ---
 title: Rate limiting
-description: Limiting how often one visitor can call an action or an API route, with any backend or none.
+description: Limiting how often one visitor can call an action or an API route.
 sidebar:
   order: 13
 ---
@@ -153,7 +153,9 @@ Don't install an auth library for its limiter.
 
 - **Behind a load balancer or Cloudflare**, set `RSC_TRUST_FORWARDED=1`, or
   every visitor arrives as the balancer and they all share one count. Behind
-  two in a row (Cloudflare in front of a balancer), `2`.
+  two in a row (Cloudflare in front of a balancer), set
+  `RSC_TRUST_FORWARDED=2`, and the server counts two hops from the right of
+  `X-Forwarded-For`.
 - **Some hosts set it for you**, Homeport among them, and already find the
   visitor behind Cloudflare. Leave it as the host set it: a number higher than
   the proxies really in front lets a visitor write the address they are counted
@@ -310,34 +312,6 @@ ideal-auth hands this one to `createRateLimiter` as it is.
 On Cloudflare Workers, the
 [Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
 counts across every location without a store of your own.
-
-## With a Laravel or Go backend
-
-An action the backend answers is limited there, with the throttle the backend
-already has. The visitor's address reaches it on every call:
-
-```php title="app/Rsc/Actions/Contact.php"
-use Illuminate\Routing\Attributes\Controllers\Middleware;
-
-#[Middleware('throttle:5,1')]
-class Contact
-{
-    public function send(SendContact $request): void { … }
-}
-```
-
-- `$request->ip()` in Laravel and `rsckit.ClientIP(ctx)` in Go are the
-  visitor's, not the renderer's. See
-  [Go middleware](/hosts/go/middleware/#rate-limiting) for a `throttle` there.
-- A `middleware.ts` that says `throttle:60,1` limits the pages and API routes
-  below it. One page load asks once, so a throttle counts it once.
-- A refused call keeps its 429, and a form shows the message as `formError`.
-  The action answers 429 with the throttle's `Retry-After` and
-  `Vary: X-RSC-Action`, as a `refuse()` with `status: 429` does here. The
-  backend sends the wait as `refusalRetryAfter`: rsc-kit/laravel does from
-  0.39, and Go from 0.29 when the limit refuses with
-  `rsckit.RefuseFor(wait, "Too many attempts.")`. Without it the action
-  answers 429 with no `Retry-After`.
 
 ## Floods
 

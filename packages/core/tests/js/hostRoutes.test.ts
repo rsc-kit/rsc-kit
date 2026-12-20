@@ -20,7 +20,7 @@ let handle: (request: Request) => Promise<Response | null>
 let manifest: { build: { hosts?: string[] } }
 
 beforeAll(async () => {
-  const { buildFixtureOnce, bundlePath } = await import('./goHost')
+  const { buildFixtureOnce, bundlePath } = await import('./fixtureBuild')
 
   await buildFixtureOnce()
 
@@ -122,7 +122,7 @@ describe('a listed tenant is stored at build, one copy per host', () => {
   let out: string
 
   beforeAll(async () => {
-    const { bundlePath } = await import('./goHost')
+    const { bundlePath } = await import('./fixtureBuild')
     const engine: any = await import(bundlePath)
     const full = engine.manifest()
 
@@ -145,7 +145,7 @@ describe('a listed tenant is stored at build, one copy per host', () => {
   })
 
   test('and a request on that host is answered from the file', async () => {
-    const { bundlePath } = await import('./goHost')
+    const { bundlePath } = await import('./fixtureBuild')
     const engine: any = await import(bundlePath)
     const stored = createRscHandler({
       engine: { ...engine, manifest: engine.manifest },
@@ -164,7 +164,7 @@ describe('what one host is answered with never reaches another', () => {
   test('a stored page compressed for one tenant is not what the next tenant gets', async () => {
     // Kept compressed by the url it was asked with, the two shared "/": the
     // first tenant to be compressed was every tenant's home page.
-    const { bundlePath } = await import('./goHost')
+    const { bundlePath } = await import('./fixtureBuild')
     const engine: any = await import(bundlePath)
     const full = engine.manifest()
     const dir = mkdtempSync(join(tmpdir(), 'host-compress-'))
@@ -204,7 +204,7 @@ describe('what one host is answered with never reaches another', () => {
   test('a query string cannot set a param the host binds', async () => {
     // Through the props the built server passes, which is where the query
     // was spread over the params.
-    const { bundlePath } = await import('./goHost')
+    const { bundlePath } = await import('./fixtureBuild')
     const { queryAndParams } = await import('../../src/host')
     const engine: any = await import(bundlePath)
     const built = createRscHandler({

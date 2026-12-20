@@ -171,7 +171,7 @@ export const products = defineResource<Product>()({
   ],
 })
 
-/** What an app would do through rpc() or its database: each row saved with its new status. */
+/** What an app would do in its database: each row saved with its new status. */
 async function setStatus(rows: Product[], status: Product['status'], context: SourceContext) {
   await Promise.all(rows.map(({ id, ...row }) => products.source.update(String(id), { ...row, status }, context)))
 }

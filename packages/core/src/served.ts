@@ -135,10 +135,10 @@ const BUN_IDLE_SECONDS = 10
  *
  * Bun.serve() closes a connection that has written nothing for its
  * idleTimeout - 10 s - and mid-response too. A page whose shell had gone out
- * and whose Suspense boundary waited on a slow backend call lost the rest of
+ * and whose Suspense boundary waited on a slow API call lost the rest of
  * it: the browser read a cut stream, and the route's error boundary replaced
  * a page Node would have finished late. A render decides how long it takes,
- * and each host call has its own timeout, so the timer is off while the
+ * so the timer is off while the
  * response is open.
  *
  * Only while: Bun keeps a per-request timeout for the connection after the

@@ -3,9 +3,7 @@
  *
  * In Vite's own error overlay - the one a broken import or a failed render
  * opens - so the failure looks like every other one the developer has seen
- * here. Its first line is the backend's exception when the backend threw,
- * its file the first frame in the app's own code rather than the framework's,
- * and the framework's frames are counted rather than listed. Where the
+ * here. Where the
  * overlay is not defined (the page was not served by Vite's dev server) the
  * dev notice says it instead.
  *
@@ -20,45 +18,10 @@ import { showDevNotice } from './devNotice.js'
 export interface DescribedActionError {
   message: string
   stack: string
-  backend?: { type: string; message: string; frames: string[] }
-}
-
-/** A dependency's frame, not the app's: Composer's, npm's, Go's module cache. */
-const DEPENDENCY = /(^|[\s/])(vendor|node_modules|pkg\/mod)\//
-
-/** What Vite's overlay takes: its message, the file it names, and the stack under it. */
-export function overlayError(described: DescribedActionError): {
-  message: string
-  stack: string
-  id?: string
-  plugin: string
-} {
-  const backend = described.backend
-
-  if (!backend) return { message: described.message, stack: described.stack, plugin: 'rsc-kit' }
-
-  const own = backend.frames.filter((frame) => !DEPENDENCY.test(frame))
-  const hidden = backend.frames.length - own.length
-  const where = own.map((frame) => frame.split(' ')[0]!).find((file) => /:\d+$/.test(file))
-  const lines = [
-    'In the backend:',
-    ...own.map((frame) => '    at ' + frame),
-    ...(hidden > 0 ? [`    … ${hidden} more in dependencies`] : []),
-    '',
-    'In the renderer:',
-    described.stack,
-  ]
-
-  return {
-    message: `${backend.type}: ${backend.message}`,
-    stack: lines.join('\n'),
-    ...(where ? { id: where } : {}),
-    plugin: 'rsc-kit',
-  }
 }
 
 export function showDevActionError(described: DescribedActionError): void {
-  showOverlay(overlayError(described))
+  showOverlay({ message: described.message, stack: described.stack, plugin: 'rsc-kit' })
 }
 
 /** At most this much of an answer nobody described goes in the overlay. */
@@ -70,7 +33,7 @@ const ANSWER_LINES = 60
  *
  * Text, not the page: the overlay shows text, and the page in a frame would
  * inherit this one's policy - its inline scripts and styles refused, so a
- * backend's debug page arrived unstyled and inert anyway. The words are what
+ * server's debug page arrived unstyled and inert anyway. The words are what
  * say what went wrong.
  */
 export function answerAsText(body: string, contentType: string): string[] {
@@ -114,8 +77,8 @@ export function unexplainedActionError(
     message: `Server action failed with ${status}${statusText ? ' ' + statusText : ''}`,
     stack: [
       shown.length
-        ? 'The answer did not say what failed in a form the renderer writes - it came from the renderer before the action ran, or from a backend or proxy in front of it. What it said:'
-        : 'The answer was empty: it came from the renderer before the action ran, or from a backend or proxy in front of it.',
+        ? 'The answer did not say what failed in a form the renderer writes - it came from the renderer before the action ran, or from a proxy in front of it. What it said:'
+        : 'The answer was empty: it came from the renderer before the action ran, or from a proxy in front of it.',
       '',
       ...shown.map((line) => '    ' + line),
       ...(more > 0 ? [`    … ${more} more lines`] : []),
@@ -146,8 +109,7 @@ function showOverlay(error: { message: string; stack: string; id?: string; plugi
  * (devActionError.ts) and, when it said something, show it and throw it -
  * the message, so the caller sees what failed rather than a status.
  *
- * An answer the renderer did not describe is shown too, as text. Laravel's
- * page saying no renderer is running, a proxy's 502, a refused origin: each
+ * An answer the renderer did not describe is shown too, as text. A proxy's 502, a refused origin: each
  * reached the form as "Server action failed with 502", and what it said was
  * only in the network tab. A navigation that gets one leaves for it as a
  * document load and shows it; an action has no page to leave for.

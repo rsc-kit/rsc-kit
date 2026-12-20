@@ -203,7 +203,7 @@ function extendDefault(added: [string, string[]][], fail: (why: string) => never
  *     for its debugging features (owner stacks, server logs replayed in the
  *     browser) and says so in the console when it cannot. Never in a build.
  *   - The local dev server in connect-src, where Vite's HMR client goes when
- *     a backend in front serves the page.
+ *     a proxy in front serves the page.
  *
  * Every page renders per request in dev, so every page is allowed by its
  * nonce, where a build hashes the pages it stores. Vite's own inline styles -
@@ -232,7 +232,7 @@ export function devContentSecurityPolicy(policy: ContentSecurityPolicy): Content
 
   plus('script-src', ["'unsafe-eval'"])
 
-  // Vite's HMR client, on a page the backend serves (my-app.test), tries the
+  // Vite's HMR client, on a page a proxy serves (my-app.test), tries the
   // page's own host first and then the dev server directly - ws://localhost:
   // <port>. The port is chosen at runtime, so any; local only, and dev only.
   if (!map.has('connect-src') && fallback) map.set('connect-src', [...fallback])

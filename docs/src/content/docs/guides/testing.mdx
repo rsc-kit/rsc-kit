@@ -230,53 +230,6 @@ later runs don't, and an edit or an upgrade is picked up.
   Two copies of the server bundle in one process would be two client-reference
   registries.
 
-## Standing in for a Go or Laravel backend
-
-`host` answers `rpc()` calls and host guards in the test, by name. The app
-reaches it through the same client it uses against a real backend, so nothing
-listens and `RSC_BACKEND` isn't called:
-
-```ts
-import { createTestApp, hostReply, HOST_MIDDLEWARE } from '@rsc-kit/core/testing'
-
-const app = await createTestApp({
-  host: {
-    'Apps.list': ({ headers }) =>
-      headers.get('cookie')?.includes('session=') ? [{ id: 1, name: 'Shop' }] : hostReply.unauthenticated(),
-    'Apps.create': () => hostReply.invalid({ name: ['Taken.'] }),
-    [HOST_MIDDLEWARE]: () => true, // the page's host guards let it render
-  },
-})
-
-test('a stranger gets a 401', async () => {
-  expect((await app.fetch('/apps')).status).toBe(401)
-})
-```
-
-A function the test forgot fails the call rather than answering `null`, so a
-test can't pass against nothing. `hostReply` has the protocol's other answers:
-
-| Reply | What the app does |
-| --- | --- |
-| `hostReply.unauthenticated()` | The page answers 401, an action its auth error |
-| `hostReply.unauthorized()` | 403 |
-| `hostReply.redirect('/login')` | Sends the visitor there |
-| `hostReply.refuse(404)` | Refuses with that status, with optional data for the page |
-| `hostReply.invalid({ name: ['Taken.'] })` | An action returns these as `validationErrors` |
-| `hostReply.fail()` | An unexpected failure, not a refusal |
-| `hostReply.revalidating(result, 'apps')` | A result, and the regions it changed |
-| `hostReply.settingCookies(result, 'session=abc; Path=/')` | A result, with cookies on the response |
-
-A URL the app forwards to the backend, such as a Laravel page or `/login`, goes
-to `backend`. Without one it is forwarded to `RSC_BACKEND`, and in a test
-that's usually a 502:
-
-```ts
-const app = await createTestApp({
-  backend: () => new Response('the login page'),
-})
-```
-
 ## Checking what a page shows
 
 `fetch()` returns the document as it is sent. That document carries the page's
@@ -305,19 +258,6 @@ expect(await app.watched('/teams/acme')).toEqual({ page: ['team:acme'], apps: ['
 A region whose `refreshOn` gave no names is listed with `[]`. A region with no
 `refreshOn` isn't listed.
 
-With a Go or Laravel backend stood in by `host`, `testChanges()` answers the
-version questions the way the backend would. Its `changed` moves a name, as the
-backend's webhook would:
-
-```ts
-import { createTestApp, testChanges } from '@rsc-kit/core/testing'
-
-const names = testChanges()
-const app = await createTestApp({ host: { ...names.host, 'Repos.list': () => repos } })
-
-names.changed('team:1:repos')
-```
-
 ## Components
 
 `<Form>`, `useField`, `useOnline` and the rest are client components. Test them
@@ -326,7 +266,7 @@ with `react-dom/client` and `act`, and Testing Library works the same way.
 
 Test your own component by mounting it and clicking, not by calling React's
 hooks yourself. Register a DOM in a module the test file imports **first**,
-replace the module the action stubs come from, and click inside `act`:
+replace the module the actions come from, and click inside `act`:
 
 ```ts title="tests/dom.ts"
 import { GlobalRegistrator } from '@happy-dom/global-registrator'
@@ -345,8 +285,8 @@ import { afterAll, expect, mock, test } from 'bun:test'
 
 let pause = async (): Promise<unknown> => ({})
 
-// The module the component imports its stubs from. `vi.mock` does the same.
-mock.module('../src/server-actions/apps', () => ({ pause: () => pause() }))
+// The module the component imports its actions from. `vi.mock` does the same.
+mock.module('../src/actions/apps', () => ({ pause: () => pause() }))
 
 const { Pause } = await import('../src/app/Pause')
 
@@ -373,7 +313,7 @@ test('says nothing when the call redirected', async () => {
   expect(await clicked()).toBe('Pause')
 })
 
-test('says nothing when the backend refused', async () => {
+test('says nothing when the action refused', async () => {
   pause = async () => ({ serverError: 'Already paused' })
 
   expect(await clicked()).toBe('Pause')
@@ -390,7 +330,7 @@ is the first line, not a `beforeAll`. Imports run in order, and a library that
 looks for a DOM when it is imported keeps the answer: Base UI picks its layout
 effect from `typeof document` once, so a component loaded before the DOM
 existed never opens its dialogs. The component is imported with `await import()`
-after `mock.module`, so the stubs are in place before it loads.
+after `mock.module`, so the mocks are in place before it loads.
 
 <Aside type="caution" title="Never register a DOM globally, or in a preload">
 `GlobalRegistrator` replaces `Request`, `Response`, `Headers`, `fetch`, `Blob`,
@@ -405,7 +345,7 @@ after `mock.module`, so the stubs are in place before it loads.
 Register in the component test file, as above, and `unregister()` after it.
 
 Run the suites isolated with `bun test --isolate`. `mock.module` replaces a
-module for the whole process, so without it one file's stubs are the next
+module for the whole process, so without it one file's mocks are the next
 file's.
 </Aside>
 
@@ -443,7 +383,6 @@ test('placing an order shows it in the list', async ({ page }) => {
 | An API route | Call `GET` or `POST` with a `Request` |
 | Anything that reads cookies or headers | `withRequest()` |
 | Routing, guards, stored pages, status codes | `createTestApp().fetch()` |
-| A Go or Laravel backend's answers | `createTestApp({ host })` |
 | What a page shows, or doesn't | `createTestApp().markup()` |
 | What a page refreshes on | `createTestApp().watched()` |
 | A client component | React and a DOM |

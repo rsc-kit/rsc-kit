@@ -289,47 +289,6 @@ jobs:
         working-directory: examples/app
         run: bun test tests
 
-      # The Go-backed example: the same scaffold shape with a Go process
-      # behind it. The build runs Go to write rsc-host.json (hostManifest),
-      # and the build must then generate the "use server" module the client
-      # component imports - a manifest the build stopped reading would fail
-      # the typecheck here, not in someone's app.
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
-        with:
-          go-version: '1.23'
-          cache-dependency-path: examples/go-backend/backend/go.sum
-      - name: Build the Go-backed example
-        working-directory: examples/go-backend
-        run: |
-          bun run build
-          test -f src/server-actions/orders.ts || { echo "::error::the build wrote no server-actions/orders.ts from the Go manifest"; exit 1; }
-          # After the build, deliberately: rpc() and the action stub are
-          # declared by files the build writes, so there is no `typecheck`
-          # script for the workspace-wide one to run before they exist.
-          bun check --no-script
-          # Go's functions and guards answered in the test, nothing running:
-          # createTestApp({ host }) against the build just made.
-          bun test tests
-
-  go-vulns:
-    name: Known vulnerabilities in the Go example
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      # A current Go, not the 1.23 the example builds with: govulncheck reports
-      # the standard library of the toolchain it runs under, and an old one is
-      # a list of fixed bugs. What it checks for the module is go.sum's.
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
-        with:
-          go-version: '1.27.5'
-          cache-dependency-path: examples/go-backend/backend/go.sum
-      # Only what main.go actually calls: govulncheck follows the call graph,
-      # so a vulnerable function the example never reaches does not fail it.
-      - name: govulncheck
-        working-directory: examples/go-backend/backend
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
-
   scaffold:
     name: Cold install from packed tarballs
     runs-on: ubuntu-latest

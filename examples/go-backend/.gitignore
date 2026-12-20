@@ -1,7 +1,0 @@
-.output
-build
-.rsc-kit
-node_modules
-src/server-actions/
-rsc-host.json
-.env

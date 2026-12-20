@@ -30,9 +30,9 @@ export interface ReportedRoute {
 /** A server action: where it is, and who may call it. */
 export interface ReportedAction {
   id: string
-  /** The export's name; a backend action's own, as Orders.create. */
+  /** The export's name. */
   name: string
-  /** Where it is written, from the project root; "backend" for a backend's. */
+  /** Where it is written, from the project root. */
   file: string
   /** Built by createActionClient, so its middleware ran. */
   client: boolean
@@ -40,8 +40,7 @@ export interface ReportedAction {
   query: boolean
   /**
    * Who may call it: `guarded` (a check runs first), `public` (anyone, on
-   * purpose) or `undeclared` (neither - the build failed on it). A backend
-   * action's is the one its backend declared.
+   * purpose) or `undeclared` (neither - the build failed on it).
    */
   standing: 'guarded' | 'public' | 'engine' | 'undeclared'
   /** Declared its input with `.input()`: without one it takes none. */

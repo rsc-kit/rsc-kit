@@ -32,8 +32,7 @@ export interface PostedAnswer {
   kept?: [string, string][]
 }
 
-// Laravel's $dontFlash, which a refused post is not handed back either: a
-// password echoed into the html of the page after it is one more place it is.
+// Never handed back to a refused post: a password echoed into the html of the page after it is one more place it is.
 const NEVER_KEPT = /password/i
 
 function refused(result: unknown): boolean {

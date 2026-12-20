@@ -1513,7 +1513,11 @@ function describe(schema: FormSchema): JsonSchema | null {
   }
 }
 
-/** The field types the browser reads from a form as the save does: a value of their own, no file, block or editor behind it. */
+/**
+ * The field types the browser reads from a form as the save does: a value of
+ * their own, no file, block or editor behind it. A list's rows are checked
+ * too, by their own fields - see rowChecks.
+ */
 const CHECKED_IN_BROWSER = new Set<FieldType>([
   'text',
   'textarea',
@@ -1539,17 +1543,7 @@ export function browserChecks(schema: FormSchema, fields: Field[], editing: bool
 
   if (!json?.properties) return undefined
 
-  const properties: Record<string, unknown> = {}
-
-  for (const field of fields) {
-    const property = json.properties[field.name]
-
-    if (!property || !CHECKED_IN_BROWSER.has(field.type)) continue
-
-    const checked = nonNull(property)
-
-    if (readsAs(checked, field)) properties[field.name] = checked
-  }
+  const properties = checkable(json.properties, fields)
 
   if (Object.keys(properties).length === 0) return undefined
 
@@ -1562,6 +1556,53 @@ export function browserChecks(schema: FormSchema, fields: Field[], editing: bool
       ...(json.definitions === undefined ? {} : { definitions: json.definitions }),
     },
   }
+}
+
+/** The properties of the fields the browser can check as the server would, each without its null. */
+function checkable(schema: Record<string, JsonSchema>, fields: Field[]): Record<string, JsonSchema> {
+  const properties: Record<string, JsonSchema> = {}
+
+  for (const field of fields) {
+    const property = schema[field.name]
+
+    if (!property) continue
+
+    if (field.type === 'list') {
+      const list = rowChecks(nonNull(property), field)
+
+      if (list) properties[field.name] = list
+      continue
+    }
+
+    if (!CHECKED_IN_BROWSER.has(field.type)) continue
+
+    const checked = nonNull(property)
+
+    if (readsAs(checked, field)) properties[field.name] = checked
+  }
+
+  return properties
+}
+
+/**
+ * A list's checks: its own - how many rows, whether they repeat - and, for
+ * each row, those of its fields the browser can check, by the same rule as
+ * the form's. A row's required is left to its controls, as a field's is.
+ * Nothing when there is nothing to check.
+ */
+function rowChecks(list: JsonSchema, field: Field): JsonSchema | null {
+  const item = list.items ? typeOf(list.items) : null
+  const row = field.blocks?.[0]
+
+  if (!item?.properties || !row) return null
+
+  const properties = checkable(item.properties, row.fields)
+  const { items: _, ...own } = list as JsonSchema & Record<string, unknown>
+  const counted = ['minItems', 'maxItems', 'uniqueItems'].some((key) => own[key] !== undefined)
+
+  if (Object.keys(properties).length === 0 && !counted) return null
+
+  return { ...own, items: { type: 'object', properties } }
 }
 
 /**

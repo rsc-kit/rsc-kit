@@ -3611,7 +3611,11 @@ in the browser alone; the server checks everything once, on the submit.
 PRESS CHECKS: a press form checks the schema's own JSON Schema in the browser
 before anything is sent (enum, format, lengths, minimum, multipleOf) - only
 fields valuesFrom reads as the save does (text, textarea, number, select, toggle,
-email, date, datetime) and with required stripped (the attribute says it). It
+email, date, datetime) and with required stripped (the attribute says it). A
+list's (repeater's) rows too: its minItems/maxItems/uniqueItems under the list's
+name, and each row's checkable fields under the row field's own name,
+lines.0.sku - the key the server's refusal has; a select of several (tags) under
+its name, never tags.1. Files, blocks and the rich editor stay server-only. It
 never holds a form the server would take: an unreadable keyword, a field drawn as
 another type than its schema, or a schema without ~standard.jsonSchema is left to
 the server. Words: messages' check* keys. precognitive: ['email'] (or true) on

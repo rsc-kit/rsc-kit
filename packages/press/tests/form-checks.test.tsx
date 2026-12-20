@@ -281,6 +281,7 @@ describe('the browser checks', () => {
             note: z.string(),
           }),
         )
+        .min(1)
         .max(2),
     })
     const fields = fieldsOf(order, { lines: { fields: { note: { type: 'textarea' } } } })
@@ -343,9 +344,32 @@ describe('the browser checks', () => {
       }
 
       expect(await run(three)).toEqual({
-        lines: 'Choose at most 2.',
+        lines: 'Add at most 2.',
         tags: 'Choose at most 1.',
       })
+    })
+
+    test('refuse an empty list its .min() needs filled, as the server does', async () => {
+      const empty = { title: 'Order', tags: [] as string[] }
+
+      expect(await run(empty)).toEqual({ lines: 'Add at least 1.' })
+
+      const server = await parse({ schema: order, fields }, posted(empty), { current: null })
+
+      expect(Object.keys((server as { errors: object }).errors)).toContain('lines')
+    })
+
+    test('leave an empty list alone when nothing asks for a row, and an empty several-pick select', async () => {
+      const loose = z.object({ lines: z.array(z.object({ sku: z.string() })), tags: z.array(z.enum(['a', 'b'])) })
+      const looseFields = fieldsOf(loose, {})
+      const { issues } = (await browserCheck(
+        browserChecks(loose, looseFields, false)!,
+        () => posted({ tags: [] }),
+        looseFields,
+        english,
+      )['~standard'].validate({})) as { issues?: unknown }
+
+      expect(issues).toBeUndefined()
     })
 
     test('pass rows the schema passes, and an empty row field the server may still require', async () => {

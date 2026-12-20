@@ -101,6 +101,8 @@ export const english = {
   checkMultipleOf: 'Must be a multiple of {step}.',
   checkMinItems: 'Choose at least {min}.',
   checkMaxItems: 'Choose at most {max}.',
+  checkMinRows: 'Add at least {min}.',
+  checkMaxRows: 'Add at most {max}.',
   checkUnique: 'Choose each one only once.',
 
   // Buttons and what they say while they work.

@@ -63,7 +63,7 @@ export function browserCheck(
   const load = () =>
     (validators ??= import('json-schema-to-standard')
       .then(({ fromJsonSchema }) => {
-        const validator = (name: string, property: Property): Validator | null => {
+        const validator = (name: string, property: Property, rows = false): Validator | null => {
           try {
             const schema = {
               type: 'object',
@@ -73,8 +73,10 @@ export function browserCheck(
             }
 
             return fromJsonSchema(schema as never, {
-              messages: messagesFor(name, property, messages),
-              emptyIsMissing: true,
+              messages: messagesFor(name, property, messages, rows),
+              // An empty list is posted as [] and the server counts it: a
+              // .min(1) refuses it there, so it is no missing value here.
+              emptyIsMissing: !isList(property),
             }) as Validator
           } catch {
             return null
@@ -93,7 +95,7 @@ export function browserCheck(
 
           // A list: its own count checked whole, each row's fields apart.
           const { items: _, ...counted } = property
-          const own = validator(name, counted)
+          const own = validator(name, counted, true)
 
           return [
             {
@@ -176,13 +178,23 @@ function rowsOf(property: Property): Record<string, unknown> | null {
   return rows && typeof rows === 'object' ? (rows as Record<string, unknown>) : null
 }
 
+/** Whether a property is a list: its count is checked even when empty. */
+function isList(property: Property): boolean {
+  return (Array.isArray(property.type) ? property.type : [property.type]).includes('array')
+}
+
 /** What is wrong with one value, if anything: the first thing. */
 function firstIssue(validator: Validator, name: string, value: unknown): string | undefined {
   return validator['~standard'].validate({ [name]: value }).issues?.[0]?.message
 }
 
 /** The panel's words for one field's limits, the limits filled in. */
-function messagesFor(name: string, property: Property, messages: Messages): Record<string, Record<string, string>> {
+function messagesFor(
+  name: string,
+  property: Property,
+  messages: Messages,
+  rows = false,
+): Record<string, Record<string, string>> {
   const said = (schema: Property): Record<string, string> => {
     const number = (key: string) => (typeof schema[key] === 'number' ? String(schema[key]) : '')
     const format_ = schema.format
@@ -215,8 +227,9 @@ function messagesFor(name: string, property: Property, messages: Messages): Reco
       exclusiveMinimum: format(messages.checkAbove, { min: number('exclusiveMinimum') }),
       exclusiveMaximum: format(messages.checkBelow, { max: number('exclusiveMaximum') }),
       multipleOf: format(messages.checkMultipleOf, { step: number('multipleOf') }),
-      minItems: format(messages.checkMinItems, { min: number('minItems') }),
-      maxItems: format(messages.checkMaxItems, { max: number('maxItems') }),
+      // A list of rows is added to, a several-pick select chosen from.
+      minItems: format(rows ? messages.checkMinRows : messages.checkMinItems, { min: number('minItems') }),
+      maxItems: format(rows ? messages.checkMaxRows : messages.checkMaxItems, { max: number('maxItems') }),
       uniqueItems: messages.checkUnique,
       false: messages.checkInvalid,
     }

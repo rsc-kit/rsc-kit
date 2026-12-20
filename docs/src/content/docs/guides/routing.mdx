@@ -101,8 +101,9 @@ export default async function SearchPage({ searchParams }: PageProps) {
 }
 ```
 
-`PageProps` is `{ params: Promise<Record<string, string>>; searchParams:
-Promise<URLSearchParams> }`; writing that type out works the same. To be
+`PageProps` is
+`{ params: Promise<Record<string, string>>; searchParams: Promise<URLSearchParams> }`;
+writing that type out works the same. To be
 handed a parsed, typed object instead - `{ q?: string }` - export a
 `searchParams` schema beside the page: see [URL validation](/guides/url-validation/).
 

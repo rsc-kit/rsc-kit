@@ -55,14 +55,15 @@ export function browserCheck(
   fields: Field[],
   messages: Messages,
 ): Check {
-  let validators: Promise<[string, Validator][]> | null = null
+  let validators: Promise<Checker[]> | null = null
 
-  // Each property its own validator: one the checker cannot read is left
-  // out, and the rest still check. Loaded on the first check, not with the page.
+  // Each property its own validator, and each field of a list's rows: one
+  // the checker cannot read is left out, and the rest still check. Loaded on
+  // the first check, not with the page.
   const load = () =>
     (validators ??= import('json-schema-to-standard')
-      .then(({ fromJsonSchema }) =>
-        Object.entries(checks.schema.properties).flatMap(([name, property]): [string, Validator][] => {
+      .then(({ fromJsonSchema }) => {
+        const validator = (name: string, property: Property): Validator | null => {
           try {
             const schema = {
               type: 'object',
@@ -71,20 +72,42 @@ export function browserCheck(
               ...(checks.schema.definitions === undefined ? {} : { definitions: checks.schema.definitions }),
             }
 
-            return [
-              [
-                name,
-                fromJsonSchema(schema as never, {
-                  messages: messagesFor(name, property as Property, messages),
-                  emptyIsMissing: true,
-                }) as Validator,
-              ],
-            ]
+            return fromJsonSchema(schema as never, {
+              messages: messagesFor(name, property, messages),
+              emptyIsMissing: true,
+            }) as Validator
           } catch {
-            return []
+            return null
           }
-        }),
-      )
+        }
+
+        return Object.entries(checks.schema.properties).flatMap(([name, value]): Checker[] => {
+          const property = value as Property
+          const rows = rowsOf(property)
+
+          if (!rows) {
+            const own = validator(name, property)
+
+            return own ? [{ name, own, rows: [] }] : []
+          }
+
+          // A list: its own count checked whole, each row's fields apart.
+          const { items: _, ...counted } = property
+          const own = validator(name, counted)
+
+          return [
+            {
+              name,
+              own,
+              rows: Object.entries(rows).flatMap(([inner, schema]): [string, Validator][] => {
+                const check = validator(inner, schema as Property)
+
+                return check ? [[inner, check]] : []
+              }),
+            },
+          ]
+        })
+      })
       .catch(() => {
         validators = null
 
@@ -104,15 +127,33 @@ export function browserCheck(
           const values = valuesFrom({ fields }, posted, checks.editing)
           const issues: Issue[] = []
 
-          for (const [name, validator] of await load()) {
+          for (const { name, own, rows } of await load()) {
             if (!(name in values)) continue
 
             // Under the field, whatever part of it was wrong: the form shows
             // errors by field name, and one keyed `tags.1` would hold the
             // submit with nothing on screen to say why.
-            const [first] = validator['~standard'].validate({ [name]: values[name] }).issues ?? []
+            const first = own && firstIssue(own, name, values[name])
 
-            if (first) issues.push({ message: first.message, path: [name] })
+            if (first) issues.push({ message: first, path: [name] })
+
+            const list = values[name]
+
+            if (rows.length === 0 || !Array.isArray(list)) continue
+
+            // A row's field under its own name, `items.0.title`, as the row
+            // posts it and the server keys its refusal.
+            for (const [index, row] of list.entries()) {
+              if (!row || typeof row !== 'object') continue
+
+              for (const [inner, check] of rows) {
+                if (!(inner in row)) continue
+
+                const message = firstIssue(check, inner, (row as Record<string, unknown>)[inner])
+
+                if (message) issues.push({ message, path: [name, index, inner] })
+              }
+            }
           }
 
           return issues.length > 0 ? { issues } : { value: values }
@@ -122,6 +163,22 @@ export function browserCheck(
       },
     },
   }
+}
+
+/** One property's validator, and for a list each of its rows' fields'. */
+type Checker = { name: string; own: Validator | null; rows: [string, Validator][] }
+
+/** A list's row fields, when the property is a list of rows rather than of picks. */
+function rowsOf(property: Property): Record<string, unknown> | null {
+  const items = property.items as Property | undefined
+  const rows = items && typeof items === 'object' ? items.properties : undefined
+
+  return rows && typeof rows === 'object' ? (rows as Record<string, unknown>) : null
+}
+
+/** What is wrong with one value, if anything: the first thing. */
+function firstIssue(validator: Validator, name: string, value: unknown): string | undefined {
+  return validator['~standard'].validate({ [name]: value }).issues?.[0]?.message
 }
 
 /** The panel's words for one field's limits, the limits filled in. */

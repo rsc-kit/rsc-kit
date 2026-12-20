@@ -319,6 +319,18 @@ knowing what a condition hides. Each is checked when it is left and before a
 submit, with messages from [`messages`](/guides/admin/translating/):
 `checkEmail`, `checkMinLength`, `checkChoice` and the other `check` keys.
 
+A list's rows are checked too, by the same rule as the form's fields:
+
+```ts
+lines: z.array(z.object({ sku: z.string().regex(/^[A-Z]{3}$/), quantity: z.number().int().min(1) })).max(20),
+```
+
+A row's wrong SKU shows under that row's field - the message is keyed
+`lines.0.sku`, as its input is named and as the server's refusal is - and a
+21st row under the list itself. A select of several is checked under its own
+name, so too many tags is said beside the tags. A file, a blocks field and the
+rich editor are left to the server, in a row too.
+
 It is a courtesy only, and it never holds a form the server would take: a
 keyword it can't check, a field drawn as another type than its schema says, or
 a schema that can't describe itself is left to the server. A custom message

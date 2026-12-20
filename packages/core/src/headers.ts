@@ -42,8 +42,8 @@ export const HEADER = {
 
   /**
    * On a payload request: a prefetch, not a visit. The answer is the same;
-   * what changes is that the backend is told, as `x-rsc-prefetch` on the
-   * render's host calls, and leaves the visitor's session as it was.
+   * what changes is that prefetching() says so, and a guard that remembers
+   * something about the visitor leaves it as it was.
    */
   prefetch: 'X-RSC-Prefetch',
 
@@ -62,15 +62,6 @@ export const HEADER = {
    * where it expected a Flight payload and decode it as one.
    */
   redirect: 'X-RSC-Redirect',
-
-  /**
-   * The body's real type.
-   *
-   * The body itself goes out as application/octet-stream so a host that parses
-   * multipart cannot consume it before the action does — reading Content-Type
-   * instead leaves an upload undecodable.
-   */
-  contentType: 'X-RSC-Content-Type',
 
   /** What every address below begins with: this package's own, on any host, whatever routes the app has. */
   endpoints: '/_rsc/',
@@ -119,7 +110,7 @@ export const HEADER = {
   changedBy: 'X-RSC-Changed',
   /** The stream a tab hears on when a name its page refreshes on has changed. */
   changesPath: '/_rsc/changes',
-  /** Whether this renderer can serve: up, and its backend answering. GET only, never cached. */
+  /** Whether this renderer can serve. GET only, never cached. */
   healthPath: '/_rsc/health',
 } as const
 

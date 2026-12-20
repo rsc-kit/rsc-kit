@@ -31,7 +31,7 @@ The scaffold already did. Every project gets a `.mcp.json` at its root:
 }
 ```
 
-On a Node project, a Laravel app on Node included, it is `"command": "npx", "args": ["-y", "@rsc-kit/mcp"]`:
+On a Node project it is `"command": "npx", "args": ["-y", "@rsc-kit/mcp"]`:
 the same server, launched by the runtime the project has. The scaffold writes
 whichever fits.
 
@@ -132,14 +132,11 @@ in ways that compile:
 - live data is `refreshOn` with `changed()`, and polling only for what nothing
   can announce;
 - every action and query is built from the action client the scaffold writes
-  (`src/server/client.ts`), with authorisation as its `.use()` middleware - or,
-  with a Go or Laravel backend, in the backend's own guards;
+  (`src/server/client.ts`), with authorisation as its `.use()` middleware;
 - links and redirects are typed template literals; metadata is
   `export const metadata`;
 - generated files are never edited; secrets are generated, never committed;
 - ask `how_to` before reaching for a pattern from another framework.
-
-A Laravel app gets the same rules from its Boost skill, in Laravel's terms.
 
 ## Keeping AGENTS.md current
 

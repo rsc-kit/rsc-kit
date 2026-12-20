@@ -193,7 +193,7 @@ describe('signing an upload', () => {
         maxSize: 100,
       },
     ])
-    // Host is the url's, and a browser refuses to set it; Laravel's lists are joined.
+    // Host is the url's, and a browser refuses to set it; a list is joined.
     expect(answer.to).toEqual({
       url: 'https://bucket.test/tmp/1?sig=x',
       method: 'PUT',

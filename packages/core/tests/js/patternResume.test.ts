@@ -16,8 +16,9 @@ import { tmpdir } from 'node:os'
 import { prerender } from '../../src/prerender'
 import { writeTo } from '../../src/files'
 import { withRequest } from '../../src/request'
-import { buildFixtureOnce, bundlePath } from './goHost'
+import { buildFixtureOnce, bundlePath } from './fixtureBuild'
 import { assertServerRuntime } from './serverRuntime'
+import { installFixtureData } from './fixtureBuild'
 
 assertServerRuntime('patternResume.test.ts')
 
@@ -29,7 +30,7 @@ let dir: string
 beforeAll(async () => {
   await buildFixtureOnce()
   engine = await import(bundlePath)
-  engine.installHostFn(async () => null)
+  installFixtureData(async () => null)
   dir = mkdtempSync(join(tmpdir(), 'rsc-pattern-resume-'))
 
   const manifest = engine.manifest()

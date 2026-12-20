@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { win32 } from 'node:path'
 import { assertInsideCwd, assertSourceDir, parseArgs } from '../src/options'
-import { gitignore } from '../src/templates'
 
 describe('flags that are wrong are said to be', () => {
   test('a misspelt flag stops the run rather than being skipped', () => {
@@ -15,10 +14,10 @@ describe('flags that are wrong are said to be', () => {
   })
 
   test('a value after a space is read like one after =', () => {
-    expect(parseArgs(['app', '--host', 'node', '--backend', 'http://x', '--compiler', 'oxc'])).toEqual({
+    expect(parseArgs(['app', '--host', 'node', '--source-dir', 'lib', '--compiler', 'oxc'])).toEqual({
       dir: 'app',
       host: 'node',
-      backend: 'http://x',
+      sourceDir: 'lib',
       compiler: 'oxc',
     })
   })
@@ -38,11 +37,6 @@ describe('the source directory stays inside the app', () => {
     for (const bad of ['../escaped', 'a/../../b', '/abs', "it's", 'a b', '']) {
       expect(() => assertSourceDir(bad)).toThrow(/--source-dir must be/)
     }
-  })
-
-  test('the generated actions are ignored where they are written', () => {
-    expect(gitignore({ host: 'bun', sourceDir: 'lib' })).toContain('lib/server-actions/\n')
-    expect(gitignore({ host: 'bun' })).toContain('src/server-actions/\n')
   })
 })
 

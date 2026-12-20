@@ -3,7 +3,7 @@ import type { Storage } from '@rsc-kit/press'
 /**
  * Keeps an upload inside the record itself, as a data: url - so the demo
  * needs no bucket, as its rows need no database. A real app keeps files in
- * S3, R2 or on its backend, and saves the url:
+ * S3 or R2, and saves the url:
  *
  *     put: async (file) => {
  *       const key = `uploads/${crypto.randomUUID()}`

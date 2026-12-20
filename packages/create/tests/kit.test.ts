@@ -10,14 +10,13 @@ describe('--kit', () => {
     // Both READMEs say `bun create rsc-kit my-app --kit js`. Read as a
     // positional, js became the directory and my-app was thrown away.
     expect(parseArgs(['my-app', '--kit', 'js'])).toMatchObject({ dir: 'my-app', kit: 'js' })
-    expect(parseArgs(['--kit=go', 'my-app'])).toMatchObject({ dir: 'my-app', kit: 'go' })
+    expect(parseArgs(['--kit=js', 'my-app'])).toMatchObject({ dir: 'my-app', kit: 'js' })
   })
 
-  test('names the kits there are, and sends Laravel to its installer', () => {
+  test('names the kits there are', () => {
     expect(resolveKit('js')).toBe(KITS.js!)
-    expect(resolveKit('go')).toBe(KITS.go!)
-    expect(() => resolveKit('laravel')).toThrow('laravel new my-app --using=rsc-kit/laravel-starter-kit')
-    expect(() => resolveKit('rails')).toThrow('--kit must be one of js, go or laravel')
+    expect(() => resolveKit('go')).toThrow('--kit must be one of js; got "go"')
+    expect(() => resolveKit('laravel')).toThrow('--kit must be one of js')
   })
 
   test('the JavaScript kit is run by whichever runtime ran create', () => {
@@ -80,7 +79,7 @@ describe('the kit downloaded', () => {
       return String(url).endsWith('/latest')
         ? new Response(null, {
             status: 302,
-            headers: { location: 'https://github.com/rsc-kit/go-starter-kit/releases/tag/v0.3.1' },
+            headers: { location: 'https://github.com/rsc-kit/js-starter-kit/releases/tag/v0.3.1' },
           })
         : new Response('gone', { status: 404 })
     }) as unknown as typeof fetch
@@ -90,7 +89,7 @@ describe('the kit downloaded', () => {
       createFromKit({
         dir,
         name: 'x',
-        kit: KITS.go!,
+        kit: KITS.js!,
         install: false,
         git: false,
         invokedByBun: true,
@@ -98,6 +97,6 @@ describe('the kit downloaded', () => {
         fetch: fetcher,
       }),
     ).rejects.toThrow('404')
-    expect(asked[1]).toBe('https://codeload.github.com/rsc-kit/go-starter-kit/tar.gz/refs/tags/v0.3.1')
+    expect(asked[1]).toBe('https://codeload.github.com/rsc-kit/js-starter-kit/tar.gz/refs/tags/v0.3.1')
   })
 })

@@ -27,8 +27,7 @@ src/
         page.tsx         /en/about, /fr/about
 ```
 
-This works the same with no backend, a Laravel backend and a Go backend.
-Translating your backend's data is [the last step](#translating-backend-data).
+Translating your own data is [the last step](#translating-your-data).
 
 ## Declaring the locales
 
@@ -361,105 +360,21 @@ export default function sitemap(): MetadataRoute.Sitemap {
 }
 ```
 
-## Translating backend data
+## Translating your data
 
-When the data comes from a backend through `rpc()`, pass the locale as an
-argument:
+Pass the locale to the function that reads the data, as an argument:
 
 ```tsx title="src/app/[locale]/blog/[slug]/page.tsx"
 async function PostBody({ locale, slug }: { locale: Locale; slug: string }) {
-  const post = await rpc<Post>('Posts.show', locale, slug);
+  const post = await findPost(locale, slug);
 
   return <article><h1>{post.title}</h1><p>{post.published}</p></article>;
 }
 ```
 
-The backend does not see the visitor's `Accept-Language`, and shouldn't need
-to:
-
-- **A stored page's calls are made at build, as nobody.** There's no browser
-  to have a language, only the argument.
-- **A call forwards `Cookie` and `Authorization`, not `Accept-Language`.** And
-  a page is stored per URL, so its data has to follow the URL, not the
-  visitor's browser.
-- **The argument is part of what is stored.** `rpc('Posts.show', 'fr', slug)`
-  is answered once at build for `/fr/blog/{slug}` and once for the English
-  one, the same on every backend.
-
-### Laravel
-
-On Laravel the page lives under `resources/js/app/[locale]`. Take the locale
-as the first parameter, check it, and translate with Laravel's own helpers:
-
-```php title="app/Rsc/Posts.php"
-namespace App\Rsc;
-
-use App\Models\Post;
-use Illuminate\Support\Facades\App;
-
-class Posts
-{
-    public function show(string $locale, string $slug): array
-    {
-        abort_unless(in_array($locale, ['en', 'fr'], true), 404);
-
-        App::setLocale($locale);
-
-        $post = Post::where('slug', $slug)->firstOrFail();
-
-        return [
-            'title' => $post->title,
-            'published' => $post->published_at->translatedFormat('j F Y'),
-            'comments' => trans_choice('posts.comments', $post->comments_count),
-        ];
-    }
-}
-```
-
-`__()`, `trans_choice()` and Carbon's `translatedFormat()` all follow
-`App::setLocale()`. Set it in every function that translates: the calls a page
-makes in one render reach Laravel as one batch, so a function that doesn't set
-it gets whichever locale the call before it set.
-
-The `locale` cookie the switcher sets is read by the renderer, not Laravel. If
-Laravel should read it too, for a mail it sends in the visitor's language say,
-exclude it from encryption, since the renderer wrote it in plain text:
-
-```php title="bootstrap/app.php"
-->withMiddleware(function (Middleware $middleware) {
-    $middleware->encryptCookies(except: ['locale']);
-})
-```
-
-### Go
-
-Take the locale as the first parameter, check it, and pick the catalogue for
-it. [`golang.org/x/text/message`](https://pkg.go.dev/golang.org/x/text/message)
-holds the strings and formats numbers for a language:
-
-```go title="posts.go"
-func init() {
-    message.SetString(language.French, "%d comments", "%d commentaires")
-}
-
-var supported = map[string]language.Tag{"en": language.English, "fr": language.French}
-
-reg.Handle("Posts.show", func(ctx context.Context, locale, slug string) (Post, error) {
-    tag, ok := supported[locale]
-    if !ok {
-        return Post{}, rsckit.Refuse(404, "no such language")
-    }
-
-    post, err := db.Post(ctx, slug, locale)
-    if err != nil {
-        return Post{}, err
-    }
-
-    post.Comments = message.NewPrinter(tag).Sprintf("%d comments", post.CommentCount)
-
-    return post, nil
-})
-```
+Read the locale from the URL, never from the visitor's `Accept-Language`: a
+stored page is rendered at build, as nobody, and is kept per URL, so its data
+has to follow the URL rather than the browser.
 
 ## How it is stored
 

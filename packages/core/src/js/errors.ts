@@ -2,10 +2,9 @@
  * Which of these an error is, readable by every copy of this module.
  *
  * The app's code and the server's are bundled apart, so an app can hold one
- * copy of these classes while the rpc() client throws from another - and
- * instanceof compares classes, so a server component's
- * `error instanceof ServerAuthenticationError` never matched an rpc() that
- * failed because the visitor was signed out. Each instance is marked under a
+ * copy of these classes while the engine throws from another - and
+ * instanceof compares classes, so `error instanceof ServerAuthenticationError`
+ * never matched an error the other copy made. Each instance is marked under a
  * registry symbol both copies share, and instanceof reads the mark.
  */
 const KIND = Symbol.for('rsc-kit.error-kind')
@@ -16,34 +15,6 @@ function mark(error: Error, kind: string): void {
 
 function isKind(value: unknown, kind: string): boolean {
   return typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[KIND] === kind
-}
-
-export class ServerValidationError extends Error {
-  /** Whichever copy of this module threw it; see KIND. */
-  static [Symbol.hasInstance](value: unknown): boolean {
-    return isKind(value, 'ServerValidationError')
-  }
-
-  public readonly errors: Record<string, string[]>
-
-  constructor(message: string, errors: Record<string, string[]>) {
-    super(message)
-    this.name = 'ServerValidationError'
-    mark(this, 'ServerValidationError')
-    this.errors = errors
-  }
-
-  /** The messages about one input or another, by field name - a nested one dot-joined. */
-  get fieldErrors(): Record<string, string[]> {
-    const { '': _form, ...fields } = this.errors
-
-    return fields
-  }
-
-  /** The messages about the input as a whole, kept under "" in `errors`. */
-  get formErrors(): string[] {
-    return this.errors[''] ?? []
-  }
 }
 
 /**
@@ -65,8 +36,7 @@ export function noteRedirected(location: string): void {
 }
 
 /**
- * Whether a redirect came back to the page the action was called from - Laravel's
- * back(), Fortify's answer to enabling two-factor. That is the save succeeding
+ * Whether a redirect came back to the page the action was called from. That is the save succeeding
  * with the page re-rendered under the form, not the visitor being taken away,
  * so a form or a button settles it as a success. `from` is the path and query
  * the page had when the action was called; the hash is not the page.
@@ -131,37 +101,11 @@ export class ServerAuthorizationError extends Error {
   }
 }
 
-export class ServerDumpError extends Error {
-  /** Whichever copy of this module threw it; see KIND. */
-  static [Symbol.hasInstance](value: unknown): boolean {
-    return isKind(value, 'ServerDumpError')
-  }
-
-  constructor() {
-    super('Server returned a dump response.')
-    this.name = 'ServerDumpError'
-    mark(this, 'ServerDumpError')
-  }
-}
-
-export class ServerSessionExpiredError extends Error {
-  /** Whichever copy of this module threw it; see KIND. */
-  static [Symbol.hasInstance](value: unknown): boolean {
-    return isKind(value, 'ServerSessionExpiredError')
-  }
-
-  constructor(message: string = 'Your session has expired. Please refresh the page.') {
-    super(message)
-    this.name = 'ServerSessionExpiredError'
-    mark(this, 'ServerSessionExpiredError')
-  }
-}
-
 /**
  * Turn a failed server-action response into the error it describes.
  *
- * A server action that does not succeed answers with JSON or a redirect
- * header rather than a Flight stream. Passing one of those to the Flight
+ * A server action that does not succeed answers with a bare status or a
+ * redirect header rather than a Flight stream. Passing one of those to the Flight
  * decoder does not produce the server's message — it produces an internal
  * parser failure ("enqueueModel is not a function") or a truncated read
  * ("Connection closed."), which is what reached onError before this existed.
@@ -183,15 +127,6 @@ export async function throwForFailedAction(response: Response): Promise<void> {
   // A refusal is a payload whatever its status - a rate limit's is a 429 -
   // and the decoder reads it as the action's answer.
   if (response.ok || isPayload(response)) return
-
-  if (response.status === 422) {
-    const payload = (await response.json().catch(() => null)) as {
-      message?: string
-      errors?: Record<string, string[]>
-    } | null
-
-    throw new ServerValidationError(payload?.message ?? 'Validation failed', payload?.errors ?? {})
-  }
 
   if (response.status === 413) {
     throw new Error("Server action refused: the body is over the host's maxActionBody")

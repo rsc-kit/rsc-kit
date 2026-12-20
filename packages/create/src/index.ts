@@ -11,7 +11,6 @@ import { basename as pathBasename, dirname, isAbsolute, join, relative, resolve 
 import { fileURLToPath } from 'node:url'
 import { runTool } from './tool.js'
 import { insideRepository } from './git.js'
-import { randomBytes } from 'node:crypto'
 import { argv, exit, stdout } from 'node:process'
 
 import {
@@ -58,10 +57,10 @@ if (flags.help) {
 // In an empty directory init is this scaffolder, pointed at `.`, so that
 // case stays here rather than going there and back.
 if (flags.init) {
-  const { isFreshDirectory, projectMarker, runInit } = await import('./init.js')
+  const { isFreshDirectory, runInit } = await import('./init.js')
   const here = process.cwd()
 
-  if (existsSync(join(here, 'package.json')) || projectMarker(here) !== null || !isFreshDirectory(here)) {
+  if (existsSync(join(here, 'package.json')) || !isFreshDirectory(here)) {
     await runInit(argv.slice(2).filter((arg) => arg !== '--init'))
     exit(0)
   }
@@ -79,7 +78,6 @@ if (flags.kit !== undefined) {
 
     assertUsableName(name)
     assertInsideCwd(dir, process.cwd())
-    if (kit.needs) stdout.write(`\n${dim('Needs ' + kit.needs + '.')}\n`)
 
     const next = await createFromKit({
       dir,
@@ -206,7 +204,6 @@ async function collect(): Promise<Options> {
       install: flags.install ?? true,
       git: flags.git ?? true,
       core,
-      backend: flags.backend,
     }
   }
 
@@ -262,7 +259,6 @@ async function collect(): Promise<Options> {
       install: flags.install ?? (await p.confirm('Install dependencies now', true)),
       git: flags.git ?? true,
       core,
-      backend: flags.backend,
     }
   } finally {
     p.close()
@@ -295,11 +291,9 @@ function write(o: Options): void {
     ['README.md', t.readme(o)],
     // Between markers, stamped: `rsc-kit agents` can bring it up to date.
     ['AGENTS.md', agentsSection(agentsOptions(o))],
-    // The client every action and query is built from, for an app whose
-    // actions are its own JavaScript - so the check is there before the first.
-    ...(o.host !== 'laravel' && !o.backend
-      ? ([[`${o.sourceDir}/server/client.ts`, t.actionClient()]] as [string, string][])
-      : []),
+    // The client every action and query is built from, so the check is there
+    // before the first.
+    [`${o.sourceDir}/server/client.ts`, t.actionClient()],
     ['.mcp.json', t.mcp(o)],
     [`${o.sourceDir}/app/layout.tsx`, t.layout(o)],
     [`${o.sourceDir}/app/page.tsx`, t.page(o)],
@@ -329,17 +323,6 @@ function write(o: Options): void {
     files.push([`${o.sourceDir}/app/offline/page.tsx`, t.offlinePage])
     for (const [name, bytes] of Object.entries(STARTER_ICONS)) files.push([`${o.sourceDir}/app/${name}`, bytes()])
   }
-  // A backend answering host calls: the two lines that wire it, and a
-  // secret the backend is given once. The scaffold's .gitignore already
-  // keeps .env out of git.
-  if (o.backend) {
-    files.push([
-      '.env',
-      t.backendEnv(o.backend, randomBytes(32).toString('base64url'), randomBytes(32).toString('base64url')),
-    ])
-    if (!o.env) files.push(['.env.example', t.backendEnvExample(o.backend)])
-  }
-
   const replaced: string[] = []
 
   for (const [path, contents] of files) {
@@ -408,10 +391,6 @@ function report(o: Options): void {
   stdout.write(
     `\n${dim(`Pages live in ${o.sourceDir}/app. Where it deploys is the Nitro preset in vite.config.ts.`)}\n\n`,
   )
-
-  if (o.backend) {
-    stdout.write(`${bold('Then:')} ${t.backendStep(false)}\n\n`)
-  }
 
   if (o.pwa) {
     stdout.write(

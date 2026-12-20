@@ -78,7 +78,6 @@ function guardedEngine() {
   return {
     ran,
     manifest,
-    installHostFn: () => () => {},
     // The PPR endpoints answer only a build that can say which it is.
     buildId: async () => 'b1',
     async handleRscHtmlStream() {

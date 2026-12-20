@@ -515,7 +515,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     const messages = await words(base)
     const named = nouns(resource.singular, resource.label)
 
-    // A backend's fields arrive after startup, so they are checked here.
+    // A blueprint's fields are checked when the panel first draws.
     quickable(resource.name, fields)
 
     const checks = browserChecks(resource.schema, fields, false)

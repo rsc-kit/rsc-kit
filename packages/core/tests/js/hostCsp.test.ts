@@ -53,7 +53,6 @@ function engine() {
 
   return {
     nonces,
-    installHostFn() {},
     async handleRscStream() {
       return { stream: text(''), segmentDepth: 0 }
     },

@@ -15,14 +15,8 @@ import { fileURLToPath } from 'node:url'
  * createRscHandler is still exported, so mounting it by hand is still a thing
  * anyone can do; there is simply no template for it.
  */
-export type Host = 'bun' | 'node' | 'worker' | 'laravel'
+export type Host = 'bun' | 'node' | 'worker'
 export type Compiler = 'none' | 'oxc' | 'babel'
-
-/**
- * What a Laravel app's renderer runs on. The host is always `laravel` there,
- * so `--host` cannot say it: Node unless the app's own lockfile says Bun.
- */
-export type Runtime = 'node' | 'bun'
 
 /**
  * The validation library, asked once because everything schema-shaped hangs
@@ -41,14 +35,7 @@ export interface Options {
   lint: boolean
   /** Where the app/ route tree lives, relative to the project. */
   sourceDir: string
-  /**
-   * Where host calls go, for a backed host. Laravel's own url, so a server
-   * component's rpc() reaches the application it is rendering for.
-   */
-  backend?: string
   validation: Validation
-  /** A Laravel app's renderer: see Runtime. Read for no other host. */
-  runtime?: Runtime
   /**
    * Typed environment variables through @t3-oss/env-core, read once at
    * startup and refused with the variable named when one is missing or wrong.
@@ -82,14 +69,6 @@ export interface Options {
   core: string
 }
 
-/**
- * What the prompt offers, which is not every Host.
- *
- * `laravel` is missing on purpose: it is never scaffolded, only added to an
- * application that already exists — so init detects it and nothing asks. A
- * question whose only right answer is "the framework I am already in" is a
- * question with a wrong answer available.
- */
 export const VALIDATIONS: { value: Validation; label: string; hint: string }[] = [
   { value: 'zod', label: 'Zod', hint: 'the one most examples are written in' },
   { value: 'valibot', label: 'Valibot', hint: 'the same idea, a tenth of the bytes in the browser' },
@@ -109,12 +88,6 @@ export function assertCompiler(value: string): Compiler {
   throw new Error(`--compiler must be none, oxc or babel; got ${JSON.stringify(value)}`)
 }
 
-export function assertRuntime(value: string): Runtime {
-  if (value === 'node' || value === 'bun') return value
-
-  throw new Error(`--runtime must be node or bun; got ${JSON.stringify(value)}`)
-}
-
 export const HOSTS: { value: Host; label: string; hint: string }[] = [
   { value: 'bun', label: 'Bun', hint: 'and compiles to a single binary' },
   { value: 'node', label: 'Node', hint: 'the default everywhere else' },
@@ -128,7 +101,7 @@ export const HOSTS: { value: Host; label: string; hint: string }[] = [
  * has in a script, so being told is the point.
  */
 function assertHost(value: string): Host {
-  if (value === 'laravel' || HOSTS.some((host) => host.value === value)) return value as Host
+  if (HOSTS.some((host) => host.value === value)) return value as Host
 
   throw new Error(
     `Unknown --host=${value}. Pick one of: ${HOSTS.map((host) => host.value).join(', ')}. ` +
@@ -222,7 +195,7 @@ export function defaultCore(fromDir: string): string {
  *
  * It used to set `host = 'bun'`, because both entry points read "a host was
  * named" as "do not prompt". That silently overrode detection: `rsc-kit init
- * -y` in a Hono project — or a Laravel one — generated a Bun server for it,
+ * -y` in a Hono project generated a Bun server for it,
  * having detected the right answer and then thrown it away.
  */
 export type Flags = Partial<Options> & { help?: boolean; init?: boolean; yes?: boolean; kit?: string }
@@ -235,7 +208,7 @@ export function parseArgs(argv: string[]): Flags {
   // `--kit js` the same way: it is how both kits' READMEs write it.
   // Every flag that takes a value takes it either way: `--host node` was
   // dropped where `--host=node` was read.
-  const spaced = ['--source-dir', '--kit', '--host', '--runtime', '--compiler', '--validation', '--core', '--backend']
+  const spaced = ['--source-dir', '--kit', '--host', '--compiler', '--validation', '--core']
   const args = argv.flatMap((arg, i) =>
     spaced.includes(arg)
       ? i === argv.length - 1
@@ -259,7 +232,6 @@ export function parseArgs(argv: string[]): Flags {
     else if (arg === '--tailwind') out.tailwind = true
     else if (arg === '--no-tailwind') out.tailwind = false
     else if (arg.startsWith('--host=')) out.host = assertHost(arg.slice(7))
-    else if (arg.startsWith('--runtime=')) out.runtime = assertRuntime(arg.slice(10))
     else if (arg.startsWith('--compiler=')) out.compiler = assertCompiler(arg.slice(11))
     else if (arg.startsWith('--validation=')) out.validation = assertValidation(arg.slice(13))
     else if (arg === '--shadcn') out.shadcn = true
@@ -270,7 +242,6 @@ export function parseArgs(argv: string[]): Flags {
     else if (arg === '--env') out.env = true
     else if (arg === '--no-env') out.env = false
     else if (arg.startsWith('--core=')) out.core = arg.slice(7)
-    else if (arg.startsWith('--backend=')) out.backend = arg.slice(10)
     else if (!arg.startsWith('-')) out.dir ??= arg
     // A flag nothing reads is a mistake, and the answer to one was to carry
     // on: `--no-instal` installed, and `--hots=node` scaffolded for Bun.
@@ -341,9 +312,7 @@ export const HELP = `
     bun create rsc-kit@latest <dir> [options]
 
   Starter kits - a finished app with auth and settings, downloaded and set up
-    create-rsc-kit <dir> --kit js       JavaScript: Bun or Node, SQLite, nothing behind it
-    create-rsc-kit <dir> --kit go       a Go server behind the renderer
-    (Laravel: laravel new my-app --using=rsc-kit/laravel-starter-kit)
+    create-rsc-kit <dir> --kit js       Bun or Node, SQLite
 
   Options
     --host=bun|node|worker        where it runs — picks the Nitro preset
@@ -357,8 +326,6 @@ export const HELP = `
     --csp / --no-csp              a Content-Security-Policy on every page (default: yes)
     --shadcn                      shadcn/ui, initialised for RSC; needs Tailwind
     --source-dir <dir>            where app/ lives (default: src)
-    --backend=<url>               a backend answering host calls — a Go server, say,
-                                  at http://127.0.0.1:8080; writes .env with a secret
     --init                        add to the project here, rather than scaffold
     --core=<spec>                 engine dependency, e.g. file:../rsc-kit/packages/core
     --no-install                  skip installing dependencies

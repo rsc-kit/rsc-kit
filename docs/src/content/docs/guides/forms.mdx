@@ -13,7 +13,7 @@ JavaScript has loaded.
 "use client";
 
 import { Form } from "@rsc-kit/core/form";
-import * as orders from "../server-actions/orders";
+import * as orders from "../actions/orders";
 
 export function NewOrder() {
   return (
@@ -150,8 +150,7 @@ There's no `try`/`catch` to write and no state to hold.
 - A failure on the way, such as the network, goes to `onError` instead.
 
 Errors come from the schema in the browser and from the server, and `error()`
-shows both. Where the server's come from depends on your backend: see
-[Validation](/guides/validation).
+shows both. See [Validation](/guides/validation).
 
 ### Returning an error from an action
 
@@ -194,19 +193,15 @@ the typecheck instead of never matching:
 
 The names come from:
 
-- a generated action's parameter. The backend lists the fields of the struct or
-  form request it takes in `rsc-host.json`, so you write nothing.
 - `createActionClient()`'s `.input(schema)`.
 - `defaultValues` on the form.
 
 When the action says nothing about its input - `.input(formData)`, a URL, a
-cast - any name is accepted. A name the backend reports that its input
-doesn't have, such as a key it computes, is a type error: add it to
-`defaultValues`.
+cast - any name is accepted.
 
 ### Typing a wrapper around an action
 
-A client component that wraps a backend's action in a function of its own -
+A client component that wraps an action in a function of its own -
 to add a field, or to run something after it - names no fields, since a
 function of `FormData` could read anything. Declare them on its parameter
 with `FormFields`:
@@ -215,7 +210,7 @@ with `FormFields`:
 'use client'
 
 import type { FormFields } from '@rsc-kit/core/form'
-import * as apps from './server-actions/apps'
+import * as apps from './actions'
 
 async function renameApp(form: FormFields<'id' | 'name'>) {
   form.set('name', form.get('name')!.toString().trim())
@@ -226,7 +221,7 @@ async function renameApp(form: FormFields<'id' | 'name'>) {
 
 `<Form action={renameApp}>` then accepts `error('id')` and `error('name')`, plus
 whatever `defaultValues` adds. A `FormFields` is a `FormData`: the names are
-types only, and nothing is checked in the browser. Include a field the backend
+types only, and nothing is checked in the browser. Include a field the action
 may refuse that the form doesn't post, such as `redirect`.
 
 The wrapper runs in the browser. A server function written inline, with
@@ -235,8 +230,8 @@ may call it. Put it in a `"use server"` module, built from an action client.
 
 ### Binding an argument first
 
-For an action like `func(ctx, team string, in NewApp)`, bind the team and the
-form fills the struct after it. Bind into a `const` first:
+For an action that takes a team before its form, bind the team and the form
+fills the input after it. Bind into a `const` first:
 
 ```tsx
 const create = apps.create.bind(null, team) // once, not inline
@@ -245,8 +240,7 @@ const create = apps.create.bind(null, team) // once, not inline
 ```
 
 Written inline in the JSX, TypeScript loses the names: the form compiles, but
-accepts any name. An action whose parameters are all plain strings has no
-struct for a form to fill, so wrap it as above.
+accepts any name.
 
 ### A form that posts nothing
 
@@ -260,9 +254,6 @@ fields on the form:
 ```
 
 `fields` adds to the action's own names and `defaultValues`. It is types only.
-It also names a field the backend reports under a different spelling, such as
-an untagged Go field `Host` reported as `host`, though tagging the struct
-(`json:"host"`) is the cleaner fix.
 
 A component below the form types its prop with `FieldNamesOf`:
 
@@ -428,10 +419,6 @@ The actions that can be asked:
 
 - a `createActionClient()` action with an input schema. Its middleware and
   schema run, and its handler is skipped.
-- a backend function the backend can check without running it. In Laravel,
-  that is any action whose first parameter is a form request: its
-  `authorize()` and `rules()` run, filtered to the field, as Laravel's
-  Precognition does.
 - nothing else. An action with no input schema has nothing to check, so it is
   never called to check, and the form stops asking after the first answer says
   so.
@@ -443,9 +430,8 @@ only when its own field is the one being checked.
 
 A check runs the action's guards, so a check counts against a `throttle` on
 the action as a submit does. A form of four fields behind a limit of five spends
-the limit before it is sent. Let checks through in the limiter: on Laravel,
-`$request->isPrecognitive()` is true for a check while the guards run (see
-[Checking a field as it is filled in](/hosts/laravel/server-actions/#checking-a-field-as-it-is-filled-in)).
+the limit before it is sent, so a limiter can let checks through:
+`checkingOnly()` from `@rsc-kit/core/request` is true while a check runs.
 
 #### When a blur is not the moment
 
@@ -482,7 +468,7 @@ its own `FormData` answers the check with
 [`.check()`](/guides/server-actions/#validating-input). Press draws all of this
 for you with [`steps: true`](/guides/admin/forms/#a-form-in-steps).
 
-- `*` stands for one segment of a nested name, as in Laravel:
+- `*` stands for one segment of a nested name:
   `validate('items.*.sku')`.
 - To check a field as it is typed, call `validate('handle')` from its
   `onChange`, and debounce it yourself.
@@ -771,8 +757,7 @@ the action runs, so the action never sees it and the bot learns nothing.
 
 - It works in any form that posts to a server action: `<Form>`, a plain
   `<form action={…}>`, with JavaScript or without, and for an action of your
-  own or a Laravel or Go action. The check happens in the renderer,
-  before the call reaches the backend.
+  own or a press form. The check happens before the action runs.
 - The trap is taken out of the form either way, so the action sees only the
   fields a person filled in.
 - The field is named `homepage`. `<Honeypot name="website" />` picks another
@@ -780,8 +765,7 @@ the action runs, so the action never sees it and the bot learns nothing.
   `<Honeypot />` are not checked, so a `homepage` field elsewhere is ordinary.
 
 It stops the crudest spam, not a determined attacker. A form worth attacking
-wants a rate limit on its action as well: see [Rate limiting](/guides/rate-limiting/),
-for an action written in JavaScript or one a Laravel or Go backend answers.
+wants a rate limit on its action as well: see [Rate limiting](/guides/rate-limiting/).
 
 ## Search and filter forms
 
@@ -936,7 +920,7 @@ There is nothing to turn on.
 - What was typed comes back with a refusal, in `data`. Give an uncontrolled
   field it as its `defaultValue`, and the visitor does not type it twice.
   Files do not come back, and neither does a field whose name contains
-  `password`, as with Laravel's `withInput()`. A field bound with `field()`
+  `password`. A field bound with `field()`
   gets it without asking.
 - `succeeded` is true on the page after an accepted post, so the form can say
   it went through.

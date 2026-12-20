@@ -36,7 +36,7 @@ on a Worker - the stream holds no state, and a version is a read.
 
 ## Where the versions live
 
-**One server, no backend:** in that server's memory. Nothing to set up - but
+**One server:** in that server's memory. Nothing to set up - but
 in production rsc-kit says so in its log, once, because the same default
 fails silently the moment there are two instances. If the deploy really is
 one instance, say so and the warning goes:
@@ -239,8 +239,7 @@ The new version is one past the old, or the current time in milliseconds if
 that is larger - so a version never repeats, which is what makes it safe to
 delete old rows ([Cleaning up](#cleaning-up)). Every writer must bump this
 way; a plain `version + 1` is a counter, and a counter repeats once a row is
-deleted. Go's `SQLVersions` uses the same table, so a Go service and a
-JavaScript app can share one.
+deleted.
 
 **LISTEN through an ORM, or another driver.** An ORM builds queries; listening
 is its driver's job, so pass `listen` and `notify` from the client underneath -
@@ -278,16 +277,6 @@ A `NOTIFY` sent inside a transaction is only delivered when it commits, so a
 listening tab is never woken before the data it will read is there - the
 [after-commit](/guides/live-data#saying-that-data-changed) rule, kept by the database.
 Redis has the same shape with SUBSCRIBE and PUBLISH (the example above).
-
-**With a Go or Laravel backend:** the backend keeps them - a table in Go, the
-cache in Laravel - and you install nothing here. The backend owns the data,
-so it answers for its versions too: the renderer asks it which moved, once
-for every tab it is serving. Go holds that question until a version moves,
-so tabs hear at once. PHP cannot hold a request open, so Laravel answers at
-once and is asked again about every two seconds while any tab is watching:
-one small request - a cache read - per renderer process, however many tabs.
-For almost any app that is nothing, and a change reaches the tabs within
-about two seconds - or at once, with Laravel's [broadcasting](/hosts/laravel/data-changed).
 
 ## Connection poolers
 
@@ -340,7 +329,7 @@ there is no single long-lived process:
 
 - **Every isolate or instance watches for its own tabs.** Versions in memory
   belong to one isolate, so a `changed()` handled by one never reaches tabs
-  held by another. Use a shared store - D1, Postgres, your backend - which the
+  held by another. Use a shared store - D1, Postgres, Redis - which the
   production warning asks for if there is none. On Workers, [one hub](#one-hub-on-workers)
   can hold every tab instead.
 - **Connections are cut.** Platforms bound how long a request may run; a
@@ -430,21 +419,18 @@ What changes, against each isolate watching its own tabs:
 
 | | Each isolate (default) | One hub |
 | --- | --- | --- |
-| Asks of the store or backend | one per open tab, every 2s | one for every tab, every 2s |
+| Asks of the store | one per open tab, every 2s | one for every tab, every 2s |
 | A `changed()` reaches the tabs | at each isolate's next read, within a second or two | at once: `changed()` wakes the hub |
-| A `wakeOn` listener or broadcast | one connection per isolate | one connection |
+| A `wakeOn` listener | one connection per isolate | one connection |
 | Cost of a store with no LISTEN (D1) | grows with tabs | flat |
-| A Laravel backend | one PHP request per tab, every 2s | one, for every tab |
 
-- **Asks stop growing with tabs.** A thousand open tabs cost the store, or
-  your backend, one ask every two seconds instead of a thousand. On a backend
-  that answers each ask with a PHP request, this is the difference that
-  matters.
+- **Asks stop growing with tabs.** A thousand open tabs cost the store one ask
+  every two seconds instead of a thousand.
 - **Changes arrive at once without LISTEN.** D1 cannot announce a change.
   With the hub, `changed()` in any isolate - a webhook, an action - pokes the
   hub after the write, and every tab hears it immediately instead of at the
   next read.
-- **One listener.** A broadcast server or `wakeOn` listener runs in the hub,
+- **One listener.** A `wakeOn` listener runs in the hub,
   one connection for the deployment, rather than one per isolate that
   happens to hold a tab.
 
@@ -462,7 +448,7 @@ What it costs, and its limits:
   one. A site whose tabs connect faster than that should stay on the
   default flow, which spreads them across isolates.
 - **Versions still live in a shared store.** The hub holds the tabs, not the
-  versions: D1, your database or your backend still keeps them, so a hub that
+  versions: D1 or your database still keeps them, so a hub that
   restarts loses nothing.
 
 The forwarded requests carry a proof signed with a key made from
@@ -477,9 +463,7 @@ Where a response cannot stream at all, use `usePolling` instead.
 
 A shared store keeps one row per name. Your app owns the table: rsc-kit never
 creates, alters or migrates it at runtime - make it with your own migrations,
-in your own schema, with whatever your ORM calls these types. (Laravel ships
-one you publish into your own migrations, `--tag=rsc-migrations`; after that
-it is yours too.)
+in your own schema, with whatever your ORM calls these types.
 
 | Column | Type | |
 | --- | --- | --- |
@@ -496,12 +480,9 @@ CREATE TABLE rsc_versions (name VARCHAR(255) PRIMARY KEY, version BIGINT NOT NUL
 - **Extra columns are fine** - an `updated_at`, say - as long as each has a
   default: rsc-kit and the documented upserts write only `name` and `version`.
 - **Another name is fine:** `sqlVersions({ table })`, `postgresVersions(sql,
-  { table })`, Go's `SQLVersions{Table}`, Laravel's `RSC_VERSIONS_TABLE`.
+  { table })`.
 - **The NOTIFY channel** is `rsc_versions` whatever the table is called;
   `postgresVersions(sql, { channel })` changes it.
-- The same table works for Go's `SQLVersions` and Laravel's
-  `RSC_VERSIONS=database`, so a JavaScript app, a Go service and a PHP job
-  can share one.
 
 ## Cleaning up
 
@@ -529,8 +510,7 @@ the change.
 
 The rest clean up on their own: `memoryVersions()` forgets a name not changed
 in 30 days (`{ forgetAfter }`), the Redis example's keys expire, and the
-server forgets every name the moment no open tab is watching it. Laravel and
-Go have the same: `php artisan rsc:prune-versions` and `SQLVersions.Prune`.
+server forgets every name the moment no open tab is watching it.
 
 A store of your own bumps with `nextVersion(current)` from
 `@rsc-kit/core/changed` - never `+ 1`.
@@ -579,8 +559,7 @@ listens still finds out, but only on its next check, up to 30 seconds later
 value when the clock has not moved, so two writes in the same millisecond are
 still two changes. SQLite has no `OR` in a trigger event, so it takes one
 trigger per statement, with `MAX` for `GREATEST` and no notify — the store
-checks every second. The table is [the one above](#the-table), and Go's and
-Laravel's stores read the same one.
+checks every second. The table is [the one above](#the-table).
 
 **Poll, when nothing can say it.** A value with no writer you control and no
 table you can put a trigger on is [`usePolling`](/guides/queries#live-data)'s.
@@ -591,42 +570,37 @@ Delete from the data table and the trigger fires on the old row, which is why
 the function reads `OLD` for a delete. Test the trigger the way you would any
 other, with a write from a second connection and a tab left open.
 
-## Waking the renderer
+## Waking the server
 
-Whatever keeps the versions, the renderer has to learn *when* to ask which
-moved. Go holds the question until one does; a store that listens -
+Whatever keeps the versions, the server has to learn *when* to ask which
+moved. A store that listens -
 Postgres's LISTEN, Redis's pub/sub - wakes it; otherwise it asks on a timer.
 Anything else that can say "something changed" can wake it too:
 
 ```ts title="src/instrumentation.ts"
-import { listenToBroadcast, wakeOn } from '@rsc-kit/core/changed'
+import { wakeOn } from '@rsc-kit/core/changed'
 
 export function register() {
-  // A broadcast server - anything speaking the Pusher protocol.
-  wakeOn(listenToBroadcast({ url: process.env.RSC_BROADCAST_URL!, key: process.env.RSC_BROADCAST_KEY! }))
-
-  // Or a Redis channel your backend publishes to.
+  // A Redis channel another service publishes to.
   wakeOn((wake) => subscriber.subscribe('rsc:changed', wake))
 }
 ```
 
-`RSC_BROADCAST_URL` and `RSC_BROADCAST_KEY` in the renderer's environment do
-the first with no code. A wake carries nothing - no names, no data - so it
-can travel over a public channel: on a wake the renderer asks, as it always
+A wake carries nothing - no names, no data - so it can travel over a public
+channel: on a wake the server asks, as it always
 does, and the versions say which names moved for whom. With something to wake
-it, the renderer asks on its timer only every thirty seconds, as a safety net
+it, the server asks on its timer only every thirty seconds, as a safety net
 for a dropped connection. Listeners start with the first watching tab, never
 in a build.
 
 **Private data stays private.** A wake decides nothing about who sees what.
-On a wake the renderer asks which of *its tabs'* names moved - names each tab
+On a wake the server asks which of *its tabs'* names moved - names each tab
 got, signed, from its own render - and a tab that has one refreshes its
 section through its own visitor's session and guards. Ada's `inbox:7` is never
-a name Ben's tab holds, so a change to it never refreshes his page, broadcast
-or not. All a public channel shows a subscriber is that the app changed and
-when; if even that timing is sensitive, keep the wake on a channel only the
-renderer can reach - a Redis channel, through `wakeOn` - rather than a
-broadcast.
+a name Ben's tab holds, so a change to it never refreshes his page. All a
+public channel shows a subscriber is that the app changed and when; if even
+that timing is sensitive, keep the wake on a channel only the server can
+reach.
 
 ## The signing secret
 
@@ -639,8 +613,7 @@ the next and never refreshes:
 RSC_SIGNING_SECRET=… # the same on every instance: openssl rand -base64 32
 ```
 
-It is its own secret, with or without a backend - not the backend's
-`RSC_HOST_CALL_SECRET`, which authorises a different thing. In production, an
+It is its own secret. In production, an
 app that uses `refreshOn` without it refuses to serve, saying what to set: a
 random key per instance would fail silently.
 
@@ -692,10 +665,9 @@ filled per request. So the build does not need the secret.
   every tab; any other renders once per tab.
 - **On the server:** one ask of wherever the versions live, covering every tab
   that server holds - a thousand open tabs are one query, not a thousand. The
-  ask may wait up to five seconds for a change: a database with `listen`, or a
-  Go backend, answers the moment a version moves; a table without it is read
-  once a second while the ask waits; Laravel answers at once and is asked again
-  two seconds later. Plus one small read when each tab opens its stream.
+  ask may wait up to five seconds for a change: a database with `listen`
+  answers the moment a version moves; a table without it is read once a
+  second while the ask waits. Plus one small read when each tab opens its stream.
 
 Polling a section every two seconds instead costs a full render of it, per
 tab, every two seconds, whether anything changed or not. The trade is the open

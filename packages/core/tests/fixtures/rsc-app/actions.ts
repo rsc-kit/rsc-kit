@@ -62,16 +62,6 @@ export const upload = open.args(tuple('file', 'string')).handler(async ({ args: 
   }
 })
 
-// Calls back into the host, so a test can answer with a refusal and see what
-// the worker puts on the wire. PHP turns those frames into a 422, a redirect
-// or a 401 — none of which is reachable from an action that never asks.
-export const needsHost = open.args(tuple('string')).handler(async ({ args: [name] }) => {
-  return await (globalThis as never as { rpc: (fn: string, ...a: unknown[]) => Promise<unknown> }).rpc(
-    'checkAccess',
-    name,
-  )
-})
-
 // Reports how many copies of itself were running at once.
 //
 // Timing cannot answer this: a queue and a pool differ by a few hundred
@@ -119,10 +109,7 @@ export const createOrder = open.input(anyOrder as never).handler(async ({ input 
     )
   }
 
-  return await (globalThis as any).rpc('Orders.validate', {
-    name: read('name'),
-    quantity: read('quantity'),
-  })
+  return { order: { name: read('name'), quantity: Number(read('quantity')) } }
 })
 
 // A schema on an action: validated by the engine, on the server, with the
@@ -222,18 +209,5 @@ export const renameAfterRead = open.args(tuple('string')).handler(async ({ args:
   return { was, now: next }
 })
 
-/** The page this action was posted from, as a host call would carry it. */
-export const postedFromPage = open.handler(async () => {
-  const { actionPage } = await import('../../../src/request')
-
-  return { page: actionPage() }
-})
-
-/** Two host calls in one tick, as an action that reads and writes at once makes them. */
-export const twoCallsAtOnce = open.handler(async () => {
-  const rpc = (globalThis as never as { rpc: (fn: string, ...a: unknown[]) => Promise<unknown> }).rpc
-
-  await Promise.all([rpc('Registration.store'), rpc('Audit.write')])
-
-  return { done: true }
-})
+/** An action the host-guard-orders page shows, and only that page. */
+export const postedFromPage = open.handler(async () => ({ done: true }))

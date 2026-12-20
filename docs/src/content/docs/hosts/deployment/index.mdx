@@ -51,7 +51,7 @@ CMD ["bun", ".output/server/index.mjs"]
 The second stage carries `.output` and nothing else. On the docs application
 that is 1.0 MB, against 104 MB of `node_modules`.
 
-A production app ported from Next, with the same pages and backend, measured
+A production app ported from Next, with the same pages and data, measured
 this beside the Next image it replaced. Nothing was tuned for the numbers:
 
 | | Next | rsc-kit |
@@ -182,24 +182,12 @@ curl -s https://your-app.example.com/_rsc/health
 ```
 
 ```json
-{ "ok": true, "version": "08f805d3", "backend": "ok" }
+{ "ok": true }
 ```
 
-- **200**: up. `backend` is `"ok"` when the backend answered, `"none"` for an
-  app without one.
-- **503**: the backend didn't answer within 2 seconds. It is unreachable, or
-  refusing the secret.
-
-The reason and `backend` name the app's insides, so they go only to a probe
-that sends the host-call secret as `x-rsc-host-secret`. Anyone else gets
-`{ "ok": true }` or `{ "ok": false }` and the status, which is all a router
-needs. This isn't keyed on localhost: behind a reverse proxy on the same
-machine, every visitor is localhost.
-
-The backend check asks the route guards with none to run (every adapter
-passes an empty list). It runs no app code and reads no data, yet it proves
-the address, the network, the shared secret and the adapter. It is never
-cached, and `HEAD` answers with the status alone.
+It answers 200 once the server is listening and has loaded the app. It runs no
+app code and reads no data, it is never cached, and `HEAD` answers with the
+status alone.
 
 ## Streams and idle timeouts
 

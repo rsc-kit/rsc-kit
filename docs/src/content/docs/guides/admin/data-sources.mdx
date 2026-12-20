@@ -1,13 +1,13 @@
 ---
 title: Data sources
-description: Where an admin resource's rows live - five functions over a database, an ORM, a REST API, or a Laravel or Go backend.
+description: Where an admin resource's rows live - five functions over a database, an ORM or a REST API.
 sidebar:
   order: 3
 ---
 
 A data source is five functions, and
 [two more it may have](#two-more-when-a-table-is-big). The panel calls nothing
-else, so it is a database, an ORM, a REST API or a backend behind `rpc()` alike:
+else, so it is a database, an ORM or a REST API alike:
 
 ```ts title="src/admin/resources/customers.ts"
 import type { DataSource } from '@rsc-kit/press'
@@ -147,74 +147,29 @@ A list answers its page one of two ways, and the table pages to match:
   says nothing of how many. `null` is no page that way.
 
 A cursor suits a table too big to count, or a query that is cheap only by key -
-Laravel's `cursorPaginate`, a keyset query, an API that hands back a cursor.
+a keyset query, an API that hands back a cursor.
 The source is told the one it gave as `query.cursor`, absent on the first page,
 and reads that rather than `page`. A search, a filter or a sort starts again from
 the first page; paging keeps them.
 
 ```ts
 list: async (query) => {
-  const page = await rpc('Orders.list', query)
+  const after = query.cursor ? Number(query.cursor) : null
+  const rows = await db.query.orders.findMany({
+    where: after === null ? undefined : lt(orders.id, after),
+    orderBy: desc(orders.id),
+    limit: query.perPage + 1,
+  })
+  const more = rows.length > query.perPage
+  const page = rows.slice(0, query.perPage)
 
-  return { rows: page.data as Order[], next: page.next_cursor, prev: page.prev_cursor }
+  return { rows: page, next: more ? String(page.at(-1)!.id) : null, prev: null }
 },
 ```
-
-```php title="app/Rsc/Orders.php"
-public function list(array $query): CursorPaginator
-{
-    return Order::latest('id')->cursorPaginate($query['perPage'], cursor: $query['cursor'] ?? null);
-}
-```
-
-A method returning a paginator is typed as Laravel encodes it - `data`,
-`next_cursor` and `prev_cursor` from `cursorPaginate`, `data` and `total` from
-`paginate`, which is `{ rows: page.data as Order[], total: page.total }` - with
-its rows unknown, which the cast names (`rsc-kit/laravel` 0.19).
 
 Each resource chooses for itself, so one panel can have both. The dashboard
 shows a dash for a resource it cannot count - give its source a
 [`count`](#two-more-when-a-table-is-big) and it can.
-
-## A Laravel or Go backend
-
-On a backend the five functions are `rpc()` calls. The source runs in the
-renderer, in a page and in the panel's save, and both forward the visitor's
-cookie, so `auth()->user()` is them:
-
-```ts title="src/admin/resources/products.ts"
-const productsSource: DataSource<Product, Values> = {
-  list: (query) => rpc('Products.list', query),
-  find: (id) => rpc('Products.find', Number(id)),
-  create: (values) => rpc('Products.create', values),
-  update: (id, values) => rpc('Products.update', Number(id), values),
-  delete: (id) => rpc('Products.delete', Number(id)),
-}
-```
-
-```php title="app/Rsc/Products.php"
-public function list(array $query): LengthAwarePaginator
-{
-    return Product::query()
-        ->when($query['q'] ?? null, fn ($q, $search) => $q->where('name', 'like', "%{$search}%"))
-        ->when($query['sort'] ?? null, fn ($q, $sort) => $q->orderBy($sort, $query['dir']))
-        ->paginate($query['perPage'] ?? 1000, page: $query['page']);
-}
-
-public function create(StoreProduct $request): Product
-{
-    return Product::create($request->validated());
-}
-```
-
-The backend validates again, and its answer is the one that counts. A rule the
-schema cannot know - `unique:products,sku`, a stock check - comes back as a 422,
-and its messages show under the same fields as the schema's, with the form's
-values kept. Nothing to catch: the panel treats the backend's refusal and its
-own the same way.
-
-When the backend's own rules should draw the form, give the resource its
-actions instead: [The backend's actions as the form](/guides/admin/forms/#the-backends-actions-as-the-form).
 
 ## A source per tenant
 
@@ -222,7 +177,7 @@ Every call is told the tenant as `context.tenant`. A source over one table
 filters by it:
 
 ```ts
-list: (query, { tenant }) => rpc('Products.list', { ...query, team: tenant!.id }),
+list: (query, { tenant }) => listProducts({ ...query, team: tenant!.id }),
 ```
 
 For data already split by tenant before it reaches you - a database per team,

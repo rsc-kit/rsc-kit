@@ -1,14 +1,11 @@
 import { expect, test } from 'bun:test'
 import Form from '../../src/js/Form'
-import type { ActionResult, HostResult } from '../../src/action'
+import type { ActionResult } from '../../src/action'
 
 // Checked by tsc (bun run typecheck), not at runtime: what onSuccess is given.
 
 const never = async () => ({})
-const stub = never as unknown as {
-  (input?: Record<string, unknown>): Promise<HostResult<string>>
-  (form: FormData): Promise<void> & Promise<HostResult<string>>
-}
+const stub = never as unknown as (form: FormData) => Promise<ActionResult<string>>
 const jsAction = never as unknown as (form: FormData) => Promise<ActionResult<{ id: number }, { blockers: string[] }>>
 
 test("onSuccess's data is the action's own type once a redirect back is ruled out", () => {

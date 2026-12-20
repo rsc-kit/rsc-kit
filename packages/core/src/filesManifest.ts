@@ -3,8 +3,8 @@
 //
 // Everything under the public directory is answered by Nitro's static
 // handler before the request reaches the renderer: no middleware.ts, no
-// route.ts, no rscKit({ headers }) - those are a page's. A proxy, a CDN or a
-// PHP front controller serving these files itself only has to match what
+// route.ts, no rscKit({ headers }) - those are a page's. A proxy or a CDN
+// serving these files itself only has to match what
 // that handler sends, and the build already knows all of it: the files it
 // wrote, and the route rules Nitro serves them under (an asset directory's
 // maxAge is one, `/assets/**` immutable; the service worker's `max-age=0` is

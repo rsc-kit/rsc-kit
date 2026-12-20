@@ -58,7 +58,6 @@ const handler = () =>
   createRscHandler({
     engine: {
       manifest,
-      installHostFn: () => () => {},
       async runRouteMiddleware() {
         throw new NotFoundSignal()
       },

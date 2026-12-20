@@ -18,11 +18,7 @@ import type { RouteSegment } from '../../src/manifest'
 const s = (value: string): RouteSegment => ({ type: 'static', value })
 const p = (value: string): RouteSegment => ({ type: 'param', value })
 const all = (value: string): RouteSegment => ({ type: 'catchAll', value })
-const route = (
-  component: string,
-  segments: RouteSegment[],
-  guards: { middleware?: string[]; hostMiddleware?: string[] } = {},
-) => ({
+const route = (component: string, segments: RouteSegment[], guards: { middleware?: string[] } = {}) => ({
   component,
   segments,
   ...guards,
@@ -56,10 +52,10 @@ describe('edgeShells', () => {
     ).toEqual([])
   })
 
-  test('a guarded page is left out, by a middleware.ts or by the host', () => {
+  test('a guarded page is left out', () => {
     const routes = [
       route('app/admin/page', [s('admin')], { middleware: ['app/admin/middleware'] }),
-      route('app/billing/page', [s('billing')], { hostMiddleware: ['auth'] }),
+      route('app/billing/page', [s('billing')], { middleware: ['app/billing/middleware'] }),
       route('app/open/page', [s('open')]),
     ]
 
@@ -152,10 +148,10 @@ describe('edgeStatic', () => {
     expect(edgeStatic(results, routes, []).static).toEqual(['/', '/posts/a', '/posts/b'])
   })
 
-  test('leaves out a guarded page of either kind, a host-bound one, and anything not frozen', () => {
+  test('leaves out a guarded page, a host-bound one, and anything not frozen', () => {
     const routes = [
       route('app/admin/page', [s('admin')], { middleware: ['app/admin/middleware'] }),
-      route('app/billing/page', [s('billing')], { hostMiddleware: ['auth'] }),
+      route('app/billing/page', [s('billing')], { middleware: ['app/billing/middleware'] }),
       route('app/[domain]/page', [{ type: 'host', value: 'domain' } as RouteSegment]),
       route('app/feed/page', [s('feed')]),
     ]
@@ -201,7 +197,7 @@ describe('edgeGuarded', () => {
     const routes = [
       route('app/a/page', [s('a')], { middleware: ['app/middleware', 'app/a/middleware'] }),
       route('app/b/page', [s('b')], { middleware: ['app/middleware'] }),
-      route('app/c/page', [s('c')], { hostMiddleware: ['auth'] }),
+      route('app/c/page', [s('c')], { middleware: ['app/c/middleware'] }),
       route('app/d/page', [s('d')]),
     ]
     const results = [
@@ -211,7 +207,7 @@ describe('edgeGuarded', () => {
       frozen('app/d/page', '/d'),
     ]
 
-    expect(edgeGuarded(results, routes)).toEqual(['app/middleware (2)', "the host's auth (1)"])
+    expect(edgeGuarded(results, routes)).toEqual(['app/middleware (2)', 'app/c/middleware (1)'])
   })
 
   test('a page that would not have been listed anyway is not counted', () => {

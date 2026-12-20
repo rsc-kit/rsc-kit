@@ -114,7 +114,7 @@ lookup is an in-memory read. There is no distance to remove, so putting a second
 Worker in front of it adds a hop and buys nothing.
 
 This is for an origin the edge is actually *far from* — a VPS in one region, a
-container, a Laravel app behind a load balancer — where producing the shell
+container, an app behind a load balancer — where producing the shell
 costs a round trip plus render time that a cache hit removes entirely. If your
 origin is itself a Worker, skip this and serve directly.
 

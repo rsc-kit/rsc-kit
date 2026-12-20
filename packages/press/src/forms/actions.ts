@@ -80,7 +80,7 @@ export const keepFormUpload = pressAction
 /**
  * One submit for every blueprint's form, bound by its component:
  * submitForm.bind(null, 'contact', null) to create, or with the record's key
- * to update it. The blueprint's own schema - or the backend - is the check,
+ * to update it. The blueprint's own schema is the check,
  * on the server, every time: the browser's checks are a courtesy to the
  * visitor, and anyone can post without them, with any key. Public: a page's
  * form is for anyone who can see the page, and its blueprint's own create

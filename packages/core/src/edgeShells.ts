@@ -51,7 +51,6 @@ export interface ShellRoute {
   component: string
   segments: RouteSegment[]
   middleware?: readonly string[]
-  hostMiddleware?: readonly string[]
 }
 
 /**
@@ -72,7 +71,7 @@ export function edgeShells(
     const route = byComponent.get(component)
 
     if (!route) continue
-    if (route.middleware?.length || route.hostMiddleware?.length) continue
+    if (route.middleware?.length) continue
 
     // Bound from the request's host, which a path pattern cannot say: the
     // same pattern would match every tenant's page on every domain.
@@ -169,7 +168,7 @@ export function edgeStatic(
     const route = byComponent.get(result.component)
 
     if (!route) continue
-    if (route.middleware?.length || route.hostMiddleware?.length) continue
+    if (route.middleware?.length) continue
     if (route.segments.some((segment) => segment.type === 'host')) continue
     if (onSubdomain(route, subdomains)) continue
 
@@ -215,8 +214,7 @@ export function edgeGuarded(
     if (result.type !== 'frozen' && result.type !== 'shell') continue
 
     const route = byComponent.get(result.component)
-    const guard =
-      route?.middleware?.[0] ?? (route?.hostMiddleware?.length ? `the host's ${route.hostMiddleware[0]}` : null)
+    const guard = route?.middleware?.[0] ?? null
 
     if (guard) counts.set(guard, (counts.get(guard) ?? 0) + 1)
   }

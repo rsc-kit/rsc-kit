@@ -74,7 +74,6 @@ describe('renderFailureAdvice', () => {
       ]).message
 
     expect(refused(SENT)).toContain('"use client"')
-    expect(refused(SENT)).not.toContain('rpc(')
-    expect(refused('connect ECONNREFUSED')).toContain('await rpc(...)')
+    expect(refused('connect ECONNREFUSED')).toContain('await connection()')
   })
 })

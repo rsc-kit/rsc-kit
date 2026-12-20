@@ -7,8 +7,7 @@
 export const CHECK_FIELD = '$rsc:validate'
 
 /**
- * Laravel's matching for Precognition-Validate-Only: a field named exactly,
- * or by a pattern whose `*` stands for one segment - `items.*.name`. No
+ * Whether a field is one asked about: a field named exactly, or by a pattern whose `*` stands for one segment - `items.*.name`. No
  * patterns is every field.
  */
 export function fieldMatches(field: string, patterns: readonly string[]): boolean {

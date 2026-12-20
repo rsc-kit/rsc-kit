@@ -104,10 +104,6 @@ export async function POST(request: Request) {
 }
 ```
 
-With a Go or Laravel backend, the backend says it instead:
-[`reg.Changed(ctx, …)`](/hosts/go/data-changed) or
-[`Rsc::changed(…)`](/hosts/laravel/data-changed). The page is the same.
-
 Call it **after** the write commits. A tab asks for its section the moment it
 hears, and a render that runs before the commit reads the old data. The tab is
 then at the new version, so it won't ask again until the next change:
@@ -120,9 +116,6 @@ await db.transaction(async (tx) => {
 
 await changed(`agent:${row.agentId}:conversations`)   // here
 ```
-
-In Laravel, `DB::afterCommit(fn () => Rsc::changed(...))` does this inside a
-transaction.
 
 A change made where none of your code runs - in `psql`, a migration, another
 application - says nothing, and open tabs stay stale. A database trigger can
@@ -147,23 +140,23 @@ guards as the first one, so nobody sees another person's data through a name.
 ```tsx title="src/app/chats/[id]/messages.section.tsx"
 export default section('messages', async function Messages({ params }) {
   const { id } = await params
-  const messages = await rpc('Chats.messages', id)   // the backend checks the viewer is in it
+  const messages = await messagesFor(id)   // checks the viewer is in it
 
   return <Thread messages={messages} />
 }, { refreshOn: ({ params }) => [`conversation:${params.id}`] })
 ```
 
-```go
+```ts
 // Ada sends Ben a message.
-reg.Changed(ctx, "conversation:42", "inbox:"+ben.ID, "inbox:"+ada.ID)
+await changed('conversation:42', `inbox:${ben.id}`, `inbox:${ada.id}`)
 ```
 
-- Both have the conversation open, and each render asks `Chats.messages` as
+- Both have the conversation open, and each render asks `messagesFor` as
   its own visitor.
 - Ben's inbox and Ada's refresh. Nobody else's does: their pages were rendered
   with their own `inbox:` names.
 - Someone outside the conversation can't open the page, so their tab never
-  gets the name. The renderer signs the names a page hands out, and refuses a
+  gets the name. The server signs the names a page hands out, and refuses a
   name a browser makes up.
 
 A signed name expires after a day. A tab still open then renders its regions
@@ -220,8 +213,7 @@ export function register() {
 Every instance also needs the same `RSC_SIGNING_SECRET`.
 [Live data in production](/guides/live-data-in-production) covers MySQL,
 SQLite, Redis and ORMs, the table, connection poolers, Workers, and what it
-costs. With a Go or Laravel backend, the backend keeps the versions and you
-install nothing.
+costs.
 
 ## Sharing one render between tabs
 
@@ -237,9 +229,8 @@ The first tab's request renders it, and the others asking because of the same
 change get the same bytes. Each tab's guards still run on its own request, and
 a `refresh()` by hand or after an action always renders afresh.
 
-The shared render is nobody's, the way a [kept page](/guides/caching) is: its
-`rpc()` calls go to the backend with no cookie, so `auth()->user()` is null
-there, and a section that should show something to a signed-in visitor only
+The shared render is nobody's, the way a [kept page](/guides/caching) is: it
+reads no cookie, so no session is found there, and a section that should show something to a signed-in visitor only
 should not be shared. One that reads the visitor anyway - `cookies()`,
 `headers()` - is not shared: each tab renders its own, as if `shared` were
 not set, and the dev server says which read did it.

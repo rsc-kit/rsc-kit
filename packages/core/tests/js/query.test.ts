@@ -206,7 +206,6 @@ function hostWith(handleQuery?: unknown) {
   return createRscHandler({
     manifest: manifest(),
     engine: {
-      installHostFn() {},
       async handleRscStream() {
         return { stream: empty(), segmentDepth: 0 }
       },

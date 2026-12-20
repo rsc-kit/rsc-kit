@@ -20,19 +20,8 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { backendFromEnv, httpHostCalls, probeHostAction } from './hostCalls.js'
 import { ACTIONS_FILE, type ActionsFile } from './buildReport.js'
 import { configureChanged } from './changed.js'
-import { testHostFetch, type TestHost } from './testHost.js'
-
-export {
-  hostReply,
-  testChanges,
-  HOST_MIDDLEWARE,
-  type HostCallInput,
-  type HostHandler,
-  type TestHost,
-} from './testHost.js'
 
 export interface TestApp {
   /** A path, not a url. The origin is whatever the app was told it is. */
@@ -66,9 +55,7 @@ export interface TestApp {
    */
   markup(path: string, init?: RequestInit): Promise<string>
   /**
-   * Every action the app has and who may call it, backend ones included
-   * (their `file` is `"backend"`, their name the backend's own). Pins the
-   * public surface, so an action that became public is a failing test:
+   * Every action the app has and who may call it. Pins the public surface, so an action that became public is a failing test:
    *
    *     expect((await app.actions()).filter((a) => a.standing === 'public').map((a) => a.name))
    *       .toEqual(['subscribe'])
@@ -86,8 +73,7 @@ export interface TestApp {
    * `errored` is a check that threw something else - one that read `args`
    * and found none, say - which cannot pass for a check that refused. What
    * this does not prove: that the check is the right one. An owner check or a
-   * role is logic, and tested as logic. A backend's actions are asked of
-   * `host`, or of the backend the environment names; with neither, errored.
+   * role is logic, and tested as logic.
    */
   anonymous(): Promise<{ passed: string[]; refused: string[]; errored: string[] }>
   /** Where the build was read from, for a test that wants to look. */
@@ -97,7 +83,7 @@ export interface TestApp {
 /** One action, as `actions()` lists it. */
 export interface TestAction {
   name: string
-  /** Where it is written, from the project root; `"backend"` for a backend's. */
+  /** Where it is written, from the project root. */
   file: string
   /** `guarded`: a check runs before it. `public`: anyone may call it, on purpose. */
   standing: 'guarded' | 'public'
@@ -121,19 +107,6 @@ export interface TestAppOptions {
   build?: boolean
   /** The origin requests are made against. Nothing reads it; it is a url. */
   origin?: string
-  /**
-   * The backend, answered in the test: rpc() calls and host guards by name.
-   * The app reaches it through the same client it uses against a real one,
-   * so nothing listens and RSC_BACKEND is not called. See `hostReply`.
-   */
-  host?: TestHost
-  /**
-   * What answers a url this app does not own - a Go route, a Laravel page,
-   * /login - in place of the backend the app forwards it to. Handed the
-   * request as the backend would receive it. Without one, such a url is
-   * forwarded to RSC_BACKEND, and in a test that is usually a 502.
-   */
-  backend?: (request: Request) => Response | Promise<Response>
 }
 
 /**
@@ -393,8 +366,6 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const bundle = await built.get(root)!
   const entry = (await import(pathToFileURL(bundle).href)) as {
     default: (request: Request) => Promise<Response>
-    installHostFn?: (fn: (name: string, ...args: unknown[]) => Promise<unknown>) => () => void
-    installBackendForward?: (fn: ((request: Request) => Response | Promise<Response>) | null) => void
     probeActions?: (ids: string[]) => Promise<Record<string, 'passed' | 'refused' | 'errored'>>
   }
 
@@ -402,28 +373,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     throw new Error(`[rsc-kit] ${bundle} does not export a request handler.`)
   }
 
-  const host = options.host
-    ? httpHostCalls({
-        endpoint: 'http://test-host/__rsc/host-call',
-        secret: 'test',
-        fetch: testHostFetch(options.host),
-      })
-    : null
-
-  if (host && !entry.installHostFn) {
-    throw new Error(`[rsc-kit] ${bundle} cannot take a host. Rebuild against the current @rsc-kit/core.`)
-  }
-
   const fetch: TestApp['fetch'] = async (path, init) => {
     const request = new Request(new URL(path, origin), init)
-
-    // Per request, not once: the loaded bundle is shared by every app a
-    // run creates, and the host is this app's.
-    if (host) entry.installHostFn!(host)
-    if (options.backend && !entry.installBackendForward) {
-      throw new Error(`[rsc-kit] ${bundle} cannot take a backend. Rebuild against the current @rsc-kit/core.`)
-    }
-    entry.installBackendForward?.(options.backend ?? null)
 
     return staticFile(root, request) ?? entry.default(request)
   }
@@ -455,27 +406,15 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
         })),
     anonymous: async () => {
       const guarded = listed().filter((a) => a.standing === 'guarded')
-      const own = guarded.filter((a) => a.file !== 'backend')
-
-      if (own.length > 0 && !entry.probeActions) {
+      if (guarded.length > 0 && !entry.probeActions) {
         throw new Error(`[rsc-kit] ${bundle} cannot probe its actions. Rebuild against the current @rsc-kit/core.`)
       }
 
-      const probed = own.length > 0 ? await entry.probeActions!(own.map((a) => a.id)) : {}
-      const backend = options.host
-        ? { endpoint: 'http://test-host/__rsc/host-call', secret: 'test', fetch: testHostFetch(options.host) }
-        : backendFromEnv(process.env)
+      const probed = guarded.length > 0 ? await entry.probeActions!(guarded.map((a) => a.id)) : {}
       const out = { passed: [] as string[], refused: [] as string[], errored: [] as string[] }
 
       for (const action of guarded) {
-        const outcome =
-          action.file === 'backend'
-            ? backend
-              ? await probeHostAction(backend, action.name)
-              : 'errored'
-            : (probed[action.id] ?? 'errored')
-
-        out[outcome].push(action.name)
+        out[probed[action.id] ?? 'errored'].push(action.name)
       }
 
       return out

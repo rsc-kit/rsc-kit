@@ -97,42 +97,6 @@ too.
   [Authorization](/guides/authorization).
 </Aside>
 
-## Checking with the backend's rules
-
-When a backend action describes its input, `<Form>` checks it with no `schema`
-prop. The backend's rules and messages are the only copy, and the browser shows
-the same words a submit would:
-
-```tsx
-<Form action={store}>
-  {({ error }) => (
-    <>
-      <input name="email" />
-      {error('email') && <p className="error">{error('email')}</p>}
-    </>
-  )}
-</Form>
-```
-
-The backend writes the input's JSON Schema, with its own messages, under
-`schemas` in `rsc-host.json`. How:
-
-- **Laravel**: a form request's `schema()`, built with `Illuminate\JsonSchema`.
-  See [Checking a form in the browser with JSON Schema](/hosts/laravel/server-actions#checking-a-form-in-the-browser-with-json-schema).
-- **Go**: `CheckInBrowser`. See [Checking a form in the browser](/hosts/go/server-actions#checking-a-form-in-the-browser).
-- **Your own backend**: [Describing a form's input](/hosts/your-own-backend/server-actions#describing-a-forms-input).
-
-- Nothing is added to the page. Focusing a field loads a small index of the
-  actions that have schemas, and the first check loads that action's schema and
-  a 2.5 KB validator, [json-schema-to-standard](https://www.npmjs.com/package/json-schema-to-standard).
-  Both are cached files, shared by every page.
-- It works whether the form imports its action or is handed it by a server
-  component.
-- A blank field the schema doesn't require isn't posted. To the backend's rules
-  a blank optional field is absent, so posted as `""` it would fail a rule the
-  browser passed.
-- A `schema` prop, when there is one, is used instead.
-
 ## Validating in a server action
 
 Give the action the same schema with `.input()`. It runs before the handler,
@@ -156,8 +120,7 @@ turns a Standard Schema's issues into the same shape, with the field names the
 browser-side check uses.
 
 rsc-kit has no validation rules of its own. Deciding what is invalid is your
-code's job, or your backend's: a Laravel `FormRequest`'s 422 arrives as the
-same errors.
+code's job.
 
 ## Catching errors outside a form
 
@@ -172,6 +135,3 @@ const result = await createPost({ title, body });
 
 if (result.validationErrors) setErrors(result.validationErrors);
 ```
-
-A backend's generated stub answers the same way: a refused input is
-`result.validationErrors`, with the same fields.

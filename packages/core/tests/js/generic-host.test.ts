@@ -158,7 +158,16 @@ describe('a host that passes nothing', () => {
 })
 
 describe('an option a host driving the build once passed', () => {
-  const REMOVED = ['interceptManifestFile', 'routeConfig', 'packageAlias', 'devOrigin', 'staticPayloads']
+  const REMOVED = [
+    'interceptManifestFile',
+    'routeConfig',
+    'packageAlias',
+    'devOrigin',
+    'staticPayloads',
+    'backendPaths',
+    'hostManifest',
+    'hostGlobal',
+  ]
 
   const appRoot = () => {
     const root = mkdtempSync(join(tmpRoot(), 'removed-'))
@@ -249,7 +258,6 @@ describe('what the build produces', () => {
       hosts: [],
       // On unless the app says otherwise.
       identify: true,
-      backendPaths: [],
     })
 
     rmSync(root, { recursive: true, force: true })
@@ -360,7 +368,7 @@ describe('what the build produces', () => {
   })
 })
 
-describe('what the app imports but nobody writes', () => {
+describe('what the build writes for the app', () => {
   function appWith(files: Record<string, string>): string {
     const root = mkdtempSync(join(tmpRoot(), 'host-'))
 
@@ -371,601 +379,6 @@ describe('what the app imports but nobody writes', () => {
 
     return root
   }
-
-  test('renders the host functions as ordinary imports, one module per class', async () => {
-    // The app writes `import * as todos from './server-actions/todos'`, then
-    // todos.add, and never names the transport. Discovery belongs to the
-    // host - these are its functions - but the modules land beside the app's
-    // source, and that path is the build's.
-    const root = appWith({ 'src/app/page.tsx': 'export default function P() { return null }' })
-
-    await configFor({
-      projectRoot: root,
-      hostActions: {
-        todos: { add: 'Todos.add', remove: 'Todos.remove' },
-        'billing/invoices': { create: 'Invoices.create' },
-      },
-      hostStandings: { 'Todos.add': 'guarded', 'Todos.remove': 'guarded', 'Invoices.create': 'guarded' },
-    })
-
-    const module = readFileSync(join(root, 'src', 'server-actions', 'todos.ts'), 'utf-8')
-
-    expect(module).toStartWith('// @generated')
-    expect(module).toContain('\n"use server";\n')
-    expect(module).toContain('export async function add(...args: unknown[]) {')
-    expect(module).toContain('"Todos.add"')
-    expect(module).toContain('export async function remove')
-    // A class in a folder is a module in the same folder.
-    expect(readFileSync(join(root, 'src', 'server-actions', 'billing', 'invoices.ts'), 'utf-8')).toContain(
-      'export async function create',
-    )
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test('an __invoke is the default export, and a reserved name is still its own', async () => {
-    const root = appWith({ 'src/app/page.tsx': 'export default function P() { return null }' })
-
-    await configFor({
-      projectRoot: root,
-      hostActions: { 'send-invite': { default: 'SendInvite' }, orders: { delete: 'Orders.delete', new: 'Orders.new' } },
-      hostStandings: { SendInvite: 'guarded', 'Orders.delete': 'guarded', 'Orders.new': 'guarded' },
-    })
-
-    const invite = readFileSync(join(root, 'src', 'server-actions', 'send-invite.ts'), 'utf-8')
-    const orders = readFileSync(join(root, 'src', 'server-actions', 'orders.ts'), 'utf-8')
-
-    // Named after the module, so a stack trace says which.
-    expect(invite).toContain('async function sendInvite(...args: unknown[]) {')
-    expect(invite).toContain('export { sendInvite as default };')
-    expect(orders).toContain('async function _delete(...args: unknown[]) {')
-    expect(orders).toContain('export { _delete as delete, _new as new };')
-
-    const calls: unknown[][] = []
-    ;(globalThis as any).rpc = async (...args: unknown[]) => (calls.push(args), 'ok')
-
-    const sent = await import(join(root, 'src', 'server-actions', 'send-invite.ts'))
-    const removed = await import(join(root, 'src', 'server-actions', 'orders.ts'))
-
-    await sent.default('a@b.co')
-    await removed.delete(7)
-
-    expect(calls).toEqual([
-      ['SendInvite', 'a@b.co'],
-      ['Orders.delete', 7],
-    ])
-
-    delete (globalThis as any).rpc
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test('the actions the old way are named, not read as modules', async () => {
-    const root = appWith({
-      'src/app/page.tsx': 'export default function P() { return null }',
-      'rsc-host.json': JSON.stringify({ actions: { ordersCreate: 'Orders.create' }, functions: ['Orders.create'] }),
-    })
-
-    await expect(configFor({ projectRoot: root })).rejects.toThrow(/the old way .* update the backend's adapter/)
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test("the command that answers a build's calls is the manifest's, with the arguments it names", async () => {
-    const { buildCallsCommand } = await import('../../src/vite')
-    const command = ['php', 'artisan', 'rsc:host-manifest']
-
-    expect(buildCallsCommand({ command }, ['--calls'])?.command).toEqual([...command, '--calls'])
-    expect(buildCallsCommand({ command, cwd: '/srv/api' }, ['--calls'])?.cwd).toBe('/srv/api')
-    expect(buildCallsCommand({ command, calls: ['./api', '-calls'] }, ['--calls'])?.command).toEqual([
-      './api',
-      '-calls',
-    ])
-
-    // A backend that says nothing, one told not to be asked, one with no command.
-    expect(buildCallsCommand({ command }, null)).toBeNull()
-    expect(buildCallsCommand({ command, calls: false }, ['--calls'])).toBeNull()
-    expect(buildCallsCommand(undefined, ['--calls'])).toBeNull()
-  })
-
-  test('a page may await rpc() above every boundary where the build can ask, and not where it cannot', async () => {
-    const root = appWith({
-      'src/app/page.tsx': "export default async function P() { return <p>{String(await rpc('Posts.count'))}</p> }",
-    })
-    const writing = (manifest: object) => ({
-      command: [
-        process.execPath,
-        '-e',
-        `require('fs').writeFileSync('rsc-host.json', ${JSON.stringify(JSON.stringify(manifest))})`,
-      ],
-    })
-    const manifest = { actions: {}, functions: ['Posts.count'] }
-
-    await expect(configFor({ projectRoot: root, hostManifest: writing(manifest) })).rejects.toThrow(
-      'blocks before it can paint',
-    )
-    await configFor({ projectRoot: root, hostManifest: writing({ ...manifest, calls: ['--calls'] }) })
-    await expect(
-      configFor({
-        projectRoot: root,
-        hostManifest: { ...writing({ ...manifest, calls: ['--calls'], extra: 1 }), calls: false },
-      }),
-    ).rejects.toThrow('blocks before it can paint')
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test('a manifest whose "calls" is not a list of arguments is refused', () => {
-    const root = appWith({
-      'src/app/page.tsx': 'export default function P() { return null }',
-      'rsc-host.json': JSON.stringify({ actions: {}, functions: [], calls: '--calls' }),
-    })
-
-    expect(() => rscKitFor({ projectRoot: root })).toThrow('"calls" must be the arguments')
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test("an old manifest the backend's command is about to rewrite is not refused", async () => {
-    // Upgrading: rsc-host.json is still the old shape when the plugin is made,
-    // and the command that replaces it runs a moment later.
-    const root = appWith({
-      'src/app/page.tsx': 'export default function P() { return null }',
-      'rsc-host.json': JSON.stringify({ actions: { ordersCreate: 'Orders.create' }, functions: ['Orders.create'] }),
-    })
-    const write = `require('fs').writeFileSync('rsc-host.json', JSON.stringify({ actions: { orders: { create: 'Orders.create' } }, functions: ['Orders.create'], standings: { 'Orders.create': 'guarded' } }))`
-
-    await configFor({ projectRoot: root, hostManifest: { command: [process.execPath, '-e', write] } })
-
-    expect(readFileSync(join(root, 'src', 'server-actions', 'orders.ts'), 'utf-8')).toContain(
-      'export async function create',
-    )
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test('a module the backend no longer has is removed, and a file the app wrote is not', async () => {
-    const root = appWith({
-      'src/app/page.tsx': 'export default function P() { return null }',
-      'src/server-actions.generated.ts':
-        '"use server";\n// @generated — do not edit.\nexport async function ordersCreate() {}',
-      'src/server-actions/gone.ts': '// @generated — do not edit.\n"use server";\nexport async function stale() {}',
-      'src/server-actions/old/deep.ts': '// @generated — do not edit.\n"use server";\nexport async function stale() {}',
-      'src/server-actions/mine.ts': '"use server";\nexport async function mine() {}',
-    })
-
-    await configFor({
-      projectRoot: root,
-      hostActions: { orders: { create: 'Orders.create' } },
-      hostStandings: { 'Orders.create': 'guarded' },
-    })
-
-    expect(existsSync(join(root, 'src', 'server-actions.generated.ts'))).toBe(false)
-    expect(existsSync(join(root, 'src', 'server-actions', 'gone.ts'))).toBe(false)
-    expect(existsSync(join(root, 'src', 'server-actions', 'old'))).toBe(false)
-    expect(existsSync(join(root, 'src', 'server-actions', 'mine.ts'))).toBe(true)
-    expect(existsSync(join(root, 'src', 'server-actions', 'orders.ts'))).toBe(true)
-
-    // In the way of one the backend has: named, not written over.
-    await expect(
-      configFor({
-        projectRoot: root,
-        hostActions: { mine: { go: 'Mine.go' } },
-        hostStandings: { 'Mine.go': 'public' },
-      }),
-    ).rejects.toThrow(/is the app's/)
-
-    // And one with no standing is not written at all.
-    await expect(
-      configFor({ projectRoot: root, hostActions: { orders: { create: 'Orders.create' } } }),
-    ).rejects.toThrow(/rscKit\(\{ hostStandings \}\) has no standing for Orders.create/)
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test('reads the actions and the function names from rsc-host.json, and types rpc() with the names', async () => {
-    const root = appWith({
-      'src/app/page.tsx': 'export default function P() { return null }',
-      'rsc-host.json': JSON.stringify({
-        actions: { orders: { create: 'Orders.create' } },
-        standings: { 'Orders.create': 'guarded' },
-        functions: ['Orders.recent', 'Orders.create', '__rsc.middleware'],
-      }),
-    })
-
-    await configFor({ projectRoot: root })
-
-    expect(readFileSync(join(root, 'src', 'server-actions', 'orders.ts'), 'utf-8')).toContain(
-      'export async function create',
-    )
-
-    const types = readFileSync(join(root, '.rsc-kit', 'rsc-env.d.ts'), 'utf-8')
-
-    // Sorted, and without the engine's reserved guard call.
-    expect(types).toContain('type RscHostFunction =\n  | "Orders.create"\n  | "Orders.recent";')
-    expect(types).toContain('declare function rpc<T = unknown>(name: RscHostFunction, ...args: unknown[]): Promise<T>;')
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test('an action the backend described is indexed for the browser, and only then does the entry look', async () => {
-    const schema = { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] }
-    const root = appWith({
-      'src/app/page.tsx': 'export default function P() { return null }',
-      'rsc-host.json': JSON.stringify({
-        actions: { signup: { store: 'Signup.store', update: 'Signup.update' } },
-        standings: { 'Signup.store': 'guarded', 'Signup.update': 'public' },
-        functions: ['Signup.store', 'Signup.update'],
-        schemas: { 'Signup.store': { schema, messages: { name: { required: 'The name field is required.' } } } },
-      }),
-    })
-
-    const { rscKit } = await import('../../src/vite')
-    const plugins = rscKit({ projectRoot: root } as never) as any[]
-
-    await plugins.find((p) => p.name === 'rsc-kit').config({}, { command: 'build', mode: 'production' })
-
-    const entry = readFileSync(join(root, '.rsc-kit', '.gen', 'entry.browser.tsx'), 'utf-8')
-
-    expect(entry).toContain('setFormSchemas(() => import("virtual:rsc-kit/form-schemas"))')
-
-    const schemas = plugins.find((p) => p.name === 'rsc-kit:form-schemas')
-    const index = schemas.load(schemas.resolveId('virtual:rsc-kit/form-schemas'))
-
-    // The stub itself, so the browser holds the same reference a form does;
-    // and only the export with a schema.
-    expect(index).toContain(join(root, 'src', 'server-actions', 'signup.ts'))
-    expect(index).toContain('[__s0["store"], () => import("virtual:rsc-kit/form-schema/Signup.store")]')
-    expect(index).not.toContain('update')
-
-    const chunk = schemas.load(schemas.resolveId('virtual:rsc-kit/form-schema/Signup.store'))
-
-    expect(JSON.parse(chunk.replace('export default ', ''))).toEqual({
-      schema,
-      messages: { name: { required: 'The name field is required.' } },
-    })
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test('an app whose backend described nothing has the entry it had', async () => {
-    const root = appWith({
-      'src/app/page.tsx': 'export default function P() { return null }',
-      'rsc-host.json': JSON.stringify({
-        actions: { signup: { store: 'Signup.store' } },
-        standings: { 'Signup.store': 'guarded' },
-        functions: ['Signup.store'],
-        schemas: [],
-      }),
-    })
-
-    await configFor({ projectRoot: root })
-
-    expect(readFileSync(join(root, '.rsc-kit', '.gen', 'entry.browser.tsx'), 'utf-8')).not.toContain('formSchemas')
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test.each([
-    [{ 'Nope.store': { schema: {} } }, 'not one of the backend'],
-    [{ 'Signup.store': { schema: 'object' } }, 'must be { schema'],
-    [{ 'Signup.store': { schema: {}, messages: { name: { required: 3 } } } }, 'must map a field'],
-    [['Signup.store'], 'must map a function name'],
-  ])('a schema the browser could not check is refused: %j', (schemas, message) => {
-    const root = appWith({
-      'src/app/page.tsx': 'export default function P() { return null }',
-      'rsc-host.json': JSON.stringify({
-        actions: { signup: { store: 'Signup.store' } },
-        standings: { 'Signup.store': 'guarded' },
-        functions: ['Signup.store'],
-        schemas,
-      }),
-    })
-
-    expect(() => rscKitFor({ projectRoot: root })).toThrow(message)
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test('a function that says where it is written is what the editor goes to', async () => {
-    const root = appWith({
-      'src/app/page.tsx': 'export default function P() { return null }',
-      'app/Rsc/LoginPage.php':
-        '<?php\n\nnamespace App\\Rsc;\n\nclass LoginPage\n{\n    public function props(): array { return []; }\n}\n',
-      'rsc-host.json': JSON.stringify({
-        functions: ['Closure.only', 'LoginPage.props', 'Orders.find', 'Orders.recent'],
-        types: {
-          'LoginPage.props': { params: [] },
-          'Closure.only': { params: [] },
-          'Orders.find': { params: [] },
-          'Orders.recent': { params: [] },
-        },
-        sources: {
-          'LoginPage.props': { file: 'app/Rsc/LoginPage.php', line: 7, name: 'App\\Rsc\\LoginPage::props' },
-          'Orders.recent': { file: 'app/Rsc/Orders.php', line: 40 },
-          'Orders.find': { file: 'app/Rsc/Orders.php', line: 12 },
-          // Nowhere to go: left out, and not a reason to fail.
-          'Closure.only': { file: 'routes/web.php', line: 0 },
-        },
-      }),
-    })
-
-    await configFor({ projectRoot: root })
-
-    const types = readFileSync(join(root, '.rsc-kit', 'rsc-env.d.ts'), 'utf-8')
-
-    expect(types).toContain(
-      '/** App\\Rsc\\LoginPage::props in app/Rsc/LoginPage.php */\ndeclare function rpc<T = void>(name: "LoginPage.props")',
-    )
-    expect(types).toContain('//# sourceMappingURL=rsc-env.d.ts.map')
-    expect(types).not.toContain('routes/web.php')
-
-    // Read by the same decoder TypeScript's positions come from, not by eye.
-    const map = new SourceMap(JSON.parse(readFileSync(join(root, '.rsc-kit', 'rsc-env.d.ts.map'), 'utf-8')))
-    const lines = types.split('\n')
-    const goesTo = (name: string) => {
-      const line = lines.findIndex((l) => l.startsWith('declare function rpc') && l.includes(`"${name}"`))
-      const entry = map.findEntry(line, lines[line]!.indexOf('rpc')) as {
-        originalSource?: string
-        originalLine?: number
-        generatedLine?: number
-      }
-
-      return entry.generatedLine === line ? [entry.originalSource, entry.originalLine! + 1] : null
-    }
-
-    expect(goesTo('LoginPage.props')).toEqual(['../app/Rsc/LoginPage.php', 7])
-    expect(goesTo('Orders.find')).toEqual(['../app/Rsc/Orders.php', 12])
-    expect(goesTo('Orders.recent')).toEqual(['../app/Rsc/Orders.php', 40])
-    expect(goesTo('Closure.only')).toBeNull()
-
-    // A backend that stops saying leaves no map behind to go to.
-    writeFileSync(
-      join(root, 'rsc-host.json'),
-      JSON.stringify({ functions: ['LoginPage.props'], types: { 'LoginPage.props': { params: [] } } }),
-    )
-    await configFor({ projectRoot: root })
-
-    expect(existsSync(join(root, '.rsc-kit', 'rsc-env.d.ts.map'))).toBe(false)
-    expect(readFileSync(join(root, '.rsc-kit', 'rsc-env.d.ts'), 'utf-8')).not.toContain('sourceMappingURL')
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test('without function names, rpc() takes any string', async () => {
-    const root = appWith({
-      'src/app/page.tsx': 'export default function P() { return null }',
-      'rsc-host.json': JSON.stringify({ actions: [] }),
-    })
-
-    await configFor({ projectRoot: root })
-
-    expect(readFileSync(join(root, '.rsc-kit', 'rsc-env.d.ts'), 'utf-8')).toContain('(name: string, ...args')
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test('the old rsc-host-actions.json is refused, naming its replacement', async () => {
-    const root = appWith({
-      'src/app/page.tsx': 'export default function P() { return null }',
-      'rsc-host-actions.json': '{}',
-    })
-
-    expect(() => rscKitFor({ projectRoot: root })).toThrow('rsc-host.json')
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test("hostManifest runs the backend's command first, and a build fails when it does", async () => {
-    const root = appWith({ 'src/app/page.tsx': 'export default function P() { return null }' })
-    const write = `require('fs').writeFileSync('rsc-host.json', JSON.stringify({ actions: { ping: { it: 'Ping.it' } }, functions: ['Ping.it'], standings: { 'Ping.it': 'guarded' } }))`
-
-    await configFor({ projectRoot: root, hostManifest: { command: [process.execPath, '-e', write] } })
-
-    expect(readFileSync(join(root, '.rsc-kit', 'rsc-env.d.ts'), 'utf-8')).toContain('| "Ping.it";')
-    expect(readFileSync(join(root, 'src', 'server-actions', 'ping.ts'), 'utf-8')).toContain('function it')
-
-    await expect(
-      configFor({ projectRoot: root, hostManifest: { command: [process.execPath, '-e', 'process.exit(3)'] } }),
-    ).rejects.toThrow('manifest command failed')
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test('a typed backend function is typed in rpc() and in its stub, which sends a form as its fields', async () => {
-    const root = appWith({
-      'src/app/page.tsx': 'export default function P() { return null }',
-      'rsc-host.json': JSON.stringify({
-        actions: { orders: { create: 'Orders.create' } },
-        standings: { 'Orders.create': 'guarded' },
-        functions: ['Orders.create', 'Orders.recent', 'Legacy.read'],
-        types: {
-          'Orders.create': {
-            params: [{ $ref: '#/defs/NewOrder' }],
-            result: { $ref: '#/defs/Order' },
-          },
-          'Orders.recent': {
-            params: [{ anyOf: [{ type: 'integer' }, { type: 'null' }] }],
-            optional: 1,
-            result: { type: 'array', items: { $ref: '#/defs/Order' } },
-          },
-        },
-        defs: {
-          NewOrder: {
-            type: 'object',
-            properties: {
-              name: { type: 'string' },
-              qty: { type: 'integer' },
-              gift: { type: 'boolean' },
-              tags: { type: 'array', items: { type: 'string' } },
-            },
-            required: ['name', 'qty'],
-          },
-          Order: {
-            type: 'object',
-            properties: {
-              id: { type: 'integer' },
-              note: { type: 'string' },
-              status: { type: 'string', enum: ['open', 'closed'] },
-            },
-            required: ['id'],
-          },
-        },
-      }),
-    })
-
-    await configFor({ projectRoot: root })
-
-    const types = readFileSync(join(root, '.rsc-kit', 'rsc-env.d.ts'), 'utf-8')
-
-    expect(types).toContain('interface NewOrder { name: string; qty: number; gift?: boolean; tags?: Array<string> }')
-    expect(types).toContain('status?: "open" | "closed"')
-    expect(types).toContain(
-      'declare function rpc<T = Array<RscHost.Order>>(name: "Orders.recent", arg1?: number | null): Promise<T>;',
-    )
-    // A name with no type keeps the untyped call.
-    expect(types).toContain('  | "Legacy.read";')
-
-    const stub = readFileSync(join(root, 'src', 'server-actions', 'orders.ts'), 'utf-8')
-
-    expect(stub).toContain('export async function create(arg1: RscHost.NewOrder): Promise<HostResult<RscHost.Order>>;')
-    // The form overload names the struct's fields, so a form's action closes error() to them.
-    expect(stub).toContain(
-      'export function create(form: FormFields<"name" | "qty" | "gift" | "tags" | `tags.${number}`>): Promise<void> & Promise<HostResult<RscHost.Order>>;',
-    )
-
-    // Run it: a form becomes the first parameter, coerced by its schema.
-    const calls: unknown[][] = []
-    ;(globalThis as any).rpc = async (...args: unknown[]) => (calls.push(args), { id: 1 })
-
-    const module = await import(join(root, 'src', 'server-actions', 'orders.ts'))
-    const form = new FormData()
-
-    form.append('name', 'crate')
-    form.append('qty', '3')
-    form.append('tags', 'a')
-    form.append('tags', 'b')
-    form.append('$ACTION_ID_x', '')
-
-    // Answered as an action built on the client is: the value is the data.
-    expect(await module.create(form)).toEqual({ data: { id: 1 } })
-    await module.create({ name: 'direct', qty: 1 })
-
-    expect(calls[0]).toEqual(['Orders.create', { name: 'crate', qty: 3, tags: ['a', 'b'], gift: false }])
-    expect(calls[1]).toEqual(['Orders.create', { name: 'direct', qty: 1 }])
-
-    delete (globalThis as any).rpc
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  // `func(ctx, team string, in NewApp)`: the team is not the form's. Bound with
-  // stub.bind(null, team), React calls the action with (team, formData), and the form
-  // fills the parameter it lands on - the struct - not the first.
-  test("a team-scoped stub takes a form after its bound arguments, and names the struct's fields", async () => {
-    const root = appWith({
-      'src/app/page.tsx': 'export default function P() { return null }',
-      'rsc-host.json': JSON.stringify({
-        actions: { apps: { create: 'Apps.create' } },
-        standings: { 'Apps.create': 'guarded' },
-        functions: ['Apps.create'],
-        types: {
-          'Apps.create': {
-            params: [{ type: 'string' }, { $ref: '#/defs/NewApp' }],
-            optional: 0,
-            result: { type: 'string' },
-          },
-        },
-        defs: {
-          NewApp: {
-            type: 'object',
-            properties: {
-              name: { type: 'string' },
-              replicas: { type: 'integer' },
-              repo: { type: 'object', properties: { url: { type: 'string' } } },
-            },
-          },
-        },
-      }),
-    })
-
-    await configFor({ projectRoot: root })
-
-    const stub = readFileSync(join(root, 'src', 'server-actions', 'apps.ts'), 'utf-8')
-
-    // Typed, positional.
-    expect(stub).toContain(
-      'export async function create(arg1: string, arg2: RscHost.NewApp): Promise<HostResult<string>>;',
-    )
-    // The overload bind() reads is last: the leading parameter, then the form.
-    expect(stub).toContain(
-      'export function create(arg1: string, form: FormFields<"name" | "replicas" | "repo" | "repo.url">): Promise<void> & Promise<HostResult<string>>;',
-    )
-
-    const calls: unknown[][] = []
-    ;(globalThis as any).rpc = async (...args: unknown[]) => (calls.push(args), 'ok')
-
-    const module = await import(join(root, 'src', 'server-actions', 'apps.ts'))
-    const form = new FormData()
-
-    form.append('name', 'blog')
-    form.append('replicas', '2')
-    form.append('$ACTION_REF_1', '')
-
-    // What React calls after stub.bind(null, 'team-1'): the bound argument, then the form.
-    await module.create.bind(null, 'team-1')(form)
-    // Called directly, as before.
-    await module.create('team-1', { name: 'direct', replicas: 1 })
-
-    expect(calls[0]).toEqual(['Apps.create', 'team-1', { name: 'blog', replicas: 2 }])
-    expect(calls[1]).toEqual(['Apps.create', 'team-1', { name: 'direct', replicas: 1 }])
-
-    delete (globalThis as any).rpc
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test('typegen --check names a committed manifest the backend has moved on from, and changes nothing', async () => {
-    const root = mkdtempSync(join(tmpRoot(), 'check-'))
-    const manifest = (functions: string[]) => JSON.stringify({ actions: {}, functions })
-
-    mkdirSync(join(root, 'src', 'app'), { recursive: true })
-    writeFileSync(join(root, 'src', 'app', 'page.tsx'), 'export default function P() { return null }')
-    writeFileSync(join(root, 'package.json'), '{"type":"module"}')
-    // The backend, as far as the build can tell: a command that writes the manifest.
-    writeFileSync(join(root, 'backend.json'), manifest(['Orders.recent', 'Orders.find']))
-    writeFileSync(
-      join(root, 'vite.config.mjs'),
-      `import { rscKit } from ${JSON.stringify(join(packageRoot, 'src/vite.ts'))}\n` +
-        `export default { plugins: [rscKit({ projectRoot: ${JSON.stringify(root)}, hostManifest: { command: [${JSON.stringify(process.execPath)}, '-e', "require('fs').copyFileSync('backend.json', 'rsc-host.json')"] } })] }\n`,
-    )
-
-    const { typegen } = await import('../../src/typegen')
-
-    // Written, as an app would commit it.
-    await typegen(root)
-    expect(await typegen(root, true)).toEqual([])
-
-    // Lines move with every edit in the backend. Not stale: nothing the app
-    // is built from changed.
-    writeFileSync(
-      join(root, 'backend.json'),
-      JSON.stringify({
-        ...JSON.parse(manifest(['Orders.recent', 'Orders.find'])),
-        sources: { 'Orders.find': { file: 'orders.go', line: 9 } },
-      }),
-    )
-    expect(await typegen(root, true)).toEqual([])
-
-    // The backend gains a function; what is committed is now stale.
-    writeFileSync(join(root, 'backend.json'), manifest(['Orders.recent', 'Orders.find', 'Orders.cancel']))
-    const committed = readFileSync(join(root, 'rsc-host.json'), 'utf-8')
-    const stale = (await typegen(root, true)).map((f) => f.slice(root.length + 1))
-
-    expect(stale).toContain('rsc-host.json')
-    expect(stale).toContain('.rsc-kit/rsc-env.d.ts')
-    // And put back as it was: a check changes nothing.
-    expect(readFileSync(join(root, 'rsc-host.json'), 'utf-8')).toBe(committed)
-
-    rmSync(root, { recursive: true, force: true })
-  }, 120_000)
 
   // A dev server holds the app's lock, and an agent or CI runs a typecheck
   // beside it. typegen is no second dev server: it writes the types and
@@ -1003,73 +416,6 @@ describe('what the app imports but nobody writes', () => {
     rmSync(root, { recursive: true, force: true })
   }, 60_000)
 
-  test('make:form takes the name rpc() uses, and imports the action from its class module', async () => {
-    const root = mkdtempSync(join(tmpRoot(), 'form-'))
-    const manifest = {
-      actions: {
-        contact: { send: 'Contact.send' },
-        orders: { delete: 'Orders.delete' },
-        'send-invite': { default: 'SendInvite' },
-      },
-      standings: { 'Contact.send': 'public', 'Orders.delete': 'guarded', SendInvite: 'guarded' },
-      functions: ['Contact.send', 'Orders.delete', 'SendInvite'],
-    }
-
-    mkdirSync(join(root, 'src', 'app'), { recursive: true })
-    writeFileSync(join(root, 'src', 'app', 'page.tsx'), 'export default function P() { return null }')
-    writeFileSync(join(root, 'package.json'), '{"type":"module"}')
-    writeFileSync(join(root, 'backend.json'), JSON.stringify(manifest))
-    writeFileSync(
-      join(root, 'vite.config.mjs'),
-      `import { rscKit } from ${JSON.stringify(join(packageRoot, 'src/vite.ts'))}\n` +
-        `export default { plugins: [rscKit({ projectRoot: ${JSON.stringify(root)}, hostManifest: { command: [${JSON.stringify(process.execPath)}, '-e', "require('fs').copyFileSync('backend.json', 'rsc-host.json')"] } })] }\n`,
-    )
-
-    const { makeForm } = await import('../../src/typegen')
-    const read = async (action: string) => readFileSync(await makeForm(root, action), 'utf-8')
-
-    // The form is contact, so the action keeps its own name, send.
-    const contact = await read('Contact.send')
-
-    expect(contact).toContain("import { send } from '../server-actions/contact'")
-    expect(contact).toContain('export const contact = defineBlueprint({')
-    expect(contact).toContain('actions: { create: send },')
-
-    // A word JavaScript keeps is imported under another.
-    expect(await read('Orders.delete')).toContain("import { delete as deleteAction } from '../server-actions/orders'")
-    // An __invoke is the module's default.
-    expect(await read('SendInvite')).toContain("import sendInviteAction from '../server-actions/send-invite'")
-
-    await expect(makeForm(root, 'contactSend')).rejects.toThrow('It has: Contact.send, Orders.delete, SendInvite.')
-
-    rmSync(root, { recursive: true, force: true })
-  }, 120_000)
-
-  test('every module imports the one hostAction, and only the types its stubs name', async () => {
-    const root = appWith({ 'src/app/page.tsx': 'export default function P() { return null }' })
-
-    await configFor({
-      projectRoot: root,
-      hostActions: { a: { default: 'A' }, b: { save: 'B.save', drop: 'B.drop' } },
-      hostStandings: { A: 'public', 'B.save': 'guarded', 'B.drop': 'guarded' },
-    })
-
-    for (const module of ['a', 'b']) {
-      const stub = readFileSync(join(root, 'src', 'server-actions', module + '.ts'), 'utf-8')
-
-      expect(stub.startsWith('// @generated')).toBe(true)
-      expect(stub).toContain(
-        '"use server";\n\nimport { hostAction, markHostAction } from "@rsc-kit/core/internal/form-args";',
-      )
-      expect(stub).not.toContain('function hostAction')
-      // Nothing described, so no stub names a type; an unused import fails
-      // an app that typechecks with noUnusedLocals.
-      expect(stub).not.toContain('import type')
-    }
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
   test('an export a comment or a string mentions is not one the entry imports', async () => {
     const root = appWith({
       'src/app/layout.tsx':
@@ -1099,28 +445,6 @@ describe('what the app imports but nobody writes', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
-  test('calls the global the host said it installs', async () => {
-    // A renamed global is invisible at build time: the stub goes on calling
-    // the old name and only the browser finds out. One name, one place.
-    const root = appWith({ 'src/app/page.tsx': 'export default function P() { return null }' })
-
-    await configFor({
-      projectRoot: root,
-      hostGlobal: 'callHost',
-      hostActions: { a: { default: 'A' } },
-      hostStandings: { A: 'public' },
-    })
-
-    expect(readFileSync(join(root, 'src', 'server-actions', 'a.ts'), 'utf-8')).toContain(
-      'return await hostAction("callHost", "A", args, []);',
-    )
-    expect(readFileSync(join(root, '.rsc-kit', 'rsc-env.d.ts'), 'utf-8')).toContain(
-      'declare function callHost<T = unknown>',
-    )
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
   test('writes the routes it found as a type the app can be checked against', async () => {
     const root = appWith({
       'src/app/page.tsx': 'export default function P() { return null }',
@@ -1142,87 +466,6 @@ describe('what the app imports but nobody writes', () => {
     // *replaces* @rsc-kit/core/routes instead of augmenting it — Route and
     // route() vanish from it and nothing says why.
     expect(types).toContain('export {}')
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test("writes the backend's prefixes as a type, so a link to one needs no cast", async () => {
-    const root = appWith({ 'src/app/page.tsx': 'export default function P() { return null }' })
-
-    await configFor({ projectRoot: root, backendPaths: ['/gitlab', '/auth/'] })
-
-    const types = readFileSync(join(root, '.rsc-kit', 'rsc-routes.d.ts'), 'utf-8')
-
-    expect(types).toContain('interface RegisterBackend {')
-    expect(types).toContain('| "/gitlab"')
-    expect(types).toContain('| "/auth"')
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test('a dynamic backend path is typed as any string there, left out of the proxy list, and refuses a page it covers', async () => {
-    const root = appWith({
-      'src/app/page.tsx': 'export default function P() { return null }',
-      'src/app/login/page.tsx': 'export default function P() { return null }',
-    })
-
-    await configFor({ projectRoot: root, backendPaths: ['/auth', '/login/[provider]'] })
-
-    expect(readFileSync(join(root, '.rsc-kit', 'rsc-routes.d.ts'), 'utf-8')).toContain('| `/login/${string}`')
-    expect(JSON.parse(readFileSync(join(root, '.rsc-kit', 'routes.json'), 'utf-8')).build.backendPaths).toEqual([
-      '/auth',
-    ])
-
-    // What the server entry tests a url with, as it was written into it.
-    const entry = readFileSync(join(root, '.rsc-kit', '.gen', 'entry.rsc.tsx'), 'utf-8')
-    const written = /const BACKEND_PATHS: RegExp\[\] = (\[.*\])\.map/.exec(entry)
-    const paths = (JSON.parse(written![1]) as string[]).map((source) => new RegExp(source))
-    const toBackend = (url: string) => paths.some((path) => path.test(url))
-
-    expect(toBackend('/login/google/callback')).toBe(true)
-    expect(toBackend('/auth')).toBe(true)
-    expect(toBackend('/login')).toBe(false)
-    expect(toBackend('/authors')).toBe(false)
-
-    const covered = appWith({
-      'src/app/login/page.tsx': 'export default function P() { return null }',
-      'src/app/login/forgot/page.tsx': 'export default function P() { return null }',
-    })
-
-    await expect(configFor({ projectRoot: covered, backendPaths: ['/login/[provider]'] })).rejects.toThrow(
-      'takes /login/forgot',
-    )
-
-    rmSync(root, { recursive: true, force: true })
-    rmSync(covered, { recursive: true, force: true })
-  })
-
-  // For a proxy in front, which sends these straight to the backend instead of
-  // through the renderer. [] when none, so "none" reads apart from "too old".
-  test("lists the backend's prefixes in routes.json, and [] when none is named", async () => {
-    const named = appWith({ 'src/app/page.tsx': 'export default function P() { return null }' })
-
-    await configFor({ projectRoot: named, backendPaths: ['/gitlab', '/auth/'] })
-    expect(JSON.parse(readFileSync(join(named, '.rsc-kit', 'routes.json'), 'utf-8')).build.backendPaths).toEqual([
-      '/gitlab',
-      '/auth',
-    ])
-
-    const none = appWith({ 'src/app/page.tsx': 'export default function P() { return null }' })
-
-    await configFor({ projectRoot: none })
-    expect(JSON.parse(readFileSync(join(none, '.rsc-kit', 'routes.json'), 'utf-8')).build.backendPaths).toEqual([])
-
-    rmSync(named, { recursive: true, force: true })
-    rmSync(none, { recursive: true, force: true })
-  })
-
-  test('and writes nothing as a type when none is named', async () => {
-    const root = appWith({ 'src/app/page.tsx': 'export default function P() { return null }' })
-
-    await configFor({ projectRoot: root })
-
-    expect(readFileSync(join(root, '.rsc-kit', 'rsc-routes.d.ts'), 'utf-8')).toContain('paths: never')
 
     rmSync(root, { recursive: true, force: true })
   })
@@ -1263,11 +506,10 @@ describe('what the app imports but nobody writes', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
-  test('the only switch is internal, for a host that drives the build itself', async () => {
+  test('the only switch is internal', async () => {
     // There is no public option: a page that must not be stored says
-    // `await connection()`. A host driving the build from PHP prerenders
-    // afterwards with paths only it knows, and watch mode has nothing to
-    // store, so the environment carries the switch for those two.
+    // `await connection()`. Watch mode has nothing to store, so the
+    // environment carries the switch for it.
     const root = appWith({ 'src/app/page.tsx': 'export default function P() { return null }' })
 
     process.env.RSC_PRERENDER = '0'
@@ -1279,42 +521,6 @@ describe('what the app imports but nobody writes', () => {
     } finally {
       delete process.env.RSC_PRERENDER
     }
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test('leaves no stubs behind for a host that has no functions', async () => {
-    // A JS host answers its own calls. Kept, these would name targets nothing
-    // is listening for.
-    const root = appWith({
-      'src/app/page.tsx': 'export default function P() { return null }',
-      'src/server-actions/orders.ts': '// @generated — do not edit.\n"use server";\nexport async function stale() {}',
-    })
-
-    await configFor({ projectRoot: root })
-
-    expect(existsSync(join(root, 'src', 'server-actions'))).toBe(false)
-
-    rmSync(root, { recursive: true, force: true })
-  })
-})
-
-describe("a backend's file beside a page", () => {
-  test('is not in the route table', async () => {
-    // The table once carried the path of a host's route config, and of each
-    // one above it. Nothing reads them: a guard is a middleware.ts.
-    const root = mkdtempSync(join(tmpRoot(), 'cfgman-'))
-
-    mkdirSync(join(root, 'src/app'), { recursive: true })
-    writeFileSync(join(root, 'src/app/page.tsx'), 'export default function P() { return null }')
-    writeFileSync(join(root, 'src/app/route.php'), '<?php return 1;')
-
-    await configFor({ projectRoot: root })
-
-    const manifest = JSON.parse(readFileSync(join(root, '.rsc-kit', 'routes.json'), 'utf-8'))
-
-    expect(manifest.routes[0]).not.toHaveProperty('config')
-    expect(manifest.routes[0]).not.toHaveProperty('ancestorConfigs')
 
     rmSync(root, { recursive: true, force: true })
   })
@@ -1360,19 +566,14 @@ describe('routes that declare their own urls', () => {
 })
 
 describe('the ambient types this package ships', () => {
-  test('declare what the engine owns, and not what a host owns', () => {
-    // The split, now that the metadata types are imported rather than ambient:
-    // this package owns them in metadata.ts, and a host owns the global it
-    // installs — whose name only the host knows, since it configures it.
-    //
-    // Nothing ambient is shipped for them any more. The build writes only what
-    // it must: the host global, the route union, and the engine module. A type
-    // that can be imported is imported.
+  test('declare what the engine owns', () => {
+    // The metadata types are imported rather than ambient: this package owns
+    // them in metadata.ts. The build writes only what it must: the route
+    // union and the engine module. A type that can be imported is imported.
     const metadata = readFileSync(join(packageRoot, 'src/metadata.ts'), 'utf-8')
 
     expect(metadata).toContain('export interface Metadata')
     expect(metadata).toContain('export type GenerateMetadata')
-    expect(metadata).not.toContain('declare function rpc')
 
     // The index signature is what made `titel` legal and left an editor with
     // nothing to suggest. Custom tags go under `other` instead.
@@ -1389,7 +590,7 @@ describe('what a JavaScript host is generated', () => {
    * pure-JS project ends up compiling — the place a backend idea would show up
    * if one leaked.
    */
-  function entriesForAHostWithNoBackend(): Record<string, string> {
+  function entriesOfTheHost(): Record<string, string> {
     const app = mkdtempSync(join(tmpRoot(), 'js-host-'))
 
     mkdirSync(join(app, 'src/app'), { recursive: true })
@@ -1450,7 +651,7 @@ describe('what a JavaScript host is generated', () => {
     // nothing to hand an unmatched url to, and no adapter's vocabulary that
     // belongs in its entries — not in the code, and not in the comments, which
     // are copied verbatim into the app and teach whoever reads them.
-    const entries = entriesForAHostWithNoBackend()
+    const entries = entriesOfTheHost()
 
     expect(Object.keys(entries)).toHaveLength(3)
 
@@ -1475,16 +676,13 @@ describe('what a JavaScript host is generated', () => {
     }
   }, 180_000)
 
-  test('still answers 404 itself, rather than reaching for a backend', () => {
-    // The point of emitting nothing is that the handler is smaller, not that
-    // it behaves differently — a url nothing owns is still this server's 404.
-    const entries = entriesForAHostWithNoBackend()
+  test('answers 404 itself', () => {
+    // A url nothing owns is this server's 404.
+    const entries = entriesOfTheHost()
 
     // Through notFound(), which renders the app's not-found.tsx when there is
-    // one and answers the plain string when there is not. Either way it is
-    // this server answering rather than a backend being asked.
-    expect(entries['entry.rsc.tsx']).toContain('if (answer) return answer')
-    expect(entries['entry.rsc.tsx']).toContain('return await notFound(request)')
+    // one and answers the plain string when there is not.
+    expect(entries['entry.rsc.tsx']).toContain('?? (await notFound(request))')
     expect(entries['entry.rsc.tsx']).toContain("new Response('Not found', { status: 404 })")
   }, 180_000)
 })

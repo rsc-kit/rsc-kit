@@ -6,5 +6,3 @@ bun.lock
 CHANGELOG.md
 **/fixtures/**
 **/.next/**
-examples/go-backend/rsc-host.json
-examples/go-backend/src/server-actions/

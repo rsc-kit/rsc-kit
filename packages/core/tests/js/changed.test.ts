@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { createRscHandler } from '../../src/host'
 import {
-  backendVersions,
   changed,
   assertSigningSecret,
   configureChanged,
@@ -16,7 +15,6 @@ import {
   postgresVersions,
   sqlVersions,
   type SqlVersionsOptions,
-  installBackendVersionSource,
   installVersionSource,
   memoryVersions,
   rememberedNames,
@@ -113,42 +111,6 @@ describe('versions kept in this process', () => {
     expect(await versionSource().changed({ orders: 0 }, 0)).toEqual({
       orders: moved,
     })
-  })
-})
-
-describe('versions kept by a backend', () => {
-  test('are asked through __rsc.changed with what is held and how long to wait', async () => {
-    const asked: unknown[] = []
-    const source = backendVersions(async (name, ...args) => {
-      asked.push([name, ...args])
-
-      return { versions: { a: 7 } }
-    })
-
-    expect(await source.changed({ a: 0 }, 1_500)).toEqual({ a: 7 })
-    expect(asked).toEqual([['__rsc.changed', { since: { a: 0 }, wait: 1_500 }]])
-  })
-
-  test('a backend without the function is answered from this process instead, from then on', async () => {
-    let calls = 0
-    const source = backendVersions(async () => {
-      calls++
-      throw new Error('Host call "__rsc.changed" failed: No host function named "__rsc.changed".')
-    })
-
-    expect(await source.changed({ a: -1 }, 0)).toEqual({ a: 0 })
-    await source.bump(['a'])
-    expect(await source.changed({ a: 0 }, 0)).toEqual({ a: moved })
-    expect(calls).toBe(1)
-  })
-
-  test("any other failure is the caller's, and changed() is refused: the versions are the backend's", async () => {
-    const source = backendVersions(async () => {
-      throw new Error('Host call "__rsc.changed" could not reach the host')
-    })
-
-    await expect(source.changed({ a: 0 }, 0)).rejects.toThrow('could not reach')
-    expect(() => source.bump(['a'])).toThrow('reg.Changed')
   })
 })
 
@@ -357,7 +319,7 @@ describe('the signing key', () => {
   const saved = { ...process.env }
 
   afterEach(() => {
-    for (const name of ['RSC_SIGNING_SECRET', 'RSC_HOST_CALL_SECRET', 'NODE_ENV']) {
+    for (const name of ['RSC_SIGNING_SECRET', 'NODE_ENV']) {
       if (saved[name] === undefined) delete process.env[name]
       else process.env[name] = saved[name]
     }
@@ -366,32 +328,20 @@ describe('the signing key', () => {
   const signedWith = async (env: Record<string, string>) => {
     configureChanged({ secret: null })
     delete process.env.RSC_SIGNING_SECRET
-    delete process.env.RSC_HOST_CALL_SECRET
     Object.assign(process.env, env)
 
     return sign('team:1:repos')
   }
 
-  test("is RSC_SIGNING_SECRET, and never the backend's host-call secret", async () => {
+  test('is RSC_SIGNING_SECRET', async () => {
     const signing = await signedWith({ RSC_SIGNING_SECRET: 'one' })
 
     expect(await signedWith({ RSC_SIGNING_SECRET: 'two' })).not.toBe(signing)
-    expect(
-      await signedWith({
-        RSC_SIGNING_SECRET: 'one',
-        RSC_HOST_CALL_SECRET: 'two',
-      }),
-    ).toBe(signing)
-
-    // A host-call secret alone is not a signing secret: in production, refused.
-    process.env.NODE_ENV = 'production'
-    await expect(signedWith({ RSC_HOST_CALL_SECRET: 'one' })).rejects.toBeInstanceOf(MissingSigningSecret)
   })
 
   test('in production, missing, is refused rather than made up', async () => {
     configureChanged({ secret: null })
     delete process.env.RSC_SIGNING_SECRET
-    delete process.env.RSC_HOST_CALL_SECRET
     process.env.NODE_ENV = 'production'
 
     expect(() => assertSigningSecret()).toThrow('RSC_SIGNING_SECRET')
@@ -405,7 +355,6 @@ describe('the signing key', () => {
   test('outside production, missing, is a random key for this one process', async () => {
     configureChanged({ secret: null })
     delete process.env.RSC_SIGNING_SECRET
-    delete process.env.RSC_HOST_CALL_SECRET
     process.env.NODE_ENV = 'development'
 
     expect(() => assertSigningSecret()).not.toThrow()
@@ -512,7 +461,7 @@ describe('a server for an app that uses refreshOn', () => {
   const saved = { ...process.env }
 
   afterEach(() => {
-    for (const name of ['RSC_SIGNING_SECRET', 'RSC_HOST_CALL_SECRET', 'NODE_ENV']) {
+    for (const name of ['RSC_SIGNING_SECRET', 'NODE_ENV']) {
       if (saved[name] === undefined) delete process.env[name]
       else process.env[name] = saved[name]
     }
@@ -528,7 +477,6 @@ describe('a server for an app that uses refreshOn', () => {
           intercepts: [],
           apis: [],
         }),
-        installHostFn: () => {},
         handleRscStream: async () => ({
           stream: new Response('').body!,
           segmentDepth: 0,
@@ -542,7 +490,6 @@ describe('a server for an app that uses refreshOn', () => {
   test('refuses to serve in production without a signing secret, saying what to set', async () => {
     configureChanged({ secret: null })
     delete process.env.RSC_SIGNING_SECRET
-    delete process.env.RSC_HOST_CALL_SECRET
     process.env.NODE_ENV = 'production'
 
     await expect(handler(true)(new Request('https://app.test/'))).rejects.toThrow('RSC_SIGNING_SECRET')
@@ -551,7 +498,6 @@ describe('a server for an app that uses refreshOn', () => {
   test('an app that does not use it is not asked for one', async () => {
     configureChanged({ secret: null })
     delete process.env.RSC_SIGNING_SECRET
-    delete process.env.RSC_HOST_CALL_SECRET
     process.env.NODE_ENV = 'production'
 
     expect(await handler(false)(new Request('https://app.test/'))).not.toBeInstanceOf(Error)
@@ -695,35 +641,6 @@ describe("versions in any store: the app's adapter, rsc-kit's waiting", () => {
   })
 })
 
-describe('whose versions', () => {
-  afterEach(() => {
-    installVersionSource(null)
-    installBackendVersionSource(null)
-  })
-
-  test("the app's store wins over the backend's: read here, watching costs the backend nothing", async () => {
-    const backend = memoryVersions()
-    const app = memoryVersions()
-
-    installBackendVersionSource(backend)
-    installVersionSource(app)
-    await changed('orders')
-
-    expect(await app.changed({ orders: 0 }, 0)).toEqual({ orders: moved })
-    expect(await backend.changed({ orders: 0 }, 0)).toEqual({})
-  })
-
-  test("without one, the backend's; without either, this process's", async () => {
-    const backend = memoryVersions()
-
-    installBackendVersionSource(backend)
-    expect(versionSource()).toBe(backend)
-
-    installBackendVersionSource(null)
-    expect(versionSource()).not.toBe(backend)
-  })
-})
-
 describe('a store installed where a build also runs', () => {
   test('does not listen - open a connection - until an ask waits', async () => {
     let listened = 0
@@ -772,7 +689,6 @@ describe('versions kept in this process only, in production', () => {
 
   beforeEach(() => {
     installVersionSource(null)
-    installBackendVersionSource(null)
     resetChanges()
     warnings = []
     console.warn = (message: string) => void warnings.push(message)
@@ -800,14 +716,6 @@ describe('versions kept in this process only, in production', () => {
   test('are not, when the app chose them for a single instance', async () => {
     process.env.NODE_ENV = 'production'
     installVersionSource(memoryVersions())
-
-    await changed('orders')
-    expect(warnings).toEqual([])
-  })
-
-  test('are not, when a backend keeps the versions', async () => {
-    process.env.NODE_ENV = 'production'
-    installBackendVersionSource(memoryVersions())
 
     await changed('orders')
     expect(warnings).toEqual([])

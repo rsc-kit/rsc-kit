@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, test } from 'bun:test'
-import { callReason, describeRender, readReason, type DevRenderFacts } from '../../src/devRenderReport'
+import { describeRender, readReason, type DevRenderFacts } from '../../src/devRenderReport'
 import { cacheVerdict, observeRender, pathOf } from '../../src/devRenders'
 import { connection, cookies, prefetching, searchParams, withRequest } from '../../src/request'
 import type { RouteManifest } from '../../src/manifest'
@@ -16,7 +16,6 @@ const facts = (over: Partial<DevRenderFacts>): DevRenderFacts => ({
   path: '/dashboard',
   route: page,
   reads: [],
-  calls: [],
   cache: null,
   status: 200,
   streaming: false,
@@ -28,10 +27,6 @@ describe('reasons', () => {
     expect(readReason('cookies() in Header')).toBe('reads cookies() in Header')
     expect(readReason('searchParams')).toBe('reads searchParams')
     expect(readReason('connection() in Clock')).toBe('calls connection() in Clock')
-  })
-
-  test('a backend call is named as the build names it', () => {
-    expect(callReason('rpc("Shared.user")')).toBe('calls rpc("Shared.user")')
   })
 })
 
@@ -46,16 +41,10 @@ describe('describeRender', () => {
   })
 
   test('a page that read the request is not stored whole, with each read and where', () => {
-    const report = describeRender(
-      facts({ reads: ['cookies() in Header', 'searchParams in Results'], calls: ['rpc("Shared.user")'] }),
-    )
+    const report = describeRender(facts({ reads: ['cookies() in Header', 'searchParams in Results'] }))
 
     expect(report).toMatchObject({ kind: 'shell', mark: '◐', label: 'Not stored whole' })
-    expect(report.reasons).toEqual([
-      'reads cookies() in Header',
-      'reads searchParams in Results',
-      'calls rpc("Shared.user")',
-    ])
+    expect(report.reasons).toEqual(['reads cookies() in Header', 'reads searchParams in Results'])
     expect(report.production).toContain('<Suspense>')
     expect(report.production).toContain('fails the build')
   })
@@ -68,13 +57,6 @@ describe('describeRender', () => {
     expect(report.kind).toBe('stored')
   })
 
-  test('a page whose only reach is the backend says the build asks it', () => {
-    const report = describeRender(facts({ calls: ['rpc("Shared.user")'] }))
-
-    expect(report).toMatchObject({ kind: 'backend', label: 'Asks the backend', reasons: ['calls rpc("Shared.user")'] })
-    expect(report.production).toContain('reads the visitor')
-  })
-
   test('a [param] route that lists no urls says so beside the rest', () => {
     const report = describeRender(facts({ route: { ...page, unlisted: true }, reads: ['cookies() in Header'] }))
 
@@ -84,14 +66,12 @@ describe('describeRender', () => {
   })
 
   test('a revalidate page kept by a shared cache is a judgement, not a rule', () => {
-    const report = describeRender(
-      facts({ route: { ...page, revalidate: 60 }, cache: { kept: true, detail: null }, calls: ['rpc("posts")'] }),
-    )
+    const report = describeRender(facts({ route: { ...page, revalidate: 60 }, cache: { kept: true, detail: null } }))
 
     expect(report).toMatchObject({
       kind: 'kept',
       label: 'Kept 60 s',
-      reasons: ['revalidate: 60', 'calls rpc("posts"), sent with no session'],
+      reasons: ['revalidate: 60'],
     })
     expect(report.basis).toContain('same check production makes')
   })

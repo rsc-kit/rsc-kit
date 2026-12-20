@@ -267,7 +267,7 @@ describe("a resource's can", () => {
 })
 
 describe("the panel's authorize, asked about one resource", () => {
-  // One policy for the whole panel - a role table, Laravel's Gate - instead
+  // One policy for the whole panel - a role table - instead
   // of a can on every resource. It is asked first; a resource's can after.
   const policy =
     (refuse: (ask: PanelAsk) => boolean, asked: PanelAsk[] = []): Authorize =>

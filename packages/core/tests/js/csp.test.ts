@@ -263,7 +263,7 @@ describe('the policy in vite dev', () => {
     expect(value).toBe("script-src 'self' 'unsafe-eval'; style-src 'self'; font-src 'none'")
   })
 
-  test("the dev server's own socket, on a page the backend serves", () => {
+  test("the dev server's own socket, on a page served under another host name", () => {
     // my-app.test: Vite's HMR client falls back from the page's host to
     // ws://localhost:<port>, which default-src 'self' refused.
     expect(dev(policy())).toContain("connect-src 'self' ws://localhost:* ws://127.0.0.1:*")

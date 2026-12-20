@@ -35,13 +35,14 @@ function onlyThrowing(manifest: RouteManifest): RouteManifest {
   }
 }
 import { createRscHandler } from '../../src/host'
-import { buildFixtureOnce, bundlePath as goBundlePath } from './goHost'
+import { buildFixtureOnce, bundlePath as goBundlePath } from './fixtureBuild'
 import { assertServerRuntime } from './serverRuntime'
+import { installFixtureData } from './fixtureBuild'
 
 assertServerRuntime('prerender.test.ts')
 
 const packageRoot = join(import.meta.dir, '../..')
-// The one shared build — see goHost.ts for why there can only be one.
+// The one shared build — see fixtureBuild.ts for why there can only be one.
 const bundlePath = goBundlePath
 
 let engine: any
@@ -64,7 +65,6 @@ beforeAll(async () => {
   await buildFixtureOnce()
 
   engine = await import(bundlePath)
-  engine.installHostFn(async () => ({ display: 'ada' }))
 
   outDir = mkdtempSync(join(tmpdir(), 'rsc-prerender-'))
   results = await prerender({
@@ -184,58 +184,6 @@ describe('a page that fails to render', () => {
   })
 })
 
-describe('a page waiting on the backend', () => {
-  const reasonFor = async (shellHtml: string) => {
-    const results = await prerender({
-      engine: {
-        handleRscPprShell: async () => ({
-          shellHtml,
-          timedOut: true,
-          usedDynamicApis: true,
-          dynamicBecause: ['rpc("RegisterPage.props")'],
-          postponed: {},
-        }),
-        handleRsc: async () => ({
-          body: '',
-          rscPayload: '',
-          clientChunks: {},
-          usedDynamicApis: true,
-          clientComponents: [],
-        }),
-        handleRscPayload: async () => ({ rscPayload: '' }),
-      } as never,
-      write: async () => {},
-      manifest: {
-        version: 1,
-        build: { output: 'server', exportPath: 'dist', payloadName: '' },
-        routes: [
-          {
-            component: 'app/register/page',
-            segments: [{ type: 'static', value: 'register' }],
-            layouts: [],
-            loadings: [],
-            middleware: [],
-            slots: {},
-            sections: [],
-            staticParams: false,
-          },
-        ],
-        intercepts: [],
-      } as never,
-    }).catch((error: { routes?: { reason?: string }[] }) => error.routes ?? [])
-
-    return results[0]?.reason
-  }
-
-  test('names the call, and does not say its data was slow', async () => {
-    expect(await reasonFor('<p>shell</p>')).toBe('rpc("RegisterPage.props") streams per request; the rest is stored')
-  })
-
-  test('and names it when nothing can paint', async () => {
-    expect(await reasonFor('')).toStartWith('waits on rpc("RegisterPage.props") before anything can paint.')
-  })
-})
-
 describe('pages waiting out the budget', () => {
   // Pages the build can never finish - a cookie, a pattern's params - spend
   // the whole budget waiting. 574 of them held a slot each for it and took
@@ -263,7 +211,7 @@ describe('pages waiting out the budget', () => {
     let mostWorking = 0
     const engine = {
       handleRscPprShell: async (...args: unknown[]) => {
-        const onQuiet = args[8] as (() => void) | undefined
+        const onQuiet = args[7] as (() => void) | undefined
 
         working++
         mostWorking = Math.max(mostWorking, working)
@@ -649,51 +597,6 @@ describe('which urls exist', () => {
     const entries = await urlsToBuild(engine.manifest(), engine)
 
     expect(entries.some((e) => e.route.component.includes('(.'))).toBe(false)
-  })
-})
-
-describe('a page whose data comes from the host', () => {
-  // The bug this pins produced a blank page with nothing in the console.
-  //
-  // A build renders with no host installed, so rpc() cannot be answered. The
-  // dispatcher used an optional call, so it returned undefined instead — and
-  // undefined is a value: the component rendered with it, the render
-  // succeeded, and the page was frozen holding "initial":"$undefined". The
-  // browser then hydrated against an undefined prop, the client component read
-  // a property of it, React unmounted the document, and the page went white.
-  //
-  // Neither half is enough on its own. The dispatcher has to refuse, and the
-  // freeze path has to probe so the refusal is recorded as "needs a request"
-  // rather than as a broken build.
-  test('is not frozen holding undefined', async () => {
-    const frozen = results.find((r) => r.url === '/')
-
-    expect(frozen?.type).not.toBe('frozen')
-  })
-
-  test('a host call with no host installed refuses, rather than answering undefined', async () => {
-    // The half that made the failure silent. An optional call answered every
-    // rpc() with undefined, which is a value: the component rendered with it,
-    // the render succeeded, and the page was frozen holding it.
-    //
-    // Asserted on the global rather than on a payload, because "$undefined"
-    // appears in a Flight payload for ordinary reasons — a positional gap in
-    // an array is one — and grepping for it cannot tell those apart.
-    const previous = (globalThis as Record<string, unknown>).rpc
-
-    try {
-      engine.installHostFn(null)
-
-      // Any render installs the dispatcher; this is the cheapest one.
-      await engine.handleRsc('app/static/page', {}, null, [], [], {}, 0, '/static', true)
-
-      const call = (globalThis as unknown as { rpc: (name: string) => Promise<unknown> }).rpc
-
-      await expect(call('Anything')).rejects.toThrow(/No host callable is installed/)
-    } finally {
-      ;(globalThis as Record<string, unknown>).rpc = previous
-      engine.installHostFn(async () => ({ display: 'ada' }))
-    }
   })
 })
 
@@ -1100,13 +1003,11 @@ describe('serving what was written', () => {
   test('the payload that fills a shell is rendered now, never served frozen', async () => {
     // Answering with a frozen payload hands back the same fallbacks the shell
     // already shows, and the page never finishes loading.
-    const handle = createRscHandler({
-      engine,
-      prerendered: prerenderedFrom(outDir),
-      rpc: { slowData: async () => ({ value: 'resolved at request time' }) },
-    })
-
-    const body = await (await handle(new Request('http://x/slow', { headers: { 'X-RSC': '1' } })))!.text()
+    const handle = createRscHandler({ engine, prerendered: prerenderedFrom(outDir) })
+    const uninstall = installFixtureData(async () => ({ value: 'resolved at request time' }))
+    const body = await (await handle(new Request('http://x/slow', { headers: { 'X-RSC': '1' } })))!
+      .text()
+      .finally(uninstall)
 
     expect(body).toContain('resolved at request time')
   }, 20_000)
@@ -1564,185 +1465,6 @@ describe('a page that froze a value which will not be the same tomorrow', () => 
   })
 })
 
-describe('a build with a backend to ask', () => {
-  // What rpc() answers is the same for everyone unless the backend says the
-  // call read the visitor, so the build asks, and stores what it is told.
-  const build = async (component: string, answer: (name: string, args: unknown[]) => any, api = false) => {
-    const { installBuildAnswerer } = await import('../../src/buildScope')
-    const { prerenderApiRoutes } = await import('../../src/apiPrerender')
-    const asked: string[] = []
-    const files: Record<string, string> = {}
-    const write = async (name: string, contents: string | Uint8Array) => {
-      files[name] = String(contents)
-    }
-    const uninstall = installBuildAnswerer({
-      ask: async (name, args) => {
-        asked.push(name)
-
-        return answer(name, args)
-      },
-    })
-    const manifest = engine.manifest()
-
-    try {
-      if (api) {
-        const only = { ...manifest, apis: manifest.apis.filter((a: any) => a.name === component) }
-
-        return { results: await prerenderApiRoutes(engine, only, write), files, asked }
-      }
-
-      const only = { ...manifest, routes: manifest.routes.filter((r: any) => r.component === component) }
-      const results = await prerender({ engine, write, manifest: only }).catch((error) => {
-        if (!error.routes) throw error
-
-        return error.routes as PrerenderResult[]
-      })
-
-      return { results, files, asked }
-    } finally {
-      uninstall()
-    }
-  }
-
-  const ok = (result: unknown) => ({ status: 200, reply: { result }, text: '' })
-
-  test('stores a page whose data is the same for everyone, and says what it holds', async () => {
-    const { results, files } = await build('app/page', () => ok({ display: 'everyone' }))
-
-    expect(results[0]).toMatchObject({
-      type: 'frozen',
-      note: expect.stringContaining('rpc("getUser") answered at build time, and stored'),
-    })
-    expect(files['index.html']).toContain('everyone')
-    // The navigation's payload as well as the document's.
-    expect(files['index.flight']).toContain('everyone')
-    expect(files['index.seg1.flight']).toContain('everyone')
-  })
-
-  test('streams a call that read the visitor, and names what it read', async () => {
-    const { results, files } = await build('app/slow2/page', () => ({ visitor: ['the session'] }))
-
-    expect(results[0]).toMatchObject({
-      type: 'shell',
-      reason: 'rpc("slowData") (the session) streams per request; the rest is stored',
-    })
-    expect((results[0] as { note?: string }).note).toBeUndefined()
-    expect(files['slow2.ppr.html']).toContain('slow2-fallback')
-    expect(files['slow2.postponed.json']).toBeDefined()
-  })
-
-  test('stores what is for everyone in a page that also reads the visitor', async () => {
-    const { results, files } = await build('app/batched/page', (name) =>
-      name === 'Me.session' ? { visitor: ['a cookie'] } : ok(name === 'getUser' ? { display: 'everyone' } : []),
-    )
-
-    expect(results[0]?.type).toBe('shell')
-    expect(results[0]?.reason).toContain('rpc("Me.session") (a cookie) streams')
-    expect((results[0] as { note?: string }).note).toContain('rpc("Orders.recent")')
-    expect((results[0] as { note?: string }).note).toContain('rpc("getUser")')
-    expect(files['batched.ppr.html']).toContain('everyone')
-  })
-
-  test("a refusal to someone not signed in is a visitor's, not a failure", async () => {
-    const { results } = await build('app/slow2/page', () => ({
-      status: 401,
-      reply: { error: 'Unauthenticated.', unauthenticated: true },
-      text: '',
-    }))
-
-    expect(results[0]?.reason).toContain('rpc("slowData") (who is signed in) streams')
-  })
-
-  test('waiting for the backend is not counted against a page', async () => {
-    // Longer than the two seconds a page has to finish.
-    const { results, files } = await build('app/slow2/page', async () => {
-      await Bun.sleep(2_600)
-
-      return ok({ value: 'worth the wait' })
-    })
-
-    expect(results[0]?.type).toBe('frozen')
-    expect(files['slow2.html']).toContain('worth the wait')
-  }, 20_000)
-
-  test('a backend that failed the call fails the build, with its error', async () => {
-    const { results } = await build('app/slow2/page', () => ({
-      status: 500,
-      reply: { error: 'no such table: plans' },
-      text: '',
-    }))
-
-    expect(results[0]).toMatchObject({ type: 'blocked' })
-    expect(results[0]?.reason).toContain('no such table: plans')
-
-    const { renderFailureAdvice } = await import('../../src/prerender')
-
-    expect(renderFailureAdvice(results)).toContain('the backend failed a call the build made')
-  })
-
-  test('a page that caught the failure is not stored saying so', async () => {
-    const { results } = await build('app/shrugs/page', () => ({
-      status: 500,
-      reply: { error: 'no such table: plans' },
-      text: '',
-    }))
-
-    expect(results[0]).toMatchObject({
-      type: 'blocked',
-      reason: 'could not be rendered at build time: rpc("Plans.all") failed: no such table: plans',
-    })
-  })
-
-  test('stores an api route the backend answered, and not one that needs a visitor or failed', async () => {
-    const stored = await build('app/api/plans/route', () => ok(['free']), true)
-
-    expect(stored.results[0]).toMatchObject({
-      type: 'frozen',
-      reason: 'rpc("Plans.all") answered at build time, and stored',
-    })
-    expect(stored.files['api/plans.api.json']).toContain('free')
-
-    const visitor = await build('app/api/plans/route', () => ({ visitor: ['the session'] }), true)
-
-    expect(visitor.results[0]).toMatchObject({
-      type: 'dynamic',
-      reason: 'dynamic — called rpc("Plans.all") (the session)',
-    })
-    expect(visitor.files).toEqual({})
-
-    const failed = await build('app/api/plans/route', () => ({ status: 500, reply: { error: 'down' }, text: '' }), true)
-
-    expect(failed.results[0]).toMatchObject({ type: 'dynamic', reason: 'rpc("Plans.all") failed: down' })
-  }, 20_000)
-
-  test("where there is no render to leave a hole in, a visitor's call is an error", async () => {
-    const { answerAtBuild, installBuildAnswerer } = await import('../../src/buildScope')
-    const uninstall = installBuildAnswerer({ ask: async () => ({ visitor: ['the session'] }) })
-
-    await expect(answerAtBuild(['Posts.mine'])).rejects.toThrow(
-      'rpc("Posts.mine") reads the session, and a build has no visitor',
-    )
-    uninstall()
-  })
-
-  test('the probe for a nearer boundary does not make the page stream', async () => {
-    const { results } = await build('app/inherited/page', () => ok({ value: 'v' }))
-
-    expect(results[0]?.type).toBe('frozen')
-  })
-
-  test('with nothing to ask, a call suspends as it always did', async () => {
-    const manifest = engine.manifest()
-    const [result] = await prerender({
-      engine,
-      write: async () => {},
-      manifest: { ...manifest, routes: manifest.routes.filter((r: any) => r.component === 'app/slow2/page') },
-    })
-
-    expect(result).toMatchObject({ type: 'shell', reason: 'rpc("slowData") streams per request; the rest is stored' })
-  })
-})
-
 describe('a revalidate page', () => {
   const route = (extra: Record<string, unknown> = {}) => ({
     component: 'app/news/page',
@@ -1899,17 +1621,6 @@ describe('a revalidate page', () => {
     })
 
     expect(results[0]).toMatchObject({ type: 'dynamic' })
-    expect(files.size).toBe(0)
-  })
-
-  test('that asks a backend the build does not have is rendered on its first visit', async () => {
-    const { results, files } = await build([route()], () =>
-      shell({ timedOut: true, usedDynamicApis: true, dynamicBecause: ['rpc("News.latest")'] }),
-    )
-
-    expect(results[0]).toMatchObject({ type: 'dynamic', revalidate: 60 })
-    expect(results[0].reason).toContain('no backend to ask')
-    expect(results[0].reason).toContain('first visit')
     expect(files.size).toBe(0)
   })
 

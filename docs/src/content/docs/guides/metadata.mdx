@@ -369,8 +369,7 @@ files. The favicon is the exception, served at `/favicon.ico` because browsers
 ask for that URL whatever the markup says.
 
 A `public/favicon.ico` is answered before the request reaches the app, so it
-hides yours. Laravel's skeleton ships an empty one, which Herd answers with a
-404. Dev start and the build warn when `public/` holds a file at a URL the app
+hides yours. Dev start and the build warn when `public/` holds a file at a URL the app
 serves, and name both; delete the one in `public/`.
 
 ### A page's own share image
@@ -385,8 +384,8 @@ src/app/
   pricing/
     opengraph-image.png          /pricing
   (marketing)/
-    laravel/
-      opengraph-image.png        /laravel, the group never in the URL
+    features/
+      opengraph-image.png        /features, the group never in the URL
   blog/[slug]/
     opengraph-image.png          every post
 ```

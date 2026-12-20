@@ -10,10 +10,6 @@
  *
  * One is installed for you: with `CDN_PURGE_URL` set, the
  * hook is `cdnPurge()` unless the app installed another.
- *
- * A Laravel or Go backend changes its names itself (`Rsc::changed()`,
- * `reg.Changed()`), and the engine never hears of it, so each backend
- * purges for its own changes. This hook covers `changed()` called here.
  */
 
 // Not imported: @rsc-kit/core/changed reaches this file and a client component

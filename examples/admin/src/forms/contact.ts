@@ -27,8 +27,7 @@ export const inbox = memorySource<Message, z.infer<typeof contactSchema>>([], 'i
 /**
  * One form, two places: the contact page sends it with <contact.Form />, and
  * the panel's messages resource edits what was sent with the same fields.
- * handle() is where an app stores it, mails it, or hands it to its backend
- * with rpc(); the panel saves through the resource's source.
+ * handle() is where an app stores it or mails it; the panel saves through the resource's source.
  */
 export const contact = defineBlueprint({
   name: 'contact',

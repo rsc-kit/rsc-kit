@@ -12,7 +12,7 @@ export interface BlueprintParts {
   name: string
   /** What a create is checked against. */
   schema: FormSchema
-  /** What an update is checked against: a backend's update may take other fields than its create. */
+  /** What an update is checked against. */
   editSchema: FormSchema
   /** The create form's fields. Throws for a blueprint that cannot create. */
   readonly fields: Field[]

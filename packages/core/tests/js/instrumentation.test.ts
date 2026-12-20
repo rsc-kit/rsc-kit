@@ -7,8 +7,9 @@
 // through. And it runs once for the life of the process, however many renders
 // follow - on a long-lived server, at startup, before any request.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { buildFixtureOnce, bundlePath } from './goHost'
+import { buildFixtureOnce, bundlePath } from './fixtureBuild'
 import { assertServerRuntime } from './serverRuntime'
+import { installFixtureData } from './fixtureBuild'
 
 assertServerRuntime('instrumentation.test.ts')
 
@@ -20,7 +21,7 @@ beforeAll(async () => {
 }, 180_000)
 
 afterAll(() => {
-  engine?.installHostFn(async () => null)
+  installFixtureData(async () => null)
 })
 
 async function renderInstrumented(): Promise<string> {

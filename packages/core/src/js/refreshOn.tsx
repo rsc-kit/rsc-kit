@@ -41,7 +41,7 @@ export type RefreshOnList<P> = string[] | ((input: RefreshOnInput<P>) => string[
  * holds up the region's paint - the data is what the visitor is waiting on,
  * not the version numbers behind it.
  *
- * Renders nothing when the source cannot answer - a backend that is down
+ * Renders nothing when the source cannot answer - a store that is down
  * for this one call. The region still renders; it just does not refresh on
  * its names until the next time it is rendered.
  */

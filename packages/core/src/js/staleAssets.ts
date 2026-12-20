@@ -107,8 +107,8 @@ export function recoverFromStaleAssets(error: unknown): boolean {
  *   CORS failure and one on this origin an HTML page handed to the decoder -
  *   or its 401 or 403. The browser goes through it on a load.
  * - The app's 404 for an id this build does not have, left unmarked on
- *   purpose: a tab from before a deploy. The load is this build's page. A
- *   backend's own 404 is marked, and the caller's to show.
+ *   purpose: a tab from before a deploy. The load is this build's page. The
+ *   app's own 404 is marked, and the caller's to show.
  *
  * A 413, a 429 and a 5xx keep their own handling - a body too large, a wait
  * to show on the form, a server that is down - none of which a load helps.

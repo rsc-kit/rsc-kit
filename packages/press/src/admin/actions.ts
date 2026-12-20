@@ -292,8 +292,6 @@ async function written(
   if (id !== null && !current) throw new Error(`[press] no ${name} ${id} here`)
 
   // What the record had is what a file field may keep without uploading again.
-  // A backend's create and update may take different fields: a password
-  // required to create is optional to edit.
   const target = id === null ? resource : { schema: resource.editSchema, fields: resource.editFields }
   const stored: StoredUpload[] = []
   const parsed = await parse(target, form, {
@@ -344,7 +342,7 @@ async function written(
       throw error
     }
 
-    // The source threw, or a backend refused a field: the save did not
+    // The source threw, or refused a field: the save did not
     // happen, and the files stored for it are taken back.
     await discard(stored)
 

@@ -60,7 +60,6 @@ const manifest = {
 
 const engine = {
   manifest: () => manifest,
-  installHostFn: () => () => {},
   async runRouteMiddleware() {
     redirect('/login')
   },

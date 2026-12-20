@@ -20,8 +20,6 @@ export interface Kit {
   packageManager: (invokedByBun: boolean) => 'bun' | 'npm'
   /** The command that starts it, for the closing message. */
   dev: (pm: 'bun' | 'npm') => string
-  /** What else the machine needs, said before anything is downloaded. */
-  needs?: string
 }
 
 export const KITS: Record<string, Kit> = {
@@ -31,30 +29,14 @@ export const KITS: Record<string, Kit> = {
     packageManager: (bun) => (bun ? 'bun' : 'npm'),
     dev: (pm) => `${pm} run dev`,
   },
-  go: {
-    repository: 'rsc-kit/go-starter-kit',
-    packageManager: () => 'npm',
-    dev: () => 'npm run dev',
-    needs: 'Go, to build and run the server behind the renderer',
-  },
 }
 
-/**
- * The kit a --kit value names, or a refusal that says what to run instead.
- * Laravel's kit is a Laravel application, and `laravel new` is what installs
- * one: Composer, the app key, the migrations.
- */
+/** The kit a --kit value names, or a refusal that names the ones there are. */
 export function resolveKit(name: string): Kit {
   // Its own keys only: --kit constructor is not a kit.
   if (Object.hasOwn(KITS, name)) return KITS[name]!
 
-  if (name === 'laravel') {
-    throw new Error(
-      "The Laravel kit is installed by Laravel's installer:\n\n    laravel new my-app --using=rsc-kit/laravel-starter-kit",
-    )
-  }
-
-  throw new Error(`--kit must be one of ${Object.keys(KITS).join(', ')} or laravel; got ${JSON.stringify(name)}`)
+  throw new Error(`--kit must be one of ${Object.keys(KITS).join(', ')}; got ${JSON.stringify(name)}`)
 }
 
 /** The package.json with the app's name in place of the kit's. */
@@ -144,8 +126,7 @@ export async function createFromKit(o: KitOptions): Promise<string[]> {
   // Not inside a repository that is already there: see index.ts.
   if (o.git && !insideRepository(o.dir)) run('git init --quiet')
 
-  // The kit's setup writes .env with fresh secrets and installs; dev writes
-  // the server-action stubs as it starts, so there is no build to wait for.
+  // The kit's setup writes .env with fresh secrets and installs.
   if (o.install) {
     o.log('Setting up: dependencies and .env…')
 

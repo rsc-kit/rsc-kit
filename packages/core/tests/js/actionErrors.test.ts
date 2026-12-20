@@ -12,7 +12,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
   ServerRedirectError,
-  ServerValidationError,
   reportClientFailure,
   throwForFailedAction,
   throwForFailedPayload,
@@ -28,19 +27,6 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
 describe('a failed action response', () => {
   test('a stream is left alone to be decoded', async () => {
     await expect(throwForFailedAction(new Response('flight', { status: 200 }))).resolves.toBeUndefined()
-  })
-
-  test('a validation failure keeps its message and field errors', async () => {
-    const response = json(422, {
-      message: 'Everyone asks for socks.',
-      errors: { title: ['Everyone asks for socks.'] },
-    })
-
-    const err = await throwForFailedAction(response).catch((e) => e)
-
-    expect(err).toBeInstanceOf(ServerValidationError)
-    expect((err as ServerValidationError).message).toBe('Everyone asks for socks.')
-    expect((err as ServerValidationError).errors).toEqual({ title: ['Everyone asks for socks.'] })
   })
 
   test('a redirect is a location, whatever the status', async () => {
@@ -66,7 +52,7 @@ describe('a failed action response', () => {
   })
 
   test('a redirect wins over the status it arrived with', async () => {
-    const response = json(422, { message: 'ignored' }, { 'X-RSC-Redirect': '/login' })
+    const response = json(401, { message: 'ignored' }, { 'X-RSC-Redirect': '/login' })
 
     expect(await throwForFailedAction(response).catch((e) => e)).toBeInstanceOf(ServerRedirectError)
   })
@@ -75,14 +61,6 @@ describe('a failed action response', () => {
     const err = await throwForFailedAction(new Response('', { status: 500 })).catch((e) => e)
 
     expect((err as Error).message).toContain('500')
-  })
-
-  test('a 422 with no body still produces a validation error', async () => {
-    // Never let a malformed body turn a refusal into a parse crash.
-    const err = await throwForFailedAction(new Response('not json', { status: 422 })).catch((e) => e)
-
-    expect(err).toBeInstanceOf(ServerValidationError)
-    expect((err as ServerValidationError).errors).toEqual({})
   })
 })
 

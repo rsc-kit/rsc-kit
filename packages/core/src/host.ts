@@ -1,9 +1,4 @@
-// Everything a JavaScript host has to do to serve the RSC engine.
-//
-// PHP needs ~2,400 lines for this because it cannot run JavaScript: a socket
-// bridge, a worker pool, a frame protocol. A JS host imports the engine and
-// calls it, and what remains is the part every host would otherwise rewrite —
-// matching a url to a route, negotiating how much of the page to send, and
+// Everything a host has to do to serve the RSC engine: matching a url to a route, negotiating how much of the page to send, and
 // speaking the header protocol the client expects.
 //
 // Deliberately not Hono, or Express, or anything: this takes a Request and
@@ -80,10 +75,8 @@ const RENDER_NOT_FOUND = Symbol('render-not-found')
  * Requests a matched page or its guard answered with notFound().
  *
  * The handler answers both those and urls with no route at all with null,
- * and the server in front used to tell them apart by nothing: with a
- * backend configured, a page that called notFound() was forwarded to the
- * backend as though it were not this app's, and its not-found.tsx never
- * showed. Asked with pageSaidNotFound().
+ * and the server in front used to tell them apart by nothing. Asked with
+ * pageSaidNotFound().
  */
 const notFoundRequests = new WeakSet<Request>()
 
@@ -166,9 +159,6 @@ export interface RscEngine {
   buildId?(): Promise<string>
   /** The stylesheet and client entry every document links, for the Link header a CDN sends ahead. */
   criticalAssets?(): CriticalAssets
-  installHostFn(fn: (name: string, ...args: unknown[]) => unknown): void
-  /** For /_rsc/health: null with no backend, "ok" when it answers, else why not. */
-  checkBackend?(timeoutMs?: number): Promise<string | null>
   handleRscStream(
     component: string,
     props?: Record<string, unknown>,
@@ -311,22 +301,6 @@ export interface RscHostOptions {
    * against the bundle it is describing.
    */
   manifest?: RouteManifest
-  /**
-   * Functions the app's server components call as `await rpc('name', ...args)`.
-   *
-   * In the Laravel host this crosses a socket into PHP. Here they are just
-   * functions, which is the whole reason a JS host is smaller.
-   */
-  rpc?: Record<string, (...args: unknown[]) => unknown>
-  /**
-   * Where a host call goes when this process cannot answer it.
-   *
-   * `rpc` is checked first, so a host can answer some calls in JS and leave
-   * the rest to a backend. `httpHostCalls` in `@rsc-kit/core/adapter/host-calls`
-   * builds one of these over an ordinary POST, which is how a host written in
-   * another language answers without implementing the socket framing.
-   */
-  hostCalls?: (name: string, ...args: unknown[]) => Promise<unknown>
   /**
    * Called when a request's host is a subdomain of the site that no route
    * begins with, so it is served by path. The dev server passes one that
@@ -643,10 +617,9 @@ function refusalStatus(error: unknown): number | null {
   if (name === 'ServerAuthenticationError') return 401
   if (name === 'ServerAuthorizationError') return 403
 
-  // A status the host chose — a throttle's 429, a policy's 403, a 503 while
+  // A status the app chose — a throttle's 429, a policy's 403, a 503 while
   // a dependency is down or the app is in maintenance — carried on the error
-  // by the transport. Only a deliberate refusal carries one (Go's Refuse,
-  // Laravel's abort); a crash never does, so a 5xx here was meant, and
+  // by refuse(). Only a deliberate refusal carries one; a crash never does, so a 5xx here was meant, and
   // collapsing a 503 to a 500 tells a client to give up rather than come
   // back. Bounded to errors: a host answering 200 or 3xx should not turn a
   // failed render into a success or a redirect with no Location.
@@ -675,8 +648,8 @@ const UNKNOWN = new WeakSet<Response>()
 
 /**
  * The 404 for an action or a read this build does not have. Only this one is
- * left unmarked: a backend's own 404, a refusal a read reports, is the app's
- * answer, for the caller to show.
+ * left unmarked: a refusal a read reports is the app's answer, for the caller
+ * to show.
  */
 function unknownId(): Response {
   const response = new Response('Not found', { status: 404 })
@@ -722,8 +695,8 @@ function refusalMessage(error: unknown): string {
  * Asked of an action, a query, a form posted to a page, and every POST, PUT,
  * PATCH or DELETE a route.ts answers - the last having had no check at all, so
  * a handler reading cookies() could be posted to from any site with the
- * visitor's. The rule is Go's http.CrossOriginProtection, and what Laravel 13
- * asks before it looks at a CSRF token:
+ * visitor's. The rule is the one browsers made possible with Sec-Fetch-Site,
+ * and the one Go's http.CrossOriginProtection follows:
  *
  *   1. Sec-Fetch-Site: same-origin (or none - typed in the address bar) passes.
  *      The browser sets it and a page cannot, and every browser has since 2023.
@@ -734,7 +707,7 @@ function refusalMessage(error: unknown): string {
  *      passes: there is no visitor's cookie to have been tricked into sending.
  *
  * Compared against X-Forwarded-Host before Host, because a proxied deployment
- * is the normal one: the backend forwards the name the visitor typed, while
+ * is the normal one: the proxy forwards the name the visitor typed, while
  * Host is this process on loopback. Comparing against Host alone would refuse
  * every legitimate post that arrived through a proxy.
  */
@@ -879,16 +852,13 @@ function matchPage(routes: RouteManifest, url: URL): MatchedRoute | null {
 }
 
 /**
- * Whether anything decides who may see a route: a `middleware.ts` of the
- * engine's, or middleware the host runs (`export const middleware = ['auth']`).
+ * Whether anything decides who may see a route: a `middleware.ts` above it.
  *
- * One answer for every place that asks. Several asked only about the engine's,
- * so a route guarded in the host's vocabulary - the one a Laravel app uses -
- * had its shell handed out by the edge endpoint, was marked public, and was
- * kept by the service worker.
+ * One answer for every place that asks: the edge endpoint, the public mark
+ * and the service worker.
  */
-function isGuarded(match: { route: { middleware?: string[]; hostMiddleware?: string[] } } | null | undefined): boolean {
-  return (match?.route.middleware?.length ?? 0) > 0 || (match?.route.hostMiddleware?.length ?? 0) > 0
+function isGuarded(match: { route: { middleware?: string[] } } | null | undefined): boolean {
+  return (match?.route.middleware?.length ?? 0) > 0
 }
 
 /** What a stored file's name may end in beyond its url, which a url must not name itself. */
@@ -968,31 +938,6 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
   // every instance shares - once, on the first request, so a host that only
   // has its environment at request time (a Worker) is asked when it has it.
   let signingChecked = !routes.build?.refreshOn
-
-  // Only when this host has functions of its own. Installing unconditionally
-  // overwrites whatever was already registered — a prerenderer sharing the
-  // same engine instance, or a host that set its own up first — and the
-  // symptom is every call failing as unregistered.
-  if (options.rpc || options.hostCalls) installHostFunctions(options.rpc ?? {}, options.hostCalls)
-
-  function installHostFunctions(fns: NonNullable<RscHostOptions['rpc']>, remote: RscHostOptions['hostCalls']): void {
-    engine.installHostFn(async (name: string, ...args: unknown[]) => {
-      const fn = fns[name]
-
-      if (fn) return await fn(...args)
-
-      // A remote transport cannot enumerate what the backend registered, so
-      // an unknown name is the backend's to reject — with a message naming the
-      // function, which is more than this side could say.
-      if (remote) return await remote(name, ...args)
-
-      // Louder than returning null: a typo in a server component otherwise
-      // renders as missing data with nothing anywhere saying why.
-      throw new Error(
-        `No host function named ${JSON.stringify(name)}. Registered: ${Object.keys(fns).join(', ') || '(none)'}`,
-      )
-    })
-  }
 
   async function propsFor(match: MatchedRoute, request: Request): Promise<Record<string, unknown>> {
     return options.props ? await options.props(match, request) : match.params
@@ -1224,8 +1169,6 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
     // all. A request without the cookie pays a string search for this.
     const draft = await requestInDraft(arrived)
     const caching = draft ? null : cachingFor(arrived, page?.route.revalidate)
-
-    if (caching && (page?.route.hostMiddleware?.length ?? 0) > 0) caching.refused ??= 'host-middleware'
 
     // A payload whose headers are not the router's for this page renders,
     // but is not public - see payloadRefusal().
@@ -1466,12 +1409,7 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
    * turns out private, keeps nothing, so the stale copy stays until its
    * window ends.
    */
-  function refreshKept(
-    pages: PageCache,
-    pageKey: string,
-    arrived: Request,
-    route: { revalidate?: number; hostMiddleware?: readonly string[] },
-  ): void {
+  function refreshKept(pages: PageCache, pageKey: string, arrived: Request, route: { revalidate?: number }): void {
     if (pages.busy(pageKey)) return
 
     const headers = new Headers(arrived.headers)
@@ -1823,8 +1761,7 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
     // rscKit({ subdomains }): a page under one of those directories has one
     // url, on its subdomain, so the path form on the site's own host is sent
     // there - a document load only; the client never asks for a payload by
-    // that path, since it places the link first. Behind any backend, since
-    // it is this process that answers the page.
+    // that path, since it places the link first.
     if (
       subdomains.length > 0 &&
       (request.method === 'GET' || request.method === 'HEAD') &&
@@ -1975,9 +1912,8 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
     // A tab waiting to hear that a name its page refreshes on has changed.
     // Signed names are its own authorization: the render that handed them
     // out ran under the page's guards.
-    // Whether this renderer can serve: up, and - when it has a backend - that
-    // backend answering with the right secret. For a platform deciding when to
-    // route to it, which an open port alone does not say.
+    // Whether this renderer can serve. For a platform deciding when to route
+    // to it.
     if (url.pathname === HEADER.healthPath) {
       return await health(request)
     }
@@ -2012,8 +1948,8 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
 
     // An image, a script, a stylesheet - a browser's /favicon.ico - is never
     // answered by a page. A dynamic route claims nearly every path, so a
-    // missing asset under /[team] ran the team's middleware, its backend
-    // calls and every layout, to stream a not-found page into an <img>.
+    // missing asset under /[team] ran the team's middleware, its data reads
+    // and every layout, to stream a not-found page into an <img>.
     // Decided by what the request says it is for, never by the url's
     // extension: a page may live at /docs/v1.2. A route.ts, above, still
     // answers such a request - an image endpoint is a route, not a page.
@@ -2184,9 +2120,7 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
 
           // A guard refusing is not a failed render. Without this a visitor
           // who may not see the page gets a 500, which reads as the
-          // application being broken rather than them being turned away —
-          // and a host middleware refusal arrives exactly here, because the
-          // engine asks before it renders anything.
+          // application being broken rather than them being turned away.
           const status = refusalStatus(error)
 
           if (status) return refusedWith(error, status)
@@ -2364,39 +2298,18 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
    * for the same reason, so this is the second of two locks on the same door.
    */
   /**
-   * GET /_rsc/health: 200 when this renderer can serve, 503 when its backend
-   * does not answer, with the reason. No guards, no cache - a probe asks often
-   * and must see now. `backend` is "none" for an app without one.
+   * GET /_rsc/health: 200 when this renderer can serve. No guards, no cache -
+   * a probe asks often and must see now.
    */
   async function health(request: Request): Promise<Response> {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response('Method not allowed.', { status: 405 })
     }
 
-    const backend = engine.checkBackend ? await engine.checkBackend() : null
-    const ok = backend === null || backend === 'ok'
-
-    // Why it is not ready names the app's insides - the backend is down, it
-    // refuses the secret - so the reason goes only to a probe holding the
-    // host-call secret: the platform that generated it. Not to localhost,
-    // which behind a reverse proxy on the same machine is every visitor.
-    // Everyone else gets the status, which is all a router needs.
-    const told = probeHoldsSecret(request)
-    const body = told ? { ok, version: version ?? null, backend: backend ?? 'none' } : { ok }
-
-    return new Response(request.method === 'HEAD' ? null : JSON.stringify(body), {
-      status: ok ? 200 : 503,
+    return new Response(request.method === 'HEAD' ? null : JSON.stringify({ ok: true }), {
+      status: 200,
       headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
     })
-  }
-
-  /**
-   * Whether a health probe sent this deployment's host-call secret, compared in
-   * constant time - or the one it replaced, while RSC_HOST_CALL_SECRET_PREVIOUS
-   * still names it, so a rotation fails no probe.
-   */
-  function probeHoldsSecret(request: Request): boolean {
-    return holdsSecret(request, 'x-rsc-host-secret', 'RSC_HOST_CALL_SECRET', 'RSC_HOST_CALL_SECRET_PREVIOUS')
   }
 
   /** Whether the request's header holds the secret in one of the environment's variables, compared in constant time. */
@@ -3140,10 +3053,9 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
     // An action's redirect is answered as a payload's is, whatever it asked for.
     action = false,
   ): Promise<Response | typeof RENDER_NOT_FOUND | null> {
-    // hostMiddleware as well as the engine's own. A page served from disk
-    // never touches the engine, so a route guarded only by the host would be
-    // handed over without anyone being asked — the guard would hold right up
-    // until the build froze the page, then silently stop.
+    // A page served from disk never touches the engine, so a guarded route
+    // would be handed over without anyone being asked — the guard would hold
+    // right up until the build froze the page, then silently stop.
     if (!match) return null
 
     if (!isGuarded(match)) return null
@@ -3358,7 +3270,7 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
   async function refuseApiUnlessAllowed(
     request: Request,
     api: {
-      route: { name: string; middleware?: string[]; hostMiddleware?: string[] }
+      route: { name: string; middleware?: string[] }
       params: Record<string, string>
     },
   ): Promise<Response | null> {
@@ -3497,8 +3409,6 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
     // Present: the only way here is a POST that carries it.
     const actionId = request.headers.get(HEADER.action)!
 
-    // The body travels as application/octet-stream so a host that parses
-    // multipart cannot consume it first; its real type rides in a header.
     const body = await readBodyUpTo(request, maxActionBody)
 
     if (body === null) {
@@ -3507,11 +3417,11 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
       })
     }
 
-    const contentType = request.headers.get(HEADER.contentType) ?? 'text/plain;charset=UTF-8'
+    const contentType = request.headers.get('content-type') ?? 'text/plain;charset=UTF-8'
 
     // The page it was posted to is the page it was invoked from: anything the
-    // action invalidates is re-rendered against it, and its middleware - the
-    // engine's and the host's - decides first whether this visitor may act
+    // action invalidates is re-rendered against it, and its middleware
+    // decides first whether this visitor may act
     // here at all. The engine then answers only the actions this page shows
     // (actionRoutes.ts), so another page's url is no way around it.
     const match = matchPage(routes, url)

@@ -1,7 +1,8 @@
 import { Suspense } from 'react'
+import { load } from '../../data'
 
 async function SlowPart() {
-  const data = (await (globalThis as any).rpc('slowData', 3000)) as { value: string }
+  const data = (await load('slowData', 3000)) as { value: string }
 
   return <p id="slow2-content">{data.value}</p>
 }

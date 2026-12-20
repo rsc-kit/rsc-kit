@@ -52,10 +52,10 @@ describe('init where there is nothing to add to', () => {
   }, 60_000)
 
   test('a fresh clone keeps its README, and its .gitignore gains what the app needs ignored', () => {
-    // GitHub writes a .gitignore; skipping ours left .env - with its
-    // generated secret - one `git add .` from being committed.
+    // GitHub writes a .gitignore; skipping ours left .env one `git add .`
+    // from being committed.
     const dir = dirWith({ 'README.md': '# Mine\n', '.gitignore': 'node_modules\n' })
-    const run = init(dir, '--yes', '--host=bun', '--no-install', '--no-git', '--backend=http://127.0.0.1:8080')
+    const run = init(dir, '--yes', '--host=bun', '--no-install', '--no-git')
     const ignore = readFileSync(join(dir, '.gitignore'), 'utf-8').split('\n')
 
     expect(run.status).toBe(0)

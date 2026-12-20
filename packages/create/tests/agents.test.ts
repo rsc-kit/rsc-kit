@@ -42,13 +42,6 @@ describe('the rules', () => {
       expect(top).toContain(rule)
     }
   })
-
-  test("a Laravel app is not told about env.ts and createTestApp: its config and tests are Laravel's", () => {
-    const top = rules({ ...BUN, host: 'laravel' }).split('## Commands')[0]!
-
-    expect(top).not.toContain('env.ts')
-    expect(top).toContain('Pest')
-  })
 })
 
 describe('the section', () => {
@@ -106,9 +99,9 @@ describe('the section', () => {
 
 describe('flags', () => {
   test('read both spellings', () => {
-    expect(agentsFlags(['--host', 'laravel', '--source-dir=resources/js', '--env', '--replace'])).toEqual({
-      host: 'laravel',
-      sourceDir: 'resources/js',
+    expect(agentsFlags(['--host', 'node', '--source-dir=lib', '--env', '--replace'])).toEqual({
+      host: 'node',
+      sourceDir: 'lib',
       env: true,
       replace: true,
     })
@@ -124,23 +117,12 @@ describe('flags', () => {
   })
 })
 
-describe('authorisation, by who owns the actions', () => {
-  test('an app whose actions are its own JavaScript builds them from the action client', () => {
+describe('authorisation', () => {
+  test('actions are built from the action client', () => {
     const top = rules(BUN).split('## Commands')[0]!
 
     expect(top).toContain('src/server/client.ts')
     expect(top).toContain('.use()')
-  })
-
-  test('an app with a Go or other backend authorises there', () => {
-    const top = rules({ ...BUN, backend: true }).split('## Commands')[0]!
-
-    expect(top).toContain('lives in the backend')
-    expect(top).not.toContain('server/client.ts')
-  })
-
-  test('a Laravel app names its attributes', () => {
-    expect(rules({ ...BUN, host: 'laravel' }).split('## Commands')[0]).toContain("#[Middleware('auth')]")
   })
 })
 
@@ -159,21 +141,14 @@ describe('the scaffold', () => {
     return join(dir, 'app')
   }
 
-  test('writes the action client for an app whose actions are its own, and stamps the section', () => {
+  test('writes the action client, and stamps the section', () => {
     const app = scaffold()
     const client = readFileSync(join(app, 'src/server/client.ts'), 'utf-8')
 
     expect(client).toContain('export const authedClient = client.use(')
     // Public because it says so: a bare client is neither, and the build refuses it.
     expect(client).toContain('export const publicClient = client.public()')
-    expect(readStamp(readFileSync(join(app, 'AGENTS.md'), 'utf-8'))).toMatchObject({ host: 'bun', backend: false })
-  })
-
-  test("writes none for an app with a backend: its actions are the backend's", () => {
-    const app = scaffold('--backend=http://127.0.0.1:8080')
-
-    expect(() => readFileSync(join(app, 'src/server/client.ts'), 'utf-8')).toThrow()
-    expect(readStamp(readFileSync(join(app, 'AGENTS.md'), 'utf-8'))).toMatchObject({ backend: true })
+    expect(readStamp(readFileSync(join(app, 'AGENTS.md'), 'utf-8'))).toMatchObject({ host: 'bun' })
   })
 })
 

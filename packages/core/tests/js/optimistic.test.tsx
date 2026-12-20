@@ -21,7 +21,6 @@ import { act, useOptimistic, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import Form, { useForm } from '../../src/js/Form'
-import { ServerValidationError } from '../../src/js/errors'
 
 let release: (() => void) | null = null
 let settled: Promise<void>
@@ -55,7 +54,7 @@ function TodoList({
     await settled
 
     if (failing === 'validation') {
-      throw new ServerValidationError('invalid', { title: ['Title is taken'] })
+      return { validationErrors: { title: ['Title is taken'] } }
     }
 
     if (failing === 'unexpected') throw new Error('server said no')

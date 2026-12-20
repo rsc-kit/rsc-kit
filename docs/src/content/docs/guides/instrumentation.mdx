@@ -135,7 +135,7 @@ and aren't reported. It is called in development too.
 
 Register an [OpenTelemetry](https://opentelemetry.io/docs/languages/js/) SDK in
 `register()`, and every request is traced: the route, each render, each
-backend call:
+action:
 
 ```ts title="src/instrumentation.ts"
 import { trace } from '@opentelemetry/api'
@@ -165,16 +165,12 @@ What a request records:
 | `rsc-kit.action` | A server action |
 | `rsc-kit.query` | A [query](/guides/queries/) the browser called |
 | `rsc-kit.api_route` | A `route.ts` handler |
-| `rsc-kit.rpc` | One `rpc()` call to the backend, named by the function in `rpc.method` |
 
 A redirect, a `notFound()` or a refused action is the page's answer, not an
 error. It is recorded as `rsc_kit.outcome` rather than as a failed span.
 
-### Following a request into the backend
+### Following a request from a proxy
 
-Each `rpc()` call sends a `traceparent` header, so a backend that reads it
-continues the same trace: the request, its render and the backend's query
-appear as one tree. Calls batched into one request carry the first call's.
 A `traceparent` that arrives with the request, from a proxy or a load
 balancer, is continued too.
 

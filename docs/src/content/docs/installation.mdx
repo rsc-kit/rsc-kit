@@ -43,7 +43,6 @@ bun create rsc-kit@latest my-app --host=bun --compiler=oxc --tailwind
 | `--csp`, `--no-csp` | A [Content Security Policy](/guides/content-security-policy) on every page. On by default. |
 | `--shadcn` | shadcn/ui, set up for RSC. Needs Tailwind. See below. |
 | `--source-dir <dir>` | Where `app/` lives. Default `src`. |
-| `--backend=<url>` | A backend answering `rpc()`, such as a Go server. Writes `.env` with a secret. |
 | `--no-install`, `--no-git` | Skip installing dependencies, or `git init`. |
 | `--yes` | Accept every default and ask nothing. |
 
@@ -61,12 +60,8 @@ leaves it `false`; set it to `true` by hand.
 
 shadcn writes its theme, the colours and the dark variant, to the stylesheet
 `components.json` names, and `shadcn add` keeps writing there. That file must
-be one the app loads: the root layout's `styles.css`, or a file it imports. In
-a Laravel app, `init` makes `styles.css` import `resources/css/app.css` when
-that file already imports Tailwind, so the theme there, and the one shadcn's
-own `init` writes there, reaches the pages. A `components.json` that names a
-file the app never loads is reported; Blade's `@vite` loaded it before, and
-nothing does now.
+be one the app loads: the root layout's `styles.css`, or a file it imports. A
+`components.json` that names a file the app never loads is reported.
 
 Use `--yes`, not `-y`, with `bun create`: Bun reads `-y` as its own flag and
 refuses it. `bunx create-rsc-kit my-app -y` accepts either.
@@ -184,6 +179,18 @@ render. On Node the scripts are plain `vite` and `vite build`;
 no command for one — freezing runs the app, which needs the bundle the build
 just wrote, and only the build knows where that is. A page that must render
 per request says so with `await connection()`; there is no switch for the app.
+
+### One dev server per application
+
+A second `vite` in the same app names the one already running, because two at
+once would share Vite's pre-bundle cache and break each other
+(`ERR_OUTDATED_OPTIMIZED_DEP`). An editor task may already have started one
+for you; use it. What the second one does next depends on how it was started:
+
+- **In a terminal it exits**, with the pid to stop if this is the one you
+  wanted.
+- **Under a runner it waits** (`concurrently`, an editor task) and starts when
+  the first stops.
 
 `start` runs what the build wrote. There is no server file in a scaffolded app —
 Nitro builds the server around the route tree, and where it runs is a preset in

@@ -1,6 +1,6 @@
 ---
 title: Authentication
-description: Signing people in and out, with ideal-auth, Better Auth or your backend's own login.
+description: Signing people in and out, with ideal-auth or Better Auth.
 sidebar:
   order: 11
 ---
@@ -12,9 +12,8 @@ Bring the library.
 
 | Your app | Use |
 | --- | --- |
-| JavaScript only, email and password | [ideal-auth](#ideal-auth) |
-| JavaScript only, OAuth providers, organizations or two-factor | [Better Auth](#better-auth) |
-| Laravel or Go behind the renderer | [The backend's own login](#a-laravel-or-go-backend) |
+| Email and password | [ideal-auth](#ideal-auth) |
+| OAuth providers, organizations or two-factor | [Better Auth](#better-auth) |
 
 Signing in is a `<Form>` posting to a server action. Nothing fetches from the
 browser, and it works before the page's JavaScript has loaded.
@@ -303,28 +302,6 @@ The form is the same `<Form action={signIn}>` as [above](#signing-in).
   affected. One that posts its callback, such as Sign in with Apple, has to
   be named in `rscKit({ trustedOrigins: ['https://appleid.apple.com'] })`.
 </Aside>
-
-## A Laravel or Go backend
-
-When a backend sits behind the renderer, it owns the session, and its own login
-is the one to use. The renderer forwards the visitor's cookie on every call, so
-the backend sees the person the page is rendered for, and a cookie the backend
-sets in an action reaches the browser.
-
-- **Laravel**: `auth()->user()` is the visitor in any [PHP call](/hosts/laravel/calling-php/).
-  Sign in with `Auth::attempt()` in [an action](/hosts/laravel/server-actions#signing-someone-in),
-  and guard pages with `export const middleware = ['auth']`
-  ([Route middleware](/hosts/laravel/middleware#requiring-a-signed-in-visitor)).
-  The [starter kit](/hosts/laravel/starter-kit/) has the whole flow, with
-  two-factor and passkeys.
-- **Go**: the forwarded `Cookie` is in `rsckit.HeadersFrom(ctx)`
-  ([Reading from Go](/hosts/go/reading-from-go/)), an action signs in with
-  `rsckit.SetCookie` ([Server actions](/hosts/go/server-actions/)), and a guard
-  is a [route middleware](/hosts/go/middleware/). On Laravel Go,
-  [its own session and login](/hosts/go/laravel-go#logging-in-and-out) work as
-  they do in any handler.
-
-There is no JavaScript session to keep beside the backend's.
 
 ## The admin panel
 

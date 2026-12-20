@@ -9,7 +9,6 @@ import { configureChanged, sign, signFor } from '../../src/changed'
 import { drafting, markDraft, withRequest, withResponseDraft, withoutRequest } from '../../src/request'
 import { cache } from '../../src/cache'
 import { createRscHandler } from '../../src/host'
-import { httpHostCalls } from '../../src/hostCalls'
 import { withRevalidation } from '../../src/revalidate'
 import type { RouteManifest } from '../../src/manifest'
 import { assertServerRuntime } from './serverRuntime'
@@ -191,30 +190,6 @@ describe('cache() across requests', () => {
     // The published copy, still - the draft was never written over it.
     expect(again).toEqual({ slug: 'hello', draft: false })
     expect(runs).toBe(2)
-  })
-})
-
-describe('the host call', () => {
-  test('tells the backend a request is in draft mode, and says nothing otherwise', async () => {
-    const seen: Record<string, string>[] = []
-    const call = httpHostCalls({
-      endpoint: 'http://127.0.0.1:9999/__rsc/host-call',
-      secret: 's3cret',
-      fetch: (async (_url: unknown, init: any) => {
-        seen.push(Object.fromEntries(Object.entries(init.headers).map(([k, v]) => [k.toLowerCase(), String(v)])))
-
-        return new Response(JSON.stringify({ result: 'ok' }), { headers: { 'content-type': 'application/json' } })
-      }) as unknown as typeof fetch,
-    })
-
-    await withRequest(new Request('https://app.test/blog/hello'), () => (markDraft(), call('Posts.find', 'hello')))
-    await withRequest(new Request('https://app.test/blog/hello', { headers: { 'x-rsc-draft': '1' } }), () =>
-      call('Posts.find', 'hello'),
-    )
-
-    expect(seen[0]!['x-rsc-draft']).toBe('1')
-    // The header is the engine's to send, never the visitor's to forward.
-    expect(seen[1]!['x-rsc-draft']).toBeUndefined()
   })
 })
 

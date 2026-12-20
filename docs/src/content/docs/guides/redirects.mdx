@@ -56,29 +56,14 @@ redirect('/search', { search: { q, page: 2 } });   // checked against /search's 
 
 ## Leaving the app
 
-A redirect can go to another site, or to a URL your backend answers:
+A redirect can go to another site:
 
 ```tsx
-// Another site: any http(s) URL type-checks as written.
+// Any http(s) URL type-checks as written.
 redirect('https://gitlab.com/oauth/authorize?client_id=…');
-
-// A URL your backend owns, named in backendPaths.
-redirect('/gitlab/connect');
 ```
 
-Both are full page loads rather than navigations. Name the backend's prefixes
-in the config, since the app can't otherwise tell them from a page it hasn't
-built yet:
-
-```ts title="vite.config.ts"
-rscKit({ backendPaths: ['/auth', '/github', '/gitlab'] })
-```
-
-A URL in `backendPaths` is typed for `redirect()`, `Link` and `visit()`, loads
-as a document, and is never prefetched, so hovering a link can't start an OAuth
-flow. Without it, the router fetches the URL as a page, the backend redirects
-to another site, and the browser refuses that hop: the click does nothing.
-See [backend-answered pages](/hosts/backend-answered-pages/).
+It is a full page load rather than a navigation.
 
 It works the same above a `<Suspense>` boundary or inside one, on a first visit
 or on a click. Back from the other site lands on the page before the redirect.
@@ -101,8 +86,7 @@ export const createPost = client.input(postSchema).handler(async ({ input }) => 
 ```
 
 The client follows it as a navigation, and the form's history entry is
-replaced, so Back doesn't return to the submitted form. This works for an
-action of your own and for a backend's.
+replaced, so Back doesn't return to the submitted form.
 
 The layouts aren't rendered again, as on any navigation. When the action
 changed something a layout shows - a team switch, a sign-in, a count in the
@@ -120,8 +104,7 @@ export const switchTeam = client.input(z.string()).handler(async ({ input: id })
 ```
 
 Without it, the page shows the new team and the sidebar the old one until a
-reload. A named section counts too, since it can live in a layout. For a
-backend action it is `Rsc::revalidate('all')` before the redirect. A `<Form>`
+reload. A named section counts too, since it can live in a layout. A `<Form>`
 shows nothing for a redirect: arriving is the success.
 
 A rename that changes the url - a team's slug - is a redirect like any other:
@@ -132,8 +115,7 @@ loading states included.
 ### Back to the same page
 
 A redirect back to the page the action was called from is the action
-succeeding, not the visitor leaving. It is how a Laravel action answers a save
-(`back()`), and how Fortify answers enabling two-factor authentication. The page
+succeeding, not the visitor leaving. The page
 renders again, and the `<Form>` or `useAction` that called it settles as a
 success: `onSuccess` runs and `resetOnSuccess` resets. The path and the query
 have to match. A different query, such as `?page=2`, counts as another page.
@@ -148,8 +130,7 @@ A redirected action **resolves** with `{ redirected: '/where' }` instead of
 its `data`. It doesn't throw, so a `startTransition` with no `catch` can't
 unmount the page.
 
-Every action resolves with an `ActionResult`, a stub generated for a backend
-action included, so a redirect is `result.redirected` on all of them. Check it
+Every action resolves with an `ActionResult`, so a redirect is `result.redirected` on all of them. Check it
 before reading the value:
 
 ```ts

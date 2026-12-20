@@ -30,7 +30,7 @@ const submit = (values: Record<string, string>) => {
   return data
 }
 
-/** A schema as a backend's input arrives: JSON Schema, refusing nothing. */
+/** A schema described as JSON Schema alone, refusing nothing. */
 const described = (input: Record<string, unknown>) =>
   ({
     '~standard': {
@@ -86,7 +86,7 @@ describe('fields', () => {
     expect(fields.find((field) => field.name === 'slug')).toMatchObject({ from: { field: 'name' } })
   })
 
-  test("take a backend's required_if as shown when, and required then", () => {
+  test('take an x-visible rule as shown when, and required then', () => {
     const fields = fieldsOf(
       described({
         type: 'object',

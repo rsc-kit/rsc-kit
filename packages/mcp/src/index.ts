@@ -34,10 +34,7 @@ import { listGuides, readGuide, searchGuides } from './bundleGuides.js'
 const root = process.argv[2] ?? process.cwd()
 
 const RULES_ARGS = {
-  host: z
-    .enum(['bun', 'node', 'worker', 'laravel'])
-    .optional()
-    .describe('Where the app runs; read from AGENTS.md when left out'),
+  host: z.enum(['bun', 'node', 'worker']).optional().describe('Where the app runs; read from AGENTS.md when left out'),
   sourceDir: z.string().optional().describe("The app's source directory, e.g. src; read from AGENTS.md when left out"),
   env: z.boolean().optional().describe('Whether the app has env.ts'),
   pwa: z.boolean().optional().describe('Whether the app is installable'),
@@ -60,7 +57,7 @@ async function rulesFor(
   const o = { ...stamp, ...Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined)) }
 
   if (!o.host || !o.sourceDir) {
-    return 'Which host does this app run on, and where is its source? Call rules again with host (bun, node, worker or laravel) and sourceDir (e.g. "src"). AGENTS.md has no stamped rsc-kit section to read them from; `rsc-kit agents` can add one.'
+    return 'Which host does this app run on, and where is its source? Call rules again with host (bun, node or worker) and sourceDir (e.g. "src"). AGENTS.md has no stamped rsc-kit section to read them from; `rsc-kit agents` can add one.'
   }
 
   const body = rules({ host: o.host as 'bun', sourceDir: o.sourceDir, env: Boolean(o.env), pwa: Boolean(o.pwa) })
@@ -229,7 +226,7 @@ server.registerTool(
   {
     title: 'How to build it',
     description:
-      'How to do something in an rsc-kit app — forms, prefetching, validation, the action client, data loading with TanStack Query or SWR, Suspense boundaries, offline, PWA, api routes, authorization, a Laravel or other backend, once-per-process startup, and why a page is dynamic. Read this BEFORE writing the code: the patterns here differ from Next and plain React in ways that compile either way. The short answer; read_guide has the full one.',
+      'How to do something in an rsc-kit app — forms, prefetching, validation, the action client, data loading with TanStack Query or SWR, Suspense boundaries, offline, PWA, api routes, authorization, once-per-process startup, and why a page is dynamic. Read this BEFORE writing the code: the patterns here differ from Next and plain React in ways that compile either way. The short answer; read_guide has the full one.',
     inputSchema: TOPIC_ARG,
     annotations: { readOnlyHint: true },
   },

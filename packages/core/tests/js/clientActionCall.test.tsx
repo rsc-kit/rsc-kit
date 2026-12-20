@@ -1,8 +1,8 @@
 /**
- * A client component that calls a generated stub, tested through its handlers.
+ * A client component that calls a server action, tested through its handlers.
  *
  * This is the recipe in the testing guide, run: a DOM registered once, the
- * stub module replaced, the component mounted and clicked inside `act`. No
+ * actions module replaced, the component mounted and clicked inside `act`. No
  * fake of React's internals - the handler is the one the component wrote.
  */
 

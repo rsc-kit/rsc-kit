@@ -1,6 +1,7 @@
 import { beforeAll, expect, test } from 'bun:test'
 import { createRscHandler } from '../../src/host'
 import { assertServerRuntime } from './serverRuntime'
+import { installFixtureData } from './fixtureBuild'
 
 assertServerRuntime('firstRender.test.ts')
 
@@ -16,11 +17,11 @@ assertServerRuntime('firstRender.test.ts')
 let engine: any
 
 beforeAll(async () => {
-  const { buildFixtureOnce, bundlePath } = await import('./goHost')
+  const { buildFixtureOnce, bundlePath } = await import('./fixtureBuild')
 
   await buildFixtureOnce()
   engine = await import(bundlePath)
-  engine.installHostFn(async () => ({ display: 'Ada' }))
+  installFixtureData(async () => ({ display: 'Ada' }))
 }, 300_000)
 
 test('names the same chunks as the second', async () => {

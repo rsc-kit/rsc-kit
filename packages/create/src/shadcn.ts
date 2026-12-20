@@ -34,9 +34,8 @@ export function markRsc(path: string): boolean {
  * stylesheet imports.
  *
  * shadcn writes its theme - the colours, the dark variant - to that file,
- * and `shadcn add` keeps writing there. In a Laravel app it found
- * resources/css/app.css, which only Blade's @vite loads; the pages were
- * styled by Tailwind and nothing else, and nothing said why.
+ * and `shadcn add` keeps writing there. One the app never loads left the
+ * pages styled by Tailwind and nothing else, and nothing said why.
  */
 export function unloadedShadcnCss(dir: string, stylesheet: string): string | null {
   let named: unknown

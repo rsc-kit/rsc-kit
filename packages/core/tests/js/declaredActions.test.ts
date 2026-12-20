@@ -8,17 +8,8 @@
 
 import { describe, expect, test } from 'bun:test'
 import { z } from 'zod'
-import {
-  actionStanding,
-  createActionClient,
-  formData,
-  hostTarget,
-  probeAction,
-  refuse,
-  takesArgs,
-} from '../../src/action'
+import { actionStanding, createActionClient, formData, probeAction, refuse, takesArgs } from '../../src/action'
 import { engineAction } from '../../src/engineAction'
-import { markHostAction } from '../../src/formArgs'
 import { isQuery } from '../../src/query'
 import { ServerAuthenticationError } from '../../src/js/errors'
 
@@ -57,12 +48,7 @@ describe('an action says who may call it', () => {
     expect(actionStanding({})).toBe('undeclared')
   })
 
-  test("a backend stub and the engine's own action are their own", () => {
-    const stub = markHostAction(async () => 1, 'Orders.create')
-
-    expect(actionStanding(stub)).toBe('host')
-    expect(hostTarget(stub)).toBe('Orders.create')
-    expect(hostTarget(async () => 1)).toBeNull()
+  test("the engine's own action is its own", () => {
     expect(actionStanding(engineAction(async () => 1))).toBe('engine')
   })
 
@@ -290,6 +276,5 @@ describe('the probe: does a stranger get past the checks?', () => {
 
   test('only a client-built action can be probed', () => {
     expect(probeAction(async () => 1)).toBeNull()
-    expect(probeAction(markHostAction(async () => 1, 'Orders.create'))).toBeNull()
   })
 })

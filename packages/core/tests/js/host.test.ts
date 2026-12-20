@@ -11,8 +11,7 @@ import { limitedResult, throwForFailedAction } from '../../src/js/errors'
 import { after, cookies } from '../../src/request'
 import { redirect } from '../../src/redirect'
 import { cache } from '../../src/cache'
-import { recordNotFound } from '../../src/notFound'
-import { interpretReply } from '../../src/hostCalls'
+import { notFound, recordNotFound } from '../../src/notFound'
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -65,7 +64,6 @@ function manifestOf(specs: Record<string, string[]>): RouteManifest {
  */
 function fakeEngine(onAction?: () => void | Promise<void>) {
   const calls: Record<string, unknown[]> = { rsc: [], html: [], action: [], revalidate: [], resume: [] }
-  let hostFn: ((name: string, ...args: unknown[]) => unknown) | null = null
 
   const empty = () => new ReadableStream({ start: (c) => c.close() })
   // Set by a test to say React refused the replay - what a second bundler
@@ -74,10 +72,6 @@ function fakeEngine(onAction?: () => void | Promise<void>) {
 
   return Object.assign(fake, {
     calls,
-    callHost: (name: string, ...args: unknown[]) => hostFn!(name, ...args),
-    installHostFn(fn: (name: string, ...args: unknown[]) => unknown) {
-      hostFn = fn
-    },
     async handleRscStream(
       component: string,
       props: unknown,
@@ -488,7 +482,7 @@ describe('the request the browser makes', () => {
 
 // A read is asked of the page that reads it, as an action is posted to it, and
 // for the same reason: the page's middleware - a proxy's in front, the route's
-// own middleware.ts here, the backend's through hostMiddleware - is its guard.
+// own middleware.ts here - is its guard.
 describe('queries', () => {
   const answered = () => ({
     stream: new ReadableStream({ start: (c) => c.close() }),
@@ -554,33 +548,6 @@ describe('queries', () => {
 
     expect((await ask('/admin'))?.status).toBe(403)
     expect(read).toHaveLength(0)
-  })
-
-  test("the backend's middleware guards a read as it guards the page", async () => {
-    // hostMiddleware is run by the same runRouteMiddleware: a route guarded
-    // only by Laravel's auth is guarded for its reads too.
-    const engine = fakeEngine() as ReturnType<typeof fakeEngine> & Record<string, unknown>
-    let read = false
-
-    engine.handleQuery = async () => {
-      read = true
-
-      return answered()
-    }
-    engine.runRouteMiddleware = async () => {
-      throw Object.assign(new Error('Unauthenticated.'), { name: 'ServerAuthenticationError' })
-    }
-
-    const m = manifestOf({ '/billing': [] })
-
-    m.routes[0]!.hostMiddleware = ['auth']
-
-    const res = await createRscHandler({ engine: engine as never, manifest: m })(
-      new Request('http://x/billing?_rsc_query=file%23invoices&_rsc_args=%5B%5D', { headers: { 'X-RSC-Query': '1' } }),
-    )
-
-    expect(res?.status).toBe(401)
-    expect(read).toBe(false)
   })
 
   test('a public page runs no middleware, and the engine decides whether it reads that query', async () => {
@@ -720,25 +687,6 @@ describe('server actions', () => {
     )
 
     expect(answer?.status).toBe(403)
-    expect(engine.calls.action).toHaveLength(0)
-  })
-
-  test("the backend's middleware guards the action as it guards the page", async () => {
-    const engine = fakeEngine()
-
-    ;(engine as { runRouteMiddleware?: unknown }).runRouteMiddleware = async () => {
-      throw Object.assign(new Error('Unauthenticated.'), { name: 'ServerAuthenticationError' })
-    }
-
-    const billing = manifestOf({ '/billing': [] })
-
-    billing.routes[0]!.hostMiddleware = ['auth']
-
-    const answer = await createRscHandler({ engine: engine as never, manifest: billing })(
-      new Request('http://x/billing', { method: 'POST', headers: { 'X-RSC-Action': 'file#pay' }, body: '[]' }),
-    )
-
-    expect(answer?.status).toBe(401)
     expect(engine.calls.action).toHaveLength(0)
   })
 
@@ -904,8 +852,6 @@ describe('server actions', () => {
       })
     const handle = createRscHandler({
       engine: {
-        installHostFn() {},
-        callHost() {},
         async handleRscStream() {
           return { stream: streamed(), segmentDepth: 0 }
         },
@@ -995,10 +941,7 @@ describe('server actions', () => {
     expect(response?.headers.getSetCookie()).toEqual(['session=abc; Path=/; HttpOnly', 'locale=fr; Path=/'])
   })
 
-  test('carry the real content type, which the body does not', async () => {
-    // The body goes out as octet-stream so a host that parses multipart cannot
-    // consume it first; treating that as the real type leaves an upload
-    // undecodable.
+  test('carry their content type to the decoder', async () => {
     const engine = fakeEngine()
 
     await createRscHandler({ engine: engine as never, manifest })(
@@ -1006,8 +949,7 @@ describe('server actions', () => {
         method: 'POST',
         headers: {
           'X-RSC-Action': 'a#b',
-          'X-RSC-Content-Type': 'multipart/form-data; boundary=xyz',
-          'Content-Type': 'application/octet-stream',
+          'Content-Type': 'multipart/form-data; boundary=xyz',
         },
         body: 'x',
       }),
@@ -1118,32 +1060,6 @@ describe('server actions', () => {
     )
 
     expect(engine.calls.action).toHaveLength(0)
-  })
-})
-
-describe('host functions', () => {
-  const manifest = manifestOf({ '/': [] })
-
-  test('are reached by the name a server component calls', async () => {
-    const engine = fakeEngine()
-
-    createRscHandler({
-      engine: engine as never,
-      manifest,
-      rpc: { getUser: (id) => ({ id, name: 'ada' }) },
-    })
-
-    expect(await engine.callHost('getUser', 7)).toEqual({ id: 7, name: 'ada' })
-  })
-
-  test('say so when the name is not one of them', async () => {
-    // Returning null instead renders as missing data, with nothing anywhere
-    // saying the name was wrong.
-    const engine = fakeEngine()
-
-    createRscHandler({ engine: engine as never, manifest, rpc: { known: () => 1 } })
-
-    await expect(engine.callHost('typo')).rejects.toThrow(/No host function named "typo"/)
   })
 })
 
@@ -1315,70 +1231,6 @@ describe('where the route table comes from', () => {
     // Rather than matching nothing and 404ing every page, which reads as a
     // routing bug in the app.
     expect(() => createRscHandler({ engine: fakeEngine() as never })).toThrow(/No route table/)
-  })
-})
-
-describe('host functions already installed', () => {
-  test('are left alone by a handler that brings none', async () => {
-    // A prerenderer sharing this engine instance installs its own, and a host
-    // may set one up before building the handler. Installing unconditionally
-    // replaces it, and every call then fails as unregistered — which reads as
-    // the app calling a name it never registered.
-    const engine = fakeEngine()
-
-    engine.installHostFn(async () => 'from the host')
-
-    createRscHandler({ engine: engine as never, manifest: manifestOf({ '/': [] }) })
-
-    expect(await engine.callHost('anything')).toBe('from the host')
-  })
-
-  test('are replaced when the handler brings its own', async () => {
-    const engine = fakeEngine()
-
-    engine.installHostFn(async () => 'from the host')
-
-    createRscHandler({
-      engine: engine as never,
-      manifest: manifestOf({ '/': [] }),
-      rpc: { greet: () => 'from the handler' },
-    })
-
-    expect(await engine.callHost('greet')).toBe('from the handler')
-  })
-
-  test('an unknown name falls through to the remote transport', async () => {
-    // A remote host cannot enumerate what the backend registered, so the name
-    // is its to reject — with a message that can say which function, which
-    // this side could not.
-    const engine = fakeEngine()
-    const asked: string[] = []
-
-    createRscHandler({
-      engine: engine as never,
-      manifest: manifestOf({ '/': [] }),
-      rpc: { local: () => 'js' },
-      hostCalls: async (name) => {
-        asked.push(name)
-        return 'go'
-      },
-    })
-
-    expect(await engine.callHost('local')).toBe('js')
-    expect(await engine.callHost('Orders.recent')).toBe('go')
-    expect(asked).toEqual(['Orders.recent'])
-  })
-
-  test('a remote transport alone still installs', async () => {
-    const engine = fakeEngine()
-
-    createRscHandler({
-      engine: engine as never,
-      manifest: manifestOf({ '/': [] }),
-      hostCalls: async (name, ...args) => `${name}:${args.join(',')}`,
-    })
-
-    expect(await engine.callHost('Orders.recent', 1, 2)).toBe('Orders.recent:1,2')
   })
 })
 
@@ -2439,7 +2291,7 @@ describe('marking a component as the request, not the build', () => {
   })
 })
 
-test('a page that catches a backend 404 for an optional read still renders', async () => {
+test('a page that catches a notFound() from an optional read still renders', async () => {
   const enc = new TextEncoder()
   const body = () =>
     new ReadableStream({
@@ -2449,21 +2301,13 @@ test('a page that catches a backend 404 for an optional read still renders', asy
       },
     })
   const engine: any = {
-    installHostFn() {},
-    callHost() {},
     async handleRscStream() {
       return { stream: body(), segmentDepth: 0 }
     },
     async handleRscHtmlStream() {
-      // const related = await rpc('Posts.related', id).catch(() => null)
+      // const related = await loadRelated(id).catch(() => null)
       const related = await Promise.resolve()
-        .then(() =>
-          interpretReply('Posts.related', {
-            status: 404,
-            reply: { error: 'No related posts', refusalStatus: 404 } as never,
-            text: '',
-          }),
-        )
+        .then(() => notFound())
         .catch(() => null)
 
       expect(related).toBeNull()

@@ -22,8 +22,8 @@ export interface MatchedRoute {
  * Match a pathname against the manifest's segments.
  *
  * The manifest stores segments rather than a pattern string, because the
- * pattern is the host's dialect — Laravel writes `{slug}`, Hono writes
- * `:slug`, and neither is the build's business. Matching them directly means
+ * pattern is a router's dialect — Hono writes `:slug`, another `{slug}` — and
+ * none is the build's business. Matching them directly means
  * no dialect at all.
  *
  * Static segments beat dynamic ones at the same position: /docs/new is the

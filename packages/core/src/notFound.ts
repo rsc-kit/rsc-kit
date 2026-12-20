@@ -56,8 +56,8 @@ const MARK = Symbol.for('@rsc-kit/core.not-found-signal')
  *
  * Recorded when the signal reaches React - the render's onError - and not
  * when it is made. Made is not thrown, and thrown is not uncaught: a page
- * reading something optional with `rpc(...).catch(() => null)` caught a
- * backend's 404, rendered its fallback, and was answered as a missing page
+ * reading something optional with `load().catch(() => null)` caught a
+ * notFound(), rendered its fallback, and was answered as a missing page
  * because the signal had existed for a moment. A signal that escapes outside
  * a render - a guard, a route handler - reaches the host's own catch intact,
  * and is read there.

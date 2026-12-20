@@ -27,7 +27,6 @@ bun create rsc-kit@latest my-app --host=bun --compiler=oxc --tailwind --yes
 | `--pwa`, `--no-pwa` | Installable: offline, a manifest, starter icons (off by default) |
 | `--csp`, `--no-csp` | A Content-Security-Policy on every page (on by default) |
 | `--source-dir=<dir>` | Where `app/` lives (default `src`) |
-| `--backend=<url>` | A backend answering `rpc()`, such as a Go server; writes `.env` with a secret |
 | `--no-install`, `--no-git` | Skip installing dependencies, or `git init` |
 
 ## Starter kits
@@ -36,14 +35,12 @@ A finished app, with registration, login, two-factor, passkeys and settings
 already built, is a starter kit rather than a scaffold:
 
 ```sh
-bun create rsc-kit@latest my-app --kit js   # JavaScript alone: Bun or Node, SQLite
-bun create rsc-kit@latest my-app --kit go   # a Go server behind the renderer
+bun create rsc-kit@latest my-app --kit js   # Bun or Node, SQLite
 ```
 
 `--kit` downloads the kit into an empty directory, names it after the
 directory, and runs the kit's own setup. `--no-install` stops after the
-download. The Laravel kit is installed with
-`laravel new my-app --using=rsc-kit/laravel-starter-kit`.
+download.
 | `--yes` | Accept every default and ask nothing |
 
 Use `--yes`, not `-y`, with `bun create`: Bun reads `-y` as its own flag.

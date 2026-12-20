@@ -1,15 +1,10 @@
 import type { ContentSecurityPolicy } from './csp.js'
-// The shape of routes.json — what the build discovered, for a host to read.
+// The shape of routes.json — what the build discovered, for a proxy or a
+// platform in front of the app to read: which url a component answers, what
+// layouts wrap it, which slots and sections belong to it.
 //
-// The build already walks app/ to generate its entries, and every host needs
-// the same facts: which url a component answers, what layouts wrap it, which
-// slots and sections belong to it. Laravel used to scan the tree a second time
-// to work that out; a JS host would have had to write a third walk. This is the
-// one answer, and these are its types.
-//
-// Urls are segments rather than a pattern string, because the pattern is the
-// host's dialect: Laravel writes {slug}, Hono writes :slug, and neither is the
-// build's business.
+// Urls are segments rather than a pattern string, because a pattern is a
+// router's dialect, and which one a reader uses is not the build's business.
 
 export interface RouteSegment {
   /**
@@ -56,21 +51,6 @@ export interface ManifestRoute {
   slots: Record<string, string>
   sections: string[]
   /**
-   * Host middleware names for this route, outermost first.
-   *
-   * Declared in a route.ts beside or above the page. The engine does not know
-   * what they mean — they are the host's own vocabulary — it only runs them
-   * past the host before anything at or below this route renders.
-   *
-   * Empty on a route that named none, and on every route in an app that never
-   * wrote a route.ts, which is why this needs no flag.
-   *
-   * Optional because registration boots from the PREVIOUS build's manifest: a
-   * shape change takes two builds to settle, and a required field would make
-   * the first of those a hard failure rather than a route with no guards.
-   */
-  hostMiddleware?: string[]
-  /**
    * Whether the page exports generateStaticParams.
    *
    * Recorded here so a host can plan a build — which routes to ask for urls,
@@ -95,12 +75,6 @@ export interface ManifestRoute {
    * Absent otherwise; any false in the chain wins.
    */
   prerender?: false
-  /**
-   * `export const name = 'verification.verify'` in the page: the name a host
-   * that names its routes gives this one. Absent when the page declares
-   * none, and the host names it as it would anyway - Laravel by its path.
-   */
-  routeName?: string
 }
 
 export interface ManifestIntercept {
@@ -139,16 +113,12 @@ export interface ManifestApiRoute {
    * opened a hole in it.
    */
   middleware: string[]
-  /** Host middleware above this route (`export const middleware = [...]`), outermost first. */
-  hostMiddleware?: string[]
   /**
    * `export const crossOrigin = true`: another site's POST, PUT, PATCH or
    * DELETE reaches the handler - without the visitor's cookies - rather than
    * a 403. For an api other sites call with a key of their own.
    */
   crossOrigin?: true
-  /** `export const name` in the route.ts: see ManifestRoute.routeName. */
-  routeName?: string
 }
 
 export interface RouteManifest {
@@ -185,12 +155,6 @@ export interface RouteManifest {
      * which the host adds each document's hashes, and a nonce when it streams.
      */
     contentSecurityPolicy?: ContentSecurityPolicy
-    /**
-     * rscKit({ backendPaths }), normalised: a proxy in front sends a path equal
-     * to one, or under it, to the backend and everything else here. `[]` when
-     * none; absent from a build before 0.30.53.
-     */
-    backendPaths?: string[]
     /** rscKit({ subdomains }): top-level directories served on their own subdomain. Absent when none. */
     subdomains?: string[]
   }

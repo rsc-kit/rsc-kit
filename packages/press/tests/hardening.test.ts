@@ -451,7 +451,7 @@ describe('a save that does not happen leaves no file behind', () => {
     expect(kept).toEqual([])
   })
 
-  test('a source that throws, or a backend that refuses a field, has its file taken back', async () => {
+  test('a source that throws, or refuses a field, has its file taken back', async () => {
     const { kept, storage } = bucket()
 
     definePanel({

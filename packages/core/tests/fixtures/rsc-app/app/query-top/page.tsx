@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { QueryReader } from "../../QueryReader";
+import { load } from '../../data'
 
 // The developer's own <Suspense> as the FIRST thing in the segment, on a page
 // with a per-request hole - the shape of a layout that wraps its auth
@@ -13,7 +14,7 @@ import { QueryReader } from "../../QueryReader";
 // resume answers it, reaches the query read, and the developer's boundary
 // above catches that. The shape of a layout's auth trigger.
 async function PerRequestThenQuery() {
-  const data = (await (globalThis as any).rpc("slowData", 10)) as { value: string };
+  const data = (await load("slowData", 10)) as { value: string };
 
   return (
     <>

@@ -78,7 +78,7 @@ describe('a date and time field', () => {
 })
 
 describe('a date field', () => {
-  test("shows text as the day it says, whatever the zone - a backend's midnight UTC included", () => {
+  test("shows text as the day it says, whatever the zone - an API's midnight UTC included", () => {
     expect(dayShown('2026-12-01', 'America/Jamaica')).toBe('2026-12-01')
     expect(dayShown('2026-12-01T00:00:00.000000Z', 'America/Jamaica')).toBe('2026-12-01')
   })

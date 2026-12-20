@@ -40,14 +40,13 @@ import { join } from 'node:path'
 // Activity router (-449 B), the service worker's listeners (-340 B), the image
 // preloader until the first prefetch (-273 B), placing a url on a subdomain
 // (-141 B).
-// 0.53: a backend stub resolves with an ActionResult on the server, so the
-// transport no longer reads X-RSC-Plain or rethrows a refusal - -196 B, the
-// limit unchanged.
 // 9,900 (0.58): an action's or a read's answer the app did not give loads the
 // page - +71 B, less 35 B from an app without subdomains shipping none of
 // placed(). Raised rather than paid for by trimming error messages and
 // fallbacks to fit: the runtime is 9,823 B, and the next fix has room.
-const LIMIT_GZIP = 9_900
+// 9,500 (js-only): the backend-only paths left the runtime - -271 B: a
+// backend's 422, its dump and its expired session, and the url forwarding.
+const LIMIT_GZIP = 9_500
 
 // What an app ships: Vite replaces import.meta.env.DEV with false and drops
 // what it guarded - the dev notice, the mixed-React check, the hints. A define

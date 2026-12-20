@@ -9,10 +9,8 @@
 // the exact edit is printed for the reader to make. A tool that silently
 // reformats a working server has to be right about more than it can know.
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync } from 'node:fs'
-import { runTool } from './tool.js'
-import { randomBytes } from 'node:crypto'
-import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { argv, cwd, exit, stdout } from 'node:process'
 
 import { DEFAULT_COMPILER, parseArgs, publishedCore } from './options.js'
@@ -24,21 +22,8 @@ import * as t from './templates.js'
 import { agentsOptions, agentsSection, readStamp } from './agents.js'
 
 export interface Detected {
-  /**
-   * Whether there was no package.json and init is writing the first one.
-   *
-   * A Go, Rust or Python service adding a frontend has never had one - it
-   * is not a JavaScript project yet, and that is exactly who init is for.
-   */
-  createdPackageJson: boolean
   /** What the project's package.json says it already depends on. */
   deps: Record<string, string>
-  /** A Laravel application: artisan and a composer manifest, both. */
-  laravel: boolean
-  /** A Go module: the backend is Go, and answers host calls from its own server. */
-  go: boolean
-  /** Bun's lockfile is here: the app's JavaScript is installed with Bun on purpose. */
-  bunLock: boolean
   host: Host | null
   sourceDir: string | null
   viteConfig: string | null
@@ -68,25 +53,6 @@ const HOST_PACKAGES: Record<string, Host> = {}
  * about things the project has already decided.
  */
 /**
- * Files that say a directory is already some project, in some language.
- *
- * init adds a frontend to a project that exists. One with none of these and
- * no package.json is an empty directory, and a new app is `bun create`'s job.
- */
-const PROJECT_MARKERS = [
-  'go.mod',
-  'composer.json',
-  'Cargo.toml',
-  'pyproject.toml',
-  'requirements.txt',
-  'Gemfile',
-  'pom.xml',
-  'build.gradle',
-  'build.gradle.kts',
-  'mix.exs',
-]
-
-/**
  * What a directory can hold and still be a place to start an app: a fresh
  * clone of an empty repository - its README, its licence, its .gitignore.
  * The scaffold never overwrites, so these are left as they are.
@@ -98,26 +64,9 @@ export function isFreshDirectory(dir: string): boolean {
   return readdirSync(dir).every((name) => FRESH.test(name))
 }
 
-/** The marker that makes this an existing project, or null. */
-export function projectMarker(dir: string): string | null {
-  return PROJECT_MARKERS.find((file) => existsSync(join(dir, file))) ?? null
-}
-
-/** The first package.json of a project that has never had one: a name, and ESM, which Vite expects. */
-function freshPackageJson(dir: string): Record<string, unknown> {
-  const name =
-    basename(dir)
-      .toLowerCase()
-      .replace(/[^a-z0-9._-]+/g, '-')
-      .replace(/^[._-]+|[-]+$/g, '') || 'app'
-
-  return { name, private: true, type: 'module' }
-}
-
 /**
  * The indentation a JSON file already uses, so writing it back changes only
- * what init added. Laravel's package.json is four spaces, and rewriting it at
- * two put every line of the app's own file in the diff.
+ * what init added. A package.json at four spaces, rewritten at two, put every line of the app's own file in the diff.
  */
 export function jsonIndent(text: string): string {
   return /^[{[][^\S\n]*\n([ \t]+)\S/.exec(text)?.[1] ?? '  '
@@ -125,24 +74,18 @@ export function jsonIndent(text: string): string {
 
 export function detect(dir: string): Detected {
   const pkgPath = join(dir, 'package.json')
-  const createdPackageJson = !existsSync(pkgPath)
-  const pkgText = createdPackageJson ? '' : readFileSync(pkgPath, 'utf-8')
-  const packageJson = createdPackageJson ? freshPackageJson(dir) : (JSON.parse(pkgText) as Record<string, unknown>)
+  const pkgText = readFileSync(pkgPath, 'utf-8')
+  const packageJson = JSON.parse(pkgText) as Record<string, unknown>
 
   const deps: Record<string, string> = {
     ...((packageJson.dependencies as Record<string, string>) ?? {}),
     ...((packageJson.devDependencies as Record<string, string>) ?? {}),
   }
 
-  // Both files, not either: `artisan` alone is a name anything could use, and
-  // a composer.json alone is any PHP project. Together they are Laravel, and
-  // the check costs nothing to be sure about.
-  const laravel = existsSync(join(dir, 'artisan')) && existsSync(join(dir, 'composer.json'))
-
-  let host: Host | null = laravel ? 'laravel' : null
+  let host: Host | null = null
 
   for (const [pkg, value] of Object.entries(HOST_PACKAGES)) {
-    if (!laravel && deps[pkg]) host = value
+    if (deps[pkg]) host = value
   }
 
   // No framework named, so it comes down to which runtime's types are here.
@@ -152,26 +95,12 @@ export function detect(dir: string): Detected {
 
   return {
     deps,
-    laravel,
-    go: existsSync(join(dir, 'go.mod')),
-    bunLock: existsSync(join(dir, 'bun.lock')) || existsSync(join(dir, 'bun.lockb')),
     host,
-    // resources/js, the directory a Laravel app already keeps its JavaScript
-    // in, so the route tree is resources/js/app the way it is src/app
-    // everywhere else. The stock app.js and bootstrap.js beside it are files,
-    // not the app/ directory, and the route tree never looks at them. An app
-    // that init set up before this default - a tree at resources/js/rsc/app
-    // - keeps it: a second run must never move a tree.
-    sourceDir: laravel
-      ? existsSync(join(dir, 'resources/js/rsc/app'))
-        ? 'resources/js/rsc'
-        : 'resources/js'
-      : (['src', 'app', 'resources/js'].find((d) => existsSync(join(dir, d))) ?? null),
+    sourceDir: ['src', 'app'].find((d) => existsSync(join(dir, d))) ?? null,
     viteConfig: ['vite.config.ts', 'vite.config.js', 'vite.config.mts'].find((f) => existsSync(join(dir, f))) ?? null,
     hasReact: Boolean(deps.react),
     hasTailwind: Boolean(deps.tailwindcss),
     hasTypeScript: existsSync(join(dir, 'tsconfig.json')),
-    createdPackageJson,
     packageJson,
     packageJsonIndent: jsonIndent(pkgText),
   }
@@ -195,8 +124,7 @@ function major(range: string): number | null {
  * chosen. A project on React 19.3 does not want to be pinned back to ours.
  *
  * Except when what is already there is too OLD, which is not the same thing
- * and is the common case here: every Laravel application ships a Vite, and at
- * the time of writing none of them ship Vite 8. Leaving it silently is how an
+ * and happens: a project on an older Vite major. Leaving it silently is how an
  * install ends in a build failing on a plugin API that does not exist yet —
  * an error naming neither Vite nor this package. So a major below what the
  * engine needs is reported as an edit to make, and nothing is upgraded on
@@ -204,18 +132,6 @@ function major(range: string): number | null {
  * asset pipeline too.
  */
 function mergeDependencies(o: Options, found: Detected): Step[] {
-  // laravel-vite-plugin served the Blade asset pipeline, which the renderer
-  // replaces; left installed it would still be resolvable from the moved-aside
-  // config, and nothing else. Removed from the manifest so `npm install` does
-  // not keep fetching it; the moved-aside config names it in its own steps.
-  if (o.host === 'laravel') {
-    for (const field of ['dependencies', 'devDependencies'] as const) {
-      const bucket = found.packageJson[field] as Record<string, string> | undefined
-
-      if (bucket && 'laravel-vite-plugin' in bucket) delete bucket['laravel-vite-plugin']
-    }
-  }
-
   const pkg = found.packageJson
   const wanted = JSON.parse(t.packageJson(o)) as {
     dependencies: Record<string, string>
@@ -272,7 +188,7 @@ function mergeDependencies(o: Options, found: Detected): Step[] {
 }
 
 /**
- * Laravel's own scripts, exactly as the framework ships them.
+ * A framework's own scripts, exactly as Vite's templates ship them.
  *
  * Matched by value, not by name. `dev` meaning `vite` is a script nobody
  * chose; `dev` meaning anything else is somebody's work and is not ours to
@@ -287,7 +203,7 @@ const STOCK: Record<string, string[]> = {
  * The two pipelines, under one name.
  *
  * `npm run dev` already means the asset pipeline, and after this it has to
- * mean the renderer too — so it means both. Anything else asks a Laravel
+ * mean the renderer too — so it means both. Anything else asks a
  * developer to learn a second command for the thing they already have a
  * command for, and the one they know would silently stop being enough.
  *
@@ -406,16 +322,8 @@ function mergeScripts(o: Options, found: Detected): Step[] {
     if (existing === command) continue
 
     if (STOCK[name]?.includes(existing.trim())) {
-      // A stock script. On Laravel it was the Blade asset pipeline's, and
-      // the renderer owns the frontend now - one config, one pipeline - so
-      // it is replaced rather than run beside. Elsewhere the two are
-      // combined, so the command keeps doing what it did as well.
-      if (o.host === 'laravel') {
-        scripts[name] = command
-        combined.push(name)
-        continue
-      }
-
+      // A stock script: the two are combined, so the command keeps doing
+      // what it did as well.
       scripts[name] = combine(name, existing.trim(), command)
       combined.push(name)
       needsConcurrently ||= name === 'dev'
@@ -439,16 +347,12 @@ function mergeScripts(o: Options, found: Detected): Step[] {
     steps.push({
       kind: 'merged',
       what: combined.join(' and '),
-      detail:
-        o.host === 'laravel'
-          ? 'the renderer, in place of the Blade pipeline they ran'
-          : 'now runs the asset pipeline AND the renderer',
+      detail: 'now runs the asset pipeline AND the renderer',
     })
   }
 
   // Declared here rather than in the template, because whether it is needed
-  // depends on what was already in package.json. Laravel ships it for its own
-  // `composer run dev`, so this is usually a no-op.
+  // depends on what was already in package.json.
   if (needsConcurrently && !found.deps.concurrently) {
     const dev = (pkg.devDependencies as Record<string, string>) ?? {}
 
@@ -489,56 +393,13 @@ function viteConfig(o: Options, found: Detected, dir: string): Step[] {
     return [{ kind: 'wrote', what: file }]
   }
 
-  // A Laravel app's vite.config carries laravel-vite-plugin, which owns
-  // base, publicDir, outDir, the input list and the server origin - the same
-  // things this build owns - so the two cannot share a file. They do not
-  // need to: once the renderer owns the frontend there is no @vite
-  // directive and no Blade asset pipeline for that plugin to serve. The old
-  // config is kept beside the new one, for a Blade page or two that still
-  // needs it, rather than lost.
-  if (o.host === 'laravel') {
-    const source = readFileSync(join(dir, existing), 'utf-8')
-
-    // Already the renderer's: a second run, or a hand-written one.
-    if (source.includes('rscKit(')) {
-      return [{ kind: 'skipped', what: existing, detail: 'already has rscKit()' }]
-    }
-
-    // Some other config the build cannot own - not Blade's - so the edit is
-    // printed rather than the file replaced.
-    if (!source.includes('laravel-vite-plugin')) {
-      return [manualPluginStep(o, existing)]
-    }
-
-    const aside = existing.replace(/vite\.config/, 'vite.config.blade')
-
-    if (!existsSync(join(dir, aside))) renameSync(join(dir, existing), join(dir, aside))
-    writeFileSync(join(dir, file), t.viteConfig(o))
-
-    return [
-      { kind: 'wrote', what: file, detail: `the renderer owns the frontend now` },
-      {
-        kind: 'manual',
-        what: aside,
-        detail:
-          `your previous config, moved aside. It served the Blade asset pipeline ` +
-          `(laravel-vite-plugin, @vite in a layout). Delete it once nothing uses that; ` +
-          `to keep a Blade page, build it with \`vite build --config ${aside}\`.`,
-      },
-    ]
-  }
-
   return [manualPluginStep(o, existing)]
 }
 
 /** The edit to make by hand when a config the build cannot own is already there. */
 function manualPluginStep(o: Options, existing: string): Step {
   const p = t.paths(o)
-  const shown = [
-    `sourceDir: '${p.sourceDir}'`,
-    ...(p.outDir ? [`outDir: '${p.outDir}'`] : []),
-    ...(p.hotFile ? [`hotFile: '${p.hotFile}'`] : []),
-  ].join(', ')
+  const shown = `sourceDir: '${p.sourceDir}'`
 
   return {
     kind: 'manual',
@@ -551,20 +412,6 @@ function manualPluginStep(o: Options, existing: string): Step {
       `        …whatever you already have\n` +
       `      ]`,
   }
-}
-
-/**
- * A Tailwind stylesheet the project already has, which the app's own
- * styles.css should import rather than replace: Laravel's
- * resources/css/app.css. Only one that imports Tailwind - one that does not
- * is a plain stylesheet for Blade, and the app starts its own.
- */
-export function projectStylesheet(dir: string): string | null {
-  const path = join(dir, 'resources/css/app.css')
-
-  if (!existsSync(path)) return null
-
-  return /@import\s+['"]tailwindcss['"]/.test(readFileSync(path, 'utf-8')) ? path : null
 }
 
 /** The route tree, only where there is not one already. */
@@ -588,16 +435,8 @@ function routes(o: Options, dir: string): Step[] {
     [join(o.sourceDir, 'components/Counter.tsx'), t.counter(o)],
   ]
 
-  if (o.tailwind) {
-    const existing = projectStylesheet(dir)
-    const from = join(dir, o.sourceDir, 'app')
-
-    files.push([
-      join(o.sourceDir, 'app/styles.css'),
-      existing ? t.stylesImporting(relative(from, existing).split(sep).join('/')) : t.styles,
-    ])
-  }
-  if (o.host !== 'laravel') files.push(['tests/app.test.ts', t.smokeTest(o)])
+  if (o.tailwind) files.push([join(o.sourceDir, 'app/styles.css'), t.styles])
+  files.push(['tests/app.test.ts', t.smokeTest(o)])
 
   for (const [path, contents] of files) {
     const full = join(dir, path)
@@ -618,7 +457,7 @@ function routes(o: Options, dir: string): Step[] {
 /**
  * A tsconfig, for a project that has none — and one line for a project that has.
  *
- * Laravel ships without one, and the route tree is .tsx — so with nothing here
+ * A JavaScript project may have none, and the route tree is .tsx — so with nothing here
  * an editor reports an error on every generated file and the `typecheck`
  * script has no configuration to read. Written only when absent, like
  * everything else.
@@ -759,36 +598,16 @@ function tsconfig(o: Options, found: Detected, dir: string): Step[] {
 const TYPES_GLOB = '.rsc-kit/**/*'
 
 /** Ignore the files the build rewrites into the source dir on every run. */
-function gitignore(o: Options, dir: string): Step[] {
+function gitignore(dir: string): Step[] {
   const path = join(dir, '.gitignore')
-  // The declarations moved out of the source directory into .rsc-kit, so this
-  // is one line where it used to be four. The stub stays put — the app imports
-  // it by relative path.
-  // rsc-host.json too, where a backend writes one: Laravel's
-  // rsc:host-manifest, or the backend's own command, at every dev start and
-  // every build. It was left out, and showed up in the first commit.
-  const generated = [
-    '.rsc-kit/',
-    `${o.sourceDir}/server-actions/`,
-    ...(o.backend || o.host === 'laravel' ? ['rsc-host.json'] : []),
-  ]
-
-  const p = t.paths(o)
-  // Everything the build writes: the bundles, Nitro's output, and the hot
-  // file. The hot file is the worst of them to commit — it points every other
-  // machine at a dev server that is not running there.
-  // dist: the compiled binary or a static export. *.bun-build: what
-  // bun build --compile leaves behind in the project.
-  const all = ['.output', 'dist', '*.bun-build', ...(p.outDir ? [p.outDir] : []), ...(p.hotFile ? [p.hotFile] : [])]
-  const outputs = all.filter((path) => !all.some((other) => other !== path && path.startsWith(other + '/')))
-
-  // A backend's secret lives in .env, which is the file whose commit is
-  // noticed late. Only when there is one: a project without a backend has
-  // its own policy and this leaves it alone.
-  const secrets = o.backend && o.host !== 'laravel' ? ['.env', '.env.*', '!.env.example'] : []
+  // The declarations the build writes into .rsc-kit, and everything it
+  // builds: Nitro's output, dist (the compiled binary or a static export) and
+  // *.bun-build, what bun build --compile leaves behind in the project.
+  const generated = ['.rsc-kit/']
+  const outputs = ['.output', 'dist', '*.bun-build']
 
   const current = existsSync(path) ? readFileSync(path, 'utf-8') : ''
-  const missing = [...generated, ...outputs, ...secrets].filter(
+  const missing = [...generated, ...outputs].filter(
     (line) => !current.split('\n').some((existing) => existing.trim() === line),
   )
 
@@ -805,84 +624,12 @@ function gitignore(o: Options, dir: string): Step[] {
 }
 
 /** Everything, in the order a reader would want to hear about it. */
-/**
- * The backend's two lines, for a project that has one and is not Laravel.
- *
- * .env is written once and never rewritten: the secret in it is the one the
- * backend was given, and regenerating it on a second run would answer every
- * host call with 403 - which reads as the application refusing its own data.
- * The wiring on the other side is printed, never written: a package main in
- * someone's module is not a file to add blind.
- */
-function backend(o: Options, found: Detected, dir: string): Step[] {
-  if (!o.backend || o.host === 'laravel') return []
-
-  const steps: Step[] = []
-  const env = join(dir, '.env')
-
-  if (existsSync(env)) {
-    // The two lines, added to what is there. A secret already present is
-    // the one the backend was given and is never regenerated; a backend
-    // already named is left as named.
-    const current = readFileSync(env, 'utf8')
-    const missing: string[] = []
-
-    if (!/^\s*RSC_BACKEND=/m.test(current)) missing.push(`RSC_BACKEND=${o.backend}`)
-    if (!/^\s*RSC_HOST_CALL_SECRET=/m.test(current)) {
-      missing.push(`RSC_HOST_CALL_SECRET=${randomBytes(32).toString('base64url')}`)
-    }
-    if (!/^\s*RSC_SIGNING_SECRET=/m.test(current)) {
-      missing.push(`RSC_SIGNING_SECRET=${randomBytes(32).toString('base64url')}`)
-    }
-
-    if (missing.length === 0) {
-      steps.push({
-        kind: 'skipped',
-        what: '.env',
-        detail: 'already has RSC_BACKEND, RSC_HOST_CALL_SECRET and RSC_SIGNING_SECRET',
-      })
-    } else {
-      writeFileSync(env, current.replace(/\s*$/, '\n\n') + missing.join('\n') + '\n')
-      steps.push({
-        kind: 'merged',
-        what: '.env',
-        detail: `added ${missing.map((line) => line.split('=')[0]).join(', ')}`,
-      })
-    }
-  } else {
-    writeFileSync(
-      env,
-      t.backendEnv(o.backend, randomBytes(32).toString('base64url'), randomBytes(32).toString('base64url')),
-    )
-    steps.push({
-      kind: 'wrote',
-      what: '.env',
-      detail: 'RSC_BACKEND, and a generated RSC_HOST_CALL_SECRET and RSC_SIGNING_SECRET',
-    })
-  }
-
-  const example = join(dir, '.env.example')
-
-  if (!existsSync(example)) {
-    writeFileSync(example, t.backendEnvExample(o.backend))
-    steps.push({ kind: 'wrote', what: '.env.example' })
-  }
-
-  steps.push({ kind: 'manual', what: 'backend', detail: t.backendStep(found.go) })
-
-  return steps
-}
-
 export function initialise(o: Options, found: Detected, dir: string): Step[] {
   const steps = [
-    ...(found.createdPackageJson
-      ? [{ kind: 'wrote', what: 'package.json', detail: 'the project had none; the frontend is its first' } as Step]
-      : []),
     ...routes(o, dir),
     ...viteConfig(o, found, dir),
     ...tsconfig(o, found, dir),
-    ...gitignore(o, dir),
-    ...backend(o, found, dir),
+    ...gitignore(dir),
     ...lintConfig(o, dir),
     ...mergeDependencies(o, found),
     ...mergeScripts(o, found),
@@ -893,36 +640,23 @@ export function initialise(o: Options, found: Detected, dir: string): Step[] {
   return steps
 }
 
-/** Where a Go server listens, unless told otherwise. */
-const DEFAULT_BACKEND = 'http://127.0.0.1:8080'
-
 const INIT_HELP = `
   rsc-kit init — add RSC to the project in this directory
 
-  A project with no package.json (a go.mod, a Cargo.toml, a composer.json) is
-  given its first one. An empty directory, or a fresh clone of an empty
-  repository, becomes a new app.
+  An empty directory, or a fresh clone of an empty repository, becomes a new
+  app.
 
   Nothing existing is rewritten. New files are written; a file that is a list
-  gets our entry added to it - .mcp.json, AGENTS.md, tsconfig.json's include,
-  .env - with yours left as written; and for anything else already there the
+  gets our entry added to it - .mcp.json, AGENTS.md, tsconfig.json's include -
+  with yours left as written; and for anything else already there the
   exact edit is printed for you to make.
 
   Options
     --source-dir <dir>   where app/ should live (detected, usually src)
     --host=…             bun | node | worker (detected from your deps)
-                         laravel is detected from artisan, never asked
-    --runtime=…          node | bun, a Laravel app's renderer (Node unless
-                         a bun.lock is here)
-    --backend=<url>      a backend answering host calls - a Go server, say, at
-                         http://127.0.0.1:8080 (assumed when go.mod is here);
-                         laravel reads APP_URL instead
     --compiler=…         none | oxc | babel
     --tailwind / --no-tailwind
-                         Tailwind; yes for a project with no package.json yet
-                         (a Go service), otherwise only if it is already there
-    --no-install         don't install; a project with no package.json yet is
-                         installed by default, any other never is
+                         Tailwind; only if it is already there unless asked
     --shadcn             shadcn/ui for RSC: marks an existing components.json
                          "rsc": true, or runs shadcn's init after the install
     --lint / --no-lint   oxlint: .oxlintrc.json, lint scripts over the source
@@ -930,27 +664,6 @@ const INIT_HELP = `
     -y, --yes            accept what was detected, ask nothing
     -h, --help           this
 `
-
-/**
- * What init assumes when nobody says: whether to offer Tailwind first, and
- * whether to install.
- *
- * An existing JavaScript project has a package manager and a lockfile of its
- * own - `bun install` in an npm project writes a second lockfile - and its own
- * styling, so init installs nothing there and adds Tailwind only where it
- * already is. A project with no package.json (a Go service) has neither: init
- * writes its first package.json, so this is a new frontend, and it gets what
- * create gives a new app - Tailwind, and dependencies installed.
- */
-export function initDefaults(found: { createdPackageJson: boolean; hasTailwind: boolean }): {
-  tailwind: boolean
-  install: boolean
-} {
-  return {
-    tailwind: found.hasTailwind || found.createdPackageJson,
-    install: found.createdPackageJson,
-  }
-}
 
 /**
  * Add RSC to a project that already exists.
@@ -969,9 +682,7 @@ export async function runInit(args: string[]): Promise<void> {
 
   const dir = cwd()
 
-  // No package.json is fine in a project that is already something - a Go
-  // service has never had one, and init writes its first.
-  if (!existsSync(join(dir, 'package.json')) && projectMarker(dir) === null) {
+  if (!existsSync(join(dir, 'package.json'))) {
     // Nothing here at all - an empty directory, or a fresh clone of an empty
     // repository: there is nothing to add to, so this is a new app, and
     // `init` makes one here rather than sending someone to a second command
@@ -986,7 +697,7 @@ export async function runInit(args: string[]): Promise<void> {
 
     stdout.write(
       `\n${bold('Nothing here to add to.')}\n` +
-        `  init adds RSC to a project that already exists - a package.json, a go.mod, a composer.json -\n` +
+        `  init adds RSC to a project that already exists - one with a package.json -\n` +
         `  or starts one in an empty directory. This one has files and no project.\n` +
         `  To start a new app beside them:\n` +
         `  ${cyan('bun create rsc-kit@latest my-app')}\n\n`,
@@ -1003,33 +714,10 @@ export async function runInit(args: string[]): Promise<void> {
   stdout.write(`  ${dim('source')}      ${flags.sourceDir ?? found.sourceDir ?? 'src'}\n`)
   stdout.write(`  ${dim('react')}       ${found.hasReact ? 'already here' : 'will be added'}\n`)
 
-  const backendUrl = flags.backend ?? (found.go ? DEFAULT_BACKEND : undefined)
-
-  // Node unless the app's own lockfile says Bun: Bun merely being installed
-  // on this machine says nothing about the app.
-  const runtime = flags.runtime ?? (found.bunLock ? 'bun' : 'node')
-
-  if (found.host === 'laravel') {
-    const why = flags.runtime
-      ? ''
-      : found.bunLock
-        ? '  (bun.lock is here; --runtime=node to switch)'
-        : '  (no bun.lock; --runtime=bun to switch)'
-
-    stdout.write(`  ${dim('runtime')}     ${runtime === 'bun' ? 'Bun' : 'Node'}${dim(why)}\n`)
-    stdout.write(`  ${dim('backend')}     ${flags.backend ?? 'http://localhost'}\n`)
-  } else if (backendUrl) {
-    stdout.write(`  ${dim('backend')}     ${backendUrl}${flags.backend ? '' : dim('  (go.mod is here)')}\n`)
-  }
-
   stdout.write('\n')
 
-  const defaults = initDefaults(found)
   let compiler = flags.compiler ?? 'none'
-  let tailwind = flags.tailwind ?? defaults.tailwind
-  // Only ever for a project init gave its first package.json: anywhere else
-  // the project's own package manager installs, not this.
-  let install = defaults.install && flags.install !== false
+  let tailwind = flags.tailwind ?? found.hasTailwind
   let shadcn = flags.shadcn === true
   // Set up already: the question is only whether to mark it for RSC.
   const hasShadcn = existsSync(join(dir, 'components.json'))
@@ -1045,7 +733,7 @@ export async function runInit(args: string[]): Promise<void> {
     try {
       compiler = flags.compiler ?? ((await p.confirm('React Compiler', true)) ? DEFAULT_COMPILER : 'none')
       if (flags.tailwind === undefined && !found.hasTailwind) {
-        tailwind = await p.confirm('Tailwind CSS', defaults.tailwind)
+        tailwind = await p.confirm('Tailwind CSS', false)
       }
       // Only with Tailwind: shadcn's components are styled with it.
       if (flags.shadcn === undefined && (tailwind || found.hasTailwind)) {
@@ -1055,9 +743,6 @@ export async function runInit(args: string[]): Promise<void> {
       }
       if (flags.lint === undefined && !lints) {
         lint = await p.confirm('oxlint', true)
-      }
-      if (defaults.install && flags.install === undefined) {
-        install = await p.confirm('Install dependencies now', true)
       }
     } finally {
       p.close()
@@ -1074,12 +759,11 @@ export async function runInit(args: string[]): Promise<void> {
     dir,
     name: 'app',
     host: flags.host ?? found.host ?? 'bun',
-    runtime,
     compiler,
     tailwind,
     lint,
-    // An existing project has its own schema library and env handling - a
-    // backend's validation, Laravel's .env - so init asks about neither.
+    // An existing project has its own schema library and env handling, so
+    // init asks about neither.
     validation: 'none' as const,
     env: false,
     // Adding to a project writes no service worker; that is a decision for
@@ -1091,7 +775,6 @@ export async function runInit(args: string[]): Promise<void> {
     install: false,
     git: false,
     core: flags.core ?? publishedCore(),
-    backend: backendUrl,
   }
 
   const steps = initialise(options, found, dir)
@@ -1106,22 +789,9 @@ export async function runInit(args: string[]): Promise<void> {
 
   const manual = steps.filter((s) => s.kind === 'manual')
 
-  // Before the steps by hand, not instead of them: a Go project always has
-  // one - its own server answering host calls - and none of it is about the
-  // JavaScript side, which is ready to install either way.
-  let installed = false
-  // One answer for what installs and what the closing lines say to run: they
-  // said `bun install` to a Node project, and `bun run dev` after an npm one.
-  const pm = options.host === 'node' || (options.host === 'laravel' && runtime === 'node') ? 'npm' : 'bun'
-
-  if (install) {
-    stdout.write(`\n${dim('Installing dependencies…')}\n`)
-    installed = runTool(pm, ['install'], { cwd: dir, stdio: 'inherit' }).status === 0
-
-    if (!installed) {
-      stdout.write(`\n${bold('Dependencies did not install.')} The files are written; run the install yourself.\n`)
-    }
-  }
+  // What the closing lines say to run: they said `bun run dev` after an npm
+  // project once.
+  const pm = options.host === 'node' ? 'npm' : 'bun'
 
   // After the install: shadcn's init reads the dependencies, and its
   // components need them. A project already using shadcn is only marked.
@@ -1130,7 +800,7 @@ export async function runInit(args: string[]): Promise<void> {
       dir,
       host: options.host,
       unattended,
-      installed,
+      installed: false,
       stylesheet: join(options.sourceDir, 'app/styles.css'),
     })
 
@@ -1140,15 +810,5 @@ export async function runInit(args: string[]): Promise<void> {
     return
   }
 
-  if (installed) {
-    stdout.write(`\n  ${cyan(`${pm} run dev`)} and you are ready.\n\n`)
-
-    return
-  }
-
-  stdout.write(
-    options.host === 'laravel'
-      ? `\n  ${cyan(`${pm} install`)}, then ${cyan(`${pm} run dev`)} — and open the app at its own domain.\n\n`
-      : `\n  ${cyan(`${pm} install`)} and you are ready.\n\n`,
-  )
+  stdout.write(`\n  ${cyan(`${pm} install`)} and you are ready.\n\n`)
 }

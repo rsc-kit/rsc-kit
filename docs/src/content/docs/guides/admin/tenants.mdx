@@ -26,19 +26,6 @@ pages alone would not be one. A refusal is a 404. It is asked once a
 request, however many parts of the page need the answer, and the sidebar and
 breadcrumbs name a resource only to a visitor it lets in.
 
-On a Laravel backend it is one `rpc()` call, so the policy stays where it is:
-
-```ts
-authorize: () => rpc('Admin.allowed'),
-```
-
-```php title="app/Rsc/Admin.php"
-public function allowed(): bool
-{
-    return Gate::allows('viewAdmin');
-}
-```
-
 ## One policy for every resource
 
 `authorize` is also asked about each resource, with a second argument: the
@@ -69,21 +56,6 @@ that takes no second argument answers the same for both, so nothing changes
 for one written before. A relation still shows the titles and choices of a
 resource the visitor may not view: a product names its category whether or not
 categories has a link.
-
-With Laravel, hand both to a Gate:
-
-```ts
-authorize: (params, ask) => rpc('Admin.allowed', ask ?? null),
-```
-
-```php title="app/Rsc/Admin.php"
-public function allowed(?array $ask): bool
-{
-    return $ask === null
-        ? Gate::allows('viewAdmin')
-        : Gate::allows("{$ask['operation']}-{$ask['resource']}");
-}
-```
 
 ## The signed-in user
 

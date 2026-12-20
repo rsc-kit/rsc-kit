@@ -29,8 +29,7 @@ itself, so typed links, stored pages and the build all see it.
 The router has to know which host is the site. It learns it from
 `rscKit({ hosts })` or from the root layout's `metadataBase`. One is enough.
 
-When the address is in the environment, as a Laravel app's is in `APP_URL`,
-read it in the Vite config:
+When the address is in the environment, read it in the Vite config:
 
 ```ts title="vite.config.ts"
 import { defineConfig, loadEnv } from 'vite'
@@ -242,9 +241,6 @@ rscKit({ hosts: [new URL(env.APP_URL).host], subdomains: ['merchant'] })
   href stays the folder path, and the host is added for you, with no `hostUrl`.
 - On the subdomain, a root path that isn't under the folder is the site's:
   `<Link href="/pricing">` goes to `example.com/pricing`.
-- The build's route table lists the folder, so a backend that names routes puts
-  them on the subdomain. Laravel's `route('merchant.orders')` is
-  `https://merchant.example.com/orders`.
 
 The redirect and the links only apply on the site's own host. On `localhost`,
 an IP address, a preview or a platform's own name (`<app>.homeport.run`), the
@@ -256,12 +252,8 @@ subdomain's home page. Put a landing page about merchants in a folder of its
 own, such as `app/sell/`. `subdomains` needs the site's host (`hosts`) and a
 folder of that name, or dev and the build stop and say which is missing.
 
-Two things the build enforces:
-
-- `edge.json` lists none of the folder's pages. An edge answers by path and
-  would skip the 301.
-- A `backendPaths` entry under the folder stops the build, because visitors
-  there send `/auth`, never `/merchant/auth`.
+The build leaves the folder's pages out of `edge.json`: an edge answers by path
+and would skip the 301.
 
 ## Building a page per tenant
 

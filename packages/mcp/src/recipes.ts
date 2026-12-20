@@ -31,20 +31,15 @@ useState + value/onChange per input, and do NOT reach for TanStack Form.
 ONE WAY TO READ A FORM - two words, the same everywhere:
   error('title')  the field's error, or undefined. !!error('title') is invalid.
                   Nested fields are paths: error('address.city'), error('items[0].name').
-                  The names are TYPED from the action's input (a stub's typed
-                  parameter, or createActionClient().input(schema)), so
+                  The names are TYPED from the action's input
+                  (createActionClient().input(schema)), so
                   error('titel') fails tsc: Field names. Open when the action
                   says nothing (a FormData function, a url, a cast). A component
                   below the form types its prop with FieldNamesOf<typeof action>
-                  from '@rsc-kit/core/form'. A WRAPPER you write around a stub
-                  (a function of a FormData) declares its fields on its
-                  parameter: (form: FormFields<'id' | 'name'>) - then error()
-                  is closed to them. A TEAM-SCOPED stub func(ctx, team, in) is a
-                  form's action as stub.bind(null, team): the form fills the
-                  struct after the bound args, and the names stay - but bind
-                  into a const first, inline bind() loses them. A stub whose
-                  parameters are plain strings has no struct for a form to fill:
-                  wrap it. A form that posts NOTHING (values in React state)
+                  from '@rsc-kit/core/form'. A plain "use server" function of a
+                  FormData declares its fields on its parameter:
+                  (form: FormFields<'id' | 'name'>) - then error() is closed
+                  to them. A form that posts NOTHING (values in React state)
                   names its fields on the form: <Form fields={['size']}>.
   formError       the refusal NOT about a field (serverError - a 402/409 - or a
                   form-level validation message), or undefined. Render it as
@@ -104,14 +99,6 @@ Passing \`schema\` validates in the browser BEFORE the action is called, so a
 mistake costs no round trip. It is a courtesy, never a control: the action is a
 public endpoint reachable without your form, so the server must check too.
 
-A BACKEND ACTION WITH A SCHEMA needs no \`schema\` prop: when rsc-host.json has
-"schemas": { "Signup.store": { schema, messages } }, <Form action={store}> checks
-it in the browser with the backend's own messages, on blur and submit (Laravel:
-a FormRequest's schema(); Go: reg.CheckInBrowser(name), from the struct's
-validate tags). Loaded lazily by the action's id - nothing in the
-page, works for a client-imported or a server-passed action - and a blank
-optional field is not posted, since the backend's rules read "" as a value.
-
 A schema on the server (\`client.input(schema)\`) does NOT give you client-side
 validation. Pass it to the form as well — the same schema is fine.
 
@@ -124,11 +111,9 @@ field is left having CHANGED, the form also asks the action - marked as a check,
 so its guards and validation run and its body does NOT. OFF without the prop:
 the server then hears only the submit and validate() (a schema still checks on
 blur - it is the browser's). A check passes the guards, so a throttle counts it;
-let checks through in the limiter (Laravel: $request->isPrecognitive() ?
-Limit::none() : Limit::perMinute(5)->by($request->ip())). It asks only an action that can stop before its body: createActionClient() with
-.input(schema), or a backend function listed in rsc-host.json "validates"
-(Laravel: one whose first parameter is a FormRequest - Precognition's rules,
-filtered to the field). An action with no .input(schema) is never called to check.
+let checks through in the limiter. It asks only an action that can stop before
+its body: createActionClient() with .input(schema). An action with no
+.input(schema) is never called to check.
 SOME FIELDS ONLY: precognitive={['email']} asks about the fields it lists and
 leaves the rest (the name beside it) to the submit; [] asks about nothing.
 For a wizard step or any other moment, the render prop / useForm() has:
@@ -144,7 +129,7 @@ it is typed is validate() in onChange - debounce it yourself.
 
 STOPPING BOTS: put <Honeypot /> (import { Honeypot } from '@rsc-kit/core/honeypot')
 inside any form that posts to a server action - <Form>, a plain <form action>,
-with or without JS, a declared action or a Laravel/Go action. A post with
+with or without JS. A post with
 its hidden field filled is answered as a success and dropped BEFORE the action
 runs; the trap is stripped otherwise, so the action never sees it. The field is
 'homepage'; <Honeypot name="website" /> renames it. Forms without it are not
@@ -248,8 +233,7 @@ components is correct: cn is shadcn's own package (lib/utils re-exports it).
 
 **components.json's tailwind.css must be a stylesheet the app loads**: the root
 layout's styles.css or a file it @imports. shadcn writes the theme (colours,
-.dark, @custom-variant dark) there. In a Laravel app resources/css/app.css is
-loaded only by Blade's @vite, so a theme there is a theme nothing loads - no
+.dark, @custom-variant dark) there. A stylesheet nothing imports is a theme nothing loads - no
 colours, no dark mode: @import '../../css/app.css' from
 resources/js/app/styles.css (rsc-kit init does), or move it into styles.css
 and point components.json at it.
@@ -290,18 +274,17 @@ A REDIRECT FROM AN ACTION keeps the layouts as they were, like a link: right
 for save-then-list. If the action changed what a LAYOUT reads (team switch,
 sign-in, a count in the sidebar), call revalidate('all') BEFORE redirect() -
 the destination then comes back whole, layouts included. A named section counts
-too. Backend: Rsc::revalidate('all') before the redirect. Without it the page is
+too. Without it the page is
 new and the sidebar is stale until a reload.
 
 SAYING IT WORKED ("Password updated." after a save that stays on the page):
 the action RETURNS the message and the form shows it - <Form action={x}
 onSuccess={(result) => toast.success(result.data)}>, or useAction's onSuccess
 (which gets result.data itself). <Form>'s onSuccess gets the whole ActionResult,
-a backend stub's as a JS action's; data is typed from the method, so a Laravel
-method declared ": string" makes result.data a string AFTER
+data is typed from the handler, so one returning a string makes result.data a string AFTER
 \`if (result.redirected) return\` - a redirect back to the page (back()) is a
 success with no data, and before that check data is string | undefined. NOT a flash and back(): nothing needs to render for
-it, and a kept page never toasts twice. Rsc::revalidate() first when the save
+it, and a kept page never toasts twice. revalidate() first when the save
 changed what the page shows.
 
 A MESSAGE FOR THE NEXT PAGE ("Saved." after a save that redirects): the return
@@ -313,15 +296,8 @@ kind: 'success' (default) | 'error' | 'info' | 'warning'. flash() sets a cookie:
 an action, middleware or route.ts, NEVER a page. The browser takes it after the
 navigation (or when the cookie changes) and clears it, so a stored page stays
 cacheable. Do NOT read it in a server component, and render it as text.
-From Laravel, flash as on any route: return back()->with('status', 'Invoice
-sent.') (laravel 0.31). The flash lasts the whole render the redirect leads to,
-and the page reads session('status') with an rpc() in its own Suspense slot -
-NOT useFlash(), which reads a cookie Laravel never sets. A toast fired from an
-effect fires again when the router shows a kept page: remember what it showed.
-From Go, the same message as a JS action: rsckit.Flash(ctx,
-rsckit.FlashSuccess, "Invoice sent."). In an action called by rpc() it rides
-the host call onto the page, as a login cookie does; NOT from a batched read.
-The same useFlash() shows it. Nothing secret: the browser reads it,
+A toast fired from an effect fires again when the router shows a kept page:
+remember what it showed. Nothing secret: the browser reads it,
 unencrypted.`,
   },
   {
@@ -359,10 +335,7 @@ so no published copy shows after enable and no draft after disable.
 
 The cookie (rsc-draft, HttpOnly, Lax) is signed with a key derived from
 RSC_SIGNING_SECRET - required in production, or draft mode stays off. A
-forged or expired one is ignored. A BACKEND is told on every host call:
-X-RSC-Draft: 1, read as $request->draft() on Laravel and rsckit.Drafting(ctx)
-on Go - never request()->header(), which a visitor could send to an app route;
-the renderer never forwards the browser's. A CDN other than Homeport's edge / the edge
+forged or expired one is ignored. A CDN other than Homeport's edge / the edge
 worker (which read edge.json bypass.cookies) must bypass its cache on the
 rsc-draft cookie for pages that export revalidate.`,
   },
@@ -425,8 +398,7 @@ import Link from '@rsc-kit/core/Link'
 \`\`\`
 
 \`href\` is typed to the routes the build found, so a link to a page that no
-longer exists stops compiling - and a url the backend owns is one once it is
-named in backendPaths. Cast with \`as Route\` only when the destination is
+longer exists stops compiling. Cast with \`as Route\` only when the destination is
 genuinely computed.
 
 To prefetch from code — a row about to be clicked, a wizard's next step:
@@ -592,11 +564,10 @@ A helper the handler calls imports the same thing, untyped, from
 '@rsc-kit/core/action'. Same rule: return fieldErrors(...). <Form>
 shows the fields as error('name') and the "" key as formError, and useAction
 returns them as validationErrors; AWAITED DIRECTLY the action resolves with
-{ validationErrors } - as does a backend stub whose input was refused - so read
-the result before using its data. One rule for every action, a backend stub
-included: it RESOLVES WITH AN ActionResult ({ data } | { serverError } |
+{ validationErrors } - so read the result before using its data. One rule for
+every action: it RESOLVES WITH AN ActionResult ({ data } | { serverError } |
 { validationErrors } | { redirected }), and nothing it answers throws; only a
-real failure (a 500, a dead backend, the network) rejects. No try/catch.
+real failure (a 500, the network) rejects. No try/catch.
 
 When the INPUT is fine and the answer is still no - a project with orders
 attached, a plan without the feature - that is a refusal, not a field error.
@@ -615,24 +586,16 @@ schema and checked against it (a form's formRefusal, typed from the form's
 action - no cast; a component below the form uses useForm<Values, Refusal>(). Do NOT encode blockers into the message or into
 fieldErrors({ '': ... }) - the links are lost. Do NOT re-derive them from the
 page's own list - a refusal decided at the moment of the write knows what is
-blocking it now. A backend refuses the same way (Laravel Rsc::refuse(), Go
-RefuseWith) and arrives as the same result.refusal. Data from an action with
-no .refusal(schema) is not sent. Through a generated stub (<Form
-action={ordersDelete}>) the message is formError and the data formRefusal (a
-direct await: result.refusal), sent as the backend wrote it and typed unknown -
-a stub has no .refusal(schema) - so narrow it: (formRefusal as Blockers |
-undefined)?.blockers. For it typed and checked, call rpc() from a
-createActionClient action with .refusal(schema).
-Awaited DIRECTLY, a stub RESOLVES { serverError: message } for a refusal - check
+blocking it now. Data from an action with no .refusal(schema) is not sent.
+Awaited DIRECTLY, an action RESOLVES { serverError: message } for a refusal - check
 result.serverError (and result.redirected) before a success toast or a
 navigation; the status is not passed on. <Form> shows it as formError, useAction
 as serverError.
 A query built with .input(schema) takes that schema's input (a wrong key fails
-tsc); a query cannot redirect - throw ServerAuthenticationError (401) instead. Any backend refusal with a status, data or
-not (Go Refuse(503, "busy"), Laravel abort(429)), and a backend's 401, 403 or
-404, arrive as result.serverError with the backend's message - never onError's.
-Through a generated stub they are formError, and awaited directly
-{ serverError } - a backend 404 in an action
+tsc); a query cannot redirect - throw ServerAuthenticationError (401) instead. A refusal with a status
+(refuse('busy', undefined, { status: 503 })), and a thrown ServerAuthenticationError,
+ServerAuthorizationError or notFound(), arrive as result.serverError with their
+message - never onError's. In a <Form> they are formError; a 404 in an action
 is its message, never a 500 (an action has no not-found page).
 AN ANSWER THE APP DID NOT GIVE LOADS THE PAGE: every action and query answer
 carries X-RSC-Answered; one without it that is a redirect, a 401 or a 403 (a
@@ -642,11 +605,6 @@ reload the page once, the call left pending - no code for either. An action
 called at a page that does not import it gets that same 404, so it also loads
 once, then fails. A 413, 429 or 5xx from in front keeps its handling. Every action and query answer is private,
 no-store unless the query set cache, and never carries CDN-Cache-Control.
-A JS action whose handler RETURNS a stub's result hands it on as its own:
-.handler(async ({ ctx }) => orders.cancel(ctx.order)) answers { serverError }
-when the backend refuses, and its data is the backend's value. A handler that
-awaits a stub and goes on checks it: const r = await orders.cancel(x);
-if (r.serverError) refuse(r.serverError).
 Do NOT write an onError that unwraps those; only a real failure reaches it. A
 .query() read rejects with the same message, and fetchQuery's error carries
 .status and .refusal.
@@ -696,12 +654,17 @@ useOptimisticAction through React's useOptimistic):
 
 execute never throws (a thrown failure becomes serverError); a redirect runs no
 callback and sets no state; execute keeps one identity and reads the newest
-callbacks. A backend's generated stub takes useAction too -
-useAction(verification.send) - and onSuccess gets what the backend returned.
+callbacks.
 
 An action body - arguments and any uploaded files, read whole - is capped at
 8 MB; over it the answer is 413 before a byte is kept. rscKit({ maxActionBody })
-raises it. For large files, mint a pre-signed url and upload straight to storage.`,
+raises it. For large files, mint a pre-signed url and upload straight to storage.
+
+A server ACTION that fails in development opens Vite's error overlay on the
+page, with its error and its stack. Production answers a bare
+500. Fix the line the stack names; the overlay is not a bug. An action answered by
+something other than the app (a proxy's 502, an error page) opens the overlay
+with the status and the answer's text.`,
   },
   {
     topic: 'data',
@@ -807,7 +770,7 @@ is one read and nothing else (a detail page whose skeleton is the page). Do
 NOT reach for it by default:
 - the heading/copy/frames the page already knows wait with the data;
 - the slowest read holds back every other part;
-- notFound()/redirect() or a backend 404 decided under it may already have a
+- notFound()/redirect() decided under it may already have a
   200 on the wire for a person (the page then ends with a noindex tag; a
   crawler is answered with the finished page and gets the real 404) - a
   check that must be a 404 for everyone goes in middleware.ts, which runs
@@ -848,8 +811,7 @@ has rendered and gets the real 404 or redirect. For a person the redirect
 travels in the row's error digest and the browser
 performs it as a navigation, layouts kept. A destination that is not this app's
 is a DOCUMENT LOAD, wherever the redirect is called: redirect('https://other.site/..')
-type-checks as written, and so does a url the backend owns once it is named in
-backendPaths (see the backend recipe) - no \`as Route\`. The url that redirected
+type-checks as written - no \`as Route\`. The url that redirected
 is replaced in history either way, so Back does not return to a page that sends
 you out again. A late notFound() is the same: the browser asks for not-found.tsx and shows it where the page was, url unchanged.
 A not-found.tsx beside a layout answers notFound() from every page under it,
@@ -894,14 +856,13 @@ CDN that purges by tag. changed(tag) calls the purge installed with
 installPurge(async ({ tags }) => ...) from @rsc-kit/core/purge, after the
 answer has gone - one hook, any CDN's API; a failure is logged, never fails
 the change. With CDN_PURGE_URL set it is cdnPurge() with nothing to install;
-CDN_PURGE_URL is the ONLY name read (RSC_PURGE_URL and HOMEPORT_PURGE_URL no longer are; homeportPurge() is now cdnPurge(), no alias). Rsc::changed() and reg.Changed() post their own purge
-there, since a backend's change never passes through the engine. The host also keeps the page itself - ISR on every host.
+CDN_PURGE_URL is the ONLY name read (RSC_PURGE_URL and HOMEPORT_PURGE_URL no longer are; homeportPurge() is now cdnPurge(), no alias). The host also keeps the page itself - ISR on every host.
 vite build RENDERS a revalidate page (Next-style ISR; printed with ↻, type kept in build-report.json) into a copy the
 host serves from the FIRST request (X-RSC-Kit: cached, Age counted from the build) until revalidate passes or a
 cache() tag it read changes; a [slug] page only for the urls generateStaticParams lists, the rest on first visit; a
 page behind middleware.ts on first visit. The build FAILS a revalidate page that reads the visitor (cookies(),
-headers(), a session-reading rpc()) - take revalidate off and await connection() for per request. No backend at
-build, redirect(), notFound() or a slow render (RSC_PPR_TIMEOUT_MS, 2 s, waits run together): left to its first
+headers()) - take revalidate off and await connection() for per request. A
+redirect(), notFound() or a slow render (RSC_PPR_TIMEOUT_MS, 2 s, waits run together): left to its first
 visit, not a failure. A render that THROWS (database unreachable at build) FAILS the build, as in Next - fix: make
 it reachable, or export const prerender = false (NOT connection(), which makes it per request, never kept). A host
 whose builds never get the database sets RSC_PRERENDER=0: nothing renders at build - a revalidate page then renders on
@@ -919,17 +880,16 @@ in the browser, not in a revalidate page. Off in dev, on Homeport, and with page
 entry in Cache-Status (hit), never X-RSC-Kit, which is stored with the copy. Homeport's entry, named
 homeport and last, comes with its next engine release: look for hit in that entry, not anywhere in
 the header; stored is no proof, the next request's hit is. A static page, shell or asset hit has no
-entry and says X-Homeport-Edge: page, shell or asset. A revalidate page calls its backend as nobody: no cookie, no
-Authorization, and a cookie the backend sets is dropped - do NOT export it on
+entry and says X-Homeport-Edge: page, shell or asset. A revalidate page renders as nobody: no cookie, no
+Authorization, and a cookie it sets is dropped - do NOT export it on
 a page that shows who is signed in. Otherwise the page is sent private,
 no-store with Cache-Status: rsc-kit; fwd=bypass; detail=<reason> (cookies,
-headers, request, connection, host-middleware, set-cookie, nonce, status,
+headers, request, connection, set-cookie, nonce, status,
 failed-render, payload-url, payload-shape: a payload whose X-RSC headers are
 not the router's for the page, an intercepted one included) and a log line naming what read the visitor. It is
 not prerendered.
 
-FOR A SERVER IN FRONT THAT SERVES THE FILES (nginx, a CDN, a PHP front
-controller): every server build writes .output/files.json - { v: 1, root:
+FOR A SERVER IN FRONT THAT SERVES THE FILES (nginx, a CDN): every server build writes .output/files.json - { v: 1, root:
 "public", files: ["/assets/…", "/sw.js", …], precompressed: ["br", "gzip",
 "zstd"], headers: [{ match: "/assets/**", headers: { "cache-control":
 "public, max-age=31536000, immutable" } }, { match: "/sw.js", … max-age=0,
@@ -1132,29 +1092,23 @@ person sent it twice.`,
   },
   {
     topic: 'starter-kits',
-    summary: 'A finished app with auth: the JS, Go and Laravel starter kits',
+    summary: 'A finished app with auth: the JS starter kit',
     body: `A NEW app with registration, login, email verification, password reset,
 two-factor, passkeys and settings already built is a starter kit, not a scaffold:
 
-    bun create rsc-kit@latest my-app --kit js    # JavaScript alone, Bun or Node, SQLite
-    bun create rsc-kit@latest my-app --kit go    # a Go server behind the renderer
-    laravel new my-app --using=rsc-kit/laravel-starter-kit
+    bun create rsc-kit@latest my-app --kit js    # Bun or Node, SQLite
 
 --kit downloads the kit's latest RELEASE (not main; the kit commits its
 lockfile, so the dependencies are the release's) into an EMPTY directory, names
 package.json after it, and runs the kit's own install and setup (a .env with
 fresh secrets, then a build). --no-install stops after the download; then run
 install and setup yourself, the same two commands a clone needs. --kit js set
-up from npm (npm create rsc-kit my-app -- --kit js) runs on Node. --kit
-laravel is refused with the laravel new command, since Composer installs it.
+up from npm (npm create rsc-kit my-app -- --kit js) runs on Node.
 
-The three kits share one UI, file for file; what differs is what answers the
-pages. In the JS kit a page calls an async function (currentUser() in
-src/lib/auth.ts) and a middleware.ts calls a guard (await requireUser()). In
-the Go and Laravel kits a page calls rpc('Shared.user') and middleware.ts names
-guards: export const middleware = ['auth'].
+A page calls an async function (currentUser() in src/lib/auth.ts) and a
+middleware.ts calls a guard (await requireUser()).
 
-Guides: /hosts/js/starter-kit, /hosts/go/starter-kit, /hosts/laravel/starter-kit.`,
+Guide: /hosts/js/starter-kit.`,
   },
   {
     topic: 'no-javascript',
@@ -1255,14 +1209,14 @@ the response type - for types across the boundary use a server action or a
 query, where the return type is the function's because it is the same function.
 
 A POST, PUT, PATCH or DELETE a browser sends from another site is answered 403
-before the handler runs (Sec-Fetch-Site, else Origin against the host - Go's
-http.CrossOriginProtection rule; actions and forms too). No CSRF token: do NOT
+before the handler runs (Sec-Fetch-Site, else Origin against the host; actions
+and forms too). No CSRF token: do NOT
 add one. A webhook or server sends neither header and is never refused. Another
 origin that should post: rscKit({ trustedOrigins: ['https://admin.example.com'] }).
 An api ANY site posts to from the browser (an embedded widget, its origins in a
 database): export const crossOrigin = true in that route.ts (a literal). Another
 site's request then reaches the handler WITHOUT the visitor's cookies (cookies(),
-headers(), request and backend calls see none) - authenticate with a key the
+headers() and request see none) - authenticate with a key the
 caller sends, check Origin yourself, and export OPTIONS for the CORS preflight.
 
 They run their directory's \`middleware.ts\`, so an endpoint under a guarded
@@ -1312,10 +1266,8 @@ export default async function guard() {
 A prefetched link runs its guard ahead of the click. A guard that REMEMBERS
 something - the url to return to after sign-in - asks prefetching() (from
 @rsc-kit/core/request) first, or a link prefetched after logout becomes where
-the next sign-in lands. A backend's guards are told by x-rsc-prefetch on each
-host call; Laravel answers \$request->prefetch() with true and leaves the
-session as it was, Go has rsckit.Prefetching(ctx), and a cookie set during a
-prefetch never reaches the browser. The click asks the guard again, for real.
+the next sign-in lands. A cookie set during a prefetch never reaches the
+browser. The click asks the guard again, for real.
 
 Several checks in one directory: export default [signedIn, verified, admin] -
 run in order, stopping at the first refusal; reuse a check by importing it
@@ -1330,7 +1282,7 @@ import 'server-only' (the build honours it).
 
 A page never answers a request the browser marks as an image, script,
 stylesheet or font (Sec-Fetch-Dest): it gets a plain 404 before any middleware,
-layout or backend call runs, so a dynamic /[team] route does not run its guard
+layout or data read runs, so a dynamic /[team] route does not run its guard
 for /favicon.ico. A route.ts still answers such a request - an image endpoint
 is a route, not a page - and a navigation or fetch() gets the page as always.
 
@@ -1351,8 +1303,6 @@ CSRF token (a cross-site POST is refused by Sec-Fetch-Site).
   and then passSetCookies(result.headers.getSetCookie()) from
   @rsc-kit/core/request - WITHOUT IT THE SESSION COOKIE IS LOST. Same for
   signOut. Only in an action or middleware: a component is too late.
-- A Laravel or Go backend: its own login. The visitor's cookie is forwarded on
-  every call; Auth::attempt() / rsckit.SetCookie in an action.
 - A press panel asks the app's login: definePanel({ authorize, user, signOut }).
 
 **RATE LIMITS**: the app owns a small limiter (guides/rate-limiting: a
@@ -1378,11 +1328,7 @@ action yourself. More than one process: give the limiter a shared store
 (Store: increment(key, windowMs) -> { count, resetAt }, reset(key)),
 e.g. Redis, or Postgres: one INSERT ... ON CONFLICT (key) DO UPDATE that
 restarts the count at 1 once reset_at has passed, RETURNING count, reset_at
-(an unlogged table). Laravel/Go: throttle middleware on the action (#[Middleware
-('throttle:5,1')], a Go "throttle" on rsckit.ClientIP(ctx)) or 'throttle:60,1'
-in middleware.ts; A BACKEND'S 429 ANSWERS THE ACTION 429 too, with Retry-After from the reply's
-refusalRetryAfter (rsc-kit/laravel 0.39 sends the throttle's; Go 0.29: return
-rsckit.RefuseFor(wait, "Too many attempts.") instead of Refuse(429, ...)). Floods: the CDN's rate limiting, not the app. Do NOT key on
+(an unlogged table). Floods: the CDN's rate limiting, not the app. Do NOT key on
 X-Forwarded-For yourself - the visitor writes it.
 
 **An action or a query** runs behind the middleware of the page it was called
@@ -1428,9 +1374,8 @@ be one stored file. Change it only when the read was accidental.
 
 READ THE BADGE (or X-RSC-Kit) BEFORE CHANGING CACHING CODE. Under vite dev every
 page has a badge in its bottom-right corner - "○ Stored whole", "◐ Not stored
-whole", "◐ Asks the backend", "○ Kept 60 s", "ƒ Private" - and clicking it lists
-what this render read, with the component: "reads cookies() in Header",
-"calls rpc("Shared.user")". Read it before adding connection(), moving a read
+whole", "○ Kept 60 s", "ƒ Private" - and clicking it lists
+what this render read, with the component: "reads cookies() in Header". Read it before adding connection(), moving a read
 under <Suspense> or exporting revalidate (vite build renders a revalidate page and fails one sent private for a
 read of the visitor; export const prerender = false opts out); on a built server X-RSC-Kit says
 stored | shell | rendered | cached. Outside a revalidate page it reports this
@@ -1548,7 +1493,7 @@ generateMetadata to "speed it up".`,
   {
     topic: 'i18n',
     summary:
-      'A site in several languages: /en and /fr stored per locale, <html lang>, hreflang, / by Accept-Language, translations, backend data',
+      'A site in several languages: /en and /fr stored per locale, <html lang>, hreflang, / by Accept-Language, translations, data from an API',
     body: `The locale is the FIRST url segment. Every page lives under app/[locale]/,
 and that layout is the one that writes <html lang={locale}>:
 
@@ -1596,19 +1541,9 @@ export default async function LocaleLayout({ children, params }) {
   languages: { en: '/en/about', fr: '/fr/about', 'x-default': '/en/about' } }.
   sitemap.ts entries take alternates: { languages } the same way.
 
-BACKEND DATA (Laravel, Go): pass the locale as an ARGUMENT -
-rpc('Posts.show', locale, slug). A host call forwards Cookie and Authorization,
-not Accept-Language, and a stored page's calls are made at build as nobody, so
-the argument is the only thing that is there - and it keys what is stored.
-Laravel: public function show(string $locale, string $slug), check it against
-the supported list (abort_unless(..., 404)), App::setLocale($locale) in EVERY
-function that translates (a render's calls reach Laravel as one batch, so one
-that does not set it gets the previous call's), then __(), trans_choice() and
-Carbon ->translatedFormat(). The locale cookie is written by the renderer in
-plain text: $middleware->encryptCookies(except: ['locale']) if Laravel reads it.
-Go: func(ctx, locale, slug string), refuse an unknown one with
-rsckit.Refuse(404, ...), pick the catalogue - golang.org/x/text/message
-NewPrinter(tag).Sprintf, or a map.
+DATA FROM AN API: pass the locale as an ARGUMENT to the function that
+fetches - a stored page renders at build as nobody, so the argument is the
+only thing that is there, and it keys what is stored.
 
 Guide: read_guide('guides/internationalisation').`,
   },
@@ -1643,8 +1578,12 @@ TAILWIND NEEDS @source over the app tree, in the stylesheet:
 A server component never enters the browser bundle, so without it every class
 a server component uses is missing from the CSS, the build succeeds, and the
 page arrives unstyled. The build WARNS "imports Tailwind with no @source
-covering src/app" and names the line to add. In a Laravel app the styles.css
-init wrote imports resources/css/app.css and carries the @source itself.
+covering src/app" and names the line to add.
+
+One dev server per app: a second vite names the one already running (an
+editor task may have started it) - use that one. In a
+terminal the second exits, naming the pid to stop; under a runner it waits and
+starts when the first stops. A vite that sits waiting is not hung.
 
 Full guide: read_guide({ slug: 'installation' }).`,
   },
@@ -1752,17 +1691,13 @@ data / validationErrors / serverError / redirected is set), so reading any
 field of it is safe. Do NOT wrap actions in a hook to catch
 ServerRedirectError; nothing throws.
 
-A generated backend stub (Go/Laravel actions in src/server-actions/<class>.ts)
-resolves with an ActionResult too, exactly like a createActionClient action
-(typed Promise<HostResult<T>>, from @rsc-kit/core/action): the backend's value
-is result.data, a refusal result.serverError, invalid fields
-result.validationErrors, a redirect result.redirected. Check before reading:
-  const result = await databases.reveal(id)
+Check before reading:
+  const result = await databases.reveal({ id })
   if (result.redirected) return
-  if (result.data) copy(result.data.Password)
+  if (result.data) copy(result.data.password)
 A <Form> or useAction already skips onSuccess on a redirect - except one back to the page
-it was called from (Laravel's back(), Fortify's 2FA enable), which is the
-save succeeding: onSuccess runs and resetOnSuccess resets.
+it was called from, which is the save succeeding: onSuccess runs and
+resetOnSuccess resets.
 
 tsc does NOT see a result read as text: a template literal around the result
 itself (\`/t/\${result}\`, forgetting .data) compiles and goes to
@@ -1770,9 +1705,9 @@ itself (\`/t/\${result}\`, forgetting .data) compiles and goes to
 typescript/restrict-template-expressions, no-base-to-string and
 restrict-plus-operands do (a create-rsc-kit --lint project has them; run
 oxlint src --type-aware, with oxlint-tsgolint installed). Nothing flags
-"await stub(); toast.success()" - check result.redirected and
+"await action(); toast.success()" - check result.redirected and
 result.serverError there, and test a click:
-mount the component with happy-dom + react-dom/client + act, replace the stubs
+mount the component with happy-dom + react-dom/client + act, replace the actions
 module (mock.module / vi.mock), and assert the redirected and refused cases
 show no success. Register happy-dom IN THAT TEST FILE and GlobalRegistrator.unregister()
 after it, from a module the file imports FIRST (import './dom'), not a beforeAll:
@@ -1841,7 +1776,7 @@ IMPORTS
   app/robots.ts, app/sitemap.ts -> the same files and shapes; app/llms.ts beside them (how_to seo-files)
   middleware.ts subdomain rewrite -> nothing: a host is a route segment (how_to domains)
   flags/next (Vercel Flags SDK) -> OpenFeature (how_to feature-flags): @openfeature/server-sdk, context
-                                  from cookies(); Pennant on Laravel. Nothing aliases next/headers any more
+                                  from cookies(). Nothing aliases next/headers any more
   next/font                    -> Fontsource (how_to fonts)
   next/image                   -> unpic or vite-imagetools (how_to images)
   next/script                  -> a <script> tag (how_to scripts)
@@ -1908,74 +1843,6 @@ handler (how_to action-client). Remove the form library when the last form
 is converted. A port that keeps two form systems has ported nothing.
 
 Full guide: read_guide({ slug: 'coming-from-next' }).`,
-  },
-  {
-    topic: 'from-inertia',
-    summary: 'Porting a Laravel + Inertia React app - what stays in Laravel, what the pages become, what goes',
-    body: `Laravel stays, all of it: models, policies, form requests, middleware, jobs,
-the session. What changes is who renders the page: Inertia rendered it in
-the browser from props a controller assembled; here the page is a server
-component rendered in front of Laravel that reads by name with rpc().
-Install: composer require rsc-kit/laravel && php artisan rsc:install
-(runs rsc-kit init; one vite.config.ts, laravel-vite-plugin moved aside;
-route tree is resources/js/app). In a terminal it asks: React Compiler,
-Tailwind, shadcn/ui, oxlint - never a validation library or typed env (Laravel
-has FormRequests and .env). composer require itself cannot ask: Composer runs
-no dependency's scripts. Unattended: --compiler=oxc --tailwind --shadcn --lint.
-See how_to backend for rpc(), attributes,
-make:rsc-action and the manifest.
-
-WHAT EACH PIECE BECOMES
-  resources/js/Pages/Orders/Index.jsx     -> resources/js/app/orders/page.tsx (the file is the route)
-  Route::get + Inertia::render(...props)  -> nothing: the controller body moves to app/Rsc/Orders.php::recent(),
-                                             the page does await rpc<Order[]>('Orders.recent', 20). Delete the route.
-  usePage().props.auth.user, share()      -> a read in the layout that shows it: rpc('Shared.auth'), passed as props.
-                                             No global props bag. Deepest layout that needs it - a read in the root
-                                             layout makes every page render per request (the build says so).
-  usePage().props.flash                   -> the action's return value, back on the form that submitted
-  <Link href={route('x', id)}> (Ziggy)    -> <Link href="/orders/1"> from @rsc-kit/core/Link, typed to the tree. Drop Ziggy.
-  router.visit / router.get               -> visit(url) from @rsc-kit/core/router
-  router.reload({ only })                 -> Rsc::revalidate('orders') in the action re-renders that section with the answer
-  router.post, useForm().post('/orders')  -> a server action: php artisan make:rsc-action Orders --method=create --auth
-                                             --revalidate=orders, then <Form action={orders.create}> from @rsc-kit/core/form
-                                             (import * as orders from './server-actions/orders', the module the build writes)
-  useForm errors/processing               -> <Form>'s errors (a FormRequest's ValidationException lands on the fields)
-                                             and pending
-  ->middleware(['auth','verified'])       -> export const middleware = ['auth', 'verified'] in middleware.ts beside the page
-  Inertia::defer, <WhenVisible>, lazy()   -> <Suspense> around the component that awaits; the shell streams first
-  <Head title>                            -> export const metadata = { title }
-  Page.layout = ... (persistent layouts)  -> layout.tsx in the directory
-  app.blade.php @inertia @vite            -> resources/js/app/layout.tsx with <html><body>; no Blade root view
-  createInertiaApp(), ssr.jsx, start-ssr  -> nothing; init writes the entry; every page renders on the server
-  usePoll                                 -> usePolling (how_to live-data)
-  <Link prefetch>                         -> the default (hover)
-  Inertia::render('Error')                -> error.tsx, not-found.tsx
-  RedirectResponse from a controller      -> the same redirect()/to_route()/back(), returned from the action;
-                                             redirect() from @rsc-kit/core/redirect in a page or guard
-  NProgress                               -> <PageTransition> from @rsc-kit/core/PageTransition, or nothing
-
-Auth pages: Auth.login with a LoginRequest calling Auth::attempt() - a cookie
-queued during the call lands on the response; redirect('/dashboard') in the
-guard sends a signed-in visitor on. /login can also stay Laravel's (Fortify):
-any url the tree does not have is forwarded.
-
-DIFFERENT ON PURPOSE: no controller per page (a page reads three things,
-calls three methods); no props bag and no partial reloads (sections
-revalidate); / is the React tree's, welcome route or not; two processes
-(php artisan serve needs PHP_CLI_SERVER_WORKERS=4 and --no-reload); the
-build says what each page costs - most pages that read nothing per visitor
-freeze, which Inertia never could.
-
-ORDER: install -> move Pages/ into app/ one directory per url, layouts to
-layout.tsx -> per page, controller body into app/Rsc, rpc() it, delete the
-route -> npm run build and READ the output (a read in the root layout
-reaches every page; move it down) -> CONVERT THE FORMS (each useForm is a
-make:rsc-action + <Form>; useForm still compiles here, which is why a port
-leaves it) -> replace route() with typed hrefs; tsc finds the rest -> build
-again -> browser. Drop @inertiajs/react, laravel-vite-plugin and ziggy from
-package.json when the last import is gone.
-
-Full guide: read_guide({ slug: 'coming-from-inertia' }).`,
   },
   {
     topic: 'emails',
@@ -2092,8 +1959,8 @@ A file as written beside the root layout is served at the root as it is:
 robots.txt, sitemap.xml, sitemap-*.xml, llms.txt, llms-full.txt, humans.txt,
 security.txt, ads.txt. A file and a function for the same url is a build
 error. Do NOT put these in public/ and do NOT write a middleware.ts for them.
-A file of the same name already in public/ (Laravel ships public/robots.txt
-and an empty public/favicon.ico) is answered instead of the app's - dev start
+A file of the same name already in public/ (a template's robots.txt or an
+empty favicon.ico) is answered instead of the app's - dev start
 and the build warn "is answered at /robots.txt" - delete the public/ one.
 
 Full guide: read_guide({ slug: 'seo-files' }).`,
@@ -2107,10 +1974,10 @@ in FRONT of the path. The site's own hosts: the root layout's metadataBase
 (a literal - a computed one is not read for routing), www. of it, and
 rscKit({ hosts: [...] }). ONE of the two must name the site, or a subdomain
 is a foreign host whose segment is the whole name and is served by path,
-silently. With the address in the environment (Laravel's APP_URL), use
-hosts: loadEnv in vite.config.ts and hosts: [new URL(env.APP_URL).host] -
-that also names the local example.test under Herd, which a production
-metadataBase does not. hosts also takes a staging/internal name or a second
+silently. With the address in the environment (APP_URL), use
+loadEnv in vite.config.ts and hosts: [new URL(env.APP_URL).host] -
+that also names a local example.test, which a production metadataBase does
+not. hosts also takes a staging/internal name or a second
 brand domain. localhost and ips are always own.
 
   example.com/admin           -> /admin              app/admin/page.tsx
@@ -2153,11 +2020,9 @@ A folder only ever seen on its subdomain: rscKit({ hosts: [...], subdomains:
 ['merchant'] }). Then example.com/merchant/orders is a 301 to
 merchant.example.com/orders (only on the site's own host - not localhost, a
 preview or <app>.homeport.run, where the path form renders and links keep it;
-edge.json leaves the folder out; a backendPaths entry under it stops the
-build); <Link href="/merchant/orders">,
+edge.json leaves the folder out); <Link href="/merchant/orders">,
 visit() and redirect() go to the subdomain with no hostUrl; on the subdomain
-href="/pricing" goes to the site; Laravel's route('merchant.orders') is the
-subdomain url. example.com/merchant is then the subdomain's home - a landing
+href="/pricing" goes to the site. example.com/merchant is then the subdomain's home - a landing
 page goes in its own folder (app/sell/). Needs hosts and app/merchant/, or dev
 and the build stop.
 
@@ -2288,279 +2153,12 @@ even on a page the build stores. A refusal shows in dev first, never only in
 production. Never 'unsafe-eval' in a build.
 
 Do NOT also put a Content-Security-Policy in rscKit({ headers }) - the build
-refuses both. Do NOT set a nonce policy in a middleware or in the backend in
-front (a Laravel CSP package): React never sees that nonce, so every streamed
+refuses both. Do NOT set a nonce policy in a middleware or in a server in
+front: React never sees that nonce, so every streamed
 page is refused, and two policies are both enforced. A middleware that does set
 one keeps it, and the engine adds nothing.
 
 Full guide: read_guide({ slug: 'content-security-policy' }).`,
-  },
-  {
-    topic: 'backend',
-    summary:
-      'BAP (Backend-Answered Pages): a Laravel, Go or other backend behind the renderer - rpc() reaches it, middleware.ts names its middleware, app/Rsc/Actions are its server actions',
-    body: `The model is a BAP - Backend-Answered Pages: a page rendered in front of
-the backend rather than by it (MPA: backend renders; SPA: browser renders and
-calls an API; BAP: a renderer on the server renders and calls the backend
-over loopback). The backend is the part that is not a page - models, session,
-auth, policies, jobs - answering one private endpoint, and it keeps every
-route of its own. The whole model, and how to build for it:
-read_guide({ slug: 'backend-answered-pages' }).
-
-Go: in a Go module, rsc-kit init sees go.mod, writes the JS half - the
-project's first package.json if it has none - and .env (RSC_BACKEND + a
-generated secret) and prints the Go wiring; go get github.com/rsc-kit/go.
-A new app: bun create rsc-kit --backend=<url>, or rsc-kit init in an empty
-directory, which starts one there.
-Laravel Go: laravelgo.Mount(route, func(ctx) http.Handler { return services.From(ctx).RSC })
-from github.com/rsc-kit/go/laravelgo, NOT route.Handle - a standard handler runs
-after Laravel Go saved the session, so a login is lost while answering 200.
-Build the endpoint in services with env.String("RSC_HOST_CALL_SECRET", "")
-(Laravel Go's .env is not in os.Getenv); auth.Attempt/auth.Logout/Session() take
-laravelgo.Request(ctx). Guide: /hosts/go/laravel-go.
-
-The backend writes rsc-host.json at the project root (beside vite.config.ts):
-{ "actions": { module: { export: "Function.name" } }, "functions": ["Function.name", ...] }.
-actions become "use server" modules, one per class: { "orders": { "create":
-"Orders.create" } } is src/server-actions/orders.ts exporting create, and an
-__invoke (or a Go function with no method) is the module's default export;
-functions type rpc()'s first argument, so a misspelt name fails tsc. rpc is a
-GLOBAL the build declares in .rsc-kit/rsc-env.d.ts - never import it. Have
-Vite write the manifest so it cannot go stale:
-rscKit({ hostManifest: { command: ['go', 'run', '.', '-manifest', '../rsc-host.json'], cwd: 'backend', watch: ['backend'] } })
-(watch: rerun when the backend's source changes under dev, so new functions are typed
-without a restart). rsc-host.json is rewritten every dev start and build, so it
-is gitignored (init and create-rsc-kit add it); a CI typecheck before the build writes it first
-(php artisan rsc:host-manifest). Committed rsc-host.json/types anyway? CI:
-rsc-kit-typegen --check fails when they are stale.
-An optional "sources" ({ "Orders.recent": { file, line, name } }, file relative to
-the manifest) makes go-to-definition on the word rpc open the backend's function;
-the string is not a link. Needs the function in "types". It restarts nothing and is
-never stale, so do not strip it.
-(Go: reg.WriteManifest(path); Laravel: php artisan rsc:host-manifest).
-
-rpc() at build: with hostManifest, the build ASKS THE BACKEND and stores what is
-the same for everyone; there is no attribute to add. A function that reads the
-visitor (session, cookie, header, auth, address) or answers 401/403 is noticed
-and streams per request, so it needs a <Suspense> above it as before. A stored
-answer lasts until the next build - no tag, Rsc::changed or cache() refreshes it:
-await connection() before the call asks per request, export const revalidate = 60
-keeps it for a time (the build renders that page too, and with no backend leaves
-it to its first visit). The build then needs the backend's database; a function that
-throws fails the build; a function that writes, called from a render, writes at
-build. Not noticed: raw $_COOKIE, state kept outside the framework (Go: outside
-ctx) - await connection() there. No database in CI: hostManifest: { calls: false }.
-Laravel answers by itself. Go: reg.BuildCalls("-calls") and, when that flag is
-given, reg.ServeCalls(os.Stdin, os.Stdout) before the -manifest branch; a context
-key that is not the visitor's: rsckit.NotTheVisitor("main.requestIDKey").
-Go TYPED functions - prefer these: reg.Handle("Orders.recent", func(ctx context.Context, limit int) ([]Order, error) {...})
-and reg.HandleAction(jsName, name, fn). Any positional params (structs, slices,
-maps...), a trailing pointer is optional, variadic takes the rest. Their types
-go into rsc-host.json, so rpc('Orders.recent', 5) is Order[] with no <T>, and
-the action stub is typed and also accepts a FormData (fields -> the struct param:
-the first, or the one after args bound with stub.bind(null, team)).
-A typed Go function's nil slice/map is sent as []/{} (only a nil pointer is null).
-A Go type with its own MarshalJSON is unknown in TypeScript - do NOT write a
-narrowing helper in the page; give the type a JSONSchema method (rsc-kit/go v0.11.0+):
-func (Money) JSONSchema() rsckit.Schema { return rsckit.Schema{"type": "string"} }
-(keywords the build reads: type, items, properties/required, additionalProperties, enum, anyOf).
-A backend FAILURE in development carries its trace: the thrown error's cause is
-"Backend <Type>" with the PHP/Go frames, and the stack says "Caused in the backend
-by ..." - read that before guessing (Laravel: app.debug; Go: CallbackHandler.Debug
-or RSC_DEBUG=1). Never in production.
-A server ACTION that fails in development opens Vite's error overlay on the
-page: the backend's exception as the heading, the app's own file:line (e.g.
-app/Rsc/Actions/Notification.php:20) as its file, dependency frames counted.
-Production answers a bare 500. Fix the line it names; the overlay is not a bug.
-An action answered by something other than the renderer (a 502 because the
-renderer is not running, a proxy's error) opens the overlay with the status and
-the answer's text. A page that throws opens it too, even reached by a link.
-A failed rpc() in a server component: catch and check
-error instanceof ServerAuthenticationError (401) / ServerAuthorizationError (403)
-from '@rsc-kit/core/errors'; rethrow anything else.
-reg.Register(name, func(ctx, args rsckit.Args) (any, error)) stays untyped.
-Laravel: rsc:host-manifest types each app/Rsc method from its PHP signature -
-int/float/string/bool params (nullable, defaults optional, variadic), a
-FormRequest first param from its rules(), and a result that is a scalar, a
-backed enum, or a plain class with public typed properties (a data object ->
-an interface). array/Model/Collection/JsonSerializable stay unknown: give
-those rpc<T>(). Return a data object, not an array, to get a typed result. Tests
-answer the backend with createTestApp({ host }) - how_to testing.
-
-Writing or changing an ADAPTER: it must pass the conformance suite before it
-ships - register the Conformance.* functions (read_guide your-own-backend,
-"Before you ship"), serve them, and run
-npx -y -p @rsc-kit/core rsc-kit-conformance --endpoint <url>/__rsc/host-call --secret <s> --manifest rsc-host.json
-(Go: cmd/conformance; Laravel: tests/Conformance are fixtures to copy).
-BAP vs Inertia for a Laravel team: read_guide bap-vs-inertia.
-
-A backend in another language answers that ONE endpoint, POST /__rsc/host-call,
-and the renderer wires itself from two variables in .env: RSC_BACKEND (a
-Laravel app's APP_URL counts) and RSC_HOST_CALL_SECRET. Both or neither.
-A refused connection is tried again for up to 2s (nothing was sent, so nothing
-runs twice): a backend started beside the renderer may come up second. Nothing
-else is retried.
-RSC_BACKEND_HEADERS={"X-Preview-Token":"..."} (JSON object) puts fixed headers
-on every request to RSC_BACKEND, host calls and forwarded urls alike, never to
-another origin; read once at startup; malformed stops the server, naming the
-variable but not the value. For a platform that admits the renderer by a
-header (a private preview).
-
-A url the route tree does not own goes to the backend (/login, a webhook, an
-OAuth callback). One that it DOES match does not: a dynamic root route such as
-[team]/[app] matches every two-segment url, renders, says notFound() - and a page
-that said that is never forwarded, so the backend's /gitlab/connect was the
-app's 404 (and sign-in looped) - Laravel's /login and /auth/* as much as Go's
-when the renderer is in front. Name the backend's prefixes, and they are
-forwarded BEFORE any page is asked: rscKit({ backendPaths: ['/auth', '/github',
-'/gitlab'] }). A prefix at a segment boundary (/auth, not /authors), every
-method; '/', /_rsc and the host-call endpoint (/__rsc/host-call) are refused; a
-team called auth is then unreachable. A whole segment in brackets is any one
-segment: backendPaths: ['/login/[provider]'] is /login/google and what is under
-it, NOT /login, which stays the page - for a backend route with a parameter
-under a url that is a page. A page it would cover (login/forgot/page.tsx) stops
-dev and the build, since it would never render; a dynamic FIRST segment and a
-catch-all are refused; nothing is checked per request. Prefer a prefix of the
-backend's own ('/auth') when the urls can move. The build lists the plain
-prefixes as backendPaths in
-.output/rsc-kit.json ([] when none; a dynamic one is left out and goes through
-the renderer), so a proxy in front sends them straight to
-the backend instead of through the renderer. The renderer never forwards a
-browser's request for the host-call endpoint, however it is spelled
-(/index.php/__rsc/host-call, //__rsc/host-call, an encoded slash): it answers
-with its not-found page. A forwarded url carries no x-rsc- header the visitor
-sent; only the renderer's own (x-rsc-renderer-fallback). Do NOT
-write catch-all route.ts files that forward by hand: that copies the forwarding.
-A named prefix is also a DOCUMENT LOAD in the browser, never a page: a Link,
-visit() or redirect('/gitlab/connect') to it loads the document and is
-never prefetched, so the backend route may bounce on to another site (an OAuth
-start). NOT named, the router fetches it as a payload, the bounce to another
-origin is a hop a fetch cannot make, and the tap does nothing. Do NOT work around
-it with a client component that sets window.location.
-
-Laravel: composer require rsc-kit/laravel, then php artisan rsc:install. It
-runs rsc-kit init, which writes ONE vite.config.ts (laravel-vite-plugin is
-moved aside - the renderer owns the frontend). Source is resources/js (the route tree is resources/js/app).
-
-rpc() is a global the renderer installs in its own process (never imported,
-never in the browser bundle): one POST to the backend's host-call endpoint
-with { function, args }, the secret and the visitor's cookie; the answer is
-the return value as JSON, typed by rpc<T>(). Refusals arrive as their kind
-(422/401/403/redirect, or the status the backend gave: abort(429, 'Slow down')
-keeps its 429 and its message), never a 500; sibling calls in one tick are batched
-and each resolves the moment the backend answers it.
-A BAP server bundle carries no database driver, ORM or auth library - the
-backend owns those.
-
-Reach PHP from a server component - rpc() is a global, typed in
-.rsc-kit/rsc-env.d.ts, server render only:
-
-  // app/Rsc/Orders.php: public function recent(int $limit): array
-  const orders = await rpc<Order[]>('Orders.recent', 5)
-
-The call runs AS THE VISITOR (their cookie is forwarded; auth()->user() is
-them). Refuse with Laravel's own attributes, as on a controller
-(Illuminate\\Routing\\Attributes\\Controllers): #[Middleware('auth')],
-#[Authorize('update', Order::class)], #[Middleware('throttle:60,1')]. Before
-rsc-kit/laravel 0.28 #[Authorize] guarded nothing; there, use
-#[Middleware('can:update,App\\Models\\Order')]. A method takes services and
-#[CurrentUser] beside its arguments (0.28), and a call never sends
-them. logout(Request $request) works as in a controller (0.29): the form is its
-input, the visitor's session and user are on it; request() is the host call's.
-An action's guards run against the page its form was posted from (core 0.44,
-laravel 0.30): #[Middleware('signed')] on verify(EmailVerificationRequest
-$request) checks the link the visitor followed, and $request->route('id') is
-the page's {id}. A model param is bound from the page: publish(Post $post) with
-#[Middleware('auth')] #[Middleware('can:update,post')] is the page's {post},
-the one the policy saw (404 from no page). One guard per attribute: Laravel's
-takes a string, and an array is a TypeError. An action is a POST endpoint: the page's guards
-never run for it, and the caller picks the page, so every action carries its
-own auth and authorizes the record it changes. When the method takes a
-Request, its guards' request carries the form's fields too (laravel 0.31.1), so
-Fortify's throttle:login, keyed on the email, counts per email.
-A method answers as a controller does (laravel 0.31): return redirect(),
-to_route() or back() - back() is the page the form was posted from, a
-success for <Form> - or a Responsable (Fortify's LoginResponse); a JsonResponse
-is its data. From deeper in, throw Laravel's HttpResponseException.
-back()->withErrors() is a 422 under the fields. There is no RscRedirectException
-and no Rsc::flash: Laravel's own redirect and flash do it.
-A stub is a plain form's action too (core 0.45.3): <form
-action={session.destroy}><button>Sign out</button></form> typechecks, and a
-redirect it returns is followed. Use <Form> when the form shows errors.
-A ValidationException lands on the form as validationErrors; Authentication/Authorization exceptions answer 401/403. An
-action shows an abort()'s message to the visitor as written, so give it one -
-abort(429, 'Slow down'); without one the form says "Refused.". Only a failure
-is replaced by onError's generic message.
-
-Guard a route in Laravel's vocabulary, no route declared in PHP:
-
-  // resources/js/app/admin/middleware.ts
-  export const middleware = ['auth', 'verified', 'can:update,post']
-
-They run against the page's request, not the host call's: signed checks the
-link the visitor followed, throttle counts per visitor and once per page load,
-and can:update,post gets the {post} the route bound - bind it with
-Route::bind or Route::model, since a page has no controller signature for
-implicit binding. auth sends a guest to route('login'); an app with no route
-of that name fails with "Route [login] not defined" - set
-$middleware->redirectGuestsTo('/login') in bootstrap/app.php (a full url when
-login is on another host). A page is named by its path (app/orders/[id] is
-orders.id, the root is home); one Laravel's code asks for by name declares it
-in the page: export const name = 'verification.verify' (or 'login',
-'password.reset', 'verification.notice') - the notification's link is then the
-page, no routes/web.php route, no createUrlUsing. A route.ts may declare one
-too; a name routes/web.php also gives a route elsewhere fails at boot. In Go, a guard reads rsckit.PageFrom(ctx) (URL, and Params:
-only the route's own, never the query) and rsckit.ClientIP(ctx).
-
-Make one: php artisan make:rsc-action Orders --method=cancel --auth
---can=update,Order --middleware=throttle:60,1 --revalidate=orders (--rpc for
-an rpc() class under app/Rsc; no --method = invokable; a slash nests,
-Billing/Invoices). Do NOT hand-write the attributes from memory; the command
-writes the ones the registry reads, and it writes the manifest
-(rsc-host.json) too - a running dev server restarts on its own when it
-changes, so the export is importable when the command returns.
-One dev server per app: a second vite names the one already running (composer
-dev, Herd's artisan dev or an editor may have started it) - use that one. In a
-terminal the second exits, naming the pid to stop; under a runner it waits and
-starts when the first stops. A vite that sits waiting is not hung.
-Server actions are classes in app/Rsc/Actions, found by reflection in PHP;
-\`php artisan rsc:host-manifest\` writes rsc-host.json - { actions,
-functions } - and vite.config.ts runs it as dev and every build start:
-rscKit({ hostManifest: { command: ['php', 'artisan', 'rsc:host-manifest'] } }).
-functions types rpc()'s first argument, so a misspelt name fails tsc. The
-build writes a "use server" module per class from actions - import * as
-orders from './server-actions/orders' in a client component, then
-orders.cancel(id); a nested class, Billing/Invoices, is server-actions/billing/invoices.
-An invokable class is the module's default: import sendInvite from
-'./server-actions/send-invite'. server-actions/ is the build's: never edit it. Rsc::revalidate('orders')
-in the action returns the re-rendered region with the answer.
-
-Per url: if the React tree has it, React renders it, otherwise Laravel does
-- including / : the welcome route in routes/web.php answers nothing while
-resources/js/app/page.tsx exists (the package registers the tree's urls from
-bootstrap/rsc/vite/routes.json after routes/web.php). Do NOT tell the user
-to delete the welcome route to make the page show; do not add Laravel routes
-for React pages.
-
-php artisan serve is one worker, which deadlocks the proxy - unless
-PHP_CLI_SERVER_WORKERS=4 in .env AND serve --no-reload (Laravel ignores
-the variable otherwise). Herd, Valet, FPM, Octane are fine as they are. Production: put the renderer in front (bun
-.output/server/index.mjs with the app's .env), restrict /__rsc/host-call at
-the web server.
-
-Any other language implements the same endpoint - request { function, args },
-reply { result | validationErrors | unauthenticated | unauthorized | redirect
-| error, revalidate }, answers '__rsc.middleware' with true or a refusal, and
-a batch { calls: [...] } as application/x-ndjson - one line per call AS IT
-FINISHES, { index, status, ...reply }, in any order, flushed each time
-(X-Accel-Buffering: no) - or, less good, one JSON { replies: [...] } in
-order (every call then waits for the slowest). Calls issued in the same
-render tick travel as one batch, so parallel reads are one backend request
-and a fast read still resolves while a slow sibling runs. Batches are
-required: any other answer fails every call in it (at most 50 per batch;
-413 for more is fine).
-
-Full guides: read_guide({ slug: 'backend-answered-pages' }), read_guide({ slug: 'laravel' }), read_guide({ slug: 'go' }), read_guide({ slug: 'your-own-backend' }).`,
   },
   {
     topic: 'startup',
@@ -2617,9 +2215,7 @@ traced - no wrapper, no flag; without an SDK nothing is recorded:
 
 Spans: the request (named "GET /posts/[id]" - the route, not the url),
 rsc-kit.render (lasts until the page's stream ends), rsc-kit.middleware,
-rsc-kit.action, rsc-kit.query, rsc-kit.api_route, and rsc-kit.rpc per backend
-call (rpc.method = the function). Every rpc() sends traceparent, so a backend
-that reads it continues the same trace; an incoming traceparent is continued.
+rsc-kit.action, rsc-kit.query and rsc-kit.api_route. An incoming traceparent is continued.
 A redirect, notFound() or a refused action is rsc_kit.outcome, NOT an error.
 It works the same on Node, Bun, Workers and serverless: spans nest WITHOUT a
 context manager, and where the host has waitUntil each request's spans are
@@ -2743,7 +2339,7 @@ node presets only. On a Worker the build leaves src/commands out and says so
 (\`bun src/commands/migrate.ts\`). The build lists them in .output/rsc-kit.json
 as \`commands\`.
 
-A scheduler is a command that keeps running (like Laravel's schedule:work): a
+A scheduler is a command that keeps running: a
 \`while (!signal.aborted)\` loop that runs what is due and then
 \`await sleep(60_000, undefined, { signal }).catch(() => {})\` (sleep is
 setTimeout from node:timers/promises), started as \`./app schedule\`. Run ONE
@@ -2929,35 +2525,26 @@ Full guide: read_guide({ slug: 'openapi' }).`,
   {
     topic: 'secrets',
     summary:
-      'The secrets rsc-kit reads - RSC_HOST_CALL_SECRET, RSC_SIGNING_SECRET, RSC_ACTION_ENCRYPTION_KEY - what each protects, how to generate them, where they go in production, and what rotating one does',
-    body: `Three, each its own key for its own job. Never reuse one as another.
+      'The secrets rsc-kit reads - RSC_SIGNING_SECRET, RSC_ACTION_ENCRYPTION_KEY - what each protects, how to generate them, where they go in production, and what rotating one does',
+    body: `Two, each its own key for its own job. Never reuse one as another.
 
-  RSC_HOST_CALL_SECRET       renderer <-> Go/Laravel backend calls. Required with a
-                             backend; read by the renderer AND the backend.
   RSC_SIGNING_SECRET         signs refreshOn names a page hands the tab. Required in
                              production when any page/section uses refreshOn (the
-                             server refuses to serve without it). Renderer only.
-                             Never falls back to the host-call secret.
+                             server refuses to serve without it).
   RSC_ACTION_ENCRYPTION_KEY  optional: pins the key server actions encrypt with, so
                              actions survive a deploy. Set at BUILD time too.
 
 GENERATE - once each, a different value each:
   openssl rand -base64 32
   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
-  php -r "echo base64_encode(random_bytes(32)), PHP_EOL;"
-Development: create-rsc-kit / rsc-kit init (with a backend) and
-php artisan rsc:install write the first two into .env already.
+Development: create-rsc-kit writes RSC_SIGNING_SECRET into .env already.
 
 PRODUCTION - in the platform's environment settings, never in git:
-- the SAME value on every instance (a tab served by one renderer is checked by
-  another; a call may land on any backend replica);
+- the SAME value on every instance (a tab served by one server is checked by
+  another);
 - read at runtime, so one build deploys anywhere (except the action key).
 
 ROTATING is a deploy:
-- host-call: the backend first. Give it the new value and the old one as
-  RSC_HOST_CALL_SECRET_PREVIOUS (it answers either), then the renderer the new
-  value, then remove RSC_HOST_CALL_SECRET_PREVIOUS. No call is refused. Before
-  core 0.30.54 / go v0.17.0 / laravel 0.21, change both together.
 - signing: open pages stop refreshing until reloaded; nothing else breaks.
 - action key: actions from pages loaded before the change fail.
 
@@ -3015,7 +2602,7 @@ is not needed).`,
   {
     topic: 'refresh-on',
     summary:
-      'Refresh a page or section when the backend says its data changed - a webhook, a job, another user - with nothing polling: refreshOn on a section + Changed / Rsc::changed / changed(); server-initiated revalidation; where revalidateTag was',
+      'Refresh a page or section when its data changed - a webhook, a job, another user - with nothing polling: refreshOn on a section + changed(); server-initiated revalidation; where revalidateTag was',
     body: `A section names the data it shows; whatever changes it says so, from
 anywhere; every open tab showing it refreshes. No polling, no stream to
 write, no library.
@@ -3065,10 +2652,9 @@ record looked up in a child component is past that, so look it up in refreshOn
 or the page itself. Never put a secret in a name; ids only.
 TEST IT - (await createTestApp()).watched('/teams/acme') -> { page: [...], apps: [...] },
 the names each region is handed; [] means refreshOn gave none (also warned in dev).
-SAY IT CHANGED - wherever the change happens, not only in an action:
-  Go:      reg.Changed(ctx, "team:"+teamID+":repos")         // the webhook handler, a job
-  Laravel: Rsc::changed("team:$teamId:repos");               // a controller, a job, a listener
-  JS only: import { changed } from '@rsc-kit/core/changed'; await changed(\`team:\${team}:repos\`)
+SAY IT CHANGED - wherever the change happens, not only in an action (a
+webhook's route.ts, a job, a command):
+  import { changed } from '@rsc-kit/core/changed'; await changed(\`team:\${team}:repos\`)
 ANY DATABASE - rsc-kit ships no driver; hand it yours. Postgres:
 postgresVersions(sql) (postgres.js/Bun.sql, or Drizzle's db.$client) - one
 statement per change, instant via LISTEN. MySQL/MariaDB: sqlVersions({
@@ -3079,7 +2665,7 @@ query: async (sql, args) => (await client.execute({ sql, args })).rows }).
 Always pass dialect: without it a change is a read + write per name.
 Redis/ORM query builders: createVersions({ read, bump, listen?, notify? }).
 Instant across instances: postgres.js LISTEN, Redis pub/sub; others within ~1s.
-NO BACKEND (JS only) - changed() works as-is on one server. With more than
+ONE SERVER - changed() works as-is. With more than
 one instance, or a worker process that finishes jobs, keep versions in a
 table they all share: installVersionSource(postgresVersions(sql)) in
 instrumentation.ts register() AND in the worker (postgres.js LISTENs, so
@@ -3087,8 +2673,7 @@ cross-instance changes are instant; so does Bun.sql (Bun 1.4+); any SQL
 driver/ORM: sqlVersions({ query }) - Prisma: query: (t, p) =>
 prisma.$queryRawUnsafe(t, ...p); anything else (Drizzle query builder, Redis,
 KV): createVersions({ read(names), bump(names), listen?, notify? }) and
-rsc-kit does the waiting/waking). An app-installed store always wins over a
-backend's. In-memory versions fail with 2+ instances; in production rsc-kit logs a
+rsc-kit does the waiting/waking). In-memory versions fail with 2+ instances; in production rsc-kit logs a
 warning once when it falls back to them - installVersionSource(memoryVersions())
 says "one instance on purpose" and silences it.
 A DIRECT DATABASE EDIT (psql, a migration, an admin tool, another app) says
@@ -3099,8 +2684,7 @@ the same transaction (moves with the commit, a rollback moves nothing) and, on
 Postgres, pg_notify('rsc_versions', '') so tabs hear at once - without it up to
 30s with a listening store, 1s without; the name must be spelt as refreshOn
 spells it. usePolling only where nothing can say it.
-Table: rsc_versions(name TEXT PRIMARY KEY, version BIGINT NOT NULL) - same as
-Go's SQLVersions. ANY process can bump without rsc-kit, with one upsert that
+Table: rsc_versions(name TEXT PRIMARY KEY, version BIGINT NOT NULL). ANY process can bump without rsc-kit, with one upsert that
 moves version to GREATEST(version + 1, now in ms) - Postgres:
 INSERT ... VALUES (name, (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint)
 ON CONFLICT (name) DO UPDATE SET version = GREATEST(rsc_versions.version + 1,
@@ -3112,20 +2696,14 @@ always safe (a tab holding one refreshes once; it never comes back at a value
 a tab holds): versions.prune() on sqlVersions/postgresVersions (30 days), or
 DELETE FROM rsc_versions WHERE version < <ms 30 days ago> from a cron.
 memoryVersions forgets after 30 days; the server forgets names no tab
-watches. Go: store.Prune(ctx, 0) on SQLVersions/MemoryVersions. Laravel:
-cache keys expire after RSC_VERSIONS_KEEP_DAYS (30); with
-RSC_VERSIONS=database schedule php artisan rsc:prune-versions daily. A custom store's bump MUST use nextVersion(current) - never + 1, which repeats once a row is pruned.
-GO, SEVERAL INSTANCES - SQLVersions is noticed within ChangedPoll (1s). For
-at once: SQLVersions{..., Notify: "rsc_versions"} plus reg.WakeOn(ctx,
-listener) where the listener (pgx: LISTEN rsc_versions, WaitForNotification)
-calls connected() then wake() per notification. One instance needs neither.
+watches. A custom store's bump MUST use nextVersion(current) - never + 1, which repeats once a row is pruned.
 WORKERS, ONE HUB - by default each isolate watches its own tabs: one ask per
 tab every 2s. nitro({ preset: 'cloudflare_durable' }) plus wrangler.jsonc
 durable_objects binding "$DurableObject" (class "$DurableObject", migration
 new_sqlite_classes) and vars RSC_CHANGES_HUB: "$DurableObject" sends every
 tab's stream to one Durable Object: one ask for all tabs, changed() in any
 isolate wakes it at once (instant even on D1), one wakeOn/broadcast
-connection. Versions still live in the shared store (D1, backend). Costs
+connection. Versions still live in the shared store (D1, Postgres). Costs
 Durable Object active time while tabs watch; opt-in, never detected.
 TABLE - the app owns rsc_versions (rsc-kit never creates/alters it at
 runtime): name TEXT PRIMARY KEY (MySQL: VARCHAR(255)), version BIGINT NOT
@@ -3173,7 +2751,7 @@ net (~every 5s per server), not every second. NOTIFY inside a transaction is
 delivered on commit, so it keeps the after-commit rule for you.
 AFTER COMMIT - call changed() AFTER the transaction resolves, never inside
 it: a tab refreshes at once and would read the old data, then sit at the new
-version. Laravel: DB::afterCommit(fn () => Rsc::changed(...)).
+version.
 SAME NAME - many sections/pages may refresh on one name; one changed() moves
 it once and every tab refreshes what it shows. Section names are per page.
 STARTUP - declare RSC_SIGNING_SECRET in src/env.ts like every other variable,
@@ -3181,8 +2759,7 @@ required in production (z.string().min(32) when NODE_ENV is production): the
 deploy then fails before taking traffic. No env.ts: assertSigningSecret() from
 @rsc-kit/core/changed in register() does the same. Otherwise rsc-kit refuses
 on the first request.
-SECRET - set RSC_SIGNING_SECRET, the same on every instance, with or without
-a backend (NOT the host-call secret). In production an app using refreshOn
+SECRET - set RSC_SIGNING_SECRET, the same on every instance. In production an app using refreshOn
 refuses to serve without it. Names are signed per request, never at build.
 REQUEST - a refreshOn function gets params and searchParams ALREADY AWAITED
 (({ params }) => [\`team:\${params.team}\`] is right), and runs per request:
@@ -3196,21 +2773,11 @@ sections.
 SHARED - section(name, C, { refreshOn, shared: true }) for a section that
 renders the same for everyone allowed to see the page: tabs refreshing
 because of the same change share ONE render (guards still run per tab).
-The shared render runs as nobody (rpc() sends no cookie, auth()->user() is
-null); one that reads cookies()/headers() is not shared, each tab renders its
+The shared render runs as nobody (no cookie, no session); one that reads cookies()/headers() is not shared, each tab renders its
 own. Never on per-visitor content.
-LARAVEL - keep the default (versions in the cache; the renderer asks Laravel
-~every 2s, ONE request per renderer process for all its tabs - negligible).
-Laravel stays the only thing talking to its database. RSC_VERSIONS=database
-(publish rsc-migrations) is for pruning or for writers outside Laravel; Laravel
-still answers. INSTANT: Laravel broadcasting (any Pusher-protocol server:
-Reverb, Pusher, Soketi) - RSC_BROADCAST=true in Laravel, RSC_BROADCAST_URL +
-RSC_BROADCAST_KEY for the renderer. Rsc::changed() announces a change (no
-names - public channel), the renderer asks Laravel at once, else every 30s.
-Never have the renderer read Laravel's database.
-WAKE ANYTHING - wakeOn(listen) from @rsc-kit/core/changed: listenToBroadcast({
-url, key }), or (wake) => subscriber.subscribe('rsc:changed', wake) for Redis.
-A wake carries nothing; the renderer then asks where versions live. Versions
+WAKE ANYTHING - wakeOn(listen) from @rsc-kit/core/changed:
+(wake) => subscriber.subscribe('rsc:changed', wake) for Redis.
+A wake carries nothing; the server then asks where versions live. Versions
 are still needed: they say WHICH names moved, per visitor, and let a
 reconnecting tab catch up.
 DEBUG - dev console lists what each region watches; a region missing there
@@ -3225,11 +2792,8 @@ HOW - a name has a version, a number that moves when it is said to have
 changed; nothing else travels. The page learns versions at render, one SSE
 stream per tab (only on a page with names) watches them, and a moved version
 calls refresh(section) for exactly the regions holding the name. Versions
-live where the backend keeps shared state (Laravel's cache, a table in Go
-via reg.Versions(&rsckit.SQLVersions{...}), this process without a backend). Go
-holds the ask and answers the moment a name moves; Laravel (PHP-FPM) answers
-at once and the renderer asks again ~2s later. Runs on Workers/Vercel: the
-stream is stateless, names are signed by the renderer (a tab may only watch
+live in the store installed (a shared table, or this process's memory). Runs
+on Workers/Vercel: the stream is stateless, names are signed by the server (a tab may only watch
 names its page was rendered with).
 FROM NEXT - this replaces revalidateTag, and is not the same thing: Next's
 tags label Data Cache entries and revalidateTag() purges them (the NEXT
@@ -3239,7 +2803,7 @@ refreshes every open tab now. Port: tags: ['posts'] on the fetch ->
 refreshOn: ['posts'] on the section; revalidateTag('posts') -> changed('posts').
 WHEN - use names when the change comes from OUTSIDE the tab: webhooks, jobs,
 teammates. Use revalidate('orders') inside the action that made the change.
-Use usePolling for a value with no backend signal; useEvents for a stream of
+Use usePolling for a value nothing announces; useEvents for a stream of
 values (live-data).
 TEST - testChanges() from @rsc-kit/core/testing: host: { ...names.host };
 names.changed('team:1:repos').
@@ -3430,9 +2994,7 @@ Do NOT pass a function prop to <WebVitals> from a server layout; there is none.
 
 SAME ORIGIN only: a route.ts POST a browser sends cross-site is answered 403
 (Sec-Fetch-Site); a beacon to your own endpoint is same-origin and passes.
-The endpoint must not demand a CSRF token (a beacon cannot send one): on
-Laravel a route in routes/api.php (routes/web.php answers 419); on Go an
-ordinary POST handler decoding JSON.
+The endpoint must not demand a CSRF token (a beacon cannot send one).
 
 Costs nothing unless imported. Imported: ~1 KB with the layout, and
 web-vitals (~3.3 KB) as its own file requested after load + idle - never in
@@ -3443,8 +3005,8 @@ Full guide: read_guide({ slug: 'web-vitals' }).`,
   },
   {
     topic: 'feature-flags',
-    summary: 'OpenFeature in a server component; Pennant on Laravel and the OpenFeature Go SDK on Go, read with rpc()',
-    body: `JS app: bun add @openfeature/server-sdk @openfeature/core. One module, src/server/flags.ts:
+    summary: 'OpenFeature in a server component',
+    body: `bun add @openfeature/server-sdk @openfeature/core. One module, src/server/flags.ts:
 
   import { cache } from 'react'
   import { OpenFeature, InMemoryProvider } from '@openfeature/server-sdk'
@@ -3467,18 +3029,6 @@ rejects if the provider cannot start; setProvider does not wait.
 A flag read from cookies() is per visitor: render it in its own async component
 under <Suspense> so the rest of the page is still stored. A flag with no
 context reads nothing and the page is stored whole.
-
-Laravel: Pennant, as its docs show. Feature::define('new-banner', fn (User $user) => ...)
-in a provider, and a class under app/Rsc returns Feature::active('new-banner');
-the page reads rpc('Flags.newBanner'). Pennant's default scope is the signed-in
-user, so the build leaves the call to the request (Suspense as above);
-Feature::for(null) is answered at build and stored.
-
-Go: github.com/open-feature/go-sdk in a handler -
-client.BooleanValue(ctx, "new-banner", false, openfeature.NewEvaluationContext(id, nil)).
-The SDK reads its own context value, which the build counts as a visitor read,
-so nothing is stored. An app that never sets OpenFeature's transaction context:
-reg.ServeCalls(os.Stdin, os.Stdout, rsckit.NotTheVisitor("github.com/open-feature/go-sdk/openfeature")).
 
 Test: await withRequest(new Request(url, { headers: { Cookie: 'user=ada' } }), newBanner).
 
@@ -3532,35 +3082,6 @@ To assert something is NOT on a page, use app.markup(path), not fetch(): the
 document streams the page's payload in <script>s, which holds every prop a
 client component was given, shown or not. markup() is the document with every
 <script> removed. Do NOT strip scripts by hand.
-
-**A Go or Laravel backend, answered in the test (nothing running):**
-
-\`\`\`ts
-import { createTestApp, hostReply, HOST_MIDDLEWARE } from '@rsc-kit/core/testing'
-const app = await createTestApp({
-  host: {
-    'Apps.list': ({ args, headers }) => [{ id: 1 }],          // rpc('Apps.list', ...)
-    'Apps.create': () => hostReply.invalid({ name: ['Taken.'] }),
-    [HOST_MIDDLEWARE]: ({ args, headers }) =>                  // middleware.ts guards; args[0] = names
-      headers.get('cookie')?.includes('session=') ? true : hostReply.unauthenticated(),
-  },
-})
-\`\`\`
-
-The host handlers are TYPED from rsc-host.json (interface RscHostFunctions in
-.rsc-kit/rsc-env.d.ts): only functions the backend has, typed args, and the
-function's result type or a hostReply answer - never a raw { status: 401 } or a
-made-up shape. Refusals ALWAYS through hostReply, which passes the same
-conformance suite the real adapters do. hostReply.fail(message) = an unexpected
-error. Answers go through the real host-call client, so they behave as the backend's
-would: hostReply.unauthenticated() -> 401, unauthorized() -> 403,
-redirect(to), refuse(status, message), invalid(errors) -> validationErrors,
-revalidating(result, ...regions). A name with no handler fails the call,
-naming it. RSC_BACKEND in .env is not called.
-
-A url the app forwards to the backend (a Go route, /login) is a 502 in a test
-unless createTestApp({ backend: (request) => new Response(...) }) answers it;
-it gets the request as the backend would.
 
 **What still needs a browser:** a server action called OVER THE WIRE (the id is
 React's and private), hydration, navigation. Playwright against vite preview.
@@ -3651,8 +3172,7 @@ A switch that is off is false; an empty optional field is absent.
 BROWSER CHECK: the same schema's constraints become attributes (required,
 min/max, minlength/maxlength, an anchored pattern, type=email, step=1 for an
 integer); a wrong field is caught before submit and the browser's message
-shows in the field's FieldError. The schema never ships to the browser, so it
-works the same when the rules live in Laravel/Go. A courtesy only: custom
+shows in the field's FieldError. The schema never ships to the browser. A courtesy only: custom
 messages and uniqueness come from the server. Do NOT add a client-side
 schema run.
 THEME: the header menu is Light/Dark/System (System default, follows the OS);
@@ -3662,7 +3182,7 @@ UNSAVED: a record's form asks before a link, sign-out or closed tab loses what
 was typed. unsavedChanges: false on definePanel turns it off.
 
 A DATA SOURCE is five functions, and the panel calls nothing else - a
-database, ORM, REST API or rpc() into Laravel/Go alike:
+database, ORM or REST API alike:
 \`\`\`ts
 import type { DataSource } from '@rsc-kit/press'
 
@@ -3690,38 +3210,19 @@ PAGES BY COUNT OR BY CURSOR - list answers either, per resource:
   { rows, next, prev }          by cursor: Previous/Next links carrying ?cursor=,
                                 no count; null is no page that way
 The source is told the cursor it handed out as query.cursor (absent on the
-first page) and reads it instead of page. Laravel's cursorPaginate maps as
-{ rows: p.data as Order[], next: p.next_cursor, prev: p.prev_cursor }, and
-paginate as { rows: p.data as Order[], total: p.total } - a paginator result is
-typed as it encodes, its rows unknown. cursorPaginate is called with
-cursorPaginate($query['perPage'], cursor: $query['cursor'] ?? null). Do NOT
-count a table just to page it.
+first page) and reads it instead of page. Do NOT count a table just to page
+it.
 The last argument of every call is the context { tenant } (null without
-tenancy). On a Laravel/Go backend the functions call rpc() and the backend
-validates again - the panel's check is the renderer's, the backend's counts.
+tenancy). When the functions call an API, it validates again - the panel's
+check is a courtesy, the API's counts.
 A WRITE THAT HAPPENED, THEN FAILED (committed, then reading the row back
 threw): throw new WrittenError(message) from create/update (import from
 '@rsc-kit/press'). The files the form uploaded stay (any other throw takes them
 back), the editor sees the error, and an edit is still told to plugins. An
 installed plugin answering 2xx to create/update without { row } is the same.
-A BACKEND 422 (unique:products,sku, a stock check) shows under the same fields
-as the schema's, values kept: do NOT catch it in create/update - let the rpc()
-call throw, and the panel's save answers it as field errors.
-THE BACKEND'S ACTIONS AS THE FORM: when a FormRequest or a Go struct already
-says what a record takes, write NO schema. Give the generated actions instead
-of form, and the source only list/find/delete:
-  source: { list, find, delete },
-  actions: { create: products.store, update: products.update },   // import * as products from '../server-actions/products'
-  fields: { category_id: { relation: 'categories' } },   // the backend's names, typechecked
-form and actions are one or the other, never both. The create form is drawn
-from create's input, the edit form from update's. create(values); update(values,
-key) - the KEY COMES SECOND:
-  Laravel: update(UpdateProductRequest $request, string $product) - the key is
-    the FormRequest's route parameter by that name, so
-    Rule::unique('products')->ignore($this->route('product')) works, and
-    Route::model() binds it.
-  Go: func(ctx context.Context, in ProductInput, id string)
-An update taking only the values, or a create taking a key, throws at startup.
+A REFUSED FIELD (a unique sku, a stock check): throw new
+ActionValidationError({ sku: ['Taken.'] }) from create/update - it shows under
+the same fields as the schema's, values kept.
 memorySource(rows, key, make) is for tests and demos; perTenant((tenantId) =>
 source) keeps one source per tenant.
 
@@ -3954,8 +3455,8 @@ rsc-kit-admin-plugin.`,
   {
     topic: 'blueprints',
     summary:
-      "A form defined once with defineBlueprint from @rsc-kit/press/forms - a contact form, a sign-up, an edit page, an admin resource's form - from a Standard Schema or the backend's actions: browser and server checks, a bot trap",
-    body: `defineBlueprint turns a Standard Schema, or the backend's actions, into a
+      "A form defined once with defineBlueprint from @rsc-kit/press/forms - a contact form, a sign-up, an edit page, an admin resource's form - from a Standard Schema: browser and server checks, a bot trap",
+    body: `defineBlueprint turns a Standard Schema into a
 form defined once - fields, checks, saves - drawn in any page with
 <contact.Form />, as an edit page with <profile.Form id={...} values={...} />,
 and as an admin resource's create and edit pages with
@@ -4016,46 +3517,21 @@ honeypot: false drops the bot trap for a form only signed-in people reach.
 IN A PANEL: defineResource<Row>()({ ..., form: blueprint }) - the panel's
 create and edit pages are the blueprint's form. A blueprint that saves (both
 create and update) saves the panel's records too, so source is only
-{ list, find, delete }; one that does not needs a whole source. Say fields and
-actions on the blueprint, never again on the resource (that throws).
-
-A BACKEND, WITH NO SCHEMA: defineBlueprint({ name, actions: { create: send }, theme }),
-with import { send } from '../server-actions/contact' - the
-action itself, never its name as a string (a string throws). No form, no
-handle, no zod. actions is { create, update }, either or both: create's input
-draws the create form, update's the edit form, and update is called
-(values, key) - update(UpdateProfile $request, string $user) in Laravel,
-reading the key with $this->route('user'); func(ctx, in ProfileInput,
-id string) in Go. bunx rsc-kit make:form Contact.send writes forms/contact.ts.
-The action is a Laravel class in app/Rsc/Actions (Contact::send is
-send in server-actions/contact; a class in app/Rsc is rpc only and has no action) or Go's
-reg.HandleAction("Contact.send", fn). Fields and browser checks
-come from what it takes (rsc-host.json): a Laravel FormRequest's rules(), or a
-Go struct, whose validate tags are read as hints and never run, so the Go
-function must still check. It takes one object; a file needs form and handle.
-A 422 from Laravel (a FormRequest type-hinted on the method, whose authorize()
-returns true) or Go (rsckit.InvalidField) lands under the same fields,
-uncaught. To check in TypeScript first, keep a schema and
-handle: (values) => send(values).
+{ list, find, delete }; one that does not needs a whole source. Say fields
+on the blueprint, never again on the resource (that throws).
 
 THE BOT TRAP: every form carries a hidden field named homepage. Filled in, the
 submission is answered as a success and dropped - handle() never runs. So a
 form cannot have a field named homepage. It is not a CAPTCHA; rate-limit a form
-worth attacking. Every host call carries the visitor's address
-(X-Rsc-Client-Ip), so Laravel's throttle:5,1 on the action counts each
-visitor ($request->ip()), as Go's rsckit.ClientIP(ctx) does. Behind a load
-balancer or Cloudflare set RSC_TRUST_FORWARDED=1 on the renderer, or every
+worth attacking, keyed on requestClientIp() from @rsc-kit/core/request. Behind a load
+balancer or Cloudflare set RSC_TRUST_FORWARDED=1 on the server, or every
 visitor arrives as the balancer; behind two in a row (Cloudflare in front of a
 balancer) set it to 2. The address is the X-Forwarded-For hop those proxies
-appended, counted from the right - never the leftmost, which the visitor wrote. The same flag has the renderer believe
+appended, counted from the right - never the leftmost, which the visitor wrote. The same flag has the server believe
 X-Forwarded-Host and X-Forwarded-Proto from a proxy on another machine; from
 its own machine it believes them without it, and from anywhere else not at all;
 like the address they are counted from the right, so a visitor's value ahead
 of an appending proxy's is never read.
-The visitor's User-Agent rides along too (X-Rsc-Client-User-Agent):
-Laravel's $request->userAgent() and Go's rsckit.ClientUserAgent(ctx) are the
-visitor's browser, for a log or an audit entry - never r.UserAgent() in Go,
-which is the renderer's runtime.
 
 A THEME draws it with one component, BlueprintForm (type FormsTheme from
 @rsc-kit/press/forms), given action, fields, values, submit, done and
@@ -4064,9 +3540,7 @@ VISIBLE: fields: { company: { visible: { when: 'topic', is: 'sales' } } }
 shows a field only while another has one of the values in is (one or a
 list); not turns it round; neither means once the other is filled in or
 switched on. A hidden field is not sent or browser-checked, and the server
-drops one sent anyway, so the schema makes it optional. Laravel's
-required_if:topic,sales and Go's validate:"required_if=Topic sales" are read
-as visible, required when shown.
+drops one sent anyway, so the schema makes it optional.
 FROM: fields: { slug: { from: { field: 'title' } } } fills the slug as the
 title is typed, until it is edited by hand; left empty, the server fills it.
 DISABLED: fields: { currency: { disabled: { editing: true } } } greys a field
@@ -4119,10 +3593,10 @@ the create form filled from the record as the visitor finds it, saved only on
 Create. except is what must be unique; files, images and write-only fields are
 never copied, and related records are not. Only for a visitor who may create;
 new/page.tsx needs no change.
-DATE ZONE: a press datetime field is typed and shown in the renderer's zone,
+DATE ZONE: a press datetime field is typed and shown in the server's zone,
 the process's TZ env (UTC when unset; Workers always UTC), and saved as the UTC
-instant: TZ=America/Jamaica reads 09:00 as 14:00Z. Set TZ on the renderer to
-the editors' zone (with Laravel, match APP_TIMEZONE). A date field is a day:
+instant: TZ=America/Jamaica reads 09:00 as 14:00Z. Set TZ on the server to
+the editors' zone. A date field is a day:
 text shows the day it says in any zone.
 STEPS: defineResource({ sections, steps: true }) - or defineBlueprint, whose
 sections and steps a panel drawing it uses too - shows the create form one
@@ -4211,10 +3685,10 @@ there is no app/page.tsx (definePages({ home }) renames it; /home itself 404s).
 
 THE SOURCE: rows { id, title, slug, description?, published, blocks }, blocks a
 list of { type, data } (a JSON column). list() is asked for filters: { slug } to
-find a page and MUST honour it. memorySource does; a Laravel/Go backend filters
+find a page and MUST honour it. memorySource does; a database source filters
 the column. memorySource is demo-only: edits are lost on restart and not
 shared between replicas - real pages go in the app's database (a pages table,
-JSON blocks column, behind rpc()). Each block's data is checked by its own schema on save, errors under
+JSON blocks column). Each block's data is checked by its own schema on save, errors under
 blocks.<index>.<field>; a second page at a taken slug is refused under slug.
 
 A looked-up page is kept between requests with cache() (memory unless the app
@@ -4256,9 +3730,7 @@ UPLOADS: fields: { photo: { type: 'image', storage, maxSize } } on a z.url()
 (or z.string()) property; type: 'file' with accept: '.pdf' for documents.
 Works in a resource, a block and a public form. storage is
 { put(file, { field, tenant }) => Promise<string> } - press ships none; the
-string is what the record saves (a url). Write to S3/R2/disk from put; a
-Laravel/Go backend gets the url, not the file (rpc() carries JSON), so use the
-bucket its disk reads. Uploads are stored only after the rest of the form
+string is what the record saves (a url). Write to S3/R2/disk from put. Uploads are stored only after the rest of the form
 passes. Image fields refuse SVG unless accept NAMES it ('image/svg+xml' or
 '.svg'): a wildcard like 'image/*' takes only what the bytes prove (PNG, JPEG,
 GIF, WebP, AVIF, PDF), and one with nothing provable under it ('text/*',
@@ -4269,15 +3741,14 @@ UPLOADS STRAIGHT TO THE BUCKET (presigned): storage is { presign, claim, put? }
 instead of { put }. The app's choice and the app's code; press ships no signing.
   presign({ field, tenant, record, name, type, size, accept, maxSize }) =>
     { url, key, method?, headers?, fields? }   asked as the file is chosen; PUT,
-    or a POST form when there are fields. Laravel: return ['key' => $key,
-    ...Storage::disk('s3')->temporaryUploadUrl($key, now()->addMinutes(10))].
+    or a POST form when there are fields.
   claim(key, { field, tenant, record, accept, maxSize }) => what the record saves
 claim runs on save, after the rest of the form passes. It must check the bytes
 (acceptsStored(accept, blob) from @rsc-kit/press; the first 64 are enough) and the
 size itself, refuse with an ActionValidationError under field, and COPY out of the
 temporary prefix (rsc-tmp/), never move: a save refused later sends the same key
 again. Copy INSIDE the bucket - CopyObject - not Bun.s3.write(kept, file), which
-downloads and re-uploads it, and not Laravel's $disk->copy(), which keeps the
+downloads and re-uploads it, and not a copy that keeps the
 type the browser sent: MetadataDirective REPLACE with the type from sniff(blob),
 else one you choose. The signed url still works while claim runs, so another file
 can take the key after the check: read the first bytes, ContentRange's size and

@@ -20,7 +20,7 @@ let manifest: any
 let out: string
 
 beforeAll(async () => {
-  const { buildFixtureOnce, bundlePath } = await import('./goHost')
+  const { buildFixtureOnce, bundlePath } = await import('./fixtureBuild')
 
   await buildFixtureOnce()
   engine = await import(bundlePath)

@@ -9,8 +9,7 @@ The JavaScript starter kit is a whole app with nothing behind the renderer: it
 reads the session and the database itself. It has registration, login, email
 verification, password reset, password confirmation, two-factor authentication
 with recovery codes, passkeys, profile and security settings, appearance and
-account deletion. Its UI is the [Laravel kit's](/hosts/laravel/starter-kit),
-file for file.
+account deletion.
 
 ```sh
 bun create rsc-kit my-app --kit js
@@ -54,8 +53,7 @@ verification and password reset links are. The database is SQLite in
 
 ## Reading data on a page
 
-A page calls an async function. There is no `rpc()` and no second process:
-the function runs in the renderer, reading the session's cookie and the
+A page calls an async function. The function runs on the server, reading the session's cookie and the
 database.
 
 ```tsx title="src/components/welcome-nav.tsx"
@@ -85,7 +83,7 @@ export default async function middleware() {
 }
 ```
 
-The guards are named after Laravel's: `requireUser`, `requireGuest`,
+The guards are `requireUser`, `requireGuest`,
 `requireVerified`, `requireUnverified`, `requirePasswordConfirmed` and
 `requireTwoFactorChallenge`.
 

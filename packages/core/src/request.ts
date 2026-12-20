@@ -8,10 +8,8 @@
 //   }
 //
 // Server components have no arguments beyond their props, and middleware has
-// none at all, so without this an app on a JavaScript host cannot see a header
-// — no locale negotiation, no subdomain, no cookie. The Laravel host escaped
-// that through rpc(), because PHP has the request; this is the same thing for
-// everyone else.
+// none at all, so without this an app cannot see a header — no locale
+// negotiation, no subdomain, no cookie.
 //
 // Read-only on purpose. Setting a cookie means writing a response header, and
 // by the time a component renders the shell may already have been flushed — an
@@ -19,8 +17,7 @@
 // it. Set them in the host, which owns the response.
 //
 // Asynchronous on purpose too, and not for ergonomics. A build has no request,
-// so a read there suspends and never settles — which is the same thing the
-// prerender probe does to a host call. Anything still waiting when the probe's
+// so a read there suspends and never settles. Anything still waiting when the probe's
 // budget expires becomes a fallback in the frozen shell, so a read inside a
 // Suspense boundary leaves the shell frozen and makes only that boundary
 // dynamic. Reading synchronously could only mark the whole route dynamic,
@@ -69,10 +66,8 @@ interface Slot {
    * forwardedTrusted(). `undefined` until something asks, as `ip`.
    */
   forwarded: boolean | undefined
-  /** The backend guard checks this request has passed - see guardsPassed(). */
+  /** The middleware.ts chains this request has passed - see guardsPassed(). */
   guards: Set<string>
-  /** This request's id on the backend's host calls - see requestRenderId(). */
-  render?: string
   /**
    * Whether anything asked. Only for the build's report — the classification
    * comes from the suspension, not from this.
@@ -123,8 +118,7 @@ interface Slot {
   pageProps?: Record<string, unknown>
   /**
    * A render that may be kept by a shared cache (`export const revalidate`):
-   * backend calls carry no session, and what reads the visitor is written
-   * down so the answer can be judged once it is whole. Optional: a store
+   * what reads the visitor is written down so the answer can be judged once it is whole. Optional: a store
    * written by an older bundle has none of these.
    */
   asNobody?: boolean
@@ -140,24 +134,12 @@ interface Slot {
   failed?: boolean
   /** The render said notFound() inside its payload, where the browser's boundary shows not-found.tsx. */
   saidNotFound?: boolean
-  /**
-   * An action asked to check its input rather than run - see checkOnly().
-   * `target` is the backend function a generated stub calls, sent `validate`
-   * once; null for an action of the app's own, whose body is skipped instead.
-   */
-  checking?: { fields: string[]; target: string | null; sent: boolean }
-  /** The page an action was posted from, while it runs - see actionPage(). */
-  actionPage?: ActionPage
-  /** An action is running - see inAction(). */
+  /** An action asked to check its input rather than run - see checkOnly(). */
+  checking?: { fields: string[] }
+  /** An action is running - see markAction(). */
   action?: boolean
   /** The visitor arrived in draft mode, their cookie checked - see drafting(). */
   draft?: boolean
-}
-
-/** A page by its url and the params its route matched, for a backend to build its request from. */
-export interface ActionPage {
-  url: string
-  params: Record<string, string>
 }
 
 const SCOPE = Symbol.for('@rsc-kit/core.request-scope')
@@ -471,11 +453,11 @@ function sealable(draft: Draft): Headers {
 }
 
 /**
- * Cookies a backend set while answering a host call - a login - put on the
- * page's response, as if the page had set them. Only while the response is
- * open: an action or middleware. A call made after the headers went out - a
- * read inside a Suspense boundary - has nothing to put them on, which is why
- * reads do not set cookies; said once, not dropped silently.
+ * Cookies another service set while answering a call - an auth server's
+ * sign-in - put on the page's response, as if the page had set them. Only
+ * while the response is open: an action or middleware. A call made after the
+ * headers went out - a read inside a Suspense boundary - has nothing to put
+ * them on; said once, not dropped silently.
  */
 export function passSetCookies(setCookies: string[]): void {
   if (setCookies.length === 0) return
@@ -488,7 +470,7 @@ export function passSetCookies(setCookies: string[]): void {
     if (!warnedLateCookie) {
       warnedLateCookie = true
       console.warn(
-        '[rsc-kit] the backend set a cookie while answering a call made after the response was sent, ' +
+        '[rsc-kit] passSetCookies() was called after the response was sent, ' +
           'so it cannot reach the browser. Set cookies from an action or middleware.',
       )
     }
@@ -690,8 +672,7 @@ export async function cookies(): Promise<Cookies> {
 /**
  * The whole request, for a host-specific need the accessors do not cover.
  *
- * Null on a host that forwards only the parts — the worker behind Laravel has
- * a socket, not a request. Use headers() and cookies(), which work everywhere.
+ * Null outside a request. Use headers() and cookies() for the parts.
  */
 export async function request(): Promise<Request | null> {
   const store = slot()
@@ -762,13 +743,10 @@ export function requestSearch(): string | null {
 
 /**
  * The visitor's address, or null outside a request and when the server did not
- * say. It goes to the backend on every host call, where `$request->ip()` and a
- * throttle keyed on it are about the visitor rather than about this renderer,
- * which every visitor would otherwise share.
+ * say - for a throttle keyed on the visitor, or for passing on to an API.
  *
  * A read of the visitor, like cookies(): a page that may be kept for everyone
- * and asked whose address this is is not kept. The engine's own host calls do
- * not ask in such a render.
+ * and asked whose address this is is not kept.
  */
 export function requestClientIp(): string | null {
   const store = scope()?.getStore()
@@ -797,7 +775,7 @@ function forwardedBelieved(store: Slot): boolean {
 /**
  * Whether this request is a prefetch: the client fetching a page the visitor
  * has not opened yet, as a link comes into view or is hovered. False outside a
- * request. It goes to the backend on every host call too, as `x-rsc-prefetch`.
+ * request.
  *
  * A read of the visitor, like cookies(): a prefetch and the visit after it
  * share one kept copy, so a page that may be kept for everyone and asked
@@ -814,35 +792,13 @@ function forwardedBelieved(store: Slot): boolean {
 export function prefetching(): boolean {
   const store = scope()?.getStore()
 
-  // Never an action. The header is the visitor's to send, and on a post it
-  // told the backend to put their session back as it was - after the action
-  // had run, so an attempt it counted there was an attempt that never happened.
+  // Never an action: the header is the visitor's to send, and an action is
+  // something they did.
   if (!store?.request) return false
 
   readVisitor(store, 'prefetching()')
 
-  return !store.writes && !store.actionPage && store.headers.get('x-rsc-prefetch') === '1'
-}
-
-/**
- * One id for every host call this request makes, or null outside one.
- *
- * A render is several calls to the backend - the route's guards, then each
- * read - and a session's flash lasts one request there. Spent by the first, a
- * flash was gone by the read that showed it: Fortify's "We have emailed your
- * password reset link" never reached the page. The id is how the backend
- * keeps what it flashed for every call of the render, and for none after it.
- *
- * Made on the first call that asks, not with the request: a prerender watches
- * crypto.randomUUID() for values frozen into a stored page, and the engine's
- * own id is not one. A prerender has no request, so it never makes one.
- */
-export function requestRenderId(): string | null {
-  const store = scope()?.getStore()
-
-  if (!store?.request) return null
-
-  return (store.render ??= crypto.randomUUID())
+  return !store.writes && !store.action && store.headers.get('x-rsc-prefetch') === '1'
 }
 
 /**
@@ -876,10 +832,10 @@ export function drafting(): boolean {
 }
 
 /**
- * The backend guard checks already passed during this request, or null
+ * The middleware.ts chains already passed during this request, or null
  * outside one. A stored page is guarded before the store is looked in, and
- * when nothing is stored the render guards it again: two calls for one page,
- * and a `throttle:6,1` that let three visits through. One visitor, one page,
+ * when nothing is stored the render guards it again: two runs for one page,
+ * and a throttle that let half the visits through. One visitor, one page,
  * one answer - asked once.
  */
 export function guardsPassed(): Set<string> | null {
@@ -891,10 +847,8 @@ export function guardsPassed(): Set<string> | null {
 /**
  * The url the visitor asked for, as they typed it: the request's own, under the
  * host and scheme a proxy in front forwarded when one did. Null outside a
- * request. For the backend's route middleware, which judges the page rather
- * than the call asking about it - Laravel's `signed` checks a signature over
- * exactly this. Not a read of the request: a route with backend middleware is
- * never stored for everyone anyway.
+ * request. For a check about the page itself, such as whether it was served
+ * over https.
  */
 export function requestPageUrl(): string | null {
   const store = scope()?.getStore()
@@ -945,7 +899,7 @@ export function trustedHops(): number {
  * visitor is the Nth from the right; a shorter chain means fewer proxies
  * appended than were trusted, and its leftmost is still one of theirs.
  * Never the chain otherwise: a browser can write that header, and would
- * choose its own address for every throttle on the backend.
+ * choose its own address for every throttle.
  */
 export function clientAddress(from: Exclude<RequestLike, null>): string | null {
   const read = (name: string): string | null =>
@@ -984,8 +938,8 @@ function peerAddress(from: Exclude<RequestLike, null>): string | null {
  * proxy's word or a stranger's.
  *
  * A proxy's when RSC_TRUST_FORWARDED says this deployment has one in
- * front, or when the connection came from this machine: Laravel's
- * RendererProxy, nginx beside the renderer, a dev server. From any other
+ * front, or when the connection came from this machine: nginx beside the
+ * renderer, a dev server. From any other
  * address they are the visitor's own, and believed they chose the host a
  * redirect went to, the tenant a page was routed and kept for, and the scheme
  * an origin check compared against.
@@ -1137,8 +1091,7 @@ export async function withRequest<T>(from: RequestLike, run: () => Promise<T>): 
  * Run with no visitor: no request to read, no response to set cookies on.
  *
  * For what is kept between visitors. Inside, `cookies()` and `headers()`
- * throw rather than answer, a backend call carries no session, and a cookie
- * the backend sets goes nowhere - so an answer one visitor caused cannot be
+ * throw rather than answer - so an answer one visitor caused cannot be
  * about them, and cannot be handed to the next as though it were theirs.
  */
 export function withoutRequest<T>(run: () => T): T {
@@ -1258,8 +1211,8 @@ const OBSERVED_READS = Symbol.for('rsc-kit.observed-reads')
  * cookies - for a route.ts that answers other sites (`export const
  * crossOrigin = true`) when another site sent it. A browser attaches the
  * visitor's cookies to a post from any page; without them, nothing that page
- * caused can act as the visitor. `cookies()`, `headers()` and a backend call
- * all see the stripped copy, and it is returned for the handler.
+ * caused can act as the visitor. `cookies()` and `headers()`
+ * see the stripped copy, and it is returned for the handler.
  */
 export function withoutVisitorCookies(request: Request): Request {
   const headers = new Headers(request.headers)
@@ -1280,10 +1233,8 @@ export function withoutVisitorCookies(request: Request): Request {
 
 /**
  * Render the request that is open as nobody: a page that may be kept by a
- * shared cache (`export const revalidate`). Backend calls go without the
- * visitor's cookie and what they set is dropped - so `auth()->user()` is null
- * there, as `fetch` in a Next ISR page has no cookies - and every read of the
- * visitor is written down for pageCache to judge.
+ * shared cache (`export const revalidate`). Every read of the visitor is
+ * written down for pageCache to judge.
  */
 export function renderAsNobody(): void {
   const store = scope()?.getStore()
@@ -1344,12 +1295,12 @@ export function renderingAsNobody(): boolean {
  * no request in scope to mark - and then nothing may be checked, because a
  * mark nobody can read is a call that runs.
  */
-export function beginCheck(fields: string[], target: string | null): boolean {
+export function beginCheck(fields: string[]): boolean {
   const store = scope()?.getStore()
 
   if (!store) return false
 
-  store.checking = { fields, target, sent: false }
+  store.checking = { fields }
 
   return true
 }
@@ -1360,51 +1311,11 @@ export function endCheck(): void {
   if (store) store.checking = undefined
 }
 
-/**
- * Mark the action running now as posted from `page`, or clear the mark.
- *
- * A backend runs an action's guards against a request of its own, and the
- * call is a POST from this renderer to the backend's endpoint: `signed` read
- * the endpoint's url and refused every link, and a guard on a route param had
- * none to read. The page the form was on is what the guard is about.
- */
-export function postedFrom(page: ActionPage | null): void {
-  const store = scope()?.getStore()
-
-  if (!store) return
-
-  store.actionPage = page ?? undefined
-
-  // A page named is an action running. Clearing the page does not end the
-  // action - markAction(false) does.
-  if (page) store.action = true
-}
-
-/**
- * Mark the request as running an action, or as done with one.
- *
- * Apart from postedFrom(), because an action does not always know its page:
- * a post that named none, and a form posted with no JavaScript, run an
- * action all the same, and its host calls must go alone - see inAction().
- */
+/** Mark the request as running an action, or as done with one. */
 export function markAction(running: boolean): void {
   const store = scope()?.getStore()
 
   if (store) store.action = running || undefined
-}
-
-/**
- * Whether an action is running now. Its host calls are never batched: a
- * batch cannot set a cookie, so an action that signs someone in, sharing one,
- * signed nobody in.
- */
-export function inAction(): boolean {
-  return scope()?.getStore()?.action === true
-}
-
-/** The page the action running now was posted from, or null outside one. */
-export function actionPage(): ActionPage | null {
-  return scope()?.getStore()?.actionPage ?? null
 }
 
 /** The fields the check running now asks about; empty outside one. */
@@ -1415,26 +1326,6 @@ export function checkedFields(): string[] {
 /** Whether the action running now is only being checked: its body must not run. */
 export function checkingOnly(): boolean {
   return scope()?.getStore()?.checking !== undefined
-}
-
-/**
- * The fields a host call should check instead of running, when it is the one
- * the stub being checked makes. Null for every other call - a read a guard
- * makes runs as it always does.
- */
-export function checkedCall(name: string): string[] | null {
-  const checking = scope()?.getStore()?.checking
-
-  if (!checking || checking.target !== name) return null
-
-  // A stub makes one call. A second to the same function is not the stub's,
-  // and sending it unmarked would run what was only to be checked.
-  if (checking.sent)
-    throw new Error(`Host call ${JSON.stringify(name)} was made twice while its input was being checked.`)
-
-  checking.sent = true
-
-  return checking.fields
 }
 
 /**

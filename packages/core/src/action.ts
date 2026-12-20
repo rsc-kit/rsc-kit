@@ -47,8 +47,7 @@ export interface ActionResult<Data, Refusal = never> {
   /**
    * What a refusal said beside its message - the things blocking a delete,
    * say - checked against the schema the action declared with `.refusal()`
-   * and typed from it. Set only by `refuse()`, here or on the backend: a
-   * backend stub's is what the backend sent, unchecked, typed unknown.
+   * and typed from it. Set only by `refuse()`.
    */
   refusal?: Refusal
   /**
@@ -137,9 +136,7 @@ function markClientBuilt<F extends Function>(fn: F): F {
  * anything in the app calls it - a helper exported for a sibling file is
  * callable by anyone, with any arguments. So every one has to say which it
  * is: `guarded` (a client with a check, `.use()`), `public` (a client that
- * said `.public()`), or `host` (a stub the build wrote for a backend action,
- * whose standing the backend declared in rsc-host.json). Anything else is
- * `undeclared`, and does not build and does not run.
+ * said `.public()`). Anything else is `undeclared`, and does not build and does not run.
  *
  * `engine` is the engine's own action - the form a page posts before its
  * runtime loads - which forwards to an action that is checked in its turn.
@@ -148,14 +145,12 @@ function markClientBuilt<F extends Function>(fn: F): F {
  * Read from marks on the loaded function, never from the source: a name, a
  * comment or a file layout says nothing about what runs.
  */
-export type ActionStanding = 'guarded' | 'public' | 'host' | 'engine' | 'undeclared'
+export type ActionStanding = 'guarded' | 'public' | 'engine' | 'undeclared'
 
 /** A client with at least one `.use()` and no `.public()` built it. */
 const GUARDED_MARK = Symbol.for('@rsc-kit/core.action-guarded')
 /** A client that said `.public()` built it: anyone may call it, on purpose. */
 const PUBLIC_MARK = Symbol.for('@rsc-kit/core.action-public')
-/** The build wrote it, for a backend action - see markHostAction(). */
-const HOST_MARK = Symbol.for('@rsc-kit/core.action-host')
 /** The engine's own - see engineAction.ts. */
 const ENGINE_MARK = Symbol.for('@rsc-kit/core.action-engine')
 /** Declared bound arguments with `.args()`. */
@@ -172,7 +167,6 @@ function marked(fn: unknown, mark: symbol): boolean {
 /** Who may call this action, as declared - see ActionStanding. */
 export function actionStanding(fn: unknown): ActionStanding {
   if (marked(fn, ENGINE_MARK)) return 'engine'
-  if (hostTarget(fn) !== null) return 'host'
   if (marked(fn, PUBLIC_MARK)) return 'public'
   if (marked(fn, GUARDED_MARK)) return 'guarded'
 
@@ -187,20 +181,6 @@ export function takesArgs(fn: unknown): boolean {
 /** Whether the action declared its input with `.input()`: without one it takes none. */
 export function declaresInput(fn: unknown): boolean {
   return marked(fn, INPUT_MARK)
-}
-
-/**
- * The backend function a stub the build wrote calls, or null for anything
- * else. Set by markHostAction() in formArgs.ts, which only the build's own
- * stubs import; the backend's rsc-host.json says whether that function is
- * guarded or public.
- */
-export function hostTarget(fn: unknown): string | null {
-  if (typeof fn !== 'function') return null
-
-  const target = (fn as unknown as Record<symbol, unknown>)[HOST_MARK]
-
-  return typeof target === 'string' ? target : null
 }
 
 /**
@@ -251,58 +231,6 @@ export type FieldErrorsFor<Input> = Partial<
 >
 
 const REFUSAL_MARK = Symbol.for('@rsc-kit/core.action-refusal')
-
-const HOST_RESULT = Symbol.for('@rsc-kit/core.host-result')
-
-declare const hostBrand: unique symbol
-
-/**
- * What a generated stub for a backend action resolves with: an ActionResult,
- * as an action built here answers, marked as the backend's. Its refusal is
- * the data the backend refused with, unchecked and so unknown.
- *
- * The mark is how a handler that returns one hands the backend's answer on
- * as its own - see fromHost().
- */
-export interface HostResult<Data> extends ActionResult<Data, unknown> {
-  readonly [hostBrand]: true
-}
-
-/**
- * Mark a stub's result with what the backend threw for it - a refusal, invalid
- * fields, turned away - or with true when it answered. Non-enumerable, so it
- * never reaches the browser: Flight writes only an object's own enumerable
- * keys.
- */
-export function hostResult<Data>(result: ActionResult<Data, unknown>, thrown: unknown = true): HostResult<Data> {
-  return Object.defineProperty(result, HOST_RESULT, { value: thrown }) as HostResult<Data>
-}
-
-/**
- * A handler's return, with a stub's result turned back into what it carried.
- *
- *     .handler(async ({ ctx }) => orders.cancel(ctx.order))
- *
- * returns the backend's answer as the action's own: its data as data, and the
- * refusal it carried thrown again, so the action answers { serverError } as it
- * would for a refusal of its own. Left alone it was { data: { serverError } },
- * a refusal reported as a success.
- */
-function fromHost(value: unknown): unknown {
-  if (typeof value !== 'object' || value === null || !(HOST_RESULT in value)) return value
-
-  const thrown = (value as Record<symbol, unknown>)[HOST_RESULT]
-
-  if (thrown !== true) throw thrown
-
-  return (value as ActionResult<unknown>).data
-}
-
-/**
- * What a handler's data is: a stub's result is the backend's data - see
- * fromHost() - and anything else is itself.
- */
-export type Delivered<T> = T extends HostResult<infer Data> ? Data : T
 
 /**
  * An action declining to do what it was asked, on purpose, with a message for
@@ -382,8 +310,7 @@ export function limitOf(result: unknown): number | null | undefined {
 
 /**
  * Mark a result refused with a 429 as a rate limit, for the host to answer
- * with: an action of the app's own, or a backend's whose reply said 429 -
- * Laravel's throttle, Go's Refuse(429).
+ * with a 429 and its Retry-After.
  */
 export function limited<R extends object>(result: R, error: ActionRefusal): R {
   if (error.refusalStatus !== 429) return result
@@ -628,7 +555,7 @@ export interface ActionBuilder<
    */
   handler<Data>(
     fn: (args: HandlerArgs<Input, Ctx, Refusal, Args>) => Promise<Data> | Data,
-  ): Action<Raw, Delivered<Data>, Refusal, RawArgs>
+  ): Action<Raw, Data, Refusal, RawArgs>
   /**
    * The body of a READ, sharing this client's middleware and schema.
    *
@@ -648,7 +575,7 @@ export interface ActionBuilder<
   query<Data>(
     fn: (args: { input: Input; args: Args; ctx: Ctx }) => Promise<Data> | Data,
     options?: QueryOptions,
-  ): Query<Raw, Delivered<Data>, RawArgs>
+  ): Query<Raw, Data, RawArgs>
 }
 
 export interface ActionClientOptions {
@@ -666,7 +593,7 @@ export interface ActionClientOptions {
 const GENERIC = 'Something went wrong.'
 
 /**
- * Whether the backend turned this caller away: not signed in, not allowed, or
+ * Whether this caller was turned away: not signed in, not allowed, or
  * nothing there for them. Each carries a message written for the person.
  */
 function turnedAway(error: unknown): error is Error {
@@ -674,14 +601,13 @@ function turnedAway(error: unknown): error is Error {
 }
 
 /**
- * The status the backend turned this caller away with - 401, 403 or 404 - or
- * null for anything else.
+ * The status this caller was turned away with - 401, 403 or 404 - or null
+ * for anything else.
  *
  * The action endpoint answers a plain function's throw with it, as it answers
- * a refusal: the stub the build writes for a backend action is a plain
- * function, and a record the platform could not find reached the dashboard as
- * a 500 and "Something went wrong.", where createActionClient showed the
- * backend's message.
+ * a refusal, so a plain "use server" function that throws notFound() or a
+ * ServerAuthorizationError is answered as createActionClient's would be,
+ * rather than as a 500 and "Something went wrong.".
  */
 export function turnedAwayStatus(error: unknown): 401 | 403 | 404 | null {
   if (error instanceof ServerAuthenticationError) return 401
@@ -963,11 +889,9 @@ export function createActionClient(options: ActionClientOptions = {}): ActionBui
         return build({ ...built, checker: fn as never }) as never
       },
       handler(fn) {
-        // Delivered is what fromHost() does to the body's return: a stub's
-        // result is the backend's data, anything else passes through.
         const action = declare(async (...raw: unknown[]) => {
           try {
-            return { data: fromHost(await pipeline(raw, fn)) as Awaited<ReturnType<typeof fn>> }
+            return { data: (await pipeline(raw, fn)) as Awaited<ReturnType<typeof fn>> }
           } catch (error) {
             // Past onError deliberately — see ActionMisuse.
             if (error instanceof ActionMisuse) throw error
@@ -991,8 +915,8 @@ export function createActionClient(options: ActionClientOptions = {}): ActionBui
               ) as ActionResult<never>
             }
 
-            // Turned away by the backend - not signed in, not allowed, no such
-            // record - is an answer too, and its message is meant to be seen.
+            // Turned away - not signed in, not allowed, no such record - is
+            // an answer too, and its message is meant to be seen.
             // Not rethrown as a redirect is: the action endpoint answers a
             // throw with a 500, and the form would show nothing at all.
             if (turnedAway(error)) return { serverError: error.message }
@@ -1008,14 +932,14 @@ export function createActionClient(options: ActionClientOptions = {}): ActionBui
       query(fn, options) {
         const read = async (...raw: unknown[]) => {
           try {
-            return fromHost(await pipeline(raw, fn))
+            return await pipeline(raw, fn)
           } catch (error) {
             if (error instanceof ActionMisuse) throw error
             if (isRedirectSignal(error)) throw error
 
             // Left as they are, as a redirect is. A page that reads through a
-            // query answers 401, 403 or its not-found page, as it does calling
-            // the backend directly; the read endpoint answers the same statuses.
+            // query answers 401, 403 or its not-found page, and the read
+            // endpoint answers the same statuses.
             if (turnedAway(error)) throw error
 
             // Thrown, not returned. A cache library reports failure by

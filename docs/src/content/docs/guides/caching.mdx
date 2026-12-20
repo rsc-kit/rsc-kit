@@ -81,8 +81,8 @@ arguments is kept for `revalidate` seconds.
   instance, and a different key for every function.
 - **Arguments and answers are JSON.** A `Date` comes back as a string, on the
   first call as well as later ones.
-- **It runs as nobody.** `cookies()` and `headers()` throw inside it, and a call
-  to Laravel or Go carries no session. A kept answer is handed to every visitor,
+- **It runs as nobody.** `cookies()` and `headers()` throw inside it, so it has no
+  session. A kept answer is handed to every visitor,
   so it must not be about one of them.
 - **A deploy starts empty.** Keys include the build, so a new deploy never reads
   what an old one kept.

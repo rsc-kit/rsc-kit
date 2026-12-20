@@ -2,24 +2,24 @@
 
 ## Overview
 
-React Server Components for any host. The engine renders; a backend answers the
-questions only it can — the data, the session, whether a route may render — over
-an ordinary POST.
+React Server Components for JavaScript servers: Bun, Node, Workers and
+whatever Nitro deploys to. The app's data, sessions and guards are its own
+JavaScript; there is no backend host. Go and Laravel hosts existed until the
+js-only change and were removed whole - do not reintroduce a host-call layer,
+`rpc()`, `rsc-host.json` or url forwarding to another process.
 
 - `packages/core/` — the engine: the Vite plugin, the host adapter, the client runtime
 - `packages/create/` — the scaffolder, published as `create-rsc-kit`
-- `examples/go-backend/` — the scaffold with a Go process behind it; the Go host itself is [`rsc-kit/go`](https://github.com/rsc-kit/go), and `packages/core/tests/fixtures/go-host` is the engine's test server on it
 - `docs/` — the documentation at docs.rsc-kit.dev (Astro)
 - `site/` — the landing page at rsc-kit.dev, built with the framework itself; a normal consumer of the published packages, with 301s for every old docs url
 
 `@rsc-kit/core/host` takes a `Request` and returns a `Response`, so binding it
-to a framework is one line and there is no per-framework module. A backend
-implements one endpoint; `PROTOCOL.md` is the contract.
+to a framework is one line and there is no per-framework module.
 
 ## Key Conventions
 
 - Client components use `"use client"`, server actions `"use server"`
-- Route middleware is declared in a colocated `route.ts`, in the host's own vocabulary
+- Route guards are a colocated `middleware.ts`
 - The engine publishes compiled `dist/`, never TypeScript — see the section below
 
 ## Testing
@@ -30,17 +30,14 @@ Two things the suite cannot be told twice. Only ONE `@vitejs/plugin-rsc` bundle
 may be live in a process — client references live in a global registry keyed by
 id, so a second bundle evicts the first one's components and the failure lands
 in whichever file loses the race. Everything that needs a build therefore goes
-through `tests/js/goHost.ts`. And `useForm` runs against a real React renderer
+through `tests/js/fixtureBuild.ts`. And `useForm` runs against a real React renderer
 under happy-dom, which replaces `fetch`, `AbortController` and `Request`
 process-wide; a test making a real request must ask for the runtime's own.
-
-Add engine-behaviour tests here rather than to a backend's suite — a backend
-mocks the render and cannot catch a rendering regression.
 
 ## What Agents Are Told Is Part of the Change
 
 An app is written by an agent as often as by a person, and the agent reads what
-we publish, not the source. Four places carry that, and only the first is read
+we publish, not the source. Three places carry that, and only the first is read
 from the code:
 
 - `docs/` - the guides. The MCP server bundles them, so `read_guide` follows them.
@@ -51,37 +48,19 @@ from the code:
   recipe was wrong twice in a row.
 - `packages/create/src/templates.ts` - the `AGENTS.md` and lint config a new
   project starts with.
-- The Boost skill in `rsc-kit/laravel` (`resources/boost/skills/`) and the Go
-  README, in their own repositories.
 
 A change an app author can observe or has to act on - an export, a status, an
 error's shape, a test setup, a lint rule - is **not done** until all that apply
 are updated, and:
 
 1. A line is added to `FACTS` in `packages/mcp/tests/coverage.test.ts`, naming
-   what an agent must be told and the text that proves each place says it -
-   **including `boost`, the text the Boost skill must contain**. A fact with no
-   `boost` needle fails the suite unless it says why Laravel apps never meet it,
-   so Boost cannot be forgotten, only decided.
-2. **A Boost PR is opened in the same session as the engine PR**, with the same
-   needle in the Boost repo's `tests/Unit/BoostSkillTest.php`, and held. The Go
-   README, where it applies, the same way. They are **merged after the release
-   that carries the change is live on npm**, since an agent will follow a skill
-   to an import that does not exist yet.
-3. A release is not finished when the packages are approved: it is finished when
-   the held Boost PR is merged. After approving, run
-   `RSC_BOOST=<path to SKILL.md> bun test coverage` from `packages/mcp`. It
-   checks every `boost` needle against the real skill, and is the one place a
-   skill that has drifted is caught, since it cannot run in CI between a merge
-   and a release.
-4. What a person sees is checked in a browser, not inferred from a status and a
+   what an agent must be told and the text that proves each place says it.
+2. What a person sees is checked in a browser, not inferred from a status and a
    tag: the late-`notFound()` bug passed every test that read the response.
 
 ## Development Setup
 
 - Engine: `/Users/ramonmalcolm/Herd/rsc-kit`
-- Laravel backend: `/Users/ramonmalcolm/Herd/lara-bun`
-- Integration app: `/Users/ramonmalcolm/Herd/larabun-docs` — the backend and the renderer run side by side, both reading `RSC_HOST_CALL_SECRET`
 - After engine changes, rebuild (`bun run build`) before a consuming app sees them
 
 ## Critical Patterns
@@ -320,8 +299,7 @@ nothing it would serve wrongly.
 `vite dev` sends the policy too (`devContentSecurityPolicy`): the same one,
 plus `'unsafe-eval'` - React's development build evaluates code for owner
 stacks and says so when it cannot - and the local dev server in
-`connect-src`, where Vite's HMR client goes when a backend in front serves
-the page. Every dev page renders per request, so every one gets a
+`connect-src`, where Vite's HMR client goes. Every dev page renders per request, so every one gets a
 nonce. Vite's client gives the styles it injects (a CSS update, the error
 overlay) the nonce of a `<meta property="csp-nonce">`, which the boot script
 writes from its own (`DEV_NONCE_META`) before the client loads. `devServer`
@@ -397,7 +375,7 @@ write won.
 Each export of a `"use server"` module is a public endpoint, so each one says
 who may call it: `guarded` (a client with `.use()`) or `public` (`.public()`),
 read from marks on the function (`actionStanding` in `action.ts`), never from
-source text. A backend's stub stands as `rsc-host.json`'s `standings` say. The
+source text. The
 build fails on anything else; the runtime answers it exactly as an unknown id
 (404), so a bundle that got past the build leaks nothing about which ids are
 real. Design: `design/declared-actions.md`.
@@ -486,8 +464,7 @@ an instance cannot put an older page over a newer one. `.isr` is in
 
 What the build refuses and what it leaves to the first visit are deliberately
 apart. Reading the visitor fails the build - no copy can be kept for everyone.
-`connection()` alone is the page saying it is per request: not a failure. No
-backend at build (a Laravel or Go app whose CI builds JS alone), a redirect,
+`connection()` alone is the page saying it is per request: not a failure. A redirect,
 `notFound()`, a timeout, a boundary fallback: a `dynamic` result with a reason,
 and the page renders on first visit exactly as before. A render that throws
 fails the build, as a frozen page's does and as Next's does - left to a first
@@ -556,8 +533,8 @@ something to catch: with the guard, `prerender.test.ts` passes; without it,
 exactly one. Without one the params never settle, which is right for a
 parameterised route whose urls were never listed and wrong for everything else.
 
-The Laravel path dropped it in two places at once: The Laravel host, back when it drove the render itself, dropped it in two
-places at once, so every shell was rendered as a pattern shell.
+A second render path once dropped it in two places at once, so every shell was
+rendered as a pattern shell.
 
 Invisible until a page actually awaits its params. One that reads them
 synchronously renders regardless; one that awaits suspends immediately, and
@@ -620,32 +597,27 @@ believing a browser result about timing.
 
 ### The Engine Is a Separate npm Package
 The JavaScript half — plugin, build CLI, host, client runtime — publishes as
-`@rsc-kit/core` and is backend-agnostic; this Composer package is one host for
-it and carries no copy. A backend no longer locates it at all — the two processes speak HTTP, so
-nothing outside JavaScript needs to find, launch or supervise the engine.
+`@rsc-kit/core`.
 
 Ambient types are split by owner. `rsc-types.d.ts` is the engine's
-(`Metadata`, `GenerateMetadata`), copied into the app verbatim. `rsc-env.d.ts`
-declares the host global under whatever name the host configured. Both are
+(`Metadata`, `GenerateMetadata`), copied into the app verbatim. It is
 written by the build, into `sourceDir` — where the app's imports and its
-typechecker can reach them. The global must be declared in exactly one of
-them — two ambient declarations of the same function conflict.
+typechecker can reach it. An `rsc-env.d.ts` left by an older version, which
+declared the `rpc()` global, is deleted.
 
-### The Plugin Assumes No Backend
+### The Plugin Assumes No Framework Around It
 `rscKit()` is published on its own, so it defaults to nothing a particular
-host does: no `route.php`, no `laravel-rsc` import prefix, no
-`resources/js/rsc` or `bootstrap/rsc`. Its defaults are plain Vite ones —
-`src/app` in, `dist/client` + `.rsc-kit` out. A backend's conventions are
-options in the app's own `vite.config.ts` (`sourceDir`, `hostManifest`,
-`hotFile`), and there is no second way in: a Laravel command once drove the
+host does. Its defaults are plain Vite ones —
+`src/app` in, `dist/client` + `.rsc-kit` out. There is no second way in: a Laravel command once drove the
 build and passed them through the environment, and the options and variables
 that existed only for that are deleted - `interceptManifestFile`,
 `routeConfig`, `packageAlias`, `devOrigin`, `staticPayloads`, and the
 `RSC_SOURCE_DIR`, `RSC_EXPORT_PATH`, `RSC_WATCH` and `RSC_DEV` spellings.
 Vite does not typecheck a config, so a removed option is refused by name
 (`REMOVED_OPTIONS` in `vite.ts`) with what to do instead, never read as
-silence. `tests/js/generic-host.test.ts` fails if a backend-shaped default
-reappears, and builds a host that passes nothing.
+silence, and so are the backend options removed with the hosts (`hostManifest`,
+`hostGlobal`, `backendPaths`, `hotFile`, ...). `tests/js/generic-host.test.ts`
+builds a host that passes nothing.
 
 ### Tailwind Needs @source
 The build compiles no CSS itself — it runs the project's own Vite config, so an
@@ -703,10 +675,8 @@ from a half-filled form keeps the form — and closing costs no request at all,
 because the page beneath never left. `navigate` remembers the url an
 interception was opened over for exactly that.
 
-The JS host does this; Laravel still answers with a re-rendered segment, and
-the client falls back to the section below when no such header arrives. Both
-paths are covered in `navigationJourneys.test.tsx`. The fallback is why that
-older behaviour is still described here.
+The client falls back to the section below when no such header arrives. Both
+paths are covered in `navigationJourneys.test.tsx`.
 
 ### Leaving a Re-Rendered Interception Re-Renders the Slot Owner
 An interceptor replaces a slot on the layout that declares it, so leaving the

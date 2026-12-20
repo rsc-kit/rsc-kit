@@ -4,7 +4,7 @@
  *
  * Every one had the same shape as the ones protocolAbuse.test.ts pins: a
  * check asked one question and the answer was served from somewhere the check
- * did not look - a file found by name, a guard in the host's vocabulary, a
+ * did not look - a file found by name, a guard the edge cannot run, a
  * cache keyed on the wrong thing, a body read before any limit.
  */
 
@@ -41,10 +41,9 @@ function manifest(): RouteManifest {
   return {
     version: 'b1',
     routes: [
-      // The root carries a guard of the engine's; /admin one of the host's,
-      // the way a Laravel app writes it; /p/[slug] none at all.
+      // The root and /admin carry a guard; /p/[slug] none at all.
       route('/', 'app/page', { middleware: ['app/middleware'] }),
-      route('/admin', 'app/admin/page', { hostMiddleware: ['auth'] }),
+      route('/admin', 'app/admin/page', { middleware: ['app/admin/middleware'] }),
       route('/p/[slug]', 'app/p/[slug]/page'),
       route('/[slug]', 'app/[slug]/page'),
     ],
@@ -57,8 +56,7 @@ function manifest(): RouteManifest {
           { type: 'static', value: 'export' },
         ],
         methods: ['GET'],
-        middleware: [],
-        hostMiddleware: ['auth'],
+        middleware: ['app/admin/middleware'],
       },
     ],
   } as unknown as RouteManifest
@@ -71,7 +69,6 @@ function engine() {
   return {
     asked,
     manifest,
-    installHostFn: () => () => {},
     async runRouteMiddleware(component: string) {
       asked.push(component)
 
@@ -139,7 +136,7 @@ describe('a stored file is read only by the url it was stored for', () => {
   })
 })
 
-describe("a guard written in the host's vocabulary", () => {
+describe('a guard in a middleware.ts', () => {
   test('keeps the edge shell endpoint from handing out the shell', async () => {
     signedIn = false
 

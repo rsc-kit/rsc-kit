@@ -10,7 +10,6 @@ import { createRoot } from 'react-dom/client'
 import { describe, expect, test } from 'bun:test'
 import { useAction, type UseActionOptions } from '../../src/js/useAction'
 import type { ActionResult } from '../../src/action'
-import type { HostResult } from '../../src/action'
 
 type Action = (input?: unknown) => Promise<ActionResult<string>>
 
@@ -199,19 +198,17 @@ describe('optimistic', () => {
   })
 })
 
-/**
- * A backend stub resolves with an ActionResult, as an action built on the
- * client does: the backend's value as data, its refusals beside it.
- */
-function stub<T>(answer: () => Promise<HostResult<T>>): () => Promise<HostResult<T>> {
+/** A plain function that resolves with an ActionResult, as a handler does. */
+function stub<T>(answer: () => Promise<ActionResult<T>>): () => Promise<ActionResult<T>> {
   return answer
 }
 
-describe('a backend stub', () => {
+describe('an action that resolves with a result', () => {
   test('its data is the data, even when it looks like a result', async () => {
     const seen: unknown[] = []
     const action = stub(
-      async () => ({ data: { data: [1, 2], next_cursor: null } }) as HostResult<{ data: number[]; next_cursor: null }>,
+      async () =>
+        ({ data: { data: [1, 2], next_cursor: null } }) as ActionResult<{ data: number[]; next_cursor: null }>,
     )
     let hook: ReturnType<typeof useAction<typeof action>> | null = null
 
@@ -234,7 +231,7 @@ describe('a backend stub', () => {
   test('invalid fields are an error, with the fields', async () => {
     const calls: string[] = []
     const action = stub(
-      async () => ({ validationErrors: { code: ['The code is invalid.'] } }) as unknown as HostResult<null>,
+      async () => ({ validationErrors: { code: ['The code is invalid.'] } }) as unknown as ActionResult<null>,
     )
     let hook: ReturnType<typeof useAction<typeof action>> | null = null
 
@@ -256,7 +253,7 @@ describe('a backend stub', () => {
 
   test('a refusal is an error, with its message', async () => {
     const calls: string[] = []
-    const action = stub(async () => ({ serverError: 'Already shipped' }) as HostResult<string>)
+    const action = stub(async () => ({ serverError: 'Already shipped' }) as ActionResult<string>)
     let hook: ReturnType<typeof useAction<typeof action>> | null = null
 
     function Harness() {
@@ -273,37 +270,5 @@ describe('a backend stub', () => {
 
     expect(calls).toEqual(['Already shipped'])
     expect(hook!.status).toBe('hasErrored')
-  })
-
-  test('is called with its own parameters as well as a form, as the build writes it', async () => {
-    // The form overload is last, and Parameters<> reads only that one: a stub
-    // with an optional object asked execute() for a FormData.
-    async function send(arg1?: Record<string, unknown>): Promise<HostResult<unknown>>
-    async function send(form: FormData): Promise<HostResult<unknown>>
-    async function send(..._args: unknown[]) {
-      return {} as HostResult<unknown>
-    }
-
-    let hook: ReturnType<typeof useAction<typeof send>> | null = null
-
-    function Harness() {
-      hook = useAction(send)
-
-      return null
-    }
-
-    const host = document.createElement('div')
-    document.body.append(host)
-    await act(async () => createRoot(host).render(<Harness />))
-
-    await act(async () => {
-      hook!.execute()
-      hook!.execute({ to: 'ada' })
-      hook!.execute(new FormData())
-      // @ts-expect-error - neither signature takes a number
-      hook!.execute(5)
-    })
-
-    expect(hook!.status).toBe('hasSucceeded')
   })
 })

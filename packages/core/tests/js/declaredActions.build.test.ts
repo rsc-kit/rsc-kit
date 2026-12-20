@@ -4,7 +4,7 @@
  * bundle that has one anyway answers it as an action that does not exist.
  *
  * Built in a child process, as tailwind.test.ts builds: one plugin-rsc build
- * per process (goHost.ts), and this one is meant to fail.
+ * per process (fixtureBuild.ts), and this one is meant to fail.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
@@ -31,13 +31,11 @@ const client = JSON.stringify(join(packageRoot, 'src/action.ts'))
 
 function buildApp(
   actions: string,
-  host?: { manifest: object; page: string },
+  page?: string,
   outDir?: (buildDir: string) => string,
 ): { exitCode: number | null; out: string; buildDir: string } {
   const app = scratch('declared-app-')
   const buildDir = scratch('declared-')
-
-  if (host) writeFileSync(join(buildDir, 'rsc-host.json'), JSON.stringify(host.manifest))
 
   mkdirSync(join(app, 'app'), { recursive: true })
   writeFileSync(
@@ -46,7 +44,7 @@ function buildApp(
   )
   writeFileSync(
     join(app, 'app/page.tsx'),
-    host?.page ??
+    page ??
       `import * as actions from '../actions'
 export default function P() { return <main>{Object.keys(actions).length}</main> }
 `,
@@ -155,9 +153,7 @@ import { createActionClient } from ${client}
 
 export const subscribe = createActionClient().public().handler(async () => ({ ok: true }))
 `,
-      {
-        manifest: { functions: [], actions: {}, standings: {} },
-        page: `export default function P() {
+      `export default function P() {
   async function rename(form: FormData) {
     'use server'
     console.log(form.get('name'))
@@ -166,7 +162,6 @@ export const subscribe = createActionClient().public().handler(async () => ({ ok
   return <form action={rename}><input name="name" /></form>
 }
 `,
-      },
     )
 
     expect(exitCode).not.toBe(0)
@@ -192,26 +187,6 @@ export const subscribe = open.handler(async () => ({ ok: true }))
     expect(out).not.toContain('not declared an action')
     expect(exitCode).toBe(0)
     expect(out).toMatch(/1 public, callable by anyone: subscribe \([^)]*actions\.ts\)/)
-  }, 180_000)
-})
-
-describe("a backend's actions", () => {
-  test('stand as its manifest says, by their own names', () => {
-    const { exitCode, out } = buildApp(`'use server'\nexport {}\n`, {
-      manifest: {
-        actions: { contact: { send: 'Contact.send' }, orders: { cancel: 'Orders.cancel' } },
-        functions: ['Contact.send', 'Orders.cancel'],
-        standings: { 'Contact.send': 'public', 'Orders.cancel': 'guarded' },
-      },
-      page: `import { send } from '../server-actions/contact'
-import { cancel } from '../server-actions/orders'
-export default function P() { return <main>{String(!!send && !!cancel)}</main> }
-`,
-    })
-
-    expect(out).not.toContain('not declared an action')
-    expect(exitCode).toBe(0)
-    expect(out).toContain('1 public, callable by anyone: Contact.send (backend)')
   }, 180_000)
 })
 
@@ -245,18 +220,7 @@ export const sloppy = leaky.handler(async () => { ran++; return ran })
 export const fragile = careless.handler(async () => { ran++; return ran })
 export const bodyRan = open.handler(async () => ran)
 `,
-      {
-        manifest: {
-          actions: { orders: { cancel: 'Orders.cancel' }, contact: { send: 'Contact.send' } },
-          functions: ['Orders.cancel', 'Contact.send'],
-          standings: { 'Orders.cancel': 'guarded', 'Contact.send': 'public' },
-        },
-        page: `import * as actions from '../actions'
-import { cancel } from '../server-actions/orders'
-import { send } from '../server-actions/contact'
-export default function P() { return <main>{Object.keys(actions).length + String(!!cancel && !!send)}</main> }
-`,
-      },
+      undefined,
       (buildDir) => join(buildDir, '.rsc-kit'),
     )
 
@@ -265,15 +229,8 @@ export default function P() { return <main>{Object.keys(actions).length + String
 
     // In a process of its own: the bundle is a second plugin-rsc build.
     const script = `
-const { createTestApp, hostReply } = await import(${JSON.stringify(join(packageRoot, 'src/testing.ts'))})
-const app = await createTestApp({
-  root: ${JSON.stringify(buildDir)},
-  build: false,
-  host: {
-    // A backend action whose guard turns a stranger away.
-    'Orders.cancel': ({ headers }) => (headers.get('cookie') ? true : hostReply.unauthenticated()),
-  },
-})
+const { createTestApp } = await import(${JSON.stringify(join(packageRoot, 'src/testing.ts'))})
+const app = await createTestApp({ root: ${JSON.stringify(buildDir)}, build: false })
 const actions = await app.actions()
 const probe = await app.anonymous()
 console.log(JSON.stringify({ actions, probe }))
@@ -289,23 +246,15 @@ console.log(JSON.stringify({ actions, probe }))
 
     expect(byName.subscribe).toMatchObject({ standing: 'public', input: false, args: false })
     expect(byName.save).toMatchObject({ standing: 'guarded' })
-    expect(byName['Orders.cancel']).toEqual({
-      name: 'Orders.cancel',
-      file: 'backend',
-      standing: 'guarded',
-      input: false,
-      args: false,
-    })
-    expect(byName['Contact.send']).toMatchObject({ file: 'backend', standing: 'public' })
     expect(
       answer.actions
         .filter((a) => a.standing === 'public')
         .map((a) => a.name)
         .sort(),
-    ).toEqual(['Contact.send', 'bodyRan', 'subscribe'])
+    ).toEqual(['bodyRan', 'subscribe'])
 
     expect(answer.probe.passed).toEqual(['sloppy'])
-    expect(answer.probe.refused.sort()).toEqual(['Orders.cancel', 'save'])
+    expect(answer.probe.refused).toEqual(['save'])
     expect(answer.probe.errored).toEqual(['fragile'])
   }, 180_000)
 })

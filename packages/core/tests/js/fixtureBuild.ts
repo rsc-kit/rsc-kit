@@ -1,24 +1,17 @@
-// Shared setup for the Go-adapter tests.
+// The fixture app, built once for every test that renders it.
 //
 // It exists to enforce one thing: a single built bundle, built once, for the
 // whole suite. Client references live in a global registry keyed by id, so two
 // @vitejs/plugin-rsc bundles alive in one process evict each other's
 // components — and the failure surfaces in whichever file loads a bundle
 // third, as "client reference not found" against a component it never
-// mentions. Every Go test therefore shares this build and this path.
+// mentions. Every test therefore shares this build and this path.
 
 import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const packageRoot = join(import.meta.dir, '../..')
 
-/**
- * The engine's Go host server: a fixture on the published module, so a
- * contract change is released in rsc-kit/go first and this follows.
- */
-export const adapterDir = join(packageRoot, 'tests/fixtures/go-host')
 export const appDir = join(packageRoot, 'tests/fixtures/rsc-app')
 // prerender.test.ts's directory, deliberately, and the whole point of this
 // module: ONE bundle per process. Two @vitejs/plugin-rsc builds alive at once
@@ -30,14 +23,6 @@ export const appDir = join(packageRoot, 'tests/fixtures/rsc-app')
 // the rest import the module already in memory.
 export const outDir = join(packageRoot, '.tmp/vite-test')
 export const bundlePath = join(outDir, 'dist/rsc/index.js')
-
-// happy-dom, registered by the DOM tests, replaces fetch and AbortController
-// process-wide: its fetch blocks a plain-http request from a page it considers
-// https, and its abort signal is one the runtime's own fetch will not accept.
-// These tests exercise the round trip to Go; the timeout path is covered in
-// hostCalls.test.ts against a stub, where no global is in the way.
-export const realFetch = ((url: unknown, init: Record<string, unknown> = {}) =>
-  Bun.fetch(url as string, { ...init, signal: undefined })) as unknown as typeof fetch
 
 /** True when the fixture or the engine's source is newer than the built bundle, or it is absent. */
 function stale(): boolean {
@@ -123,47 +108,16 @@ export function buildFixtureOnce(): Promise<void> {
   return building
 }
 
-/**
- * Start the example Go host on an ephemeral port.
- *
- * It prints its address before it serves, so this is a handshake rather than a
- * sleep — no race, and no fixed delay to tune.
- */
-export async function startGoHost(secret: string): Promise<{ address: string; kill: () => void }> {
-  const workDir = mkdtempSync(join(tmpdir(), 'rsckit-go-'))
-  const binary = join(workDir, 'hostserver')
+type Load = (name: string, ...args: unknown[]) => Promise<unknown>
 
-  const built = Bun.spawnSync(['go', 'build', '-o', binary, '.'], {
-    cwd: adapterDir,
-    stderr: 'pipe',
-  })
+/** Answer the fixture's load() with `data` until the returned function is called. */
+export function installFixtureData(data: Load | null): () => void {
+  const holder = globalThis as { __rscFixtureData?: Load | null }
+  const before = holder.__rscFixtureData
 
-  if (built.exitCode !== 0) throw new Error(`go build failed: ${built.stderr.toString()}`)
+  holder.__rscFixtureData = data
 
-  const server = Bun.spawn([binary, '-secret', secret, '-addr', '127.0.0.1:0'], {
-    stdout: 'pipe',
-    env: { ...process.env },
-  })
-  const reader = (server.stdout as ReadableStream<Uint8Array>).getReader()
-  const decoder = new TextDecoder()
-  let banner = ''
-
-  while (!banner.includes('\n')) {
-    const { value, done } = await reader.read()
-    if (done) break
-    banner += decoder.decode(value, { stream: true })
-  }
-
-  reader.releaseLock()
-
-  const address = banner.match(/listening on (\S+)/)?.[1]
-  if (!address) throw new Error(`host server did not report an address: ${banner}`)
-
-  return {
-    address,
-    kill: () => {
-      server.kill()
-      rmSync(workDir, { recursive: true, force: true })
-    },
+  return () => {
+    holder.__rscFixtureData = before
   }
 }

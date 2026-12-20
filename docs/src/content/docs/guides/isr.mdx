@@ -1,14 +1,13 @@
 ---
 title: ISR
-description: A page rendered once and served to everyone, refreshed on a timer or the moment its data changes. On one server, several pods or a Worker, with Laravel, Go or no backend.
+description: A page rendered once and served to everyone, refreshed on a timer or the moment its data changes. On one server, several pods or a Worker.
 sidebar:
   order: 13
 ---
 
 ISR is one line. A page that exports `revalidate` is rendered by `vite build`
 and served to everyone from that copy, then replaced in the background. It
-needs no CDN: the host keeps the copy itself, on every platform, and with a
-Laravel or Go backend the page is the same.
+needs no CDN: the host keeps the copy itself, on every platform.
 
 ```tsx title="src/app/posts/[slug]/page.tsx"
 export const revalidate = 60
@@ -23,7 +22,7 @@ export default async function Post({ params }: { params: Promise<{ slug: string 
 
 The value is a number literal in seconds, since the build reads it. A layout can
 export it too: the smallest on the way down to the page wins, and `0` anywhere
-turns it off. With Laravel the page lives under `resources/js/app`.
+turns it off.
 
 | Request | What happens |
 | --- | --- |
@@ -77,12 +76,11 @@ rest render on their first visit. A page behind a `middleware.ts` is left to
 its first visit too, since the build has no visitor to guard it for.
 
 The build fails a page that reads the visitor - `cookies()`, `headers()`, a
-`rpc()` that reads the session - because no copy of it can be kept for all of
+session - because no copy of it can be kept for all of
 them. Take `revalidate` off and put `await connection()` where it reads, and it
 renders per request instead.
 
-A page the build cannot finish for reasons of its own is not a failure: with no
-backend to ask (a Laravel or Go app whose CI builds the JavaScript alone), a
+A page the build cannot finish for reasons of its own is not a failure: a
 `redirect()` or `notFound()`, or data slower than the build's budget, the build
 says so and leaves the page to its first visit. The budget is two seconds a
 page (`RSC_PPR_TIMEOUT_MS`), and pages that are only waiting wait together, so
@@ -143,55 +141,6 @@ export const savePost = editor.args(z.tuple([z.string()])).input(postSchema).han
 })
 ```
 
-### With Laravel
-
-The read is an `rpc()` inside `cache()`, and PHP says what changed, from
-anywhere: an action, a job, a webhook or an observer.
-
-```ts title="resources/js/data/posts.ts"
-import { cache } from '@rsc-kit/core/cache'
-
-export const findPost = cache(
-  (slug: string) => rpc('Posts.find', slug),
-  { key: 'posts.find', revalidate: 3600, tags: (slug) => ['posts', `post:${slug}`] },
-)
-```
-
-```php title="app/Rsc/Posts.php"
-namespace App\Rsc;
-
-use App\Models\Post;
-use RscKit\Rsc;
-
-class Posts
-{
-    public function find(string $slug): Post
-    {
-        return Post::where('slug', $slug)->firstOrFail();
-    }
-}
-```
-
-```php
-// after the write
-$post->save();
-
-Rsc::changed("post:{$post->slug}");
-```
-
-### With Go
-
-The same read, and `Changed` on the registry:
-
-```go
-reg.Handle("Posts.find", func(ctx context.Context, slug string) (Post, error) {
-    return posts.Find(ctx, slug)
-})
-
-// after the write, from a handler, a job or a webhook
-reg.Changed(ctx, "post:"+slug)
-```
-
 Call it after your transaction commits, so nobody renders the old data under
 the new version.
 
@@ -204,13 +153,10 @@ The page is judged after it renders, and sent private when:
 - Its answer set a cookie, or carries a CSP nonce. A page kept under
   [`contentSecurityPolicy`](/guides/content-security-policy) never does: it is
   rendered without one and allowed by its hashes.
-- Its `middleware.ts` declares Laravel or Go route middleware, which runs
-  against the visitor's session.
 - It answered anything but a 200 or a 404, or its render failed.
 
-**A kept page calls its backend as nobody.** Its `rpc()` calls carry no cookie
-and no `Authorization`, and a cookie the backend sets is dropped. In Laravel,
-`auth()->user()` is null there. That is the rule rather than a limit: the copy
+**A kept page renders as nobody.** It reads no cookie and no `Authorization`,
+and a cookie it sets is dropped. That is the rule rather than a limit: the copy
 goes to every visitor. A page that shows who is signed in is not one to keep.
 
 A form in a kept page still works: a same-origin post needs no token. See
@@ -222,9 +168,7 @@ Nothing changes in the page. Each instance keeps its own copy in memory, 64 MB
 at most, and `changed()` reaches them all, because a kept page checks its tags'
 versions on each lookup.
 
-- **With Laravel or Go,** the backend holds the versions, so there is nothing to
-  set up beyond [a shared store for Go](/hosts/go/data-changed).
-- **With no backend,** install a shared
+- Install a shared
   [version source](/guides/live-data), as `refreshOn` already needs.
 - **On a Worker or Vercel,** memory does not last, so give the page cache a
   store with `installCacheStore()`. The host warns without one.

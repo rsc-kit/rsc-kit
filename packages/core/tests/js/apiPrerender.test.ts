@@ -22,7 +22,7 @@ let out: string
 let results: Awaited<ReturnType<typeof prerenderApiRoutes>>
 
 beforeAll(async () => {
-  const { buildFixtureOnce, bundlePath } = await import('./goHost')
+  const { buildFixtureOnce, bundlePath } = await import('./fixtureBuild')
 
   await buildFixtureOnce()
 

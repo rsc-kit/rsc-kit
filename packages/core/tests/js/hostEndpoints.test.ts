@@ -46,7 +46,6 @@ beforeEach(() => {
 const handle = createRscHandler({
   engine: {
     manifest: () => manifest,
-    installHostFn: () => () => {},
     handleAction: async (id: string, _body: unknown, _type: string, current: never) => {
       ran.push(id)
       from = current

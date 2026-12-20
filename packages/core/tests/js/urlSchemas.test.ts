@@ -112,7 +112,7 @@ describe('against the real fixture bundle', () => {
   let engine: any
 
   beforeAll(async () => {
-    const { buildFixtureOnce, bundlePath } = await import('./goHost')
+    const { buildFixtureOnce, bundlePath } = await import('./fixtureBuild')
 
     await buildFixtureOnce()
     engine = await import(bundlePath)
@@ -177,7 +177,7 @@ describe('an api route with schemas', () => {
   let call: (url: string, init?: RequestInit) => Promise<Response | null>
 
   beforeAll(async () => {
-    const { buildFixtureOnce, bundlePath } = await import('./goHost')
+    const { buildFixtureOnce, bundlePath } = await import('./fixtureBuild')
     const { createRscHandler } = await import('../../src/host')
 
     await buildFixtureOnce()

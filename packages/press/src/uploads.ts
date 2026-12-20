@@ -9,7 +9,7 @@ import type { Tenant } from './resource.js'
  *     all three           straight there, and through the server without JavaScript
  *
  * Press ships none of them - not a bucket, not a signature - as it ships no
- * database. A bucket (S3, R2, Bun.s3), a disk, a backend: press calls these
+ * database. A bucket (S3, R2, Bun.s3), a disk, another service: press calls these
  * and nothing else.
  */
 export type Storage = ServerStorage | DirectStorage
@@ -30,7 +30,7 @@ export interface ServerStorage {
   put(file: File, context: StorageContext): Promise<string>
   /**
    * Takes back what `put` or `claim` answered, for a save that did not happen
-   * after all: the source threw, or a backend refused a field once the file
+   * after all: the source threw or refused a field once the file
    * was already kept. Without it such a file stays, for a sweep to find.
    */
   remove?(stored: string, context: StorageContext): Promise<void>
@@ -41,8 +41,8 @@ export interface ServerStorage {
 /** Uploads the browser sends straight to a url the app signed. */
 export interface DirectStorage {
   /**
-   * Where the browser sends the file: a url the app's bucket - or its backend
-   * - signed for one upload. Asked as the file is chosen, for a name and size
+   * Where the browser sends the file: a url the app's bucket signed for one
+   * upload. Asked as the file is chosen, for a name and size
    * the field takes. Sign a key of your own making, under a prefix a bucket
    * rule empties: a form may never be saved.
    */
@@ -91,7 +91,7 @@ export interface PresignedUpload {
   key: string
   /** PUT, with the file as the body - or POST when there are `fields`. */
   method?: 'PUT' | 'POST'
-  /** Headers the signature covers. A list, as Laravel answers them, is joined. */
+  /** Headers the signature covers. A list is joined. */
   headers?: Record<string, string | string[]>
   /** A POST policy's fields, sent as a form before the file. */
   fields?: Record<string, string>

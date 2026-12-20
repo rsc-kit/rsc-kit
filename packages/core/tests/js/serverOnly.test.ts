@@ -52,6 +52,7 @@ describe('the table', () => {
 
     for (const entry of [
       'request',
+      'better-auth',
       'draft',
       'redirect',
       'revalidate',

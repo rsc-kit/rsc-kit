@@ -1,6 +1,6 @@
 ---
 title: Authentication
-description: Signing people in and out, with ideal-auth or Better Auth.
+description: Signing people in and out with Better Auth.
 sidebar:
   order: 11
 ---
@@ -8,91 +8,88 @@ sidebar:
 rsc-kit has no login of its own. It gives an auth library what one needs: the
 request's cookies, a response to write a cookie on, server actions for the
 forms, and `middleware.ts` to keep a page from people who are not signed in.
-Bring the library.
-
-| Your app | Use |
-| --- | --- |
-| Email and password | [ideal-auth](#ideal-auth) |
-| OAuth providers, organizations or two-factor | [Better Auth](#better-auth) |
+The library this guide uses is [Better Auth](https://www.better-auth.com): email
+and password, OAuth providers, passkeys, two-factor and organizations, with the
+sessions in your database.
 
 Signing in is a `<Form>` posting to a server action. Nothing fetches from the
 browser, and it works before the page's JavaScript has loaded.
 
-## ideal-auth
+## Setting it up
 
-[ideal-auth](https://github.com/ramonmalcolm10/ideal-auth) keeps the session in
-an encrypted cookie. There is no session table: a user table with a password
-hash is all it needs.
-
-```bash
-bun add ideal-auth bcryptjs
-bunx ideal-auth secret
-```
-
-The second command prints `IDEAL_AUTH_SECRET=…`. Put it in `.env`; it must be at
-least 32 characters.
-
-### Setting it up
-
-`createAuth()` takes three cookie functions, and `cookies()` from
-`@rsc-kit/core/request` has the shape they expect:
+Follow Better Auth's [installation guide](https://www.better-auth.com/docs/installation)
+for the database and `BETTER_AUTH_SECRET`. Add `rscKitCookies()` last in its
+plugins:
 
 ```ts title="src/auth.ts"
-import { createAuth, createHash } from 'ideal-auth';
+import { betterAuth } from 'better-auth';
+import { rscKitCookies } from '@rsc-kit/core/better-auth';
 import { cache } from '@rsc-kit/core/cache';
-import { cookies } from '@rsc-kit/core/request';
+import { headers } from '@rsc-kit/core/request';
 import { db } from './db';
 
-export const hash = createHash({ rounds: 12 });
-
-export const auth = createAuth({
-  secret: process.env.IDEAL_AUTH_SECRET!,
-
-  cookie: {
-    get: async (name) => (await cookies()).get(name)?.value,
-    set: async (name, value, options) => (await cookies()).set(name, value, options),
-    delete: async (name) => (await cookies()).delete(name),
-  },
-
-  hash,
-
-  resolveUser: (id) => db.user.find(Number(id)),
-  resolveUserByCredentials: (credentials) => db.user.findByEmail(credentials.email),
+export const auth = betterAuth({
+  database: db,
+  emailAndPassword: { enabled: true },
+  plugins: [rscKitCookies()],
 });
 
-/** The signed-in user, or null. Looked up once per request. */
-export const currentUser = cache(() => auth().user());
+/** The signed-in session and user, or null. Looked up once per request. */
+export const currentSession = cache(async () =>
+  auth.api.getSession({ headers: await headers() }),
+);
+
+export const currentUser = async () => (await currentSession())?.user ?? null;
 ```
+
+A call through `auth.api` returns data, not a response. `rscKitCookies()` puts
+the cookies it sets - a sign-in's session, a sign-out's clearing - on the
+response rsc-kit is building, so an action needs nothing else. Keep it last:
+it passes on what the plugins before it set.
 
 `cache()` from `@rsc-kit/core/cache` runs the lookup once per request, however
 many of middleware, the layout and the page ask. It works in middleware and
 actions as well as in components, where React's `cache()` does not.
 
-Store passwords with `await hash.make(password)` when someone signs up.
+### Mounting its endpoints
 
-### Signing in
+Better Auth answers its own endpoints under `/api/auth/*`: an OAuth redirect
+and callback, a passkey ceremony, and its browser client. A catch-all
+[API route](/guides/api-routes/) hands it every request there:
 
-`attempt()` looks the user up, checks the password and writes the cookie. It
-returns `false` when the credentials are wrong:
+```ts title="src/app/api/auth/[...all]/route.ts"
+import { auth } from '../../../../auth';
+
+export const GET = (request: Request) => auth.handler(request);
+export const POST = GET;
+```
+
+The route's response sets its own cookies.
+
+## Signing in
+
+`auth.api.signInEmail()` checks the password and starts the session. It throws
+when the credentials are wrong:
 
 ```ts title="src/server/session.ts"
 'use server';
 
 import { z } from 'zod';
 import { redirect } from '@rsc-kit/core/redirect';
+import { headers } from '@rsc-kit/core/request';
 import { auth } from '../auth';
 import { open } from './client';
 
 const credentials = z.object({
   email: z.string().email(),
   password: z.string().min(1),
-  remember: z.coerce.boolean().optional(),
+  rememberMe: z.coerce.boolean().optional(),
 });
 
 export const signIn = open.input(credentials).handler(async ({ input, fieldErrors }) => {
-  const { remember, ...creds } = input;
-
-  if (!(await auth().attempt(creds, { remember }))) {
+  try {
+    await auth.api.signInEmail({ body: input, headers: await headers() });
+  } catch {
     return fieldErrors({ email: 'These credentials do not match our records.' });
   }
 
@@ -100,7 +97,7 @@ export const signIn = open.input(credentials).handler(async ({ input, fieldError
 });
 
 export const signOut = open.handler(async () => {
-  await auth().logout();
+  await auth.api.signOut({ headers: await headers() });
 
   redirect('/');
 });
@@ -109,6 +106,11 @@ export const signOut = open.handler(async () => {
 `open` is `createActionClient().public()`: signing in and out are actions
 anyone may call, and the build lists them as public. See
 [Guarded or public](/guides/server-actions#guarded-or-public).
+
+Better Auth's own rate limit doesn't count this call: it limits requests to
+its handler, and a call through `auth.api` isn't one. Limit the action
+yourself, by email and address, as [Rate limiting](/guides/rate-limiting/#counting-only-failures)
+shows.
 
 The form posts to it:
 
@@ -127,7 +129,7 @@ export function LoginForm() {
           {error('email') && <p>{error('email')}</p>}
           <input name="password" type="password" autoComplete="current-password" />
           <label>
-            <input name="remember" type="checkbox" /> Remember me
+            <input name="rememberMe" type="checkbox" /> Remember me
           </label>
           <button disabled={pending}>Sign in</button>
         </>
@@ -146,7 +148,9 @@ The cookie is set on the action's response, and the redirect carries it to
 </Form>
 ```
 
-### Reading the user
+A sign-up is the same, with `auth.api.signUpEmail()`.
+
+## Reading the user
 
 Call `currentUser()` in any server component:
 
@@ -164,7 +168,11 @@ A page that reads the session is rendered per visitor. Put the part that reads
 it in its own component under `<Suspense>`, and the rest of the page can still
 be stored - see [Partial prerendering](/guides/ppr/).
 
-### Guarding pages
+A cookie can only be set before the response goes out. A read inside a
+`<Suspense>` boundary comes after, so `rscKitCookies()` skips refreshing the
+session there; the next action or page load refreshes it.
+
+## Guarding pages
 
 A `middleware.ts` keeps everything in its folder from a visitor who is not
 signed in:
@@ -182,120 +190,6 @@ An action is not covered by it: build guarded actions from a client whose
 `.use()` checks `currentUser()`. [Authorization](/guides/authorization/) has
 both, and a `requireUser()` helper that types the user as signed in.
 
-ideal-auth also has password resets, email verification, TOTP two-factor and a
-rate limiter, which takes the same store as the one in
-[Rate limiting](/guides/rate-limiting/). Each is a function you call from an action; see
-[its README](https://github.com/ramonmalcolm10/ideal-auth#readme).
-
-## Better Auth
-
-[Better Auth](https://www.better-auth.com) stores sessions in your database and
-has plugins: OAuth providers, organizations, two-factor, passkeys. Follow its
-[installation guide](https://www.better-auth.com/docs/installation) for the
-`auth` instance, the database and `BETTER_AUTH_SECRET`, then mount it.
-
-### Mounting it
-
-Better Auth answers its own endpoints under `/api/auth/*`. A catch-all
-[API route](/guides/api-routes/) hands it every request there:
-
-```ts title="src/app/api/auth/[...all]/route.ts"
-import { auth } from '../../../../auth';
-
-export const GET = (request: Request) => auth.handler(request);
-export const POST = GET;
-```
-
-An OAuth sign-in, a callback, and Better Auth's browser client all reach it
-here. An app that signs in with `authClient` from `better-auth/react` needs
-nothing else for cookies: the browser calls the route, and the route's response
-sets them.
-
-### Reading the session
-
-`auth.api.getSession()` reads the cookie from the headers you pass it. Pass the
-request's:
-
-```ts title="src/session.ts"
-import { cache } from '@rsc-kit/core/cache';
-import { headers } from '@rsc-kit/core/request';
-import { auth } from './auth';
-
-export const currentSession = cache(async () =>
-  auth.api.getSession({ headers: await headers() }),
-);
-```
-
-It returns `{ session, user }`, or `null`. Use it in middleware, pages and
-actions as `currentUser()` is used [above](#guarding-pages):
-
-```ts title="src/app/dashboard/middleware.ts"
-import { redirect } from '@rsc-kit/core/redirect';
-import { currentSession } from '../../session';
-
-export default async function middleware() {
-  if (!(await currentSession())) redirect('/login');
-}
-```
-
-### Signing in from a server action
-
-A call through `auth.api` returns data, not a response, so the cookie it set
-would be lost. Ask for the headers with `returnHeaders: true`, and hand its
-cookies to the response with `passSetCookies()`:
-
-```ts title="src/server/session.ts"
-'use server';
-
-import { z } from 'zod';
-import { redirect } from '@rsc-kit/core/redirect';
-import { headers, passSetCookies } from '@rsc-kit/core/request';
-import { auth } from '../auth';
-import { open } from './client';
-
-export const signIn = open
-  .input(z.object({ email: z.string().email(), password: z.string().min(1) }))
-  .handler(async ({ input, fieldErrors }) => {
-    try {
-      const { headers: answer } = await auth.api.signInEmail({
-        body: input,
-        headers: await headers(),
-        returnHeaders: true,
-      });
-
-      passSetCookies(answer.getSetCookie());
-    } catch {
-      return fieldErrors({ email: 'These credentials do not match our records.' });
-    }
-
-    redirect('/dashboard');
-  });
-
-export const signOut = open.handler(async () => {
-  const { headers: answer } = await auth.api.signOut({
-    headers: await headers(),
-    returnHeaders: true,
-  });
-
-  passSetCookies(answer.getSetCookie());
-
-  redirect('/');
-});
-```
-
-Better Auth's own rate limit doesn't count this call: it limits requests to
-its handler, and a call through `auth.api` isn't one. Limit the action
-yourself, by email and address, as [Rate limiting](/guides/rate-limiting/#counting-only-failures)
-shows.
-
-`passSetCookies()` puts each `Set-Cookie` on the response as if the action had
-written it, and a `cookies()` read later in the same request sees them. It
-works while the response is still open: in an action or middleware. A
-component renders after the headers are sent, so it cannot sign
-anyone in.
-
-The form is the same `<Form action={signIn}>` as [above](#signing-in).
-
 <Aside type="caution" title="A provider that posts back">
   rsc-kit answers a cross-site `POST` with **403**, the route under
   `/api/auth` included. Most OAuth providers return with a `GET` and are not
@@ -311,6 +205,7 @@ three options on `definePanel()`:
 ```ts title="src/admin/panel.ts"
 import { definePanel } from '@rsc-kit/press/admin';
 import { shadcn } from '@rsc-kit/press/shadcn';
+import { headers } from '@rsc-kit/core/request';
 import { auth, currentUser } from '../auth';
 
 export const panel = definePanel({
@@ -322,7 +217,9 @@ export const panel = definePanel({
 
     return user && { name: user.name, email: user.email };
   },
-  signOut: () => auth().logout(),
+  signOut: async () => {
+    await auth.api.signOut({ headers: await headers() });
+  },
 });
 ```
 
@@ -333,10 +230,7 @@ export const panel = definePanel({
 - `signOut` adds **Sign out** to its menu. It runs in a server action, and the
   visitor lands on `/`.
 
-With Better Auth, `authorize` and `user` read `currentSession()`, and `signOut`
-calls `auth.api.signOut()` and `passSetCookies()` as in
-[the action above](#signing-in-from-a-server-action). See
-[Users and tenants](/guides/admin/tenants/) for more.
+See [Users and tenants](/guides/admin/tenants/) for more.
 
 ## CSRF
 

@@ -491,6 +491,17 @@ export function passSetCookies(setCookies: string[]): void {
 
 let warnedLateCookie = false
 
+/**
+ * Whether a cookie set now reaches the browser: true in an action or
+ * middleware, false once the response went out - a component rendering
+ * inside a Suspense boundary - or outside a request.
+ */
+export function canSetCookies(): boolean {
+  const open = draft()?.getStore()
+
+  return !!open && !open.sealed
+}
+
 export function responseHeaders(): Headers {
   return sealable(writable('responseHeaders()'))
 }

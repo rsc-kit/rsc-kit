@@ -152,6 +152,10 @@
       "types": "./dist/request.d.ts",
       "default": "./dist/request.js"
     },
+    "./better-auth": {
+      "types": "./dist/betterAuth.d.ts",
+      "default": "./dist/betterAuth.js"
+    },
     "./draft": {
       "types": "./dist/draft.d.ts",
       "default": "./dist/draft.js"
@@ -247,9 +251,13 @@
     "vite": "^8.0.0",
     "@vitejs/plugin-rsc": "^0.5.38",
     "nuqs": ">=2.4.0",
+    "better-auth": "^1.7.0",
     "web-vitals": ">=4.0.0"
   },
   "peerDependenciesMeta": {
+    "better-auth": {
+      "optional": true
+    },
     "vite": {
       "optional": true
     },
@@ -274,6 +282,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-rsc": "^0.5.38",
+    "better-auth": "^1.7.31",
     "nuqs": "^2.10.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

@@ -62,6 +62,7 @@ export function Bare({ modeToggle, messages, children }: BareProps) {
       <TooltipProvider>
         {modeToggle && <script dangerouslySetInnerHTML={{ __html: themeScript }} />}
         <main className="mx-auto flex min-h-svh w-full max-w-xl flex-col justify-center gap-6 p-6">{children}</main>
+        <FlashToasts />
       </TooltipProvider>
     </PressMessages>
   )

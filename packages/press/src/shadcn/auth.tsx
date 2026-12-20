@@ -1,0 +1,589 @@
+'use client'
+
+// The sign-in pages, drawn with shadcn/ui. Every form posts to a server
+// action and works before the page's JavaScript has loaded; a passkey is the
+// one thing that needs the browser, and its ceremony is loaded when clicked.
+
+import { useState } from 'react'
+import type { ReactNode } from 'react'
+import Form from '@rsc-kit/core/form'
+import Link from '@rsc-kit/core/Link'
+import { Fingerprint, KeyRound, Trash2 } from 'lucide-react'
+import type {
+  PasskeyAnswer,
+  PasswordResetProps,
+  ProviderButton,
+  SecurityProps,
+  SignInProps,
+  SignUpProps,
+  TwoFactorChallengeProps,
+} from '../admin/theme.js'
+import type { Messages } from '../admin/messages.js'
+import { Button } from './components/ui/button.js'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/card.js'
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSeparator } from './components/ui/field.js'
+import { Input } from './components/ui/input.js'
+import { refusedIn } from './messages.js'
+import { told } from './refused.js'
+
+type Posted = (form: FormData) => Promise<unknown>
+type ErrorOf = (name: string) => string | undefined
+
+/** A labelled input, its error under it. */
+function TextField({
+  name,
+  label,
+  type = 'text',
+  error,
+  autoComplete,
+  hint,
+  aside,
+  inputMode,
+}: {
+  name: string
+  label: string
+  type?: string
+  error: ErrorOf
+  autoComplete?: string
+  hint?: ReactNode
+  aside?: ReactNode
+  inputMode?: 'numeric' | 'text'
+}) {
+  const id = `auth-${name}`
+  const said = error(name)
+
+  return (
+    <Field data-invalid={!!said || undefined}>
+      <div className="flex items-center justify-between gap-2">
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        {aside}
+      </div>
+      <Input
+        id={id}
+        name={name}
+        type={type}
+        required
+        {...(autoComplete ? { autoComplete } : {})}
+        {...(inputMode ? { inputMode } : {})}
+        aria-invalid={!!said || undefined}
+      />
+      {said ? <FieldError>{said}</FieldError> : hint && <FieldDescription>{hint}</FieldDescription>}
+    </Field>
+  )
+}
+
+/** A checkbox the form posts as on, or not at all. */
+function Tick({ name, label }: { name: string; label: string }) {
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      <input type="checkbox" name={name} className="size-4 rounded border-input accent-primary" />
+      {label}
+    </label>
+  )
+}
+
+/** What a form was refused with as a whole: a rate limit, a passkey that would not do. */
+function Refused({ said }: { said: string | undefined }) {
+  return said ? (
+    <p role="alert" className="text-sm text-destructive">
+      {said}
+    </p>
+  ) : null
+}
+
+function Hidden({ name, value }: { name: string; value: string | null | undefined }) {
+  return value ? <input type="hidden" name={name} value={value} /> : null
+}
+
+function Frame({ children }: { children: ReactNode }) {
+  return (
+    <Card>
+      <CardContent className="grid gap-6">{children}</CardContent>
+    </Card>
+  )
+}
+
+/** A button per OAuth provider, each its own form: the action sends the visitor to the provider. */
+function Providers({ providers, to }: { providers: ProviderButton[]; to: string | null }) {
+  return (
+    <div className="grid gap-2">
+      {providers.map((provider) => (
+        <Form key={provider.id} action={provider.action}>
+          {({ pending }) => (
+            <>
+              <Hidden name="to" value={to} />
+              <Button type="submit" variant="outline" className="w-full" disabled={pending}>
+                {provider.label}
+              </Button>
+            </>
+          )}
+        </Form>
+      ))}
+    </div>
+  )
+}
+
+/** The browser's part of a passkey: asked for when the button is pressed, so it is not in the page's bundle. */
+const ceremony = () => import('./webauthn.js')
+
+/** The passkey button: the challenge from the server, the browser's ceremony, the answer back. */
+function PasskeyButton({
+  passkey,
+  to,
+  messages,
+}: {
+  passkey: NonNullable<SignInProps['passkey']>
+  to: string | null
+  messages: Messages
+}) {
+  const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState<string | undefined>()
+
+  /** What went wrong, or nothing: a passkey signed in redirects away. */
+  async function ceremonyOf(): Promise<string | undefined> {
+    const { supported, sign } = await ceremony()
+
+    if (!supported()) return messages.passkeysUnsupported
+
+    const options = (await passkey.options()) as { data?: unknown; serverError?: string }
+
+    if (options.serverError || !options.data) return options.serverError ?? messages.passkeyFailed
+
+    const answer: PasskeyAnswer = { response: await sign(options.data), to }
+    const result = (await passkey.verify(answer)) as { serverError?: string } | undefined
+
+    return result?.serverError
+  }
+
+  function signIn() {
+    setBusy(true)
+    setRefused(undefined)
+    // Cancelled, timed out, or no passkey for this site: the browser says which, and nothing here can.
+    void ceremonyOf()
+      .catch(() => messages.passkeyFailed)
+      .then((said) => {
+        setRefused(said)
+        setBusy(false)
+      })
+  }
+
+  return (
+    <div className="grid gap-2">
+      <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={signIn}>
+        <Fingerprint />
+        {messages.signInWithPasskey}
+      </Button>
+      <Refused said={refused} />
+    </div>
+  )
+}
+
+export function SignIn({ to, password, register, passkey, providers = [], messages }: SignInProps) {
+  const others = passkey !== undefined || providers.length > 0
+
+  return (
+    <Frame>
+      {password && (
+        <Form action={password.action}>
+          {({ pending, error, formError, formRetryAfter }) => (
+            <FieldGroup>
+              <Hidden name="to" value={to} />
+              <TextField
+                name="email"
+                type="email"
+                label={messages.email}
+                autoComplete="username webauthn"
+                error={error}
+              />
+              <TextField
+                name="password"
+                type="password"
+                label={messages.password}
+                autoComplete="current-password"
+                error={error}
+                aside={
+                  password.forgot && (
+                    <Link href={password.forgot as never} className="text-sm underline-offset-4 hover:underline">
+                      {messages.forgotPassword}
+                    </Link>
+                  )
+                }
+              />
+              <Tick name="remember" label={messages.rememberMe} />
+              <Refused said={refusedIn(messages, formError, formRetryAfter)} />
+              <Button type="submit" className="w-full" disabled={pending}>
+                {pending ? messages.signingIn : messages.signIn}
+              </Button>
+            </FieldGroup>
+          )}
+        </Form>
+      )}
+      {password && others && <FieldSeparator>{messages.orContinueWith}</FieldSeparator>}
+      {(passkey || providers.length > 0) && (
+        <div className="grid gap-2">
+          {passkey && <PasskeyButton passkey={passkey} to={to} messages={messages} />}
+          {providers.length > 0 && <Providers providers={providers} to={to} />}
+        </div>
+      )}
+      {register && (
+        <p className="text-center text-sm text-muted-foreground">
+          {messages.noAccount}{' '}
+          <Link href={register as never} className="text-foreground underline underline-offset-4">
+            {messages.signUp}
+          </Link>
+        </p>
+      )}
+    </Frame>
+  )
+}
+
+export function TwoFactorChallenge({ to, action, restart, messages }: TwoFactorChallengeProps) {
+  const [recovery, setRecovery] = useState(false)
+
+  return (
+    <Frame>
+      <Form action={action}>
+        {({ pending, error, formError, formRetryAfter }) => (
+          <FieldGroup>
+            <Hidden name="to" value={to} />
+            <input type="hidden" name="method" value={recovery ? 'recovery' : 'totp'} />
+            <TextField
+              key={recovery ? 'recovery' : 'totp'}
+              name="code"
+              label={recovery ? messages.recoveryCode : messages.code}
+              autoComplete="one-time-code"
+              {...(recovery ? {} : { inputMode: 'numeric' as const })}
+              error={error}
+              hint={recovery ? messages.recoveryDescription : messages.twoFactorDescription}
+            />
+            <Tick name="trust" label={messages.trustDevice} />
+            <Refused said={refusedIn(messages, formError, formRetryAfter)} />
+            <Button type="submit" className="w-full" disabled={pending}>
+              {pending ? messages.verifying : messages.verify}
+            </Button>
+          </FieldGroup>
+        )}
+      </Form>
+      <div className="flex flex-wrap justify-between gap-2 text-sm">
+        <button type="button" className="underline-offset-4 hover:underline" onClick={() => setRecovery(!recovery)}>
+          {recovery ? messages.useAuthenticator : messages.useRecoveryCode}
+        </button>
+        <Link href={restart as never} className="text-muted-foreground underline-offset-4 hover:underline">
+          {messages.backToSignIn}
+        </Link>
+      </div>
+    </Frame>
+  )
+}
+
+export function SignUp({ action, login, providers = [], messages }: SignUpProps) {
+  return (
+    <Frame>
+      <Form action={action}>
+        {({ pending, error, formError, formRetryAfter }) => (
+          <FieldGroup>
+            <TextField name="name" label={messages.name} autoComplete="name" error={error} />
+            <TextField name="email" type="email" label={messages.email} autoComplete="email" error={error} />
+            <TextField
+              name="password"
+              type="password"
+              label={messages.password}
+              autoComplete="new-password"
+              error={error}
+            />
+            <TextField
+              name="confirm"
+              type="password"
+              label={messages.confirmPassword}
+              autoComplete="new-password"
+              error={error}
+            />
+            <Refused said={refusedIn(messages, formError, formRetryAfter)} />
+            <Button type="submit" className="w-full" disabled={pending}>
+              {pending ? messages.registering : messages.registerSubmit}
+            </Button>
+          </FieldGroup>
+        )}
+      </Form>
+      {providers.length > 0 && (
+        <>
+          <FieldSeparator>{messages.orContinueWith}</FieldSeparator>
+          <Providers providers={providers} to={null} />
+        </>
+      )}
+      <p className="text-center text-sm text-muted-foreground">
+        {messages.haveAccount}{' '}
+        <Link href={login as never} className="text-foreground underline underline-offset-4">
+          {messages.signIn}
+        </Link>
+      </p>
+    </Frame>
+  )
+}
+
+export function PasswordReset({ token, action, login, messages }: PasswordResetProps) {
+  return (
+    <Frame>
+      <Form action={action}>
+        {({ pending, error, formError, formRetryAfter }) => (
+          <FieldGroup>
+            {token ? (
+              <>
+                <input type="hidden" name="token" value={token} />
+                <TextField
+                  name="password"
+                  type="password"
+                  label={messages.newPassword}
+                  autoComplete="new-password"
+                  error={error}
+                />
+                <TextField
+                  name="confirm"
+                  type="password"
+                  label={messages.confirmPassword}
+                  autoComplete="new-password"
+                  error={error}
+                />
+              </>
+            ) : (
+              <TextField name="email" type="email" label={messages.email} autoComplete="email" error={error} />
+            )}
+            <Refused said={refusedIn(messages, formError, formRetryAfter)} />
+            <Button type="submit" className="w-full" disabled={pending}>
+              {pending ? messages.sending : token ? messages.resetPasswordSubmit : messages.sendResetLink}
+            </Button>
+          </FieldGroup>
+        )}
+      </Form>
+      <Link
+        href={login as never}
+        className="text-center text-sm text-muted-foreground underline-offset-4 hover:underline"
+      >
+        {messages.backToSignIn}
+      </Link>
+    </Frame>
+  )
+}
+
+/** A password, sent to one action: turning two-factor on or off. */
+function PasswordAction({
+  action,
+  label,
+  busy,
+  variant = 'default',
+  messages,
+  onSuccess,
+}: {
+  action: Posted
+  label: string
+  busy: string
+  variant?: 'default' | 'destructive'
+  messages: Messages
+  onSuccess?: (result: unknown) => void
+}) {
+  return (
+    <Form action={action} {...(onSuccess ? { onSuccess } : {})}>
+      {({ pending, error, formError }) => (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <div className="flex-1">
+            <TextField
+              name="password"
+              type="password"
+              label={messages.currentPassword}
+              autoComplete="current-password"
+              error={error}
+            />
+          </div>
+          <Button type="submit" variant={variant} disabled={pending}>
+            {pending ? busy : label}
+          </Button>
+          <Refused said={formError} />
+        </div>
+      )}
+    </Form>
+  )
+}
+
+type Enrolment = { uri: string; secret: string; recoveryCodes: string[] }
+
+function TwoFactorCard({
+  twoFactor,
+  messages,
+}: {
+  twoFactor: NonNullable<SecurityProps['twoFactor']>
+  messages: Messages
+}) {
+  const [enrolling, setEnrolling] = useState<Enrolment | null>(null)
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <KeyRound className="size-4" />
+          {messages.twoFactorTitle}
+        </CardTitle>
+        <CardDescription>{twoFactor.enabled ? messages.twoFactorIsOn : messages.twoFactorIsOff}</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-6">
+        {twoFactor.enabled ? (
+          <PasswordAction
+            action={twoFactor.disable}
+            label={messages.turnOff}
+            busy={messages.saving}
+            variant="destructive"
+            messages={messages}
+          />
+        ) : enrolling ? (
+          <div className="grid gap-6">
+            <div className="grid gap-2 text-sm">
+              <p>{messages.scanSetup}</p>
+              <a href={enrolling.uri} className="w-fit underline underline-offset-4">
+                {messages.openInApp}
+              </a>
+              <span className="text-muted-foreground">{messages.setupKey}</span>
+              <code className="w-fit rounded-md bg-muted px-2 py-1 font-mono text-xs break-all">
+                {enrolling.secret}
+              </code>
+            </div>
+            <div className="grid gap-2 text-sm">
+              <span className="font-medium">{messages.recoveryCodes}</span>
+              <p className="text-muted-foreground">{messages.recoveryCodesHelp}</p>
+              <ul className="grid grid-cols-2 gap-1 rounded-md bg-muted p-3 font-mono text-xs">
+                {enrolling.recoveryCodes.map((code) => (
+                  <li key={code}>{code}</li>
+                ))}
+              </ul>
+            </div>
+            <Form action={twoFactor.confirm}>
+              {({ pending, error }) => (
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                  <div className="flex-1">
+                    <TextField
+                      name="code"
+                      label={messages.code}
+                      autoComplete="one-time-code"
+                      inputMode="numeric"
+                      error={error}
+                      hint={messages.confirmSetup}
+                    />
+                  </div>
+                  <Button type="submit" disabled={pending}>
+                    {pending ? messages.verifying : messages.verify}
+                  </Button>
+                </div>
+              )}
+            </Form>
+          </div>
+        ) : (
+          <PasswordAction
+            action={twoFactor.enable}
+            label={messages.turnOn}
+            busy={messages.saving}
+            messages={messages}
+            onSuccess={(result) => setEnrolling(dataOf(result))}
+          />
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+/** What an action answered: its data, whether the form hands the result or the data. */
+function dataOf(result: unknown): Enrolment | null {
+  const answer = result as { data?: Enrolment } & Partial<Enrolment>
+
+  return answer?.data ?? (answer?.uri ? (answer as Enrolment) : null)
+}
+
+function PasskeysCard({
+  passkeys,
+  messages,
+}: {
+  passkeys: NonNullable<SecurityProps['passkeys']>
+  messages: Messages
+}) {
+  const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState<string | undefined>()
+
+  async function ceremonyOf(): Promise<string | undefined> {
+    const { supported, create } = await ceremony()
+
+    if (!supported()) return messages.passkeysUnsupported
+
+    const options = (await passkeys.options()) as { data?: unknown; serverError?: string }
+
+    if (options.serverError || !options.data) return options.serverError ?? messages.passkeyNotAdded
+
+    const result = (await passkeys.add({ response: await create(options.data) })) as
+      { serverError?: string } | undefined
+
+    return result?.serverError
+  }
+
+  function add() {
+    setBusy(true)
+    setRefused(undefined)
+    void ceremonyOf()
+      .catch(() => messages.passkeyNotAdded)
+      .then((said) => {
+        setRefused(said)
+        setBusy(false)
+      })
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Fingerprint className="size-4" />
+          {messages.passkeys}
+        </CardTitle>
+        <CardDescription>{messages.passkeysDescription}</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        {passkeys.list.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{messages.noPasskeys}</p>
+        ) : (
+          <ul className="divide-y rounded-md border">
+            {passkeys.list.map((passkey) => (
+              <li key={passkey.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                <span className="grid">
+                  <span className="font-medium">{passkey.name}</span>
+                  {passkey.createdAt && (
+                    <span className="text-xs text-muted-foreground">
+                      {new Date(passkey.createdAt).toLocaleDateString(messages.locale)}
+                    </span>
+                  )}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => void passkeys.remove(passkey.id).then(told)}
+                >
+                  <Trash2 />
+                  {messages.remove}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="grid gap-2">
+          <Button type="button" variant="outline" className="w-fit" disabled={busy} onClick={add}>
+            {busy ? messages.adding : messages.addPasskey}
+          </Button>
+          <Refused said={refused} />
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+export function Security({ twoFactor, passkeys, messages }: SecurityProps) {
+  return (
+    <div className="grid max-w-2xl gap-6">
+      {twoFactor && <TwoFactorCard twoFactor={twoFactor} messages={messages} />}
+      {passkeys && <PasskeysCard passkeys={passkeys} messages={messages} />}
+    </div>
+  )
+}

@@ -5,7 +5,9 @@ sidebar:
   order: 4
 ---
 
-The panel has no login of its own. It asks the app's:
+A panel asks the app who is signed in - or, with `auth`, draws its own
+[sign-in pages](/guides/admin/sign-in/) on Better Auth. Without it, it asks
+the app's:
 
 ```ts title="src/admin/panel.ts"
 export const panel = definePanel({

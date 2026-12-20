@@ -83,6 +83,12 @@ import type { Messages } from './messages.js'
 import type { ListSearch, PluginsSearch } from './url.js'
 
 import { cursorHref } from './url.js'
+import { authPages } from './auth-pages.js'
+import { checkAuth, hasSecurity } from '../auth/contract.js'
+import type { PanelAuth, SignInLimit, SignInSetup } from '../auth/contract.js'
+import { fromBetterAuth, isBetterAuth } from '../auth/better-auth.js'
+import type { BetterAuthInstance, SignInMethod } from '../auth/better-auth.js'
+import { signedIn, withTo } from '../auth/session.js'
 import { editable, valuesFor } from '../forms/blueprint.js'
 export { listSearch, pluginsSearch, recordParams, resourceParams } from './url.js'
 
@@ -122,9 +128,31 @@ export interface PanelDefinition<Register extends FormSchema = FormSchema, Profi
    * An authorize that takes no second argument answers the same for both.
    */
   authorize?: Authorize
+  /**
+   * Who is signed in, and the ways in: the app's betterAuth() instance - each
+   * method on when Better Auth has it on - or an object of the app's own with
+   * user() and whichever of signIn, register, passwordReset, twoFactor,
+   * passkeys and oauth it has. authorize becomes signed in - then the one
+   * given here, if any - and user and signOut default to its.
+   */
+  auth?: BetterAuthInstance | PanelAuth
+  /**
+   * Where the app mounted panel.Login: '/login'. A visitor not signed in is
+   * sent there and back; without it, turned away - right for a panel behind a
+   * gateway that signs people in itself.
+   */
+  login?: string
+  /** Where the app mounted panel.Register. Leave it out for no sign-up page. */
+  register?: string
+  /** Where the app mounted panel.ResetPassword. Leave it out for no reset page. */
+  resetPassword?: string
+  /** Ways in Better Auth has on that this panel leaves out: ['passkeys']. */
+  signInExcept?: SignInMethod[]
+  /** A rate limit on the sign-in actions; Better Auth's does not count calls from the server. */
+  signInLimit?: SignInLimit
   /** Who is signed in, for the sidebar's footer. */
   user?: () => PanelUser | null | Promise<PanelUser | null>
-  /** Sign the visitor out. Runs in a server action; the visitor lands on /. */
+  /** Sign the visitor out. Runs in a server action; the visitor lands on /, or the login page with auth. */
   signOut?: () => void | Promise<void>
   /** Whose records the panel shows: a switcher in the sidebar, and a tenant on every data source call. */
   tenancy?: Tenancy<Register, Profile>
@@ -226,7 +254,52 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   const title = definition.title ?? 'Admin'
   const plugins = definition.plugins ?? []
   const resources = [...definition.resources, ...plugins.flatMap((plugin) => plugin.resources ?? [])]
-  const authorize = definition.authorize ?? (() => true)
+  const pages = {
+    ...(definition.login !== undefined ? { login: definition.login } : {}),
+    ...(definition.register !== undefined ? { register: definition.register } : {}),
+    ...(definition.resetPassword !== undefined ? { resetPassword: definition.resetPassword } : {}),
+  }
+  const handed = definition.auth ?? null
+
+  if (!handed && (Object.keys(pages).length > 0 || definition.signInExcept || definition.signInLimit))
+    throw new Error(`[press] definePanel's login, register and resetPassword are pages of its auth: give auth too`)
+
+  if (definition.signInExcept && handed && !isBetterAuth(handed))
+    throw new Error(
+      `[press] signInExcept leaves out ways in Better Auth has on; an auth of the app's own has only what it gives`,
+    )
+
+  // The app's own auth may be a class: its members are kept where they are, on its prototype.
+  const auth: SignInSetup | null = handed
+    ? Object.assign(
+        Object.create(
+          isBetterAuth(handed) ? fromBetterAuth(handed, pages, definition.signInExcept) : handed,
+        ) as PanelAuth,
+        { pages, ...(definition.signInLimit ? { limit: definition.signInLimit } : {}) },
+      )
+    : null
+  const ownAuthorize = definition.authorize ?? (() => true)
+  // Signed in first, then the app's: one that ignores the second argument
+  // answers the same for both, as it did.
+  const authorize: Authorize = auth
+    ? async (params, ask) => (await signedIn(auth)) !== null && ownAuthorize(params, ask)
+    : ownAuthorize
+  const userOf =
+    definition.user ??
+    (auth
+      ? async (): Promise<PanelUser | null> => {
+          const user = await signedIn(auth)
+
+          return (
+            user && {
+              name: user.name,
+              ...(user.email ? { email: user.email } : {}),
+              ...(user.image ? { avatar: user.image } : {}),
+            }
+          )
+        }
+      : undefined)
+  const signOutOf = definition.signOut ?? (auth?.signOut ? () => auth.signOut!() : undefined)
   const tenancy = definition.tenancy ?? null
   const installs = definition.installs ?? null
   const theme = definition.theme
@@ -311,6 +384,30 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     }
   }
 
+  if (auth) {
+    checkAuth(auth)
+
+    for (const [which, at] of Object.entries(auth.pages)) {
+      // Mounted where the panel's guard stands, a sign-in page would send a
+      // visitor not signed in to itself.
+      if (at && shadows(path, at) !== null)
+        throw new Error(
+          `[press] definePanel's ${which} page ${at} is a url of the panel at ${path}, whose guard turns away a visitor not signed in; mount it outside - '/login', say`,
+        )
+    }
+
+    const needed = [
+      ...(pages.login ? (['SignIn', 'TwoFactorChallenge'] as const) : []),
+      ...(pages.register ? (['SignUp'] as const) : []),
+      ...(pages.resetPassword ? (['PasswordReset'] as const) : []),
+      ...(hasSecurity(auth) ? (['Security'] as const) : []),
+    ]
+    const missing = needed.filter((name) => typeof theme[name] !== 'function' && typeof theme[name] !== 'object')
+
+    if (missing.length > 0)
+      throw new Error(`[press] this theme draws no sign-in pages (${missing.join(', ')}); use shadcn, or draw them`)
+  }
+
   const names = resources.map((resource) => resource.name)
   const twice = names.find((name, index) => names.indexOf(name) !== index)
 
@@ -324,6 +421,11 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   if (tenancy?.profile && names.includes('tenant'))
     throw new Error(
       `[press] a panel with tenancy.profile has its page at ${path}/tenant, so no resource may be named tenant`,
+    )
+
+  if (hasSecurity(auth) && names.includes('security'))
+    throw new Error(
+      `[press] a panel signing in with passkeys or two-factor has its security page at ${path}/security, so no resource may be named security`,
     )
 
   const pluginNames = plugins.map((plugin) => plugin.name)
@@ -358,7 +460,8 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     authorize,
     plugins,
     tenancy,
-    signOut: definition.signOut ?? null,
+    signOut: signOutOf ?? null,
+    auth,
     installs,
     messages: wordsAt,
     facts,
@@ -619,6 +722,8 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
       if (!(await mayEditTenant(visitAt(base), context.tenant!))) notFound()
     }
 
+    if (params.resource === undefined && !hasSecurity(auth) && (await at(to(base, 'security')))) notFound()
+
     if (params.resource === undefined) return
 
     const resource =
@@ -670,12 +775,26 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   })
 
   /**
+   * A visitor not signed in, in a panel with auth: the login page, told to
+   * send them back here. Anyone else the panel turns away is a 404.
+   *
    * A visitor the panel has no tenant to show: the registration page, for one
    * with no tenant at all whom it lets create one. Anyone else - turned
    * away by authorize, at another's tenant, or with tenants and none chosen -
    * is the 404 they always were.
    */
   async function turnedAway(base: string): Promise<never> {
+    const login = auth?.pages?.login
+
+    // A panel with no login page turns them away as one without auth does:
+    // whatever protects it - a gateway, a proxy - sends them to sign in.
+    if (auth && login && (await signedIn(auth)) === null) {
+      const asked = await url()
+      const here = asked === null ? null : new URL(asked, 'http://press.invalid')
+
+      redirect(withTo(login, here && `${here.pathname}${here.search}`) as never)
+    }
+
     if (tenancy?.register && (await allowed(base)) === true && (await tenancy.tenants()).length === 0) {
       const href = await registration(base)
 
@@ -734,15 +853,18 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     await connection()
 
     const base = await baseOf(place)
-    const user = (await allowed(base)) ? await definition.user?.() : null
+    const user = (await allowed(base)) ? await userOf?.() : null
 
     if (!user) return null
+
+    const messages = await words(base)
 
     return (
       <theme.UserMenu
         user={user}
-        messages={await words(base)}
-        {...(definition.signOut ? { signOut: signOut.bind(null, base) } : {})}
+        messages={messages}
+        {...(signOutOf ? { signOut: signOut.bind(null, base) } : {})}
+        {...(hasSecurity(auth) ? { security: { href: to(base, 'security'), label: messages.security } } : {})}
       />
     )
   }
@@ -802,6 +924,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         labels={{
           ...(installs ? { plugins: messages.plugins } : {}),
           ...(tenancy?.profile ? { tenant: tenancy.profile.title ?? messages.tenantProfile } : {}),
+          ...(hasSecurity(auth) ? { security: messages.security } : {}),
           // A link under the panel names its page: Admin / Settings.
           ...Object.fromEntries(
             links.filter((link) => !outside(link.href)).map((link) => [link.href.split('/')[0]!, link.label]),
@@ -874,7 +997,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
           </Suspense>
         }
         user={
-          definition.user ? (
+          userOf ? (
             <Suspense fallback={<theme.Loading kind="menu" />}>
               <User place={params} />
             </Suspense>
@@ -1806,6 +1929,15 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     bulk: (resource: string, action: string, ids: string[], at = path) => bulkRecords(at, resource, action, ids),
   }
 
+  const signInPages = authPages({
+    handle,
+    theme,
+    modeToggle: definition.modeToggle !== false,
+    baseOf,
+    enter: (base) => enter(base),
+    words,
+  })
+
   return {
     path,
     resources,
@@ -1822,6 +1954,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     Plugins,
     RegisterTenant,
     TenantProfile,
+    ...signInPages,
   }
 }
 

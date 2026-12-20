@@ -4,6 +4,7 @@ export type { ListSearch, PluginsSearch } from './url.js'
 export type { Authorize, PanelAsk, Tenancy, TenantProfile, TenantRegistration } from './registry.js'
 export { english, format } from './messages.js'
 export type { Messages } from './messages.js'
+export type { PanelAuth } from '../auth/contract.js'
 export type {
   AdminTheme,
   BareProps,
@@ -18,6 +19,13 @@ export type {
   InstalledPlugin,
   NavItem,
   PanelUser,
+  PasskeyAnswer,
+  PasswordResetProps,
+  ProviderButton,
+  SecurityProps,
+  SignInProps,
+  SignUpProps,
+  TwoFactorChallengeProps,
   PluginReview,
   PageProps,
   PluginsProps,

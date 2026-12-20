@@ -703,8 +703,10 @@ export const signOut = pressAction
   .public()
   .args(args('string'))
   .handler(async ({ args: [path] }) => {
-    await panelAt(path).signOut?.()
-    redirect('/' as never)
+    const panel = panelAt(path)
+
+    await panel.signOut?.()
+    redirect((panel.auth?.pages?.login ?? '/') as never)
   })
 
 /** A manifest url, fetched and checked, then shown for review. Nothing is installed yet. */

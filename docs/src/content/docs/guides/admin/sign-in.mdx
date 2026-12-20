@@ -1,0 +1,348 @@
+---
+title: Sign-in pages
+description: A panel's login, registration, password reset, two-factor and passkeys - from your betterAuth() instance, from your own API, or none behind something that already protects it.
+sidebar:
+  order: 5
+---
+
+A panel's `auth` says who is signed in and what ways in there are. Press draws
+a page for each way in and none for one left out, so the same panel works
+three ways:
+
+- **On Better Auth**: hand it your `betterAuth()` instance, and the ways in are
+  whatever Better Auth has on.
+- **On your own API**: a small object of your own, its `signIn` posting to the
+  API.
+- **Already protected**: behind a gateway, a proxy or SSO, with no sign-in
+  pages at all.
+
+`auth` is optional. A panel without it keeps its own `authorize`, `user` and
+`signOut`, exactly as in [Users and tenants](/guides/admin/tenants/).
+
+## Better Auth in four files
+
+Install [Better Auth](https://www.better-auth.com) and set up its database as
+its [installation guide](https://www.better-auth.com/docs/installation) shows,
+then:
+
+```ts title="src/lib/auth.ts"
+import { betterAuth } from 'better-auth'
+import { rscKitCookies } from '@rsc-kit/core/better-auth'
+import { db } from './db'
+
+export const auth = betterAuth({
+  database: db,
+  emailAndPassword: { enabled: true },
+  plugins: [rscKitCookies()], // always last
+})
+```
+
+```ts title="src/app/api/auth/[...all]/route.ts"
+import { auth } from '../../../../lib/auth'
+
+export const GET = (request: Request) => auth.handler(request)
+export const POST = GET
+```
+
+```ts title="src/app/login/page.tsx"
+import { panel } from '../../admin/panel'
+
+export default panel.Login
+```
+
+```ts title="src/admin/panel.ts"
+import { definePanel } from '@rsc-kit/press/admin'
+import { shadcn } from '@rsc-kit/press/shadcn'
+import { auth } from '../lib/auth'
+
+export const panel = definePanel({
+  theme: shadcn,
+  resources: [products, customers],
+  auth,
+  login: '/login',
+})
+```
+
+That is a panel behind an email and password login: a visitor not signed in is
+sent to `/login` and back, and the user menu shows who is signed in and signs
+them out.
+
+Two things are easy to miss, and both fail where you cannot see them:
+
+- **`rscKitCookies()` is last in `plugins`.** It hands the cookies Better Auth
+  sets to the response press is building, and only sees what the plugins
+  before it set. Missing or not last, the panel throws when it is defined.
+- **The catch-all route is there.** OAuth providers come back to
+  `/api/auth/callback/…` and a reset link to `/api/auth/reset-password/…`,
+  both Better Auth's own endpoints. Without the route they are a 404; press
+  cannot see your routes to tell you.
+
+The other pages are a line each too, mounted where you say:
+
+```ts title="src/admin/panel.ts"
+export const panel = definePanel({
+  // …
+  auth,
+  login: '/login',
+  register: '/register',
+  resetPassword: '/reset-password',
+})
+```
+
+```txt
+src/app/register/page.tsx         export default panel.Register
+src/app/reset-password/page.tsx   export default panel.ResetPassword
+src/app/admin/security/page.tsx   export default panel.Security
+```
+
+Each is optional: leave out `register` for no sign-up page, `login` for none
+at all.
+
+## Turning methods on
+
+There is no second list: a way in is on when it is on in Better Auth.
+
+| In `betterAuth()` | On the panel's pages |
+| --- | --- |
+| `emailAndPassword: { enabled: true }` | The login form; the sign-up page with `register` |
+| `emailAndPassword.sendResetPassword` | **Forgot your password?**, with `resetPassword` |
+| `emailAndPassword.disableSignUp` | No sign-up: a `register` page throws |
+| `passkey()` from `@better-auth/passkey` | **Sign in with a passkey**, and passkeys on the security page |
+| a `socialProviders` entry | A button for it |
+| `twoFactor()` from `better-auth/plugins` | A code after the password, turned on from the security page |
+
+```ts title="src/lib/auth.ts"
+import { betterAuth } from 'better-auth'
+import { twoFactor } from 'better-auth/plugins'
+import { passkey } from '@better-auth/passkey'
+import { rscKitCookies } from '@rsc-kit/core/better-auth'
+
+export const auth = betterAuth({
+  database: db,
+  appName: 'Acme', // the name an authenticator app shows
+  emailAndPassword: {
+    enabled: true,
+    sendResetPassword: async ({ user, url }) => mail(user.email, 'Reset your password', url),
+  },
+  socialProviders: {
+    google: { clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET! },
+  },
+  plugins: [twoFactor(), passkey(), rscKitCookies()],
+})
+```
+
+To keep one off this panel that Better Auth has on - passkeys for an app
+whose public site uses them, say - leave it out with `signInExcept`:
+
+```ts
+definePanel({ auth, login: '/login', signInExcept: ['passkeys'] /* 'password', 'two-factor', 'oauth' */ })
+```
+
+A page with nothing behind it throws when the panel is defined, naming what to
+turn on: a login page with no way in, a `register` page with sign-up off, a
+`resetPassword` page with no `sendResetPassword`. `better-auth` and
+`@better-auth/passkey` are optional peers of press: install the first to hand
+the panel an instance, the second only for passkeys.
+
+### What the panel does with it
+
+- A visitor not signed in is sent to the login page with `?to=` and the url
+  they asked for, and back there after signing in. `to` is used only when it is
+  a path on this site: `//evil.test` and `https://…` are ignored, and the
+  visitor lands on the panel instead.
+- `authorize` becomes signed in, then yours if you gave one - so
+  `authorize: async () => (await currentUser())?.isAdmin === true` still
+  applies after.
+- `user` defaults to the session's name, email and image, and `signOut` to
+  Better Auth's, landing on the login page. Either may still be given.
+- The user menu links to the security page when the panel has passkeys or
+  two-factor. Without either, that url is a 404, and a resource cannot be named
+  `security` beside them.
+
+## On your own API
+
+An app whose login is an API's - its own backend, another service - writes
+the `auth` itself. `user()` is the only member required; each other is a way
+in, and the login page offers the ones given:
+
+```ts title="src/admin/auth.ts"
+import type { PanelAuth } from '@rsc-kit/press/auth'
+import { cookies } from '@rsc-kit/core/request'
+
+const API = process.env.API_URL
+
+export const apiAuth: PanelAuth = {
+  user: async () => {
+    const token = (await cookies()).get('session')?.value
+
+    if (!token) return null
+
+    const response = await fetch(`${API}/me`, { headers: { authorization: `Bearer ${token}` } })
+
+    return response.ok ? response.json() : null
+  },
+  signIn: async ({ email, password }) => {
+    const response = await fetch(`${API}/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    })
+
+    if (response.status === 401) return { error: 'wrong-credentials' }
+
+    const { token } = await response.json()
+
+    ;(await cookies()).set('session', token, { httpOnly: true, secure: true, sameSite: 'lax', path: '/' })
+  },
+  signOut: async () => (await cookies()).delete('session'),
+}
+```
+
+```ts title="src/admin/panel.ts"
+export const panel = definePanel({ theme: shadcn, resources: [products], auth: apiAuth, login: '/login' })
+```
+
+`src/app/login/page.tsx` is `export default panel.Login`, as above. Each
+member runs on the server, in an action or a render, so it may read and set
+cookies. An answer is nothing for done, or `{ error }` for a refusal press says
+in the panel's words under the field it is about - `wrong-credentials`,
+`email-taken`, `wrong-code` and the rest - or `{ error, message }` to say it in
+your own:
+
+| Member | What the pages do with it |
+| --- | --- |
+| `user()` | Who is signed in: `{ name, email?, image? }`, or null. Required |
+| `signOut()` | **Sign out** in the user menu |
+| `signIn({ email, password, remember })` | The login page's form. Answer `{ twoFactor: true }` for the code step |
+| `register({ name, email, password })` | The sign-up page, with `register`. Answer `{ verifyEmail: true }` when the account waits for a link |
+| `passwordReset: { request(email, page), reset(token, password) }` | The reset page, with `resetPassword`. Mail a link to `page?token=…` |
+| `twoFactor: { enabled, verify, enable, confirm, disable }` | The code step after `signIn`, and turning it on and off on the security page |
+| `passkeys: { signInOptions, signIn, addOptions, add, list, remove }` | The passkey button, and passkeys on the security page |
+| `oauth: { providers, start(provider, back) }` | A button per provider; `start` answers the url to send the visitor to |
+
+A login page with no way in, a register page with no `register()` or a reset
+page with no `passwordReset` throws when the panel is defined.
+
+## Already protected
+
+A panel behind something that signs people in before they reach it - a
+gateway, a reverse proxy, an SSO header - mounts no sign-in pages. Its `auth`
+is only `user()`:
+
+```ts title="src/admin/panel.ts"
+import { headers } from '@rsc-kit/core/request'
+
+export const panel = definePanel({
+  theme: shadcn,
+  resources: [products],
+  auth: {
+    user: async () => {
+      const email = (await headers()).get('x-forwarded-email')
+
+      return email ? { name: email, email } : null
+    },
+  },
+})
+```
+
+With no `login`, a visitor not signed in is turned away with a 404, as a panel
+without `auth` turns away anyone its `authorize` refuses - whatever is in front
+of the panel is what sends them to sign in. `panel.Login` is a 404 too, so it
+need not be mounted. Giving `authorize` and `user` instead of `auth` works the
+same way.
+
+## What each way in does
+
+As each works on Better Auth; an `auth` of your own is asked the same
+questions through its members.
+
+**Email and password.** The login page's form posts to a server action calling
+`auth.api.signInEmail`. Wrong credentials are an error under the email field,
+the same for an unknown email and a wrong password. **Remember me** keeps the
+session past the browser closing.
+
+**Registration.** With `register`, the register page posts name, email and password. The new
+account is signed in and lands on the panel - or, for a panel with
+`tenancy.register`, on the page that creates its first team. With
+`requireEmailVerification` it is not signed in: the visitor is told to check
+their email and sent to the login page.
+
+**Password reset.** With `resetPassword`, the reset page asks for an email; Better Auth mails a link
+through `sendResetPassword`, which comes back to the same page with a token,
+where the new password is set. The answer is the same whether the email has an
+account, so the form cannot be used to find out who does.
+
+**OAuth.** Each provider is a button posting to an action that calls
+`auth.api.signInSocial` and redirects to the provider. The provider returns to
+Better Auth's handler under `/api/auth/callback/…`, which signs the visitor in
+and sends them on. A new account lands where registration would.
+
+**Two-factor.** A user with it on who signs in with their password is sent to
+the login page's second step, `?step=two-factor`, for a code from their
+authenticator app or one of their recovery codes. **Trust this device** skips
+the step on that browser for a while. It is turned on from the security page:
+the password, then a setup key and an `otpauth://` link to add to the app,
+the recovery codes to keep, and a first code to confirm. Turning it off asks
+for the password again.
+
+**Passkeys.** **Sign in with a passkey** asks a server action for the
+challenge, hands it to the browser's `navigator.credentials`, and posts the
+answer to an action that has Better Auth verify it. Passkeys are added and
+removed on the security page the same way.
+
+## Limiting attempts
+
+Better Auth has a [rate limiter](https://www.better-auth.com/docs/concepts/rate-limit)
+of its own, but it guards its HTTP endpoints, and press calls `auth.api` from
+server actions, which it does not count. Give the panel a `signInLimit`
+instead, backed by whatever store your app already counts in - it applies to
+an `auth` of your own the same way:
+
+```ts
+definePanel({
+  // …
+  auth,
+  login: '/login',
+  signInLimit: {
+    // Seconds to wait, or 0 to go ahead.
+    attempt: async ({ kind, email, ip }) => ((await tooMany(`${kind}:${email ?? ip}`)) ? 60 : 0),
+    succeeded: async ({ kind, email, ip }) => forget(`${kind}:${email ?? ip}`),
+  },
+})
+```
+
+`attempt` is asked before every sign-in, second step, passkey, registration
+and reset request; `kind` says which. A positive answer refuses with 429 and
+**Too many attempts. Try again in 60 seconds.** under the form, and the auth is
+never asked. See [Rate limiting](/guides/rate-limiting/) for a store to count
+in.
+
+## Drawing them yourself
+
+`shadcn` draws every page. A theme of your own draws them as five optional
+components, `SignIn`, `TwoFactorChallenge`, `SignUp`, `PasswordReset` and
+`Security`, each handed its actions already bound and the panel's words - see
+[Themes](/guides/admin/themes/). A panel with sign-in pages and a theme without
+them throws when it is defined. Every message is in the panel's
+[messages](/guides/admin/translating/), so they translate with the rest.
+
+## How it works
+
+Every form posts to a server action, and every action asks the panel's `auth`
+from the server. Handed a `betterAuth()` instance, press calls `auth.api` with
+the visitor's own headers, and `rscKitCookies()` puts the session cookie Better
+Auth sets on the action's response; an `auth` of your own sets its cookie with
+`cookies()`. The pages work before the page's JavaScript has loaded - all but a
+passkey, which only the browser can sign. Its code is loaded when the button is
+pressed, and it converts the challenge for `navigator.credentials` itself, so
+there is no Better Auth client in the bundle and no `baseURL` to set for one.
+
+`@rsc-kit/press/auth` imports nothing from Better Auth - press recognises the
+instance by its shape - so an app on its own API never installs it, and press
+adds no database or ORM: where Better Auth keeps its users is the app's choice,
+in its own `betterAuth()`, and the panel's resources keep whatever data sources
+they had.
+
+The login, register and reset pages are mounted outside the panel, because the
+panel's guard would send a visitor not signed in to the page they are already
+on. One mounted inside it throws when the panel is defined.

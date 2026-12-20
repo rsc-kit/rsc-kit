@@ -36,6 +36,9 @@ describe('every topic is reachable', () => {
     expect(howTo('action client')).toContain('# action-client')
     expect(howTo('PWA')).toContain('# pwa')
     expect(howTo('image')).toContain('# images')
+    expect(howTo('press login')).toContain('# press-auth')
+    expect(howTo('better auth')).toContain('# press-auth')
+    expect(howTo('login')).toContain('# press-auth')
   })
 
   test('and an unknown topic hands back the list rather than nothing', () => {

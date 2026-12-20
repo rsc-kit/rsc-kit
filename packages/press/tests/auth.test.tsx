@@ -1,0 +1,978 @@
+// A panel's sign-in on Better Auth: a real betterAuth() over the memory
+// adapter, its actions called as the browser would post them, the cookies it
+// sets carried to the next request the way a browser carries them.
+
+import { createHmac } from 'node:crypto'
+import { describe, expect, test } from 'bun:test'
+import type { ReactElement } from 'react'
+import * as z from 'zod'
+import { betterAuth } from 'better-auth'
+import { memoryAdapter } from 'better-auth/adapters/memory'
+import { twoFactor as twoFactorPlugin } from 'better-auth/plugins'
+import { passkey } from '@better-auth/passkey'
+import { rscKitCookies } from '@rsc-kit/core/better-auth'
+import { withCache } from '@rsc-kit/core/cache'
+import { isNotFoundSignal } from '@rsc-kit/core/not-found'
+import { isRedirectSignal } from '@rsc-kit/core/redirect'
+import { cookies, withRequest, withResponseDraft } from '@rsc-kit/core/request'
+import { withRevalidation } from '@rsc-kit/core/revalidate'
+import * as actions from '../src/auth/actions'
+import type { PanelAuth } from '../src/auth'
+import { safeReturn } from '../src/auth/session'
+import { definePanel } from '../src/admin/panel'
+import { panelAt } from '../src/admin/registry'
+import type { Tenancy } from '../src/admin/registry'
+import type { AdminTheme, SignInProps, UserMenuProps } from '../src/admin/theme'
+import { theme as bare } from './theme'
+
+const theme: AdminTheme = {
+  ...bare,
+  SignIn: () => null,
+  TwoFactorChallenge: () => null,
+  SignUp: () => null,
+  PasswordReset: () => null,
+  Security: () => null,
+}
+
+const sent: { email: string; url: string }[] = []
+
+function makeAuth(more: { twoFactor?: boolean; passkeys?: boolean; google?: boolean; signUp?: boolean } = {}) {
+  return betterAuth({
+    baseURL: 'http://panel.test',
+    secret: 'a-test-secret-that-is-long-enough-to-pass-checks',
+    database: memoryAdapter({ user: [], session: [], account: [], verification: [], twoFactor: [], passkey: [] }),
+    emailAndPassword: {
+      enabled: true,
+      sendResetPassword: async ({ user, url }) => void sent.push({ email: user.email, url }),
+      ...(more.signUp === false ? { disableSignUp: true } : {}),
+    },
+    ...(more.google ? { socialProviders: { google: { clientId: 'dummy-id', clientSecret: 'dummy-secret' } } } : {}),
+    logger: { disabled: true },
+    plugins: [
+      ...(more.twoFactor ? [twoFactorPlugin({ issuer: 'Press' })] : []),
+      ...(more.passkeys ? [passkey()] : []),
+      rscKitCookies(),
+    ],
+  })
+}
+
+let panels = 0
+
+/** A panel signing in on its own betterAuth, at urls no other test's panel uses. */
+function setUp(options: { tenancy?: boolean; authorize?: () => boolean; twoFactor?: boolean; google?: boolean } = {}) {
+  const n = ++panels
+  const auth = makeAuth({ twoFactor: options.twoFactor ?? true, google: options.google ?? true })
+  const login = `/login${n}`
+  const register = `/register${n}`
+  const path = `/admin${n}`
+  const tenancy = options.tenancy
+    ? ({
+        tenants: () => [],
+        current: () => null,
+        switch: () => undefined,
+        register: {
+          path: `/teams${n}/new`,
+          form: z.object({ name: z.string() }),
+          create: () => ({ id: 'a', name: 'A' }),
+        },
+      } as unknown as Tenancy)
+    : undefined
+  const panel = definePanel({
+    theme,
+    path,
+    resources: [],
+    ...(options.authorize ? { authorize: options.authorize } : {}),
+    ...(tenancy ? { tenancy } : {}),
+    auth,
+    login,
+    register,
+    resetPassword: `/reset${n}`,
+  })
+
+  return { auth, panel, login, register, path, reset: `/reset${n}`, teams: `/teams${n}/new` }
+}
+
+type Outcome =
+  { to: string } | { notFound: true } | { errors: Record<string, string[]> } | { refused: string } | { data: unknown }
+
+/** What an action answered, as the browser would see it, and the cookies it set. */
+async function posted(
+  run: () => Promise<{ data?: unknown; validationErrors?: Record<string, string[]>; serverError?: string }>,
+  cookie = '',
+): Promise<{ outcome: Outcome; cookies: string[] }> {
+  return withRequest(new Request('http://panel.test/x', { method: 'POST', headers: { cookie } }), () =>
+    withRevalidation(() =>
+      withResponseDraft(async ({ taken }) => {
+        let outcome: Outcome
+
+        try {
+          const result = await withCache(run)
+
+          outcome = result.validationErrors
+            ? { errors: result.validationErrors }
+            : result.serverError !== undefined
+              ? { refused: result.serverError }
+              : { data: result.data }
+        } catch (error) {
+          if (!isRedirectSignal(error)) throw error
+          outcome = { to: (error as { location: string }).location }
+        }
+
+        return { outcome, cookies: taken().getSetCookie() }
+      }),
+    ),
+  )
+}
+
+/** The cookies a browser would send back. */
+const jar = (set: string[], before = '') => {
+  const all = new Map(
+    before
+      .split('; ')
+      .filter(Boolean)
+      .map((pair) => pair.split('=', 2) as [string, string]),
+  )
+
+  for (const cookie of set) {
+    const [pair] = cookie.split(';')
+    const at = pair!.indexOf('=')
+
+    all.set(pair!.slice(0, at), pair!.slice(at + 1))
+  }
+
+  return [...all].map(([name, value]) => `${name}=${value}`).join('; ')
+}
+
+const form = (fields: Record<string, string>) => {
+  const data = new FormData()
+
+  for (const [name, value] of Object.entries(fields)) data.set(name, value)
+
+  return data
+}
+
+/** A visit to a url, with these cookies. */
+const visit = <T,>(url: string, run: () => Promise<T>, cookie = '') =>
+  withRequest(new Request(`http://panel.test${url}`, { headers: { cookie } }), () => withCache(run))
+
+async function outcomeOf(run: () => Promise<unknown>): Promise<unknown> {
+  try {
+    return { value: await run() }
+  } catch (error) {
+    if (isRedirectSignal(error)) return { to: (error as { location: string }).location }
+    if (isNotFoundSignal(error)) return { notFound: true }
+
+    throw error
+  }
+}
+
+/** Into a Suspense boundary to the component the panel drew there, and call it. */
+async function body(element: ReactElement, name: string): Promise<unknown> {
+  let found: ReactElement = element
+
+  while (typeof found.type !== 'function' || (found.type as { name?: string }).name !== name) {
+    found = (found.props as { children: ReactElement }).children
+  }
+
+  return (found.type as (props: unknown) => Promise<unknown>)(found.props)
+}
+
+/** What the login page drew: its form's props. */
+async function signInProps(page: Promise<unknown>): Promise<SignInProps> {
+  let drawn = (await page) as ReactElement<{ children: unknown }>
+
+  while (drawn.type !== theme.Page) drawn = drawn.props.children as ReactElement<{ children: unknown }>
+
+  return (drawn.props.children as ReactElement<SignInProps>).props
+}
+
+const loginPage = (setup: ReturnType<typeof setUp>, search = '', cookie = '') =>
+  visit(
+    `${setup.login}${search}`,
+    () =>
+      outcomeOf(() =>
+        signInProps(
+          body(
+            (setup.panel.Login as (props: unknown) => ReactElement)({
+              searchParams: Promise.resolve(new URLSearchParams(search)),
+            }),
+            'LoginBody',
+          ),
+        ),
+      ),
+    cookie,
+  )
+
+/** An account registered through the panel's own page, and its session cookie. */
+async function registered(setup: ReturnType<typeof setUp>, email = 'ada@press.test') {
+  const { cookies } = await posted(() =>
+    actions.registerAccount(
+      setup.login,
+      form({ name: 'Ada', email, password: 'correct-horse-battery', confirm: 'correct-horse-battery' }),
+    ),
+  )
+
+  return jar(cookies)
+}
+
+/** A TOTP code for a secret, now: RFC 6238 with SHA-1 and 30 seconds, as authenticator apps make it. */
+function totp(secret: string): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+  let bits = ''
+
+  for (const char of secret.replace(/=+$/, '').toUpperCase())
+    bits += alphabet.indexOf(char).toString(2).padStart(5, '0')
+
+  const key = Buffer.from(bits.match(/.{8}/g)!.map((byte) => parseInt(byte, 2)))
+  const counter = Buffer.alloc(8)
+
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)))
+
+  const hash = createHmac('sha1', key).update(counter).digest()
+  const offset = hash[hash.length - 1]! & 0xf
+
+  return String((hash.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0')
+}
+
+describe('signing in with email and password', () => {
+  test('sets the session cookie and lands on the panel', async () => {
+    const setup = setUp()
+
+    await registered(setup)
+
+    const { outcome, cookies } = await posted(() =>
+      actions.signInWithPassword(setup.login, form({ email: 'ada@press.test', password: 'correct-horse-battery' })),
+    )
+
+    expect(outcome).toEqual({ to: setup.path })
+    expect(cookies.some((cookie) => cookie.startsWith('better-auth.session_token='))).toBe(true)
+  })
+
+  test('goes back to where the visitor was going', async () => {
+    const setup = setUp()
+
+    await registered(setup)
+
+    const { outcome } = await posted(() =>
+      actions.signInWithPassword(
+        setup.login,
+        form({ email: 'ada@press.test', password: 'correct-horse-battery', to: `${setup.path}/orders?page=2` }),
+      ),
+    )
+
+    expect(outcome).toEqual({ to: `${setup.path}/orders?page=2` })
+  })
+
+  test('a bad password is a field error under the email, and sets nothing', async () => {
+    const setup = setUp()
+
+    await registered(setup)
+
+    const { outcome, cookies } = await posted(() =>
+      actions.signInWithPassword(setup.login, form({ email: 'ada@press.test', password: 'wrong-password-here' })),
+    )
+
+    expect(outcome).toEqual({ errors: { email: ['These credentials do not match our records.'] } })
+    expect(
+      cookies.filter((cookie) => cookie.startsWith('better-auth.session_token=') && !cookie.includes('Max-Age=0')),
+    ).toEqual([])
+  })
+
+  test('an unsafe return path is ignored: the visitor lands on the panel', async () => {
+    const setup = setUp()
+
+    await registered(setup)
+
+    for (const to of ['//evil.test/x', 'https://evil.test', '/\\evil.test', 'javascript:alert(1)']) {
+      const { outcome } = await posted(() =>
+        actions.signInWithPassword(
+          setup.login,
+          form({ email: 'ada@press.test', password: 'correct-horse-battery', to }),
+        ),
+      )
+
+      expect(outcome).toEqual({ to: setup.path })
+    }
+  })
+
+  test('the app limit refuses with 429 before Better Auth is asked', async () => {
+    const asked: unknown[] = []
+    const auth = makeAuth()
+    const panel = definePanel({
+      theme,
+      path: '/limited',
+      resources: [],
+      auth,
+      login: '/limited-login',
+      signInLimit: { attempt: (attempt) => (asked.push(attempt), 30) },
+    })
+
+    expect(panel.Login).toBeFunction()
+
+    const { outcome } = await posted(() =>
+      actions.signInWithPassword('/limited-login', form({ email: 'ada@press.test', password: 'whatever-it-is' })),
+    )
+
+    expect(outcome).toEqual({ refused: 'Too many attempts. Try again in 30 seconds.' })
+    expect(asked).toEqual([{ kind: 'sign-in', email: 'ada@press.test', ip: null }])
+  })
+})
+
+describe('the return path', () => {
+  test('a same-site path is kept, with its search', () => {
+    expect(safeReturn('/admin/orders?page=2')).toBe('/admin/orders?page=2')
+  })
+
+  test('another site, however spelt, is not', () => {
+    for (const to of [
+      '//evil.test',
+      '/\\evil.test',
+      'https://evil.test/admin',
+      'evil.test',
+      '/\t/evil.test',
+      '/\n/evil.test',
+      '',
+    ])
+      expect(safeReturn(to)).toBeNull()
+  })
+})
+
+describe('registering', () => {
+  test('signs the new account in and lands on the panel', async () => {
+    const setup = setUp()
+    const { outcome, cookies } = await posted(() =>
+      actions.registerAccount(
+        setup.login,
+        form({
+          name: 'Ada',
+          email: 'ada@press.test',
+          password: 'correct-horse-battery',
+          confirm: 'correct-horse-battery',
+        }),
+      ),
+    )
+
+    expect(outcome).toEqual({ to: setup.path })
+    expect(cookies.some((cookie) => cookie.startsWith('better-auth.session_token='))).toBe(true)
+  })
+
+  test('with tenancy.register, lands on the page that creates a tenant', async () => {
+    const setup = setUp({ tenancy: true })
+    const { outcome } = await posted(() =>
+      actions.registerAccount(
+        setup.login,
+        form({
+          name: 'Ada',
+          email: 'ada@press.test',
+          password: 'correct-horse-battery',
+          confirm: 'correct-horse-battery',
+        }),
+      ),
+    )
+
+    expect(outcome).toEqual({ to: setup.teams })
+  })
+
+  test('an email already taken, and passwords that differ, are field errors', async () => {
+    const setup = setUp()
+
+    await registered(setup)
+
+    expect(
+      (
+        await posted(() =>
+          actions.registerAccount(
+            setup.login,
+            form({
+              name: 'Ada',
+              email: 'ada@press.test',
+              password: 'correct-horse-battery',
+              confirm: 'correct-horse-battery',
+            }),
+          ),
+        )
+      ).outcome,
+    ).toEqual({ errors: { email: ['An account with this email already exists.'] } })
+    expect(
+      (
+        await posted(() =>
+          actions.registerAccount(
+            setup.login,
+            form({ name: 'Ada', email: 'bo@press.test', password: 'one-password', confirm: 'another' }),
+          ),
+        )
+      ).outcome,
+    ).toEqual({ errors: { confirm: ['The passwords do not match.'] } })
+  })
+})
+
+describe('two-factor', () => {
+  test('a user with it on is sent to the challenge, then signed in by a code', async () => {
+    const setup = setUp()
+    let cookie = await registered(setup)
+
+    // Turned on from the security page: the secret, then the first code.
+    const enabled = await posted(
+      () => actions.enableTwoFactor(setup.path, form({ password: 'correct-horse-battery' })),
+      cookie,
+    )
+    const { secret, recoveryCodes } = (enabled.outcome as { data: { secret: string; recoveryCodes: string[] } }).data
+
+    expect(recoveryCodes.length).toBeGreaterThan(0)
+    cookie = jar(enabled.cookies, cookie)
+    expect(
+      (await posted(() => actions.confirmTwoFactor(setup.path, form({ code: totp(secret) })), cookie)).outcome,
+    ).toEqual({
+      to: `${setup.path}/security`,
+    })
+
+    // Signing in again stops at the challenge, with no session yet.
+    const first = await posted(() =>
+      actions.signInWithPassword(
+        setup.login,
+        form({ email: 'ada@press.test', password: 'correct-horse-battery', to: `${setup.path}/orders` }),
+      ),
+    )
+
+    expect(first.outcome).toEqual({
+      to: `${setup.login}?step=two-factor&to=${encodeURIComponent(`${setup.path}/orders`)}`,
+    })
+
+    const challenge = jar(first.cookies)
+
+    expect(
+      (await posted(() => actions.verifyTwoFactor(setup.login, form({ code: '000000' })), challenge)).outcome,
+    ).toEqual({
+      errors: { code: ['That code is not right.'] },
+    })
+
+    const second = await posted(
+      () => actions.verifyTwoFactor(setup.login, form({ code: totp(secret), to: `${setup.path}/orders` })),
+      challenge,
+    )
+
+    expect(second.outcome).toEqual({ to: `${setup.path}/orders` })
+    expect(
+      second.cookies.some((each) => each.startsWith('better-auth.session_token=') && !each.includes('Max-Age=0')),
+    ).toBe(true)
+
+    // A recovery code works once in its place.
+    const again = await posted(() =>
+      actions.signInWithPassword(setup.login, form({ email: 'ada@press.test', password: 'correct-horse-battery' })),
+    )
+    const recovered = await posted(
+      () => actions.verifyTwoFactor(setup.login, form({ code: recoveryCodes[0]!, method: 'recovery' })),
+      jar(again.cookies),
+    )
+
+    expect(recovered.outcome).toEqual({ to: setup.path })
+  })
+
+  test('the challenge with no sign-in behind it starts again', async () => {
+    const setup = setUp()
+
+    expect((await posted(() => actions.verifyTwoFactor(setup.login, form({ code: '123456' })))).outcome).toEqual({
+      to: setup.login,
+    })
+  })
+})
+
+describe('OAuth', () => {
+  test("the action sends the visitor to the provider's url", async () => {
+    const setup = setUp()
+    const { outcome } = await posted(() => actions.signInWithProvider(setup.login, 'google', form({})))
+    const to = new URL((outcome as { to: string }).to)
+
+    expect(to.origin).toBe('https://accounts.google.com')
+    expect(to.searchParams.get('client_id')).toBe('dummy-id')
+    expect(to.searchParams.get('redirect_uri')).toBe('http://panel.test/api/auth/callback/google')
+  })
+
+  test('a provider the panel did not turn on is refused', async () => {
+    const setup = setUp()
+
+    expect((await posted(() => actions.signInWithProvider(setup.login, 'github', form({})))).outcome).toEqual({
+      refused: '[press] not allowed',
+    })
+  })
+})
+
+describe('a password forgotten', () => {
+  test('mails a link through the app, and answers the same for an unknown email', async () => {
+    const setup = setUp()
+
+    await registered(setup, 'reset@press.test')
+    sent.length = 0
+
+    expect(
+      (await posted(() => actions.requestPasswordReset(setup.login, form({ email: 'reset@press.test' })))).outcome,
+    ).toEqual({
+      to: setup.login,
+    })
+    expect(
+      (await posted(() => actions.requestPasswordReset(setup.login, form({ email: 'nobody@press.test' })))).outcome,
+    ).toEqual({
+      to: setup.login,
+    })
+    expect(sent.map((each) => each.email)).toEqual(['reset@press.test'])
+
+    const token = sent[0]!.url.split('/reset-password/')[1]!.split('?')[0]!
+
+    expect(
+      (
+        await posted(() =>
+          actions.resetPassword(
+            setup.login,
+            form({ token, password: 'a-brand-new-password', confirm: 'a-brand-new-password' }),
+          ),
+        )
+      ).outcome,
+    ).toEqual({ to: setup.login })
+    expect(
+      (
+        await posted(() =>
+          actions.signInWithPassword(
+            setup.login,
+            form({ email: 'reset@press.test', password: 'a-brand-new-password' }),
+          ),
+        )
+      ).outcome,
+    ).toEqual({ to: setup.path })
+  })
+})
+
+describe('the panel', () => {
+  test('a visitor not signed in is sent to the login page, with where they were going', async () => {
+    const setup = setUp()
+
+    expect(await visit(`${setup.path}/orders?page=2`, () => outcomeOf(() => setup.panel.middleware({})))).toEqual({
+      to: `${setup.login}?to=${encodeURIComponent(`${setup.path}/orders?page=2`)}`,
+    })
+  })
+
+  test('a signed-in visitor is let in, and the menu shows them and the security page', async () => {
+    const setup = setUp()
+    const cookie = await registered(setup)
+
+    expect(await visit(setup.path, () => outcomeOf(() => setup.panel.middleware({})), cookie)).toEqual({
+      value: undefined,
+    })
+
+    const shell = (setup.panel.Layout as (props: unknown) => ReactElement<{ user: ReactElement }>)({ children: null })
+    const menu = (await visit(setup.path, () => body(shell.props.user, 'User'), cookie)) as ReactElement<UserMenuProps>
+
+    expect(menu.props.user).toEqual({ name: 'Ada', email: 'ada@press.test' })
+    expect(menu.props.security).toEqual({ href: `${setup.path}/security`, label: 'Security' })
+    expect(menu.props.signOut).toBeFunction()
+  })
+
+  test("the app's own authorize still applies after signed in", async () => {
+    const setup = setUp({ authorize: () => false })
+    const cookie = await registered(setup)
+
+    expect(await visit(setup.path, () => outcomeOf(() => setup.panel.middleware({})), cookie)).toEqual({
+      notFound: true,
+    })
+  })
+
+  test('the login page sends a signed-in visitor on, and offers each method to one who is not', async () => {
+    const setup = setUp()
+    const cookie = await registered(setup)
+
+    expect(await loginPage(setup, '?to=%2Fadmin', cookie)).toEqual({ to: '/admin' })
+
+    const { value } = (await loginPage(setup, '?to=%2F%2Fevil.test')) as { value: SignInProps }
+
+    expect(value.to).toBeNull()
+    expect(value.password?.forgot).toBe(setup.reset)
+    expect(value.register).toBe(setup.register)
+    expect(value.providers?.map((provider) => provider.label)).toEqual(['Continue with Google'])
+    expect(value.passkey).toBeUndefined()
+  })
+
+  test('signing out lands on the login page', async () => {
+    const setup = setUp()
+    const cookie = await registered(setup)
+    const { signOut } = await import('../src/admin/actions')
+
+    expect((await posted(() => signOut(setup.path), cookie)).outcome).toEqual({ to: setup.login })
+  })
+})
+
+describe('a panel without auth', () => {
+  test('keeps its own authorize, user and sign-out, and no security page', async () => {
+    const out: string[] = []
+    const panel = definePanel({
+      theme: bare,
+      path: '/plain',
+      resources: [],
+      authorize: () => true,
+      user: () => ({ name: 'Api User' }),
+      signOut: () => void out.push('out'),
+    })
+
+    expect(await visit('/plain', () => outcomeOf(() => panel.middleware({})))).toEqual({ value: undefined })
+    expect(await visit('/plain/security', () => outcomeOf(() => panel.middleware({})))).toEqual({ notFound: true })
+
+    const shell = (panel.Layout as (props: unknown) => ReactElement<{ user: ReactElement }>)({ children: null })
+    const menu = (await visit('/plain', () => body(shell.props.user, 'User'))) as ReactElement<UserMenuProps>
+
+    expect(menu.props.user).toEqual({ name: 'Api User' })
+    expect(menu.props.security).toBeUndefined()
+
+    const { signOut } = await import('../src/admin/actions')
+
+    expect((await posted(() => signOut('/plain'))).outcome).toEqual({ to: '/' })
+    expect(out).toEqual(['out'])
+  })
+
+  test('a page that is not there says so: its Login is a 404', async () => {
+    const panel = definePanel({ theme: bare, path: '/plain2', resources: [] })
+
+    expect(
+      await visit('/x', () =>
+        outcomeOf(() =>
+          body((panel.Login as (props: unknown) => ReactElement)({ searchParams: Promise.resolve({}) }), 'LoginBody'),
+        ),
+      ),
+    ).toEqual({ notFound: true })
+  })
+})
+
+describe('a panel handed the betterAuth() instance', () => {
+  const at = (more: Record<string, unknown> = {}) =>
+    definePanel({
+      theme,
+      path: `/ba${++panels}`,
+      resources: [],
+      auth: makeAuth(),
+      login: `/ba-login${panels}`,
+      ...more,
+    } as never)
+
+  test('the ways in are what Better Auth has on', () => {
+    const plain = definePanel({
+      theme,
+      path: '/derived-plain',
+      resources: [],
+      auth: makeAuth(),
+      login: '/derived-plain-login',
+    })
+    const all = definePanel({
+      theme,
+      path: '/derived-all',
+      resources: [],
+      auth: makeAuth({ twoFactor: true, passkeys: true, google: true }),
+      login: '/derived-all-login',
+    })
+    const handle = (path: string) => panelAt(path)!.auth!
+
+    expect(plain.Login).toBeFunction()
+    expect(handle('/derived-plain').signIn).toBeFunction()
+    expect(handle('/derived-plain').passkeys).toBeUndefined()
+    expect(handle('/derived-plain').twoFactor).toBeUndefined()
+    expect(handle('/derived-plain').oauth).toBeUndefined()
+    expect(all.Security).toBeFunction()
+    expect(handle('/derived-all').passkeys).toBeObject()
+    expect(handle('/derived-all').twoFactor).toBeObject()
+    expect(handle('/derived-all').oauth?.providers).toEqual([{ id: 'google', label: 'Google' }])
+  })
+
+  test('signInExcept leaves out one Better Auth has on', () => {
+    definePanel({
+      theme,
+      path: '/derived-except',
+      resources: [],
+      auth: makeAuth({ passkeys: true, google: true }),
+      login: '/derived-except-login',
+      signInExcept: ['passkeys', 'oauth'],
+    })
+
+    expect(panelAt('/derived-except')!.auth!.passkeys).toBeUndefined()
+    expect(panelAt('/derived-except')!.auth!.oauth).toBeUndefined()
+    expect(panelAt('/derived-except')!.auth!.signIn).toBeFunction()
+  })
+
+  test.each([
+    ['a trailing slash', { login: '/login/' }, /login is where the app mounted panel\.Login/],
+    [
+      'a register page with sign-up disabled',
+      { auth: makeAuth({ signUp: false }), register: '/no-signup' },
+      /disableSignUp/,
+    ],
+    [
+      'a login page with no way in',
+      {
+        auth: betterAuth({
+          baseURL: 'http://panel.test',
+          secret: 'a-test-secret-that-is-long-enough-to-pass-checks',
+          database: memoryAdapter({ user: [], session: [], account: [], verification: [] }),
+          logger: { disabled: true },
+          plugins: [rscKitCookies()],
+        }),
+      },
+      /no way in: enable emailAndPassword/,
+    ],
+    [
+      'rscKitCookies missing',
+      {
+        auth: betterAuth({
+          baseURL: 'http://panel.test',
+          secret: 'a-test-secret-that-is-long-enough-to-pass-checks',
+          database: memoryAdapter({ user: [], session: [], account: [], verification: [] }),
+          emailAndPassword: { enabled: true },
+          logger: { disabled: true },
+        }),
+      },
+      /rscKitCookies\(\) from '@rsc-kit\/core\/better-auth' LAST/,
+    ],
+    [
+      'rscKitCookies not last',
+      {
+        auth: betterAuth({
+          baseURL: 'http://panel.test',
+          secret: 'a-test-secret-that-is-long-enough-to-pass-checks',
+          database: memoryAdapter({ user: [], session: [], account: [], verification: [], twoFactor: [] }),
+          emailAndPassword: { enabled: true },
+          logger: { disabled: true },
+          plugins: [rscKitCookies(), twoFactorPlugin()],
+        }),
+      },
+      /not last: move it to the end/,
+    ],
+    [
+      'a reset page without sendResetPassword',
+      {
+        auth: betterAuth({
+          baseURL: 'http://panel.test',
+          secret: 'a-test-secret-that-is-long-enough-to-pass-checks',
+          database: memoryAdapter({ user: [], session: [], account: [], verification: [] }),
+          emailAndPassword: { enabled: true },
+          logger: { disabled: true },
+          plugins: [rscKitCookies()],
+        }),
+        resetPassword: '/no-mail',
+      },
+      /sendResetPassword/,
+    ],
+    ['an unknown signInExcept', { signInExcept: ['magic-link'] }, /signInExcept takes/],
+    ['pages without auth', { auth: undefined }, /give auth too/],
+  ])('%s fails at definePanel with [press]', (_, more, said) => {
+    expect(() => at(more)).toThrow(said as RegExp)
+    expect(() => at(more)).toThrow(/^\[press\]/)
+  })
+
+  test('a login page inside the panel fails at definePanel', () => {
+    expect(() =>
+      definePanel({ theme, path: '/inside', resources: [], auth: makeAuth(), login: '/inside/login' }),
+    ).toThrow(/\[press\] definePanel's login page \/inside\/login is a url of the panel/)
+  })
+
+  test('a theme with no sign-in pages fails at definePanel', () => {
+    expect(() =>
+      definePanel({ theme: bare, path: '/themeless', resources: [], auth: makeAuth(), login: '/themeless-login' }),
+    ).toThrow(/draws no sign-in pages/)
+  })
+})
+
+describe("an app's own login, behind its API", () => {
+  /** The app's API, stubbed: what fetch would answer, with no network. */
+  const users = new Map([['ada@press.test', { password: 'correct-horse-battery', name: 'Ada', token: 'tok-ada' }]])
+  const api = async (url: string, init: RequestInit = {}): Promise<Response> => {
+    const path = new URL(url).pathname
+    const body = init.body ? JSON.parse(String(init.body)) : {}
+
+    if (path === '/login') {
+      const user = users.get(body.email)
+
+      return user && user.password === body.password
+        ? Response.json({ token: user.token })
+        : Response.json({ message: 'Invalid credentials' }, { status: 401 })
+    }
+
+    if (path === '/me') {
+      const token = new Headers(init.headers).get('authorization')?.replace('Bearer ', '')
+      const user = [...users.entries()].find(([, each]) => each.token === token)
+
+      return user ? Response.json({ name: user[1].name, email: user[0] }) : new Response(null, { status: 401 })
+    }
+
+    return new Response(null, { status: 404 })
+  }
+
+  /** The adapter an app writes: its API signs in, its own cookie remembers who. */
+  const apiAuth: PanelAuth = {
+    user: async () => {
+      const token = (await cookies()).get('api-session')?.value
+
+      if (!token) return null
+
+      const response = await api('https://api.test/me', { headers: { authorization: `Bearer ${token}` } })
+
+      return response.ok ? ((await response.json()) as { name: string; email: string }) : null
+    },
+    signIn: async ({ email, password }) => {
+      const response = await api('https://api.test/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      })
+
+      if (response.status === 401) return { error: 'wrong-credentials' }
+
+      const { token } = (await response.json()) as { token: string }
+
+      ;(await cookies()).set('api-session', token, { httpOnly: true, sameSite: 'lax', path: '/' })
+    },
+    signOut: async () => (await cookies()).delete('api-session'),
+  }
+
+  const panel = definePanel({ theme, path: '/api-admin', resources: [], auth: apiAuth, login: '/api-login' })
+
+  test('the login page offers the password form and nothing it has not got', async () => {
+    const page = await visit('/api-login', () =>
+      outcomeOf(() =>
+        signInProps(
+          body(
+            (panel.Login as (props: unknown) => ReactElement)({ searchParams: Promise.resolve(new URLSearchParams()) }),
+            'LoginBody',
+          ),
+        ),
+      ),
+    )
+    const { value } = page as { value: SignInProps }
+
+    expect(value.password?.action).toBeFunction()
+    expect(value.password?.forgot).toBeUndefined()
+    expect(value.register).toBeUndefined()
+    expect(value.passkey).toBeUndefined()
+    expect(value.providers).toBeUndefined()
+  })
+
+  test("signing in sets the app's cookie, and the panel lets them in", async () => {
+    const { outcome, cookies: set } = await posted(() =>
+      actions.signInWithPassword('/api-login', form({ email: 'ada@press.test', password: 'correct-horse-battery' })),
+    )
+
+    expect(outcome).toEqual({ to: '/api-admin' })
+    expect(set.some((cookie) => cookie.startsWith('api-session=tok-ada'))).toBe(true)
+    expect(await visit('/api-admin', () => outcomeOf(() => panel.middleware({})), jar(set))).toEqual({
+      value: undefined,
+    })
+  })
+
+  test("a refusal from the API is press's field error", async () => {
+    expect(
+      (
+        await posted(() =>
+          actions.signInWithPassword('/api-login', form({ email: 'ada@press.test', password: 'not-it-at-all' })),
+        )
+      ).outcome,
+    ).toEqual({ errors: { email: ['These credentials do not match our records.'] } })
+  })
+
+  test("an adapter's own message is said instead of press's", async () => {
+    const own = definePanel({
+      theme,
+      path: '/own-words',
+      resources: [],
+      auth: { user: () => null, signIn: () => ({ error: 'wrong-credentials', message: 'Locked.' }) },
+      login: '/own-login',
+    })
+
+    expect(own.Login).toBeFunction()
+    expect(
+      (await posted(() => actions.signInWithPassword('/own-login', form({ email: 'a@b.test', password: 'x' }))))
+        .outcome,
+    ).toEqual({ errors: { email: ['Locked.'] } })
+  })
+
+  test('a visitor not signed in is sent to its login page', async () => {
+    expect(await visit('/api-admin/orders', () => outcomeOf(() => panel.middleware({})))).toEqual({
+      to: `/api-login?to=${encodeURIComponent('/api-admin/orders')}`,
+    })
+  })
+})
+
+describe('a panel already protected, with no login pages', () => {
+  const gateway: PanelAuth = {
+    // A gateway in front - Homeport's, a proxy, SSO - says who in a header.
+    user: async () => {
+      const { headers } = await import('@rsc-kit/core/request')
+      const name = (await headers()).get('x-signed-in-as')
+
+      return name ? { name } : null
+    },
+  }
+  const panel = definePanel({ theme: bare, path: '/behind', resources: [], auth: gateway })
+
+  test('a signed-in visitor is let in and shown in the menu, with no sign-out and no security page', async () => {
+    const signed = (run: () => Promise<unknown>) =>
+      withRequest(new Request('http://panel.test/behind', { headers: { 'x-signed-in-as': 'Ada' } }), () =>
+        withCache(run),
+      )
+
+    expect(await signed(() => outcomeOf(() => panel.middleware({})))).toEqual({ value: undefined })
+
+    const shell = (panel.Layout as (props: unknown) => ReactElement<{ user: ReactElement }>)({ children: null })
+    const menu = (await signed(() => body(shell.props.user, 'User'))) as ReactElement<UserMenuProps>
+
+    expect(menu.props.user).toEqual({ name: 'Ada' })
+    expect(menu.props.signOut).toBeUndefined()
+    expect(menu.props.security).toBeUndefined()
+  })
+
+  test('a visitor not signed in is turned away, not redirected: there is no login page to send them to', async () => {
+    expect(await visit('/behind', () => outcomeOf(() => panel.middleware({})))).toEqual({ notFound: true })
+  })
+
+  test('its Login is a 404', async () => {
+    expect(
+      await visit('/x', () =>
+        outcomeOf(() =>
+          body((panel.Login as (props: unknown) => ReactElement)({ searchParams: Promise.resolve({}) }), 'LoginBody'),
+        ),
+      ),
+    ).toEqual({ notFound: true })
+  })
+})
+
+describe('a panel auth of its own is checked too', () => {
+  const none = (): null => null
+  const done = (): undefined => undefined
+
+  test.each([
+    ['no user()', { auth: {} }, /object of its own with user\(\)/],
+    ['a login page with no way in', { auth: { user: none }, login: '/a2' }, /no way to sign in/],
+    [
+      'a register page with no register()',
+      { auth: { user: none, signIn: done }, login: '/a3', register: '/a3r' },
+      /no register\(\)/,
+    ],
+    [
+      'a reset page with no passwordReset',
+      { auth: { user: none, signIn: done }, login: '/a4', resetPassword: '/a4r' },
+      /no passwordReset/,
+    ],
+    [
+      'a register page with no login page',
+      { auth: { user: none, register: done }, register: '/a5r' },
+      /give login too/,
+    ],
+    ['signInExcept', { auth: { user: none }, signInExcept: ['passkeys'] }, /only what it gives/],
+  ])('%s fails at definePanel with [press]', (_, more, said) => {
+    expect(() => definePanel({ theme, path: `/checked${++panels}`, resources: [], ...more } as never)).toThrow(said)
+  })
+
+  test('an auth written as a class keeps its methods', async () => {
+    class Gate {
+      name = 'Grace'
+      user() {
+        return { name: this.name }
+      }
+    }
+
+    definePanel({ theme, path: '/classy', resources: [], auth: new Gate() })
+
+    expect(await panelAt('/classy')!.auth!.user()).toEqual({ name: 'Grace' })
+  })
+})

@@ -1,0 +1,337 @@
+/**
+ * The Better Auth adapter: a panel handed the app's betterAuth() instance
+ * fills every way in from it. Which ways in there are is Better Auth's own
+ * config - email and password when it is enabled, passkeys and two-factor
+ * when their plugins are installed, a button per social provider - so turning
+ * a method on or off is turning it on or off in Better Auth.
+ *
+ * Nothing here imports better-auth. The app's instance is handed in and press
+ * calls `auth.api.*` on it from the server, with the visitor's headers;
+ * rscKitCookies() puts what it sets on the response.
+ */
+
+import { cache } from '@rsc-kit/core/cache'
+import { headers } from '@rsc-kit/core/request'
+import { refused } from './contract.js'
+import type { AuthError, AuthUser, Done, PanelAuth, PasskeyEntry, Provider, Refused, SignInPages } from './contract.js'
+
+/** The app's `betterAuth()` instance. Typed loosely: its api's shape depends on its plugins. */
+export interface BetterAuthInstance {
+  api: object
+  options: object
+  handler: unknown
+}
+
+/** A way in Better Auth has on that a panel may leave out: `definePanel({ signInExcept: ['passkeys'] })`. */
+export type SignInMethod = 'password' | 'passkeys' | 'two-factor' | 'oauth'
+
+/** Whether it is the app's betterAuth() instance, rather than an auth of the app's own. */
+export function isBetterAuth(auth: unknown): auth is BetterAuthInstance {
+  const it = auth as { api?: { getSession?: unknown }; options?: unknown; handler?: unknown } | null
+
+  return (
+    typeof it === 'object' &&
+    it !== null &&
+    typeof it.api?.getSession === 'function' &&
+    typeof it.options === 'object' &&
+    typeof it.handler === 'function'
+  )
+}
+
+const LABELS: Record<string, string> = {
+  apple: 'Apple',
+  discord: 'Discord',
+  facebook: 'Facebook',
+  github: 'GitHub',
+  gitlab: 'GitLab',
+  google: 'Google',
+  linkedin: 'LinkedIn',
+  microsoft: 'Microsoft',
+  slack: 'Slack',
+  twitter: 'X',
+}
+
+/** A provider's button, named from its id. */
+export function providerOf(id: string): Provider {
+  return { id, label: LABELS[id] ?? id.charAt(0).toUpperCase() + id.slice(1) }
+}
+
+type Endpoint = (context: { body?: unknown; query?: unknown; headers: Headers }) => Promise<unknown>
+
+/** What Better Auth's error said, by its code: INVALID_EMAIL_OR_PASSWORD. Null for anything else thrown. */
+export function codeOf(error: unknown): string | null {
+  const body = (error as { body?: { code?: unknown } } | null)?.body
+
+  return typeof body?.code === 'string' ? body.code : null
+}
+
+const no = (error: AuthError): Refused => ({ error })
+
+/**
+ * Call it, and say a Better Auth refusal as press's: each code in `codes` by
+ * name, any other by `otherwise`. Anything that is not Better Auth's is thrown.
+ */
+async function asked<T>(
+  run: () => Promise<T>,
+  otherwise: AuthError,
+  codes: Record<string, AuthError> = {},
+): Promise<T | Refused> {
+  try {
+    return await run()
+  } catch (error) {
+    const code = codeOf(error)
+
+    if (code === null) throw error
+
+    return no(codes[code] ?? otherwise)
+  }
+}
+
+const PASSWORD_CODES: Record<string, AuthError> = {
+  PASSWORD_TOO_SHORT: 'password-too-short',
+  PASSWORD_TOO_LONG: 'password-too-long',
+  INVALID_EMAIL: 'invalid-email',
+}
+
+/** A change to how one signs in: Better Auth asks for the password, and a fresh session. */
+const SENSITIVE: Record<string, AuthError> = {
+  INVALID_PASSWORD: 'wrong-password',
+  SESSION_EXPIRED: 'sign-in-again',
+  SESSION_NOT_FRESH: 'sign-in-again',
+}
+
+type Session = { user?: AuthUser & { twoFactorEnabled?: boolean | null } } | null
+
+/**
+ * A panel's auth from the app's betterAuth() instance: each way in on when
+ * Better Auth has it on, less any in `except`. Checked against the pages the
+ * panel mounts, each error naming its fix.
+ */
+export function fromBetterAuth(
+  auth: BetterAuthInstance,
+  pages: SignInPages,
+  except: readonly SignInMethod[] = [],
+): PanelAuth {
+  const settings = auth.options as {
+    plugins?: readonly { id?: unknown }[]
+    emailAndPassword?: { enabled?: boolean; disableSignUp?: boolean; sendResetPassword?: unknown }
+    socialProviders?: Record<string, unknown>
+  }
+  const plugins = (settings.plugins ?? []).map((plugin) => plugin.id)
+  const off = new Set(except)
+
+  for (const method of except) {
+    if (!['password', 'passkeys', 'two-factor', 'oauth'].includes(method))
+      throw new Error(
+        `[press] definePanel's signInExcept takes 'password', 'passkeys', 'two-factor' or 'oauth', not ${JSON.stringify(method)}`,
+      )
+  }
+
+  if (plugins.at(-1) !== 'rsc-kit-cookies')
+    throw new Error(
+      plugins.includes('rsc-kit-cookies')
+        ? `[press] rscKitCookies() is in betterAuth's plugins but not last: move it to the end, so it passes on what the others set`
+        : `[press] betterAuth() needs rscKitCookies() from '@rsc-kit/core/better-auth' LAST in its plugins, or a sign-in's cookie never reaches the browser`,
+    )
+
+  const password = settings.emailAndPassword?.enabled === true && !off.has('password')
+  const keys = plugins.includes('passkey') && !off.has('passkeys')
+  const two = plugins.includes('two-factor') && password && !off.has('two-factor')
+  const providers = off.has('oauth')
+    ? []
+    : Object.entries(settings.socialProviders ?? {})
+        .filter(([, provider]) => provider && (provider as { enabled?: boolean }).enabled !== false)
+        .map(([id]) => providerOf(id))
+  const reset = password && typeof settings.emailAndPassword?.sendResetPassword === 'function'
+
+  if (pages.login && !password && !keys && providers.length === 0)
+    throw new Error(
+      `[press] the panel has a login page and betterAuth() no way in: enable emailAndPassword, add passkey() from '@better-auth/passkey', or a socialProviders entry`,
+    )
+
+  if (pages.register && (!password || settings.emailAndPassword?.disableSignUp))
+    throw new Error(
+      !password
+        ? `[press] the panel's register page signs up with a password: enable betterAuth({ emailAndPassword: { enabled: true } }), or leave register out - an OAuth sign-in makes the account itself`
+        : `[press] the panel has a register page and betterAuth({ emailAndPassword: { disableSignUp: true } }): leave register out, or let people sign up`,
+    )
+
+  if (pages.resetPassword && !reset)
+    throw new Error(
+      `[press] the panel's reset page mails a link: give betterAuth({ emailAndPassword: { sendResetPassword } }) the function that sends it`,
+    )
+
+  /** auth.api[name], called as this visitor. */
+  const call = async <T = unknown>(name: string, context: { body?: unknown; query?: unknown } = {}): Promise<T> => {
+    const found = (auth.api as Record<string, unknown>)[name]
+
+    if (typeof found !== 'function') throw new Error(`[press] auth.api.${name} is not there: is its plugin installed?`)
+
+    return (await (found as Endpoint)({ ...context, headers: await headers() })) as T
+  }
+  /** The session, looked up once a request however many parts ask. */
+  const session = cache(async (_: BetterAuthInstance) => call<Session>('getSession'))
+
+  return {
+    user: async () => {
+      const user = (await session(auth))?.user
+
+      return user ? { name: user.name, email: user.email ?? null, image: user.image ?? null } : null
+    },
+    signOut: async () => void (await call('signOut')),
+    ...(password
+      ? {
+          signIn: async ({ email, password, remember }) => {
+            const answer = await asked(
+              () =>
+                call<{ twoFactorRedirect?: boolean }>('signInEmail', {
+                  body: { email, password, rememberMe: remember },
+                }),
+              'wrong-credentials',
+              { EMAIL_NOT_VERIFIED: 'email-not-verified' },
+            )
+
+            if (refused(answer)) return answer
+
+            return answer?.twoFactorRedirect ? { twoFactor: true as const } : undefined
+          },
+          register: async ({ name, email, password }) => {
+            const answer = await asked(
+              () => call<{ token?: string | null }>('signUpEmail', { body: { name, email, password } }),
+              'email-taken',
+              PASSWORD_CODES,
+            )
+
+            if (refused(answer)) return answer
+
+            // No session: the account waits for its email to be verified.
+            return answer?.token ? undefined : { verifyEmail: true as const }
+          },
+        }
+      : {}),
+    ...(reset
+      ? {
+          passwordReset: {
+            request: async (email, page) => {
+              // The same answer whether the email has an account.
+              await asked(() => call('requestPasswordReset', { body: { email, redirectTo: page } }), 'invalid-email')
+            },
+            reset: async (token, newPassword): Promise<Done> => {
+              const answer = await asked(
+                () => call('resetPassword', { body: { newPassword, token } }),
+                'invalid-token',
+                PASSWORD_CODES,
+              )
+
+              return refused(answer) ? answer : undefined
+            },
+          },
+        }
+      : {}),
+    ...(two
+      ? {
+          twoFactor: {
+            enabled: async () => (await session(auth))?.user?.twoFactorEnabled === true,
+            verify: async ({ code, recovery, trust }): Promise<Done> => {
+              const answer = await asked(
+                () => call(recovery ? 'verifyBackupCode' : 'verifyTOTP', { body: { code, trustDevice: trust } }),
+                'wrong-code',
+                // Whose sign-in this is lives in a cookie Better Auth set: gone or used up.
+                { INVALID_TWO_FACTOR_COOKIE: 'expired' },
+              )
+
+              return refused(answer) ? answer : undefined
+            },
+            enable: async (given) => {
+              const answer = await asked(
+                () =>
+                  call<{ totpURI: string; backupCodes: string[] }>('enableTwoFactor', {
+                    body: { password: given },
+                  }),
+                'wrong-password',
+                SENSITIVE,
+              )
+
+              if (refused(answer)) return answer
+
+              const { totpURI, backupCodes } = answer
+
+              return {
+                uri: totpURI,
+                secret: new URL(totpURI).searchParams.get('secret') ?? '',
+                recoveryCodes: backupCodes,
+              }
+            },
+            confirm: async (code): Promise<Done> => {
+              const answer = await asked(() => call('verifyTOTP', { body: { code } }), 'wrong-code')
+
+              return refused(answer) ? answer : undefined
+            },
+            disable: async (given): Promise<Done> => {
+              const answer = await asked(
+                () => call('disableTwoFactor', { body: { password: given } }),
+                'wrong-password',
+                SENSITIVE,
+              )
+
+              return refused(answer) ? answer : undefined
+            },
+          },
+        }
+      : {}),
+    ...(keys
+      ? {
+          passkeys: {
+            signInOptions: () => call('generatePasskeyAuthenticationOptions'),
+            signIn: async (response): Promise<Done> => {
+              const answer = await asked(
+                () => call('verifyPasskeyAuthentication', { body: { response } }),
+                'passkey-failed',
+              )
+
+              return refused(answer) ? answer : undefined
+            },
+            addOptions: async () => {
+              const user = (await session(auth))?.user
+
+              return asked(
+                () => call('generatePasskeyRegistrationOptions', { query: { name: user?.email ?? undefined } }),
+                'sign-in-again',
+              )
+            },
+            add: async (response, name): Promise<Done> => {
+              const answer = await asked(
+                () => call('verifyPasskeyRegistration', { body: { response, ...(name ? { name } : {}) } }),
+                'passkey-failed',
+              )
+
+              return refused(answer) ? answer : undefined
+            },
+            list: async () => (await call<PasskeyEntry[] | null>('listPasskeys')) ?? [],
+            remove: async (id) => void (await call('deletePasskey', { body: { id } })),
+          },
+        }
+      : {}),
+    ...(providers.length > 0
+      ? {
+          oauth: {
+            providers,
+            start: async (provider, back) => {
+              const answer = await call<{ url?: string }>('signInSocial', {
+                body: {
+                  provider,
+                  callbackURL: back.to,
+                  newUserCallbackURL: back.newUser,
+                  errorCallbackURL: back.error,
+                },
+              })
+
+              if (!answer?.url) throw new Error(`[press] Better Auth gave no url to sign in with ${provider}`)
+
+              return answer.url
+            },
+          },
+        }
+      : {}),
+  }
+}

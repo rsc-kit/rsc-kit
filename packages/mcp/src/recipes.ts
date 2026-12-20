@@ -1305,7 +1305,9 @@ CSRF token (a cross-site POST is refused by Sec-Fetch-Site).
   currentSession = cache(async () => auth.api.getSession({ headers: await
   headers() })) with cache from @rsc-kit/core/cache (once per request,
   middleware included - React's cache() is not).
-- A press panel asks the app's login: definePanel({ authorize, user, signOut }).
+- A press panel draws its own sign-in pages from the instance itself:
+  definePanel({ auth, login: '/login' }) (how_to press-auth), or asks the app's
+  login: definePanel({ authorize, user, signOut }).
 
 **RATE LIMITS**: the app owns a small limiter (guides/rate-limiting: a
 src/lib/rate-limit.ts with limiter(most, windowMs, store?) over a bounded
@@ -3121,6 +3123,7 @@ its own: where the data lives, who may see it, whose it is. Full guides:
 admin, admin-plugins. There is no @rsc-kit/admin any more - do not import it.
   @rsc-kit/press          defineResource, memorySource, perTenant, definePlugin, types
   @rsc-kit/press/admin    definePanel, resourceParams, recordParams, listSearch, pluginsSearch, AdminTheme
+  @rsc-kit/press/auth     PanelAuth (types) - sign-in pages: definePanel({ auth, login }) (how_to press-auth)
   @rsc-kit/press/forms    defineBlueprint - a form defined once, drawn in pages and panels (how_to blueprints)
   @rsc-kit/press/pages    definePages - pages an editor builds from blocks (how_to pages)
   @rsc-kit/press/shadcn   shadcn (the theme; it draws panels and public forms)
@@ -3371,6 +3374,10 @@ export const panel = definePanel({
   plugins: [auditLog()],
 })
 \`\`\`
+SIGN-IN PAGES: how_to press-auth. auth is OPTIONAL - without it the panel
+keeps its own authorize/user/signOut. definePanel({ auth, login: '/login' })
+with the app's betterAuth() instance draws the login page from Better Auth's
+own config; an object { user(), signIn?, ... } is an auth of the app's own.
 TENANT IN THE URL: path: '/[team]/admin' with tenancy: { tenants, param:
 'team' } (no current/switch) mounts the panel under src/app/[team]/admin/ -
 /acme/admin is Acme's. The url's team is a claim: one not in tenants() is a
@@ -3451,6 +3458,149 @@ id, change, values?, tenant }; a plugin that throws is logged and never fails
 the save. Export a function of options returning the plugin. Publish with
 @rsc-kit/press and react as PEER dependencies and the npm keyword
 rsc-kit-admin-plugin.`,
+  },
+  {
+    topic: 'press-auth',
+    summary:
+      'Press login and sign-in pages: Better Auth in four files (login, register, passkeys, OAuth, two-factor), a login on your own API, or none behind a gateway',
+    body: `A press panel's auth says who is signed in and what ways in there are; press
+draws a page for each way in (guides/admin/sign-in). auth is OPTIONAL - a
+panel without it keeps its own authorize/user/signOut exactly as before, and
+its resources keep whatever data source they had (press adds NO database or
+ORM).
+
+BETTER AUTH IN FOUR FILES - copy these verbatim:
+
+\`\`\`ts
+// src/lib/auth.ts
+import { betterAuth } from 'better-auth'
+import { rscKitCookies } from '@rsc-kit/core/better-auth'
+import { db } from './db'
+
+export const auth = betterAuth({
+  database: db,
+  emailAndPassword: { enabled: true },
+  plugins: [rscKitCookies()], // always last
+})
+\`\`\`
+
+\`\`\`ts
+// src/app/api/auth/[...all]/route.ts
+import { auth } from '../../../../lib/auth'
+
+export const GET = (request: Request) => auth.handler(request)
+export const POST = GET
+\`\`\`
+
+\`\`\`ts
+// src/app/login/page.tsx
+import { panel } from '../../admin/panel'
+
+export default panel.Login
+\`\`\`
+
+\`\`\`ts
+// src/admin/panel.ts
+import { definePanel } from '@rsc-kit/press/admin'
+import { shadcn } from '@rsc-kit/press/shadcn'
+import { auth } from '../lib/auth'
+
+export const panel = definePanel({
+  theme: shadcn,
+  resources: [products],
+  auth,                 // THE betterAuth() INSTANCE ITSELF - no wrapper
+  login: '/login',
+})
+\`\`\`
+
+GOTCHAS:
+- rscKitCookies() MUST BE LAST in betterAuth's plugins - it hands the cookies
+  the plugins before it set to the response. Missing or not last, definePanel
+  throws a [press] error saying so.
+- THE CATCH-ALL ROUTE src/app/api/auth/[...all]/route.ts IS REQUIRED: OAuth
+  comes back to /api/auth/callback/... and a reset link goes through
+  /api/auth/reset-password/... - Better Auth's own endpoints. Press cannot see
+  routes, so a missing one is only a 404 at runtime.
+- login/register/resetPassword are mounted OUTSIDE the panel's path (inside
+  throws at definePanel). Mount each path you give - press cannot see routes.
+
+MORE PAGES, one line each, each OPTIONAL:
+  definePanel({ auth, login: '/login', register: '/register', resetPassword: '/reset-password' })
+  src/app/register/page.tsx        export default panel.Register
+  src/app/reset-password/page.tsx  export default panel.ResetPassword
+  src/app/admin/security/page.tsx  export default panel.Security   (INSIDE the panel; two-factor + passkeys)
+
+METHODS COME FROM BETTER AUTH'S OWN CONFIG - there is no second list. Toggle a
+method by toggling it in betterAuth():
+  emailAndPassword: { enabled: true }          login form; sign-up page with register
+  emailAndPassword.sendResetPassword           "Forgot your password?" with resetPassword
+  emailAndPassword.disableSignUp: true         no sign-up (a register path then throws)
+  passkey() from '@better-auth/passkey'        passkey button + security page
+  socialProviders: { google: { clientId, clientSecret } }   a Google button
+  twoFactor() from 'better-auth/plugins'       code after the password; issuer = its issuer or appName
+
+\`\`\`ts
+import { twoFactor } from 'better-auth/plugins'
+import { passkey } from '@better-auth/passkey'
+
+export const auth = betterAuth({
+  database: db,
+  appName: 'Acme',
+  emailAndPassword: {
+    enabled: true,
+    sendResetPassword: async ({ user, url }) => mail(user.email, 'Reset your password', url),
+  },
+  socialProviders: {
+    google: { clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET! },
+  },
+  plugins: [twoFactor(), passkey(), rscKitCookies()],   // rscKitCookies LAST
+})
+\`\`\`
+
+Hide one Better Auth has on from this panel only: signInExcept: ['passkeys']
+('password' | 'passkeys' | 'two-factor' | 'oauth'). A page with nothing
+behind it throws at definePanel naming the fix (login with no way in, register
+with sign-up off, resetPassword without sendResetPassword).
+
+WHAT THE PANEL DOES: a visitor not signed in is SENT TO THE LOGIN PAGE WITH
+?to= (same-site paths only; //evil.test is dropped); authorize = signed in AND
+the app's own authorize if given; user/signOut default to the session's
+(sign-out lands on the login page). After registering: tenancy.register.path
+if the panel has one, else the panel. Every form posts to a server action;
+only a passkey runs in the browser, loaded on click, with NO Better Auth
+client. Better Auth's own rate limiter does NOT count auth.api calls from
+actions - use signInLimit: { attempt: ({ kind, email, ip }) => secondsToWait,
+succeeded? } (a positive answer is a 429 with retryAfter).
+
+YOUR OWN API - an object, import type { PanelAuth } from '@rsc-kit/press/auth'.
+user() is the only member required; each other is a way in and the login
+page offers only the ones given:
+
+\`\`\`ts
+export const apiAuth: PanelAuth = {
+  user: async () => {
+    const token = (await cookies()).get('session')?.value
+    if (!token) return null
+    const response = await fetch(\`\${API}/me\`, { headers: { authorization: \`Bearer \${token}\` } })
+    return response.ok ? response.json() : null
+  },
+  signIn: async ({ email, password }) => {
+    const response = await fetch(\`\${API}/login\`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }) })
+    if (response.status === 401) return { error: 'wrong-credentials' }   // or { error, message }
+    ;(await cookies()).set('session', (await response.json()).token, { httpOnly: true, secure: true, sameSite: 'lax', path: '/' })
+  },
+  signOut: async () => (await cookies()).delete('session'),
+}
+definePanel({ theme: shadcn, resources, auth: apiAuth, login: '/login' })
+\`\`\`
+Other members: register, passwordReset { request, reset }, twoFactor { enabled,
+verify, enable, confirm, disable }, passkeys { signInOptions, signIn,
+addOptions, add, list, remove }, oauth { providers, start }. cookies() is from
+@rsc-kit/core/request; every member runs on the server.
+
+ALREADY PROTECTED (a gateway, proxy or SSO in front): auth: { user } and NO
+login - a visitor not signed in is turned away with a 404, not redirected, and
+panel.Login is a 404; mount no sign-in pages.`,
   },
   {
     topic: 'blueprints',

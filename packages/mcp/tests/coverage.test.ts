@@ -1125,6 +1125,11 @@ const FACTS: Fact[] = [
     guide: /## Checked with the server as fields are left/,
   },
   {
+    fact: "a press form checks a list's rows in the browser, each row field's refusal keyed lines.0.sku as the server keys it, and a select of several under its own name",
+    recipe: /A\nlist's \(repeater's\) rows too[\s\S]*lines\.0\.sku - the key the server's refusal has/,
+    guide: /A list's rows are checked too[\s\S]*`lines\.0\.sku`/,
+  },
+  {
     fact: '@rsc-kit/core needs react and react-dom 19.3 or newer, where ViewTransition arrived',
     recipe: /React 19\.3 is @rsc-kit\/core's floor/,
     guide: /React 19\.3 or later and Vite 8 are peer dependencies/,

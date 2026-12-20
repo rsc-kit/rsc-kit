@@ -15,7 +15,7 @@ import type { FormProps } from '../src/admin/theme'
 import { defineBlueprint } from '../src/forms/blueprint'
 import type { FormProps as BlueprintProps, FormsTheme } from '../src/forms/theme'
 import { memorySource } from '../src/memory'
-import { browserChecks, defineResource } from '../src/resource'
+import { browserChecks, defineResource, fieldsOf, parse } from '../src/resource'
 import type { Field } from '../src/resource'
 import { browserCheck } from '../src/shadcn/browser-check'
 import { theme } from './theme'
@@ -267,5 +267,92 @@ describe('the browser checks', () => {
     )
 
     expect(((await failing['~standard'].validate({})) as { issues?: unknown }).issues).toBeUndefined()
+  })
+  describe("a list's rows", () => {
+    const order = z.object({
+      title: z.string().min(2),
+      tags: z.array(z.enum(['new', 'sale'])).max(1),
+      lines: z
+        .array(
+          z.object({
+            sku: z.string().regex(/^[A-Z]{3}$/),
+            quantity: z.number().int().min(1),
+            gift: z.boolean(),
+            note: z.string(),
+          }),
+        )
+        .max(2),
+    })
+    const fields = fieldsOf(order, { lines: { fields: { note: { type: 'textarea' } } } })
+    const form = {
+      title: 'Order',
+      'lines.0.type': 'row',
+      'lines.0.sku': 'ABC',
+      'lines.0.quantity': '2',
+      'lines.0.note': 'ok',
+      'lines.1.type': 'row',
+      'lines.1.sku': 'abc',
+      'lines.1.quantity': '0',
+      'lines.1.note': '',
+    }
+    const run = async (values: Record<string, string | string[]>) => {
+      const { issues } = (await browserCheck(
+        browserChecks(order, fields, false)!,
+        () => posted(values),
+        fields,
+        english,
+      )['~standard'].validate({})) as { issues?: { message: string; path: PropertyKey[] }[] }
+
+      return Object.fromEntries((issues ?? []).map((issue) => [issue.path.join('.'), issue.message]))
+    }
+
+    test('are sent as the row fields the browser can check, without required', () => {
+      const lines = browserChecks(order, fields, false)!.schema.properties.lines as {
+        maxItems?: number
+        items: { properties: Record<string, unknown>; required?: unknown }
+      }
+
+      expect(lines.maxItems).toBe(2)
+      expect(Object.keys(lines.items.properties).sort()).toEqual(['gift', 'note', 'quantity', 'sku'])
+      expect(lines.items.required).toBeUndefined()
+    })
+
+    test('are refused under the row field, keyed as the server keys it', async () => {
+      const browser = await run(form)
+
+      expect(browser).toEqual({
+        'lines.1.sku': 'This value is not valid.',
+        'lines.1.quantity': 'Must be 1 or more.',
+      })
+
+      const server = await parse({ schema: order, fields }, posted(form), { current: null })
+
+      expect(server.ok).toBe(false)
+      for (const key of Object.keys(browser)) expect(Object.keys((server as { errors: object }).errors)).toContain(key)
+    })
+
+    test("check the list's count and a several-pick select's under the field itself", async () => {
+      const three = {
+        ...form,
+        'lines.1.sku': 'DEF',
+        'lines.1.quantity': '1',
+        'lines.2.type': 'row',
+        'lines.2.sku': 'GHI',
+        'lines.2.quantity': '1',
+        tags: ['new', 'sale'],
+      }
+
+      expect(await run(three)).toEqual({
+        lines: 'Choose at most 2.',
+        tags: 'Choose at most 1.',
+      })
+    })
+
+    test('pass rows the schema passes, and an empty row field the server may still require', async () => {
+      expect(await run({ ...form, 'lines.1.sku': 'DEF', 'lines.1.quantity': '3' })).toEqual({})
+      expect(await run({ title: 'Order', 'lines.0.type': 'row', 'lines.0.sku': '', 'lines.0.quantity': '' })).toEqual(
+        {},
+      )
+    })
   })
 })

@@ -8250,6 +8250,7 @@ function typecheckPlugin(): Plugin {
  */
 export const SERVER_ONLY: Record<string, string> = {
   request: 'request',
+  betterAuth: 'better-auth',
   redirect: 'redirect',
   revalidate: 'revalidate',
   flash: 'flash',

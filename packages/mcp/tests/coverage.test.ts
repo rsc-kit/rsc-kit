@@ -1048,10 +1048,9 @@ const FACTS: Fact[] = [
     guide: /What was typed comes back with a refusal, in `data`/,
   },
   {
-    fact: "rsc-kit has no login of its own: ideal-auth over cookies() for a JS-only app, Better Auth mounted at api/auth/[...all] with returnHeaders and passSetCookies() in an action, a backend's own login behind Laravel or Go",
-    recipe: /passSetCookies\(result\.headers\.getSetCookie\(\)\)[\s\S]*WITHOUT IT THE SESSION COOKIE IS LOST/,
-    guide:
-      /Ask for the headers with `returnHeaders: true`, and hand its\ncookies to the response with `passSetCookies\(\)`/,
+    fact: 'rsc-kit has no login of its own: Better Auth with rscKitCookies() from @rsc-kit/core/better-auth listed last, so auth.api.signInEmail() in an action sets the session cookie with nothing passed by hand',
+    recipe: /rscKitCookies from\n  @rsc-kit\/core\/better-auth, LISTED LAST/,
+    guide: /Add `rscKitCookies\(\)` last in its\nplugins/,
   },
   {
     fact: 'a stylesheet importing Tailwind needs an @source covering the app tree, and the build warns when no stylesheet has one',

@@ -160,7 +160,6 @@ export function defineBlueprint(definition: SchemaBlueprintDefinition<FormSchema
   const precognitive = precognitiveChecked(`[forms] the blueprint ${name}`, definition.precognitive)
   const overrides = (definition.fields ?? {}) as Record<string, FieldOverride | undefined>
   const schema = definition.form
-  const editSchema = schema
 
   const create: BlueprintParts['create'] = definition.handle
     ? async (values, context) => definition.handle!(values as never, context)
@@ -169,7 +168,7 @@ export function defineBlueprint(definition: SchemaBlueprintDefinition<FormSchema
     ? async (values, key, context) => definition.update!(values as never, key, context)
     : null
 
-  const drawn: { create?: Field[]; edit?: Field[] } = {}
+  const drawn: { create?: Field[] } = {}
 
   const trapped = (fields: Field[]): Field[] => {
     if (definition.honeypot !== false && fields.some((field) => field.name === HONEYPOT)) {
@@ -185,10 +184,6 @@ export function defineBlueprint(definition: SchemaBlueprintDefinition<FormSchema
     if (drawn.create) return drawn.create
 
     return (drawn.create = trapped(fieldsOf(schema, overrides)))
-  }
-
-  function editFields(): Field[] {
-    return (drawn.edit ??= createFields())
   }
 
   // The fields are known now, so a section or a check naming one the form
@@ -214,12 +209,8 @@ export function defineBlueprint(definition: SchemaBlueprintDefinition<FormSchema
   registerForm({
     name,
     schema,
-    editSchema,
     get fields() {
       return createFields()
-    },
-    get editFields() {
-      return editFields()
     },
     create,
     update,
@@ -264,8 +255,8 @@ export function defineBlueprint(definition: SchemaBlueprintDefinition<FormSchema
     // Facts and editing settled here, as the save settles them. Without
     // facts to ask for, the form is drawn at once.
     const draw = (facts: Facts) => {
-      const fields = settled(editing ? editFields() : createFields(), { editing, facts })
-      const checks = browserChecks(editing ? editSchema : schema, editing ? editable(fields) : fields, editing)
+      const fields = settled(createFields(), { editing, facts })
+      const checks = browserChecks(schema, editing ? editable(fields) : fields, editing)
 
       return (
         <Draw
@@ -301,12 +292,8 @@ export function defineBlueprint(definition: SchemaBlueprintDefinition<FormSchema
     [BLUEPRINT]: true,
     name,
     schema,
-    editSchema,
     get fields() {
       return createFields()
-    },
-    get editFields() {
-      return editFields()
     },
     relations,
     sections,

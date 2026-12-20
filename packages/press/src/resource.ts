@@ -739,11 +739,8 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   columns: Column[]
   filters: Filter[]
   schema: Schema
-  /** The create form's fields. */
+  /** The form's fields, for a create and an edit alike. */
   fields: Field[]
-  /** The edit form's. */
-  editFields: Field[]
-  editSchema: FormSchema
   /** Headings over the form's fields; empty for one plain list. */
   sections: FormSection[]
   /** The create form one section at a time, and whether Next asks the server. */
@@ -988,7 +985,6 @@ export function defineResource<Row>() {
 
     const overrides = (definition.fields ?? {}) as Overrides
     const schema = blueprint ? blueprint.schema : ((definition.form as FormSchema | undefined) ?? NO_FIELDS)
-    const editSchema = blueprint ? blueprint.editSchema : schema
 
     const drawn: { create?: Field[]; filters?: Filter[] } = {}
     const createFields = (): Field[] => {
@@ -996,7 +992,6 @@ export function defineResource<Row>() {
 
       return (drawn.create ??= fieldsOf(schema, overrides))
     }
-    const editFields = (): Field[] => (blueprint ? blueprint.editFields : createFields())
     const filters = (): Filter[] =>
       (drawn.filters ??= (definition.filters ?? []).map((declared): Filter => {
         const said: FilterDefinition<Row> =
@@ -1249,10 +1244,6 @@ export function defineResource<Row>() {
       get fields() {
         return createFields()
       },
-      get editFields() {
-        return editFields()
-      },
-      editSchema,
       sections,
       steps,
       precognitive,

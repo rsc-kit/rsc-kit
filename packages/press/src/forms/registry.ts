@@ -4,9 +4,7 @@ import type { Facts } from '../conditions.js'
 export interface FormHandle {
   name: string
   schema: FormSchema
-  editSchema: FormSchema
   fields: Field[]
-  editFields: Field[]
   create: ((values: Record<string, unknown>, context: SourceContext) => Promise<unknown>) | null
   update: ((values: Record<string, unknown>, key: string, context: SourceContext) => Promise<unknown>) | null
   redirect: string | null

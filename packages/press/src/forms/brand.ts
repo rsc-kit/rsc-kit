@@ -10,14 +10,10 @@ export const BLUEPRINT = Symbol.for('@rsc-kit/press.blueprint')
 export interface BlueprintParts {
   readonly [BLUEPRINT]: true
   name: string
-  /** What a create is checked against. */
+  /** What a create and an update are checked against. */
   schema: FormSchema
-  /** What an update is checked against. */
-  editSchema: FormSchema
-  /** The create form's fields. Throws for a blueprint that cannot create. */
+  /** The form's fields. */
   readonly fields: Field[]
-  /** The edit form's fields. Throws for a blueprint that cannot update. */
-  readonly editFields: Field[]
   /** The resources its relation fields name. */
   relations: string[]
   /** Headings over its fields, which a resource drawing it uses unless it says its own. */

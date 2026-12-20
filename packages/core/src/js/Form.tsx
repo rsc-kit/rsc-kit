@@ -97,8 +97,8 @@ type Paths<T, D extends number = 3> = [D] extends [never]
       : never
 
 /**
- * What an action takes, read off the action: a generated stub's typed overload,
- * or the input of one built with `createActionClient().input(schema)`. Unknown
+ * What an action takes, read off the action: the input of one built with
+ * `createActionClient().input(schema)`, or a typed parameter of the app's own. Unknown
  * when it does not say - a url, or a function of a FormData - and then nothing
  * is claimed about its fields.
  */
@@ -106,11 +106,9 @@ type InputOfAction<A> = [A] extends [never]
   ? unknown // `action={signup as never}`: a cast says nothing about the input
   : 0 extends 1 & A
     ? unknown // any
-    : A extends { (input: infer I): Promise<unknown>; (form: FormData): Promise<unknown> }
+    : A extends (input: infer I) => Promise<unknown>
       ? Described<I>
-      : A extends (input: infer I) => Promise<unknown>
-        ? Described<I>
-        : unknown
+      : unknown
 
 /** An action's parameter, without the FormData a form posts it as; unknown if that was all it said. */
 type Described<I> = [Exclude<I, FormData | undefined>] extends [never] ? unknown : Exclude<I, FormData | undefined>
@@ -120,8 +118,8 @@ declare const NAMES: unique symbol
 /**
  * A form's FormData, naming its fields.
  *
- * For an action the app writes that takes a form and passes it on - to a stub
- * whose parameters are plain strings, say - which says nothing of its fields to
+ * For an action the app writes that takes a form and passes it on - to a
+ * function whose parameters are plain strings, say - which says nothing of its fields to
  * anything reading its type. Declared on the parameter, where the names live
  * with the code that reads them:
  *
@@ -334,12 +332,10 @@ type RefusalOf<A> = A extends (...args: never[]) => Promise<infer R>
 
 /**
  * What the action resolves with, for `onSuccess`: its ActionResult, whoever
- * wrote it. Read off the first signature, where a stub has two - its last also
- * says Promise<void>, which is what lets it be a plain <form action>, and
- * awaited would read void into the result. Unknown for a url.
+ * wrote it. Unknown for a url.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type SuccessOf<A> = A extends { (...args: any[]): Promise<infer R>; (...args: any[]): unknown } ? Succeeded<R> : unknown
+type SuccessOf<A> = A extends (...args: any[]) => Promise<infer R> ? Succeeded<R> : unknown
 
 /**
  * An ActionResult as onSuccess sees it: what the action returned, or - when it
@@ -749,7 +745,7 @@ function trapOf(formData: FormData, data: Record<string, unknown>): [string, For
 
 /**
  * Actions that answered a check with "cannot be checked", so no form asks
- * them again. By reference: a stub bound in render is a new one each time,
+ * them again. By reference: an action bound in render is a new one each time,
  * and each form also remembers for itself.
  */
 const uncheckable = new WeakSet<object>()
@@ -871,7 +867,7 @@ export default function Form<
   const submits = useRef(0)
   // The newest submit whose answer has been shown - see handleSubmit.
   const answered = useRef(0)
-  // Read when a check runs rather than closed over: a stub bound in render
+  // Read when a check runs rather than closed over: an action bound in render
   // is a new function every time, and a check rebuilt with it would rebuild
   // touch, and with it the context every useField below subscribes through.
   const current = useRef({ action, schema: given, transform, precognitive })

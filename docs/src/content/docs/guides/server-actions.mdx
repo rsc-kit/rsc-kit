@@ -195,7 +195,7 @@ a page fixed cannot reach the handler unchecked:
 export const deletePost = authed
   .args(z.tuple([z.string()]))
   .use(async ({ args, ctx, next }) => {
-    if (!(await ownsPost(ctx.user, args?.[0]))) throw new ServerAuthorizationError();
+    if (!(await ownsPost(ctx.user, args?.[0]))) refuse('Not allowed.', undefined, { status: 403 });
 
     return next({ ctx });
   })

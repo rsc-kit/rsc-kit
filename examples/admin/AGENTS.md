@@ -172,14 +172,14 @@ build, warns in dev, and answers 404:
 
 ```ts
 'use server'
-import { createActionClient } from '@rsc-kit/core/action'
+import { createActionClient, refuse } from '@rsc-kit/core/action'
 
 const client = createActionClient()
 
 export const authed = client.use(async ({ next }) => {
   const user = await currentUser()
 
-  if (!user) throw new ServerAuthenticationError()
+  if (!user) refuse('Sign in first.', undefined, { status: 401 })
 
   return next({ ctx: { user } })
 })

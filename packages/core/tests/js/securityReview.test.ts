@@ -73,9 +73,7 @@ function engine() {
       asked.push(component)
 
       if (!signedIn) {
-        const error = new Error('no')
-        error.name = 'ServerAuthorizationError'
-        throw error
+        throw Object.assign(new Error('no'), { refusalStatus: 403 })
       }
     },
     async handleRscHtmlStream() {

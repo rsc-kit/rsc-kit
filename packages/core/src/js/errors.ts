@@ -3,7 +3,7 @@
  *
  * The app's code and the server's are bundled apart, so an app can hold one
  * copy of these classes while the engine throws from another - and
- * instanceof compares classes, so `error instanceof ServerAuthenticationError`
+ * instanceof compares classes, so `error instanceof ServerRedirectError`
  * never matched an error the other copy made. Each instance is marked under a
  * registry symbol both copies share, and instanceof reads the mark.
  */
@@ -72,32 +72,6 @@ export class ServerRedirectError extends Error {
     mark(this, 'ServerRedirectError')
     this.location = location
     this.revalidated = revalidated
-  }
-}
-
-export class ServerAuthenticationError extends Error {
-  /** Whichever copy of this module threw it; see KIND. */
-  static [Symbol.hasInstance](value: unknown): boolean {
-    return isKind(value, 'ServerAuthenticationError')
-  }
-
-  constructor(message: string = 'Unauthenticated.') {
-    super(message)
-    this.name = 'ServerAuthenticationError'
-    mark(this, 'ServerAuthenticationError')
-  }
-}
-
-export class ServerAuthorizationError extends Error {
-  /** Whichever copy of this module threw it; see KIND. */
-  static [Symbol.hasInstance](value: unknown): boolean {
-    return isKind(value, 'ServerAuthorizationError')
-  }
-
-  constructor(message: string = 'This action is unauthorized.') {
-    super(message)
-    this.name = 'ServerAuthorizationError'
-    mark(this, 'ServerAuthorizationError')
   }
 }
 

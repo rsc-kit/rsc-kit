@@ -79,9 +79,7 @@ const handler = (extra: Record<string, unknown> = {}) =>
       async runRouteMiddleware(component: string) {
         if (component !== 'app/admin/page') return
 
-        const error = new Error('no')
-        error.name = 'ServerAuthorizationError'
-        throw error
+        throw Object.assign(new Error('no'), { refusalStatus: 403 })
       },
       async handleRscResume(...args: unknown[]) {
         resumedWith = args[7]

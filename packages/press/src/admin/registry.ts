@@ -1,4 +1,4 @@
-import { ServerAuthorizationError } from '@rsc-kit/core/errors'
+import { refuse } from '@rsc-kit/core/action'
 import { callPlugin, manifestProblems, publicHttps, resourcesOf, wantsChange } from '../installable.js'
 import type { Installs } from '../installable.js'
 import type { PanelPlugin, RecordChange } from '../plugin.js'
@@ -17,6 +17,11 @@ import type {
   ValuesOf,
 } from '../resource.js'
 import type { Facts } from '../conditions.js'
+
+/** Turned away: a refusal with 403, so a page answers 403 and a form shows the message. */
+export function notAllowed(message: string): never {
+  return refuse(message, undefined, { status: 403 })
+}
 
 /**
  * The url's own segments a panel was reached under: a panel at '/[team]/admin'
@@ -481,7 +486,7 @@ export async function allowedResource(
 ): Promise<{ resource: Resource; context: SourceContext; resources: Resource[] }> {
   const panel = panelAt(path)
 
-  if (!(await panel.authorize(panel.params))) throw new ServerAuthorizationError('[press] not allowed')
+  if (!(await panel.authorize(panel.params))) notAllowed('[press] not allowed')
 
   return resourceIn(panel, name)
 }
@@ -497,20 +502,19 @@ export async function resourceIn(
 ): Promise<{ resource: Resource; context: SourceContext; resources: Resource[] }> {
   const context = await contextOf(panel)
 
-  if (!context) throw new ServerAuthorizationError("[press] no tenant chosen, or not one of this visitor's")
+  if (!context) notAllowed("[press] no tenant chosen, or not one of this visitor's")
 
   const ask = askerOf(panel)
   const resources = await resourcesFor(panel, context, ask)
   const resource = resources.find((candidate) => candidate.name === name)
 
-  if (!resource) throw new ServerAuthorizationError(`[press] no resource ${name} in the panel at ${panel.path}`)
+  if (!resource) notAllowed(`[press] no resource ${name} in the panel at ${panel.path}`)
 
   // One the visitor may not see is one they may not change - whatever its own can says.
-  if (!(await ask({ resource: name, operation: 'view' })))
-    throw new ServerAuthorizationError(`[press] not allowed to use ${name}`)
+  if (!(await ask({ resource: name, operation: 'view' }))) notAllowed(`[press] not allowed to use ${name}`)
 
   // A row or resource action is not an edit: a read-only list may have them.
-  if (resource.readOnly && !acting) throw new ServerAuthorizationError(`[press] ${name} is read-only`)
+  if (resource.readOnly && !acting) notAllowed(`[press] ${name} is read-only`)
 
   return { resource, context, resources }
 }

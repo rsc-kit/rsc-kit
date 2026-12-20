@@ -1,6 +1,6 @@
 // The app and the server are bundled apart, so the class an app imports and
 // the one the engine throws can be two copies of this module. A server
-// component checking `instanceof ServerAuthenticationError` never matched.
+// component checking `instanceof ServerRedirectError` never matched.
 
 import { describe, expect, test } from 'bun:test'
 import * as mine from '../../src/js/errors'
@@ -13,17 +13,12 @@ describe('an error thrown by another copy of the module', () => {
     const copy = '../../src/js/errors.ts' + '?another-copy'
     const other = (await import(copy)) as typeof mine
 
-    expect(other.ServerAuthenticationError).not.toBe(mine.ServerAuthenticationError)
-
-    const thrown = new other.ServerAuthenticationError()
-
-    expect(thrown instanceof mine.ServerAuthenticationError).toBe(true)
-    expect(thrown instanceof mine.ServerAuthorizationError).toBe(false)
-    expect(new other.ServerAuthorizationError() instanceof mine.ServerAuthorizationError).toBe(true)
+    expect(other.ServerRedirectError).not.toBe(mine.ServerRedirectError)
+    expect(new other.ServerRedirectError('/login') instanceof mine.ServerRedirectError).toBe(true)
   })
 
-  test('a plain error is none of them, and they are still Errors', () => {
-    expect(new Error('Unauthenticated.') instanceof mine.ServerAuthenticationError).toBe(false)
-    expect(new mine.ServerAuthorizationError() instanceof Error).toBe(true)
+  test('a plain error is not one, and it is still an Error', () => {
+    expect(new Error('Server action redirected to /login') instanceof mine.ServerRedirectError).toBe(false)
+    expect(new mine.ServerRedirectError('/login') instanceof Error).toBe(true)
   })
 })

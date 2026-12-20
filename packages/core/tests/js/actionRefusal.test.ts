@@ -9,9 +9,8 @@
 
 import { describe, expect, test } from 'bun:test'
 import { z } from 'zod'
-import { createActionClient, refuse, turnedAwayStatus } from '../../src/action'
+import { createActionClient, refuse } from '../../src/action'
 import { NotFoundSignal } from '../../src/notFound'
-import { ServerAuthenticationError, ServerAuthorizationError } from '../../src/js/errors'
 import { queryRefusal } from '../../src/query'
 
 const action = createActionClient({ onError: () => 'Something went wrong.' })
@@ -80,13 +79,30 @@ describe('refuse()', () => {
   })
 })
 
-describe('turned away, behind a plain function', () => {
-  // The action endpoint answers a plain "use server" function's throw with
-  // this, rather than a 500.
-  test('signed out, not allowed and notFound() are turned away, and a failure is not', () => {
-    expect(turnedAwayStatus(new ServerAuthenticationError('Unauthenticated.'))).toBe(401)
-    expect(turnedAwayStatus(new ServerAuthorizationError('No.'))).toBe(403)
-    expect(turnedAwayStatus(new NotFoundSignal())).toBe(404)
-    expect(turnedAwayStatus(new Error('boom'))).toBeNull()
+describe('signed out and not allowed are refusals with a status', () => {
+  // There were classes for these; a refusal with 401 or 403 says the same,
+  // and a read answers with the status it carries.
+  test('an action answers their message, and a read its status', async () => {
+    const act = createActionClient()
+      .use(async () => refuse('Sign in first.', undefined, { status: 401 }))
+      .handler(async () => 1)
+
+    expect(await act()).toEqual({ serverError: 'Sign in first.' })
+
+    const read = createActionClient()
+      .use(async () => refuse('Not yours.', undefined, { status: 403 }))
+      .query(async () => 1)
+    const error = (await read().catch((e) => e)) as Error & { refusalStatus?: number }
+
+    expect(error.message).toBe('Not yours.')
+    expect(error.refusalStatus).toBe(403)
+  })
+
+  test('notFound() is answered with its message, not as a failure', async () => {
+    const act = createActionClient().handler(async () => {
+      throw new NotFoundSignal()
+    })
+
+    expect(await act()).toEqual({ serverError: new NotFoundSignal().message })
   })
 })

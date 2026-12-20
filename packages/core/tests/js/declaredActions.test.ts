@@ -11,7 +11,6 @@ import { z } from 'zod'
 import { actionStanding, createActionClient, formData, probeAction, refuse, takesArgs } from '../../src/action'
 import { engineAction } from '../../src/engineAction'
 import { isQuery } from '../../src/query'
-import { ServerAuthenticationError } from '../../src/js/errors'
 
 const client = createActionClient()
 const authed = client.use(async ({ next }) => next({ ctx: { user: 'ada' } }))
@@ -228,9 +227,7 @@ describe('the probe: does a stranger get past the checks?', () => {
   test('a check that refuses is refused, and the body never runs', async () => {
     let ran = false
     const act = client
-      .use(async () => {
-        throw new ServerAuthenticationError('Sign in first.')
-      })
+      .use(async () => refuse('Sign in first.', undefined, { status: 401 }))
       .handler(async () => {
         ran = true
       })

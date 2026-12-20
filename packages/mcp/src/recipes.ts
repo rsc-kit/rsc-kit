@@ -491,14 +491,14 @@ deleted.`,
     summary: 'Middleware for server actions, so a check cannot be forgotten',
     body: `\`\`\`ts title="src/server/client.ts"
 'use server'
-import { createActionClient } from '@rsc-kit/core/action'
+import { createActionClient, refuse } from '@rsc-kit/core/action'
 
 const base = createActionClient({ onError: report })
 
 export const client = base.use(async ({ next }) => {
   const user = await currentUser()
 
-  if (!user) throw new ServerAuthenticationError()
+  if (!user) refuse('Sign in first.', undefined, { status: 401 })
 
   return next({ ctx: { user } })
 })
@@ -592,9 +592,9 @@ result.serverError (and result.redirected) before a success toast or a
 navigation; the status is not passed on. <Form> shows it as formError, useAction
 as serverError.
 A query built with .input(schema) takes that schema's input (a wrong key fails
-tsc); a query cannot redirect - throw ServerAuthenticationError (401) instead. A refusal with a status
-(refuse('busy', undefined, { status: 503 })), and a thrown ServerAuthenticationError,
-ServerAuthorizationError or notFound(), arrive as result.serverError with their
+tsc); a query cannot redirect - refuse('Sign in first.', undefined, { status: 401 }) instead.
+A refusal - signed out is status 401, not allowed 403, busy 503 - and notFound()
+arrive as result.serverError with their
 message - never onError's. In a <Form> they are formError; a 404 in an action
 is its message, never a 500 (an action has no not-found page).
 AN ANSWER THE APP DID NOT GIVE LOADS THE PAGE: every action and query answer
@@ -616,7 +616,7 @@ Stack clients for a narrower rule:
 
 \`\`\`ts
 export const admin = client.use(async ({ ctx, next }) => {
-  if (!ctx.user.isAdmin) throw new ServerAuthorizationError()
+  if (!ctx.user.isAdmin) refuse('Not allowed.', undefined, { status: 403 })
   return next({ ctx })
 })
 \`\`\`
@@ -3099,8 +3099,7 @@ That limit is narrower than Next's: the action's logic is a unit test here.
   expect((await app.fetch('/admin', { headers: { Cookie: 'session=ada' } })).status).toBe(200)
   \`\`\`
 - An action: its refusal, by calling it. Bad input answers validationErrors;
-  a stranger answers serverError (or throws ServerAuthenticationError if you
-  built it without the client).
+  a stranger answers serverError.
   \`\`\`ts
   expect((await createPost({ title: '' })).validationErrors).toBeDefined()
   \`\`\`

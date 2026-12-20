@@ -485,8 +485,41 @@ export function passSetCookies(setCookies: string[]): void {
     const pair = cookie.split(';', 1)[0] ?? ''
     const at = pair.indexOf('=')
 
-    if (at > 0) open.cookies.set(pair.slice(0, at).trim(), pair.slice(at + 1).trim())
+    // Decoded, as cookies() holds what arrived: a value is escaped on the wire.
+    if (at > 0) open.cookies.set(pair.slice(0, at).trim(), unescapeCookie(pair.slice(at + 1).trim()))
   }
+}
+
+/**
+ * The request's headers with its Cookie header as this request has left it:
+ * what arrived, then what an action or middleware wrote over it. The same
+ * headers when nothing was written.
+ *
+ * For a library that reads the visitor from headers rather than cookies() -
+ * an auth server's session check after a sign-in in the same request.
+ */
+export function withWrittenCookies(sent: Headers): Headers {
+  const written = draft()?.getStore()?.cookies
+
+  if (!written?.size) return sent
+
+  const jar = parseCookies(sent.get('cookie') ?? '')
+
+  for (const [name, value] of written) {
+    if (value === null) delete jar[name]
+    else jar[name] = value
+  }
+
+  const merged = new Headers(sent)
+
+  merged.set(
+    'cookie',
+    Object.entries(jar)
+      .map(([name, value]) => `${name}=${encodeURIComponent(value)}`)
+      .join('; '),
+  )
+
+  return merged
 }
 
 let warnedLateCookie = false
@@ -1044,16 +1077,18 @@ function parseCookies(header: string): Record<string, string> {
 
     // Decoded because that is how they were written. A malformed escape is
     // left as it arrived rather than throwing the render away.
-    const raw = part.slice(eq + 1).trim()
-
-    try {
-      out[name] = decodeURIComponent(raw)
-    } catch {
-      out[name] = raw
-    }
+    out[name] = unescapeCookie(part.slice(eq + 1).trim())
   }
 
   return out
+}
+
+function unescapeCookie(raw: string): string {
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
 }
 
 /**

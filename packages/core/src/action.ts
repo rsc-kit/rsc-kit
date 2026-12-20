@@ -26,7 +26,6 @@ import { markQuery, QueryValidationError, type QueryOptions } from './query.js'
 import { isRedirectSignal } from './redirectDigest.js'
 import { isNotFoundSignal } from './notFound.js'
 import { checkedFields, checkingOnly } from './request.js'
-import { ServerAuthenticationError, ServerAuthorizationError } from './js/errors.js'
 
 /**
  * What an action answers with. One of `data`, `validationErrors`,
@@ -597,28 +596,12 @@ export interface ActionClientOptions {
 const GENERIC = 'Something went wrong.'
 
 /**
- * Whether this caller was turned away: not signed in, not allowed, or
- * nothing there for them. Each carries a message written for the person.
+ * Whether nothing was there for this caller: notFound(), whose message is
+ * written for the person. Signed out and not allowed are refuse()'s, with a
+ * status of 401 or 403.
  */
 function turnedAway(error: unknown): error is Error {
-  return turnedAwayStatus(error) !== null
-}
-
-/**
- * The status this caller was turned away with - 401, 403 or 404 - or null
- * for anything else.
- *
- * The action endpoint answers a plain function's throw with it, as it answers
- * a refusal, so a plain "use server" function that throws notFound() or a
- * ServerAuthorizationError is answered as createActionClient's would be,
- * rather than as a 500 and "Something went wrong.".
- */
-export function turnedAwayStatus(error: unknown): 401 | 403 | 404 | null {
-  if (error instanceof ServerAuthenticationError) return 401
-  if (error instanceof ServerAuthorizationError) return 403
-  if (isNotFoundSignal(error)) return 404
-
-  return null
+  return isNotFoundSignal(error)
 }
 
 /**
@@ -928,8 +911,8 @@ export function createActionClient(options: ActionClientOptions = {}): ActionBui
               ) as ActionResult<never>
             }
 
-            // Turned away - not signed in, not allowed, no such record - is
-            // an answer too, and its message is meant to be seen.
+            // Nothing there for them - notFound() - is an answer too, and its
+            // message is meant to be seen.
             // Not rethrown as a redirect is: the action endpoint answers a
             // throw with a 500, and the form would show nothing at all.
             if (turnedAway(error)) return { serverError: error.message }

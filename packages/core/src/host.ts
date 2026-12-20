@@ -144,7 +144,6 @@ export { matchIntercept, matchRoute, sharedDepth } from './routing.js'
 export type { MatchedRoute } from './routing.js'
 import { FLIGHT_TYPE, HEADER, HTML_TYPE, PER_CLIENT, PER_REQUEST, REVALIDATE, EDGE, VARY_ON_RSC } from './headers.js'
 import type { MatchedApiRoute, MatchedRoute } from './routing.js'
-import { ServerAuthenticationError, ServerAuthorizationError } from './js/errors.js'
 import type { RouteManifest } from './manifest.js'
 import { assertSigningSecret, serveChanges } from './changed.js'
 import { sharedChange } from './sharedRenders.js'
@@ -599,24 +598,12 @@ function appendLateRedirect(
 /**
  * The status a refusal deserves, or null when this was not one.
  *
- * A host answers an unauthenticated call 401 and an unauthorized one 403, and
- * the transport raises each as its own error. Without this they arrive at the
- * render as ordinary failures and leave as 500s — which reads, to anyone
- * looking at a log or a browser, as the application being broken rather than
- * the visitor being turned away.
+ * Without it a page turned away - refuse('Sign in first', undefined,
+ * { status: 401 }) - would leave as a 500, which reads, to anyone looking at
+ * a log or a browser, as the application being broken rather than the
+ * visitor being turned away.
  */
 function refusalStatus(error: unknown): number | null {
-  if (error instanceof ServerAuthenticationError) return 401
-  if (error instanceof ServerAuthorizationError) return 403
-
-  // Named rather than matched by identity, because the error may have been
-  // raised by another copy of the module: an app's actions are bundled apart
-  // from the engine, and instanceof is false across that seam.
-  const name = (error as { name?: string } | null)?.name
-
-  if (name === 'ServerAuthenticationError') return 401
-  if (name === 'ServerAuthorizationError') return 403
-
   // A status the app chose — a throttle's 429, a policy's 403, a 503 while
   // a dependency is down or the app is in maintenance — carried on the error
   // by refuse(). Only a deliberate refusal carries one; a crash never does, so a 5xx here was meant, and

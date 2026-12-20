@@ -1,7 +1,6 @@
 'use server'
 
-import { createActionClient } from '@rsc-kit/core/action'
-import { ServerAuthenticationError } from '@rsc-kit/core/errors'
+import { createActionClient, refuse } from '@rsc-kit/core/action'
 import { currentUser as signedIn } from '@/admin/session'
 
 // Every action and query in this app is built from one of these clients, so
@@ -25,7 +24,7 @@ export const publicClient = client.public()
 export const authedClient = client.use(async ({ next }) => {
   const user = await currentUser()
 
-  if (!user) throw new ServerAuthenticationError()
+  if (!user) refuse('Sign in first.', undefined, { status: 401 })
 
   return next({ ctx: { user } })
 })

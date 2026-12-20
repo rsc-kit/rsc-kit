@@ -28,8 +28,7 @@ import type { ManifestRoute } from './manifest.js'
 import { isRedirectSignal } from './redirectDigest.js'
 import { requestUrl } from './requestUrl.js'
 import { isNotFoundSignal } from './notFound.js'
-import { ActionRefusal, ActionValidationError } from './action.js'
-import { ServerAuthenticationError, ServerAuthorizationError } from './js/errors.js'
+import { ActionValidationError, isActionRefusal } from './action.js'
 
 export { SpanKind }
 
@@ -82,10 +81,8 @@ function answered(error: unknown): boolean {
   return (
     isRedirectSignal(error) ||
     isNotFoundSignal(error) ||
-    error instanceof ActionRefusal ||
-    error instanceof ActionValidationError ||
-    error instanceof ServerAuthenticationError ||
-    error instanceof ServerAuthorizationError
+    isActionRefusal(error) ||
+    error instanceof ActionValidationError
   )
 }
 

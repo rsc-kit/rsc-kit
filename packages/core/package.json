@@ -40,10 +40,6 @@
       "types": "./dist/js/queryClient.d.ts",
       "default": "./dist/js/queryClient.js"
     },
-    "./errors": {
-      "types": "./dist/js/errors.d.ts",
-      "default": "./dist/js/errors.js"
-    },
     "./Link": {
       "types": "./dist/js/Link.d.ts",
       "default": "./dist/js/Link.js"

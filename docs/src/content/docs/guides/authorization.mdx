@@ -112,15 +112,14 @@ Build the action from a client that checks first:
 ```ts title="src/server/client.ts"
 'use server'
 
-import { createActionClient } from '@rsc-kit/core/action'
-import { ServerAuthenticationError } from '@rsc-kit/core/errors'
+import { createActionClient, refuse } from '@rsc-kit/core/action'
 
 const base = createActionClient()
 
 export const client = base.use(async ({ next }) => {
   const user = await currentUser()
 
-  if (!user) throw new ServerAuthenticationError()
+  if (!user) refuse('Sign in first.', undefined, { status: 401 })
 
   return next({ ctx: { user } })
 })
@@ -201,7 +200,7 @@ export default async function middleware() {
 export const admin = base.use(async ({ next }) => {
   const user = await currentUser()   // answered by the middleware's lookup
 
-  if (!user?.isAdmin) throw new ServerAuthorizationError()
+  if (!user?.isAdmin) refuse('Not allowed.', undefined, { status: 403 })
 
   return next({ ctx: { user } })
 })
@@ -237,7 +236,7 @@ Add another `.use()` for a role, and it applies to everything built from it:
 
 ```ts
 export const admin = client.use(async ({ ctx, next }) => {
-  if (!ctx.user.isAdmin) throw new ServerAuthorizationError()
+  if (!ctx.user.isAdmin) refuse('Not allowed.', undefined, { status: 403 })
 
   return next({ ctx })
 })
@@ -258,7 +257,7 @@ export const cancelOrder = client
   .use(async ({ args, ctx, next }) => {
     const order = await orders.find(args?.[0])
 
-    if (order?.userId !== ctx.user.id) throw new ServerAuthorizationError()
+    if (order?.userId !== ctx.user.id) refuse('Not allowed.', undefined, { status: 403 })
 
     return next({ ctx: { order } })
   })

@@ -2,7 +2,6 @@
 
 import { fieldErrors, formData } from '@rsc-kit/core/action'
 import { draftMode } from '@rsc-kit/core/draft'
-import { ServerAuthorizationError } from '@rsc-kit/core/errors'
 import { flash } from '@rsc-kit/core/flash'
 import { redirect } from '@rsc-kit/core/redirect'
 import { revalidate } from '@rsc-kit/core/revalidate'
@@ -19,6 +18,7 @@ import {
   registrationAt,
   resourceIn,
   tellAll,
+  notAllowed,
 } from './registry.js'
 import {
   allows,
@@ -49,11 +49,11 @@ import type { Messages } from './messages.js'
 const inPanel = pressAction.use(async ({ args: bound, next }) => {
   const path = (bound as unknown[] | undefined)?.[0]
 
-  if (typeof path !== 'string') throw new ServerAuthorizationError('[press] not allowed')
+  if (typeof path !== 'string') notAllowed('[press] not allowed')
 
   const panel = panelAt(path)
 
-  if (!(await panel.authorize(panel.params))) throw new ServerAuthorizationError('[press] not allowed')
+  if (!(await panel.authorize(panel.params))) notAllowed('[press] not allowed')
 
   return next({ ctx: { panel } })
 })
@@ -82,9 +82,7 @@ function wordsAt(path: string): Promise<Messages> {
 /** Refused unless this visitor may: the button not being drawn is not the guard. */
 async function mustBeAllowed(resource: Resource, operation: Operation, context: SourceContext): Promise<void> {
   if (!(await allows(resource, operation, context))) {
-    throw new ServerAuthorizationError(
-      `[press] not allowed to ${operation === 'update' ? 'edit' : operation} ${resource.label.toLowerCase()}`,
-    )
+    notAllowed(`[press] not allowed to ${operation === 'update' ? 'edit' : operation} ${resource.label.toLowerCase()}`)
   }
 }
 
@@ -92,13 +90,12 @@ async function mustBeAllowed(resource: Resource, operation: Operation, context: 
 const managing = inPanel.use(async ({ ctx, next }) => {
   const { panel } = ctx
 
-  if (!panel.installs) throw new ServerAuthorizationError('[press] not allowed')
-  if (panel.installs.manage && !(await panel.installs.manage()))
-    throw new ServerAuthorizationError('[press] not allowed to manage plugins')
+  if (!panel.installs) notAllowed('[press] not allowed')
+  if (panel.installs.manage && !(await panel.installs.manage())) notAllowed('[press] not allowed to manage plugins')
 
   const context = await contextOf(panel)
 
-  if (!context) throw new ServerAuthorizationError("[press] no tenant chosen, or not one of this visitor's")
+  if (!context) notAllowed("[press] no tenant chosen, or not one of this visitor's")
 
   return next({ ctx: { installs: panel.installs, context } })
 })
@@ -249,7 +246,7 @@ export const quickCreateRecord = onResource
   .args(args('string', 'string', 'string'))
   .input(formData)
   .handler(async ({ args: [path, name, from], input: form, ctx }) => {
-    if (!ctx.resource.quickCreate) throw new ServerAuthorizationError(`[press] ${name} is not created in a sheet`)
+    if (!ctx.resource.quickCreate) notAllowed(`[press] ${name} is not created in a sheet`)
 
     const saved = (await written(ctx, path, name, null, form))!
 
@@ -426,8 +423,7 @@ export const bulkRecords = onResource
     if (bulk === undefined) throw new Error(`[press] ${name} has no bulk action ${action}`)
 
     if (bulk === null) await mustBeAllowed(resource, 'delete', context)
-    else if (!(await granted(bulk.can, context)))
-      throw new ServerAuthorizationError(`[press] not allowed to ${bulk.label}`)
+    else if (!(await granted(bulk.can, context))) notAllowed(`[press] not allowed to ${bulk.label}`)
 
     const asked = [...new Set(ids)]
 
@@ -540,8 +536,7 @@ async function ranOnRow(
 ): Promise<void> {
   const { resource, context } = ctx
 
-  if (!(await granted(offered.can, context)))
-    throw new ServerAuthorizationError(`[press] not allowed to ${offered.label}`)
+  if (!(await granted(offered.can, context))) notAllowed(`[press] not allowed to ${offered.label}`)
 
   const row = await resource.source.find(id, context)
 
@@ -575,8 +570,7 @@ export const resourceAction = acting
     const offered = resource.resourceActions.find((candidate) => candidate.name === action)
 
     if (!offered) throw new Error(`[press] ${name} has no action ${action}`)
-    if (!(await granted(offered.can, context)))
-      throw new ServerAuthorizationError(`[press] not allowed to ${offered.label}`)
+    if (!(await granted(offered.can, context))) notAllowed(`[press] not allowed to ${offered.label}`)
 
     const said = await offered.run(context)
 
@@ -589,7 +583,7 @@ export const switchTenant = inPanel
   .args(args('string'))
   .input(one('string'))
   .handler(async ({ args: [path], input: id, ctx: { panel } }) => {
-    if (!panel.tenancy) throw new ServerAuthorizationError('[press] not allowed')
+    if (!panel.tenancy) notAllowed('[press] not allowed')
 
     const theirs = await panel.tenancy.tenants()
 
@@ -619,7 +613,7 @@ const registering = pressAction.use(async ({ args: bound, next }) => {
   const at = (bound as unknown[] | undefined)?.[0]
   const panel = typeof at === 'string' ? registrationAt(at) : null
 
-  if (!panel || !(await mayRegister(panel))) throw new ServerAuthorizationError('[press] not allowed')
+  if (!panel || !(await mayRegister(panel))) notAllowed('[press] not allowed')
 
   return next({ ctx: { panel, register: panel.tenancy!.register! } })
 })
@@ -677,8 +671,7 @@ export const updateTenant = inPanel
     const profile = panel.tenancy?.profile
     const context = profile ? await contextOf(panel) : null
 
-    if (!profile || !context?.tenant || !(await mayEditTenant(panel, context.tenant)))
-      throw new ServerAuthorizationError('[press] not allowed')
+    if (!profile || !context?.tenant || !(await mayEditTenant(panel, context.tenant))) notAllowed('[press] not allowed')
 
     const tenant = context.tenant
     const stored: StoredUpload[] = []

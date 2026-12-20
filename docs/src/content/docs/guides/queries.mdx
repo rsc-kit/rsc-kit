@@ -378,15 +378,14 @@ actions use. The visitor's cookies and session are there for the call:
 ```ts title="src/server/client.ts"
 'use server'
 
-import { createActionClient } from '@rsc-kit/core/action'
-import { ServerAuthenticationError } from '@rsc-kit/core/errors'
+import { createActionClient, refuse } from '@rsc-kit/core/action'
 
 const base = createActionClient({ onError: report })
 
 export const client = base.use(async ({ next }) => {
   const user = await currentUser()
 
-  if (!user) throw new ServerAuthenticationError()
+  if (!user) refuse('Sign in first.', undefined, { status: 401 })
 
   return next({ ctx: { user } })
 })
@@ -462,9 +461,9 @@ page instead of rejecting, the same as an
 ### A query cannot redirect
 
 A `redirect()` in a query's middleware has nowhere to go, so the read fails.
-Refuse instead: throw `ServerAuthenticationError` (a 401) or
-`ServerAuthorizationError` (a 403), and let the cache's error handler send the
-visitor to sign in. The same refusal in an action or a page does redirect.
+Refuse instead, with a status - `refuse('Sign in first.', undefined, { status: 401 })`
+or a 403 - and let the cache's error handler send the visitor to sign in. In
+an action or a page, `redirect()` works.
 
 When the **page's** middleware redirects - the session ran out since the page
 loaded - the read rejects with the destination on `error.redirect`, and the

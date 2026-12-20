@@ -8,8 +8,9 @@
  * `unsupported`, and the form stops asking.
  */
 
-import { checksEarly, isActionRefusal, isActionValidationError, turnedAwayStatus } from './action.js'
+import { checksEarly, isActionRefusal, isActionValidationError } from './action.js'
 import { isRedirectSignal } from './redirectDigest.js'
+import { isNotFoundSignal } from './notFound.js'
 import { CHECK_FIELD, errorsFor } from './js/checkField.js'
 import { beginCheck, endCheck } from './request.js'
 
@@ -124,5 +125,5 @@ export async function checkOnly(action: unknown, args: unknown[], fields: string
 
 /** A refusal, a redirect or a turn-away: an answer, not a failure. */
 function isAnswer(error: unknown): boolean {
-  return isActionRefusal(error) || isRedirectSignal(error) || turnedAwayStatus(error) !== null
+  return isActionRefusal(error) || isRedirectSignal(error) || isNotFoundSignal(error)
 }

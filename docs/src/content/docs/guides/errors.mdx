@@ -75,31 +75,26 @@ browser. Log the digest where you log the error, and the two line up.
 
 ## Handling a refusal in a server component
 
-A guard that turns the visitor away throws an error you can check for, so a
-server component can show something else instead of failing:
+A guard turns the visitor away with [`refuse()`](/guides/server-actions/)
+and a status: 401 when nobody is signed in, 403 when they may not. The status
+is on `error.refusalStatus`, beside its message, so a server component can
+show something else instead of failing:
 
 ```tsx
-import { ServerAuthenticationError } from '@rsc-kit/core/errors'
+import { isActionRefusal } from '@rsc-kit/core/action'
 
 async function Invite({ token }: { token: string }) {
   try {
     return <Accept invite={await findInvite(token)} />
   } catch (error) {
-    if (error instanceof ServerAuthenticationError) return <SignInToAccept />
+    if (isActionRefusal(error) && error.refusalStatus === 401) return <SignInToAccept />
     throw error
   }
 }
 ```
 
-| Error | When |
-| --- | --- |
-| `ServerAuthenticationError` | nobody is signed in; left uncaught, the page answers 401 |
-| `ServerAuthorizationError` | the visitor may not; left uncaught, the page answers 403 |
-
-A [`refuse()`](/guides/server-actions/) with a status of its own
-(`refuse('Busy', undefined, { status: 503 })`) carries it as
-`error.refusalStatus`, beside its message. Left uncaught, the page answers
-with that status.
+Left uncaught, the page answers with the refusal's status: 401, 403, or a
+`refuse('Busy', undefined, { status: 503 })`'s 503.
 
 Rethrow what you don't handle, so a not-found or a redirect still works.
 

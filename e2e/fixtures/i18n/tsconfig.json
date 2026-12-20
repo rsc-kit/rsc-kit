@@ -10,5 +10,5 @@
     "types": ["vite/client"],
     "noEmit": true
   },
-  "include": ["src", ".rsc-kit/*.d.ts"]
+  "include": ["src", ".rsc-kit/**/*"]
 }

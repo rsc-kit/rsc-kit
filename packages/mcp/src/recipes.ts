@@ -476,6 +476,13 @@ export const searchParams = z.object({ page: z.coerce.number().int().min(1).defa
 Values arrive parsed and typed — \`?page=3\` is the number 3, a missing one is
 the default. Never hand-parse \`Number(searchParams.get('page'))\`.
 
+WITHOUT a schema the page is handed \`Promise<URLSearchParams>\`: read a value
+with \`(await searchParams).get('q')\`, typed \`PageProps\` from
+\`@rsc-kit/core/route-schema\`. Do NOT type it \`Promise<{ q?: string }>\` and
+destructure - with no schema that reads undefined on every request, and the
+typecheck fails it (\`.rsc-kit/rsc-pages.ts\`: "<page> receives { params: …;
+searchParams: Promise<URLSearchParams> }, which its props do not accept").
+
 The same schema types every LINK to that page. Write search params as an
 object, never as a string:
 

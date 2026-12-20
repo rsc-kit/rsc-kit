@@ -45,7 +45,11 @@ Both are ordinary exports, read by the build the same way `metadata` and
 `generateStaticParams` are.
 
 Export neither and nothing changes: `params` is a record of strings, and
-`searchParams` is a `URLSearchParams`.
+`searchParams` is a `URLSearchParams` - read it with
+`(await searchParams).get('q')`. Typing it as an object, `Promise<{ q?: string }>`,
+without a schema behind it fails the typecheck, naming the page and what it
+receives, since the page would read `undefined`; see [typed
+routes](/guides/typed-routes/#page-props).
 
 ## Validating a query string
 

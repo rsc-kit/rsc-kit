@@ -74,6 +74,21 @@ export interface AdminTheme {
   Cell: ComponentType<CellProps>
   /** What shows while a page, or a part of the shell, waits for the request. */
   Loading: ComponentType<LoadingProps>
+
+  // The sign-in pages, for a panel with an `auth`. Each is
+  // drawn under its Page's heading, in Bare. A theme without them cannot
+  // draw a panel that signs people in, and definePanel says so.
+
+  /** The login form: a password, a passkey, a button per OAuth provider - whichever the panel has. */
+  SignIn?: ComponentType<SignInProps>
+  /** The second step after a password, for a user with two-factor on. */
+  TwoFactorChallenge?: ComponentType<TwoFactorChallengeProps>
+  /** The sign-up form. */
+  SignUp?: ComponentType<SignUpProps>
+  /** Asking for a reset link, or - with the link's token - choosing the new password. */
+  PasswordReset?: ComponentType<PasswordResetProps>
+  /** The signed-in visitor's two-factor and passkeys, on the panel's security page. */
+  Security?: ComponentType<SecurityProps>
 }
 
 /** What a theme's own words are, for this visit: every component is handed them but Loading. */
@@ -162,6 +177,8 @@ export interface PanelUser {
 export interface UserMenuProps extends Worded {
   user: PanelUser
   signOut?: () => Promise<unknown>
+  /** A link to the security page, in a panel that signs in with passkeys or two-factor. */
+  security?: { href: string; label: string }
 }
 
 export interface CellProps extends Worded {
@@ -394,4 +411,87 @@ export interface InstalledPlugin {
    * shown until someone confirms they copied it.
    */
   secret?: { installation: string; secret: string; copied: () => Promise<unknown> }
+}
+
+/** A form posted to a server action: what `<Form action>` takes. */
+type Posted = (form: FormData) => Promise<unknown>
+
+/** What a passkey ceremony sends back to the server: the browser's answer, as JSON. */
+export interface PasskeyAnswer {
+  response: Record<string, unknown>
+  /** Where to go after signing in. */
+  to?: string | null
+  /** A new passkey's name. */
+  name?: string | null
+}
+
+/** An OAuth provider's button. Its form posts `to`, and the action sends the visitor to the provider. */
+export interface ProviderButton {
+  id: string
+  label: string
+  action: Posted
+}
+
+export interface SignInProps extends Worded {
+  /** Where the visitor goes after signing in, posted with every form as `to`; null for the panel. */
+  to: string | null
+  /** Email and password: posts email, password, remember and to. forgot is the reset page's url, where there is one. */
+  password?: { action: Posted; forgot?: string }
+  /** The sign-up page's url, where there is one. */
+  register?: string
+  /**
+   * A passkey: `options()` answers the challenge for the browser's
+   * navigator.credentials.get(), and `verify()` sends its answer back, signs
+   * the visitor in and redirects. The ceremony is the browser's alone.
+   */
+  passkey?: { options: () => Promise<unknown>; verify: (answer: PasskeyAnswer) => Promise<unknown> }
+  providers?: ProviderButton[]
+}
+
+export interface TwoFactorChallengeProps extends Worded {
+  to: string | null
+  /** Posts code, method ('totp' or 'recovery'), trust and to. */
+  action: Posted
+  /** The login page again, to start over. */
+  restart: string
+}
+
+export interface SignUpProps extends Worded {
+  /** Posts name, email, password and confirm. */
+  action: Posted
+  /** The login page's url. */
+  login: string
+  providers?: ProviderButton[]
+}
+
+export interface PasswordResetProps extends Worded {
+  /** The token a reset link carried: present, the form chooses a new password; null, it asks for a link. */
+  token: string | null
+  /** Posts email, for a link; or token, password and confirm. */
+  action: Posted
+  login: string
+}
+
+export interface SecurityProps extends Worded {
+  twoFactor?: {
+    enabled: boolean
+    /**
+     * Posts password; answers `{ data: { uri, secret, recoveryCodes } }` - the
+     * otpauth:// uri an authenticator app opens, its secret to type in, and
+     * the recovery codes, shown once.
+     */
+    enable: Posted
+    /** Posts code: the first from the app, which turns two-factor on. */
+    confirm: Posted
+    /** Posts password. */
+    disable: Posted
+  }
+  passkeys?: {
+    list: { id: string; name: string; createdAt: string | null }[]
+    /** The challenge for navigator.credentials.create(). */
+    options: () => Promise<unknown>
+    /** The browser's answer, and a name for it. */
+    add: (answer: PasskeyAnswer) => Promise<unknown>
+    remove: (id: string) => Promise<unknown>
+  }
 }

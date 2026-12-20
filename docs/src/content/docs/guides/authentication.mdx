@@ -199,8 +199,31 @@ both, and a `requireUser()` helper that types the user as signed in.
 
 ## The admin panel
 
-An [admin panel](/guides/admin/) has no login either. It asks yours through
-three options on `definePanel()`:
+An [admin panel](/guides/admin/) can draw its own sign-in pages on the same
+`auth`. Hand it the instance and say where its login page is mounted:
+
+```ts title="src/admin/panel.ts"
+import { definePanel } from '@rsc-kit/press/admin';
+import { shadcn } from '@rsc-kit/press/shadcn';
+import { auth } from '../auth';
+
+export const panel = definePanel({
+  theme: shadcn,
+  resources: [/* … */],
+  auth,
+  login: '/login',
+  register: '/register',
+});
+```
+
+`src/app/login/page.tsx` is then `export default panel.Login`, and a visitor
+not signed in is sent there and back. Its ways in are Better Auth's own -
+email and password, passkeys, each social provider and two-factor, as each is
+turned on above. See [Sign-in pages](/guides/admin/sign-in/), which also covers
+a login on your own API and a panel already protected by a gateway.
+
+A panel whose login is somewhere else asks yours through three options
+instead:
 
 ```ts title="src/admin/panel.ts"
 import { definePanel } from '@rsc-kit/press/admin';
@@ -230,7 +253,9 @@ export const panel = definePanel({
 - `signOut` adds **Sign out** to its menu. It runs in a server action, and the
   visitor lands on `/`.
 
-See [Users and tenants](/guides/admin/tenants/) for more.
+With `auth` the three default to the session's, and an `authorize` given
+beside it still applies after signed in. See
+[Users and tenants](/guides/admin/tenants/) for more.
 
 ## CSRF
 

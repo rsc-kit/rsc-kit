@@ -1053,6 +1053,59 @@ const FACTS: Fact[] = [
     guide: /Add `rscKitCookies\(\)` last in its\nplugins/,
   },
   {
+    fact: "a press panel's auth is optional: without it the panel keeps the app's own authorize, user and signOut",
+    recipe: /auth is OPTIONAL - a\npanel without it keeps its own authorize\/user\/signOut/,
+    guide: /`auth` is optional\. A panel without it keeps its own `authorize`, `user` and\n`signOut`/,
+  },
+  {
+    fact: "press takes the app's betterAuth() instance itself as auth, with no wrapper",
+    recipe: /auth, +\/\/ THE betterAuth\(\) INSTANCE ITSELF - no wrapper/,
+    guide: /hand it your `betterAuth\(\)` instance, and the ways in are\s+whatever Better Auth has on/,
+  },
+  {
+    fact: "a panel's sign-in methods come from Better Auth's own config, with no second list",
+    recipe: /METHODS COME FROM BETTER AUTH'S OWN CONFIG - there is no second list/,
+    guide: /There is no second list: a way in is on when it is on in Better Auth/,
+  },
+  {
+    fact: 'Better Auth in four files: src/lib/auth.ts, the /api/auth/[...all] catch-all route, src/app/login/page.tsx exporting panel.Login, and the panel given auth and login',
+    recipe:
+      /BETTER AUTH IN FOUR FILES[\s\S]*src\/lib\/auth\.ts[\s\S]*src\/app\/api\/auth\/\[\.\.\.all\]\/route\.ts[\s\S]*src\/app\/login\/page\.tsx[\s\S]*export default panel\.Login[\s\S]*login: '\/login'/,
+    guide:
+      /## Better Auth in four files[\s\S]*src\/lib\/auth\.ts[\s\S]*src\/app\/api\/auth\/\[\.\.\.all\]\/route\.ts[\s\S]*src\/app\/login\/page\.tsx/,
+  },
+  {
+    fact: 'rscKitCookies() must be last and the /api/auth catch-all route must exist for OAuth and reset links',
+    recipe:
+      /rscKitCookies\(\) MUST BE LAST[\s\S]*THE CATCH-ALL ROUTE src\/app\/api\/auth\/\[\.\.\.all\]\/route\.ts IS REQUIRED/,
+    guide: /\*\*`rscKitCookies\(\)` is last in `plugins`\.\*\*[\s\S]*\*\*The catch-all route is there\.\*\*/,
+  },
+  {
+    fact: 'a sign-in page with nothing behind it fails at definePanel, naming the fix',
+    recipe: /A page with nothing\nbehind it throws at definePanel naming the fix/,
+    guide: /A page with nothing behind it throws when the panel is defined, naming what to\nturn on/,
+  },
+  {
+    fact: "an app's own login behind an API is a PanelAuth object: user() required, signIn sets its own cookie with cookies()",
+    recipe: /YOUR OWN API - an object, import type \{ PanelAuth \} from '@rsc-kit\/press\/auth'/,
+    guide: /## On your own API[\s\S]*export const apiAuth: PanelAuth/,
+  },
+  {
+    fact: 'a panel already protected by a gateway gives only user() and no login: a visitor not signed in is a 404, not a redirect',
+    recipe: /ALREADY PROTECTED[\s\S]*turned away with a 404, not redirected/,
+    guide: /With no `login`, a visitor not signed in is turned away with a 404/,
+  },
+  {
+    fact: 'a visitor not signed in is sent to the login page with a same-site ?to= return path',
+    recipe: /SENT TO THE LOGIN PAGE WITH\n\?to= \(same-site paths only/,
+    guide: /sent to the login page with `\?to=`[\s\S]*`\/\/evil\.test` and `https:\/\/…` are\s+ignored/,
+  },
+  {
+    fact: "Better Auth's rate limiter does not count auth.api calls from actions, so press takes a signInLimit hook",
+    recipe: /Better Auth's own rate limiter does NOT count auth\.api calls from\nactions - use signInLimit/,
+    guide: /it guards its HTTP endpoints, and press calls `auth\.api` from\s+server actions, which it does not count/,
+  },
+  {
     fact: 'a stylesheet importing Tailwind needs an @source covering the app tree, and the build warns when no stylesheet has one',
     recipe: /TAILWIND NEEDS @source over the app tree/,
     guide: /The build warns when a stylesheet\s+importing Tailwind has no `@source`/,

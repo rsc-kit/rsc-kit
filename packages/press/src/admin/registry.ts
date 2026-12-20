@@ -17,6 +17,7 @@ import type {
   ValuesOf,
 } from '../resource.js'
 import type { Facts } from '../conditions.js'
+import type { SignInSetup } from '../auth/contract.js'
 
 /** Turned away: a refusal with 403, so a page answers 403 and a form shows the message. */
 export function notAllowed(message: string): never {
@@ -198,6 +199,8 @@ export interface PanelHandle {
   plugins: PanelPlugin[]
   tenancy: Tenancy | null
   signOut: (() => void | Promise<void>) | null
+  /** Its sign-in pages on Better Auth, or null when the app signs people in itself. */
+  auth: SignInSetup | null
   /** Plugins installed while it runs, or null when the panel takes none. */
   installs: Installs | null
   /** The words it draws for a visit with these params: English, with the app's over it. */
@@ -371,6 +374,33 @@ const panels: Map<string, PanelHandle> = ((globalThis as Record<symbol, unknown>
 
 export function registerPanel(panel: PanelHandle): void {
   panels.set(panel.path, panel)
+
+  const login = panel.auth?.pages?.login
+
+  if (login) {
+    const taken = signIns.get(login)
+
+    if (taken && taken.path !== panel.path)
+      throw new Error(`[press] the panels at ${taken.path} and ${panel.path} both sign in at ${login}`)
+
+    signIns.set(login, panel)
+  }
+}
+
+/** Panels by where they sign in: a sign-in action is bound to its login page's path. */
+const SIGN_INS = Symbol.for('@rsc-kit/press.sign-ins')
+const signIns: Map<string, PanelHandle> = ((globalThis as Record<symbol, unknown>)[SIGN_INS] ??= new Map()) as Map<
+  string,
+  PanelHandle
+>
+
+/** The panel that signs in at this login path, with its auth. */
+export function signInAt(login: string): PanelHandle & { auth: SignInSetup } {
+  const panel = signIns.get(login)
+
+  if (!panel?.auth) throw new Error(`[press] no panel signs in at ${login}`)
+
+  return panel as PanelHandle & { auth: SignInSetup }
 }
 
 /**

@@ -3334,7 +3334,7 @@ in source.delete or any of these runs shows the reason as an error toast
 the row stays, ticked rows stay ticked. A bulk delete stops at the refused
 row - the ones before it are deleted, and a toast says how many.
 EXPORT (CSV): export: true | { can?, filename? } on a resource adds an
-Export link; mount src/app/admin/[resource]/export/route.ts with
+Export link; mount src/app/admin/(panel)/[resource]/export/route.ts with
 \`export const GET = panel.export\`. It is every row the list's search,
 filters and sort match (not one page), relation titles not ids, formula-like
 cells (= + - @) written as text; a refusal or no export is a 404.
@@ -3415,13 +3415,13 @@ storage that has put - uploaded with the form, discarded if create throws;
 presign is refused at definePanel. No honeypot: both pages sit behind sign-in.
 TENANT SETTINGS: tenancy.profile = { form, values: (tenant) => ({...}),
 update: (tenant, values) => ..., authorize?: (tenant) => boolean } and
-src/app/admin/tenant/page.tsx exports panel.TenantProfile. It edits the
+src/app/admin/(panel)/tenant/page.tsx exports panel.TenantProfile. It edits the
 CURRENT tenant only (never a posted id), membership-checked like every page;
 authorize false hides the switcher's "Team settings" link, 404s the page and
 refuses the save before update runs. An image left as it was keeps its url; a
 url the tenant never had is dropped. A resource named tenant then throws.
 OWN PAGES: a settings page or report is a page of the app's own in the
-panel's folder - src/app/admin/settings/page.tsx, built with <Form> - which
+panel's folder - src/app/admin/(panel)/settings/page.tsx, built with <Form> - which
 panel.Layout and panel.middleware already cover. Link it with definePanel({
 nav: [{ label: 'Settings', href: 'settings', icon: Settings }] }): after the
 resources, a relative href under the panel (at the url's team), / or a scheme
@@ -3447,19 +3447,24 @@ tenant that is not in tenants() (a forged cookie). switch() runs in a server
 action, so cookies().set works there.
 
 MOUNTING - seven route files, because the engine finds routes, url schemas and
-sections by their files. Each re-exports from the panel:
-  src/app/admin/middleware.ts                       export default panel.middleware
-  src/app/admin/layout.tsx                          export default panel.Layout
-  src/app/admin/page.tsx                            export default panel.Dashboard
-  src/app/admin/[resource]/page.tsx                 export const params = resourceParams
-                                                    export const searchParams = listSearch
-                                                    export const generateStaticParams = panel.staticParams
-                                                    export default panel.Index
-  src/app/admin/[resource]/admin-table.section.tsx  export default panel.Table
-  src/app/admin/[resource]/new/page.tsx             export const params = resourceParams
-                                                    export default panel.Create
-  src/app/admin/[resource]/[id]/page.tsx            export const params = recordParams
-                                                    export default panel.Edit
+sections by their files, in the route group (panel) - not in the url, /admin
+is still the dashboard. Each re-exports from the panel:
+  src/app/admin/(panel)/middleware.ts                       export default panel.middleware
+  src/app/admin/(panel)/layout.tsx                          export default panel.Layout
+  src/app/admin/(panel)/page.tsx                            export default panel.Dashboard
+  src/app/admin/(panel)/[resource]/page.tsx                 export const params = resourceParams
+                                                            export const searchParams = listSearch
+                                                            export const generateStaticParams = panel.staticParams
+                                                            export default panel.Index
+  src/app/admin/(panel)/[resource]/admin-table.section.tsx  export default panel.Table
+  src/app/admin/(panel)/[resource]/new/page.tsx             export const params = resourceParams
+                                                            export default panel.Create
+  src/app/admin/(panel)/[resource]/[id]/page.tsx            export const params = recordParams
+                                                            export default panel.Edit
+The group keeps the panel's middleware.ts and layout off the sign-in pages
+beside it: src/app/admin/(auth)/login/page.tsx (panel.Login) with
+src/app/admin/(auth)/middleware.ts = export default panel.guest. A panel with
+no sign-in pages under its path may drop the group.
 resourceParams, recordParams and listSearch come from '@rsc-kit/press/admin'. The
 section MUST be named admin-table.section.tsx: a delete refreshes it by name.
 
@@ -3480,7 +3485,7 @@ a range it cannot read is its own [press] error. A prerelease counts below its
 release. The running version is version from '@rsc-kit/press'.
 PAGES AND ROUTES IN A PACKAGE: pages and route.ts are found by their files, so
 the plugin exports them and the app mounts each with ONE line:
-  src/app/admin/report/page.tsx   export { default } from 'your-plugin/admin/report'
+  src/app/admin/(panel)/report/page.tsx   export { default } from 'your-plugin/admin/report'
   src/app/hooks/x/route.ts        export { POST } from 'your-plugin/webhook'
 A route gets the Web Request: a webhook checks a signature over
 await request.text() BEFORE parsing. A server-to-server POST (no
@@ -3492,14 +3497,14 @@ app's queue runs them).`,
   {
     topic: 'press-auth',
     summary:
-      'Press login and sign-in pages: Better Auth in four files (login, register, passkeys, OAuth, two-factor), a login on your own API, or none behind a gateway',
+      'Press login and sign-in pages: Better Auth (login, register, passkeys, OAuth, two-factor) at /admin/login with login: true, panel.guest and panel.auth guards, a login on your own API, or none behind a gateway',
     body: `A press panel's auth says who is signed in and what ways in there are; press
 draws a page for each way in (guides/admin/sign-in). auth is OPTIONAL - a
 panel without it keeps its own authorize/user/signOut exactly as before, and
 its resources keep whatever data source they had (press adds NO database or
 ORM).
 
-BETTER AUTH IN FOUR FILES - copy these verbatim:
+BETTER AUTH - copy these verbatim:
 
 \`\`\`ts
 // src/lib/auth.ts
@@ -3523,10 +3528,17 @@ export const POST = GET
 \`\`\`
 
 \`\`\`ts
-// src/app/login/page.tsx
-import { panel } from '../../admin/panel'
+// src/app/admin/(auth)/login/page.tsx
+import { panel } from '@/admin/panel'
 
 export default panel.Login
+\`\`\`
+
+\`\`\`ts
+// src/app/admin/(auth)/middleware.ts - a signed-in visitor never sees a sign-in form
+import { panel } from '@/admin/panel'
+
+export default panel.guest
 \`\`\`
 
 \`\`\`ts
@@ -3539,7 +3551,7 @@ export const panel = definePanel({
   theme: shadcn,
   resources: [products],
   auth,                 // THE betterAuth() INSTANCE ITSELF - no wrapper
-  login: '/login',
+  login: true,          // /admin/login, the panel's own; '/login' mounts it at the site's
 })
 \`\`\`
 
@@ -3554,14 +3566,33 @@ GOTCHAS:
   comes back to /api/auth/callback/... and a reset link goes through
   /api/auth/reset-password/... - Better Auth's own endpoints. Press cannot see
   routes, so a missing one is only a 404 at runtime.
-- login/register/resetPassword are mounted OUTSIDE the panel's path (inside
-  throws at definePanel). Mount each path you give - press cannot see routes.
+- THE PANEL'S FILES GO IN src/app/admin/(panel)/, THE SIGN-IN PAGES IN
+  src/app/admin/(auth)/: a route group each, not in the url. A sign-in page in
+  the panel's own folder sits behind panel.middleware and its layout, which
+  would send a visitor not signed in to itself - press THROWS on that first
+  visit, naming both groups. Mount each page you give - press cannot see routes.
+- login/register/resetPassword: true = <path>/login, <path>/register,
+  <path>/reset-password; a string mounts it anywhere ('/login' for a site whose
+  sign-in is its own). A panel path with a [segment] needs strings. A page at a
+  url the panel already has (its dashboard, a resource, security) throws at
+  definePanel.
 
 MORE PAGES, one line each, each OPTIONAL:
-  definePanel({ auth, login: '/login', register: '/register', resetPassword: '/reset-password' })
-  src/app/register/page.tsx        export default panel.Register
-  src/app/reset-password/page.tsx  export default panel.ResetPassword
-  src/app/admin/security/page.tsx  export default panel.Security   (INSIDE the panel; two-factor + passkeys)
+  definePanel({ auth, login: true, register: true, resetPassword: true })
+  src/app/admin/(auth)/register/page.tsx         export default panel.Register
+  src/app/admin/(auth)/reset-password/page.tsx   export default panel.ResetPassword
+  src/app/admin/(panel)/security/page.tsx        export default panel.Security   (INSIDE the panel; two-factor + passkeys)
+
+GUARDS for a route's middleware.ts - export default panel.guest / panel.auth:
+  panel.guest  signed in -> redirected to the safe ?to, else the panel; others pass.
+               In front of login, register and reset-password. The pages check
+               too, but only the middleware's redirect is a real 3xx.
+  panel.auth   not signed in -> redirected to the login page with ?to=<path+search>
+               (a 404 with no login page); others pass. For a page of the app's
+               own outside the panel; the panel's pages use panel.middleware,
+               which also asks authorize.
+  Both run before an action POSTed to their page, and work with Better Auth and
+  an auth of your own alike. Throws [press] on a panel with no auth.
 
 METHODS COME FROM BETTER AUTH'S OWN CONFIG - there is no second list. Toggle a
 method by toggling it in betterAuth():
@@ -3624,7 +3655,7 @@ export const apiAuth: PanelAuth = {
   },
   signOut: async () => (await cookies()).delete('session'),
 }
-definePanel({ theme: shadcn, resources, auth: apiAuth, login: '/login' })
+definePanel({ theme: shadcn, resources, auth: apiAuth, login: true })
 \`\`\`
 Other members: register, passwordReset { request, reset }, twoFactor { enabled,
 verify, enable, confirm, disable }, passkeys { signInOptions, signIn,

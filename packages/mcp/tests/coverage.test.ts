@@ -598,9 +598,9 @@ const FACTS: Fact[] = [
     guide: /is not one of the visitor's own/,
   },
   {
-    fact: 'an admin panel is mounted by seven route files, and the section is admin-table.section.tsx',
-    recipe: /MUST be named admin-table\.section\.tsx/,
-    guide: /must be named `admin-table\.section\.tsx`/,
+    fact: 'an admin panel is mounted by seven route files in the route group (panel), and the section is admin-table.section.tsx',
+    recipe: /src\/app\/admin\/\(panel\)\/middleware\.ts[\s\S]*MUST be named admin-table\.section\.tsx/,
+    guide: /src\/app\/admin\/\(panel\)\/middleware\.ts[\s\S]*must be named `admin-table\.section\.tsx`/,
   },
   {
     fact: "an admin plugin's onChange runs after the write and a throw never fails the save; publish with peers and the rsc-kit-admin-plugin keyword",
@@ -1088,11 +1088,31 @@ const FACTS: Fact[] = [
     guide: /There is no second list: a way in is on when it is on in Better Auth/,
   },
   {
-    fact: 'Better Auth in four files: src/lib/auth.ts, the /api/auth/[...all] catch-all route, src/app/login/page.tsx exporting panel.Login, and the panel given auth and login',
+    fact: 'Better Auth on a panel: src/lib/auth.ts, the /api/auth/[...all] catch-all route, src/app/admin/(auth)/login/page.tsx exporting panel.Login, and the panel given auth and login: true',
     recipe:
-      /BETTER AUTH IN FOUR FILES[\s\S]*src\/lib\/auth\.ts[\s\S]*src\/app\/api\/auth\/\[\.\.\.all\]\/route\.ts[\s\S]*src\/app\/login\/page\.tsx[\s\S]*export default panel\.Login[\s\S]*login: '\/login'/,
+      /BETTER AUTH - copy these verbatim[\s\S]*src\/lib\/auth\.ts[\s\S]*src\/app\/api\/auth\/\[\.\.\.all\]\/route\.ts[\s\S]*src\/app\/admin\/\(auth\)\/login\/page\.tsx[\s\S]*export default panel\.Login[\s\S]*login: true/,
     guide:
-      /## Better Auth in four files[\s\S]*src\/lib\/auth\.ts[\s\S]*src\/app\/api\/auth\/\[\.\.\.all\]\/route\.ts[\s\S]*src\/app\/login\/page\.tsx/,
+      /## Better Auth[\s\S]*src\/lib\/auth\.ts[\s\S]*src\/app\/api\/auth\/\[\.\.\.all\]\/route\.ts[\s\S]*login: true[\s\S]*src\/app\/admin\/\(auth\)\/login\/page\.tsx/,
+  },
+  {
+    fact: "login, register and resetPassword: true mount a panel's sign-in pages under its path, at <path>/login, <path>/register and <path>/reset-password; a string mounts one anywhere",
+    recipe:
+      /login\/register\/resetPassword: true = <path>\/login, <path>\/register,\n  <path>\/reset-password; a string mounts it anywhere/,
+    guide:
+      /`true` is `<path>\/login`, `<path>\/register` and\n`<path>\/reset-password`; a path mounts it anywhere else instead/,
+  },
+  {
+    fact: "a panel's files go in the route group (panel) and its sign-in pages in (auth) beside it, so the panel's middleware.ts and layout do not stand in front of them; a sign-in page behind that guard throws on its first visit instead of redirecting to itself",
+    recipe:
+      /THE PANEL'S FILES GO IN src\/app\/admin\/\(panel\)\/, THE SIGN-IN PAGES IN\n  src\/app\/admin\/\(auth\)\/[\s\S]*press THROWS on that first\n  visit, naming both groups/,
+    guide: /Press throws instead, on the first such visit, naming the two route\ngroups to move the files into/,
+  },
+  {
+    fact: "panel.guest sends a signed-in visitor on from the sign-in pages (to the safe ?to, else the panel) and panel.auth sends a visitor not signed in to the login page, each as a route's middleware.ts, before a visit or an action",
+    recipe:
+      /GUARDS for a route's middleware\.ts - export default panel\.guest \/ panel\.auth[\s\S]*Both run before an action POSTed to their page/,
+    guide:
+      /### Only for visitors, or only for the signed in[\s\S]*export default panel\.guest[\s\S]*Both run before an action posted to their pages/,
   },
   {
     fact: 'rscKitCookies() must be last and the /api/auth catch-all route must exist for OAuth and reset links',

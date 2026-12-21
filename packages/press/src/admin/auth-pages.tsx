@@ -26,7 +26,7 @@ import {
 } from '../auth/actions.js'
 import { hasSecurity } from '../auth/contract.js'
 import type { SignInSetup } from '../auth/contract.js'
-import { landingOf, safeReturn, searchOf, signedIn, withTo } from '../auth/session.js'
+import { elsewhere, safeReturn, searchOf, signedIn, withTo } from '../auth/session.js'
 import type { Messages } from './messages.js'
 import type { PanelHandle } from './registry.js'
 import type { AdminTheme, ProviderButton, SecurityProps } from './theme.js'
@@ -80,7 +80,9 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words }: P
 
     const to = safeReturn(searchOf(search, 'to'))
 
-    if (await signedIn(auth)) redirect((to ?? landingOf(handle)) as never)
+    // panel.guest says this before anything is sent; the page says it too,
+    // for an app that mounted it without - streamed, it is a later redirect.
+    if (await signedIn(auth)) redirect(elsewhere(handle, search) as never)
 
     return { auth, login, to, messages: await handle.messages({}) }
   }

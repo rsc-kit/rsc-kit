@@ -3021,15 +3021,23 @@ function renderRouteTypes(manifest: RouteManifest): string {
 
   // Each pattern to the page module that answers it, as a type-only import
   // from the generated file's own directory. SearchExportOf reads the page's
-  // `searchParams` export, or undefined when there is none, so nothing here
-  // has to look inside the file - the typechecker already has every page
-  // open. One line per route, and a page without a schema costs nothing.
+  // `searchParams` export off the module's type.
+  //
+  // Only for a page whose source exports one: a pattern left out has no
+  // schema, which is what SearchExportOf would have said. Importing every
+  // page made a cycle of any page whose type depends on a redirect() to its
+  // own url - press's `export default panel.Edit`, where a resource's create
+  // redirects to /admin/pages/1 - and tsc gave up with TS7022 on the panel.
   const search = new Map<string, string>()
 
   for (const route of manifest.routes) {
     const pattern = patternOf(route.segments)
 
     if (search.has(pattern)) continue
+
+    const component = components.get(route.component)
+
+    if (component && !mayExportSearchParams(component.absPath)) continue
 
     const target = relative(typesDir, join(sourceDir, route.component)).replace(/\\/g, '/')
 
@@ -3126,6 +3134,27 @@ function renderRouteTypes(manifest: RouteManifest): string {
     '}',
     '',
   ].join('\n')
+}
+
+/**
+ * Whether a page's source could export `searchParams`: declared, listed in an
+ * export clause, or passed through `export *`. Unreadable is a yes - the
+ * import costs a line, leaving out a schema loses its type.
+ */
+function mayExportSearchParams(file: string): boolean {
+  let source: string
+
+  try {
+    source = readFileSync(file, 'utf-8')
+  } catch {
+    return true
+  }
+
+  return (
+    /export\s+(?:declare\s+)?(?:const|let|var|(?:async\s+)?function)\s+searchParams\b/.test(source) ||
+    /export\s*\{[^}]*\bsearchParams\b[^}]*\}/.test(source) ||
+    /export\s*\*\s*from/.test(source)
+  )
 }
 
 /** The generated file that checks each page's props. */

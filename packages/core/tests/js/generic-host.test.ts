@@ -475,7 +475,8 @@ describe('what the build writes for the app', () => {
     // one href that works fail to compile.
     const root = appWith({
       'src/app/page.tsx': 'export default function P() { return null }',
-      'src/app/(marketing)/promo/page.tsx': 'export default function P() { return null }',
+      'src/app/(marketing)/promo/page.tsx':
+        'export const searchParams = null\nexport default function P() { return null }',
     })
 
     await configFor({ projectRoot: root })
@@ -487,6 +488,33 @@ describe('what the build writes for the app', () => {
     // The group is in the file's path, and the search map imports the page by
     // its path - that is the one place it belongs.
     expect(types).toContain('"/promo": SearchExportOf<typeof import("../src/app/(marketing)/promo/page")>')
+
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  test('the search map imports only a page that exports searchParams', async () => {
+    // A page imported for its schema is in the type of every redirect() and
+    // Link to its url. press's `export default panel.Edit` has none, and
+    // importing it anyway made a cycle of a resource whose create redirects
+    // to its own edit page: TS7022 on the panel.
+    const root = appWith({
+      'src/app/page.tsx': 'export default function P() { return null }',
+      'src/app/search/page.tsx': 'export const searchParams = null\nexport default function P() { return null }',
+      'src/app/listed/page.tsx': "export { searchParams, default } from '../search/page'",
+      'src/app/passed/page.tsx': "export * from '../search/page'",
+      'src/app/admin/[id]/page.tsx': "import { panel } from '../../panel'\nexport default panel.Edit",
+    })
+
+    await configFor({ projectRoot: root })
+
+    const types = readFileSync(join(root, '.rsc-kit', 'rsc-routes.d.ts'), 'utf-8')
+
+    expect(types).toContain('| "/admin/[id]"')
+    expect(types).toContain('"/search": SearchExportOf<typeof import("../src/app/search/page")>')
+    expect(types).toContain('"/listed": SearchExportOf<typeof import("../src/app/listed/page")>')
+    expect(types).toContain('"/passed": SearchExportOf<typeof import("../src/app/passed/page")>')
+    expect(types).not.toContain('admin/[id]/page')
+    expect(types).not.toContain('import("../src/app/page")')
 
     rmSync(root, { recursive: true, force: true })
   })

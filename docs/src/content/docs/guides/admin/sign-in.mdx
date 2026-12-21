@@ -33,6 +33,7 @@ import { db } from './db'
 export const auth = betterAuth({
   database: db,
   emailAndPassword: { enabled: true },
+  disabledPaths: ['/sign-in/email'], // the panel's login page signs in instead
   plugins: [rscKitCookies()], // always last
 })
 ```
@@ -186,6 +187,15 @@ export const auth = betterAuth({
   socialProviders: {
     google: { clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET! },
   },
+  disabledPaths: [
+    '/sign-in/email',
+    '/two-factor/verify-totp',
+    '/two-factor/verify-backup-code',
+    '/passkey/generate-authenticate-options',
+    '/passkey/verify-authentication',
+    '/request-password-reset',
+    '/reset-password',
+  ],
   plugins: [twoFactor(), passkey(), rscKitCookies()],
 })
 ```
@@ -321,7 +331,7 @@ the same for an unknown email and a wrong password. **Remember me** keeps the
 session past the browser closing.
 
 **Registration.** With `register`, the register page posts name, email and password. The new
-account is signed in and lands on the panel - or, for a panel with
+account is signed in and lands where the login page's `?to=` was going, or on the panel - or, for a panel with
 `tenancy.register`, on the page that creates its first team. With
 `requireEmailVerification` it is not signed in: the visitor is told to check
 their email and sent to the login page.
@@ -376,6 +386,36 @@ and reset request; `kind` says which. A positive answer refuses with 429 and
 never asked. See [Rate limiting](/guides/rate-limiting/) for a store to count
 in.
 
+### Better Auth's own ways in
+
+Better Auth answers each way in over HTTP too, at the catch-all route, and a
+panel's `signInLimit` never counts them. List those the panel has a page for
+in `disabledPaths` - press calls `auth.api`, which it leaves alone:
+
+| The panel has | `disabledPaths` |
+| --- | --- |
+| a login page, with passwords | `/sign-in/email` |
+| two-factor | `/two-factor/verify-totp`, `/two-factor/verify-backup-code` |
+| passkeys | `/passkey/generate-authenticate-options`, `/passkey/verify-authentication` |
+| `register` | `/sign-up/email` |
+| `resetPassword` | `/request-password-reset`, `/reset-password` |
+
+A panel with a `signInLimit` and any of them still answering throws when it is
+defined, naming each, since they are a way round it. Without one it warns:
+Better Auth's own limiter guards them then, and an app keeping them on purpose -
+for a mobile client on Better Auth's - may. OAuth's
+`/sign-in/social` and its callback stay: the provider comes back to them.
+
+## When a provider says no
+
+A provider that refuses - the visitor cancelled, or their email belongs to an
+account signed in another way - comes back to the login page with Better
+Auth's `?error=`, and the page says it over the form in the panel's words:
+`oauthCancelled`, `oauthNotLinked`, `oauthSignUpClosed`, `oauthNoEmail`, or
+`oauthFailed` for any other. The code itself is never shown. The login page's
+`?to=` comes back with it, and a new account made by a provider goes there
+too, as one made on the register page does.
+
 ## Drawing them yourself
 
 `shadcn` draws every page. A theme of your own draws them as five optional
@@ -384,6 +424,14 @@ components, `SignIn`, `TwoFactorChallenge`, `SignUp`, `PasswordReset` and
 [Themes](/guides/admin/themes/). A panel with sign-in pages and a theme without
 them throws when it is defined. Every message is in the panel's
 [messages](/guides/admin/translating/), so they translate with the rest.
+
+For a frame of your own around them - a two-column sign-in, a picture beside
+the form - replace the theme's `Bare` with one built on `BareProviders`, and
+for a provider's mark the theme's `ProviderIcon`. See
+[A sign-in frame of your own](/guides/admin/themes/#a-sign-in-frame-of-your-own).
+
+To test them, `panel.act.signIn` posts each page's form - see
+[Testing its actions](/guides/admin/#signing-in).
 
 ## How it works
 

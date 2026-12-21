@@ -287,3 +287,44 @@ a toggle `true` or `false` - or as the `FormData` a form would post. A panel
 whose path has segments, `/[team]/admin`, is told which with a last argument,
 `'/acme/admin'`. A refusal is never thrown: it is the answer, as the page
 would have shown it.
+
+### Signing in
+
+`panel.act.signIn` posts the [sign-in pages](/guides/admin/sign-in/)' own
+forms: the panel's `signInLimit`, its checks, then the auth. Where a page
+would redirect, the answer is `{ redirected }`, and the session cookie is in
+the response the test reads with `taken()`:
+
+```ts
+import { withRequest, withResponseDraft } from '@rsc-kit/core/request'
+import { panel } from '@/admin/panel'
+
+const posted = (run: () => Promise<unknown>) =>
+  withResponseDraft(async ({ taken }) => ({
+    answer: await withRequest(new Request('http://app.test/admin/login', { method: 'POST' }), run),
+    cookies: taken().getSetCookie(),
+  }))
+
+test('a member signs in and lands on the panel', async () => {
+  const { answer, cookies } = await posted(() =>
+    panel.act.signIn.password({ email: 'ada@example.com', password: 'correct-horse-battery' }),
+  )
+
+  expect(answer).toEqual({ redirected: '/admin' })
+  expect(cookies.some((cookie) => cookie.startsWith('better-auth.session_token='))).toBe(true)
+})
+
+test('a wrong password is said under the email', async () => {
+  const { answer } = await posted(() => panel.act.signIn.password({ email: 'ada@example.com', password: 'wrong' }))
+
+  expect(answer).toHaveProperty('validationErrors.email')
+})
+```
+
+`signIn.password({ email, password, remember?, to? })`,
+`signIn.twoFactor({ code, recovery?, trust?, to? })`,
+`signIn.register({ name, email, password, to? })`,
+`signIn.requestReset({ email })`, `signIn.reset({ token, password })` and
+`signIn.provider(id, { to? })`, whose `redirected` is the provider's url. A
+second step is posted with the cookie the first set, in the request's
+`cookie` header.

@@ -273,6 +273,16 @@ export const english = {
   signInWithPasskey: 'Sign in with a passkey',
   passkeyFailed: 'That passkey could not sign you in.',
   passkeysUnsupported: 'This browser cannot use passkeys.',
+  /** Back from a provider: the visitor said no there. */
+  oauthCancelled: 'Signing in was cancelled.',
+  /** Back from a provider whose account is not the one this email signs in with. */
+  oauthNotLinked: 'That account is not linked to this sign-in. Sign in the way you did before.',
+  /** Back from a provider with an email no account has, where sign-up is off. */
+  oauthSignUpClosed: 'No account uses that email, and new accounts cannot be made here.',
+  /** Back from a provider that shared no email address. */
+  oauthNoEmail: 'That provider did not share an email address.',
+  /** Back from a provider with any other error. */
+  oauthFailed: 'Signing in with that provider did not work. Try again.',
   wrongCredentials: 'These credentials do not match our records.',
   emailNotVerified: 'Verify your email first: we sent you a link.',
   register: 'Create an account',

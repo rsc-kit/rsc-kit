@@ -31,6 +31,69 @@ export const panel = definePanel({
 })
 ```
 
+## A sign-in frame of your own
+
+`Bare` frames the pages with no sidebar: the sign-in pages, and the one that
+creates a tenant. shadcn's centres the page in a narrow column. For a
+two-column sign-in - the form on one side, a picture or a quote on the other -
+replace it with your own, built on `BareProviders`, which is everything
+shadcn's `Bare` gives a page - the panel's words for its client components,
+the light or dark choice, tooltips, the flash toasts - without its layout:
+
+```tsx title="src/admin/sign-in-frame.tsx"
+import type { BareProps } from '@rsc-kit/press/admin'
+import { BareProviders } from '@rsc-kit/press/shadcn'
+
+export function SignInFrame(props: BareProps) {
+  return (
+    <BareProviders {...props}>
+      <div className="grid min-h-svh lg:grid-cols-2">
+        <div className="flex flex-col justify-center p-6 md:p-10">
+          <div className="mx-auto grid w-full max-w-sm gap-6">{props.children}</div>
+        </div>
+        <div className="relative hidden bg-muted lg:block">
+          <img src="/sign-in.jpg" alt="" className="absolute inset-0 size-full object-cover" />
+        </div>
+      </div>
+    </BareProviders>
+  )
+}
+```
+
+```ts title="src/admin/panel.ts"
+import { shadcn } from '@rsc-kit/press/shadcn'
+import { SignInFrame } from './sign-in-frame'
+
+export const panel = definePanel({
+  theme: { ...shadcn, Bare: SignInFrame },
+  // ...
+})
+```
+
+Wrap `BareProviders`, not shadcn's `Bare`: inside `Bare` your columns would
+sit in its centred column, a screen tall, inside another a screen tall. The
+page that creates a tenant is drawn in the same frame.
+
+### Provider marks
+
+shadcn draws a mark on each provider's button - Apple, Discord, Facebook,
+GitHub, Google and Microsoft - in the button's own colour, and the first
+letter of the name for any other. To draw one it has not got, give the theme a
+`ProviderIcon` that draws yours and hands the rest to shadcn's:
+
+```tsx title="src/admin/panel.ts"
+import { ProviderIcon, shadcn } from '@rsc-kit/press/shadcn'
+import { GitLabMark } from './gitlab-mark'
+
+export const panel = definePanel({
+  theme: {
+    ...shadcn,
+    ProviderIcon: (props) => (props.id === 'gitlab' ? <GitLabMark /> : <ProviderIcon {...props} />),
+  },
+  // ...
+})
+```
+
 ## What a theme draws
 
 The panel works out everything a page needs - whether the visitor may see it,
@@ -42,7 +105,7 @@ theme the result as props. A theme is an object of components, typed
 | --- | --- |
 | `Shell` | The frame: `brand`, `nav`, `user` and `crumbs` arrive drawn, and the page as `children` |
 | `Brand`, `TenantSwitcher`, `Nav`, `Breadcrumbs`, `UserMenu` | What goes in the frame |
-| `Bare` | Optional: the frame of the pages with no sidebar - creating a tenant, signing in - `modeToggle` and the panel's words, the page as `children` |
+| `Bare` | Optional: the frame of the pages with no sidebar - creating a tenant, signing in - `modeToggle` and the panel's words, the page as `children`. See [A sign-in frame of your own](#a-sign-in-frame-of-your-own) |
 | `Page` | Every page's heading - `title`, `description`, `buttons` beside it - over its `children` |
 | `Dashboard`, `Form`, `Plugins` | What a page shows under its heading: the cards and widgets, a create or edit form |
 | `IndexButtons`, `FormButtons` | Beside a heading: New and a resource's actions on a list, Duplicate and Preview on an edit page |
@@ -50,6 +113,7 @@ theme the result as props. A theme is an object of components, typed
 | `Cell` | A `money`, `badge`, `boolean` or `date` value, with the column's `locale` and `currency` when it has them |
 | `Loading` | What shows while a page, or a part of one, waits for the request |
 | `SignIn`, `TwoFactorChallenge`, `SignUp`, `PasswordReset`, `Security` | Optional: the [sign-in pages](/guides/admin/sign-in/), for a panel with `auth`, each handed its actions already bound |
+| `ProviderIcon` | Optional: the mark on an OAuth provider's button, handed `id` and `label`; the panel draws it and passes each button its `icon` |
 
 Every prop is data, a server action already bound, or an element already
 drawn - never a component - so any of them may be a client component. The

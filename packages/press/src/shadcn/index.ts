@@ -7,6 +7,7 @@ import { BlueprintForm } from './blueprint-form.js'
 import { PasswordReset, Security, SignIn, SignUp, TwoFactorChallenge } from './auth.js'
 import {
   Bare,
+  BareProviders,
   Brand,
   Cell,
   Dashboard,
@@ -18,10 +19,12 @@ import {
   Plugins,
   Shell,
 } from './pages.js'
+import { ProviderIcon } from './provider-icons.js'
 import { TenantSwitcher } from './tenant-switcher.js'
 import { UserMenu } from './user-menu.js'
 
 export { PressMessages, useMessages } from './messages.js'
+export { BareProviders, ProviderIcon }
 export { useBrowserCheck } from './browser-check.js'
 
 /**
@@ -53,5 +56,6 @@ export const shadcn: AdminTheme & FormsTheme = {
   TwoFactorChallenge,
   SignUp,
   PasswordReset,
+  ProviderIcon,
   Security,
 }

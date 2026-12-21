@@ -171,8 +171,15 @@ export const signInWithProvider = signingIn
 
     if (!oauth?.providers.some((each) => each.id === provider)) notAllowed('[press] not allowed')
 
+    const to = safeReturn(form.get('to'))
+
+    // A new account goes where the visitor was going too, as one made on the sign-up page does.
     redirect(
-      (await oauth.start(provider, { to: toOf(panel, form), newUser: afterRegisterOf(panel), error: login })) as never,
+      (await oauth.start(provider, {
+        to: to ?? landingOf(panel),
+        newUser: to ?? afterRegisterOf(panel),
+        error: withTo(login, to),
+      })) as never,
     )
   })
 
@@ -219,12 +226,12 @@ export const signInWithPasskey = signingIn
 
     if (!keys) notAllowed('[press] not allowed')
 
-    await limited(panel, { kind: 'passkey', email: null })
-
+    const attempt = await limited(panel, { kind: 'passkey', email: null })
     const answer = await keys.signIn(response)
 
     if (refused(answer)) say(await wordsOf(panel), answer)
 
+    await panel.auth.limit?.succeeded?.(attempt)
     redirect((safeReturn(to) ?? landingOf(panel)) as never)
   })
 
@@ -255,12 +262,14 @@ export const registerAccount = signingIn
 
     if (refused(answer)) say(messages, answer)
 
+    const to = safeReturn(form.get('to'))
+
     if (answer && 'verifyEmail' in answer) {
       await flash(messages.verifyEmailSent)
-      redirect(login as never)
+      redirect(withTo(login, to) as never)
     }
 
-    redirect(afterRegisterOf(panel) as never)
+    redirect((to ?? afterRegisterOf(panel)) as never)
   })
 
 /**

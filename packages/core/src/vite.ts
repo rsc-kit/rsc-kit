@@ -375,6 +375,26 @@ function commandEntryOptions(): CommandEntryOptions {
 }
 
 /**
+ * A Nitro preset that keeps only what it prerendered - static, github-pages,
+ * netlify-static, vercel-static and the rest - throws the server away, and
+ * rsc-kit's pages still expect one: a navigation asks it for the next page's
+ * payload, and a page that reads the request renders on it. The build went
+ * on regardless, wrote `"output": "server"` and a compile entry importing an
+ * index.mjs that was never built, and a deploy that followed the marker
+ * failed on the missing file. A site with no server is `output: 'export'`,
+ * which writes each payload as a file and builds the client to ask for it.
+ */
+export function staticPresetProblem(options: { preset?: string; static?: boolean }): string | null {
+  if (!options.static) return null
+
+  return (
+    `[rsc-kit] Nitro's ${options.preset ?? 'static'} preset builds no server, and rsc-kit's pages need one or output: 'export'.\n` +
+    `  A static site: nitro({ preset: 'bun' }) and rscKit({ output: 'export' }) - or RSC_OUTPUT=export - writes it to dist/ for any static host.\n` +
+    `  A server: nitro({ preset: 'bun' }) or 'node'. See docs.rsc-kit.dev/guides/static-generation#exporting-a-site.`
+  )
+}
+
+/**
  * The presets whose output is a process that Node or Bun starts: where a
  * command runs. Every other preset is a platform that starts the app itself -
  * a function, a Worker - and a release step there is not the app's to run.
@@ -8900,6 +8920,8 @@ interface NitroModuleHost {
     /** Precompressed .gz/.br beside every public asset, served by Nitro with the encoding. */
     compressPublicAssets?: boolean | Record<string, unknown>
     preset?: string
+    /** Set by the presets that keep only what was prerendered: static, github-pages, netlify-static... */
+    static?: boolean
     output: { dir?: string; serverDir: string; publicDir?: string }
     baseURL?: string
     buildDir: string
@@ -9191,6 +9213,10 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         if (outdated) throw new Error(outdated)
 
         if (nitro.options.dev) return
+
+        const unserved = staticPresetProblem(nitro.options)
+
+        if (unserved) throw new Error(unserved)
 
         nitroPreset = nitro.options.preset ?? null
         nitroBuilding = true

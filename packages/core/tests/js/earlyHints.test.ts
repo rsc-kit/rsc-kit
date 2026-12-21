@@ -14,7 +14,7 @@ const DOCUMENT = `<!DOCTYPE html><html><head><meta charSet="utf-8"/>
 <link rel="preload" href="/assets/geist-latin-BgDaEnEv.woff2" as="font" type="font/woff2" crossorigin="anonymous"/>
 <link rel="preload" href="https://cdn.example/other.woff2" as="font" crossorigin="anonymous"/>
 <link rel="preload" as="image" href="/assets/poster.webp" fetchPriority="high"/>
-<link rel="stylesheet" href="/assets/index-D_il52MF.css" data-precedence="vite-rsc/importer-resources"/>
+<link rel="stylesheet" crossorigin="anonymous" href="/assets/index-D_il52MF.css" data-precedence="vite-rsc/importer-resources"/>
 <link rel="modulepreload" href="/assets/PathnameProvider-3PEhDqJK.js" crossorigin="" fetchPriority="low"/>
 <link rel="icon" href="/_app/icon.png"/>
 </head><body><main>hi</main><script id="_R_">(function(){})();import("/assets/index-C-u4Ll0r.js")</script></body></html>`
@@ -22,8 +22,8 @@ const DOCUMENT = `<!DOCTYPE html><html><head><meta charSet="utf-8"/>
 describe('what a stored document names', () => {
   test('a stylesheet kept only for print is not hinted - the page inlined it', () => {
     const inlined = DOCUMENT.replace(
-      '<link rel="stylesheet" href="/assets/index-D_il52MF.css" data-precedence="vite-rsc/importer-resources"/>',
-      '<style>main{}</style><link rel="stylesheet" href="/assets/index-D_il52MF.css" data-precedence="vite-rsc/importer-resources" media="print">',
+      '<link rel="stylesheet" crossorigin="anonymous" href="/assets/index-D_il52MF.css" data-precedence="vite-rsc/importer-resources"/>',
+      '<style>main{}</style><link rel="stylesheet" crossorigin="anonymous" href="/assets/index-D_il52MF.css" data-precedence="vite-rsc/importer-resources" media="print">',
     )
 
     expect(criticalAssetsOf(inlined).styles).toEqual([])
@@ -41,10 +41,25 @@ describe('what a stored document names', () => {
 describe('the header', () => {
   test('is the shape Cloudflare reads, one entry per asset', () => {
     expect(linkHeader(criticalAssetsOf(DOCUMENT))).toBe(
-      '</assets/index-D_il52MF.css>; rel=preload; as=style, ' +
+      '</assets/index-D_il52MF.css>; rel=preload; as=style; crossorigin, ' +
         '</assets/index-C-u4Ll0r.js>; rel=preload; as=script; crossorigin, ' +
         '</assets/geist-latin-BgDaEnEv.woff2>; rel=preload; as=font; crossorigin',
     )
+  })
+
+  // A browser reuses a preload only when its credentials mode is the
+  // request's. The stylesheet was hinted without crossorigin while vite-rsc's
+  // tag said crossorigin="anonymous", and every first visit fetched it twice.
+  test("asks for each file the way the document's own tag does", () => {
+    for (const entry of linkHeader(criticalAssetsOf(DOCUMENT)).split(', ')) {
+      const href = /^<([^>]+)>/.exec(entry)![1]
+      const tag = DOCUMENT.match(/<link\s[^>]*>/g)!.find((t) => t.includes(`href="${href}"`))
+
+      // The entry is the import() of a module script, which is always cors.
+      if (!tag) continue
+
+      expect(entry.endsWith('; crossorigin'), href).toBe(/\bcrossorigin\b/.test(tag))
+    }
   })
 
   test('is empty for a document with nothing to name', () => {

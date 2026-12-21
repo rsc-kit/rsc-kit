@@ -111,11 +111,13 @@ export function fromBetterAuth(
   auth: BetterAuthInstance,
   pages: SignInPages,
   except: readonly SignInMethod[] = [],
+  limited = false,
 ): PanelAuth {
   const settings = auth.options as {
     plugins?: readonly { id?: unknown }[]
     emailAndPassword?: { enabled?: boolean; disableSignUp?: boolean; sendResetPassword?: unknown }
     socialProviders?: Record<string, unknown>
+    disabledPaths?: readonly string[]
   }
   const plugins = (settings.plugins ?? []).map((plugin) => plugin.id)
   const off = new Set(except)
@@ -160,6 +162,32 @@ export function fromBetterAuth(
     throw new Error(
       `[press] the panel's reset page mails a link: give betterAuth({ emailAndPassword: { sendResetPassword } }) the function that sends it`,
     )
+
+  // Each page's way in, still answered over HTTP by the catch-all route:
+  // a second door beside the panel's, which its signInLimit does not count.
+  const doors = [
+    ...(pages.login && password ? ['/sign-in/email'] : []),
+    ...(pages.login && two ? ['/two-factor/verify-totp', '/two-factor/verify-backup-code'] : []),
+    ...(pages.login && keys ? ['/passkey/generate-authenticate-options', '/passkey/verify-authentication'] : []),
+    ...(pages.register ? ['/sign-up/email'] : []),
+    ...(pages.resetPassword ? ['/request-password-reset', '/reset-password'] : []),
+  ]
+  const answered = new Set(Object.values(auth.api).map((endpoint) => (endpoint as { path?: unknown }).path))
+  const open = doors.filter((path) => answered.has(path) && !settings.disabledPaths?.includes(path))
+
+  if (open.length > 0) {
+    const said =
+      `[press] Better Auth still answers ${open.join(', ')} over HTTP, a way in beside the panel's sign-in pages: ` +
+      `add them to betterAuth({ disabledPaths: [${open.map((path) => `'${path}'`).join(', ')}] }). ` +
+      `The panel calls auth.api, which disabledPaths leaves alone`
+
+    // With a signInLimit the open door is a way round it, so it is refused.
+    // Without one, Better Auth's own rate limiter guards it, and an app may
+    // keep it on purpose - for a client of Better Auth's own - so it is said.
+    if (limited) throw new Error(`${said}; signInLimit does not count them`)
+
+    console.warn(`${said}. Kept on purpose, for a client of Better Auth's own, this is only a warning`)
+  }
 
   /** auth.api[name], called as this visitor. */
   const call = async <T = unknown>(name: string, context: { body?: unknown; query?: unknown } = {}): Promise<T> => {

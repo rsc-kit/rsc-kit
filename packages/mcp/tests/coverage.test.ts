@@ -1115,6 +1115,40 @@ const FACTS: Fact[] = [
       /### Only for visitors, or only for the signed in[\s\S]*export default panel\.guest[\s\S]*Both run before an action posted to their pages/,
   },
   {
+    fact: "Better Auth's HTTP ways in the panel has a page for go in disabledPaths; one left open throws at definePanel with a signInLimit and warns without, naming each",
+    recipe:
+      /DISABLEDPATHS: Better Auth answers each way in over HTTP too[\s\S]*resetPassword {7}'\/request-password-reset', '\/reset-password'[\s\S]*With a signInLimit, one left open THROWS at definePanel naming each/,
+    guide:
+      /### Better Auth's own ways in[\s\S]*\| `resetPassword` \| `\/request-password-reset`, `\/reset-password` \|[\s\S]*A panel with a `signInLimit` and any of them still answering throws/,
+  },
+  {
+    fact: "a new account, made on the register page or by an OAuth provider, goes to the login page's safe ?to before the panel",
+    recipe: /After registering - on the page or as a\nnew OAuth user: the safe \?to the login page carried/,
+    guide: /a new account made by a provider goes there\ntoo, as one made on the register page does/,
+  },
+  {
+    fact: "an OAuth ?error= is said over the login form in the panel's words, never as the raw code",
+    recipe: /An OAuth refusal\ncomes back as \?error= and is said over the login form in the panel's words/,
+    guide: /## When a provider says no[\s\S]*`oauthFailed` for any other\. The code itself is never shown/,
+  },
+  {
+    fact: "a sign-in frame of your own wraps BareProviders, not shadcn's Bare, and replaces the theme's Bare",
+    recipe: /A FRAME OF YOUR OWN[\s\S]*BareProviders[\s\S]*Bare: SignInFrame/,
+    guide:
+      /## A sign-in frame of your own[\s\S]*<BareProviders \{\.\.\.props\}>[\s\S]*Bare: SignInFrame[\s\S]*Wrap `BareProviders`, not shadcn's `Bare`/,
+  },
+  {
+    fact: "shadcn draws a provider's mark on its button, a letter for any other, and a theme's ProviderIcon replaces it",
+    recipe:
+      /PROVIDER MARKS: shadcn draws Apple, Discord, Facebook, GitHub, Google and\nMicrosoft[\s\S]*ProviderIcon: \(p\) =>/,
+    guide: /### Provider marks[\s\S]*ProviderIcon: \(props\) =>/,
+  },
+  {
+    fact: "panel.act.signIn posts each sign-in page's form for a test, a redirect answered as { redirected }",
+    recipe: /TESTING THE SIGN-IN PAGES: panel\.act\.signIn posts each page's form[\s\S]*\{ redirected: url \}/,
+    guide: /### Signing in\n\n`panel\.act\.signIn` posts[\s\S]*the answer is `\{ redirected \}`/,
+  },
+  {
     fact: 'rscKitCookies() must be last and the /api/auth catch-all route must exist for OAuth and reset links',
     recipe:
       /rscKitCookies\(\) MUST BE LAST[\s\S]*THE CATCH-ALL ROUTE src\/app\/api\/auth\/\[\.\.\.all\]\/route\.ts IS REQUIRED/,

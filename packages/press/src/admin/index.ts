@@ -5,6 +5,7 @@ export type { Authorize, PanelAsk, Tenancy, TenantProfile, TenantRegistration } 
 export { english, format } from './messages.js'
 export type { Messages } from './messages.js'
 export type { PanelAuth } from '../auth/contract.js'
+export type { SignInAnswer } from './auth-pages.js'
 export type {
   AdminTheme,
   BareProps,
@@ -22,6 +23,7 @@ export type {
   PasskeyAnswer,
   PasswordResetProps,
   ProviderButton,
+  ProviderIconProps,
   SecurityProps,
   SignInProps,
   SignUpProps,

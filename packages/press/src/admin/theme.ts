@@ -38,9 +38,11 @@ export interface AdminTheme {
   /** The frame every page sits in: navigation, header, the page itself. */
   Shell: ComponentType<ShellProps>
   /**
-   * The frame of a page the panel draws outside its Shell - the one that
-   * creates a tenant, for a visitor with none to be in: no sidebar, the
-   * page alone. Its children are drawn as they are without one.
+   * The frame of a page the panel draws outside its Shell - the sign-in
+   * pages, and the one that creates a tenant for a visitor with none to be
+   * in: no sidebar, the page alone. Its children are drawn as they are
+   * without one. An app's own replaces shadcn's whole - a two-column sign-in,
+   * say - around shadcn's BareProviders, not around its Bare.
    */
   Bare?: ComponentType<BareProps>
   /** The panel's name and mark, where a panel with tenants has its switcher. */
@@ -87,6 +89,12 @@ export interface AdminTheme {
   SignUp?: ComponentType<SignUpProps>
   /** Asking for a reset link, or - with the link's token - choosing the new password. */
   PasswordReset?: ComponentType<PasswordResetProps>
+  /**
+   * The mark on an OAuth provider's button, drawn by the panel and handed to
+   * SignIn and SignUp as each button's icon. Without one the buttons are
+   * their names alone.
+   */
+  ProviderIcon?: ComponentType<ProviderIconProps>
   /** The signed-in visitor's two-factor and passkeys, on the panel's security page. */
   Security?: ComponentType<SecurityProps>
 }
@@ -430,11 +438,27 @@ export interface ProviderButton {
   id: string
   label: string
   action: Posted
+  /** The provider's mark, drawn by the theme's ProviderIcon; absent in a theme without one. */
+  icon?: ReactNode
+}
+
+export interface ProviderIconProps {
+  /** The provider's id in the auth: google, github, microsoft. */
+  id: string
+  /** Its name, as the button says it: Google. */
+  label: string
 }
 
 export interface SignInProps extends Worded {
   /** Where the visitor goes after signing in, posted with every form as `to`; null for the panel. */
   to: string | null
+  /**
+   * Why the visitor is back at the login page from a provider, in the
+   * panel's words: the `?error=` an OAuth sign-in returned with, said for
+   * the codes press knows and as oauthFailed for the rest - never the url's
+   * own text.
+   */
+  error?: string
   /** Email and password: posts email, password, remember and to. forgot is the reset page's url, where there is one. */
   password?: { action: Posted; forgot?: string }
   /** The sign-up page's url, where there is one. */
@@ -457,7 +481,9 @@ export interface TwoFactorChallengeProps extends Worded {
 }
 
 export interface SignUpProps extends Worded {
-  /** Posts name, email, password and confirm. */
+  /** Where the visitor goes after signing up, posted as `to`; null for the panel. */
+  to: string | null
+  /** Posts name, email, password, confirm and to. */
   action: Posted
   /** The login page's url. */
   login: string

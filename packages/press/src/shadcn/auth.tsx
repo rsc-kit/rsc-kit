@@ -124,6 +124,7 @@ function Providers({ providers, to }: { providers: ProviderButton[]; to: string 
             <>
               <Hidden name="to" value={to} />
               <Button type="submit" variant="outline" className="w-full" disabled={pending}>
+                {provider.icon}
                 {provider.label}
               </Button>
             </>
@@ -189,11 +190,12 @@ function PasskeyButton({
   )
 }
 
-export function SignIn({ to, password, register, passkey, providers = [], messages }: SignInProps) {
+export function SignIn({ to, error, password, register, passkey, providers = [], messages }: SignInProps) {
   const others = passkey !== undefined || providers.length > 0
 
   return (
     <Frame>
+      <Refused said={error} />
       {password && (
         <Form action={password.action}>
           {({ pending, error, formError, formRetryAfter }) => (
@@ -288,12 +290,13 @@ export function TwoFactorChallenge({ to, action, restart, messages }: TwoFactorC
   )
 }
 
-export function SignUp({ action, login, providers = [], messages }: SignUpProps) {
+export function SignUp({ to, action, login, providers = [], messages }: SignUpProps) {
   return (
     <Frame>
       <Form action={action}>
         {({ pending, error, formError, formRetryAfter }) => (
           <FieldGroup>
+            <Hidden name="to" value={to} />
             <TextField name="name" label={messages.name} autoComplete="name" error={error} />
             <TextField name="email" type="email" label={messages.email} autoComplete="email" error={error} />
             <TextField
@@ -322,7 +325,7 @@ export function SignUp({ action, login, providers = [], messages }: SignUpProps)
       {providers.length > 0 && (
         <>
           <FieldSeparator>{messages.orContinueWith}</FieldSeparator>
-          <Providers providers={providers} to={null} />
+          <Providers providers={providers} to={to} />
         </>
       )}
       <p className="text-center text-sm text-muted-foreground">

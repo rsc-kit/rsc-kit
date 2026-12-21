@@ -55,16 +55,39 @@ import { ActionButton, ManifestForm, SecretField } from './plugin-forms.js'
 import { ResourceForm } from './resource-form.js'
 import { themeScript } from './theme-script.js'
 
-/** A page with no sidebar, centred: its words and the stored light or dark choice, as the Shell gives them. */
-export function Bare({ modeToggle, messages, children }: BareProps) {
+/**
+ * What Bare gives its page without Bare's layout: the panel's words for its
+ * client components, the stored light or dark choice, tooltips and the flash
+ * toasts. An app's own Bare draws its layout inside it -
+ *
+ *     export function SignInFrame(props: BareProps) {
+ *       return (
+ *         <BareProviders {...props}>
+ *           <div className="grid min-h-svh lg:grid-cols-2">…{props.children}…</div>
+ *         </BareProviders>
+ *       )
+ *     }
+ *
+ * - and is given as the theme's: { ...shadcn, Bare: SignInFrame }.
+ */
+export function BareProviders({ modeToggle, messages, children }: BareProps) {
   return (
     <PressMessages messages={messages}>
       <TooltipProvider>
         {modeToggle && <script dangerouslySetInnerHTML={{ __html: themeScript }} />}
-        <main className="mx-auto flex min-h-svh w-full max-w-xl flex-col justify-center gap-6 p-6">{children}</main>
+        {children}
         <FlashToasts />
       </TooltipProvider>
     </PressMessages>
+  )
+}
+
+/** A page with no sidebar, centred: its words and the stored light or dark choice, as the Shell gives them. */
+export function Bare({ children, ...props }: BareProps) {
+  return (
+    <BareProviders {...props}>
+      <main className="mx-auto flex min-h-svh w-full max-w-xl flex-col justify-center gap-6 p-6">{children}</main>
+    </BareProviders>
   )
 }
 

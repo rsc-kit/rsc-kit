@@ -3515,6 +3515,7 @@ import { db } from './db'
 export const auth = betterAuth({
   database: db,
   emailAndPassword: { enabled: true },
+  disabledPaths: ['/sign-in/email'], // the panel's login page signs in instead
   plugins: [rscKitCookies()], // always last
 })
 \`\`\`
@@ -3576,6 +3577,17 @@ GOTCHAS:
   sign-in is its own). A panel path with a [segment] needs strings. A page at a
   url the panel already has (its dashboard, a resource, security) throws at
   definePanel.
+- DISABLEDPATHS: Better Auth answers each way in over HTTP too, and
+  signInLimit never counts those. Disable each one the panel has a page for
+  (the panel calls auth.api, which disabledPaths leaves alone):
+    login + passwords   '/sign-in/email'
+    two-factor          '/two-factor/verify-totp', '/two-factor/verify-backup-code'
+    passkeys            '/passkey/generate-authenticate-options', '/passkey/verify-authentication'
+    register            '/sign-up/email'
+    resetPassword       '/request-password-reset', '/reset-password'
+  With a signInLimit, one left open THROWS at definePanel naming each; without
+  one it is a console.warn. Keep '/sign-in/social' and the callback - OAuth
+  comes back through them.
 
 MORE PAGES, one line each, each OPTIONAL:
   definePanel({ auth, login: true, register: true, resetPassword: true })
@@ -3617,6 +3629,15 @@ export const auth = betterAuth({
   socialProviders: {
     google: { clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET! },
   },
+  disabledPaths: [
+    '/sign-in/email',
+    '/two-factor/verify-totp',
+    '/two-factor/verify-backup-code',
+    '/passkey/generate-authenticate-options',
+    '/passkey/verify-authentication',
+    '/request-password-reset',
+    '/reset-password',
+  ],
   plugins: [twoFactor(), passkey(), rscKitCookies()],   // rscKitCookies LAST
 })
 \`\`\`
@@ -3629,12 +3650,63 @@ with sign-up off, resetPassword without sendResetPassword).
 WHAT THE PANEL DOES: a visitor not signed in is SENT TO THE LOGIN PAGE WITH
 ?to= (same-site paths only; //evil.test is dropped); authorize = signed in AND
 the app's own authorize if given; user/signOut default to the session's
-(sign-out lands on the login page). After registering: tenancy.register.path
-if the panel has one, else the panel. Every form posts to a server action;
+(sign-out lands on the login page). After registering - on the page or as a
+new OAuth user: the safe ?to the login page carried, else
+tenancy.register.path if the panel has one, else the panel. An OAuth refusal
+comes back as ?error= and is said over the login form in the panel's words
+(messages oauthCancelled, oauthNotLinked, oauthSignUpClosed, oauthNoEmail,
+oauthFailed) - never the raw code. Every form posts to a server action;
 only a passkey runs in the browser, loaded on click, with NO Better Auth
 client. Better Auth's own rate limiter does NOT count auth.api calls from
 actions - use signInLimit: { attempt: ({ kind, email, ip }) => secondsToWait,
-succeeded? } (a positive answer is a 429 with retryAfter).
+succeeded? } (a positive answer is a 429 with retryAfter - a real 429 response
+on a form posted before JavaScript, too; succeeded is told after a password,
+second step or passkey sign-in).
+
+A FRAME OF YOUR OWN for the sign-in pages (two columns, a picture): replace
+the theme's Bare with a component wrapping BareProviders from
+'@rsc-kit/press/shadcn' - NOT shadcn's Bare, whose centred column would hold
+yours:
+
+\`\`\`tsx
+import type { BareProps } from '@rsc-kit/press/admin'
+import { BareProviders, shadcn } from '@rsc-kit/press/shadcn'
+
+function SignInFrame(props: BareProps) {
+  return (
+    <BareProviders {...props}>
+      <div className="grid min-h-svh lg:grid-cols-2">
+        <div className="flex flex-col justify-center p-6">{props.children}</div>
+        <div className="hidden bg-muted lg:block" />
+      </div>
+    </BareProviders>
+  )
+}
+
+definePanel({ theme: { ...shadcn, Bare: SignInFrame }, /* ... */ })
+\`\`\`
+
+PROVIDER MARKS: shadcn draws Apple, Discord, Facebook, GitHub, Google and
+Microsoft on their buttons, the name's first letter for any other. Another:
+theme: { ...shadcn, ProviderIcon: (p) => (p.id === 'gitlab' ? <GitLabMark /> : <ProviderIcon {...p} />) }
+(ProviderIcon from '@rsc-kit/press/shadcn'; handed { id, label }).
+
+TESTING THE SIGN-IN PAGES: panel.act.signIn posts each page's form (the
+limit, the checks, the auth) - password({ email, password, remember?, to? }),
+twoFactor({ code, recovery?, trust?, to? }), register({ name, email, password,
+to? }), requestReset({ email }), reset({ token, password }), provider(id, { to? }).
+A redirect is the answer { redirected: url }, never thrown; read the session
+cookie from withResponseDraft's taken():
+
+\`\`\`ts
+const { answer, cookies } = await withResponseDraft(async ({ taken }) => ({
+  answer: await withRequest(new Request('http://app.test/admin/login', { method: 'POST' }), () =>
+    panel.act.signIn.password({ email: 'ada@example.com', password: 'correct-horse-battery' }),
+  ),
+  cookies: taken().getSetCookie(),
+}))
+expect(answer).toEqual({ redirected: '/admin' })
+\`\`\`
 
 YOUR OWN API - an object, import type { PanelAuth } from '@rsc-kit/press/auth'.
 user() is the only member required; each other is a way in and the login

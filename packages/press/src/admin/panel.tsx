@@ -283,7 +283,9 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   const auth: SignInSetup | null = handed
     ? Object.assign(
         Object.create(
-          isBetterAuth(handed) ? fromBetterAuth(handed, pages, definition.signInExcept) : handed,
+          isBetterAuth(handed)
+            ? fromBetterAuth(handed, pages, definition.signInExcept, definition.signInLimit !== undefined)
+            : handed,
         ) as PanelAuth,
         { pages, ...(definition.signInLimit ? { limit: definition.signInLimit } : {}) },
       )
@@ -2017,7 +2019,8 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
    * the action's can and when, its input's schema, then run. For an app's own
    * tests, inside a request for the visitor acting. Each answers as an action
    * does - data, validationErrors or serverError - and a panel whose path has
-   * segments is told which one: `{ at: '/teams/acme/admin' }`.
+   * segments is told which one: `{ at: '/teams/acme/admin' }`. act.signIn
+   * is the sign-in pages' actions, the same way.
    */
   const act = {
     row: (resource: string, action: string, id: string, input?: FormData | Record<string, unknown>, at = path) =>
@@ -2028,7 +2031,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     bulk: (resource: string, action: string, ids: string[], at = path) => bulkRecords(at, resource, action, ids),
   }
 
-  const signInPages = authPages({
+  const { signIn, ...signInPages } = authPages({
     handle,
     theme,
     modeToggle: definition.modeToggle !== false,
@@ -2044,7 +2047,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     auth: authGuard,
     guest: guestGuard,
     export: exportList,
-    act,
+    act: { ...act, signIn },
     staticParams,
     Layout,
     Dashboard,

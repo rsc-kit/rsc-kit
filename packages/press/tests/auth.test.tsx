@@ -24,7 +24,8 @@ import { memorySource } from '../src/memory'
 import { defineResource } from '../src/resource'
 import { panelAt } from '../src/admin/registry'
 import type { Tenancy } from '../src/admin/registry'
-import type { AdminTheme, SignInProps, UserMenuProps } from '../src/admin/theme'
+import type { AdminTheme, SignInProps, SignUpProps, UserMenuProps } from '../src/admin/theme'
+import { english } from '../src/admin/messages'
 import { theme as bare } from './theme'
 
 const theme: AdminTheme = {
@@ -34,13 +35,29 @@ const theme: AdminTheme = {
   SignUp: () => null,
   PasswordReset: () => null,
   Security: () => null,
+  ProviderIcon: () => null,
 }
 
 const sent: { email: string; url: string }[] = []
 
-function makeAuth(more: { twoFactor?: boolean; passkeys?: boolean; google?: boolean; signUp?: boolean } = {}) {
+/** Every Better Auth endpoint a panel's sign-in pages stand in for: off over HTTP, as the panel asks. */
+const DOORS = [
+  '/sign-in/email',
+  '/two-factor/verify-totp',
+  '/two-factor/verify-backup-code',
+  '/passkey/generate-authenticate-options',
+  '/passkey/verify-authentication',
+  '/sign-up/email',
+  '/request-password-reset',
+  '/reset-password',
+]
+
+function makeAuth(
+  more: { twoFactor?: boolean; passkeys?: boolean; google?: boolean; signUp?: boolean; open?: boolean } = {},
+) {
   return betterAuth({
     baseURL: 'http://panel.test',
+    ...(more.open ? {} : { disabledPaths: DOORS }),
     secret: 'a-test-secret-that-is-long-enough-to-pass-checks',
     database: memoryAdapter({ user: [], session: [], account: [], verification: [], twoFactor: [], passkey: [] }),
     emailAndPassword: {
@@ -317,6 +334,289 @@ describe('signing in with email and password', () => {
 
     expect(outcome).toEqual({ refused: 'Too many attempts. Try again in 30 seconds.' })
     expect(asked).toEqual([{ kind: 'sign-in', email: 'ada@press.test', ip: null }])
+  })
+})
+
+describe("Better Auth's own sign-in endpoints", () => {
+  const warned = (run: () => void): string[] => {
+    const said: string[] = []
+    const warn = console.warn
+
+    console.warn = (message: string) => void said.push(message)
+    try {
+      run()
+    } finally {
+      console.warn = warn
+    }
+
+    return said
+  }
+
+  test('left answering over HTTP beside a panel with a signInLimit, definePanel refuses, naming each', () => {
+    expect(() =>
+      definePanel({
+        theme,
+        path: '/doors-limited',
+        resources: [],
+        auth: makeAuth({ open: true, twoFactor: true }),
+        login: true,
+        signInLimit: { attempt: () => 0 },
+      }),
+    ).toThrow(
+      "[press] Better Auth still answers /sign-in/email, /two-factor/verify-totp, /two-factor/verify-backup-code over HTTP, a way in beside the panel's sign-in pages: add them to betterAuth({ disabledPaths: ['/sign-in/email', '/two-factor/verify-totp', '/two-factor/verify-backup-code'] })",
+    )
+  })
+
+  test('without a signInLimit, they are a warning naming each, for a page the panel has', () => {
+    const said = warned(() =>
+      definePanel({
+        theme,
+        path: '/doors-open',
+        resources: [],
+        auth: makeAuth({ open: true }),
+        login: true,
+        register: true,
+      }),
+    )
+
+    expect(said).toEqual([expect.stringContaining("disabledPaths: ['/sign-in/email', '/sign-up/email']")])
+  })
+
+  test('off, nothing is said, and the panel still signs in through auth.api while HTTP answers 404', async () => {
+    const auth = makeAuth()
+    const said = warned(() =>
+      definePanel({
+        theme,
+        path: '/doors-shut',
+        resources: [],
+        auth,
+        login: true,
+        register: true,
+        signInLimit: { attempt: () => 0 },
+      }),
+    )
+
+    expect(said).toEqual([])
+
+    const { cookies } = await posted(() =>
+      actions.registerAccount(
+        '/doors-shut/login',
+        form({
+          name: 'Ada',
+          email: 'shut@press.test',
+          password: 'correct-horse-battery',
+          confirm: 'correct-horse-battery',
+        }),
+      ),
+    )
+
+    expect(cookies.some((cookie) => cookie.startsWith('better-auth.session_token='))).toBe(true)
+
+    const http = await auth.handler(
+      new Request('http://panel.test/api/auth/sign-in/email', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'shut@press.test', password: 'correct-horse-battery' }),
+      }),
+    )
+
+    expect(http.status).toBe(404)
+  })
+})
+
+describe('signing up, and back from a provider', () => {
+  test('a new account goes where the visitor was going', async () => {
+    const setup = setUp()
+
+    const { outcome } = await posted(() =>
+      actions.registerAccount(
+        setup.login,
+        form({
+          name: 'Ada',
+          email: 'going@press.test',
+          password: 'correct-horse-battery',
+          confirm: 'correct-horse-battery',
+          to: `${setup.path}/orders?page=2`,
+        }),
+      ),
+    )
+
+    expect(outcome).toEqual({ to: `${setup.path}/orders?page=2` })
+  })
+
+  test('an unsafe one is dropped: the panel, as before', async () => {
+    const setup = setUp()
+
+    const { outcome } = await posted(() =>
+      actions.registerAccount(
+        setup.login,
+        form({
+          name: 'Ada',
+          email: 'unsafe@press.test',
+          password: 'correct-horse-battery',
+          confirm: 'correct-horse-battery',
+          to: '//evil.test',
+        }),
+      ),
+    )
+
+    expect(outcome).toEqual({ to: setup.path })
+  })
+
+  test("the sign-up page carries the login page's to", async () => {
+    const setup = setUp()
+    const page = (await visit(`${setup.register}?to=%2Fdesk`, () =>
+      body(
+        (setup.panel.Register as (props: unknown) => ReactElement)({
+          searchParams: Promise.resolve(new URLSearchParams('to=/desk')),
+        }),
+        'RegisterBody',
+      ),
+    )) as ReactElement<{ children: ReactElement }>
+    let drawn: ReactElement<{ children: unknown }> = page
+
+    while (drawn.type !== theme.Page) drawn = drawn.props.children as ReactElement<{ children: unknown }>
+
+    const props = (drawn.props.children as ReactElement<SignUpProps>).props
+
+    expect(props.to).toBe('/desk')
+    expect(props.login).toBe(`${setup.login}?to=%2Fdesk`)
+  })
+
+  test('a new account made by a provider goes where the visitor was going, and an error comes back to the login page with it', async () => {
+    const backs: unknown[] = []
+    definePanel({
+      theme,
+      path: '/oauth-desk',
+      resources: [],
+      auth: {
+        user: () => null,
+        oauth: {
+          providers: [{ id: 'github', label: 'GitHub' }],
+          start: (_, back) => (backs.push(back), 'https://github.test/authorize'),
+        },
+      },
+      login: true,
+    })
+
+    expect(
+      (
+        await posted(() =>
+          actions.signInWithProvider('/oauth-desk/login', 'github', form({ to: '/oauth-desk/orders' })),
+        )
+      ).outcome,
+    ).toEqual({ to: 'https://github.test/authorize' })
+    expect((await posted(() => actions.signInWithProvider('/oauth-desk/login', 'github', form({})))).outcome).toEqual({
+      to: 'https://github.test/authorize',
+    })
+    expect(backs).toEqual([
+      { to: '/oauth-desk/orders', newUser: '/oauth-desk/orders', error: '/oauth-desk/login?to=%2Foauth-desk%2Forders' },
+      { to: '/oauth-desk', newUser: '/oauth-desk', error: '/oauth-desk/login' },
+    ])
+  })
+
+  test.each([
+    ['account_not_linked', 'oauthNotLinked'],
+    ['access_denied', 'oauthCancelled'],
+    ['signup_disabled', 'oauthSignUpClosed'],
+    ['email_not_found', 'oauthNoEmail'],
+    ['state_mismatch', 'oauthFailed'],
+    ['<b>your account is locked, call 555</b>', 'oauthFailed'],
+  ])("?error=%s is said on the login page as the panel's %s", async (code, key) => {
+    const setup = setUp()
+    const { value } = (await loginPage(setup, `?${new URLSearchParams({ error: code })}`)) as { value: SignInProps }
+
+    expect(value.error).toBe(english[key as keyof typeof english] as string)
+  })
+
+  test('no error, nothing said', async () => {
+    const { value } = (await loginPage(setUp())) as { value: SignInProps }
+
+    expect(value.error).toBeUndefined()
+  })
+
+  test("each provider button has the theme's mark", async () => {
+    const setup = setUp()
+    const { value } = (await loginPage(setup)) as { value: SignInProps }
+    const button = value.providers![0]!
+
+    expect(button.id).toBe('google')
+    expect((button.icon as ReactElement<{ id: string; label: string }>).props).toEqual({
+      id: 'google',
+      label: 'Google',
+    })
+  })
+})
+
+describe('a passkey sign-in', () => {
+  test("tells the limit it succeeded, as a password's does", async () => {
+    const told: unknown[] = []
+
+    definePanel({
+      theme,
+      path: '/keyed',
+      resources: [],
+      auth: {
+        user: () => null,
+        passkeys: {
+          signInOptions: () => ({}),
+          signIn: () => undefined,
+          addOptions: () => ({}),
+          add: () => undefined,
+          list: () => [],
+          remove: () => undefined,
+        },
+      },
+      login: true,
+      signInLimit: { attempt: () => 0, succeeded: (attempt) => void told.push(attempt) },
+    })
+
+    expect((await posted(() => actions.signInWithPasskey('/keyed/login', { response: {} }))).outcome).toEqual({
+      to: '/keyed',
+    })
+    expect(told).toEqual([{ kind: 'passkey', email: null, ip: null }])
+  })
+})
+
+describe('panel.act.signIn', () => {
+  test("posts the sign-in pages' actions as their forms do, a redirect answered", async () => {
+    const setup = setUp()
+
+    await registered(setup)
+
+    const signedIn = await posted(async () => ({
+      data: await setup.panel.act.signIn.password({ email: 'ada@press.test', password: 'correct-horse-battery' }),
+    }))
+
+    expect(signedIn.outcome).toEqual({ data: { redirected: setup.path } })
+    expect(signedIn.cookies.some((cookie) => cookie.startsWith('better-auth.session_token='))).toBe(true)
+
+    const wrong = await posted(async () => ({
+      data: await setup.panel.act.signIn.password({ email: 'ada@press.test', password: 'not-the-password' }),
+    }))
+
+    expect(wrong.outcome).toEqual({
+      data: expect.objectContaining({ validationErrors: { email: ['These credentials do not match our records.'] } }),
+    })
+
+    const joined = await posted(async () => ({
+      data: await setup.panel.act.signIn.register({
+        name: 'Grace',
+        email: 'grace@press.test',
+        password: 'correct-horse-battery',
+        to: `${setup.path}/orders`,
+      }),
+    }))
+
+    expect(joined.outcome).toEqual({ data: { redirected: `${setup.path}/orders` } })
+  })
+
+  test('a panel with no login page has none to post to', async () => {
+    const panel = definePanel({ theme: bare, path: '/no-act', resources: [], auth: { user: () => null } })
+
+    await expect(panel.act.signIn.password({ email: 'a@b.test', password: 'x' })).rejects.toThrow(
+      /\[press\] panel.act.signIn posts to the sign-in pages' actions, and this panel has no login page/,
+    )
   })
 })
 

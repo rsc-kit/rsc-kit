@@ -6,7 +6,7 @@
 import { Suspense } from 'react'
 import type { ReactNode } from 'react'
 import { notFound } from '@rsc-kit/core/not-found'
-import { redirect } from '@rsc-kit/core/redirect'
+import { isRedirectSignal, redirect } from '@rsc-kit/core/redirect'
 import { connection } from '@rsc-kit/core/request'
 import {
   addPasskey,
@@ -46,6 +46,37 @@ interface Panel {
   words: (base: string) => Promise<Messages>
 }
 
+/** What a sign-in action answered: a refusal, data, or where it sent the visitor. */
+export type SignInAnswer =
+  { data?: unknown; validationErrors?: Record<string, string[]>; serverError?: string } | { redirected: string }
+
+/** Values as a sign-in form posts them: a tick sent when on, nothing for one left out. */
+function fields(values: Record<string, string | boolean | undefined>): FormData {
+  const form = new FormData()
+
+  for (const [name, value] of Object.entries(values))
+    if (value !== undefined && value !== false) form.set(name, value === true ? 'on' : value)
+
+  return form
+}
+
+/**
+ * The `?error=` an OAuth sign-in comes back to the login page with, in the
+ * panel's words: Better Auth's codes, which an auth of the app's own may use
+ * too. Any other is oauthFailed - the url's text is the visitor's to change,
+ * and is never shown.
+ */
+const OAUTH_SAID: Record<string, keyof Messages> = {
+  access_denied: 'oauthCancelled',
+  account_not_linked: 'oauthNotLinked',
+  unable_to_link_account: 'oauthNotLinked',
+  account_already_linked_to_different_user: 'oauthNotLinked',
+  email_does_not_match: 'oauthNotLinked',
+  signup_disabled: 'oauthSignUpClosed',
+  email_not_found: 'oauthNoEmail',
+  email_not_verified: 'emailNotVerified',
+}
+
 export function authPages({ handle, theme, modeToggle, baseOf, enter, words }: Panel) {
   const auth = handle.auth
   const Bare = theme.Bare ?? (({ children }: { children: ReactNode }) => children)
@@ -61,11 +92,14 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words }: P
     )
   }
 
+  const Icon = theme.ProviderIcon
+
   const providersOf = (panel: SignInSetup, login: string, messages: Messages): ProviderButton[] =>
     (panel.oauth?.providers ?? []).map((provider) => ({
       id: provider.id,
       label: messages.continueWith.replace('{provider}', provider.label),
       action: signInWithProvider.bind(null, login, provider.id),
+      ...(Icon ? { icon: <Icon id={provider.id} label={provider.label} /> } : {}),
     }))
 
   /** Who is here: a signed-in visitor has nothing to sign in to, and goes where they were going. */
@@ -108,6 +142,7 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words }: P
     }
 
     const SignIn = theme.SignIn!
+    const error = auth.oauth ? searchOf(search, 'error') : null
 
     return framed(
       messages,
@@ -116,6 +151,7 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words }: P
       <SignIn
         to={to}
         messages={messages}
+        {...(error ? { error: messages[OAUTH_SAID[error] ?? 'oauthFailed'] } : {})}
         {...(auth.signIn
           ? {
               password: {
@@ -150,6 +186,7 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words }: P
       messages.register,
       messages.registerDescription,
       <SignUp
+        to={to}
         action={registerAccount.bind(null, login)}
         login={withTo(login, to)}
         messages={messages}
@@ -233,7 +270,55 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words }: P
       </Suspense>
     )
 
+  /** One of the sign-in actions, bound to the login page as its form is, its redirect answered rather than thrown. */
+  async function answered(run: (login: string) => Promise<unknown>): Promise<SignInAnswer> {
+    const login = auth?.pages?.login
+
+    if (!login)
+      throw new Error(`[press] panel.act.signIn posts to the sign-in pages' actions, and this panel has no login page`)
+
+    try {
+      return (await run(login)) as SignInAnswer
+    } catch (error) {
+      if (isRedirectSignal(error)) return { redirected: (error as { location: string }).location }
+
+      throw error
+    }
+  }
+
+  /**
+   * The sign-in pages' actions, posted as their forms post them - the panel's
+   * signInLimit, its checks, the auth - for an app's own tests, inside a
+   * request whose response draft takes the cookies they set. A redirect is
+   * the answer `{ redirected }`, as an action's caller is handed it.
+   */
+  const signIn = {
+    password: (values: { email: string; password: string; remember?: boolean; to?: string }) =>
+      answered((login) => signInWithPassword(login, fields(values))),
+    twoFactor: (values: { code: string; recovery?: boolean; trust?: boolean; to?: string }) =>
+      answered((login) =>
+        verifyTwoFactor(
+          login,
+          fields({
+            code: values.code,
+            method: values.recovery ? 'recovery' : 'totp',
+            trust: values.trust,
+            to: values.to,
+          }),
+        ),
+      ),
+    register: (values: { name: string; email: string; password: string; confirm?: string; to?: string }) =>
+      answered((login) => registerAccount(login, fields({ confirm: values.password, ...values }))),
+    requestReset: (values: { email: string }) => answered((login) => requestPasswordReset(login, fields(values))),
+    reset: (values: { token: string; password: string; confirm?: string }) =>
+      answered((login) => resetPassword(login, fields({ confirm: values.password, ...values }))),
+    provider: (provider: string, values: { to?: string } = {}) =>
+      answered((login) => signInWithProvider(login, provider, fields(values))),
+  }
+
   return {
+    /** The sign-in pages' actions, for tests: panel.act.signIn. */
+    signIn,
     /** The login page, mounted at definePanel's login: export default panel.Login. */
     Login: waiting(LoginBody),
     /** The sign-up page, at definePanel's register. */

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { rscKit } from '../../src/vite'
+import { rscKit, staticPresetProblem } from '../../src/vite'
 
 let root: string
 
@@ -99,5 +99,21 @@ describe('the other files the build writes under a fixed name', () => {
         (p) => !p.startsWith('/_') && !p.startsWith('/sw') && p !== '/manifest.webmanifest' && p !== '/assets/**',
       ),
     ).toEqual([])
+  })
+})
+
+describe('a preset that keeps only what was prerendered', () => {
+  // Nitro's static preset threw the server away while the build wrote a
+  // server marker and a compile entry for an index.mjs never built; the
+  // deploy that followed the marker failed on the missing file.
+  test('is refused, with the export and the server it could be instead', () => {
+    expect(() => setupWith({ preset: 'static', static: true })).toThrow(/output: 'export'/)
+    expect(() => setupWith({ preset: 'github-pages', static: true })).toThrow(/github-pages preset builds no server/)
+    expect(staticPresetProblem({ preset: 'static', static: true })).toContain("nitro({ preset: 'bun' })")
+  })
+
+  test('and a preset that builds a server is not', () => {
+    expect(staticPresetProblem({ preset: 'bun' })).toBeNull()
+    expect(staticPresetProblem({ preset: 'cloudflare_module', static: false })).toBeNull()
   })
 })

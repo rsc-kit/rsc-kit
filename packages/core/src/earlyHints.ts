@@ -25,7 +25,12 @@ export interface CriticalAssets {
 export function linkHeader(assets: CriticalAssets): string {
   const parts: string[] = []
 
-  for (const href of assets.styles) parts.push(`<${href}>; rel=preload; as=style`)
+  // `crossorigin` on all three, because the document fetches each with it: the
+  // stylesheet tag vite-rsc writes says crossorigin="anonymous". A browser
+  // reuses a preload only when its credentials mode matches the request's,
+  // and the stylesheet hinted without it was fetched a second time - the one
+  // asset that holds the first paint, sent ahead for nothing.
+  for (const href of assets.styles) parts.push(`<${href}>; rel=preload; as=style; crossorigin`)
   // A preload, not a modulepreload: Cloudflare builds its 103 from preload and
   // preconnect alone, and dropped the entry. `crossorigin` is the module
   // script's own fetch - cors, same-origin credentials - so the browser reuses

@@ -1569,7 +1569,10 @@ export default defineConfig({
 nitro() is not optional: it builds the server around the route tree. A vite
 build without it is REFUSED ("vite build has no nitro() plugin") - add the
 plugin and install nitro at the pinned version (how_to bun). The preset is
-where it runs: node, bun, cloudflare_module, vercel.
+where it runs: node, bun, cloudflare_module, vercel. A preset that builds no
+server - static, github-pages, netlify-static, vercel-static - is REFUSED: a
+site with no server keeps preset 'bun' and sets rscKit({ output: 'export' })
+(or RSC_OUTPUT=export), which writes dist/ for any static host.
 
 TAILWIND NEEDS @source over the app tree, in the stylesheet:
 

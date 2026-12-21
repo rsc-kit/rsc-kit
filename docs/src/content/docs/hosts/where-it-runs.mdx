@@ -48,6 +48,13 @@ Azure, Deno and AWS Amplify are all the same change:
 nitro({ preset: 'vercel', serveStatic: 'inline' })
 ```
 
+A static site is not a preset. Nitro's `static`, `github-pages`,
+`netlify-static`, `vercel-static` and the like keep only what was prerendered,
+while rsc-kit's navigation asks a server for each next page. Each of them
+builds no server, and the build refuses it. Keep `bun` and set
+`rscKit({ output: 'export' })` instead: it writes each page and its payload to
+`dist/` for any static host. See [Exporting a site](/guides/static-generation#exporting-a-site).
+
 On Cloudflare it is Workers, not Pages. Cloudflare is moving Pages projects to
 Workers, and the `cloudflare_pages` preset's build does not run: every page
 answers a bare 500. A Workers build serves its static files from the same

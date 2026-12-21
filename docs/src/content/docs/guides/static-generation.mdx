@@ -267,6 +267,10 @@ RSC_OUTPUT=export npm run build
 # Exported 9 pages to dist
 ```
 
+Keep the `bun` or `node` preset. Nitro's `static` preset, and the
+host-specific ones like `github-pages`, builds no server and keeps none of
+the payloads a navigation asks for, so the build refuses it and says this.
+
 - **Every route must be stored whole.** A shell on a static host would load
   and stay empty, since nothing runs to fill it in. The build refuses
   otherwise. `RSC_EXPORT_FORCE=1` writes the site anyway and lists what it

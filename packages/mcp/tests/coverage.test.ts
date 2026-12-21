@@ -973,6 +973,11 @@ const FACTS: Fact[] = [
     guide: /`vite build` without it is refused/,
   },
   {
+    fact: "nitro's static presets are refused: a site with no server is output: 'export' on the bun preset",
+    recipe: /static, github-pages, netlify-static, vercel-static - is REFUSED/,
+    guide: /builds no server, and the build refuses it/,
+  },
+  {
     fact: 'every build writes compile.mjs, one that stored no pages too',
     recipe: /compile\.mjs is written\s+by every build - one that stored no pages too/,
     guide: /Every build writes it, one that stored no pages included/,

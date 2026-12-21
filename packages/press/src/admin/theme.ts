@@ -78,9 +78,14 @@ export interface AdminTheme {
   Loading: ComponentType<LoadingProps>
 
   // The sign-in pages, for a panel with an `auth`. Each is
-  // drawn under its Page's heading, in Bare. A theme without them cannot
+  // drawn in SignInPage, in Bare. A theme without them cannot
   // draw a panel that signs people in, and definePanel says so.
 
+  /**
+   * A sign-in page's heading and the form under it: shadcn's is one card
+   * around both. Without one, Page draws it.
+   */
+  SignInPage?: ComponentType<SignInPageProps>
   /** The login form: a password, a passkey, a button per OAuth provider - whichever the panel has. */
   SignIn?: ComponentType<SignInProps>
   /** The second step after a password, for a user with two-factor on. */
@@ -449,6 +454,13 @@ export interface ProviderIconProps {
   label: string
 }
 
+/** What a sign-in page is about, over its form: signing in, signing up, a code, a new password. */
+export interface SignInPageProps extends Worded {
+  title: string
+  description: string
+  children: ReactNode
+}
+
 export interface SignInProps extends Worded {
   /** Where the visitor goes after signing in, posted with every form as `to`; null for the panel. */
   to: string | null
@@ -470,6 +482,12 @@ export interface SignInProps extends Worded {
    */
   passkey?: { options: () => Promise<unknown>; verify: (answer: PasskeyAnswer) => Promise<unknown> }
   providers?: ProviderButton[]
+  /**
+   * How this browser signed in last - 'password', 'passkey' or a provider's
+   * id - with Better Auth's lastLoginMethod() plugin; absent without it, or
+   * on a first visit.
+   */
+  lastUsed?: string
 }
 
 export interface TwoFactorChallengeProps extends Worded {

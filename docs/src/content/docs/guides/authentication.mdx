@@ -217,12 +217,11 @@ export const panel = definePanel({
   theme: shadcn,
   resources: [/* … */],
   auth,
-  login: true,
   register: true,
 });
 ```
 
-`login: true` is `/admin/login`: `src/app/admin/(auth)/login/page.tsx` is then
+The panel's login page is `/admin/login`: `src/app/admin/(auth)/login/page.tsx` is then
 `export default panel.Login`, beside the panel's own files in
 `src/app/admin/(panel)/`, and a visitor not signed in is sent there and back.
 `login: '/login'` mounts it at the site's own `/login` instead. Its ways in are Better Auth's own -

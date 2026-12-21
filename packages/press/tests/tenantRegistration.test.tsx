@@ -153,10 +153,10 @@ async function body(element: ReactElement, name: string): Promise<unknown> {
 async function formOf(page: Promise<unknown>): Promise<FormProps> {
   let drawn = (await page) as ReactElement<{ children: ReactElement }>
 
-  // Past a frame around the page - the registration's Bare - to its heading.
-  while (drawn.type !== theme.Page) drawn = drawn.props.children as ReactElement<{ children: ReactElement }>
+  // Under a heading, or alone where the page around it is drawn before the request is read.
+  if (drawn.type === theme.Page) drawn = drawn.props.children as ReactElement<{ children: ReactElement }>
 
-  return (drawn.props.children as ReactElement<FormProps>).props
+  return (drawn as unknown as ReactElement<FormProps>).props
 }
 
 const registrationPage = (setup: ReturnType<typeof setUp>, url = setup.registerPath) =>

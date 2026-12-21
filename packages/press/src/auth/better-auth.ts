@@ -11,7 +11,7 @@
  */
 
 import { cache } from '@rsc-kit/core/cache'
-import { headers } from '@rsc-kit/core/request'
+import { cookies, headers } from '@rsc-kit/core/request'
 import { refused } from './contract.js'
 import type { AuthError, AuthUser, Done, PasskeyEntry, Provider, Refused, SignInPages, WaysIn } from './contract.js'
 
@@ -100,7 +100,24 @@ const SENSITIVE: Record<string, AuthError> = {
   SESSION_NOT_FRESH: 'sign-in-again',
 }
 
-type Session = { user?: AuthUser & { twoFactorEnabled?: boolean | null } } | null
+type Session = {
+  user?: AuthUser & { twoFactorEnabled?: boolean | null }
+  session?: { activeOrganizationId?: string | number | null }
+} | null
+
+/** auth.api[name], called as this visitor. */
+export const callOf =
+  (auth: BetterAuthInstance) =>
+  async <T = unknown>(name: string, context: { body?: unknown; query?: unknown } = {}): Promise<T> => {
+    const found = (auth.api as Record<string, unknown>)[name]
+
+    if (typeof found !== 'function') throw new Error(`[press] auth.api.${name} is not there: is its plugin installed?`)
+
+    return (await (found as Endpoint)({ ...context, headers: await headers() })) as T
+  }
+
+/** The session, looked up once a request however many parts ask. */
+export const sessionOf = cache(async (auth: BetterAuthInstance) => callOf(auth)<Session>('getSession'))
 
 /**
  * A panel's auth from the app's betterAuth() instance: each way in on when
@@ -114,7 +131,7 @@ export function fromBetterAuth(
   limited = false,
 ): WaysIn {
   const settings = auth.options as {
-    plugins?: readonly { id?: unknown }[]
+    plugins?: readonly { id?: unknown; options?: Record<string, unknown> }[]
     emailAndPassword?: { enabled?: boolean; disableSignUp?: boolean; sendResetPassword?: unknown }
     socialProviders?: Record<string, unknown>
     disabledPaths?: readonly string[]
@@ -144,11 +161,13 @@ export function fromBetterAuth(
     : Object.entries(settings.socialProviders ?? {})
         .filter(([, provider]) => provider && (provider as { enabled?: boolean }).enabled !== false)
         .map(([id]) => providerOf(id))
+  // Better Auth's lastLoginMethod() keeps it in a cookie the page may read.
+  const last = (settings.plugins ?? []).find((plugin) => plugin.id === 'last-login-method')
   const reset = password && typeof settings.emailAndPassword?.sendResetPassword === 'function'
 
   if (pages.login && !password && !keys && providers.length === 0)
     throw new Error(
-      `[press] the panel has a login page and betterAuth() no way in: enable emailAndPassword, add passkey() from '@better-auth/passkey', or a socialProviders entry`,
+      `[press] the panel has a login page and betterAuth() no way in: enable emailAndPassword, add passkey() from '@better-auth/passkey', or a socialProviders entry - or login: false, for a panel with no login page`,
     )
 
   if (pages.register && (!password || settings.emailAndPassword?.disableSignUp))
@@ -189,24 +208,27 @@ export function fromBetterAuth(
     console.warn(`${said}. Kept on purpose, for a client of Better Auth's own, this is only a warning`)
   }
 
-  /** auth.api[name], called as this visitor. */
-  const call = async <T = unknown>(name: string, context: { body?: unknown; query?: unknown } = {}): Promise<T> => {
-    const found = (auth.api as Record<string, unknown>)[name]
-
-    if (typeof found !== 'function') throw new Error(`[press] auth.api.${name} is not there: is its plugin installed?`)
-
-    return (await (found as Endpoint)({ ...context, headers: await headers() })) as T
-  }
-  /** The session, looked up once a request however many parts ask. */
-  const session = cache(async (_: BetterAuthInstance) => call<Session>('getSession'))
+  const call = callOf(auth)
 
   return {
     user: async () => {
-      const user = (await session(auth))?.user
+      const user = (await sessionOf(auth))?.user
 
       return user ? { name: user.name, email: user.email ?? null, image: user.image ?? null } : null
     },
     signOut: async () => void (await call('signOut')),
+    ...(last
+      ? {
+          lastUsed: async () => {
+            const name = last.options?.cookieName
+            const method = (await cookies()).get(
+              typeof name === 'string' ? name : 'better-auth.last_used_login_method',
+            )?.value
+
+            return method === 'email' ? 'password' : (method ?? null)
+          },
+        }
+      : {}),
     ...(password
       ? {
           signIn: async ({ email, password, remember }) => {
@@ -259,7 +281,7 @@ export function fromBetterAuth(
     ...(two
       ? {
           twoFactor: {
-            enabled: async () => (await session(auth))?.user?.twoFactorEnabled === true,
+            enabled: async () => (await sessionOf(auth))?.user?.twoFactorEnabled === true,
             verify: async ({ code, recovery, trust }): Promise<Done> => {
               const answer = await asked(
                 () => call(recovery ? 'verifyBackupCode' : 'verifyTOTP', { body: { code, trustDevice: trust } }),
@@ -320,7 +342,7 @@ export function fromBetterAuth(
               return refused(answer) ? answer : undefined
             },
             addOptions: async () => {
-              const user = (await session(auth))?.user
+              const user = (await sessionOf(auth))?.user
 
               return asked(
                 () => call('generatePasskeyRegistrationOptions', { query: { name: user?.email ?? undefined } }),

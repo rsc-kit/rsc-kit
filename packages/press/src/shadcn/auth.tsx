@@ -14,12 +14,14 @@ import type {
   PasswordResetProps,
   ProviderButton,
   SecurityProps,
+  SignInPageProps,
   SignInProps,
   SignUpProps,
   TwoFactorChallengeProps,
 } from '../admin/theme.js'
 import { english } from '../admin/messages.js'
 import type { Messages } from '../admin/messages.js'
+import { Badge } from './components/ui/badge.js'
 import { Button } from './components/ui/button.js'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/card.js'
 import { Checkbox } from './components/ui/checkbox.js'
@@ -42,6 +44,7 @@ function TextField({
   hint,
   aside,
   inputMode,
+  placeholder,
   show,
 }: {
   name: string
@@ -52,6 +55,7 @@ function TextField({
   hint?: ReactNode
   aside?: ReactNode
   inputMode?: 'numeric' | 'text'
+  placeholder?: string
   show?: string
 }) {
   const id = `auth-${name}`
@@ -61,6 +65,7 @@ function TextField({
     name,
     required: true,
     ...(autoComplete ? { autoComplete } : {}),
+    ...(placeholder ? { placeholder } : {}),
     'aria-invalid': !!said || undefined,
   }
 
@@ -106,27 +111,69 @@ function Hidden({ name, value }: { name: string; value: string | null | undefine
   return value ? <input type="hidden" name={name} value={value} /> : null
 }
 
-function Frame({ children }: { children: ReactNode }) {
+/** A sign-in page: its heading and its form in one card. */
+export function SignInPage({ title, description, children }: SignInPageProps) {
   return (
-    <Card>
-      <CardContent className="grid gap-6">{children}</CardContent>
+    <Card className="mx-auto w-full max-w-md overflow-visible py-8 shadow-lg shadow-black/5 dark:shadow-black/20">
+      <CardHeader className="gap-1.5 text-center sm:px-8">
+        <CardTitle className="text-2xl font-bold tracking-tight" role="heading" aria-level={1}>
+          {title}
+        </CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      <CardContent className="sm:px-8">{children}</CardContent>
     </Card>
   )
 }
 
-/** A button per OAuth provider, each its own form: the action sends the visitor to the provider. */
-function Providers({ providers, to }: { providers: ProviderButton[]; to: string | null }) {
+function Stack({ children }: { children: ReactNode }) {
+  return <div className="grid gap-6">{children}</div>
+}
+
+/** The line between the buttons and the form, on the card's colour. */
+function Or({ children }: { children: ReactNode }) {
+  return <FieldSeparator className="*:data-[slot=field-separator-content]:bg-card">{children}</FieldSeparator>
+}
+
+/** A way in, marked at its corner when it is the one this browser used last. */
+function WayIn({ last, messages, children }: { last: boolean; messages: Messages; children: ReactNode }) {
   return (
-    <div className="grid gap-2">
+    <div className="relative">
+      {children}
+      {last && (
+        <Badge variant="outline" className="pointer-events-none absolute -top-2.5 -right-2 bg-card shadow-sm">
+          {messages.lastUsed}
+        </Badge>
+      )}
+    </div>
+  )
+}
+
+/** A button per OAuth provider, each its own form: the action sends the visitor to the provider. */
+function Providers({
+  providers,
+  to,
+  lastUsed,
+  messages,
+}: {
+  providers: ProviderButton[]
+  to: string | null
+  lastUsed?: string | undefined
+  messages: Messages
+}) {
+  return (
+    <div className="grid gap-3">
       {providers.map((provider) => (
         <Form key={provider.id} action={provider.action}>
           {({ pending }) => (
             <>
               <Hidden name="to" value={to} />
-              <Button type="submit" variant="outline" className="w-full" disabled={pending}>
-                {provider.icon}
-                {provider.label}
-              </Button>
+              <WayIn last={lastUsed === provider.id} messages={messages}>
+                <Button type="submit" variant="outline" className="w-full" disabled={pending}>
+                  {provider.icon}
+                  {provider.label}
+                </Button>
+              </WayIn>
             </>
           )}
         </Form>
@@ -142,10 +189,12 @@ const ceremony = () => import('./webauthn.js')
 function PasskeyButton({
   passkey,
   to,
+  last,
   messages,
 }: {
   passkey: NonNullable<SignInProps['passkey']>
   to: string | null
+  last: boolean
   messages: Messages
 }) {
   const [busy, setBusy] = useState(false)
@@ -181,21 +230,30 @@ function PasskeyButton({
 
   return (
     <div className="grid gap-2">
-      <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={signIn}>
-        <Fingerprint />
-        {messages.signInWithPasskey}
-      </Button>
+      <WayIn last={last} messages={messages}>
+        <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={signIn}>
+          <Fingerprint />
+          {messages.signInWithPasskey}
+        </Button>
+      </WayIn>
       <Refused said={refused} />
     </div>
   )
 }
 
-export function SignIn({ to, error, password, register, passkey, providers = [], messages }: SignInProps) {
+export function SignIn({ to, error, password, register, passkey, providers = [], lastUsed, messages }: SignInProps) {
   const others = passkey !== undefined || providers.length > 0
 
   return (
-    <Frame>
+    <Stack>
       <Refused said={error} />
+      {others && (
+        <div className="grid gap-3">
+          {passkey && <PasskeyButton passkey={passkey} to={to} last={lastUsed === 'passkey'} messages={messages} />}
+          {providers.length > 0 && <Providers providers={providers} to={to} lastUsed={lastUsed} messages={messages} />}
+        </div>
+      )}
+      {password && others && <Or>{messages.orContinueWith}</Or>}
       {password && (
         <Form action={password.action}>
           {({ pending, error, formError, formRetryAfter }) => (
@@ -205,6 +263,7 @@ export function SignIn({ to, error, password, register, passkey, providers = [],
                 name="email"
                 type="email"
                 label={messages.email}
+                placeholder={messages.emailPlaceholder}
                 autoComplete="username webauthn"
                 error={error}
               />
@@ -213,11 +272,15 @@ export function SignIn({ to, error, password, register, passkey, providers = [],
                 type="password"
                 show={messages.showPassword}
                 label={messages.password}
+                placeholder={messages.passwordPlaceholder}
                 autoComplete="current-password"
                 error={error}
                 aside={
                   password.forgot && (
-                    <Link href={password.forgot as never} className="text-sm underline-offset-4 hover:underline">
+                    <Link
+                      href={password.forgot as never}
+                      className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                    >
                       {messages.forgotPassword}
                     </Link>
                   )
@@ -225,19 +288,14 @@ export function SignIn({ to, error, password, register, passkey, providers = [],
               />
               <Tick name="remember" label={messages.rememberMe} />
               <Refused said={refusedIn(messages, formError, formRetryAfter)} />
-              <Button type="submit" className="w-full" disabled={pending}>
-                {pending ? messages.signingIn : messages.signIn}
-              </Button>
+              <WayIn last={lastUsed === 'password'} messages={messages}>
+                <Button type="submit" className="w-full" disabled={pending}>
+                  {pending ? messages.signingIn : messages.signIn}
+                </Button>
+              </WayIn>
             </FieldGroup>
           )}
         </Form>
-      )}
-      {password && others && <FieldSeparator>{messages.orContinueWith}</FieldSeparator>}
-      {(passkey || providers.length > 0) && (
-        <div className="grid gap-2">
-          {passkey && <PasskeyButton passkey={passkey} to={to} messages={messages} />}
-          {providers.length > 0 && <Providers providers={providers} to={to} />}
-        </div>
       )}
       {register && (
         <p className="text-center text-sm text-muted-foreground">
@@ -247,7 +305,7 @@ export function SignIn({ to, error, password, register, passkey, providers = [],
           </Link>
         </p>
       )}
-    </Frame>
+    </Stack>
   )
 }
 
@@ -255,7 +313,7 @@ export function TwoFactorChallenge({ to, action, restart, messages }: TwoFactorC
   const [recovery, setRecovery] = useState(false)
 
   return (
-    <Frame>
+    <Stack>
       <Form action={action}>
         {({ pending, error, formError, formRetryAfter }) => (
           <FieldGroup>
@@ -286,19 +344,32 @@ export function TwoFactorChallenge({ to, action, restart, messages }: TwoFactorC
           {messages.backToSignIn}
         </Link>
       </div>
-    </Frame>
+    </Stack>
   )
 }
 
 export function SignUp({ to, action, login, providers = [], messages }: SignUpProps) {
   return (
-    <Frame>
+    <Stack>
+      {providers.length > 0 && (
+        <>
+          <Providers providers={providers} to={to} messages={messages} />
+          <Or>{messages.orContinueWith}</Or>
+        </>
+      )}
       <Form action={action}>
         {({ pending, error, formError, formRetryAfter }) => (
           <FieldGroup>
             <Hidden name="to" value={to} />
             <TextField name="name" label={messages.name} autoComplete="name" error={error} />
-            <TextField name="email" type="email" label={messages.email} autoComplete="email" error={error} />
+            <TextField
+              name="email"
+              type="email"
+              label={messages.email}
+              placeholder={messages.emailPlaceholder}
+              autoComplete="email"
+              error={error}
+            />
             <TextField
               name="password"
               type="password"
@@ -322,25 +393,19 @@ export function SignUp({ to, action, login, providers = [], messages }: SignUpPr
           </FieldGroup>
         )}
       </Form>
-      {providers.length > 0 && (
-        <>
-          <FieldSeparator>{messages.orContinueWith}</FieldSeparator>
-          <Providers providers={providers} to={to} />
-        </>
-      )}
       <p className="text-center text-sm text-muted-foreground">
         {messages.haveAccount}{' '}
         <Link href={login as never} className="text-foreground underline underline-offset-4">
           {messages.signIn}
         </Link>
       </p>
-    </Frame>
+    </Stack>
   )
 }
 
 export function PasswordReset({ token, action, login, messages }: PasswordResetProps) {
   return (
-    <Frame>
+    <Stack>
       <Form action={action}>
         {({ pending, error, formError, formRetryAfter }) => (
           <FieldGroup>
@@ -365,7 +430,14 @@ export function PasswordReset({ token, action, login, messages }: PasswordResetP
                 />
               </>
             ) : (
-              <TextField name="email" type="email" label={messages.email} autoComplete="email" error={error} />
+              <TextField
+                name="email"
+                type="email"
+                label={messages.email}
+                placeholder={messages.emailPlaceholder}
+                autoComplete="email"
+                error={error}
+              />
             )}
             <Refused said={refusedIn(messages, formError, formRetryAfter)} />
             <Button type="submit" className="w-full" disabled={pending}>
@@ -380,7 +452,7 @@ export function PasswordReset({ token, action, login, messages }: PasswordResetP
       >
         {messages.backToSignIn}
       </Link>
-    </Frame>
+    </Stack>
   )
 }
 

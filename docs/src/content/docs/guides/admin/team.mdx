@@ -165,7 +165,6 @@ import { teamRoles } from '@/lib/team'
 export const panel = definePanel({
   // …
   auth,
-  login: true,
   authorize: async (_params, ask) => {
     const roles = await teamRoles()
 
@@ -275,29 +274,24 @@ sign-in:
   `context.tenant` - see [Scoping each source](/guides/admin/tenants/#scoping-each-source).
   Your own pages and jobs have to do it themselves, and one that forgets shows a
   customer someone else's data.
-- **The panel gets `tenancy`**, for the switcher and the team in the url:
+- **The panel gets `tenancy`**, for the switcher and which team is shown:
 
 ```ts title="src/admin/panel.ts"
 export const panel = definePanel({
-  path: '/[team]/admin',
   auth,
-  login: '/login', // a path with a [segment] is given its pages' urls
-  authorize: async ({ team }) => (await teamRoles(team)).length > 0,
   tenancy: {
-    param: 'team',
-    tenants: async () => {
-      const teams = await auth.api.listOrganizations({ headers: await headers() })
-
-      return teams.map(({ slug, name }) => ({ id: slug, name }))
-    },
+    label: 'Teams',
+    register: { path: '/teams/new' },
   },
+  // ...
 })
 ```
 
-Here a tenant's `id` is its slug, as it is in the url, so sources look up the
-organization by slug. To let customers make their own, remove
-`allowUserToCreateOrganization: false` and give `tenancy` a
-[`register` page](/guides/admin/tenants/#creating-a-team).
+With no `tenants` the teams are the visitor's organizations, checked on every
+page and action, so `authorize` no longer asks for membership - only for what a
+role may do. To let customers make their own, remove
+`allowUserToCreateOrganization: false`; to keep making them yourself, leave out
+`register`. See [Better Auth's organizations](/guides/admin/tenants/#better-auths-organizations).
 
 If you already know you are building for many customers, start here rather than
 arriving later: scoping every table from the first migration is far less work

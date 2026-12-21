@@ -1,6 +1,6 @@
 'use server'
 
-import { fieldErrors, formData } from '@rsc-kit/core/action'
+import { fieldErrors, formData, refuse } from '@rsc-kit/core/action'
 import { draftMode } from '@rsc-kit/core/draft'
 import { flash } from '@rsc-kit/core/flash'
 import { redirect } from '@rsc-kit/core/redirect'
@@ -35,6 +35,8 @@ import {
   WrittenError,
 } from '../resource.js'
 import type { Field, Operation, Resource, RowAction, SourceContext } from '../resource.js'
+import { OrganizationRefusal } from '../auth/organizations.js'
+import type { PanelVisit } from './registry.js'
 import type { StoredUpload } from '../resource.js'
 import { keepUpload, signUpload } from '../uploading.js'
 import { counted, format, nouns } from './messages.js'
@@ -635,7 +637,9 @@ export const registerTenant = registering
 
     if (!parsed.ok) return fieldErrors(parsed.errors)
 
-    const tenant = await keepingOnlyIfSaved(stored, () => register.create(parsed.values as Record<string, unknown>))
+    const tenant = await saying(panel, () =>
+      keepingOnlyIfSaved(stored, () => register.create(parsed.values as Record<string, unknown>)),
+    )
     const to = pathAt(
       panel.path,
       tenancy.param === undefined ? panel.params : { ...panel.params, [tenancy.param]: tenant.id },
@@ -647,6 +651,17 @@ export const registerTenant = registering
     revalidate('all' as never)
     redirect(to as never)
   })
+
+/** A tenant's save, a refusal of Better Auth's said over the form in the panel's words. */
+async function saying<T>(panel: PanelVisit, save: () => Promise<T>): Promise<T> {
+  try {
+    return await save()
+  } catch (error) {
+    if (error instanceof OrganizationRefusal) return refuse((await panel.messages(panel.params))[error.says])
+
+    throw error
+  }
+}
 
 /** The save, with the files its form stored discarded if it throws - unless it wrote first and said so. */
 async function keepingOnlyIfSaved<T>(stored: StoredUpload[], save: () => T | Promise<T>): Promise<T> {
@@ -687,7 +702,9 @@ export const updateTenant = inPanel
 
     if (!parsed.ok) return fieldErrors(parsed.errors)
 
-    await keepingOnlyIfSaved(stored, () => profile.update(tenant, parsed.values as Record<string, unknown>))
+    await saying(panel, () =>
+      keepingOnlyIfSaved(stored, () => profile.update(tenant, parsed.values as Record<string, unknown>)),
+    )
     await flash((await wordsAt(path)).tenantSaved)
     // The switcher shows the tenant's name, in the layout.
     revalidate('all' as never)

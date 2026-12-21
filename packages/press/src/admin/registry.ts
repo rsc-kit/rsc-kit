@@ -123,6 +123,57 @@ export type Tenancy<Register extends FormSchema = FormSchema, Profile extends Fo
       }
   )
 
+interface OrganizationForm<Schema extends FormSchema> extends Omit<TenantForm<Schema>, 'form'> {
+  /** Any Standard Schema of an object. A name and nothing else, unless given. */
+  form?: Schema
+  /**
+   * The organization Better Auth is handed, from what the form said: `name`,
+   * `logo`, `slug` and any additionalFields of the plugin's schema. The form's
+   * own values, unless given.
+   */
+  organization?: (values: ValuesOf<Schema>) => Record<string, unknown> | Promise<Record<string, unknown>>
+}
+
+/** A page where a signed-in visitor creates an organization, its owner. */
+export interface OrganizationRegistration<Schema extends FormSchema = FormSchema> extends OrganizationForm<Schema> {
+  /** Where the app mounted `panel.RegisterTenant`: '/teams/new'. Outside the panel's path. */
+  path: string
+  create?: never
+  /** Whether this visitor may create one, after the plugin's allowUserToCreateOrganization. */
+  authorize?: () => boolean | Promise<boolean>
+}
+
+/** The current organization's settings, for a member whose role may update it. */
+export interface OrganizationProfile<Schema extends FormSchema = FormSchema> extends OrganizationForm<Schema> {
+  /** The form's values from the organization's row, which has every field unless given. */
+  values?: (organization: Record<string, any>) => Partial<ValuesOf<Schema>> | Promise<Partial<ValuesOf<Schema>>>
+  update?: never
+  /** Whether this visitor may edit it, after Better Auth's own organization update permission. */
+  authorize?: (tenant: Tenant) => boolean | Promise<boolean>
+}
+
+/**
+ * Tenants that are Better Auth's organizations: a tenancy with no tenants(),
+ * in a panel whose auth has the organization plugin. A tenant's id is the
+ * organization's. The current one is the session's, or with `param` the url's.
+ */
+export interface OrganizationTenancy<
+  Register extends FormSchema = FormSchema,
+  Profile extends FormSchema = FormSchema,
+> {
+  /** What a tenant is called in the switcher: 'Team', 'Store', 'Workspace'. */
+  label?: string
+  tenants?: never
+  current?: never
+  switch?: never
+  /** The path segment that is the organization's id, for a panel at '/[team]/admin'. */
+  param?: string
+  /** A page to create one. A signed-in visitor with none is sent there, and the switcher offers it. */
+  register?: OrganizationRegistration<Register>
+  /** A page to edit the current one, linked from the switcher. */
+  profile?: OrganizationProfile<Profile>
+}
+
 /**
  * What the panel's authorize is asked beside the panel itself: one resource,
  * and what the visitor would do with it. 'view' is the resource being in the

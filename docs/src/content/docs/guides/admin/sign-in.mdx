@@ -49,11 +49,10 @@ export const panel = definePanel({
   theme: shadcn,
   resources: [products, customers],
   auth,
-  login: true,
 })
 ```
 
-`login: true` is the panel's own `/admin/login`. It is mounted beside the
+A panel with `auth` has a login page at `/admin/login`. It is mounted beside the
 panel, in a route group of its own, so the panel's guard does not stand in
 front of it:
 
@@ -92,7 +91,6 @@ The other pages are a line each too:
 export const panel = definePanel({
   // …
   auth,
-  login: true,
   register: true,
   resetPassword: true,
 })
@@ -104,8 +102,8 @@ src/app/admin/(auth)/reset-password/page.tsx   export default panel.ResetPasswor
 src/app/admin/(panel)/security/page.tsx        export default panel.Security
 ```
 
-Each is optional: leave out `register` for no sign-up page, `login` for none
-at all. `true` is `<path>/login`, `<path>/register` and
+`login` is on unless it is `false`, for a panel that only turns visitors away;
+the other two are off until you give them. `true` is `<path>/login`, `<path>/register` and
 `<path>/reset-password`; a path mounts it anywhere else instead, for an app
 whose sign-in is the whole site's rather than the panel's:
 
@@ -165,6 +163,7 @@ There is no second list: a way in is on when it is on in Better Auth.
 | `passkey()` from `@better-auth/passkey` | **Sign in with a passkey**, and passkeys on the security page |
 | a `socialProviders` entry | A button for it |
 | `twoFactor()` from `better-auth/plugins` | A code after the password, turned on from the security page |
+| `lastLoginMethod()` from `better-auth/plugins` | **Last used** on the button this browser signed in with last |
 
 ```ts title="src/lib/auth.ts"
 import { betterAuth } from 'better-auth'
@@ -199,7 +198,7 @@ To keep one off this panel that Better Auth has on - passkeys for an app
 whose public site uses them, say - leave it out with `signInExcept`:
 
 ```ts
-definePanel({ auth, login: true, signInExcept: ['passkeys'] /* 'password', 'two-factor', 'oauth' */ })
+definePanel({ auth, signInExcept: ['passkeys'] /* 'password', 'two-factor', 'oauth' */ })
 ```
 
 A page with nothing behind it throws when the panel is defined, naming what to
@@ -312,14 +311,42 @@ removed on the security page the same way.
 
 Better Auth has a [rate limiter](https://www.better-auth.com/docs/concepts/rate-limit)
 of its own, but it guards its HTTP endpoints, and press calls `auth.api` from
-server actions, which it does not count. Give the panel a `signInLimit`
-instead, backed by whatever store your app already counts in:
+server actions, which it does not count. Turn on the panel's own instead:
+
+```ts
+definePanel({ auth, signInLimit: true })
+```
+
+| Attempts | Allowed |
+| --- | --- |
+| At one account's password, from one place | 5 a minute |
+| At one account's password, from anywhere | 20 in 15 minutes |
+| Registering, or asking for a reset link | 3 a minute and 10 a day, from one place |
+| A two-factor code, a passkey, a new password | 10 a minute, from one place |
+
+Signing in clears the first two. A place is an address, or an IPv6 visitor's
+`/64`. Behind a proxy, set `RSC_TRUST_FORWARDED=1` so the address is the
+visitor's: without it every visitor has the proxy's, or none, and they share
+one count.
+
+It counts in the server's memory. Several servers each keep a count of their
+own unless you give them a store in common:
+
+```ts
+signInLimit: {
+  store: {
+    increment: async (key, windowMs) => countInDb(key, windowMs), // { count, resetAt }
+    reset: async (key) => forgetInDb(key),
+  },
+},
+```
+
+For limits of your own, give `attempt`:
 
 ```ts
 definePanel({
   // …
   auth,
-  login: true,
   signInLimit: {
     // Seconds to wait, or 0 to go ahead.
     attempt: async ({ kind, email, ip }) => ((await tooMany(`${kind}:${email ?? ip}`)) ? 60 : 0),
@@ -366,7 +393,11 @@ too, as one made on the register page does.
 
 ## Drawing them yourself
 
-`shadcn` draws every page. A theme of your own draws them as five optional
+`shadcn` draws every page as a card: the heading, the passkey and provider
+buttons, then the form. To change the card and keep the forms, give the theme a
+`SignInPage` of your own - see [The sign-in card](/guides/admin/themes/#the-sign-in-card).
+
+A theme of your own draws the forms as five optional
 components, `SignIn`, `TwoFactorChallenge`, `SignUp`, `PasswordReset` and
 `Security`, each handed its actions already bound and the panel's words - see
 [Themes](/guides/admin/themes/). A panel with sign-in pages and a theme without

@@ -47,7 +47,7 @@ import {
   viewable,
 } from './registry.js'
 import type { Asker, Authorize } from './registry.js'
-import type { PanelHandle, PanelParams, PanelVisit, Tenancy } from './registry.js'
+import type { OrganizationTenancy, PanelHandle, PanelParams, PanelVisit, Tenancy } from './registry.js'
 import {
   allows,
   browserChecks,
@@ -84,11 +84,14 @@ import type { Messages } from './messages.js'
 import type { ListSearch, PluginsSearch } from './url.js'
 
 import { cursorHref } from './url.js'
-import { authPages } from './auth-pages.js'
+import { authPages, Meanwhile } from './auth-pages.js'
 import { checkPages, hasSecurity } from '../auth/contract.js'
 import type { SignInLimit, SignInPages, SignInSetup } from '../auth/contract.js'
 import { fromBetterAuth, isBetterAuth } from '../auth/better-auth.js'
 import type { BetterAuthInstance, SignInMethod } from '../auth/better-auth.js'
+import { builtInLimit } from '../auth/limit.js'
+import type { AttemptStore } from '../auth/limit.js'
+import { tenancyOf } from '../auth/organizations.js'
 import { elsewhere, signedIn, withTo } from '../auth/session.js'
 import { editable, valuesFor } from '../forms/blueprint.js'
 export { listSearch, pluginsSearch, recordParams, resourceParams } from './url.js'
@@ -137,9 +140,10 @@ export interface PanelDefinition<Register extends FormSchema = FormSchema, Profi
    */
   auth?: BetterAuthInstance
   /**
-   * Where the app mounted panel.Login. `true` is under the panel - '/admin/login'
-   * for a panel at '/admin' - and a path is anywhere else: '/login'. A visitor
-   * not signed in is sent there and back; without it, turned away.
+   * Where the app mounted panel.Login: with auth, under the panel unless said -
+   * '/admin/login' for a panel at '/admin'. A path is anywhere else: '/login'.
+   * A visitor not signed in is sent there and back; with `false` there is no
+   * login page, and they are turned away.
    *
    * A page under the panel is a route group beside the panel's, so the
    * panel's guard does not stand in front of it: the panel's files in
@@ -152,14 +156,23 @@ export interface PanelDefinition<Register extends FormSchema = FormSchema, Profi
   resetPassword?: string | boolean
   /** Ways in Better Auth has on that this panel leaves out: ['passkeys']. */
   signInExcept?: SignInMethod[]
-  /** A rate limit on the sign-in actions; Better Auth's does not count calls from the server. */
-  signInLimit?: SignInLimit
+  /**
+   * A rate limit on the sign-in actions; Better Auth's does not count calls
+   * from the server. `true` is press's own limits, counted in this process's
+   * memory; `{ store }` counts them where several servers can; an object with
+   * attempt() is the app's own.
+   */
+  signInLimit?: true | { store: AttemptStore } | SignInLimit
   /** Who is signed in, for the sidebar's footer. */
   user?: () => PanelUser | null | Promise<PanelUser | null>
   /** Sign the visitor out. Runs in a server action; the visitor lands on /, or the login page with auth. */
   signOut?: () => void | Promise<void>
-  /** Whose records the panel shows: a switcher in the sidebar, and a tenant on every data source call. */
-  tenancy?: Tenancy<Register, Profile>
+  /**
+   * Whose records the panel shows: a switcher in the sidebar, and a tenant on
+   * every data source call. With no tenants() they are the visitor's
+   * organizations, from Better Auth's organization plugin.
+   */
+  tenancy?: Tenancy<Register, Profile> | OrganizationTenancy<Register, Profile>
   /** Packages that add resources, dashboard widgets and reactions to changes. */
   plugins?: PanelPlugin[]
   /**
@@ -213,6 +226,13 @@ export interface PanelDefinition<Register extends FormSchema = FormSchema, Profi
   messages?: Partial<Messages> | ((params: PanelParams) => Partial<Messages> | Promise<Partial<Messages>>)
 }
 
+/** The limit the sign-in actions ask: press's own, or the app's. */
+function limitOf(given: true | { store: AttemptStore } | SignInLimit): SignInLimit {
+  if (given === true) return builtInLimit()
+
+  return 'attempt' in given ? given : builtInLimit(given.store)
+}
+
 /** A link of the app's own in the panel's sidebar. */
 export interface PanelLink {
   label: string
@@ -262,12 +282,13 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   for (const plugin of plugins) supported(plugin)
 
   const resources = [...definition.resources, ...plugins.flatMap((plugin) => plugin.resources ?? [])]
+  const handed = definition.auth ?? null
   const pages = {
-    ...pageAt(path, 'login', definition.login),
+    // On unless turned off: a panel that signs people in has somewhere to do it.
+    ...pageAt(path, 'login', definition.login ?? handed !== null),
     ...pageAt(path, 'register', definition.register),
     ...pageAt(path, 'resetPassword', definition.resetPassword),
   }
-  const handed = definition.auth ?? null
 
   if (!handed && (Object.keys(pages).length > 0 || definition.signInExcept || definition.signInLimit))
     throw new Error(`[press] definePanel's login, register and resetPassword are pages of its auth: give auth too`)
@@ -280,7 +301,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   const auth: SignInSetup | null = handed && {
     ...fromBetterAuth(handed, pages, definition.signInExcept, definition.signInLimit !== undefined),
     pages,
-    ...(definition.signInLimit ? { limit: definition.signInLimit } : {}),
+    ...(definition.signInLimit ? { limit: limitOf(definition.signInLimit) } : {}),
   }
   const ownAuthorize = definition.authorize ?? (() => true)
   // Signed in first, then the app's: one that ignores the second argument
@@ -304,7 +325,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         }
       : undefined)
   const signOutOf = definition.signOut ?? (auth ? () => auth.signOut() : undefined)
-  const tenancy = definition.tenancy ?? null
+  const tenancy = definition.tenancy ? tenancyOf(definition.tenancy as Tenancy | OrganizationTenancy, handed) : null
   const installs = definition.installs ?? null
   const theme = definition.theme
   /** The panel's own resources and its plugins'; any other is one a tenant installed. */
@@ -430,7 +451,9 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     const missing = needed.filter((name) => typeof theme[name] !== 'function' && typeof theme[name] !== 'object')
 
     if (missing.length > 0)
-      throw new Error(`[press] this theme draws no sign-in pages (${missing.join(', ')}); use shadcn, or draw them`)
+      throw new Error(
+        `[press] this theme draws no sign-in pages (${missing.join(', ')}); use shadcn, draw them, or give login: false`,
+      )
   }
 
   const twice = names.find((name, index) => names.indexOf(name) !== index)
@@ -1899,49 +1922,85 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
    * registration does not allow is a 404, like the panel.
    */
   function RegisterTenant(props: { params?: Promise<Record<string, unknown>> } = {}) {
+    const register = tenancy?.register
+
+    // The frame, the heading and the form are every visitor's: only whether
+    // this one may use it, and where Cancel goes, wait for the request.
+    if (register && fixed)
+      return tenantFrame(
+        fixed,
+        <Suspense fallback={<Meanwhile>{tenantForm(register, fixed)}</Meanwhile>}>
+          <RegisterTenantBody {...props} />
+        </Suspense>,
+      )
+
     return (
       <Suspense fallback={<theme.Loading kind="form" />}>
-        <RegisterTenantBody {...props} />
+        <RegisterTenantBody {...props} framed />
       </Suspense>
     )
   }
 
-  async function RegisterTenantBody({ params }: { params?: Promise<Record<string, unknown>> }) {
+  function tenantFrame(messages: Messages, children: ReactNode) {
+    const Bare = theme.Bare ?? (({ children }: { children: ReactNode }) => children)
+
+    return (
+      <Bare modeToggle={definition.modeToggle !== false} messages={messages}>
+        <theme.Page
+          title={tenancy?.register?.title ?? messages.newTenant}
+          description={messages.newTenantDescription}
+          messages={messages}
+        >
+          {children}
+        </theme.Page>
+      </Bare>
+    )
+  }
+
+  /** The form a tenant is made with; with no visit, as it is before the request is read. */
+  function tenantForm(
+    register: NonNullable<Tenancy['register']>,
+    messages: Messages,
+    visit?: { href: string; cancel: string },
+  ) {
+    const fields = settled(fieldsOfTenant(register), { editing: false, facts: {} })
+    const checks = browserChecks(register.form, fields, false)
+
+    return (
+      <theme.Form
+        action={registerTenant.bind(null, visit?.href ?? register.path)}
+        fields={fields}
+        values={{}}
+        record={null}
+        {...(checks ? { checks } : {})}
+        submit={messages.newTenantSubmit}
+        cancel={visit?.cancel ?? '/'}
+        unsavedChanges={visit !== undefined && definition.unsavedChanges !== false}
+        messages={messages}
+      />
+    )
+  }
+
+  async function RegisterTenantBody({
+    params,
+    framed = false,
+  }: {
+    params?: Promise<Record<string, unknown>>
+    framed?: boolean
+  }) {
     await connection()
 
     const register = tenancy?.register ?? notFound()
     const href = pathAt(register.path, (await params) ?? {}) ?? notFound()
     const visit = registrationAt(href)
 
+    if (auth?.pages.login && (await signedIn(auth)) === null) await toLogin(auth, auth.pages.login)
     if (!visit || visit.path !== path || !(await mayRegister(visit))) notFound()
 
     const messages = await wordsAt(visit.params)
-    const fields = settled(fieldsOfTenant(register), { editing: false, facts: {} })
-    const checks = browserChecks(register.form, fields, false)
+    const form = tenantForm(register, messages, { href, cancel: await leaving(visit.params) })
 
-    const Bare = theme.Bare ?? (({ children }: { children: ReactNode }) => children)
-
-    return (
-      <Bare modeToggle={definition.modeToggle !== false} messages={messages}>
-        <theme.Page
-          title={register.title ?? messages.newTenant}
-          description={messages.newTenantDescription}
-          messages={messages}
-        >
-          <theme.Form
-            action={registerTenant.bind(null, href)}
-            fields={fields}
-            values={{}}
-            record={null}
-            {...(checks ? { checks } : {})}
-            submit={messages.newTenantSubmit}
-            cancel={await leaving(visit.params)}
-            unsavedChanges={definition.unsavedChanges !== false}
-            messages={messages}
-          />
-        </theme.Page>
-      </Bare>
-    )
+    return framed ? tenantFrame(messages, form) : form
   }
 
   /** Where cancelling a registration goes: back into the panel, for a visitor with a tenant to be in; else home. */
@@ -2029,6 +2088,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     baseOf,
     enter: (base) => enter(base),
     words,
+    fixed,
   })
 
   return {
@@ -2064,7 +2124,7 @@ function pageAt(path: string, which: keyof SignInPages, given: string | boolean 
 
   if (segmentsOf(path).length > 0)
     throw new Error(
-      `[press] definePanel's ${which}: true would put it under ${path}, which names a segment of the url; give it a path of its own - '/login', say`,
+      `[press] definePanel's ${which}: true ${which === 'login' ? '- what auth gives a panel unless you say - ' : ''}would put it under ${path}, which names a segment of the url; give it a path of its own - '/${which === 'resetPassword' ? 'reset-password' : which}', say`,
     )
 
   return { [which]: `${path === '/' ? '' : path}/${which === 'resetPassword' ? 'reset-password' : which}` }

@@ -613,7 +613,7 @@ describe('panel.act.signIn', () => {
   })
 
   test('a panel with no login page has none to post to', async () => {
-    const panel = definePanel({ theme: bare, path: '/no-act', resources: [], auth: makeAuth() })
+    const panel = definePanel({ theme: bare, path: '/no-act', resources: [], auth: makeAuth(), login: false })
 
     await expect(panel.act.signIn.password({ email: 'a@b.test', password: 'x' })).rejects.toThrow(
       /\[press\] panel.act.signIn posts to the sign-in pages' actions, and this panel has no login page/,
@@ -1084,10 +1084,15 @@ describe('a panel handed the betterAuth() instance', () => {
     expect(panel.Login).toBeFunction()
   })
 
-  test('false is no page, as leaving it out is', () => {
-    definePanel({ theme, path: '/none-here', resources: [], auth: makeAuth(), login: true, register: false })
+  test('auth has a login page unless login: false; the others are off until given', () => {
+    definePanel({ theme, path: '/by-default', resources: [], auth: makeAuth() })
+    definePanel({ theme: bare, path: '/none-here', resources: [], auth: makeAuth(), login: false })
 
-    expect(panelAt('/none-here').auth!.pages).toEqual({ login: '/none-here/login' })
+    expect(panelAt('/by-default').auth!.pages).toEqual({ login: '/by-default/login' })
+    expect(panelAt('/none-here').auth!.pages).toEqual({})
+    expect(() => definePanel({ theme, path: '/[team]/desk', resources: [], auth: makeAuth() })).toThrow(
+      /give it a path of its own - '\/login', say/,
+    )
   })
 
   test.each([
@@ -1117,7 +1122,7 @@ describe('a panel handed the betterAuth() instance', () => {
 
   test('true under a panel whose path names a tenant fails at definePanel', () => {
     expect(() => definePanel({ theme, path: '/[team]/desk', resources: [], auth: makeAuth(), login: true })).toThrow(
-      /\[press\] definePanel's login: true would put it under \/\[team\]\/desk/,
+      /\[press\] definePanel's login: true - what auth gives a panel unless you say - would put it under \/\[team\]\/desk/,
     )
   })
 
@@ -1201,7 +1206,7 @@ describe('panel.auth and panel.guest', () => {
   })
 
   test('auth with no login page turns the visitor away', async () => {
-    const panel = definePanel({ theme: bare, path: '/gated', resources: [], auth: makeAuth() })
+    const panel = definePanel({ theme: bare, path: '/gated', resources: [], auth: makeAuth(), login: false })
 
     expect(await visit('/reports', () => outcomeOf(() => panel.auth()))).toEqual({ notFound: true })
   })
@@ -1272,7 +1277,14 @@ describe("a panel's auth is a betterAuth() instance", () => {
 
   test('a reset page with no login page is refused', () => {
     expect(() =>
-      definePanel({ theme, path: `/checked${++panels}`, resources: [], auth: makeAuth(), resetPassword: true }),
+      definePanel({
+        theme,
+        path: `/checked${++panels}`,
+        resources: [],
+        auth: makeAuth(),
+        login: false,
+        resetPassword: true,
+      }),
     ).toThrow(/give login too/)
   })
 })

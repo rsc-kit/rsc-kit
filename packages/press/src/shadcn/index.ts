@@ -4,7 +4,7 @@ import { PanelBreadcrumbs } from './breadcrumbs.js'
 import { DataTable } from './data-table.js'
 import { PanelNav } from './nav.js'
 import { BlueprintForm } from './blueprint-form.js'
-import { PasswordReset, Security, SignIn, SignUp, TwoFactorChallenge } from './auth.js'
+import { PasswordReset, Security, SignIn, SignInPage, SignUp, TwoFactorChallenge } from './auth.js'
 import {
   Bare,
   BareProviders,
@@ -52,6 +52,7 @@ export const shadcn: AdminTheme & FormsTheme = {
   Cell,
   Loading,
   BlueprintForm,
+  SignInPage,
   SignIn,
   TwoFactorChallenge,
   SignUp,

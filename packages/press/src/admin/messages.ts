@@ -37,6 +37,9 @@ export const english = {
   newTenant: 'New team',
   newTenantDescription: 'Name it, and you can start working in it.',
   newTenantSubmit: 'Create',
+  /** Over a tenant's form when Better Auth refuses: another organization has its slug, or the visitor has as many as they may. */
+  tenantTaken: 'That name is taken. Try another.',
+  tenantLimit: 'You cannot create another.',
   /** The switcher's link to the current tenant's settings, and that page's heading, when the profile gives no title. */
   tenantProfile: 'Team settings',
   tenantProfileDescription: 'Everything about {tenant}.',
@@ -256,10 +259,14 @@ export const english = {
 
   // Signing in, a panel's auth: the login, sign-up and reset pages.
   signIn: 'Sign in',
+  /** Over the login form. */
+  signInTitle: 'Sign in',
   signInDescription: 'Welcome back. Sign in to continue.',
   signingIn: 'Signing in…',
   email: 'Email',
+  emailPlaceholder: 'Enter your email',
   password: 'Password',
+  passwordPlaceholder: 'Enter your password',
   name: 'Name',
   confirmPassword: 'Confirm password',
   rememberMe: 'Remember me',
@@ -267,7 +274,10 @@ export const english = {
   noAccount: "Don't have an account?",
   signUp: 'Sign up',
   haveAccount: 'Already have an account?',
-  orContinueWith: 'Or continue with',
+  /** Between the passkey and provider buttons and the form under them. */
+  orContinueWith: 'Or continue with email',
+  /** On the way in this browser used last. */
+  lastUsed: 'Last used',
   /** An OAuth provider's button: {provider} is its name, Google. */
   continueWith: 'Continue with {provider}',
   signInWithPasskey: 'Sign in with a passkey',

@@ -1,11 +1,12 @@
-// One Nitro: the one rsc-kit builds with. An older one is refused at build
-// with what to change, and every pin in the repo says the same version, so a
-// new app and the examples cannot drift from what the engine expects.
+// One Nitro pinned: the one rsc-kit builds with, and every pin in the repo
+// says it, so a new app and the examples cannot drift from what the engine
+// expects. One older than the minimum is refused at build with what to change;
+// one between the two still builds, so moving the pin stops no app.
 
 import { describe, expect, test } from 'bun:test'
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { NITRO_VERSION, nitroVersionProblem } from '../../src/vite'
+import { NITRO_MINIMUM, NITRO_VERSION, nitroVersionProblem } from '../../src/vite'
 
 const repo = join(import.meta.dir, '../../../..')
 
@@ -17,8 +18,8 @@ describe('the Nitro an app builds with', () => {
     expect(nitroVersionProblem('3.0.0')).toContain('is older than')
   })
 
-  test('is taken when it is the one, or newer', () => {
-    for (const version of [NITRO_VERSION, '3.0.270101-rc', '3.0.270101', '3.1.0', '4.0.0', undefined]) {
+  test('is taken from the minimum on', () => {
+    for (const version of [NITRO_MINIMUM, NITRO_VERSION, '3.0.270101-rc', '3.0.270101', '3.1.0', '4.0.0', undefined]) {
       expect(nitroVersionProblem(version)).toBeNull()
     }
   })

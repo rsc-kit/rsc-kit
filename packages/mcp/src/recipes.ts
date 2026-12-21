@@ -2394,10 +2394,18 @@ server, build, prerender - under NODE, and an app importing 'bun' or
 on a Bun app: dev "bun --bun vite", build "bun --bun vite build". createTestApp
 runs the project's build script on the runtime the tests use.
 
-Nitro is pinned EXACTLY in package.json: "nitro": "3.0.261211-rc" - never ^3.0.0,
-which npm resolves to an older plain 3.0.0 that 404s every route. That version is
-also the OLDEST rsc-kit runs on: an older one (3.0.0 included) stops the build
+Nitro is pinned EXACTLY in package.json: "nitro": "3.0.261221-rc" - never ^3.0.0,
+which npm resolves to an older plain 3.0.0 that 404s every route. The OLDEST
+rsc-kit runs on is 3.0.261211-rc: an older one (3.0.0 included) stops the build
 with "nitro X is older than 3.0.261211-rc"; fix the pin and install again.
+
+THE DEV SERVER FROM ANOTHER DEVICE: it answers this machine only. A phone,
+another computer or a tunnel gets a 403 "This development server is
+protected" until approved: npx nitro approve --ip <address> (a day), or the
+code the dev terminal prints. For good: nitro({ devServer: { accessControl:
+{ trustedIPs: ['192.168.1.0/24'] } } }); accessControl: false or
+NITRO_DEV_ACCESS_CONTROL=false lets anyone in. Needs vite --host; a name other
+than localhost is Vite's server.allowedHosts too.
 
 Native dependencies (sharp, bcrypt, better-sqlite3, @prisma/client, puppeteer,
 ...) are external to the server bundles by default; Nitro traces the ones the

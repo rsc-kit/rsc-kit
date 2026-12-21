@@ -191,6 +191,8 @@ export const signup = open
 
     // A refusal about the form, not a field: what formError shows.
     if (email === 'taken@example.com') refuse('That address already has an account.')
+    // A rate limit: the page posted without a runtime answers 429.
+    if (email === 'hurried@example.com') refuse('Too many attempts.', undefined, { status: 429, retryAfter: 30 })
 
     return { welcomed: email }
   })

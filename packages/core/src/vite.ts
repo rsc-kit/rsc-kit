@@ -8864,13 +8864,21 @@ export const SHUTDOWN_PLUGIN = `export default function rscKitShutdown(nitroApp)
 `
 
 /**
- * The Nitro rsc-kit is built against, and the oldest it runs on. Nitro 3
- * numbers its prereleases by date (3.0.YYMMDD-tag), and a semver peer range
- * cannot hold that: `>=3.0.261211-rc` refuses every later rc as a mismatch.
+ * The Nitro rsc-kit is built against: what create-rsc-kit and the examples
+ * pin. Nitro 3 numbers its prereleases by date (3.0.YYMMDD-tag), and a semver
+ * peer range cannot hold that: `>=3.0.261211-rc` refuses every later rc as a
+ * mismatch.
  */
-export const NITRO_VERSION = '3.0.261211-rc'
+export const NITRO_VERSION = '3.0.261221-rc'
 
-/** What to say when an app's Nitro is older than NITRO_VERSION, or null. */
+/**
+ * The oldest Nitro rsc-kit runs on. Apart from NITRO_VERSION so that moving
+ * the pin forward does not stop the build of every app still on the last one;
+ * it moves only when the engine needs something a later Nitro brought.
+ */
+export const NITRO_MINIMUM = '3.0.261211-rc'
+
+/** What to say when an app's Nitro is older than NITRO_MINIMUM, or null. */
 export function nitroVersionProblem(version: string | undefined): string | null {
   const day = (v: string) => /^3\.0\.(\d{6})(?:-|$)/.exec(v)?.[1]
   const found = version && day(version)
@@ -8881,10 +8889,10 @@ export function nitroVersionProblem(version: string | undefined): string | null 
   const later = /^(\d+)\.(\d+)\./.exec(version ?? '')
   const past = later !== null && (Number(later[1]) > 3 || (Number(later[1]) === 3 && Number(later[2]) >= 1))
 
-  if (!version || past || (found && Number(found) >= Number(day(NITRO_VERSION)))) return null
+  if (!version || past || (found && Number(found) >= Number(day(NITRO_MINIMUM)))) return null
 
   return (
-    `[rsc-kit] nitro ${version} is older than ${NITRO_VERSION}, the version rsc-kit builds with. ` +
+    `[rsc-kit] nitro ${version} is older than ${NITRO_MINIMUM}, the oldest rsc-kit runs on. ` +
     `Set "nitro": "${NITRO_VERSION}" in package.json and install again.`
   )
 }

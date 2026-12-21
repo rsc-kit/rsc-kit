@@ -76,7 +76,7 @@ The rest of this page is for adding rsc-kit to an app you already have.
 
 <PackageManagers pkg="vite @vitejs/plugin-rsc @vitejs/plugin-react @types/react @types/react-dom" dev />
 
-<PackageManagers pkg="nitro@3.0.261211-rc" />
+<PackageManagers pkg="nitro@3.0.261221-rc" />
 
 `@rsc-kit/core` brings the Vite plugin, the render engine and the client
 runtime. React 19.3 or later and Vite 8 are peer dependencies — the versions
@@ -191,6 +191,34 @@ for you; use it. What the second one does next depends on how it was started:
   wanted.
 - **Under a runner it waits** (`concurrently`, an editor task) and starts when
   the first stops.
+
+### The dev server from another device
+
+The dev server answers this machine. A phone, another computer or a tunnel is
+shown a page saying the server is protected until you approve it, from the
+app's folder:
+
+```sh
+npx nitro approve --ip 192.168.1.20
+```
+
+That lasts a day. The page also offers a code: open it on the device, and type
+the code the dev server's terminal prints. To let in a whole network for good,
+or to turn the check off, it is `devServer.accessControl` in the `nitro()`
+options:
+
+```ts title="vite.config.ts"
+nitro({
+  preset: 'bun',
+  serveStatic: 'inline',
+  devServer: { accessControl: { trustedIPs: ['192.168.1.0/24'] } },
+})
+```
+
+`accessControl: false`, or `NITRO_DEV_ACCESS_CONTROL=false` in the environment,
+lets anyone who can reach the port in. A name other than `localhost`
+(`myapp.test`) is Vite's `server.allowedHosts` as well. The dev server has to be
+listening on the network for any of this: `vite --host`.
 
 `start` runs what the build wrote. There is no server file in a scaffolded app —
 Nitro builds the server around the route tree, and where it runs is a preset in

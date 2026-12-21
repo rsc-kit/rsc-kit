@@ -873,9 +873,14 @@ const FACTS: Fact[] = [
     guide: /answered \*\*403\*\* before your handler runs/,
   },
   {
-    fact: 'nitro is pinned exactly to 3.0.261211-rc, the oldest rsc-kit runs on; an older one stops the build',
-    recipe: /also the OLDEST rsc-kit runs on/,
-    guide: /oldest rsc-kit runs on/,
+    fact: 'nitro is pinned exactly to 3.0.261221-rc; 3.0.261211-rc is the oldest rsc-kit runs on, and an older one stops the build',
+    recipe: /"nitro": "3\.0\.261221-rc"[\s\S]*The OLDEST\nrsc-kit runs on is 3\.0\.261211-rc/,
+    guide: /The oldest rsc-kit runs on is `3\.0\.261211-rc`/,
+  },
+  {
+    fact: 'the dev server answers only this machine until a device is approved with nitro approve, or devServer.accessControl says otherwise',
+    recipe: /THE DEV SERVER FROM ANOTHER DEVICE: it answers this machine only[\s\S]*nitro approve --ip/,
+    guide: /### The dev server from another device[\s\S]*nitro approve --ip[\s\S]*devServer\.accessControl/,
   },
   {
     fact: "export const crossOrigin = true on a route.ts lets another site post to it, and the handler runs without the visitor's cookies",

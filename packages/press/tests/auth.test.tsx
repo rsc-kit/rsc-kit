@@ -14,10 +14,9 @@ import { rscKitCookies } from '@rsc-kit/core/better-auth'
 import { withCache } from '@rsc-kit/core/cache'
 import { isNotFoundSignal } from '@rsc-kit/core/not-found'
 import { isRedirectSignal } from '@rsc-kit/core/redirect'
-import { cookies, withRequest, withResponseDraft } from '@rsc-kit/core/request'
+import { cookies, headers, withRequest, withResponseDraft } from '@rsc-kit/core/request'
 import { withRevalidation } from '@rsc-kit/core/revalidate'
 import * as actions from '../src/auth/actions'
-import type { PanelAuth } from '../src/auth'
 import { safeReturn } from '../src/auth/session'
 import { definePanel } from '../src/admin/panel'
 import { memorySource } from '../src/memory'
@@ -485,33 +484,42 @@ describe('signing up, and back from a provider', () => {
 
   test('a new account made by a provider goes where the visitor was going, and an error comes back to the login page with it', async () => {
     const backs: unknown[] = []
+    const auth = makeAuth({ google: true })
+
+    Object.assign(auth.api, {
+      signInSocial: async ({ body }: { body: unknown }) => (backs.push(body), { url: 'https://google.test/authorize' }),
+    })
     definePanel({
       theme,
       path: '/oauth-desk',
       resources: [],
-      auth: {
-        user: () => null,
-        oauth: {
-          providers: [{ id: 'github', label: 'GitHub' }],
-          start: (_, back) => (backs.push(back), 'https://github.test/authorize'),
-        },
-      },
+      auth,
       login: true,
     })
 
     expect(
       (
         await posted(() =>
-          actions.signInWithProvider('/oauth-desk/login', 'github', form({ to: '/oauth-desk/orders' })),
+          actions.signInWithProvider('/oauth-desk/login', 'google', form({ to: '/oauth-desk/orders' })),
         )
       ).outcome,
-    ).toEqual({ to: 'https://github.test/authorize' })
-    expect((await posted(() => actions.signInWithProvider('/oauth-desk/login', 'github', form({})))).outcome).toEqual({
-      to: 'https://github.test/authorize',
+    ).toEqual({ to: 'https://google.test/authorize' })
+    expect((await posted(() => actions.signInWithProvider('/oauth-desk/login', 'google', form({})))).outcome).toEqual({
+      to: 'https://google.test/authorize',
     })
     expect(backs).toEqual([
-      { to: '/oauth-desk/orders', newUser: '/oauth-desk/orders', error: '/oauth-desk/login?to=%2Foauth-desk%2Forders' },
-      { to: '/oauth-desk', newUser: '/oauth-desk', error: '/oauth-desk/login' },
+      {
+        provider: 'google',
+        callbackURL: '/oauth-desk/orders',
+        newUserCallbackURL: '/oauth-desk/orders',
+        errorCallbackURL: '/oauth-desk/login?to=%2Foauth-desk%2Forders',
+      },
+      {
+        provider: 'google',
+        callbackURL: '/oauth-desk',
+        newUserCallbackURL: '/oauth-desk',
+        errorCallbackURL: '/oauth-desk/login',
+      },
     ])
   })
 
@@ -551,22 +559,15 @@ describe('signing up, and back from a provider', () => {
 describe('a passkey sign-in', () => {
   test("tells the limit it succeeded, as a password's does", async () => {
     const told: unknown[] = []
+    const auth = makeAuth({ passkeys: true })
 
+    // The browser's half is a signature only an authenticator can make.
+    Object.assign(auth.api, { verifyPasskeyAuthentication: async () => ({ session: {} }) })
     definePanel({
       theme,
       path: '/keyed',
       resources: [],
-      auth: {
-        user: () => null,
-        passkeys: {
-          signInOptions: () => ({}),
-          signIn: () => undefined,
-          addOptions: () => ({}),
-          add: () => undefined,
-          list: () => [],
-          remove: () => undefined,
-        },
-      },
+      auth,
       login: true,
       signInLimit: { attempt: () => 0, succeeded: (attempt) => void told.push(attempt) },
     })
@@ -612,7 +613,7 @@ describe('panel.act.signIn', () => {
   })
 
   test('a panel with no login page has none to post to', async () => {
-    const panel = definePanel({ theme: bare, path: '/no-act', resources: [], auth: { user: () => null } })
+    const panel = definePanel({ theme: bare, path: '/no-act', resources: [], auth: makeAuth() })
 
     await expect(panel.act.signIn.password({ email: 'a@b.test', password: 'x' })).rejects.toThrow(
       /\[press\] panel.act.signIn posts to the sign-in pages' actions, and this panel has no login page/,
@@ -1200,7 +1201,7 @@ describe('panel.auth and panel.guest', () => {
   })
 
   test('auth with no login page turns the visitor away', async () => {
-    const panel = definePanel({ theme: bare, path: '/gated', resources: [], auth: { user: () => null } })
+    const panel = definePanel({ theme: bare, path: '/gated', resources: [], auth: makeAuth() })
 
     expect(await visit('/reports', () => outcomeOf(() => panel.auth()))).toEqual({ notFound: true })
   })
@@ -1211,154 +1212,22 @@ describe('panel.auth and panel.guest', () => {
     await expect(panel.auth()).rejects.toThrow(/\[press\] panel.auth asks who is signed in, and this panel has no auth/)
     await expect(panel.guest()).rejects.toThrow(/\[press\] panel.guest/)
   })
-
-  test("work with an app's own auth too", async () => {
-    let user: { name: string } | null = null
-    const panel = definePanel({
-      theme,
-      path: '/own-desk',
-      resources: [],
-      auth: { user: () => user, signIn: () => undefined },
-      login: true,
-    })
-
-    expect(await visit('/own-desk/orders', () => outcomeOf(() => panel.auth()))).toEqual({
-      to: `/own-desk/login?to=${encodeURIComponent('/own-desk/orders')}`,
-    })
-    user = { name: 'Ada' }
-    expect(await visit('/own-desk/login', () => outcomeOf(() => panel.guest()))).toEqual({ to: '/own-desk' })
-  })
-})
-
-describe("an app's own login, behind its API", () => {
-  /** The app's API, stubbed: what fetch would answer, with no network. */
-  const users = new Map([['ada@press.test', { password: 'correct-horse-battery', name: 'Ada', token: 'tok-ada' }]])
-  const api = async (url: string, init: RequestInit = {}): Promise<Response> => {
-    const path = new URL(url).pathname
-    const body = init.body ? JSON.parse(String(init.body)) : {}
-
-    if (path === '/login') {
-      const user = users.get(body.email)
-
-      return user && user.password === body.password
-        ? Response.json({ token: user.token })
-        : Response.json({ message: 'Invalid credentials' }, { status: 401 })
-    }
-
-    if (path === '/me') {
-      const token = new Headers(init.headers).get('authorization')?.replace('Bearer ', '')
-      const user = [...users.entries()].find(([, each]) => each.token === token)
-
-      return user ? Response.json({ name: user[1].name, email: user[0] }) : new Response(null, { status: 401 })
-    }
-
-    return new Response(null, { status: 404 })
-  }
-
-  /** The adapter an app writes: its API signs in, its own cookie remembers who. */
-  const apiAuth: PanelAuth = {
-    user: async () => {
-      const token = (await cookies()).get('api-session')?.value
-
-      if (!token) return null
-
-      const response = await api('https://api.test/me', { headers: { authorization: `Bearer ${token}` } })
-
-      return response.ok ? ((await response.json()) as { name: string; email: string }) : null
-    },
-    signIn: async ({ email, password }) => {
-      const response = await api('https://api.test/login', {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      })
-
-      if (response.status === 401) return { error: 'wrong-credentials' }
-
-      const { token } = (await response.json()) as { token: string }
-
-      ;(await cookies()).set('api-session', token, { httpOnly: true, sameSite: 'lax', path: '/' })
-    },
-    signOut: async () => (await cookies()).delete('api-session'),
-  }
-
-  const panel = definePanel({ theme, path: '/api-admin', resources: [], auth: apiAuth, login: '/api-login' })
-
-  test('the login page offers the password form and nothing it has not got', async () => {
-    const page = await visit('/api-login', () =>
-      outcomeOf(() =>
-        signInProps(
-          body(
-            (panel.Login as (props: unknown) => ReactElement)({ searchParams: Promise.resolve(new URLSearchParams()) }),
-            'LoginBody',
-          ),
-        ),
-      ),
-    )
-    const { value } = page as { value: SignInProps }
-
-    expect(value.password?.action).toBeFunction()
-    expect(value.password?.forgot).toBeUndefined()
-    expect(value.register).toBeUndefined()
-    expect(value.passkey).toBeUndefined()
-    expect(value.providers).toBeUndefined()
-  })
-
-  test("signing in sets the app's cookie, and the panel lets them in", async () => {
-    const { outcome, cookies: set } = await posted(() =>
-      actions.signInWithPassword('/api-login', form({ email: 'ada@press.test', password: 'correct-horse-battery' })),
-    )
-
-    expect(outcome).toEqual({ to: '/api-admin' })
-    expect(set.some((cookie) => cookie.startsWith('api-session=tok-ada'))).toBe(true)
-    expect(await visit('/api-admin', () => outcomeOf(() => panel.middleware({})), jar(set))).toEqual({
-      value: undefined,
-    })
-  })
-
-  test("a refusal from the API is press's field error", async () => {
-    expect(
-      (
-        await posted(() =>
-          actions.signInWithPassword('/api-login', form({ email: 'ada@press.test', password: 'not-it-at-all' })),
-        )
-      ).outcome,
-    ).toEqual({ errors: { email: ['These credentials do not match our records.'] } })
-  })
-
-  test("an adapter's own message is said instead of press's", async () => {
-    const own = definePanel({
-      theme,
-      path: '/own-words',
-      resources: [],
-      auth: { user: () => null, signIn: () => ({ error: 'wrong-credentials', message: 'Locked.' }) },
-      login: '/own-login',
-    })
-
-    expect(own.Login).toBeFunction()
-    expect(
-      (await posted(() => actions.signInWithPassword('/own-login', form({ email: 'a@b.test', password: 'x' }))))
-        .outcome,
-    ).toEqual({ errors: { email: ['Locked.'] } })
-  })
-
-  test('a visitor not signed in is sent to its login page', async () => {
-    expect(await visit('/api-admin/orders', () => outcomeOf(() => panel.middleware({})))).toEqual({
-      to: `/api-login?to=${encodeURIComponent('/api-admin/orders')}`,
-    })
-  })
 })
 
 describe('a panel already protected, with no login pages', () => {
-  const gateway: PanelAuth = {
-    // A gateway in front - Homeport's, a proxy, SSO - says who in a header.
-    user: async () => {
-      const { headers } = await import('@rsc-kit/core/request')
-      const name = (await headers()).get('x-signed-in-as')
+  // A gateway in front - a proxy, SSO - says who in a header.
+  const user = async () => {
+    const name = (await headers()).get('x-signed-in-as')
 
-      return name ? { name } : null
-    },
+    return name ? { name } : null
   }
-  const panel = definePanel({ theme: bare, path: '/behind', resources: [], auth: gateway })
+  const panel = definePanel({
+    theme: bare,
+    path: '/behind',
+    resources: [],
+    authorize: async () => (await user()) !== null,
+    user,
+  })
 
   test('a signed-in visitor is let in and shown in the menu, with no sign-out and no security page', async () => {
     const signed = (run: () => Promise<unknown>) =>
@@ -1391,43 +1260,19 @@ describe('a panel already protected, with no login pages', () => {
   })
 })
 
-describe('a panel auth of its own is checked too', () => {
-  const none = (): null => null
-  const done = (): undefined => undefined
-
+describe("a panel's auth is a betterAuth() instance", () => {
   test.each([
-    ['no user()', { auth: {} }, /object of its own with user\(\)/],
-    ['a login page with no way in', { auth: { user: none }, login: '/a2' }, /no way to sign in/],
-    [
-      'a register page with no register()',
-      { auth: { user: none, signIn: done }, login: '/a3', register: '/a3r' },
-      /no register\(\)/,
-    ],
-    [
-      'a reset page with no passwordReset',
-      { auth: { user: none, signIn: done }, login: '/a4', resetPassword: '/a4r' },
-      /no passwordReset/,
-    ],
-    [
-      'a register page with no login page',
-      { auth: { user: none, register: done }, register: '/a5r' },
-      /give login too/,
-    ],
-    ['signInExcept', { auth: { user: none }, signInExcept: ['passkeys'] }, /only what it gives/],
-  ])('%s fails at definePanel with [press]', (_, more, said) => {
-    expect(() => definePanel({ theme, path: `/checked${++panels}`, resources: [], ...more } as never)).toThrow(said)
+    ['an object of its own', { user: () => null, signIn: () => undefined }],
+    ['nothing in it', {}],
+  ])('%s fails at definePanel, naming what to give instead', (_, auth) => {
+    expect(() =>
+      definePanel({ theme, path: `/checked${++panels}`, resources: [], auth, login: true } as never),
+    ).toThrow(/\[press\] definePanel's auth is the app's betterAuth\(\) instance; .* gives authorize, user and signOut/)
   })
 
-  test('an auth written as a class keeps its methods', async () => {
-    class Gate {
-      name = 'Grace'
-      user() {
-        return { name: this.name }
-      }
-    }
-
-    definePanel({ theme, path: '/classy', resources: [], auth: new Gate() })
-
-    expect(await panelAt('/classy')!.auth!.user()).toEqual({ name: 'Grace' })
+  test('a reset page with no login page is refused', () => {
+    expect(() =>
+      definePanel({ theme, path: `/checked${++panels}`, resources: [], auth: makeAuth(), resetPassword: true }),
+    ).toThrow(/give login too/)
   })
 })

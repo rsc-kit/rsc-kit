@@ -85,8 +85,8 @@ import type { ListSearch, PluginsSearch } from './url.js'
 
 import { cursorHref } from './url.js'
 import { authPages } from './auth-pages.js'
-import { checkAuth, hasSecurity } from '../auth/contract.js'
-import type { PanelAuth, SignInLimit, SignInPages, SignInSetup } from '../auth/contract.js'
+import { checkPages, hasSecurity } from '../auth/contract.js'
+import type { SignInLimit, SignInPages, SignInSetup } from '../auth/contract.js'
 import { fromBetterAuth, isBetterAuth } from '../auth/better-auth.js'
 import type { BetterAuthInstance, SignInMethod } from '../auth/better-auth.js'
 import { elsewhere, signedIn, withTo } from '../auth/session.js'
@@ -130,18 +130,16 @@ export interface PanelDefinition<Register extends FormSchema = FormSchema, Profi
    */
   authorize?: Authorize
   /**
-   * Who is signed in, and the ways in: the app's betterAuth() instance - each
-   * method on when Better Auth has it on - or an object of the app's own with
-   * user() and whichever of signIn, register, passwordReset, twoFactor,
-   * passkeys and oauth it has. authorize becomes signed in - then the one
-   * given here, if any - and user and signOut default to its.
+   * Who is signed in, and the ways in: the app's betterAuth() instance, each
+   * method on when Better Auth has it on. authorize becomes signed in - then
+   * the one given here, if any - and user and signOut default to its. A panel
+   * signed in some other way leaves this out and gives those three.
    */
-  auth?: BetterAuthInstance | PanelAuth
+  auth?: BetterAuthInstance
   /**
    * Where the app mounted panel.Login. `true` is under the panel - '/admin/login'
    * for a panel at '/admin' - and a path is anywhere else: '/login'. A visitor
-   * not signed in is sent there and back; without it, turned away - right for
-   * a panel behind a gateway that signs people in itself.
+   * not signed in is sent there and back; without it, turned away.
    *
    * A page under the panel is a route group beside the panel's, so the
    * panel's guard does not stand in front of it: the panel's files in
@@ -274,22 +272,16 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   if (!handed && (Object.keys(pages).length > 0 || definition.signInExcept || definition.signInLimit))
     throw new Error(`[press] definePanel's login, register and resetPassword are pages of its auth: give auth too`)
 
-  if (definition.signInExcept && handed && !isBetterAuth(handed))
+  if (handed && !isBetterAuth(handed))
     throw new Error(
-      `[press] signInExcept leaves out ways in Better Auth has on; an auth of the app's own has only what it gives`,
+      `[press] definePanel's auth is the app's betterAuth() instance; a panel signed in some other way leaves auth out and gives authorize, user and signOut`,
     )
 
-  // The app's own auth may be a class: its members are kept where they are, on its prototype.
-  const auth: SignInSetup | null = handed
-    ? Object.assign(
-        Object.create(
-          isBetterAuth(handed)
-            ? fromBetterAuth(handed, pages, definition.signInExcept, definition.signInLimit !== undefined)
-            : handed,
-        ) as PanelAuth,
-        { pages, ...(definition.signInLimit ? { limit: definition.signInLimit } : {}) },
-      )
-    : null
+  const auth: SignInSetup | null = handed && {
+    ...fromBetterAuth(handed, pages, definition.signInExcept, definition.signInLimit !== undefined),
+    pages,
+    ...(definition.signInLimit ? { limit: definition.signInLimit } : {}),
+  }
   const ownAuthorize = definition.authorize ?? (() => true)
   // Signed in first, then the app's: one that ignores the second argument
   // answers the same for both, as it did.
@@ -311,7 +303,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
           )
         }
       : undefined)
-  const signOutOf = definition.signOut ?? (auth?.signOut ? () => auth.signOut!() : undefined)
+  const signOutOf = definition.signOut ?? (auth ? () => auth.signOut() : undefined)
   const tenancy = definition.tenancy ?? null
   const installs = definition.installs ?? null
   const theme = definition.theme
@@ -399,7 +391,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   const names = resources.map((resource) => resource.name)
 
   if (auth) {
-    checkAuth(auth)
+    checkPages(auth.pages)
 
     for (const [which, at] of Object.entries(auth.pages)) {
       const shadowed = at ? shadows(path, at) : null
@@ -819,8 +811,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   async function turnedAway(base: string): Promise<never> {
     const login = auth?.pages?.login
 
-    // A panel with no login page turns them away as one without auth does:
-    // whatever protects it - a gateway, a proxy - sends them to sign in.
+    // A panel with no login page turns them away as one without auth does.
     if (auth && login && (await signedIn(auth)) === null) await toLogin(auth, login)
 
     if (tenancy?.register && (await allowed(base)) === true && (await tenancy.tenants()).length === 0) {

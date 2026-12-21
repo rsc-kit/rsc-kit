@@ -1,23 +1,18 @@
 ---
 title: Sign-in pages
-description: A panel's login, registration, password reset, two-factor and passkeys - from your betterAuth() instance, from your own API, or none behind something that already protects it.
+description: A panel's login, registration, password reset, two-factor and passkeys, drawn from your betterAuth() instance - or none, for a panel something else signs people in to.
 sidebar:
   order: 5
 ---
 
-A panel's `auth` says who is signed in and what ways in there are. Press draws
-a page for each way in and none for one left out, so the same panel works
-three ways:
+Hand a panel your `betterAuth()` instance as `auth`, and press draws its
+sign-in pages: one for each way in Better Auth has on, and none for one it has
+not.
 
-- **On Better Auth**: hand it your `betterAuth()` instance, and the ways in are
-  whatever Better Auth has on.
-- **On your own API**: a small object of your own, its `signIn` posting to the
-  API.
-- **Already protected**: behind a gateway, a proxy or SSO, with no sign-in
-  pages at all.
-
-`auth` is optional. A panel without it keeps its own `authorize`, `user` and
-`signOut`, exactly as in [Users and tenants](/guides/admin/tenants/).
+`auth` is optional. A panel without it asks your app who is signed in, through
+`authorize`, `user` and `signOut`, and draws no sign-in pages - for an app whose
+login is its own or an API's, or a panel [already protected](#signed-in-some-other-way)
+by a gateway.
 
 ## Better Auth
 
@@ -150,7 +145,7 @@ real redirect, sent before anything else. `panel.auth` is for a page of your
 own outside the panel - an account page, a report - that only a signed-in
 visitor may see; the panel's own pages have `panel.middleware`, which also
 asks `authorize`. Both run before an action posted to their pages, the same as
-before a visit, and both work with an `auth` of your own as with Better Auth.
+before a visit.
 
 A sign-in page behind a guard that turns away a visitor not signed in - in the
 panel's folder rather than beside it, so `panel.middleware` or the layout
@@ -228,102 +223,56 @@ the panel an instance, the second only for passkeys.
   two-factor. Without either, that url is a 404, and a resource cannot be named
   `security` beside them.
 
-## On your own API
+## Signed in some other way
 
-An app whose login is an API's - its own backend, another service - writes
-the `auth` itself. `user()` is the only member required; each other is a way
-in, and the login page offers the ones given:
-
-```ts title="src/admin/auth.ts"
-import type { PanelAuth } from '@rsc-kit/press/auth'
-import { cookies } from '@rsc-kit/core/request'
-
-const API = process.env.API_URL
-
-export const apiAuth: PanelAuth = {
-  user: async () => {
-    const token = (await cookies()).get('session')?.value
-
-    if (!token) return null
-
-    const response = await fetch(`${API}/me`, { headers: { authorization: `Bearer ${token}` } })
-
-    return response.ok ? response.json() : null
-  },
-  signIn: async ({ email, password }) => {
-    const response = await fetch(`${API}/login`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    })
-
-    if (response.status === 401) return { error: 'wrong-credentials' }
-
-    const { token } = await response.json()
-
-    ;(await cookies()).set('session', token, { httpOnly: true, secure: true, sameSite: 'lax', path: '/' })
-  },
-  signOut: async () => (await cookies()).delete('session'),
-}
-```
-
-```ts title="src/admin/panel.ts"
-export const panel = definePanel({ theme: shadcn, resources: [products], auth: apiAuth, login: true })
-```
-
-`src/app/admin/(auth)/login/page.tsx` is `export default panel.Login`, as above. Each
-member runs on the server, in an action or a render, so it may read and set
-cookies. An answer is nothing for done, or `{ error }` for a refusal press says
-in the panel's words under the field it is about - `wrong-credentials`,
-`email-taken`, `wrong-code` and the rest - or `{ error, message }` to say it in
-your own:
-
-| Member | What the pages do with it |
-| --- | --- |
-| `user()` | Who is signed in: `{ name, email?, image? }`, or null. Required |
-| `signOut()` | **Sign out** in the user menu |
-| `signIn({ email, password, remember })` | The login page's form. Answer `{ twoFactor: true }` for the code step |
-| `register({ name, email, password })` | The sign-up page, with `register`. Answer `{ verifyEmail: true }` when the account waits for a link |
-| `passwordReset: { request(email, page), reset(token, password) }` | The reset page, with `resetPassword`. Mail a link to `page?token=…` |
-| `twoFactor: { enabled, verify, enable, confirm, disable }` | The code step after `signIn`, and turning it on and off on the security page |
-| `passkeys: { signInOptions, signIn, addOptions, add, list, remove }` | The passkey button, and passkeys on the security page |
-| `oauth: { providers, start(provider, back) }` | A button per provider; `start` answers the url to send the visitor to |
-
-A login page with no way in, a register page with no `register()` or a reset
-page with no `passwordReset` throws when the panel is defined.
-
-## Already protected
-
-A panel behind something that signs people in before they reach it - a
-gateway, a reverse proxy, an SSO header - mounts no sign-in pages. Its `auth`
-is only `user()`:
+A panel whose visitors sign in somewhere else - your app's own login page, an
+API of yours, a gateway, a reverse proxy or SSO in front - leaves `auth` out.
+Say who may come in and who they are:
 
 ```ts title="src/admin/panel.ts"
 import { headers } from '@rsc-kit/core/request'
 
+const visitor = async () => {
+  const email = (await headers()).get('x-forwarded-email')
+
+  return email ? { name: email, email } : null
+}
+
 export const panel = definePanel({
   theme: shadcn,
   resources: [products],
-  auth: {
-    user: async () => {
-      const email = (await headers()).get('x-forwarded-email')
-
-      return email ? { name: email, email } : null
-    },
-  },
+  authorize: async () => (await visitor()) !== null,
+  user: visitor,
 })
 ```
 
-With no `login`, a visitor not signed in is turned away with a 404, as a panel
-without `auth` turns away anyone its `authorize` refuses - whatever is in front
-of the panel is what sends them to sign in. `panel.Login` is a 404 too, so it
-need not be mounted. Giving `authorize` and `user` instead of `auth` works the
-same way.
+A header like this one is only true when nothing but the gateway can reach the
+app, or when it is signed and you check the signature.
+
+A visitor `authorize` refuses is turned away with a 404, not redirected: whatever
+is in front of the panel sends them to sign in. When that is a page of your own,
+redirect to it from the panel's `middleware.ts` before calling
+`panel.middleware`:
+
+```ts title="src/app/admin/middleware.ts"
+import { redirect } from '@rsc-kit/core/redirect'
+import { panel } from '@/admin/panel'
+import { currentUser } from '@/lib/session'
+
+export default async function middleware(params: Record<string, string | undefined>) {
+  if (!(await currentUser())) redirect('/login')
+
+  return panel.middleware(params)
+}
+```
+
+`signOut` adds **Sign out** to the user menu. `login`, `register`,
+`resetPassword` and `signInLimit` belong to `auth`, and throw without it. See
+[Users and tenants](/guides/admin/tenants/) for all three options, and for
+[one policy for every resource](/guides/admin/tenants/#one-policy-for-every-resource),
+which works the same whoever signs people in.
 
 ## What each way in does
-
-As each works on Better Auth; an `auth` of your own is asked the same
-questions through its members.
 
 **Email and password.** The login page's form posts to a server action calling
 `auth.api.signInEmail`. Wrong credentials are an error under the email field,
@@ -364,8 +313,7 @@ removed on the security page the same way.
 Better Auth has a [rate limiter](https://www.better-auth.com/docs/concepts/rate-limit)
 of its own, but it guards its HTTP endpoints, and press calls `auth.api` from
 server actions, which it does not count. Give the panel a `signInLimit`
-instead, backed by whatever store your app already counts in - it applies to
-an `auth` of your own the same way:
+instead, backed by whatever store your app already counts in:
 
 ```ts
 definePanel({
@@ -435,20 +383,18 @@ To test them, `panel.act.signIn` posts each page's form - see
 
 ## How it works
 
-Every form posts to a server action, and every action asks the panel's `auth`
-from the server. Handed a `betterAuth()` instance, press calls `auth.api` with
-the visitor's own headers, and `rscKitCookies()` puts the session cookie Better
-Auth sets on the action's response; an `auth` of your own sets its cookie with
-`cookies()`. The pages work before the page's JavaScript has loaded - all but a
+Every form posts to a server action, and every action calls Better Auth's
+`auth.api` from the server with the visitor's own headers; `rscKitCookies()`
+puts the session cookie it sets on the action's response. The pages work before
+the page's JavaScript has loaded - all but a
 passkey, which only the browser can sign. Its code is loaded when the button is
 pressed, and it converts the challenge for `navigator.credentials` itself, so
 there is no Better Auth client in the bundle and no `baseURL` to set for one.
 
-`@rsc-kit/press/auth` imports nothing from Better Auth - press recognises the
-instance by its shape - so an app on its own API never installs it, and press
-adds no database or ORM: where Better Auth keeps its users is the app's choice,
-in its own `betterAuth()`, and the panel's resources keep whatever data sources
-they had.
+Press imports nothing from Better Auth - it is handed your instance - so an app
+that leaves `auth` out never installs it, and press adds no database or ORM:
+where Better Auth keeps its users is the app's choice, in its own
+`betterAuth()`, and the panel's resources keep whatever data sources they had.
 
 The login, register and reset pages are mounted beside the panel, in a route
 group of their own, because the panel's guard would send a visitor not signed

@@ -216,7 +216,7 @@ the panel an instance, the second only for passkeys.
   visitor lands on the panel instead.
 - `authorize` becomes signed in, then yours if you gave one - so
   `authorize: async () => (await currentUser())?.isAdmin === true` still
-  applies after.
+  applies after. For roles and invitations, [add a team](/guides/admin/team/).
 - `user` defaults to the session's name, email and image, and `signOut` to
   Better Auth's, landing on the login page. Either may still be given.
 - The user menu links to the security page when the panel has passkeys or

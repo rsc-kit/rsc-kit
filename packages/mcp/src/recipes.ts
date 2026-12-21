@@ -3663,6 +3663,21 @@ succeeded? } (a positive answer is a 429 with retryAfter - a real 429 response
 on a form posted before JavaScript, too; succeeded is told after a password,
 second step or passkey sign-in).
 
+A TEAM, ROLES, INVITATIONS (guide admin/team): NOT on by default, and nothing
+to prepare - a panel with one admin adds it later with no one signing in again.
+In THIS order: (1) organization({ allowUserToCreateOrganization: false,
+disableOrganizationDeletion: true, sendInvitationEmail }) from
+'better-auth/plugins' BEFORE rscKitCookies(), then npx auth@latest migrate (or
+generate, with Drizzle/Prisma); (2) a script: auth.api.createOrganization({
+body: { name, slug, userId } }) with NO headers, then auth.api.addMember for
+each other admin; (3) only once that ran in production, authorize asks
+auth.api.getActiveMemberRole({ query: { organizationSlug }, headers }) - by
+SLUG, because older sessions have no activeOrganizationId - and uses ask for
+what a role may do; (4) createInvitation / acceptInvitation from actions, the
+accept page outside the panel behind panel.auth, a button and not on load.
+Press draws no team pages. One team per customer also needs organization_id on
+every business table and tenancy: decide that at the start.
+
 A FRAME OF YOUR OWN for the sign-in pages (two columns, a picture): replace
 the theme's Bare with a component wrapping BareProviders from
 '@rsc-kit/press/shadcn' - NOT shadcn's Bare, whose centred column would hold

@@ -109,7 +109,9 @@ describe('a preset that keeps only what was prerendered', () => {
   test('is refused, with the export and the server it could be instead', () => {
     expect(() => setupWith({ preset: 'static', static: true })).toThrow(/output: 'export'/)
     expect(() => setupWith({ preset: 'github-pages', static: true })).toThrow(/github-pages preset builds no server/)
-    expect(staticPresetProblem({ preset: 'static', static: true })).toContain("nitro({ preset: 'bun' })")
+    expect(staticPresetProblem({ preset: 'static', static: true })).toContain(
+      "rscKit({ output: 'export' }) and no nitro()",
+    )
   })
 
   test('and a preset that builds a server is not', () => {

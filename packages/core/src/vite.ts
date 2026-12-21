@@ -389,7 +389,7 @@ export function staticPresetProblem(options: { preset?: string; static?: boolean
 
   return (
     `[rsc-kit] Nitro's ${options.preset ?? 'static'} preset builds no server, and rsc-kit's pages need one or output: 'export'.\n` +
-    `  A static site: nitro({ preset: 'bun' }) and rscKit({ output: 'export' }) - or RSC_OUTPUT=export - writes it to dist/ for any static host.\n` +
+    `  A static site: rscKit({ output: 'export' }) and no nitro() at all - it writes dist/ for any static host.\n` +
     `  A server: nitro({ preset: 'bun' }) or 'node'. See docs.rsc-kit.dev/guides/static-generation#exporting-a-site.`
   )
 }
@@ -871,14 +871,17 @@ function resolvePaths(options: RscKitOptions): void {
     )
   }
 
-  // Vite's own default. Nitro overrides it with .output/public, which is why
-  // there is nothing here to configure.
-  publicAssetsDir = resolve(join(projectRoot, 'dist/client'))
   typesDir = join(projectRoot, '.rsc-kit')
   packageDir = resolve(options.packageDir || process.env.RSC_PACKAGE_DIR || thisDir())
   subdomains = normaliseSubdomains(options.subdomains)
   output = options.output || process.env.RSC_OUTPUT || 'server'
   exportPath = options.exportPath || 'dist'
+  // Vite's own default, which Nitro overrides with .output/public - so there
+  // is nothing to configure for a server. An export with no Nitro keeps it
+  // in the build's own directory: dist/ is where the site goes, and the
+  // client bundle sitting beside a dist/server of stored pages there would
+  // have been published with them. The export copies what it serves.
+  publicAssetsDir = resolve(output === 'export' ? join(outDir, 'dist/client') : join(projectRoot, 'dist/client'))
   // An export decides this for itself: the client has to ask for payloads by
   // url because there is no server to read a header, and the name it asks for
   // is the one the export writes.
@@ -9121,7 +9124,10 @@ function refusePublicVariables(set: { name: string; where: string }[]): string {
  * RSC_WITHOUT_NITRO=1 (internal/build sets it). Not a documented switch.
  */
 /** @internal */
-export function missingNitroMessage(plugins: readonly { name: string }[]): string | null {
+export function missingNitroMessage(plugins: readonly { name: string }[], output = 'server'): string | null {
+  // An export needs none: it is files, and the server Nitro would build
+  // around them is one nothing runs.
+  if (output === 'export') return null
   if (process.env.RSC_WITHOUT_NITRO === '1') return null
   if (plugins.some((plugin) => plugin.name === 'nitro:main')) return null
 
@@ -10168,11 +10174,16 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
           : join(outDir, NITRO_STATIC_DIR)
       // Where a deploy reads what the build produced: Nitro's output
       // directory, as for files.json.
+      //
+      // An export with no Nitro writes it to .output/ as one with Nitro does:
+      // that is where a deploy looks, and dist/ is what it publishes.
       const manifestDir = nitroOutput
         ? deployManifestDir(projectRoot, nitroOutput)
-        : clientOut
-          ? dirname(clientOut)
-          : outDir
+        : output === 'export'
+          ? join(projectRoot, '.output')
+          : clientOut
+            ? dirname(clientOut)
+            : outDir
 
       const {
         frozen,
@@ -10363,7 +10374,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       }
 
       if (config.command === 'build') {
-        const noNitro = missingNitroMessage(config.plugins)
+        const noNitro = missingNitroMessage(config.plugins, output)
 
         if (noNitro) throw new Error(noNitro)
       }

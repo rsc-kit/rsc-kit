@@ -38,6 +38,13 @@ describe('a build with no nitro()', () => {
     expect(missingNitroMessage([{ name: 'nitro:main' }, { name: 'rsc' }])).toBeNull()
   })
 
+  test('goes ahead for an export, which is files and has no server to build', () => {
+    delete process.env.RSC_WITHOUT_NITRO
+
+    expect(missingNitroMessage([{ name: 'rsc' }], 'export')).toBeNull()
+    expect(missingNitroMessage([{ name: 'rsc' }], 'server')).toContain('no nitro() plugin')
+  })
+
   test("goes ahead for the engine's own fixtures, which say so", () => {
     process.env.RSC_WITHOUT_NITRO = '1'
 

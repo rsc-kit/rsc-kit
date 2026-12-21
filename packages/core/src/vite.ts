@@ -3023,12 +3023,18 @@ function renderRouteTypes(manifest: RouteManifest): string {
   // from the generated file's own directory. SearchExportOf reads the page's
   // `searchParams` export off the module's type.
   //
+  // A page that names the export is read by that name alone, with an
+  // `import type { searchParams }`. The type of the whole module resolves its
+  // default export too, and press's `export default panel.Index` is in a
+  // cycle with a resource whose create only redirects: TS2303 on the page.
+  //
   // Only for a page whose source exports one: a pattern left out has no
   // schema, which is what SearchExportOf would have said. Importing every
   // page made a cycle of any page whose type depends on a redirect() to its
   // own url - press's `export default panel.Edit`, where a resource's create
   // redirects to /admin/pages/1 - and tsc gave up with TS7022 on the panel.
   const search = new Map<string, string>()
+  const imports: string[] = []
 
   for (const route of manifest.routes) {
     const pattern = patternOf(route.segments)
@@ -3037,11 +3043,22 @@ function renderRouteTypes(manifest: RouteManifest): string {
 
     const component = components.get(route.component)
 
-    if (component && !mayExportSearchParams(component.absPath)) continue
+    const exported = component ? searchParamsExport(component.absPath) : 'maybe'
+
+    if (exported === 'no') continue
 
     const target = relative(typesDir, join(sourceDir, route.component)).replace(/\\/g, '/')
+    const module = JSON.stringify(target.startsWith('.') ? target : './' + target)
 
-    search.set(pattern, target.startsWith('.') ? target : './' + target)
+    if (exported === 'maybe') {
+      search.set(pattern, 'SearchExportOf<typeof import(' + module + ')>')
+      continue
+    }
+
+    const name = 'search' + imports.length
+
+    imports.push('import type { searchParams as ' + name + ' } from ' + module)
+    search.set(pattern, 'typeof ' + name)
   }
 
   // Each GET api route to its module, so useEvents can read what an
@@ -3091,6 +3108,7 @@ function renderRouteTypes(manifest: RouteManifest): string {
     '// and Route and route() vanish from it with no error to explain why.',
     'export {}',
     '',
+    ...(imports.length > 0 ? [...imports, ''] : []),
     "declare module '@rsc-kit/core/routes' {",
     '  interface Register {',
     patterns.length > 0
@@ -3099,12 +3117,7 @@ function renderRouteTypes(manifest: RouteManifest): string {
     // The searchParams schema each page exports, read off the module's type.
     // This is what types Link's `search` prop and href() per route.
     '    search: {',
-    ...[...search]
-      .sort()
-      .map(
-        ([pattern, target]) =>
-          '      ' + JSON.stringify(pattern) + ': SearchExportOf<typeof import(' + JSON.stringify(target) + ')>',
-      ),
+    ...[...search].sort().map(([pattern, type]) => '      ' + JSON.stringify(pattern) + ': ' + type),
     '    }',
     '  }',
     // Api routes are a separate union, so Link refuses an api url and apiUrl()
@@ -3137,24 +3150,28 @@ function renderRouteTypes(manifest: RouteManifest): string {
 }
 
 /**
- * Whether a page's source could export `searchParams`: declared, listed in an
- * export clause, or passed through `export *`. Unreadable is a yes - the
- * import costs a line, leaving out a schema loses its type.
+ * Whether a page's source exports `searchParams`: 'yes' when it declares it or
+ * lists it in an export clause, 'maybe' when it passes a module through
+ * `export *`. Unreadable is a 'maybe' too - the import costs a line, leaving
+ * out a schema loses its type.
  */
-function mayExportSearchParams(file: string): boolean {
+function searchParamsExport(file: string): 'yes' | 'maybe' | 'no' {
   let source: string
 
   try {
     source = readFileSync(file, 'utf-8')
   } catch {
-    return true
+    return 'maybe'
   }
 
-  return (
+  if (
     /export\s+(?:declare\s+)?(?:const|let|var|(?:async\s+)?function)\s+searchParams\b/.test(source) ||
-    /export\s*\{[^}]*\bsearchParams\b[^}]*\}/.test(source) ||
-    /export\s*\*\s*from/.test(source)
+    // The exported name: `{ listSearch as searchParams }`, and not `{ searchParams as other }`.
+    /export\s*\{(?:[^}]*[\s,])?searchParams\s*(?:,[^}]*)?\}/.test(source)
   )
+    return 'yes'
+
+  return /export\s*\*\s*from/.test(source) ? 'maybe' : 'no'
 }
 
 /** The generated file that checks each page's props. */

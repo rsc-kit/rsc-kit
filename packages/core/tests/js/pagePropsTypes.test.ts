@@ -232,3 +232,48 @@ describe("a page's props, checked against what it receives", () => {
     expect(output).toContain("searchParams: Promise<its searchParams schema's output>")
   }, 60_000)
 })
+
+describe('a page whose default export is typed by a redirect to its own url', () => {
+  const files = {
+    // press's panel, in small: the page's component is a member of a value whose type
+    // comes from a function that only redirects, so its return type is redirect()'s own.
+    'src/panel.ts': `import type { Route, SearchFor } from '@rsc-kit/core/routes'
+declare function redirect<H extends Route>(to: H, ...rest: {} extends SearchFor<H> ? [] : [SearchFor<H>]): never
+function define<R>(source: { create: (title: string) => Promise<R> }) {
+  return { source, Index: (_: { params: Promise<{ resource: string }> }) => null }
+}
+export const panel = define({ create: async (title) => redirect(\`/admin/\${title.length}\` as const) })
+`,
+    'src/app/admin/[resource]/page.tsx': `import { panel } from '../../../panel'
+import { schema } from '../../../schema'
+export const searchParams = schema
+export default panel.Index
+`,
+    'src/schema.ts': `export const schema = null as unknown as {
+  '~standard': { version: 1; vendor: 'x'; validate: (v: unknown) => { value: { page?: number } }; types?: { input: { page?: unknown }; output: { page?: number } } }
+}
+`,
+  }
+
+  test('typechecks: its schema is read without the default export', async () => {
+    const { ok, output } = await check(files)
+
+    expect(output).toBe('')
+    expect(ok).toBe(true)
+  })
+
+  test('and a link to it is still held to the schema', async () => {
+    const { ok, output } = await check({
+      ...files,
+      'src/link.ts': `import type { SearchFor } from '@rsc-kit/core/routes'
+export const good: SearchFor<'/admin/pages'> = { page: 2 }
+export const bad: SearchFor<'/admin/pages'> = { page: 'two' }
+`,
+    })
+
+    expect(ok).toBe(false)
+    expect(output).toContain('src/link.ts')
+    expect(output).toMatch(/TS2322/)
+    expect(output).not.toMatch(/TS2303/)
+  })
+})

@@ -447,7 +447,7 @@ marked internal, so they sort below the app entry in a completion list.
 The generated `package.json` pins an exact version rather than a range:
 
 ```json
-"nitro": "3.0.261211-rc"
+"nitro": "3.0.261221-rc"
 ```
 
 Nitro's own `latest` tag is a dated prerelease, and it sorts **above** the plain
@@ -455,9 +455,9 @@ Nitro's own `latest` tag is a dated prerelease, and it sorts **above** the plain
 complaint and then answers 404 to every route. TanStack Start pins a dated beta
 for the same reason.
 
-That version is also the oldest rsc-kit runs on. The build stops with the line to
+The oldest rsc-kit runs on is `3.0.261211-rc`. The build stops with the line to
 change if the app has an older Nitro, `3.0.0` included. A later dated release
-passes.
+passes, so an app on the last pin keeps building when the pin moves.
 
 ### A Worker serves the frozen pages from a module
 

@@ -1172,6 +1172,13 @@ const FACTS: Fact[] = [
     guide: /turned away with a 404, not redirected[\s\S]*redirect\('\/login'\)/,
   },
   {
+    fact: "a team is added to a panel later: the organization plugin, a script making the admins owners, then authorize asking the role by the organization's slug",
+    recipe:
+      /A TEAM, ROLES, INVITATIONS[\s\S]*In THIS order:[\s\S]*getActiveMemberRole\(\{ query: \{ organizationSlug \}/,
+    guide:
+      /## 2\. Create the team[\s\S]*## 3\. Ask for membership[\s\S]*getActiveMemberRole\(\{\s+query: \{ organizationSlug: slug \}/,
+  },
+  {
     fact: 'a visitor not signed in is sent to the login page with a same-site ?to= return path',
     recipe: /SENT TO THE LOGIN PAGE WITH\n\?to= \(same-site paths only/,
     guide: /sent to the login page with `\?to=`[\s\S]*`\/\/evil\.test` and `https:\/\/…` are\s+ignored/,

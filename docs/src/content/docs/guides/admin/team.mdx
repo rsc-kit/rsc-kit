@@ -1,0 +1,305 @@
+---
+title: Add a team
+description: Take a panel from everyone-is-an-admin to a team with roles and invitations, on Better Auth's organization plugin, without anyone signing in again.
+sidebar:
+  order: 5.5
+---
+
+A panel starts without a team: whoever signs in and passes `authorize` is an
+admin. That is right for one person, or a few who all do everything, and there
+is nothing to prepare for later. When you need roles, or want to invite people,
+add Better Auth's
+[organization plugin](https://www.better-auth.com/docs/plugins/organization) to
+the panel you have. Its users, passwords and sessions stay as they are.
+
+This guide is for a panel on [`auth`](/guides/admin/sign-in/). It makes **one**
+organization, your team, that every admin belongs to. A panel where each
+customer has a team and records of their own is a bigger change:
+[Several teams](#several-teams) says what it adds.
+
+| | What changes | Who notices |
+| --- | --- | --- |
+| [1. Add the plugin](#1-add-the-plugin) | Three tables and a column | Nobody |
+| [2. Create the team](#2-create-the-team) | One organization, your admins its owners | Nobody |
+| [3. Ask for membership](#3-ask-for-membership) | `authorize` | Anyone not in the team is out |
+| [4. Invite people](#4-invite-people) | Two pages | New members |
+
+Deploy them in that order. Step 3 before step 2 has run in production turns
+everyone away, you included.
+
+Back up the database first, as before any migration.
+
+## 1. Add the plugin
+
+```ts title="src/lib/auth.ts" {2,12-19}
+import { betterAuth } from 'better-auth'
+import { organization } from 'better-auth/plugins'
+import { rscKitCookies } from '@rsc-kit/core/better-auth'
+import { db } from './db'
+import { mail } from './mail'
+
+export const auth = betterAuth({
+  database: db,
+  emailAndPassword: { enabled: true },
+  disabledPaths: ['/sign-in/email'],
+  plugins: [
+    organization({
+      allowUserToCreateOrganization: false, // one team, made by the script below
+      disableOrganizationDeletion: true, // an owner deleting it would lock everyone out
+      sendInvitationEmail: async ({ id, email, organization, inviter }) => {
+        const url = `${process.env.BETTER_AUTH_URL}/invite/${id}`
+
+        await mail(email, `${inviter.user.name} invited you to ${organization.name}`, url)
+      },
+    }),
+    rscKitCookies(), // still last
+  ],
+})
+```
+
+Better Auth needs the tables `organization`, `member` and `invitation`, and an
+`activeOrganizationId` column on `session`. If it owns its tables:
+
+```sh
+npx auth@latest migrate
+```
+
+With Drizzle or Prisma, `npx auth@latest generate` writes the schema; add it to
+yours and make a migration as you do for any other table. It only adds, so the
+app already running is not disturbed.
+
+## 2. Create the team
+
+A script makes the organization and puts your admins in it as owners. Name them
+by email rather than taking every row in `user`, which holds anyone who ever
+signed up:
+
+```ts title="scripts/create-team.ts"
+import { auth } from '../src/lib/auth'
+
+const NAME = 'Acme'
+const SLUG = 'team'
+const OWNERS = ['ada@example.com', 'grace@example.com']
+
+const { adapter, internalAdapter } = await auth.$context
+
+let team = await adapter.findOne<{ id: string }>({
+  model: 'organization',
+  where: [{ field: 'slug', value: SLUG }],
+})
+
+for (const email of OWNERS) {
+  const found = await internalAdapter.findUserByEmail(email)
+
+  if (!found) throw new Error(`No user with the email ${email}`)
+
+  const userId = found.user.id
+
+  if (!team) {
+    // The first is the creator, and so an owner.
+    team = await auth.api.createOrganization({ body: { name: NAME, slug: SLUG, userId } })
+    continue
+  }
+
+  const member = await adapter.findOne({
+    model: 'member',
+    where: [
+      { field: 'organizationId', value: team.id },
+      { field: 'userId', value: userId },
+    ],
+  })
+
+  if (!member) {
+    await auth.api.addMember({ body: { organizationId: team.id, userId, role: 'owner' } })
+  }
+}
+
+console.log(`${NAME}: ${OWNERS.length} owners`)
+process.exit(0)
+```
+
+```sh
+bun scripts/create-team.ts
+```
+
+It can be run again: whoever is already in the team is left alone. Called with
+a `userId` and no headers, `createOrganization` is the server's own act, which
+`allowUserToCreateOrganization: false` does not refuse.
+
+Run it against production, and check the `member` table has you in it, before
+going on.
+
+## 3. Ask for membership
+
+Being signed in is no longer enough. `authorize` asks for a role in the team,
+and its [second argument](/guides/admin/tenants/#one-policy-for-every-resource)
+says what the visitor is about to do:
+
+```ts title="src/lib/team.ts"
+import { isAPIError } from 'better-auth/api'
+import { cache } from '@rsc-kit/core/cache'
+import { headers } from '@rsc-kit/core/request'
+import { auth } from './auth'
+
+/** The visitor's roles in the team; none for someone not in it, or not signed in. */
+export const teamRoles = cache(async (slug: string = 'team'): Promise<string[]> => {
+  try {
+    const { role } = await auth.api.getActiveMemberRole({
+      query: { organizationSlug: slug },
+      headers: await headers(),
+    })
+
+    return role.split(',')
+  } catch (error) {
+    // Better Auth said no. A database that is down is not a no.
+    if (isAPIError(error) && error.statusCode < 500) return []
+
+    throw error
+  }
+})
+```
+
+```ts title="src/admin/panel.ts"
+import { teamRoles } from '@/lib/team'
+
+export const panel = definePanel({
+  // …
+  auth,
+  login: true,
+  authorize: async (_params, ask) => {
+    const roles = await teamRoles()
+
+    if (roles.includes('owner') || roles.includes('admin')) return true
+
+    // A member looks and does not touch.
+    return roles.includes('member') && (!ask || ask.operation === 'view')
+  },
+})
+```
+
+If `authorize` checked something of its own before, such as an `isAdmin`
+column, this replaces it. Remove the column once the team is live.
+
+- **Nobody signs in again.** The team is asked for by its slug, so a session
+  made before the plugin, with no `activeOrganizationId`, is as good as a new
+  one.
+- **A role changed or a member removed counts from the next request.** The
+  membership is read from the database each time, not from the session.
+- **Someone signed in but not in the team gets a 404**, as anyone `authorize`
+  refuses does. Signing up gives access to nothing.
+- **A page of your own** in the panel asks `teamRoles()` itself. `authorize` is
+  told of resources, not of your pages.
+
+`owner`, `admin` and `member` are Better Auth's. For others, give the plugin
+[`ac` and `roles`](https://www.better-auth.com/docs/plugins/organization#access-control),
+and test for them here.
+
+## 4. Invite people
+
+An owner or an admin posts an email and a role. `createInvitation` checks that
+they may, and calls your `sendInvitationEmail`:
+
+```ts title="src/actions/team.ts"
+'use server'
+
+import { redirect } from '@rsc-kit/core/redirect'
+import { headers } from '@rsc-kit/core/request'
+import { auth } from '@/lib/auth'
+
+export async function invite(form: FormData) {
+  const visitor = await headers()
+  const team = await auth.api.getOrganization({ query: { organizationSlug: 'team' }, headers: visitor })
+
+  await auth.api.createInvitation({
+    body: {
+      email: String(form.get('email')),
+      role: form.get('role') === 'admin' ? 'admin' : 'member',
+      organizationId: team!.id,
+    },
+    headers: visitor,
+  })
+}
+
+export async function accept(invitationId: string) {
+  await auth.api.acceptInvitation({ body: { invitationId }, headers: await headers() })
+
+  redirect('/admin')
+}
+```
+
+The link in the email opens a page outside the panel, since they are not in the
+team yet:
+
+```tsx title="src/app/invite/[id]/page.tsx"
+import { accept } from '@/actions/team'
+
+export default async function Invite({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+
+  return (
+    <form action={accept.bind(null, id)}>
+      <button>Join the team</button>
+    </form>
+  )
+}
+```
+
+```ts title="src/app/invite/[id]/middleware.ts"
+import { panel } from '@/admin/panel'
+
+export default panel.auth
+```
+
+`panel.auth` sends them to sign in first and back to the invitation. The button
+matters: mail scanners open links, and opening one must not accept it.
+
+Someone with no account has to be able to make one, so the panel needs a way:
+`register: true`, with `/sign-up/email` added to `disabledPaths`, or a provider
+such as Google. The account must have the email
+that was invited. Better Auth refuses anyone else, and an invitation lapses
+after 48 hours unless you set `invitationExpiresIn`.
+
+Changing and removing members are `auth.api.updateMemberRole` and
+`auth.api.removeMember`, with the same `headers`. The last owner cannot leave.
+A team holds 100 people unless you raise `membershipLimit`.
+
+## Several teams
+
+One team decides who may use the panel. Where each customer has their own, the
+team also decides **which records** a visitor sees, and that reaches past
+sign-in:
+
+- **Every business table gets an `organization_id`.** Add it nullable, set it to
+  your first team's on each existing row, then make it required.
+- **Every query filters by it.** A panel's data sources are handed the team as
+  `context.tenant` - see [Scoping each source](/guides/admin/tenants/#scoping-each-source).
+  Your own pages and jobs have to do it themselves, and one that forgets shows a
+  customer someone else's data.
+- **The panel gets `tenancy`**, for the switcher and the team in the url:
+
+```ts title="src/admin/panel.ts"
+export const panel = definePanel({
+  path: '/[team]/admin',
+  auth,
+  login: '/login', // a path with a [segment] is given its pages' urls
+  authorize: async ({ team }) => (await teamRoles(team)).length > 0,
+  tenancy: {
+    param: 'team',
+    tenants: async () => {
+      const teams = await auth.api.listOrganizations({ headers: await headers() })
+
+      return teams.map(({ slug, name }) => ({ id: slug, name }))
+    },
+  },
+})
+```
+
+Here a tenant's `id` is its slug, as it is in the url, so sources look up the
+organization by slug. To let customers make their own, remove
+`allowUserToCreateOrganization: false` and give `tenancy` a
+[`register` page](/guides/admin/tenants/#creating-a-team).
+
+If you already know you are building for many customers, start here rather than
+arriving later: scoping every table from the first migration is far less work
+than adding it to a database in use. The sign-in side, steps 1 to 4, costs the
+same whenever you do it.

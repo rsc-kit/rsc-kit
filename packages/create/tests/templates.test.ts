@@ -311,6 +311,14 @@ describe('the generated files', () => {
     expect(JSON.parse(t.packageJson(app())).dependencies['@fontsource/instrument-serif']).toBeDefined()
   })
 
+  test("the welcome page's colour reaches past its edges", () => {
+    // The palette was on .welcome, so <html> stayed white: in dark mode,
+    // pulling the page past its top or bottom showed white above and below it.
+    expect(t.welcomeStyles).toMatch(/html:has\(\.welcome\) \{[^}]*--paper:[^}]*background: var\(--paper\)/)
+    expect(t.welcomeStyles).toMatch(/prefers-color-scheme: dark\) \{\s*html:has\(\.welcome\) \{\s*--paper:/)
+    expect(t.welcomeStyles).not.toMatch(/\.welcome \{[^}]*--paper:/)
+  })
+
   test('the layout leaves the page its whole width', () => {
     // A page draws its own frame. A <main> with a max width in the layout
     // put every page, the welcome page first, in a column it could not leave.

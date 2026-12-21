@@ -3387,9 +3387,9 @@ export const panel = definePanel({
 })
 \`\`\`
 SIGN-IN PAGES: how_to press-auth. auth is OPTIONAL - without it the panel
-keeps its own authorize/user/signOut. definePanel({ auth, login: '/login' })
-with the app's betterAuth() instance draws the login page from Better Auth's
-own config. auth takes nothing but that instance.
+keeps its own authorize/user/signOut. definePanel({ auth })
+with the app's betterAuth() instance draws the login page at <path>/login from
+Better Auth's own config; login: '/login' moves it, login: false is none. auth takes nothing but that instance.
 TENANT IN THE URL: path: '/[team]/admin' with tenancy: { tenants, param:
 'team' } (no current/switch) mounts the panel under src/app/[team]/admin/ -
 /acme/admin is Acme's. The url's team is a claim: one not in tenants() is a
@@ -3398,6 +3398,18 @@ switcher navigates to the other team's url. authorize is handed the segments:
 authorize: ({ team }) => ... Giving param AND current/switch throws, as does a
 param the path lacks. Prefer it to a cookie; a cookie (current + switch) suits
 a panel at a fixed path.
+BETTER AUTH ORGANIZATIONS AS TENANTS - prefer this to writing tenants() when
+auth has organization() from 'better-auth/plugins': LEAVE OUT tenants, current
+and switch. tenancy: { label: 'Stores', register: { path: '/stores/new' },
+profile: {} } lists the visitor's organizations, keeps the current one on the
+session (or give param), sends a visitor with none to register (they become its
+owner), and context.tenant.id is the organization's id. The forms ask for a
+name; more with form, and organization: (values) => ({ name, ...additionalFields })
+says what Better Auth keeps (NOT create/update, which are for tenants of your
+own). Slug: made from the name unless given. Better Auth's
+allowUserToCreateOrganization, organizationLimit and organization:['update']
+permission are honoured. disabledPaths needs '/organization/create' and
+'/organization/update' - with a form, definePanel THROWS without them.
 NEW TENANT: tenancy.register = { path: '/teams/new', form: z.object({...}),
 create: async (values) => ({ id, name }), authorize?: () => boolean } and
 src/app/teams/new/page.tsx exports panel.RegisterTenant. values are TYPED from
@@ -3497,7 +3509,7 @@ app's queue runs them).`,
   {
     topic: 'press-auth',
     summary:
-      'Press login and sign-in pages: Better Auth (login, register, passkeys, OAuth, two-factor) at /admin/login with login: true, panel.guest and panel.auth guards; or authorize/user/signOut for a panel signed in some other way',
+      'Press login and sign-in pages: Better Auth (login, register, passkeys, OAuth, two-factor) at /admin/login by default, panel.guest and panel.auth guards; or authorize/user/signOut for a panel signed in some other way',
     body: `A press panel's auth says who is signed in and what ways in there are; press
 draws a page for each way in (guides/admin/sign-in). auth is OPTIONAL - a
 panel without it keeps its own authorize/user/signOut exactly as before, and
@@ -3552,7 +3564,7 @@ export const panel = definePanel({
   theme: shadcn,
   resources: [products],
   auth,                 // THE betterAuth() INSTANCE ITSELF - no wrapper
-  login: true,          // /admin/login, the panel's own; '/login' mounts it at the site's
+  // login is ON with auth: /admin/login. login: '/login' mounts it at the site's; false is no login page
 })
 \`\`\`
 
@@ -3574,8 +3586,9 @@ GOTCHAS:
   visit, naming both groups. Mount each page you give - press cannot see routes.
 - login/register/resetPassword: true = <path>/login, <path>/register,
   <path>/reset-password; a string mounts it anywhere ('/login' for a site whose
-  sign-in is its own). A panel path with a [segment] needs strings. A page at a
-  url the panel already has (its dashboard, a resource, security) throws at
+  sign-in is its own). login is true with auth unless false; the other two are
+  off until given. A panel path with a [segment] needs strings. A page at a url
+  the panel already has (its dashboard, a resource, security) throws at
   definePanel.
 - DISABLEDPATHS: Better Auth answers each way in over HTTP too, and
   signInLimit never counts those. Disable each one the panel has a page for
@@ -3590,7 +3603,7 @@ GOTCHAS:
   comes back through them.
 
 MORE PAGES, one line each, each OPTIONAL:
-  definePanel({ auth, login: true, register: true, resetPassword: true })
+  definePanel({ auth, register: true, resetPassword: true })
   src/app/admin/(auth)/register/page.tsx         export default panel.Register
   src/app/admin/(auth)/reset-password/page.tsx   export default panel.ResetPassword
   src/app/admin/(panel)/security/page.tsx        export default panel.Security   (INSIDE the panel; two-factor + passkeys)
@@ -3614,6 +3627,7 @@ method by toggling it in betterAuth():
   passkey() from '@better-auth/passkey'        passkey button + security page
   socialProviders: { google: { clientId, clientSecret } }   a Google button
   twoFactor() from 'better-auth/plugins'       code after the password; issuer = its issuer or appName
+  lastLoginMethod() from 'better-auth/plugins' "Last used" on the button this browser used last
 
 \`\`\`ts
 import { twoFactor } from 'better-auth/plugins'
@@ -3658,7 +3672,11 @@ comes back as ?error= and is said over the login form in the panel's words
 oauthFailed) - never the raw code. Every form posts to a server action;
 only a passkey runs in the browser, loaded on click, with NO Better Auth
 client. Better Auth's own rate limiter does NOT count auth.api calls from
-actions - use signInLimit: { attempt: ({ kind, email, ip }) => secondsToWait,
+actions - use signInLimit: true (press's own: 5 guesses a minute per account and
+address, 20 per account in 15 minutes, 3 registrations or resets a minute; in
+memory, or { store: { increment, reset } } shared by several servers; behind a
+proxy set RSC_TRUST_FORWARDED=1 or everyone shares one count), or limits of
+your own: { attempt: ({ kind, email, ip }) => secondsToWait,
 succeeded? } (a positive answer is a 429 with retryAfter - a real 429 response
 on a form posted before JavaScript, too; succeeded is told after a password,
 second step or passkey sign-in).
@@ -3700,6 +3718,12 @@ function SignInFrame(props: BareProps) {
 
 definePanel({ theme: { ...shadcn, Bare: SignInFrame }, /* ... */ })
 \`\`\`
+
+THE SIGN-IN CARD: the theme's SignInPage ({ title, description, children }) is
+the card around every sign-in form. Replace it - theme: { ...shadcn,
+SignInPage: SignInCard } - to restyle the card and keep press's forms; size its
+inputs and buttons with [&_[data-slot=input]]:h-11. NEVER rewrite SignIn for a
+look. Words are messages: signInTitle heads the page, signIn is the button.
 
 PROVIDER MARKS: shadcn draws Apple, Discord, Facebook, GitHub, Google and
 Microsoft on their buttons, the name's first letter for any other. Another:

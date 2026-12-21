@@ -5,8 +5,14 @@
 import { describe, expect, test } from 'bun:test'
 import type { ReactNode } from 'react'
 import { renderToReadableStream } from 'react-dom/server'
+import * as z from 'zod'
+import { betterAuth } from 'better-auth'
+import { memoryAdapter } from 'better-auth/adapters/memory'
+import { rscKitCookies } from '@rsc-kit/core/better-auth'
+import { shadcn } from '../src/shadcn/index'
+import { definePanel } from '../src/admin/panel'
 import { english } from '../src/admin/messages'
-import { SignIn, SignUp, TwoFactorChallenge } from '../src/shadcn/auth'
+import { SignIn, SignInPage, SignUp, TwoFactorChallenge } from '../src/shadcn/auth'
 import { Bare, BareProviders } from '../src/shadcn/pages'
 import { ProviderIcon } from '../src/shadcn/provider-icons'
 
@@ -86,7 +92,107 @@ describe('provider buttons', () => {
   })
 })
 
+describe('before the request is read', () => {
+  const auth = betterAuth({
+    baseURL: 'http://panel.test',
+    secret: 'a-test-secret-that-is-long-enough-to-pass-checks',
+    database: memoryAdapter({}),
+    emailAndPassword: { enabled: true, sendResetPassword: async () => {} },
+    disabledPaths: ['/sign-in/email', '/sign-up/email', '/request-password-reset', '/reset-password'],
+    logger: { disabled: true },
+    plugins: [rscKitCookies()],
+  })
+  /** What the server sends before anything the request decides: the page the build can store. */
+  const shell = async (page: ReactNode) => {
+    const stream = await renderToReadableStream(page, { onError: () => {} })
+    const { value } = await stream.getReader().read()
+
+    return new TextDecoder().decode(value)
+  }
+  const panelWith = (path: string, more = {}) =>
+    definePanel({
+      theme: { ...shadcn, Bare: ({ children }) => <main data-frame>{children}</main> },
+      path,
+      resources: [],
+      auth,
+      register: true,
+      resetPassword: true,
+      tenancy: {
+        tenants: () => [],
+        current: () => null,
+        switch: () => {},
+        register: {
+          path: `/new-in${path}`,
+          form: z.object({ name: z.string() }),
+          create: () => ({ id: 'a', name: 'A' }),
+        },
+      },
+      ...more,
+    })
+
+  test('each page is its frame, heading and form, not a skeleton', async () => {
+    const panel = panelWith('/at-once')
+
+    for (const [Page, title, field] of [
+      [panel.Login, english.signInTitle, 'email'],
+      [panel.Register, english.register, 'confirm'],
+      [panel.ResetPassword, english.forgotPasswordTitle, 'email'],
+      [panel.RegisterTenant, english.newTenant, 'name'],
+    ] as const) {
+      const drawn = await shell(<Page />)
+
+      expect(drawn).toContain('<main data-frame="true">')
+      expect(drawn).toContain(title)
+      expect(inputNamed(drawn, field)).not.toBe('')
+      // It takes nothing typed: the form that replaces it would not have it.
+      expect(drawn).toMatch(/<div inert="" aria-busy="true"/)
+      expect(drawn).not.toContain('data-slot="skeleton"')
+    }
+  })
+
+  test('words the app is asked for are waited for', async () => {
+    const { Login } = panelWith('/asked-words', { messages: () => ({ signInTitle: 'Anmelden' }) })
+
+    expect(await shell(<Login />)).toContain('data-slot="skeleton"')
+  })
+})
+
 describe('the login page', () => {
+  test('is one card: its heading, the buttons, then the form, the one used last marked', async () => {
+    const drawn = (lastUsed?: string) =>
+      html(
+        <SignInPage title="Welcome back" description="Sign in to your account" messages={english}>
+          <SignIn
+            to={null}
+            password={{ action }}
+            passkey={{} as never}
+            providers={[{ id: 'google', label: 'Continue with Google', action, icon: null }]}
+            {...(lastUsed ? { lastUsed } : {})}
+            messages={english}
+          />
+        </SignInPage>,
+      )
+    const page = await drawn('google')
+    const order = [
+      'Welcome back',
+      english.signInWithPasskey,
+      'Continue with Google',
+      english.lastUsed,
+      english.orContinueWith,
+      'name="email"',
+      'name="password"',
+    ].map((part) => page.indexOf(part))
+
+    expect(page.match(/data-slot="card"/g)).toHaveLength(1)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(order).not.toContain(-1)
+    expect(page.split(english.lastUsed)).toHaveLength(2)
+    expect((await drawn('password')).indexOf(english.lastUsed)).toBeGreaterThan(order.at(-1)!)
+    // One this page does not offer, or a first visit, marks nothing.
+    expect(await drawn('github')).not.toContain(english.lastUsed)
+    expect(await drawn()).not.toContain(english.lastUsed)
+  })
+
   test("says the provider's error over the form", async () => {
     const page = await html(
       <SignIn to={null} error={english.oauthNotLinked} password={{ action }} messages={english} />,

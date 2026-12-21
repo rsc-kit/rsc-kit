@@ -111,6 +111,73 @@ Initech - is a 404 on every page, and every save, delete and switch checks it
 again from the url the form was drawn under. `authorize` is handed the url's
 segments too, `authorize: ({ team }) => ...`, for a role that differs by team.
 
+### Better Auth's organizations
+
+A panel whose `auth` has Better Auth's
+[organization plugin](https://www.better-auth.com/docs/plugins/organization)
+has its tenants already. Leave out `tenants` and they are the visitor's
+organizations:
+
+```ts title="src/lib/auth.ts"
+import { organization } from 'better-auth/plugins'
+
+export const auth = betterAuth({
+  // ...
+  disabledPaths: ['/sign-in/email', '/organization/create', '/organization/update'],
+  plugins: [organization(), rscKitCookies()], // rscKitCookies always last
+})
+```
+
+```ts title="src/admin/panel.ts"
+export const panel = definePanel({
+  auth,
+  tenancy: {
+    label: 'Stores',
+    register: { path: '/stores/new' },
+    profile: {},
+  },
+  // ...
+})
+```
+
+```txt
+src/app/stores/new/page.tsx              export default panel.RegisterTenant
+src/app/stores/new/middleware.ts         export default panel.auth
+src/app/admin/(panel)/tenant/page.tsx    export default panel.TenantProfile
+```
+
+That is the whole of it: the switcher lists the organizations the visitor is a
+member of, someone with none is sent to create their first and is its owner,
+and `context.tenant.id` in a data source is the organization's id. The current
+one is kept on Better Auth's session, or in the url with `param`.
+
+The forms ask for a name. Give `form` to ask for more, and `organization` to
+turn what was typed into what Better Auth keeps - `name`, `logo`, `slug` and
+the plugin's
+[additional fields](https://www.better-auth.com/docs/plugins/organization#additional-fields):
+
+```ts
+register: {
+  path: '/stores/new',
+  title: 'Set up your store',
+  form: z.object({ name: z.string().min(2), country: z.enum(['JM', 'TT']) }),
+  organization: ({ name, country }) => ({ name, country, timezone: zoneOf(country) }),
+},
+```
+
+A slug you leave out is made from the name, with a few letters added when
+another has it. Who may create one is Better Auth's to say -
+`allowUserToCreateOrganization`, `organizationLimit` - and who may edit one is
+its `organization: ['update']` permission: owners and admins, unless your roles
+say otherwise. An `authorize` on `register` or `profile` is asked after.
+
+With a `form`, an `organization` or an `authorize`, the panel throws unless
+`/organization/create` and `/organization/update` are in `disabledPaths`:
+Better Auth would otherwise take them over HTTP, past your form. For inviting
+people, see [Add a team](/guides/admin/team/#4-invite-people).
+
+The rest of this page is for tenants of your own.
+
 ### Remembered instead of in the url
 
 A panel at a fixed path can keep the team in the session instead. `current`

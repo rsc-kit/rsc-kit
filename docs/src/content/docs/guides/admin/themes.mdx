@@ -74,6 +74,32 @@ Wrap `BareProviders`, not shadcn's `Bare`: inside `Bare` your columns would
 sit in its centred column, a screen tall, inside another a screen tall. The
 page that creates a tenant is drawn in the same frame.
 
+### The sign-in card
+
+`SignInPage` draws a sign-in page's heading and the form under it, inside
+`Bare`. shadcn's is one centred card. Give your own to change its look and keep
+every form, button and check:
+
+```tsx title="src/admin/sign-in-card.tsx"
+import type { SignInPageProps } from '@rsc-kit/press/admin'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+
+export function SignInCard({ title, description, children }: SignInPageProps) {
+  return (
+    <Card className="w-full rounded-3xl [&_[data-slot=button]]:h-11 [&_[data-slot=input]]:h-11">
+      <CardHeader className="text-center">
+        <CardTitle className="text-2xl">{title}</CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  )
+}
+```
+
+Its words are the panel's [messages](/guides/admin/translating/): `signInTitle`
+and `signInDescription` head the login page, and `signIn` is its button.
+
 ### Provider marks
 
 shadcn draws a mark on each provider's button - Apple, Discord, Facebook,
@@ -113,6 +139,7 @@ theme the result as props. A theme is an object of components, typed
 | `Cell` | A `money`, `badge`, `boolean` or `date` value, with the column's `locale` and `currency` when it has them |
 | `Loading` | What shows while a page, or a part of one, waits for the request |
 | `SignIn`, `TwoFactorChallenge`, `SignUp`, `PasswordReset`, `Security` | Optional: the [sign-in pages](/guides/admin/sign-in/), for a panel with `auth`, each handed its actions already bound |
+| `SignInPage` | Optional: a sign-in page's `title` and `description` around its form, in `Bare`; `Page` without one. See [The sign-in card](#the-sign-in-card) |
 | `ProviderIcon` | Optional: the mark on an OAuth provider's button, handed `id` and `label`; the panel draws it and passes each button its `icon` |
 
 Every prop is data, a server action already bound, or an element already

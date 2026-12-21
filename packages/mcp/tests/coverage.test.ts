@@ -1089,11 +1089,11 @@ const FACTS: Fact[] = [
     guide: /There is no second list: a way in is on when it is on in Better Auth/,
   },
   {
-    fact: 'Better Auth on a panel: src/lib/auth.ts, the /api/auth/[...all] catch-all route, src/app/admin/(auth)/login/page.tsx exporting panel.Login, and the panel given auth and login: true',
+    fact: 'Better Auth on a panel: src/lib/auth.ts, the /api/auth/[...all] catch-all route, src/app/admin/(auth)/login/page.tsx exporting panel.Login, and the panel given auth, its login page on unless login: false',
     recipe:
-      /BETTER AUTH - copy these verbatim[\s\S]*src\/lib\/auth\.ts[\s\S]*src\/app\/api\/auth\/\[\.\.\.all\]\/route\.ts[\s\S]*src\/app\/admin\/\(auth\)\/login\/page\.tsx[\s\S]*export default panel\.Login[\s\S]*login: true/,
+      /BETTER AUTH - copy these verbatim[\s\S]*src\/lib\/auth\.ts[\s\S]*src\/app\/api\/auth\/\[\.\.\.all\]\/route\.ts[\s\S]*src\/app\/admin\/\(auth\)\/login\/page\.tsx[\s\S]*export default panel\.Login[\s\S]*login is ON with auth: \/admin\/login/,
     guide:
-      /## Better Auth[\s\S]*src\/lib\/auth\.ts[\s\S]*src\/app\/api\/auth\/\[\.\.\.all\]\/route\.ts[\s\S]*login: true[\s\S]*src\/app\/admin\/\(auth\)\/login\/page\.tsx/,
+      /## Better Auth[\s\S]*src\/lib\/auth\.ts[\s\S]*src\/app\/api\/auth\/\[\.\.\.all\]\/route\.ts[\s\S]*A panel with `auth` has a login page at `\/admin\/login`[\s\S]*src\/app\/admin\/\(auth\)\/login\/page\.tsx/,
   },
   {
     fact: "login, register and resetPassword: true mount a panel's sign-in pages under its path, at <path>/login, <path>/register and <path>/reset-password; a string mounts one anywhere",
@@ -1182,6 +1182,26 @@ const FACTS: Fact[] = [
     fact: 'a visitor not signed in is sent to the login page with a same-site ?to= return path',
     recipe: /SENT TO THE LOGIN PAGE WITH\n\?to= \(same-site paths only/,
     guide: /sent to the login page with `\?to=`[\s\S]*`\/\/evil\.test` and `https:\/\/…` are\s+ignored/,
+  },
+  {
+    fact: "a tenancy with no tenants() is Better Auth's organizations: listed, switched, created and edited, with register.organization saying what is kept",
+    recipe: /BETTER AUTH ORGANIZATIONS AS TENANTS[\s\S]*LEAVE OUT tenants, current\nand switch/,
+    guide: /### Better Auth's organizations[\s\S]*Leave out `tenants` and they are the visitor's\s+organizations/,
+  },
+  {
+    fact: "signInLimit: true is press's own limits, in memory or in a store several servers share",
+    recipe: /use signInLimit: true \(press's own[\s\S]*\{ store: \{ increment, reset \} \} shared by several servers/,
+    guide: /definePanel\(\{ auth, signInLimit: true \}\)[\s\S]*unless you give them a store in common/,
+  },
+  {
+    fact: "the theme's SignInPage is the card around a sign-in form, replaced to restyle it with press's forms kept",
+    recipe: /THE SIGN-IN CARD: the theme's SignInPage/,
+    guide: /### The sign-in card[\s\S]*`SignInPage` draws a sign-in page's heading and the form under it/,
+  },
+  {
+    fact: "Better Auth's lastLoginMethod() marks the way in this browser used last",
+    recipe: /lastLoginMethod\(\) from 'better-auth\/plugins' "Last used"/,
+    guide: /\| `lastLoginMethod\(\)` from `better-auth\/plugins` \| \*\*Last used\*\*/,
   },
   {
     fact: "Better Auth's rate limiter does not count auth.api calls from actions, so press takes a signInLimit hook",

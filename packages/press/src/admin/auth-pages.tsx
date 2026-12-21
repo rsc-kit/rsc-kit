@@ -44,6 +44,8 @@ interface Panel {
   enter: (base: string) => Promise<unknown>
   /** The panel's words for a visit at this base. */
   words: (base: string) => Promise<Messages>
+  /** The words when they are the same for every visit; null when the app is asked. */
+  fixed: Messages | null
 }
 
 /** What a sign-in action answered: a refusal, data, or where it sent the visitor. */
@@ -76,20 +78,29 @@ const OAUTH_SAID: Record<string, keyof Messages> = {
   email_not_verified: 'emailNotVerified',
 }
 
-export function authPages({ handle, theme, modeToggle, baseOf, enter, words }: Panel) {
+/**
+ * A form as every visitor sees it, in place of the same one while the request
+ * is read: it looks like the page, and takes nothing typed, which would be
+ * lost when the real one replaces it.
+ */
+export const Meanwhile = ({ children }: { children: ReactNode }) => (
+  <div inert aria-busy="true" style={{ display: 'contents' }}>
+    {children}
+  </div>
+)
+
+export function authPages({ handle, theme, modeToggle, baseOf, enter, words, fixed }: Panel) {
   const auth = handle.auth
   const Bare = theme.Bare ?? (({ children }: { children: ReactNode }) => children)
 
-  /** A sign-in page: no sidebar, its heading, the theme's form. */
-  function framed(messages: Messages, title: string, description: string, form: ReactNode) {
-    return (
-      <Bare modeToggle={modeToggle} messages={messages}>
-        <theme.Page title={title} description={description} messages={messages}>
-          {form}
-        </theme.Page>
-      </Bare>
-    )
-  }
+  const SignInPage = theme.SignInPage ?? theme.Page
+
+  /** A sign-in page's heading and the theme's form. */
+  const headed = (messages: Messages, title: string, description: string, form: ReactNode) => (
+    <SignInPage title={title} description={description} messages={messages}>
+      {form}
+    </SignInPage>
+  )
 
   const Icon = theme.ProviderIcon
 
@@ -127,7 +138,7 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words }: P
     if (auth.twoFactor && searchOf(search, 'step') === 'two-factor') {
       const Challenge = theme.TwoFactorChallenge!
 
-      return framed(
+      return headed(
         messages,
         messages.twoFactorTitle,
         messages.twoFactorDescription,
@@ -140,17 +151,32 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words }: P
       )
     }
 
-    const SignIn = theme.SignIn!
     const error = auth.oauth ? searchOf(search, 'error') : null
 
-    return framed(
+    return signInForm(auth, login, messages, {
+      to,
+      ...(error ? { error: messages[OAUTH_SAID[error] ?? 'oauthFailed'] } : {}),
+      lastUsed: await auth.lastUsed?.(),
+    })
+  }
+
+  /** The login form; with no visit, as it is before the request is read. */
+  function signInForm(
+    auth: SignInSetup,
+    login: string,
+    messages: Messages,
+    { to, error, lastUsed }: { to: string | null; error?: string; lastUsed?: string | null | undefined } = { to: null },
+  ) {
+    const SignIn = theme.SignIn!
+
+    return headed(
       messages,
-      messages.signIn,
+      messages.signInTitle,
       messages.signInDescription,
       <SignIn
         to={to}
         messages={messages}
-        {...(error ? { error: messages[OAUTH_SAID[error] ?? 'oauthFailed'] } : {})}
+        {...(error ? { error } : {})}
         {...(auth.signIn
           ? {
               password: {
@@ -169,6 +195,7 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words }: P
             }
           : {})}
         {...(auth.oauth ? { providers: providersOf(auth, login, messages) } : {})}
+        {...(lastUsed ? { lastUsed } : {})}
       />,
     )
   }
@@ -178,9 +205,13 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words }: P
 
     if (!auth.pages?.register) notFound()
 
+    return signUpForm(auth, login, messages, to)
+  }
+
+  function signUpForm(auth: SignInSetup, login: string, messages: Messages, to: string | null = null) {
     const SignUp = theme.SignUp!
 
-    return framed(
+    return headed(
       messages,
       messages.register,
       messages.registerDescription,
@@ -200,10 +231,13 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words }: P
 
     if (!auth.pages?.resetPassword) notFound()
 
-    const token = searchOf(search, 'token')
+    return resetForm(login, messages, searchOf(search, 'token'))
+  }
+
+  function resetForm(login: string, messages: Messages, token: string | null = null) {
     const Reset = theme.PasswordReset!
 
-    return framed(
+    return headed(
       messages,
       messages.forgotPasswordTitle,
       token ? messages.resetPasswordDescription : messages.forgotPasswordDescription,
@@ -260,7 +294,46 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words }: P
     )
   }
 
-  // Each reads the request, so each waits in a boundary of its own, as the panel's pages do.
+  /**
+   * A sign-in page. Only what the request changes waits for it - where to go
+   * back to, an error, what this browser used last - so the frame, the heading
+   * and the form are drawn at once, and the build can store them.
+   */
+  const page = (
+    path: string | undefined,
+    Body: (props: Search) => Promise<ReactNode>,
+    first: (auth: SignInSetup, login: string, messages: Messages) => ReactNode,
+  ) => {
+    const login = auth?.pages.login
+    const drawn = (messages: Messages, props: Search) => (
+      <Bare modeToggle={modeToggle} messages={messages}>
+        <Suspense fallback={<Meanwhile>{first(auth!, login!, messages)}</Meanwhile>}>
+          <Body {...props} />
+        </Suspense>
+      </Bare>
+    )
+
+    // Words the app is asked for may read the request: the frame waits for them.
+    async function Asked(props: Search) {
+      await connection()
+
+      return drawn(await handle.messages({}), props)
+    }
+
+    return (props: Search = {}) => {
+      // Not one of this panel's pages: its body says so.
+      if (!auth || !login || !path) return waiting(Body)(props)
+      if (fixed) return drawn(fixed, props)
+
+      return (
+        <Suspense fallback={<theme.Loading kind="form" />}>
+          <Asked {...props} />
+        </Suspense>
+      )
+    }
+  }
+
+  // It reads the request, so it waits in a boundary of its own, as the panel's pages do.
   const waiting =
     <P extends object>(Body: (props: P) => Promise<ReactNode>) =>
     (props: P = {} as P) => (
@@ -319,11 +392,13 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words }: P
     /** The sign-in pages' actions, for tests: panel.act.signIn. */
     signIn,
     /** The login page, mounted at definePanel's login: export default panel.Login. */
-    Login: waiting(LoginBody),
+    Login: page(auth?.pages.login, LoginBody, signInForm),
     /** The sign-up page, at definePanel's register. */
-    Register: waiting(RegisterBody),
+    Register: page(auth?.pages.register, RegisterBody, signUpForm),
     /** A forgotten password, at emailAndPassword's resetPassword. */
-    ResetPassword: waiting(ResetPasswordBody),
+    ResetPassword: page(auth?.pages.resetPassword, ResetPasswordBody, (_, login, messages) =>
+      resetForm(login, messages),
+    ),
     /** Two-factor and passkeys, mounted inside the panel as src/app/admin/security/page.tsx. */
     Security: waiting(SecurityBody),
   }

@@ -102,6 +102,8 @@ export interface WaysIn {
     list(): Maybe<PasskeyEntry[]>
     remove(id: string): Maybe<void>
   }
+  /** How this browser signed in last: 'password', 'passkey' or a provider's id. Null when nothing says. */
+  lastUsed?(): Maybe<string | null>
   /** Buttons for OAuth providers: start() answers the url to send the visitor to. */
   oauth?: {
     providers: Provider[]

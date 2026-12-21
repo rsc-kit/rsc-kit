@@ -371,6 +371,12 @@ export const tsconfig = (o: Options): string =>
         verbatimModuleSyntax: true,
         skipLibCheck: true,
         resolveJsonModule: true,
+
+        // `list[0]` and `record[key]` may be undefined, and the type says so.
+        // Without it an empty array or a missing key reads as a value, and
+        // the first anyone hears of it is a crash in production.
+        noUncheckedIndexedAccess: true,
+
         types:
           o.host === 'worker'
             ? // A Worker has neither node globals nor Bun's: its own types, and

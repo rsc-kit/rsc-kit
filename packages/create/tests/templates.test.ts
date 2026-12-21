@@ -376,6 +376,15 @@ describe('the tsconfig', () => {
     expect(config.compilerOptions.isolatedModules).toBe(true)
     expect(config.compilerOptions.moduleDetection).toBe('force')
   })
+
+  test('says an indexed read may be undefined, on every host', () => {
+    // Without it list[0] on an empty list reads as a value, and the first
+    // anyone hears of it is a crash in production. Every template typechecks
+    // with it on.
+    for (const host of ['bun', 'node', 'worker'] as const) {
+      expect(JSON.parse(t.tsconfig(app({ host }))).compilerOptions.noUncheckedIndexedAccess).toBe(true)
+    }
+  })
 })
 
 describe('room for api routes', () => {

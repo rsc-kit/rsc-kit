@@ -1194,6 +1194,11 @@ const FACTS: Fact[] = [
     guide: /### Better Auth's organizations[\s\S]*Leave out `tenants` and they are the visitor's\s+organizations/,
   },
   {
+    fact: 'a new project has noUncheckedIndexedAccess: an indexed read is T | undefined, and ported code may turn it off while it moves',
+    recipe: /The tsconfig has noUncheckedIndexedAccess: list\[0\] and record\[key\] are\nT \| undefined/,
+    guide: /`noUncheckedIndexedAccess` is not required, and a new project has it/,
+  },
+  {
     fact: "signInLimit: true is press's own limits, in memory or in a store several servers share",
     recipe: /use signInLimit: true \(press's own[\s\S]*\{ store: \{ increment, reset \} \} shared by several servers/,
     guide: /definePanel\(\{ auth, signInLimit: true \}\)[\s\S]*unless you give them a store in common/,

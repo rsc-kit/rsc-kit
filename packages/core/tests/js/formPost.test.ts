@@ -129,14 +129,19 @@ describe('a <Form> posted without a runtime', () => {
     expect(response?.status).toBe(200)
   })
 
-  async function signUp(typed: Record<string, string>): Promise<{ status: number; html: string }> {
+  async function signUpFields(): Promise<Record<string, string>> {
     const html = await (await handle(new Request('https://app.test/signup')))!.text()
-    const posted = Object.fromEntries(
+
+    return Object.fromEntries(
       [...html.matchAll(/<input type="hidden" name="([^"]+)"(?: value="([^"]*)")?/g)].map((m) => [
         m[1].replace(/&amp;/g, '&'),
         (m[2] ?? '').replace(/&quot;/g, '"').replace(/&amp;/g, '&'),
       ]),
     )
+  }
+
+  async function signUp(typed: Record<string, string>): Promise<{ status: number; html: string }> {
+    const posted = await signUpFields()
 
     expect(Object.keys(posted).some((name) => name.startsWith('$ACTION_'))).toBe(true)
 
@@ -182,6 +187,23 @@ describe('a <Form> posted without a runtime', () => {
     expect(html).toContain('<p id="form-error">That address already has an account.</p>')
     expect(html).toContain('value="taken@example.com"')
     expect(html).not.toContain('signed-up')
+  })
+
+  test('a refusal with 429 answers 429, with Retry-After, the refusal in the form', async () => {
+    // The answer React seats is a wrapper around the action's result, and
+    // the host read the limit off the wrapper: a rate-limited sign-in
+    // posted without javascript answered 200.
+    const response = await handle(
+      new Request('https://app.test/signup', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://app.test' },
+        body: new URLSearchParams({ ...(await signUpFields()), email: 'hurried@example.com', password: 'hunter2' }),
+      }),
+    )
+
+    expect(response!.status).toBe(429)
+    expect(response!.headers.get('retry-after')).toBe('30')
+    expect(await response!.text()).toContain('<p id="form-error">Too many attempts.</p>')
   })
 
   test('says it went through when the action accepted it', async () => {

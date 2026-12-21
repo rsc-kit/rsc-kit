@@ -23,6 +23,7 @@
 import { validateWith, type StandardSchemaV1 } from './js/standardSchema.js'
 import { decodeFormData } from './js/formEncoding.js'
 import { markQuery, QueryValidationError, type QueryOptions } from './query.js'
+import { LIMITED } from './actionLimit.js'
 import { isRedirectSignal } from './redirectDigest.js'
 import { isNotFoundSignal } from './notFound.js'
 import { checkedFields, checkingOnly } from './request.js'
@@ -292,8 +293,6 @@ export interface RefuseOptions {
   /** Seconds until asking again may succeed, sent as `Retry-After`. */
   retryAfter?: number
 }
-
-const LIMITED = Symbol.for('@rsc-kit/core.action-limited')
 
 /**
  * The 429 an action's result was refused with, for the host to answer with:

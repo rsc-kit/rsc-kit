@@ -627,24 +627,44 @@ function Mark(props: { className?: string; 'aria-hidden'?: boolean }) {
 
 /**
  * The welcome page's stylesheet: plain CSS, so the page looks the same with
- * Tailwind or without it. Everything is under .welcome, and the one rule
- * outside it applies only while the page is on screen.
+ * Tailwind or without it. Everything is under .welcome, and the rules
+ * outside it apply only while the page is on screen.
  */
 export const welcomeStyles = `/* The welcome page's own styles. Delete this file with the page, and
    @fontsource/instrument-serif from package.json with it. */
 @import '@fontsource/instrument-serif/400.css';
 @import '@fontsource/instrument-serif/400-italic.css';
 
-body:has(.welcome) {
-  margin: 0;
-}
-
-.welcome {
+/* The palette is on <html>, not .welcome, so the page's own colour is what
+   shows when it is pulled past its top or bottom, rather than a white page
+   behind a dark one. */
+html:has(.welcome) {
   --paper: oklch(0.985 0.004 95);
   --ink: oklch(0.17 0.005 95);
   --quiet: oklch(0.5 0.01 95);
   --rule: oklch(0.17 0.005 95 / 0.12);
   --mark: oklch(0.9 0.17 105);
+
+  color-scheme: light dark;
+  background: var(--paper);
+}
+
+@media (prefers-color-scheme: dark) {
+  html:has(.welcome) {
+    --paper: oklch(0.13 0.003 95);
+    --ink: oklch(0.95 0.006 95);
+    --quiet: oklch(0.66 0.01 95);
+    --rule: oklch(0.95 0.006 95 / 0.12);
+    --mark: oklch(0.88 0.18 105);
+  }
+}
+
+body:has(.welcome) {
+  margin: 0;
+  background: var(--paper);
+}
+
+.welcome {
   --serif: 'Instrument Serif', ui-serif, Georgia, serif;
   --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -657,16 +677,6 @@ body:has(.welcome) {
   color: var(--ink);
   font-family: var(--sans);
   -webkit-font-smoothing: antialiased;
-}
-
-@media (prefers-color-scheme: dark) {
-  .welcome {
-    --paper: oklch(0.13 0.003 95);
-    --ink: oklch(0.95 0.006 95);
-    --quiet: oklch(0.66 0.01 95);
-    --rule: oklch(0.95 0.006 95 / 0.12);
-    --mark: oklch(0.88 0.18 105);
-  }
 }
 
 .welcome *,

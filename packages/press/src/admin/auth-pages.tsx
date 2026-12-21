@@ -62,8 +62,7 @@ function fields(values: Record<string, string | boolean | undefined>): FormData 
 
 /**
  * The `?error=` an OAuth sign-in comes back to the login page with, in the
- * panel's words: Better Auth's codes, which an auth of the app's own may use
- * too. Any other is oauthFailed - the url's text is the visitor's to change,
+ * panel's words, by Better Auth's code. Any other is oauthFailed - the url's text is the visitor's to change,
  * and is never shown.
  */
 const OAUTH_SAID: Record<string, keyof Messages> = {

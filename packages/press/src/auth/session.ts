@@ -4,10 +4,10 @@
 import { cache } from '@rsc-kit/core/cache'
 import type { PanelHandle } from '../admin/registry.js'
 import { segmentsOf } from '../admin/registry.js'
-import type { AuthUser, PanelAuth } from './contract.js'
+import type { AuthUser, WaysIn } from './contract.js'
 
 /** The signed-in user, or null. Asked once a request, however many parts of the page ask. */
-export const signedIn = cache(async (auth: PanelAuth): Promise<AuthUser | null> => (await auth.user()) ?? null)
+export const signedIn = cache(async (auth: WaysIn): Promise<AuthUser | null> => (await auth.user()) ?? null)
 
 const ORIGIN = 'http://press.invalid'
 

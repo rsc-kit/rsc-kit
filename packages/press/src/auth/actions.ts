@@ -1,8 +1,7 @@
 'use server'
 
-// The sign-in pages' actions, and the security page's. Each asks the panel's
-// auth - the app's betterAuth() instance, or the app's own - and says
-// what it answered in the panel's words.
+// The sign-in pages' actions, and the security page's. Each asks the app's
+// betterAuth() instance and says what it answered in the panel's words.
 //
 // The sign-in actions are public - nobody is signed in yet - and bound to the
 // login page's path, which names the panel. The security page's are the
@@ -54,7 +53,7 @@ const SAID: Record<AuthError, [keyof Messages, string | null]> = {
 /** A refusal, said: under its field, or over the whole form. */
 function say(messages: Messages, answer: Refused, instead?: keyof Messages): never {
   const [key, field] = SAID[answer.error] ?? (['wrongCredentials', null] as const)
-  const message = answer.message ?? messages[instead ?? key]
+  const message = messages[instead ?? key]
 
   if (field) fieldErrors({ [field]: message })
 
@@ -151,7 +150,7 @@ export const verifyTwoFactor = signingIn
     if (refused(answer)) {
       // The sign-in it finishes is gone or used up: the visitor starts again.
       if (answer.error === 'expired') {
-        await flash(answer.message ?? messages.twoFactorExpired, 'error')
+        await flash(messages.twoFactorExpired, 'error')
         redirect(withTo(login, safeReturn(form.get('to'))) as never)
       }
 

@@ -1075,12 +1075,13 @@ const FACTS: Fact[] = [
   {
     fact: "a press panel's auth is optional: without it the panel keeps the app's own authorize, user and signOut",
     recipe: /auth is OPTIONAL - a\npanel without it keeps its own authorize\/user\/signOut/,
-    guide: /`auth` is optional\. A panel without it keeps its own `authorize`, `user` and\n`signOut`/,
+    guide:
+      /`auth` is optional\. A panel without it asks your app who is signed in, through\s+`authorize`, `user` and `signOut`/,
   },
   {
     fact: "press takes the app's betterAuth() instance itself as auth, with no wrapper",
     recipe: /auth, +\/\/ THE betterAuth\(\) INSTANCE ITSELF - no wrapper/,
-    guide: /hand it your `betterAuth\(\)` instance, and the ways in are\s+whatever Better Auth has on/,
+    guide: /Hand a panel your `betterAuth\(\)` instance as `auth`/,
   },
   {
     fact: "a panel's sign-in methods come from Better Auth's own config, with no second list",
@@ -1160,14 +1161,15 @@ const FACTS: Fact[] = [
     guide: /A page with nothing behind it throws when the panel is defined, naming what to\nturn on/,
   },
   {
-    fact: "an app's own login behind an API is a PanelAuth object: user() required, signIn sets its own cookie with cookies()",
-    recipe: /YOUR OWN API - an object, import type \{ PanelAuth \} from '@rsc-kit\/press\/auth'/,
-    guide: /## On your own API[\s\S]*export const apiAuth: PanelAuth/,
+    fact: "a panel's auth is a betterAuth() instance and nothing else: one signed in some other way gives authorize, user and signOut",
+    recipe: /SIGNED IN SOME OTHER WAY[\s\S]*leave auth OUT - it takes a betterAuth\(\) instance and nothing\nelse/,
+    guide:
+      /## Signed in some other way[\s\S]*leaves `auth` out[\s\S]*authorize: async \(\) => \(await visitor\(\)\) !== null/,
   },
   {
-    fact: 'a panel already protected by a gateway gives only user() and no login: a visitor not signed in is a 404, not a redirect',
-    recipe: /ALREADY PROTECTED[\s\S]*turned away with a 404, not redirected/,
-    guide: /With no `login`, a visitor not signed in is turned away with a 404/,
+    fact: 'a visitor authorize refuses is a 404, not a redirect; a login page of its own is redirected to from middleware.ts',
+    recipe: /turned away with a 404, not redirected[\s\S]*redirect\(\) in src\/app\/admin\/middleware\.ts/,
+    guide: /turned away with a 404, not redirected[\s\S]*redirect\('\/login'\)/,
   },
   {
     fact: 'a visitor not signed in is sent to the login page with a same-site ?to= return path',

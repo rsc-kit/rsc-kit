@@ -13,7 +13,7 @@
 import { cache } from '@rsc-kit/core/cache'
 import { headers } from '@rsc-kit/core/request'
 import { refused } from './contract.js'
-import type { AuthError, AuthUser, Done, PanelAuth, PasskeyEntry, Provider, Refused, SignInPages } from './contract.js'
+import type { AuthError, AuthUser, Done, PasskeyEntry, Provider, Refused, SignInPages, WaysIn } from './contract.js'
 
 /** The app's `betterAuth()` instance. Typed loosely: its api's shape depends on its plugins. */
 export interface BetterAuthInstance {
@@ -25,7 +25,7 @@ export interface BetterAuthInstance {
 /** A way in Better Auth has on that a panel may leave out: `definePanel({ signInExcept: ['passkeys'] })`. */
 export type SignInMethod = 'password' | 'passkeys' | 'two-factor' | 'oauth'
 
-/** Whether it is the app's betterAuth() instance, rather than an auth of the app's own. */
+/** Whether it is the app's betterAuth() instance. */
 export function isBetterAuth(auth: unknown): auth is BetterAuthInstance {
   const it = auth as { api?: { getSession?: unknown }; options?: unknown; handler?: unknown } | null
 
@@ -112,7 +112,7 @@ export function fromBetterAuth(
   pages: SignInPages,
   except: readonly SignInMethod[] = [],
   limited = false,
-): PanelAuth {
+): WaysIn {
   const settings = auth.options as {
     plugins?: readonly { id?: unknown }[]
     emailAndPassword?: { enabled?: boolean; disableSignUp?: boolean; sendResetPassword?: unknown }

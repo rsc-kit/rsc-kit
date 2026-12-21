@@ -1,11 +1,8 @@
 /**
- * A panel's sign-in, as press asks for it: who is signed in, and whatever
- * ways in the app has. Press draws a page for each capability given and none
- * for one left out, so the same panel works with Better Auth
- * (handed its betterAuth() instance), with an app's own login behind an API, and with no
- * login pages at all behind something that already protects it.
- *
- * Nothing here knows any auth library.
+ * A panel's sign-in as its pages and actions ask for it: who is signed in, and
+ * the ways in Better Auth has on. better-auth.ts fills it from the app's
+ * betterAuth() instance; an app does not write one. A panel signed in some
+ * other way gives definePanel authorize, user and signOut, and has no pages.
  */
 
 /** Who is signed in, as the panel shows them. */
@@ -15,10 +12,7 @@ export interface AuthUser {
   image?: string | null
 }
 
-/**
- * Why an attempt was refused. Press says each in the panel's words, under the
- * field it is about; an adapter's own `message` is shown instead when given.
- */
+/** Why an attempt was refused. Press says each in the panel's words, under the field it is about. */
 export type AuthError =
   | 'wrong-credentials'
   | 'email-not-verified'
@@ -35,7 +29,6 @@ export type AuthError =
 
 export interface Refused {
   error: AuthError
-  message?: string
 }
 
 /** Nothing for done, or why not. */
@@ -74,17 +67,12 @@ export interface PasskeyEntry {
   createdAt?: Date | string | null
 }
 
-/**
- * A panel's sign-in, written by the app: `definePanel({ auth })`. Only `user`
- * is required; every other member is a way in, and the pages offer the ones
- * given. An app on Better Auth hands its betterAuth() instance instead, and
- * press fills these from it.
- */
-export interface PanelAuth {
+/** Who is signed in, and a member for each way in Better Auth has on. The pages offer the ones there. */
+export interface WaysIn {
   /** The signed-in user, or null. Asked once a request. */
   user(): Maybe<AuthUser | null>
   /** Sign the visitor out. Runs in a server action. */
-  signOut?(): Maybe<void>
+  signOut(): Maybe<void>
   /** Email and password. `{ twoFactor: true }` sends the visitor to the code step. */
   signIn?(credentials: { email: string; password: string; remember: boolean }): Maybe<Done | { twoFactor: true }>
   /** A new account, signed in - or `{ verifyEmail: true }` when it waits for a link first. */
@@ -132,7 +120,7 @@ export interface SignInPages {
 }
 
 /** A panel's auth as the panel keeps it: the ways in, where its pages are, and its limit. */
-export interface SignInSetup extends PanelAuth {
+export interface SignInSetup extends WaysIn {
   pages: SignInPages
   limit?: SignInLimit
 }
@@ -144,13 +132,8 @@ export function refused(answer: unknown): answer is Refused {
 
 const PATH = /^(\/[a-z0-9-]+)+$/
 
-/** A panel's auth, checked once when it is defined: what it says it has, it has. */
-export function checkAuth(auth: SignInSetup): void {
-  if (typeof auth.user !== 'function')
-    throw new Error(`[press] a panel's auth is the app's betterAuth() instance, or an object of its own with user()`)
-
-  const pages = auth.pages
-
+/** Where the sign-in pages are, checked once when the panel is defined. better-auth.ts checks each has a way in behind it. */
+export function checkPages(pages: SignInPages): void {
   for (const [name, at] of Object.entries(pages)) {
     if (at === undefined) continue
     if (typeof at !== 'string' || !PATH.test(at))
@@ -164,24 +147,6 @@ export function checkAuth(auth: SignInSetup): void {
       `[press] definePanel's register and resetPassword pages send the visitor on to sign in: give login too`,
     )
 
-  if (pages.login && !auth.signIn && !auth.passkeys && !auth.oauth)
-    throw new Error(
-      `[press] the panel has a login page at ${pages.login} and its auth has no way to sign in: give signIn, passkeys or oauth, or leave login out`,
-    )
-
-  if (pages.register && !auth.register)
-    throw new Error(
-      `[press] the panel has a register page at ${pages.register} and its auth no register(): give it, or leave register out`,
-    )
-
-  if (pages.resetPassword && !auth.passwordReset)
-    throw new Error(
-      `[press] the panel has a reset page at ${pages.resetPassword} and its auth no passwordReset: give it, or leave resetPassword out`,
-    )
-
-  if (auth.twoFactor && !auth.signIn)
-    throw new Error(`[press] auth's twoFactor asks for a code after the password: it needs signIn too`)
-
   const paths = Object.values(pages).filter((at) => typeof at === 'string')
   const same = paths.find((at, index) => paths.indexOf(at) !== index)
 
@@ -189,4 +154,4 @@ export function checkAuth(auth: SignInSetup): void {
 }
 
 /** Whether the panel has a security page: something there for the visitor to change. */
-export const hasSecurity = (auth: PanelAuth | null): boolean => !!auth && (!!auth.passkeys || !!auth.twoFactor)
+export const hasSecurity = (auth: WaysIn | null): boolean => !!auth && (!!auth.passkeys || !!auth.twoFactor)

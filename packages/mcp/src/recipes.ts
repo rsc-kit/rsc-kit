@@ -3123,7 +3123,7 @@ its own: where the data lives, who may see it, whose it is. Full guides:
 admin, admin-plugins. There is no @rsc-kit/admin any more - do not import it.
   @rsc-kit/press          defineResource, memorySource, perTenant, definePlugin, types
   @rsc-kit/press/admin    definePanel, resourceParams, recordParams, listSearch, pluginsSearch, AdminTheme
-  @rsc-kit/press/auth     PanelAuth (types) - sign-in pages: definePanel({ auth, login }) (how_to press-auth)
+  @rsc-kit/press/auth     types only - sign-in pages are definePanel({ auth, login }) (how_to press-auth)
   @rsc-kit/press/forms    defineBlueprint - a form defined once, drawn in pages and panels (how_to blueprints)
   @rsc-kit/press/pages    definePages - pages an editor builds from blocks (how_to pages)
   @rsc-kit/press/shadcn   shadcn (the theme; it draws panels and public forms)
@@ -3389,7 +3389,7 @@ export const panel = definePanel({
 SIGN-IN PAGES: how_to press-auth. auth is OPTIONAL - without it the panel
 keeps its own authorize/user/signOut. definePanel({ auth, login: '/login' })
 with the app's betterAuth() instance draws the login page from Better Auth's
-own config; an object { user(), signIn?, ... } is an auth of the app's own.
+own config. auth takes nothing but that instance.
 TENANT IN THE URL: path: '/[team]/admin' with tenancy: { tenants, param:
 'team' } (no current/switch) mounts the panel under src/app/[team]/admin/ -
 /acme/admin is Acme's. The url's team is a claim: one not in tenants() is a
@@ -3497,7 +3497,7 @@ app's queue runs them).`,
   {
     topic: 'press-auth',
     summary:
-      'Press login and sign-in pages: Better Auth (login, register, passkeys, OAuth, two-factor) at /admin/login with login: true, panel.guest and panel.auth guards, a login on your own API, or none behind a gateway',
+      'Press login and sign-in pages: Better Auth (login, register, passkeys, OAuth, two-factor) at /admin/login with login: true, panel.guest and panel.auth guards; or authorize/user/signOut for a panel signed in some other way',
     body: `A press panel's auth says who is signed in and what ways in there are; press
 draws a page for each way in (guides/admin/sign-in). auth is OPTIONAL - a
 panel without it keeps its own authorize/user/signOut exactly as before, and
@@ -3603,8 +3603,8 @@ GUARDS for a route's middleware.ts - export default panel.guest / panel.auth:
                (a 404 with no login page); others pass. For a page of the app's
                own outside the panel; the panel's pages use panel.middleware,
                which also asks authorize.
-  Both run before an action POSTed to their page, and work with Better Auth and
-  an auth of your own alike. Throws [press] on a panel with no auth.
+  Both run before an action POSTed to their page. Throws [press] on a panel with
+  no auth.
 
 METHODS COME FROM BETTER AUTH'S OWN CONFIG - there is no second list. Toggle a
 method by toggling it in betterAuth():
@@ -3708,35 +3708,25 @@ const { answer, cookies } = await withResponseDraft(async ({ taken }) => ({
 expect(answer).toEqual({ redirected: '/admin' })
 \`\`\`
 
-YOUR OWN API - an object, import type { PanelAuth } from '@rsc-kit/press/auth'.
-user() is the only member required; each other is a way in and the login
-page offers only the ones given:
+SIGNED IN SOME OTHER WAY (the app's own login, an API's, a gateway, proxy or
+SSO in front): leave auth OUT - it takes a betterAuth() instance and nothing
+else, and throws [press] on an object of your own. Give the three options
+instead, and mount no sign-in pages:
 
 \`\`\`ts
-export const apiAuth: PanelAuth = {
-  user: async () => {
-    const token = (await cookies()).get('session')?.value
-    if (!token) return null
-    const response = await fetch(\`\${API}/me\`, { headers: { authorization: \`Bearer \${token}\` } })
-    return response.ok ? response.json() : null
-  },
-  signIn: async ({ email, password }) => {
-    const response = await fetch(\`\${API}/login\`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }) })
-    if (response.status === 401) return { error: 'wrong-credentials' }   // or { error, message }
-    ;(await cookies()).set('session', (await response.json()).token, { httpOnly: true, secure: true, sameSite: 'lax', path: '/' })
-  },
-  signOut: async () => (await cookies()).delete('session'),
-}
-definePanel({ theme: shadcn, resources, auth: apiAuth, login: true })
+definePanel({
+  theme: shadcn,
+  resources: [products],
+  authorize: async () => (await currentUser()) !== null,   // asked on every page and action
+  user: currentUser,                                       // { name, email?, avatar? } | null
+  signOut: () => endSession(),                             // optional
+})
 \`\`\`
-Other members: register, passwordReset { request, reset }, twoFactor { enabled,
-verify, enable, confirm, disable }, passkeys { signInOptions, signIn,
-addOptions, add, list, remove }, oauth { providers, start }. cookies() is from
-@rsc-kit/core/request; every member runs on the server.
-
-ALREADY PROTECTED (a gateway, proxy or SSO in front): auth: { user } and NO
-login - a visitor not signed in is turned away with a 404, not redirected, and
-panel.Login is a 404; mount no sign-in pages.`,
+A visitor authorize refuses is turned away with a 404, not redirected. To send
+them to a login page of the app's own, redirect() in src/app/admin/middleware.ts
+before return panel.middleware(params). authorize(params, ask) also answers per
+resource and operation (view, create, update, delete, export, action), so roles
+work the same whoever signs people in.`,
   },
   {
     topic: 'blueprints',

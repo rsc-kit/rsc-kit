@@ -56,3 +56,12 @@ test('a crawler reads a long boundary where it belongs, with no fallback left to
   expect(html).not.toContain('id="long-loading"')
   expect(html).toMatch(/<h1>Long<\/h1>(<!--.*?-->)*<ul id="long">/)
 })
+
+// app/llms.txt/route.ts: a folder named like a root file is a route, and the
+// build serves what it answers rather than failing to copy the folder.
+test('a route in a folder named like a root file answers its url', async ({ request }) => {
+  const response = await request.get('/llms.txt')
+
+  expect(response.status()).toBe(200)
+  expect(await response.text()).toContain('> Written by a route handler.')
+})

@@ -3388,9 +3388,12 @@ const METADATA_ROUTE_ID = 'virtual:rsc-kit/metadata-route/'
  * otherwise 401 the crawler asking for robots.txt.
  */
 function registerMetadataRoutes(appDir: string): void {
+  // Files only: app/llms.txt/route.ts is a route whose folder has a root
+  // file's name, and copying that folder as a file failed the build.
   rootFiles = existsSync(appDir)
-    ? readdirSync(appDir)
-        .filter((name) => ROOT_FILES.test(name))
+    ? readdirSync(appDir, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && ROOT_FILES.test(entry.name))
+        .map((entry) => entry.name)
         .sort()
     : []
 

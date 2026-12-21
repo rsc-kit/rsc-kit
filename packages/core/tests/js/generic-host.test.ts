@@ -487,7 +487,8 @@ describe('what the build writes for the app', () => {
     expect(types).not.toContain('| "/(marketing)')
     // The group is in the file's path, and the search map imports the page by
     // its path - that is the one place it belongs.
-    expect(types).toContain('"/promo": SearchExportOf<typeof import("../src/app/(marketing)/promo/page")>')
+    expect(types).toContain('import type { searchParams as search0 } from "../src/app/(marketing)/promo/page"')
+    expect(types).toContain('"/promo": typeof search0')
 
     rmSync(root, { recursive: true, force: true })
   })
@@ -501,6 +502,8 @@ describe('what the build writes for the app', () => {
       'src/app/page.tsx': 'export default function P() { return null }',
       'src/app/search/page.tsx': 'export const searchParams = null\nexport default function P() { return null }',
       'src/app/listed/page.tsx': "export { searchParams, default } from '../search/page'",
+      'src/app/renamed/page.tsx': "export { listSearch as searchParams, default } from '../search/page'",
+      'src/app/other/page.tsx': "export { searchParams as schema, default } from '../search/page'",
       'src/app/passed/page.tsx': "export * from '../search/page'",
       'src/app/admin/[id]/page.tsx': "import { panel } from '../../panel'\nexport default panel.Edit",
     })
@@ -510,8 +513,18 @@ describe('what the build writes for the app', () => {
     const types = readFileSync(join(root, '.rsc-kit', 'rsc-routes.d.ts'), 'utf-8')
 
     expect(types).toContain('| "/admin/[id]"')
-    expect(types).toContain('"/search": SearchExportOf<typeof import("../src/app/search/page")>')
-    expect(types).toContain('"/listed": SearchExportOf<typeof import("../src/app/listed/page")>')
+    // By name, so the page's default export is not resolved with it: press's
+    // `export default panel.Index` beside a create that only redirects was TS2303.
+    expect(types).toMatch(
+      /import type \{ searchParams as (search\d) \} from "\.\.\/src\/app\/search\/page"[\s\S]*"\/search": typeof \1\n/,
+    )
+    expect(types).toMatch(
+      /import type \{ searchParams as (search\d) \} from "\.\.\/src\/app\/listed\/page"[\s\S]*"\/listed": typeof \1\n/,
+    )
+    expect(types).toMatch(
+      /import type \{ searchParams as (search\d) \} from "\.\.\/src\/app\/renamed\/page"[\s\S]*"\/renamed": typeof \1\n/,
+    )
+    expect(types).not.toContain('app/other/page')
     expect(types).toContain('"/passed": SearchExportOf<typeof import("../src/app/passed/page")>')
     expect(types).not.toContain('admin/[id]/page')
     expect(types).not.toContain('import("../src/app/page")')

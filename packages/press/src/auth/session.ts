@@ -55,6 +55,15 @@ export function landingOf(panel: Pick<PanelHandle, 'path'>): string {
   return segmentsOf(panel.path).length === 0 ? panel.path : '/'
 }
 
+/**
+ * Where a signed-in visitor at a sign-in page goes instead: the `?to` they
+ * were sent with, if it is this site's, else the panel. One rule for the
+ * page and for panel.guest, so the two cannot send them different places.
+ */
+export function elsewhere(panel: Pick<PanelHandle, 'path'>, search: unknown): string {
+  return safeReturn(searchOf(search, 'to')) ?? landingOf(panel)
+}
+
 /** After signing up: the page that creates a tenant, in a panel with one; else the panel. */
 export function afterRegisterOf(panel: Pick<PanelHandle, 'path' | 'tenancy'>): string {
   const register = panel.tenancy?.register

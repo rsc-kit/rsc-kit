@@ -109,29 +109,44 @@ export const panel = definePanel({
 ## Mounting it
 
 The engine finds routes, url schemas and sections by their files, so the
-panel is mounted with seven files of one or two lines each:
+panel is mounted with seven files of one or two lines each, in a route group
+of its own:
 
 ```
-src/app/admin/middleware.ts                      export default panel.middleware
-src/app/admin/layout.tsx                         export default panel.Layout
-src/app/admin/page.tsx                           export default panel.Dashboard
-src/app/admin/[resource]/page.tsx                export const params = resourceParams
-                                                 export const searchParams = listSearch
-                                                 export const generateStaticParams = panel.staticParams
-                                                 export default panel.Index
-src/app/admin/[resource]/admin-table.section.tsx export default panel.Table
-src/app/admin/[resource]/new/page.tsx            export const params = resourceParams
-                                                 export default panel.Create
-src/app/admin/[resource]/[id]/page.tsx           export const params = recordParams
-                                                 export default panel.Edit
+src/app/admin/(panel)/middleware.ts                      export default panel.middleware
+src/app/admin/(panel)/layout.tsx                         export default panel.Layout
+src/app/admin/(panel)/page.tsx                           export default panel.Dashboard
+src/app/admin/(panel)/[resource]/page.tsx                export const params = resourceParams
+                                                         export const searchParams = listSearch
+                                                         export const generateStaticParams = panel.staticParams
+                                                         export default panel.Index
+src/app/admin/(panel)/[resource]/admin-table.section.tsx export default panel.Table
+src/app/admin/(panel)/[resource]/new/page.tsx            export const params = resourceParams
+                                                         export default panel.Create
+src/app/admin/(panel)/[resource]/[id]/page.tsx           export const params = recordParams
+                                                         export default panel.Edit
 ```
 
-A resource with `export` needs an eighth, `src/app/admin/[resource]/export/route.ts`,
+`(panel)` is not in the url: the dashboard is still `/admin` and a list
+`/admin/products`. It is there so the panel's `middleware.ts` and layout stand
+in front of the panel's pages and nothing else in `src/app/admin/` - the
+[sign-in pages](/guides/admin/sign-in/) beside it in `src/app/admin/(auth)/`,
+say, at `/admin/login`, which a visitor not signed in must be able to reach:
+
+```
+src/app/admin/(auth)/middleware.ts                       export default panel.guest
+src/app/admin/(auth)/login/page.tsx                      export default panel.Login
+```
+
+A panel whose sign-in pages are elsewhere, or that has none, can leave the
+group out and put the same files straight into `src/app/admin/`.
+
+A resource with `export` needs an eighth, `src/app/admin/(panel)/[resource]/export/route.ts`,
 exporting `GET = panel.export` - see [Resource actions and export](/guides/admin/tables/#resource-actions-and-export).
 
 The list page in full:
 
-```tsx title="src/app/admin/[resource]/page.tsx"
+```tsx title="src/app/admin/(panel)/[resource]/page.tsx"
 import { listSearch, resourceParams } from '@rsc-kit/press/admin'
 import { panel } from '@/admin/panel'
 
@@ -154,7 +169,7 @@ cannot list its urls, and stores that one shell.
 delete refreshes the table by that name.
 
 A panel with [`installs`](/guides/admin-plugins/#a-plugin-installed-while-the-panel-runs)
-has an eighth, `src/app/admin/plugins/page.tsx`, exporting
+has an eighth, `src/app/admin/(panel)/plugins/page.tsx`, exporting
 `searchParams = pluginsSearch` and `panel.Plugins`.
 
 ## Pages of your own
@@ -171,7 +186,7 @@ export const panel = definePanel({
 })
 ```
 
-```tsx title="src/app/admin/settings/page.tsx"
+```tsx title="src/app/admin/(panel)/settings/page.tsx"
 export default function SettingsPage() {
   return (
     <>

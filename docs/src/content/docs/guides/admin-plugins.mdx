@@ -111,7 +111,7 @@ export async function POST(request: Request): Promise<Response> {
 }
 ```
 
-```tsx title="src/app/admin/report/page.tsx"
+```tsx title="src/app/admin/(panel)/report/page.tsx"
 export { default } from 'your-plugin/admin/report'
 ```
 
@@ -227,7 +227,7 @@ export const panel = definePanel({
 })
 ```
 
-```tsx title="src/app/admin/plugins/page.tsx"
+```tsx title="src/app/admin/(panel)/plugins/page.tsx"
 import { pluginsSearch } from '@rsc-kit/press/admin'
 import { panel } from '@/admin/panel'
 

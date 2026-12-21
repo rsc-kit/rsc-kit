@@ -20,6 +20,8 @@ import * as actions from '../src/auth/actions'
 import type { PanelAuth } from '../src/auth'
 import { safeReturn } from '../src/auth/session'
 import { definePanel } from '../src/admin/panel'
+import { memorySource } from '../src/memory'
+import { defineResource } from '../src/resource'
 import { panelAt } from '../src/admin/registry'
 import type { Tenancy } from '../src/admin/registry'
 import type { AdminTheme, SignInProps, UserMenuProps } from '../src/admin/theme'
@@ -762,16 +764,169 @@ describe('a panel handed the betterAuth() instance', () => {
     expect(() => at(more)).toThrow(/^\[press\]/)
   })
 
-  test('a login page inside the panel fails at definePanel', () => {
+  test('true mounts each page under the panel', () => {
+    const panel = definePanel({
+      theme,
+      path: '/inside',
+      resources: [],
+      auth: makeAuth(),
+      login: true,
+      register: true,
+      resetPassword: true,
+    })
+
+    expect(panelAt('/inside').auth!.pages).toEqual({
+      login: '/inside/login',
+      register: '/inside/register',
+      resetPassword: '/inside/reset-password',
+    })
+    expect(panel.Login).toBeFunction()
+  })
+
+  test('false is no page, as leaving it out is', () => {
+    definePanel({ theme, path: '/none-here', resources: [], auth: makeAuth(), login: true, register: false })
+
+    expect(panelAt('/none-here').auth!.pages).toEqual({ login: '/none-here/login' })
+  })
+
+  test.each([
+    ["a resource's url", '/clash/orders', /login page \/clash\/orders is the orders resource's url/],
+    ["the dashboard's", '/clash', /login page \/clash is the dashboard's url/],
+    ["the security page's", '/clash/security', /the panel's security page's url/],
+  ])('a sign-in page at %s fails at definePanel', (_, login, said) => {
     expect(() =>
-      definePanel({ theme, path: '/inside', resources: [], auth: makeAuth(), login: '/inside/login' }),
-    ).toThrow(/\[press\] definePanel's login page \/inside\/login is a url of the panel/)
+      definePanel({
+        theme,
+        path: '/clash',
+        resources: [
+          defineResource<{ id: number; name: string }>()({
+            name: 'orders',
+            key: 'id',
+            title: 'name',
+            source: memorySource([], 'id', (id, values: { name: string }) => ({ id, ...values })),
+            table: (col) => [col.text('name')],
+            form: z.object({ name: z.string() }),
+          }),
+        ],
+        auth: makeAuth({ twoFactor: true }),
+        login,
+      }),
+    ).toThrow(said)
+  })
+
+  test('true under a panel whose path names a tenant fails at definePanel', () => {
+    expect(() => definePanel({ theme, path: '/[team]/desk', resources: [], auth: makeAuth(), login: true })).toThrow(
+      /\[press\] definePanel's login: true would put it under \/\[team\]\/desk/,
+    )
   })
 
   test('a theme with no sign-in pages fails at definePanel', () => {
     expect(() =>
       definePanel({ theme: bare, path: '/themeless', resources: [], auth: makeAuth(), login: '/themeless-login' }),
     ).toThrow(/draws no sign-in pages/)
+  })
+})
+
+describe('panel.auth and panel.guest', () => {
+  const underPanel = () => {
+    const n = ++panels
+    const path = `/desk${n}`
+    const panel = definePanel({
+      theme,
+      path,
+      resources: [],
+      auth: makeAuth({ twoFactor: false }),
+      login: true,
+      register: true,
+      resetPassword: true,
+    })
+
+    return { panel, path, login: `${path}/login`, register: `${path}/register`, reset: `${path}/reset-password` }
+  }
+
+  test('auth sends a visitor not signed in to sign in, with where they were going', async () => {
+    const { panel, path, login } = underPanel()
+
+    expect(await visit('/reports?year=2026', () => outcomeOf(() => panel.auth()))).toEqual({
+      to: `${login}?to=${encodeURIComponent('/reports?year=2026')}`,
+    })
+    expect(path).toBeString()
+  })
+
+  test('auth lets a signed-in visitor through, and guest sends them where they were going', async () => {
+    const { panel, path, login } = underPanel()
+    const cookie = await registered({ login } as ReturnType<typeof setUp>)
+
+    expect(await visit('/reports', () => outcomeOf(() => panel.auth()), cookie)).toEqual({ value: undefined })
+    expect(await visit(login, () => outcomeOf(() => panel.guest()), cookie)).toEqual({ to: path })
+    expect(
+      await visit(
+        `${login}?to=${encodeURIComponent(`${path}/orders?page=2`)}`,
+        () => outcomeOf(() => panel.guest()),
+        cookie,
+      ),
+    ).toEqual({ to: `${path}/orders?page=2` })
+    expect(
+      await visit(`${login}?to=${encodeURIComponent('//evil.test')}`, () => outcomeOf(() => panel.guest()), cookie),
+    ).toEqual({ to: path })
+  })
+
+  test('guest lets a visitor not signed in through, to every sign-in page', async () => {
+    const { panel, login, register, reset } = underPanel()
+
+    for (const page of [login, `${login}?step=two-factor`, register, `${reset}?token=abc`])
+      expect(await visit(page, () => outcomeOf(() => panel.guest()))).toEqual({ value: undefined })
+  })
+
+  test("an action posted by a signed-in visitor to a guest page is redirected, as the page's visit is", async () => {
+    const { panel, path, login } = underPanel()
+    const cookie = await registered({ login } as ReturnType<typeof setUp>)
+    const action = (run: () => Promise<unknown>) =>
+      withRequest(
+        new Request(`http://panel.test${login}`, { method: 'POST', headers: { cookie, 'x-rsc-action': 'sign-in' } }),
+        () => withCache(run),
+      )
+
+    expect(await action(() => outcomeOf(() => panel.guest()))).toEqual({ to: path })
+  })
+
+  test("a sign-in page behind the panel's own guard fails loudly, naming the route groups, not a redirect loop", async () => {
+    const { panel, path, login } = underPanel()
+
+    for (const guard of [() => panel.middleware({}), () => panel.auth()])
+      await expect(visit(login, () => outcomeOf(guard))).rejects.toThrow(
+        new RegExp(`\\[press\\] ${login} is a sign-in page .*src/app${path}/\\(panel\\)/.*src/app${path}/\\(auth\\)/`),
+      )
+  })
+
+  test('auth with no login page turns the visitor away', async () => {
+    const panel = definePanel({ theme: bare, path: '/gated', resources: [], auth: { user: () => null } })
+
+    expect(await visit('/reports', () => outcomeOf(() => panel.auth()))).toEqual({ notFound: true })
+  })
+
+  test('a panel with no auth has neither guard to give', async () => {
+    const panel = definePanel({ theme: bare, path: '/open', resources: [] })
+
+    await expect(panel.auth()).rejects.toThrow(/\[press\] panel.auth asks who is signed in, and this panel has no auth/)
+    await expect(panel.guest()).rejects.toThrow(/\[press\] panel.guest/)
+  })
+
+  test("work with an app's own auth too", async () => {
+    let user: { name: string } | null = null
+    const panel = definePanel({
+      theme,
+      path: '/own-desk',
+      resources: [],
+      auth: { user: () => user, signIn: () => undefined },
+      login: true,
+    })
+
+    expect(await visit('/own-desk/orders', () => outcomeOf(() => panel.auth()))).toEqual({
+      to: `/own-desk/login?to=${encodeURIComponent('/own-desk/orders')}`,
+    })
+    user = { name: 'Ada' }
+    expect(await visit('/own-desk/login', () => outcomeOf(() => panel.guest()))).toEqual({ to: '/own-desk' })
   })
 })
 

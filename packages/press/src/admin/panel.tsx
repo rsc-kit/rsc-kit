@@ -86,10 +86,10 @@ import type { ListSearch, PluginsSearch } from './url.js'
 import { cursorHref } from './url.js'
 import { authPages } from './auth-pages.js'
 import { checkAuth, hasSecurity } from '../auth/contract.js'
-import type { PanelAuth, SignInLimit, SignInSetup } from '../auth/contract.js'
+import type { PanelAuth, SignInLimit, SignInPages, SignInSetup } from '../auth/contract.js'
 import { fromBetterAuth, isBetterAuth } from '../auth/better-auth.js'
 import type { BetterAuthInstance, SignInMethod } from '../auth/better-auth.js'
-import { signedIn, withTo } from '../auth/session.js'
+import { elsewhere, signedIn, withTo } from '../auth/session.js'
 import { editable, valuesFor } from '../forms/blueprint.js'
 export { listSearch, pluginsSearch, recordParams, resourceParams } from './url.js'
 
@@ -138,15 +138,20 @@ export interface PanelDefinition<Register extends FormSchema = FormSchema, Profi
    */
   auth?: BetterAuthInstance | PanelAuth
   /**
-   * Where the app mounted panel.Login: '/login'. A visitor not signed in is
-   * sent there and back; without it, turned away - right for a panel behind a
-   * gateway that signs people in itself.
+   * Where the app mounted panel.Login. `true` is under the panel - '/admin/login'
+   * for a panel at '/admin' - and a path is anywhere else: '/login'. A visitor
+   * not signed in is sent there and back; without it, turned away - right for
+   * a panel behind a gateway that signs people in itself.
+   *
+   * A page under the panel is a route group beside the panel's, so the
+   * panel's guard does not stand in front of it: the panel's files in
+   * src/app/admin/(panel)/, the sign-in pages in src/app/admin/(auth)/.
    */
-  login?: string
-  /** Where the app mounted panel.Register. Leave it out for no sign-up page. */
-  register?: string
-  /** Where the app mounted panel.ResetPassword. Leave it out for no reset page. */
-  resetPassword?: string
+  login?: string | boolean
+  /** Where the app mounted panel.Register: `true` for '<path>/register'. Leave it out for no sign-up page. */
+  register?: string | boolean
+  /** Where the app mounted panel.ResetPassword: `true` for '<path>/reset-password'. Leave it out for no reset page. */
+  resetPassword?: string | boolean
   /** Ways in Better Auth has on that this panel leaves out: ['passkeys']. */
   signInExcept?: SignInMethod[]
   /** A rate limit on the sign-in actions; Better Auth's does not count calls from the server. */
@@ -260,9 +265,9 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
 
   const resources = [...definition.resources, ...plugins.flatMap((plugin) => plugin.resources ?? [])]
   const pages = {
-    ...(definition.login !== undefined ? { login: definition.login } : {}),
-    ...(definition.register !== undefined ? { register: definition.register } : {}),
-    ...(definition.resetPassword !== undefined ? { resetPassword: definition.resetPassword } : {}),
+    ...pageAt(path, 'login', definition.login),
+    ...pageAt(path, 'register', definition.register),
+    ...pageAt(path, 'resetPassword', definition.resetPassword),
   }
   const handed = definition.auth ?? null
 
@@ -389,15 +394,36 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     }
   }
 
+  const names = resources.map((resource) => resource.name)
+
   if (auth) {
     checkAuth(auth)
 
     for (const [which, at] of Object.entries(auth.pages)) {
-      // Mounted where the panel's guard stands, a sign-in page would send a
-      // visitor not signed in to itself.
-      if (at && shadows(path, at) !== null)
+      const shadowed = at ? shadows(path, at) : null
+
+      // Under a panel whose path names a tenant, the page would be one
+      // tenant's - and a sign-in action is bound to one path.
+      if (shadowed)
         throw new Error(
-          `[press] definePanel's ${which} page ${at} is a url of the panel at ${path}, whose guard turns away a visitor not signed in; mount it outside - '/login', say`,
+          `[press] definePanel's ${which} page ${at} is the panel at ${path}${shadowed}; mount it where no tenant is named - '/login', say`,
+        )
+      if (shadowed === null) continue
+
+      // Under the panel, beside its pages: a url one of them already has would be two pages at once.
+      const first = at!.slice(path.length).split('/')[1]
+      const taken =
+        first === undefined
+          ? 'the dashboard'
+          : names.includes(first)
+            ? `the ${first} resource`
+            : ['security', 'tenant', 'plugins'].includes(first)
+              ? `the panel's ${first} page`
+              : null
+
+      if (taken)
+        throw new Error(
+          `[press] definePanel's ${which} page ${at} is ${taken}'s url in the panel at ${path}; mount it at ${path}/${which === 'resetPassword' ? 'reset-password' : which}, or outside - '/login', say`,
         )
     }
 
@@ -413,7 +439,6 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
       throw new Error(`[press] this theme draws no sign-in pages (${missing.join(', ')}); use shadcn, or draw them`)
   }
 
-  const names = resources.map((resource) => resource.name)
   const twice = names.find((name, index) => names.indexOf(name) !== index)
 
   if (twice) throw new Error(`[press] two resources are named ${twice}; a name is a url segment`)
@@ -794,12 +819,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
 
     // A panel with no login page turns them away as one without auth does:
     // whatever protects it - a gateway, a proxy - sends them to sign in.
-    if (auth && login && (await signedIn(auth)) === null) {
-      const asked = await url()
-      const here = asked === null ? null : new URL(asked, 'http://press.invalid')
-
-      redirect(withTo(login, here && `${here.pathname}${here.search}`) as never)
-    }
+    if (auth && login && (await signedIn(auth)) === null) await toLogin(auth, login)
 
     if (tenancy?.register && (await allowed(base)) === true && (await tenancy.tenants()).length === 0) {
       const href = await registration(base)
@@ -808,6 +828,78 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     }
 
     notFound()
+  }
+
+  /** The url the visitor asked for, or null outside a request. */
+  async function asked(): Promise<URL | null> {
+    const given = await url()
+
+    return given === null ? null : new URL(given, 'http://press.invalid')
+  }
+
+  /**
+   * A visitor not signed in, sent to sign in and back. Unless they are at a
+   * sign-in page already: a guard standing in front of one sends them to
+   * themselves, a redirect loop the browser gives up on. That is a page in
+   * the panel's folder, under its middleware.ts and layout - said here, the
+   * one place that sees it, since nothing reads the app's folders.
+   */
+  async function toLogin(setup: SignInSetup, login: string): Promise<never> {
+    const here = await asked()
+
+    if (here && Object.values(setup.pages).includes(here.pathname))
+      throw new Error(
+        `[press] ${here.pathname} is a sign-in page of the panel at ${path}, and a guard that turns away a visitor not signed in stood in front of it - ` +
+          `the panel's middleware.ts or layout, or panel.auth. Put the panel's files in a route group, src/app${path}/(panel)/, ` +
+          `and the sign-in pages beside it in src/app${path}/(auth)/ with panel.guest as their middleware.ts`,
+      )
+
+    redirect(withTo(login, here && `${here.pathname}${here.search}`) as never)
+  }
+
+  function authOf(guard: 'auth' | 'guest'): SignInSetup {
+    if (!auth)
+      throw new Error(`[press] panel.${guard} asks who is signed in, and this panel has no auth: give definePanel auth`)
+
+    return auth
+  }
+
+  /**
+   * Signed in, or sent to the login page and back: a middleware.ts for a
+   * page of the app's own that is not the panel's -
+   *
+   *     export default panel.auth
+   *
+   * With no login page, turned away as the panel turns them away.
+   */
+  async function authGuard(): Promise<void> {
+    const setup = authOf('auth')
+
+    if ((await signedIn(setup)) !== null) return
+
+    const login = setup.pages.login
+
+    if (!login) notFound()
+
+    await toLogin(setup, login)
+  }
+
+  /**
+   * Not signed in, or sent where they were going - the `?to` they came with,
+   * else the panel: the sign-in pages' middleware.ts, so a signed-in visitor
+   * never sees a login form -
+   *
+   *     export default panel.guest
+   *
+   * It runs before anything is sent, so the redirect is a real one. The
+   * pages make the same check, for an app that mounts them without it.
+   */
+  async function guestGuard(): Promise<void> {
+    const setup = authOf('guest')
+
+    if ((await signedIn(setup)) === null) return
+
+    redirect(elsewhere(handle, (await asked())?.searchParams ?? null) as never)
   }
 
   /** What the layout hands each of its parts: the url's params, still to come. */
@@ -1949,6 +2041,8 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     path,
     resources,
     middleware,
+    auth: authGuard,
+    guest: guestGuard,
     export: exportList,
     act,
     staticParams,
@@ -1963,6 +2057,23 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     TenantProfile,
     ...signInPages,
   }
+}
+
+/**
+ * A sign-in page as the definition gave it: a path, kept; `true`, under the
+ * panel; `false`, none. A panel whose path names a tenant has no single url
+ * under it, so its pages are given as paths.
+ */
+function pageAt(path: string, which: keyof SignInPages, given: string | boolean | undefined): SignInPages {
+  if (given === undefined || given === false) return {}
+  if (given !== true) return { [which]: given }
+
+  if (segmentsOf(path).length > 0)
+    throw new Error(
+      `[press] definePanel's ${which}: true would put it under ${path}, which names a segment of the url; give it a path of its own - '/login', say`,
+    )
+
+  return { [which]: `${path === '/' ? '' : path}/${which === 'resetPassword' ? 'reset-password' : which}` }
 }
 
 /**

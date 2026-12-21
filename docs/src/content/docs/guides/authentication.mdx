@@ -206,7 +206,7 @@ both, and a `requireUser()` helper that types the user as signed in.
 ## The admin panel
 
 An [admin panel](/guides/admin/) can draw its own sign-in pages on the same
-`auth`. Hand it the instance and say where its login page is mounted:
+`auth`. Hand it the instance and say which pages it has:
 
 ```ts title="src/admin/panel.ts"
 import { definePanel } from '@rsc-kit/press/admin';
@@ -217,13 +217,15 @@ export const panel = definePanel({
   theme: shadcn,
   resources: [/* … */],
   auth,
-  login: '/login',
-  register: '/register',
+  login: true,
+  register: true,
 });
 ```
 
-`src/app/login/page.tsx` is then `export default panel.Login`, and a visitor
-not signed in is sent there and back. Its ways in are Better Auth's own -
+`login: true` is `/admin/login`: `src/app/admin/(auth)/login/page.tsx` is then
+`export default panel.Login`, beside the panel's own files in
+`src/app/admin/(panel)/`, and a visitor not signed in is sent there and back.
+`login: '/login'` mounts it at the site's own `/login` instead. Its ways in are Better Auth's own -
 email and password, passkeys, each social provider and two-factor, as each is
 turned on above. See [Sign-in pages](/guides/admin/sign-in/), which also covers
 a login on your own API and a panel already protected by a gateway.

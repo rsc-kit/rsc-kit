@@ -14,6 +14,7 @@
 // nothing but forward to the action bound to it, which is checked in its turn
 // - the endpoint only runs one the build registered and declared.
 
+import { limitedAs } from './actionLimit.js'
 import { engineAction } from './engineAction.js'
 
 /**
@@ -61,5 +62,9 @@ export const submitForm = engineAction(async function submitForm(
 ): Promise<PostedAnswer> {
   const result = await action(formData)
 
-  return refused(result) ? { posted: true, result, kept: keptFields(formData) } : { posted: true, result }
+  // A 429 stays one: the host reads the limit off what this returns, not off the result inside it.
+  return limitedAs(
+    refused(result) ? { posted: true, result, kept: keptFields(formData) } : { posted: true, result },
+    result,
+  )
 })

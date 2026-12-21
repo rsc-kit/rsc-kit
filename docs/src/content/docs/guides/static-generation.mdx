@@ -267,9 +267,21 @@ RSC_OUTPUT=export npm run build
 # Exported 9 pages to dist
 ```
 
-Keep the `bun` or `node` preset. Nitro's `static` preset, and the
-host-specific ones like `github-pages`, builds no server and keeps none of
-the payloads a navigation asks for, so the build refuses it and says this.
+An export needs no `nitro()`: it is files, and a server built around them
+would be one nothing runs. A config with nothing else to serve is just:
+
+```ts title="vite.config.ts"
+export default defineConfig({
+  plugins: [rscKit({ output: 'export' })],
+});
+```
+
+`dist/` gets the site and nothing of the build, and `.output/rsc-kit.json`
+says `"output": "export"` for a deploy that reads it. An app that also deploys
+as a server can keep its `nitro()` and set `RSC_OUTPUT=export` for the static
+build; the export is the same. Not Nitro's `static` preset, or the
+host-specific ones like `github-pages`: they build no server and keep none of
+the payloads a navigation asks for, so the build refuses them and says this.
 
 - **Every route must be stored whole.** A shell on a static host would load
   and stay empty, since nothing runs to fill it in. The build refuses

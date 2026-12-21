@@ -973,9 +973,14 @@ const FACTS: Fact[] = [
     guide: /`vite build` without it is refused/,
   },
   {
-    fact: "nitro's static presets are refused: a site with no server is output: 'export' on the bun preset",
+    fact: "nitro's static presets are refused: a site with no server is output: 'export'",
     recipe: /static, github-pages, netlify-static, vercel-static - is REFUSED/,
     guide: /builds no server, and the build refuses it/,
+  },
+  {
+    fact: 'an export needs no nitro(): dist/ holds the site alone and .output/rsc-kit.json says it',
+    recipe: /needs NO nitro\(\) - the one build\s+the missing-nitro refusal lets through/,
+    guide: /An export needs no `nitro\(\)`/,
   },
   {
     fact: 'every build writes compile.mjs, one that stored no pages too',

@@ -1831,6 +1831,9 @@ chosen library; server vars never reach the browser, VITE_ prefix for ones
 that may). Pick the library the Next app already uses. --csp is the default
 (contentSecurityPolicy: {} in vite.config.ts): a third-party script the Next
 app loads needs its origin in extend: { 'script-src': ... }, or --no-csp.
+The tsconfig has noUncheckedIndexedAccess: list[0] and record[key] are
+T | undefined. Copied code that fails only on that can turn it off in
+tsconfig.json while it is moved, and back on after.
 
 ORDER: scaffold -> copy src/app -> fix imports -> build (it typechecks first,
 so a Link to a route that does not exist fails here) and READ the output: a

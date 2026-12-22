@@ -123,6 +123,44 @@ function labelFor(route: ManifestApiRoute): string {
   )
 }
 
+/**
+ * A response nobody will read, told so.
+ *
+ * A stream dropped without a word goes on producing: an event stream kept its
+ * generator and its keepalive timer running, and the build that had finished
+ * could not exit until the stream ended - which most never do.
+ */
+function discard(response: Response): void {
+  if (response.body && !response.bodyUsed) void response.body.cancel().catch(() => {})
+}
+
+/** The whole body, or null if it has not ended within the budget - a stream, not an answer. */
+async function wholeBody(response: Response): Promise<Uint8Array | null> {
+  if (!response.body) return new Uint8Array()
+
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let late = false
+  const budget = setTimeout(() => {
+    late = true
+    // Ends the read below, and tells the stream to stop.
+    void reader.cancel().catch(() => {})
+  }, BUDGET_MS)
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+
+      if (late) return null
+      if (done) return new Uint8Array(await new Blob(chunks as BlobPart[]).arrayBuffer())
+
+      chunks.push(value)
+    }
+  } finally {
+    clearTimeout(budget)
+  }
+}
+
 /** Whether a body is text this can store and hand back unchanged. */
 function asText(bytes: Uint8Array): string | null {
   try {
@@ -219,12 +257,19 @@ export async function prerenderApiRoutes(
         let readBy: string[] = []
         let budget: ReturnType<typeof setTimeout> | undefined
 
+        let late = false
+
         const response = await Promise.race([
           whileRendering(() => engine.handleApiRoute!(route.name, request, {}, allowFor(route)))
-            .then(([value, reached]) => ({ value, reached }))
+            .then(([value, reached]) => {
+              if (late) discard(value)
+
+              return { value, reached }
+            })
             .catch((error) => ({ error })),
           new Promise<null>((resolve) => {
             budget = setTimeout(() => {
+              late = true
               readBy = requestReadBy()
               resolve(null)
             }, BUDGET_MS)
@@ -251,7 +296,11 @@ export async function prerenderApiRoutes(
       return said('dynamic', 'threw without a request')
     }
 
+    const response = answered.response.value
+
     if (touched.size > 0) {
+      discard(response)
+
       const hint = touched.has('url') ? ' (await searchParams to read the query and keep the bare url stored)' : ''
 
       return said('dynamic', 'reads the request — ' + [...touched].sort().join(', ') + hint)
@@ -262,23 +311,38 @@ export async function prerenderApiRoutes(
     // stored answer is good for.
     const varies = answered.readBy.includes('searchParams')
 
-    const response = answered.response.value
-
     // A refusal is an answer to the request the build sent - none - not to
     // the ones visitors will. A route that answers 403 with nothing read is
     // usually checking something the probe cannot see, and a stored 403 was
     // once every webhook handshake's answer. Left to run, and said so.
     if (response.status >= 400) {
+      discard(response)
+
       return said('dynamic', `answered ${response.status} to the build — a refusal is not an answer to store`)
     }
 
     // A cookie is an answer for one visitor, whatever the route read to
     // decide on it. Stored, the build's cookie would be handed to everyone.
     if (response.headers.has('set-cookie') || answered.drafted.has('set-cookie')) {
+      discard(response)
+
       return said('dynamic', 'sets a cookie — an answer for one visitor, not one to store')
     }
 
-    const body = asText(new Uint8Array(await response.arrayBuffer()))
+    // Events are for as long as a tab is open, so there is no whole of them to store.
+    if (/^text\/event-stream\b/i.test(response.headers.get('content-type') ?? '')) {
+      discard(response)
+
+      return said('dynamic', 'streams events')
+    }
+
+    const bytes = await wholeBody(response)
+
+    if (bytes === null) {
+      return said('dynamic', 'still streaming its answer when the build budget ran out')
+    }
+
+    const body = asText(bytes)
 
     if (body === null) {
       return said('dynamic', 'answers with bytes rather than text')

@@ -505,3 +505,38 @@ describe('a stream of events', () => {
     }
   })
 })
+
+describe('a client slower than the answer', () => {
+  test('holds the source back, rather than having the whole of it kept in memory', async () => {
+    const total = 400
+    const sent: Uint8Array[] = []
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent.length === total) return controller.close()
+
+        // Random, so it does not compress away to nothing.
+        const chunk = crypto.getRandomValues(new Uint8Array(16 * 1024))
+
+        sent.push(chunk)
+        controller.enqueue(chunk)
+      },
+    })
+    const response = await compressed(accepting(), new Response(body, { headers: { 'content-type': 'text/csv' } }))
+    const reader = response.body!.getReader()
+    const got: Uint8Array[] = [(await reader.read()).value!]
+
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(sent.length).toBeLessThan(40)
+
+    // And all of it arrives once the client reads on.
+    for (;;) {
+      const { done, value } = await reader.read()
+
+      if (done) break
+      got.push(value)
+    }
+
+    expect(sent.length).toBe(total)
+    expect(gunzipSync(Buffer.concat(got)).equals(Buffer.concat(sent))).toBe(true)
+  })
+})

@@ -13,7 +13,7 @@ calls it with a GET instead of a POST:
 "use server"
 
 import { z } from "zod"
-import { open } from "./server/client"   // createActionClient().public()
+import { open } from "./lib/action-client"   // createActionClient().public()
 
 export const getListings = open.input(z.string()).query(async ({ input: kind }) => {
   return db.listings.where({ kind })
@@ -375,7 +375,7 @@ a public page also reads can be asked there, with no middleware at all, so the
 check also goes on the client the query is built from, the same one your
 actions use. The visitor's cookies and session are there for the call:
 
-```ts title="src/server/client.ts"
+```ts title="src/lib/action-client.ts"
 'use server'
 
 import { createActionClient, refuse } from '@rsc-kit/core/action'
@@ -396,7 +396,7 @@ export const open = base.public()
 ```ts title="src/server/orders.ts"
 'use server'
 
-import { client } from './client'
+import { client } from '../lib/action-client'
 
 export const createOrder = client.input(schema).handler(async ({ input, ctx }) => …)  // an action, POST
 export const getOrders   = client.query(async ({ ctx }) => db.orders.forUser(ctx.user.id)) // a query, GET

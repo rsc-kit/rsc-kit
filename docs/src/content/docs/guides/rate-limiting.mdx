@@ -178,7 +178,7 @@ import { redirect } from '@rsc-kit/core/redirect'
 import { requestClientIp } from '@rsc-kit/core/request'
 import { limiter, rateKey } from '../lib/rate-limit'
 import { attempt } from '../auth'
-import { open } from './client'
+import { open } from '../lib/action-client'
 
 const fromHere = limiter(5)                // one account, from one place
 const anywhere = limiter(20, 15 * 60_000)  // one account, from anywhere

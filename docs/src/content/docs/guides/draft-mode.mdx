@@ -17,7 +17,7 @@ Turn it on from a server action:
 'use server'
 import { draftMode } from '@rsc-kit/core/draft'
 import { redirect } from '@rsc-kit/core/redirect'
-import { editor, open } from '../../server/client'
+import { editor, open } from '../../lib/action-client'
 
 // editor's .use() checks the visitor may see drafts: this is a switch, not a guard.
 export const preview = editor.input(z.string()).handler(async ({ input: slug }) => {

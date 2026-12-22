@@ -7,7 +7,7 @@
 // version wrote the section and the options it was written for, so it can be
 // written again exactly, and the dev server can say when it is behind.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assertSourceDir, type Options } from './options.js'
 import { selfVersion } from './stale.js'
@@ -34,13 +34,38 @@ export function agentsOptions(o: Options): AgentsOptions {
   return { host: o.host, sourceDir: o.sourceDir, env: Boolean(o.env), pwa: Boolean(o.pwa) }
 }
 
-/** The rules alone, for the options given: what the MCP server's `rules` tool answers. */
-export function rules(o: AgentsOptions): string {
-  return t.agents(o as Options).trim()
+/**
+ * Where the app in `dir` keeps its action client, for the rule that names it.
+ *
+ * An app may have been scaffolded when it was `server/client.ts`, or have
+ * moved it since, and a rule naming a file that is not there sends an agent to
+ * write a second one. Undefined - the scaffold's default - when the app has
+ * none, or several and nothing says which.
+ */
+function actionClientIn(dir: string, sourceDir: string): string | undefined {
+  const root = join(dir, sourceDir)
+
+  if (!existsSync(root) || existsSync(join(root, 'lib/action-client.ts'))) return undefined
+
+  const found = readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .map((file) => file.replaceAll('\\', '/'))
+    .filter((file) => /\.tsx?$/.test(file) && !/(^|\/)node_modules\//.test(file))
+    .filter((file) => /=\s*createActionClient\(/.test(readFileSync(join(root, file), 'utf8')))
+  const file = found.length === 1 ? found[0] : found.find((file) => file === 'server/client.ts')
+
+  return file && `${sourceDir}/${file}`
+}
+
+/**
+ * The rules alone, for the options given: what the MCP server's `rules` tool
+ * answers. `dir` is the app they are for, when there is one already.
+ */
+export function rules(o: AgentsOptions, dir?: string): string {
+  return t.agents(o as Options, dir === undefined ? undefined : actionClientIn(dir, o.sourceDir)).trim()
 }
 
 /** The section, between its markers, stamped with this version and the options. */
-export function agentsSection(o: AgentsOptions): string {
+export function agentsSection(o: AgentsOptions, dir?: string): string {
   const stamp: AgentsStamp = {
     version: selfVersion(import.meta.url),
     host: o.host,
@@ -49,7 +74,7 @@ export function agentsSection(o: AgentsOptions): string {
     pwa: Boolean(o.pwa),
   }
 
-  return `${START} ${JSON.stringify(stamp)} -->\n${rules(o)}\n${END}\n`
+  return `${START} ${JSON.stringify(stamp)} -->\n${rules(o, dir)}\n${END}\n`
 }
 
 /** The stamp in an AGENTS.md's section; `{}` for a section from before stamps; null with no section. */
@@ -107,12 +132,7 @@ export function updateAgents(dir: string, given: Partial<AgentsOptions> & { repl
     }
   }
 
-  const section = agentsSection({
-    host: o.host,
-    sourceDir: o.sourceDir,
-    env: Boolean(o.env),
-    pwa: Boolean(o.pwa),
-  })
+  const section = agentsSection({ host: o.host, sourceDir: o.sourceDir, env: Boolean(o.env), pwa: Boolean(o.pwa) }, dir)
 
   if (existing === null || (stamp === null && given.replace)) {
     writeFileSync(path, section)

@@ -60,7 +60,7 @@ async function rulesFor(
     return 'Which host does this app run on, and where is its source? Call rules again with host (bun, node or worker) and sourceDir (e.g. "src"). AGENTS.md has no stamped rsc-kit section to read them from; `rsc-kit agents` can add one.'
   }
 
-  const body = rules({ host: o.host as 'bun', sourceDir: o.sourceDir, env: Boolean(o.env), pwa: Boolean(o.pwa) })
+  const body = rules({ host: o.host as 'bun', sourceDir: o.sourceDir, env: Boolean(o.env), pwa: Boolean(o.pwa) }, dir)
   const behind =
     stamp.version && stamp.version !== selfVersion
       ? `\n\n(AGENTS.md has rsc-kit ${stamp.version}'s rules; these are ${selfVersion}'s. \`bunx rsc-kit agents\` updates it.)`

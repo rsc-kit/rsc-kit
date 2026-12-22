@@ -1254,7 +1254,8 @@ export default function Offline() {
 }
 `
 
-export function agents(o: Options): string {
+/** `actionClient` is where this app's action client is; a scaffold writes it at the default. */
+export function agents(o: Options, actionClient = `${o.sourceDir}/lib/action-client.ts`): string {
   const pm = o.host === 'node' ? 'npm run' : 'bun run'
 
   return `# Working in this project
@@ -1293,7 +1294,7 @@ Follow these on every change. Each is explained further down.
   section in its own \`<Suspense>\` when it shows data that changes - never drawn
   again in each tab's page, where a tab switch replaces it with the page's
   fallback. Any page under the layout can refresh it by name.
-- **Every action and query is built from the client in \`${o.sourceDir}/server/client.ts\`**,
+- **Every action and query is built from the client in \`${actionClient}\`**,
   and authorisation is its \`.use()\` middleware - never a check written in a
   component. A bare \`'use server'\` function fails the build and answers 404:
   every export is guarded (\`.use()\`) or public (\`.public()\`), on purpose.
@@ -1638,6 +1639,7 @@ not render.
     ${o.sourceDir}/app/page.tsx       /
     ${o.sourceDir}/app/styles.css     imported by the layout
     ${o.sourceDir}/components/        client components ("use client")
+    ${o.sourceDir}/lib/               shared modules, and the action client
 
 A directory with a \`page.tsx\` is a route, so \`${o.sourceDir}/app/about/page.tsx\` is
 \`/about\` with nothing to register. \`[slug]\` is a parameter, and

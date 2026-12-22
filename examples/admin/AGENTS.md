@@ -31,7 +31,7 @@ Follow these on every change. Each is explained further down.
 - **Live data**: `refreshOn` on the section and `changed()` where the data
   changes. `usePolling` only for data nothing can announce. Never
   `setInterval` with `refresh()`.
-- **Every action and query is built from the client in `src/server/client.ts`**,
+- **Every action and query is built from the client in `src/lib/action-client.ts`**,
   and authorisation is its `.use()` middleware - never a check written in a
   component. A bare `'use server'` function fails the build and answers 404:
   every export is guarded (`.use()`) or public (`.public()`), on purpose.

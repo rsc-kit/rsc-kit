@@ -313,7 +313,7 @@ NOT add connection(), a query param or a second route for previews.
 'use server'
 import { draftMode } from '@rsc-kit/core/draft'
 import { redirect } from '@rsc-kit/core/redirect'
-import { editor, open } from '../server/client'   // editor: a client whose .use() checks the role
+import { editor, open } from '../lib/action-client'   // editor: a client whose .use() checks the role
 
 // authorize FIRST: draft mode is a switch, not a guard
 export const preview = editor.input(z.string()).handler(async ({ input: slug }) => {
@@ -489,7 +489,7 @@ deleted.`,
   {
     topic: 'action-client',
     summary: 'Middleware for server actions, so a check cannot be forgotten',
-    body: `\`\`\`ts title="src/server/client.ts"
+    body: `\`\`\`ts title="src/lib/action-client.ts"
 'use server'
 import { createActionClient, refuse } from '@rsc-kit/core/action'
 
@@ -508,7 +508,7 @@ export const open = base.public()   // anyone may call it, on purpose
 
 \`\`\`ts title="src/server/posts.ts"
 'use server'
-import { client, open } from './client'
+import { client, open } from '../lib/action-client'
 
 export const createPost = client.input(schema).handler(async ({ input, ctx }) => …)
 export const getPosts   = client.query(async ({ ctx }) => …)

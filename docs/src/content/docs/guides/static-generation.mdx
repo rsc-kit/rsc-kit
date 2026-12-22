@@ -267,13 +267,18 @@ RSC_OUTPUT=export npm run build
 # Exported 9 pages to dist
 ```
 
-An export needs no `nitro()`: it is files, and a server built around them
-would be one nothing runs. A config with nothing else to serve is just:
+An export builds with no `nitro()`: it is files, and a server built around them
+would be one nothing runs. `vite dev` still needs it, because Nitro is what
+answers a page there: without it every URL is a 404. So give it to the dev
+server only, and keep `nitro` in `devDependencies`:
 
 ```ts title="vite.config.ts"
-export default defineConfig({
-  plugins: [rscKit({ output: 'export' })],
-});
+export default defineConfig(({ command }) => ({
+  plugins: [
+    command === 'serve' && nitro({ preset: 'bun' }),
+    rscKit({ output: 'export' }),
+  ],
+}));
 ```
 
 `dist/` gets the site and nothing of the build, and `.output/rsc-kit.json`

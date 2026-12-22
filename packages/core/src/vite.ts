@@ -389,7 +389,7 @@ export function staticPresetProblem(options: { preset?: string; static?: boolean
 
   return (
     `[rsc-kit] Nitro's ${options.preset ?? 'static'} preset builds no server, and rsc-kit's pages need one or output: 'export'.\n` +
-    `  A static site: rscKit({ output: 'export' }) and no nitro() at all - it writes dist/ for any static host.\n` +
+    `  A static site: rscKit({ output: 'export' }), with nitro() for vite dev only - the build writes dist/ for any static host.\n` +
     `  A server: nitro({ preset: 'bun' }) or 'node'. See docs.rsc-kit.dev/guides/static-generation#exporting-a-site.`
   )
 }

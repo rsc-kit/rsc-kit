@@ -1,0 +1,11 @@
+{
+  // Files and no code: what `npm run build` exports to dist/. The name is the
+  // Worker Cloudflare deploys on every push to main.
+  "name": "rsc-kit-rsc-kit-site",
+  "compatibility_date": "2026-09-01",
+  "assets": { "directory": "./dist" },
+  "routes": [
+    { "pattern": "rsc-kit.dev", "custom_domain": true },
+    { "pattern": "www.rsc-kit.dev", "custom_domain": true },
+  ],
+}

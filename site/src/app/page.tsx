@@ -346,11 +346,12 @@ export default function Page() {
           <>
             nitro({'{'} preset: <S>'bun'</S> {'}'}){'\n'}
             nitro({'{'} preset: <S>'node'</S> {'}'}){'\n'}
-            nitro({'{'} preset: <S>'cloudflare_module'</S> {'}'}) <C>← this page</C>
-            {'\n'}
+            nitro({'{'} preset: <S>'cloudflare_module'</S> {'}'}){'\n'}
             nitro({'{'} preset: <S>'vercel'</S> {'}'}){'\n'}
             nitro({'{'} preset: <S>'netlify'</S> {'}'}){'\n'}
             nitro({'{'} preset: <S>'deno_deploy'</S> {'}'}){'\n'}
+            rscKit({'{'} output: <S>'export'</S> {'}'}) <C>← this page: files, no server</C>
+            {'\n'}
             <C>{'// same route tree, same build output, same report'}</C>
           </>
         }

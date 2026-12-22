@@ -38,7 +38,9 @@ export function linkHeader(assets: CriticalAssets): string {
   for (const href of assets.modules) parts.push(`<${href}>; rel=preload; as=script; crossorigin`)
   for (const href of assets.fonts) parts.push(`<${href}>; rel=preload; as=font; crossorigin`)
 
-  return parts.join(', ')
+  // Once each: a layout's own preload and the one React adds for it are the
+  // same file twice in the head.
+  return [...new Set(parts)].join(', ')
 }
 
 const HEAD_LIMIT = 16_384

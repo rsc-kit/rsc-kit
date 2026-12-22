@@ -1061,6 +1061,16 @@ function slotOf(componentName: string): string | null {
  * app/docs, which is the same rule the composition uses.
  */
 function routeManifest(): RouteManifest {
+  readThisPass = new Map()
+
+  try {
+    return manifestOfRoutes()
+  } finally {
+    readThisPass = null
+  }
+}
+
+function manifestOfRoutes(): RouteManifest {
   const names = [...components.keys()]
   const dirOf = (name: string) => name.split('/').slice(0, -1).join('/')
 
@@ -1068,10 +1078,15 @@ function routeManifest(): RouteManifest {
   // not inside it, which would hand /slow3 the loading state of /slow.
   const isUnder = (dir: string, ancestor: string) => dir === ancestor || dir.startsWith(ancestor + '/')
 
-  const ancestors = (name: string, base: string) =>
-    names
-      .filter((n) => n.endsWith('/' + base) && !isIntercept(n) && isUnder(dirOf(name), dirOf(n)))
-      .sort((a, b) => a.length - b.length)
+  // From the root down, by asking for each folder on the way rather than by
+  // comparing with every other file: that was the square of the app's size.
+  const ancestors = (name: string, base: string) => {
+    const parts = name.split('/').slice(0, -1)
+
+    return parts
+      .map((_, i) => [...parts.slice(0, i + 1), base].join('/'))
+      .filter((n) => components.has(n) && !isIntercept(n))
+  }
 
   /**
    * The sections a page can refresh by name: those beside it, then those beside
@@ -1088,9 +1103,16 @@ function routeManifest(): RouteManifest {
    * within a page.
    */
   const sectionsOf = (name: string, layouts: string[]) =>
-    [...new Set([dirOf(name), ...layouts.map(dirOf).reverse()])].flatMap((dir) =>
-      names.filter((n) => SECTION_FILE.test(n + '.tsx') && dirOf(n) === dir),
-    )
+    [...new Set([dirOf(name), ...layouts.map(dirOf).reverse()])].flatMap((dir) => sectionsIn.get(dir) ?? [])
+  const sectionsIn = new Map<string, string[]>()
+
+  for (const name of names) {
+    if (!SECTION_FILE.test(name + '.tsx')) continue
+
+    sectionsIn.set(dirOf(name), [...(sectionsIn.get(dirOf(name)) ?? []), name])
+  }
+
+  const slotDefaults = names.filter((n) => n.endsWith('/default') && slotOf(n) && !isIntercept(n))
 
   const routes: ManifestRoute[] = []
   const intercepts: ManifestIntercept[] = []
@@ -1121,12 +1143,10 @@ function routeManifest(): RouteManifest {
 
     const slots: Record<string, string> = {}
 
-    for (const candidate of names) {
-      const slot = slotOf(candidate)
+    for (const candidate of slotDefaults) {
       // A slot belongs to the layout in the directory that declares it, so it
       // applies to a page only if that directory is on the page's path.
-      if (!slot || isIntercept(candidate) || !candidate.endsWith('/default')) continue
-      if (isUnder(dirOf(name), candidate.split('/@')[0])) slots[slot] = candidate
+      if (isUnder(dirOf(name), candidate.split('/@')[0])) slots[slotOf(candidate)!] = candidate
     }
 
     const layouts = ancestors(name, 'layout')
@@ -3853,13 +3873,34 @@ type AstNode = { type: string; start: number; end: number; [key: string]: any }
  * source matched `export const revalidate = 60` written as prose in a page's
  * JSX, in a comment, in a string, and failed the build on a page that
  * declared nothing.
+ *
+ * Kept per file while its text is the same. A route manifest asks each page
+ * and layout several questions and a build makes the manifest several times,
+ * which parsed every file about thirty times over. The text is what is
+ * compared, so an edit is never answered from the parse before it.
  */
+const parsed = new Map<string, { body: AstNode[]; src: string }>()
+
+/** While one manifest is made - synchronously, so nothing can be edited in between - each file is read once. */
+let readThisPass: Map<string, string> | null = null
+
 function topLevel(file: string): { body: AstNode[]; src: string } {
-  const src = readFileSync(file, 'utf-8')
+  const src = readThisPass?.get(file) ?? readFileSync(file, 'utf-8')
+
+  readThisPass?.set(file, src)
+
+  const kept = parsed.get(file)
+
+  if (kept?.src === src) return kept
+
   const ext = file.slice(file.lastIndexOf('.') + 1)
   const lang = ext === 'tsx' || ext === 'ts' || ext === 'jsx' ? ext : ext === 'mts' ? 'ts' : 'js'
 
-  return { body: (parseAst(src, { lang } as never) as unknown as { body: AstNode[] }).body, src }
+  const fresh = { body: (parseAst(src, { lang } as never) as unknown as { body: AstNode[] }).body, src }
+
+  parsed.set(file, fresh)
+
+  return fresh
 }
 
 function exportedDeclarations(body: AstNode[]): AstNode[] {

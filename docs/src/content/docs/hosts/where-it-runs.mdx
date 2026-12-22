@@ -52,8 +52,8 @@ A static site is not a preset. Nitro's `static`, `github-pages`,
 `netlify-static`, `vercel-static` and the like keep only what was prerendered,
 while rsc-kit's navigation asks a server for each next page. Each of them
 builds no server, and the build refuses it. Set `rscKit({ output: 'export' })`
-instead, with no `nitro()` at all: it writes each page and its payload to
-`dist/` for any static host. See [Exporting a site](/guides/static-generation#exporting-a-site).
+instead, with `nitro()` for `vite dev` only: the build writes each page and its
+payload to `dist/` for any static host. See [Exporting a site](/guides/static-generation#exporting-a-site).
 
 On Cloudflare it is Workers, not Pages. Cloudflare is moving Pages projects to
 Workers, and the `cloudflare_pages` preset's build does not run: every page

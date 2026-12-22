@@ -110,7 +110,7 @@ describe('a preset that keeps only what was prerendered', () => {
     expect(() => setupWith({ preset: 'static', static: true })).toThrow(/output: 'export'/)
     expect(() => setupWith({ preset: 'github-pages', static: true })).toThrow(/github-pages preset builds no server/)
     expect(staticPresetProblem({ preset: 'static', static: true })).toContain(
-      "rscKit({ output: 'export' }) and no nitro()",
+      "rscKit({ output: 'export' }), with nitro() for vite dev only",
     )
   })
 

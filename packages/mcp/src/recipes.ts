@@ -1572,8 +1572,10 @@ plugin and install nitro at the pinned version (how_to bun). The preset is
 where it runs: node, bun, cloudflare_module, vercel. A preset that builds no
 server - static, github-pages, netlify-static, vercel-static - is REFUSED: a
 site with no server is rscKit({ output: 'export' }) (or RSC_OUTPUT=export),
-which writes dist/ for any static host and needs NO nitro() - the one build
-the missing-nitro refusal lets through.
+which writes dist/ for any static host. An export BUILDS with no nitro() - the
+one build the missing-nitro refusal lets through - but vite dev NEEDS it, or
+every url is a 404. Give it to dev alone, with nitro in devDependencies:
+defineConfig(({ command }) => ({ plugins: [command === 'serve' && nitro({ preset: 'bun' }), rscKit({ output: 'export' })] })).
 
 TAILWIND NEEDS @source over the app tree, in the stylesheet:
 

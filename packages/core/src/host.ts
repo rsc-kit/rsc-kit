@@ -109,7 +109,6 @@ export function pageSaidNotFound(request: Request): boolean {
   return notFoundRequests.has(withoutPayloadKey(request))
 }
 
-export { revalidate } from './revalidate.js'
 import { PENDING_BOUNDARY, askedWithoutScript, noscriptRefresh, wantsWhole, withNoscriptRefresh } from './whole.js'
 import { inlineFlight, inlineFlightStart } from './inlineFlight.js'
 import { currentNotFound, withRedirect } from './redirect.js'
@@ -130,18 +129,6 @@ import {
 import { requestInDraft } from './draft.js'
 import { criticalAssetsOf, linkHeader, mergeAssets, type CriticalAssets } from './earlyHints.js'
 import type { Redirection } from './redirect.js'
-/**
- * @internal For a host adapter that embeds the engine. An app imports this
- * from `@rsc-kit/core/redirect` - the one the guides teach, and the one an
- * editor should offer first.
- */
-export { redirect } from './redirect.js'
-// Re-exported, not redefined: routing.ts is the one implementation, shared with
-// the prerenderer and the generated bundle, and this stays the adapter's
-// public surface so a host imports from one place.
-/** @internal For a host adapter. An app never matches its own routes. */
-export { matchIntercept, matchRoute, sharedDepth } from './routing.js'
-export type { MatchedRoute } from './routing.js'
 import { FLIGHT_TYPE, HEADER, HTML_TYPE, PER_CLIENT, PER_REQUEST, REVALIDATE, EDGE, VARY_ON_RSC } from './headers.js'
 import type { MatchedApiRoute, MatchedRoute } from './routing.js'
 import type { RouteManifest } from './manifest.js'

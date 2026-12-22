@@ -1363,6 +1363,8 @@ describe('every public entry point is written down somewhere', () => {
   // it, which the second test insists on.
   const PLUMBING = new Set([
     './client',
+    // The engine's handler, which the build wires up. An app never imports it.
+    './host',
     './routing',
     './headers',
     './export',

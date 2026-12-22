@@ -424,22 +424,6 @@ That writes a service worker into `.output/public` alongside the assets, so a
 page someone has visited survives a reload with no network. Off by default, and
 covered in [Offline](/guides/offline#working-with-no-network-at-all).
 
-## Importing from the right entry point
-
-An app imports `redirect` and `revalidate` from their own entry points, even
-when an editor's auto-import offers `host`:
-
-| in an app | not |
-| --- | --- |
-| `@rsc-kit/core/redirect` | `@rsc-kit/core/host` |
-| `@rsc-kit/core/revalidate` | `@rsc-kit/core/host` |
-
-`@rsc-kit/core/host` is the engine's front door for a **host adapter** — the
-handler, and beside it the few functions an adapter needs when it embeds the
-engine. Several of those are re-exports of app-facing modules. They are the
-same functions, but only an adapter imports `host`. The re-exports there are
-marked internal, so they sort below the app entry in a completion list.
-
 ## How it works
 
 ### Why `nitro` is pinned

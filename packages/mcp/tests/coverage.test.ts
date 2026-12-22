@@ -983,9 +983,9 @@ const FACTS: Fact[] = [
     guide: /builds no server, and the build refuses it/,
   },
   {
-    fact: 'an export needs no nitro(): dist/ holds the site alone and .output/rsc-kit.json says it',
-    recipe: /needs NO nitro\(\) - the one build\s+the missing-nitro refusal lets through/,
-    guide: /An export needs no `nitro\(\)`/,
+    fact: 'an export builds with no nitro(), and vite dev needs it: every url is a 404 there without it',
+    recipe: /An export BUILDS with no nitro\(\)[\s\S]*?vite dev NEEDS it, or\s+every url is a 404/,
+    guide: /An export builds with no `nitro\(\)`[\s\S]*?`vite dev` still needs it/,
   },
   {
     fact: 'every build writes compile.mjs, one that stored no pages too',

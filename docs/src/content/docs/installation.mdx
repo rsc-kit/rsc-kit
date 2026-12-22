@@ -98,7 +98,7 @@ call `rscKit()` with nothing at all.
 
 `nitro()` is what builds the server, so `vite build` without it is refused
 rather than finishing with nothing to run. An [exported site](/guides/static-generation#exporting-a-site)
-has no server and needs no `nitro()`. The preset is where the app runs; see
+has no server, so it needs `nitro()` for `vite dev` only. The preset is where the app runs; see
 [Where it runs](/hosts/where-it-runs).
 
 ### Tailwind

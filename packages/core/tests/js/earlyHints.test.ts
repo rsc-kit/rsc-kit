@@ -62,6 +62,14 @@ describe('the header', () => {
     }
   })
 
+  test('names a file once, however often the head preloads it', () => {
+    const font = '<link rel="preload" href="/assets/a.woff2" as="font" crossorigin=""/>'
+
+    expect(linkHeader(criticalAssetsOf(`<head>${font}${font}</head>`))).toBe(
+      '</assets/a.woff2>; rel=preload; as=font; crossorigin',
+    )
+  })
+
   test('is empty for a document with nothing to name', () => {
     expect(linkHeader({ styles: [], modules: [], fonts: [] })).toBe('')
   })

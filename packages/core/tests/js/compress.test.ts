@@ -7,7 +7,7 @@
 // have filled. A stored answer is compressed once and kept.
 
 import { describe, expect, test } from 'bun:test'
-import { gunzipSync } from 'node:zlib'
+import { constants, gunzipSync } from 'node:zlib'
 import { compressed, compressedHeld, forgetCompressed, shouldCompress } from '../../src/compress'
 import { createRscHandler } from '../../src/host'
 import { assertServerRuntime } from './serverRuntime'
@@ -538,5 +538,78 @@ describe('a client slower than the answer', () => {
 
     expect(sent.length).toBe(total)
     expect(gunzipSync(Buffer.concat(got)).equals(Buffer.concat(sent))).toBe(true)
+  })
+})
+
+describe('small chunks of one page', () => {
+  const html = { headers: { 'content-type': 'text/html' } }
+  const bytes = (text: string) => new TextEncoder().encode(text)
+  const shell = bytes('<p>shell</p>'.repeat(200))
+
+  test('ready together, are compressed together', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of [shell, bytes('<script>'), bytes('hole'), bytes('</script>')]) controller.enqueue(chunk)
+        controller.close()
+      },
+    })
+    const response = await compressed(accepting(), new Response(body, html))
+    const got: Uint8Array[] = []
+
+    for await (const chunk of response.body! as unknown as AsyncIterable<Uint8Array>) got.push(chunk)
+
+    // The page, and the end of the gzip - not a flush for each piece.
+    expect(got.length).toBeLessThanOrEqual(2)
+    expect(gunzipSync(Buffer.concat(got)).toString()).toBe(Buffer.from(shell).toString() + '<script>hole</script>')
+  })
+
+  test('are not held for one still to come', async () => {
+    let finish!: () => void
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(shell)
+        finish = () => {
+          controller.enqueue(bytes('late'))
+          controller.close()
+        }
+      },
+    })
+    const reader = (await compressed(accepting(), new Response(body, html))).body!.getReader()
+    // Nothing more is written until this has arrived, so holding it would hang.
+    const first = (await reader.read()).value!
+
+    expect(gunzipSync(first, { finishFlush: constants.Z_SYNC_FLUSH }).toString()).toBe(Buffer.from(shell).toString())
+    finish()
+
+    const got = [first]
+
+    for (;;) {
+      const { done, value } = await reader.read()
+
+      if (done) break
+      got.push(value)
+    }
+
+    expect(gunzipSync(Buffer.concat(got)).toString()).toEndWith('</p>late')
+  })
+
+  test('a failure after the first of them still reaches the reader', async () => {
+    let fail!: () => void
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(shell)
+        fail = () => controller.error(new Error('the render died'))
+      },
+    })
+    const reader = (await compressed(accepting(), new Response(body, html))).body!.getReader()
+
+    await reader.read()
+    fail()
+
+    await expect(
+      (async () => {
+        while (!(await reader.read()).done);
+      })(),
+    ).rejects.toThrow('the render died')
   })
 })

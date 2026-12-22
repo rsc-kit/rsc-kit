@@ -11,6 +11,7 @@ import { mkdtempSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { apiKey, prerenderApiRoutes } from '../../src/apiPrerender'
+import { events } from '../../src/events'
 import { writeTo, prerenderedFrom } from '../../src/files'
 import { createRscHandler } from '../../src/host'
 import { assertServerRuntime } from './serverRuntime'
@@ -340,4 +341,67 @@ describe('routes that wait out the budget', () => {
     // One budget (2 s), not three.
     expect(took).toBeLessThan(3_000)
   }, 10_000)
+})
+
+describe('a route that streams', () => {
+  const probe = (answer: (request: Request) => Response) =>
+    prerenderApiRoutes(
+      { handleApiRoute: async (_name, request) => answer(request) },
+      {
+        apis: [{ name: 'r', segments: [{ type: 'static', value: 'live' }], middleware: [], methods: ['GET'] }],
+      } as never,
+      async () => {
+        throw new Error('nothing here is to be stored')
+      },
+    ).then(([result]) => result!)
+
+  /** Writes for ever, and says when it was told to stop. */
+  const endless = (type: string) => {
+    const state = { stopped: false }
+    let timer: ReturnType<typeof setInterval>
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        timer = setInterval(() => controller.enqueue(new TextEncoder().encode('data: 1\n\n')), 20)
+      },
+      cancel() {
+        clearInterval(timer)
+        state.stopped = true
+      },
+    })
+
+    return { state, response: new Response(body, { headers: { 'Content-Type': type } }) }
+  }
+
+  test('events() is told to stop, or the finished build could not exit', async () => {
+    let ended = false
+    const route = events(async function* ({ signal }) {
+      try {
+        while (!signal.aborted) {
+          await new Promise((resolve) => setTimeout(resolve, 10))
+          yield 1
+        }
+      } finally {
+        ended = true
+      }
+    })
+    const input = { params: Promise.resolve({}), searchParams: Promise.resolve(new URLSearchParams()) }
+
+    expect((await probe((request) => route(request, input))).type).toBe('dynamic')
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(ended).toBe(true)
+  })
+
+  test('a hand-written event stream is dynamic at once, and stopped', async () => {
+    const { state, response } = endless('text/event-stream')
+
+    expect((await probe(() => response)).reason).toBe('streams events')
+    expect(state.stopped).toBe(true)
+  })
+
+  test('any other body that does not end is given the budget, then stopped', async () => {
+    const { state, response } = endless('text/plain')
+
+    expect((await probe(() => response)).reason).toContain('still streaming')
+    expect(state.stopped).toBe(true)
+  })
 })

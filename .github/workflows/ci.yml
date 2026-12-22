@@ -474,8 +474,7 @@ jobs:
       # site/ is a normal consumer of the PUBLISHED packages, on purpose: what
       # it builds is what a user gets. The one thing it asserts is the claim
       # the page makes about itself - that the build stored it without the
-      # runtime - plus its own check, which runs a test through the deployed
-      # handler without a port.
+      # runtime - plus its own check, which tests the files it exports.
       - name: Build it
         working-directory: site
         run: |
@@ -484,12 +483,13 @@ jobs:
           # The url column is padded to the table's longest url, so the
           # spaces between / and its size are however many that needs.
           grep -Eq '○  / +no js' /tmp/site-build.log
-          # On Workers the stored pages are assets, read through the ASSETS
-          # binding, not a module inlined into the worker - since 0.20.8.
-          test "$(grep -o '<script' .output/public/_rsc-static/index.html | wc -l)" -eq 0
+          test "$(grep -o '<script' dist/index.html | wc -l)" -eq 0
           # No stylesheet request either: it is inlined into a page with no runtime.
-          test "$(grep -o 'rel="stylesheet"' .output/public/_rsc-static/index.html | wc -l)" -eq 0
-          grep -q '"run_worker_first"' .output/server/wrangler.json
+          test "$(grep -o 'rel="stylesheet"' dist/index.html | wc -l)" -eq 0
+          # Files alone: Nitro is the dev server's, and builds no server here.
+          test ! -e .output/server
+          # What Cloudflare would deploy, read by wrangler without deploying.
+          npx wrangler deploy --dry-run
 
       - name: Check it
         working-directory: site

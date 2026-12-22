@@ -1,33 +1,46 @@
-// The whole app as it is deployed, without a port or a browser.
-//
-// createTestApp builds when the source is newer than the last build and hands
-// back the same Request → Response handler the server runs: the real router,
-// the real middleware, the real api routes, the pages the build stored.
-import { beforeAll, describe, expect, test } from 'bun:test'
-import { createTestApp } from '@rsc-kit/core/testing'
+// What is deployed: the files in dist/, and the two Cloudflare reads for the
+// redirects and headers. There is no server to test. `npm run check` runs
+// after `npm run build`.
+import { describe, expect, test } from 'bun:test'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
-let app: Awaited<ReturnType<typeof createTestApp>>
+const dist = join(import.meta.dir, '../dist')
+const read = (file: string) => readFileSync(join(dist, file), 'utf-8')
 
-beforeAll(async () => {
-  app = await createTestApp()
-}, 120_000)
+describe('the exported site', () => {
+  test('has the home page, with no script and no stylesheet request', () => {
+    const html = read('index.html')
 
-describe('the app', () => {
-  test('serves the home page', async () => {
-    const res = await app.fetch('/')
-
-    expect(res.status).toBe(200)
-    expect(await res.text()).toContain('site')
+    expect(html).toContain('React Server Components')
+    expect(html).not.toContain('<script')
+    expect(html).not.toContain('rel="stylesheet"')
   })
 
-  test('sends the security headers the config names', async () => {
-    const res = await app.fetch('/')
+  test('has every file the page names', () => {
+    const named = [...read('index.html').matchAll(/(?:href|src)="(\/[^"/][^"]*)"/g)].map((m) => m[1] ?? '')
 
-    expect(res.headers.get('x-content-type-options')).toBe('nosniff')
-    expect(res.headers.get('x-frame-options')).toBe('DENY')
+    expect(named.length).toBeGreaterThan(0)
+    for (const url of named) expect(existsSync(join(dist, url)), url).toBe(true)
   })
 
-  test('answers a url that matches nothing with a 404', async () => {
-    expect((await app.fetch('/no-such-page')).status).toBe(404)
+  test('sends the old documentation urls to docs.rsc-kit.dev', () => {
+    const redirects = read('_redirects')
+
+    expect(redirects).toContain('/installation https://docs.rsc-kit.dev/installation 301')
+    expect(redirects).toContain('/guides/* https://docs.rsc-kit.dev/guides/:splat 301')
+    expect(redirects).toContain('/llms.txt https://docs.rsc-kit.dev/llms.txt 301')
+  })
+
+  test('sends the security headers', () => {
+    const headers = read('_headers')
+
+    expect(headers).toContain('X-Content-Type-Options: nosniff')
+    expect(headers).toContain('X-Frame-Options: DENY')
+  })
+
+  test('holds nothing of the build', () => {
+    expect(readdirSync(dist)).not.toContain('server')
+    expect(existsSync(join(import.meta.dir, '../.output/server'))).toBe(false)
   })
 })

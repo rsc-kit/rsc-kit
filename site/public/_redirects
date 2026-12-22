@@ -1,0 +1,22 @@
+# The documentation lived here before docs.rsc-kit.dev, and its urls are in
+# bookmarks, AGENTS.md files and READMEs on npm. Each answers with a 301.
+/introduction https://docs.rsc-kit.dev/introduction 301
+/quick-start https://docs.rsc-kit.dev/quick-start 301
+/installation https://docs.rsc-kit.dev/installation 301
+/getting-started https://docs.rsc-kit.dev/getting-started 301
+/coming-from-next https://docs.rsc-kit.dev/coming-from-next 301
+/guides https://docs.rsc-kit.dev/guides 301
+/hosts https://docs.rsc-kit.dev/hosts 301
+/reference https://docs.rsc-kit.dev/reference 301
+/llms.txt https://docs.rsc-kit.dev/llms.txt 301
+/llms-full.txt https://docs.rsc-kit.dev/llms-full.txt 301
+/og https://docs.rsc-kit.dev/og 301
+/introduction/* https://docs.rsc-kit.dev/introduction/:splat 301
+/quick-start/* https://docs.rsc-kit.dev/quick-start/:splat 301
+/installation/* https://docs.rsc-kit.dev/installation/:splat 301
+/getting-started/* https://docs.rsc-kit.dev/getting-started/:splat 301
+/coming-from-next/* https://docs.rsc-kit.dev/coming-from-next/:splat 301
+/guides/* https://docs.rsc-kit.dev/guides/:splat 301
+/hosts/* https://docs.rsc-kit.dev/hosts/:splat 301
+/reference/* https://docs.rsc-kit.dev/reference/:splat 301
+/og/* https://docs.rsc-kit.dev/og/:splat 301

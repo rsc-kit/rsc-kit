@@ -106,7 +106,7 @@ reaching it:
 ```ts title="src/actions.ts"
 'use server'
 
-import { client } from './server/client';
+import { client } from './lib/action-client';
 import { schema } from './schema';
 
 export const createPost = client.input(schema).handler(async ({ input }) => savePost(input));

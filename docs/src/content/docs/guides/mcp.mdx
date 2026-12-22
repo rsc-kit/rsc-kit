@@ -132,7 +132,8 @@ in ways that compile:
 - live data is `refreshOn` with `changed()`, and polling only for what nothing
   can announce;
 - every action and query is built from the action client the scaffold writes
-  (`src/server/client.ts`), with authorisation as its `.use()` middleware;
+  (`src/lib/action-client.ts`), with authorisation as its `.use()` middleware. An app
+  that keeps it somewhere else has its own path named;
 - links and redirects are typed template literals; metadata is
   `export const metadata`;
 - generated files are never edited; secrets are generated, never committed;

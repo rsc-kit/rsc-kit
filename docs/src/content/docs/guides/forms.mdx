@@ -160,7 +160,7 @@ Return `fieldErrors()`:
 ```ts
 'use server';
 
-import { client } from './server/client';
+import { client } from './lib/action-client';
 
 export const addTodo = client.input(todo).handler(async ({ input, fieldErrors }) => {
   if (await exists(input.title)) return fieldErrors({ title: 'Already on the list' });

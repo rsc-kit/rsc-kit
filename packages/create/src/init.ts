@@ -239,7 +239,7 @@ function mergeAgents(dir: string, o: Options): Step {
   const path = join(dir, 'AGENTS.md')
 
   if (!existsSync(path)) {
-    writeFileSync(path, agentsSection(agentsOptions(o)))
+    writeFileSync(path, agentsSection(agentsOptions(o), dir))
 
     return { kind: 'wrote', what: 'AGENTS.md' }
   }
@@ -254,7 +254,7 @@ function mergeAgents(dir: string, o: Options): Step {
     }
   }
 
-  writeFileSync(path, existing.replace(/\s*$/, '\n\n') + agentsSection(agentsOptions(o)))
+  writeFileSync(path, existing.replace(/\s*$/, '\n\n') + agentsSection(agentsOptions(o), dir))
 
   return { kind: 'merged', what: 'AGENTS.md', detail: 'added a section at the end; yours is untouched above it' }
 }

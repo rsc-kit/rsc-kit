@@ -84,7 +84,7 @@ import { z } from 'zod';
 import { redirect } from '@rsc-kit/core/redirect';
 import { headers } from '@rsc-kit/core/request';
 import { auth } from '../auth';
-import { open } from './client';
+import { open } from '../lib/action-client';
 
 const credentials = z.object({
   email: z.string().email(),

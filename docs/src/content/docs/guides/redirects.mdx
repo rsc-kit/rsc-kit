@@ -76,7 +76,7 @@ Call `redirect()` in the action:
 'use server'
 
 import { redirect } from '@rsc-kit/core/redirect';
-import { client } from './server/client';
+import { client } from './lib/action-client';
 
 export const createPost = client.input(postSchema).handler(async ({ input }) => {
   const post = await savePost(input);

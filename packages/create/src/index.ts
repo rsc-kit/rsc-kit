@@ -293,7 +293,7 @@ function write(o: Options): void {
     ['AGENTS.md', agentsSection(agentsOptions(o))],
     // The client every action and query is built from, so the check is there
     // before the first.
-    [`${o.sourceDir}/server/client.ts`, t.actionClient()],
+    [`${o.sourceDir}/lib/action-client.ts`, t.actionClient()],
     ['.mcp.json', t.mcp(o)],
     [`${o.sourceDir}/app/layout.tsx`, t.layout(o)],
     [`${o.sourceDir}/app/page.tsx`, t.page(o)],

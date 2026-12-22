@@ -64,7 +64,7 @@ An action names what it changed, and only that section is rendered again:
 'use server'
 
 import { revalidate } from '@rsc-kit/core/revalidate'
-import { client } from '../server/client'
+import { client } from '../lib/action-client'
 
 export const placeOrder = client.input(order).handler(async ({ input }) => {
   await db.orders.create({ reference: input.reference })

@@ -3,7 +3,7 @@
 // written for.
 
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { agentsFlags, agentsSection, readStamp, rules, updateAgents } from '../src/agents'
@@ -121,8 +121,42 @@ describe('authorisation', () => {
   test('actions are built from the action client', () => {
     const top = rules(BUN).split('## Commands')[0]!
 
-    expect(top).toContain('src/server/client.ts')
+    expect(top).toContain('src/lib/action-client.ts')
     expect(top).toContain('.use()')
+  })
+
+  // Apps scaffolded before it moved to lib/, and apps that moved it: naming a
+  // file that is not there has an agent write a second client.
+  const withFiles = (files: Record<string, string>) => {
+    const dir = project()
+
+    for (const [file, source] of Object.entries(files)) {
+      mkdirSync(join(dir, file, '..'), { recursive: true })
+      writeFileSync(join(dir, file), source)
+    }
+
+    return dir
+  }
+  const CLIENT = 'const client = createActionClient()\n'
+
+  test('and the rule names the file this app has it in', () => {
+    for (const file of ['src/server/client.ts', 'src/lib/client.ts', 'src/lib/safe-action.ts']) {
+      const dir = withFiles({ [file]: CLIENT, 'src/lib/utils.ts': '// createActionClient() is elsewhere\n' })
+
+      updateAgents(dir, BUN)
+      expect(read(dir)).toContain(`the client in \`${file}\``)
+      expect(rules(BUN, dir)).toContain(`the client in \`${file}\``)
+    }
+  })
+
+  test("or the scaffold's, when it has that one, none, or several with nothing to choose by", () => {
+    const named = 'the client in `src/lib/action-client.ts`'
+
+    expect(rules(BUN, withFiles({}))).toContain(named)
+    expect(rules(BUN, withFiles({ 'src/a.ts': CLIENT, 'src/b.ts': CLIENT }))).toContain(named)
+    expect(rules(BUN, withFiles({ 'src/lib/action-client.ts': CLIENT, 'src/server/client.ts': CLIENT }))).toContain(
+      named,
+    )
   })
 })
 
@@ -143,7 +177,7 @@ describe('the scaffold', () => {
 
   test('writes the action client, and stamps the section', () => {
     const app = scaffold()
-    const client = readFileSync(join(app, 'src/server/client.ts'), 'utf-8')
+    const client = readFileSync(join(app, 'src/lib/action-client.ts'), 'utf-8')
 
     expect(client).toContain('export const authedClient = client.use(')
     // Public because it says so: a bare client is neither, and the build refuses it.

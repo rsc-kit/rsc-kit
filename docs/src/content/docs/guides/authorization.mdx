@@ -109,7 +109,7 @@ export default async function adminsOnly() {
 
 Build the action from a client that checks first:
 
-```ts title="src/server/client.ts"
+```ts title="src/lib/action-client.ts"
 'use server'
 
 import { createActionClient, refuse } from '@rsc-kit/core/action'
@@ -130,7 +130,7 @@ export const open = base.public()
 ```ts title="src/server/orders.ts"
 'use server'
 
-import { client } from './client'
+import { client } from '../lib/action-client'
 
 export const placeOrder = client.input(schema).handler(async ({ input, ctx }) =>
   orders.create(ctx.user.id, input),
@@ -196,7 +196,7 @@ export default async function middleware() {
 }
 ```
 
-```ts title="src/server/client.ts"
+```ts title="src/lib/action-client.ts"
 export const admin = base.use(async ({ next }) => {
   const user = await currentUser()   // answered by the middleware's lookup
 

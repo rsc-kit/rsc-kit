@@ -1334,6 +1334,11 @@ const FACTS: Fact[] = [
     recipe: /WITHOUT a schema the page is handed `Promise<URLSearchParams>`[\s\S]*the\ntypecheck fails it/,
     guide: /The check is `\.rsc-kit\/rsc-pages\.ts`, a `\.ts` file rather than a declaration/,
   },
+  {
+    fact: 'the action client is src/lib/action-client.ts',
+    recipe: /title="src\/lib\/action-client\.ts"/,
+    guide: /title="src\/lib\/action-client\.ts"/,
+  },
 ]
 
 describe('what agents are told', () => {

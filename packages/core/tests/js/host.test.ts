@@ -17,9 +17,10 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const packageRoot = join(import.meta.dir, '../..')
-import { createRscHandler, matchRoute, notFoundRouteOf, pageSaidNotFound, sharedDepth } from '../../src/host'
+import * as host from '../../src/host'
+import { createRscHandler, notFoundRouteOf, pageSaidNotFound } from '../../src/host'
 import { resolveScope, revalidate, withRevalidation } from '../../src/revalidate'
-import { retentionKey } from '../../src/routing'
+import { matchRoute, retentionKey, sharedDepth } from '../../src/routing'
 import type { RouteManifest } from '../../src/manifest'
 import { assertServerRuntime } from './serverRuntime'
 
@@ -2445,4 +2446,12 @@ describe('a refusal with status 429', () => {
       retryAfter: null,
     })
   })
+})
+
+test('host exports nothing an app imports from a module of its own', () => {
+  // An editor offers every module a name is exported from: redirect was
+  // suggested from host beside @rsc-kit/core/redirect, with nothing to choose by.
+  for (const name of ['redirect', 'revalidate', 'matchRoute', 'matchIntercept', 'sharedDepth']) {
+    expect(Object.keys(host)).not.toContain(name)
+  }
 })

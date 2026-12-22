@@ -30,6 +30,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import rsc, { getPluginApi } from '@vitejs/plugin-rsc'
 import { parseAst } from 'vite'
+import { devEnvPlugin } from './devEnv.js'
 import { tailwindSourceWarnings } from './tailwindSource.js'
 import { stampDisplayNames } from './stableNames.js'
 import type { PrerenderResult } from './prerender.js'
@@ -9792,6 +9793,10 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // build info. Make sure to build first." after a build that had just
         // succeeded.
         ...(env.isPreview ? {} : { root: outDir }),
+        // The app's .env is at the project's root, and Vite looks in its own
+        // root unless told: it read none of the files itself, and an edit to
+        // one restarted nothing. See devEnv.ts.
+        ...(_config.envDir === undefined ? { envDir: projectRoot } : {}),
         // Force single instances of React/RSC runtime — critical when the
         // package is symlinked (local dev / monorepo), else "use client"
         // components SSR against a second React copy and hooks throw.
@@ -10481,6 +10486,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
     actionRoutesPlugin(),
     serverOnlyInTheBrowser(),
     routesPlugin,
+    devEnvPlugin(),
     startedBeforeAnythingRenders(),
   ]
 }

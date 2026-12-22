@@ -314,7 +314,21 @@ export function setStaticPayloads(suffix: string | null): void {
   staticPayloadSuffix = suffix
 }
 
-/** The url to request a payload from, which is the page's own unless exported. */
+/**
+ * Whether an answer is a payload, rather than a page a host sent in its place.
+ *
+ * A server labels its payloads. A file server labels one by extension -
+ * commonly application/octet-stream - so an exported site cannot be held to
+ * the type; what it does say is that it has no such file, with a 404 or with
+ * a page of its own. Decoded as a payload that failed, and a link to a
+ * missing page did nothing at all.
+ */
+function answeredPayload(response: Response): boolean {
+  const type = response.headers.get('Content-Type') ?? ''
+
+  return staticPayloadSuffix === null ? type.includes('text/x-component') : response.ok && !type.startsWith('text/html')
+}
+
 /**
  * A payload asked for from the app gets its own url, keyed on the headers that
  * shape it (payloadKey.ts), so a cache that ignores Vary cannot mix it up with
@@ -329,6 +343,7 @@ export function bootPayloadUrl(url: string): string {
   return keyed(payloadUrl(url), { 'X-RSC': '1' })
 }
 
+/** The url to request a payload from, which is the page's own unless exported. */
 export function payloadUrl(url: string, held: string[] = heldLayouts): string {
   if (staticPayloadSuffix === null) return url
 
@@ -1214,12 +1229,6 @@ async function go(
         navigating.delete(cacheKey)
       }
 
-      // The check is for a host that answered the page instead of the
-      // payload, which is what a server does when it does not recognise the
-      // header. An exported build asks a url that only ever holds a payload,
-      // and a file server labels it by extension — commonly
-      // application/octet-stream — so the check would reject every navigation
-      // and send the browser on a full page load instead.
       // The render asked to go somewhere else, and said so before writing
       // anything — so this is still a navigation, not a page load. A redirect
       // decided later than that cannot travel here; it arrives in the payload
@@ -1242,7 +1251,7 @@ async function go(
 
       const contentType = response.headers.get('Content-Type') ?? ''
 
-      if (staticPayloadSuffix === null && !contentType.includes('text/x-component')) {
+      if (!answeredPayload(response)) {
         loadDocument(url, `not-a-payload:${response.status}:${contentType.split(';')[0]}`, opts?.replace)
         return
       }
@@ -1872,7 +1881,7 @@ function prefetchUrl(
       // was handed that text to decode as a tree, and the page stayed where
       // it was with the answer only in the network tab. Failed, so the click
       // asks for itself and makes the navigation's own decision.
-      if (staticPayloadSuffix === null && !(response.headers.get('Content-Type') ?? '').includes('text/x-component')) {
+      if (!answeredPayload(response)) {
         throw new Error('not a payload')
       }
 

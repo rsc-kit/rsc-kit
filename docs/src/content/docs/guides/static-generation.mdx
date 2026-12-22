@@ -294,6 +294,11 @@ the payloads a navigation asks for, so the build refuses them and says this.
   left out, which helps you move an app towards exporting.
 - **A route that only redirects** is written as a meta refresh, the one
   redirect every static host follows without configuration.
+- **The root `not-found.tsx` becomes `404.html`**, the file most static hosts
+  answer a missing URL with. It is the page alone, so it can't read the
+  request: the build warns and writes no `404.html` if it does. Your own
+  `public/404.html` wins, and a `not-found.tsx` in a nested folder gets no
+  file, since a host has one 404 page for the whole site.
 - **Everything served as a file comes along:** the browser bundle, `public/`,
   the icons and share image beside the root layout, the web manifest, the
   service worker, and stored `route.ts` answers such as `robots.txt`,

@@ -124,6 +124,10 @@ export default function NotFound() {
 Without one, an unmatched url gets a plain `Not found`, and a navigation to it
 is a full page load.
 
+In a [static export](/guides/static-generation/#exporting-a-site) it is written
+as `404.html`, which the host serves. There it can't read cookies, and a
+navigation to a missing url is a full page load.
+
 Only a request that can show a page gets it. A missing image, script, font or
 stylesheet - a browser's `/favicon.ico` - gets a plain 404 at once. This holds
 under a dynamic route like `/[team]` too: a request the browser marks as one of

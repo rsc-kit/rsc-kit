@@ -1576,6 +1576,10 @@ which writes dist/ for any static host. An export BUILDS with no nitro() - the
 one build the missing-nitro refusal lets through - but vite dev NEEDS it, or
 every url is a 404. Give it to dev alone, with nitro in devDependencies:
 defineConfig(({ command }) => ({ plugins: [command === 'serve' && nitro({ preset: 'bun' }), rscKit({ output: 'export' })] })).
+An export writes the ROOT not-found.tsx as dist/404.html, what a static host
+answers a missing url with. One that reads cookies or anything per request is
+left out with a warning; the app's own public/404.html wins; a nested
+not-found.tsx gets no file.
 
 TAILWIND NEEDS @source over the app tree, in the stylesheet:
 

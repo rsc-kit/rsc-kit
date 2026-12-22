@@ -132,7 +132,7 @@ jobs:
           {
             echo "### Staged at $VERSION"
             for package in core create mcp cli press; do
-              echo "- \`$package\` $(cd packages/$package && npm pack --dry-run --json --ignore-scripts 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s)[0].integrity))')"
+              echo "- \`$package\` $(cd packages/$package && npm pack --dry-run --json --ignore-scripts 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(Object.values(JSON.parse(s))[0].integrity))')"
             done
           } >> "$GITHUB_STEP_SUMMARY"
 

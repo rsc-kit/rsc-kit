@@ -246,6 +246,12 @@ export interface PrerenderOptions {
   concurrency?: number
   /** Identifies the build in what gets written, so a stale page can be spotted. */
   version?: string
+  /**
+   * The page is served at urls the build does not know - an export's 404.html
+   * - so it is rendered for none: usePathname() answers "" and the browser
+   * fills it in, as for a route that lists no urls.
+   */
+  anyUrl?: boolean
   /** Called as each url is decided, for build output. */
   onResult?: (result: PrerenderResult) => void
 }
@@ -894,6 +900,7 @@ export async function prerender(options: PrerenderOptions): Promise<PrerenderRes
       component,
       props: {},
     }))
+    const pageKey = options.anyUrl ? '' : url
     const unlistedNow = route.segments.some((seg) => seg.type !== 'static') && !route.staticParams
     /**
      * Why this route ships a shell rather than a whole page.
@@ -959,7 +966,7 @@ export async function prerender(options: PrerenderOptions): Promise<PrerenderRes
                     // Only when this shell serves one url. A parameterised route's
                     // shell is shared, so baking a url into it would put the wrong one
                     // on every page but the one that happened to be built.
-                    unlistedNow ? '' : url,
+                    unlistedNow ? '' : pageKey,
                     undefined,
                     quiet,
                   ),
@@ -1061,7 +1068,15 @@ export async function prerender(options: PrerenderOptions): Promise<PrerenderRes
         () =>
           withCache(() =>
             withRedirect(async () =>
-              engine.handleRscPprShell(route.component, props, layouts, [], route.slots, url, ROOT_FALLBACK_BUDGET_MS),
+              engine.handleRscPprShell(
+                route.component,
+                props,
+                layouts,
+                [],
+                route.slots,
+                pageKey,
+                ROOT_FALLBACK_BUDGET_MS,
+              ),
             ),
           ),
         // A caught read with no boundary of its own: without the root's the
@@ -1216,7 +1231,7 @@ export async function prerender(options: PrerenderOptions): Promise<PrerenderRes
       route.loadings,
       route.slots,
       0,
-      url,
+      pageKey,
       true,
     )
 
@@ -1244,7 +1259,7 @@ export async function prerender(options: PrerenderOptions): Promise<PrerenderRes
         route.loadings,
         route.slots,
         0,
-        url,
+        pageKey,
         false,
       )
 
@@ -1281,7 +1296,7 @@ export async function prerender(options: PrerenderOptions): Promise<PrerenderRes
         route.loadings,
         route.slots,
         depth,
-        url,
+        pageKey,
       )
 
       await write(storedPayloadName(key, depth), rscPayload)

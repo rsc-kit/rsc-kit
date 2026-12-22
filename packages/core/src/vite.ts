@@ -2157,7 +2157,6 @@ export function storedPayloadAssets(
   pages: readonly { path: string; key: string }[],
 ): string[] {
   const done: string[] = []
-  const attribute = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
   for (const { path, key } of pages) {
     const htmlFile = join(staticDir, `${key}.html`)
@@ -2166,13 +2165,11 @@ export function storedPayloadAssets(
     if (!existsSync(htmlFile) || !existsSync(flightFile)) continue
 
     const html = readFileSync(htmlFile, 'utf8')
-    const at = html.indexOf('</head>')
 
-    if (at === -1) continue
+    if (!html.includes('</head>')) continue
 
     const flight = readFileSync(flightFile)
     const name = `${createHash('sha256').update(flight).digest('hex').slice(0, 16)}.rsc`
-    const url = `/assets/_rsc/${name}`
 
     mkdirSync(join(clientDir, 'assets', '_rsc'), { recursive: true })
     writeFileSync(join(clientDir, 'assets', '_rsc', name), flight)
@@ -2186,18 +2183,26 @@ export function storedPayloadAssets(
       continue
     }
 
-    writeFileSync(
-      htmlFile,
-      html.slice(0, at) +
-        `<link rel="preload" as="fetch" crossorigin="" href="${attribute(url)}"/>` +
-        `<meta name="rsc-kit:payload" content="${attribute(url)}" data-layouts="${attribute(layouts.join(','))}"/>` +
-        html.slice(at),
-    )
+    writeFileSync(htmlFile, namingPayload(html, name, layouts))
 
     done.push(path)
   }
 
   return done
+}
+
+/** The document, told to boot from the payload at /assets/_rsc/`name` rather than from its own url. */
+function namingPayload(html: string, name: string, layouts: string[]): string {
+  const attribute = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+  const url = attribute(`/assets/_rsc/${name}`)
+  const at = html.indexOf('</head>')
+
+  return (
+    html.slice(0, at) +
+    `<link rel="preload" as="fetch" crossorigin="" href="${url}"/>` +
+    `<meta name="rsc-kit:payload" content="${url}" data-layouts="${attribute(layouts.join(','))}"/>` +
+    html.slice(at)
+  )
 }
 
 function writeServiceWorker(
@@ -2847,7 +2852,12 @@ function weighClientJs(assetsDir: string): (html: string) => number | null {
  * could not be frozen fails the build, because a shell on a static host is a
  * page that loads and then stays empty forever.
  */
-async function exportAfterPrerender(results: PrerenderResult[], staticDir: string, assetsDir: string): Promise<void> {
+async function exportAfterPrerender(
+  results: PrerenderResult[],
+  staticDir: string,
+  assetsDir: string,
+  bundle: string,
+): Promise<void> {
   const [{ exportSite, NotExportable }, { writeTo, prerenderedFrom, copyPublic, exportStoredAnswers }] =
     await Promise.all([import('./export.js'), import('./files.js')])
 
@@ -2876,6 +2886,8 @@ async function exportAfterPrerender(results: PrerenderResult[], staticDir: strin
       console.log(`  Left out ${refused.length}: ${refused.map((r) => r.url).join(', ')}`)
     }
 
+    await exportNotFound(bundle, assetsDir)
+
     // Stored route.ts answers - robots.txt, sitemap.xml, a JSON feed - as
     // the files they are. A static host types a file by its extension, so an
     // answer at a url without one cannot keep its content type: said, not
@@ -2899,6 +2911,96 @@ async function exportAfterPrerender(results: PrerenderResult[], staticDir: strin
 
     throw new Error(`[rsc-kit] ${error.message}`)
   }
+}
+
+/**
+ * The root not-found.tsx as 404.html, which a static host answers a url it has
+ * no file for with: GitHub Pages, Netlify and Cloudflare Pages all look for it
+ * there. It is not a route, so the prerender never saw it, and a site was
+ * exported without it and nothing said.
+ *
+ * Rendered as a stored page is, for no url in particular - it is shown at
+ * every missing one - and its payload goes to an asset the document names,
+ * since the url it is shown at has none.
+ *
+ * An app's own public/404.html stays. One that cannot be stored whole is said
+ * and left out rather than failing a site whose pages are all fine.
+ */
+async function exportNotFound(bundle: string, assetsDir: string): Promise<void> {
+  const component = rootNotFoundFile()
+
+  if (!component) return
+
+  const own = [join(projectRoot, 'public', '404.html'), join(assetsDir, '404.html')].find((file) => existsSync(file))
+
+  if (own) {
+    console.log(`  404.html is ${relative(projectRoot, own)}, not not-found.tsx`)
+    return
+  }
+
+  const [{ prerender, storedPayloadName }, { policyMeta, inlineHashes, withPolicyMeta }, { READ_BLOCKS }] =
+    await Promise.all([import('./prerender.js'), import('./csp.js'), import('./inlineFlight.js')])
+  const files = new Map<string, string>()
+  const layouts = layoutsAbove(component)
+  let left: string | null = null
+
+  try {
+    const [result] = await prerender({
+      engine: (await import(pathToFileURL(bundle).href)) as never,
+      manifest: {
+        ...routeManifest(),
+        routes: [
+          {
+            component,
+            segments: [{ type: 'static', value: '404' }],
+            layouts,
+            loadings: [],
+            middleware: [],
+            slots: {},
+            sections: [],
+            staticParams: false,
+          },
+        ],
+      } as never,
+      write: (name, contents) => void files.set(name, contents),
+      serviceWorker: offline,
+      stylesheet: inlineStylesheets === false ? undefined : smallStylesheetReader(assetsDir, inlineStylesheets),
+      anyUrl: true,
+    })
+
+    if (result.type !== 'frozen' || !files.has('404.html')) left = result.reason ?? 'it could not be stored whole'
+  } catch (error) {
+    left = (error as { routes?: PrerenderResult[] }).routes?.[0]?.reason ?? (error as Error).message
+  }
+
+  if (left !== null) {
+    // The copy an earlier export left would be served in its place.
+    rmSync(join(exportPath, '404.html'), { force: true })
+    console.warn(
+      `  \u26a0  No 404.html: not-found.tsx ${left}.\n` +
+        "     A static host has nothing to render it with, so a missing url gets the host's own 404.",
+    )
+    return
+  }
+
+  let html = files.get('404.html')!
+  const flight = files.get(storedPayloadName('404'))!
+
+  // A page with no runtime boots from nothing.
+  if (html.includes('</head>') && html.includes(READ_BLOCKS)) {
+    const name = `${createHash('sha256').update(flight).digest('hex').slice(0, 16)}.rsc`
+
+    mkdirSync(join(exportPath, 'assets', '_rsc'), { recursive: true })
+    writeFileSync(join(exportPath, 'assets', '_rsc', name), flight)
+    html = namingPayload(html, name, layouts)
+  }
+
+  const policy = routeManifest().build?.contentSecurityPolicy
+
+  if (policy) html = withPolicyMeta(html, policyMeta(policy, await inlineHashes(html)))
+
+  writeFileSync(join(exportPath, '404.html'), html)
+  console.log('  Exported 404.html from not-found.tsx')
 }
 
 /**
@@ -4177,6 +4279,22 @@ export function instrumentationImport(instrumentation: InstrumentationFile | nul
   )
 }
 
+/** The layouts a file renders inside, outermost first. */
+function layoutsAbove(file: string): string[] {
+  return [...components.keys()]
+    .filter((name) => name.endsWith('/layout') && file.startsWith(name.slice(0, -'layout'.length)))
+    .sort((a, b) => a.length - b.length)
+}
+
+/**
+ * The not-found.tsx a url nothing owns is answered with: `app/not-found`, two
+ * segments. A nested one alone does not answer it - it belongs to the routes
+ * beneath it.
+ */
+function rootNotFoundFile(): string | null {
+  return [...components.keys()].find((name) => name.endsWith('/not-found') && name.split('/').length === 2) ?? null
+}
+
 function generateEntryRsc(withCommands = false): string {
   const instrumentation = instrumentationFile()
   // Every 404 page the app has, and the layouts each renders inside. Computed
@@ -4185,17 +4303,8 @@ function generateEntryRsc(withCommands = false): string {
   // per request: the nearest above the route that said notFound(), and for a
   // url no route owns, the one at the root.
   const notFoundFiles = [...components.keys()].filter((name) => name.endsWith('/not-found') && !name.includes('/@'))
-  const notFoundLayouts: Record<string, string[]> = {}
-
-  for (const file of notFoundFiles) {
-    notFoundLayouts[file] = [...components.keys()]
-      .filter((name) => name.endsWith('/layout') && file.startsWith(name.slice(0, -'layout'.length)))
-      .sort((a, b) => a.length - b.length)
-  }
-
-  // The root is `app/not-found`: two segments. A nested one alone does not
-  // answer a url nothing owns - it belongs to the routes beneath it.
-  const rootNotFound = notFoundFiles.find((name) => name.split('/').length === 2) ?? null
+  const notFoundLayouts = Object.fromEntries(notFoundFiles.map((file) => [file, layoutsAbove(file)]))
+  const rootNotFound = rootNotFoundFile()
 
   const imports: string[] = []
   const mapEntries: string[] = []
@@ -10332,7 +10441,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       // Last, once the client output is complete: the icons, the share
       // image, the web manifest and the service worker are written above,
       // after the prerender, and an export taken any earlier left them out.
-      if (output === 'export') await exportAfterPrerender(results, staticDir, clientOut ?? publicAssetsDir)
+      if (output === 'export') await exportAfterPrerender(results, staticDir, clientOut ?? publicAssetsDir, bundle!)
 
       if (shells.left.length || listed.left.length) {
         log(`edge: not listed in edge.json, so served by the origin: ${[...shells.left, ...listed.left].join('; ')}`)

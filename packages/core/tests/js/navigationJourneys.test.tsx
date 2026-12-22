@@ -1066,6 +1066,37 @@ describe('a site served as files', () => {
 
     expect(applied.at(-1)).toMatchObject({ depth: 2 })
   })
+
+  test.each([
+    ['its 404 page', 404, 'text/html; charset=utf-8'],
+    ['an empty 404', 404, null],
+    ['a page of its own', 200, 'text/html'],
+  ])('a link to a missing page, answered with %s, loads the document', async (_, status, type) => {
+    // Decoded as a payload it failed, and the click did nothing at all.
+    ;(globalThis as { fetch: unknown }).fetch = async () =>
+      new Response('<p>nothing here</p>', { status, headers: type ? { 'Content-Type': type } : {} })
+
+    const loads: string[] = []
+    const onLoad = (event: Event) => loads.push((event as CustomEvent<{ url: string }>).detail.url)
+
+    window.addEventListener('rsc-kit:document-load', onLoad)
+
+    try {
+      await boot('/a')
+      await go('/gone')
+      expect(loads).toEqual(['/gone'])
+
+      // And the same after a prefetch, whose answer is not kept for the click.
+      await boot('/a')
+      await act(async () => {
+        prefetch('/gone-too')
+      })
+      await go('/gone-too')
+      expect(loads).toEqual(['/gone', '/gone-too'])
+    } finally {
+      window.removeEventListener('rsc-kit:document-load', onLoad)
+    }
+  })
 })
 
 // ── A host that answers an interception with the interceptor alone ───────────

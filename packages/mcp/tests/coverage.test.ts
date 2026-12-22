@@ -988,6 +988,11 @@ const FACTS: Fact[] = [
     guide: /An export builds with no `nitro\(\)`[\s\S]*?`vite dev` still needs it/,
   },
   {
+    fact: 'an export writes the root not-found.tsx as 404.html, unless it reads the request or public/404.html exists',
+    recipe: /writes the ROOT not-found\.tsx as dist\/404\.html[\s\S]*?left out with a warning/,
+    guide: /The root `not-found\.tsx` becomes `404\.html`[\s\S]*?`public\/404\.html` wins/,
+  },
+  {
     fact: 'every build writes compile.mjs, one that stored no pages too',
     recipe: /compile\.mjs is written\s+by every build - one that stored no pages too/,
     guide: /Every build writes it, one that stored no pages included/,

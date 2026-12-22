@@ -330,6 +330,11 @@ because nothing marked it as needing a request. That is the right answer for
 the second kind, read it after `await connection()`, which keeps the route on
 the server. See [Static generation](/guides/static-generation).
 
+In development, saving `.env`, `.env.local`, `.env.development` or
+`.env.development.local` restarts the server with the new values, `VITE_*` and
+`process.env.*` both. A variable set in your shell wins over the file, so
+editing the file does not change it.
+
 #### Validating them
 
 Vite checks the prefix and nothing else: a missing `DATABASE_URL` is

@@ -2607,6 +2607,10 @@ a browser-readable one MUST start with VITE_ and is read from import.meta.env
 (Vite's own prefix and the only one - a PUBLIC_* variable, once accepted
 beside it, fails the build by name), which is why runtimeEnv merges both. Commit .env.example, not .env.
 
+In dev, saving a .env file restarts the server with the new values, VITE_* and
+process.env both: never tell anyone to restart it by hand. A variable set in
+the shell wins over the file.
+
 CLIENT COMPONENTS DO NOT IMPORT src/env.ts. A "use client" file (or a lib file
 one imports) reads import.meta.env.VITE_X directly, declared in
 ImportMetaEnv. Importing env there ships the validation library to the

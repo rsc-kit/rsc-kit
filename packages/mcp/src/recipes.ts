@@ -2596,6 +2596,13 @@ add it to an app without one: install @t3-oss/env-core and write the same file.
 import * as z from 'zod'   // or valibot / arktype - any Standard Schema library
 import { createEnv } from '@t3-oss/env-core'
 
+const client = { VITE_SITE_URL: z.url() }
+
+// Types import.meta.env.VITE_SITE_URL as a string, app-wide.
+declare global {
+  interface ImportMetaEnv extends Record<keyof typeof client, string> {}
+}
+
 export const env = createEnv({
   server: {
     NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
@@ -2603,7 +2610,7 @@ export const env = createEnv({
     SESSION_SECRET: z.string().min(1),
   },
   clientPrefix: 'VITE_',
-  client: { VITE_SITE_URL: z.url() },
+  client,
   // No bare process.env: import.meta.env carries the VITE_ values, and the
   // file does not throw in the browser if a client component imports it.
   runtimeEnv: { ...(typeof process === 'undefined' ? {} : process.env), ...import.meta.env },
@@ -2635,8 +2642,9 @@ process.env both: never tell anyone to restart it by hand. A variable set in
 the shell wins over the file.
 
 CLIENT COMPONENTS DO NOT IMPORT src/env.ts. A "use client" file (or a lib file
-one imports) reads import.meta.env.VITE_X directly, declared in
-ImportMetaEnv. Importing env there ships the validation library to the
+one imports) reads import.meta.env.VITE_X directly, typed from env.ts's client
+list by the ImportMetaEnv above: no vite-env.d.ts beside it. Always a string
+there, so check an optional one is set. Importing env there ships the validation library to the
 browser - measured: 20 kB gzipped of Zod + env-core in a chunk that needed one
 url. The value is still validated: the server imports env at startup.
 

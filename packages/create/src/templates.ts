@@ -1755,13 +1755,23 @@ import { createEnv } from '@t3-oss/env-core'
 // Import this from server code. A client component reads its VITE_ value
 // from import.meta.env directly: importing this file there ships the
 // validator to the browser with it - about 20 kB gzipped for Zod, to read one
-// string. The value is still checked here, when the server starts.
+// string. The value is still checked here, when the server starts, and typed
+// there from the list below.
 const processEnv: Record<string, string | undefined> = typeof process === 'undefined' ? {} : process.env
 
 // process is the server's. import.meta.env is merged in for the VITE_ ones,
 // which Vite fills - and so the file does not throw if a client component
 // imports it anyway.
 const values: Record<string, string | undefined> = { ...processEnv, ...import.meta.env }
+
+const client = {
+  // VITE_SITE_URL: ${lib.url},
+}
+
+// import.meta.env.VITE_SITE_URL, as a client component reads it.
+declare global {
+  interface ImportMetaEnv extends Record<keyof typeof client, string> {}
+}
 
 export const env = createEnv({
   server: {
@@ -1773,9 +1783,7 @@ ${
 }
   },
   clientPrefix: 'VITE_',
-  client: {
-    // VITE_SITE_URL: ${lib.url},
-  },
+  client,
   runtimeEnv: values,
   emptyStringAsUndefined: true,
   // The names go in the error, so the error page says them too; what is wrong

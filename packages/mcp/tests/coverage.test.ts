@@ -1344,6 +1344,11 @@ const FACTS: Fact[] = [
     recipe: /onValidationError\(issues\)[\s\S]*names\.join/,
     guide: /`onValidationError` puts the variables' names in the error/,
   },
+  {
+    fact: "betterAuth with a database adapter is imported from 'better-auth/minimal'",
+    recipe: /DATABASE THROUGH AN ADAPTER[\s\S]*from 'better-auth\/minimal'/,
+    guide: /### With Drizzle, Prisma or MongoDB[\s\S]*from 'better-auth\/minimal'/,
+  },
 ]
 
 describe('what agents are told', () => {

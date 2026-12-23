@@ -3562,6 +3562,10 @@ export const auth = betterAuth({
   plugins: [rscKitCookies()], // always last
 })
 \`\`\`
+DATABASE THROUGH AN ADAPTER (drizzleAdapter, prismaAdapter, mongodbAdapter):
+import { betterAuth } from 'better-auth/minimal' - the same without Kysely.
+Only a connection handed over directly (database: db above), or Better Auth's
+own migrations, needs 'better-auth'.
 
 \`\`\`ts
 // src/app/api/auth/[...all]/route.ts

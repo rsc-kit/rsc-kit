@@ -33,6 +33,9 @@ export const auth = betterAuth({
 })
 ```
 
+With a Drizzle, Prisma or MongoDB adapter, import `betterAuth` from
+[`better-auth/minimal`](/guides/authentication#with-drizzle-prisma-or-mongodb).
+
 ```ts title="src/app/api/auth/[...all]/route.ts"
 import { auth } from '../../../../lib/auth'
 

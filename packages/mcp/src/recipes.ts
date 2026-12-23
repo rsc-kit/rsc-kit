@@ -1851,6 +1851,8 @@ migration; bun and node hosts only) and --auth (Better Auth on that database:
 src/lib/auth.ts with auth and currentUser(), /api/auth mounted, a .env with a
 secret; NEEDS --db; no login page is written). After a schema change:
 db:generate, and on Postgres db:migrate. SQLite migrates as the app opens it.
+src/instrumentation.ts pings Postgres at startup (unreachable: the server exits;
+a build with no database sets SKIP_ENV_VALIDATION=1) and closes either on stop.
 
 ORDER: scaffold -> copy src/app -> fix imports -> build (it typechecks first,
 so a Link to a route that does not exist fails here) and READ the output: a

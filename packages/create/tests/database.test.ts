@@ -122,3 +122,27 @@ describe('the variables', () => {
     expect(t.gitignore(app())).not.toContain('database/migrations')
   })
 })
+
+describe('starting and stopping', () => {
+  // A build runs register() too, and has no database to reach.
+  test('Postgres is reached for at startup, unless the build said it has none', () => {
+    const source = t.instrumentation(app({ db: 'postgres' }))
+
+    expect(source).toContain('if (!process.env.SKIP_ENV_VALIDATION) await ping()')
+    expect(source).toContain('await closeDb()')
+  })
+
+  // Opening the file migrates it, and a build must not migrate the live one.
+  test('SQLite is closed as the server stops, and not opened as it starts', () => {
+    const source = t.instrumentation(app())
+
+    expect(source).toContain('export async function register() {}')
+    expect(source).toContain('closeDb()')
+    expect(source).not.toContain('ping')
+  })
+
+  test('without env.ts it does not import one', () => {
+    expect(t.instrumentation(app({ env: false }))).not.toContain("import './env'")
+    expect(t.instrumentation(app({ db: 'none', auth: false }))).not.toContain('./lib/database')
+  })
+})

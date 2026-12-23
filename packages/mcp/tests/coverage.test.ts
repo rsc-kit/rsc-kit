@@ -46,6 +46,11 @@ const FACTS: Fact[] = [
     guide: /my-app --db=postgres --auth[\s\S]*The login pages are\s+yours to write/,
   },
   {
+    fact: 'a new app on Postgres is refused at startup when the database cannot be reached, a build without one sets SKIP_ENV_VALIDATION=1, and the server closes its database as it stops',
+    recipe: /pings Postgres at startup[\s\S]*SKIP_ENV_VALIDATION=1\) and closes either on stop/,
+    guide: /cannot reach the database stops at startup[\s\S]*Both\s+databases are closed when the server stops/,
+  },
+  {
     fact: 'in dev, saving a .env file restarts the server with the new values, VITE_* and process.env both; a variable set in the shell wins',
     recipe: /saving a \.env file restarts the server with the new values/,
     guide: /saving `\.env`[\s\S]*restarts the server with the new values/,

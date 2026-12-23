@@ -125,27 +125,40 @@ let opened: Database | undefined
 export function db(): Database {
   return (opened ??= open())
 }
+
+/** Closes it, if it was opened. instrumentation.ts calls this as the server stops. */
+export function closeDb(): void {
+  opened?.$client.close()
+  opened = undefined
+}
 `
 }
 
 function postgresDatabase(o: Options): string {
-  return `import { defineRelations } from 'drizzle-orm'
+  return `import { defineRelations, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 ${o.env ? "import { env } from '../../env'\n" : ''}import * as schema from './schema'
 
 export * from './schema'
 
+const options = {
+  // An address that never answers is an error, not a wait without end.
+  connectionTimeoutMillis: 10_000,
+  // A build or a test that is done exits, rather than wait for idle connections.
+  allowExitOnIdle: true,
+}
+
 function open() {
 ${
   o.env
-    ? '  const client = new Pool({ connectionString: env.DATABASE_URL })\n'
+    ? '  const client = new Pool({ connectionString: env.DATABASE_URL, ...options })\n'
     : `  const connectionString = process.env.DATABASE_URL
 
   // Without one, pg connects to whatever is on localhost.
   if (!connectionString) throw new Error('DATABASE_URL is missing')
 
-  const client = new Pool({ connectionString })
+  const client = new Pool({ connectionString, ...options })
 `
 }
   // A connection dropped while idle is replaced by the next query. Unhandled,
@@ -167,6 +180,19 @@ let opened: Database | undefined
  */
 export function db(): Database {
   return (opened ??= open())
+}
+
+/** Throws when Postgres cannot be reached. instrumentation.ts calls this as the server starts. */
+export async function ping(): Promise<void> {
+  await db().execute(sql\`select 1\`)
+}
+
+/** Closes the connections, if any were opened. instrumentation.ts calls this as the server stops. */
+export async function closeDb(): Promise<void> {
+  const open = opened
+
+  opened = undefined
+  await open?.$client.end()
 }
 `
 }

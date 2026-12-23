@@ -17,6 +17,15 @@ browser, and it works before the page's JavaScript has loaded.
 
 ## Setting it up
 
+A new app can have all of this section done, on SQLite or Postgres with Drizzle:
+
+```sh
+bun create rsc-kit@latest my-app --db=sqlite --auth
+```
+
+`auth` and `currentUser()` are then in `src/lib/auth.ts`, and the next step is
+[signing in](#signing-in). In an app you already have, set it up by hand.
+
 Follow Better Auth's [installation guide](https://www.better-auth.com/docs/installation)
 for the database and `BETTER_AUTH_SECRET`. Add `rscKitCookies()` last in its
 plugins:

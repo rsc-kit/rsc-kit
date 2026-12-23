@@ -26,6 +26,9 @@ export type Compiler = 'none' | 'oxc' | 'babel'
  */
 export type Validation = 'none' | 'zod' | 'valibot' | 'arktype'
 
+/** The database, through Drizzle. The driver follows from this and the host. */
+export type DatabaseChoice = 'none' | 'sqlite' | 'postgres'
+
 export interface Options {
   dir: string
   name: string
@@ -63,6 +66,10 @@ export interface Options {
    * Needs Tailwind.
    */
   shadcn?: boolean
+  /** A database file, a schema and migrations, through Drizzle. Not on Workers. */
+  db?: DatabaseChoice
+  /** Better Auth on that database, with its route and `currentUser()`. Needs `db`. */
+  auth?: boolean
   install: boolean
   git: boolean
   /** What to depend on for the engine. A path makes a local checkout testable. */
@@ -80,6 +87,39 @@ export function assertValidation(value: string): Validation {
   if (value === 'none' || value === 'zod' || value === 'valibot' || value === 'arktype') return value
 
   throw new Error(`--validation must be one of zod, valibot, arktype or none; got ${JSON.stringify(value)}`)
+}
+
+export const DATABASES: { value: DatabaseChoice; label: string; hint: string }[] = [
+  { value: 'none', label: 'None', hint: 'add one later' },
+  { value: 'sqlite', label: 'SQLite', hint: 'a file beside the app, nothing to run' },
+  { value: 'postgres', label: 'Postgres', hint: 'a server you already have, or a hosted one' },
+]
+
+export function assertDatabase(value: string): DatabaseChoice {
+  if (value === 'none' || value === 'sqlite' || value === 'postgres') return value
+
+  throw new Error(`--db must be sqlite, postgres or none; got ${JSON.stringify(value)}`)
+}
+
+/**
+ * The combinations that have no app to write, refused rather than half done.
+ *
+ * On Workers a database is a binding - D1, or Hyperdrive in front of Postgres -
+ * and is reached through the request, not opened by the app.
+ */
+export function assertDataOptions(o: Pick<Options, 'host' | 'db' | 'auth'>): void {
+  const db = o.db ?? 'none'
+
+  if (o.host === 'worker' && (db !== 'none' || o.auth)) {
+    throw new Error(
+      `${db !== 'none' ? '--db' : '--auth'} is for Bun and Node. On Cloudflare Workers the database is a binding ` +
+        '(D1 or Hyperdrive), which this does not set up yet.',
+    )
+  }
+
+  if (o.auth && db === 'none') {
+    throw new Error('--auth keeps its users in a database: add --db=sqlite or --db=postgres.')
+  }
 }
 
 export function assertCompiler(value: string): Compiler {
@@ -208,7 +248,7 @@ export function parseArgs(argv: string[]): Flags {
   // `--kit js` the same way: it is how both kits' READMEs write it.
   // Every flag that takes a value takes it either way: `--host node` was
   // dropped where `--host=node` was read.
-  const spaced = ['--source-dir', '--kit', '--host', '--compiler', '--validation', '--core']
+  const spaced = ['--source-dir', '--kit', '--host', '--compiler', '--validation', '--db', '--core']
   const args = argv.flatMap((arg, i) =>
     spaced.includes(arg)
       ? i === argv.length - 1
@@ -234,6 +274,9 @@ export function parseArgs(argv: string[]): Flags {
     else if (arg.startsWith('--host=')) out.host = assertHost(arg.slice(7))
     else if (arg.startsWith('--compiler=')) out.compiler = assertCompiler(arg.slice(11))
     else if (arg.startsWith('--validation=')) out.validation = assertValidation(arg.slice(13))
+    else if (arg.startsWith('--db=')) out.db = assertDatabase(arg.slice(5))
+    else if (arg === '--auth') out.auth = true
+    else if (arg === '--no-auth') out.auth = false
     else if (arg === '--shadcn') out.shadcn = true
     else if (arg === '--pwa') out.pwa = true
     else if (arg === '--no-pwa') out.pwa = false
@@ -322,6 +365,8 @@ export const HELP = `
     --validation=zod|valibot|arktype|none
                                   the schema library; forms, actions and env use it
     --env / --no-env              typed environment variables (@t3-oss/env-core)
+    --db=sqlite|postgres|none     a database, through Drizzle (default: none); not on Workers
+    --auth / --no-auth            sign-in with Better Auth; needs --db (default: no)
     --pwa / --no-pwa              installable: offline, a manifest, starter icons (default: no)
     --csp / --no-csp              a Content-Security-Policy on every page (default: yes)
     --shadcn                      shadcn/ui, initialised for RSC; needs Tailwind

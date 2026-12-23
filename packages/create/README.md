@@ -8,8 +8,8 @@ bun create rsc-kit@latest my-app
 
 It asks where the app will run (Bun, Node or Cloudflare Workers — a Nitro
 preset), whether you want the React Compiler, Tailwind and, if so, shadcn/ui,
-oxlint, a validation library, typed environment variables, and whether the
-app should be installable. Every answer has a flag, so it runs unattended too:
+oxlint, a validation library, typed environment variables, a database with
+Better Auth, and whether the app should be installable. Every answer has a flag, so it runs unattended too:
 
 ```sh
 bun create rsc-kit@latest my-app --host=bun --compiler=oxc --tailwind --yes
@@ -24,10 +24,13 @@ bun create rsc-kit@latest my-app --host=bun --compiler=oxc --tailwind --yes
 | `--lint`, `--no-lint` | Include oxlint |
 | `--validation=zod\|valibot\|arktype\|none` | The schema library forms, actions and env use |
 | `--env`, `--no-env` | Typed environment variables |
+| `--db=sqlite\|postgres\|none` | A database, through Drizzle. Bun and Node |
+| `--auth`, `--no-auth` | Better Auth, in that database. Needs `--db` |
 | `--pwa`, `--no-pwa` | Installable: offline, a manifest, starter icons (off by default) |
 | `--csp`, `--no-csp` | A Content-Security-Policy on every page (on by default) |
 | `--source-dir=<dir>` | Where `app/` lives (default `src`) |
 | `--no-install`, `--no-git` | Skip installing dependencies, or `git init` |
+| `--yes` | Accept every default and ask nothing |
 
 ## Starter kits
 
@@ -41,7 +44,6 @@ bun create rsc-kit@latest my-app --kit js   # Bun or Node, SQLite
 `--kit` downloads the kit into an empty directory, names it after the
 directory, and runs the kit's own setup. `--no-install` stops after the
 download.
-| `--yes` | Accept every default and ask nothing |
 
 Use `--yes`, not `-y`, with `bun create`: Bun reads `-y` as its own flag.
 `bunx create-rsc-kit my-app -y` accepts either.

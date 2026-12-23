@@ -41,6 +41,11 @@ interface Fact {
 
 const FACTS: Fact[] = [
   {
+    fact: 'create-rsc-kit --db=sqlite|postgres sets up Drizzle and --auth Better Auth on it; --auth needs --db, neither is for Workers, and no login page is written',
+    recipe: /--db=sqlite\|postgres \(Drizzle[\s\S]*NEEDS --db; no login page is written/,
+    guide: /my-app --db=postgres --auth[\s\S]*The login pages are\s+yours to write/,
+  },
+  {
     fact: 'in dev, saving a .env file restarts the server with the new values, VITE_* and process.env both; a variable set in the shell wins',
     recipe: /saving a \.env file restarts the server with the new values/,
     guide: /saving `\.env`[\s\S]*restarts the server with the new values/,

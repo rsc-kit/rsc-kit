@@ -9039,11 +9039,11 @@ export const SHUTDOWN_PLUGIN = `export default function rscKitShutdown(nitroApp)
 
 /**
  * The Nitro rsc-kit is built against: what create-rsc-kit and the examples
- * pin. Nitro 3 numbers its prereleases by date (3.0.YYMMDD-tag), and a semver
- * peer range cannot hold that: `>=3.0.261211-rc` refuses every later rc as a
- * mismatch.
+ * pin. Nitro 3 numbers its releases by date: 3.0.YYMMDDnn, and 3.0.YYMMDD-tag
+ * before the first stable one. No peer range says that: one that admits the
+ * release candidates we run on, `>=3.0.261211-rc`, refuses every later one.
  */
-export const NITRO_VERSION = '3.0.261221-rc'
+export const NITRO_VERSION = '3.0.26122300'
 
 /**
  * The oldest Nitro rsc-kit runs on. Apart from NITRO_VERSION so that moving
@@ -9054,7 +9054,8 @@ export const NITRO_MINIMUM = '3.0.261211-rc'
 
 /** What to say when an app's Nitro is older than NITRO_MINIMUM, or null. */
 export function nitroVersionProblem(version: string | undefined): string | null {
-  const day = (v: string) => /^3\.0\.(\d{6})(?:-|$)/.exec(v)?.[1]
+  // The day alone: a stable release has two digits more, its number that day.
+  const day = (v: string) => /^3\.0\.(\d{6})(?:\d{2})?(?:-|$)/.exec(v)?.[1]
   const found = version && day(version)
 
   // Plain 3.0.0 is not newer: it is an older release that npm sorts below the

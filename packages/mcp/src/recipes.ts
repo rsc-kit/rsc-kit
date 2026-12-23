@@ -2414,8 +2414,8 @@ server, build, prerender - under NODE, and an app importing 'bun' or
 on a Bun app: dev "bun --bun vite", build "bun --bun vite build". createTestApp
 runs the project's build script on the runtime the tests use.
 
-Nitro is pinned EXACTLY in package.json: "nitro": "3.0.261221-rc" - never ^3.0.0,
-which npm resolves to an older plain 3.0.0 that 404s every route. The OLDEST
+Nitro is pinned EXACTLY in package.json: "nitro": "3.0.26122300" - never ^3.0.0:
+its releases are numbered by date, so a range takes in any of them. The OLDEST
 rsc-kit runs on is 3.0.261211-rc: an older one (3.0.0 included) stops the build
 with "nitro X is older than 3.0.261211-rc"; fix the pin and install again.
 

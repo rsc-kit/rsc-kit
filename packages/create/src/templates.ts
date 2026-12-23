@@ -170,11 +170,9 @@ export function packageJson(o: Options): string {
     '@types/react-dom': '^19.2.7',
     typescript: '^7.0.2',
     vite: '^8.1.5',
-    // Pinned, and to a beta on purpose. Nitro's own `latest` tag is a dated
-    // prerelease that sorts ABOVE the plain 3.0.0 on npm, so `^3.0.0` quietly
-    // resolves to the older one — which builds without complaint and then 404s
-    // every route. TanStack Start pins a dated beta for the same reason.
-    nitro: '3.0.261221-rc',
+    // Pinned: Nitro numbers its releases by date, so to npm each one is a
+    // patch of 3.0 and a range would take in whatever the next one changes.
+    nitro: '3.0.26122300',
     ...(o.host === 'worker' ? { wrangler: '^4.0.0', '@cloudflare/workers-types': '^5.0.0' } : {}),
     // Not redundant, though it is also the engine's peer: the generated entry
     // imports '@vitejs/plugin-rsc/rsc' by specifier, so it has to resolve from

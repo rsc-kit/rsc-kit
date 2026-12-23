@@ -8,7 +8,7 @@
  * app and seeing it start.
  */
 
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -575,6 +575,27 @@ describe('validation and env', () => {
       // The build renders pages, so it runs the bootstrap and with it the
       // schema; a build machine without the variables needs a way through.
       expect(source).toContain('skipValidation: !!processEnv.SKIP_ENV_VALIDATION')
+    }
+  })
+
+  test('a refused environment names its variables in the error, and never their values', async () => {
+    const source = t
+      .env(app({ validation: 'zod', env: true }))
+      .replace(/^import .*$/gm, '')
+      .replace(/server: \{[\s\S]*?\n  \},/, '')
+      .replace('...import.meta.env', "...{ APP_URL: 'a-secret' }")
+      .replace('export const env =', 'return')
+    const js = new Bun.Transpiler({ loader: 'ts' }).transformSync(`function run(createEnv: any) {${source}}`)
+    const run = new Function(`${js}; return run`)() as (createEnv: (o: any) => void) => void
+    const logged = spyOn(console, 'error').mockImplementation(() => {})
+
+    try {
+      expect(() =>
+        run((o) => o.onValidationError([{ path: ['APP_URL'] }, { path: ['VITE_KEY'] }, { path: ['VITE_KEY'] }])),
+      ).toThrow(/^Invalid environment variables: APP_URL is not valid, VITE_KEY is missing$/)
+      expect(logged).toHaveBeenCalled()
+    } finally {
+      logged.mockRestore()
     }
   })
 

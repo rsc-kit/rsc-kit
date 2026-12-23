@@ -2600,6 +2600,12 @@ export const env = createEnv({
   runtimeEnv: { ...(typeof process === 'undefined' ? {} : process.env), ...import.meta.env },
   emptyStringAsUndefined: true,
   skipValidation: typeof process !== 'undefined' && !!process.env.SKIP_ENV_VALIDATION,
+  // The names go in the error: env-core's own says only "Invalid environment variables".
+  onValidationError(issues) {
+    console.error(issues)
+    const names = [...new Set(issues.map((issue) => String(issue.path?.[0])))]
+    throw new Error(\`Missing or not valid in the environment: \${names.join(', ')}\`)
+  },
 })
 \`\`\`
 

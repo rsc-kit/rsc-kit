@@ -352,8 +352,17 @@ export const env = createEnv({
   client: { VITE_API_URL: z.string().url() },
   runtimeEnv: typeof process === 'undefined' ? import.meta.env : { ...import.meta.env, ...process.env },
   emptyStringAsUndefined: true,
+  onValidationError(issues) {
+    console.error(issues);
+    const names = [...new Set(issues.map((issue) => String(issue.path?.[0])))];
+    throw new Error(`Missing or not valid in the environment: ${names.join(', ')}`);
+  },
 });
 ```
+
+`onValidationError` puts the variables' names in the error. Without it the
+error says only "Invalid environment variables", and the names are in the
+terminal but not on the error page.
 
 `typeof process === 'undefined'` is not decoration: a `"use client"` file
 that imports this for a `VITE_` value runs where there is no `process`,

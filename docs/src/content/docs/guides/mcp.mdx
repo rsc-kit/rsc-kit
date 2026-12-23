@@ -141,16 +141,29 @@ in ways that compile:
 
 ## Keeping AGENTS.md current
 
-```sh
-bunx rsc-kit agents     # rewrites the rsc-kit section only; review it in git
+After you upgrade rsc-kit, the next `dev` updates the file and says so:
+
+```text
+rsc-kit: AGENTS.md updated from rsc-kit 0.71.0's rules to 0.72.0's. Review the change in git.
 ```
 
-The section is rsc-kit's - between `<!-- rsc-kit:start -->` and
-`<!-- rsc-kit:end -->`, stamped with the version that wrote it - and
-everything around it is yours. The dev server says when the section is older
-than the rsc-kit installed.
+Only the rsc-kit section changes, between `<!-- rsc-kit:start -->` and
+`<!-- rsc-kit:end -->`. Write your own rules outside it: they are never
+touched, and an edit inside it is replaced at the next upgrade. To keep the
+section as you have it, delete the two markers.
 
-An `AGENTS.md` from before the stamp needs `--host` and `--source-dir` once:
+It never goes backwards. If a colleague has upgraded and you have not installed
+yet, their section stays. It needs the `rsc-kit` package in the app at the same
+version as `@rsc-kit/core`, as a new project has it.
+
+To update it without starting the dev server:
+
+```sh
+bunx rsc-kit agents
+```
+
+An `AGENTS.md` from before the section recorded its version needs `--host` and
+`--source-dir` once, and the dev server says so:
 
 ```sh
 bunx rsc-kit agents --host bun --source-dir src/app

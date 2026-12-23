@@ -1853,6 +1853,9 @@ secret; NEEDS --db; no login page is written). After a schema change:
 db:generate, and on Postgres db:migrate. SQLite migrates as the app opens it.
 src/instrumentation.ts pings Postgres at startup (unreachable: the server exits;
 a build with no database sets SKIP_ENV_VALIDATION=1) and closes either on stop.
+AGENTS.md: the section between the rsc-kit:start and rsc-kit:end markers is
+rewritten by the dev server after an rsc-kit upgrade (or bunx rsc-kit agents).
+The app's own rules go OUTSIDE the markers; an edit inside is lost.
 
 ORDER: scaffold -> copy src/app -> fix imports -> build (it typechecks first,
 so a Link to a route that does not exist fails here) and READ the output: a

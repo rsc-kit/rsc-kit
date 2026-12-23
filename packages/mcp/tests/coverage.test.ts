@@ -41,6 +41,11 @@ interface Fact {
 
 const FACTS: Fact[] = [
   {
+    fact: 'after an rsc-kit upgrade the dev server rewrites the rsc-kit section of AGENTS.md; own rules go outside its markers',
+    recipe: /rewritten by the dev server after an rsc-kit upgrade[\s\S]*OUTSIDE the markers/,
+    guide: /After you upgrade rsc-kit, the next `dev` updates the file[\s\S]*Write your own rules outside it/,
+  },
+  {
     fact: 'create-rsc-kit --db=sqlite|postgres sets up Drizzle and --auth Better Auth on it; --auth needs --db, neither is for Workers, and no login page is written',
     recipe: /--db=sqlite\|postgres \(Drizzle[\s\S]*NEEDS --db; no login page is written/,
     guide: /my-app --db=postgres --auth[\s\S]*The login pages are\s+yours to write/,

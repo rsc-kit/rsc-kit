@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { basename as pathBasename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { randomBytes } from 'node:crypto'
 import { runTool } from './tool.js'
 import { insideRepository } from './git.js'
 import { argv, exit, stdout } from 'node:process'
@@ -24,11 +25,14 @@ import {
   parseArgs,
   type Options,
   VALIDATIONS,
+  DATABASES,
+  assertDataOptions,
 } from './options.js'
 import { Prompter, bold, cyan, dim } from './prompt.js'
 import { checkForNewer, notifyIfStale, selfVersion } from './stale.js'
 import { agentsOptions, agentsSection } from './agents.js'
 import * as t from './templates.js'
+import * as d from './database.js'
 import { setUpShadcn } from './shadcn.js'
 import { createFromKit, resolveKit } from './kit.js'
 import { STARTER_ICONS } from './icons.js'
@@ -141,6 +145,7 @@ if (options.git) {
 }
 
 let installed = false
+let migrated = false
 
 if (options.install) {
   stdout.write(`\n${dim('Installing dependencies…')}\n`)
@@ -162,6 +167,13 @@ if (options.install) {
           : ''),
     )
   }
+}
+
+// The first migration, written by the drizzle-kit the app has just installed,
+// from the schema it has just been given: a copy kept here would be one more
+// thing to fall behind both.
+if (installed && d.hasDatabase(options)) {
+  migrated = run(options.host === 'node' ? 'npm' : 'bun', ['run', 'db:generate'], options.dir)
 }
 
 if (options.shadcn)
@@ -200,6 +212,8 @@ async function collect(): Promise<Options> {
       pwa: flags.pwa ?? false,
       csp: flags.csp ?? true,
       shadcn: flags.shadcn ?? false,
+      db: flags.db ?? 'none',
+      auth: flags.auth ?? false,
       sourceDir: flags.sourceDir ?? 'src',
       install: flags.install ?? true,
       git: flags.git ?? true,
@@ -238,6 +252,15 @@ async function collect(): Promise<Options> {
       validation === 'none'
         ? false
         : (flags.env ?? (await p.confirm('Typed environment variables (@t3-oss/env-core)', true)))
+    // Neither on Workers, where a database is a binding; a flag for one there
+    // is refused below. `--auth` alone still has to say which database.
+    const asksData = host !== 'worker'
+    const db =
+      flags.db ??
+      (asksData
+        ? await p.select('Database', flags.auth ? DATABASES.filter((d) => d.value !== 'none') : DATABASES)
+        : 'none')
+    const auth = flags.auth ?? (asksData && db !== 'none' ? await p.confirm('Sign-in with Better Auth', true) : false)
     // No by default: a service worker outlives the code that installed it.
     const pwa = flags.pwa ?? (await p.confirm('Installable app - works offline, adds to the home screen', false))
     // Yes by default: a new app has no inline code the policy would refuse.
@@ -255,6 +278,8 @@ async function collect(): Promise<Options> {
       pwa,
       csp,
       shadcn,
+      db,
+      auth,
       sourceDir: flags.sourceDir ?? 'src',
       install: flags.install ?? (await p.confirm('Install dependencies now', true)),
       git: flags.git ?? true,
@@ -270,6 +295,7 @@ function write(o: Options): void {
   // generated source, and the directory decides where that source lands.
   assertUsableName(o.name)
   assertInsideCwd(o.dir, process.cwd())
+  assertDataOptions(o)
 
   // An existing directory is fine; an existing *app* is not. Overwriting
   // someone's package.json to scaffold over it is not recoverable.
@@ -293,7 +319,7 @@ function write(o: Options): void {
     ['AGENTS.md', agentsSection(agentsOptions(o))],
     // The client every action and query is built from, so the check is there
     // before the first.
-    [`${o.sourceDir}/lib/action-client.ts`, t.actionClient()],
+    [`${o.sourceDir}/lib/action-client.ts`, t.actionClient(o)],
     ['.mcp.json', t.mcp(o)],
     [`${o.sourceDir}/app/layout.tsx`, t.layout(o)],
     [`${o.sourceDir}/app/page.tsx`, t.page(o)],
@@ -313,7 +339,18 @@ function write(o: Options): void {
   if (o.env) {
     files.push([`${o.sourceDir}/env.ts`, t.env(o)])
     files.push([`${o.sourceDir}/instrumentation.ts`, t.instrumentation(o)])
-    files.push(['.env.example', t.envExample])
+  }
+  if (o.env || d.hasDatabase(o)) files.push(['.env.example', t.envExample(o)])
+  if (d.hasDatabase(o)) {
+    files.push(['drizzle.config.ts', d.drizzleConfig(o)])
+    files.push([`${o.sourceDir}/lib/database/index.ts`, d.database(o)])
+    files.push([`${o.sourceDir}/lib/database/schema.ts`, d.databaseSchema(o)])
+    if (o.db === 'postgres') files.push([`${o.sourceDir}/commands/migrate.ts`, d.migrateCommand])
+    files.push(['.env', d.dotEnv(o, () => randomBytes(32).toString('base64url'))])
+  }
+  if (o.auth) {
+    files.push([`${o.sourceDir}/lib/auth.ts`, d.auth(o)])
+    files.push([`${o.sourceDir}/app/api/auth/[...all]/route.ts`, d.authRoute])
   }
   if (o.lint) files.push(['.oxlintrc.json', t.oxlintConfig(o)])
   // Installable: the manifest, the page a navigation with no network lands on,
@@ -379,6 +416,8 @@ function report(o: Options): void {
   const steps = [
     `cd ${relativeish(o.dir)}`,
     ...(o.install ? [] : [o.host === 'node' ? 'npm install' : 'bun install']),
+    ...(d.hasDatabase(o) && !migrated ? [`${pm} db:generate`] : []),
+    ...(o.db === 'postgres' ? [`${pm} db:migrate`] : []),
     // dev first: it is what someone wants next, and it needs no build.
     `${pm} dev`,
     `${pm} build`,
@@ -391,6 +430,19 @@ function report(o: Options): void {
   stdout.write(
     `\n${dim(`Pages live in ${o.sourceDir}/app. Where it deploys is the Nitro preset in vite.config.ts.`)}\n\n`,
   )
+
+  if (o.db === 'postgres') {
+    stdout.write(`${bold('Postgres.')} DATABASE_URL in .env names the database; create it before db:migrate.\n\n`)
+  }
+
+  if (o.auth) {
+    stdout.write(
+      `${bold('Better Auth')} is set up in ${o.sourceDir}/lib/auth.ts. There are no login pages yet:\n` +
+        dim(
+          '  https://docs.rsc-kit.dev/guides/authentication shows how to write them, and --kit js has them made.\n\n',
+        ),
+    )
+  }
 
   if (o.pwa) {
     stdout.write(

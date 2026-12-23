@@ -5,6 +5,7 @@
 // layout — and a template directory would need one copy per combination.
 
 import type { Compiler, Host, Options } from './options.js'
+import { databaseDependencies, databaseScripts, hasDatabase, variableLines, variables } from './database.js'
 
 const PORT = 3000
 
@@ -77,7 +78,7 @@ export function scripts(o: Options): Record<string, string> {
           deploy: 'vite build && nitro deploy --prebuilt',
         }
       : {
-          start: `${o.host === 'node' ? 'node' : 'bun'} .output/server/index.mjs`,
+          start: `${o.host === 'node' ? `node${envFile(o)}` : 'bun'} .output/server/index.mjs`,
           // Bun only, and only because serveStatic: 'inline' is set in the vite
           // config. Without that the binary compiles, serves pages, and 404s
           // every asset — the static path resolves into Bun's virtual
@@ -118,10 +119,18 @@ export function scripts(o: Options): Record<string, string> {
     // typecheck run without one read the last start's - a route added since
     // was not a Route yet.
     typecheck: 'rsc-kit-typegen && tsc --noEmit',
+    ...databaseScripts(o),
     ...lintScripts(o),
     ...testScripts(o),
   }
 }
+
+/**
+ * Bun reads .env by itself and Node only when told to. An app with a database
+ * is written with a .env, and `npm start` without it answers "DATABASE_URL is
+ * missing" beside a file that has it.
+ */
+const envFile = (o: Options): string => (hasDatabase(o) ? ' --env-file-if-exists=.env' : '')
 
 /** Over the source directory. */
 function lintScripts(o: Options): Record<string, string> {
@@ -134,7 +143,7 @@ function lintScripts(o: Options): Record<string, string> {
 }
 
 function testScripts(o: Options): Record<string, string> {
-  const test = o.host === 'node' ? 'node --test "tests/**/*.test.ts"' : 'bun test tests'
+  const test = o.host === 'node' ? `node${envFile(o)} --test "tests/**/*.test.ts"` : 'bun test tests'
 
   return {
     test,
@@ -213,6 +222,11 @@ export function packageJson(o: Options): string {
   if (o.validation === 'valibot') deps['valibot'] = '^1.0.0'
   if (o.validation === 'arktype') deps['arktype'] = '^2.1.0'
   if (o.env) deps['@t3-oss/env-core'] = '^0.13.0'
+
+  const data = databaseDependencies(o)
+
+  Object.assign(deps, data.deps)
+  Object.assign(dev, data.dev)
 
   // The welcome page's display face, imported by its welcome.css. Delete the
   // page and this goes with it.
@@ -1120,8 +1134,11 @@ export const styles = `@import 'tailwindcss';
 
 ${SOURCE}`
 
-export function gitignore(_o: { host: string; sourceDir?: string }): string {
-  return gitignoreLines
+export function gitignore(o: { host: string; sourceDir?: string; db?: Options['db'] }): string {
+  return (
+    gitignoreLines +
+    (o.db === 'sqlite' ? '\n# The database itself; its migrations are committed.\ndatabase/*.sqlite*\n' : '')
+  )
 }
 
 const gitignoreLines = `node_modules
@@ -1640,16 +1657,59 @@ not render.
     ${o.sourceDir}/app/styles.css     imported by the layout
     ${o.sourceDir}/components/        client components ("use client")
     ${o.sourceDir}/lib/               shared modules, and the action client
-
+${dataReadme(o)}
 A directory with a \`page.tsx\` is a route, so \`${o.sourceDir}/app/about/page.tsx\` is
 \`/about\` with nothing to register. \`[slug]\` is a parameter, and
 \`middleware.ts\` runs before anything at or below it renders; its default export is one
 check or a list of them, run in order and stopping at the first refusal.
 
-\`.rsc-kit/\` is the build's: the route types that make \`href\` checkable, and
+${dataSection(o, pm)}\`.rsc-kit/\` is the build's: the route types that make \`href\` checkable, and
 the ambient declarations. Rewritten every build, and gitignored.
 
 Docs: https://docs.rsc-kit.dev
+`
+}
+
+/** The rows "Where things go" gains with a database. */
+function dataReadme(o: Options): string {
+  if (!hasDatabase(o)) return ''
+
+  return `    ${o.sourceDir}/lib/database/      the database and its schema (Drizzle)
+${o.auth ? `    ${o.sourceDir}/lib/auth.ts        Better Auth, and currentUser()\n` : ''}    database/migrations/   the SQL, written by db:generate
+`
+}
+
+/** What a database asks of whoever runs or deploys the app. */
+function dataSection(o: Options, pm: string): string {
+  if (!hasDatabase(o)) return ''
+
+  const command = o.host === 'bun' ? './dist/app migrate' : 'node .output/server/commands.mjs migrate'
+
+  return `## The database
+
+After a change to \`${o.sourceDir}/lib/database/schema.ts\`:
+
+\`\`\`sh
+${pm} db:generate   # writes the SQL into database/migrations
+${o.db === 'postgres' ? `${pm} db:migrate    # applies it\n` : ''}\`\`\`
+
+${
+  o.db === 'postgres'
+    ? `When deploying, run \`${command}\` before the new version starts. It
+reads \`database/migrations\` from the directory it runs in, so deploy that
+folder with the app.`
+    : `The app applies new migrations when it opens the database. It reads
+\`database/migrations\` from the directory it runs in, so deploy that folder
+with the app, and keep \`DATABASE_FILE\` on a disk that outlives a deploy.`
+}
+
+\`.env\` was written for this machine and is not committed. Another machine
+starts from \`.env.example\`.${
+    o.env || o.auth
+      ? ' A build with no variables set needs\n\`SKIP_ENV_VALIDATION=1\`; never set it for the server.'
+      : ''
+  }
+
 `
 }
 
@@ -1682,6 +1742,7 @@ export function env(o: Options): string {
       opt: "type(\"'development' | 'production' | 'test' | undefined\")",
     },
   }[o.validation === 'none' ? 'zod' : o.validation]
+  const own = variables(o)
 
   return `${lib.imp}
 import { createEnv } from '@t3-oss/env-core'
@@ -1707,8 +1768,11 @@ const values: Record<string, string | undefined> = { ...processEnv, ...import.me
 export const env = createEnv({
   server: {
     NODE_ENV: ${lib.opt},
-    // DATABASE_URL: ${lib.url},
-    // SESSION_SECRET: ${lib.str},
+${
+  own.length > 0
+    ? own.map((v) => `    ${v.name}: ${lib[v.kind]},`).join('\n')
+    : `    // DATABASE_URL: ${lib.url},\n    // SESSION_SECRET: ${lib.str},`
+}
   },
   clientPrefix: 'VITE_',
   client: {
@@ -1721,7 +1785,9 @@ export const env = createEnv({
   onValidationError(issues) {
     console.error('Invalid environment variables:', issues)
 
-    const names = [...new Set(issues.map((issue) => String(issue.path?.[0])))]
+    const names = [
+      ...new Set(issues.map(({ path: [first] = [] }) => String(typeof first === 'object' ? first.key : first))),
+    ]
     const said = names.map((name) => \`\${name} is \${values[name] ? 'not valid' : 'missing'}\`)
 
     throw new Error(\`Invalid environment variables: \${said.join(', ')}\`)
@@ -1763,16 +1829,14 @@ export async function register() {}
 }
 
 /** The example beside it - the one file that is committed. */
-export const envExample = `# Copy to .env and fill in. Server variables never reach the browser;
-# a browser-readable one starts with VITE_. The schema is src/env.ts.
+export const envExample = (o: Options): string => `# Copy to .env and fill in. Server variables never reach the browser;
+# a browser-readable one starts with VITE_.${o.env ? ` The schema is ${o.sourceDir}/env.ts.` : ''}
 #
 # Not NODE_ENV. Vite sets it - development under \`vite\`, production under
 # \`vite build\` - and a value written here overrides that: NODE_ENV=development
 # in .env makes a production build emit React's development JSX runtime,
 # which the production server does not have, and every page fails to render.
-# DATABASE_URL=
-# SESSION_SECRET=
-# VITE_SITE_URL=
+${hasDatabase(o) ? '\n' + variableLines(variables(o), true) : '# DATABASE_URL=\n# SESSION_SECRET=\n'}# VITE_SITE_URL=
 `
 
 /**
@@ -1780,11 +1844,11 @@ export const envExample = `# Copy to .env and fill in. Server variables never re
  * actions are JavaScript. One place for the check, so a new action cannot be
  * written without it.
  */
-export function actionClient(): string {
+export function actionClient(o: Pick<Options, 'auth'> = {}): string {
   return `'use server'
 
 import { createActionClient, refuse } from '@rsc-kit/core/action'
-
+${o.auth ? "import { currentUser } from './auth'\n" : ''}
 // Every action and query in this app is built from one of these clients, so
 // the check runs before the body and cannot be forgotten:
 //
@@ -1809,7 +1873,10 @@ export const authedClient = client.use(async ({ next }) => {
 
   return next({ ctx: { user } })
 })
-
+${
+  o.auth
+    ? ''
+    : `
 /**
  * Who is calling - connect this to your session: read its cookie with
  * cookies() from '@rsc-kit/core/request', and look the user up. Until then
@@ -1819,4 +1886,5 @@ async function currentUser(): Promise<{ id: string } | null> {
   return null
 }
 `
+}`
 }

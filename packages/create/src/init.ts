@@ -706,6 +706,16 @@ export async function runInit(args: string[]): Promise<void> {
   }
 
   const flags = parseArgs(args)
+
+  // An app that exists has its own database, or its own reasons not to.
+  if ((flags.db !== undefined && flags.db !== 'none') || flags.auth) {
+    stdout.write(
+      `\n${bold('Not set up.')} --db and --auth are for a new app. In one you have, follow\n` +
+        `  https://docs.rsc-kit.dev/guides/authentication\n\n`,
+    )
+    exit(1)
+  }
+
   const found = detect(dir)
   const unattended = flags.yes === true || flags.host !== undefined
 

@@ -39,6 +39,8 @@ bun create rsc-kit@latest my-app --host=bun --compiler=oxc --tailwind
 | `--lint`, `--no-lint` | Include oxlint. |
 | `--validation=zod\|valibot\|arktype\|none` | The schema library forms, actions and env use. |
 | `--env`, `--no-env` | Typed environment variables. |
+| `--db=sqlite\|postgres\|none` | A database, through Drizzle. Bun and Node. Off by default. |
+| `--auth`, `--no-auth` | Better Auth, in that database. Needs `--db`. See below. |
 | `--pwa`, `--no-pwa` | Installable: offline, a manifest and starter icons. Off by default. |
 | `--csp`, `--no-csp` | A [Content Security Policy](/guides/content-security-policy) on every page. On by default. |
 | `--shadcn` | shadcn/ui, set up for RSC. Needs Tailwind. See below. |
@@ -67,6 +69,27 @@ Use `--yes`, not `-y`, with `bun create`: Bun reads `-y` as its own flag and
 refuses it. `bunx create-rsc-kit my-app -y` accepts either.
 
 What comes out builds, prerenders, typechecks and serves before you edit it.
+
+### With a database and sign-in
+
+```sh
+bun create rsc-kit@latest my-app --db=postgres --auth
+```
+
+`--db` sets up [Drizzle](https://orm.drizzle.team): `src/lib/database/`, a
+schema and its first migration. SQLite uses the driver built into Bun or Node;
+Postgres uses `pg`. SQLite migrates when the app opens it. For Postgres, create
+the database named in `.env`, then run `db:migrate`; a deployed app has a
+`migrate` [command](/guides/commands/).
+
+`--auth` adds [Better Auth](/guides/authentication) with its tables in that
+schema, its endpoints under `/api/auth`, and `currentUser()` in
+`src/lib/auth.ts`. It writes a `.env` with a secret of its own. The login pages are
+yours to write; `bun create rsc-kit@latest my-app --kit js` starts from an app
+that has them made.
+
+Neither is set up for Cloudflare Workers, or by `rsc-kit init` in an app you
+already have.
 
 The rest of this page is for adding rsc-kit to an app you already have.
 
@@ -354,7 +377,9 @@ export const env = createEnv({
   emptyStringAsUndefined: true,
   onValidationError(issues) {
     console.error(issues);
-    const names = [...new Set(issues.map((issue) => String(issue.path?.[0])))];
+    const names = [
+      ...new Set(issues.map(({ path: [first] = [] }) => String(typeof first === 'object' ? first.key : first))),
+    ];
     throw new Error(`Missing or not valid in the environment: ${names.join(', ')}`);
   },
 });

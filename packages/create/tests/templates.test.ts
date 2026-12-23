@@ -613,10 +613,10 @@ describe('validation and env', () => {
     // Every variable except NODE_ENV. Vite sets that one, and a .env that
     // sets it to development turns `vite build` into a development build
     // whose JSX runtime the production server does not have.
-    expect(t.envExample).not.toMatch(/^NODE_ENV=/m)
-    expect(t.envExample).toContain('Not NODE_ENV')
-    expect(t.envExample).toContain('# DATABASE_URL=')
-    expect(t.envExample).toContain('# VITE_SITE_URL=')
+    expect(t.envExample(app({ env: true }))).not.toMatch(/^NODE_ENV=/m)
+    expect(t.envExample(app({ env: true }))).toContain('Not NODE_ENV')
+    expect(t.envExample(app({ env: true }))).toContain('# DATABASE_URL=')
+    expect(t.envExample(app({ env: true }))).toContain('# VITE_SITE_URL=')
   })
 })
 

@@ -1292,6 +1292,8 @@ is a route, not a page - and a navigation or fetch() gets the page as always.
 **Signing in**: rsc-kit has NO LOGIN OF ITS OWN - bring a library. Sign-in is
 a <Form> posting to a public server action, never a client fetch, and needs no
 CSRF token (a cross-site POST is refused by Sec-Fetch-Site).
+- A NEW app: create-rsc-kit --db=sqlite|postgres --auth writes the Better Auth
+  setup below (Drizzle); only the pages and actions are left to write.
 - Better Auth: betterAuth({ database, emailAndPassword: { enabled: true },
   plugins: [...theirs, rscKitCookies()] }) with rscKitCookies from
   @rsc-kit/core/better-auth, LISTED LAST - it puts the cookies auth.api sets on
@@ -1844,6 +1846,11 @@ app loads needs its origin in extend: { 'script-src': ... }, or --no-csp.
 The tsconfig has noUncheckedIndexedAccess: list[0] and record[key] are
 T | undefined. Copied code that fails only on that can turn it off in
 tsconfig.json while it is moved, and back on after.
+--db=sqlite|postgres (Drizzle, in src/lib/database: db(), schema.ts, a first
+migration; bun and node hosts only) and --auth (Better Auth on that database:
+src/lib/auth.ts with auth and currentUser(), /api/auth mounted, a .env with a
+secret; NEEDS --db; no login page is written). After a schema change:
+db:generate, and on Postgres db:migrate. SQLite migrates as the app opens it.
 
 ORDER: scaffold -> copy src/app -> fix imports -> build (it typechecks first,
 so a Link to a route that does not exist fails here) and READ the output: a
@@ -2603,7 +2610,9 @@ export const env = createEnv({
   // The names go in the error: env-core's own says only "Invalid environment variables".
   onValidationError(issues) {
     console.error(issues)
-    const names = [...new Set(issues.map((issue) => String(issue.path?.[0])))]
+    const names = [
+      ...new Set(issues.map(({ path: [first] = [] }) => String(typeof first === 'object' ? first.key : first))),
+    ]
     throw new Error(\`Missing or not valid in the environment: \${names.join(', ')}\`)
   },
 })

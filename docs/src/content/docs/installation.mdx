@@ -82,6 +82,12 @@ Postgres uses `pg`. SQLite migrates when the app opens it. For Postgres, create
 the database named in `.env`, then run `db:migrate`; a deployed app has a
 `migrate` [command](/guides/commands/).
 
+On Postgres, a built server that cannot reach the database stops at startup, so
+a wrong `DATABASE_URL` fails the deploy rather than a visitor. A build runs the
+same check: where it has no database, set `SKIP_ENV_VALIDATION=1`. Both
+databases are closed when the server stops. The code is in
+[`src/instrumentation.ts`](/guides/instrumentation/).
+
 `--auth` adds [Better Auth](/guides/authentication) with its tables in that
 schema, its endpoints under `/api/auth`, and `currentUser()` in
 `src/lib/auth.ts`. It writes a `.env` with a secret of its own. The login pages are

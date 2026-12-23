@@ -338,8 +338,8 @@ function write(o: Options): void {
   if (o.tailwind) files.push([`${o.sourceDir}/app/styles.css`, t.styles])
   if (o.env) {
     files.push([`${o.sourceDir}/env.ts`, t.env(o)])
-    files.push([`${o.sourceDir}/instrumentation.ts`, t.instrumentation(o)])
   }
+  if (o.env || d.hasDatabase(o)) files.push([`${o.sourceDir}/instrumentation.ts`, t.instrumentation(o)])
   if (o.env || d.hasDatabase(o)) files.push(['.env.example', t.envExample(o)])
   if (d.hasDatabase(o)) {
     files.push(['drizzle.config.ts', d.drizzleConfig(o)])

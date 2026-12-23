@@ -1703,8 +1703,8 @@ with the app, and keep \`DATABASE_FILE\` on a disk that outlives a deploy.`
 
 \`.env\` was written for this machine and is not committed. Another machine
 starts from \`.env.example\`.${
-    o.env || o.auth
-      ? ' A build with no variables set needs\n\`SKIP_ENV_VALIDATION=1\`; never set it for the server.'
+    o.env || o.auth || o.db === 'postgres'
+      ? ` A build with no variables set${o.db === 'postgres' ? ', or no database to reach,' : ''} needs\n\`SKIP_ENV_VALIDATION=1\`; never set it for the server.`
       : ''
   }
 
@@ -1807,23 +1807,50 @@ ${
  * page module and awaits register() before the first request, so a server
  * with a bad environment does not start. Next names the file the same.
  */
-export function instrumentation(_o: Options): string {
+export function instrumentation(o: Options): string {
+  const data = hasDatabase(o)
+  const postgres = o.db === 'postgres'
+
   return `// Runs once, before anything else: on a server at startup, on a Worker
 // when its first request arrives. The entry imports this file first, so a
 // package configured here is configured before any page module evaluates.
-//
+${
+  o.env
+    ? `//
 // env.ts validates on import. Importing it here means a missing variable
 // stops the server from starting rather than reaching a visitor as a page
 // that fails three calls later.
 import './env'
-
-// Anything asynchronous the app needs before its first request - warming a
+`
+    : ''
+}${data ? `import { closeDb${postgres ? ', ping' : ''} } from './lib/database'\n` : ''}
+${
+  postgres
+    ? `// The first render waits for this. A built server that cannot reach the
+// database stops here, so a wrong DATABASE_URL fails the deploy and not a
+// visitor. The build runs it too: one with no database sets
+// SKIP_ENV_VALIDATION=1.
+export async function register() {
+  if (!process.env.SKIP_ENV_VALIDATION) await ping()
+}
+`
+    : `// Anything asynchronous the app needs before its first request - warming a
 // connection, checking a migration - goes here. The first render waits for
 // it. Read environment inside this function, not at the top of the module,
 // if the app deploys to a Worker: a binding is only readable once a request
 // has arrived.
 export async function register() {}
 `
+}${
+    data
+      ? `
+// Called as a built server stops, once the requests in flight are answered.
+export async function shutdown() {
+  ${postgres ? 'await ' : ''}closeDb()
+}
+`
+      : ''
+  }`
 }
 
 /** The example beside it - the one file that is committed. */

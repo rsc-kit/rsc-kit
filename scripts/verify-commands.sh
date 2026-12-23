@@ -104,6 +104,13 @@ commands() {
   RSC_EXAMPLE_BAD_ENV=1 check "a command with register() and a bad environment fails, and says why" 1 'RSC_EXAMPLE_BAD_ENV' "${run[@]}" seed
 
   # A worker: told to stop, it stops, and the process exits 0.
+  # Emptied here, not by the redirect: that happens in the background process, a
+  # moment after this one goes on, and the loops below read the log of the build
+  # before - "ready" at once, and a stop that arrived before the program had run.
+  : > "$work/work.log"
+  : > "$work/early.log"
+  : > "$work/register.log"
+
   "${run[@]}" work > "$work/work.log" 2>&1 &
   local pid=$!
 

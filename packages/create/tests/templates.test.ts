@@ -571,6 +571,8 @@ describe('validation and env', () => {
     for (const source of [zod, valibot, arktype]) {
       expect(source).toContain('createEnv')
       expect(source).toContain("clientPrefix: 'VITE_'")
+      // One list: what is validated is what import.meta.env is typed with.
+      expect(source).toContain('interface ImportMetaEnv extends Record<keyof typeof client, string> {}')
       expect(source).toContain('emptyStringAsUndefined: true')
       // The build renders pages, so it runs the bootstrap and with it the
       // schema; a build machine without the variables needs a way through.
@@ -583,6 +585,7 @@ describe('validation and env', () => {
       .env(app({ validation: 'zod', env: true }))
       .replace(/^import .*$/gm, '')
       .replace(/server: \{[\s\S]*?\n  \},/, '')
+      .replace(/declare global \{[\s\S]*?\n\}/, '')
       .replace('...import.meta.env', "...{ APP_URL: 'a-secret' }")
       .replace('export const env =', 'return')
     const js = new Bun.Transpiler({ loader: 'ts' }).transformSync(`function run(createEnv: any) {${source}}`)

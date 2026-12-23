@@ -1699,6 +1699,11 @@ import { createEnv } from '@t3-oss/env-core'
 // string. The value is still checked here, when the server starts.
 const processEnv: Record<string, string | undefined> = typeof process === 'undefined' ? {} : process.env
 
+// process is the server's. import.meta.env is merged in for the VITE_ ones,
+// which Vite fills - and so the file does not throw if a client component
+// imports it anyway.
+const values: Record<string, string | undefined> = { ...processEnv, ...import.meta.env }
+
 export const env = createEnv({
   server: {
     NODE_ENV: ${lib.opt},
@@ -1709,11 +1714,18 @@ export const env = createEnv({
   client: {
     // VITE_SITE_URL: ${lib.url},
   },
-  // process is the server's. import.meta.env is merged in for the VITE_
-  // ones, which Vite fills - and so the file does not throw if a client
-  // component imports it anyway.
-  runtimeEnv: { ...processEnv, ...import.meta.env },
+  runtimeEnv: values,
   emptyStringAsUndefined: true,
+  // The names go in the error, so the error page says them too; what is wrong
+  // with each is in the terminal. Never the values: some are secrets.
+  onValidationError(issues) {
+    console.error('Invalid environment variables:', issues)
+
+    const names = [...new Set(issues.map((issue) => String(issue.path?.[0])))]
+    const said = names.map((name) => \`\${name} is \${values[name] ? 'not valid' : 'missing'}\`)
+
+    throw new Error(\`Invalid environment variables: \${said.join(', ')}\`)
+  },
   // A build machine without the production variables: SKIP_ENV_VALIDATION=1
   // builds anyway, and the server that runs the build validates at startup.
   skipValidation: !!processEnv.SKIP_ENV_VALIDATION,

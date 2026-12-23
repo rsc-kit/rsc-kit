@@ -1339,6 +1339,11 @@ const FACTS: Fact[] = [
     recipe: /title="src\/lib\/action-client\.ts"/,
     guide: /title="src\/lib\/action-client\.ts"/,
   },
+  {
+    fact: "env.ts names the variables in the error it throws, which env-core's own does not",
+    recipe: /onValidationError\(issues\)[\s\S]*names\.join/,
+    guide: /`onValidationError` puts the variables' names in the error/,
+  },
 ]
 
 describe('what agents are told', () => {

@@ -1355,6 +1355,12 @@ const FACTS: Fact[] = [
     guide: /title="src\/lib\/action-client\.ts"/,
   },
   {
+    fact: 'import.meta.env is typed from the client list in env.ts, so there is no second list in a vite-env.d.ts',
+    recipe: /interface ImportMetaEnv extends Record<keyof typeof client, string>[\s\S]*no vite-env\.d\.ts beside it/,
+    guide:
+      /interface ImportMetaEnv extends Record<keyof typeof client, string>[\s\S]*types it there from the same list/,
+  },
+  {
     fact: "env.ts names the variables in the error it throws, which env-core's own does not",
     recipe: /onValidationError\(issues\)[\s\S]*names\.join/,
     guide: /`onValidationError` puts the variables' names in the error/,

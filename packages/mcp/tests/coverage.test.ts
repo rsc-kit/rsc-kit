@@ -883,8 +883,8 @@ const FACTS: Fact[] = [
     guide: /answered \*\*403\*\* before your handler runs/,
   },
   {
-    fact: 'nitro is pinned exactly to 3.0.261221-rc; 3.0.261211-rc is the oldest rsc-kit runs on, and an older one stops the build',
-    recipe: /"nitro": "3\.0\.261221-rc"[\s\S]*The OLDEST\nrsc-kit runs on is 3\.0\.261211-rc/,
+    fact: 'nitro is pinned exactly to 3.0.26122300; 3.0.261211-rc is the oldest rsc-kit runs on, and an older one stops the build',
+    recipe: /"nitro": "3\.0\.26122300"[\s\S]*The OLDEST\nrsc-kit runs on is 3\.0\.261211-rc/,
     guide: /The oldest rsc-kit runs on is `3\.0\.261211-rc`/,
   },
   {

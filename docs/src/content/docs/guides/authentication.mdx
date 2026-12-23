@@ -42,6 +42,27 @@ export const currentSession = cache(async () =>
 export const currentUser = async () => (await currentSession())?.user ?? null;
 ```
 
+### With Drizzle, Prisma or MongoDB
+
+With one of Better Auth's adapters, import `betterAuth` from
+`better-auth/minimal`. It is the same function without Kysely, which Better
+Auth needs only for a database connection handed to it directly:
+
+```ts title="src/auth.ts"
+import { betterAuth } from 'better-auth/minimal';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+
+export const auth = betterAuth({
+  database: drizzleAdapter(db, { provider: 'pg', schema }),
+  // …
+});
+```
+
+`minimal` cannot run Better Auth's own migrations; the tables are your ORM's to
+migrate.
+
+### Its cookies
+
 A call through `auth.api` returns data, not a response. `rscKitCookies()` puts
 the cookies it sets - a sign-in's session, a sign-out's clearing - on the
 response rsc-kit is building, so an action needs nothing else. Keep it last:

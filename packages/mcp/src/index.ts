@@ -63,7 +63,7 @@ async function rulesFor(
   const body = rules({ host: o.host as 'bun', sourceDir: o.sourceDir, env: Boolean(o.env), pwa: Boolean(o.pwa) }, dir)
   const behind =
     stamp.version && stamp.version !== selfVersion
-      ? `\n\n(AGENTS.md has rsc-kit ${stamp.version}'s rules; these are ${selfVersion}'s. \`bunx rsc-kit agents\` updates it.)`
+      ? `\n\n(AGENTS.md has rsc-kit ${stamp.version}'s rules; these are ${selfVersion}'s. Starting the dev server updates it, or \`bunx rsc-kit agents\`.)`
       : ''
 
   return body + behind

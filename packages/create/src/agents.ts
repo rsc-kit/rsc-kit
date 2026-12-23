@@ -1,11 +1,11 @@
 // The rsc-kit section of an AGENTS.md: the rules an agent follows in an
 // rsc-kit app, kept current with the version that wrote it.
 //
-// The package owns the section and regenerates it on request - `rsc-kit
-// agents` - and git shows the change for review. Everything outside the
+// The package owns the section and regenerates it - the dev server after an
+// upgrade, or `rsc-kit agents` - and git shows the change for review. Everything outside the
 // markers is the app's and is never touched. The start marker records which
 // version wrote the section and the options it was written for, so it can be
-// written again exactly, and the dev server can say when it is behind.
+// written again exactly, and the dev server can tell when it is behind.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

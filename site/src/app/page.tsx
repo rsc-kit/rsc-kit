@@ -115,15 +115,15 @@ function Section({
 const K = ({ children }: { children: React.ReactNode }) => <b className="k">{children}</b>
 const S = ({ children }: { children: React.ReactNode }) => <i className="s">{children}</i>
 const C = ({ children }: { children: React.ReactNode }) => <span className="c">{children}</span>
-// From bench/README.md, re-run on 0.50.0. `shell` is /dynamic-ppr: a
+// From bench/README.md, re-run on 0.71.0. `shell` is /dynamic-ppr: a
 // stored shell, the greeting rendered per visitor.
 const VERSUS_NEXT: [string, string, string, string][] = [
-  ['/static', 'req/s', '16,048', '4,192'],
-  ['', 'js', '0 kB', '171 kB'],
-  ['/shell', 'req/s', '2,365', '831'],
-  ['', 'ttfb p99', '12 ms', '52 ms'],
-  ['', 'js', '89 kB', '171 kB'],
-  ['idle', 'memory', '88 MB', '296 MB'],
+  ['/static', 'req/s', '23,814', '4,162'],
+  ['', 'js', '0 kB', '173 kB'],
+  ['/shell', 'req/s', '2,684', '902'],
+  ['', 'ttfb p99', '18 ms', '31 ms'],
+  ['', 'js', '86 kB', '173 kB'],
+  ['idle', 'memory', '94 MB', '303 MB'],
 ]
 
 const Bad = ({ children }: { children: React.ReactNode }) => <span className="bad">{children}</span>
@@ -172,7 +172,9 @@ export default function Page() {
         </div>
         <div>
           <b>0 kB</b>
-          <span>on a page with nothing to hydrate</span>
+          <span>
+            on a page with nothing to hydrate — <a href="/blog/react-without-javascript">how</a>
+          </span>
         </div>
         <div>
           <b>1 string</b>
@@ -386,8 +388,8 @@ export default function Page() {
       >
         <p>
           For a new React app, start here. Measured against Next 16 on the same two pages, it serves a stored page at
-          nearly four times the rate with none of the JavaScript, and a page rendered per visitor at nearly three times
-          the rate with half of it. Your users never see the framework; they see the page arrive.
+          more than five times the rate with none of the JavaScript, and a page rendered per visitor at nearly three
+          times the rate with half of it. Your users never see the framework; they see the page arrive.
         </p>
         <p>
           It is version {__RSC_KIT_VERSION__}: the API still changes between minor versions, and every change is in the

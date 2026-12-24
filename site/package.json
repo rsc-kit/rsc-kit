@@ -17,7 +17,7 @@
     "@fontsource-variable/fraunces": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/ibm-plex-sans": "^5.3.0",
-    "@rsc-kit/core": "^0.69.0",
+    "@rsc-kit/core": "^0.71.0",
     "react": "^19.2.5",
     "react-dom": "^19.2.5"
   },

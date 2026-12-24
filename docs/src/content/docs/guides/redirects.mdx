@@ -178,6 +178,15 @@ answered without rendering. A static export carries it too:
 ○  /old-pricing   (redirects to /pricing)
 ```
 
+## A trailing slash
+
+A page has one url, without a slash at the end. `/about/` answers a 308 to
+`/about`, query included, so a search engine and a cache never see two copies.
+There is nothing to configure.
+
+A `route.ts` answers both, because the sender of a webhook may not follow a
+redirect. A static export leaves it to whatever serves the files.
+
 ## Don't catch a redirect
 
 `redirect` works by throwing. A `try`/`catch` that swallows everything turns it

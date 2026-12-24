@@ -16,6 +16,7 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { RouteManifest } from './manifest.js'
+import type { ReadObserver } from './request.js'
 import { matchRoute } from './routing.js'
 import { describeRender, type DevRenderFacts } from './devRenderReport.js'
 
@@ -30,6 +31,8 @@ const KEPT = 200
 
 interface Observed {
   reads: string[]
+  /** What the route's middleware read, which a build does not run. */
+  guardReads: string[]
   status: number
   cache: DevRenderFacts['cache']
   finished: boolean
@@ -38,13 +41,49 @@ interface Observed {
 }
 
 const current = new AsyncLocalStorage<Observed>()
-const latest = new Map<string, Observed>()
+const latest = new Map<string, Observed>() /** Set while a route's middleware runs. */
 
-;(globalThis as Record<symbol, unknown>)[Symbol.for('rsc-kit.observed-reads')] = (read: string) => {
+const guarding = new AsyncLocalStorage<true>()
+
+/** The cache()d bodies running, outermost first, each with what it has read. */
+const filling = new AsyncLocalStorage<Set<string>[]>()
+
+/** What each cache()d answer was made from. */
+const madeFrom = new WeakMap<object, Set<string>>()
+
+function note(read: string): void {
+  for (const reads of filling.getStore() ?? []) reads.add(read)
+
   const observed = current.getStore()
 
-  if (observed && !observed.reads.includes(read)) observed.reads.push(read)
+  if (!observed) return
+
+  const list = guarding.getStore() ? observed.guardReads : observed.reads
+
+  if (!list.includes(read)) list.push(read)
 }
+
+const observer: ReadObserver = Object.assign(note, {
+  asGuard: <T>(run: () => T): T => guarding.run(true, run),
+  fill<T>(answer: object, run: () => T): T {
+    const reads = new Set<string>()
+
+    madeFrom.set(answer, reads)
+
+    return filling.run([...(filling.getStore() ?? []), reads], run)
+  },
+  reuse(answer: object, asker: string | null): void {
+    // The accessor, and who asked this time: the first to ask is not why
+    // this one is not stored.
+    for (const read of madeFrom.get(answer) ?? []) {
+      const accessor = read.replace(/ in .*$/, '')
+
+      note(asker ? `${accessor} in ${asker}` : accessor)
+    }
+  },
+})
+
+;(globalThis as Record<symbol, unknown>)[Symbol.for('rsc-kit.observed-reads')] = observer
 
 /** The path a render is remembered under: no query, no trailing slash. */
 export function pathOf(pathname: string): string {
@@ -81,7 +120,15 @@ export async function observeRender(
 
   let finish = () => {}
   const done = new Promise<void>((resolve) => (finish = resolve))
-  const observed: Observed = { reads: [], status: 0, cache: null, finished: false, done, finish: () => {} }
+  const observed: Observed = {
+    reads: [],
+    guardReads: [],
+    status: 0,
+    cache: null,
+    finished: false,
+    done,
+    finish: () => {},
+  }
 
   observed.finish = () => {
     observed.finished = true
@@ -136,10 +183,12 @@ async function answer(url: URL, manifest: RouteManifest): Promise<Response> {
           component: route.component,
           revalidate: route.revalidate,
           ...(route.prerender === false ? { prerender: false as const } : {}),
+          guarded: (route.middleware?.length ?? 0) > 0,
           unlisted: route.segments.some((segment) => segment.type !== 'static') && !route.staticParams,
         }
       : null,
     reads: observed?.reads ?? [],
+    guardReads: observed?.guardReads ?? [],
     cache: observed?.cache ?? null,
     status: observed?.status ?? 0,
     streaming: observed ? !observed.finished : false,

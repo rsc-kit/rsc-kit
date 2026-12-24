@@ -23,8 +23,11 @@ const CSS = `
 :host { all: initial; position: fixed; right: 12px; bottom: 12px; z-index: 99998; }
 .badge { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: #e5e7eb; background: #111827;
   border: 1px solid #374151; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.3); max-width: min(420px, calc(100vw - 24px)); }
-button.toggle { all: unset; cursor: pointer; display: flex; gap: 6px; align-items: center; padding: 4px 9px; white-space: nowrap; }
-button.toggle:focus-visible { outline: 2px solid #60a5fa; border-radius: 8px; }
+.head { display: flex; align-items: center; justify-content: space-between; }
+button.toggle { all: unset; flex: 1; cursor: pointer; display: flex; gap: 6px; align-items: center; padding: 4px 9px; white-space: nowrap; }
+button.close { all: unset; cursor: pointer; padding: 4px 10px; color: #9ca3af; font-size: 14px; line-height: 1; }
+button.close:hover { color: #e5e7eb; }
+button.toggle:focus-visible, button.close:focus-visible { outline: 2px solid #60a5fa; border-radius: 8px; }
 .mark { color: #93c5fd; }
 .panel { padding: 2px 10px 9px; border-top: 1px solid #374151; max-height: 50vh; overflow: auto; user-select: text; }
 .panel p { margin: 6px 0; }
@@ -64,6 +67,7 @@ function element<K extends keyof HTMLElementTagNameMap>(
 /** The badge's contents for a report: the button, and the panel when open. */
 function render(root: ShadowRoot, report: DevRenderReport, open: boolean, toggle: () => void): void {
   const box = element('div', 'badge')
+  const head = element('div', 'head')
   const button = element('button', 'toggle')
 
   button.type = 'button'
@@ -71,9 +75,18 @@ function render(root: ShadowRoot, report: DevRenderReport, open: boolean, toggle
   button.title = open ? 'Hide how this page is rendered' : 'How this page is rendered in production'
   button.append(element('span', 'mark', report.mark || '•'), element('span', 'label', report.label))
   button.addEventListener('click', toggle)
-  box.append(button)
+  head.append(button)
+  box.append(head)
 
   if (open) {
+    const close = element('button', 'close', '×')
+
+    close.type = 'button'
+    close.title = 'Close'
+    close.setAttribute('aria-label', 'Close')
+    close.addEventListener('click', toggle)
+    head.append(close)
+
     const panel = element('div', 'panel')
     const list = element('ul', 'reasons')
 
@@ -122,10 +135,34 @@ export function installDevRenderOverlay(): void {
   }
 
   function toggle(): void {
+    // Drawing replaces the button that was pressed; the one in its place takes
+    // the focus, if the badge had it.
+    const focused = root.activeElement !== null
+
     open = !open
     writeOpen(open)
     draw()
+
+    if (focused) root.querySelector<HTMLElement>('button.toggle')?.focus()
   }
+
+  // Closed as any popover is: a press outside it, or Escape. Watched on the way
+  // down, so a page that stops the event does not hold the panel open, and
+  // never stopped here, so the press still does what it was for.
+  window.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (open && !event.composedPath().includes(host)) toggle()
+    },
+    true,
+  )
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (open && event.key === 'Escape') toggle()
+    },
+    true,
+  )
 
   const ask = async () => {
     const mine = ++asking

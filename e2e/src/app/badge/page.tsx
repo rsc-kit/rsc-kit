@@ -6,6 +6,7 @@ export default function BadgePage() {
     <main>
       <h1>Badge</h1>
       <Link href="/badge/visitor">Visitor</Link>
+      <Link href="/badge/guarded">Guarded</Link>
     </main>
   )
 }

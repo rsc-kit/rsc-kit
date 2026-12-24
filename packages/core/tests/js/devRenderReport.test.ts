@@ -7,7 +7,8 @@
 import { describe, expect, test } from 'bun:test'
 import { describeRender, readReason, type DevRenderFacts } from '../../src/devRenderReport'
 import { cacheVerdict, observeRender, pathOf } from '../../src/devRenders'
-import { connection, cookies, prefetching, searchParams, withRequest } from '../../src/request'
+import { cache, withCache } from '../../src/cache'
+import { asGuard, connection, cookies, prefetching, searchParams, withRequest } from '../../src/request'
 import type { RouteManifest } from '../../src/manifest'
 
 const page = { component: 'app/dashboard/page', unlisted: false }
@@ -47,6 +48,16 @@ describe('describeRender', () => {
     expect(report.reasons).toEqual(['reads cookies() in Header', 'reads searchParams in Results'])
     expect(report.production).toContain('<Suspense>')
     expect(report.production).toContain('fails the build')
+  })
+
+  test('a stored page under middleware says the middleware still runs', () => {
+    const report = describeRender(facts({ route: { ...page, guarded: true }, guardReads: ['headers() in middleware'] }))
+
+    expect(report.kind).toBe('stored')
+    expect(report.reasons).toEqual([
+      'reads nothing a build cannot answer',
+      'its middleware.ts still runs on every request, before the stored page is sent',
+    ])
   })
 
   test('a read a build answers plainly is not a reason the page is not stored', () => {
@@ -220,6 +231,52 @@ describe('devRenders', () => {
 
     expect(report.label).toBe('Not stored whole')
     expect(report.reasons).toEqual(['reads cookies() in Header', 'calls connection() in Clock', 'reads searchParams'])
+  })
+
+  const serve = async (render: () => Promise<void>) => {
+    const request = new Request('http://app.test/dashboard')
+    const served = await observeRender(
+      request,
+      () =>
+        withRequest(request, () =>
+          withCache(async () => {
+            await render()
+
+            return new Response('<html></html>', { headers: { 'Content-Type': 'text/html' } })
+          }),
+        ),
+      manifest,
+    )
+
+    await served.text()
+
+    return await ask('/dashboard')
+  }
+
+  test("what middleware reads is not the page's", async () => {
+    const report = await serve(async () => {
+      await asGuard(() => Header())
+    })
+
+    expect(report.label).toBe('Stored whole')
+  })
+
+  test('a session the middleware looked up is still a read of the page that asks for it again', async () => {
+    const session = cache(async () => {
+      await cookies()
+    })
+
+    async function Greeting() {
+      await session()
+    }
+
+    const report = await serve(async () => {
+      await asGuard(() => session())
+      await Greeting()
+    })
+
+    expect(report.label).toBe('Not stored whole')
+    expect(report.reasons).toEqual(['reads cookies() in Greeting'])
   })
 
   test('an answer that is not a page is not remembered as one', async () => {

@@ -8,10 +8,10 @@ import { hydrated } from './helpers'
 const dev = 'http://localhost:4620'
 
 const badge = (page: Page) => page.locator('rsc-kit-dev-render')
+const toggle = (page: Page) => badge(page).locator('button.toggle')
 
 async function open(page: Page): Promise<void> {
-  if ((await badge(page).locator('button').getAttribute('aria-expanded')) !== 'true')
-    await badge(page).locator('button').click()
+  if ((await toggle(page).getAttribute('aria-expanded')) !== 'true') await toggle(page).click()
 }
 
 test('the badge says a page that reads nothing is stored whole, and names the cookie a page reads - after a client navigation too', async ({
@@ -28,7 +28,7 @@ test('the badge says a page that reads nothing is stored whole, and names the co
   await page.goto(`${dev}/badge`)
   await hydrated(page)
 
-  await expect(badge(page).locator('button')).toHaveText(/Stored whole/)
+  await expect(toggle(page)).toHaveText(/Stored whole/)
   await open(page)
   await expect(badge(page).locator('.reasons')).toHaveText(/reads nothing a build cannot answer/)
   await expect(badge(page).locator('.file')).toHaveText('/badge → app/badge/page')
@@ -39,22 +39,59 @@ test('the badge says a page that reads nothing is stored whole, and names the co
   await page.locator('a[href="/badge/visitor"]').click()
   await expect(page.locator('#greeting')).toHaveText('Hello, stranger')
 
-  await expect(badge(page).locator('button')).toHaveText(/Not stored whole/)
+  await expect(toggle(page)).toHaveText(/Not stored whole/)
+  // The press on the link closed the panel.
+  await open(page)
   await expect(badge(page).locator('.reasons')).toHaveText(/reads cookies\(\) in Greeting/)
   await expect(badge(page).locator('.basis')).toHaveText(/Seen in this dev render/)
 
   // Collapsed, and remembered across a load.
-  await badge(page).locator('button').click()
+  await toggle(page).click()
   await expect(badge(page).locator('.panel')).toHaveCount(0)
   await page.reload()
   await hydrated(page)
-  await expect(badge(page).locator('button')).toHaveText(/Not stored whole/)
-  await expect(badge(page).locator('button')).toHaveAttribute('aria-expanded', 'false')
+  await expect(toggle(page)).toHaveText(/Not stored whole/)
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false')
 
   // And back to the stored page: the badge follows.
   await page.locator('a[href="/badge"]').click()
-  await expect(badge(page).locator('button')).toHaveText(/Stored whole/)
+  await expect(toggle(page)).toHaveText(/Stored whole/)
 
   violations.push(...((await page.evaluate(() => (window as { __v?: string[] }).__v)) ?? []))
   expect(violations).toEqual([])
+})
+
+test('a page is stored whole when only its middleware reads the request, and the badge says the middleware still runs', async ({
+  page,
+}) => {
+  await page.goto(`${dev}/badge/guarded`)
+  await hydrated(page)
+
+  await expect(toggle(page)).toHaveText(/Stored whole/)
+  await open(page)
+  await expect(badge(page).locator('.reasons')).toHaveText(/middleware\.ts still runs on every request/)
+})
+
+test('the panel closes with its button, with Escape and with a press outside it, and not with one inside', async ({
+  page,
+}) => {
+  const panel = badge(page).locator('.panel')
+
+  await page.goto(`${dev}/badge/guarded`)
+  await hydrated(page)
+
+  await open(page)
+  await panel.click()
+  await expect(panel).toBeVisible()
+
+  await badge(page).getByRole('button', { name: 'Close' }).click()
+  await expect(panel).toHaveCount(0)
+
+  await open(page)
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+
+  await open(page)
+  await page.locator('#outside').click()
+  await expect(panel).toHaveCount(0)
 })

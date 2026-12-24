@@ -88,12 +88,13 @@ the same way. The next request starts from what the browser sends.
 
 ## Security headers
 
-Nothing sets security headers for you. The ones that are the same on every page go in the config:
+Every page and `route.ts` is sent with `X-Content-Type-Options: nosniff`, so a
+browser never guesses that an uploaded file is a script. The others depend on your app.
+The ones that are the same on every page go in the config:
 
 ```ts title="vite.config.ts"
 rscKit({
   headers: {
-    'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'X-Frame-Options': 'DENY',
     'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
@@ -102,6 +103,9 @@ rscKit({
 ```
 
 Every response gets them.
+
+With `nosniff`, a `route.ts` that sends a file must name its `Content-Type`: the
+browser no longer works it out from the bytes.
 
 They are fixed for the build, so a page can still be
 [served from an edge's cache](/guides/edge-caching) with them. Only headers an

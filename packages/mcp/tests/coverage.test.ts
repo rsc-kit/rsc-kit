@@ -533,6 +533,11 @@ const FACTS: Fact[] = [
     guide: /The ones that are the same on every page go in the config/,
   },
   {
+    fact: 'every page and route.ts answer carries X-Content-Type-Options: nosniff without being asked, so a route.ts that sends a file names its Content-Type',
+    recipe: /X-Content-Type-Options: nosniff is ALWAYS\nsent/,
+    guide: /Every page and `route\.ts` is sent with `X-Content-Type-Options: nosniff`/,
+  },
+  {
     fact: 'refreshing one section keeps the pages held for Back and what was prefetched; refreshing the page or all drops them',
     recipe: /refresh\('<section>'\) keeps the\s+pages held for Back/,
     guide: /Refreshing\s+one section keeps them/,

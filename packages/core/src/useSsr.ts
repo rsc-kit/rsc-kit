@@ -54,8 +54,47 @@ function withoutComments(code: string): string {
     .replace(/(^|[^:\\])\/\/[^\n]*/g, (m, lead: string) => lead + ' '.repeat(m.length - lead.length))
 }
 
+const notAsync = (name: string, file: string): string =>
+  `"use ssr": \`${name}\` in ${file} is called from another environment, and the answer crosses as a promise. Make it an async function.`
+
 const NAME = '[A-Za-z_$][\\w$]*'
 const NON_FUNCTION = /^\s*(?:new\b|["'`\d[{]|true\b|false\b|null\b)/
+
+/** Past the bracket that closes the one at `at`: strings skipped, and the `>` of an arrow is not a closing one. */
+function pastBracket(src: string, at: number): number {
+  let depth = 0
+
+  for (let i = at; i < src.length; i++) {
+    const c = src[i]!
+
+    if (c === '"' || c === "'" || c === '`') {
+      for (i++; i < src.length && src[i] !== c; i++) if (src[i] === '\\') i++
+    } else if ('([{<'.includes(c)) depth++
+    else if (')]}'.includes(c) || (c === '>' && src[i - 1] !== '=')) {
+      if (--depth === 0) return i + 1
+    }
+  }
+
+  return src.length
+}
+
+/**
+ * Whether the expression at `at` is a function written without `async`. Only
+ * what is written there is judged: `cache(async () => …)`, or a function
+ * named, is a call or a name this cannot see through, and is let by.
+ */
+function isSyncFunction(src: string, at: number): boolean {
+  let rest = src.slice(at).trimStart()
+
+  if (/^async\b/.test(rest)) return false
+  if (/^function\b/.test(rest) || new RegExp(`^${NAME}\\s*=>`).test(rest)) return true
+
+  if (rest[0] === '<') rest = rest.slice(pastBracket(rest, 0)).trimStart()
+
+  // Parameters, or an expression in brackets: an arrow or a return type
+  // follows only the first.
+  return rest[0] === '(' && /^\s*(?:=>|:)/.test(rest.slice(pastBracket(rest, 0)))
+}
 
 /** The runtime exports a "use ssr" module can offer: named functions, and a default. */
 export function ssrExports(code: string, file: string): { named: string[]; hasDefault: boolean } {
@@ -65,9 +104,7 @@ export function ssrExports(code: string, file: string): { named: string[]; hasDe
 
   for (const m of src.matchAll(new RegExp(`^[ \\t]*export\\s+(async\\s+)?function\\s*\\*?\\s*(${NAME})`, 'gm'))) {
     if (!m[1]) {
-      throw new UseSsrError(
-        `"use ssr": \`${m[2]}\` in ${file} is called from another environment, and the answer crosses as a promise. Make it an async function.`,
-      )
+      throw new UseSsrError(notAsync(m[2], file))
     }
 
     named.add(m[2])
@@ -81,6 +118,12 @@ export function ssrExports(code: string, file: string): { named: string[]; hasDe
         `"use ssr": a module with the directive exports functions only; \`${m[1]}\` in ${file} is a value. Put it in a module without the directive.`,
       )
     }
+
+    // The initialiser starts at the first `=` that is not an arrow in the
+    // type before it: `const f: (a: string) => Promise<string> = async …`.
+    const equals = m.index + src.slice(m.index).search(/=(?!>)/)
+
+    if (equals >= m.index && isSyncFunction(src, equals + 1)) throw new UseSsrError(notAsync(m[1], file))
 
     named.add(m[1])
   }
@@ -106,7 +149,7 @@ export function ssrExports(code: string, file: string): { named: string[]; hasDe
   const dflt = /^[ \t]*export\s+default\s+(async\s+)?(function\b)?/m.exec(src)
 
   if (dflt) {
-    if (dflt[2] && !dflt[1]) {
+    if (!dflt[1] && isSyncFunction(src, dflt.index + dflt[0].length - (dflt[2] ?? '').length)) {
       throw new UseSsrError(
         `"use ssr": the default export of ${file} is called from another environment. Make it an async function.`,
       )

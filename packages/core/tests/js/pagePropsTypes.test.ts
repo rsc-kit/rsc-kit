@@ -277,3 +277,81 @@ export const bad: SearchFor<'/admin/pages'> = { page: 'two' }
     expect(output).not.toMatch(/TS2303/)
   })
 })
+
+describe('PageProps by route, with nothing imported', () => {
+  const schema = (output: string) => `import('@rsc-kit/core/route-schema').StandardSchemaV1<unknown, ${output}>`
+  // Exact, so an `any` does not pass for the type.
+  const helpers = {
+    'src/is.ts': `export type Is<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
+export const is = <T extends true>(): T | void => {}
+`,
+  }
+
+  test('gives a page its own schemas, its segments, and the query as it arrives without one', async () => {
+    const { ok, output } = await check({
+      ...helpers,
+      'src/app/(auth)/login/page.tsx': `
+        import { is, type Is } from '../../../is'
+        export declare const searchParams: ${schema('{ error?: string }')}
+        export default async function Login({ searchParams }: PageProps<'/login'>) {
+          const query = await searchParams
+          is<Is<typeof query, { error?: string }>>()
+          return <p>{query.error}</p>
+        }
+      `,
+      'src/app/orders/[id]/page.tsx': `
+        import { is, type Is } from '../../../is'
+        declare const id: ${schema('{ id: number }')}
+        export { id as params }
+        export default async function Order({ params, searchParams }: PageProps<'/orders/[id]'>) {
+          const given = await params
+          const query = await searchParams
+          is<Is<typeof given, { id: number }>>()
+          is<Is<typeof query, URLSearchParams>>()
+          return <p>{given.id}</p>
+        }
+      `,
+      'src/app/c/[category]/[...rest]/page.tsx': `
+        import { is, type Is } from '../../../../is'
+        export default async function Category({ params }: PageProps<'/c/[category]/[...rest]'>) {
+          const given = await params
+          is<Is<keyof typeof given, 'category' | 'rest'>>()
+          return <p>{given.category}{given.rest}</p>
+        }
+      `,
+      // Read through export *, where the source does not say.
+      'src/schemas.ts': `export declare const params: ${schema('{ slug: "a" | "b" }')}\n`,
+      'src/app/posts/[slug]/page.tsx': `
+        import { is, type Is } from '../../../is'
+        export * from '../../../schemas'
+        export default async function Post({ params, searchParams }: PageProps<'/posts/[slug]'>) {
+          const given = await params
+          const query = await searchParams
+          is<Is<typeof given, { slug: 'a' | 'b' }>>()
+          is<Is<typeof query, URLSearchParams>>()
+          return <p>{given.slug}</p>
+        }
+      `,
+      // An app's own PageProps is the one it gets.
+      'src/app/own/page.tsx': `
+        type PageProps = { params: Promise<{}> }
+        export default function Own(_: PageProps) { return null }
+      `,
+    })
+
+    expect(output).toBe('')
+    expect(ok).toBe(true)
+  }, 60_000)
+
+  test('refuses a route the app does not have, and a page named as another', async () => {
+    const { ok, output } = await check({
+      'src/app/login/page.tsx': "export default function Login(_: PageProps<'/logn'>) { return null }\n",
+      'src/app/posts/[slug]/page.tsx': 'export default function Post() { return null }\n',
+      'src/app/orders/[id]/page.tsx': "export default function Order(_: PageProps<'/posts/[slug]'>) { return null }\n",
+    })
+
+    expect(ok).toBe(false)
+    expect(output).toMatch(/src\/app\/login\/page\.tsx.*error TS2344: Type '"\/logn"'/)
+    expect(output).toContain('src/app/orders/[id]/page.tsx receives { params: Promise<{ id: string }>')
+  }, 60_000)
+})

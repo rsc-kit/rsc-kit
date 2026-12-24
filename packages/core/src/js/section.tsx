@@ -26,7 +26,7 @@ export type PageRefreshOn<P extends RoutePattern | object = never, S = never> = 
   ? RefreshOnList<PageProps<never, S>>
   : [P] extends [string]
     ? RefreshOnList<{ params: Promise<ApiParams<P>>; searchParams: Promise<URLSearchParams> }>
-    : RefreshOnList<PageProps<P, S>>
+    : RefreshOnList<PageProps<P & object, S>>
 
 /**
  * Mark a region of a page as separately refreshable.

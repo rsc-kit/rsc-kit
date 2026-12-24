@@ -45,12 +45,17 @@ Put a folder name in square brackets to capture that part of the URL. The page
 receives it in `params`:
 
 ```tsx title="src/app/posts/[slug]/page.tsx"
-export default async function PostPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function PostPage({ params }: PageProps<'/posts/[slug]'>) {
   const { slug } = await params;
 
   return <h1>{slug}</h1>;
 }
 ```
+
+`PageProps` takes the page's route and gives you the types of its `params` and
+`searchParams`. It's a global type, so there's nothing to import, and your
+editor suggests the routes your app has. See [Page
+props](/guides/typed-routes/#page-props).
 
 `params` is a promise. Await it in the component that needs the value, so the
 rest of the page can render without waiting for it.
@@ -70,7 +75,7 @@ value, so the build refuses it. So are `[__proto__]`, `[constructor]` and
 `[...path]` captures the rest of the URL as one string, slashes kept:
 
 ```tsx title="src/app/files/[...path]/page.tsx"
-export default async function FilePage({ params }: { params: Promise<{ path: string }> }) {
+export default async function FilePage({ params }: PageProps<'/files/[...path]'>) {
   const { path } = await params;  // /files/a/b/c → 'a/b/c'
 
   return <h1>{path}</h1>;
@@ -92,19 +97,15 @@ promise in the same way. It resolves to a
 so read a value with `get`:
 
 ```tsx title="src/app/search/page.tsx"
-import type { PageProps } from '@rsc-kit/core/route-schema';
-
-export default async function SearchPage({ searchParams }: PageProps) {
+export default async function SearchPage({ searchParams }: PageProps<'/search'>) {
   const q = (await searchParams).get('q');  // /search?q=shoes → 'shoes', or null
 
   return <h1>Results for {q}</h1>;
 }
 ```
 
-`PageProps` is
-`{ params: Promise<Record<string, string>>; searchParams: Promise<URLSearchParams> }`;
-writing that type out works the same. To be
-handed a parsed, typed object instead - `{ q?: string }` - export a
+Writing the type out, `{ searchParams: Promise<URLSearchParams> }`, works the
+same. To be handed a parsed, typed object instead - `{ q?: string }` - export a
 `searchParams` schema beside the page: see [URL validation](/guides/url-validation/).
 
 The typecheck holds every page to this. A page whose props say

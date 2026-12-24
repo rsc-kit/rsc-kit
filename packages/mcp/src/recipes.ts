@@ -443,14 +443,24 @@ export const createPost = client.input(schema).handler(async ({ input, ctx }) =>
 \`\`\`ts
 export const params = z.object({ slug: z.string().min(1) })
 export const searchParams = z.object({ page: z.coerce.number().int().min(1).default(1) })
+
+export default async function Post({ params, searchParams }: PageProps<'/posts/[slug]'>) {
+  const { slug } = await params
+  const { page } = await searchParams
+}
 \`\`\`
+
+PAGE PROPS: \`PageProps<'/route'>\` is a GLOBAL type - import nothing - and takes
+the page's own route: params and searchParams come from the schemas that page
+exports, or a string per segment and a URLSearchParams. Do not write out a
+Props type, and do not rename the props. A route the app does not have fails
+tsc; a new page's route exists once rsc-kit-typegen or vite has run.
 
 Values arrive parsed and typed — \`?page=3\` is the number 3, a missing one is
 the default. Never hand-parse \`Number(searchParams.get('page'))\`.
 
 WITHOUT a schema the page is handed \`Promise<URLSearchParams>\`: read a value
-with \`(await searchParams).get('q')\`, typed \`PageProps\` from
-\`@rsc-kit/core/route-schema\`. Do NOT type it \`Promise<{ q?: string }>\` and
+with \`(await searchParams).get('q')\`. Do NOT type it \`Promise<{ q?: string }>\` and
 destructure - with no schema that reads undefined on every request, and the
 typecheck fails it (\`.rsc-kit/rsc-pages.ts\`: "<page> receives { params: …;
 searchParams: Promise<URLSearchParams> }, which its props do not accept").

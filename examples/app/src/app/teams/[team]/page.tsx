@@ -1,6 +1,5 @@
 import { Suspense } from 'react'
 import { z } from 'zod'
-import type { PageProps } from '@rsc-kit/core/route-schema'
 import type { PageRefreshOn } from '@rsc-kit/core/section'
 import Apps from './apps.section'
 
@@ -13,17 +12,17 @@ export const params = z.object({ team: z.string().min(1) })
 export const refreshOn: PageRefreshOn<typeof params> = ({ params }) => [`team:${params.team}`]
 
 // Synchronous, so the shell paints at once; the team is read under Suspense.
-export default function TeamPage({ params: p }: PageProps<typeof params>) {
+export default function TeamPage({ params }: PageProps<'/teams/[team]'>) {
   return (
     <main>
       <Suspense fallback={<h1>Team</h1>}>
-        <Team params={p} />
+        <Team params={params} />
       </Suspense>
     </main>
   )
 }
 
-async function Team({ params }: { params: PageProps<typeof import('./page').params>['params'] }) {
+async function Team({ params }: Pick<PageProps<'/teams/[team]'>, 'params'>) {
   const { team } = await params
 
   return (

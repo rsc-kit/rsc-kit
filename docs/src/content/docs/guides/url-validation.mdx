@@ -10,7 +10,6 @@ checked and typed:
 
 ```tsx title="src/app/posts/[slug]/page.tsx"
 import { z } from 'zod'
-import type { PageProps } from '@rsc-kit/core/route-schema'
 
 export const params = z.object({ slug: z.string().min(1) })
 
@@ -19,16 +18,14 @@ export const searchParams = z.object({
   tag: z.array(z.string()).default([]),
 })
 
-// Renamed as they are destructured: `typeof params` must name the schema
-// exported above, not the prop.
-export default async function PostPage({ params: p, searchParams: q }: PageProps<
-  typeof params,
-  typeof searchParams
->) {
-  const { slug } = await p        // string
-  const { page, tag } = await q   // number, string[]
+export default async function PostPage({ params, searchParams }: PageProps<'/posts/[slug]'>) {
+  const { slug } = await params              // string
+  const { page, tag } = await searchParams   // number, string[]
 }
 ```
+
+`PageProps` is a global type that takes the page's route and reads the schemas
+it exports. See [Page props](/guides/typed-routes/#page-props).
 
 A URL is input from a stranger. Without a schema, `?page=banana` reaches your
 database as `NaN`. With one:
@@ -60,10 +57,10 @@ export const searchParams = z.object({
   page: z.coerce.number().int().min(1).default(1),
 })
 
-export default async function Products({ searchParams: q }: PageProps<never, typeof searchParams>) {
-  const { q: query, sort, page } = await q
+export default async function Products({ searchParams }: PageProps<'/products'>) {
+  const { q, sort, page } = await searchParams
 
-  return <ProductList query={query} sort={sort} page={page} />
+  return <ProductList query={q} sort={sort} page={page} />
 }
 ```
 
@@ -132,7 +129,7 @@ export async function POST(
 }
 ```
 
-`RouteContext` is `PageProps` for a route: each schema's output behind a
+`RouteContext`, given the route's schemas, is each one's output behind a
 promise. With no schemas, `RouteContext<'/api/posts/[id]'>` types `params`
 from the segments.
 

@@ -3,7 +3,8 @@
   // Worker Cloudflare deploys on every push to main.
   "name": "rsc-kit-rsc-kit-site",
   "compatibility_date": "2026-09-01",
-  "assets": { "directory": "./dist" },
+  // A page is dist/<url>/index.html, and its url has no slash at the end.
+  "assets": { "directory": "./dist", "html_handling": "drop-trailing-slash" },
   "routes": [
     { "pattern": "rsc-kit.dev", "custom_domain": true },
     { "pattern": "www.rsc-kit.dev", "custom_domain": true },

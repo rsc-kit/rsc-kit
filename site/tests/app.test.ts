@@ -17,6 +17,13 @@ describe('the exported site', () => {
     expect(html).not.toContain('rel="stylesheet"')
   })
 
+  test('has the post about pages with no javascript, which has none', () => {
+    const html = read('blog/react-without-javascript/index.html')
+
+    expect(html).toContain('React without the JavaScript')
+    expect(html).not.toContain('<script')
+  })
+
   test('has every file the page names', () => {
     const named = [...read('index.html').matchAll(/(?:href|src)="(\/[^"/][^"]*)"/g)].map((m) => m[1] ?? '')
 

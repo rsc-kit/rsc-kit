@@ -677,3 +677,85 @@ footer p {
     gap: 1rem;
   }
 }
+
+/* ── a post ───────────────────────────────────────────────────────────── */
+
+.post {
+  max-width: 42rem;
+  margin-inline: auto;
+  padding-block: 4rem 2rem;
+}
+
+.post h1 {
+  font-size: clamp(2.2rem, 6vw, 3.4rem);
+}
+
+.post h2 {
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: 1.6rem;
+  line-height: 1.2;
+  margin: 3rem 0 0.75rem;
+}
+
+.post .lede {
+  margin-bottom: 0;
+}
+
+.post pre {
+  overflow-x: auto;
+  margin-block: 1.5rem;
+  padding: 1rem 1.2rem;
+  background: var(--paper-2);
+  border-left: 2px solid var(--static);
+  font-size: 0.92rem;
+}
+
+.post pre code {
+  padding: 0;
+  background: none;
+}
+
+.post li + li {
+  margin-top: 0.6rem;
+}
+
+.post .scroll {
+  overflow-x: auto;
+  margin-block: 1.5rem;
+}
+
+.post table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.post caption {
+  text-align: left;
+  color: var(--ink-2);
+  padding-bottom: 0.5rem;
+}
+
+.post th,
+.post td {
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: right;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.post thead th {
+  color: var(--ink-2);
+  font-size: 0.85rem;
+}
+
+.post tr > th:first-child {
+  text-align: left;
+}
+
+.post tbody tr:first-child {
+  color: var(--static);
+}

@@ -320,19 +320,17 @@ export async function createViteRscApp(
     throw activityRouter.failed
   }
 
-  // In development, under StrictMode unless rscKit({ strictMode: false }). Every
-  // render of the root goes through this: one that did not would be a tree of
-  // another shape, and remount the page. It draws nothing, so the document is
-  // still hydrated with <html> at its root.
-  const strictly = (node: ReactNode): ReactNode =>
-    import.meta.env?.DEV && options.strictMode ? createElement(StrictMode, null, node) : node
-
-  const shell = activityRouter
+  let shell = activityRouter
     ? createElement(activityRouter.ActivityRoot, {
         initialKey: retentionKey(window.location.href, null),
         initialTree: tree as ReactNode,
       })
     : (tree as ReactNode)
+
+  // In development, under StrictMode unless rscKit({ strictMode: false }): here
+  // and on every render of the root below. It draws nothing, so the document is
+  // still hydrated with <html> at its root.
+  if (import.meta.env?.DEV && options.strictMode) shell = createElement(StrictMode, null, shell)
 
   // A document that cannot be hydrated by this tree is client-rendered
   // instead - a repaint, not a freeze. React 19.2 does not recover from a
@@ -451,11 +449,19 @@ export async function createViteRscApp(
       ? (() => {
           const created = createRoot(container as Element, rootOptions)
 
-          created.render(strictly(shell))
+          created.render(shell)
 
           return created
         })()
-      : hydrateRoot(container, strictly(shell), rootOptions)
+      : hydrateRoot(container, shell, rootOptions)
+
+  // On the root itself, so no render can miss it: one that did would be a tree
+  // of another shape, and remount the page.
+  if (import.meta.env?.DEV && options.strictMode) {
+    const render = root.render.bind(root)
+
+    root.render = (node) => render(createElement(StrictMode, null, node))
+  }
 
   // Depth 0 is a whole document and replaces the root. Anything deeper is one
   // segment: handing it to the boundary at that depth leaves the layouts above
@@ -479,13 +485,13 @@ export async function createViteRscApp(
       // clearing the boundaries remounted everything under them, and saving a
       // profile name showed the app shell's skeleton over the whole page.
       if (inPlaceOf) {
-        startTransition(() => root.render(strictly(newTree)))
+        startTransition(() => root.render(newTree))
 
         return
       }
 
       clearSegments()
-      root.render(strictly(newTree))
+      root.render(newTree)
     },
   )
 
@@ -497,7 +503,7 @@ export async function createViteRscApp(
   // takes the tree in a transition and each boundary hands its page the new
   // children under the key it has - see replaceActive.
   setReplaceRootHandler((tree: unknown) => {
-    startTransition(() => root.render(strictly(tree as ReactNode)))
+    startTransition(() => root.render(tree as ReactNode))
   })
 
   // Back and forward reveal a page the boundaries are still holding, with the

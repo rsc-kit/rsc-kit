@@ -4361,7 +4361,7 @@ import { isSharedSection, sectionComponent } from ${JSON.stringify(join(packageD
 import { shareRender } from ${JSON.stringify(join(packageDir, 'sharedRenders'))}
 import { PathnameProvider } from ${JSON.stringify(join(packageDir, 'js/PathnameProvider'))}
 import { DefaultRouteError } from ${JSON.stringify(join(packageDir, 'js/DefaultRouteError'))}
-import { clientAddress, guardsPassed, markAction, noteNotFoundRow, noteRenderFailure, renderAsNobody, renderedAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, 'request'))}
+import { asGuard, clientAddress, guardsPassed, markAction, noteNotFoundRow, noteRenderFailure, renderAsNobody, renderedAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, 'request'))}
 import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyError, refuseMalformedJson } from ${JSON.stringify(join(packageDir, 'routeSchema'))}
 import { notFoundDigest, isNotFoundSignal, recordNotFound } from ${JSON.stringify(join(packageDir, 'notFound'))}
 import { noteRequestRead, notePageProps, urlOf } from ${JSON.stringify(join(packageDir, 'request'))}
@@ -5737,7 +5737,7 @@ async function runMiddleware(component: string, props: Record<string, unknown> =
         )
       }
 
-      await check(props)
+      await asGuard(() => check(props))
     }
   }
 

@@ -28,9 +28,16 @@ export interface DevRenderFacts {
     prerender?: false
     /** A `[param]` route that lists no urls with generateStaticParams. */
     unlisted: boolean
+    /** A `middleware.ts` above it. */
+    guarded?: boolean
   } | null
   /** What the render read of the request, with where: `cookies() in Header`. */
   reads: string[]
+  /**
+   * What its middleware read. Not the page's: the build runs no middleware,
+   * and a server runs it before sending a stored page.
+   */
+  guardReads?: string[]
   /** A revalidate page's verdict, from its own response headers. */
   cache: { kept: boolean; detail: string | null } | null
   /** The response's status. */
@@ -161,7 +168,9 @@ export function describeRender(facts: DevRenderFacts): DevRenderReport {
 
     // A read names itself, and where; anything else is the check's own token.
     const detail = facts.cache?.detail ?? null
-    const named = detail ? facts.reads.filter((read) => detailOf(read) === detail).map(readReason) : []
+    const named = detail
+      ? [...facts.reads, ...(facts.guardReads ?? [])].filter((read) => detailOf(read) === detail).map(readReason)
+      : []
     const why = !detail ? [] : named.length ? named : [REFUSALS[detail] ?? `reads ${detail}`]
 
     return report(
@@ -197,7 +206,10 @@ export function describeRender(facts: DevRenderFacts): DevRenderReport {
     '○',
     'Stored whole',
     "Nothing here reads the request, so the build stores the page whole - if its data arrives within the build's 2 s budget.",
-    unlisted.length ? unlisted : ['reads nothing a build cannot answer'],
+    [
+      ...(unlisted.length ? unlisted : ['reads nothing a build cannot answer']),
+      ...(route.guarded ? ['its middleware.ts still runs on every request, before the stored page is sent'] : []),
+    ],
     OBSERVED,
   )
 }

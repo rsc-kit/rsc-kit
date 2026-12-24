@@ -68,7 +68,14 @@ Seen in this dev render. The build decides by rendering the page with no
 request: `vite build` prints its verdict for every route.
 ```
 
-It follows client navigation, and remembers whether you left it open.
+It follows client navigation. Close it with its ×, Escape or a click anywhere
+else; it stays open across a reload if you leave it open.
+
+What a [`middleware.ts`](/guides/authorization) reads does not count against
+the page: the build does not run it, and the server runs it on every request
+before it sends the stored page. A page that asks for the same thing itself,
+such as a session behind [`cache()`](/guides/caching), is still not stored whole.
+
 Look at it before changing anything about caching: before adding
 `connection()`, moving a read under `<Suspense>`, or exporting `revalidate`.
 

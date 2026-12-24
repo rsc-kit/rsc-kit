@@ -154,6 +154,10 @@ const NOT_A_CALLER = new Set([
   'then',
   'cache',
   'noteAwaiter',
+  'noteCacheFill',
+  'noteCacheReuse',
+  'fill',
+  'asGuard',
   'withHelper',
   'noteRequestRead',
   'recordRead',
@@ -200,6 +204,9 @@ function caller(own: string): { name: string | null; nested: boolean } {
     const match = /^\s*at (?:async )?([^\s(]+)/.exec(line)
 
     if (!match) continue
+
+    // A context being entered around a call, not who made it.
+    if (/AsyncLocalStorage|async_hooks/.test(line)) continue
 
     const name = match[1]!.split('.').pop()!
 
@@ -1226,7 +1233,7 @@ export function noteRequestRead(by: string): void {
  * has no use for. The first read is the one a refusal names.
  */
 function readVisitor(store: Slot, by: string): void {
-  const observe = globals[OBSERVED_READS] as ((read: string) => void) | undefined
+  const observe = globals[OBSERVED_READS] as ReadObserver | undefined
 
   if (!store.request || !(store.asNobody || observe)) return
 
@@ -1251,6 +1258,42 @@ function readVisitor(store: Slot, by: string): void {
  * other process, where a read costs this one property lookup.
  */
 const OBSERVED_READS = Symbol.for('rsc-kit.observed-reads')
+
+/** What `vite dev` puts there. */
+export interface ReadObserver {
+  (read: string): void
+  /** Run a route's middleware: what it reads is not the page's. */
+  asGuard<T>(run: () => T): T
+  /** Run a cache()d body, remembering what it reads under its answer. */
+  fill<T>(answer: object, run: () => T): T
+  /** An answer used again: what it was made from, read by whoever asked now. */
+  reuse(answer: object, asker: string | null): void
+}
+
+/** Run a route's middleware, apart from the page's own reads for `vite dev`'s badge. */
+export function asGuard<T>(run: () => T): T {
+  const observe = globals[OBSERVED_READS] as ReadObserver | undefined
+
+  return observe ? observe.asGuard(run) : run()
+}
+
+/**
+ * The body of a cache()d function, for the same badge. The body runs once, so
+ * a session the middleware looked up is one the page never reads again - in
+ * dev. A build runs no middleware, and there the page is the one that asks.
+ */
+export function noteCacheFill<T>(answer: object, run: () => T): T {
+  const observe = globals[OBSERVED_READS] as ReadObserver | undefined
+
+  return observe ? observe.fill(answer, run) : run()
+}
+
+/** A cache()d answer used again - see noteCacheFill(). */
+export function noteCacheReuse(answer: object): void {
+  const observe = globals[OBSERVED_READS] as ReadObserver | undefined
+
+  observe?.reuse(answer, caller('cache').name)
+}
 
 /**
  * The request that is open, as one that arrived without the visitor's
@@ -1665,9 +1708,7 @@ export async function searchParams(): Promise<URLSearchParams> {
     // the stack, only the plumbing that started the read.
     const { name } = caller('searchParams')
 
-    ;(globals[OBSERVED_READS] as (read: string) => void)(
-      name && /^[A-Z]/.test(name) ? `searchParams in ${name}` : 'searchParams',
-    )
+    ;(globals[OBSERVED_READS] as ReadObserver)(name && /^[A-Z]/.test(name) ? `searchParams in ${name}` : 'searchParams')
   }
 
   const from = await url()

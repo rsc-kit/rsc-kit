@@ -18,7 +18,15 @@
 // prerenderer — and everything below it shares one store.
 
 import { versionSource } from './changed.js'
-import { drafting, noteAwaiter, noteCacheTags, withHelper, withoutRequest } from './request.js'
+import {
+  drafting,
+  noteAwaiter,
+  noteCacheFill,
+  noteCacheReuse,
+  noteCacheTags,
+  withHelper,
+  withoutRequest,
+} from './request.js'
 import { resolveScope } from './revalidate.js'
 
 /** One request's memo table. */
@@ -142,9 +150,13 @@ export function cache<A extends unknown[], R>(fn: (...args: A) => R, options?: A
     // then name every component that waited on it, not only the first.
     noteAwaiter(fn)
 
-    if (node.result) return node.result.value as R
+    if (node.result) {
+      noteCacheReuse(node)
 
-    const value = withHelper(fn, () => run(...args))
+      return node.result.value as R
+    }
+
+    const value = noteCacheFill(node, () => withHelper(fn, () => run(...args)))
 
     node.result = { value }
 

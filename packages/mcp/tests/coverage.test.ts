@@ -116,6 +116,11 @@ const FACTS: Fact[] = [
     guide: /rscKit\(\{ devOverlay: false \}\)/,
   },
   {
+    fact: "LayoutProps<'/teams/[team]'> is a global type giving a layout its children, params and slots, and a layout asking for anything else fails the typecheck",
+    recipe: /LAYOUT PROPS: `LayoutProps<'\/teams\/\[team\]'>` is a GLOBAL type/,
+    guide: /`LayoutProps` does the same for a layout/,
+  },
+  {
     fact: "PageProps<'/orders/[id]'> is a global type giving a page its params and searchParams, from its schemas or its segments, with nothing imported",
     recipe: /PAGE PROPS: `PageProps<'\/route'>` is a GLOBAL type/,
     guide: /It's a global type, so there's nothing to import/,
@@ -424,6 +429,11 @@ const FACTS: Fact[] = [
     fact: 'every server build writes .output/files.json: the files a front may serve from disk, their headers (route rules, /assets/** immutable, /sw.js /sw-app.js /manifest.webmanifest /_app/** max-age=0), precompressed encodings, and that no middleware runs for them',
     recipe: /\.output\/files\.json/,
     guide: /\.output\/files\.json/,
+  },
+  {
+    fact: 'a page asked for with a trailing slash answers 308 to the url without it, query kept; a route.ts answers both',
+    recipe: /A TRAILING SLASH: \/about\/ answers 308 to \/about/,
+    guide: /`\/about\/` answers a 308 to\n`\/about`/,
   },
   {
     fact: 'files.json fails closed: a file under a route rule it cannot state (a pattern, redirect, cors, proxy) is left out and goes to the app; paths are raw, not percent-encoded',

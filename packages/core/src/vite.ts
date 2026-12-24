@@ -60,7 +60,7 @@ import { clientEntries, clientScanPlugin, engineClientEntries, opensUseServer, s
 import { serverImportsOfClientPackages } from './clientImports.js'
 import { automaticSitemap, METADATA_ROUTES, ROOT_FILES, rootFileType } from './metadataRoutes.js'
 import { ownHosts } from './hostRouting.js'
-import { matchRoute, specificity } from './routing.js'
+import { matchRoute, segmentNames, specificity } from './routing.js'
 import { unrollBarrelImports } from './barrelImports.js'
 import type { MetadataRouteKind } from './metadataRoutes.js'
 import { relativeShareUrls } from './metadataBase.js'
@@ -1234,7 +1234,7 @@ function warnIfTypesUnreachable(): void {
       // `.rsc-kit/*.d.ts` reaches the declarations and not rsc-pages.ts,
       // so every page's props go unchecked and nothing says so.
       log(
-        `tsconfig.json includes only the declarations in .rsc-kit, so ${PAGE_CHECKS}, which checks each page's props, is not read.\n` +
+        `tsconfig.json includes only the declarations in .rsc-kit, so ${PAGE_CHECKS}, which checks each page's and layout's props, is not read.\n` +
           `  Use ".rsc-kit/**/*" in "include".`,
       )
     }
@@ -3210,6 +3210,14 @@ function renderRouteTypes(manifest: RouteManifest): string {
     if (!streams.has(pattern)) streams.set(pattern, target.startsWith('.') ? target : './' + target)
   }
 
+  // Two layouts can answer for one url, in two (groups): their slots are one
+  // list here, and each is held to its own by the checks in rsc-pages.ts.
+  const layoutSlots = new Map<string, Set<string>>()
+
+  for (const layout of layoutsOf(manifest)) {
+    layoutSlots.set(layout.pattern, new Set([...(layoutSlots.get(layout.pattern) ?? []), ...layout.slots]))
+  }
+
   // Section names are read from the source - section('orders', …) - the way
   // generateStaticParams is detected, because this runs before any bundle
   // exists. A name computed at runtime is not seen and revalidate() falls
@@ -3255,6 +3263,19 @@ function renderRouteTypes(manifest: RouteManifest): string {
     '    params: {',
     ...[...params].sort().map(([pattern, type]) => '      ' + JSON.stringify(pattern) + ': ' + type),
     '    }',
+    // Each url a layout answers for, with the names of the slots it is handed.
+    '    layouts: {',
+    ...[...layoutSlots].sort().map(
+      ([pattern, slots]) =>
+        '      ' +
+        JSON.stringify(pattern) +
+        ': ' +
+        ([...slots]
+          .sort()
+          .map((s) => JSON.stringify(s))
+          .join(' | ') || 'never'),
+    ),
+    '    }',
     '  }',
     // Api routes are a separate union, so Link refuses an api url and apiUrl()
     // refuses a page. Linking to an api route navigates the browser away to a
@@ -3282,11 +3303,20 @@ function renderRouteTypes(manifest: RouteManifest): string {
     '  }',
     '}',
     '',
-    // Global, so a page writes PageProps<'/posts/[slug]'> and imports nothing.
-    // A page's own type or import of that name is the one it gets.
+    // Global, so a page writes PageProps<'/posts/[slug]'> and imports nothing,
+    // and a layout and a route.ts the same. A file's own type or import of that name is the one it gets.
     'declare global {',
     "  type PageProps<P extends import('@rsc-kit/core/routes').RoutePattern = never> =",
     "    import('@rsc-kit/core/route-schema').PageProps<P>",
+    "  type LayoutProps<P extends import('@rsc-kit/core/routes').LayoutPattern = never> =",
+    "    import('@rsc-kit/core/route-schema').LayoutProps<P>",
+    ...['RouteContext', 'RouteHandler'].flatMap((name) => [
+      '  type ' + name + '<',
+      "    P extends import('@rsc-kit/core/routes').ApiPattern | import('@rsc-kit/core/route-schema').StandardSchemaV1 = never,",
+      "    S extends import('@rsc-kit/core/route-schema').StandardSchemaV1 = never,",
+      "    B extends import('@rsc-kit/core/route-schema').StandardSchemaV1 = never,",
+      "  > = import('@rsc-kit/core/route-schema')." + name + '<P, S, B>',
+    ]),
     '}',
     '',
   ].join('\n')
@@ -3317,7 +3347,35 @@ function schemaExport(file: string, name: 'searchParams' | 'params'): 'yes' | 'm
   return /export\s*\*\s*from/.test(source) ? 'maybe' : 'no'
 }
 
-/** The generated file that checks each page's props. */
+/**
+ * Every layout the engine renders, with what it hands it: the params named in
+ * its own path, as layoutParams() gives them, and the slots ownerLayoutIndex()
+ * gives it - a slot in a folder with no layout goes to the nearest one above
+ * the page.
+ */
+function layoutsOf(manifest: RouteManifest): { name: string; pattern: string; params: string[]; slots: string[] }[] {
+  const slots = new Map<string, Set<string>>()
+
+  for (const route of manifest.routes) {
+    for (const [slot, component] of Object.entries(route.slots)) {
+      const beside = component.slice(0, component.indexOf('/@')) + '/layout'
+      const owner = route.layouts.includes(beside) ? beside : route.layouts.at(-1)
+
+      if (owner) slots.set(owner, (slots.get(owner) ?? new Set()).add(slot))
+    }
+  }
+
+  return [...components.keys()]
+    .filter((name) => name.endsWith('/layout') && !slotOf(name) && !isIntercept(name))
+    .map((name) => ({
+      name,
+      pattern: patternOf(urlSegments(name)),
+      params: [...new Set(segmentNames(name))],
+      slots: [...(slots.get(name) ?? [])].sort(),
+    }))
+}
+
+/** The generated file that checks each page's and layout's props. */
 const PAGE_CHECKS = 'rsc-pages.ts'
 
 /**
@@ -3337,6 +3395,7 @@ const PAGE_CHECKS = 'rsc-pages.ts'
  */
 function renderPageChecks(manifest: RouteManifest): string {
   const checked = new Map<string, string>()
+  const layouts: string[] = []
 
   for (const route of manifest.routes) {
     const component = components.get(route.component)
@@ -3362,18 +3421,50 @@ function renderPageChecks(manifest: RouteManifest): string {
     )
   }
 
+  for (const layout of layoutsOf(manifest)) {
+    const component = components.get(layout.name)!
+
+    if (!/\.tsx?$/.test(component.absPath)) continue
+
+    const target = relative(typesDir, component.absPath.replace(/\.tsx?$/, '')).replace(/\\/g, '/')
+    const union = (names: string[]) => names.map((name) => JSON.stringify(name)).join(' | ') || 'never'
+    const params =
+      layout.params.length > 0 ? '{ ' + layout.params.map((name) => tsKey(name) + ': string').join('; ') + ' }' : '{}'
+    const given = [
+      'children: ReactNode',
+      'params: Promise<' + params + '>',
+      ...layout.slots.map((slot) => tsKey(slot) + ': ReactNode'),
+    ]
+
+    layouts.push(
+      '  PageAccepted<LayoutAccepts<typeof import(' +
+        JSON.stringify(target.startsWith('.') ? target : './' + target) +
+        '), ' +
+        [
+          union(layout.params),
+          union(layout.slots),
+          JSON.stringify(relative(projectRoot, component.absPath).replace(/\\/g, '/')),
+          JSON.stringify('{ ' + given.join('; ') + ' }'),
+        ].join(', ') +
+        '>>,',
+    )
+  }
+
   return [
     '// @generated — do not edit. Written by the RSC build from the route tree.',
     '//',
-    "// Each page's props against what the engine renders it with. A page that",
-    '// fails here typed its params or searchParams as something it is never',
-    '// handed, and would read undefined at runtime.',
+    "// Each page's and layout's props against what the engine renders it with. One",
+    '// that fails here typed a prop as something it is never handed, and would',
+    '// read undefined at runtime.',
     '',
-    "import type { PageAccepted, PageAccepts } from '@rsc-kit/core/routes'",
+    'import type { ' +
+      (layouts.length > 0 ? 'LayoutAccepts, ' : '') +
+      "PageAccepted, PageAccepts } from '@rsc-kit/core/routes'",
     '',
     checked.size > 0
       ? 'export type Pages = [\n' + [...checked.values()].sort().join('\n') + '\n]'
       : 'export type Pages = []',
+    ...(layouts.length > 0 ? ['', 'export type Layouts = [\n' + layouts.sort().join('\n') + '\n]'] : []),
     '',
   ].join('\n')
 }

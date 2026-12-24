@@ -287,6 +287,9 @@ success with no data, and before that check data is string | undefined. NOT a fl
 it, and a kept page never toasts twice. revalidate() first when the save
 changed what the page shows.
 
+A TRAILING SLASH: /about/ answers 308 to /about, query kept, for every page. Do
+NOT write a middleware for it. A route.ts answers both spellings.
+
 A MESSAGE FOR THE NEXT PAGE ("Saved." after a save that redirects): the return
 value goes to the form, which the redirect replaced. Call
 await flash('Product saved.') from @rsc-kit/core/flash in the action before
@@ -455,6 +458,12 @@ the page's own route: params and searchParams come from the schemas that page
 exports, or a string per segment and a URLSearchParams. Do not write out a
 Props type, and do not rename the props. A route the app does not have fails
 tsc; a new page's route exists once rsc-kit-typegen or vite has run.
+
+LAYOUT PROPS: \`LayoutProps<'/teams/[team]'>\` is a GLOBAL type taking the url of
+the layout's folder: children, params (its own segments and those above, always
+strings) and a prop per @slot in the folder. A layout is NOT handed
+searchParams or a deeper folder's param: the typecheck fails one that asks. A
+slot renders its default.tsx; a page.tsx straight inside @slot is not used.
 
 Values arrive parsed and typed — \`?page=3\` is the number 3, a missing one is
 the default. Never hand-parse \`Number(searchParams.get('page'))\`.
@@ -1174,8 +1183,6 @@ the path it was asked for). Not covered: a browser that blocks meta refresh.`,
     body: `\`src/app/**/route.ts\`, one export per method:
 
 \`\`\`ts title="src/app/api/posts/[id]/route.ts"
-import type { RouteContext } from '@rsc-kit/core/route-schema'
-
 export const params = z.object({ id: z.coerce.number().int() })
 export const body = z.object({ title: z.string().min(1) })
 
@@ -1198,7 +1205,8 @@ json the route reads itself and does not catch is 422
 { errors: { '': ['The request body could not be read.'] } }, the body-schema
 shape - still a SyntaxError to a route that catches it.
 
-TYPE THE CONTEXT: RouteContext<'/api/items/[id]'> types params from the
+TYPE THE CONTEXT (RouteContext and RouteHandler are GLOBAL types, import
+nothing): RouteContext<'/api/items/[id]'> types params from the
 route's segments (the pattern is checked against the routes the build found);
 RouteContext<typeof params> from a schema. Every field is a PROMISE - a sync
 params.id is a compile error, never a route that 404s. Do NOT hand-write

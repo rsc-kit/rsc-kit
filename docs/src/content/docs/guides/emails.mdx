@@ -92,7 +92,6 @@ export async function renderInvoice(invoice: Invoice) {
 ```
 
 ```ts title="src/app/invoices/[id]/print/route.ts"
-import type { RouteContext } from '@rsc-kit/core/route-schema';
 import { renderInvoice } from '@/lib/invoices/render';
 
 export async function GET(request: Request, { params }: RouteContext<'/invoices/[id]/print'>) {

@@ -46,8 +46,6 @@ document exists to be read.
 
 ```ts title="src/app/api/orders/[id]/route.ts"
 import { z } from 'zod'
-import type { RouteContext } from '@rsc-kit/core/route-schema'
-
 export const params = z.object({ id: z.coerce.number().int() })
 export const searchParams = z.object({ expand: z.boolean().optional() })
 export const body = z.object({ title: z.string().min(1) })

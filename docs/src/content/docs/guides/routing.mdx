@@ -122,7 +122,7 @@ A `layout.tsx` wraps every page in its folder and the folders below it. It
 receives the page as `children`:
 
 ```tsx title="src/app/layout.tsx"
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="en">
       <body>
@@ -133,6 +133,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   );
 }
 ```
+
+`LayoutProps` takes the URL of the layout's folder and gives you `children`,
+`params` and a prop for each [slot](#parallel-routes). It is global, so there is
+nothing to import. A layout with other props than it receives fails the
+typecheck: see [typed routes](/guides/typed-routes/#layout-props).
 
 Layouts nest. `/docs/routing` renders inside `docs/layout.tsx`, which renders
 inside the root layout. Moving between two pages that share a layout keeps
@@ -362,14 +367,11 @@ src/app/
   layout.tsx          receives { children, sidebar }
   page.tsx            children
   @sidebar/
-    page.tsx          sidebar
+    default.tsx       sidebar
 ```
 
 ```tsx title="src/app/layout.tsx"
-export default function Layout({ children, sidebar }: {
-  children: React.ReactNode;
-  sidebar: React.ReactNode;
-}) {
+export default function Layout({ children, sidebar }: LayoutProps<'/'>) {
   return (
     <div className="flex">
       <aside>{sidebar}</aside>
@@ -379,8 +381,9 @@ export default function Layout({ children, sidebar }: {
 }
 ```
 
-A slot adds nothing to the URL. Give it a `default.tsx` for the URLs it has no
-page for. Render every slot the layout receives: one that isn't rendered is
+A slot adds nothing to the URL. Its `default.tsx` is what it renders on every
+page below the layout; a `page.tsx` straight inside the slot's folder is not
+used. Render every slot the layout receives: one that isn't rendered is
 left out of the page without a warning.
 
 [Route interception](/guides/route-interception) uses slots to open a page in a

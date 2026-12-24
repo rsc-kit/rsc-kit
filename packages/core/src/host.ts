@@ -821,6 +821,27 @@ const hostOf = new WeakMap<URL, string>()
 /** The stored file a response was read from, which is what its compressed bytes are kept under. */
 const storedAs = new WeakMap<Response, string>()
 
+/**
+ * The path without the slashes it ends in, or null when it ends in none.
+ *
+ * The slashes it begins with are made one: `//evil.example/` would otherwise
+ * be sent back as `//evil.example`, which a browser reads as another site.
+ * Trimmed by hand, as pathKey is: a regex here is quadratic on a run of them.
+ */
+export function withoutTrailingSlash(pathname: string): string | null {
+  let end = pathname.length
+
+  while (end > 0 && pathname.charCodeAt(end - 1) === 47) end--
+
+  if (end === 0 || end === pathname.length) return null
+
+  let start = 0
+
+  while (pathname.charCodeAt(start) === 47) start++
+
+  return '/' + pathname.slice(start, end)
+}
+
 function matchPage(routes: RouteManifest, url: URL): MatchedRoute | null {
   return matchRoute(routes, url.pathname, hostOf.get(url) ?? null)
 }
@@ -1932,6 +1953,21 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
         status: 404,
         headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
       })
+    }
+
+    // `/about/` is `/about`: one url per page, so a cache, a search engine and
+    // a relative link see one. Only a document a page answers - a payload, a
+    // form and a route.ts, above, keep the url they were asked at, since a
+    // webhook's sender may not follow a redirect.
+    if (!formPost && request.headers.get(HEADER.rsc) === null) {
+      // The visitor's own path, not the one a tenant's host put a segment
+      // in front of.
+      const asked = requestUrl(request)
+      const to = withoutTrailingSlash(asked.pathname)
+
+      if (to !== null && matchPage(routes, url)) {
+        return redirectResponse({ status: 308, location: to + asked.search }, false)
+      }
     }
 
     // A client saying which build it runs, and it is not this one: its

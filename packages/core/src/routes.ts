@@ -278,6 +278,14 @@ export type RouteQuery<P extends string> = Unregistered extends true
     ? URLSearchParams
     : OutputOf<SchemaFor<P>>
 
+type LayoutMap = Register extends { layouts: infer M } ? M : {}
+
+/** The urls a layout.tsx answers for: `'/'`, `'/teams/[team]'`. `string` until the build has written the types. */
+export type LayoutPattern = Unregistered extends true ? string : Extract<keyof LayoutMap, string>
+
+/** The `@slot` names of the layouts at a url. For LayoutProps. */
+export type LayoutSlots<P extends string> = P extends keyof LayoutMap ? Extract<LayoutMap[P], string> : never
+
 type InputOf<S> = S extends { '~standard': { types?: { input: infer I } } } ? I : never
 type OutputOf<S> = S extends { '~standard': { types?: { output: infer O } } } ? O : never
 
@@ -534,5 +542,21 @@ export type PageAccepts<M, N extends string, File extends string, Params extends
     : 'accepted'
   : 'accepted'
 
-/** Fails, with the sentence above, for a page that does not accept its props. For the generated file. */
+/**
+ * The same for a layout: `children`, the params of its own segments and those
+ * above it, and each `@slot` of its folder. No query, and no deeper param - a
+ * layout stays mounted while both change. What `children` and a slot are typed
+ * as is not checked, only that they are the names it is handed.
+ */
+export type LayoutAccepts<M, N extends string, Slots extends string, File extends string, Given extends string> = [
+  M,
+] extends [{ default: infer Layout }]
+  ? [Layout] extends [(...args: never[]) => unknown]
+    ? [Layout] extends [(props: { params: Promise<{ [K in N]: any }> } & { [K in Slots | 'children']: any }) => unknown]
+      ? 'accepted'
+      : `${File} receives ${Given}, which its props do not accept. A layout is not handed searchParams, or a param of a folder below it: read those in the page.`
+    : 'accepted'
+  : 'accepted'
+
+/** Fails, with the sentence above, for a page or layout that does not accept its props. For the generated file. */
 export type PageAccepted<T extends 'accepted'> = T

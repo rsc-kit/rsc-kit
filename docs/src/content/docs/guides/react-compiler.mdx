@@ -146,8 +146,9 @@ has them on:
 
 `exhaustive-deps` is off with the compiler, which infers dependencies itself.
 
-**Keep StrictMode on.** Its double-invoked renders surface impure components
-at runtime, which breaks the compiler's assumptions.
+**Keep [Strict Mode](/installation#strict-mode) on.** `vite dev` runs it by
+default. It renders each client component twice, which surfaces the impure ones,
+and the compiler assumes there are none.
 
 The compiler only applies to client components. A server component renders
 once and is thrown away, so there is nothing to memoise in it.

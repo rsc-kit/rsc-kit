@@ -116,6 +116,11 @@ const FACTS: Fact[] = [
     guide: /rscKit\(\{ devOverlay: false \}\)/,
   },
   {
+    fact: 'vite dev runs the app in React StrictMode, so effects run twice as a component mounts, in development only; strictMode: false turns it off',
+    recipe: /STRICT MODE IS ON under vite dev/,
+    guide: /rscKit\(\{ strictMode: false \}\)/,
+  },
+  {
     fact: 'real-visitor web vitals are <WebVitals endpoint> from @rsc-kit/core/web-vitals in the root layout, with web-vitals installed; one same-origin POST per hidden tab, kept by id at its last value, read at p75; path is the page loaded and navigations counts the client navigations CLS and INP span',
     recipe: /STORE BY id AND KEEP THE LAST\s+VALUE/,
     guide: /filter on `navigations = 0`/,

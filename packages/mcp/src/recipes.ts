@@ -1595,6 +1595,12 @@ a server component uses is missing from the CSS, the build succeeds, and the
 page arrives unstyled. The build WARNS "imports Tailwind with no @source
 covering src/app" and names the line to add.
 
+STRICT MODE IS ON under vite dev: a client component renders twice and each
+effect runs, is cleaned up and runs again as it mounts. An effect firing twice
+in development is that, not a bug in the engine and not two mounts - give it a
+cleanup; do not guard it with a ref. Never in a build, never a server component.
+Do not wrap the layout in <StrictMode>. rscKit({ strictMode: false }) turns it off.
+
 One dev server per app: a second vite names the one already running (an
 editor task may have started it) - use that one. In a
 terminal the second exits, naming the pid to stop; under a runner it waits and

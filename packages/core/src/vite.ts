@@ -128,6 +128,14 @@ export interface RscKitOptions {
    */
   devOverlay?: boolean
   /**
+   * In `vite dev`, the app runs in React's StrictMode: a client component is
+   * rendered twice, and its effects are run, cleaned up and run again as it
+   * mounts, so an impure render or an effect with no cleanup shows while it is
+   * being written. On by default; `false` turns it off. Never in a build,
+   * where React ignores it anyway.
+   */
+  strictMode?: boolean
+  /**
    * Response headers every page goes out with, fixed for the build - the
    * security headers an app would otherwise set in a root middleware:
    *
@@ -581,6 +589,8 @@ let barrelImports = true
 let identify = true
 /** Whether `vite dev` pages carry the render badge - see RscKitOptions.devOverlay. */
 let devOverlay = true
+/** Whether `vite dev` runs the app in React's StrictMode - see RscKitOptions.strictMode. */
+let strictMode = true
 /** RscKitOptions.headers, checked against the edge contract's allow list. */
 let pageHeaders: Record<string, string> = {}
 let contentSecurityPolicy: ContentSecurityPolicy | undefined
@@ -869,6 +879,7 @@ function resolvePaths(options: RscKitOptions): void {
   barrelImports = options.barrelImports !== false
   identify = options.identify !== false
   devOverlay = options.devOverlay !== false
+  strictMode = options.strictMode !== false
   pageHeaders = normalisePageHeaders(options.headers)
   contentSecurityPolicy = normaliseContentSecurityPolicy(options.contentSecurityPolicy)
 
@@ -7746,6 +7757,7 @@ createViteRscApp(document, ${JSON.stringify(interceptManifest())}, ${JSON.string
     // Every route.ts, as a url pattern, so a link to one is treated as an
     // anchor rather than prefetched and fetched as a page.
     apiRoutes: (routeManifest().apis ?? []).map((api) => patternOf(api.segments)),
+    ...(devServer && strictMode ? { strictMode: true } : {}),
   })})
 
 // A server component is not a module the browser has, so Vite cannot replace

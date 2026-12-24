@@ -152,3 +152,8 @@ that call across. It's what `"use client"` does for a component, in the other
 direction. In development, the proxy calls into the ssr module runner. In a
 build, the module is part of the ssr bundle, and the proxies import it from
 there.
+
+Every call across answers with a promise, so each export has to be an `async`
+function, whether it's written as a `function` or an arrow. One without `async`
+is refused with its name, even if it already returns a promise: its type could
+promise a plain value that the caller never gets.

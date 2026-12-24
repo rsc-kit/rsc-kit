@@ -63,6 +63,48 @@ describe('a "use ssr" module', () => {
     expect(() => ssrExports('"use ssr";\nexport default function () {}', 'render.tsx')).toThrow('default export')
   })
 
+  test('refuses a sync function in a const, however it is written', () => {
+    for (const written of [
+      '(s: string) => s.trim()',
+      '(s: string): string => s',
+      's => s',
+      '<T,>(value: T) => value',
+      '<T extends () => void>(value: T) => value',
+      "(\n  open = '(',\n  close = ')',\n) => open + close",
+      '({ a, b }: { a: string; b: (x: number) => string }) =>\n  a',
+      'function (s: string) { return s }',
+      'function named() {}',
+    ]) {
+      const refused = () => ssrExports(`"use ssr";\nexport const slug = ${written}`, 'm.ts')
+
+      expect(refused).toThrow(UseSsrError)
+      expect(refused).toThrow('`slug` in m.ts is called from another environment')
+      expect(() => ssrExports(`"use ssr";\nexport default ${written}`, 'm.ts')).toThrow('default export')
+    }
+
+    expect(() => ssrExports('"use ssr";\nexport const f: (s: string) => string = (s) => s', 'm.ts')).toThrow('`f`')
+  })
+
+  test('takes an async one, and what it cannot see through', () => {
+    for (const written of [
+      'async (s: string) => s',
+      'async s => s',
+      'async <T,>(value: T) => value',
+      'async function () {}',
+      'cache(async (s: string) => s)',
+      'cache((s: string) => load(s))',
+      'renderWith',
+      '(dev ? renderDev : renderMail)',
+    ]) {
+      expect(ssrExports(`"use ssr";\nexport const f = ${written}`, 'm.ts').named).toEqual(['f'])
+      expect(ssrExports(`"use ssr";\nexport default ${written}`, 'm.ts').hasDefault).toBe(true)
+    }
+
+    expect(
+      ssrExports('"use ssr";\nexport const f: (s: string) => Promise<string> = async (s) => s', 'm.ts').named,
+    ).toEqual(['f'])
+  })
+
   test('refuses what cannot be called: values, classes, re-exports, destructuring', () => {
     expect(() => ssrExports('"use ssr";\nexport const limit = 5', 'm.ts')).toThrow('`limit` in m.ts is a value')
     expect(() => ssrExports('"use ssr";\nexport const name: string = "x"', 'm.ts')).toThrow('is a value')

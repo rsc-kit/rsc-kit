@@ -31,9 +31,9 @@ transfer before the page can be interactive.
 
 Apple M1, 8 cores, macOS. Load generator on the same machine, over loopback.
 Single process everywhere: `next start`, Nitro's node server, Bun. Node
-24.22, Bun 1.4.5, Next 16.3.5, `@tanstack/react-start` 1.168, `@rsc-kit/core`
-0.51.0. Run on 2026-12-01. The numbers compare shapes on one machine; they are not a claim about
-your hardware.
+24.24, Bun 1.5.0, Next 16.5.3, `@tanstack/react-start` 1.170.3,
+`@rsc-kit/core` 0.71.0, React 19.3.1. Run on 2026-12-24. The numbers compare
+shapes on one machine; they are not a claim about your hardware.
 
 ## Results
 
@@ -47,24 +47,24 @@ rendered whole per request.
 
 | server | page | req/s | TTFB p50 ms | TTFB p99 ms | html kB gz | js kB gz (files) | RSS idle MB | RSS peak MB | CPU ms / 1k req |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Next 16 (next start, Node) | `/static` | 4,473 | 8.0 | 14.6 | 3.1 | 170.8 (6) | 312 | 433 | 430 |
-| Next 16 (next start, Node) | `/dynamic` | 862 | 11.2 | 29.1 | 3.6 | 170.8 (6) | 312 | 479 | 1836 |
-| Next 16 (next start, Node) | `/dynamic-ppr` | 954 | 10.3 | 27.4 | 3.7 | 170.8 (6) | 312 | 415 | 1668 |
-| TanStack Start (Nitro, Node) | `/static` | 5,468 | 8.1 | 18.2 | 1.7 | 108.4 (3) | 105 | 329 | 240 |
-| TanStack Start (Nitro, Node) | `/dynamic` | 5,408 | 8.3 | 18.9 | 1.7 | 108.5 (3) | 105 | 302 | 225 |
-| TanStack Start (Nitro, Node) | `/dynamic-ppr` | 5,371 | 8.3 | 18.8 | 1.7 | 108.5 (3) | 105 | 302 | 224 |
-| rsc-kit (Nitro, Node) | `/static` | 19,595 | 2.4 | 4.9 | 0.9 | 0.0 (0) | 91 | 144 | 53 |
-| rsc-kit (Nitro, Node) | `/dynamic` | 1,789 | 6.4 | 13.2 | 3.7 | 87.5 (10) | 91 | 270 | 941 |
-| rsc-kit (Nitro, Node) | `/dynamic-ppr` | 2,258 | 6.0 | 12.1 | 3.7 | 87.3 (9) | 91 | 302 | 747 |
-| rsc-kit, gzip off (Node) | `/static` | 16,428 | 2.9 | 5.9 | 0.9 | 0.0 (0) | 91 | 134 | 63 |
-| rsc-kit, gzip off (Node) | `/dynamic` | 2,260 | 9.9 | 39.1 | 3.7 | 87.5 (10) | 91 | 284 | 499 |
-| rsc-kit, gzip off (Node) | `/dynamic-ppr` | 2,909 | 7.6 | 29.7 | 3.7 | 87.3 (9) | 91 | 288 | 363 |
-| rsc-kit (Nitro, Bun) | `/static` | 31,269 | 1.5 | 3.3 | 0.9 | 0.0 (0) | 95 | 107 | 32 |
-| rsc-kit (Nitro, Bun) | `/dynamic` | 2,844 | 10.6 | 17.6 | 3.7 | 87.5 (10) | 95 | 153 | 655 |
-| rsc-kit (Nitro, Bun) | `/dynamic-ppr` | 3,116 | 9.4 | 19.1 | 3.7 | 87.3 (9) | 95 | 129 | 603 |
-| rsc-kit, prerender off (Node) | `/static` | 1,877 | 8.2 | 12.8 | 3.1 | 87.3 (9) | 105 | 280 | 865 |
-| rsc-kit, prerender off (Node) | `/dynamic` | 1,855 | 8.1 | 13.5 | 3.2 | 87.5 (10) | 105 | 280 | 846 |
-| rsc-kit, prerender off (Node) | `/dynamic-ppr` | 1,895 | 7.9 | 12.9 | 3.2 | 87.3 (9) | 105 | 278 | 805 |
+| Next 16 (next start, Node) | `/static` | 4,162 | 8.6 | 14.3 | 3.1 | 173.1 (6) | 303 | 474 | 458 |
+| Next 16 (next start, Node) | `/dynamic` | 767 | 9.8 | 19.7 | 3.6 | 173.1 (6) | 303 | 566 | 2055 |
+| Next 16 (next start, Node) | `/dynamic-ppr` | 902 | 13.7 | 31.4 | 3.7 | 173.1 (6) | 303 | 576 | 1786 |
+| TanStack Start (Nitro, Node) | `/static` | 6,215 | 7.0 | 16.5 | 1.6 | 110.3 (3) | 99 | 333 | 209 |
+| TanStack Start (Nitro, Node) | `/dynamic` | 6,138 | 7.2 | 16.9 | 1.7 | 110.4 (3) | 99 | 333 | 201 |
+| TanStack Start (Nitro, Node) | `/dynamic-ppr` | 6,161 | 7.2 | 16.7 | 1.7 | 110.4 (3) | 99 | 333 | 199 |
+| rsc-kit (Nitro, Node) | `/static` | 23,814 | 1.9 | 4.0 | 0.8 | 0.0 (0) | 94 | 221 | 43 |
+| rsc-kit (Nitro, Node) | `/dynamic` | 2,072 | 14.2 | 27.0 | 3.6 | 86.2 (10) | 94 | 318 | 742 |
+| rsc-kit (Nitro, Node) | `/dynamic-ppr` | 2,684 | 11.6 | 17.9 | 3.6 | 86.1 (9) | 94 | 320 | 562 |
+| rsc-kit, gzip off (Node) | `/static` | 19,586 | 2.4 | 4.9 | 0.8 | 0.0 (0) | 95 | 223 | 52 |
+| rsc-kit, gzip off (Node) | `/dynamic` | 2,318 | 9.6 | 38.0 | 3.6 | 86.2 (10) | 95 | 301 | 483 |
+| rsc-kit, gzip off (Node) | `/dynamic-ppr` | 2,996 | 7.3 | 28.7 | 3.6 | 86.1 (9) | 95 | 303 | 350 |
+| rsc-kit (Nitro, Bun) | `/static` | 33,226 | 1.3 | 3.1 | 0.8 | 0.0 (0) | 101 | 115 | 30 |
+| rsc-kit (Nitro, Bun) | `/dynamic` | 3,284 | 14.1 | 30.5 | 3.6 | 86.2 (10) | 101 | 175 | 446 |
+| rsc-kit (Nitro, Bun) | `/dynamic-ppr` | 3,695 | 11.3 | 32.3 | 3.6 | 86.1 (9) | 101 | 178 | 387 |
+| rsc-kit, prerender off (Node) | `/static` | 2,020 | 18.8 | 39.2 | 2.9 | 86.1 (9) | 116 | 386 | 759 |
+| rsc-kit, prerender off (Node) | `/dynamic` | 2,013 | 19.4 | 38.3 | 3.1 | 86.2 (10) | 116 | 388 | 734 |
+| rsc-kit, prerender off (Node) | `/dynamic-ppr` | 2,032 | 19.0 | 38.1 | 3.0 | 86.1 (9) | 116 | 388 | 709 |
 
 **RSS** is the resident memory of the server's whole process tree (`next
 start` forks a worker), idle after the warm-up and at its peak during the
@@ -74,56 +74,46 @@ divided out.
 
 ## What it says
 
-**Against Next, on the same Node, rsc-kit is ahead on every row.** The
-static page: 19,600 req/s to 4,500, a 2.4 ms first byte to 8, and **no
-JavaScript** against Next's 171 kB in six files. The per-request page
-written with a stored shell: 2,300 req/s to 950, and a first byte of 6 ms at
-p50 and 12 at p99 against Next's 10 and 27 - the shell leaves before
-anything per-request has run. It ships 87 kB of JavaScript to Next's 171.
-Idle, rsc-kit is a 91 MB process; Next is 312 before it has served a
-request.
+**The page nothing on which is per visitor is where rsc-kit wins.** On the
+same Node: 23,800 req/s to Start's 6,200 and Next's 4,200, a first byte of
+1.9 ms to 7.0 and 8.6, and **no JavaScript** against 110 kB and 173 kB. On
+Bun it is 33,200 req/s.
 
-**Against Start, the static page is the difference.** 19,600 req/s to
-5,500, and 0 kB to 108. On a page rendered per request Start is ahead on
-throughput - one SSR pass where an RSC framework makes two, flight and then
-HTML - while rsc-kit's first byte is the sooner: 6 ms to 8, and 12 to 19 at
-p99.
+**On a page rendered per visitor, Start is ahead.** 6,200 req/s to rsc-kit's
+2,700 on `/dynamic-ppr` - one SSR pass where an RSC framework makes two,
+flight and then HTML - and the sooner first byte, 7.2 ms to 11.6. rsc-kit
+sends less JavaScript, 86 kB to 110.
+
+**Against Next on those pages, rsc-kit serves about three times the
+requests** - 2,684 to 902 on `/dynamic-ppr`, 2,072 to 767 on `/dynamic` - for
+a third of the CPU and half the JavaScript. The first byte is mixed: sooner
+on `/dynamic-ppr`, 11.6 ms to 13.7, and later on `/dynamic`, 14.2 to 9.8.
+Idle, rsc-kit is a 94 MB process; Next is 303 before it has served a request.
 
 Start sends its pages uncompressed whatever the client asks; Next and
 rsc-kit gzip theirs. The `gzip off` row is rsc-kit measured the way Start is
-served, without `Accept-Encoding`: 2,909 req/s on `/dynamic-ppr` at 363 ms of
-CPU per thousand, against 747 with gzip - compression is about half of what a
-rendered page costs. The static row goes the other way, 16,428 against
-19,595, because a stored page is kept gzipped and served as it is, and
-without it more bytes go out.
+served, without `Accept-Encoding`: 2,996 req/s on `/dynamic-ppr` at 350 ms of
+CPU per thousand, against 562 with gzip. The static row goes the other way,
+19,586 against 23,814, because a stored page is kept gzipped and served as it
+is, and without it more bytes go out.
 
-**Since 0.16 the per-request rows have slowed.** `/dynamic-ppr` on Node was
-4,000 req/s at 257 ms of CPU per thousand requests, and is 2,300 at 747; the
-page went from 81 kB in four files to 87 in nine. The first byte went the
-other way, 11.5 ms to 6.0. The static rows did not slow. Two changes took
-it, both on purpose. 0.19 gzips every response, which the load generator
-asks for: about 4,200 to 3,450 req/s, with the HTML byte for byte the same.
-0.30 puts the page's payload in the document, so a visit is one request where
-it was two - the HTML doubled, and gzip has twice as much to do, about 3,250
-to 2,400. Counted per visit, the second request included, 0.30 costs less
-CPU than 0.29 did; this table times only the first.
+**0.71 against 0.51**, same machine, newer React and Node: `/static` went from 19,595
+req/s to 23,814, `/dynamic-ppr` from 2,258 to 2,684 with CPU per thousand
+down from 747 ms to 562, and the per-request page is 1 kB of JavaScript
+lighter.
 
-**0.51 against 0.50**, same machine and method: the stored page went from
-16,048 req/s to 19,595, and from 65 ms of CPU per thousand to 53 - its bytes
-are reused before its Response is built (#584). The per-request rows are
-within a few percent of 0.50's, `/dynamic-ppr` 2,365 to 2,258.
+**Its first byte under this load went the other way, 6.0 ms to 11.6.** Chunks
+that are ready together are now compressed as one, not flushed one by one,
+which waits a turn of the event loop. With fifty connections always waiting,
+a turn is long. One request at a time, `/dynamic-ppr` answers its first byte
+in 0.7 ms on both versions, and at 50 connections the whole page arrives
+sooner on 0.71: 20 ms to 24.
 
-**Opting out of the build costs 10× on the page that could have been
-stored.** With prerendering off the static page renders live at 1,900 req/s
-and an 8 ms first byte, against 19,600 and 2.4 ms stored, and ships 87 kB of
+**Opting out of the build costs 12x on the page that could have been
+stored.** With prerendering off the static page renders live at 2,000 req/s
+and a 19 ms first byte, against 23,800 and 1.9 ms stored, and ships 86 kB of
 runtime it did not need. That is why there is no public switch for it, and
 `connection()` - one page, one declaration - is the way to opt a page out.
-
-**RSS** is the resident memory of the server's whole process tree (`next
-start` forks a worker), idle after the warm-up and at its peak during the
-ten seconds. **CPU ms / 1k req** is CPU time the tree consumed during the
-run divided by requests served - what a request costs, with throughput
-divided out.
 
 ## Caveats, stated plainly
 

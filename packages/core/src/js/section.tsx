@@ -3,30 +3,21 @@ import type { ComponentType, ReactNode } from 'react'
 import { SlotBoundary } from './SlotBoundary.js'
 import { RefreshOn, watchRender } from './refreshOn.js'
 import type { RefreshOnList } from './refreshOn.js'
-import type { ApiParams, PageProps } from '../routeSchema.js'
+import type { PageProps } from '../routeSchema.js'
 import type { RoutePattern } from '../routes.js'
 
 export type { RefreshOnInput, RefreshOnList } from './refreshOn.js'
 
 /**
- * A page's `export const refreshOn`, typed from its own url schema or from
- * its route's pattern:
- *
- *     export const params = z.object({ team: z.string() })
- *     export const refreshOn: PageRefreshOn<typeof params> = ({ params }) => [`team:${params.team}:repos`]
- *
- *     // no schema: the pattern names the params, each a string
+ * A page's `export const refreshOn`, typed from its route, as PageProps is:
  *     export const refreshOn: PageRefreshOn<'/[team]/[app]/[env]'> = ({ params }) => [`app:${params.app}`]
  *
  * The pattern is checked against the routes the build found, so one that is
  * not a page - or a param it does not have, `params.ap` - fails the
- * typecheck. `params` arrives awaited; with neither, a record of strings.
+ * typecheck. `params` arrives awaited, and parsed by the page's schema when it
+ * exports one; with no route, a record of strings.
  */
-export type PageRefreshOn<P extends RoutePattern | object = never, S = never> = [P] extends [never]
-  ? RefreshOnList<PageProps<never, S>>
-  : [P] extends [string]
-    ? RefreshOnList<{ params: Promise<ApiParams<P>>; searchParams: Promise<URLSearchParams> }>
-    : RefreshOnList<PageProps<P, S>>
+export type PageRefreshOn<P extends RoutePattern = never> = RefreshOnList<PageProps<P>>
 
 /**
  * Mark a region of a page as separately refreshable.

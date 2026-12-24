@@ -116,6 +116,11 @@ const FACTS: Fact[] = [
     guide: /rscKit\(\{ devOverlay: false \}\)/,
   },
   {
+    fact: "PageProps<'/orders/[id]'> is a global type giving a page its params and searchParams, from its schemas or its segments, with nothing imported",
+    recipe: /PAGE PROPS: `PageProps<'\/route'>` is a GLOBAL type/,
+    guide: /It's a global type, so there's nothing to import/,
+  },
+  {
     fact: 'vite dev runs the app in React StrictMode, so effects run twice as a component mounts, in development only; strictMode: false turns it off',
     recipe: /STRICT MODE IS ON under vite dev/,
     guide: /rscKit\(\{ strictMode: false \}\)/,

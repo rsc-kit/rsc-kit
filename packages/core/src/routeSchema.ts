@@ -25,7 +25,7 @@
 
 import { issuesToErrors, type StandardSchemaV1 } from './js/standardSchema.js'
 import { NotFoundSignal } from './notFound.js'
-import type { ApiPattern } from './routes.js'
+import type { ApiPattern, RouteParamsSchema, RoutePattern, RouteQuery } from './routes.js'
 
 export type { StandardSchemaV1 }
 
@@ -33,29 +33,41 @@ export type { StandardSchemaV1 }
 export type ParamsOf<S> = S extends StandardSchemaV1<unknown, infer Out> ? Out : never
 
 /**
- * The props a page with schemas receives.
+ * The props a page receives, by its route:
  *
- * Written as a type rather than generated into a .d.ts because it needs no
- * build step to be correct: the schemas are exports of the same file, so a
- * page can refer to its own.
+ *     export const searchParams = z.object({ page: z.coerce.number().default(1) })
  *
- *     export const params = z.object({ slug: z.string() })
- *
- *     export default async function Page({ params: p }: PageProps<typeof params>) {
- *       const { slug } = await p   // string, not unknown
+ *     export default async function Post({ params, searchParams }: PageProps<'/posts/[slug]'>) {
+ *       const { slug } = await params         // string
+ *       const { page } = await searchParams   // number, from the schema above
  *     }
+ *
+ * The build wrote down which schemas each route's page exports, so the route
+ * is all there is to say, and it is checked against the ones that exist. The
+ * generated rsc-routes.d.ts declares this as a global too, so a page imports
+ * nothing. The route has to be written because a type cannot tell which file
+ * it is used in.
+ *
+ * With no route, the props of any page: a record of strings and a
+ * URLSearchParams, for a component several pages hand theirs to.
  */
-export interface PageProps<P = never, S = never> {
-  params: Promise<[P] extends [never] ? Record<string, string> : ParamsOf<P>>
-  searchParams: Promise<[S] extends [never] ? URLSearchParams : ParamsOf<S>>
+export interface PageProps<P extends RoutePattern = never> {
+  params: Promise<[P] extends [never] ? Record<string, string> : RouteParams<P>>
+  searchParams: Promise<[P] extends [never] ? URLSearchParams : RouteQuery<P>>
 }
+
+/** A route's params: its page's schema's output, or a string for each segment. */
+type RouteParams<P extends string> = [RouteParamsSchema<P>] extends [undefined]
+  ? ApiParams<P>
+  : ParamsOf<RouteParamsSchema<P>>
 
 /**
  * The names a pattern binds: `/api/greet/[name]` binds `name`, and
- * `/docs/[...path]` binds `path` — one string, the slashes kept.
+ * `/docs/[...path]` binds `path` — one string, the slashes kept. A catch-all
+ * comes last, so what is left to read is before it.
  */
-type SegmentNames<P extends string> = P extends `${string}[...${infer N}]${infer Rest}`
-  ? N | SegmentNames<Rest>
+type SegmentNames<P extends string> = P extends `${infer Before}[...${infer N}]`
+  ? N | SegmentNames<Before>
   : P extends `${string}[${infer N}]${infer Rest}`
     ? N | SegmentNames<Rest>
     : never
@@ -78,7 +90,7 @@ export type ApiParams<P extends string> = { [K in SegmentNames<P>]: string }
  *       const { name } = await params   // string
  *     }
  *
- * Or hand it the route's own schemas, the way PageProps takes a page's:
+ * Or hand it the route's own schemas:
  *
  *     export const params = z.object({ id: z.coerce.number() })
  *     export async function GET(request: Request, { params }: RouteContext<typeof params>) {

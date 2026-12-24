@@ -259,6 +259,25 @@ type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : 
 
 type SchemaFor<P> = P extends keyof SearchMap ? SearchMap[P] : undefined
 
+/** What a page module contributes: its `params` export, or nothing. For the generated file. */
+export type ParamsExportOf<M> = M extends { params: infer S } ? S : undefined
+
+type ParamsMap = Register extends { params: infer M } ? M : {}
+
+/** The `params` schema a route's page exports, or undefined. For PageProps. */
+export type RouteParamsSchema<P extends string> = P extends keyof ParamsMap ? ParamsMap[P] : undefined
+
+/**
+ * What a route's page is handed as its query: its schema's output, or a
+ * URLSearchParams. `any` until the build has written the types, when there is
+ * no telling which. For PageProps.
+ */
+export type RouteQuery<P extends string> = Unregistered extends true
+  ? any
+  : [SchemaFor<P>] extends [undefined]
+    ? URLSearchParams
+    : OutputOf<SchemaFor<P>>
+
 type InputOf<S> = S extends { '~standard': { types?: { input: infer I } } } ? I : never
 type OutputOf<S> = S extends { '~standard': { types?: { output: infer O } } } ? O : never
 

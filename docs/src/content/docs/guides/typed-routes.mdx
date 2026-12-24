@@ -170,6 +170,28 @@ an older project, add it the same way:
 
 ## Page props
 
+`PageProps` types a page's props from its route:
+
+```tsx title="src/app/orders/[id]/page.tsx"
+export const searchParams = z.object({ tab: z.enum(['items', 'notes']).default('items') });
+
+export default async function OrderPage({ params, searchParams }: PageProps<'/orders/[id]'>) {
+  const { id } = await params;          // string, from the folder's name
+  const { tab } = await searchParams;   // 'items' | 'notes', from the schema
+}
+```
+
+It's a global type, so there's nothing to import. The route is one your app
+has, suggested as you type, and `PageProps<'/ordrs/[id]'>` doesn't compile. You
+write it because TypeScript can't tell which file a type is used in.
+
+- **`params`** is a string for each segment, or the output of the page's
+  `params` schema.
+- **`searchParams`** is a `URLSearchParams`, or the output of the page's
+  `searchParams` schema.
+
+### Checked against what the page receives
+
 Every page is held to the props it is actually rendered with. A page that
 exports no `searchParams` schema is handed `Promise<URLSearchParams>`, so this
 reads `undefined` on every request, and fails the typecheck:
@@ -191,7 +213,7 @@ Read it with `(await searchParams).get('error')`, or export a `searchParams`
 schema and keep the object: see [URL validation](/guides/url-validation/). The
 same goes for `params`: a page under `posts/[slug]` that asks for
 `Promise<{ id: string }>` is told it receives `{ slug: string }`. A page that
-takes no props, only `params`, `PageProps<…>`, or `any` compiles as before, and
+takes no props, only `params`, or `any` compiles, and
 so does a param narrowed to the values a layout lets through,
 `Promise<{ locale: 'en' | 'fr' }>`: the check is on which params a page asks
 for, not on how it narrows them.

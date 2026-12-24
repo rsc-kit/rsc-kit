@@ -68,22 +68,16 @@ A page can export its own `refreshOn`. A change then refreshes the page, as
 export const refreshOn = async () => [`inbox:${await currentUserId()}`]
 ```
 
-With [URL schemas](/guides/url-validation), type it from the schema so `params`
-arrives parsed:
+Name the page's route to type `params`. They arrive awaited, and parsed when the
+page exports a [URL schema](/guides/url-validation):
 
 ```tsx title="src/app/teams/[team]/page.tsx"
 import type { PageRefreshOn } from '@rsc-kit/core/section'
 
-export const params = z.object({ team: z.string() })
-export const refreshOn: PageRefreshOn<typeof params> = ({ params }) => [`team:${params.team}`]
+export const refreshOn: PageRefreshOn<'/teams/[team]'> = ({ params }) => [`team:${params.team}`]
 ```
 
-Without a schema, name the route's pattern. A misspelt param, or a pattern
-that isn't a page, fails the typecheck:
-
-```tsx title="src/app/[team]/[app]/[env]/page.tsx"
-export const refreshOn: PageRefreshOn<'/[team]/[app]/[env]'> = ({ params }) => [`app:${params.app}:${params.env}`]
-```
+A misspelt param, or a route that isn't a page, fails the typecheck.
 
 `export const refreshOn`, `export function refreshOn` and
 `export { refreshOn } from './names'` all work. `export * from` does not: the

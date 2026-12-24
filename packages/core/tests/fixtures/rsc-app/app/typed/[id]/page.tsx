@@ -1,5 +1,3 @@
-import type { PageProps } from '../../../../../../src/routeSchema'
-
 // A hand-written Standard Schema, so the fixture needs no validation library.
 // The contract is the whole interface: a validate() that answers with a value
 // or with issues.
@@ -25,17 +23,23 @@ export const searchParams = schema<{ page: number }>((value) => {
 
 // Given the parsed params, as the page is: refusing the url is its 404, and
 // the raw "banana" never reaches the lookup the type promised it a number for.
-export async function generateMetadata({ params: p }: PageProps<typeof params>) {
-  const { id } = await p
+export async function generateMetadata({ params }: { params: Promise<{ id: number }> }) {
+  const { id } = await params
 
   if (typeof id !== 'number') throw new Error('generateMetadata was given ' + JSON.stringify(id))
 
   return { title: `Item ${id + 1}` }
 }
 
-export default async function TypedPage({ params: p, searchParams: s }: PageProps<typeof params, typeof searchParams>) {
-  const { id } = await p
-  const { page } = await s
+export default async function TypedPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: number }>
+  searchParams: Promise<{ page: number }>
+}) {
+  const { id } = await params
+  const { page } = await searchParams
 
   // Rendered as numbers on purpose: a string would still print the same, so
   // the test asserts on arithmetic the schema had to have done.

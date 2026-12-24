@@ -9,7 +9,7 @@ export const params = z.object({ team: z.string().min(1) })
  * The page as a whole - its heading, the team's name - refreshes when the
  * team changes. Typed from the schema above: params.team is a string, parsed.
  */
-export const refreshOn: PageRefreshOn<typeof params> = ({ params }) => [`team:${params.team}`]
+export const refreshOn: PageRefreshOn<'/teams/[team]'> = ({ params }) => [`team:${params.team}`]
 
 // Synchronous, so the shell paints at once; the team is read under Suspense.
 export default function TeamPage({ params }: PageProps<'/teams/[team]'>) {

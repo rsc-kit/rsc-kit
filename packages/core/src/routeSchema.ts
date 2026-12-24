@@ -48,25 +48,12 @@ export type ParamsOf<S> = S extends StandardSchemaV1<unknown, infer Out> ? Out :
  * nothing. The route has to be written because a type cannot tell which file
  * it is used in.
  *
- * Or by the schemas themselves, which needs no build to have run:
- *
- *     export const params = z.object({ slug: z.string() })
- *
- *     export default async function Page({ params: p }: PageProps<typeof params>) {
- *       const { slug } = await p   // string, not unknown
- *     }
+ * With no route, the props of any page: a record of strings and a
+ * URLSearchParams, for a component several pages hand theirs to.
  */
-export interface PageProps<P extends RoutePattern | object = never, S = never> {
-  params: Promise<[P] extends [never] ? Record<string, string> : P extends string ? RouteParams<P> : ParamsOf<P>>
-  searchParams: Promise<
-    [S] extends [never]
-      ? [P] extends [never]
-        ? URLSearchParams
-        : P extends string
-          ? RouteQuery<P>
-          : URLSearchParams
-      : ParamsOf<S>
-  >
+export interface PageProps<P extends RoutePattern = never> {
+  params: Promise<[P] extends [never] ? Record<string, string> : RouteParams<P>>
+  searchParams: Promise<[P] extends [never] ? URLSearchParams : RouteQuery<P>>
 }
 
 /** A route's params: its page's schema's output, or a string for each segment. */
@@ -103,7 +90,7 @@ export type ApiParams<P extends string> = { [K in SegmentNames<P>]: string }
  *       const { name } = await params   // string
  *     }
  *
- * Or hand it the route's own schemas, the way PageProps takes a page's:
+ * Or hand it the route's own schemas:
  *
  *     export const params = z.object({ id: z.coerce.number() })
  *     export async function GET(request: Request, { params }: RouteContext<typeof params>) {

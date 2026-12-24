@@ -38,6 +38,7 @@ beforeAll(() => {
         emitDeclarationOnly: true,
         skipLibCheck: true,
         strict: true,
+        jsx: 'react-jsx',
         target: 'ESNext',
         module: 'ESNext',
         moduleResolution: 'bundler',
@@ -45,7 +46,7 @@ beforeAll(() => {
         outDir: declarations,
         rootDir: join(packageRoot, 'src'),
       },
-      files: [join(packageRoot, 'src/routes.ts'), join(packageRoot, 'src/routeSchema.ts')],
+      files: ['src/routes.ts', 'src/routeSchema.ts', 'src/js/section.tsx'].map((file) => join(packageRoot, file)),
     }),
   )
 
@@ -78,6 +79,7 @@ const tsconfigFor = () =>
       paths: {
         '@rsc-kit/core/routes': [join(declarations, 'routes.d.ts')],
         '@rsc-kit/core/route-schema': [join(declarations, 'routeSchema.d.ts')],
+        '@rsc-kit/core/section': [join(declarations, 'js/section.d.ts')],
       },
     },
     include: ['src/**/*', '.rsc-kit/**/*'],
@@ -191,11 +193,10 @@ describe("a page's props, checked against what it receives", () => {
       `,
       // Schemas, through PageProps and written out.
       'src/app/orders/[id]/page.tsx': `
-        import type { PageProps } from '@rsc-kit/core/route-schema'
         import type { StandardSchemaV1 } from '@rsc-kit/core/route-schema'
         export declare const params: StandardSchemaV1<unknown, { id: number }>
         export declare const searchParams: StandardSchemaV1<unknown, { tab?: 'items' | 'notes' }>
-        export default async function Order({ params: p, searchParams: s }: PageProps<typeof params, typeof searchParams>) {
+        export default async function Order({ params: p, searchParams: s }: PageProps<'/orders/[id]'>) {
           const { id } = await p
           const { tab } = await s
           return <p>{id}{tab}</p>
@@ -336,6 +337,25 @@ export const is = <T extends true>(): T | void => {}
       'src/app/own/page.tsx': `
         type PageProps = { params: Promise<{}> }
         export default function Own(_: PageProps) { return null }
+      `,
+    })
+
+    expect(output).toBe('')
+    expect(ok).toBe(true)
+  }, 60_000)
+
+  test('PageRefreshOn reads the same schemas, awaited', async () => {
+    const { ok, output } = await check({
+      ...helpers,
+      'src/app/orders/[id]/page.tsx': `
+        import type { PageRefreshOn } from '@rsc-kit/core/section'
+        import { is, type Is } from '../../../is'
+        export declare const params: ${schema('{ id: number }')}
+        export const refreshOn: PageRefreshOn<'/orders/[id]'> = ({ params }) => {
+          is<Is<typeof params, { id: number }>>()
+          return ['order:' + params.id]
+        }
+        export default function Order() { return null }
       `,
     })
 

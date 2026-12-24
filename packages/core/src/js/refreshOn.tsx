@@ -21,8 +21,8 @@ type Awaited_<T, Else> = [T] extends [never]
  * What a refreshOn function is given: the page's params and search params,
  * already awaited, beside whatever props the section was rendered with.
  *
- * Typed from P when it says what they are - a page's `PageProps<typeof
- * params>` - so `params.team` is the schema's type, not a string by hand.
+ * Typed from P when it says what they are - a page's
+ * `PageProps<'/teams/[team]'>` - so `params.team` is its schema's type.
  */
 export type RefreshOnInput<P> = Omit<P, 'params' | 'searchParams'> & {
   params: Awaited_<P extends { params?: infer A } ? A : never, Record<string, string>>

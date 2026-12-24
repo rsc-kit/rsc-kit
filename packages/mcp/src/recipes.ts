@@ -2685,9 +2685,8 @@ const ReposSection = section('repos', Repos, { refreshOn: ({ params }) => [\`tea
 export default ReposSection   // named, so the editor offers it as an import: a bare export default section(...) is offered as reposSection
 // the name is the file's: repos.section.tsx is section('repos'); a different name fails the build
 // a page: export const refreshOn = ({ params }) => [...]  -> a change refreshes the page
-// typed from its schemas: export const refreshOn: PageRefreshOn<typeof params> = ({ params }) => [...]
-//   (import type { PageRefreshOn } from '@rsc-kit/core/section'; params arrive awaited + parsed)
-// no schema: PageRefreshOn<'/[team]/[app]/[env]'> types params from the route's pattern;
+// typed from its route: export const refreshOn: PageRefreshOn<'/[team]/[app]/[env]'> = ({ params }) => [...]
+//   (import type { PageRefreshOn } from '@rsc-kit/core/section'; params arrive awaited, parsed by the page's schema if it has one)
 //   a misspelt param or a pattern that is not a route fails the typecheck
 // export const / function / { refreshOn } / { refreshOn } from './x' all count; export * from does not
 \`\`\`

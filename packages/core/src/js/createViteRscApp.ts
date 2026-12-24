@@ -15,7 +15,7 @@ import { noteNavigation } from './segmentStore.js'
 import type { Route } from '../routes.js'
 import { isSafeRedirect } from '../safeUrl.js'
 import { createFromReadableStream, encodeReply, setServerCallback } from '@vitejs/plugin-rsc/browser'
-import { createElement, startTransition } from 'react'
+import { createElement, startTransition, StrictMode } from 'react'
 // For where the bundler puts it, not for anything it exports. Every client
 // component's chunk imports the JSX runtime, and a bundler keeps a module
 // that several chunks share in the entry's chunk only when the entry imports
@@ -81,7 +81,7 @@ function isRedirect(error: unknown): boolean {
 export async function createViteRscApp(
   container: Document | Element = document,
   interceptEntries: { pattern: string; slot: string }[] = [],
-  options: { staticPayloads?: string | null; apiRoutes?: string[] } = {},
+  options: { staticPayloads?: string | null; apiRoutes?: string[]; strictMode?: boolean } = {},
 ): Promise<void> {
   // Retaining whole pages at the root is for an app hydrated into an element
   // (see below, where it is used), and the generated entry always hydrates the
@@ -320,12 +320,17 @@ export async function createViteRscApp(
     throw activityRouter.failed
   }
 
-  const shell = activityRouter
+  let shell = activityRouter
     ? createElement(activityRouter.ActivityRoot, {
         initialKey: retentionKey(window.location.href, null),
         initialTree: tree as ReactNode,
       })
     : (tree as ReactNode)
+
+  // In development, under StrictMode unless rscKit({ strictMode: false }): here
+  // and on every render of the root below. It draws nothing, so the document is
+  // still hydrated with <html> at its root.
+  if (import.meta.env?.DEV && options.strictMode) shell = createElement(StrictMode, null, shell)
 
   // A document that cannot be hydrated by this tree is client-rendered
   // instead - a repaint, not a freeze. React 19.2 does not recover from a
@@ -449,6 +454,14 @@ export async function createViteRscApp(
           return created
         })()
       : hydrateRoot(container, shell, rootOptions)
+
+  // On the root itself, so no render can miss it: one that did would be a tree
+  // of another shape, and remount the page.
+  if (import.meta.env?.DEV && options.strictMode) {
+    const render = root.render.bind(root)
+
+    root.render = (node) => render(createElement(StrictMode, null, node))
+  }
 
   // Depth 0 is a whole document and replaces the root. Anything deeper is one
   // segment: handing it to the boundary at that depth leaves the layouts above

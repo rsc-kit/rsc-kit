@@ -130,6 +130,22 @@ rather than finishing with nothing to run. An [exported site](/guides/static-gen
 has no server, so it needs `nitro()` for `vite dev` only. The preset is where the app runs; see
 [Where it runs](/hosts/where-it-runs).
 
+### Strict Mode
+
+`vite dev` runs your app in React's
+[Strict Mode](https://react.dev/reference/react/StrictMode). As a client
+component mounts, it is rendered twice, and each effect runs, is cleaned up and
+runs again. An effect that forgets to clean up, or a render that changes
+something outside itself, shows up while you're writing it.
+
+So a `console.log` or a `fetch` in an effect happens twice in development. It
+happens once in production, and server components are not affected. To turn it
+off:
+
+```ts title="vite.config.ts"
+rscKit({ strictMode: false })
+```
+
 ### Tailwind
 
 Add `@tailwindcss/vite` after `rscKit()`, and give the stylesheet an `@source`

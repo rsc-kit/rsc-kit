@@ -45,7 +45,7 @@ async function head(path: string) {
 
 describe("the site's image", () => {
   test('a page with nothing of its own gets the one in app/', async () => {
-    const page = await head('/nested/')
+    const page = await head('/nested')
 
     expect(page.og).toEqual(['https://fixture.test/_app/opengraph-image.png'])
   })
@@ -71,7 +71,7 @@ describe("a file in the page's own folder", () => {
   })
 
   test('each kind is its own: a twitter image does not replace the og one', async () => {
-    const page = await head('/nested/')
+    const page = await head('/nested')
 
     expect(page.twitter).toEqual(['https://fixture.test/_app/nested/twitter-image.png'])
     expect(page.og).toEqual(['https://fixture.test/_app/opengraph-image.png'])

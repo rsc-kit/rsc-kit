@@ -287,6 +287,9 @@ success with no data, and before that check data is string | undefined. NOT a fl
 it, and a kept page never toasts twice. revalidate() first when the save
 changed what the page shows.
 
+A TRAILING SLASH: /about/ answers 308 to /about, query kept, for every page. Do
+NOT write a middleware for it. A route.ts answers both spellings.
+
 A MESSAGE FOR THE NEXT PAGE ("Saved." after a save that redirects): the return
 value goes to the form, which the redirect replaced. Call
 await flash('Product saved.') from @rsc-kit/core/flash in the action before

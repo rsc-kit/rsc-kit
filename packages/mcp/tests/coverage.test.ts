@@ -431,6 +431,11 @@ const FACTS: Fact[] = [
     guide: /\.output\/files\.json/,
   },
   {
+    fact: 'a page asked for with a trailing slash answers 308 to the url without it, query kept; a route.ts answers both',
+    recipe: /A TRAILING SLASH: \/about\/ answers 308 to \/about/,
+    guide: /`\/about\/` answers a 308 to\n`\/about`/,
+  },
+  {
     fact: 'files.json fails closed: a file under a route rule it cannot state (a pattern, redirect, cors, proxy) is left out and goes to the app; paths are raw, not percent-encoded',
     recipe: /fails closed: a file under a route rule it cannot\s+state/,
     guide: /The list fails closed/,

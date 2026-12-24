@@ -112,10 +112,11 @@ describe('storedPayloadAssets', () => {
 describe('normalisePageHeaders', () => {
   test("takes the contract's names in any case, and spells them its way", () => {
     expect(normalisePageHeaders({ 'x-frame-options': 'DENY', 'Referrer-Policy': ' no-referrer ' })).toEqual({
+      'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'no-referrer',
     })
-    expect(normalisePageHeaders(undefined)).toEqual({})
+    expect(normalisePageHeaders(undefined)).toEqual({ 'X-Content-Type-Options': 'nosniff' })
   })
 
   test('refuses a header an edge could not send with a cached page', () => {

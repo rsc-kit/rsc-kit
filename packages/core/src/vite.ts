@@ -139,8 +139,9 @@ export interface RscKitOptions {
    * Response headers every page goes out with, fixed for the build - the
    * security headers an app would otherwise set in a root middleware:
    *
-   *     rscKit({ headers: { 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff' } })
+   *     rscKit({ headers: { 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' } })
    *
+   * `X-Content-Type-Options: nosniff` is always sent and needs no line here.
    * Set on every response, and a middleware's own value for the same header
    * wins. Unlike a middleware, they keep a page cacheable at an edge: they are
    * the same for every request, so an edge sends them with the page itself.
@@ -672,9 +673,15 @@ function tsFilesUnder(dir: string): string[] {
  * rscKit({ headers }), in the case the contract spells each name. Refused at
  * build, never trimmed at runtime: a header that was asked for and quietly not
  * sent is a security header missing from every page.
+ *
+ * `X-Content-Type-Options: nosniff` is there without being asked for: what it
+ * stops - a browser running an upload as a script because it looks like one -
+ * is never what an answer meant, and it costs a correct one nothing.
  */
 export function normalisePageHeaders(raw: Record<string, string> | undefined): Record<string, string> {
-  if (raw === undefined) return {}
+  const always = { 'X-Content-Type-Options': 'nosniff' }
+
+  if (raw === undefined) return always
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw))
     throw new Error("[rsc-kit] headers: an object of header names to values, as in { 'X-Frame-Options': 'DENY' }.")
 
@@ -706,7 +713,7 @@ export function normalisePageHeaders(raw: Record<string, string> | undefined): R
     headers[canonical] = value.trim()
   }
 
-  return headers
+  return { ...always, ...headers }
 }
 
 /** rscKit({ subdomains }), checked: labels a host can have, without a slash, once each. */

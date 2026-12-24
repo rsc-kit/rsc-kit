@@ -223,6 +223,33 @@ because `skipLibCheck` skips every error in a `.d.ts`. Your tsconfig's
 `include` needs `.rsc-kit/**/*` to reach it; `.rsc-kit/*.d.ts` reaches the
 route types and not this, and the build warns when that is all it says.
 
+## Layout props
+
+`LayoutProps` does the same for a layout, from the URL of its folder:
+
+```tsx title="src/app/teams/[team]/layout.tsx"
+export default async function TeamLayout({ children, params, activity }: LayoutProps<'/teams/[team]'>) {
+  const { team } = await params  // string
+
+  return (
+    <section>
+      <h1>{team}</h1>
+      {children}
+      {activity}
+    </section>
+  )
+}
+```
+
+`activity` is there because the folder has an `@activity` slot. `params` holds
+the layout's own segments and those above it, always as strings: a `params`
+schema belongs to the page that exports it.
+
+Every layout is checked too, whether or not it uses `LayoutProps`. One that
+asks for a param of a folder below it, for `searchParams`, or for a prop nobody
+passes fails the typecheck, naming the layout and what it receives. A layout
+stays on screen while those change, so read them in the page.
+
 ## The build checks
 
 `vite build` runs the project's typecheck before it bundles, and stops on an

@@ -116,6 +116,11 @@ const FACTS: Fact[] = [
     guide: /rscKit\(\{ devOverlay: false \}\)/,
   },
   {
+    fact: "LayoutProps<'/teams/[team]'> is a global type giving a layout its children, params and slots, and a layout asking for anything else fails the typecheck",
+    recipe: /LAYOUT PROPS: `LayoutProps<'\/teams\/\[team\]'>` is a GLOBAL type/,
+    guide: /`LayoutProps` does the same for a layout/,
+  },
+  {
     fact: "PageProps<'/orders/[id]'> is a global type giving a page its params and searchParams, from its schemas or its segments, with nothing imported",
     recipe: /PAGE PROPS: `PageProps<'\/route'>` is a GLOBAL type/,
     guide: /It's a global type, so there's nothing to import/,

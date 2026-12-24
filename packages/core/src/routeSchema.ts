@@ -23,9 +23,11 @@
 //   searchParams  the page exists and the query was wrong, which is the
 //                 nearest error.tsx — the same place any other bad input goes.
 
+import type { ReactNode } from 'react'
+
 import { issuesToErrors, type StandardSchemaV1 } from './js/standardSchema.js'
 import { NotFoundSignal } from './notFound.js'
-import type { ApiPattern, RouteParamsSchema, RoutePattern, RouteQuery } from './routes.js'
+import type { ApiPattern, LayoutPattern, LayoutSlots, RouteParamsSchema, RoutePattern, RouteQuery } from './routes.js'
 
 export type { StandardSchemaV1 }
 
@@ -55,6 +57,24 @@ export interface PageProps<P extends RoutePattern = never> {
   params: Promise<[P] extends [never] ? Record<string, string> : RouteParams<P>>
   searchParams: Promise<[P] extends [never] ? URLSearchParams : RouteQuery<P>>
 }
+
+/**
+ * The props a layout receives, by the url of its folder:
+ *
+ *     // src/app/teams/[team]/layout.tsx, beside an @activity folder
+ *     export default function Team({ children, params, activity }: LayoutProps<'/teams/[team]'>) {
+ *
+ * `params` holds its own segments and those above it, as strings: a page's
+ * schema is the page's, and a layout stays mounted while a deeper param
+ * changes. Each `@slot` in the folder is a prop of its name. A global too, as
+ * PageProps is.
+ *
+ * With no route, what every layout is handed.
+ */
+export type LayoutProps<P extends LayoutPattern = never> = {
+  children: ReactNode
+  params: Promise<[P] extends [never] ? Record<string, string> : ApiParams<P>>
+} & { [K in LayoutSlots<P>]: ReactNode }
 
 /** A route's params: its page's schema's output, or a string for each segment. */
 type RouteParams<P extends string> = [RouteParamsSchema<P>] extends [undefined]

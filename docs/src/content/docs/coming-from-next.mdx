@@ -49,6 +49,7 @@ renders can be, and that one is fine.
 | `useRouter().push(url)` | `visit(url)` from `@rsc-kit/core/router`; `replace: true` for `.replace()` |
 | `useRouter().refresh()` | `refresh()` from `@rsc-kit/core/router` — or better, `revalidate()` from the action |
 | the global `PageProps<'/posts/[slug]'>` | the same, and `searchParams` is typed from the page's schema — [Page props](/guides/typed-routes#page-props) |
+| the global `LayoutProps<'/teams/[team]'>` and `RouteContext<'/api/orders/[id]'>` | the same — [Layout props](/guides/typed-routes#layout-props), [API routes](/guides/api-routes#dynamic-segments) |
 | `usePathname()` | `@rsc-kit/core/usePathname` |
 | `useSearchParams()` | `@rsc-kit/core/useSearchParams`, or [nuqs](/guides/routing#search-params-as-state) with our adapter |
 | `useParams()` | the page's `params` prop, passed down |

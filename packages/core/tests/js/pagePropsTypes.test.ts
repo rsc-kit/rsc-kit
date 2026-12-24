@@ -375,3 +375,108 @@ export const is = <T extends true>(): T | void => {}
     expect(output).toContain('src/app/orders/[id]/page.tsx receives { params: Promise<{ id: string }>')
   }, 60_000)
 })
+
+describe("a layout's props, checked against what it receives", () => {
+  test('a prop nobody passes, a deeper param and a query fail, naming the layout and what it receives', async () => {
+    const { ok, output } = await check({
+      'src/app/teams/[team]/layout.tsx': `
+        export default async function Team({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
+          return <>{(await params).id}{children}</>
+        }
+      `,
+      'src/app/teams/[team]/[id]/page.tsx': 'export default function Item() { return null }\n',
+      'src/app/about/layout.tsx': `
+        export default function About({ children }: { children: React.ReactNode; searchParams: Promise<URLSearchParams> }) {
+          return children
+        }
+      `,
+      'src/app/about/page.tsx': 'export default function About() { return null }\n',
+    })
+
+    expect(ok).toBe(false)
+    expect(output).toContain(
+      'src/app/teams/[team]/layout.tsx receives { children: ReactNode; params: Promise<{ team: string }> }, which its props do not accept.',
+    )
+    expect(output).toContain('src/app/about/layout.tsx receives { children: ReactNode; params: Promise<{}> }')
+    expect(output.split('\n').filter((line) => line.includes('error TS'))).toHaveLength(2)
+  }, 60_000)
+
+  test('LayoutProps by route gives children, its params and its slots, and every ordinary shape compiles', async () => {
+    const { ok, output } = await check({
+      'src/is.ts': `export type Is<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
+export const is = <T extends true>(): T | void => {}
+`,
+      'src/app/layout.tsx':
+        'export default function Root({ children, modal }: { children: Readonly<React.ReactNode>; modal?: React.ReactNode }) { return <html><body>{children}{modal}</body></html> }\n',
+      'src/app/@modal/default.tsx': 'export default function None() { return null }\n',
+      'src/app/page.tsx': 'export default function Home() { return null }\n',
+      'src/app/teams/[team]/layout.tsx': `
+        import { is, type Is } from '../../../is'
+        export default async function Team({ children, params, activity }: LayoutProps<'/teams/[team]'>) {
+          const given = await params
+          is<Is<keyof typeof given, 'team'>>()
+          is<Is<typeof given.team, string>>()
+          is<Is<typeof activity, React.ReactNode>>()
+          return <>{children}{activity}</>
+        }
+      `,
+      'src/app/teams/[team]/@activity/default.tsx': 'export default function Activity() { return null }\n',
+      'src/app/teams/[team]/page.tsx': 'export default function Team() { return null }\n',
+      // In a group, with no page of its own, and with nothing named.
+      'src/app/(shop)/layout.tsx': 'export default function Shop({ children }: LayoutProps) { return children }\n',
+      'src/app/(shop)/cart/layout.tsx':
+        "export default function Cart({ children }: LayoutProps<'/cart'>) { return children }\n",
+      'src/app/(shop)/cart/items/page.tsx': 'export default function Items() { return null }\n',
+      'src/app/(blog)/layout.tsx':
+        'export default function Blog({ children }: React.PropsWithChildren) { return children }\n',
+      'src/app/(blog)/blog/page.tsx': 'export default function Posts() { return null }\n',
+      'src/app/plain/layout.tsx': 'export default function Plain() { return null }\n',
+      'src/app/plain/page.tsx': 'export default function Page() { return null }\n',
+    })
+
+    expect(output).toBe('')
+    expect(ok).toBe(true)
+  }, 60_000)
+
+  test('refuses a url with no layout, and a slot the folder does not have', async () => {
+    const { ok, output } = await check({
+      'src/app/a/layout.tsx': "export default function A({ children }: LayoutProps<'/b'>) { return children }\n",
+      'src/app/a/page.tsx': 'export default function A() { return null }\n',
+      'src/app/c/layout.tsx':
+        "export default function C({ children, side }: LayoutProps<'/c'>) { return <>{children}{side}</> }\n",
+      'src/app/c/page.tsx': 'export default function C() { return null }\n',
+    })
+
+    expect(ok).toBe(false)
+    expect(output).toMatch(/src\/app\/a\/layout\.tsx.*TS2344: Type '"\/b"'/)
+    expect(output).toMatch(/src\/app\/c\/layout\.tsx.*Property 'side' does not exist/)
+  }, 60_000)
+
+  test('a slot with a page.tsx and no default.tsx is not handed to the layout, which says so', async () => {
+    const { ok, output } = await check({
+      'src/app/layout.tsx':
+        'export default function Root({ children, side }: { children: React.ReactNode; side: React.ReactNode }) { return <html><body>{side}{children}</body></html> }\n',
+      'src/app/@side/page.tsx': 'export default function Side() { return null }\n',
+      'src/app/page.tsx': 'export default function Home() { return null }\n',
+    })
+
+    expect(ok).toBe(false)
+    expect(output).toContain('src/app/layout.tsx receives { children: ReactNode; params: Promise<{}> }')
+  }, 60_000)
+
+  test('RouteContext and RouteHandler are global too', async () => {
+    const { ok, output } = await check({
+      'src/app/page.tsx': 'export default function Home() { return null }\n',
+      'src/app/api/greet/[name]/route.ts': `
+        export async function GET(_: Request, { params }: RouteContext<'/api/greet/[name]'>) {
+          const { name } = await params
+          return new Response(name satisfies string)
+        }
+        export const POST: RouteHandler<'/api/greet/[name]'> = async (_, { params }) => new Response((await params).name)
+      `,
+    })
+
+    expect(output).toBe('')
+    expect(ok).toBe(true)
+  }, 60_000)
+})

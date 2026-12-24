@@ -69,11 +69,9 @@ Catch the `SyntaxError` to answer your own way.
 
 `[name]` and `[...rest]` work as they do for [pages](/guides/routing#dynamic-segments).
 The values arrive in the second argument as a promise. Type it with
-`RouteContext` and the route's pattern:
+`RouteContext`, a global type, and the route's pattern:
 
 ```ts title="src/app/api/greet/[name]/route.ts"
-import type { RouteContext } from '@rsc-kit/core/route-schema'
-
 export async function GET(request: Request, { params }: RouteContext<'/api/greet/[name]'>) {
   const { name } = await params
 

@@ -258,6 +258,7 @@ describe('what the build produces', () => {
       hosts: [],
       // On unless the app says otherwise.
       identify: true,
+      headers: { 'X-Content-Type-Options': 'nosniff' },
     })
 
     rmSync(root, { recursive: true, force: true })

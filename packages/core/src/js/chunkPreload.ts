@@ -19,12 +19,19 @@
 
 import { keepLoading, type Chunks } from './keepLoading.js'
 
-/** Client components per prefetched page. The ones a page renders first come first in its payload. */
+/**
+ * Client components per prefetched page, not counting the ones already here:
+ * a payload names its layout's components and the router's own first, and a
+ * sign-in page's form was the ninth name - never loaded, thirty files fetched
+ * after the tap, 1.7 seconds on 3G for a page whose payload was in hand.
+ */
 const PER_PAGE = 8
 /** Across the document: a page of a hundred links is not a hundred pages of code. */
 const PER_DOCUMENT = 64
 
+/** Every one asked for, by the page on screen or ahead of a tap. */
 const asked = new Set<string>()
+let ahead = 0
 let loader: ((id: string) => Promise<unknown> | undefined) | null = null
 
 /** How a client reference id becomes its chunk. */
@@ -43,7 +50,13 @@ export function setChunks(chunks: Chunks): void {
 
   setChunkLoader((id) => plain[id]?.())
 
-  for (const id in plain) chunks[id] = () => keepLoading(plain[id]!)
+  for (const id in plain) {
+    chunks[id] = () => {
+      asked.add(id)
+
+      return keepLoading(plain[id]!)
+    }
+  }
 }
 
 /** The ids of the client components a flight payload renders, in order. */
@@ -52,7 +65,7 @@ export function clientIdsIn(payload: string): string[] {
   const row = /(?:^|\n)[0-9a-f]+:I\["([^"]+)"/g
   let match: RegExpExecArray | null
 
-  while ((match = row.exec(payload)) !== null && ids.length < PER_PAGE) {
+  while ((match = row.exec(payload)) !== null) {
     if (!ids.includes(match[1]!)) ids.push(match[1]!)
   }
 
@@ -70,8 +83,9 @@ export function preloadChunks(payload: string): number {
   if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return 0
 
   const fresh = clientIdsIn(payload).filter((id) => !asked.has(id))
-  const room = PER_DOCUMENT - asked.size
-  const wanted = fresh.slice(0, Math.max(0, room))
+  const wanted = fresh.slice(0, Math.min(PER_PAGE, PER_DOCUMENT - ahead))
+
+  ahead += wanted.length
 
   for (const id of wanted) asked.add(id)
 

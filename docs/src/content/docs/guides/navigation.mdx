@@ -78,7 +78,7 @@ A link prefetches in steps, because each costs differently:
   once (not `loading="lazy"`) are requested at low priority, and again at high
   priority when the visitor shows intent.
 - **The client code, as the data arrives.** The code for the first eight client
-  components the page renders is loaded while the browser is idle.
+  components that aren't loaded yet is loaded while the browser is idle.
 - **The decode, on intent.** The page is decoded and rendered hidden when a
   pointer rests on the link for 100 ms, or on a press or a touch. Each of
   those comes 60-300 ms before the click, so the click shows a page that is

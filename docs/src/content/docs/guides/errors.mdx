@@ -224,9 +224,10 @@ twice quickly, then by loading the page once more, then every five seconds.
 Until the file arrives, links load the next page in full. The page is not
 reloaded while the browser is offline.
 
-In Chrome the component starts working when its file arrives. Safari can hold
-on to a failed download for as long as the page is open, so there it may start
-working on the next page load instead.
+The component starts working when its file arrives. Safari doesn't download a
+file again that the component imports, for as long as the page is open, so
+there rsc-kit loads the page one last time, once the files can be downloaded -
+unless something was typed in it.
 
 There is nothing to set up. If the file still fails after that one reload, the
 error is kept as above and handed to `onError`.

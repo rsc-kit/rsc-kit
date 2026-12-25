@@ -76,6 +76,96 @@ test('a page left waiting for a file comes alive when the connection does', asyn
   expect(lost.documents).toBe(2)
 })
 
+/**
+ * Safari's half, in Chromium: it never imports a module again that failed as a
+ * preload, though the file is there to download. Scripts fail; fetch() does not.
+ */
+async function holdOn(page: Page) {
+  const state = { back: false, documents: 0 }
+
+  page.on('request', (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) state.documents++
+  })
+  await page.route('**/assets/Counter-*.js', async (route) => {
+    if (state.back && route.request().resourceType() === 'fetch') await route.continue()
+    else await route.abort('connectionreset')
+  })
+
+  return state
+}
+
+test('a browser that holds on to the failure gets one more document, once the file is back', async ({ page }) => {
+  const held = await holdOn(page)
+
+  await page.goto('/vitals')
+  await expect.poll(() => keptError(page), { timeout: 15_000 }).toContain('Counter')
+  await page.waitForTimeout(6000)
+  // The file is still gone: nothing to load the page for.
+  expect(held.documents).toBe(2)
+
+  held.back = true
+  await expect.poll(() => held.documents, { timeout: 12_000 }).toBe(3)
+  // And no more, though the import goes on failing.
+  await page.waitForTimeout(9000)
+  expect(held.documents).toBe(3)
+  await expect(page.locator('#count')).toHaveText('Clicked 0')
+})
+
+test('a page with something typed in it is not loaded again under the visitor', async ({ page }) => {
+  const held = await holdOn(page)
+
+  await page.goto('/vitals')
+  await expect.poll(() => keptError(page), { timeout: 15_000 }).toContain('Counter')
+  await page.evaluate(() => {
+    const field = document.createElement('input')
+
+    document.body.append(field)
+    field.value = 'half a message'
+  })
+  held.back = true
+  await page.waitForTimeout(8000)
+  expect(held.documents).toBe(2)
+})
+
+test('files that take long to fail do not load the page for ever', async ({ page }) => {
+  let documents = 0
+
+  page.on('request', (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents++
+  })
+  // Longer ago than the reload is remembered for, as it is by the time a slow
+  // connection has failed three times.
+  await page.addInitScript(() => {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith('rsc-kit:reloaded')) sessionStorage.setItem(key, '1')
+    }
+  })
+  await page.route('**/assets/Counter-*.js', (route) => route.abort('connectionreset'))
+  await page.goto('/vitals')
+  await expect.poll(() => keptError(page), { timeout: 15_000 }).toContain('Counter')
+  await page.waitForTimeout(3000)
+  expect(documents).toBe(2)
+})
+
+test('several files lost at once are one failure, kept once', async ({ page }) => {
+  const kept: string[] = []
+
+  await page.exposeFunction('__kept', (value: string) => void kept.push(value))
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem
+
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key === 'rsc-kit:error') void (window as unknown as { __kept: (v: string) => void }).__kept(value)
+      set.call(this, key, value)
+    }
+  })
+  await page.route(/\/assets\/(Counter|Link|PageTransition|DocumentTitle)-[^/]*\.js/, (route) => route.abort())
+  await page.goto('/vitals')
+  await expect.poll(() => kept.length, { timeout: 15_000 }).toBeGreaterThan(0)
+  await page.waitForTimeout(1500)
+  expect(kept).toHaveLength(1)
+})
+
 test("on a page left waiting, a link is the browser's, at once", async ({ page }) => {
   const lost = await lose(page, 'Counter')
 

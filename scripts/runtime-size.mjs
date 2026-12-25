@@ -49,7 +49,10 @@ import { join } from 'node:path'
 // 9,750: a component's file that does not arrive is asked for again instead of
 // blanking the page - +236 B, some of it the chunk map's hand-over, which was
 // in the generated entry and not counted.
-const LIMIT_GZIP = 9_750
+// 9,950: a page whose lost files are back, in a browser that will not import
+// them again (Safari), is loaded once more. The check is a file of its own;
+// what stays is telling when to ask for it.
+const LIMIT_GZIP = 9_950
 
 // What an app ships: Vite replaces import.meta.env.DEV with false and drops
 // what it guarded - the dev notice, the mixed-React check, the hints. A define

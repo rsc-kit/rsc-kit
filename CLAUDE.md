@@ -185,11 +185,16 @@ rejects for a download: it wraps every entry of the chunk map
 (`setChunks`, handed over by the generated entry), tries twice more, loads the
 document once, then keeps the error and goes on asking. Two traps. The
 prefetch must use the map as it was - wrapped, a speculative chunk that failed
-would reload the page under the visitor. And a retry is not enough in Safari:
-WebKit remembers a module that failed as a `modulepreload` or as another
-module's import until the next document, and we preload every chunk. The reload
-is what fixes it there, and it is why links go back to the browser meanwhile.
-`e2e/tests/lost-file.spec.ts` runs in Chromium, which does ask again.
+would reload the page under the visitor. And a retry is not enough in Safari
+(measured in a WKWebView): a component's own file is asked for again some
+seconds later, but one it imports is not until the next document, however often
+the component is imported. So once every preloaded file can be downloaded and
+the import still fails, `fileReturned.ts` - a chunk of its own - loads the
+document one last time per url and tab, unless something was typed. A document
+that is itself a reload never takes the first one: files that need longer than
+`loadDocumentOnce`'s ten seconds to fail would load it for ever.
+`e2e/tests/lost-file.spec.ts` runs in Chromium and stands in for Safari by
+failing scripts while `fetch()` succeeds.
 
 ### The Host Adapter Assumes No Platform, Not Just No Framework
 `@rsc-kit/core/host` takes a `Request` and returns a `Response`, so binding it to

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 
 import { preloadChunks, setChunks } from '../../src/js/chunkPreload.js'
-import { keepLoading } from '../../src/js/keepLoading.js'
 
 /**
  * A component's file that does not arrive. Passed on, the failure unmounts
@@ -14,9 +13,17 @@ describe("a client component's chunk", () => {
   let reloads = 0
   let online = true
   let released = 0
+  let documents = 0
+  let keepLoading: typeof import('../../src/js/keepLoading.js').keepLoading
+
+  /** Each document has its own runtime, and so its own memory of what it lost. */
+  const newDocument = async () => {
+    ;({ keepLoading } = await import(`../../src/js/keepLoading.js?document=${++documents}`))
+  }
   let logged: ReturnType<typeof spyOn>
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    await newDocument()
     reloads = 0
     released = 0
     online = true
@@ -87,12 +94,28 @@ describe("a client component's chunk", () => {
     expect(reloads).toBe(1)
     expect(localStorage.getItem('rsc-kit:error')).toBeNull()
 
+    await newDocument()
+
     // The page that came back, on the same url within the window.
     expect(await keepLoading(flaky(10), async () => {})).toBe('module')
     expect(reloads).toBe(1)
     expect(localStorage.getItem('rsc-kit:error')).toContain('Importing a module script failed')
     expect(logged).toHaveBeenCalledTimes(1)
     expect(released).toBe(1)
+  })
+
+  test('lost with others is one failure: one document, and one error kept', async () => {
+    const lose = () => [flaky(6), flaky(6), flaky(6)].map((load) => keepLoading(load, async () => {}))
+
+    lose()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(reloads).toBe(1)
+    expect(logged).not.toHaveBeenCalled()
+
+    await newDocument()
+    expect(await Promise.all(lose())).toEqual(['module', 'module', 'module'])
+    expect(reloads).toBe(1)
+    expect(logged).toHaveBeenCalledTimes(1)
   })
 
   test('loads no document while offline', async () => {

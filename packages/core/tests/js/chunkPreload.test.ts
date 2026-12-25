@@ -13,7 +13,7 @@ import { registerDom } from './dom'
 registerDom()
 
 import { afterEach, describe, expect, test } from 'bun:test'
-import { clientIdsIn, preloadChunks, setChunkLoader } from '../../src/js/chunkPreload'
+import { clientIdsIn, preloadChunks, setChunkLoader, setChunks } from '../../src/js/chunkPreload'
 
 const PAYLOAD = [
   '2:I["71a431604fec",[],"$1",1]',
@@ -36,13 +36,11 @@ describe('reading a payload', () => {
   test('a payload with no client component has none', () => {
     expect(clientIdsIn('0:["$","p",null,{"children":"text"}]\n')).toEqual([])
   })
-
-  test('the first eight a page renders, and no more', () => {
-    const many = Array.from({ length: 20 }, (_, i) => `${i.toString(16)}:I["id${i}",[],"C${i}",1]`).join('\n')
-
-    expect(clientIdsIn(many)).toHaveLength(8)
-  })
 })
+
+/** A payload naming components of these ids. */
+const naming = (ids: string[]) => ids.map((id, i) => `${i.toString(16)}:I["${id}",[],"C${i}",1]`).join('\n')
+const ids = (name: string, count: number) => Array.from({ length: count }, (_, i) => `${name}${i}`)
 
 describe('loading them', () => {
   test('at idle, through the map the runtime uses, and each id once per document', async () => {
@@ -63,6 +61,26 @@ describe('loading them', () => {
 
     // Asked for once; a second prefetch naming it loads nothing.
     expect(preloadChunks(unique)).toBe(0)
+  })
+
+  test('the first eight of a page, and no more', () => {
+    setChunkLoader(async () => {})
+    expect(preloadChunks(naming(ids('many', 20)))).toBe(8)
+  })
+
+  test('the ones the page on screen has already loaded do not count towards the eight', async () => {
+    const loaded: string[] = []
+    const layout = ids('layout', 8)
+    const chunks = Object.fromEntries([...layout, 'form'].map((id) => [id, async () => void loaded.push(id)]))
+
+    setChunks(chunks)
+    for (const id of layout) await chunks[id]!()
+    loaded.length = 0
+
+    // A page names its layout's components first: the form is the ninth.
+    expect(preloadChunks(naming([...layout, 'form']))).toBe(1)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(loaded).toEqual(['form'])
   })
 
   test('nothing without a loader - a development server, a test', () => {

@@ -1396,8 +1396,13 @@ const FACTS: Fact[] = [
       /interface ImportMetaEnv extends Record<keyof typeof client, string>[\s\S]*types it there from the same list/,
   },
   {
+    fact: "a missing VITE_ variable fails the build even with SKIP_ENV_VALIDATION=1, which skips only the server's list",
+    recipe: /TWO CHECKS, NOT ONE/,
+    guide: /a missing one always fails the\s+build/,
+  },
+  {
     fact: "env.ts names the variables in the error it throws, which env-core's own does not",
-    recipe: /onValidationError\(issues\)[\s\S]*names\.join/,
+    recipe: /names\.join[\s\S]*onValidationError: refuse/,
     guide: /`onValidationError` puts the variables' names in the error/,
   },
   {

@@ -2292,7 +2292,8 @@ Worker rule: read bindings INSIDE register(), not at the top of the module -
 process.env is empty until the first request arrives.
 
 A scaffolded app with env validation already has this file importing ./env.
-Build machines without production variables: SKIP_ENV_VALIDATION=1.
+Build machines without the server's variables: SKIP_ENV_VALIDATION=1. The
+VITE_ ones are needed by every build.
 
 Never NODE_ENV in a .env: Vite sets it (development under vite, production
 under vite build) and a .env line overrides it for the build, which then
@@ -2512,7 +2513,7 @@ Bun's, not the framework's: bun test loads the package .env (use
 errno where Node's pg uses code.
 
 Never NODE_ENV in a .env (the build refuses it, naming the line). Build
-machines without secrets: SKIP_ENV_VALIDATION=1. A built server started
+machines without secrets: SKIP_ENV_VALIDATION=1 (VITE_ values are still required). A built server started
 with no NODE_ENV sets the one it was built with in its own process before
 the app loads, so process.env.NODE_ENV and env.NODE_ENV are 'production' at
 run time - do NOT add NODE_ENV=production to a start command or a Dockerfile.
@@ -2638,29 +2639,48 @@ declare global {
   interface ImportMetaEnv extends Record<keyof typeof client, string> {}
 }
 
+// No bare process.env: the file must not throw if a client component imports it.
+const processEnv = typeof process === 'undefined' ? {} : process.env
+
+// The names go in the error: env-core's own says only "Invalid environment variables".
+const refuse = (issues: readonly { path?: readonly (PropertyKey | { key: PropertyKey })[] }[]): never => {
+  console.error(issues)
+  const names = [
+    ...new Set(issues.map(({ path: [first] = [] }) => String(typeof first === 'object' ? first.key : first))),
+  ]
+  throw new Error(\`Missing or not valid in the environment: \${names.join(', ')}\`)
+}
+
+// The build writes these into the browser's files: checked in every build, as the build had them.
+const browser = createEnv({
+  clientPrefix: 'VITE_',
+  client,
+  runtimeEnv: { ...(import.meta.env ?? processEnv) },
+  emptyStringAsUndefined: true,
+  onValidationError: refuse,
+})
+
 export const env = createEnv({
+  extends: [browser],
   server: {
     NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
     DATABASE_URL: z.url(),
     SESSION_SECRET: z.string().min(1),
   },
   clientPrefix: 'VITE_',
-  client,
-  // No bare process.env: import.meta.env carries the VITE_ values, and the
-  // file does not throw in the browser if a client component imports it.
-  runtimeEnv: { ...(typeof process === 'undefined' ? {} : process.env), ...import.meta.env },
+  client: {},
+  runtimeEnv: { ...processEnv, ...browser },
   emptyStringAsUndefined: true,
-  skipValidation: typeof process !== 'undefined' && !!process.env.SKIP_ENV_VALIDATION,
-  // The names go in the error: env-core's own says only "Invalid environment variables".
-  onValidationError(issues) {
-    console.error(issues)
-    const names = [
-      ...new Set(issues.map(({ path: [first] = [] }) => String(typeof first === 'object' ? first.key : first))),
-    ]
-    throw new Error(\`Missing or not valid in the environment: \${names.join(', ')}\`)
-  },
+  onValidationError: refuse,
+  skipValidation: !!processEnv.SKIP_ENV_VALIDATION,
 })
 \`\`\`
+
+TWO CHECKS, NOT ONE. A VITE_ value is fixed when the app is built, so a missing
+one FAILS THE BUILD even with SKIP_ENV_VALIDATION=1, which skips only the
+server's list (checked when the server starts). With one createEnv for both, a
+build with the flag shipped undefined to the browser, and a server that had the
+variable started without a word. A VITE_ variable a build may lack is .optional().
 
 Read env.DATABASE_URL, never process.env.DATABASE_URL: the first is typed and
 was checked at startup (a missing or malformed one fails then, with its name),
@@ -2670,7 +2690,7 @@ app loads), so its .default('development') is only a dev server's or a
 script's. A server variable never reaches the browser;
 a browser-readable one MUST start with VITE_ and is read from import.meta.env
 (Vite's own prefix and the only one - a PUBLIC_* variable, once accepted
-beside it, fails the build by name), which is why runtimeEnv merges both. Commit .env.example, not .env.
+beside it, fails the build by name). Commit .env.example, not .env.
 
 In dev, saving a .env file restarts the server with the new values, VITE_* and
 process.env both: never tell anyone to restart it by hand. A variable set in
@@ -2681,7 +2701,7 @@ one imports) reads import.meta.env.VITE_X directly, typed from env.ts's client
 list by the ImportMetaEnv above: no vite-env.d.ts beside it. Always a string
 there, so check an optional one is set. Importing env there ships the validation library to the
 browser - measured: 20 kB gzipped of Zod + env-core in a chunk that needed one
-url. The value is still validated: the server imports env at startup.
+url. The value is still validated: the build imports env.
 
 Next: NEXT_PUBLIC_* becomes VITE_*; @t3-oss/env-nextjs becomes
 @t3-oss/env-core with runtimeEnv as above (env-nextjs's experimental__runtimeEnv

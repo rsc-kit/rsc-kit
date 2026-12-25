@@ -30,12 +30,7 @@ export const env = createEnv({
     NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
     // DATABASE_URL: z.url(),
   },
-  clientPrefix: 'VITE_',
-  client: {},
-  // No bare process.env: import.meta.env carries the VITE_ values, and
-  // the file does not throw in the browser if a client component imports it.
-  runtimeEnv: { ...(typeof process === 'undefined' ? {} : process.env), ...import.meta.env },
-  emptyStringAsUndefined: true,
+  // ...
 })
 ```
 
@@ -49,7 +44,7 @@ beside it and is the one that gets committed.
 Import `env` from server code. A client component reads its `VITE_` value
 from `import.meta.env.VITE_…` directly: importing `src/env.ts` there brings
 the validator along to read one string, about 20 kB gzipped for Zod. The
-value is still checked, because the server imports `env` when it starts.
+value is still checked, when the app is built: `src/env.ts` has a list for those.
 
 ```sh
 bun create rsc-kit@latest my-app --validation=valibot --env   # scripted

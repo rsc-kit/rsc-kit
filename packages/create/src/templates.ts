@@ -1756,14 +1756,9 @@ import { createEnv } from '@t3-oss/env-core'
 // Import this from server code. A client component reads its VITE_ value
 // from import.meta.env directly: importing this file there ships the
 // validator to the browser with it - about 20 kB gzipped for Zod, to read one
-// string. The value is still checked here, when the server starts, and typed
+// string. The value is still checked here, when the app is built, and typed
 // there from the list below.
 const processEnv: Record<string, string | undefined> = typeof process === 'undefined' ? {} : process.env
-
-// process is the server's. import.meta.env is merged in for the VITE_ ones,
-// which Vite fills - and so the file does not throw if a client component
-// imports it anyway.
-const values: Record<string, string | undefined> = { ...processEnv, ...import.meta.env }
 
 const client = {
   // VITE_SITE_URL: ${lib.url},
@@ -1774,7 +1769,41 @@ declare global {
   interface ImportMetaEnv extends Record<keyof typeof client, string> {}
 }
 
+// The names go in the error, so the error page says them too; what is wrong
+// with each is in the terminal. Never the values: some are secrets.
+type Issues = readonly { readonly path?: readonly (PropertyKey | { readonly key: PropertyKey })[] }[]
+
+const refuse =
+  (values: Record<string, unknown>) =>
+  (issues: Issues): never => {
+    console.error('Invalid environment variables:', issues)
+
+    const names = [
+      ...new Set(issues.map(({ path: [first] = [] }) => String(typeof first === 'object' ? first.key : first))),
+    ]
+    const said = names.map((name) => \`\${name} is \${values[name] ? 'not valid' : 'missing'}\`)
+
+    throw new Error(\`Invalid environment variables: \${said.join(', ')}\`)
+  }
+
+// The build writes the VITE_ values into the browser's files, so they are
+// checked in every build, SKIP_ENV_VALIDATION or not, and only as the build
+// had them: one set on the server later never reaches the browser. A script
+// that Vite does not run has no import.meta.env, and reads the process.
+const built: Record<string, string | undefined> = { ...(import.meta.env ?? processEnv) }
+
+const browser = createEnv({
+  clientPrefix: 'VITE_',
+  client,
+  runtimeEnv: built,
+  emptyStringAsUndefined: true,
+  onValidationError: refuse(built),
+})
+
+const values: Record<string, string | undefined> = { ...processEnv, ...browser }
+
 export const env = createEnv({
+  extends: [browser],
   server: {
     NODE_ENV: ${lib.opt},
 ${
@@ -1784,22 +1813,11 @@ ${
 }
   },
   clientPrefix: 'VITE_',
-  client,
+  client: {},
   runtimeEnv: values,
   emptyStringAsUndefined: true,
-  // The names go in the error, so the error page says them too; what is wrong
-  // with each is in the terminal. Never the values: some are secrets.
-  onValidationError(issues) {
-    console.error('Invalid environment variables:', issues)
-
-    const names = [
-      ...new Set(issues.map(({ path: [first] = [] }) => String(typeof first === 'object' ? first.key : first))),
-    ]
-    const said = names.map((name) => \`\${name} is \${values[name] ? 'not valid' : 'missing'}\`)
-
-    throw new Error(\`Invalid environment variables: \${said.join(', ')}\`)
-  },
-  // A build machine without the production variables: SKIP_ENV_VALIDATION=1
+  onValidationError: refuse(values),
+  // A build machine without the server's variables: SKIP_ENV_VALIDATION=1
   // builds anyway, and the server that runs the build validates at startup.
   skipValidation: !!processEnv.SKIP_ENV_VALIDATION,
 })

@@ -182,3 +182,26 @@ test('Back and Forward pressed faster than a page can answer end on the page the
   await expect(heading(page)).toHaveText('Feed')
   expect(seen).toEqual([])
 })
+
+test('what changes under an open page arrives, and still does after coming back to it', async ({ page, request }) => {
+  const move = async () => String((await (await request.post('/api/live')).json()).n)
+  const shows = async (n: string) => {
+    await expect(page.locator('#stream')).toHaveText(n)
+    await expect(page.locator('#total')).toHaveText(n)
+  }
+
+  await page.goto('/live')
+  await hydrated(page)
+  await shows(await move())
+  await shows(await move())
+
+  await page.locator('#elsewhere').tap()
+  await expect(page.locator('h1')).toHaveText('gitlab sign in')
+
+  const missed = await move()
+
+  await page.goBack()
+  await hydrated(page)
+  await shows(missed)
+  await shows(await move())
+})

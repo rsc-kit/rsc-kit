@@ -376,6 +376,11 @@ const FACTS: Fact[] = [
     guide: /## When a component's file does not arrive/,
   },
   {
+    fact: "a page's payload that breaks off while it hydrates leaves the page readable and is downloaded again, so an app writes no reload for it",
+    recipe: /A PAGE'S CONTENT THAT BREAKS OFF/,
+    guide: /## When a page's content breaks off/,
+  },
+  {
     fact: 'instrumentation-client.ts runs before the page hydrates, and its onError receives every error React handled at the root, which window.onerror never sees',
     recipe: /export\s+onError\(error, info\) from src\/instrumentation-client\.ts/,
     guide: /## In the browser/,

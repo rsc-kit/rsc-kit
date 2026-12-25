@@ -94,6 +94,12 @@ export function recoverFromStaleAssets(error: unknown): boolean {
   return isStaleAssetError(error) && loadDocumentOnce()
 }
 
+/** What each browser calls a request, or the rest of an answer, that did not arrive; and React's for the latter. */
+const LOST = /load failed|failed to fetch|network ?error|network connection|input stream|connection closed/i
+
+export const isLostConnection = (error: unknown): boolean =>
+  LOST.test(String((error as { message?: string } | null)?.message ?? error)) && navigator.onLine !== false
+
 /**
  * Whether an action's or a read's answer is one to load the page for, and
  * the page is now being loaded.

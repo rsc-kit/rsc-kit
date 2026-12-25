@@ -28,7 +28,7 @@ import 'react/jsx-runtime'
 import { createRoot, hydrateRoot } from 'react-dom/client'
 import { activityMarkersIn } from './activityMarkers.js'
 import { ServerRedirectError, isPayload, limitedResult, noteRedirected, throwForFailedAction } from './errors.js'
-import { fetchPagePayload } from './pagePayload.js'
+import { bootPayload } from './pagePayload.js'
 import { inlinePayload } from './inlinePayload.js'
 import { claimRead, setQueryCodec } from './queryClient.js'
 import { clearSegments, dropHidden, isHeld, prerenderSegment, restoreSegments, setSegment } from './segmentStore.js'
@@ -271,9 +271,7 @@ export async function createViteRscApp(
   const storedPayload = document.querySelector('meta[name="rsc-kit:payload"]')
   const res =
     inlinePayload() ??
-    (storedPayload
-      ? await fetchPagePayload(storedPayload.getAttribute('content')!, fetch, false)
-      : await fetchPagePayload(bootPayloadUrl(window.location.href)))
+    (await bootPayload(storedPayload?.getAttribute('content') ?? bootPayloadUrl(window.location.href), !!storedPayload))
 
   // Seed the router with the build this DOCUMENT is, so a redeploy is caught
   // on the next navigation: the host answers 409 to a client of another

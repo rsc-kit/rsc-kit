@@ -45,6 +45,21 @@ describe('the error that took the page down', () => {
     logged.mockRestore()
   })
 
+  test("Safari's stack, which leaves the message out, is kept under it", () => {
+    define('localStorage', { setItem: (key: string, value: string) => stored.set(key, value) })
+    define('location', { href: 'https://app.test/' })
+    const logged = spyOn(console, 'error').mockImplementation(() => {})
+    const error = new TypeError('Load failed')
+
+    error.stack = 'a@https://app.test/index.js:1:2'
+    kept(error, null)
+
+    expect(JSON.parse(stored.get('rsc-kit:error')!).error).toBe(
+      'TypeError: Load failed\na@https://app.test/index.js:1:2',
+    )
+    logged.mockRestore()
+  })
+
   test('a thrown string is kept as it was, and a browser with no storage still logs it', () => {
     define('location', { href: 'https://app.test/' })
     define('localStorage', undefined)

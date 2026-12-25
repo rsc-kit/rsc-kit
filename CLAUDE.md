@@ -196,6 +196,13 @@ that is itself a reload never takes the first one: files that need longer than
 `e2e/tests/lost-file.spec.ts` runs in Chromium and stands in for Safari by
 failing scripts while `fetch()` succeeds.
 
+The boot payload is the same rule: a body that breaks off rejects its pending
+rows inside the hydrated tree, above every error.tsx. So `bootPayload` never
+passes a break on. A stored payload is asked for again and the bytes already
+handed on are skipped; a page url is not continued by a second render, so there
+the document is loaded, once. A service worker taking over mid-boot, right after
+a deploy, is one way it breaks.
+
 ### The Host Adapter Assumes No Platform, Not Just No Framework
 `@rsc-kit/core/host` takes a `Request` and returns a `Response`, so binding it to
 a framework is one line and there is no per-framework module — a `hono.ts`

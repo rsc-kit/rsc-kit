@@ -18,7 +18,7 @@
 // page. Under a service worker that serves the last build's document first,
 // it is every returning visitor's first navigation after a deploy.
 const STALE_MODULE =
-  /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Outdated Optimize Dep|Loading (?:CSS )?chunk|(?:client|server) reference not found/i
+  /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Outdated Optimize Dep|Loading (?:CSS )?chunk|Unable to preload CSS|(?:client|server) reference not found/i
 
 const RELOADED = 'rsc-kit:reloaded'
 const WINDOW_MS = 10_000

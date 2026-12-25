@@ -14,6 +14,9 @@ describe('a chunk the deploy no longer serves', () => {
       'error loading dynamically imported module: https://app/assets/x.js',
       'Loading chunk 12 failed.',
       'Loading CSS chunk 3 failed.',
+      // Vite's own, for a component's stylesheet: it says it before importing
+      // the module, so the next try goes ahead.
+      'Unable to preload CSS for /assets/x-abc.css',
       // The payload names a client component this build's manifest lacks:
       // the same news as a chunk that is gone, and under a service worker
       // that serves the last build's document first, every returning

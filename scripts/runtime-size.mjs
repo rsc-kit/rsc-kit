@@ -46,7 +46,10 @@ import { join } from 'node:path'
 // fallbacks to fit: the runtime is 9,823 B, and the next fix has room.
 // 9,500 (js-only): the backend-only paths left the runtime - -271 B: a
 // backend's 422, its dump and its expired session, and the url forwarding.
-const LIMIT_GZIP = 9_500
+// 9,750: a component's file that does not arrive is asked for again instead of
+// blanking the page - +236 B, some of it the chunk map's hand-over, which was
+// in the generated entry and not counted.
+const LIMIT_GZIP = 9_750
 
 // What an app ships: Vite replaces import.meta.env.DEV with false and drops
 // what it guarded - the dev notice, the mixed-React check, the hints. A define

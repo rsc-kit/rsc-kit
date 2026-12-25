@@ -844,10 +844,13 @@ error.tsx's reset() ASKS THE SERVER AGAIN for the page (layouts kept) and shows
 what it answers, so a "Try again" button recovers from a failure that has
 passed; it is the whole retry - no refresh() beside it, no location.reload().
 A PAGE THAT WENT BLANK (an error no error.tsx caught unmounts it): the last
-error the page threw is kept in the tab's sessionStorage under rsc-kit:error -
-JSON { url, at, error: its stack } - readable from the tab's inspector after
-the fact, through reloads. A chunk a deploy no longer serves is not kept (the
-page reloads instead). To send each to an error tracker as it happens, export
+error the page threw is kept in the browser's localStorage under rsc-kit:error -
+JSON { url, at, error: its stack } - readable from the inspector after the
+fact, even once the tab was closed. A COMPONENT'S FILE THAT DOES NOT ARRIVE does
+not blank the page: it stays readable while the file is asked for again (twice,
+then one reload, then every five seconds; no reload while offline), and links
+load documents meanwhile - write no retry or chunk-error reload of your own.
+To send each to an error tracker as it happens, export
 onError(error, info) from src/instrumentation-client.ts - the browser's half of
 instrumentation.ts, imported before the page hydrates (init the tracker at its
 top level). React hands root-handled errors (uncaught, caught by error.tsx,

@@ -6,6 +6,8 @@
 import { SEARCH_PARAMS_FALLBACK } from './useSearchParams.js'
 import { leftFor, recoverFromStaleAssets } from './staleAssets.js'
 import { kept } from './keptError.js'
+import { setChunks } from './chunkPreload.js'
+import type { Chunks } from './keepLoading.js'
 import { afterHydration, replayEarlyClicks } from './earlyClicks.js'
 import { parseRedirectDigest } from '../redirectDigest.js'
 import { isNotFoundDigest } from '../notFound.js'
@@ -81,8 +83,11 @@ function isRedirect(error: unknown): boolean {
 export async function createViteRscApp(
   container: Document | Element = document,
   interceptEntries: { pattern: string; slot: string }[] = [],
-  options: { staticPayloads?: string | null; apiRoutes?: string[]; strictMode?: boolean } = {},
+  options: { staticPayloads?: string | null; apiRoutes?: string[]; strictMode?: boolean; chunks?: Chunks } = {},
 ): Promise<void> {
+  // Before anything is decoded: the runtime loads components through this map.
+  if (options.chunks) setChunks(options.chunks)
+
   // Retaining whole pages at the root is for an app hydrated into an element
   // (see below, where it is used), and the generated entry always hydrates the
   // document - so the root's Activity router is a file of its own, asked for

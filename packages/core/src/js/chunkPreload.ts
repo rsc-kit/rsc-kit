@@ -17,6 +17,8 @@
  * nothing else. Nothing under Save-Data.
  */
 
+import { keepLoading, type Chunks } from './keepLoading.js'
+
 /** Client components per prefetched page. The ones a page renders first come first in its payload. */
 const PER_PAGE = 8
 /** Across the document: a page of a hundred links is not a hundred pages of code. */
@@ -25,9 +27,23 @@ const PER_DOCUMENT = 64
 const asked = new Set<string>()
 let loader: ((id: string) => Promise<unknown> | undefined) | null = null
 
-/** How a client reference id becomes its chunk - set by the browser entry, which has the map. */
+/** How a client reference id becomes its chunk. */
 export function setChunkLoader(load: typeof loader): void {
   loader = load
+}
+
+/**
+ * The build's map of client components, taken over: what the page renders is
+ * asked for until it arrives (keepLoading.ts). A chunk loaded ahead of a tap
+ * goes through the map as it was - one that fails is nobody's problem yet,
+ * and must not load the document over it.
+ */
+export function setChunks(chunks: Chunks): void {
+  const plain = { ...chunks }
+
+  setChunkLoader((id) => plain[id]?.())
+
+  for (const id in plain) chunks[id] = () => keepLoading(plain[id]!)
 }
 
 /** The ids of the client components a flight payload renders, in order. */

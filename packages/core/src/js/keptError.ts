@@ -21,9 +21,10 @@ declare global {
  * The console is the only place it was said, and the console is gone by the
  * time anyone looks: a phone's tab is inspected after the fact, a visitor
  * reloads, and an uncaught error leaves a blank document with nothing on it
- * to say why. So the last one stays in the tab's sessionStorage, under
+ * to say why. So the last one stays in the browser's localStorage, under
  * `rsc-kit:error` - its stack, where and when - for whoever opens the
- * tab's inspector next.
+ * inspector next. Not sessionStorage, which goes with the tab: closing the
+ * tab, or the browser, is what a person does about a blank page.
  */
 export function kept(error: unknown, errorInfo: unknown): void {
   console.error(error, errorInfo)
@@ -36,11 +37,11 @@ export function kept(error: unknown, errorInfo: unknown): void {
     error: String((error as Error)?.stack ?? error),
   }
 
-  // The app's first: a tab with no storage still reports.
+  // The app's first: a browser with no storage still reports.
   globalThis.__rscOnError?.(error, info)
 
   try {
-    sessionStorage.setItem('rsc-kit:error', JSON.stringify(info))
+    localStorage.setItem('rsc-kit:error', JSON.stringify(info))
   } catch {
     // No storage: the console still has it.
   }

@@ -6,7 +6,7 @@
  * duplicate bundling of react-server-dom-webpack.
  */
 
-import { announceDocumentLoad, isStaleAssetError, loadDocumentOnce } from './staleAssets.js'
+import { announceDocumentLoad, isLostConnection, isStaleAssetError, loadDocumentOnce } from './staleAssets.js'
 import { isUpdated, markStale } from './updateStore.js'
 import { navigationAbandoned, navigationCommitted, navigationReached, navigationStarted } from './perf.js'
 import { preloadChunks } from './chunkPreload.js'
@@ -1390,8 +1390,9 @@ async function go(
     // restarting. The browser would have loaded the document and shown its
     // own error, as a plain link does and as Next does, so do that: a click
     // that does nothing reads as a broken link. Offline, the page stays, so
-    // a visitor on a train keeps what they had, with useOnline() false.
-    if (!isReachable() && navigator.onLine) {
+    // a visitor on a train keeps what they had, with useOnline() false. An
+    // answer that broke off before it held a page is the same click.
+    if ((!isReachable() && navigator.onLine) || isLostConnection(err)) {
       loadDocument(url, 'unreachable', opts?.replace)
 
       return

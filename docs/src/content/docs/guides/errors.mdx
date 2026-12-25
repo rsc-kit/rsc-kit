@@ -232,6 +232,18 @@ unless something was typed in it.
 There is nothing to set up. If the file still fails after that one reload, the
 error is kept as above and handed to `onError`.
 
+## When a page's content breaks off
+
+After its HTML, a page downloads its content once more in the form React
+hydrates from. If the connection breaks during that download, the page stays on
+screen and readable, and rsc-kit downloads the rest: after a moment, then every
+five seconds. A page rendered for each request can't be continued that way, and
+is loaded again, once.
+
+A link whose content breaks off before there is a page to show loads the page in
+full. If only a late part is lost, the nearest `error.tsx` shows, and its
+`reset()` asks for the page again.
+
 ## A server module in the browser bundle
 
 ```txt

@@ -850,6 +850,9 @@ fact, even once the tab was closed. A COMPONENT'S FILE THAT DOES NOT ARRIVE does
 not blank the page: it stays readable while the file is asked for again (twice,
 then one reload, then every five seconds; no reload while offline), and links
 load documents meanwhile - write no retry or chunk-error reload of your own.
+A PAGE'S CONTENT THAT BREAKS OFF while it hydrates does not blank it either: the
+rest is downloaded until it comes (a page rendered per request is loaded again,
+once), and a link whose content breaks off loads the document.
 To send each to an error tracker as it happens, export
 onError(error, info) from src/instrumentation-client.ts - the browser's half of
 instrumentation.ts, imported before the page hydrates (init the tracker at its

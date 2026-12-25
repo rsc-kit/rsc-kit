@@ -52,7 +52,9 @@ import { join } from 'node:path'
 // 9,950: a page whose lost files are back, in a browser that will not import
 // them again (Safari), is loaded once more. The check is a file of its own;
 // what stays is telling when to ask for it.
-const LIMIT_GZIP = 9_950
+// 10,250: a page's payload that breaks off halfway is gone on with, where it
+// blanked the page. Asking again is a file of its own.
+const LIMIT_GZIP = 10_250
 
 // What an app ships: Vite replaces import.meta.env.DEV with false and drops
 // what it guarded - the dev notice, the mixed-React check, the hints. A define

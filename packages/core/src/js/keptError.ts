@@ -29,12 +29,16 @@ declare global {
 export function kept(error: unknown, errorInfo: unknown): void {
   console.error(error, errorInfo)
 
+  const said = String(error)
+  const stack = (error as Error)?.stack ?? ''
+
   const info: ErrorInfo = {
     url: location.href,
     at: Date.now(),
     // Its stack, not the component stack: a production build minifies
-    // the names that one is made of.
-    error: String((error as Error)?.stack ?? error),
+    // the names that one is made of. Safari's stack is only the frames, so
+    // what the error said goes above them.
+    error: stack.includes(said) ? stack : `${said}\n${stack}`.trim(),
   }
 
   // The app's first: a browser with no storage still reports.

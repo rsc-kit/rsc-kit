@@ -1,4 +1,5 @@
 import { reportClientFailure, throwForFailedPayload } from './errors.js'
+import { releaseEarlyClicks } from './earlyClicks.js'
 import { reportReachable } from './onlineStore.js'
 
 /**
@@ -46,4 +47,70 @@ export async function fetchPagePayload(
   }
 
   return response
+}
+
+/**
+ * The payload the page boots from, whose body never fails.
+ *
+ * The connection can break after the answer has begun. The rows that had not
+ * arrived then reject inside the hydrated tree, no error.tsx is above them,
+ * and React unmounts a page the visitor was already reading. A row still
+ * pending leaves the server's HTML where it is, so a break is never passed on:
+ * payloadAgain.ts asks for the rest, and the bytes already handed on are
+ * skipped. That is a file of its own, for only a page that broke needs it.
+ */
+export async function bootPayload(
+  url: string,
+  stored: boolean,
+  fetchImpl: typeof fetch = fetch,
+  pause = (ms: number): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, ms)),
+): Promise<Response> {
+  const again = async (error: unknown): Promise<Response> => {
+    // Links load documents until the page has what it needs to hydrate.
+    releaseEarlyClicks()
+
+    for (;;) {
+      // Lost with the rest of the connection, it is asked for again too.
+      const file = await import('./payloadAgain.js').catch(() => null)
+
+      if (file) return file.payloadAgain(url, stored, error, fetchImpl, pause)
+
+      await pause(5000)
+    }
+  }
+
+  const asked = fetchPagePayload(url, fetchImpl, !stored)
+  const response = await (stored ? asked.catch(again) : asked)
+
+  if (!response.body) return response
+
+  let reader = response.body.getReader()
+  let given = 0
+  let skip = 0
+
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      for (;;) {
+        try {
+          const { done, value } = await reader.read()
+
+          if (done) return controller.close()
+
+          const fresh = value.subarray(skip)
+
+          skip -= value.length - fresh.length
+          if (!fresh.length) continue
+
+          given += fresh.length
+
+          return controller.enqueue(fresh)
+        } catch (error) {
+          reader = (await again(error)).body!.getReader()
+          skip = given
+        }
+      }
+    },
+  })
+
+  return new Response(body, response)
 }

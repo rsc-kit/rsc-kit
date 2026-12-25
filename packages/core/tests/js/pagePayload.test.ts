@@ -12,7 +12,7 @@ import { registerDom } from './dom'
 registerDom()
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { fetchPagePayload } from '../../src/js/pagePayload'
+import { bootPayload, fetchPagePayload } from '../../src/js/pagePayload'
 import { isReachable, reportReachable } from '../../src/js/onlineStore'
 
 let announced: Array<{ scope: string; error: unknown }> = []
@@ -135,5 +135,80 @@ describe('fetching the page payload', () => {
     }
 
     expect(reached).toBe(false)
+  })
+})
+
+describe('a boot payload whose connection breaks', () => {
+  const TEXT = '0:"one"\n1:"two"\n2:"three"\n'
+  const at = (n: number) => new TextEncoder().encode(TEXT).slice(0, n)
+  /** The first `n` bytes, then the failure Safari reports for the rest. */
+  const broken = (n: number) => {
+    let sent = false
+
+    return new Response(
+      new ReadableStream({
+        pull(controller) {
+          if (sent) return controller.error(new TypeError('Load failed'))
+          sent = true
+          controller.enqueue(at(n))
+        },
+      }),
+    )
+  }
+  const answering = (...answers: Array<Response | Error>) => {
+    const asked: RequestInit[] = []
+    const impl = (async (_url: string, init: RequestInit) => {
+      asked.push(init)
+      const answer = answers.shift()!
+
+      if (answer instanceof Error) throw answer
+
+      return answer
+    }) as unknown as typeof fetch
+
+    return { asked, impl }
+  }
+  const now = async () => {}
+
+  test('a stored one goes on from where it broke, however often, past the cache', async () => {
+    const { asked, impl } = answering(broken(5), broken(12), new Error('offline'), new Response(TEXT))
+    const response = await bootPayload('/assets/_rsc/a.rsc', true, impl, now)
+
+    expect(await response.text()).toBe(TEXT)
+    expect(asked).toHaveLength(4)
+    expect(asked[0].cache).toBeUndefined()
+    expect(asked[1].cache).toBe('reload')
+  })
+
+  test('a stored one that breaks again before the point it had reached repeats nothing', async () => {
+    const { impl } = answering(broken(12), broken(5), new Response(TEXT))
+
+    expect(await (await bootPayload('/assets/_rsc/a.rsc', true, impl, now)).text()).toBe(TEXT)
+  })
+
+  test('a stored one nothing answered at first is asked for again', async () => {
+    const { impl } = answering(new TypeError('Load failed'), new Response('', { status: 503 }), new Response(TEXT))
+
+    expect(await (await bootPayload('/assets/_rsc/a.rsc', true, impl, now)).text()).toBe(TEXT)
+    expect(isReachable()).toBe(true)
+  })
+
+  test("a page's own render is not continued by another: its body stays pending, never failed", async () => {
+    sessionStorage.setItem(`rsc-kit:reloaded:${window.location.href}`, String(Date.now()))
+    const { asked, impl } = answering(broken(5))
+    const reader = (await bootPayload('/docs/rsc', false, impl, now)).body!.getReader()
+
+    expect((await reader.read()).value).toEqual(at(5))
+    const next = await Promise.race([
+      reader.read().then(
+        () => 'read',
+        () => 'failed',
+      ),
+      new Promise((resolve) => setTimeout(() => resolve('pending'), 50)),
+    ])
+
+    expect(next).toBe('pending')
+    expect(asked).toHaveLength(1)
+    sessionStorage.clear()
   })
 })

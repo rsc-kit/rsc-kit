@@ -1457,7 +1457,8 @@ describe('a link tapped while its prefetch is in flight', () => {
       realPush(state, unused, url)
     }
     history.replaceState = (state, unused, url) => {
-      pushes.push('replace ' + url)
+      // One without a url keeps the entry, and writes where it was scrolled.
+      if (url) pushes.push('replace ' + url)
       realReplace(state, unused, url)
     }
 

@@ -15,7 +15,7 @@
  */
 
 import * as React from 'react'
-import { Activity, startTransition, useEffect, useState } from 'react'
+import { Activity, startTransition, useEffect, useRef, useState } from 'react'
 
 /**
  * The transition type a navigation carries.
@@ -78,11 +78,15 @@ export function SegmentBoundary({
   children: ReactNode
 }) {
   // The store still addresses the boundary; the render reads React state, so
-  // the update can be a transition. Initialised from the store on the client
-  // and null on the server — exactly what getServerSnapshot did.
-  const [state, setState] = useState<ReturnType<typeof getSegmentState>>(() =>
-    typeof window === 'undefined' ? null : getSegmentState(depth),
-  )
+  // the update can be a transition. Null at first, on the client too, whatever
+  // the store holds: what is inside an <Activity> hydrates after the tree
+  // around it, and a navigation may have landed by then. Its page is not the
+  // one in the server's HTML, and a mismatch at an Activity is not one React
+  // recovers from. The effect below moves on to it.
+  const [state, setState] = useState<ReturnType<typeof getSegmentState>>(null)
+  // The children of a page left before this hydrated; undefined until the
+  // effect below has run once.
+  const left = useRef<unknown>(undefined)
 
   // A pattern shell is rendered for every url its route matches, so its tree
   // carries no key - and neither does the payload its resume streams in. The
@@ -119,7 +123,22 @@ export function SegmentBoundary({
   // rendered again in place - revalidate("all") - and the page on screen
   // takes them under the key it has; see replaceActive.
   useEffect(() => {
-    if (getSegmentState(depth)) replaceActive(depth, children)
+    const held = getSegmentState(depth)
+    const late = held && left.current === undefined
+
+    if (left.current === undefined) left.current = held ? children : null
+
+    // Hydrated after a navigation away: these children are the page left, to
+    // go back to, and not a new tree for the one that is showing. Handed to
+    // it, the url said one page over the other.
+    if (late) {
+      if (key) seedSegment(depth, seedKey(key), children, key)
+      setState(getSegmentState(depth))
+    }
+    // Unless they are still those: Strict Mode runs an effect twice.
+    else if (held) {
+      if (children !== left.current) replaceActive(depth, children)
+    }
     // Filed under the url's key, path and query, which is what every
     // navigation and refresh looks it up by; mounted under the server's, the
     // pathname the shell was frozen with. Seeded under the server's alone,

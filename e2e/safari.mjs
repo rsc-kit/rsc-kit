@@ -57,9 +57,11 @@ const settled = async (near) => {
   await until(`still at ${near}`, 'return Math.abs(scrollY - arguments[0]) < 80', near)
 }
 
-/** A click of the driver's: trusted, as a visitor's is. */
+/** A click of the driver's: trusted, as a visitor's is. On the one on screen: a page held for Back has its links too. */
 async function click(css) {
-  const element = await command('POST', '/element', { using: 'css selector', value: css })
+  const element = await run('return [...document.querySelectorAll(arguments[0])].find((e) => e.checkVisibility())', css)
+
+  if (!element) throw new Error(`nothing on screen matches ${css}`)
 
   await command('POST', `/element/${Object.values(element)[0]}/click`, {})
 }

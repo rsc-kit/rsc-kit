@@ -384,7 +384,7 @@ describe('an update always lands', () => {
   const ORIGIN = 'https://app.test'
 
   /** The generated worker's install, run against a cache and a network of the test's choosing. */
-  async function install(opts: { failing?: string[]; hanging?: string[] }) {
+  async function install(opts: { failing?: string[]; hanging?: string[]; documents?: Record<string, string> }) {
     const worker = SERVICE_WORKER('abc123abc123', ['/', '/login', '/assets/app.js', '/assets/app.css'], [], '/offline')
       // Fast enough for a test; the real limit is thirty seconds.
       .replace('const INSTALL_FETCH_MS = 30000', 'const INSTALL_FETCH_MS = 50')
@@ -406,7 +406,8 @@ describe('an update always lands', () => {
         stored.add(typeof key === 'string' ? key : new URL(key.url).pathname + new URL(key.url).search),
         Promise.resolve()
       ),
-      match: async () => undefined,
+      match: async (key: string) =>
+        stored.has(key) && opts.documents?.[key] ? new Response(opts.documents[key]) : undefined,
     }
     const AbsoluteRequest = class extends Request {
       constructor(input: string | Request, init?: RequestInit) {
@@ -453,6 +454,19 @@ describe('an update always lands', () => {
       expect.arrayContaining(['/', '/login', '/assets/app.js', '/assets/app.css', '/offline']),
     )
     expect(warned).toEqual([])
+  })
+
+  test('a page that names its payload file has that file kept, so it hydrates offline', async () => {
+    // A static page boots from /assets/_rsc/<hash>.rsc, not from its own url.
+    // The worker kept only the url's payload, and /offline stood inert.
+    const { stored } = await install({
+      documents: { '/offline': '<head><meta name="rsc-kit:payload" content="/assets/_rsc/abc.rsc"/></head>' },
+    })
+
+    expect(stored.has('/assets/_rsc/abc.rsc')).toBe(true)
+    expect(stored.has('/offline?__rsc=')).toBe(false)
+    // One that names none boots from its url, as before.
+    expect(stored.has('/login?__rsc=')).toBe(true)
   })
 
   test('a file that fails costs that file, not the update', async () => {

@@ -123,6 +123,11 @@ Cache API files responses by url and knows nothing about who asked, so a
 guarded page, or a [query](/guides/queries/) that read the session, would be
 handed to whoever opens the app next on that machine.
 
+A page rendered for each request, one that calls `cookies()`, `headers()` or
+`connection()`, is sent that way. It isn't kept, even after a visit: with no
+network, the [offline page](#showing-a-page-when-nothing-can-answer) stands in
+for it.
+
 That is why a query doesn't work offline by default: queries answer
 `private, no-store`, because they may read the session. Widen one only when
 the answer is the same for everyone:

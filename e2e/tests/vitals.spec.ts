@@ -32,6 +32,10 @@ async function hide(page: Page): Promise<void> {
   })
 }
 
+// One log on the server, cleared before each: two of these at once read each
+// other's batches.
+test.describe.configure({ mode: 'default' })
+
 test.beforeEach(async ({ request }) => {
   await request.delete('/api/vitals')
 })

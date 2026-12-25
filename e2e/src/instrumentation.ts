@@ -12,3 +12,10 @@ export function onRequest({ error, ...served }: ServedRequest) {
 
   log.push({ ...served, ...(error === undefined ? {} : { error: String(error) }) })
 }
+
+// Counted for /api/registered.
+export function register() {
+  const counted = globalThis as { __registrations?: number }
+
+  counted.__registrations = (counted.__registrations ?? 0) + 1
+}

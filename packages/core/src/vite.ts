@@ -4943,17 +4943,34 @@ export async function getStaticParams(component: string, params: Record<string, 
  */
 let __instrumented: Promise<void> | null = null
 
+// The dev server evaluates this module again after every edit - twice when a
+// client component changed, once for each server environment - while an
+// instrumentation.ts nobody touched keeps the module it has. So a register()
+// already run is remembered by the function itself, outside this module: an
+// edit to a page does not open a second connection, and an edit to
+// instrumentation.ts or anything it imports is a new function, which runs.
+const __registered: WeakMap<object, Promise<void>> | null = import.meta.env.DEV
+  ? ((globalThis as { __rscKitRegistered?: WeakMap<object, Promise<void>> }).__rscKitRegistered ??= new WeakMap())
+  : null
+
 function instrumented(): Promise<void> {
+  const register = __instrumentation.register
+
+  if (!__instrumented && register) __instrumented = __registered?.get(register) ?? null
+
   if (!__instrumented) {
     __instrumented = Promise.resolve()
-      .then(() => __instrumentation.register?.())
+      .then(() => register?.())
       .then(
         () => undefined,
         (error) => {
           __instrumented = null
+          if (register) __registered?.delete(register)
           throw error
         },
       )
+
+    if (register) __registered?.set(register, __instrumented)
   }
 
   return __instrumented

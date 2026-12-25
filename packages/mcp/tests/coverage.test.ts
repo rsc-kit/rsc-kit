@@ -366,9 +366,14 @@ const FACTS: Fact[] = [
     guide: /### A search on the page it is on/,
   },
   {
-    fact: "the last error a page threw is kept in the tab's sessionStorage under rsc-kit:error, so a page that went blank can be read after the fact",
+    fact: "the last error a page threw is kept in the browser's localStorage under rsc-kit:error, so a page that went blank can be read after the fact",
     recipe: /A PAGE THAT WENT BLANK/,
     guide: /## Reading an error after the page went blank/,
+  },
+  {
+    fact: "a client component's file that fails to download leaves the page readable and is asked for again until it arrives, so an app writes no chunk-error reload",
+    recipe: /A COMPONENT'S FILE THAT DOES NOT ARRIVE/,
+    guide: /## When a component's file does not arrive/,
   },
   {
     fact: 'instrumentation-client.ts runs before the page hydrates, and its onError receives every error React handled at the root, which window.onerror never sees',

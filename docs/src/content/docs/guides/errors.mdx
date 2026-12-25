@@ -201,20 +201,35 @@ stored. Its argument is the route's params as a plain object: `{ slug: '42' }`.
 An error no `error.tsx` catches unmounts the page, and the only place it was
 said is the browser console, which is often gone by the time anyone looks: a
 visitor reloads, or a phone's tab is inspected after the fact. So the last
-error the page threw, caught by a boundary or not, is also kept in the tab's
-`sessionStorage`:
+error the page threw, caught by a boundary or not, is also kept in the
+browser's `localStorage`:
 
 ```js
-JSON.parse(sessionStorage.getItem('rsc-kit:error'))
+JSON.parse(localStorage.getItem('rsc-kit:error'))
 // { url: 'https://example.com/', at: 1797560350593, error: 'TypeError: ...\n    at ...' }
 ```
 
-It lasts as long as the tab, through reloads, so it can be read from the tab's
-inspector after the fact, or sent on by the app the next time it loads. A
-chunk a deploy no longer serves is not kept: the page is loaded again instead.
+It outlasts the tab and the browser, until the next error replaces it, so it
+can be read from the inspector after the fact, or sent on by the app the next
+time it loads. `at` says when it happened.
 
 To send each one to an error tracker as it happens, export `onError` from
 [`src/instrumentation-client.ts`](/guides/instrumentation/#in-the-browser).
+
+## When a component's file does not arrive
+
+On a bad connection a page can arrive without all of its JavaScript. The page
+stays on screen and readable, and rsc-kit asks for the missing file again:
+twice quickly, then by loading the page once more, then every five seconds.
+Until the file arrives, links load the next page in full. The page is not
+reloaded while the browser is offline.
+
+In Chrome the component starts working when its file arrives. Safari can hold
+on to a failed download for as long as the page is open, so there it may start
+working on the next page load instead.
+
+There is nothing to set up. If the file still fails after that one reload, the
+error is kept as above and handed to `onError`.
 
 ## A server module in the browser bundle
 

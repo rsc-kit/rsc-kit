@@ -90,6 +90,20 @@ export function replayEarlyClicks(navigate: (url: string) => Promise<void>): str
 }
 
 /**
+ * Hydration is waiting for a file that may never come: links and forms are the
+ * browser's again, as on a page with no JavaScript. The document a tap loads
+ * is also what brings the file back in Safari - see keepLoading.ts.
+ */
+export function releaseEarlyClicks(): void {
+  const { __rsc_early: early, __rsc_hydrated: hydrated } = window as { __rsc_early?: Early; __rsc_hydrated?: boolean }
+
+  if (!early || hydrated) return
+
+  early.stop()
+  if (early.q.length > 0) window.location.href = early.q[early.q.length - 1]!
+}
+
+/**
  * Run once hydration has committed - now, if it already has, or when the
  * outermost client component's first effect says so. Before that a click
  * is nobody's: the listener above is still holding them, and React has no

@@ -881,15 +881,48 @@ export function watchHistory(): void {
 }
 
 /**
+ * Put a page come back to where it was left, if the browser could not.
+ *
+ * It places a page as the url changes. One no longer mounted is still on its
+ * way then, and too short: after a reload - or a phone that dropped the tab
+ * from memory - Back to a long list showed its top. So a link writes the place
+ * on the entry it leaves, and this waits until the page is tall enough, for as
+ * long as it could still be the page arriving.
+ */
+function returnTo(y: number): void {
+  const page = shown
+  const until = Date.now() + 3000
+
+  const place = () => {
+    if (shown !== page || window.scrollY >= y - 1 || Date.now() > until) return
+    if (document.documentElement.scrollHeight - window.innerHeight >= y - 1) window.scrollTo(0, y)
+
+    requestAnimationFrame(place)
+  }
+
+  requestAnimationFrame(place)
+}
+
+/**
  * Write the history entry for a page that is now showing. A link to the url
  * already in the address bar replaces its entry, as a browser does, rather
- * than leaving two of them to go back through.
+ * than leaving two of them to go back through. Answers where the entry was
+ * scrolled to when a link last left it, for returnTo().
  */
-function entered(url: string, replace?: boolean): void {
+function entered(url: string, replace?: boolean): number {
+  // Used once: what is written below takes it off. From then on the entry is
+  // left by Back and Forward too, which write nothing, and an old place would
+  // be the wrong one.
+  const y = Number(history.state?.rscY ?? 0)
   const same = url === window.location.pathname + window.location.search + window.location.hash
+
+  // For returnTo(), beside what an app keeps there itself.
+  if (!replace && !same) history.replaceState({ ...history.state, rscY: window.scrollY }, '')
 
   history[replace || same ? 'replaceState' : 'pushState'](null, '', url)
   shown = retentionKey(url, null)
+
+  return y
 }
 
 /** Where a page arrived at by a link starts: its hash's element, or the top. Once React has committed. */
@@ -1135,12 +1168,13 @@ async function go(
 
     if (chain) heldLayouts = chain
 
-    entered(url, opts?.replace)
+    const y = entered(url, opts?.replace)
 
     // A link to a page still held arrives at its top, as a link does: the
     // window's scroll is the page being left's. Back and forward are the
-    // browser's to place.
-    if (!opts?.restore && !opts?.preserveScroll) settle(url)
+    // browser's to place, and returnTo's where it could not.
+    if (opts?.restore) returnTo(y)
+    else if (!opts?.preserveScroll) settle(url)
 
     window.dispatchEvent(new CustomEvent('rsc-navigate', { detail: url }))
     navigationCommitted()
@@ -1315,7 +1349,7 @@ async function go(
 
     if (controller.signal.aborted) return
 
-    entered(url, opts?.replace)
+    const y = entered(url, opts?.replace)
 
     if (nextLayouts !== null) heldLayouts = nextLayouts
     rememberChain(activityKey)
@@ -1360,9 +1394,12 @@ async function go(
     onNavigate?.(tree, activityKey, segmentDepth, inPlaceOf, !opts?.replace)
 
     // Intercepted navigations preserve scroll (e.g. modal over current page),
-    // and a page come back to is where the browser left it: back to one no
-    // longer held was fetched, and then thrown to the top.
-    if (!opts?.preserveScroll && !opts?.restore && !interceptSlot) settle(url)
+    // and a page come back to is where it was left: back to one no longer
+    // held was fetched, and then thrown to the top.
+    if (!opts?.preserveScroll && !interceptSlot) {
+      if (opts?.restore) returnTo(y)
+      else settle(url)
+    }
 
     window.dispatchEvent(new CustomEvent('rsc-navigate', { detail: url }))
   } catch (err) {

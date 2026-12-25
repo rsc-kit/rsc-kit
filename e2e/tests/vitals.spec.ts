@@ -12,6 +12,9 @@ type Batch = {
 const received = async (request: APIRequestContext) => (await (await request.get('/api/vitals')).json()) as Batch[]
 const names = (batches: Batch[]) => batches.flatMap((b) => b.metrics.map((m) => m.name)).sort()
 
+/** Layout shifts are measured by Chromium alone: the other two have no CLS to report. */
+const cls = (page: Page) => (page.context().browser()?.browserType().name() === 'chromium' ? ['CLS'] : [])
+
 /** web-vitals has loaded and reported the first paint: it is listening. */
 async function measuring(page: Page): Promise<void> {
   await page.waitForFunction(() => (window as { __vitalsHeard?: string[] }).__vitalsHeard?.includes('FCP'))
@@ -42,7 +45,7 @@ test('leaving for another document sends LCP, CLS, FCP and TTFB in one batch, fo
   // A real hidden: the browser unloads the document.
   await page.goto('/about')
 
-  await expect.poll(async () => names(await received(request))).toEqual(['CLS', 'FCP', 'LCP', 'TTFB'])
+  await expect.poll(async () => names(await received(request))).toEqual([...cls(page), 'FCP', 'LCP', 'TTFB'])
 
   const batches = await received(request)
   expect(batches).toHaveLength(1)
@@ -71,7 +74,7 @@ test('an interaction is reported as INP when the tab is hidden', async ({ page, 
   await page.evaluate(() => new Promise((resolve) => requestIdleCallback(resolve, { timeout: 2000 })))
   await hide(page)
 
-  await expect.poll(async () => names(await received(request))).toEqual(['CLS', 'FCP', 'INP', 'LCP', 'TTFB'])
+  await expect.poll(async () => names(await received(request))).toEqual([...cls(page), 'FCP', 'INP', 'LCP', 'TTFB'])
 
   const inp = (await received(request)).flatMap((b) => b.metrics).find((m) => m.name === 'INP')!
   expect(inp.value).toBeGreaterThanOrEqual(80)
@@ -87,7 +90,7 @@ test('a client navigation is the same document: the batch names the page loaded 
   await expect(page.locator('h1:visible')).toHaveText('Vitals, next')
   await hide(page)
 
-  await expect.poll(async () => names(await received(request))).toContain('CLS')
+  await expect.poll(async () => names(await received(request))).toEqual(expect.arrayContaining([...cls(page), 'FCP']))
 
   const batches = await received(request)
   expect(batches).toHaveLength(1)

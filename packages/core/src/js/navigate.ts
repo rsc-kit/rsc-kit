@@ -887,11 +887,14 @@ export function watchHistory(): void {
  * way then, and too short: after a reload - or a phone that dropped the tab
  * from memory - Back to a long list showed its top. So a link writes the place
  * on the entry it leaves, and this waits until the page is tall enough, for as
- * long as it could still be the page arriving.
+ * long as it could still be the page arriving, or until the visitor scrolls it
+ * themselves.
  */
 function returnTo(y: number): void {
   const page = shown
   const until = Date.now() + 3000
+
+  for (const by of ['wheel', 'touchstart']) window.addEventListener(by, () => (y = 0), { once: true, passive: true })
 
   const place = () => {
     if (shown !== page || window.scrollY >= y - 1 || Date.now() > until) return

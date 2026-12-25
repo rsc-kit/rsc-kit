@@ -99,6 +99,36 @@ test('Back after a reload returns to the page, and to where it was scrolled', as
   expect(seen).toEqual([])
 })
 
+for (const touched of [false, true]) {
+  test(`a page still arriving ${touched ? 'is left to a visitor who scrolls it' : 'is waited for'}`, async ({
+    page,
+  }) => {
+    await page.goto('/feed')
+    await hydrated(page)
+    const at = await scrolled(page)
+
+    await tapLink(page, '/feed/60')
+    await expect(heading(page)).toHaveText('Row 60')
+    await page.reload()
+    await hydrated(page)
+    // The list is yet to come.
+    await page.evaluate(() => {
+      const sheet = new CSSStyleSheet()
+
+      sheet.replaceSync('ul { display: none }')
+      document.adoptedStyleSheets = [sheet]
+    })
+
+    await page.goBack()
+    await expect(heading(page)).toHaveText('Feed')
+    if (touched) await page.evaluate(() => window.dispatchEvent(new Event('touchstart')))
+    await page.waitForTimeout(300)
+    await page.evaluate(() => void (document.adoptedStyleSheets = []))
+    await page.waitForTimeout(300)
+    expect(Math.abs((await scrollY(page)) - (touched ? 0 : at))).toBeLessThan(80)
+  })
+}
+
 test('two visits to one page are two places, and the last one it was left at wins', async ({ page }) => {
   await page.goto('/feed')
   await hydrated(page)

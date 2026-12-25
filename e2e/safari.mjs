@@ -198,6 +198,63 @@ const journeys = {
       'return location.pathname === "/c/brushes/basic/one" && /\\w/.test(document.body.innerText)',
     )
   },
+  'the app opens with no network, and a page never visited shows /offline': async () => {
+    const at = 'http://localhost:4640'
+    const go = (path) => command('POST', '/url', { url: at + path })
+    const serve = async () => {
+      const server = spawn('bun', ['fixtures/pwa/.output/v1/server/index.mjs'], {
+        env: { ...process.env, PORT: '4640' },
+        stdio: 'ignore',
+      })
+
+      for (let i = 0; i < 100; i++) {
+        if (await fetch(at).catch(() => null)) return server
+        await wait(100)
+      }
+
+      throw new Error('the app with a service worker did not start')
+    }
+    const answers = async (title) => {
+      await heading(title)
+      await hydrated()
+
+      const n = Number(await run('return document.getElementById("count").textContent'))
+
+      await click('#count')
+      await until('counted', 'return document.getElementById("count").textContent === arguments[0]', String(n + 1))
+    }
+    let server = await serve()
+
+    try {
+      await go('/')
+      await until('a worker in control', 'return navigator.serviceWorker.controller !== null')
+      await reload()
+      await answers('Home')
+      await go('/about')
+      await answers('About')
+      server.kill('SIGKILL')
+      await wait(300)
+
+      for (const [path, title] of [
+        ['/', 'Home'],
+        ['/about', 'About'],
+        ['/never', 'You are offline'],
+      ]) {
+        await go(path)
+        await answers(title)
+        await reload()
+        await answers(title)
+      }
+
+      await back()
+      await answers('About')
+      server = await serve()
+      await go('/never')
+      await answers('Never')
+    } finally {
+      server.kill('SIGKILL')
+    }
+  },
   'every page opens, opens again on reload, and is not blank': async () => {
     for (const path of [
       '/',

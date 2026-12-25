@@ -12,6 +12,8 @@ import { describe, expect, spyOn, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createEnv } from '@t3-oss/env-core'
+import * as z from 'zod'
 import type { Compiler, Host, Options } from '../src/options'
 import { parseArgs } from '../src/options'
 import * as t from '../src/templates'
@@ -584,9 +586,8 @@ describe('validation and env', () => {
     const source = t
       .env(app({ validation: 'zod', env: true }))
       .replace(/^import .*$/gm, '')
-      .replace(/server: \{[\s\S]*?\n  \},/, '')
       .replace(/declare global \{[\s\S]*?\n\}/, '')
-      .replace('...import.meta.env', "...{ APP_URL: 'a-secret' }")
+      .replace('import.meta.env ??', '')
       .replace('export const env =', 'return')
     const js = new Bun.Transpiler({ loader: 'ts' }).transformSync(`function run(createEnv: any) {${source}}`)
     const run = new Function(`${js}; return run`)() as (createEnv: (o: any) => void) => void
@@ -594,9 +595,47 @@ describe('validation and env', () => {
 
     try {
       expect(() =>
-        run((o) => o.onValidationError([{ path: ['APP_URL'] }, { path: ['VITE_KEY'] }, { path: ['VITE_KEY'] }])),
-      ).toThrow(/^Invalid environment variables: APP_URL is not valid, VITE_KEY is missing$/)
+        run((o) => o.onValidationError([{ path: ['PATH'] }, { path: ['VITE_KEY'] }, { path: ['VITE_KEY'] }])),
+      ).toThrow(/^Invalid environment variables: PATH is not valid, VITE_KEY is missing$/)
       expect(logged).toHaveBeenCalled()
+    } finally {
+      logged.mockRestore()
+    }
+  })
+
+  test('the browser list is checked as the build had it, SKIP_ENV_VALIDATION or not', () => {
+    // The build writes a VITE_ value into the browser's files. Skipped with
+    // the server's, a missing one built a page reading undefined - and the
+    // server, which had the variable, started without a word.
+    const run = (built: Record<string, string>, process: Record<string, string>) => {
+      const source = t
+        .env(app({ validation: 'zod', env: true }))
+        .replace(/^import .*$/gm, '')
+        .replace(/declare global \{[\s\S]*?\n\}/, '')
+        .replace('// VITE_SITE_URL', 'VITE_SITE_URL')
+        .replace('// DATABASE_URL', 'DATABASE_URL')
+        .replace('import.meta.env ??', 'vite ??')
+        .replace('export const env =', 'return')
+      const js = new Bun.Transpiler({ loader: 'ts' }).transformSync(
+        `function run(createEnv: any, z: any, vite: any, process: any) {${source}}`,
+      )
+
+      return new Function(`${js}; return run`)()(createEnv, z, built, { env: process })
+    }
+    const skip = { SKIP_ENV_VALIDATION: '1' }
+    const url = 'https://app.test'
+    const logged = spyOn(console, 'error').mockImplementation(() => {})
+
+    try {
+      expect(() => run({}, skip)).toThrow('VITE_SITE_URL is missing')
+      expect(() => run({}, { ...skip, VITE_SITE_URL: url })).toThrow('VITE_SITE_URL is missing')
+      expect(run({ VITE_SITE_URL: url }, skip).VITE_SITE_URL).toBe(url)
+      expect(() => run({ VITE_SITE_URL: url }, {})).toThrow('DATABASE_URL is missing')
+      expect(run({ VITE_SITE_URL: url }, { DATABASE_URL: url })).toMatchObject({
+        VITE_SITE_URL: url,
+        DATABASE_URL: url,
+        NODE_ENV: 'development',
+      })
     } finally {
       logged.mockRestore()
     }

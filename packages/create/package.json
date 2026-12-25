@@ -23,8 +23,10 @@
   ],
   "license": "MIT",
   "devDependencies": {
+    "@t3-oss/env-core": "^0.13.11",
     "@types/node": "^24.0.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "zod": "^4"
   },
   "exports": {
     "./init": {

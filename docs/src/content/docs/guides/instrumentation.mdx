@@ -36,8 +36,10 @@ import './env'
 at startup rather than a visitor's, three calls later.
 
 The build prerenders pages, so it runs this file too. A build machine without
-the production variables sets `SKIP_ENV_VALIDATION=1`, which the generated
+the server's variables sets `SKIP_ENV_VALIDATION=1`, which the generated
 schema honours. The server that runs the build still validates at startup.
+`VITE_` variables are checked in every build, because the build writes them into
+the browser's files.
 
 ## Configuring a shared package
 

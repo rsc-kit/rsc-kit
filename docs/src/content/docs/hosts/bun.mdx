@@ -67,7 +67,8 @@ SKIP_ENV_VALIDATION=1 bun run build
 
 The build prerenders pages, which runs the app, which runs `instrumentation.ts`,
 which imports `env.ts`. The server that runs the build validates at startup
-regardless.
+regardless. The build still needs the app's `VITE_` variables: it writes them into
+the browser's files, so `env.ts` checks them with or without the flag.
 
 Never put `NODE_ENV` in a `.env`. Vite honours it, and
 `NODE_ENV=development` turns `vite build` into a build that cannot render;

@@ -1,8 +1,10 @@
 import { expect, type Page } from '@playwright/test'
 import { headingFor } from '../src/data'
 
-/** A phone's CPU: the timing bugs only showed under it. */
+/** A phone's CPU: the timing bugs only showed under it. Chromium's alone; the others run at full speed. */
 export async function slowCpu(page: Page, rate = 4): Promise<void> {
+  if (page.context().browser()?.browserType().name() !== 'chromium') return
+
   const cdp = await page.context().newCDPSession(page)
 
   await cdp.send('Emulation.setCPUThrottlingRate', { rate })

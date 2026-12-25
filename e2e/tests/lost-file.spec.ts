@@ -24,6 +24,9 @@ async function lose(page: Page, file: string) {
   return state
 }
 
+/** What the browser said of it: Safari's error does not name the file. */
+const lostNamed = (file: string) => new RegExp(`${file}|Importing a module script failed`)
+
 const keptError = (page: Page) => page.evaluate(() => localStorage.getItem('rsc-kit:error'))
 
 test('a file that fails for good leaves the page readable, and says why after the tab is gone', async ({
@@ -33,7 +36,7 @@ test('a file that fails for good leaves the page readable, and says why after th
   const lost = await lose(page, 'Counter')
 
   await page.goto('/vitals')
-  await expect.poll(() => keptError(page), { timeout: 15_000 }).toContain('Counter')
+  await expect.poll(() => keptError(page), { timeout: 15_000 }).toMatch(lostNamed('Counter'))
   await expect(heading(page)).toBeVisible()
   await expect(page.locator('#count')).toHaveText('Clicked 0')
   // Loaded again once, for a deploy that replaced the file - and not for ever.
@@ -66,7 +69,7 @@ test('a page left waiting for a file comes alive when the connection does', asyn
   const lost = await lose(page, 'Counter')
 
   await page.goto('/vitals')
-  await expect.poll(() => keptError(page), { timeout: 15_000 }).toContain('Counter')
+  await expect.poll(() => keptError(page), { timeout: 15_000 }).toMatch(lostNamed('Counter'))
   lost.failing = false
 
   await expect(async () => {
@@ -98,7 +101,7 @@ test('a browser that holds on to the failure gets one more document, once the fi
   const held = await holdOn(page)
 
   await page.goto('/vitals')
-  await expect.poll(() => keptError(page), { timeout: 15_000 }).toContain('Counter')
+  await expect.poll(() => keptError(page), { timeout: 15_000 }).toMatch(lostNamed('Counter'))
   await page.waitForTimeout(6000)
   // The file is still gone: nothing to load the page for.
   expect(held.documents).toBe(2)
@@ -115,7 +118,7 @@ test('a page with something typed in it is not loaded again under the visitor', 
   const held = await holdOn(page)
 
   await page.goto('/vitals')
-  await expect.poll(() => keptError(page), { timeout: 15_000 }).toContain('Counter')
+  await expect.poll(() => keptError(page), { timeout: 15_000 }).toMatch(lostNamed('Counter'))
   await page.evaluate(() => {
     const field = document.createElement('input')
 
@@ -142,7 +145,7 @@ test('files that take long to fail do not load the page for ever', async ({ page
   })
   await page.route('**/assets/Counter-*.js', (route) => route.abort('connectionreset'))
   await page.goto('/vitals')
-  await expect.poll(() => keptError(page), { timeout: 15_000 }).toContain('Counter')
+  await expect.poll(() => keptError(page), { timeout: 15_000 }).toMatch(lostNamed('Counter'))
   await page.waitForTimeout(3000)
   expect(documents).toBe(2)
 })
@@ -170,7 +173,7 @@ test("on a page left waiting, a link is the browser's, at once", async ({ page }
   const lost = await lose(page, 'Counter')
 
   await page.goto('/vitals')
-  await expect.poll(() => keptError(page), { timeout: 15_000 }).toContain('Counter')
+  await expect.poll(() => keptError(page), { timeout: 15_000 }).toMatch(lostNamed('Counter'))
   await tapLink(page, '/vitals/next')
   // Held for hydration, it waited fifteen seconds.
   await expect(page).toHaveURL(/\/vitals\/next$/, { timeout: 3000 })
@@ -197,7 +200,7 @@ test('a link to a page whose file is lost does not blank the one it left', async
   await page.goto('/')
   await hydrated(page)
   await page.evaluate(() => (window as unknown as { __rsc_navigate: (url: string) => void }).__rsc_navigate('/strict'))
-  await expect.poll(() => keptError(page), { timeout: 20_000 }).toContain('Mounts')
+  await expect.poll(() => keptError(page), { timeout: 20_000 }).toMatch(lostNamed('Mounts'))
   await expect.poll(() => page.evaluate(() => document.body.innerText.trim().length)).toBeGreaterThan(0)
 
   lost.failing = false

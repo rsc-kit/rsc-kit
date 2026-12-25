@@ -16,3 +16,8 @@ section.skeleton:has(form[data-pending]) #results {
 section.skeleton:has(form[data-pending]) #results-skeleton {
   display: block;
 }
+
+/* /feed: tall enough to scroll. */
+.feed-row {
+  height: 60px;
+}

@@ -54,7 +54,9 @@ import { join } from 'node:path'
 // what stays is telling when to ask for it.
 // 10,250: a page's payload that breaks off halfway is gone on with, where it
 // blanked the page. Asking again is a file of its own.
-const LIMIT_GZIP = 10_250
+// 10,400: Back to a page that has to be fetched again - after a reload, or a
+// phone that dropped the tab - returns to where it was scrolled - +120 B.
+const LIMIT_GZIP = 10_400
 
 // What an app ships: Vite replaces import.meta.env.DEV with false and drops
 // what it guarded - the dev notice, the mixed-React check, the hints. A define

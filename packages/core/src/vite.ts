@@ -1469,20 +1469,23 @@ self.addEventListener('install', (event) => {
         Promise.all(
           PRECACHE.filter((url) => !/\\.[a-z0-9]+$/i.test(url))
             .concat(OFFLINE_URL ? [OFFLINE_URL] : [])
-            .map((url) => {
-              const warm = new Request(url, { headers: { 'X-RSC': '1' } })
+            .map(async (url) => {
+              try {
+                // The file its document names, or the page's url asked for as
+                // a payload where it names none.
+                if (await within(INSTALL_FETCH_MS, keepNamedPayload(cache, await cache.match(url)))) return
 
-              return within(INSTALL_FETCH_MS, fetch(warm))
-                .then((payload) => {
-                  if (mayStore(payload)) return cache.put(keyFor(warm), payload)
+                const warm = new Request(url, { headers: { 'X-RSC': '1' } })
+                const payload = await within(INSTALL_FETCH_MS, fetch(warm))
 
-                  // Said, not swallowed: a page whose payload cannot be kept
-                  // is one that will render offline and never hydrate, and
-                  // the reason - a no-store from a guard above it, usually -
-                  // is only visible here.
-                  console.warn('[rsc-kit] offline: the payload for ' + url + ' was not stored (' + (payload.headers.get('Cache-Control') || payload.status) + '), so it will not hydrate offline')
-                })
-                .catch(() => {})
+                if (mayStore(payload)) return await cache.put(keyFor(warm), payload)
+
+                // Said, not swallowed: a page whose payload cannot be kept
+                // is one that will render offline and never hydrate, and
+                // the reason - a no-store from a guard above it, usually -
+                // is only visible here.
+                console.warn('[rsc-kit] offline: the payload for ' + url + ' was not stored (' + (payload.headers.get('Cache-Control') || payload.status) + '), so it will not hydrate offline')
+              } catch {}
             }),
         ),
       )
@@ -1569,6 +1572,25 @@ const maybeStale = (hit) => {
 // this.
 const mayStore = (response) =>
   response.ok && !(response.headers.get('Cache-Control') || '').includes('no-store')
+
+// Keep the payload file a stored document names (storedPayloadAssets in
+// vite.ts), and say whether it names one. A static page boots from that file
+// and not from its own url, so a document this worker fetched for later is
+// inert offline without it. Not needed for a document a page is loading: the
+// page asks for the file itself, through this worker.
+const keepNamedPayload = async (cache, document) => {
+  const named = document && /<meta name="rsc-kit:payload" content="([^"]+)"/.exec(await document.text())
+
+  if (!named) return false
+
+  if (!(await cache.match(named[1], MATCH))) {
+    const payload = await fetch(named[1])
+
+    if (mayStore(payload)) await cache.put(named[1], payload)
+  }
+
+  return true
+}
 
 // What a response is filed under. A payload request carries headers the url
 // does not, so the url is where they have to go.
@@ -1789,7 +1811,12 @@ self.addEventListener('fetch', (event) => {
 
                 const fresh = await fetch(document).catch(() => null)
 
-                if (fresh && mayStore(fresh)) await cache.put(document, fresh)
+                if (!fresh || !mayStore(fresh)) return
+
+                const copy = fresh.clone()
+
+                await cache.put(document, fresh)
+                await keepNamedPayload(cache, copy).catch(() => {})
               })
               .finally(() => documentsInFlight.delete(page))
           }

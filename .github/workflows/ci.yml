@@ -438,7 +438,7 @@ jobs:
       # As a phone: iPhone viewport, touch, a CPU four times slower.
       - name: Tap through it
         working-directory: e2e
-        run: npx playwright test
+        run: npx playwright test --project=chromium
 
       - name: A compiled binary resumes a page, on a fresh scaffold
         working-directory: e2e
@@ -459,6 +459,69 @@ jobs:
           name: journey-traces
           path: e2e/test-results
           retention-days: 7
+
+  browsers:
+    # The same journeys where Back, a frozen page and a service worker are
+    # another engine's: a page blank on a phone was never blank in Chromium.
+    name: Browser journeys, ${{ matrix.project }} ${{ matrix.shard }}/2
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [webkit, firefox]
+        shard: [1, 2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/bun-setup
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Build the journey app on the packed engine
+        working-directory: e2e
+        run: bun run core && bun run build
+
+      - name: Install ${{ matrix.project }}
+        working-directory: e2e
+        run: npx playwright install --with-deps ${{ matrix.project }}
+
+      - name: Tap through it
+        working-directory: e2e
+        run: npx playwright test --project=${{ matrix.project }} --shard=${{ matrix.shard }}/2
+
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: journey-traces-${{ matrix.project }}-${{ matrix.shard }}
+          path: e2e/test-results
+          retention-days: 7
+
+  safari:
+    # Safari itself: Playwright's WebKit has no back/forward cache, and a page
+    # Safari froze whole is where Back breaks. See e2e/safari.mjs.
+    name: Browser journeys, Safari
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/bun-setup
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Build the journey app on the packed engine
+        working-directory: e2e
+        run: bun run core && bun run build
+
+      - name: Click through it
+        working-directory: e2e
+        run: |
+          sudo safaridriver --enable
+          PORT=4600 RSC_SIGNING_SECRET=e2e-signing-secret bun .output/server/index.mjs > server.log 2>&1 &
+          bun tests/standin.ts &
+          for i in $(seq 50); do curl -sf localhost:4600/about > /dev/null && break; sleep 0.2; done
+          node safari.mjs || { cat server.log; exit 1; }
 
   site:
     name: The landing page ships no javascript

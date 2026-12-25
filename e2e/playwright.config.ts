@@ -7,6 +7,12 @@ import { defineConfig, devices } from '@playwright/test'
 // Two servers from one build: the built server, and the same output compiled
 // into a single binary - which merges module scopes, and once broke every
 // resumed page. Build first: `bun run build`.
+//
+// In the three engines, a project each. WebKit is Safari's, and every browser's
+// on an iPhone; Firefox has no phone emulation, so there it is the same size
+// of window with touch.
+const { isMobile: _, defaultBrowserType: __, ...phone } = devices['iPhone 13']
+
 export default defineConfig({
   testDir: 'tests',
   fullyParallel: false,
@@ -14,12 +20,15 @@ export default defineConfig({
   retries: 0,
   reporter: process.env.CI ? [['list'], ['github']] : 'list',
   use: {
-    ...devices['iPhone 13'],
-    // Chromium, emulating the phone: the CPU throttle below needs CDP.
-    browserName: 'chromium',
     baseURL: 'http://localhost:4600',
     trace: 'retain-on-failure',
   },
+  projects: [
+    // The one with a phone's CPU: slowCpu() needs CDP.
+    { name: 'chromium', use: { ...devices['iPhone 13'], browserName: 'chromium' } },
+    { name: 'webkit', use: { ...devices['iPhone 13'], browserName: 'webkit' } },
+    { name: 'firefox', use: { ...phone, browserName: 'firefox' } },
+  ],
   webServer: [
     {
       command: 'bun .output/server/index.mjs',

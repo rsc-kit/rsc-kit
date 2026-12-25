@@ -438,7 +438,7 @@ jobs:
       # As a phone: iPhone viewport, touch, a CPU four times slower.
       - name: Tap through it
         working-directory: e2e
-        run: npx playwright test
+        run: npx playwright test --project=chromium
 
       - name: A compiled binary resumes a page, on a fresh scaffold
         working-directory: e2e

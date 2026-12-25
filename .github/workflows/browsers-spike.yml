@@ -1,0 +1,30 @@
+name: Browsers spike
+on:
+  push:
+    branches: [every-browser]
+jobs:
+  engine:
+    name: ${{ matrix.project }} on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, project: webkit }
+          - { os: ubuntu-latest, project: firefox }
+          - { os: macos-latest, project: webkit }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./.github/actions/bun-setup
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - working-directory: e2e
+        run: bun run core && bun run build
+      - working-directory: e2e
+        run: npx playwright install --with-deps ${{ matrix.project }}
+      - working-directory: e2e
+        run: npx playwright test --project=${{ matrix.project }} --reporter=list

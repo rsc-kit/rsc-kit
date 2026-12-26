@@ -23,3 +23,6 @@ examples/go-backend/backend/go-backend
 
 # Local notes, not part of the repository.
 TODO.md
+
+# What the last Playwright run did
+e2e/test-results/

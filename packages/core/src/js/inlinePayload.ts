@@ -6,6 +6,14 @@
 // This turns those into the stream the runtime decodes, as if it had fetched
 // it: what arrived before the runtime ran, then each chunk as it is parsed.
 
+/**
+ * How long a document may go without growing before it is taken for cut off.
+ * The server writes something every STILL_HERE (inlineFlight.ts), however slow
+ * the page: Chrome says nothing of a document that broke off, which is
+ * 'loading' for ever.
+ */
+const SILENT = 10_000
+
 interface Queue {
   push(chunk: unknown): number
   length: number
@@ -29,19 +37,34 @@ export function inlinePayload(): Response | null {
       ? encoder.encode(chunk)
       : Uint8Array.from(atob((chunk as { b: string }).b), (c) => c.charCodeAt(0))
 
+  let broke: TypeError | undefined
+
   const body = new ReadableStream<Uint8Array>({
+    // An error drops what is still to be read, so it waits its turn.
+    pull(controller) {
+      if (broke) controller.error(broke)
+    },
     start(controller) {
       let ended = false
       const take = (chunk: unknown) => {
         if (ended) return
         if (chunk === null) {
           ended = true
+          clearInterval(watch)
           controller.close()
 
           return
         }
         controller.enqueue(bytes(chunk))
       }
+
+      let size = -1
+      const watch = setInterval(() => {
+        const now = document.documentElement.textContent!.length
+
+        if (size === now) finished()
+        size = now
+      }, SILENT)
 
       for (let i = 0; i < queue.length; i++) take(queue[i])
       queue.length = 0
@@ -51,9 +74,16 @@ export function inlinePayload(): Response | null {
         return 0
       }
 
-      // A document cut off before the server's end marker: what arrived is
-      // all there is, and the decoder is told so rather than left waiting.
-      const finished = () => take(null)
+      // A document cut off before the server's end marker: broken, as an
+      // answer whose connection dropped is, and the caller goes on as from
+      // one - see unbroken() in navigate.ts.
+      const finished = () => {
+        if (ended) return
+        ended = true
+        clearInterval(watch)
+        broke = new TypeError('Load failed: the document broke off')
+        if (controller.desiredSize! > 0) controller.error(broke)
+      }
 
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', finished, { once: true })
       else finished()

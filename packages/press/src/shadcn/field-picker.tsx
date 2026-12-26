@@ -22,9 +22,10 @@ interface Searched {
   id?: string
   name?: string
   label?: string
-  /** The rows offered before a search. */
+  /** The rows offered before a search: all there are, without fetchChoices. */
   options: Option[]
-  fetchChoices: FetchChoices
+  /** Asks the server for the rest. Without it the options are searched here. */
+  fetchChoices?: FetchChoices
   /** What the fields a narrowed relation follows hold now. */
   followed?: () => string[]
   required?: boolean
@@ -37,8 +38,8 @@ interface Searched {
 }
 
 /**
- * A relation to a resource with more rows than a select holds: a field that
- * searches them on the server as the visitor types. Closed, it shows what is
+ * More choices than a select lists: a field that searches them as the visitor
+ * types, a relation's rows on the server and a fixed list where it is. Closed, it shows what is
  * picked; opened, the first rows, until something is typed.
  */
 export function Picker({
@@ -146,12 +147,15 @@ function Found({ status, anchor }: { status: string; anchor?: RefObject<HTMLDivE
  * The rows for what is typed, asked a moment after the last key. An answer
  * overtaken by a later search is dropped, and the rows before it stay until
  * the next arrive. Every option seen is remembered by its value: the control
- * holds a value, and what it is called was in some earlier answer.
+ * holds a value, and what it is called was in some earlier answer. A fixed list
+ * is all there is, so it is searched at once, and a value it no longer offers
+ * is let go.
  */
 function useSearch({ options, fetchChoices, followed, messages }: Searched, held: string[]) {
   const [found, setFound] = useState<{ options: Option[]; more: boolean } | null>(null)
   const [state, setState] = useState<'idle' | 'searching' | 'failed'>('idle')
-  const [known] = useState(() => new Map<string, Option>())
+  const [seen] = useState(() => new Map<string, Option>())
+  const known = fetchChoices ? seen : new Map<string, Option>()
   const [, named] = useState(0)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const asked = useRef(0)
@@ -166,7 +170,7 @@ function useSearch({ options, fetchChoices, followed, messages }: Searched, held
   const unnamed = held.filter((value) => !known.has(value)).join('\u0000')
 
   useEffect(() => {
-    if (unnamed === '') return
+    if (unnamed === '' || !fetchChoices) return
 
     let current = true
 
@@ -197,6 +201,8 @@ function useSearch({ options, fetchChoices, followed, messages }: Searched, held
       return
     }
 
+    if (!fetchChoices) return setFound({ options: matching(options, q), more: false })
+
     setState('searching')
     timer.current = setTimeout(async () => {
       const answer = await fetchChoices({ q, values: values(), picked: [] }).catch(() => null)
@@ -218,9 +224,17 @@ function useSearch({ options, fetchChoices, followed, messages }: Searched, held
         ? messages.searchFailed
         : items.length === 0
           ? messages.noChoices
-          : (found?.more ?? true)
+          : (found?.more ?? !!fetchChoices)
             ? messages.moreChoices
             : ''
 
   return { items, status, search, known }
+}
+
+/** Those with what was typed anywhere in their label, whatever its case or accents: "cote" finds Côte d'Ivoire. */
+function matching(options: Option[], typed: string): Option[] {
+  const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  const wanted = plain(typed)
+
+  return options.filter((option) => plain(option.label).includes(wanted))
 }

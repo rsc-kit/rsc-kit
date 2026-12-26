@@ -56,7 +56,11 @@ import { join } from 'node:path'
 // blanked the page. Asking again is a file of its own.
 // 10,400: Back to a page that has to be fetched again - after a reload, or a
 // phone that dropped the tab - returns to where it was scrolled - +120 B.
-const LIMIT_GZIP = 10_400
+// 10,800: a connection that breaks part way through a document, a navigation
+// or an action's answer leaves the page up and asks for it again, where it
+// showed the error page or a fallback for ever; Back while offline, and a
+// second tap on a link whose request hangs - +370 B.
+const LIMIT_GZIP = 10_800
 
 // What an app ships: Vite replaces import.meta.env.DEV with false and drops
 // what it guarded - the dev notice, the mixed-React check, the hints. A define

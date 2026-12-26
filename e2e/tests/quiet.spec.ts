@@ -13,4 +13,6 @@ test('a page that writes nothing for longer than ten seconds still finishes', as
 
   expect(Date.now() - started).toBeGreaterThan(12_000)
   expect(body).toContain('arrived')
+  // What tells the browser that this is a slow page, not a broken connection.
+  expect(body.split('data-rsc>""</script>').length).toBeGreaterThan(2)
 })

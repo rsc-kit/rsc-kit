@@ -862,6 +862,9 @@ load documents meanwhile - write no retry or chunk-error reload of your own.
 A PAGE'S CONTENT THAT BREAKS OFF while it hydrates does not blank it either: the
 rest is downloaded until it comes (a page rendered per request is loaded again,
 once), and a link whose content breaks off loads the document.
+A CONNECTION THAT BREAKS AFTER PART OF A PAGE IS SHOWING - opened, followed from
+a link, or sent back by an action - keeps what arrived and its fallbacks, and the
+page is asked for again until all of it comes. The action is not run again.
 To send each to an error tracker as it happens, export
 onError(error, info) from src/instrumentation-client.ts - the browser's half of
 instrumentation.ts, imported before the page hydrates (init the tracker at its

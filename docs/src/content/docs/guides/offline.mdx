@@ -60,7 +60,9 @@ what the browser says about its own connection:
 
 - **The browser is offline** (`navigator.onLine` is `false`): the page stays as
   it was, `useOnline()` turns `false`, and an `rsc-navigate-error` event is
-  dispatched on `window` with the url. Nothing is lost from the screen.
+  dispatched on `window` with the url. Nothing is lost from the screen. Back
+  and forward to a page that has to be fetched bring it once the connection
+  returns.
 - **The browser is online**: the server is down, not the connection - a
   stopped dev server, a deploy that is restarting. The url is loaded as a
   document, as a plain link would be, and the browser shows its own error

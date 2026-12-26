@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { inlineFlight, inlineFlightStart } from '../../src/inlineFlight'
+import { inlineFlight, inlineFlightStart, STILL_HERE } from '../../src/inlineFlight'
 
 const enc = new TextEncoder()
 
@@ -111,6 +111,42 @@ describe('the payload streamed into its document', () => {
     expect(out).toContain('BLOCK"€"</script>')
     // JSON, which the reader parses: never a script that runs.
     expect(out).toContain('BLOCK{"b":"//4="}</script>')
+  })
+
+  test('a render with nothing to send says it is still going, once the HTML has begun', async () => {
+    const real = globalThis.setInterval
+    const intervals: [() => void, number][] = []
+    let cleared = 0
+    const realClear = globalThis.clearInterval
+
+    globalThis.setInterval = ((fn: () => void, ms: number) => intervals.push([fn, ms])) as never
+    globalThis.clearInterval = (() => void cleared++) as never
+    try {
+      const html = source()
+      const flight = source()
+      const text = new Response(inlineFlight(html.stream, flight.stream)).text()
+      const [[still, every]] = intervals
+
+      expect(every).toBe(STILL_HERE)
+      // Never ahead of the doctype.
+      still()
+      await tick()
+      html.push('<!doctype html><p>one</p>')
+      await tick()
+      still()
+      await tick()
+      flight.push('0:"a"')
+      html.close()
+      flight.close()
+
+      expect(expectBlocks(await text)).toBe(
+        '<!doctype html><p>one</p>BLOCK""</script><!---->BLOCK"0:\\"a\\""</script><!---->BLOCKnull</script><!---->',
+      )
+      expect(cleared).toBeGreaterThan(0)
+    } finally {
+      globalThis.setInterval = real
+      globalThis.clearInterval = realClear
+    }
   })
 
   test('the declaration names the layouts, safely', () => {

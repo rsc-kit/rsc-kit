@@ -757,7 +757,7 @@ function fetchRscPayload(
  * resolves client references through its own browser runtime, and React 19
  * hoists document metadata into <head>. Nothing needs injecting from headers.
  */
-function deserializeResponse(response: Response, whole?: boolean): Promise<ReactNode> {
+function deserializeResponse(response: Response, url: string, whole?: boolean): Promise<ReactNode> {
   // A refresh nobody asked for is applied whole or not at all. React takes the
   // tree at its first row, and a connection that drops after that rejects the
   // rows still owed inside the page - "network error" in the route's error
@@ -765,7 +765,71 @@ function deserializeResponse(response: Response, whole?: boolean): Promise<React
   // a failed refresh the page never sees.
   return whole
     ? response.arrayBuffer().then((bytes) => deserializeStream(new Response(bytes).body!))
-    : deserializeStream(response.body!)
+    : unbroken(response.body!, url, deserializeStream)
+}
+
+/**
+ * Decode a payload whose connection may break.
+ *
+ * React takes a tree at its first row. A break after that rejects the rows
+ * still owed inside the page on screen, and with no error.tsx over them React
+ * unmounts it. So a break is passed on only while there is nothing to show.
+ * Later, the rows are left waiting behind their fallbacks and the page at
+ * `url` is asked for again.
+ */
+export function unbroken<T>(
+  body: ReadableStream<Uint8Array>,
+  url: string,
+  decode: (stream: ReadableStream<Uint8Array>) => PromiseLike<T>,
+): Promise<T> {
+  const reader = body.getReader()
+  let came = false
+  let shown = false
+  const tree = Promise.resolve(
+    decode(
+      new ReadableStream<Uint8Array>({
+        pull: (controller) =>
+          reader.read().then(
+            ({ done, value }) => {
+              if (done) return controller.close()
+              came = true
+              controller.enqueue(value)
+            },
+            async (error) => {
+              // What came may be enough, and waiting for a component's code.
+              if (came && !shown)
+                await Promise.race([tree.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 2000))])
+              if (!shown || error?.name === 'AbortError') throw error
+              refreshUntil(url)
+            },
+          ),
+        cancel: (reason) => reader.cancel(reason),
+      }),
+    ),
+  )
+
+  tree.then(
+    () => (shown = true),
+    () => {},
+  )
+
+  return tree
+}
+
+/**
+ * Ask for the page at `url`, which arrived in part, until all of it comes.
+ * Behind whatever the visitor is doing: never over a navigation of theirs, and
+ * applied whole or not at all. Once they have left it, it is only made sure
+ * that Back asks for it, rather than revealing the part.
+ */
+export function refreshUntil(url: string, pause = 1000): void {
+  setTimeout(() => {
+    if (!stillShowing(url)) return forgetOtherPages()
+    // Nor before the page has come alive, and can be given one.
+    if (activeController || !(window as { __rsc_hydrated?: boolean }).__rsc_hydrated) return refreshUntil(url, pause)
+
+    refresh('all', '').catch(() => refreshUntil(url, Math.min(pause * 2, 15_000)))
+  }, pause)
 }
 
 function deserializeStream(stream: ReadableStream): Promise<ReactNode> {
@@ -957,7 +1021,12 @@ function popped(): void {
 
   shown = to
   // Wherever the browser just went; not a literal this app wrote.
-  void go(window.location.href as Route, { replace: true, restore: true })
+  go(window.location.href as Route, { replace: true, restore: true }).catch(() => {
+    // Offline: the url has changed and the page could not. Asked again once
+    // it can be, unless the visitor is somewhere else by then.
+    shown = ''
+    addEventListener('online', popped, { once: true })
+  })
 }
 
 /** fetchRscPayload's word that it has sent the page to load the document. */
@@ -982,7 +1051,7 @@ function leaving(): Promise<void> {
 }
 
 /** The navigation in flight, and where to. */
-let going: { url: string; done: Promise<void> } | null = null
+let going: { url: string; done: Promise<void>; at: number } | null = null
 
 /**
  * Go to a url, the way a Link does.
@@ -995,17 +1064,18 @@ let going: { url: string; done: Promise<void> } | null = null
  * request and send another, and a browser answers one url one request at a
  * time: the second waited out the first, abandoned, before starting its own.
  * On a phone, four taps after a deploy put the page three round trips further
- * away than one did.
+ * away than one did. For five seconds: a request with no answer by then may
+ * never have one, and a tap that does nothing is all the visitor can do.
  *
  * Only for a caller from outside - a Link, visit(). The router's own
  * navigations - back, a redirect followed, a refresh after a change - call
  * go(), and are never answered by one that started before them.
  */
 export function navigate(url: Route, opts?: Parameters<typeof go>[1]): Promise<void> {
-  if (going?.url === url) return going.done
+  if (going?.url === url && Date.now() - going.at < 5000) return going.done
 
   const done = go(url, opts)
-  const now = (going = { url, done })
+  const now = (going = { url, done, at: Date.now() })
   const clear = () => {
     if (going === now) going = null
   }
@@ -1289,6 +1359,9 @@ async function go(
       const contentType = response.headers.get('Content-Type') ?? ''
 
       if (!answeredPayload(response)) {
+        // A server that is down, told to nobody: the page stays.
+        if (opts?.background && response.status > 499) throw new Error(`The server answered ${response.status}`)
+
         loadDocument(url, `not-a-payload:${response.status}:${contentType.split(';')[0]}`, opts?.replace)
         return
       }
@@ -1310,7 +1383,7 @@ async function go(
         nextLayouts = served.chain
       }
 
-      treePromise = deserializeResponse(response, opts?.background)
+      treePromise = deserializeResponse(response, url, opts?.background)
     }
 
     let tree: ReactNode
@@ -1566,7 +1639,7 @@ export async function refresh(target = 'page', changedBy?: string): Promise<void
       )
     }
 
-    setSlot(target, await deserializeResponse(response, changedBy !== undefined))
+    setSlot(target, await deserializeResponse(response, url, changedBy !== undefined))
 
     return
   }
@@ -1868,13 +1941,15 @@ function prefetchUrl(
   const entry: CacheEntry = {
     body: Promise.resolve(null),
     get tree() {
-      return (decoded ??= this.body.then((text) => (text === null ? null : deserializeResponse(new Response(text)))))
+      return (decoded ??= this.body.then((text) =>
+        text === null ? null : deserializeStream(new Response(text).body!),
+      ))
     },
     settled: false,
     follow() {
       followed = true
 
-      return followable.then((stream) => (stream ? deserializeStream(stream) : null))
+      return followable.then((stream) => (stream ? unbroken(stream, url, deserializeStream) : null))
     },
     cancel: () => controller.abort(),
     expiresAt: Date.now() + ttl,

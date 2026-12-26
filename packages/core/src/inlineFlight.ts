@@ -35,6 +35,14 @@ const BLOCK = '<script type="application/json" data-rsc>'
  */
 const PAST = '<!---->'
 
+/**
+ * How often a render that has nothing to send says that it is still going, in
+ * an empty block. A browser cannot tell a page that is slow from a connection
+ * that broke; the runtime takes a document that stops growing for broken
+ * (js/inlinePayload.ts). It keeps a proxy from closing an idle response too.
+ */
+export const STILL_HERE = 5000
+
 /** The block that declares the payload is coming, and what the page is built from. */
 export function inlineFlightStart(layouts: string): string {
   return `<script type="application/json" data-rsc="l">${script(layouts)}</script>${PAST}`
@@ -81,6 +89,8 @@ export function inlineFlight(
   let flightDone = false
   let htmlDone = false
   let closed = false
+  let started = false
+  let stop = () => {}
 
   return new ReadableStream<Uint8Array>({
     start(controller) {
@@ -89,15 +99,26 @@ export function inlineFlight(
 
         if (closed) return
         if (pending.length) {
+          started = true
           controller.enqueue(encoder.encode(pending.join('') + PAST))
           pending = []
         }
         if (flightDone && htmlDone) {
           closed = true
+          stop()
           controller.enqueue(encoder.encode(`${BLOCK}null</script>${PAST}`))
           controller.close()
         }
       }
+      const stillHere = setInterval(() => {
+        // Not before the first of the document, which has to come first.
+        if (started && !pending.length) {
+          pending.push(`${BLOCK}""</script>`)
+          later()
+        }
+      }, STILL_HERE)
+      stop = () => clearInterval(stillHere)
+
       // After the task React is flushing in, so never between its pieces.
       const later = () => {
         scheduled ??= setTimeout(flush, 0)
@@ -108,6 +129,7 @@ export function inlineFlight(
           const { done, value } = await htmlReader.read()
 
           if (done) break
+          started = true
           if (!closed) controller.enqueue(value)
           // Anything the payload had waiting goes after this flush, not in it.
           if (pending.length) later()
@@ -135,6 +157,7 @@ export function inlineFlight(
       const fail = (error: unknown) => {
         if (closed) return
         closed = true
+        stop()
         void htmlReader.cancel(error).catch(() => {})
         void flightReader.cancel(error).catch(() => {})
         controller.error(error)
@@ -145,6 +168,7 @@ export function inlineFlight(
     },
     cancel(reason) {
       closed = true
+      stop()
       if (scheduled) clearTimeout(scheduled)
       void htmlReader.cancel(reason).catch(() => {})
       void flightReader.cancel(reason).catch(() => {})

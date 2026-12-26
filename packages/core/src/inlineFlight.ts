@@ -50,8 +50,11 @@ export function inlineFlightStart(layouts: string): string {
  */
 export const READ_BLOCKS =
   '(function(){var d=document,p=[];' +
-  "function r(){for(var s;(s=p[0])&&(s.nextSibling||d.readyState!=='loading');){p.shift();" +
-  'var v=JSON.parse(s.textContent),q=self.__rsc_f=self.__rsc_f||[];' +
+  "function r(){for(var s;(s=p[0])&&(s.nextSibling||d.readyState!=='loading');){" +
+  // Its sibling may be a portal the hydrated page appended to <body>, and its
+  // text still arriving. Half a block never parses: left for the next one.
+  "var v;try{v=JSON.parse(s.textContent)}catch(e){if(d.readyState==='loading')return;throw e}p.shift();" +
+  'var q=self.__rsc_f=self.__rsc_f||[];' +
   "if(s.getAttribute('data-rsc')==='l')self.__rsc_l=v;else q.push(v)}}" +
   "function a(n){n.nodeName==='SCRIPT'&&n.hasAttribute('data-rsc')&&p.push(n)}" +
   "d.querySelectorAll('script[data-rsc]').forEach(a);" +

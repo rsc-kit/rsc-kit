@@ -39,7 +39,6 @@ import type { Installs } from '../installable.js'
 import { supported } from '../plugin.js'
 import type { PanelPlugin } from '../plugin.js'
 import {
-  allowOf,
   askerOf,
   contextOf,
   fieldsOfTenant,
@@ -2272,7 +2271,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
       try {
         const manifest = await fetchManifest(
           review,
-          allowOf(handle),
+          handle.installs?.allow,
           resources.map((resource) => resource.name),
         )
 

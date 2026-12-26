@@ -1,5 +1,5 @@
 import { refuse } from '@rsc-kit/core/action'
-import { callPlugin, manifestProblems, publicHttps, resourcesOf, wantsChange } from '../installable.js'
+import { callPlugin, manifestProblems, resourcesOf, wantsChange } from '../installable.js'
 import type { Installs } from '../installable.js'
 import type { PanelPlugin, RecordChange } from '../plugin.js'
 import type { Messages } from './messages.js'
@@ -338,11 +338,6 @@ export function paramsAt(path: string, at: string): PanelParams | null {
   return params
 }
 
-/** Where a panel may send a plugin's calls: the app's rule, or https to a public name. */
-export function allowOf(panel: PanelHandle): (url: URL) => boolean {
-  return panel.installs?.allow ?? publicHttps
-}
-
 /**
  * The panel's resources for this request: its own, then each installed
  * plugin's for this tenant. A plugin whose manifest no longer fits - the app
@@ -377,7 +372,7 @@ export async function unguarded(panel: PanelHandle, context: SourceContext): Pro
     }
 
     names.forEach((name) => taken.add(name))
-    installed.push(...resourcesOf(installation, allowOf(panel)))
+    installed.push(...resourcesOf(installation, panel.installs?.allow))
   }
 
   return [...panel.resources, ...installed]
@@ -404,7 +399,7 @@ export async function tellAll(panel: PanelHandle, change: RecordChange, context:
         installation,
         { type: 'change', change: { ...change, tenant: context.tenant } },
         context,
-        allowOf(panel),
+        panel.installs?.allow,
         3000,
       ).catch((error: unknown) =>
         console.error(

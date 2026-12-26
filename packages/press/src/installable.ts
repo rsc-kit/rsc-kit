@@ -21,6 +21,7 @@ import { english, format, lowered } from './admin/messages.js'
 import type { RecordChange } from './plugin.js'
 import { defineResource, WrittenError } from './resource.js'
 import type { DataSource, Format, FormSchema, ListQuery, Resource, SourceContext, Tenant } from './resource.js'
+import { FetchPublicError, type FetchRule, fetchPublic } from '@rsc-kit/core/fetch-public'
 import { newSecret, signedHeaders } from './signing.js'
 import { hex } from './hex.js'
 import { standardSchema } from './standard.js'
@@ -116,12 +117,14 @@ export interface Installs {
   store: Installations
   /**
    * Whether the panel may call this url: a manifest's, and so its endpoint's.
-   * By default https to a public host name - not localhost, not an address.
-   * The panel's server makes the request, so a url that reaches your own
-   * network is the thing to refuse; allow what your plugins are, and in
-   * development, localhost.
+   * By default https to a name that leads to a public address. The panel's
+   * server makes the request, so a url that reaches your own network is the
+   * thing to refuse: `true` vouches for a place, wherever it leads, and
+   * 'public' keeps the usual checks.
+   *
+   *     allow: (url) => url.hostname === 'localhost' || 'public'
    */
-  allow?: (url: URL) => boolean
+  allow?: FetchRule
   /** Who may install and uninstall. The panel's authorize by default; an owner, usually. */
   manage?: () => boolean | Promise<boolean>
 }
@@ -464,64 +467,13 @@ export function scopeWords(
 
 // ---------------------------------------------------------- reaching a plugin
 
-/** Https to a name: not localhost, and not an address, which is how a private network is reached by url. */
-export function publicHttps(url: URL): boolean {
-  if (url.protocol !== 'https:') return false
-
-  // A name may end in a dot - localhost. is localhost - and one with no dot
-  // in it is a machine on this network, not a host on the internet.
-  const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '')
-
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal'))
-    return false
-  if (/^[\d.]+$/.test(host) || host.includes(':') || !host.includes('.')) return false
-
-  return true
-}
-
 const MANIFEST_BYTES = 256 * 1024
 const ANSWER_BYTES = 5 * 1024 * 1024
-
-/** A response's body, up to a limit: a plugin that answers with gigabytes is a plugin that is wrong. */
-async function bounded(response: Response, limit: number): Promise<string> {
-  const declared = Number(response.headers.get('content-length') ?? 0)
-
-  if (declared > limit) throw new Error(`[press] the answer is ${declared} bytes, over ${limit}`)
-
-  // Counted as it arrives, in bytes, and stopped at the limit: a length is
-  // only what the sender said, and read whole first, a body with none was
-  // held in memory in full before it was refused.
-  const reader = response.body?.getReader()
-
-  if (!reader) return ''
-
-  const decoder = new TextDecoder()
-  let body = ''
-  let bytes = 0
-
-  for (;;) {
-    const { done, value } = await reader.read()
-
-    if (done) break
-
-    bytes += value.byteLength
-
-    if (bytes > limit) {
-      await reader.cancel().catch(() => {})
-
-      throw new Error(`[press] the answer is over ${limit} bytes`)
-    }
-
-    body += decoder.decode(value, { stream: true })
-  }
-
-  return body + decoder.decode()
-}
 
 /** A manifest, fetched and checked. Redirects are refused: a url allowed once must not lead somewhere that was not. */
 export async function fetchManifest(
   manifestUrl: string,
-  allow: (url: URL) => boolean,
+  allow: FetchRule | undefined,
   host: string[],
 ): Promise<PluginManifest> {
   let url: URL
@@ -532,20 +484,25 @@ export async function fetchManifest(
     throw new Error('That is not a url.')
   }
 
-  if (!allow(url)) throw new Error('This panel does not install plugins from that address.')
-
-  const response = await fetch(url, {
+  const response = await fetchPublic(url, {
     headers: { accept: 'application/json' },
-    redirect: 'error',
-    signal: AbortSignal.timeout(5000),
-  }).catch(() => null)
+    redirects: 0,
+    timeout: 5000,
+    maxBytes: MANIFEST_BYTES,
+    allow,
+  }).catch((error: unknown) => {
+    if (error instanceof FetchPublicError && error.code === 'address')
+      throw new Error('This panel does not install plugins from that address.')
+
+    return null
+  })
 
   if (!response?.ok) throw new Error(`The manifest could not be fetched${response ? ` (${response.status})` : ''}.`)
 
   let manifest: unknown
 
   try {
-    manifest = JSON.parse(await bounded(response, MANIFEST_BYTES))
+    manifest = await response.json()
   } catch {
     throw new Error('The manifest is not JSON.')
   }
@@ -617,20 +574,18 @@ export async function callPlugin(
   installation: Installation,
   call: PluginCall,
   context: SourceContext,
-  allow: (url: URL) => boolean,
+  allow: FetchRule | undefined,
   timeout = 10_000,
 ): Promise<unknown> {
   const endpoint = new URL(installation.manifest.endpoint)
   const name = installation.manifest.name
 
-  // Checked again on every call: the rule can tighten after the install.
-  if (!allow(endpoint)) throw new Error(`[press] the plugin ${name}'s endpoint is no longer allowed`)
-
   const body = JSON.stringify({
     ...call,
     tenant: context.tenant ? { id: context.tenant.id, name: context.tenant.name } : null,
   })
-  const response = await fetch(endpoint, {
+  // Checked again on every call: the rule can tighten after the install.
+  const response = await fetchPublic(endpoint, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -638,13 +593,20 @@ export async function callPlugin(
       ...(await signedHeaders(installation.id, installation.secret, body)),
     },
     body,
-    redirect: 'error',
-    signal: AbortSignal.timeout(timeout),
+    redirects: 0,
+    timeout,
+    maxBytes: ANSWER_BYTES,
+    allow,
+  }).catch((error: unknown) => {
+    if (error instanceof FetchPublicError && error.code === 'address')
+      throw new Error(`[press] the plugin ${name}'s endpoint is no longer allowed`)
+
+    throw error
   })
 
   if (response.status === 404) return null
 
-  const answer = await bounded(response, ANSWER_BYTES)
+  const answer = await response.text()
   let json: unknown = null
 
   try {
@@ -684,7 +646,7 @@ const row = (value: unknown, plugin: string): Record<string, unknown> => {
 function remoteSource(
   installation: Installation,
   resource: string,
-  allow: (url: URL) => boolean,
+  allow: FetchRule | undefined,
 ): DataSource<Record<string, unknown>, Record<string, unknown>> {
   const plugin = installation.manifest.name
   const call = (body: PluginCall, context: SourceContext) => callPlugin(installation, body, context, allow)
@@ -805,7 +767,7 @@ export function jsonSchemaForm(form: ManifestResource['form']): FormSchema {
 }
 
 /** An installation's resources, as the panel's own. */
-export function resourcesOf(installation: Installation, allow: (url: URL) => boolean): Resource[] {
+export function resourcesOf(installation: Installation, allow: FetchRule | undefined): Resource[] {
   return installation.manifest.resources.map((described) =>
     defineResource<Record<string, unknown>>()({
       name: described.name,

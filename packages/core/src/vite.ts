@@ -3197,22 +3197,17 @@ function renderRouteTypes(manifest: RouteManifest): string {
   const seen = new Set<string>()
   const imports: string[] = []
 
-  for (const route of manifest.routes) {
-    const pattern = patternOf(route.segments)
-
-    if (seen.has(pattern)) continue
-
-    seen.add(pattern)
-
-    const component = components.get(route.component)
-    const target = relative(typesDir, join(sourceDir, route.component)).replace(/\\/g, '/')
+  // One module's schemas, each into its map under the module's pattern.
+  const record = (
+    pattern: string,
+    target: string,
+    file: string | undefined,
+    schemas: readonly (readonly ['searchParams' | 'params' | 'body', Map<string, string>, string, string])[],
+  ) => {
     const module = JSON.stringify(target.startsWith('.') ? target : './' + target)
 
-    for (const [schema, found, prefix, readOff] of [
-      ['searchParams', search, 'search', 'SearchExportOf'],
-      ['params', params, 'params', 'ParamsExportOf'],
-    ] as const) {
-      const exported = component ? schemaExport(component.absPath, schema) : 'maybe'
+    for (const [schema, found, prefix, readOff] of schemas) {
+      const exported = file ? schemaExport(file, schema) : 'maybe'
 
       if (exported === 'no') continue
 
@@ -3228,20 +3223,50 @@ function renderRouteTypes(manifest: RouteManifest): string {
     }
   }
 
+  for (const route of manifest.routes) {
+    const pattern = patternOf(route.segments)
+
+    if (seen.has(pattern)) continue
+
+    seen.add(pattern)
+
+    const target = relative(typesDir, join(sourceDir, route.component)).replace(/\\/g, '/')
+
+    record(pattern, target, components.get(route.component)?.absPath, [
+      ['searchParams', search, 'search', 'SearchExportOf'],
+      ['params', params, 'params', 'ParamsExportOf'],
+    ])
+  }
+
   // Each GET api route to its module, so useEvents can read what an
   // events() route yields off its type - the same type-only import as a
   // page's searchParams. A route that is not events() resolves to unknown.
   const streams = new Map<string, string>()
+  // And every api route's own schemas, for RouteContext<'/api/orders/[id]'>.
+  const apiSearch = new Map<string, string>()
+  const apiParams = new Map<string, string>()
+  const apiBody = new Map<string, string>()
+  const seenApis = new Set<string>()
 
   for (const api of manifest.apis ?? []) {
     const route = apiRoutes.get(api.name)
 
-    if (!route || route.generated || !api.methods.includes('GET')) continue
+    if (!route || route.generated) continue
 
     const pattern = patternOf(api.segments)
     const target = relative(typesDir, route.absPath.replace(/\.[cm]?[jt]sx?$/, '')).replace(/\\/g, '/')
 
-    if (!streams.has(pattern)) streams.set(pattern, target.startsWith('.') ? target : './' + target)
+    if (!seenApis.has(pattern)) {
+      seenApis.add(pattern)
+      record(pattern, target, route.absPath, [
+        ['searchParams', apiSearch, 'search', 'SearchExportOf'],
+        ['params', apiParams, 'params', 'ParamsExportOf'],
+        ['body', apiBody, 'body', 'BodyExportOf'],
+      ])
+    }
+
+    if (api.methods.includes('GET') && !streams.has(pattern))
+      streams.set(pattern, target.startsWith('.') ? target : './' + target)
   }
 
   // Two layouts can answer for one url, in two (groups): their slots are one
@@ -3334,6 +3359,18 @@ function renderRouteTypes(manifest: RouteManifest): string {
           '      ' + JSON.stringify(pattern) + ': EventsExportOf<typeof import(' + JSON.stringify(target) + ')>',
       ),
     '    }',
+    // The schemas each route exports. These type RouteContext.
+    ...(
+      [
+        ['search', apiSearch],
+        ['params', apiParams],
+        ['body', apiBody],
+      ] as const
+    ).flatMap(([key, found]) => [
+      '    ' + key + ': {',
+      ...[...found].sort().map(([pattern, type]) => '      ' + JSON.stringify(pattern) + ': ' + type),
+      '    }',
+    ]),
     '  }',
     '}',
     '',
@@ -3345,11 +3382,8 @@ function renderRouteTypes(manifest: RouteManifest): string {
     "  type LayoutProps<P extends import('@rsc-kit/core/routes').LayoutPattern = never> =",
     "    import('@rsc-kit/core/route-schema').LayoutProps<P>",
     ...['RouteContext', 'RouteHandler'].flatMap((name) => [
-      '  type ' + name + '<',
-      "    P extends import('@rsc-kit/core/routes').ApiPattern | import('@rsc-kit/core/route-schema').StandardSchemaV1 = never,",
-      "    S extends import('@rsc-kit/core/route-schema').StandardSchemaV1 = never,",
-      "    B extends import('@rsc-kit/core/route-schema').StandardSchemaV1 = never,",
-      "  > = import('@rsc-kit/core/route-schema')." + name + '<P, S, B>',
+      '  type ' + name + "<P extends import('@rsc-kit/core/routes').ApiPattern = never> =",
+      "    import('@rsc-kit/core/route-schema')." + name + '<P>',
     ]),
     '}',
     '',
@@ -3357,12 +3391,12 @@ function renderRouteTypes(manifest: RouteManifest): string {
 }
 
 /**
- * Whether a page's source exports a schema by this name: 'yes' when it declares it or
+ * Whether a page's or route.ts's source exports a schema by this name: 'yes' when it declares it or
  * lists it in an export clause, 'maybe' when it passes a module through
  * `export *`. Unreadable is a 'maybe' too - the import costs a line, leaving
  * out a schema loses its type.
  */
-function schemaExport(file: string, name: 'searchParams' | 'params'): 'yes' | 'maybe' | 'no' {
+function schemaExport(file: string, name: 'searchParams' | 'params' | 'body'): 'yes' | 'maybe' | 'no' {
   let source: string
 
   try {

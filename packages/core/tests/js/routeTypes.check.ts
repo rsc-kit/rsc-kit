@@ -43,12 +43,15 @@ declare module '../../src/routes' {
     regions: 'orders' | 'modal'
   }
   interface RegisterApi {
-    apis: '/api/health' | '/api/orders/[id]' | '/api/orders/[id]/events' | '/docs/[...path]'
+    apis: '/api/health' | '/api/orders/[id]' | '/api/orders/[id]/events' | '/api/orders/[id]/lines' | '/docs/[...path]'
     // As the build writes it: each GET route's module, read for what it streams.
     events: {
       '/api/health': EventsExportOf<typeof import('./apiRouteTypes.check')>
       '/api/orders/[id]/events': EventsExportOf<typeof import('./eventsRoute.fixture')>
     }
+    search: { '/api/orders/[id]/lines': typeof import('./apiRouteTypes.check').idSchema }
+    params: { '/api/orders/[id]/lines': typeof import('./apiRouteTypes.check').idSchema }
+    body: { '/api/orders/[id]/lines': typeof import('./apiRouteTypes.check').idSchema }
   }
 }
 

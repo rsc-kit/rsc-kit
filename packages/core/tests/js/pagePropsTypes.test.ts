@@ -479,4 +479,34 @@ export const is = <T extends true>(): T | void => {}
     expect(output).toBe('')
     expect(ok).toBe(true)
   }, 60_000)
+
+  test("RouteContext types a route.ts's params, query and body from the schemas it exports", async () => {
+    const { ok, output } = await check({
+      'src/app/page.tsx': 'export default function Home() { return null }\n',
+      'src/app/(signed-in)/api/posts/[id]/route.ts': `
+        import { z } from 'zod'
+        export const params = z.object({ id: z.coerce.number() })
+        export const searchParams = z.object({ draft: z.coerce.boolean() })
+        const sent = z.object({ title: z.string() })
+        export { sent as body }
+        export async function POST(_: Request, { params, searchParams, body }: RouteContext<'/api/posts/[id]'>) {
+          const { id } = await params
+          const { draft } = await searchParams
+          const { title } = await body
+          return Response.json([id satisfies number, draft satisfies boolean, title satisfies string])
+        }
+      `,
+      'src/app/api/notes/route.ts': `
+        import { z } from 'zod'
+        export const body = z.object({ text: z.string() })
+        export async function POST(_: Request, { body }: RouteContext<never, never, typeof body>) {
+          return Response.json(await body)
+        }
+      `,
+    })
+
+    expect(ok).toBe(false)
+    expect(output).toContain('src/app/api/notes/route.ts')
+    expect(output).not.toContain('api/posts')
+  }, 60_000)
 })

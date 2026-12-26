@@ -1198,13 +1198,13 @@ the path it was asked for). Not covered: a browser that blocks meta refresh.`,
 export const params = z.object({ id: z.coerce.number().int() })
 export const body = z.object({ title: z.string().min(1) })
 
-export async function GET(request: Request, { params }: RouteContext<typeof params>) {
+export async function GET(request: Request, { params }: RouteContext<'/api/posts/[id]'>) {
   const { id } = await params
 
   return Response.json(await findPost(id))
 }
 
-export async function POST(request: Request, { params, body }: RouteContext<typeof params, never, typeof body>) {
+export async function POST(request: Request, { params, body }: RouteContext<'/api/posts/[id]'>) {
   const { title } = await body
 
   return Response.json(await createPost(title), { status: 201 })
@@ -1218,9 +1218,11 @@ json the route reads itself and does not catch is 422
 shape - still a SyntaxError to a route that catches it.
 
 TYPE THE CONTEXT (RouteContext and RouteHandler are GLOBAL types, import
-nothing): RouteContext<'/api/items/[id]'> types params from the
-route's segments (the pattern is checked against the routes the build found);
-RouteContext<typeof params> from a schema. Every field is a PROMISE - a sync
+nothing): RouteContext<'/api/items/[id]'> types params, searchParams and body
+from the schemas that route.ts exports - without one, params from the route's
+segments, a URLSearchParams, and an unknown body. The pattern is checked against
+the routes the build found. It takes the ROUTE and nothing else, never
+typeof a schema. Every field is a PROMISE - a sync
 params.id is a compile error, never a route that 404s. Do NOT hand-write
 { params: { id: string } }.
 

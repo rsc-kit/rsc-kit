@@ -10327,7 +10327,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
           createReadStream(file).pipe(res)
         })
 
-        const shapes = new Set(ROUTE_FILES.map((name) => name))
+        const shapes = new Set([...ROUTE_FILES, 'route'])
 
         const affectsRouting = (file: string): boolean => {
           if (!file.startsWith(sourceDir)) return false
@@ -10335,7 +10335,13 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
           const base = file.split('/').pop() ?? ''
           const stem = base.replace(/\.(tsx|jsx|ts|js)$/, '')
 
-          return (base !== stem && shapes.has(stem)) || SECTION_FILE.test(base) || SHARE_IMAGE_FILE.test(base)
+          if ((base !== stem && shapes.has(stem)) || SECTION_FILE.test(base) || SHARE_IMAGE_FILE.test(base)) return true
+
+          // robots.ts, sitemap.ts, llms.ts and the files served as they are: beside the root layout only.
+          return (
+            dirname(file) === join(sourceDir, 'app') &&
+            (ROOT_FILES.test(base) || (base !== stem && Object.hasOwn(METADATA_ROUTES, stem)))
+          )
         }
 
         const restart = (file: string) => {

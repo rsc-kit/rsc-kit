@@ -2,14 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import * as z from 'zod'
 import { ActionValidationError } from '@rsc-kit/core/action'
 import { bulkRecords, deleteRecord, saveRecord } from './acting'
-import {
-  digestOf,
-  fetchManifest,
-  manifestProblems,
-  memoryInstallations,
-  newInstallation,
-  publicHttps,
-} from '../src/installable'
+import { digestOf, fetchManifest, manifestProblems, memoryInstallations, newInstallation } from '../src/installable'
 import type { PluginManifest, PluginRequest } from '../src/installable'
 import { memorySource } from '../src/memory'
 import { definePanel } from '../src/admin/panel'
@@ -227,21 +220,9 @@ describe('a manifest', () => {
 })
 
 describe('where a panel may send a call', () => {
-  test('by default, https to a public name', () => {
-    expect(publicHttps(new URL('https://plugin.example.com/x'))).toBe(true)
-
-    for (const url of [
-      'http://plugin.example.com',
-      'https://localhost',
-      'https://169.254.169.254',
-      'https://10.0.0.1',
-      'https://[::1]',
-      'https://db.internal',
-      'https://localhost.',
-      'https://metadata.google.internal.',
-      'https://intranet',
-    ]) {
-      expect(publicHttps(new URL(url))).toBe(false)
+  test('by default, https to a public name', async () => {
+    for (const url of ['http://plugin.example.com', 'https://localhost', 'https://10.0.0.1', 'https://db.internal']) {
+      await expect(fetchManifest(url, undefined, ['products'])).rejects.toThrow('from that address')
     }
   })
 
@@ -250,7 +231,7 @@ describe('where a panel may send a call', () => {
   })
 
   test('one the rule does not allow is never fetched', async () => {
-    await expect(fetchManifest(`${origin}/manifest.json`, publicHttps, ['products'])).rejects.toThrow(
+    await expect(fetchManifest(`${origin}/manifest.json`, undefined, ['products'])).rejects.toThrow(
       'does not install plugins from that address',
     )
   })

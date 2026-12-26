@@ -1001,8 +1001,9 @@ shows under the fields instead, with the values kept. When the reason belongs to
 no field, call `refuse('The provider is closed.')` from `@rsc-kit/core/action`,
 and it shows by the form's buttons.
 
-When saving the record is not the news, say what is with `saveMessage`. It is
-handed the saved row, and `undefined` keeps the usual words:
+When saving the record is not the news, say what is with `saveMessage`: a
+sentence, or a function handed the saved row, where `undefined` keeps the usual
+words:
 
 ```ts
 saveMessage: (row, { created }) => (created ? `Invitation sent to ${row.email}.` : undefined),

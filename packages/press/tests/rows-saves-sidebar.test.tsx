@@ -135,6 +135,9 @@ describe('saveMessage', () => {
     expect(await said({ saveMessage }, '/w2', null)).toEqual([{ message: 'new was refused.', kind: 'error' }])
     expect(await said({ saveMessage }, '/w3', '1')).toEqual([{ message: 'Told everyone.', kind: 'success' }])
     expect(await said({ saveMessage }, '/w4', '2')).toEqual([{ message: 'Price saved.', kind: 'success' }])
+    expect(await said({ saveMessage: 'Sent for review.' }, '/w5', '2')).toEqual([
+      { message: 'Sent for review.', kind: 'success' },
+    ])
   })
 
   test('is not for a resource that saves nothing', () => {

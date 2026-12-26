@@ -410,7 +410,8 @@ async function sayItSaved(
   created: boolean,
   messages: Messages,
 ): Promise<void> {
-  const said = resource.saveMessage?.(row, { created })
+  const { saveMessage } = resource
+  const said = typeof saveMessage === 'function' ? saveMessage(row, { created }) : saveMessage
 
   if (typeof said === 'object') return flash(said.message, said.kind)
 

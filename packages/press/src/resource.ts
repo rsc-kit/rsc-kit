@@ -883,11 +883,9 @@ export interface RelatedRecords {
 /** Where a save goes: the list, the record's own page, or what a function of the saved row says. */
 export type AfterSave<Row = any> = 'list' | 'edit' | ((row: Row, about: { created: boolean }) => string)
 
-/** What a save tells the visitor in place of "Product saved.": the words, with a kind where it is not good news, or undefined for the usual ones. */
-export type SaveMessage<Row = any> = (
-  row: Row,
-  about: { created: boolean },
-) => string | { message: string; kind: FlashKind } | undefined
+/** What a save tells the visitor in place of "Product saved.": the words, or a function of the saved row that answers them, with a kind where it is not good news, or undefined for the usual ones. */
+export type SaveMessage<Row = any> =
+  string | ((row: Row, about: { created: boolean }) => string | { message: string; kind: FlashKind } | undefined)
 
 /** What a resource's `can` decides, each on its own. */
 export type Operation = 'create' | 'update' | 'delete'
@@ -1276,8 +1274,8 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
    */
   afterSave?: AfterSave<Row>
   /**
-   * What a save tells the visitor, from the saved row: for a record whose
-   * saving is not the news. Undefined keeps "Payment created."; a kind is for
+   * What a save tells the visitor, as words or from the saved row: for a
+   * record whose saving is not the news. Undefined keeps "Payment created."; a kind is for
    * what was saved and did not go well:
    *
    *     saveMessage: (row) =>
@@ -1855,7 +1853,7 @@ export function defineSettings<Row>() {
           await source.update(values, context)
 
           // Read again only where something is said about it: what is stored, not what was sent.
-          return definition.saveMessage ? find(context) : { [SINGLE_KEY]: SINGLE }
+          return typeof definition.saveMessage === 'function' ? find(context) : { [SINGLE_KEY]: SINGLE }
         },
         create: never,
         delete: never,

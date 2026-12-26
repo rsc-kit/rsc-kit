@@ -1091,6 +1091,8 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   nav: boolean
   /** One record and no list: its page is its form - see defineSettings. */
   single?: true
+  /** The settings form's button - see SettingsDefinition.submit. */
+  submit?: string
   /** The locale its numbers and dates are written in, where a column does not say its own. */
   locale?: string
 }
@@ -1136,7 +1138,8 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
   /**
    * The create page one section at a time, Next checking each before the
    * next - the fields named in none a last step. Every step's fields are in
-   * the one form Create sends. The edit page stays one page of sections.
+   * the one form Create sends. The edit page stays one page of sections;
+   * defineSettings, which has only that page, is in steps when it says so.
    * Next asks the server too, saving nothing; `{ server: false }` leaves that
    * to Create, and Next checks in the browser alone.
    */
@@ -1773,10 +1776,12 @@ export interface SettingsDefinition<Row, Schema extends FormSchema> extends Pick
   | 'form'
   | 'fields'
   | 'sections'
+  | 'steps'
   | 'precognitive'
   | 'content'
   | 'summary'
   | 'resourceActions'
+  | 'saveMessage'
   | 'icon'
   | 'group'
   | 'nav'
@@ -1796,6 +1801,8 @@ export interface SettingsDefinition<Row, Schema extends FormSchema> extends Pick
   view?: (col: Columns<Row>) => ColumnBuilder[]
   /** Ask who the visitor is again before a save - see ResourceDefinition.confirmIdentity. */
   confirmIdentity?: boolean
+  /** The button's words where a save does more than keep changes: 'Submit for review'. */
+  submit?: string
 }
 
 /**
@@ -1811,7 +1818,7 @@ export interface SettingsDefinition<Row, Schema extends FormSchema> extends Pick
  */
 export function defineSettings<Row>() {
   return function define<Schema extends FormSchema>(definition: SettingsDefinition<Row, Schema>): Resource {
-    const { source, can, view, confirmIdentity, ...rest } = definition
+    const { source, can, view, confirmIdentity, submit, ...rest } = definition
 
     if (typeof source?.find !== 'function' || typeof source.update !== 'function')
       throw new Error(`[press] ${definition.name}: settings have a source of find(context) and update(values, context)`)
@@ -1843,9 +1850,10 @@ export function defineSettings<Row>() {
         list: async (_, context) => ({ rows: [await find(context)], total: 1 }),
         find: async (id, context) => (id === SINGLE ? find(context) : null),
         update: async (_, values, context) => {
-          const said = await source.update(values, context)
+          await source.update(values, context)
 
-          return { ...(typeof said === 'object' ? said : {}), [SINGLE_KEY]: SINGLE }
+          // Read again only where something is said about it: what is stored, not what was sent.
+          return definition.saveMessage ? find(context) : { [SINGLE_KEY]: SINGLE }
         },
         create: never,
         delete: never,
@@ -1857,7 +1865,7 @@ export function defineSettings<Row>() {
     })
 
     // The getters of a resource are read when asked, so it is added to and not copied.
-    return Object.assign(resource, { single: true as const })
+    return Object.assign(resource, { single: true as const, ...(submit ? { submit } : {}) })
   }
 }
 

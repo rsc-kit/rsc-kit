@@ -394,7 +394,7 @@ export interface FormProps extends Worded {
   uploads?: UploadActions
   /** Headings over the fields, as the resource says them; absent for one plain list. */
   sections?: FormSection[]
-  /** The sections one at a time, a Next between them: the create page of a resource with `steps`. `{ server: false }`: Next checks in the browser alone. */
+  /** The sections one at a time, a Next between them: the create page of a resource with `steps`, or settings with them. `{ server: false }`: Next checks in the browser alone. */
   steps?: StepsOption
   /**
    * The fields checked with the server as they are left: every one, or those

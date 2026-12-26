@@ -78,7 +78,7 @@ interface ResourceFormProps {
   /** For a control that uploads a file itself; null when the form has none. */
   uploads?: UploadActions | null
   sections?: FormSection[]
-  /** The sections one at a time - the create page of a resource with `steps`. */
+  /** The sections one at a time - the create page of a resource with `steps`, or settings with them. */
   steps?: StepsOption
   /** The fields checked with the server as they are left. */
   precognitive?: true | string[]

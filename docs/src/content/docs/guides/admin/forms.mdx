@@ -362,7 +362,9 @@ A refusal the server gives then still takes the visitor to the step that holds
 the field.
 
 Steps are for the create page. The edit page stays one page of sections, since
-someone fixing one field shouldn't have to step through the rest. A form in
+someone fixing one field shouldn't have to step through the rest.
+[Settings](/guides/admin/settings/#an-application) have only that page, so `steps`
+on them is that page in steps. A form in
 steps needs `sections`. A `collapsed` section is open as a step and closed on
 the edit page. A resource whose form
 is a [blueprint](#a-blueprint-as-the-form) uses the blueprint's `sections` and

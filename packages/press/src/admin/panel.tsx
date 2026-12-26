@@ -2387,8 +2387,9 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         {...summaryOf(base, resource, context, editFields, values, record, id)}
         {...uploadsOf(base, resource, id)}
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
+        {...(resource.single && resource.steps ? { steps: resource.steps } : {})}
         {...formChecks(resource, resource.schema, editable(editFields), true)}
-        submit={messages.saveChanges}
+        submit={resource.submit ?? messages.saveChanges}
         {...(resource.single ? {} : { cancel: to(base, resource.name) })}
         unsavedChanges={definition.unsavedChanges !== false}
         messages={messages}

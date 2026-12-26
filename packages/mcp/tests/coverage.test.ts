@@ -1549,6 +1549,11 @@ const FACTS: Fact[] = [
     guide: /`defineSettings` is a resource of\s+one record: its page is its form/,
   },
   {
+    fact: 'settings take steps, a submit label of their own and a saveMessage handed the record as stored',
+    recipe: /AN APPLICATION[\s\S]*settings with steps: true/,
+    guide: /`saveMessage` is handed what `find` answers after the save/,
+  },
+  {
     fact: 'a press section whose fields a condition hides, every one, is hidden with its heading',
     recipe: /A\s+section\s+whose\s+fields\s+are\s+all\s+hidden\s+by/,
     guide: /section whose fields are all hidden by their `visible` conditions is hidden\s+too/,

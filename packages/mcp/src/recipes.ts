@@ -3441,6 +3441,10 @@ hand-written page or a resource with one row:
 find always answers: { ...defaults, ...saved } before any was saved, or it
 throws. A save stays on the page. content, resourceActions, confirmIdentity:
 true, icon, group and nav work; table, filters and relations to it do not.
+AN APPLICATION (sent once, then reviewed) is settings with steps: true (its
+sections one at a time), submit: 'Submit for review' (the button's words),
+saveMessage: (row) => ... (handed what find answers after the save) and a can
+that answers false once it is sent, so the page shows view.
 
 SECTIONS: sections: [{ title: 'Details', fields: ['name', 'description'] },
 { title: 'Pricing', description?, fields: ['price', 'stock'], columns: 2 },

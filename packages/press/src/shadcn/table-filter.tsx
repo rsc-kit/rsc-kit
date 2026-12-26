@@ -2,7 +2,7 @@ import { lazy, useState } from 'react'
 import type { Filter } from '../resource.js'
 import { Input } from './components/ui/input.js'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select.js'
-import { format } from '../admin/messages.js'
+import { format, lowered } from '../admin/messages.js'
 import type { Messages } from '../admin/messages.js'
 
 const ALL = '__all__'
@@ -26,7 +26,7 @@ export function TableFilter({
   messages: Messages
   onChange: (value: string) => void
 }) {
-  const all = format(messages.filterAll, { label: filter.label.toLowerCase(), Label: filter.label })
+  const all = format(messages.filterAll, { label: lowered(filter.label), Label: filter.label })
 
   if (filter.type === 'text') return <TextFilter label={filter.label} value={value} onChange={onChange} />
   if (filter.type === 'dateRange')
@@ -103,7 +103,7 @@ function DateRangeFilter({
   onChange: (value: string) => void
 }) {
   const [from = '', to = ''] = value.split('..')
-  const named = { label: label.toLowerCase(), Label: label }
+  const named = { label: lowered(label), Label: label }
   const set = (nextFrom: string, nextTo: string) => onChange(nextFrom || nextTo ? `${nextFrom}..${nextTo}` : '')
 
   return (

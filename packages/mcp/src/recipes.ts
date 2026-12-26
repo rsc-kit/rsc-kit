@@ -4078,6 +4078,14 @@ Every step stays in the one form, so the last sends everything. Edit pages stay
 sections (a collapsed one is open as a step); no steps without sections. Without
 JavaScript every step shows at once. steps: { server: false } makes Next check
 in the browser alone; the server checks everything once, on the submit.
+SHOW ONCE: a value read one time (a new API key, a rolled webhook secret) is
+returned with showOnce({ title?, description?, values: { 'Secret key': key } })
+from '@rsc-kit/press' - as it is from a row, resource or bulk action's run, or
+spread into the row a source's create/update returns: { ...row, ...showOnce(...) }.
+A dialog with copy buttons stays open until the visitor says they copied it, and
+the save's redirect waits for it. NEVER return a secret as run's string: that is
+the toast, which is a cookie. Store a hash and the last few characters. It needs
+JavaScript. A custom theme reads result.data.shown and result.data.to.
 PRESS CHECKS: a press form checks the schema's own JSON Schema in the browser
 before anything is sent (enum, format, lengths, minimum, multipleOf) - only
 fields valuesFrom reads as the save does (text, textarea, number, select, toggle,

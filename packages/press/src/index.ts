@@ -1,4 +1,6 @@
 export { defineResource, fieldsOf, humanize, parse, valuesFrom, WrittenError } from './resource.js'
+export { showOnce } from './shown.js'
+export type { Answered, ShownOnce, ShowOnce } from './shown.js'
 export { holds, slugify } from './conditions.js'
 export type { Condition, Derivation, Facts } from './conditions.js'
 export type {

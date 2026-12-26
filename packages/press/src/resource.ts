@@ -28,6 +28,7 @@ import type { Condition, Derivation, Facts, Read, Situation } from './conditions
 import { fieldsRead, holds, inBlock, resolved, settle, slugify } from './conditions.js'
 import type { BlueprintParts } from './forms/brand.js'
 import type { Storage } from './uploads.js'
+import type { ShownOnce } from './shown.js'
 
 /** What the form validates with: any Standard Schema - zod, valibot, arktype, effect. */
 export type FormSchema = StandardSchemaV1<any, Record<string, unknown>>
@@ -774,6 +775,9 @@ export type Operation = 'create' | 'update' | 'delete'
  */
 export const BULK_LIMIT = 1000
 
+/** What an action's run answers: nothing, the toast's words, or a value shown once. */
+export type Ran = void | string | ShownOnce
+
 export interface BulkAction<Row = any> {
   /** Identifies it in the call; 'delete' is the panel's own. */
   name: string
@@ -784,8 +788,8 @@ export interface BulkAction<Row = any> {
   confirm?: string
   /** What happened to the rows, for the toast: 'published' says "3 products published.", as Delete says "deleted". */
   done?: string
-  /** Returns its own words for the toast, or leaves them to `done`. */
-  run: (rows: Row[], context: SourceContext) => void | string | Promise<void | string>
+  /** Returns its own words for the toast, or leaves them to `done`; or a showOnce, for what is read once. */
+  run: (rows: Row[], context: SourceContext) => Ran | Promise<Ran>
   /** Who may run it: everyone the panel lets in, unless said. Not offered, and refused, where it says no. */
   can?: Permission
 }
@@ -820,8 +824,12 @@ export interface RowAction<Row = any, Input = any> {
   describe?: (row: Row, context: SourceContext) => string | Promise<string>
   /** What the form starts with for this row: a refund's amount, the row's own note. Asked as describe is. */
   values?: (row: Row, context: SourceContext) => Partial<Input> | Promise<Partial<Input>>
-  /** Returns its own words for the toast, or leaves them to `done`. Handed the input's values when it has one. */
-  run(row: Row, context: SourceContext, input: Input): void | string | Promise<void | string>
+  /**
+   * Returns its own words for the toast, or leaves them to `done`; or a
+   * showOnce, for what is read once: a rolled key. Handed the input's values
+   * when it has one.
+   */
+  run(row: Row, context: SourceContext, input: Input): Ran | Promise<Ran>
   /** Who may run it: everyone the panel lets in, unless said. */
   can?: Permission
 }
@@ -839,8 +847,8 @@ export interface ResourceAction {
   destructive?: boolean
   /** What it asks under its question, in place of "This cannot be undone.": what is about to go. */
   confirm?: string
-  /** Returns its own words for the toast, or leaves it to say "<label>: done.". */
-  run: (context: SourceContext) => void | string | Promise<void | string>
+  /** Returns its own words for the toast, or leaves it to say "<label>: done."; or a showOnce, for what is read once. */
+  run: (context: SourceContext) => Ran | Promise<Ran>
   can?: Permission
 }
 

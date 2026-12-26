@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { FieldGroup } from './components/ui/field.js'
 import { FieldIds, FieldList, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
+import { showOnceIn } from './show-once.js'
 import { AskBeforeLeaving } from './unsaved.js'
 import type { UploadActions } from '../uploads.js'
 import { FormFields, RecordKey } from './record-key.js'
@@ -125,7 +126,10 @@ function DrawnForm({
             onInput={onTyped}
             {...(schema ? { schema } : {})}
             {...(precognitive ? { precognitive } : {})}
-            {...(sheet ? { onSuccess: sheet.onSuccess } : {})}
+            onSuccess={(result) => {
+              showOnceIn(result)
+              sheet?.onSuccess(result)
+            }}
           >
             {({
               pending,

@@ -288,6 +288,46 @@ resourceActions: [
 The question is a dialog, which needs JavaScript, so until the page has it the
 button is disabled: a destructive action never runs unasked.
 
+### Showing a value once
+
+A new API key or a webhook's signing secret can be read once, when it is made.
+Return it with `showOnce()`, from a row action, a resource action or a bulk
+action:
+
+```ts
+import { showOnce } from '@rsc-kit/press'
+
+rowActions: [
+  {
+    name: 'roll',
+    label: 'Roll',
+    done: 'rolled',
+    destructive: true,
+    run: async (row) => showOnce({ title: 'Your new API key', values: { 'Secret key': await rollKey(row.id) } }),
+  },
+],
+```
+
+It opens a dialog with a copy button beside each value, which stays until the
+visitor says they have copied it. The toast says what `done` says, as usual.
+
+A source's `create` or `update` spreads it into the row it returns, and the
+visitor goes on to the list, or [wherever the save goes](/guides/admin/forms/#after-a-save),
+once the dialog is closed:
+
+```ts
+async create(values) {
+  const { row, key } = await createKey(values)
+
+  return { ...row, ...showOnce({ title: 'Your new API key', values: { 'Secret key': key } }) }
+},
+```
+
+The value is in the answer to that one request. It is not in the toast's
+cookie, a url, or what a [plugin](/guides/admin-plugins/) is told. Store its hash,
+and a few last characters to list it by. The dialog needs JavaScript: a form
+posted without it does its work and shows nothing.
+
 ### Saying no
 
 A delete, a bulk action, a row action or a resource action can refuse with

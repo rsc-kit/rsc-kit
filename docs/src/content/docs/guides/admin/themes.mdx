@@ -169,6 +169,12 @@ draws of its own - Cancel, Delete, Page 2 of 5 - in the app's language, or
 English. The shadcn theme's Shell puts them in a context its client
 components read with `useMessages()`. See [Translating](/guides/admin/translating/).
 
+An action may answer something to be [shown once](/guides/admin/tables/#showing-a-value-once).
+A theme that draws its own `Form`, `Table`, `IndexButtons` or `RecordButtons`
+reads it from what the action resolved with, typed `Answered` from
+`@rsc-kit/press`: `result.data?.shown` holds the `title`, `description` and
+`values`, and `result.data?.to`, when it is there, is the page to go to after.
+
 `Form` is handed `unsavedChanges`: whether to ask before what was typed is
 lost. Pass it to your form as
 [`warnUnsaved`](/guides/forms/#warning-about-unsaved-changes), or draw the

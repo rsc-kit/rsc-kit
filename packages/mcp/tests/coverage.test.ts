@@ -1472,6 +1472,11 @@ const FACTS: Fact[] = [
     guide: /must count in \*\*one step\*\*[\s\S]*Not Better Auth's table[\s\S]*src\/commands\/clear-attempts\.ts/,
   },
   {
+    fact: 'a press action or create shows a secret once with showOnce, never as the toast, which is a cookie',
+    recipe: /SHOW ONCE:[\s\S]*\{ \.\.\.row, \.\.\.showOnce\(\.\.\.\) \}[\s\S]*NEVER return a secret as run's string/,
+    guide: /### Showing a value once[\s\S]*\.\.\.showOnce\(\{/,
+  },
+  {
     fact: 'create-rsc-kit --press starts a finished admin app',
     recipe: /--press is a FINISHED ADMIN APP/,
     guide: /bun create rsc-kit@latest my-admin --press/,

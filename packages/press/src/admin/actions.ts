@@ -41,8 +41,10 @@ import { OrganizationRefusal } from '../auth/organizations.js'
 import type { PanelVisit } from './registry.js'
 import type { StoredUpload } from '../resource.js'
 import { keepUpload, signUpload } from '../uploading.js'
-import { counted, format, nouns } from './messages.js'
+import { counted, format, lowered, nouns } from './messages.js'
 import type { Messages } from './messages.js'
+import { shownOnceIn } from '../shown.js'
+import type { Answered } from '../shown.js'
 
 // Every action here is bound by a page to the panel it is in - the panel's
 // path first - and is guarded: the panel's authorize runs before the body, on
@@ -93,7 +95,7 @@ async function mustBeAllowed(
   if (
     !(await (operation === 'create' ? allows(resource, operation, context) : allows(resource, operation, context, row)))
   ) {
-    notAllowed(`[press] not allowed to ${operation === 'update' ? 'edit' : operation} ${resource.label.toLowerCase()}`)
+    notAllowed(`[press] not allowed to ${operation === 'update' ? 'edit' : operation} ${lowered(resource.label)}`)
   }
 }
 
@@ -314,6 +316,8 @@ export const saveRecord = onResource
 
     // The form is replaced by the list the redirect lands on, so the word
     // that it worked rides along to that page.
+    const shown = shownOnceIn(saved.row)
+
     await flash(
       format(
         id === null ? saved.messages.created : saved.messages.saved,
@@ -321,7 +325,15 @@ export const saveRecord = onResource
       ),
     )
 
-    redirect((await afterSave(ctx, path, id, saved.row)) as never)
+    const to = await afterSave(ctx, path, id, saved.row)
+
+    if (!shown) redirect(to as never)
+
+    // Not followed yet: what is shown once is read first, and the theme goes
+    // there after. What the browser holds of the list is from before the save.
+    revalidate('page' as never)
+
+    return { shown, to }
   })
 
 /** Where a save goes: the resource's afterSave, or the list - as it is for whoever may not open the record. */
@@ -366,16 +378,28 @@ export const quickCreateRecord = onResource
     if ('errors' in saved) return fieldErrors(saved.errors)
 
     const { resource } = ctx
+    const answer = answered(saved.row)
 
     if (from === 'list') {
       await flash(format(saved.messages.created, nouns(resource.singular, resource.label)))
       revalidate('admin-table' as never)
 
-      return undefined
+      return answer
     }
 
-    return { value: String(saved.row[resource.key] ?? ''), label: String(saved.row[resource.title] ?? '') }
+    return {
+      value: String(saved.row[resource.key] ?? ''),
+      label: String(saved.row[resource.title] ?? ''),
+      ...answer,
+    }
   })
+
+/** What a run or a save asked to be shown once, for the theme; undefined for the rest. */
+function answered(said: unknown): Answered | undefined {
+  const shown = shownOnceIn(said)
+
+  return shown ? { shown } : undefined
+}
 
 type Saving = Awaited<ReturnType<typeof resourceIn>> & { panel: ReturnType<typeof panelAt> }
 
@@ -550,10 +574,10 @@ export const bulkRecords = onResource
     const may = bulk ? [] : await Promise.all(theirs.map(([, row]) => allows(resource, 'delete', context, row)))
     const rows = bulk ? theirs : theirs.filter((_, index) => may[index])
 
-    if (theirs.length > 0 && rows.length === 0)
-      notAllowed(`[press] not allowed to delete ${resource.label.toLowerCase()}`)
+    if (theirs.length > 0 && rows.length === 0) notAllowed(`[press] not allowed to delete ${lowered(resource.label)}`)
 
     const messages = await wordsAt(path)
+    let answer: Answered | undefined
 
     if (bulk === null) {
       let deleted = 0
@@ -588,10 +612,13 @@ export const bulkRecords = onResource
 
       const { count, noun } = counted(rows.length, resource.singular, resource.label)
 
+      answer = answered(said)
       await flash(typeof said === 'string' ? said : bulkToast(bulk, count, noun, messages))
     }
 
     revalidate('admin-table' as never)
+
+    return answer
   })
 
 /**
@@ -609,7 +636,7 @@ export const rowAction = acting
     // One that asks for input is run with it, through its form, and never without.
     if (offered.input) throw new Error(`[press] ${offered.label} asks for input first`)
 
-    await ranOnRow(ctx, path, from, offered, id, undefined)
+    return ranOnRow(ctx, path, from, offered, id, undefined)
   })
 
 /**
@@ -639,9 +666,7 @@ export const rowActionInput = acting
 
     if (!parsed.ok) return fieldErrors(parsed.errors)
 
-    await ranOnRow(ctx, path, from, offered, id, parsed.values)
-
-    return undefined
+    return ranOnRow(ctx, path, from, offered, id, parsed.values)
   })
 
 /** A row action run on the row the visitor's id names, found as the visitor, with can and when asked again. */
@@ -652,19 +677,19 @@ async function ranOnRow(
   offered: RowAction,
   id: string,
   input: unknown,
-): Promise<void> {
+): Promise<Answered | undefined> {
   const { resource, context } = ctx
 
   if (!(await granted(offered.can, context))) notAllowed(`[press] not allowed to ${offered.label}`)
 
   const row = await resource.source.find(id, context)
 
-  if (row === null || row === undefined) throw new Error(`[press] no ${resource.singular.toLowerCase()} ${id}`)
+  if (row === null || row === undefined) throw new Error(`[press] no ${lowered(resource.singular)} ${id}`)
   if (offered.when && !(await offered.when(row, context)))
-    throw new Error(`[press] ${offered.label} is not offered for this ${resource.singular.toLowerCase()}`)
+    throw new Error(`[press] ${offered.label} is not offered for this ${lowered(resource.singular)}`)
 
   const said = await offered.run(row, context, input)
-
+  const answer = answered(said)
   const messages = await wordsAt(path)
 
   await flash(
@@ -675,12 +700,23 @@ async function ranOnRow(
         : format(messages.rowRan, { label: offered.label, title: String(row[resource.title]) }),
   )
 
-  if (from !== 'record') return revalidate('admin-table' as never)
+  if (from !== 'record') {
+    revalidate('admin-table' as never)
+
+    return answer
+  }
 
   // The record's own page: drawn again, or left for the list when the action
   // took the record away - archived, moved to another tenant.
-  if (!(await resource.source.find(id, context))) redirect(`${path}/${resource.name}` as never)
-  revalidate('page' as never)
+  const list = `${path}/${resource.name}`
+  const gone = !(await resource.source.find(id, context))
+
+  if (gone && !answer) redirect(list as never)
+  // Drawn again, the page of a record that is gone is a 404 under what is
+  // being read: it is left for the list once that is done with.
+  if (!gone) revalidate('page' as never)
+
+  return answer && gone ? { ...answer, to: list } : answer
 }
 
 /**
@@ -701,6 +737,8 @@ export const resourceAction = acting
 
     await flash(typeof said === 'string' ? said : format((await wordsAt(path)).resourceRan, { label: offered.label }))
     revalidate('admin-table' as never)
+
+    return answered(said)
   })
 
 /** The switcher's choice, checked against the visitor's own tenants, then the dashboard. */

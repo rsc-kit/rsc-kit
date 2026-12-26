@@ -4,6 +4,7 @@ import { memoryInstallations } from '@rsc-kit/press'
 import { definePanel } from '@rsc-kit/press/admin'
 import { shadcn } from '@rsc-kit/press/shadcn'
 import { auditLog } from './plugins/audit-log'
+import { apiKeys } from './resources/api-keys'
 import { categories } from './resources/categories'
 import { customers } from './resources/customers'
 import { messages } from './resources/messages'
@@ -15,7 +16,7 @@ export const panel = definePanel({
   path: '/admin',
   title: 'Admin',
   theme: shadcn,
-  resources: [products, categories, customers, messages, site.resource],
+  resources: [products, categories, customers, messages, apiKeys, site.resource],
   // The panel has no login of its own: it asks the app's.
   authorize: async () => (await currentUser()) !== null,
   user: currentUser,

@@ -45,7 +45,7 @@ export const english = {
   tenantProfileDescription: 'Everything about {tenant}.',
   tenantSaved: 'Saved.',
   newRecord: 'New {singular}',
-  createDescription: 'Add a {singular} to {plural}.',
+  createDescription: 'Add one to {plural}.',
   /** A create form filled from another record. */
   duplicateDescription: 'A copy of {title}. Nothing is saved until you create it.',
   /** The row menu's and the edit page's Duplicate. */
@@ -270,6 +270,10 @@ export const english = {
   secret: 'Secret',
   copySecret: 'Copy the secret',
   secretCopied: "I've copied it",
+  /** Over a value an action answers with showOnce, when it gives no title or description of its own. */
+  shownOnce: 'Copy this now',
+  shownOnceDescription: 'It is not shown again.',
+  copyValue: 'Copy {label}',
   installAPlugin: 'Install a plugin',
   nothingInstalled: 'Nothing is installed yet.',
   addAnother: 'Add another.',
@@ -410,17 +414,26 @@ export function format(template: string, values: Record<string, string | number>
   return template.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole))
 }
 
+/**
+ * A label as it reads inside a sentence: 'Order lines' is 'order lines', and
+ * 'API keys' stays 'API keys', since a word with a capital past its first
+ * letter is written that way on purpose.
+ */
+export function lowered(label: string): string {
+  return label.replace(/\S+/g, (word) => (/^.+\p{Lu}/u.test(word) ? word : word.toLowerCase()))
+}
+
 /** The four ways a template names a resource, from its two forms. */
 export function nouns(
   singular: string,
   plural: string,
 ): { singular: string; Singular: string; plural: string; Plural: string } {
-  return { singular: singular.toLowerCase(), Singular: singular, plural: plural.toLowerCase(), Plural: plural }
+  return { singular: lowered(singular), Singular: singular, plural: lowered(plural), Plural: plural }
 }
 
 /** A count and the noun for it: the singular when the count is one, the label otherwise, lowercased. */
 export function counted(count: number, singular: string, plural: string): { count: number; noun: string } {
-  return { count, noun: (count === 1 ? singular : plural).toLowerCase() }
+  return { count, noun: lowered(count === 1 ? singular : plural) }
 }
 
 /** English, with what the app gave over it. A key it left out, or gave as something other than a string, stays English. */

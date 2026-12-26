@@ -3,12 +3,13 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import Form from '@rsc-kit/core/form'
 import { askToLeave } from '@rsc-kit/core/unsaved-changes'
-import { Check, Copy } from 'lucide-react'
 import { Button } from './components/ui/button.js'
 import { Field, FieldDescription, FieldError, FieldLabel } from './components/ui/field.js'
 import { Input } from './components/ui/input.js'
+import { CopyValue } from './copy-value.js'
 import { useMessages } from './messages.js'
 import { told } from './refused.js'
+import { showOnceIn } from './show-once.js'
 
 const ActionConfirm = lazy(() => import('./action-confirm.js').then((module) => ({ default: module.ActionConfirm })))
 
@@ -77,7 +78,7 @@ export function ActionButton({
   useEffect(() => setReady(true), [])
 
   return (
-    <Form action={action}>
+    <Form action={action} onSuccess={showOnceIn}>
       {({ pending, formError }) => (
         <>
           <Refusal said={formError} />
@@ -140,7 +141,6 @@ function Refusal({ said }: { said: string | undefined }) {
 
 /** The secret, shown once, with a copy button. */
 export function SecretField({ secret, installation }: { secret: string; installation: string }) {
-  const [copied, setCopied] = useState(false)
   const messages = useMessages()
 
   return (
@@ -149,26 +149,7 @@ export function SecretField({ secret, installation }: { secret: string; installa
         <span className="text-muted-foreground">{messages.installation}</span>
         <code className="rounded-md bg-muted px-2 py-1 font-mono text-xs break-all">{installation}</code>
       </div>
-      <div className="grid gap-1">
-        <span className="text-muted-foreground">{messages.secret}</span>
-        <div className="flex items-center gap-2">
-          <code className="min-w-0 flex-1 rounded-md bg-muted px-2 py-1 font-mono text-xs break-all">{secret}</code>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-sm"
-            aria-label={messages.copySecret}
-            onClick={() =>
-              void navigator.clipboard.writeText(secret).then(() => {
-                setCopied(true)
-                setTimeout(() => setCopied(false), 1500)
-              })
-            }
-          >
-            {copied ? <Check /> : <Copy />}
-          </Button>
-        </div>
-      </div>
+      <CopyValue label={messages.secret} value={secret} copy={messages.copySecret} />
     </div>
   )
 }

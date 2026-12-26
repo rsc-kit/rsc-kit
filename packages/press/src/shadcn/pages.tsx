@@ -158,13 +158,14 @@ export function Brand({ href, title, logo }: BrandProps) {
 
 function Heading({ title, description, action }: { title: ReactNode; description?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="space-y-1">
+    <div className="flex flex-wrap items-start justify-between gap-4 sm:flex-nowrap">
+      <div className="min-w-0 space-y-1">
         {/* A title still to come - a record's - holds its line meanwhile. */}
         <h1 className="min-h-8 text-2xl font-semibold tracking-tight">{title}</h1>
         {description && <p className="text-sm text-muted-foreground">{description}</p>}
       </div>
-      {action}
+      {/* A long description wraps before the buttons do, and many buttons wrap before the heading is squeezed out. */}
+      {action && <div className="sm:max-w-3/5 sm:shrink-0">{action}</div>}
     </div>
   )
 }
@@ -222,8 +223,8 @@ export function IndexButtons({ create, actions, messages }: IndexButtonsProps) {
 
   if (!create && offered.length === 0) return null
 
-  return (
-    <div className="flex flex-wrap items-center gap-2">
+  const buttons = (
+    <div className="flex flex-wrap items-center gap-2 sm:justify-end">
       {offered.map((action) =>
         action.input ? (
           <InputAction key={action.name} label={action.label} icon={action.icon} input={action.input} />
@@ -248,7 +249,6 @@ export function IndexButtons({ create, actions, messages }: IndexButtonsProps) {
           />
         ),
       )}
-      {create?.blocked && <p className="text-sm text-muted-foreground">{create.blocked}</p>}
       {create &&
         (create.blocked ? (
           <Button disabled>
@@ -263,6 +263,16 @@ export function IndexButtons({ create, actions, messages }: IndexButtonsProps) {
             {create.label}
           </Button>
         ))}
+    </div>
+  )
+
+  if (!create?.blocked) return buttons
+
+  // Under the buttons and no wider than a few of them, so the words do not push them off the heading's row.
+  return (
+    <div className="flex flex-col gap-2 sm:max-w-xs sm:items-end">
+      {buttons}
+      <p className="text-sm text-muted-foreground sm:text-right">{create.blocked}</p>
     </div>
   )
 }

@@ -8,7 +8,7 @@ import type { BrowserChecks, Field as FieldSpec, FormSection, StepsOption } from
 import { Button } from './components/ui/button.js'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './components/ui/card.js'
 import { FieldGroup } from './components/ui/field.js'
-import { FieldIds, FieldList, useBrowserErrors, useConditions } from './fields.js'
+import { FieldIds, FieldList, Unseen, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
 import { AskAndResend } from './confirm-identity.js'
 import { Sole } from './sole.js'
@@ -167,6 +167,7 @@ function DrawnForm({
               const refused = (
                 <>
                   <AskAndResend refusal={formRefusal} form={form} />
+                  <Unseen fields={fields} states={states} error={error} />
                   {formError && (
                     <p role="alert" className="text-sm text-destructive">
                       {formError}

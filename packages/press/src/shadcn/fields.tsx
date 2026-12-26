@@ -161,6 +161,25 @@ function DrawnField({ field, values, error, states, columns }: Omit<FieldListPro
   )
 }
 
+/**
+ * What a save refused about fields that are out of sight, each under its
+ * label: a hidden field has nowhere to show it, and the form would then do
+ * nothing when Save is pressed and never say why.
+ */
+export function Unseen({ fields, states, error }: Pick<FieldListProps, 'fields' | 'states' | 'error'>) {
+  const refused = fields.filter((field) => states?.hidden.has(field.name) && error(field.name))
+
+  return refused.length === 0 ? null : (
+    <div role="alert" className="flex flex-col gap-1 text-sm text-destructive">
+      {refused.map((field) => (
+        <p key={field.name}>
+          {field.label}: {error(field.name)}
+        </p>
+      ))}
+    </div>
+  )
+}
+
 /** What the fields' conditions say, read with `read`. */
 function statesOf(fields: FieldSpec[], raw: Read): FieldStates {
   // A field that is off reads as empty to the others, as on the server.

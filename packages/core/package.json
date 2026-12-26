@@ -192,6 +192,10 @@
       "types": "./dist/fetchPublic.d.ts",
       "default": "./dist/fetchPublic.js"
     },
+    "./file-type": {
+      "types": "./dist/fileType.d.ts",
+      "default": "./dist/fileType.js"
+    },
     "./not-found": {
       "types": "./dist/notFound.d.ts",
       "default": "./dist/notFound.js"

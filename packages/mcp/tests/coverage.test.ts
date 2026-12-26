@@ -1404,6 +1404,11 @@ const FACTS: Fact[] = [
     guide: /## Counting only failures/,
   },
   {
+    fact: 'an uploaded file is checked by its bytes with accepts(list, file) or sniff(blob) from @rsc-kit/core/file-type, never by file.type',
+    recipe: /file\.type and file\.name are the SENDER'S word/,
+    guide: /`accepts` reads the list the way the input's `accept` does, and\s+also reads the file's first bytes/,
+  },
+  {
     fact: "a url a visitor gave is fetched with fetchPublic() from @rsc-kit/core/fetch-public, which checks where the name leads as it connects; allow answers true to vouch for a place or 'public' for the checks",
     recipe: /NEVER fetch\(\) it - it\s+can lead into the server's own network/,
     guide: /checks the address the connection is\s+about to use/,

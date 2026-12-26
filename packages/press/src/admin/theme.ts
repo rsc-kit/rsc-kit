@@ -410,8 +410,8 @@ export interface FormProps extends Worded {
   checks?: BrowserChecks
   /** The submit button's words: Create product, Save changes. */
   submit: string
-  /** Where cancelling goes. */
-  cancel: string
+  /** Where cancelling goes; absent where the form is the page, and there is nowhere to go back to. */
+  cancel?: string
   /** Whether to ask before a link or a closed tab loses what was typed. Off when the panel says so. */
   unsavedChanges: boolean
 }

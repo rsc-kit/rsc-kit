@@ -3422,6 +3422,20 @@ id from another tenant is refused under the field ("Choose one of the listed
 categories."). A z.number() relation arrives as a number. A relation to a
 resource the panel does not have throws when the panel is defined.
 
+SETTINGS: one record and no list - a team's settings, the site's own - is
+defineSettings from @rsc-kit/press, listed in resources like any other; never a
+hand-written page or a resource with one row:
+  export const invoicing = defineSettings<Invoicing>()({
+    name: 'invoicing',               // /admin/invoicing IS the form; no route file to add
+    source: { find: ({ tenant }) => ..., update: (values, { tenant }) => ... },
+    form, fields, sections,          // as a resource's edit form
+    can: ({ tenant }) => isOwner(tenant),        // ONE permission, not { update }
+    view: (col) => [col.text('footer')],         // what whoever may not save sees; without it, a 404
+  })
+find always answers: { ...defaults, ...saved } before any was saved, or it
+throws. A save stays on the page. content, resourceActions, confirmIdentity:
+true, icon, group and nav work; table, filters and relations to it do not.
+
 SECTIONS: sections: [{ title: 'Details', fields: ['name', 'description'] },
 { title: 'Pricing', description?, fields: ['price', 'stock'], columns: 2 },
 { title: 'SEO', fields: ['seoTitle'], collapsed: true }] puts the form's fields

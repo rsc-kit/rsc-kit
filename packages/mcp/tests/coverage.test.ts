@@ -1494,6 +1494,11 @@ const FACTS: Fact[] = [
     guide: /make the id with React's\s+`useId`/,
   },
   {
+    fact: 'defineSettings is one record and no list: its page is its form, find always answers, and can is one permission',
+    recipe: /SETTINGS: one record and no list[\s\S]*find always answers/,
+    guide: /`defineSettings` is a resource of\s+one record: its page is its form/,
+  },
+  {
     fact: 'a press section whose fields a condition hides, every one, is hidden with its heading',
     recipe: /A\s+section\s+whose\s+fields\s+are\s+all\s+hidden\s+by/,
     guide: /section whose fields are all hidden by their `visible` conditions is hidden\s+too/,

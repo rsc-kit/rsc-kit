@@ -1038,6 +1038,8 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   group?: string
   /** Listed in the sidebar and on the dashboard - see ResourceDefinition.nav. */
   nav: boolean
+  /** One record and no list: its page is its form - see defineSettings. */
+  single?: true
   /** The locale its numbers and dates are written in, where a column does not say its own. */
   locale?: string
 }
@@ -1675,6 +1677,105 @@ export function defineResource<Row>() {
   }
 
   return define
+}
+
+/** The one record of a defineSettings, by the id its saves name it with, in a column of its own. */
+export const SINGLE = 'settings'
+const SINGLE_KEY = '$settings'
+
+export interface SettingsDefinition<Row, Schema extends FormSchema> extends Pick<
+  ResourceDefinition<Row, Schema>,
+  | 'name'
+  | 'label'
+  | 'description'
+  | 'form'
+  | 'fields'
+  | 'sections'
+  | 'precognitive'
+  | 'content'
+  | 'resourceActions'
+  | 'icon'
+  | 'group'
+  | 'nav'
+  | 'locale'
+> {
+  /**
+   * Reads and saves the one record the visitor's tenant has, or the app has.
+   * `find` always answers: with what a form starts on, before any was saved.
+   */
+  source: {
+    find: (context: SourceContext) => Row | Promise<Row>
+    update: (values: ValuesOf<Schema>, context: SourceContext) => unknown
+  }
+  /** Who may save it: everyone the panel lets see it, unless said. */
+  can?: Permission
+  /** What a visitor who may see it and not save it is shown; with none, the page is not theirs. */
+  view?: (col: Columns<Row>) => ColumnBuilder[]
+  /** Ask who the visitor is again before a save - see ResourceDefinition.confirmIdentity. */
+  confirmIdentity?: boolean
+}
+
+/**
+ * One record and no list: a team's settings, the site's own. Its page, at
+ * /admin/<name>, is its form - fields, sections, checks, uploads, facts and
+ * conditions as a resource's edit page has them - and a save stays on it.
+ *
+ *     export const invoiceSettings = defineSettings<InvoiceSettings>()({
+ *       name: 'invoice-settings',
+ *       source: { find: ({ tenant }) => settingsOf(tenant), update: (values, { tenant }) => save(tenant, values) },
+ *       form: z.object({ footer: z.string(), termsDays: z.number().int().min(1) }),
+ *     })
+ */
+export function defineSettings<Row>() {
+  return function define<Schema extends FormSchema>(definition: SettingsDefinition<Row, Schema>): Resource {
+    const { source, can, view, confirmIdentity, ...rest } = definition
+
+    if (typeof source?.find !== 'function' || typeof source.update !== 'function')
+      throw new Error(`[press] ${definition.name}: settings have a source of find(context) and update(values, context)`)
+    if (can !== undefined && typeof can !== 'boolean' && typeof can !== 'function')
+      throw new Error(`[press] ${definition.name}: settings are only saved, so can is true, false or a function`)
+    if (view !== undefined && typeof view !== 'function')
+      throw new Error(`[press] ${definition.name}: view is a function of the columns to show`)
+
+    const find = async (context: SourceContext) => {
+      const found = await source.find(context)
+
+      if (!found)
+        throw new Error(
+          `[press] ${definition.name}'s find answered nothing: answer what the form starts on before any was saved`,
+        )
+
+      return { ...found, [SINGLE_KEY]: SINGLE }
+    }
+    const label = definition.label ?? humanize(definition.name)
+    const never = () => Promise.reject(new Error(`[press] ${definition.name} is one record, never created or deleted`))
+
+    const resource = defineResource<any>()<Schema>({
+      ...(rest as typeof rest & { content?: RecordContent }),
+      label,
+      singular: label,
+      key: SINGLE_KEY,
+      title: SINGLE_KEY,
+      source: {
+        list: async (_, context) => ({ rows: [await find(context)], total: 1 }),
+        find: async (id, context) => (id === SINGLE ? find(context) : null),
+        update: async (_, values, context) => {
+          const said = await source.update(values, context)
+
+          return { ...(typeof said === 'object' ? said : {}), [SINGLE_KEY]: SINGLE }
+        },
+        create: never,
+        delete: never,
+      },
+      table: () => [],
+      can: { create: false, delete: false, ...(can === undefined ? {} : { update: can }) },
+      ...(confirmIdentity ? { confirmIdentity: ['update'] } : {}),
+      ...(view ? { view: { show: view } } : {}),
+    })
+
+    // The getters of a resource are read when asked, so it is added to and not copied.
+    return Object.assign(resource, { single: true as const })
+  }
 }
 
 /**

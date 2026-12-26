@@ -70,6 +70,7 @@ import {
   granted,
   humanize,
   mayCreate,
+  SINGLE,
   narrowedBy,
   opens,
   quickable,
@@ -593,6 +594,8 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   // A relation names a resource by its url segment. Checked here, once every
   // resource is known, so a misspelt one fails at startup and not on the
   // first form that needs its choices.
+  const single = new Set(resources.filter((resource) => resource.single).map((resource) => resource.name))
+
   for (const resource of resources) {
     const columns = [...resource.columns, ...(resource.view?.columns ?? [])]
     const named = [...resource.relations, ...columns.map((column) => column.relation)]
@@ -601,11 +604,15 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
       if (relation !== undefined && !names.includes(relation)) {
         throw new Error(`[press] ${resource.name} relates to ${relation}, which is not a resource of this panel`)
       }
+      if (relation !== undefined && single.has(relation))
+        throw new Error(`[press] ${resource.name} relates to ${relation}, which is one record of settings and no list`)
     }
 
     for (const { resource: other } of resource.related) {
       if (!names.includes(other))
         throw new Error(`[press] ${resource.name}'s related ${other} is not a resource of this panel`)
+      if (single.has(other))
+        throw new Error(`[press] ${resource.name}'s related ${other} is one record of settings and no list`)
     }
   }
 
@@ -950,6 +957,15 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
 
     const resource =
       (await available(base, context)).find((candidate) => candidate.name === params.resource) ?? notFound()
+
+    // One record at the resource's own url: nothing under it, and that page
+    // is the form, or the values, of a visitor who may see either.
+    if (resource.single) {
+      if (params.id !== undefined || (await creating(base, resource.name))) notFound()
+      if (!(await opens(resource, context, await resource.source.find(SINGLE, context)))) notFound()
+
+      return
+    }
 
     // A new page has the list's params, so it is told apart by its url. Its
     // heading is in the stored shell, sent before the form decides anything:
@@ -1366,7 +1382,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     const messages = await words(base)
     const counts = await Promise.all(
       (await available(base, context))
-        .filter(({ nav }) => nav)
+        .filter(({ nav, single }) => nav && !single)
         .map(async (resource) => {
           // An installed plugin is somebody else's server: one that is down
           // leaves its card blank, not the dashboard broken.
@@ -1590,6 +1606,9 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   async function TableBody({ params, searchParams }: Props<{ resource: string }, ListSearch>) {
     const base = await baseOf(params)
     const { resource, context } = await enter(base, (await params).resource)
+
+    if (resource.single) notFound()
+
     const messages = await words(base)
     const search = await searchParams
     const { q, sort, dir, page, cursor, ...rest } = search
@@ -1826,6 +1845,8 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     const name = (await params).resource
     const resource = await named(base, name)
 
+    if (resource.single) return <SettingsPage base={base} resource={resource} />
+
     return (
       <theme.Page
         title={resource.label}
@@ -1840,6 +1861,36 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         <Suspense fallback={<theme.Loading kind="rows" />}>
           <Table params={params} searchParams={searchParams} />
         </Suspense>
+      </theme.Page>
+    )
+  }
+
+  /** A resource of one record: its heading, and its form where a list would be. */
+  async function SettingsPage({ base, resource }: { base: string; resource: Resource }) {
+    const { name } = resource
+    const params = Promise.resolve({ resource: name, id: SINGLE })
+
+    return (
+      <theme.Page
+        title={resource.label}
+        {...(resource.description ? { description: resource.description } : {})}
+        buttons={
+          resource.resourceActions.length > 0 ? (
+            <Suspense fallback={null}>
+              <IndexButtons base={base} name={name} />
+            </Suspense>
+          ) : null
+        }
+        messages={await words(base)}
+      >
+        <Suspense fallback={<theme.Loading kind="fields" />}>
+          <EditBody params={params} at={base} />
+        </Suspense>
+        {resource.content && (
+          <Suspense fallback={null}>
+            <RecordExtra base={base} name={name} id={SINGLE} />
+          </Suspense>
+        )}
       </theme.Page>
     )
   }
@@ -2066,7 +2117,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         messages={messages}
       >
         <Suspense fallback={<theme.Loading kind="fields" />}>
-          <EditBody {...props} />
+          <EditBody params={params} />
         </Suspense>
         {resource.content && (
           <Suspense fallback={null}>
@@ -2250,9 +2301,10 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     )
   }
 
-  async function EditBody({ params }: Props<{ resource: string; id: string }>) {
+  /** The form, or the values. `at` is the panel's url where the params are not the page's own. */
+  async function EditBody({ params, at }: { params: Promise<{ resource: string; id: string }>; at?: string }) {
     const { resource: name, id } = await params
-    const base = await baseOf(params)
+    const base = at ?? (await baseOf(params))
     const found = (await opened(base, name, id)) ?? notFound()
 
     if (!found.editing) return <ViewBody base={base} {...found} />
@@ -2273,7 +2325,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
         {...formChecks(resource, resource.schema, editable(editFields), true)}
         submit={messages.saveChanges}
-        cancel={to(base, resource.name)}
+        {...(resource.single ? {} : { cancel: to(base, resource.name) })}
         unsavedChanges={definition.unsavedChanges !== false}
         messages={messages}
       />

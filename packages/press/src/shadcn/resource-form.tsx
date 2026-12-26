@@ -84,7 +84,8 @@ interface ResourceFormProps {
   /** What the browser checks before anything is sent. */
   checks?: BrowserChecks
   submit: string
-  cancel: string
+  /** Absent where the form is the page itself: a settings page. */
+  cancel?: string
   unsavedChanges?: boolean
   /**
    * Drawn in a sheet: the fields without cards, Cancel closing it, and what
@@ -152,7 +153,7 @@ function DrawnForm({
                   <Button type="button" variant="outline" onClick={sheet.onCancel}>
                     {messages.cancel}
                   </Button>
-                ) : (
+                ) : cancel === undefined ? null : (
                   <LinkButton variant="outline" href={cancel as never}>
                     {messages.cancel}
                   </LinkButton>

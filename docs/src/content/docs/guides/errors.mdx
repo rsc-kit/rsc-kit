@@ -234,15 +234,29 @@ error is kept as above and handed to `onError`.
 
 ## When a page's content breaks off
 
-After its HTML, a page downloads its content once more in the form React
+A page arrives in parts: its layout first, then each slow part as it is ready.
+When the connection breaks after the first of it, what arrived stays on screen,
+with the loading state of what did not, and rsc-kit asks for the page again
+until all of it comes. It asks after one second, then less and less often, and
+only while the visitor is still on the page. What they typed is kept.
+
+The same happens however the page was reached: opened, followed from a link, or
+sent back by a server action. The action itself is not run again.
+
+A page that is slow is not taken for a broken one. While a page is still being
+rendered, the server writes something to it every five seconds.
+
+A page the build stored downloads its content after its HTML, in the form React
 hydrates from. If the connection breaks during that download, the page stays on
 screen and readable, and rsc-kit downloads the rest: after a moment, then every
 five seconds. A page rendered for each request can't be continued that way, and
 is loaded again, once.
 
 A link whose content breaks off before there is a page to show loads the page in
-full. If only a late part is lost, the nearest `error.tsx` shows, and its
-`reset()` asks for the page again.
+full.
+
+A second tap on a link that has had no answer for five seconds sends the
+request again.
 
 ## A server module in the browser bundle
 

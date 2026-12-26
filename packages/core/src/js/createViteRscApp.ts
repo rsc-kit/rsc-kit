@@ -4,7 +4,7 @@
 // the bun engine's createRscApp + the hand-rolled webpack shim — the plugin
 // resolves client references itself.
 import { SEARCH_PARAMS_FALLBACK } from './useSearchParams.js'
-import { leftFor, recoverFromStaleAssets } from './staleAssets.js'
+import { isLostConnection, leftFor, loadDocumentOnce, recoverFromStaleAssets } from './staleAssets.js'
 import { kept } from './keptError.js'
 import { setChunks } from './chunkPreload.js'
 import type { Chunks } from './keepLoading.js'
@@ -58,6 +58,7 @@ import {
   setReplaceRootHandler,
   setRestoreHandler,
   setVersion,
+  unbroken,
   watchHistory,
 } from './navigate.js'
 
@@ -202,7 +203,7 @@ export async function createViteRscApp(
       throw err
     }
 
-    const answer = await createFromReadableStream(res.body!, { callServer })
+    const answer = await unbroken(res.body!, from, (stream) => createFromReadableStream(stream, { callServer }))
 
     return unwrapRevalidated(answer, from)
   }
@@ -299,7 +300,17 @@ export async function createViteRscApp(
   } else if (!seedStaticChain(window.location.href)) {
     setHeldLayouts([])
   }
-  const tree = await createFromReadableStream(res.body!, { callServer })
+  const tree = await unbroken(res.body!, window.location.href, (stream) =>
+    createFromReadableStream(stream, { callServer }),
+  ).catch(async (error) => {
+    // The document broke off before it held a page to bring to life: it is
+    // loaded again, once there is a connection to load it over.
+    if (!isLostConnection(error) && navigator.onLine) throw error
+    if (!navigator.onLine) await new Promise((resolve) => addEventListener('online', resolve, { once: true }))
+    if (loadDocumentOnce()) return new Promise(() => {})
+
+    throw error
+  })
 
   // Retaining the previous page behind <Activity> needs a wrapper above the
   // page, and React will not hydrate a *document* container through one: the

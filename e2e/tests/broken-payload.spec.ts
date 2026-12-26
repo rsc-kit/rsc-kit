@@ -89,3 +89,71 @@ test('a link whose payload breaks off before it held a page loads the page', asy
   expect(await broken(page)).toBe(0)
   expect(state.documents).toBe(2)
 })
+
+// The rest of a page, lost after the first of it was on screen: its fallbacks
+// stayed up for ever, or the whole page became the error page.
+
+test('a page whose document breaks off after its shell is finished, with no other document', async ({ page }) => {
+  let documents = 0
+
+  await page.route('**/slow', async (route) => {
+    if (route.request().resourceType() !== 'document') return route.continue()
+    documents++
+
+    const response = await route.fetch()
+    const whole = await response.text()
+    const late = whole.indexOf('arrived')
+    const before = whole.lastIndexOf('</script>', late)
+
+    expect(before).toBeGreaterThan(0)
+    await route.fulfill({ response, body: whole.slice(0, before) + '</script><!---->' })
+  })
+
+  await page.goto('/slow')
+  await hydrated(page)
+  await expect(page.locator('#late')).toHaveText('arrived', { timeout: 15_000 })
+  await expect(heading(page)).toHaveText('Slow')
+  expect(documents).toBe(1)
+})
+
+test('a navigation that breaks off after its shell keeps the page and finishes it', async ({ page }) => {
+  await page.goto('/vitals')
+  await hydrated(page)
+  await page.evaluate(() => {
+    const real = window.fetch
+    const w = window as unknown as { __cut: number; __rsc_navigate: (url: string) => Promise<void> }
+
+    w.__cut = 0
+    window.fetch = async (input, init) => {
+      const response = await real(input, init)
+
+      if (w.__cut || !String((input as Request).url ?? input).includes('/slow')) return response
+      w.__cut++
+
+      const reader = response.body!.getReader()
+      const end = Date.now() + 500
+
+      return new Response(
+        new ReadableStream({
+          async pull(controller) {
+            const next = await Promise.race([
+              reader.read(),
+              new Promise<null>((resolve) => setTimeout(resolve, end - Date.now(), null)),
+            ])
+
+            if (next?.value) controller.enqueue(next.value)
+            else controller.error(new TypeError('Load failed'))
+          },
+        }),
+        { status: response.status, headers: response.headers },
+      )
+    }
+    void w.__rsc_navigate('/slow')
+  })
+
+  await expect(page.locator('#late-loading:visible')).toBeVisible()
+  await expect(page.locator('#late:visible')).toHaveText('arrived', { timeout: 15_000 })
+  await expect(heading(page)).toHaveText('Slow')
+  expect(await page.evaluate(() => (window as unknown as { __cut: number }).__cut)).toBe(1)
+  await expect(page).toHaveURL(/\/slow$/)
+})

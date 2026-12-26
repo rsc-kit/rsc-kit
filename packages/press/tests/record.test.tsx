@@ -234,6 +234,24 @@ describe("a record's view", () => {
     expect(at.drawn.views[0]!.entries.map((entry) => entry.label)).toEqual(['Number', 'Amount'])
   })
 
+  test('leaves a value that is not there empty, whatever its format', async () => {
+    const at = shop([
+      customersOf(),
+      invoicesOf({
+        readOnly: true,
+        view: {
+          show: (col: any) => [col.date('paidOn'), col.money('refunded'), col.badge('flag'), col.boolean('late')],
+        },
+      }),
+    ])
+
+    await recordPage(at, 'invoices', '3')
+    const [paidOn, refunded, flag, late] = at.drawn.views[0]!.entries.map((entry) => entry.value)
+
+    expect([paidOn, refunded, flag]).toEqual([null, null, null])
+    expect(late).not.toBeNull()
+  })
+
   test('has the content of its own under the form and under the values, told which', async () => {
     const asked: [string, boolean][] = []
     const at = shop([

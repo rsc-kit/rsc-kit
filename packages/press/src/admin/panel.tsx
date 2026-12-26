@@ -2387,8 +2387,9 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         {...summaryOf(base, resource, context, editFields, values, record, id)}
         {...uploadsOf(base, resource, id)}
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
+        {...(resource.single && resource.steps ? { steps: resource.steps } : {})}
         {...formChecks(resource, resource.schema, editable(editFields), true)}
-        submit={messages.saveChanges}
+        submit={resource.submit ?? messages.saveChanges}
         {...(resource.single ? {} : { cancel: to(base, resource.name) })}
         unsavedChanges={definition.unsavedChanges !== false}
         messages={messages}
@@ -2817,6 +2818,11 @@ async function draw(
   if (column.cell) return column.cell(value, row)
   if (column.format === 'text' || column.format === 'relation')
     return Array.isArray(value) ? value.join(', ') : String(value ?? '')
+
+  // Nothing to format is left to the theme, which says so in its own way. No is an answer.
+  const empty = value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0)
+
+  if (column.format !== 'boolean' && empty) return null
 
   const currency = currencyOf(column, row)
 

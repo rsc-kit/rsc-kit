@@ -251,6 +251,21 @@ const FACTS: Fact[] = [
     guide: /`header` is a component of yours at the end of the header, on every page/,
   },
   {
+    fact: "a panel's pages are the app's route files, so one refreshes itself with refreshOn and changed()",
+    recipe: /export const refreshOn = \(\{ params \}\) => params\.resource === 'orders'/,
+    guide: /so a page of it can refresh itself as any page\s+does/,
+  },
+  {
+    fact: 'col.badge draws one badge per value of an array, and a long text cell is cut short with the whole on hover',
+    recipe: /an array draws a badge each \(tags\); a long col\.text is cut short in the table/,
+    guide: /An array has one each: tags/,
+  },
+  {
+    fact: "a save redraws the page and not the panel's header; revalidate('all') in the source redraws both",
+    recipe: /A save redraws the page, not the header: revalidate\('all'\)/,
+    guide: /A save redraws the page, not the header/,
+  },
+  {
     fact: 'an object in the schema is drawn as its fields under one heading and saved whole, null or absent while empty',
     recipe: /an object: its fields under one heading, saved as ONE object, null while empty/,
     guide: /An object in the schema is drawn as its fields under one heading, and saved as\s+one object/,
@@ -259,6 +274,11 @@ const FACTS: Fact[] = [
     fact: "a resource's afterSave says where a save goes: the list, the record, or a function of the saved row",
     recipe: /afterSave: 'edit'/,
     guide: /Say another place with `afterSave`/,
+  },
+  {
+    fact: "a resource's saveMessage says what the toast after a save tells, and its kind",
+    recipe: /saveMessage: \(row, \{ created \}\)/,
+    guide: /say what is with `saveMessage`/,
   },
   {
     fact: "a nav link's can hides the link and does not guard its page",
@@ -883,6 +903,11 @@ const FACTS: Fact[] = [
     guide: /Facts and `editing` are decided on the server before the form reaches the\s+browser/,
   },
   {
+    fact: "a field disabled on an edit reads as what the record has to the other fields' conditions; hidden, or disabled on a new record, it reads as empty",
+    recipe: /disabled on an EDIT reads as what the record has/,
+    guide: /One disabled on an edit\s+counts as what the record has/,
+  },
+  {
     fact: "a block's field conditions name a field of the same block, and each block reads its own in the browser and on save",
     recipe: /IN A BLOCK: defineBlock/,
     guide: /name a field of\s+the same block, and each block reads its own/,
@@ -913,9 +938,10 @@ const FACTS: Fact[] = [
     guide: /### Picking several/,
   },
   {
-    fact: 'a required select without a default starts on Choose one, and a list required under a condition starts with its rows',
-    recipe: /required only under a condition when it holds[\s\S]*opens on "Choose one", never on its first option/,
-    guide: /required under a condition does when the condition holds[\s\S]*or on "Choose one" without one/,
+    fact: 'a required select without a default starts on Choose one, and a list required under a condition opens with its rows once it holds',
+    recipe: /required only under a condition once it holds[\s\S]*opens on "Choose one", never on its first option/,
+    guide:
+      /required under a condition gets\s+them when the condition comes to hold[\s\S]*or on "Choose one" without one/,
   },
   {
     fact: "options make a plain string or number field a select, and a text that may be empty says .default('')",
@@ -1278,6 +1304,11 @@ const FACTS: Fact[] = [
     guide: /what is about to go with `confirm`/,
   },
   {
+    fact: 'a destructive press action with input is asked by its form, whose button is drawn as a destructive one',
+    recipe: /A destructive one with input is asked by its form/,
+    guide: /its form is what asks, and its button is drawn as a destructive one/,
+  },
+  {
     fact: "a press row action's describe is drawn under its sheet's title and handed to a custom field as about, and values fills its form, both per offered row",
     recipe: /describe: \(row, context\) => string is drawn under the sheet's title/,
     guide: /`describe` is drawn under the sheet's title, and `values` fill its form/,
@@ -1532,6 +1563,11 @@ const FACTS: Fact[] = [
     fact: 'defineSettings is one record and no list: its page is its form, find always answers, and can is one permission',
     recipe: /SETTINGS: one record and no list[\s\S]*find always answers/,
     guide: /`defineSettings` is a resource of\s+one record: its page is its form/,
+  },
+  {
+    fact: 'settings take steps, a submit label of their own and a saveMessage handed the record as stored',
+    recipe: /AN APPLICATION[\s\S]*settings with steps: true/,
+    guide: /`saveMessage` is handed what `find` answers after the save/,
   },
   {
     fact: 'a press section whose fields a condition hides, every one, is hidden with its heading',

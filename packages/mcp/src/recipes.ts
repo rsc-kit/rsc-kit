@@ -3306,7 +3306,7 @@ export const products = defineResource<Product>()({
   table: (col) => [
     col.text('name').searchable().sortable(),
     col.money('price').sortable(),
-    col.badge('status'),
+    col.badge('status'),  // an array draws a badge each (tags); a long col.text is cut short in the table with all of it on hover - no .cell for either
     col.boolean('featured').hidden(),  // off in the Columns menu at first
     col.date('createdAt'),             // the day; col.datetime('startsAt') has the time too, in the panel's timeZone
     // col.image('cover') - a thumbnail of the url it holds; col.color('brand') - a swatch and the value
@@ -3318,6 +3318,7 @@ export const products = defineResource<Product>()({
   // group: 'Catalogue',               // a heading in the sidebar; links in nav take group too
   // nav: false,                       // out of the sidebar and the dashboard: reached from a related list. Its pages stay; not access control
   // afterSave: 'edit',                // or (row, { created }) => 'prices/new?product=' + row.id; the list unless said
+  // saveMessage: (row, { created }) => created ? 'Invitation sent to ' + row.email + '.' : undefined, // the toast after a save, or a plain sentence; { message, kind: 'error' } for a record saved whose work failed; undefined keeps 'Product saved.'
   filters: ['status'],                 // or { key, type: 'relation' | 'text' | 'dateRange' } - see FILTERS
   form: z.object({ name: z.string().min(2), price: z.number().positive(), status: z.enum(['draft', 'active']), featured: z.boolean() }),
   fields: { description: { type: 'textarea', description: 'Help text' } },
@@ -3332,11 +3333,12 @@ export const products = defineResource<Product>()({
   // form: metadata: z.record(z.string(), z.string()) - a keyvalue field on its own: rows of a name and a value, saved as the object; {} with none
   // form: highlights: z.array(z.string().max(80)) - a lines field on its own: an input per text, saved as the array; [] with none
   // form: prices: z.array(z.object({ id: z.number().optional(), amount: z.number() })) - rows; fields: { prices: { rowKey: 'id' } } when rows are records: id never drawn, taken from the record not the browser - with id = update, without = new, missing = removed
-  // .default() IS WHAT A NEW FORM STARTS WITH: active: z.boolean().default(true) opens on; a function is asked per draw (today); rows added, blocks, action inputs and sheets too; a list with .min(n) opens with n rows, one required only under a condition when it holds. Never on an edit. A required select or relation without a default opens on "Choose one", never on its first option. Don't write a custom component or a prefilled url for it
+  // .default() IS WHAT A NEW FORM STARTS WITH: active: z.boolean().default(true) opens on; a function is asked per draw (today); rows added, blocks, action inputs and sheets too; a list with .min(n) opens with n rows, one required only under a condition once it holds; an edit whose record has none too. No other default on an edit. A required select or relation without a default opens on "Choose one", never on its first option. Don't write a custom component or a prefilled url for it
   // A list's rows are named after its label (Prices: Price 1, Add price); singular: 'Line item' where that is wrong. A section with columns: 2 lays each row's fields out two to a line too
   // form: address: z.object({ line1: z.string(), city: z.string() }).nullable() - an object: its fields under one heading, saved as ONE object, null while empty
   //   fields: { address: { label: 'Shipping address', fields: { line1: { label: 'Street' } } } }; sections name 'address' or 'address.city'; NO writeOnly, list, blocks or object inside
-  // definePanel({ header: ModeSwitch }) - a server component of yours at the end of the header, handed { tenant }; do NOT rewrite the Shell for it
+  // A webhook or another person changes what is on screen: export const refreshOn = ({ params }) => params.resource === 'orders' ? ['orders'] : [] from the panel's own [resource]/page.tsx (or [id]/page.tsx), and await changed('orders') after the write; the tenant in the name when there are tenants. No polling, no client code
+  // definePanel({ header: ModeSwitch }) - a server component of yours at the end of the header, handed { tenant }; do NOT rewrite the Shell for it. A save redraws the page, not the header: revalidate('all') (@rsc-kit/core/revalidate) in the source's create/update when the save changes what it shows
   // deleteConfirm: 'Its prices are deleted too.',  // under the delete question, one row or ticked rows
   perPage: 10,
 })
@@ -3440,6 +3442,10 @@ hand-written page or a resource with one row:
 find always answers: { ...defaults, ...saved } before any was saved, or it
 throws. A save stays on the page. content, resourceActions, confirmIdentity:
 true, icon, group and nav work; table, filters and relations to it do not.
+AN APPLICATION (sent once, then reviewed) is settings with steps: true (its
+sections one at a time), submit: 'Submit for review' (the button's words),
+saveMessage: (row) => ... (handed what find answers after the save) and a can
+that answers false once it is sent, so the page shows view.
 
 SECTIONS: sections: [{ title: 'Details', fields: ['name', 'description'] },
 { title: 'Pricing', description?, fields: ['price', 'stock'], columns: 2 },
@@ -3529,6 +3535,7 @@ handed to a custom field as about), values: (row, context) => ({...}) fills
 its form; both asked per offered row as the table is drawn. CONFIRM: a
 destructive bulk, row or resource action may say confirm: 'Their orders go
 too.' in place of "This cannot be undone."; confirm without destructive throws.
+A destructive one with input is asked by its form, whose button is drawn destructive.
 resourceActions: [{ name, label, run: (context, input) => ..., can?, destructive?, input?, fields?, values?, description? }]
 are buttons above the table, each a form (works without JS); destructive:
 true asks in a dialog first, and the button is disabled until JS loads. With
@@ -4098,8 +4105,9 @@ out under a condition; it is not sent, and an edit keeps the record's value.
 REQUIRED WHEN: fields: { due_date: { required: { when: 'collection', is:
 'send_invoice' } } } asks for it while the condition holds and refuses it
 empty with "Fill in this field." (messages.fillIn); keep it optional in the
-schema. Never asked while hidden. A hidden or disabled field reads as empty
-to the others' conditions, on both sides.
+schema. Never asked while hidden. A hidden field, or one disabled on a new
+record's form, reads as empty to the others' conditions, on both sides; one
+disabled on an EDIT reads as what the record has.
 ALL / ANY: { any: [{ when: 'pricing', is: 'package' }, { all: [{ when:
 'pricing', is: 'usage' }, { when: 'usage_mode', is: 'per_package' }] }] }
 combine and nest, in visible, disabled and required alike.

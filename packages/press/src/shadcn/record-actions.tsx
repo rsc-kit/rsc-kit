@@ -104,6 +104,7 @@ export function RecordActions({
             quick={{
               title: inputting.label,
               submit: inputting.label,
+              ...(inputting.destructive ? { destructive: true } : {}),
               fields: inputting.fields ?? [],
               ...(inputting.start ? { start: inputting.start } : {}),
               action: actions.submit.bind(null, inputting.name, id),

@@ -390,12 +390,7 @@ export const saveRecord = onResource
     // that it worked rides along to that page.
     const shown = shownOnceIn(saved.row)
 
-    await flash(
-      format(
-        id === null ? saved.messages.created : saved.messages.saved,
-        nouns(ctx.resource.singular, ctx.resource.label),
-      ),
-    )
+    await sayItSaved(ctx.resource, saved.row, id === null, saved.messages)
 
     const to = await afterSave(ctx, path, id, saved.row)
 
@@ -407,6 +402,21 @@ export const saveRecord = onResource
 
     return { shown, to }
   })
+
+/** The toast after a save: the resource's saveMessage, or that the record was created or saved. */
+async function sayItSaved(
+  resource: Resource,
+  row: Record<string, unknown>,
+  created: boolean,
+  messages: Messages,
+): Promise<void> {
+  const { saveMessage } = resource
+  const said = typeof saveMessage === 'function' ? saveMessage(row, { created }) : saveMessage
+
+  if (typeof said === 'object') return flash(said.message, said.kind)
+
+  await flash(said ?? format(created ? messages.created : messages.saved, nouns(resource.singular, resource.label)))
+}
 
 /** Where a save goes: the resource's afterSave, or the list - as it is for whoever may not open the record. */
 async function afterSave(
@@ -454,7 +464,7 @@ export const quickCreateRecord = onResource
     const answer = answered(saved.row)
 
     if (from === 'list') {
-      await flash(format(saved.messages.created, nouns(resource.singular, resource.label)))
+      await sayItSaved(resource, saved.row, true, saved.messages)
       revalidate('admin-table' as never)
 
       return answer

@@ -290,6 +290,21 @@ describe('a field that is off', () => {
     expect([...resolved(fields, read({ status: 'active', featured: true, banner: 'sale.png' })).off]).toEqual([])
   })
 
+  test('but disabled on an edit reads as what the record has, unless it is hidden as well', () => {
+    const kind = { name: 'kind', disabled: ALWAYS, keeps: true }
+    const fields = [kind, { name: 'trial', visible: { when: 'kind', is: 'plan' } }]
+    const record = (name: string) => ({ kind: 'plan' })[name]
+
+    expect([...resolved(fields, read({}), record).off]).toEqual(['kind'])
+    expect([...resolved(fields, read({ kind: 'plan' })).off]).toEqual(['kind', 'trial'])
+    expect([...resolved([{ ...kind, visible: NEVER }, fields[1]!], read({}), record).off]).toEqual(['kind', 'trial'])
+
+    const featured = { name: 'featured', type: 'toggle', disabled: ALWAYS, keeps: true }
+
+    expect(resolved([featured], read({}), () => true).read('featured')).toBe(true)
+    expect(resolved([featured], read({}), () => null).read('featured')).toBe(false)
+  })
+
   test('that reads itself stops rather than going round for ever', () => {
     expect(() =>
       resolved([{ name: 'odd', type: 'toggle', disabled: { not: true, when: 'odd' } }], read({ odd: true })),
@@ -386,6 +401,30 @@ describe('what a save is refused, and keeps', () => {
       ok: true,
       values: { method: 'charge', note: 'first' },
     })
+  })
+
+  test("a field disabled on an edit still decides the others', by the record and not by the post", async () => {
+    const link = z.object({ kind: z.enum(['once', 'plan']), trial: z.string().optional() })
+    const target = {
+      schema: link,
+      fields: fieldsOf(link, {
+        kind: { disabled: { editing: true } },
+        trial: { visible: { when: 'kind', is: 'plan' }, required: { when: 'kind', is: 'plan' } },
+      }),
+    }
+
+    expect(await parse(target, submit({ trial: '14' }), { current: { kind: 'plan' } })).toMatchObject({
+      ok: true,
+      values: { trial: '14' },
+    })
+    expect(await parse(target, submit({ trial: '' }), { current: { kind: 'plan' } })).toEqual({
+      ok: false,
+      errors: { trial: ['Fill in this field.'] },
+    })
+
+    const once: unknown = await parse(target, submit({ kind: 'plan', trial: '14' }), { current: { kind: 'once' } })
+
+    expect(once).toEqual({ ok: true, values: {} })
   })
 
   test('a fact the save is told decides as the drawing did', async () => {

@@ -10,6 +10,7 @@
  * (Standard JSON Schema - zod 4.2+, and others as they add it) gives its
  * fields too, and any other says them in `fields`.
  */
+import type { FlashKind } from '@rsc-kit/core/flash'
 import type { ComponentType, ReactNode } from 'react'
 import { issuesToErrors } from '@rsc-kit/core/standardSchema'
 import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema'
@@ -26,7 +27,7 @@ import { decimalsOf, shifted } from './money.js'
 import type { UploadScope, UploadSlot, UploadWords } from './uploading.js'
 import type { Messages } from './admin/messages.js'
 import { dayIn, here, instantOf } from './dates.js'
-import type { Condition, Derivation, Facts, Read, Situation } from './conditions.js'
+import type { Condition, Derivation, Facts, Situation } from './conditions.js'
 import { fieldsRead, holds, inBlock, renamed, resolved, settle, slugify } from './conditions.js'
 import type { BlueprintParts } from './forms/brand.js'
 import type { Storage } from './uploads.js'
@@ -484,6 +485,8 @@ export interface Field {
    * server drops what a post sends for it anyway.
    */
   disabled?: Condition
+  /** On an edit's form, whether a disabled field reads as what the record has to the others' conditions. */
+  keeps?: boolean
   /**
    * Required only while the condition holds, checked by the browser as it
    * changes and by the server on save. `required` stays false: it is the
@@ -546,6 +549,8 @@ export interface Field {
    * the record had is saved with it, and a new one without.
    */
   rowKey?: string
+  /** How many rows a list wants when it is required, its `.min()`: one with none opens with these. */
+  rows?: number
   /** What one row of a list, lines or keyvalue field is called: 'Price' for 'Prices', which is guessed from the label. */
   singular?: string
   /**
@@ -573,6 +578,8 @@ export interface QuickCreate {
   description?: string
   /** Create category. */
   submit: string
+  /** An action that cannot be undone: its button says so. */
+  destructive?: boolean
   fields: Field[]
   /** What the form starts with: the schema's defaults. */
   start?: Record<string, unknown>
@@ -876,6 +883,10 @@ export interface RelatedRecords {
 /** Where a save goes: the list, the record's own page, or what a function of the saved row says. */
 export type AfterSave<Row = any> = 'list' | 'edit' | ((row: Row, about: { created: boolean }) => string)
 
+/** What a save tells the visitor in place of "Product saved.": the words, or a function of the saved row that answers them, with a kind where it is not good news, or undefined for the usual ones. */
+export type SaveMessage<Row = any> =
+  string | ((row: Row, about: { created: boolean }) => string | { message: string; kind: FlashKind } | undefined)
+
 /** What a resource's `can` decides, each on its own. */
 export type Operation = 'create' | 'update' | 'delete'
 
@@ -1072,12 +1083,16 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   quickCreate: boolean
   /** Where a save goes - see ResourceDefinition.afterSave. */
   afterSave: AfterSave<Row>
+  /** What a save says - see ResourceDefinition.saveMessage. */
+  saveMessage?: SaveMessage<Row>
   /** The heading it is under in the sidebar. */
   group?: string
   /** Listed in the sidebar and on the dashboard - see ResourceDefinition.nav. */
   nav: boolean
   /** One record and no list: its page is its form - see defineSettings. */
   single?: true
+  /** The settings form's button - see SettingsDefinition.submit. */
+  submit?: string
   /** The locale its numbers and dates are written in, where a column does not say its own. */
   locale?: string
 }
@@ -1123,7 +1138,8 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
   /**
    * The create page one section at a time, Next checking each before the
    * next - the fields named in none a last step. Every step's fields are in
-   * the one form Create sends. The edit page stays one page of sections.
+   * the one form Create sends. The edit page stays one page of sections;
+   * defineSettings, which has only that page, is in steps when it says so.
    * Next asks the server too, saving nothing; `{ server: false }` leaves that
    * to Create, and Next checks in the browser alone.
    */
@@ -1257,6 +1273,17 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
    *     afterSave: (row, { created }) => (created ? `prices/new?product=${row.id}` : 'products')
    */
   afterSave?: AfterSave<Row>
+  /**
+   * What a save tells the visitor, as words or from the saved row: for a
+   * record whose saving is not the news. Undefined keeps "Payment created."; a kind is for
+   * what was saved and did not go well:
+   *
+   *     saveMessage: (row) =>
+   *       row.status === 'failed' ? { message: row.failure, kind: 'error' } : undefined
+   *
+   * It travels in a cookie the page can read, so nothing secret goes in it.
+   */
+  saveMessage?: SaveMessage<Row>
   /** The heading it is under in the sidebar, with every resource and link that says the same: 'Catalogue'. */
   group?: string
   /**
@@ -1637,6 +1664,8 @@ export function defineResource<Row>() {
       throw new Error(`[press] ${definition.name}: afterSave is 'list', 'edit' or a function of the saved row`)
     if (afterSave !== undefined && definition.readOnly)
       throw new Error(`[press] ${definition.name}: a read-only resource saves nothing, so it has no afterSave`)
+    if (definition.saveMessage && definition.readOnly)
+      throw new Error(`[press] ${definition.name}: a read-only resource saves nothing, so it has no saveMessage`)
 
     const { view } = definition
 
@@ -1725,6 +1754,7 @@ export function defineResource<Row>() {
       duplicate,
       quickCreate: definition.quickCreate ?? false,
       afterSave: afterSave ?? 'list',
+      ...(definition.saveMessage ? { saveMessage: definition.saveMessage } : {}),
       ...(definition.group ? { group: definition.group } : {}),
       nav: definition.nav ?? true,
       ...(definition.locale ? { locale: definition.locale } : {}),
@@ -1746,10 +1776,12 @@ export interface SettingsDefinition<Row, Schema extends FormSchema> extends Pick
   | 'form'
   | 'fields'
   | 'sections'
+  | 'steps'
   | 'precognitive'
   | 'content'
   | 'summary'
   | 'resourceActions'
+  | 'saveMessage'
   | 'icon'
   | 'group'
   | 'nav'
@@ -1769,6 +1801,8 @@ export interface SettingsDefinition<Row, Schema extends FormSchema> extends Pick
   view?: (col: Columns<Row>) => ColumnBuilder[]
   /** Ask who the visitor is again before a save - see ResourceDefinition.confirmIdentity. */
   confirmIdentity?: boolean
+  /** The button's words where a save does more than keep changes: 'Submit for review'. */
+  submit?: string
 }
 
 /**
@@ -1784,7 +1818,7 @@ export interface SettingsDefinition<Row, Schema extends FormSchema> extends Pick
  */
 export function defineSettings<Row>() {
   return function define<Schema extends FormSchema>(definition: SettingsDefinition<Row, Schema>): Resource {
-    const { source, can, view, confirmIdentity, ...rest } = definition
+    const { source, can, view, confirmIdentity, submit, ...rest } = definition
 
     if (typeof source?.find !== 'function' || typeof source.update !== 'function')
       throw new Error(`[press] ${definition.name}: settings have a source of find(context) and update(values, context)`)
@@ -1816,9 +1850,10 @@ export function defineSettings<Row>() {
         list: async (_, context) => ({ rows: [await find(context)], total: 1 }),
         find: async (id, context) => (id === SINGLE ? find(context) : null),
         update: async (_, values, context) => {
-          const said = await source.update(values, context)
+          await source.update(values, context)
 
-          return { ...(typeof said === 'object' ? said : {}), [SINGLE_KEY]: SINGLE }
+          // Read again only where something is said about it: what is stored, not what was sent.
+          return typeof definition.saveMessage === 'function' ? find(context) : { [SINGLE_KEY]: SINGLE }
         },
         create: never,
         delete: never,
@@ -1830,7 +1865,7 @@ export function defineSettings<Row>() {
     })
 
     // The getters of a resource are read when asked, so it is added to and not copied.
-    return Object.assign(resource, { single: true as const })
+    return Object.assign(resource, { single: true as const, ...(submit ? { submit } : {}) })
   }
 }
 
@@ -2424,12 +2459,11 @@ function said(property: JsonSchema): unknown {
 }
 
 /**
- * What a new form starts with: the schema's defaults, z.boolean().default(true),
- * and for a list that wants rows, as many as it wants. Read as the form is
- * drawn, so a default that is a function - today - is of then. A write-only
+ * What a new form starts with: the schema's defaults, z.boolean().default(true).
+ * Read as the form is drawn, so a default that is a function - today - is of then. A write-only
  * field and an upload start empty, and an object that may be absent starts
- * absent unless it has a default of its own. The fields are the form's as
- * `rowsStarted` left them.
+ * absent unless it has a default of its own. The rows a list wants are the
+ * field's, not among these: see `rowsStarted`.
  */
 export function startsOf(schema: FormSchema, fields: Field[]): Record<string, unknown> {
   return startsIn(describe(schema), fields)
@@ -2440,8 +2474,7 @@ function startsIn(json: JsonSchema | null, fields: Field[]): Record<string, unkn
 
   if (!properties) return {}
 
-  const wanted: [Field, number][] = []
-  const starts: Record<string, unknown> = Object.fromEntries(
+  return Object.fromEntries(
     fields.flatMap((field): [string, unknown][] => {
       if (field.writeOnly || field.type === 'secret' || uploads(field)) return []
 
@@ -2455,11 +2488,7 @@ function startsIn(json: JsonSchema | null, fields: Field[]): Record<string, unkn
       const whole = group ? (said(property) as Record<string, unknown> | null | undefined)?.[part] : undefined
       const value = whole ?? (own && !group?.optional ? said(own) : undefined)
 
-      if (value === undefined || value === null) {
-        if (field.type === 'list') wanted.push([field, typeOf(property).minItems ?? 0])
-
-        return []
-      }
+      if (value === undefined || value === null) return []
 
       // A relation starts only on a row the visitor is offered.
       if (field.relation && field.options) {
@@ -2472,24 +2501,11 @@ function startsIn(json: JsonSchema | null, fields: Field[]): Record<string, unkn
       return [[field.name, value]]
     }),
   )
-  // A list required only sometimes is asked once the rest has started: its condition may read any of it.
-  const read: Read = (name) => {
-    const value = starts[name]
-
-    return typeof value === 'boolean' ? value : value === undefined || value === null ? '' : String(value)
-  }
-  const situation: Situation = { editing: false, facts: {} }
-
-  for (const [field, rows] of wanted) {
-    if (rows > 0 && (field.required || (field.requiredWhen && holds(field.requiredWhen, read, situation))))
-      starts[field.name] = Array.from({ length: rows }, () => ({ ...field.blocks![0]!.start }))
-  }
-
-  return starts
 }
 
 /**
- * The fields with what a row or block just added starts with, on an edit too.
+ * The fields with what a row or block just added starts with, and how many rows
+ * a list wants, on an edit too.
  * Read twice, and a default that differs is left to the save: one id made
  * here would be every added row's.
  */
@@ -2516,9 +2532,12 @@ export function rowsStarted(schema: FormSchema, fields: Field[]): Field[] {
       return Object.keys(start).length > 0 ? { ...block, start } : block
     })
 
-    return blocks.every((block, index) => block === field.blocks![index])
+    const property = field.type === 'list' ? describe(schema)?.properties?.[field.name] : undefined
+    const rows = property ? (typeOf(property).minItems ?? 0) : 0
+
+    return rows === 0 && blocks.every((block, index) => block === field.blocks![index])
       ? field
-      : carrying(field, { ...field, blocks })
+      : carrying(field, { ...field, blocks, ...(rows > 0 ? { rows } : {}) })
   })
 }
 
@@ -2939,12 +2958,15 @@ function connected(fields: Field[]): Field[] {
  * decided, so what is left reads only the form's own fields - what the
  * browser can apply as the visitor types. A field that changes is a copy,
  * and keeps its schemas and storage. Settled the same way where the form is
- * drawn and where it is saved, so the two agree.
+ * drawn and where it is saved, so the two agree. A field an edit may disable
+ * is marked as keeping what the record has; one in a row is not, as a row
+ * has no record of its own to read.
  */
-export function settled(fields: Field[], situation: Situation): Field[] {
+export function settled(fields: Field[], situation: Situation, inner = false): Field[] {
   return fields.map((field) => {
     const visible = field.visible && settle(field.visible, situation)
     const disabled = field.disabled && settle(field.disabled, situation)
+    const keeps = field.disabled !== undefined && situation.editing && !inner
     const requiredWhen = field.requiredWhen && settle(field.requiredWhen, situation)
     const options = field.options?.some((option) => option.visible)
       ? field.options.map((option) =>
@@ -2954,14 +2976,15 @@ export function settled(fields: Field[], situation: Situation): Field[] {
     // Only an instant has a zone to be shown in; a date is a day, and a driver's Date is the server's.
     const zone = field.type === 'datetime' ? (situation.zone ?? field.zone) : field.zone
     const blocks = field.blocks?.map((block) => {
-      const inner = settled(block.fields, situation)
+      const own = settled(block.fields, situation, true)
 
-      return inner.every((one, index) => one === block.fields[index]) ? block : { ...block, fields: inner }
+      return own.every((one, index) => one === block.fields[index]) ? block : { ...block, fields: own }
     })
 
     if (
       visible === field.visible &&
       disabled === field.disabled &&
+      keeps === (field.keeps ?? false) &&
       requiredWhen === field.requiredWhen &&
       options === field.options &&
       zone === field.zone &&
@@ -2973,6 +2996,7 @@ export function settled(fields: Field[], situation: Situation): Field[] {
       ...field,
       ...(visible ? { visible } : {}),
       ...(disabled ? { disabled } : {}),
+      ...(keeps ? { keeps } : {}),
       ...(requiredWhen ? { requiredWhen } : {}),
       ...(options ? { options } : {}),
       ...(zone ? { zone } : {}),
@@ -3340,7 +3364,13 @@ export async function parse<Schema extends FormSchema>(
   const uploads: Upload[] = []
   // Required while a condition holds, and left empty: the schema cannot say
   // so, as the field is optional to it.
-  const refused: Record<string, string[]> = unmet(target.fields, form, '', options.messages ?? english)
+  const refused: Record<string, string[]> = unmet(
+    target.fields,
+    form,
+    '',
+    options.messages ?? english,
+    (name) => current?.[name],
+  )
 
   // Left empty by an edit and kept as the record has it: not missing.
   for (const name of left) delete refused[name]
@@ -3419,7 +3449,7 @@ function keptDisabled(
 ): string[] {
   if (!current) return []
 
-  const { read } = resolved(fields, readerOf(fields, form))
+  const { read } = resolved(fields, readerOf(fields, form), (name) => current[name])
 
   return fields.flatMap((field) => {
     const had = current[field.name]
@@ -3443,9 +3473,10 @@ function unmet(
   form: FormData,
   prefix: string,
   words: Pick<Messages, 'fillIn' | 'notAnOption' | 'alreadyChosen' | 'pairUnnamed' | 'pairTwice'>,
+  had?: (name: string) => unknown,
 ): Record<string, string[]> {
   const named = fields.map((field) => inBlock(field, prefix))
-  const { read, off } = resolved(named, readerOf(named, form))
+  const { read, off } = resolved(named, readerOf(named, form), had)
   const refused: Record<string, string[]> = {}
 
   for (const [index, field] of named.entries()) {

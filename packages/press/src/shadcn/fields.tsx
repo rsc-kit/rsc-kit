@@ -3,7 +3,7 @@
 import { createContext, lazy, useContext, useEffect, useRef, useState } from 'react'
 import type { ComponentProps, RefObject } from 'react'
 import { cn } from 'cn'
-import { holds, resolved, slugify } from '../conditions.js'
+import { asRead, holds, resolved, slugify } from '../conditions.js'
 import type { Read } from '../conditions.js'
 import { currencyFrom } from '../money.js'
 import type { Field as FieldSpec } from '../resource.js'
@@ -190,9 +190,9 @@ export function Unseen({ fields, states, error }: Pick<FieldListProps, 'fields' 
 }
 
 /** What the fields' conditions say, read with `read`. */
-function statesOf(fields: FieldSpec[], raw: Read): FieldStates {
-  // A field that is off reads as empty to the others, as on the server.
-  const { read } = resolved(fields, raw)
+function statesOf(fields: FieldSpec[], raw: Read, values: Record<string, unknown>): FieldStates {
+  // A field that is off reads as empty to the others, or as what the record has, as on the server.
+  const { read } = resolved(fields, raw, (name) => values[name])
   const names = (keep: (field: FieldSpec) => boolean) => new Set(fields.filter(keep).map((field) => field.name))
 
   return {
@@ -262,12 +262,8 @@ export function useConditions(
   fields: FieldSpec[],
   values: Record<string, unknown>,
 ): FieldStates {
-  const initial: Read = (name) => {
-    const value = values[name]
-
-    return typeof value === 'boolean' ? value : value === undefined || value === null ? '' : String(value)
-  }
-  const [states, setStates] = useState<FieldStates>(() => statesOf(fields, initial))
+  const initial: Read = (name) => asRead(values[name])
+  const [states, setStates] = useState<FieldStates>(() => statesOf(fields, initial, values))
   const again = useRef<() => void>(undefined)
 
   // A select whose option was just taken away starts again on another, with
@@ -295,7 +291,7 @@ export function useConditions(
       return (name) => (types.get(name) === 'toggle' ? data.has(name) : String(data.get(name) ?? ''))
     }
     const decide = (read: Read) => {
-      const now = statesOf(fields, read)
+      const now = statesOf(fields, read, values)
 
       setStates((before) => (sameStates(before, now) ? before : now))
     }
@@ -348,7 +344,7 @@ export function useConditions(
       for (const [name, listener] of typed) element.removeEventListener(name, listener)
       for (const [name, listener] of chosen) document.removeEventListener(name, listener)
     }
-  }, [form, fields])
+  }, [form, fields, values])
 
   return states
 }
@@ -397,9 +393,9 @@ function fieldOf(
   if (field.type === 'checkboxes') {
     return (
       <FieldSet className="gap-2" data-invalid={invalid || undefined}>
-        <FieldLegend variant="label" className="flex gap-2">
+        <FieldLegend variant="label">
           {field.label}
-          {field.required && <span className="text-destructive">*</span>}
+          {field.required && <span className="ms-2 text-destructive">*</span>}
         </FieldLegend>
         {field.description && <FieldDescription>{field.description}</FieldDescription>}
         <Control id={id} field={field} value={values[field.name]} invalid={invalid} />

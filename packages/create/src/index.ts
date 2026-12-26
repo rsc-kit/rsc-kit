@@ -462,7 +462,7 @@ function report(o: Options): void {
       `${bold('The admin panel')} is at ${cyan('http://localhost:5173/admin')} once dev runs.\n` +
         (password
           ? `  Email     ${ADMIN_EMAIL}\n  Password  ${password}\n` +
-            dim('  Shown once. Change it in the panel, under Users.\n\n')
+            dim('  Shown once. Change it in the panel, under Profile.\n\n')
           : dim('  db:seed adds the sample data and an admin, and shows the password.\n\n')),
     )
   } else if (o.auth) {

@@ -79,6 +79,8 @@ export function pressDependencies(
     deps: {
       '@rsc-kit/press': press,
       '@fontsource-variable/geist': '^5.3.0',
+      '@base-ui/react': '^1.10.0',
+      'class-variance-authority': '^0.7.1',
       cn: '^0.5.1',
       'lucide-react': '^1.66.0',
       'tw-animate-css': '^1.4.0',

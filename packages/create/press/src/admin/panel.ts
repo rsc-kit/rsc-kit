@@ -18,6 +18,8 @@ export const panel = definePanel({
   resources: [products, categories, orders, customers, users],
   // Signing in is Better Auth's; the login page is the panel's.
   auth,
+  // Their own name and password, at /admin/profile.
+  profile: true,
   // Counted in this server's memory. For several servers, give it a store.
   signInLimit: true,
   authorize: async (_params, ask) => {

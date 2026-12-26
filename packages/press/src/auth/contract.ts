@@ -102,6 +102,19 @@ export interface WaysIn {
     list(): Maybe<PasskeyEntry[]>
     remove(id: string): Maybe<void>
   }
+  /** What the visitor may change about their own account, on the profile page: there when definePanel has `profile`. */
+  profile?: {
+    update(account: { name: string }): Maybe<Done>
+    /** There when Better Auth lets people change their email. `page` is where a link it mails comes back to. */
+    changeEmail?(email: string, page: string): Maybe<Done>
+    /** There when people sign in with a password. */
+    password?: {
+      /** Whether this visitor has one: an account made with a provider or a passkey may not. */
+      has(): Maybe<boolean>
+      /** The visitor's other sessions are signed out. */
+      change(passwords: { current: string; next: string }): Maybe<Done>
+    }
+  }
   /** How this browser signed in last: 'password', 'passkey' or a provider's id. Null when nothing says. */
   lastUsed?(): Maybe<string | null>
   /** Buttons for OAuth providers: start() answers the url to send the visitor to. */

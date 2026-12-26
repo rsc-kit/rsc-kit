@@ -1408,7 +1408,7 @@ That is usually correct — a page whose content depends on who is asking cannot
 be one stored file. Change it only when the read was accidental.
 
 READ THE BADGE (or X-RSC-Kit) BEFORE CHANGING CACHING CODE. Under vite dev every
-page has a badge in its bottom-right corner - "○ Stored whole", "◐ Not stored
+page has a badge at its bottom edge - "○ Stored whole", "◐ Not stored
 whole", "○ Kept 60 s", "ƒ Private" - and clicking it lists
 what this render read, with the component: "reads cookies() in Header". Read it before adding connection(), moving a read
 under <Suspense> or exporting revalidate (vite build renders a revalidate page and fails one sent private for a
@@ -1885,7 +1885,10 @@ tsconfig.json while it is moved, and back on after.
 --db=sqlite|postgres (Drizzle, in src/lib/database: db(), schema.ts, a first
 migration; bun and node hosts only) and --auth (Better Auth on that database:
 src/lib/auth.ts with auth and currentUser(), /api/auth mounted, a .env with a
-secret; NEEDS --db; no login page is written). After a schema change:
+secret; NEEDS --db; no login page is written). --press is a FINISHED ADMIN APP
+instead: SQLite, Better Auth, roles, a dashboard, sample data and a first admin
+whose password is printed once (ADMIN_PASSWORD sets it); it asks nothing, runs
+on Bun or --host=node, and refuses flags that say otherwise. After a schema change:
 db:generate, and on Postgres db:migrate. SQLite migrates as the app opens it.
 src/instrumentation.ts pings Postgres at startup (unreachable: the server exits;
 a build with no database sets SKIP_ENV_VALIDATION=1) and closes either on stop.
@@ -3700,9 +3703,9 @@ GOTCHAS:
   visit, naming both groups. Mount each page you give - press cannot see routes.
 - login/register/resetPassword: true = <path>/login, <path>/register,
   <path>/reset-password; a string mounts it anywhere ('/login' for a site whose
-  sign-in is its own). login is true with auth unless false; the other two are
-  off until given. A panel path with a [segment] needs strings. A page at a url
-  the panel already has (its dashboard, a resource, security) throws at
+  sign-in is its own). login is true with auth unless false; register and
+  resetPassword are off until given. A panel path with a [segment] needs strings. A page at a url
+  the panel already has (its dashboard, a resource, security, profile) throws at
   definePanel.
 - DISABLEDPATHS: Better Auth answers each way in over HTTP too, and
   signInLimit never counts those. Disable each one the panel has a page for
@@ -3721,6 +3724,11 @@ MORE PAGES, one line each, each OPTIONAL:
   src/app/admin/(auth)/register/page.tsx         export default panel.Register
   src/app/admin/(auth)/reset-password/page.tsx   export default panel.ResetPassword
   src/app/admin/(panel)/security/page.tsx        export default panel.Security   (INSIDE the panel; two-factor + passkeys)
+  src/app/admin/(panel)/profile/page.tsx         export default panel.Profile    (INSIDE the panel; NEEDS profile: true)
+  profile: true: the signed-in visitor's own name and password, linked from the
+  user menu; without it the page is a 404. Changing the password asks for the
+  current one and ends their other sessions. The email is read-only until
+  betterAuth({ user: { changeEmail: { enabled: true } } }).
 
 GUARDS for a route's middleware.ts - export default panel.guest / panel.auth:
   panel.guest  signed in -> redirected to the safe ?to, else the panel; others pass.

@@ -1,7 +1,7 @@
 // A panel's sign-in pages, for one with an `auth`. Login,
 // Register and ResetPassword are mounted outside the panel - a visitor not
 // signed in has no panel to be in - and drawn in the theme's Bare frame.
-// Security is inside it, behind its guard.
+// Security and Profile are inside it, behind its guard.
 
 import { Suspense } from 'react'
 import type { ReactNode } from 'react'
@@ -10,6 +10,7 @@ import { isRedirectSignal, redirect } from '@rsc-kit/core/redirect'
 import { connection } from '@rsc-kit/core/request'
 import {
   addPasskey,
+  changePassword,
   confirmTwoFactor,
   disableTwoFactor,
   enableTwoFactor,
@@ -22,6 +23,7 @@ import {
   signInWithPasskey,
   signInWithPassword,
   signInWithProvider,
+  updateProfile,
   verifyTwoFactor,
 } from '../auth/actions.js'
 import { hasSecurity } from '../auth/contract.js'
@@ -294,6 +296,33 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words, fix
     )
   }
 
+  async function ProfileBody({ params }: Params) {
+    const base = await baseOf(params)
+
+    await enter(base)
+
+    const profile = auth?.profile ?? notFound()
+    const user = (await auth!.user()) ?? notFound()
+    const messages = await words(base)
+    const Profile = theme.Profile!
+
+    return (
+      <theme.Page title={messages.profile} description={messages.profileDescription} messages={messages}>
+        <Profile
+          user={{
+            name: user.name,
+            ...(user.email ? { email: user.email } : {}),
+            ...(user.image ? { avatar: user.image } : {}),
+          }}
+          save={updateProfile.bind(null, base)}
+          email={profile.changeEmail !== undefined}
+          {...((await profile.password?.has()) ? { password: changePassword.bind(null, base) } : {})}
+          messages={messages}
+        />
+      </theme.Page>
+    )
+  }
+
   /**
    * A sign-in page. Only what the request changes waits for it - where to go
    * back to, an error, what this browser used last - so the frame, the heading
@@ -401,5 +430,7 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words, fix
     ),
     /** Two-factor and passkeys, mounted inside the panel as src/app/admin/security/page.tsx. */
     Security: waiting(SecurityBody),
+    /** The visitor's own account, mounted inside the panel as src/app/admin/profile/page.tsx, with `profile: true`. */
+    Profile: waiting(ProfileBody),
   }
 }

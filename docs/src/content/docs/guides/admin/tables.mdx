@@ -347,23 +347,27 @@ anyway, it is refused.
 should go - a viewer who only looks, a member who edits but does not delete:
 
 ```ts
+import { currentUser } from '@/lib/auth'
+
+const isOwner = async () => (await currentUser())?.role === 'owner'
+
 export const invoices = defineResource<Invoice>()({
   name: 'invoices',
   // ...
   can: {
-    create: ({ user }) => user.role !== 'viewer',
-    update: ({ user }) => user.role !== 'viewer',
-    delete: ({ user }) => user.role === 'owner',
+    create: async () => (await currentUser())?.role !== 'viewer',
+    update: async () => (await currentUser())?.role !== 'viewer',
+    delete: isOwner,
   },
   bulkActions: [
-    { name: 'void', label: 'Void', destructive: true, can: ({ user }) => user.role === 'owner', run: voidAll },
+    { name: 'void', label: 'Void', destructive: true, can: isOwner, run: voidAll },
   ],
 })
 ```
 
-Each is `true`, `false` or a function of the visitor's context - what the
-source is given, so the tenant and whatever `visitor` resolved - and one left
-out is allowed. What a visitor may not do is not drawn: no **New** button, no
+Each is `true`, `false` or a function, given the tenant the visitor is working
+in as `{ tenant }`; who they are comes from your own session. One left out is
+allowed. What a visitor may not do is not drawn: no **New** button, no
 edit link, no Delete in the bulk menu, no bulk action whose own `can` says no.
 An edit page they may not use is a 404, and so is the new page.
 

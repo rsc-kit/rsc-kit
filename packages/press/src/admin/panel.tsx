@@ -86,7 +86,7 @@ import type { ListSearch, PluginsSearch } from './url.js'
 import { cursorHref } from './url.js'
 import { authPages, Meanwhile } from './auth-pages.js'
 import { checkPages, hasSecurity } from '../auth/contract.js'
-import type { SignInLimit, SignInPages, SignInSetup } from '../auth/contract.js'
+import type { SignInLimit, SignInPages, SignInSetup, WaysIn } from '../auth/contract.js'
 import { fromBetterAuth, isBetterAuth } from '../auth/better-auth.js'
 import type { BetterAuthInstance, SignInMethod } from '../auth/better-auth.js'
 import { builtInLimit } from '../auth/limit.js'
@@ -154,6 +154,13 @@ export interface PanelDefinition<Register extends FormSchema = FormSchema, Profi
   register?: string | boolean
   /** Where the app mounted panel.ResetPassword: `true` for '<path>/reset-password'. Leave it out for no reset page. */
   resetPassword?: string | boolean
+  /**
+   * The app mounted panel.Profile, as src/app/admin/profile/page.tsx: the
+   * visitor changes their own name and password there - and their email, with
+   * betterAuth({ user: { changeEmail: { enabled: true } } }) - and the user
+   * menu links to it. Needs auth.
+   */
+  profile?: boolean
   /** Ways in Better Auth has on that this panel leaves out: ['passkeys']. */
   signInExcept?: SignInMethod[]
   /**
@@ -298,8 +305,18 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
       `[press] definePanel's auth is the app's betterAuth() instance; a panel signed in some other way leaves auth out and gives authorize, user and signOut`,
     )
 
+  if (!handed && definition.profile)
+    throw new Error(
+      `[press] definePanel's profile page changes the account its auth signs in: give auth too, or a page of your own in nav`,
+    )
+
+  const { profile: account, ...ways } = handed
+    ? fromBetterAuth(handed, pages, definition.signInExcept, definition.signInLimit !== undefined)
+    : ({} as WaysIn)
   const auth: SignInSetup | null = handed && {
-    ...fromBetterAuth(handed, pages, definition.signInExcept, definition.signInLimit !== undefined),
+    ...ways,
+    // Off, its actions are refused too: nothing the app did not mount is reachable.
+    ...(definition.profile && account ? { profile: account } : {}),
     pages,
     ...(definition.signInLimit ? { limit: limitOf(definition.signInLimit) } : {}),
   }
@@ -432,7 +449,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
           ? 'the dashboard'
           : names.includes(first)
             ? `the ${first} resource`
-            : ['security', 'tenant', 'plugins'].includes(first)
+            : ['security', 'profile', 'tenant', 'plugins'].includes(first)
               ? `the panel's ${first} page`
               : null
 
@@ -447,6 +464,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
       ...(pages.register ? (['SignUp'] as const) : []),
       ...(pages.resetPassword ? (['PasswordReset'] as const) : []),
       ...(hasSecurity(auth) ? (['Security'] as const) : []),
+      ...(auth.profile ? (['Profile'] as const) : []),
     ]
     const missing = needed.filter((name) => typeof theme[name] !== 'function' && typeof theme[name] !== 'object')
 
@@ -473,6 +491,11 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   if (hasSecurity(auth) && names.includes('security'))
     throw new Error(
       `[press] a panel signing in with passkeys or two-factor has its security page at ${path}/security, so no resource may be named security`,
+    )
+
+  if (auth?.profile && names.includes('profile'))
+    throw new Error(
+      `[press] a panel with profile has the visitor's own page at ${path}/profile, so no resource may be named profile`,
     )
 
   const pluginNames = plugins.map((plugin) => plugin.name)
@@ -771,6 +794,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     }
 
     if (params.resource === undefined && !hasSecurity(auth) && (await at(to(base, 'security')))) notFound()
+    if (params.resource === undefined && auth && !auth.profile && (await at(to(base, 'profile')))) notFound()
 
     if (params.resource === undefined) return
 
@@ -978,6 +1002,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         user={user}
         messages={messages}
         {...(signOutOf ? { signOut: signOut.bind(null, base) } : {})}
+        {...(auth?.profile ? { profile: { href: to(base, 'profile'), label: messages.profile } } : {})}
         {...(hasSecurity(auth) ? { security: { href: to(base, 'security'), label: messages.security } } : {})}
       />
     )
@@ -1039,6 +1064,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
           ...(installs ? { plugins: messages.plugins } : {}),
           ...(tenancy?.profile ? { tenant: tenancy.profile.title ?? messages.tenantProfile } : {}),
           ...(hasSecurity(auth) ? { security: messages.security } : {}),
+          ...(auth?.profile ? { profile: messages.profile } : {}),
           // A link under the panel names its page: Admin / Settings.
           ...Object.fromEntries(
             links.filter((link) => !outside(link.href)).map((link) => [link.href.split('/')[0]!, link.label]),

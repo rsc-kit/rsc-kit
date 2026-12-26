@@ -27,6 +27,8 @@ To sign in to a build on this machine, set `BETTER_AUTH_URL` in `.env` to
     src/admin/uploads.ts      where uploaded photos are kept
     src/app/admin/            the panel's pages, one line each
     src/app/page.tsx          the shop's front page
+    src/components/           what it is drawn with: shadcn/ui, to add to
+    public/shop/              the sample products' pictures
     src/lib/database/         the database, its schema and the sample data
     database/migrations/      the SQL, written by db:generate
 
@@ -35,6 +37,7 @@ To sign in to a build on this machine, set `BETTER_AUTH_URL` in `.env` to
 - **Products**: a photo, sections, a field required only when another is on, filters, bulk publish, duplicate and CSV export.
 - **Categories**: searched and sorted in the browser, and created in a sheet.
 - **Orders**: a list of lines in the form, and Ship, which asks for a tracking number first.
+- **Profile**, in the menu at the bottom of the sidebar: your own name and password.
 - **Users**: three roles. Add a viewer, sign in as them, and the buttons are gone.
 
 ## Adding a screen
@@ -44,8 +47,8 @@ To sign in to a build on this machine, set `BETTER_AUTH_URL` in `.env` to
 2. Copy a file in `src/admin/resources/` and change its columns and form.
 3. Add it to `resources` in `src/admin/panel.ts`.
 
-Starting on your own? Delete the sample's resources, its tables, the plugin
-and `seed.ts`.
+Starting on your own? Delete the sample's resources, its tables, the plugin,
+`public/shop` and `seed.ts`.
 
 ## Deploying
 

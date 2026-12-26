@@ -7,8 +7,7 @@ sidebar:
 
 import CodeFromFile from "@/components/CodeFromFile.astro";
 
-There is no scaffolding command. An app is a Vite project with one plugin and
-one request handler, so this is the whole of it.
+Start a new app with one command, or add rsc-kit to a Vite project you have.
 
 ## Create an app
 
@@ -41,6 +40,7 @@ bun create rsc-kit@latest my-app --host=bun --compiler=oxc --tailwind
 | `--env`, `--no-env` | Typed environment variables. |
 | `--db=sqlite\|postgres\|none` | A database, through Drizzle. Bun and Node. Off by default. |
 | `--auth`, `--no-auth` | Better Auth, in that database. Needs `--db`. See below. |
+| `--press` | A finished admin app instead. See below. |
 | `--pwa`, `--no-pwa` | Installable: offline, a manifest and starter icons. Off by default. |
 | `--csp`, `--no-csp` | A [Content Security Policy](/guides/content-security-policy) on every page. On by default. |
 | `--shadcn` | shadcn/ui, set up for RSC. Needs Tailwind. See below. |
@@ -96,6 +96,21 @@ that has them made.
 
 Neither is set up for Cloudflare Workers, or by `rsc-kit init` in an app you
 already have.
+
+### With an admin panel
+
+```sh
+bun create rsc-kit@latest my-admin --press
+```
+
+A small shop, already working: a public page, an
+[admin panel](/guides/admin/) at `/admin`, SQLite, Better Auth, three roles
+and sample data. The command makes the first admin and prints the password
+once. `ADMIN_PASSWORD` in the environment sets it instead.
+
+It asks nothing and runs on Bun, or on Node with `--host=node`. It brings its
+own database, sign-in, Tailwind and Zod, so a flag that says otherwise is
+refused.
 
 The rest of this page is for adding rsc-kit to an app you already have.
 

@@ -1,10 +1,10 @@
 'use server'
 
-// The sign-in pages' actions, and the security page's. Each asks the app's
+// The sign-in pages' actions, and the security and profile pages'. Each asks the app's
 // betterAuth() instance and says what it answered in the panel's words.
 //
 // The sign-in actions are public - nobody is signed in yet - and bound to the
-// login page's path, which names the panel. The security page's are the
+// login page's path, which names the panel. The other two pages' are the
 // panel's own: its authorize, signed in included, runs first on every call.
 
 import { fieldErrors, formData, refuse } from '@rsc-kit/core/action'
@@ -441,4 +441,78 @@ export const removePasskey = securing
     await keys.remove(id)
     await flash((await panel.messages(panel.params)).passkeyRemoved)
     redirect(`${at}/security` as never)
+  })
+
+// ── The profile page ───────────────────────────────────────────────────────
+
+/** The visitor's name, and their email where Better Auth lets people change it. */
+export const updateProfile = securing
+  .args(args('string'))
+  .input(formData)
+  .handler(async ({ args: [at], input: form, ctx: { panel } }) => {
+    const profile = panel.auth.profile
+
+    if (!profile) notAllowed('[press] not allowed')
+
+    const messages = await panel.messages(panel.params)
+    const name = text(form, 'name').trim()
+    const email = text(form, 'email').trim().toLowerCase()
+    const errors: Record<string, string> = {}
+
+    if (!name) errors.name = messages.required
+    if (profile.changeEmail && !/^[^\s@]+@[^\s@]+$/.test(email)) errors.email = messages.invalidEmail
+    if (Object.keys(errors).length > 0) fieldErrors(errors)
+
+    const user = await panel.auth.user()
+
+    // First: refused, nothing is saved. Better Auth throws on the email it already has.
+    const moving = profile.changeEmail !== undefined && email !== user?.email?.toLowerCase()
+
+    if (moving) {
+      const answer = await profile.changeEmail!(email, `${at}/profile`)
+
+      if (refused(answer)) say(messages, answer)
+    }
+
+    const answer = await profile.update({ name })
+
+    if (refused(answer)) say(messages, answer)
+
+    await flash(moving ? messages.emailChangeAsked : messages.profileSaved)
+    // The sidebar shows the name, in the layout.
+    revalidate('all' as never)
+    redirect(`${at}/profile` as never)
+  })
+
+/** A new password, for one who knows the old: the visitor's other sessions are signed out. */
+export const changePassword = securing
+  .args(args('string'))
+  .input(formData)
+  .handler(async ({ args: [at], input: form, ctx: { panel } }) => {
+    const password = panel.auth.profile?.password
+
+    if (!password) notAllowed('[press] not allowed')
+
+    const messages = await panel.messages(panel.params)
+    const current = text(form, 'password')
+    const next = text(form, 'newPassword')
+    const errors: Record<string, string> = {}
+
+    if (!current) errors.password = messages.required
+    if (!next) errors.newPassword = messages.required
+    else if (next !== text(form, 'confirm')) errors.confirm = messages.passwordsDiffer
+    if (Object.keys(errors).length > 0) fieldErrors(errors)
+
+    const answer = await password.change({ current, next })
+
+    if (refused(answer)) {
+      // About the new one, where SAID puts them under the only password a form has.
+      if (answer.error === 'password-too-short') fieldErrors({ newPassword: messages.passwordTooShort })
+      if (answer.error === 'password-too-long') fieldErrors({ newPassword: messages.passwordTooLong })
+
+      say(messages, answer)
+    }
+
+    await flash(messages.passwordChanged)
+    redirect(`${at}/profile` as never)
   })

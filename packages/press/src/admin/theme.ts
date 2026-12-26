@@ -102,6 +102,8 @@ export interface AdminTheme {
   ProviderIcon?: ComponentType<ProviderIconProps>
   /** The signed-in visitor's two-factor and passkeys, on the panel's security page. */
   Security?: ComponentType<SecurityProps>
+  /** The signed-in visitor's own name, email and password, for a panel with `profile`. */
+  Profile?: ComponentType<ProfileProps>
 }
 
 /** What a theme's own words are, for this visit: every component is handed them but Loading. */
@@ -192,6 +194,8 @@ export interface UserMenuProps extends Worded {
   signOut?: () => Promise<unknown>
   /** A link to the security page, in a panel that signs in with passkeys or two-factor. */
   security?: { href: string; label: string }
+  /** A link to the profile page, in a panel with one. */
+  profile?: { href: string; label: string }
 }
 
 export interface CellProps extends Worded {
@@ -514,6 +518,17 @@ export interface PasswordResetProps extends Worded {
   /** Posts email, for a link; or token, password and confirm. */
   action: Posted
   login: string
+}
+
+export interface ProfileProps extends Worded {
+  /** Who is signed in. */
+  user: PanelUser
+  /** Posts name, and email when there is `email`. */
+  save: Posted
+  /** Whether the email may be changed here. Shown and not editable when not. */
+  email: boolean
+  /** Posts password - the current one - newPassword and confirm. Left out for a visitor who has no password. */
+  password?: Posted
 }
 
 export interface SecurityProps extends Worded {

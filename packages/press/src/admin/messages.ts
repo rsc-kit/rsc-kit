@@ -145,6 +145,9 @@ export const english = {
   secretClear: 'Clear',
   /** The eye beside a password or a secret, for a screen reader: it shows what was typed. */
   showPassword: 'Show password',
+  /** The buttons beside a number, for a screen reader. */
+  increase: 'Increase',
+  decrease: 'Decrease',
 
   // What a form asks before a link, or signing out, loses what was typed.
   leaveUnsaved: 'Leave without saving?',
@@ -358,6 +361,19 @@ export const english = {
   passkeyUnnamed: 'Passkey',
   passkeyNotAdded: 'The passkey was not added.',
   signInAgain: 'Sign in again to change this: it has been a while since you did.',
+
+  // The profile page: the signed-in visitor's own name, email and password.
+  profile: 'Profile',
+  profileDescription: 'Your name, email and password.',
+  profileDetails: 'Your details',
+  profileDetailsDescription: 'How you are shown to the people you work with.',
+  profileSaved: 'Profile saved.',
+  /** Said the same when another account has the email, so the form cannot be used to find out. */
+  emailChangeAsked: 'Profile saved. If the new email needs confirming, a link is on its way.',
+  emailNotYours: 'You sign in with this. Ask an admin to change it.',
+  changePassword: 'Change password',
+  changePasswordDescription: 'You stay signed in here, and are signed out everywhere else.',
+  passwordChanged: 'Your password was changed.',
 }
 
 /** Every word a panel draws; `english` is the whole set, and what a panel's `messages` are merged over. */

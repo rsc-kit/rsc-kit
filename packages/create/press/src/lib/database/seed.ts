@@ -55,6 +55,7 @@ async function seed() {
         featured,
         stock: count,
         categoryId: category!.id,
+        photo: `/shop/${name.toLowerCase().replaceAll(' ', '-')}.svg`,
         description: featured ? `${name}, one of the shop’s favourites.` : null,
         createdAt: daysAgo(60 - index * 4),
       })),

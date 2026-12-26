@@ -19,6 +19,7 @@ import { Textarea } from './components/ui/textarea.js'
 // navigation waits for them in its transition rather than showing a fallback.
 const SelectControl = lazy(() => import('./field-select.js').then((module) => ({ default: module.SelectControl })))
 const SwitchControl = lazy(() => import('./field-switch.js').then((module) => ({ default: module.SwitchControl })))
+const NumberControl = lazy(() => import('./field-number.js').then((module) => ({ default: module.NumberControl })))
 const BlocksField = lazy(() => import('./field-blocks.js').then((module) => ({ default: module.BlocksField })))
 const FileControl = lazy(() => import('./field-file.js').then((module) => ({ default: module.FileControl })))
 const SecretControl = lazy(() => import('./field-secret.js').then((module) => ({ default: module.SecretControl })))
@@ -419,16 +420,7 @@ function Control({ id, field, value, invalid }: { id: string; field: FieldSpec; 
     case 'select':
       return <SelectControl id={id} field={field} value={value} invalid={invalid} />
     case 'number':
-      return (
-        <Input
-          {...shared}
-          type="number"
-          min={field.min}
-          max={field.max}
-          step={field.step ?? 'any'}
-          defaultValue={value === undefined || value === null ? '' : String(value)}
-        />
-      )
+      return <NumberControl id={id} field={field} value={value} invalid={invalid} />
     case 'email':
       return <Input {...shared} {...lengths} type="email" defaultValue={String(value ?? '')} />
     case 'date':

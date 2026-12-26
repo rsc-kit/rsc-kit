@@ -4,6 +4,7 @@ import type { Metadata } from '@rsc-kit/core/metadata'
 
 export const metadata: Metadata = {
   title: { template: '%s · __NAME__', default: '__NAME__' },
+  icons: '/favicon.svg',
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {

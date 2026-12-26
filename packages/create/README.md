@@ -26,6 +26,7 @@ bun create rsc-kit@latest my-app --host=bun --compiler=oxc --tailwind --yes
 | `--env`, `--no-env` | Typed environment variables |
 | `--db=sqlite\|postgres\|none` | A database, through Drizzle. Bun and Node |
 | `--auth`, `--no-auth` | Better Auth, in that database. Needs `--db` |
+| `--press` | A finished admin app: SQLite, Better Auth, roles, sample data. Bun and Node |
 | `--pwa`, `--no-pwa` | Installable: offline, a manifest, starter icons (off by default) |
 | `--csp`, `--no-csp` | A Content-Security-Policy on every page (on by default) |
 | `--source-dir=<dir>` | Where `app/` lives (default `src`) |

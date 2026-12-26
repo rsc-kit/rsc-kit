@@ -36,6 +36,9 @@ export const uploads: Storage = {
     return `/uploads/${name}`
   },
   async remove(url) {
+    // The sample's own pictures are in public/, and stay there.
+    if (!url.startsWith('/uploads/')) return
+
     await unlink(join(UPLOADS, url.slice('/uploads/'.length)))
   },
 }

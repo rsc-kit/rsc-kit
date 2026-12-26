@@ -38,6 +38,7 @@ export type {
   SignUpProps,
   TwoFactorChallengeProps,
   PluginReview,
+  ProfileProps,
   PageProps,
   PluginsProps,
   ShellProps,

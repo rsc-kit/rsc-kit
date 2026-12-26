@@ -135,6 +135,7 @@ export function fromBetterAuth(
     emailAndPassword?: { enabled?: boolean; disableSignUp?: boolean; sendResetPassword?: unknown }
     socialProviders?: Record<string, unknown>
     disabledPaths?: readonly string[]
+    user?: { changeEmail?: { enabled?: boolean } }
   }
   const plugins = (settings.plugins ?? []).map((plugin) => plugin.id)
   const off = new Set(except)
@@ -217,6 +218,49 @@ export function fromBetterAuth(
       return user ? { name: user.name, email: user.email ?? null, image: user.image ?? null } : null
     },
     signOut: async () => void (await call('signOut')),
+    profile: {
+      update: async ({ name }): Promise<Done> => {
+        const answer = await asked(() => call('updateUser', { body: { name } }), 'sign-in-again')
+
+        return refused(answer) ? answer : undefined
+      },
+      ...(settings.user?.changeEmail?.enabled
+        ? {
+            // Answered the same for an email another account has: Better Auth does not say whose is taken.
+            changeEmail: async (newEmail: string, callbackURL: string): Promise<Done> => {
+              const answer = await asked(
+                () => call('changeEmail', { body: { newEmail, callbackURL } }),
+                'invalid-email',
+                SENSITIVE,
+              )
+
+              return refused(answer) ? answer : undefined
+            },
+          }
+        : {}),
+      ...(password
+        ? {
+            password: {
+              has: async () =>
+                (await call<{ providerId?: string }[]>('listUserAccounts')).some(
+                  (account) => account.providerId === 'credential',
+                ),
+              change: async ({ current, next }: { current: string; next: string }): Promise<Done> => {
+                const answer = await asked(
+                  () =>
+                    call('changePassword', {
+                      body: { currentPassword: current, newPassword: next, revokeOtherSessions: true },
+                    }),
+                  'wrong-password',
+                  { ...PASSWORD_CODES, ...SENSITIVE },
+                )
+
+                return refused(answer) ? answer : undefined
+              },
+            },
+          }
+        : {}),
+    },
     ...(last
       ? {
           lastUsed: async () => {

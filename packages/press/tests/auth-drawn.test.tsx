@@ -12,8 +12,9 @@ import { rscKitCookies } from '@rsc-kit/core/better-auth'
 import { shadcn } from '../src/shadcn/index'
 import { definePanel } from '../src/admin/panel'
 import { english } from '../src/admin/messages'
-import { SignIn, SignInPage, SignUp, TwoFactorChallenge } from '../src/shadcn/auth'
+import { Profile, SignIn, SignInPage, SignUp, TwoFactorChallenge } from '../src/shadcn/auth'
 import { Bare, BareProviders } from '../src/shadcn/pages'
+import { NumberInput } from '../src/shadcn/components/ui/number-input'
 import { ProviderIcon } from '../src/shadcn/provider-icons'
 
 const html = (node: ReactNode) =>
@@ -57,6 +58,9 @@ describe('the sign-in pages', () => {
     const page = await html(<TwoFactorChallenge to={null} action={action} restart="/login" messages={english} />)
 
     expect(inputNamed(page, 'trust')).toContain('type="checkbox"')
+    // The code is a box per digit once JavaScript runs; until then it posts from one input under its name.
+    expect(inputNamed(page, 'code').toLowerCase()).toContain('autocomplete="one-time-code"')
+    expect(page).not.toContain('data-slot="code-input"')
   })
 })
 
@@ -227,4 +231,60 @@ describe('Bare', () => {
     expect(own).not.toContain('<main')
     expect(shadcn).toContain('<main class="mx-auto flex min-h-svh')
   })
+})
+
+describe('the profile page', () => {
+  const draw = (more: { email?: boolean; password?: typeof action } = {}) =>
+    html(
+      <Profile
+        user={{ name: 'Ada', email: 'ada@press.test' }}
+        save={action}
+        email={more.email ?? false}
+        {...(more.password ? { password: more.password } : {})}
+        messages={english}
+      />,
+    )
+
+  test('shows an email that cannot be changed, and no password form for a visitor with none', async () => {
+    const page = await draw()
+
+    expect(inputNamed(page, 'name')).toContain('value="Ada"')
+    expect(inputNamed(page, 'email').toLowerCase()).toContain('readonly')
+    expect(page).toContain(english.emailNotYours)
+    expect(page).not.toContain(english.changePassword)
+  })
+
+  test('takes a new email and a new password where it may', async () => {
+    const page = await draw({ email: true, password: action })
+
+    expect(inputNamed(page, 'email').toLowerCase()).not.toContain('readonly')
+
+    for (const [name, complete] of [
+      ['password', 'current-password'],
+      ['newPassword', 'new-password'],
+      ['confirm', 'new-password'],
+    ]) {
+      expect(inputNamed(page, name!)).toContain('type="password"')
+      expect(inputNamed(page, name!).toLowerCase()).toContain(`autocomplete="${complete}"`)
+    }
+  })
+})
+
+test('a number is a plain number input until JavaScript runs, so the form posts it without', async () => {
+  const page = await html(
+    <NumberInput
+      name="price"
+      defaultValue="10.5"
+      min={0}
+      locale="de"
+      increaseLabel="Mehr"
+      decreaseLabel="Weniger"
+      required
+    />,
+  )
+
+  expect(page.match(/<input/g)).toHaveLength(1)
+  expect(inputNamed(page, 'price')).toContain('type="number"')
+  expect(inputNamed(page, 'price')).toContain('step="any"')
+  expect(inputNamed(page, 'price')).toContain('value="10.5"')
 })

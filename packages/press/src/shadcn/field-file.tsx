@@ -1,14 +1,16 @@
 'use client'
 
 import { useContext, useEffect, useRef, useState } from 'react'
-import { FileIcon } from 'lucide-react'
+import { FileIcon, LinkIcon } from 'lucide-react'
+import { cn } from 'cn'
 import type { Field as FieldSpec } from '../resource.js'
 import { fileName, sizeOf } from '../uploads.js'
 import { Button } from './components/ui/button.js'
 import { Input } from './components/ui/input.js'
 import { format } from '../admin/messages.js'
 import { useMessages } from './messages.js'
-import { BlockKind, sendDirect, UploadRefused, Uploads } from './upload.js'
+import { InputGroup, InputGroupAddon, inputGroupControlClassName } from './components/ui/input-group.js'
+import { BlockKind, fetchFrom, sendDirect, UploadRefused, Uploads } from './upload.js'
 
 /**
  * A file or image field: what it holds now, and a file input to replace it.
@@ -23,6 +25,9 @@ import { BlockKind, sendDirect, UploadRefused, Uploads } from './upload.js'
  * is not posted; until it is there, or if it fails, the same validity keeps
  * the form from being sent without it. Before this has run - or with no
  * JavaScript - it is an ordinary file input, and the file comes with the form.
+ *
+ * A `fromUrl` field has a box for an address too. The server fetches the file
+ * and this puts it in the file input, so from there it is a chosen one.
  */
 export function FileControl({
   id,
@@ -39,6 +44,8 @@ export function FileControl({
   const [preview, setPreview] = useState<string | null>(null)
   const [token, setToken] = useState('')
   const [status, setStatus] = useState<{ failed: boolean; text: string } | null>(null)
+  const [address, setAddress] = useState<string | null>(null)
+  const picker = useRef<HTMLInputElement>(null)
   const sending = useRef<AbortController | null>(null)
   const uploads = useContext(Uploads)
   const block = useContext(BlockKind)
@@ -92,6 +99,37 @@ export function FileControl({
     }
   }
 
+  const take = async (from: string) => {
+    const input = picker.current!
+    const before = input.validity.customError ? input.validationMessage : ''
+    const controller = new AbortController()
+
+    sending.current = controller
+    setStatus({ failed: false, text: messages.fetchingAddress })
+    refuse(input, messages.uploadUnfinished)
+
+    try {
+      const file = await fetchFrom(uploads!, { field: field.name, block, address: from }, messages.addressNotFetched)
+
+      if (controller.signal.aborted) return
+
+      const held = new DataTransfer()
+
+      held.items.add(file)
+      input.files = held.files
+      setAddress(null)
+      // As if it had been chosen: the same checks, preview and upload.
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    } catch (error) {
+      if (controller.signal.aborted) return
+      if (!(error instanceof UploadRefused)) console.error(error)
+
+      // What the field had is as it was, so the form may still be saved with it.
+      refuse(input, before)
+      setStatus({ failed: true, text: error instanceof UploadRefused ? error.message : messages.addressNotFetched })
+    }
+  }
+
   const choose = (event: React.ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget
     const file = input.files?.[0]
@@ -109,6 +147,7 @@ export function FileControl({
     if (file && field.direct && uploads && input.validity.valid) void send(input, file)
   }
 
+  const busy = status !== null && !status.failed
   const shown = preview ?? (kept || null)
 
   return (
@@ -129,6 +168,7 @@ export function FileControl({
       )}
       <div className="flex items-center gap-2">
         <Input
+          ref={picker}
           id={id}
           name={token ? undefined : field.name}
           type="file"
@@ -142,7 +182,49 @@ export function FileControl({
             {messages.remove}
           </Button>
         )}
+        {field.fromUrl && uploads?.fetch && address === null && (
+          <Button type="button" variant="outline" disabled={busy} onClick={() => setAddress('')}>
+            <LinkIcon data-icon="inline-start" />
+            {messages.fromAddress}
+          </Button>
+        )}
       </div>
+      {address !== null && (
+        <InputGroup>
+          {/* No name, so it is not posted; not a url input, whose own check would keep the form from being sent. */}
+          <Input
+            autoFocus
+            inputMode="url"
+            autoComplete="off"
+            aria-label={messages.fileAddress}
+            placeholder="https://"
+            value={address}
+            disabled={busy}
+            data-slot="input-group-control"
+            className={cn(inputGroupControlClassName, 'h-full')}
+            onChange={(event) => setAddress(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setAddress(null)
+              if (event.key !== 'Enter') return
+
+              // It fetches; it does not save the form.
+              event.preventDefault()
+              if (address.trim()) void take(address)
+            }}
+          />
+          <InputGroupAddon align="inline-end">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy || !address.trim()}
+              onClick={() => void take(address)}
+            >
+              {messages.fetchAddress}
+            </Button>
+          </InputGroupAddon>
+        </InputGroup>
+      )}
       {/* Once the form has shown the same refusal under the field, once is enough. */}
       {status && !(status.failed && invalid) && (
         <p role="status" className={status.failed ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>

@@ -1029,6 +1029,11 @@ const FACTS: Fact[] = [
     guide: /\*\*Copy only the file you checked\.\*\*/,
   },
   {
+    fact: 'fromUrl: true on a press file field takes a pasted address, fetched by the server from public https addresses only, in panel forms and not public ones',
+    recipe: /UPLOADS FROM AN ADDRESS: fromUrl: true/,
+    guide: /`fromUrl: true` lets someone paste the address of a file/,
+  },
+  {
     fact: 'claim checks an object with acceptsStored(accept, blob) and copies it inside the bucket, not with Bun.s3.write',
     recipe: /acceptsStored\(accept, blob\)[\s\S]*Copy INSIDE the bucket/,
     guide: /`acceptsStored\(accept, blob\)` reads\s+the first 64 bytes/,

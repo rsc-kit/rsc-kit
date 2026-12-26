@@ -6,7 +6,7 @@ import { flash } from '@rsc-kit/core/flash'
 import { redirect } from '@rsc-kit/core/redirect'
 import { revalidate } from '@rsc-kit/core/revalidate'
 import { digestOf, fetchManifest, newInstallation } from '../installable.js'
-import { args, choicesAsked, identityAsked, one, pressAction, uploadRequest } from '../actionClient.js'
+import { addressRequest, args, choicesAsked, identityAsked, one, pressAction, uploadRequest } from '../actionClient.js'
 import {
   contextOf,
   fieldsOfTenant,
@@ -52,6 +52,7 @@ import { OrganizationRefusal } from '../auth/organizations.js'
 import type { PanelVisit } from './registry.js'
 import type { StoredUpload } from '../resource.js'
 import { keepUpload, signUpload } from '../uploading.js'
+import { fetchUpload } from '../fetching.js'
 import { counted, format, lowered, nouns } from './messages.js'
 import type { Messages } from './messages.js'
 import { shownOnceIn } from '../shown.js'
@@ -347,6 +348,16 @@ export const signRecordUpload = onResource
     const { slot, scope, words } = await uploadAt(ctx, bound, input.field, input.block)
 
     return signUpload(slot, input, scope, words)
+  })
+
+/** The file at an address pasted into the form, for whoever may save it. */
+export const fetchRecordUpload = onResource
+  .args(args('string', 'string', 'string?'))
+  .input(addressRequest)
+  .handler(async ({ args: bound, input, ctx }) => {
+    const { slot, words } = await uploadAt(ctx, bound, input.field, input.block)
+
+    return fetchUpload(slot, input.address, words)
   })
 
 /** A custom field's upload, kept now: its editor shows it before the form is saved. */

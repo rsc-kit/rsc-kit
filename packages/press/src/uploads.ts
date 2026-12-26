@@ -103,6 +103,21 @@ export interface UploadActions {
   sign: (request: UploadRequest) => Promise<UploadResult<SignedUpload>>
   /** Keeps a custom field's file now rather than on save, and answers its url: `field`, `block`, and a `token` or a `file`. */
   keep: (form: FormData) => Promise<UploadResult<KeptUpload>>
+  /** The file at an address someone pasted, fetched by the server. Left out where no field of the form takes one. */
+  fetch?: (request: AddressRequest) => Promise<UploadResult<FetchedUpload>>
+}
+
+export interface AddressRequest {
+  /** As the form posts it: `cover`, or `content.2.image`. */
+  field: string
+  /** The kind of block it is in, where it is in one. */
+  block: string | null
+  address: string
+}
+
+export interface FetchedUpload {
+  file: Blob
+  name: string
 }
 
 export interface UploadRequest {

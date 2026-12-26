@@ -190,7 +190,7 @@ export const products = defineResource<Product>()({
       required: { when: 'featured' },
     },
     featured: { disabled: { when: 'status', is: 'archived' } },
-    photo: { type: 'image', storage: inlineStorage, maxSize: 1024 * 1024 },
+    photo: { type: 'image', storage: inlineStorage, maxSize: 1024 * 1024, fromUrl: true },
     tiers: {
       label: 'Volume prices',
       description: 'A lower price from a quantity up.',

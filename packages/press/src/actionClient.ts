@@ -3,7 +3,7 @@ import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema'
 import { WrittenError } from './resource.js'
 import type { ChoicesAsked } from './resource.js'
 import type { IdentityWays } from './auth/contract.js'
-import type { UploadRequest } from './uploads.js'
+import type { AddressRequest, UploadRequest } from './uploads.js'
 
 /**
  * Press's own action client. Every action press exports is built on it, and
@@ -88,6 +88,31 @@ export const uploadRequest: StandardSchemaV1<UploadRequest, UploadRequest> = {
 
       return fits
         ? { value: { field, block, name, type, size } as UploadRequest }
+        : { issues: [{ message: 'This page is out of date. Reload it and try again.' }] }
+    },
+  },
+}
+
+/** What a file's control sends to have an address fetched. */
+export const addressRequest: StandardSchemaV1<AddressRequest, AddressRequest> = {
+  '~standard': {
+    version: 1,
+    vendor: 'press',
+    validate: (value) => {
+      const {
+        field,
+        block = null,
+        address,
+      } = (typeof value === 'object' && value !== null ? value : {}) as Partial<AddressRequest>
+      const fits =
+        typeof field === 'string' &&
+        field.length <= 1024 &&
+        (block === null || typeof block === 'string') &&
+        typeof address === 'string' &&
+        address.length <= 4096
+
+      return fits
+        ? { value: { field, block, address } as AddressRequest }
         : { issues: [{ message: 'This page is out of date. Reload it and try again.' }] }
     },
   },

@@ -88,6 +88,17 @@ export async function sendDirect(
   return signed.token
 }
 
+/** The file at an address, as the browser would have it had it been chosen. */
+export async function fetchFrom(
+  uploads: UploadActions,
+  request: { field: string; block: string | null; address: string },
+  failed: string,
+): Promise<File> {
+  const { file, name } = answered(await uploads.fetch!(request), failed)
+
+  return new File([file], name, { type: file.type })
+}
+
 /** The file, kept now, and the url it is served from: a custom field's. */
 export async function uploadNow(uploads: UploadActions, chosen: Chosen): Promise<{ url: string }> {
   const token = await sendDirect(uploads, chosen)

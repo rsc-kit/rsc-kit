@@ -1,7 +1,8 @@
 import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { ActionValidationError } from '@rsc-kit/core/action'
-import { sniff, type Storage } from '@rsc-kit/press'
+import { sniff } from '@rsc-kit/core/file-type'
+import type { Storage } from '@rsc-kit/press'
 
 /** Where uploads are kept: beside the database, on a disk that outlives a deploy. */
 export const UPLOADS = resolve('storage/uploads')

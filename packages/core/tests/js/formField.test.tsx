@@ -754,6 +754,39 @@ describe('a field is checked when it is left, and error() says so', () => {
     expect(body).toBe('too short')
   })
 
+  test('moving within one field does not: a group of boxes, or a hidden input to the control drawn for it', async () => {
+    let seen: string | undefined
+
+    const host = await mount(
+      <Form action={async () => ({})} schema={schema as never}>
+        {({ error }) => {
+          seen = error('title')
+
+          return (
+            <>
+              <input type="checkbox" name="title" value="a" />
+              <input type="checkbox" name="title" value="b" />
+              <input aria-hidden="true" tabIndex={-1} name="title" defaultValue="" />
+              <span tabIndex={0} />
+            </>
+          )
+        }}
+      </Form>,
+    )
+
+    const [one, two, hidden] = Array.from(host.querySelectorAll('input'))
+    const FocusEventCtor = (window as never as { FocusEvent: typeof FocusEvent }).FocusEvent
+    const move = (from: Element, to: Element) =>
+      act(async () => void from.dispatchEvent(new FocusEventCtor('focusout', { bubbles: true, relatedTarget: to })))
+
+    await move(one!, two!)
+    await move(hidden!, host.querySelector('span')!)
+    expect(seen).toBeUndefined()
+
+    await move(two!, host.querySelector('span')!)
+    expect(seen).toBeDefined()
+  })
+
   test('leaving with something typed as the form goes away checks nothing', async () => {
     // A dialog closing on an outside click: the field had a value, focus
     // left the form, and by the time the check would run the form is gone.

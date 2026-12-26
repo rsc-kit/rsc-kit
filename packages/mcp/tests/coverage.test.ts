@@ -878,6 +878,11 @@ const FACTS: Fact[] = [
     guide: /### Picking several/,
   },
   {
+    fact: "type: 'checkboxes' draws several choices as boxes, every one in sight with select all, and an option's group is its heading there and in selects",
+    recipe: /CHECKBOXES: fields: \{ permissions: \{ type: 'checkboxes'[\s\S]*HEADINGS: an option's group/,
+    guide: /type: 'checkboxes'[\s\S]*A box beside\s+each heading ticks that group/,
+  },
+  {
     fact: 'an array of objects is a list field of rows added, ordered and removed, each row reading its own conditions, with no list, blocks or write-only field inside a row',
     recipe: /LIST: items: z\.array\(z\.object/,
     guide: /An array of objects is a list: rows the editor adds/,

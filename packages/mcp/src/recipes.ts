@@ -4082,6 +4082,11 @@ each pick posted under the name, saved as the array, [] when none; required
 only with .min(1). categoryIds: z.array(z.number().int()) with { relation:
 'categories' } picks several rows, each checked as a single relation's id is;
 col.relation('categoryIds', 'categories') shows the titles joined.
+CHECKBOXES: fields: { permissions: { type: 'checkboxes', options: [{ value,
+label, description?, group? }] } } draws an array of an enum (or a relation of
+50 rows or fewer) with every choice in sight and Select all, saved as the same
+array: permissions, scopes, events. HEADINGS: an option's group is the heading
+it is listed under, there and in any select, each with its own box here.
 UNIQUE: { picks: { fields: { productId: { relation: 'products', unique: true
 } } } } offers each value to one row: a row's select leaves out what the
 others picked, and a save sending it twice is refused under the later row

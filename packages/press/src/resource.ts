@@ -181,6 +181,7 @@ export type FieldType =
   | 'textarea'
   | 'number'
   | 'select'
+  | 'checkboxes'
   | 'toggle'
   | 'email'
   | 'tel'
@@ -359,6 +360,8 @@ export interface Option {
   label: string
   /** Under the label in the open list, in small print: what choosing it means. */
   description?: string
+  /** The heading it is listed under, 'Customers', in the list and in a checkboxes field. */
+  group?: string
   /**
    * Offered only while this holds: { when: 'country', is: 'de' }. The browser
    * leaves it out of the list, and a save that picks it anyway is refused.
@@ -1822,6 +1825,8 @@ function applied(override: FieldOverride | undefined): Partial<Field> {
   return {
     ...(override.relation ? { type: 'select' as FieldType } : {}),
     ...rest,
+    // Boxes to tick are several, for a schema that cannot say so.
+    ...(override.type === 'checkboxes' ? { multiple: true } : {}),
     // A secret is a write-only field drawn as one: never sent back, kept when left empty, never told.
     ...(override.type === 'secret' ? { writeOnly: true } : {}),
     ...(typeof required === 'boolean' ? { required } : required ? { required: false, requiredWhen: required } : {}),
@@ -1896,6 +1901,11 @@ function withSchemas(field: Field, override: FieldOverride | undefined): Field {
   if (field.layout !== undefined && field.type !== 'custom') {
     throw new Error(`[press] layout: 'full' is for a custom field, and ${field.name} is a ${field.type} field`)
   }
+
+  if (field.type === 'checkboxes' && !field.options && !field.relation)
+    throw new Error(
+      `[press] the checkboxes field ${field.name} needs options, a relation, or a schema that is an array of an enum`,
+    )
 
   moneyChecked(field)
 
@@ -2026,6 +2036,7 @@ const CHECKED_IN_BROWSER = new Set<FieldType>([
   'textarea',
   'number',
   'select',
+  'checkboxes',
   'toggle',
   'email',
   'tel',
@@ -2336,7 +2347,7 @@ function fieldsAs(json: JsonSchema | null, overrides: Overrides, vendor: string)
     const numeric = types.includes('number') || types.includes('integer')
     // required_if:type,business: shown for a business, and required then.
     const conditional = property['x-visible']
-    const final = override?.relation ? 'select' : (override?.type ?? type)
+    const final = override?.relation && override.type !== 'checkboxes' ? 'select' : (override?.type ?? type)
 
     const visible: Condition | undefined = conditional && {
       when: conditional.when,
@@ -2373,7 +2384,7 @@ function fieldsAs(json: JsonSchema | null, overrides: Overrides, vendor: string)
           ...(nullable ? { nullable: true } : {}),
           ...(property.writeOnly === true || inner.writeOnly === true ? { writeOnly: true } : {}),
           ...(options ? { options } : {}),
-          ...(numeric && final === 'select' ? { numeric: true } : {}),
+          ...(numeric && (final === 'select' || final === 'checkboxes') ? { numeric: true } : {}),
           // Checked for the type the field ends up as: a string made a textarea keeps its lengths, loses its pattern.
           ...constraintsOf(final, final === 'lines' ? (item ?? {}) : inner, types.includes('integer')),
           ...applied(override),
@@ -3171,9 +3182,12 @@ function unmet(
       refused[field.name] = [words.fillIn]
 
     // An option offered only under a condition, picked while it does not hold.
-    const picked = field.options?.find((option) => option.value === read(field.name))
+    const picks = field.multiple ? form.getAll(field.name).map(String) : [read(field.name)]
+    const withheld = field.options?.some(
+      (option) => option.visible && picks.includes(option.value) && !holds(option.visible, read),
+    )
 
-    if (picked?.visible && !holds(picked.visible, read)) refused[field.name] = [words.notAnOption]
+    if (withheld) refused[field.name] = [words.notAnOption]
   }
 
   return refused

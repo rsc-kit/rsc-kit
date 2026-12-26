@@ -634,6 +634,16 @@ An optional select starts on "None", which saves nothing.
 With more than 50 options, such as countries or time zones, the select is a
 field that searches them as the visitor types. So is a table's filter.
 
+An option with a `group` is listed under that heading, in every one of these:
+
+```ts
+options: [
+  { value: 'kingston', label: 'Kingston', group: 'Jamaica' },
+  { value: 'montego-bay', label: 'Montego Bay', group: 'Jamaica' },
+  { value: 'bridgetown', label: 'Bridgetown', group: 'Barbados' },
+],
+```
+
 ### Picking several
 
 An array of an enum is a select the editor picks any number from:
@@ -645,6 +655,28 @@ form: z.object({ tags: z.array(z.enum(['new', 'sale', 'gift'])) }),
 The trigger lists what is picked ("New, Sale"), the save gets the array, and
 nothing picked saves `[]` - an empty array is an answer, so the field is only
 asked for when the schema wants at least one: `.min(1)`.
+
+When the editor should read every choice before picking - permissions, the
+events to be told of - draw it as checkboxes:
+
+```ts
+form: z.object({ permissions: z.array(z.enum(['orders.view', 'orders.edit', 'files.view'])).min(1) }),
+fields: {
+  permissions: {
+    type: 'checkboxes',
+    options: [
+      { value: 'orders.view', label: 'View orders', group: 'Orders' },
+      { value: 'orders.edit', label: 'Edit orders', group: 'Orders', description: 'Create and cancel them too.' },
+      { value: 'files.view', label: 'View files', group: 'Files' },
+    ],
+  },
+},
+```
+
+Every option is shown with its description, under its `group`. A box beside
+each heading ticks that group, and one over them all ticks everything. The save
+gets the same array. It works for a `relation` as well; one with more than 50
+rows is searched instead, as below.
 
 An array of ids with a `relation` picks several rows of another resource -
 the categories a product is in:

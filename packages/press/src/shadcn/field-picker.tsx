@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { FetchChoices, Option } from '../resource.js'
+import { groupsOf } from '../options.js'
 import { format } from '../admin/messages.js'
 import type { Messages } from '../admin/messages.js'
 import { Choice } from './choice.js'
@@ -9,9 +10,12 @@ import {
   ComboboxChip,
   ComboboxChips,
   ComboboxChipsInput,
+  ComboboxCollection,
   ComboboxContent,
+  ComboboxGroup,
   ComboboxInput,
   ComboboxItem,
+  ComboboxLabel,
   ComboboxList,
   ComboboxStatus,
 } from './components/ui/combobox.js'
@@ -56,7 +60,7 @@ export function Picker({
 
   return (
     <Combobox
-      items={items}
+      items={listed(items)}
       filter={null}
       value={value === '' ? null : (known.get(value) ?? null)}
       onValueChange={(next: Option | null) => onPick(next)}
@@ -96,7 +100,7 @@ export function MultiplePicker({
   return (
     <Combobox
       multiple
-      items={items}
+      items={listed(items)}
       filter={null}
       value={value.flatMap((pick) => known.get(pick) ?? [])}
       onValueChange={(next: Option[]) => onPick(next)}
@@ -129,15 +133,38 @@ export function MultiplePicker({
   )
 }
 
+/** Options under one heading, the shape the combobox reads groups in. */
+interface Listed {
+  value: string
+  items: Option[]
+}
+
+/** The options as they are, or under their headings where they have some. */
+const listed = (options: Option[]): Option[] | Listed[] =>
+  options.some((option) => option.group)
+    ? groupsOf(options).map(({ label, options: items }) => ({ value: label ?? '', items }))
+    : options
+
+const item = (option: Option) => (
+  <ComboboxItem key={option.value} value={option}>
+    <Choice option={option} />
+  </ComboboxItem>
+)
+
 function Found({ status, anchor }: { status: string; anchor?: RefObject<HTMLDivElement | null> }) {
   return (
     <ComboboxContent anchor={anchor}>
       <ComboboxList>
-        {(option: Option) => (
-          <ComboboxItem key={option.value} value={option}>
-            <Choice option={option} />
-          </ComboboxItem>
-        )}
+        {(row: Option | Listed) =>
+          'items' in row ? (
+            <ComboboxGroup key={row.value} items={row.items}>
+              {row.value && <ComboboxLabel>{row.value}</ComboboxLabel>}
+              <ComboboxCollection>{item}</ComboboxCollection>
+            </ComboboxGroup>
+          ) : (
+            item(row)
+          )
+        }
       </ComboboxList>
       <ComboboxStatus>{status}</ComboboxStatus>
     </ComboboxContent>

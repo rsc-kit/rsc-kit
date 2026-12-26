@@ -61,6 +61,7 @@ const WIDE: ReadonlySet<FieldSpec['type']> = new Set([
   'custom',
   'keyvalue',
   'lines',
+  'checkboxes',
 ])
 
 /** Which fields their conditions hide, disable and require now, by name. */
@@ -383,6 +384,21 @@ function fieldOf(
     )
   }
 
+  // One box each, so the field's own label names them all and is no box's.
+  if (field.type === 'checkboxes') {
+    return (
+      <FieldSet className="gap-2" data-invalid={invalid || undefined}>
+        <FieldLegend variant="label" className="flex gap-2">
+          {field.label}
+          {field.required && <span className="text-destructive">*</span>}
+        </FieldLegend>
+        {field.description && <FieldDescription>{field.description}</FieldDescription>}
+        <Control id={id} field={field} value={values[field.name]} invalid={invalid} />
+        {invalid && <FieldError>{error(field.name)}</FieldError>}
+      </FieldSet>
+    )
+  }
+
   return (
     <Field data-invalid={invalid || undefined}>
       <FieldLabel htmlFor={id}>
@@ -517,6 +533,7 @@ function Control({ id, field, value, invalid }: { id: string; field: FieldSpec; 
     case 'textarea':
       return <Textarea {...shared} {...typed} rows={4} defaultValue={String(value ?? '')} />
     case 'select':
+    case 'checkboxes':
       return <SelectControl id={id} field={field} value={value} invalid={invalid} />
     case 'number':
       return <NumberControl id={id} field={field} value={value} invalid={invalid} />

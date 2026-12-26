@@ -13,8 +13,8 @@ import { Plus } from 'lucide-react'
 import { OFFERED } from '../admin/offered.js'
 import type { Field as FieldSpec, OfferedChoices, Option } from '../resource.js'
 import { Button } from './components/ui/button.js'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select.js'
-import { Choice } from './choice.js'
+import { Select, SelectContent, SelectTrigger, SelectValue } from './components/ui/select.js'
+import { SelectChoices } from './select-choices.js'
 import { useMessages } from './messages.js'
 import { useTold } from './hooks/use-told.js'
 
@@ -26,6 +26,7 @@ const QuickCreateSheet = lazy(() =>
 // More choices than a select lists. No boundary around them, as
 // for the controls in fields.tsx: what switches to one does it in a transition.
 const Picker = lazy(() => import('./field-picker.js').then((module) => ({ default: module.Picker })))
+const Checkboxes = lazy(() => import('./field-checkboxes.js').then((module) => ({ default: module.Checkboxes })))
 const MultiplePicker = lazy(() => import('./field-picker.js').then((module) => ({ default: module.MultiplePicker })))
 
 interface ControlProps {
@@ -63,6 +64,9 @@ export function SelectControl(props: ControlProps) {
     more,
     trigger,
   }
+
+  // Every row is in sight only when they are all here: more on the server are searched for.
+  if (field.type === 'checkboxes' && !more) return <CheckboxesControl {...offered} />
 
   // Components rather than early returns: the hooks in each would then run
   // only for that kind, and React needs the same hooks every render.
@@ -217,11 +221,7 @@ function SingleControl({ id, field, value, invalid, given: offeredNow, trigger, 
           <SelectValue placeholder={field.placeholder ?? words.chooseOne} />
         </SelectTrigger>
         <SelectContent>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              <Choice option={option} />
-            </SelectItem>
-          ))}
+          <SelectChoices options={options} />
         </SelectContent>
       </Select>
     </Creatable>
@@ -278,13 +278,44 @@ function MultipleControl({ id, field, value, invalid, given: offeredNow, trigger
           </SelectValue>
         </SelectTrigger>
         <SelectContent>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              <Choice option={option} />
-            </SelectItem>
-          ))}
+          <SelectChoices options={options} />
         </SelectContent>
       </Select>
+    </Creatable>
+  )
+}
+
+/** Several, every choice in sight. Picks the options no longer offer are let go, as a select's are. */
+function CheckboxesControl({ id, field, value, invalid, given, trigger, onPicked }: OfferedProps) {
+  const [created, setCreated] = useState<Option[]>([])
+  const options = [...given, ...created]
+  const chosen = useRef(Array.isArray(value) ? value.map(String) : [])
+  const offered = chosen.current.filter((pick) => options.some((option) => option.value === pick))
+  const pick = (values: string[]) => {
+    chosen.current = values
+    onPicked(values)
+  }
+
+  return (
+    <Creatable
+      field={field}
+      trigger={trigger}
+      onCreated={(option) => {
+        pick([...offered, option.value])
+        setCreated((before) => [...before, option])
+      }}
+    >
+      <Checkboxes
+        key={options.map((option) => option.value).join('\u0000')}
+        id={id}
+        name={field.name}
+        options={options}
+        value={offered}
+        required={field.required}
+        invalid={invalid}
+        control={trigger}
+        onPick={pick}
+      />
     </Creatable>
   )
 }

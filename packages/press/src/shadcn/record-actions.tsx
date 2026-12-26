@@ -110,6 +110,7 @@ export function RecordActions({
               ...(inputs[inputting.name]?.description ? { description: inputs[inputting.name]!.description! } : {}),
             }}
             values={inputs[inputting.name]?.values ?? {}}
+            row={id}
             open={inputOpen}
             onOpenChange={setInputOpen}
           />

@@ -299,6 +299,27 @@ A [field you draw yourself](/guides/admin/forms/#a-field-you-draw-yourself)
 in the sheet is handed the description as `about`: a reply box that drafts
 with AI knows what it is replying to.
 
+A relation in the sheet can offer only the rows that go with the one it acts
+on. `only` is then a function of the row, and an invoice is paid with one of
+its own customer's cards:
+
+```ts
+{
+  name: 'pay',
+  label: 'Pay',
+  input: z.object({ cardId: z.string() }),
+  fields: {
+    cardId: { relation: 'cards', only: (invoice) => ({ customerId: invoice.customerId }) },
+  },
+  run: payInvoice,
+}
+```
+
+The cards are asked for as the sheet opens, and a card of another customer
+posted by hand is refused under the field. Each column is a filter the related
+resource declares, as for any
+[`only`](/guides/admin/forms/#only-some-of-the-rows).
+
 ## Resource actions and export
 
 `resourceActions` are buttons above the table, for the resource as a whole:

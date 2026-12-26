@@ -25,6 +25,7 @@ import {
   allows,
   bulkToast,
   discard,
+  fieldsOfRow,
   granted,
   mayCreate,
   narrowedBy,
@@ -46,7 +47,7 @@ import type {
   RowAction,
   SourceContext,
 } from '../resource.js'
-import { choicesOf, fieldAt, heldIn, holds, narrowingOf } from './relations.js'
+import { answersOnly, choicesOf, fieldAt, heldIn, holds, narrowingOf } from './relations.js'
 import { OrganizationRefusal } from '../auth/organizations.js'
 import type { PanelVisit } from './registry.js'
 import type { StoredUpload } from '../resource.js'
@@ -280,11 +281,15 @@ export const actionChoices = acting
     const spec = (of === 'row' ? resource.rowActions : resource.resourceActions).find(
       (candidate) => candidate.name === action,
     )
-    const field = spec?.input ? fieldAt(actionFields(spec), path) : null
+    let field = spec?.input ? fieldAt(actionFields(spec), path) : null
 
     if (!spec || !field?.relation)
       throw new Error(`[press] ${name} has no ${of} action ${action} with a relation ${path}`)
     if (!(await granted(spec.can, context))) notAllowed(`[press] not allowed to ${spec.label}`)
+    if (field.ofRow) {
+      field = fieldsOfRow([field], await rowFor(ctx, spec as RowAction, asked.row ?? ''))[0]!
+      answersOnly(name, field, resources)
+    }
 
     return offered(field, resources, name, asked, context)
   })
@@ -723,7 +728,7 @@ export const rowAction = acting
     // One that asks for input is run with it, through its form, and never without.
     if (offered.input) throw new Error(`[press] ${offered.label} asks for input first`)
 
-    return ranOnRow(ctx, path, from, offered, id, undefined)
+    return ranOnRow(ctx, path, from, offered, id, await rowFor(ctx, offered, id), undefined)
   })
 
 /**
@@ -742,11 +747,12 @@ export const rowActionInput = acting
     if (!offered) throw new Error(`[press] ${name} has no row action ${action}`)
     if (!offered.input) throw new Error(`[press] ${offered.label} asks for no input`)
 
-    const parsed = await inputOf(ctx, path, offered, form)
+    const row = await rowFor(ctx, offered, id)
+    const parsed = await inputOf(ctx, path, offered, form, row)
 
     if (!parsed.ok) return fieldErrors(parsed.errors)
 
-    return ranOnRow(ctx, path, from, offered, id, parsed.values)
+    return ranOnRow(ctx, path, from, offered, id, row, parsed.values)
   })
 
 /** What an action's sheet posted, checked by the action's schema as a resource's form is by its own. */
@@ -755,9 +761,10 @@ async function inputOf(
   path: string,
   action: Pick<RowAction, 'input' | 'fields'>,
   form: FormData,
+  row?: Record<string, unknown>,
 ) {
   const messages = await wordsAt(path)
-  const fields = actionFields(action)
+  const fields = row ? fieldsOfRow(actionFields(action), row) : actionFields(action)
 
   return parse({ schema: action.input!, fields }, form, {
     current: null,
@@ -769,17 +776,12 @@ async function inputOf(
   })
 }
 
-/** A row action run on the row the visitor's id names, found as the visitor, with can and when asked again. */
-async function ranOnRow(
-  ctx: { resource: Resource; context: SourceContext; panel: PanelVisit },
-  path: string,
-  from: string,
+/** The row the visitor's id names for a row action, found as the visitor, with can and when asked again. */
+async function rowFor(
+  { resource, context }: { resource: Resource; context: SourceContext },
   offered: RowAction,
   id: string,
-  input: unknown,
-): Promise<Answered | undefined> {
-  const { resource, context } = ctx
-
+): Promise<Record<string, unknown>> {
   if (!(await granted(offered.can, context))) notAllowed(`[press] not allowed to ${offered.label}`)
 
   const row = await resource.source.find(id, context)
@@ -787,6 +789,21 @@ async function ranOnRow(
   if (row === null || row === undefined) throw new Error(`[press] no ${lowered(resource.singular)} ${id}`)
   if (offered.when && !(await offered.when(row, context)))
     throw new Error(`[press] ${offered.label} is not offered for this ${lowered(resource.singular)}`)
+
+  return row
+}
+
+/** A row action run on its row. */
+async function ranOnRow(
+  ctx: { resource: Resource; context: SourceContext; panel: PanelVisit },
+  path: string,
+  from: string,
+  offered: RowAction,
+  id: string,
+  row: Record<string, unknown>,
+  input: unknown,
+): Promise<Answered | undefined> {
+  const { resource, context } = ctx
 
   await mustBeConfirmed(ctx.panel, offered.confirmIdentity)
 

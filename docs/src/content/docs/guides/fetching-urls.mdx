@@ -16,6 +16,7 @@ Use `fetchPublic` for those:
 'use server'
 
 import { FetchPublicError, fetchPublic } from '@rsc-kit/core/fetch-public'
+import { acceptsStored, IMAGE_TYPES } from '@rsc-kit/core/file-type'
 import { refuse } from '@rsc-kit/core/action'
 import { z } from 'zod'
 import { client } from '../lib/action-client'
@@ -28,9 +29,11 @@ export const copyPicture = client.input(z.object({ url: z.url() })).handler(asyn
     throw error
   })
 
-  if (!response.ok) refuse('That picture could not be copied.')
+  const picture = await response.blob()
 
-  await savePicture(await response.bytes())
+  if (!response.ok || !(await acceptsStored(IMAGE_TYPES, picture))) refuse('That picture could not be copied.')
+
+  await savePicture(picture)
 })
 ```
 
@@ -42,8 +45,9 @@ one a moment later. Each redirect is checked the same way.
 The answer is a `Response` that has already been read whole.
 
 :::caution
-The `content-type` is only what the other server said. Check the bytes
-themselves before you keep a file as a picture.
+The `content-type` is only what the other server said, so
+[check the bytes](/guides/file-uploads/#checking-the-file) before you keep a file
+as a picture, as above.
 :::
 
 ## Limits

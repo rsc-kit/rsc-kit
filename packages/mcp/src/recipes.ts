@@ -1333,6 +1333,13 @@ allow: (url) => url.hostname === 'plugins.corp.example' || 'public' - true vouch
 'encoding'; too slow is a TimeoutError. The content-type is only what the sender said: check the bytes.
 A press panel's installs.allow is this rule.
 
+**What a file really is**: file.type and file.name are the SENDER'S word - HTML can be posted as image/png.
+From '@rsc-kit/core/file-type': accepts('image/png,.pdf', file) reads the list as the accept attribute does AND
+the first bytes (z.instanceof(File).refine((file) => accepts(IMAGE_TYPES, file), '...')); sniff(blob) -> the type by its
+bytes or null (PNG, JPEG, GIF, WebP, AVIF, PDF) - pick the stored extension from it; acceptsStored(list, blob) by
+bytes alone, for a bucket's object or a fetched one. IMAGE_TYPES leaves out SVG, which can run script. text/* takes
+nothing: no bytes prove it, so name text/csv or .csv.
+
 **Signing in**: rsc-kit has NO LOGIN OF ITS OWN - bring a library. Sign-in is
 a <Form> posting to a public server action, never a client fetch, and needs no
 CSRF token (a cross-site POST is refused by Sec-Fetch-Site).
@@ -4291,7 +4298,7 @@ instead of { put }. The app's choice and the app's code; press ships no signing.
     or a POST form when there are fields.
   claim(key, { field, tenant, record, accept, maxSize }) => what the record saves
 claim runs on save, after the rest of the form passes. It must check the bytes
-(acceptsStored(accept, blob) from @rsc-kit/press; the first 64 are enough) and the
+(acceptsStored(accept, blob) from @rsc-kit/core/file-type; the first 64 are enough) and the
 size itself, refuse with an ActionValidationError under field, and COPY out of the
 temporary prefix (rsc-tmp/), never move: a save refused later sends the same key
 again. Copy INSIDE the bucket - CopyObject - not Bun.s3.write(kept, file), which

@@ -62,13 +62,15 @@ The action receives the `File` itself, with its name, type and size:
 'use server'
 
 import { writeFile } from 'node:fs/promises';
+import { sniff } from '@rsc-kit/core/file-type';
 import { z } from 'zod';
 import { client } from './lib/action-client';
 
 const extensions: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 
 export const uploadAvatar = client.input(z.instanceof(File)).handler(async ({ input: file, fieldErrors }) => {
-  const extension = extensions[file.type];
+  // What the bytes are, not what the browser called them.
+  const extension = extensions[(await sniff(file)) ?? ''];
 
   if (!extension) return fieldErrors({ '': 'Not an image this app stores.' });
 
@@ -81,9 +83,8 @@ export const uploadAvatar = client.input(z.instanceof(File)).handler(async ({ in
 ```
 
 Name the stored file yourself. `file.name` comes from the visitor's computer and
-can be anything, `../` included. So can `file.type`: it is what the browser
-said, so take the extension from a list of your own, never from the type's
-text.
+can be anything, `../` included. So can `file.type`, so take the type from the
+bytes with `sniff`, and the extension from a list of your own.
 
 ## Sending the whole form
 
@@ -154,10 +155,12 @@ action, where it can't be skipped:
 ```ts title="src/actions.ts"
 'use server'
 
+import { accepts } from '@rsc-kit/core/file-type'
+
 const avatar = z.object({
   avatar: z
     .instanceof(File)
-    .refine((file) => ['image/png', 'image/jpeg', 'image/webp'].includes(file.type), 'Choose a PNG, JPEG or WebP image.')
+    .refine((file) => accepts('image/png,image/jpeg,image/webp', file), 'Choose a PNG, JPEG or WebP image.')
     .refine((file) => file.size <= 2 * 1024 * 1024, 'The image must be under 2 MB.'),
 });
 
@@ -166,10 +169,22 @@ export const uploadAvatar = client.input(avatar).handler(async ({ input }) => {
 });
 ```
 
-`file.type` is the sender's claim, not a fact about the bytes: a script can
-post HTML and call it `image/png`. Where the file is served back to other
-visitors, read its first bytes and compare them with the type's signature, and
-serve uploads with `X-Content-Type-Options: nosniff`.
+`file.type` is the sender's claim: a script can post HTML and call it
+`image/png`. `accepts` reads the list the way the input's `accept` does, and
+also reads the file's first bytes, so that page of HTML is refused.
+
+From `@rsc-kit/core/file-type`:
+
+| | |
+| --- | --- |
+| `accepts(list, file)` | Whether a list such as `image/*` or `.pdf,image/png` takes the file, by its name, its type and its bytes. |
+| `sniff(blob)` | What the bytes say it is, or `null`: PNG, JPEG, GIF, WebP, AVIF and PDF. |
+| `acceptsStored(list, blob)` | The same as `accepts` by the bytes alone, for a file already in a bucket or [fetched from a url](/guides/fetching-urls/). |
+| `IMAGE_TYPES` | The images browsers draw, as a list. SVG isn't in it, because an SVG can run a script. |
+
+A type whose bytes say nothing, such as CSV or SVG, is taken at its word when the
+list names it, so `text/*` takes nothing. Serve uploads with
+`X-Content-Type-Options: nosniff`.
 
 [Validation](/guides/validation) covers showing errors like these beside the
 field.

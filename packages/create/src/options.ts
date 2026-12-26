@@ -70,6 +70,8 @@ export interface Options {
   db?: DatabaseChoice
   /** Better Auth on that database, with its route and `currentUser()`. Needs `db`. */
   auth?: boolean
+  /** The admin panel's app: @rsc-kit/press with login, roles and sample data. See press.ts. */
+  press?: boolean
   install: boolean
   git: boolean
   /** What to depend on for the engine. A path makes a local checkout testable. */
@@ -277,6 +279,7 @@ export function parseArgs(argv: string[]): Flags {
     else if (arg.startsWith('--db=')) out.db = assertDatabase(arg.slice(5))
     else if (arg === '--auth') out.auth = true
     else if (arg === '--no-auth') out.auth = false
+    else if (arg === '--press') out.press = true
     else if (arg === '--shadcn') out.shadcn = true
     else if (arg === '--pwa') out.pwa = true
     else if (arg === '--no-pwa') out.pwa = false
@@ -356,6 +359,9 @@ export const HELP = `
 
   Starter kits - a finished app with auth and settings, downloaded and set up
     create-rsc-kit <dir> --kit js       Bun or Node, SQLite
+
+  An admin panel - login, roles, a dashboard and a sample shop, ready to open
+    create-rsc-kit <dir> --press        Bun, or Node with --host=node; SQLite
 
   Options
     --host=bun|node|worker        where it runs — picks the Nitro preset

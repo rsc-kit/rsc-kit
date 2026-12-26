@@ -268,7 +268,15 @@ export const users = ${c.table}('users', {
   email: text().notNull().unique(),
   emailVerified: ${c.flag('email_verified')}.notNull().default(false),
   image: text(),
-  ...timestamps,
+${
+  o.press
+    ? `  // What they may do in the panel: see ${o.sourceDir}/admin/roles.ts.
+  role: text({ enum: ['admin', 'editor', 'viewer'] })
+    .notNull()
+    .default('viewer'),
+`
+    : ''
+}  ...timestamps,
 })
 
 export const sessions = ${c.table}(
@@ -321,7 +329,7 @@ export const verifications = ${c.table}(
   },
   (table) => [index('verifications_identifier').on(table.identifier)],
 )
-`
+${o.press ? "\n// The sample shop's tables.\nexport * from './shop'\n" : ''}`
 }
 
 /** The release step for Postgres: `./app migrate`, before the new version takes traffic. */
@@ -368,9 +376,23 @@ export const auth = betterAuth({
   // Only a build made with SKIP_ENV_VALIDATION=1 is without one; it signs nothing.
   secret: ${secret},
   database: drizzleAdapter(database, { provider: '${o.db === 'sqlite' ? 'sqlite' : 'pg'}', schema, usePlural: true }),
-  // Anyone can register. \`disableSignUp: true\` in here stops that.
+${
+  o.press
+    ? `  // Nobody registers: an admin adds them, in the panel's users.
+  emailAndPassword: { enabled: true, disableSignUp: true },
+  // The panel's login page counts attempts, so signing in goes through it alone.
+  disabledPaths: ['/sign-in/email'],
+  // On the session's user. \`input: false\`: nobody sets their own.
+  user: {
+    additionalFields: {
+      role: { type: ['admin', 'editor', 'viewer'], required: true, defaultValue: 'viewer', input: false },
+    },
+  },
+`
+    : `  // Anyone can register. \`disableSignUp: true\` in here stops that.
   emailAndPassword: { enabled: true },
-  // Last: it puts the cookies the plugins before it set on the response.
+`
+}  // Last: it puts the cookies the plugins before it set on the response.
   plugins: [rscKitCookies()],
 })
 

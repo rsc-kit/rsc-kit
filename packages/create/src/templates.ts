@@ -5,6 +5,7 @@
 // layout — and a template directory would need one copy per combination.
 
 import type { Compiler, Host, Options } from './options.js'
+import { pressDependencies, pressScripts, pressTest } from './press.js'
 import { databaseDependencies, databaseScripts, hasDatabase, variableLines, variables } from './database.js'
 
 const PORT = 3000
@@ -43,7 +44,7 @@ export const configFile = (_o: Options): string => 'vite.config.ts'
  * Another of the lockstep packages, at the same version as the engine: the
  * same range, or - for a local checkout - its folder beside packages/core.
  */
-export function sibling(core: string, dir: 'cli' | 'mcp'): string {
+export function sibling(core: string, dir: 'cli' | 'mcp' | 'press'): string {
   return core.startsWith('file:') ? core.replace(/packages[\\/]core\/?$/, `packages/${dir}`) : core
 }
 
@@ -120,6 +121,7 @@ export function scripts(o: Options): Record<string, string> {
     // was not a Route yet.
     typecheck: 'rsc-kit-typegen && tsc --noEmit',
     ...databaseScripts(o),
+    ...(o.press ? pressScripts(o) : {}),
     ...lintScripts(o),
     ...testScripts(o),
   }
@@ -143,7 +145,10 @@ function lintScripts(o: Options): Record<string, string> {
 }
 
 function testScripts(o: Options): Record<string, string> {
-  const test = o.host === 'node' ? `node${envFile(o)} --test "tests/**/*.test.ts"` : 'bun test tests'
+  const test =
+    o.host === 'node'
+      ? `node${envFile(o)}${o.press ? ' --import tsx' : ''} --test "tests/**/*.test.ts"`
+      : 'bun test tests'
 
   return {
     test,
@@ -226,9 +231,16 @@ export function packageJson(o: Options): string {
   Object.assign(deps, data.deps)
   Object.assign(dev, data.dev)
 
-  // The welcome page's display face, imported by its welcome.css. Delete the
-  // page and this goes with it.
-  deps['@fontsource/instrument-serif'] = '^5.3.0'
+  if (o.press) {
+    const press = pressDependencies(o, sibling(o.core, 'press'))
+
+    Object.assign(deps, press.deps)
+    Object.assign(dev, press.dev)
+  } else {
+    // The welcome page's display face, imported by its welcome.css. Delete the
+    // page and this goes with it.
+    deps['@fontsource/instrument-serif'] = '^5.3.0'
+  }
 
   return (
     JSON.stringify(
@@ -476,14 +488,16 @@ import assert from 'node:assert/strict'`
       ? `    assert.equal((await app.fetch('/no-such-page')).status, 404)`
       : `    expect((await app.fetch('/no-such-page')).status).toBe(404)`
 
+  const press = o.press ? pressTest(o) : { imports: '', setup: '', tests: '' }
+
   return `// The whole app as it is deployed, without a port or a browser.
 //
 // createTestApp builds when the source is newer than the last build and hands
 // back the same Request → Response handler the server runs: the real router,
 // the real middleware, the real api routes, the pages the build stored.
 ${runner}
-import { createTestApp } from '@rsc-kit/core/testing'
-
+${press.imports}import { createTestApp } from '@rsc-kit/core/testing'
+${press.setup}
 let app: Awaited<ReturnType<typeof createTestApp>>
 
 ${setup}(async () => {
@@ -501,7 +515,7 @@ ${ok}
 ${missing}
   })
 })
-`
+${press.tests}`
 }
 
 export function page(o: Options): string {
@@ -1132,10 +1146,11 @@ export const styles = `@import 'tailwindcss';
 
 ${SOURCE}`
 
-export function gitignore(o: { host: string; sourceDir?: string; db?: Options['db'] }): string {
+export function gitignore(o: { host: string; sourceDir?: string; db?: Options['db']; press?: boolean }): string {
   return (
     gitignoreLines +
-    (o.db === 'sqlite' ? '\n# The database itself; its migrations are committed.\ndatabase/*.sqlite*\n' : '')
+    (o.db === 'sqlite' ? '\n# The database itself; its migrations are committed.\ndatabase/*.sqlite*\n' : '') +
+    (o.press ? '\n# Photos uploaded in the panel.\nstorage/uploads/\n' : '')
   )
 }
 

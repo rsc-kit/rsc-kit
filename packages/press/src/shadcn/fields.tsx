@@ -497,6 +497,8 @@ function Control({ id, field, value, invalid }: { id: string; field: FieldSpec; 
       return <NumberControl id={id} field={field} value={value} invalid={invalid} />
     case 'email':
       return <Input {...shared} {...lengths} type="email" defaultValue={String(value ?? '')} />
+    case 'tel':
+      return <Input {...shared} {...lengths} type="tel" pattern={field.pattern} defaultValue={String(value ?? '')} />
     case 'date':
       return <Input {...shared} type="date" defaultValue={dayOf(value, field.zone)} />
     case 'datetime':

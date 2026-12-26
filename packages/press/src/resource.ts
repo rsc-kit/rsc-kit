@@ -179,6 +179,7 @@ export type FieldType =
   | 'select'
   | 'toggle'
   | 'email'
+  | 'tel'
   | 'date'
   | 'datetime'
   | 'blocks'
@@ -1920,14 +1921,14 @@ function constraintsOf(type: FieldType, json: JsonSchema, integer: boolean): Par
     if (type === 'number') out.step = integer ? 1 : 'any'
   }
 
-  if (type === 'text' || type === 'textarea' || type === 'email' || type === 'lines') {
+  if (type === 'text' || type === 'textarea' || type === 'email' || type === 'tel' || type === 'lines') {
     if (json.minLength !== undefined) out.minLength = json.minLength
     if (json.maxLength !== undefined) out.maxLength = json.maxLength
   }
 
-  // Only plain text: an email's or a date's pattern is the library's own
+  // Only plain text and a phone number, which a browser has no rule of its own for: an email's or a date's pattern is the library's own
   // spelling of the format, which type="email" and type="date" already check.
-  if (type === 'text' || type === 'lines') {
+  if (type === 'text' || type === 'tel' || type === 'lines') {
     const pattern = patternOf(json.pattern)
 
     if (pattern) out.pattern = pattern
@@ -1966,6 +1967,7 @@ const CHECKED_IN_BROWSER = new Set<FieldType>([
   'select',
   'toggle',
   'email',
+  'tel',
   'date',
   'datetime',
 ])

@@ -56,7 +56,8 @@ fields: {
 
 | Key | What it does |
 | --- | --- |
-| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `date`, `datetime`, `file`, `image`, `blocks`, `list`, `lines`, `keyvalue`, `money`, `custom` or `secret`. |
+| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `tel`, `date`, `datetime`, `file`, `image`, `blocks`, `list`, `lines`, `keyvalue`, `money`, `custom` or `secret`. |
+| `type: 'tel'` | A phone number: a phone shows its number pad. A schema cannot say which text is one, so the field does. |
 | `label` | The field's label, when the humanized name is not the word. |
 | `description` | Help under the field. |
 | `required` | Required, for a schema that cannot say so, or a condition: required only while it holds. |
@@ -557,7 +558,7 @@ from the server, which checks every save.
 Then the schema itself, for what no attribute can say: a choice that must be
 one of a list, an email or URL format, a multiple of, the count of a multiple
 select. Press sends the browser the schema's JSON Schema - only the fields it
-reads as the save does, text, number, select, toggle, email, date and time, and
+reads as the save does, text, number, select, toggle, email, phone, date and time, and
 nothing marked required, since the `required` attribute already says that
 knowing what a condition hides. Each is checked when it is left and before a
 submit, with messages from [`messages`](/guides/admin/translating/):

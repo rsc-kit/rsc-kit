@@ -166,6 +166,11 @@ const FACTS: Fact[] = [
     guide: /### Money in each row's own currency/,
   },
   {
+    fact: "a phone number is a tel field, for a phone's number pad",
+    recipe: /phone: \{ type: 'tel' \}/,
+    guide: /`type: 'tel'` \| A phone number/,
+  },
+  {
     fact: 'a money form field is typed as written and saved in minor units, its currency fixed or read from another field',
     recipe: /type: 'money', currency: 'USD' \| \{ field: 'currency' \}, minorUnits: true/,
     guide: /The visitor types `12\.34` and `1234` is saved/,
@@ -784,7 +789,7 @@ const FACTS: Fact[] = [
   },
   {
     fact: 'a select with more than 50 options is a field that searches them',
-    recipe: /A fixed list of over\s+50 options is searched the same way/,
+    recipe: /A fixed list of over\s+50 options is searched\s+the same way/,
     guide: /With more than 50 options, such as countries or time zones/,
   },
   {

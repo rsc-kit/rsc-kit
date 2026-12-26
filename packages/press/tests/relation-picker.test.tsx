@@ -26,9 +26,11 @@ const fieldOf = (fetchChoices: FetchChoices, more: Partial<Field> = {}): Field =
 const pause = (ms: number) => act(async () => void (await new Promise((done) => setTimeout(done, ms))))
 
 describe('a searched relation', () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     GlobalRegistrator.register({ url: 'https://example.test/' })
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+    // Loaded lazily, so the first control would be looked at before it was drawn.
+    await import('../src/shadcn/field-picker.js')
   })
 
   afterAll(async () => {

@@ -3290,6 +3290,7 @@ export const products = defineResource<Product>()({
   filters: ['status'],                 // or { key, type: 'relation' | 'text' | 'dateRange' } - see FILTERS
   form: z.object({ name: z.string().min(2), price: z.number().positive(), status: z.enum(['draft', 'active']), featured: z.boolean() }),
   fields: { description: { type: 'textarea', description: 'Help text' } },
+  // fields: { phone: { type: 'tel' } } - a phone number, with a phone's number pad; the schema cannot say it, z.email() can
   // fields: { amount: { type: 'money', currency: 'USD' | { field: 'currency' }, minorUnits: true } } - 12.34 typed, 1234 saved; schema limits in cents; NEVER convert cents in the source
   // form: metadata: z.record(z.string(), z.string()) - a keyvalue field on its own: rows of a name and a value, saved as the object; {} with none
   // form: highlights: z.array(z.string().max(80)) - a lines field on its own: an input per text, saved as the array; [] with none
@@ -4120,7 +4121,7 @@ NEVER write a password prompt of your own in front of an action.
 PRESS CHECKS: a press form checks the schema's own JSON Schema in the browser
 before anything is sent (enum, format, lengths, minimum, multipleOf) - only
 fields valuesFrom reads as the save does (text, textarea, number, select, toggle,
-email, date, datetime) and with required stripped (the attribute says it). A
+email, tel, date, datetime) and with required stripped (the attribute says it). A
 list's (repeater's) rows too: its minItems/maxItems/uniqueItems under the list's
 name (an empty list too: .min(1) is refused before it posts), and each row's checkable fields under the row field's own name,
 lines.0.sku - the key the server's refusal has; a select of several (tags) under

@@ -251,6 +251,11 @@ const FACTS: Fact[] = [
     guide: /`header` is a component of yours at the end of the header, on every page/,
   },
   {
+    fact: "a panel's pages are the app's route files, so one refreshes itself with refreshOn and changed()",
+    recipe: /export const refreshOn = \(\{ params \}\) => params\.resource === 'orders'/,
+    guide: /so a page of it can refresh itself as any page\s+does/,
+  },
+  {
     fact: "a save redraws the page and not the panel's header; revalidate('all') in the source redraws both",
     recipe: /A save redraws the page, not the header: revalidate\('all'\)/,
     guide: /A save redraws the page, not the header/,

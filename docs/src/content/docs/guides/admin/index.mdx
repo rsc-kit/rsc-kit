@@ -234,6 +234,30 @@ An `href` that does not start with `/` is under the panel - at the visitor's
 team in a panel under `/[team]/admin`. One starting with `/`, or a full url, is
 used as written: `{ label: 'Help', href: 'https://help.example.com' }`.
 
+## Changes from elsewhere
+
+A webhook, a job or another person can change what someone is looking at. The
+panel's route files are yours, so a page of it can refresh itself as any page
+does, with [`refreshOn`](/guides/live-data/#refreshing-a-whole-page):
+
+```tsx title="src/app/admin/(panel)/[resource]/page.tsx"
+import type { PageRefreshOn } from '@rsc-kit/core/section'
+
+export const refreshOn: PageRefreshOn<'/admin/[resource]'> = ({ params }) =>
+  params.resource === 'orders' ? ['orders'] : []
+
+export default panel.Index
+```
+
+```ts title="src/app/api/webhooks/payments/route.ts"
+await markPaid(order)
+await changed('orders')
+```
+
+Every open tab on that list draws it again. In `[id]/page.tsx`, name the
+record: `` [`${params.resource}:${params.id}`] ``. With tenants, put the tenant in
+the name, or one tenant's change refreshes everyone's.
+
 ## In the header
 
 `header` is a component of yours at the end of the header, on every page: a

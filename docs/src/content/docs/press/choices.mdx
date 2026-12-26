@@ -1,0 +1,276 @@
+---
+title: Choices, relations and rows
+description: Selects that read as words, records chosen from another resource, and rows of the same fields.
+---
+
+A field can offer fixed choices, records from another resource, or a list of rows
+with fields of their own.
+
+## Choices that read as words
+
+An enum's options are shown humanized - `'in_stock'` reads "In stock" in the
+form and the filter, and `'in_stock'` is still what is saved. Say them
+yourself where that is not the word:
+
+```ts
+fields: { status: { options: ['draft', { value: 'active', label: 'Live' }] } },
+```
+
+An option whose name is not enough takes a `description`, a line under it in
+the open list:
+
+```ts
+fields: {
+  plan: {
+    options: [
+      { value: 'free', label: 'Free', description: 'One project, no card.' },
+      { value: 'pro', label: 'Pro', description: 'Unlimited projects and seats.' },
+    ],
+  },
+},
+```
+
+An optional select starts on "None", which saves nothing. A required one starts
+on its schema's default, or on "Choose one" without one, and the form is held
+until something is picked: `z.enum(['draft', 'live']).default('draft')` starts
+on Draft. That goes for a relation too, so nobody saves the first customer in
+the list by not looking.
+
+With more than 50 options, such as countries or time zones, the select is a
+field that searches them as the visitor types. So is a table's filter.
+
+An option with a `group` is listed under that heading, in every one of these:
+
+```ts
+options: [
+  { value: 'kingston', label: 'Kingston', group: 'Jamaica' },
+  { value: 'montego-bay', label: 'Montego Bay', group: 'Jamaica' },
+  { value: 'bridgetown', label: 'Bridgetown', group: 'Barbados' },
+],
+```
+
+### Picking several
+
+An array of an enum is a select the editor picks any number from:
+
+```ts
+form: z.object({ tags: z.array(z.enum(['new', 'sale', 'gift'])) }),
+```
+
+The trigger lists what is picked ("New, Sale"), the save gets the array, and
+nothing picked saves `[]` - an empty array is an answer, so the field is only
+asked for when the schema wants at least one: `.min(1)`.
+
+When the editor should read every choice before picking - permissions, the
+events to be told of - draw it as checkboxes:
+
+```ts
+form: z.object({ permissions: z.array(z.enum(['orders.view', 'orders.edit', 'files.view'])).min(1) }),
+fields: {
+  permissions: {
+    type: 'checkboxes',
+    options: [
+      { value: 'orders.view', label: 'View orders', group: 'Orders' },
+      { value: 'orders.edit', label: 'Edit orders', group: 'Orders', description: 'Create and cancel them too.' },
+      { value: 'files.view', label: 'View files', group: 'Files' },
+    ],
+  },
+},
+```
+
+Every option is shown with its description, under its `group`. A box beside
+each heading ticks that group, and one over them all ticks everything. The save
+gets the same array. It works for a `relation` as well; one with more than 50
+rows is searched instead, as below.
+
+An array of ids with a `relation` picks several rows of another resource -
+the categories a product is in:
+
+```ts
+table: (col) => [col.text('name'), col.relation('categoryIds', 'categories')],
+form: z.object({ name: z.string(), categoryIds: z.array(z.number().int()) }),
+fields: { categoryIds: { relation: 'categories', label: 'Categories' } },
+```
+
+Each pick is checked as a single relation's is, below, and the column shows
+the titles joined: "Lighting, Desks". A schema with no JSON Schema says it with
+`{ type: 'select', multiple: true }`.
+
+## Relations
+
+A belongsTo is a field that names another resource of the panel:
+
+```ts
+table: (col) => [col.text('name'), col.relation('categoryId', 'categories')],
+form: z.object({ name: z.string(), categoryId: z.number().int() }),
+fields: { categoryId: { relation: 'categories' } },
+```
+
+The form offers the categories as a select, labelled "Category": each one's
+`key` saved, its `title` shown. The column shows "Lighting", not `3`, and a
+client-mode table searches and sorts it by that word. A `z.number()` relation
+arrives as a number, as a number field does.
+
+The choices are the related resource's `list`, asked as the visitor - scoped
+to their tenant like any list. With 50 rows or fewer it is a select. With more,
+the field becomes one that searches: it opens on the first 50, and asks the
+server for the rest as the visitor types. There is nothing to configure, and
+what the record already holds is named wherever it is in the list. Two things
+decide it:
+
+- The related resource needs a [`.searchable()`](/press/tables/) column.
+  Without one there is nothing to search by, so every row is sent.
+- A resource loaded whole (`mode: 'client'`) sends every row too: it says
+  itself that it is small.
+
+The column asks for less when the related source has a
+[`findMany`](/press/data-sources/#two-more-when-a-table-is-big): only
+the rows its page names. A save checks
+the id it was sent with that resource's `find`, as the visitor, so an id posted
+by hand from another tenant is refused under the field. A relation to a
+resource the panel does not have fails when the panel is defined. A relation
+field inside a [block](/press/pages/) is offered, checked and refused the
+same way.
+
+### Choices that follow another field
+
+`where` narrows a relation's rows by the form's other fields, mapping each
+column to a field. Each office's city is one of the cities in the country
+it is in:
+
+```ts
+form: z.object({ name: z.string(), country: z.enum(['de', 'us']), cityId: z.number().int() }),
+fields: { cityId: { relation: 'cities', where: { country_id: 'country' } } },
+```
+
+- The form offers the cities whose `country_id` is the country picked. It changes
+  as soon as the country changes, without a request: each row carries the
+  condition it meets, the same as an
+  [option's `visible`](/press/blueprints/#fields-that-depend-on-others).
+- A save checks the row it was sent: a Boston posted with Germany is refused
+  under the field, as an id from another tenant is.
+- How the rows arrive depends on the related resource. One loaded whole
+  (`mode: 'client'`) sends every row with the form and the browser narrows
+  them. One that pages on the server, the default, sends only the rows for
+  the values the form opens with, and asks for the matching rows each time a
+  field it follows changes, so a long table never reaches the page whole.
+  More than 50 for one value are searched, as any relation's are.
+- A resource asked this way finds its rows through its own filters, so it
+  declares each column in `where` as one. The form says so when it is drawn
+  if one is missing:
+
+```ts
+defineResource<City>()({
+  name: 'cities',
+  filters: ['country_id'],
+  // ...
+})
+```
+
+- Only a field of the form itself is asked for. In a list's rows or a block,
+  every row is sent and the browser narrows them.
+
+### Only some of the rows
+
+`only` holds a relation to rows with a fixed value, mapping each column to it.
+A product goes in a category that is still in use:
+
+```ts
+fields: { categoryId: { relation: 'categories', only: { status: 'active' } } },
+```
+
+- The archived ones are not offered, and one posted by hand is refused under
+  the field.
+- A product already in a category that was archived since keeps it: the edit
+  form still offers that one, and it saves. A new product, or a duplicate,
+  cannot take it.
+- The columns are filters the related resource declares, as they are for
+  `where`; one missing fails when the panel is defined. A resource loaded whole
+  (`mode: 'client'`) needs none.
+- It goes with `where`, and works in a list's rows, a block and an action's
+  `input`.
+
+## Rows of the same fields
+
+An array of objects is a list: rows the editor adds, orders and removes, each
+with the object's fields. An invoice's line items:
+
+```ts
+form: z.object({
+  customer: z.string(),
+  items: z.array(z.object({
+    description: z.string().min(1),
+    quantity: z.number().int().min(1),
+    kind: z.enum(['goods', 'service']),
+    hours: z.number().optional(),
+  })).min(1),
+}),
+fields: {
+  items: { fields: { hours: { visible: { when: 'kind', is: 'service' }, required: { when: 'kind', is: 'service' } } } },
+},
+```
+
+- The save is handed `items` as the array the schema describes, numbers made
+  numbers, and the schema checks it whole: `.min(1)` refuses an empty list
+  under the field, and a refusal in a row shows under that row's control.
+- A new form starts with the rows `.min()` asks for, one here, and each row
+  starts on [its schema's defaults](/press/forms/#what-a-new-form-starts-with).
+- `fields` says what a row's schema cannot, the same keys as the form's own. A
+  row's conditions name a field of the same row, and each row reads its own,
+  in the browser and on save, as [a block's](/press/blueprints/#fields-that-depend-on-others) do.
+- A row holds what a form holds - a relation, an upload, a select - except
+  another list or a blocks field, and a write-only field: a list is saved
+  whole, so a value the edit form is never sent would be emptied by every
+  save. Either fails at startup.
+- Its rows are named after its label: "Items" has "Item 1" and "Add item".
+  `singular: 'Line item'` says it where that guess is wrong. The words around
+  it are `messages.row`, `messages.addRow` and `messages.noRows`.
+- In a [section](/press/forms/#sections) with `columns: 2`, a row's fields are two to a line
+  as well.
+
+### Rows that are records
+
+A product's prices are rows of a table of their own, with ids that orders point
+at. Name the id with `rowKey`, and a save says which rows were there before:
+
+```ts
+form: z.object({
+  name: z.string(),
+  prices: z.array(z.object({
+    id: z.number().int().optional(),
+    amount: z.number().int(),
+  })),
+}),
+fields: { prices: { rowKey: 'id' } },
+```
+
+```ts
+async update(id, { prices, ...values }, { tenant }) {
+  // A row with an id is one to update, one without is new, and one missing was removed.
+},
+```
+
+- The id is not drawn. A row keeps its own when it is moved.
+- It comes from the record, not the browser. A save accepts an id only if
+  `find` answers a row with it, so one posted by hand arrives as a new row.
+- Say it `.optional()` in the schema: a row just added has none.
+- A [duplicate](/press/saving/#duplicating-a-record) starts with the
+  rows and without their ids.
+
+### A value once per list
+
+`unique` on a row's select offers each value to one row only - a person owns
+one share, a product is picked once:
+
+```ts
+picks: z.array(z.object({ productId: z.number().int(), note: z.string().optional() })),
+// fields:
+picks: { fields: { productId: { relation: 'products', unique: true } } },
+```
+
+- A row's select leaves out what the other rows picked, as they change.
+- The first row to hold a value keeps it. A save that sends it twice is
+  refused under the later row, "Another row already has this."
+  (`messages.alreadyChosen`).
+- It is for a select - options or a relation - in a list's rows; anywhere
+  else startup fails.

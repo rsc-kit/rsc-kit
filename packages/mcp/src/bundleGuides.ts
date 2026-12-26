@@ -12,7 +12,7 @@
 // same way the site cuts it, region and all.
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, extname, join } from 'node:path'
+import { basename, extname, join, sep } from 'node:path'
 
 export interface GuideEntry {
   slug: string
@@ -22,6 +22,8 @@ export interface GuideEntry {
 
 const FRONTMATTER = /^---\n([\s\S]*?)\n---\n/
 const COMPONENT_IMPORT = /^import .* from ["']@\/components\/.*["'];?\n/gm
+// A screenshot is a file beside the site, not in the package.
+const IMAGE = /^!\[[^\]]*\]\([^)]*\)\n\n?/gm
 const CODE_FROM_FILE = /<CodeFromFile\s+([^>]*?)\/>/g
 
 function attribute(attrs: string, name: string): string | undefined {
@@ -57,7 +59,7 @@ export function toMarkdown(mdx: string, repoRoot: string): { entry: Omit<GuideEn
   const title = fm ? frontmatterField(fm[1]!, 'title') : ''
   const description = fm ? frontmatterField(fm[1]!, 'description') : ''
 
-  let body = mdx.replace(FRONTMATTER, '').replace(COMPONENT_IMPORT, '')
+  let body = mdx.replace(FRONTMATTER, '').replace(COMPONENT_IMPORT, '').replace(IMAGE, '')
 
   body = body.replace(CODE_FROM_FILE, (_, attrs: string) => {
     const file = attribute(attrs, 'file')!
@@ -76,36 +78,52 @@ export function toMarkdown(mdx: string, repoRoot: string): { entry: Omit<GuideEn
   }
 }
 
-function slugOf(dir: string, page: string): string {
-  if (basename(dir) !== 'press') return page
+/** Every page under `dir`, however deep, as paths from it: `press/forms.mdx`. */
+export function pagesOf(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, encoding: 'utf-8' })
+    .map((file) => file.split(sep).join('/'))
+    .filter((file) => file.endsWith('.mdx'))
+    .sort()
+}
 
-  return page === 'index' ? 'press' : `press-${page}`
+/** What an agent asks for a page by: its name, or its folder's for an index. */
+export function slugOf(page: string): string {
+  const path = page.replace(/\.mdx$/, '').replace(/\/index$/, '')
+
+  return path.startsWith('press/') ? `press-${basename(path)}` : basename(path)
 }
 
 /**
- * Every page under each of `from`, written as markdown into `into`, with an
- * index. The top-level pages - installation, coming from Next - and the
- * guides land in one flat list, because a slug is what an agent asks for and
- * which directory the site keeps it in is not its concern. Press's are the
- * exception: it has a `forms` too, so its pages are `press-forms` and its first
- * one `press`.
+ * Every page under `docs`, written as markdown into `into`, with an index. They
+ * land in one flat list, because a slug is what an agent asks for and which
+ * directory the site keeps it in is not its concern. Press's are the exception:
+ * it has a `forms` too, so its pages are `press-forms` and its first one
+ * `press`.
+ *
+ * It takes the whole tree and not a list of folders. It took a list once, and
+ * the admin guides were in a folder nobody had added to it: they were published
+ * on the site and missing from the package, and nothing said so.
  */
-export function bundleGuides(from: string | string[], into: string, repoRoot: string): GuideEntry[] {
+export function bundleGuides(docs: string, into: string, repoRoot: string): GuideEntry[] {
   rmSync(into, { recursive: true, force: true })
   mkdirSync(into, { recursive: true })
 
   const index: GuideEntry[] = []
+  const pages = new Map<string, string>()
 
-  for (const dir of Array.isArray(from) ? from : [from]) {
-    for (const file of readdirSync(dir)
-      .filter((f) => f.endsWith('.mdx'))
-      .sort()) {
-      const slug = slugOf(dir, basename(file, '.mdx'))
-      const { entry, body } = toMarkdown(readFileSync(join(dir, file), 'utf-8'), repoRoot)
+  for (const page of pagesOf(docs)) {
+    const slug = slugOf(page)
+    const other = pages.get(slug)
 
-      writeFileSync(join(into, `${slug}.md`), body)
-      index.push({ slug, ...entry })
-    }
+    // The second would replace the first, and one of the two would be gone.
+    if (other) throw new Error(`${other} and ${page} would both be the guide "${slug}". Rename one.`)
+
+    pages.set(slug, page)
+
+    const { entry, body } = toMarkdown(readFileSync(join(docs, page), 'utf-8'), repoRoot)
+
+    writeFileSync(join(into, `${slug}.md`), body)
+    index.push({ slug, ...entry })
   }
 
   index.sort((a, b) => a.slug.localeCompare(b.slug))

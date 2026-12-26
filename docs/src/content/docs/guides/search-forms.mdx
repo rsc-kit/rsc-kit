@@ -1,0 +1,72 @@
+---
+title: Search and filter forms
+description: A form that navigates instead of saving, with its values in the url.
+---
+
+When `action` is a URL, the form navigates to it with the fields as the query
+string, without a full page reload:
+
+```tsx title="SearchForm.tsx"
+"use client";
+
+import { Form } from "@rsc-kit/core/form";
+
+export default function SearchForm() {
+  return (
+    <Form action="/search" method="get" prefetch="hover">
+      <input name="q" placeholder="Search..." />
+      <select name="sort">
+        <option value="relevance">Relevance</option>
+        <option value="date">Date</option>
+      </select>
+      <button>Search</button>
+    </Form>
+  );
+}
+```
+
+This goes to `/search?q=hello&sort=date`, and the nearest Suspense boundary
+streams in the results. With `prefetch="hover"`, hovering the submit button
+starts loading the page.
+
+### A search on the page it is on
+
+When the form's `action` is the page the visitor is on, the page stays on
+screen while the query runs, and the new results replace the old ones when
+they arrive. The input keeps what was typed, a Suspense boundary already
+showing content keeps showing it, and Back returns to the previous query.
+
+`pending` stays `true` until the new results are on screen:
+
+```tsx title="Lookup.tsx"
+"use client";
+
+import { Form } from "@rsc-kit/core/form";
+
+export default function Lookup() {
+  return (
+    <Form action="/lookup" method="get">
+      {({ pending }) => (
+        <>
+          <input name="q" />
+          <button disabled={pending}>{pending ? "Searching…" : "Search"}</button>
+        </>
+      )}
+    </Form>
+  );
+}
+```
+
+To show a skeleton instead of the old results, style them from the form's
+`data-pending` attribute. The results can stay outside the form, with no client
+component for them:
+
+```css
+#results-skeleton { display: none }
+section:has(form[data-pending]) #results { display: none }
+section:has(form[data-pending]) #results-skeleton { display: block }
+```
+
+Only a `<Form>` does this. A `<Link>` or `visit()` to the same path with another
+query loads it as a new page. The form doesn't prefetch the page it is already
+on.

@@ -1,0 +1,231 @@
+---
+title: Kinds of field
+description: Objects, lists of text, money, fields that are only written, and secrets.
+---
+
+A form's fields come from its [schema](/press/forms/#the-form-is-any-standard-schema).
+These are the ones that need a word more than their type.
+
+## An object, like an address
+
+An object in the schema is drawn as its fields under one heading, and saved as
+one object:
+
+```ts
+form: z.object({
+  name: z.string(),
+  address: z.object({
+    line1: z.string(),
+    city: z.string(),
+    postcode: z.string().optional(),
+    country: z.enum(['us', 'jm', 'de']),
+  }).nullable(),
+}),
+fields: {
+  address: {
+    label: 'Shipping address',
+    fields: {
+      line1: { label: 'Street' },
+      postcode: { visible: { when: 'country', not: 'jm' } },
+    },
+  },
+},
+```
+
+`fields` inside it says what the schema can't about each of its fields. A
+condition there names the object's own fields first, then the form's. `label`,
+`description`, `visible` and `disabled` on the object itself are for all of it.
+
+An object that is `.optional()` or `.nullable()` may be left empty: it is then
+left out of the save, or saved as `null`. Once one of its fields is filled in,
+the ones the schema requires are required.
+
+Elsewhere, its name stands for all of its fields: in a section, in `precognitive`
+and in `duplicate.except`. One field of it is `address.city`, which is also
+where a refusal from `update` goes.
+
+The object is saved whole, so your `update` gets every field of it the form
+has. That has a few limits, and each says so when the resource is defined:
+
+- A `writeOnly` or `secret` field is a field of the form, not of an object.
+- An object holds no other object, list or blocks, and isn't used in a list's rows
+  or a block. For those, give it `type: 'custom'` and
+  [a component that edits it](/press/custom-fields/#a-field-you-draw-yourself).
+
+## Names and values
+
+For metadata, HTTP headers or anything else whose names you don't know ahead
+of time, say so in the schema. A record of text is a `keyvalue` field without
+being told:
+
+```ts
+form: z.object({
+  metadata: z.record(z.string(), z.string().max(500)),
+}),
+```
+
+The editor adds a row for each name and its value, and the object is saved:
+`{ plan: 'pro', region: 'eu' }`. A row left empty is dropped, and with no rows
+it is `{}`. A value without a name, or the same name twice, is refused, since
+an object could keep only one of them.
+
+It works inside a list's rows and a block too. The labels are
+`messages.pairKey` and `messages.pairValue`, and the refusals
+`messages.pairUnnamed` and `messages.pairTwice`.
+
+## A list of text
+
+An array of text is a `lines` field without being told: an input for each, and
+a button that adds one. The selling points of a product, the addresses a report
+goes to:
+
+```ts
+form: z.object({
+  highlights: z.array(z.string().max(80)).max(15),
+}),
+```
+
+It is saved as the array, in order: `['Free delivery', 'Two-year warranty']`.
+One that must hold something opens with an empty line to type in.
+One left empty is dropped, and with none it is `[]`, which `.min(1)` refuses.
+A refused text is quoted in the message under the field. The button's label is
+`messages.addLine`.
+
+## Money
+
+A `money` field is an amount beside its currency. Give it a code, or the
+form's field that holds one, and the field follows it as the visitor picks:
+
+```ts
+form: z.object({
+  currency: z.enum(['usd', 'eur', 'jpy']),
+  unitAmount: z.number().int('No finer than a cent').min(50),
+}),
+fields: {
+  unitAmount: { type: 'money', currency: { field: 'currency' }, minorUnits: true },
+},
+```
+
+`minorUnits: true` is for an amount stored as Stripe keeps it, in the
+currency's smallest unit. The visitor types `12.34` and `1234` is saved; in
+yen, which has no smaller unit, `1200` is saved as `1200`. The schema is of
+what is saved, so `.min(50)` above is 50 cents, and the browser asks for at
+least `0.5`. Leave `minorUnits` out for an amount stored as it is written.
+
+A currency field that is `disabled` on an edit is read from the record, so the
+amount is saved in the currency the record already has.
+
+In a list's rows, `{ field: 'currency' }` is the row's own field. Where every
+row is in one currency, such as the lines of an invoice, name the form's field
+with `form`:
+
+```ts
+form: z.object({
+  currency: z.enum(['usd', 'eur', 'jpy']),
+  lines: z.array(z.object({ description: z.string(), amount: z.number().int() })),
+}),
+fields: {
+  lines: {
+    fields: { amount: { type: 'money', currency: { form: 'currency' }, minorUnits: true } },
+  },
+},
+```
+
+A block's fields take it the same way.
+
+The field takes as many decimals as the currency has. For a price finer than
+that, such as $0.002 a request, say `step: 'any'` and leave `.int()` off the schema.
+
+A table shows the same amounts with
+[`col.money`](/press/tables/#money-in-each-rows-own-currency).
+
+## Fields that are only written
+
+A `writeOnly` field is shown empty when a record is edited: the stored value,
+a password's hash or a token, never reaches the browser. Leave it empty and the
+save keeps what is stored, so `update` is not given the field at all; type a
+value and it replaces the old one, checked by the schema as on create.
+
+```ts
+form: z.object({
+  name: z.string(),
+  password: z.string().min(8).meta({ writeOnly: true }),
+}),
+```
+
+So write `update` to change only the fields it is given. The schema may still
+require the field: on an edit the panel checks the stored value in its place.
+A [blueprint](/press/blueprints/) placed on a page of your own has no record
+to read, so give it an edit schema where the field is optional.
+
+Inside a [block](/press/pages/) it works the same in the panel: the edit form
+is sent each block without its write-only values, and a block saved with one
+left empty keeps what it had - found by where the block stood when the form
+was drawn, so moving it up or down keeps it too. Since a block list is saved
+whole, that stored value is written back with the rest of the block, where a
+top-level field is left out. A theme of your own posts each block's `from`
+back as `name.i.from`, as the shipped one does; a block posted without it is
+new, and its write-only fields are what was typed.
+
+A blueprint on a page of your own has no record to read, so inside its blocks
+a write-only value is still sent to the form: one left out would be lost.
+
+## Secret fields
+
+An API key, a webhook's signing secret, an SMTP password: a value the form
+takes and never shows again.
+
+```ts
+defineResource<Mailer>()({
+  // ...
+  form: z.object({
+    name: z.string(),
+    apiKey: z.string().min(20).nullable().optional(),
+  }),
+  fields: { apiKey: { type: 'secret', label: 'API key' } },
+})
+```
+
+- **An edit says whether one is stored, never what.** The field is a password
+  input that starts empty, with Set or Not set under it, and an eye to show
+  what is being typed.
+- **Left empty, it keeps what is stored**: `update` is not given the field.
+- **Clear empties it**: the field is saved as `null` where the schema takes
+  one, `''` where it does not - whatever was typed beside it. A schema that
+  requires the field refuses that, so a required secret is replaced, never
+  cleared.
+- **On a create**, empty is no value, and the schema says whether that will do.
+- **Nothing that shows a record may name one**: a column, and so the CSV
+  export, a filter, or the resource's `title` naming a secret is refused when
+  the resource is defined.
+- **A plugin is not told it**: `onChange` gets the saved values without the
+  field, as it does any write-only field - it learns the key changed, not the
+  key.
+
+The same field in a [blueprint](/press/blueprints/) works the same on a page
+of your own: hand `<settings.Form id={...} values={record} />` the record as it
+is, and the form reads only whether the secret has a value.
+
+```ts
+export const smtp = defineBlueprint({
+  name: 'smtp',
+  form: z.object({ host: z.string(), password: z.string().nullable().optional() }),
+  fields: { password: { type: 'secret' } },
+  update: async (values, key) => saveSmtp(key, values),
+})
+```
+
+Its words are the panel's [`messages`](/press/translating/):
+`secretSet`, `secretNotSet`, `secretKeep` (the empty input's placeholder),
+`secretClear` and `showPassword`.
+
+### What the browser is never sent
+
+The stored value is not in the input, not in the form's values, not in a
+hidden input, and not in the props the page hands the form: the field crosses
+with `stored: true` or `false`, and nothing else of the record. It is checked
+on the server only - its pattern and lengths stay out of the schema the
+browser checks against, and out of the input's attributes. Clear posts
+`press-clear` with the field's name. A secret is a field of the form, not of
+a block or a list's rows: either is saved whole, so the value would have to
+go to the browser to come back.

@@ -1101,7 +1101,7 @@ const FACTS: Fact[] = [
   {
     fact: "an app's own page in the panel's folder is inside its layout and guard, linked from the sidebar with definePanel's nav",
     recipe: /OWN PAGES: a settings page/,
-    guide: /## Pages of your own/,
+    guide: /title: Pages of your own|# Pages of your own/,
   },
   {
     fact: 'a pages catch-all needs site.middleware beside it, or a missing page answers 200 under its shell',

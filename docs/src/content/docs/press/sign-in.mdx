@@ -7,6 +7,8 @@ Hand a panel your `betterAuth()` instance as `auth`, and press draws its
 sign-in pages: one for each way in Better Auth has on, and none for one it has
 not.
 
+![The login page, with email, password and Remember me](../../../assets/press/login.png)
+
 `auth` is optional. A panel without it asks your app who is signed in, through
 `authorize`, `user` and `signOut`, and draws no sign-in pages - for an app whose
 login is its own or an API's, or a panel [already protected](#signed-in-some-other-way)
@@ -76,7 +78,7 @@ export default panel.Login
 That is a panel behind an email and password login: a visitor not signed in is
 sent to `/admin/login` and back, a visitor signed in is sent from it to the
 panel, and the user menu shows who is signed in and signs them out. The
-groups are not in the url - see [Mounting it](/press/#mounting-it).
+groups are not in the url - see [Mounting it](/press/installation/#mounting-it).
 
 Two things are easy to miss, and both fail where you cannot see them:
 
@@ -438,7 +440,7 @@ for a provider's mark the theme's `ProviderIcon`. See
 [A sign-in frame of your own](/press/themes/#a-sign-in-frame-of-your-own).
 
 To test them, `panel.act.signIn` posts each page's form - see
-[Testing its actions](/press/#signing-in).
+[Testing its actions](/press/testing/#signing-in).
 
 ## How it works
 

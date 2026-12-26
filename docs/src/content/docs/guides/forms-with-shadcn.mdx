@@ -1,0 +1,88 @@
+---
+title: Forms with shadcn/ui
+description: shadcn's inputs and Field components in a form, and coming from react-hook-form or TanStack Form.
+---
+
+## Using it with shadcn/ui
+
+shadcn's inputs work as they are, because `<Form>` reads the form's native
+`FormData`:
+
+```tsx
+<Form action={createPost} schema={schema}>
+  {({ pending, error }) => (
+    <>
+      <Label htmlFor="title">Title</Label>
+      <Input id="title" name="title" />
+      {error('title') && <p className="text-destructive">{error('title')}</p>}
+
+      <Select name="kind">
+        <SelectTrigger><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="post">Post</SelectItem>
+        </SelectContent>
+      </Select>
+
+      <Checkbox name="draft" />
+
+      <Button disabled={pending}>{pending ? 'Saving…' : 'Save'}</Button>
+    </>
+  )}
+</Form>
+```
+
+- `Input`, `Textarea`, `Button` and `Label` are styled native elements.
+- **`Select`, `Checkbox`, `Switch` and `RadioGroup` also work**, on Base UI or
+  Radix. Each renders a hidden native control when you give it a `name`. Without
+  a `name`, the form can't see it.
+- A pick in a Base UI `Select` changes its hidden control without firing an
+  event. `<Form>` watches its own controls, so `dirty` and `valid()` still see
+  the change.
+
+:::caution[Not shadcn's own `<Form>`]
+shadcn's `<Form>`, `<FormField>` and `<FormControl>` wrap
+[react-hook-form](https://react-hook-form.com), which has its own state,
+validation and submit. Use one or the other, not both.
+:::
+
+### shadcn's `Field` components
+
+`Field`, `FieldLabel`, `FieldError` and `FieldGroup` take props rather than
+reading a form library's context, so they work directly:
+
+```tsx
+<Form action={reportBug} schema={formSchema}>
+  {({ pending, error }) => (
+    <FieldGroup>
+      <Field data-invalid={!!error('title')}>
+        <FieldLabel htmlFor="title">Bug title</FieldLabel>
+        <Input id="title" name="title" aria-invalid={!!error('title')} />
+        <FieldDescription>Keep it short and specific.</FieldDescription>
+        <FieldError>{error('title')}</FieldError>
+      </Field>
+
+      <Button type="submit" disabled={pending}>
+        {pending ? 'Sending…' : 'Submit'}
+      </Button>
+    </FieldGroup>
+  )}
+</Form>
+```
+
+`FieldError` renders nothing when it has no children, so `error('title')` goes
+straight in. Unlike with a client-side form library, `error()` includes the
+errors the server sent back.
+
+## Coming from react-hook-form or TanStack Form
+
+The default is react-hook-form's: fields are uncontrolled, and typing
+re-renders nothing. TanStack Form is controlled-first, so it is the opposite.
+
+| | react-hook-form | Here |
+| --- | --- | --- |
+| A plain field | `register('title')` | `name="title"` |
+| A controlled field | `<Controller render={…}>` | `field('title')` |
+| A field that re-renders alone | `<Controller>` | `useField('title')` in its own component |
+| Reaching the form from below | `useFormContext()` | `useForm()` |
+| State created above the form | `useForm()` | `useFormStore()` |
+| Errors from the server | written by hand | `error()`, with the browser's |

@@ -1,0 +1,99 @@
+---
+title: Unsaved changes
+description: Ask before a link, a reload or a closed tab loses what was typed, and disable a save until something changes.
+---
+
+A form knows when it holds something the server has not been given.
+
+## Warning about unsaved changes
+
+Add `warnUnsaved`, and a visitor who has typed something is asked before it is
+lost:
+
+```tsx
+<Form action={updatePost} warnUnsaved>
+  <input name="title" defaultValue={post.title} />
+  <button type="submit">Save</button>
+</Form>
+```
+
+That works in a server component. It asks on a `<Link>`, a reload and the tab
+closing, and stops asking once the form is saved or back to what it started
+with. Give it a string to change the question a link asks:
+`warnUnsaved="Leave without saving this post?"`.
+
+Going back doesn't ask. The router holds the last few pages with what was typed
+in them, so going forward again has it. It holds them only for a while, and not
+once the tab is closed or an action refreshes the page, which is why the rest
+do ask.
+
+### With your own dialog
+
+A link asks with the browser's `confirm()`. To draw the dialog yourself, put
+`<UnsavedChanges>` inside the form in place of `warnUnsaved`, in a client
+component:
+
+```tsx
+'use client'
+
+import { UnsavedChanges } from '@rsc-kit/core/unsaved-changes'
+
+<Form action={updatePost}>
+  <input name="title" defaultValue={post.title} />
+  <UnsavedChanges>
+    {({ open, stay, leave }) => (
+      <AlertDialog open={open} onOpenChange={(next) => !next && stay()}>
+        <AlertDialogContent>
+          <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Stay</AlertDialogCancel>
+            <AlertDialogAction onClick={leave}>Leave</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    )}
+  </UnsavedChanges>
+</Form>
+```
+
+A reload or a closed tab always shows the browser's own dialog, in its own
+words; no page can change that one. Safari on an iPhone or iPad may close
+without asking.
+
+### A way out that isn't a link
+
+A sign-out button or a call to `navigate()` asks when you wrap it:
+
+```tsx
+import { askToLeave } from '@rsc-kit/core/unsaved-changes'
+
+<button onClick={() => askToLeave(() => signOut())}>Sign out</button>
+```
+
+With nothing unsaved, it runs straight away.
+
+### An editor that isn't a form
+
+Outside a `<Form>`, say when there is something to lose:
+
+```tsx
+<UnsavedChanges when={draft !== saved} message="Leave without saving this draft?" />
+```
+
+## Disabling save until something changes
+
+```tsx
+{({ dirty, reset }) => (
+  <>
+    <Button type="submit" disabled={!dirty}>Save</Button>
+    {dirty && <Button type="button" variant="ghost" onClick={reset}>Discard</Button>}
+  </>
+)}
+```
+
+`dirty` is whether any value differs from what the form started with,
+uncontrolled fields included. A successful submit makes the current values the
+new starting point, and `reset()` goes back to the first one.
+
+A form only measures `dirty` when something reads it, and it renders once when
+the value first differs, not on every keystroke after.

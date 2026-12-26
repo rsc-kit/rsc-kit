@@ -29,7 +29,7 @@ filters: ['status'],
 | `col.datetime(key)` | The day and the time, in the panel's [`timeZone`](/press/tenants/#each-tenants-time-zone). |
 | `col.color(key)` | A swatch of the color beside its value: `#1d4ed8`. |
 | `col.image(key)` | The picture at the url it holds, small: what an [`image` field](/press/uploads/) saves. The first, for an array of them. |
-| `col.relation(key, resource)` | Another resource's title for the key it holds. See [Relations](/press/forms/#relations). |
+| `col.relation(key, resource)` | Another resource's title for the key it holds. See [Relations](/press/choices/#relations). |
 
 Each one takes:
 
@@ -127,7 +127,7 @@ filters: [
 
 - **`relation`** offers the related resource's rows, listed as the visitor
   (a tenant sees their own), and searches them when there are
-  [more than 50](/press/forms/#relations). It finds the resource from the field's
+  [more than 50](/press/choices/#relations). It finds the resource from the field's
   `relation`, a relation column, or `relation` on the filter. The source is
   told the chosen key in `filters`, like an enum's value.
 - **`select`** with `options` is for a column no form names. A read-only
@@ -195,6 +195,8 @@ bulkActions: [
   { name: 'archive', label: 'Archive', destructive: true, run: archiveAll },
 ],
 ```
+
+![Three rows selected, with Publish, Archive and Delete below the table](../../../assets/press/bulk.png)
 
 `run` is given the rows themselves, each found by the source's `find` as the
 visitor: an id the browser sent that is not theirs, or is already gone, never
@@ -294,7 +296,7 @@ The sheet can show the row it acts on, and start from its values:
 `describe` is drawn under the sheet's title, and `values` fill its form. Both
 are asked as the table is drawn, once for each row the action is offered on,
 and run where the source does - so keep them to what the row already holds.
-A [field you draw yourself](/press/forms/#a-field-you-draw-yourself)
+A [field you draw yourself](/press/custom-fields/#a-field-you-draw-yourself)
 in the sheet is handed the description as `about`: a reply box that drafts
 with AI knows what it is replying to.
 
@@ -317,7 +319,7 @@ its own customer's cards:
 The cards are asked for as the sheet opens, and a card of another customer
 posted by hand is refused under the field. Each column is a filter the related
 resource declares, as for any
-[`only`](/press/forms/#only-some-of-the-rows).
+[`only`](/press/choices/#only-some-of-the-rows).
 
 ## Resource actions and export
 
@@ -427,7 +429,7 @@ It opens a dialog with a copy button beside each value, which stays until the
 visitor says they have copied it. The toast says what `done` says, as usual.
 
 A source's `create` or `update` spreads it into the row it returns, and the
-visitor goes on to the list, or [wherever the save goes](/press/forms/#after-a-save),
+visitor goes on to the list, or [wherever the save goes](/press/saving/#after-a-save),
 once the dialog is closed:
 
 ```ts
@@ -623,7 +625,7 @@ export const products = defineResource<Product>()({
 
 The resources with no group come first, under the panel's title, and the
 headings follow in the order they first appear in `resources`. A
-[link of your own](/press/#pages-of-your-own) takes a `group` too.
+[link of your own](/press/your-pages/) takes a `group` too.
 
 ### Out of the sidebar
 

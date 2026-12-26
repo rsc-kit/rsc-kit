@@ -1,0 +1,136 @@
+---
+title: Pages of your own
+description: A page of yours in the panel, a link in its sidebar, a component in its header, and refreshing it from elsewhere.
+---
+
+A report, a calendar, anything that is neither a table of records nor
+[settings](/press/settings/): put it in the panel's folder and link it
+from the sidebar.
+
+```ts title="src/admin/panel.ts"
+import { ChartLine } from 'lucide-react'
+
+export const panel = definePanel({
+  // ...
+  nav: [{ label: 'Reports', href: 'reports', icon: ChartLine }],
+})
+```
+
+```tsx title="src/app/admin/(panel)/reports/page.tsx"
+export default function ReportsPage() {
+  return (
+    <>
+      <h1>Reports</h1>
+      <Suspense fallback={<Skeleton className="h-40 max-w-md" />}>
+        <Signups />
+      </Suspense>
+    </>
+  )
+}
+
+async function Signups() {
+  return <SignupsChart weeks={await signupsOf(await currentTeam())} />
+}
+```
+
+The numbers are read under `<Suspense>`, because they depend on who is
+asking: the heading is a shell the build stores, and the chart streams in. A
+page that reads the request before anything paints fails the build, naming
+what it read.
+
+The page is yours, like any other in the app; the
+panel's layout draws the sidebar around it, its middleware guards it, and the
+breadcrumbs read "Admin / Reports". The link goes after the resources, and a
+visitor `authorize` refuses sees none. A named folder wins over
+`[resource]`, so `reports` never reaches a resource of that name.
+
+An `href` that does not start with `/` is under the panel - at the visitor's
+team in a panel under `/[team]/admin`. One starting with `/`, or a full url, is
+used as written: `{ label: 'Help', href: 'https://help.example.com' }`.
+
+`group` puts a link under a [heading](/press/tables/#headings), and
+`can` says who sees it, asked as a resource's
+[`can`](/press/tables/#who-may-create-edit-and-delete) is:
+
+```ts
+nav: [
+  {
+    label: 'Billing',
+    href: 'billing',
+    group: 'Settings',
+    can: async ({ tenant }) => (await roleIn(tenant)) === 'owner',
+  },
+],
+```
+
+`can` hides the link and nothing else: the page's url still answers whoever
+types it, so give the page a `middleware.ts` that asks the same question.
+
+The page's action is a public endpoint like any other, so it checks who is
+calling itself: the panel's `authorize` guards the panel's own actions, not
+yours.
+
+## In the header
+
+`header` is a component of yours at the end of the header, on every page: a
+live and test switch, a help button.
+
+```tsx title="src/admin/panel.tsx"
+export const panel = definePanel({
+  // ...
+  header: ModeSwitch,
+})
+```
+
+```tsx title="src/admin/mode-switch.tsx"
+import type { Tenant } from '@rsc-kit/press'
+
+export async function ModeSwitch({ tenant }: { tenant: Tenant | null }) {
+  const mode = await currentMode()
+
+  return (
+    <form action={switchMode}>
+      <button>{mode === 'test' ? 'Test mode' : 'Live'}</button>
+    </form>
+  )
+}
+```
+
+It runs on the server, for a visitor who may use the panel, with the tenant
+they are in. It streams in, so it may read the request without holding the page.
+
+A save redraws the page, not the header. When a save changes what the header
+shows, say so from the source:
+
+```ts title="src/admin/activation.ts"
+import { revalidate } from '@rsc-kit/core/revalidate'
+
+update: async (values, { tenant }) => {
+  await activate(tenant, values)
+  revalidate('all')
+},
+```
+
+## Changes from elsewhere
+
+A webhook, a job or another person can change what someone is looking at. The
+panel's route files are yours, so a page of it can refresh itself as any page
+does, with [`refreshOn`](/guides/live-data/#refreshing-a-whole-page):
+
+```tsx title="src/app/admin/(panel)/[resource]/page.tsx"
+import type { PageRefreshOn } from '@rsc-kit/core/section'
+
+export const refreshOn: PageRefreshOn<'/admin/[resource]'> = ({ params }) =>
+  params.resource === 'orders' ? ['orders'] : []
+
+export default panel.Index
+```
+
+```ts title="src/app/api/webhooks/payments/route.ts"
+await markPaid(order)
+await changed('orders')
+```
+
+Every open tab on that list draws it again. In `[id]/page.tsx`, name the
+record: `` [`${params.resource}:${params.id}`] ``. With tenants, put the tenant in
+the name, or one tenant's change refreshes everyone's.

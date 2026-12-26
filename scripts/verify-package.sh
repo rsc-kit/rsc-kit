@@ -85,3 +85,21 @@ for pkg in core create cli mcp press; do
 
   echo "  packages/$pkg"
 done
+
+# The guides an agent reads are copied into @rsc-kit/mcp by its build. A page
+# left out of the copy is on the site and nowhere else, and nothing fails: the
+# admin guides were missing from every release until this counted them.
+echo "checking @rsc-kit/mcp holds a guide for every page of the docs"
+# Its build reads create-rsc-kit's types, which a clean checkout has not built.
+(cd "$root/packages/create" && bun run build >/dev/null)
+cd "$root/packages/mcp"
+mcp="$(npm pack --pack-destination "$work" --silent | tail -1)"
+published="$(tar -tzf "$work/$mcp" | grep -c '^package/guides/.*\.md$')"
+pages="$(find "$root/docs/src/content/docs" -name '*.mdx' | wc -l | tr -d ' ')"
+
+if [ "$published" != "$pages" ]; then
+  echo "error: the docs have $pages pages and the package holds $published guides" >&2
+  exit 1
+fi
+
+echo "  $published guides"

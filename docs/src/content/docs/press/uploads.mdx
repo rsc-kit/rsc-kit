@@ -202,7 +202,7 @@ types instead: `accept: 'text/csv,.csv'`.
 
 ## Uploads inside a custom field
 
-A [field your app draws](/press/forms/#a-field-you-draw-yourself) can upload
+A [field your app draws](/press/custom-fields/#a-field-you-draw-yourself) can upload
 with the same storage. Give it one, and the component gets an `upload`:
 
 ```ts
@@ -222,7 +222,7 @@ images unless the field says otherwise.
 ## What is checked
 
 - **Upload last.** The form is checked first with the file still a file - a
-  [relation](/press/forms/#relations) too; only when nothing else is
+  [relation](/press/choices/#relations) too; only when nothing else is
   wrong is it stored. A refused save leaves nothing in the bucket.
 - **Taken back.** A file stored for a save the source then threw on or
   refused, is handed to the storage's `remove`, when it has one. Not

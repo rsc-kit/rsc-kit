@@ -581,6 +581,8 @@ export interface QuickCreate {
   action: (form: FormData) => Promise<unknown>
   /** What the browser checks before the sheet's form is sent - see BrowserChecks. */
   checks?: BrowserChecks
+  /** Above the buttons, asked for as the sheet opens and as its form changes - see FormSummary. */
+  summary?: SummaryOf
 }
 
 /**
@@ -832,6 +834,26 @@ export type RecordContent<Row = any> = (about: {
   editing: boolean
 }) => ReactNode | Promise<ReactNode>
 
+/** What a form has above its buttons, worked out on the server from what it holds so far. */
+export type FormSummary<Row = any> = (about: {
+  /**
+   * The form's values as the visitor has it now, read as the save reads them
+   * and not checked: any may be missing, or be text no schema has refused yet.
+   */
+  values: Record<string, unknown>
+  /** The record being edited, as it is stored; null on a create form. */
+  record: Row | null
+  tenant: Tenant | null
+}) => ReactNode | Promise<ReactNode>
+
+/** A form's summary as the theme draws it. */
+export interface SummaryOf {
+  /** Of what the form opens with, drawn with the page. Absent in a sheet, which asks as it opens. */
+  first?: ReactNode
+  /** Of what the form holds now: { data } is what to draw in its place. */
+  update: (form: FormData) => Promise<{ data?: ReactNode }>
+}
+
 /**
  * Another resource's records that name this one, listed under it: a
  * customer's orders, by their customerId.
@@ -1018,6 +1040,8 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   view: { columns: Column[] } | null
   /** Under the form or the values on a record's page - see RecordContent. */
   content?: RecordContent<Row>
+  /** Above the form's buttons, as it is filled in - see FormSummary. */
+  summary?: FormSummary<Row>
   /** Listed under the record - see RelatedRecords. */
   related: RelatedRecords[]
   /** What a delete asks under its question - see ResourceDefinition.deleteConfirm. */
@@ -1149,6 +1173,14 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
    *     content: ({ record }) => <InvoiceLines invoiceId={record.id} />
    */
   content?: RecordContent<Row>
+  /**
+   * Above the buttons of the create and edit forms, worked out on the server
+   * from what is typed and drawn again as it changes: an order's total with
+   * tax, a shipping quote. Nothing of it is saved.
+   *
+   *     summary: async ({ values, tenant }) => <Totals of={await totalsOf(tenant, values)} />
+   */
+  summary?: FormSummary<Row>
   /**
    * Other resources' records that name this one, listed on its page:
    * [{ resource: 'orders', by: 'customerId' }].
@@ -1625,6 +1657,10 @@ export function defineResource<Row>() {
       throw new Error(`[press] ${definition.name}: view has no content; say content beside it, on the resource`)
     if (definition.content !== undefined && typeof definition.content !== 'function')
       throw new Error(`[press] ${definition.name}: content is a function of { record, tenant, editing }`)
+    if (definition.summary !== undefined && typeof definition.summary !== 'function')
+      throw new Error(`[press] ${definition.name}: summary is a function of { values, record, tenant }`)
+    if (definition.summary && definition.readOnly)
+      throw new Error(`[press] ${definition.name} is read-only, so it has no form for a summary`)
 
     const viewed = view ? (typeof view === 'object' && view.show ? drawnAs(view.show) : built) : []
 
@@ -1663,6 +1699,7 @@ export function defineResource<Row>() {
       confirmIdentity,
       view: view ? { columns: viewed } : null,
       ...(definition.content ? { content: definition.content } : {}),
+      ...(definition.summary ? { summary: definition.summary } : {}),
       related: definition.related ?? [],
       bulkActions,
       ...(definition.deleteConfirm ? { deleteConfirm: definition.deleteConfirm } : {}),
@@ -1699,6 +1736,7 @@ export interface SettingsDefinition<Row, Schema extends FormSchema> extends Pick
   | 'sections'
   | 'precognitive'
   | 'content'
+  | 'summary'
   | 'resourceActions'
   | 'icon'
   | 'group'
@@ -1757,7 +1795,7 @@ export function defineSettings<Row>() {
     const never = () => Promise.reject(new Error(`[press] ${definition.name} is one record, never created or deleted`))
 
     const resource = defineResource<any>()<Schema>({
-      ...(rest as typeof rest & { content?: RecordContent }),
+      ...(rest as typeof rest & { content?: RecordContent; summary?: FormSummary }),
       label,
       singular: label,
       key: SINGLE_KEY,
@@ -2362,7 +2400,8 @@ function startsIn(json: JsonSchema | null, fields: Field[]): Record<string, unkn
 
   if (!properties) return {}
 
-  return Object.fromEntries(
+  const wanted: [Field, number][] = []
+  const starts: Record<string, unknown> = Object.fromEntries(
     fields.flatMap((field): [string, unknown][] => {
       if (field.writeOnly || field.type === 'secret' || uploads(field)) return []
 
@@ -2377,9 +2416,9 @@ function startsIn(json: JsonSchema | null, fields: Field[]): Record<string, unkn
       const value = whole ?? (own && !group?.optional ? said(own) : undefined)
 
       if (value === undefined || value === null) {
-        const rows = field.type === 'list' && field.required ? (typeOf(property).minItems ?? 0) : 0
+        if (field.type === 'list') wanted.push([field, typeOf(property).minItems ?? 0])
 
-        return rows > 0 ? [[field.name, Array.from({ length: rows }, () => ({ ...field.blocks![0]!.start }))]] : []
+        return []
       }
 
       // A relation starts only on a row the visitor is offered.
@@ -2393,6 +2432,20 @@ function startsIn(json: JsonSchema | null, fields: Field[]): Record<string, unkn
       return [[field.name, value]]
     }),
   )
+  // A list required only sometimes is asked once the rest has started: its condition may read any of it.
+  const read: Read = (name) => {
+    const value = starts[name]
+
+    return typeof value === 'boolean' ? value : value === undefined || value === null ? '' : String(value)
+  }
+  const situation: Situation = { editing: false, facts: {} }
+
+  for (const [field, rows] of wanted) {
+    if (rows > 0 && (field.required || (field.requiredWhen && holds(field.requiredWhen, read, situation))))
+      starts[field.name] = Array.from({ length: rows }, () => ({ ...field.blocks![0]!.start }))
+  }
+
+  return starts
 }
 
 /**
@@ -3193,6 +3246,22 @@ export async function discard(stored: StoredUpload[]): Promise<void> {
       )
     }
   }
+}
+
+/** A form's values as a save reads them, with nothing checked and nothing stored: what a summary is of. */
+export function unchecked(
+  target: { fields: Field[] },
+  form: FormData,
+  options: Pick<ParseOptions, 'current' | 'facts' | 'zone'>,
+): Record<string, unknown> {
+  const editing = options.current !== null
+  const fields = settled(target.fields, { editing, facts: options.facts ?? {}, zone: options.zone })
+  const current = options.current && flat(fields, options.current)
+  const values = valuesFrom({ fields }, form, editing, (name) => current?.[name])
+
+  keptDisabled(fields, form, values, current)
+
+  return nest(fields, values, form)
 }
 
 /**

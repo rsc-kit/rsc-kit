@@ -908,6 +908,11 @@ const FACTS: Fact[] = [
     guide: /### Picking several/,
   },
   {
+    fact: 'a required select without a default starts on Choose one, and a list required under a condition starts with its rows',
+    recipe: /required only under a condition when it holds[\s\S]*opens on "Choose one", never on its first option/,
+    guide: /required under a condition does when the condition holds[\s\S]*or on "Choose one" without one/,
+  },
+  {
     fact: "options make a plain string or number field a select, and a text that may be empty says .default('')",
     recipe: /OPTIONS: fields: \{ bank: \{ options[\s\S]*z\.string\(\)\.default\(''\)/,
     guide: /A string or number field with `options` is a select/,
@@ -951,6 +956,11 @@ const FACTS: Fact[] = [
     fact: 'a public form drops a submission whose homepage bot trap is filled, answering it as a success',
     recipe: /hidden field named homepage/,
     guide: /The trap is named `homepage`/,
+  },
+  {
+    fact: "summary draws figures the server works out from a press form's unchecked values, above its buttons, as it changes",
+    recipe: /A LIVE TOTAL FROM THE SERVER/,
+    guide: /`summary` draws them above the form's buttons/,
   },
   {
     fact: "a custom field's values prop is the rest of the form as the visitor types, as the save reads it",

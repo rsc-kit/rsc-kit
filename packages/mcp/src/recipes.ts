@@ -3332,7 +3332,7 @@ export const products = defineResource<Product>()({
   // form: metadata: z.record(z.string(), z.string()) - a keyvalue field on its own: rows of a name and a value, saved as the object; {} with none
   // form: highlights: z.array(z.string().max(80)) - a lines field on its own: an input per text, saved as the array; [] with none
   // form: prices: z.array(z.object({ id: z.number().optional(), amount: z.number() })) - rows; fields: { prices: { rowKey: 'id' } } when rows are records: id never drawn, taken from the record not the browser - with id = update, without = new, missing = removed
-  // .default() IS WHAT A NEW FORM STARTS WITH: active: z.boolean().default(true) opens on; a function is asked per draw (today); rows added, blocks, action inputs and sheets too; a list with .min(n) opens with n rows. Never on an edit. Don't write a custom component or a prefilled url for it
+  // .default() IS WHAT A NEW FORM STARTS WITH: active: z.boolean().default(true) opens on; a function is asked per draw (today); rows added, blocks, action inputs and sheets too; a list with .min(n) opens with n rows, one required only under a condition when it holds. Never on an edit. A required select or relation without a default opens on "Choose one", never on its first option. Don't write a custom component or a prefilled url for it
   // A list's rows are named after its label (Prices: Price 1, Add price); singular: 'Line item' where that is wrong. A section with columns: 2 lays each row's fields out two to a line too
   // form: address: z.object({ line1: z.string(), city: z.string() }).nullable() - an object: its fields under one heading, saved as ONE object, null while empty
   //   fields: { address: { label: 'Shipping address', fields: { line1: { label: 'Street' } } } }; sections name 'address' or 'address.city'; NO writeOnly, list, blocks or object inside
@@ -4374,7 +4374,13 @@ READING THE REST OF THE FORM: a custom field's values prop - the form's other
 values as the visitor types, read as the save reads them (numbers, toggles,
 list rows as arrays, hidden fields left out); what the form opened with until
 it is in the page. For display only: a figure that must be right is worked out
-again on save.`,
+again on save.
+A LIVE TOTAL FROM THE SERVER (tax, a shipping quote): summary: async ({ values,
+record, tenant }) => <Totals .../> on the resource (or defineSettings) is drawn
+above the form's buttons on the server and again a moment after each change.
+values are unchecked - any may be missing, so be lenient there; nothing of it
+is saved, so work the figures out again in the source's create. record is null
+on a create form. Do NOT fetch totals from a custom field.`,
   },
 ]
 

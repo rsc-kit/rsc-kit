@@ -32,6 +32,8 @@ export type {
   FieldData,
   FieldDataAbout,
   RecordContent,
+  FormSummary,
+  SummaryOf,
   RecordPermission,
   RecordView,
   RelatedRecords,

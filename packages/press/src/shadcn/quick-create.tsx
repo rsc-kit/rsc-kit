@@ -51,6 +51,7 @@ export function QuickCreateSheet({
                 values={{ ...quick.start, ...values }}
                 submit={quick.submit}
                 {...(quick.checks ? { checks: quick.checks } : {})}
+                {...(quick.summary ? { summary: quick.summary } : {})}
                 cancel=""
                 sheet={{
                   onCancel: () => onOpenChange(false),

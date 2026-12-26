@@ -149,6 +149,8 @@ export const english = {
   /** A relation with too many rows for a select, searched as it is typed in. */
   searching: 'Searching…',
   searchFailed: 'That search failed. Try again.',
+  /** A form's summary that could not be worked out again: what it says is of before. */
+  summaryFailed: 'Not up to date. Change something to try again.',
   noChoices: 'Nothing found.',
   moreChoices: 'Type to find more.',
   /** Its buttons, for a screen reader. */

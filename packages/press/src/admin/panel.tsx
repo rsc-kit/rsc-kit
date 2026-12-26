@@ -11,6 +11,7 @@ import {
   installPlugin,
   keepRecordUpload,
   previewRecord,
+  formSummary,
   quickCreateRecord,
   resourceAction,
   resourceActionInput,
@@ -85,7 +86,7 @@ import {
   withData,
   uploadsItself,
 } from '../resource.js'
-import { flat } from '../values.js'
+import { flat, nest } from '../values.js'
 import type { Facts } from '../conditions.js'
 import type {
   BrowserChecks,
@@ -103,6 +104,7 @@ import type {
   ResourceAction,
   RowAction,
   SourceContext,
+  SummaryOf,
   Tenant,
 } from '../resource.js'
 import { choicesOf, heldIn, holds, narrowingOf, searchedBy } from './relations.js'
@@ -872,6 +874,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     const checks = browserChecks(resource.schema, fields, false)
 
     return {
+      ...(resource.summary ? { summary: { update: formSummary.bind(null, base, resource.name, null) } } : {}),
       title: format(messages.newRecord, named),
       submit: format(messages.createSubmit, named),
       fields,
@@ -895,6 +898,37 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         ? { precognitive: resource.precognitive === true ? true : namedBy(fields, resource.precognitive) }
         : {}),
       ...(checks ? { checks } : {}),
+    }
+  }
+
+  /** Above a form's buttons: the resource's summary of what it opens with, and what asks for the next. */
+  function summaryOf(
+    base: string,
+    resource: Resource,
+    context: SourceContext,
+    fields: Field[],
+    values: Record<string, unknown>,
+    record: Record<string, unknown> | null,
+    id: string | null,
+  ): { summary?: SummaryOf } {
+    const { summary } = resource
+
+    if (!summary) return {}
+
+    // Its own boundary: the form does not wait for what is worked out from it.
+    async function First() {
+      return (await summary!({ values: nest(fields, values, new FormData()), record, tenant: context.tenant })) ?? null
+    }
+
+    return {
+      summary: {
+        first: (
+          <Suspense fallback={null}>
+            <First />
+          </Suspense>
+        ),
+        update: formSummary.bind(null, base, resource.name, id),
+      },
     }
   }
 
@@ -2070,20 +2104,20 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     const starts = startsOf(resource.schema, fields)
     // A copy starts where its original says nothing for it to: in what is not copied.
     const left = original ? namedBy(fields, resource.duplicate!.except ?? []) : []
+    const values = original
+      ? {
+          ...Object.fromEntries(Object.entries(starts).filter(([name]) => left.includes(name))),
+          ...copyOf(fields, original, resource.duplicate!.except),
+        }
+      : { ...starts, ...startingOf(fields, search) }
 
     return (
       <theme.Form
         action={saveRecord.bind(null, base, resource.name, null)}
         fields={fields}
-        values={
-          original
-            ? {
-                ...Object.fromEntries(Object.entries(starts).filter(([name]) => left.includes(name))),
-                ...copyOf(fields, original, resource.duplicate!.except),
-              }
-            : { ...starts, ...startingOf(fields, search) }
-        }
+        values={values}
         record={null}
+        {...summaryOf(base, resource, context, fields, values, null, null)}
         {...uploadsOf(base, resource, null)}
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
         {...(resource.steps ? { steps: resource.steps } : {})}
@@ -2340,14 +2374,16 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
 
     // Only the form's fields reach the browser, not every column the record has.
     const editFields = await fieldsFor(base, resource, context, record)
+    const values = valuesFor(editFields, record, true)
     const messages = await words(base)
 
     return (
       <theme.Form
         action={saveRecord.bind(null, base, resource.name, id)}
         fields={editable(editFields, record)}
-        values={valuesFor(editFields, record, true)}
+        values={values}
         record={id}
+        {...summaryOf(base, resource, context, editFields, values, record, id)}
         {...uploadsOf(base, resource, id)}
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
         {...formChecks(resource, resource.schema, editable(editFields), true)}

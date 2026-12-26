@@ -6,6 +6,7 @@ import type {
   Format,
   FormSection,
   QuickCreate,
+  SummaryOf,
   StepsOption,
   TableMode,
   Tenant,
@@ -408,6 +409,12 @@ export interface FormProps extends Worded {
    * itself, or the form has nothing the browser can check.
    */
   checks?: BrowserChecks
+  /**
+   * Above the buttons: `first` as the form opens, then what `update` answers
+   * of the form as it changes - FormSummary from `@rsc-kit/press/shadcn`
+   * does the asking. Absent where the resource has none.
+   */
+  summary?: SummaryOf
   /** The submit button's words: Create product, Save changes. */
   submit: string
   /** Where cancelling goes; absent where the form is the page, and there is nowhere to go back to. */

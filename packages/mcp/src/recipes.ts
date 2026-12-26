@@ -3306,7 +3306,7 @@ export const products = defineResource<Product>()({
   table: (col) => [
     col.text('name').searchable().sortable(),
     col.money('price').sortable(),
-    col.badge('status'),
+    col.badge('status'),  // an array draws a badge each (tags); a long col.text is cut short in the table with all of it on hover - no .cell for either
     col.boolean('featured').hidden(),  // off in the Columns menu at first
     col.date('createdAt'),             // the day; col.datetime('startsAt') has the time too, in the panel's timeZone
     // col.image('cover') - a thumbnail of the url it holds; col.color('brand') - a swatch and the value

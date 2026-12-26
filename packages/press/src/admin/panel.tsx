@@ -2820,7 +2820,9 @@ async function draw(
     return Array.isArray(value) ? value.join(', ') : String(value ?? '')
 
   // Nothing to format is left to the theme, which says so in its own way. No is an answer.
-  if (column.format !== 'boolean' && (value === null || value === undefined || value === '')) return null
+  const empty = value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0)
+
+  if (column.format !== 'boolean' && empty) return null
 
   const currency = currencyOf(column, row)
 

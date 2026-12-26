@@ -256,6 +256,11 @@ const FACTS: Fact[] = [
     guide: /so a page of it can refresh itself as any page\s+does/,
   },
   {
+    fact: 'col.badge draws one badge per value of an array, and a long text cell is cut short with the whole on hover',
+    recipe: /an array draws a badge each \(tags\); a long col\.text is cut short in the table/,
+    guide: /An array has one each: tags/,
+  },
+  {
     fact: "a save redraws the page and not the panel's header; revalidate('all') in the source redraws both",
     recipe: /A save redraws the page, not the header: revalidate\('all'\)/,
     guide: /A save redraws the page, not the header/,

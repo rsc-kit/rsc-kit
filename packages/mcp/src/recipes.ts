@@ -45,6 +45,10 @@ ONE WAY TO READ A FORM - two words, the same everywhere:
                   form-level validation message), or undefined. Render it as
                   {formError && <p role="alert">{formError}</p>}; do not keep it
                   from onError in your own state.
+  onError         a prop, for a toast: onError={(_errors, error) => error &&
+                  toast.error(error.message)}. error is always an Error (a
+                  serverError, or a failure on the way) - no cast; undefined
+                  for validation errors.
   field('title')  a binding to spread - ONLY for a field whose value the UI must
                   hold (a control with no native element). Everything else
                   stays uncontrolled.

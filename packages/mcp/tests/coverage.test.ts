@@ -1410,6 +1410,11 @@ const FACTS: Fact[] = [
     recipe: /DATABASE THROUGH AN ADAPTER[\s\S]*from 'better-auth\/minimal'/,
     guide: /### With Drizzle, Prisma or MongoDB[\s\S]*from 'better-auth\/minimal'/,
   },
+  {
+    fact: "a form's onError is given an Error, so its message is read without a cast",
+    recipe: /error is always an Error/,
+    guide: /always an `Error`, so there is nothing to cast/,
+  },
 ]
 
 describe('what agents are told', () => {

@@ -45,3 +45,10 @@ noop(
 noop(
   <Form action={async () => ({})}>{({ field, error }) => String([field('anything').value, error('anything')])}</Form>,
 )
+
+// What onError is given is an Error, so its message is read without a cast.
+noop(
+  <Form action={async () => ({})} onError={(_errors, error) => error && noop(error.message.length)}>
+    {() => null}
+  </Form>,
+)

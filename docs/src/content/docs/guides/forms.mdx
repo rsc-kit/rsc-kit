@@ -95,7 +95,7 @@ What the render function receives:
 | `warnUnsaved` | [Asks before what was typed is lost](#warning-about-unsaved-changes). `true`, or the question a link asks. |
 | `optimistic` | Called inside the transition, for [optimistic updates](#optimistic-updates). |
 | `onSuccess` | Called with the action's result. Not after a redirect, unless it [came back to this page](/guides/redirects#back-to-the-same-page). |
-| `onError` | Called with the validation errors on a 422. |
+| `onError` | Called when a submit fails, with the validation errors. For any other failure they are empty, and the second argument is an `Error`. |
 | `onSubmit` | Called before submitting. Return `false` to cancel. |
 | `prefetch` | `"hover"` (default), `"mount"` or `"none"`. GET forms only. |
 | `replace` | Replace the history entry. GET forms only. |
@@ -147,7 +147,10 @@ There's no `try`/`catch` to write and no state to hold.
   `formError` is then "Too many attempts. Try again in 40 seconds.", in
   English, and this is the 40 (null when it gave no wait), for a form that
   says it in another language. See [Rate limiting](/guides/rate-limiting/#floods).
-- A failure on the way, such as the network, goes to `onError` instead.
+- A failure on the way, such as the network, goes to `onError` instead, as its
+  second argument. That is always an `Error`, so there is nothing to cast:
+  `onError={(_errors, error) => error && toast.error(error.message)}`. A
+  `serverError` arrives there too.
 
 Errors come from the schema in the browser and from the server, and `error()`
 shows both. See [Validation](/guides/validation).

@@ -79,7 +79,7 @@ rateLimited(messages, undefined, { message: (seconds) => `Slow down. ${seconds}s
 
 `requestClientIp()` is the visitor's address, never one the visitor wrote.
 
-- **Behind a load balancer or Cloudflare**, set `RSC_TRUST_FORWARDED=1`, or
+- **Behind a load balancer or Cloudflare's proxy**, set `RSC_TRUST_FORWARDED=1`, or
   every visitor arrives as the balancer and they all share one count. Behind
   two in a row (Cloudflare in front of a balancer), set
   `RSC_TRUST_FORWARDED=2`, and the server counts two hops from the right of
@@ -164,7 +164,8 @@ export async function POST(request: Request): Promise<Response> {
 ## More than one server
 
 A limiter counts in its process's memory, and each process counts on its own:
-behind three servers, five a minute is fifteen. A restart or a deploy starts
+behind three servers, five a minute is fifteen. On
+[Cloudflare Workers](#on-cloudflare-workers) it is hardly a limit at all. A restart or a deploy starts
 every count again, which matters for a limit that lasts a day.
 
 Give the limiter a store they share. It is an object with two methods, and
@@ -299,9 +300,59 @@ export default async function () {
 }
 ```
 
-On Cloudflare Workers, the
+### On Cloudflare Workers
+
+A Worker runs in many isolates, each with a memory of its own, and Cloudflare
+starts and stops them as it likes. A limiter without a `store` runs there and
+is not a limit: two requests from one visitor may be counted apart. Give it
+one. In D1, one statement counts for every isolate and every location:
+
+```sql title="migrations/0001_attempts.sql"
+CREATE TABLE attempts (key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_at INTEGER NOT NULL);
+CREATE INDEX attempts_reset_at ON attempts (reset_at);
+```
+
+```ts title="src/lib/rate-limit-store.ts"
+import type { LimitStore } from '@rsc-kit/core/rate-limit'
+
+// Imported inside a request: the build prerenders in Node, which has no 'cloudflare:workers'.
+const db = async () => (await import('cloudflare:workers')).env.DB
+
+export const store: LimitStore = {
+  async increment(key, windowMs) {
+    const row = await (await db())
+      .prepare(
+        `INSERT INTO attempts (key, count, reset_at) VALUES (?1, 1, ?2 + ?3)
+         ON CONFLICT (key) DO UPDATE SET
+           count    = CASE WHEN reset_at > ?2 THEN count + 1 ELSE 1 END,
+           reset_at = CASE WHEN reset_at > ?2 THEN reset_at ELSE excluded.reset_at END
+         RETURNING count, reset_at`,
+      )
+      .bind(key, Date.now(), windowMs)
+      .first<{ count: number; reset_at: number }>()
+
+    return { count: row!.count, resetAt: new Date(row!.reset_at) }
+  },
+  async reset(key) {
+    await (await db()).prepare('DELETE FROM attempts WHERE key = ?').bind(key).run()
+  },
+}
+```
+
+A press panel takes the same one: `signInLimit: { store }`. Delete the rows
+whose `reset_at` has passed from a
+[Cron Trigger](https://developers.cloudflare.com/workers/configuration/cron-triggers/).
+
+Leave `RSC_TRUST_FORWARDED` unset on Workers: the visitor's address comes from
+Cloudflare itself, and a visitor who sends an `X-Forwarded-For` of their own is
+counted as before.
+
+Cloudflare's
 [Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
-counts across every location without a store of your own.
+needs no table, and suits a cheap brake in a route. It is not a `LimitStore`:
+it answers yes or no, without a count or when to try again. It counts
+approximately, in each Cloudflare location apart, over 10 or 60 seconds, so
+it is no limit for a login.
 
 ## Floods
 

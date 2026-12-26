@@ -1372,7 +1372,11 @@ never read-then-write: on Redis an EVAL of INCR + PEXPIRE + PTTL; on Postgres on
 CONFLICT (key) DO UPDATE that restarts the count at 1 once reset_at has passed, RETURNING count,
 reset_at. ITS OWN TABLE, NEVER Better Auth's rateLimit table, which deletes rows older than its own
 longest window; and a src/commands file on a daily cron that deletes rows whose reset_at has passed,
-or it only grows. The guide has all of it in Drizzle. Floods: the CDN's rate limiting, not the app. Do NOT key on
+or it only grows. The guide has all of it in Drizzle.
+CLOUDFLARE WORKERS ALWAYS NEED A store: memory is one isolate's, so the default is no limit there. D1: the
+same one statement (ON CONFLICT ... RETURNING count, reset_at), import('cloudflare:workers') inside the
+method, never at the top; the guide has it. Leave RSC_TRUST_FORWARDED unset there. The Rate Limiting
+binding is not a LimitStore: yes/no only, approximate, per location, 10 or 60 s - never for a login. Floods: the CDN's rate limiting, not the app. Do NOT key on
 X-Forwarded-For yourself - the visitor writes it.
 
 **An action or a query** runs behind the middleware of the page it was called

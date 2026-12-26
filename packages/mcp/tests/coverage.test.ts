@@ -1491,6 +1491,11 @@ const FACTS: Fact[] = [
     guide: /always an `Error`, so there is nothing to cast/,
   },
   {
+    fact: 'on Cloudflare Workers a limiter needs a store (D1 in one statement); its memory is one isolate, and the Rate Limiting binding is not a LimitStore',
+    recipe: /CLOUDFLARE WORKERS ALWAYS NEED A store/,
+    guide: /A limiter without a `store` runs there and\s+is not a limit/,
+  },
+  {
     fact: 'a rate limit is not a check: an action with only rateLimited() is still undeclared',
     recipe: /A LIMIT IS NOT A\nCHECK/,
     guide: /A limit says how often, not who/,

@@ -44,6 +44,7 @@ export const POST = GET
 ```
 
 ```ts title="src/admin/panel.ts"
+import { memoryStore } from '@rsc-kit/core/rate-limit'
 import { definePanel } from '@rsc-kit/press/admin'
 import { shadcn } from '@rsc-kit/press/shadcn'
 import { auth } from '../lib/auth'
@@ -52,6 +53,7 @@ export const panel = definePanel({
   theme: shadcn,
   resources: [products, customers],
   auth,
+  signInLimit: { store: memoryStore() }, // for one server: see Limiting attempts
 })
 ```
 
@@ -334,17 +336,19 @@ removed on the security page the same way.
 **Confirming it's you.** An action or a resource with `confirmIdentity` asks
 again for the password, a code or a passkey before it runs - see
 [Asking who they are first](/guides/admin/tables/#asking-who-they-are-first).
-The tries are limited, by `signInLimit` where there is one and by press's own
-limits where there is not.
+The tries are counted by the panel's [`signInLimit`](#limiting-attempts).
 
 ## Limiting attempts
 
 Better Auth has a [rate limiter](https://www.better-auth.com/docs/concepts/rate-limit)
 of its own, but it guards its HTTP endpoints, and press calls `auth.api` from
-server actions, which it does not count. Turn on the panel's own instead:
+server actions, which it does not count. So a panel with `auth` says what
+counts them, and throws when it is defined without it:
 
 ```ts
-definePanel({ auth, signInLimit: true })
+import { memoryStore } from '@rsc-kit/core/rate-limit'
+
+definePanel({ auth, signInLimit: { store: memoryStore() } })
 ```
 
 | Attempts | Allowed |
@@ -359,17 +363,11 @@ Signing in clears the first two. A place is an address, or an IPv6 visitor's
 visitor's: without it every visitor has the proxy's, or none, and they share
 one count.
 
-It counts in the server's memory. Several servers each keep a count of their
-own unless you give them a store in common:
-
-```ts
-signInLimit: {
-  store: {
-    increment: async (key, windowMs) => countInDb(key, windowMs), // { count, resetAt }
-    reset: async (key) => forgetInDb(key),
-  },
-},
-```
+`memoryStore()` counts in the server's memory, which is right for one server.
+Several each keep a count of their own, and so does every isolate of a
+Cloudflare Worker: there, give them a store they share, on
+[Redis](/guides/rate-limiting/#on-redis), Postgres or
+[D1](/guides/rate-limiting/#on-cloudflare-workers).
 
 For limits of your own, give `attempt`:
 
@@ -388,8 +386,10 @@ definePanel({
 `attempt` is asked before every sign-in, second step, passkey, registration
 and reset request; `kind` says which. A positive answer refuses with 429 and
 **Too many attempts. Try again in 60 seconds.** under the form, and the auth is
-never asked. See [Rate limiting](/guides/rate-limiting/) for stores on
-Redis and Postgres.
+never asked.
+
+`signInLimit: false` is no limit at all, for a panel something in front of the
+app already guards.
 
 ### Better Auth's own ways in
 
@@ -406,7 +406,7 @@ in `disabledPaths` - press calls `auth.api`, which it leaves alone:
 | `resetPassword` | `/request-password-reset`, `/reset-password` |
 
 A panel with a `signInLimit` and any of them still answering throws when it is
-defined, naming each, since they are a way round it. Without one it warns:
+defined, naming each, since they are a way round it. With `false` it warns:
 Better Auth's own limiter guards them then, and an app keeping them on purpose -
 for a mobile client on Better Auth's - may. OAuth's
 `/sign-in/social` and its callback stay: the provider comes back to them.

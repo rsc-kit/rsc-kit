@@ -2,6 +2,7 @@
 // adapter, its actions called as the browser would post them, the cookies it
 // sets carried to the next request the way a browser carries them.
 
+import { memoryStore } from '@rsc-kit/core/rate-limit'
 import { createHmac } from 'node:crypto'
 import { describe, expect, test } from 'bun:test'
 import type { ReactElement } from 'react'
@@ -118,6 +119,7 @@ function setUp(
       } as unknown as Tenancy)
     : undefined
   const panel = definePanel({
+    signInLimit: false,
     theme,
     path,
     resources: [],
@@ -374,6 +376,16 @@ describe("Better Auth's own sign-in endpoints", () => {
     return said
   }
 
+  test.each([
+    ['none said', {}],
+    ['one with no store', { signInLimit: {} }],
+    ['a store that counts nothing', { signInLimit: { store: {} } }],
+  ])('auth with no signInLimit throws, rather than leave passwords to be guessed: %s', (_, given) => {
+    expect(() =>
+      definePanel({ theme, path: '/unlimited', resources: [], auth: makeAuth(), login: true, ...given } as never),
+    ).toThrow(/needs a signInLimit[\s\S]*memoryStore\(\)[\s\S]*Cloudflare Workers/)
+  })
+
   test('left answering over HTTP beside a panel with a signInLimit, definePanel refuses, naming each', () => {
     expect(() =>
       definePanel({
@@ -389,9 +401,10 @@ describe("Better Auth's own sign-in endpoints", () => {
     )
   })
 
-  test('without a signInLimit, they are a warning naming each, for a page the panel has', () => {
+  test('with signInLimit: false, they are a warning naming each, for a page the panel has', () => {
     const said = warned(() =>
       definePanel({
+        signInLimit: false,
         theme,
         path: '/doors-open',
         resources: [],
@@ -512,13 +525,7 @@ describe('signing up, and back from a provider', () => {
     Object.assign(auth.api, {
       signInSocial: async ({ body }: { body: unknown }) => (backs.push(body), { url: 'https://google.test/authorize' }),
     })
-    definePanel({
-      theme,
-      path: '/oauth-desk',
-      resources: [],
-      auth,
-      login: true,
-    })
+    definePanel({ signInLimit: false, theme, path: '/oauth-desk', resources: [], auth, login: true })
 
     expect(
       (
@@ -636,7 +643,14 @@ describe('panel.act.signIn', () => {
   })
 
   test('a panel with no login page has none to post to', async () => {
-    const panel = definePanel({ theme: bare, path: '/no-act', resources: [], auth: makeAuth(), login: false })
+    const panel = definePanel({
+      signInLimit: false,
+      theme: bare,
+      path: '/no-act',
+      resources: [],
+      auth: makeAuth(),
+      login: false,
+    })
 
     await expect(panel.act.signIn.password({ email: 'a@b.test', password: 'x' })).rejects.toThrow(
       /\[press\] panel.act.signIn posts to the sign-in pages' actions, and this panel has no login page/,
@@ -968,6 +982,7 @@ describe('a panel without auth', () => {
 describe('a panel handed the betterAuth() instance', () => {
   const at = (more: Record<string, unknown> = {}) =>
     definePanel({
+      signInLimit: false,
       theme,
       path: `/ba${++panels}`,
       resources: [],
@@ -978,6 +993,7 @@ describe('a panel handed the betterAuth() instance', () => {
 
   test('the ways in are what Better Auth has on', () => {
     const plain = definePanel({
+      signInLimit: false,
       theme,
       path: '/derived-plain',
       resources: [],
@@ -985,6 +1001,7 @@ describe('a panel handed the betterAuth() instance', () => {
       login: '/derived-plain-login',
     })
     const all = definePanel({
+      signInLimit: false,
       theme,
       path: '/derived-all',
       resources: [],
@@ -1006,6 +1023,7 @@ describe('a panel handed the betterAuth() instance', () => {
 
   test('signInExcept leaves out one Better Auth has on', () => {
     definePanel({
+      signInLimit: false,
       theme,
       path: '/derived-except',
       resources: [],
@@ -1090,6 +1108,7 @@ describe('a panel handed the betterAuth() instance', () => {
 
   test('true mounts each page under the panel', () => {
     const panel = definePanel({
+      signInLimit: false,
       theme,
       path: '/inside',
       resources: [],
@@ -1108,14 +1127,14 @@ describe('a panel handed the betterAuth() instance', () => {
   })
 
   test('auth has a login page unless login: false; the others are off until given', () => {
-    definePanel({ theme, path: '/by-default', resources: [], auth: makeAuth() })
-    definePanel({ theme: bare, path: '/none-here', resources: [], auth: makeAuth(), login: false })
+    definePanel({ signInLimit: false, theme, path: '/by-default', resources: [], auth: makeAuth() })
+    definePanel({ signInLimit: false, theme: bare, path: '/none-here', resources: [], auth: makeAuth(), login: false })
 
     expect(panelAt('/by-default').auth!.pages).toEqual({ login: '/by-default/login' })
     expect(panelAt('/none-here').auth!.pages).toEqual({})
-    expect(() => definePanel({ theme, path: '/[team]/desk', resources: [], auth: makeAuth() })).toThrow(
-      /give it a path of its own - '\/login', say/,
-    )
+    expect(() =>
+      definePanel({ signInLimit: false, theme, path: '/[team]/desk', resources: [], auth: makeAuth() }),
+    ).toThrow(/give it a path of its own - '\/login', say/)
   })
 
   test.each([
@@ -1125,6 +1144,7 @@ describe('a panel handed the betterAuth() instance', () => {
   ])('a sign-in page at %s fails at definePanel', (_, login, said) => {
     expect(() =>
       definePanel({
+        signInLimit: false,
         theme,
         path: '/clash',
         resources: [
@@ -1144,14 +1164,23 @@ describe('a panel handed the betterAuth() instance', () => {
   })
 
   test('true under a panel whose path names a tenant fails at definePanel', () => {
-    expect(() => definePanel({ theme, path: '/[team]/desk', resources: [], auth: makeAuth(), login: true })).toThrow(
+    expect(() =>
+      definePanel({ signInLimit: false, theme, path: '/[team]/desk', resources: [], auth: makeAuth(), login: true }),
+    ).toThrow(
       /\[press\] definePanel's login: true - what auth gives a panel unless you say - would put it under \/\[team\]\/desk/,
     )
   })
 
   test('a theme with no sign-in pages fails at definePanel', () => {
     expect(() =>
-      definePanel({ theme: bare, path: '/themeless', resources: [], auth: makeAuth(), login: '/themeless-login' }),
+      definePanel({
+        signInLimit: false,
+        theme: bare,
+        path: '/themeless',
+        resources: [],
+        auth: makeAuth(),
+        login: '/themeless-login',
+      }),
     ).toThrow(/draws no sign-in pages/)
   })
 })
@@ -1161,6 +1190,7 @@ describe('panel.auth and panel.guest', () => {
     const n = ++panels
     const path = `/desk${n}`
     const panel = definePanel({
+      signInLimit: false,
       theme,
       path,
       resources: [],
@@ -1229,7 +1259,14 @@ describe('panel.auth and panel.guest', () => {
   })
 
   test('auth with no login page turns the visitor away', async () => {
-    const panel = definePanel({ theme: bare, path: '/gated', resources: [], auth: makeAuth(), login: false })
+    const panel = definePanel({
+      signInLimit: false,
+      theme: bare,
+      path: '/gated',
+      resources: [],
+      auth: makeAuth(),
+      login: false,
+    })
 
     expect(await visit('/reports', () => outcomeOf(() => panel.auth()))).toEqual({ notFound: true })
   })
@@ -1294,13 +1331,21 @@ describe("a panel's auth is a betterAuth() instance", () => {
     ['nothing in it', {}],
   ])('%s fails at definePanel, naming what to give instead', (_, auth) => {
     expect(() =>
-      definePanel({ theme, path: `/checked${++panels}`, resources: [], auth, login: true } as never),
+      definePanel({
+        signInLimit: false,
+        theme,
+        path: `/checked${++panels}`,
+        resources: [],
+        auth,
+        login: true,
+      } as never),
     ).toThrow(/\[press\] definePanel's auth is the app's betterAuth\(\) instance; .* gives authorize, user and signOut/)
   })
 
   test('a reset page with no login page is refused', () => {
     expect(() =>
       definePanel({
+        signInLimit: false,
         theme,
         path: `/checked${++panels}`,
         resources: [],
@@ -1443,10 +1488,18 @@ describe('the profile page', () => {
 
     expect(() => definePanel({ theme, path: '/profile-alone', resources: [], profile: true })).toThrow(/give auth too/)
     expect(() =>
-      definePanel({ theme, path: '/profile-named', resources: [people], auth: makeAuth(), profile: true }),
+      definePanel({
+        signInLimit: false,
+        theme,
+        path: '/profile-named',
+        resources: [people],
+        auth: makeAuth(),
+        profile: true,
+      }),
     ).toThrow(/no resource may be named profile/)
     expect(() =>
       definePanel({
+        signInLimit: false,
         theme: { ...theme, Profile: undefined } as never,
         path: '/profile-undrawn',
         resources: [],

@@ -214,8 +214,8 @@ export function fromBetterAuth(
       `The panel calls auth.api, which disabledPaths leaves alone`
 
     // With a signInLimit the open door is a way round it, so it is refused.
-    // Without one, Better Auth's own rate limiter guards it, and an app may
-    // keep it on purpose - for a client of Better Auth's own - so it is said.
+    // With none (false), Better Auth's own rate limiter guards it, and an app
+    // may keep it on purpose - for a client of Better Auth's own - so it is said.
     if (limited) throw new Error(`${said}; signInLimit does not count them`)
 
     console.warn(`${said}. Kept on purpose, for a client of Better Auth's own, this is only a warning`)

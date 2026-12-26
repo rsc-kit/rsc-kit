@@ -1,13 +1,15 @@
 /**
  * Rate limits: how often one visitor, account or email may do a thing.
  *
- *     const messages = limiter({ name: 'contact', max: 5, windowMs: 60_000 })
+ *     const messages = limiter({ name: 'contact', max: 5, windowMs: 60_000, store })
  *
  *     export const send = open.use(rateLimited(messages)).input(message).handler(…)
  *
- * The counting is a store's. The one here is this process's memory; an app
- * with several servers gives one they share - Redis, a table of its own. The
- * package ships no database store, since the table and the client are the app's.
+ * The counting is a store's, and the app always says which: memoryStore() for
+ * one server, or one several servers share - Redis, a table of its own. There
+ * is no default, since counting in memory where it does not hold looks exactly
+ * like a limit that works. The package ships no database store: the table and
+ * the client are the app's.
  */
 
 import { type ActionMiddleware, refuse } from './action.js'
@@ -33,8 +35,8 @@ export interface LimiterOptions {
   max: number
   /** How long a window lasts, from its first attempt. */
   windowMs: number
-  /** Where to count. This process's memory by default, one for each limiter. */
-  store?: LimitStore
+  /** Where to count: memoryStore() for one server, or a store several share. */
+  store: LimitStore
 }
 
 export interface LimitAttempt {
@@ -50,12 +52,24 @@ export interface Limiter {
   reset(key: string): Promise<void>
 }
 
-/** Counts in this process's memory, holding at most `most` keys. */
+/**
+ * Counts in this process's memory, holding at most `most` keys: right for one
+ * server that stays up. Several each count alone, and so does every isolate of
+ * a Cloudflare Worker, where the first count says so in the log.
+ */
 export function memoryStore(most = 10_000): LimitStore {
   const counts = new Map<string, { count: number; resetAt: number }>()
+  let warned = false
 
   return {
     async increment(key, windowMs) {
+      if (!warned && globalThis.navigator?.userAgent === 'Cloudflare-Workers') {
+        warned = true
+        console.warn(
+          '[rsc-kit] A rate limit is counted in memoryStore(), and a Worker runs in many isolates, each with a memory of its own: it limits next to nothing. Give the limiter a store they share, such as D1. See https://docs.rsc-kit.dev/guides/rate-limiting#on-cloudflare-workers',
+        )
+      }
+
       const now = Date.now()
       const held = counts.get(key)
 
@@ -77,11 +91,16 @@ export function memoryStore(most = 10_000): LimitStore {
   }
 }
 
-export function limiter({ name, max, windowMs, store = memoryStore() }: LimiterOptions): Limiter {
+export function limiter({ name, max, windowMs, store }: LimiterOptions): Limiter {
   // NaN from a missing setting would compare false for ever: no limit at all,
   // or nobody let through, and nothing saying which.
   if (!(max >= 1) || !(windowMs > 0)) {
     throw new Error(`[rsc-kit] The limiter "${name}" needs a max of at least 1 and a windowMs above 0.`)
+  }
+  if (typeof store?.increment !== 'function') {
+    throw new Error(
+      `[rsc-kit] The limiter "${name}" needs a store: memoryStore() for one server, or one several servers share.`,
+    )
   }
 
   const named = (key: string) => `${name}:${key}`

@@ -138,6 +138,7 @@ export const auth = betterAuth({
 ```ts title="src/admin/panel.ts"
 export const panel = definePanel({
   auth,
+  signInLimit: { store }, // see Signing in
   tenancy: {
     label: 'Stores',
     register: { path: '/stores/new' },

@@ -1,8 +1,8 @@
-// The limits a panel's sign-in counts when the app turns them on with
-// `signInLimit: true`: Better Auth's own limiter guards its HTTP endpoints,
+// The limits a panel's sign-in counts when the app gives `signInLimit` a store
+// and no attempt() of its own: Better Auth's own limiter guards its HTTP endpoints,
 // which press's actions do not go through.
 
-import { limiter, type LimitStore, memoryStore, visitorKey } from '@rsc-kit/core/rate-limit'
+import { limiter, type LimitStore, visitorKey } from '@rsc-kit/core/rate-limit'
 import type { Attempt, SignInLimit } from './contract.js'
 
 const MINUTE = 60_000
@@ -13,10 +13,9 @@ const MINUTE = 60_000
  * first; both are cleared by signing in, so signing in and out is never what
  * locks someone out. The rest are counted by visitor.
  */
-export function builtInLimit(shared?: LimitStore): SignInLimit {
-  // A store of its own each: a flood in one never pushes out another's counts.
+export function builtInLimit(store: LimitStore): SignInLimit {
   const limit = (name: string, max: number, windowMs: number) =>
-    limiter({ name: `press:${name}`, max, windowMs, store: shared ?? memoryStore() })
+    limiter({ name: `press:${name}`, max, windowMs, store })
 
   const guessesHere = limit('guesses-here', 5, MINUTE)
   const guessesAnywhere = limit('guesses-anywhere', 20, 15 * MINUTE)

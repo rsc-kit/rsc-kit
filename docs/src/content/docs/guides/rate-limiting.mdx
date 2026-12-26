@@ -10,15 +10,23 @@ to send spam, a signup used to fill a list. A rate limit lets each visitor do a
 thing a few times a minute and refuses the rest.
 
 A limiter is a counter per key that empties when its window ends. Put one on an
-action with `rateLimited`:
+action with `rateLimited`, and say where it counts:
+
+```ts title="src/lib/rate-limit-store.ts"
+import { memoryStore } from '@rsc-kit/core/rate-limit'
+
+// This process's memory: right for one server.
+export const store = memoryStore()
+```
 
 ```ts title="src/server/contact.ts"
 'use server'
 
 import { limiter, rateLimited } from '@rsc-kit/core/rate-limit'
 import { open } from '../lib/action-client'
+import { store } from '../lib/rate-limit-store'
 
-const messages = limiter({ name: 'contact', max: 5, windowMs: 60_000 })
+const messages = limiter({ name: 'contact', max: 5, windowMs: 60_000, store })
 
 export const sendMessage = open
   .use(rateLimited(messages))
@@ -40,6 +48,11 @@ still shows your message; the browser reads it whatever the status. A form
 posted without JavaScript answers 429 with `Retry-After` too. Give
 `retryAfter`: without it a CDN or edge has no wait to hold the client for.
 
+There is no default `store`: a limiter without one throws. Counting in memory
+behind several servers, or on Cloudflare Workers, lets far more through than
+`max` and looks just like a limit that works, so the choice is yours to make.
+See [More than one server](#more-than-one-server).
+
 Input the schema refuses isn't counted, and neither is a form checking a field
 as it is left.
 
@@ -53,7 +66,7 @@ With no second argument, each visitor's address is counted. To count something
 else, give a function that answers the key. It gets `ctx`, `input` and `args`:
 
 ```ts
-const invoices = limiter({ name: 'invoice-send', max: 100, windowMs: 60 * 60_000 })
+const invoices = limiter({ name: 'invoice-send', max: 100, windowMs: 60 * 60_000, store })
 
 export const sendInvoice = authed
   .use(rateLimited(invoices, ({ ctx }) => ctx.user.id))
@@ -79,7 +92,7 @@ rateLimited(messages, undefined, { message: (seconds) => `Slow down. ${seconds}s
 
 `requestClientIp()` is the visitor's address, never one the visitor wrote.
 
-- **Behind a load balancer or Cloudflare**, set `RSC_TRUST_FORWARDED=1`, or
+- **Behind a load balancer or Cloudflare's proxy**, set `RSC_TRUST_FORWARDED=1`, or
   every visitor arrives as the balancer and they all share one count. Behind
   two in a row (Cloudflare in front of a balancer), set
   `RSC_TRUST_FORWARDED=2`, and the server counts two hops from the right of
@@ -111,10 +124,11 @@ import { redirect } from '@rsc-kit/core/redirect'
 import { limiter, visitorKey } from '@rsc-kit/core/rate-limit'
 import { attempt } from '../auth'
 import { open } from '../lib/action-client'
+import { store } from '../lib/rate-limit-store'
 
 // One account: from one place, and from anywhere.
-const fromHere = limiter({ name: 'login-here', max: 5, windowMs: 60_000 })
-const anywhere = limiter({ name: 'login-anywhere', max: 20, windowMs: 15 * 60_000 })
+const fromHere = limiter({ name: 'login-here', max: 5, windowMs: 60_000, store })
+const anywhere = limiter({ name: 'login-anywhere', max: 20, windowMs: 15 * 60_000, store })
 
 export const signIn = open.input(credentials).handler(async ({ input, fieldErrors }) => {
   const email = input.email.toLowerCase()
@@ -147,8 +161,9 @@ wait:
 
 ```ts title="src/app/api/subscribe/route.ts"
 import { limiter, visitorKey } from '@rsc-kit/core/rate-limit'
+import { store } from '@/lib/rate-limit-store'
 
-const subscribes = limiter({ name: 'subscribe', max: 10, windowMs: 60_000 })
+const subscribes = limiter({ name: 'subscribe', max: 10, windowMs: 60_000, store })
 
 export async function POST(request: Request): Promise<Response> {
   const { allowed, retryAfter } = await subscribes.attempt(visitorKey())
@@ -163,11 +178,13 @@ export async function POST(request: Request): Promise<Response> {
 
 ## More than one server
 
-A limiter counts in its process's memory, and each process counts on its own:
-behind three servers, five a minute is fifteen. A restart or a deploy starts
-every count again, which matters for a limit that lasts a day.
+`memoryStore()` counts in its process's memory, and each process counts on its
+own: behind three servers, five a minute is fifteen. On
+[Cloudflare Workers](#on-cloudflare-workers) it is hardly a limit at all. A
+restart or a deploy starts every count again, which matters for a limit that
+lasts a day.
 
-Give the limiter a store they share. It is an object with two methods, and
+Give the limiters a store the servers share instead. It is an object with two methods, and
 `increment` must count in **one step**: read the count, then write it, and two
 requests at the same moment both get through.
 
@@ -178,10 +195,6 @@ interface LimitStore {
   increment(key: string, windowMs: number): Promise<{ count: number; resetAt: Date }>
   reset(key: string): Promise<void>
 }
-```
-
-```ts
-limiter({ name: 'contact', max: 5, windowMs: 60_000, store })
 ```
 
 ### On Redis
@@ -299,9 +312,59 @@ export default async function () {
 }
 ```
 
-On Cloudflare Workers, the
+### On Cloudflare Workers
+
+A Worker runs in many isolates, each with a memory of its own, and Cloudflare
+starts and stops them as it likes. `memoryStore()` runs there and is not a
+limit: two requests from one visitor may be counted apart. The first count
+says so in the Worker's log. In D1, one statement counts for every isolate and every location:
+
+```sql title="migrations/0001_attempts.sql"
+CREATE TABLE attempts (key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_at INTEGER NOT NULL);
+CREATE INDEX attempts_reset_at ON attempts (reset_at);
+```
+
+```ts title="src/lib/rate-limit-store.ts"
+import type { LimitStore } from '@rsc-kit/core/rate-limit'
+
+// Imported inside a request: the build prerenders in Node, which has no 'cloudflare:workers'.
+const db = async () => (await import('cloudflare:workers')).env.DB
+
+export const store: LimitStore = {
+  async increment(key, windowMs) {
+    const row = await (await db())
+      .prepare(
+        `INSERT INTO attempts (key, count, reset_at) VALUES (?1, 1, ?2 + ?3)
+         ON CONFLICT (key) DO UPDATE SET
+           count    = CASE WHEN reset_at > ?2 THEN count + 1 ELSE 1 END,
+           reset_at = CASE WHEN reset_at > ?2 THEN reset_at ELSE excluded.reset_at END
+         RETURNING count, reset_at`,
+      )
+      .bind(key, Date.now(), windowMs)
+      .first<{ count: number; reset_at: number }>()
+
+    return { count: row!.count, resetAt: new Date(row!.reset_at) }
+  },
+  async reset(key) {
+    await (await db()).prepare('DELETE FROM attempts WHERE key = ?').bind(key).run()
+  },
+}
+```
+
+A press panel takes the same one: `signInLimit: { store }`. Delete the rows
+whose `reset_at` has passed from a
+[Cron Trigger](https://developers.cloudflare.com/workers/configuration/cron-triggers/).
+
+Leave `RSC_TRUST_FORWARDED` unset on Workers: the visitor's address comes from
+Cloudflare itself, and a visitor who sends an `X-Forwarded-For` of their own is
+counted as before.
+
+Cloudflare's
 [Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
-counts across every location without a store of your own.
+needs no table, and suits a cheap brake in a route. It is not a `LimitStore`:
+it answers yes or no, without a count or when to try again. It counts
+approximately, in each Cloudflare location apart, over 10 or 60 seconds, so
+it is no limit for a login.
 
 ## Floods
 

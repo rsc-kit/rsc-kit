@@ -8,6 +8,7 @@ import { withCache } from '@rsc-kit/core/cache'
 import { withRequest } from '@rsc-kit/core/request'
 import { definePanel } from '../src/admin/panel'
 import type { FormProps, IndexButtonsProps, TableProps } from '../src/admin/theme'
+import type { Condition } from '../src/conditions'
 import { defineBlueprint } from '../src/forms/blueprint'
 import type { FormProps as BlueprintFormProps } from '../src/forms/theme'
 import { defineBlock } from '../src/index'
@@ -71,6 +72,26 @@ describe('what a new form starts with', () => {
     })
   })
 
+  test('a list required only sometimes starts with its rows when it is', () => {
+    const schema = z.object({
+      kind: z.enum(['one', 'many']).default('many'),
+      items: z
+        .array(z.object({ quantity: z.number().default(1) }))
+        .min(1)
+        .optional(),
+    })
+    const started = (required: Condition) => {
+      const fields = fieldsOf(schema, { items: { required } })
+
+      return startsOf(schema, rowsStarted(schema, fields)).items
+    }
+
+    expect(started({ editing: false })).toEqual([{ quantity: 1 }])
+    expect(started({ when: 'kind', is: 'many' })).toEqual([{ quantity: 1 }])
+    expect(started({ when: 'kind', is: 'one' })).toBeUndefined()
+    expect(started({ editing: true })).toBeUndefined()
+  })
+
   test("an object's, unless the object may be absent, which would no longer be", () => {
     const address = z.object({ city: z.string(), country: z.string().default('JM') })
 
@@ -103,6 +124,39 @@ describe('what a new form starts with', () => {
     })
 
     expect(fieldsOf(schema).map((field) => field.required)).toEqual([true, false, false])
+  })
+})
+
+describe('a required select with no default', () => {
+  const drawn = async (values: Record<string, unknown>) => {
+    const fields = fieldsOf(z.object({ customerId: z.string() }), { customerId: { relation: 'customers' } }).map(
+      (field) => ({
+        ...field,
+        options: [
+          { value: 'a', label: 'Ada' },
+          { value: 'g', label: 'Grace' },
+        ],
+      }),
+    )
+    const html = await renderToReadableStream(
+      <ResourceForm action={async () => {}} fields={fields} values={values} record={null} submit="Save" />,
+    )
+
+    return new Response(html).text()
+  }
+
+  test('asks, rather than starting on its first option', async () => {
+    const html = await drawn({})
+
+    expect(html).toContain('Choose one')
+    expect(html).not.toContain('value="a"')
+  })
+
+  test('starts on what it was given', async () => {
+    const html = await drawn({ customerId: 'g' })
+
+    expect(html).toContain('value="g"')
+    expect(html).not.toContain('Choose one')
   })
 })
 

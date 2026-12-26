@@ -2400,7 +2400,8 @@ function startsIn(json: JsonSchema | null, fields: Field[]): Record<string, unkn
 
   if (!properties) return {}
 
-  return Object.fromEntries(
+  const wanted: [Field, number][] = []
+  const starts: Record<string, unknown> = Object.fromEntries(
     fields.flatMap((field): [string, unknown][] => {
       if (field.writeOnly || field.type === 'secret' || uploads(field)) return []
 
@@ -2415,9 +2416,9 @@ function startsIn(json: JsonSchema | null, fields: Field[]): Record<string, unkn
       const value = whole ?? (own && !group?.optional ? said(own) : undefined)
 
       if (value === undefined || value === null) {
-        const rows = field.type === 'list' && field.required ? (typeOf(property).minItems ?? 0) : 0
+        if (field.type === 'list') wanted.push([field, typeOf(property).minItems ?? 0])
 
-        return rows > 0 ? [[field.name, Array.from({ length: rows }, () => ({ ...field.blocks![0]!.start }))]] : []
+        return []
       }
 
       // A relation starts only on a row the visitor is offered.
@@ -2431,6 +2432,20 @@ function startsIn(json: JsonSchema | null, fields: Field[]): Record<string, unkn
       return [[field.name, value]]
     }),
   )
+  // A list required only sometimes is asked once the rest has started: its condition may read any of it.
+  const read: Read = (name) => {
+    const value = starts[name]
+
+    return typeof value === 'boolean' ? value : value === undefined || value === null ? '' : String(value)
+  }
+  const situation: Situation = { editing: false, facts: {} }
+
+  for (const [field, rows] of wanted) {
+    if (rows > 0 && (field.required || (field.requiredWhen && holds(field.requiredWhen, read, situation))))
+      starts[field.name] = Array.from({ length: rows }, () => ({ ...field.blocks![0]!.start }))
+  }
+
+  return starts
 }
 
 /**

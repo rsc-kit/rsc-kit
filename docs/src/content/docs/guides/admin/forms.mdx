@@ -131,6 +131,8 @@ form: z.object({
 - A row just [added to a list](#rows-of-the-same-fields) starts on its own
   defaults, and so do a block, an action's input, a form in a sheet and a
   [blueprint's](/guides/blueprints/) form that creates.
+- A list the form requires, `.min(1)`, starts with as many rows as it wants. One
+  required under a condition does when the condition holds as the form opens.
 - An edit shows the record, never a default. A
   [duplicate](#duplicating-a-record) starts on one only in the fields `except`
   leaves out.
@@ -707,7 +709,11 @@ fields: {
 },
 ```
 
-An optional select starts on "None", which saves nothing.
+An optional select starts on "None", which saves nothing. A required one starts
+on its schema's default, or on "Choose one" without one, and the form is held
+until something is picked: `z.enum(['draft', 'live']).default('draft')` starts
+on Draft. That goes for a relation too, so nobody saves the first customer in
+the list by not looking.
 
 With more than 50 options, such as countries or time zones, the select is a
 field that searches them as the visitor types. So is a table's filter.

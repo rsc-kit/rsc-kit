@@ -908,6 +908,11 @@ const FACTS: Fact[] = [
     guide: /### Picking several/,
   },
   {
+    fact: 'a required select without a default starts on Choose one, and a list required under a condition starts with its rows',
+    recipe: /required only under a condition when it holds[\s\S]*opens on "Choose one", never on its first option/,
+    guide: /required under a condition does when the condition holds[\s\S]*or on "Choose one" without one/,
+  },
+  {
     fact: "options make a plain string or number field a select, and a text that may be empty says .default('')",
     recipe: /OPTIONS: fields: \{ bank: \{ options[\s\S]*z\.string\(\)\.default\(''\)/,
     guide: /A string or number field with `options` is a select/,

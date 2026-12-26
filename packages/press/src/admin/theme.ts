@@ -147,6 +147,8 @@ export interface ShellProps extends Worded {
   user: ReactNode | null
   /** The Breadcrumbs. */
   crumbs: ReactNode
+  /** The panel's `header`, drawn, in a panel given one. */
+  header: ReactNode | null
   /** The light and dark switch: off when the app has its own. */
   modeToggle: boolean
   children: ReactNode

@@ -69,10 +69,10 @@ describe('a money field', () => {
       await parse(
         { schema: prices, fields },
         form({
-          'prices.0.type': 'row',
+          'prices.0.$type': 'row',
           'prices.0.currency': 'usd',
           'prices.0.amount': '5',
-          'prices.1.type': 'row',
+          'prices.1.$type': 'row',
           'prices.1.currency': 'jpy',
           'prices.1.amount': '500',
         }),

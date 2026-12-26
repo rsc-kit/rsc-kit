@@ -176,6 +176,21 @@ const FACTS: Fact[] = [
     guide: /A record of text is a `keyvalue` field without\s+being told/,
   },
   {
+    fact: 'an array of text in the schema is a lines field: an input for each, saved as the array',
+    recipe: /z\.array\(z\.string\(\)\.max\(80\)\) - a lines field/,
+    guide: /An array of text is a `lines` field without being told/,
+  },
+  {
+    fact: 'a list whose rows are records names their id with rowKey: never drawn, and taken from the record, so a made-up one is a new row',
+    recipe: /rowKey: 'id' \} \} when rows are records: id never drawn, taken from the record not the browser/,
+    guide: /It comes from the record, not the browser/,
+  },
+  {
+    fact: "definePanel({ header }) draws the app's own server component at the end of the header, handed the tenant",
+    recipe: /definePanel\(\{ header: ModeSwitch \}\)/,
+    guide: /`header` is a component of yours at the end of the header, on every page/,
+  },
+  {
     fact: 'an object in the schema is drawn as its fields under one heading and saved whole, null or absent while empty',
     recipe: /an object: its fields under one heading, saved as ONE object, null while empty/,
     guide: /An object in the schema is drawn as its fields under one heading, and saved as\s+one object/,

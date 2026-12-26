@@ -33,6 +33,7 @@ const MoneyControl = lazy(() => import('./field-money.js').then((module) => ({ d
 const BlocksField = lazy(() => import('./field-blocks.js').then((module) => ({ default: module.BlocksField })))
 const FileControl = lazy(() => import('./field-file.js').then((module) => ({ default: module.FileControl })))
 const SecretControl = lazy(() => import('./field-secret.js').then((module) => ({ default: module.SecretControl })))
+const LinesField = lazy(() => import('./field-lines.js').then((module) => ({ default: module.LinesField })))
 const PairsField = lazy(() => import('./field-pairs.js').then((module) => ({ default: module.PairsField })))
 const CustomField = lazy(() => import('./field-custom.js').then((module) => ({ default: module.CustomField })))
 
@@ -57,6 +58,7 @@ const WIDE: ReadonlySet<FieldSpec['type']> = new Set([
   'image',
   'custom',
   'keyvalue',
+  'lines',
 ])
 
 /** Which fields their conditions hide, disable and require now, by name. */
@@ -332,6 +334,10 @@ function fieldOf(
 
   if (field.type === 'keyvalue') {
     return <PairsField field={field} value={values[field.name]} error={error(field.name)} />
+  }
+
+  if (field.type === 'lines') {
+    return <LinesField field={field} value={values[field.name]} error={error(field.name)} />
   }
 
   if (field.type === 'custom') {

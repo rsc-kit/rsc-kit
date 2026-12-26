@@ -6,7 +6,8 @@ import { describe, expect, test } from 'bun:test'
 import { renderToReadableStream } from 'react-dom/server'
 import * as z from 'zod'
 import { defineBlock } from '../src/blocks'
-import { fieldsOf, parse } from '../src/resource'
+import { valuesFor } from '../src/forms/blueprint'
+import { copyOf, fieldsOf, parse } from '../src/resource'
 import { ResourceForm } from '../src/shadcn/resource-form'
 
 const form = (entries: [string, string][]) => {
@@ -37,7 +38,7 @@ const fields = () =>
     },
   })
 const row = (at: number, description: string, quantity: string, kind: string, hours?: string): [string, string][] => [
-  [`items.${at}.type`, 'row'],
+  [`items.${at}.$type`, 'row'],
   [`items.${at}.description`, description],
   [`items.${at}.quantity`, quantity],
   [`items.${at}.kind`, kind],
@@ -158,7 +159,7 @@ describe('a list field', () => {
       return html.slice(start, html.indexOf('>', start) + 1)
     }
 
-    expect(html).toContain('name="items.0.type" value="row"')
+    expect(html).toContain('name="items.0.$type" value="row"')
     expect(html).toContain('name="items.1.description" value="Fitting"')
     expect(html).toContain('Row 2')
     expect(html).toContain('Add row')
@@ -173,7 +174,7 @@ describe("a unique field in a list's rows", () => {
   })
   const fields = () => fieldsOf(owners, { owners: { fields: { person: { unique: true } } } })
   const owner = (at: number, person: string, share: string): [string, string][] => [
-    [`owners.${at}.type`, 'row'],
+    [`owners.${at}.$type`, 'row'],
     [`owners.${at}.person`, person],
     [`owners.${at}.share`, share],
   ]
@@ -200,5 +201,86 @@ describe("a unique field in a list's rows", () => {
     expect(() => fieldsOf(owners, { owners: { fields: { share: { unique: true } } } })).toThrow(
       'give it options or a relation',
     )
+  })
+})
+
+describe('a list whose rows are records', () => {
+  const schema = z.object({
+    prices: z.array(z.object({ id: z.number().optional(), type: z.enum(['one_time', 'recurring']), from: z.string() })),
+  })
+  const fields = fieldsOf(schema, { prices: { rowKey: 'id' } })
+  const current = {
+    prices: [
+      { id: 7, type: 'one_time', from: 'a' },
+      { id: 8, type: 'recurring', from: 'b' },
+    ],
+  }
+  const priced = (rows: [key: string | null, type: string, from: string][]) =>
+    form(
+      rows.flatMap(([key, type, from], at): [string, string][] => [
+        [`prices.${at}.$type`, 'row'],
+        ...(key === null ? [] : [[`prices.${at}.$key`, key] as [string, string]]),
+        [`prices.${at}.type`, type],
+        [`prices.${at}.from`, from],
+      ]),
+    )
+
+  test('draws no key, and hands the save the one the record has, moved or not', async () => {
+    expect(fields[0]!.blocks![0]!.fields.map((field) => field.name)).toEqual(['type', 'from'])
+    expect(
+      await parse(
+        { schema, fields },
+        priced([
+          ['8', 'recurring', 'b2'],
+          [null, 'one_time', 'new'],
+          ['7', 'one_time', 'a'],
+        ]),
+        {
+          current,
+        },
+      ),
+    ).toEqual({
+      ok: true,
+      values: {
+        prices: [
+          { id: 8, type: 'recurring', from: 'b2' },
+          { type: 'one_time', from: 'new' },
+          { id: 7, type: 'one_time', from: 'a' },
+        ],
+      },
+    })
+  })
+
+  test('takes no key the record has not, the same one twice, or any on a create', async () => {
+    const keys = async (rows: Parameters<typeof priced>[0], of: typeof current | null) => {
+      const parsed = await parse({ schema, fields }, priced(rows), { current: of })
+
+      return parsed.ok && parsed.values.prices.map((row) => row.id)
+    }
+
+    expect(await keys([['99', 'one_time', 'x']], current)).toEqual([undefined])
+    expect(
+      await keys(
+        [
+          ['7', 'one_time', 'x'],
+          ['7', 'one_time', 'y'],
+        ],
+        current,
+      ),
+    ).toEqual([7, undefined])
+    expect(await keys([['7', 'one_time', 'x']], null)).toEqual([undefined])
+  })
+
+  test('sends the key to the edit form and not to a copy', () => {
+    expect(valuesFor(fields, current, true)).toEqual(current)
+    expect(copyOf(fields, current)).toEqual({ prices: current.prices.map(({ id: _, ...rest }) => rest) })
+  })
+
+  test('is refused where it could not work', () => {
+    const rows = z.object({ prices: z.array(z.object({ id: z.number(), amount: z.number() })), name: z.string() })
+
+    expect(() => fieldsOf(rows, { prices: { rowKey: 'id' } })).toThrow('needs its rowKey id optional')
+    expect(() => fieldsOf(rows, { prices: { rowKey: 'uuid' } })).toThrow('its rows have no uuid')
+    expect(() => fieldsOf(rows, { name: { rowKey: 'id' } })).toThrow('which is for a list')
   })
 })

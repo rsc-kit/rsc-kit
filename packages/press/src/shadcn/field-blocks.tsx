@@ -115,8 +115,11 @@ export function BlocksField({
                 <span className="text-sm font-medium">
                   {list ? format(messages.row, { number: index + 1 }) : kind.label}
                 </span>
-                <input type="hidden" name={`${base}type`} value={item.type} />
-                {item.from !== undefined && <input type="hidden" name={`${base}from`} value={item.from} />}
+                <input type="hidden" name={`${base}$type`} value={item.type} />
+                {item.from !== undefined && <input type="hidden" name={`${base}$from`} value={item.from} />}
+                {field.rowKey && item.data[field.rowKey] != null && (
+                  <input type="hidden" name={`${base}$key`} value={String(item.data[field.rowKey])} />
+                )}
                 <div className="ml-auto flex gap-1">
                   <Button
                     type="button"

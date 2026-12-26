@@ -218,7 +218,7 @@ describe('a change told to a plugin', () => {
           ['name', 'Ada'],
           ['password', 'hunter2'],
           ['pin', '1234'],
-          ['body.0.type', 'login'],
+          ['body.0.$type', 'login'],
           ['body.0.label', 'API'],
           ['body.0.token', 'sk-1'],
         ]),
@@ -631,7 +631,7 @@ describe('a relation field inside a block', () => {
   const sent = (category: string) =>
     form([
       ['name', 'Post'],
-      ['body.0.type', 'quote'],
+      ['body.0.$type', 'quote'],
       ['body.0.text', 'Hello'],
       ['body.0.categoryId', category],
     ])
@@ -1067,13 +1067,13 @@ describe('a write-only field inside a block', () => {
     // Moved to the top, its token empty: the stored one is written back, and `from` is not saved.
     const moved = form([
       ['name', 'Ada'],
-      ['body.0.type', 'login'],
+      ['body.0.$type', 'login'],
       ['body.0.label', 'API'],
       ['body.0.token', ''],
-      ['body.0.from', '1'],
-      ['body.1.type', 'note'],
+      ['body.0.$from', '1'],
+      ['body.1.$type', 'note'],
       ['body.1.label', 'Hi'],
-      ['body.1.from', '0'],
+      ['body.1.$from', '0'],
     ])
 
     expect(await parse({ schema, fields }, moved, { current: record })).toEqual({
@@ -1092,23 +1092,23 @@ describe('a write-only field inside a block', () => {
     // Pointing at the note: a different kind, so there is nothing to keep, and the schema refuses.
     const elsewhere = form([
       ['name', 'Ada'],
-      ['body.0.type', 'login'],
+      ['body.0.$type', 'login'],
       ['body.0.label', 'API'],
       ['body.0.token', ''],
-      ['body.0.from', '0'],
+      ['body.0.$from', '0'],
     ])
     const fresh = form([
       ['name', 'Ada'],
-      ['body.0.type', 'login'],
+      ['body.0.$type', 'login'],
       ['body.0.label', 'API'],
       ['body.0.token', ''],
     ])
     const typed = form([
       ['name', 'Ada'],
-      ['body.0.type', 'login'],
+      ['body.0.$type', 'login'],
       ['body.0.label', 'API'],
       ['body.0.token', 'sk-live-2'],
-      ['body.0.from', '1'],
+      ['body.0.$from', '1'],
     ])
 
     expect((await parse({ schema, fields }, elsewhere, { current: record })).ok).toBe(false)
@@ -1159,10 +1159,10 @@ describe('a write-only field inside a block', () => {
         '1',
         form([
           ['name', 'Ada'],
-          ['body.0.type', 'login'],
+          ['body.0.$type', 'login'],
           ['body.0.label', 'API'],
           ['body.0.token', ''],
-          ['body.0.from', '1'],
+          ['body.0.$from', '1'],
         ]),
       ),
     )

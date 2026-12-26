@@ -97,6 +97,7 @@ import type {
   Resource,
   RowAction,
   SourceContext,
+  Tenant,
 } from '../resource.js'
 import { choicesOf, narrowingOf, searchedBy } from './relations.js'
 import type { UploadActions } from '../uploads.js'
@@ -223,6 +224,12 @@ export interface PanelDefinition<Register extends FormSchema = FormSchema, Profi
    * under '/[team]/admin'; one starting with / or a scheme is as it is.
    */
   nav?: PanelLink[]
+  /**
+   * A component of the app's own at the end of the header, on every page: a
+   * test mode switch, a help button. Drawn for a visitor who may use the
+   * panel, handed the tenant they are in.
+   */
+  header?: ComponentType<{ tenant: Tenant | null }>
   /** The light/dark switch in the header. On unless the app has its own. */
   modeToggle?: boolean
   /**
@@ -1130,6 +1137,16 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     )
   }
 
+  /** The app's own part of the header, for a visitor who may be here. */
+  async function Header({ place }: Place) {
+    await connection()
+
+    const context = await visitor(await baseOf(place))
+    const Own = definition.header
+
+    return Own && context ? <Own tenant={context.tenant} /> : null
+  }
+
   /** A resource's own icon, drawn; the theme draws a default for one without. */
   function iconOf(resource: Resource) {
     const Icon = resource.icon
@@ -1268,6 +1285,13 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
           userOf ? (
             <Suspense fallback={<theme.Loading kind="menu" />}>
               <User place={params} />
+            </Suspense>
+          ) : null
+        }
+        header={
+          definition.header ? (
+            <Suspense fallback={null}>
+              <Header place={params} />
             </Suspense>
           ) : null
         }

@@ -71,6 +71,7 @@ export function valuesFrom(
       if (field.type === 'file' || field.type === 'image') return fileFrom(field, form)
       if (field.type === 'custom') return customFrom(field, form)
       if (field.type === 'keyvalue') return pairsFrom(field, form)
+      if (field.type === 'lines') return linesFrom(field, form)
       if (field.multiple) return [[field.name, picksFrom(field, form)]]
       // Cleared: emptied whatever was typed, null where the schema takes one.
       if (field.type === 'secret' && form.getAll(CLEAR_SECRET).includes(field.name))
@@ -200,6 +201,25 @@ function pairsFrom(field: Field, form: FormData): [string, unknown][] {
 }
 
 /**
+ * A lines field's texts, in order, without those left empty: one input each
+ * under the field's own name, and one more that says it was drawn. Not drawn
+ * at all, it is left out and the save keeps what is stored.
+ */
+function linesFrom(field: Field, form: FormData): [string, unknown][] {
+  if (!form.has(field.name)) return []
+
+  return [
+    [
+      field.name,
+      form
+        .getAll(field.name)
+        .map((line) => String(line).trim())
+        .filter((line) => line !== ''),
+    ],
+  ]
+}
+
+/**
  * A custom field's value, posted as JSON. Not posted at all - an edit whose
  * field was never drawn - leaves it out, and the save keeps what is stored.
  * Text that is not JSON goes to the schema as it is, for it to refuse.
@@ -244,25 +264,41 @@ function fileFrom(field: Field, form: FormData): [string, unknown][] {
 export type PostedBlock = { type: string; data: Record<string, unknown>; from?: number }
 
 /**
- * A blocks field's list, read from `name.0.type`, `name.0.heading`, ... until
- * an index is missing, and `name.0.from` for a block the record already had.
+ * A blocks field's list, read from `name.0.$type`, `name.0.heading`, ... until
+ * an index is missing, and `name.0.$from` for a block the record already had:
+ * a $, so an item may have a `type` or a `from` of its own. A list with a
+ * rowKey posts each row's as `name.0.$key`; the save takes one only if the
+ * record has a row of that key, and once, so a key made up is a new row.
  */
 function blocksFrom(field: Field, form: FormData, had: unknown): PostedBlock[] {
   const out: PostedBlock[] = []
   const stored: unknown[] = Array.isArray(had) ? had : []
+  const { rowKey } = field
+  const taken = new Set<unknown>()
 
-  for (let index = 0; form.has(`${field.name}.${index}.type`); index++) {
+  for (let index = 0; form.has(`${field.name}.${index}.$type`); index++) {
     const prefix = `${field.name}.${index}.`
-    const type = String(form.get(`${prefix}type`))
+    const type = String(form.get(`${prefix}$type`))
     const spec = field.blocks?.find((candidate) => candidate.name === type)
-    const from = String(form.get(`${prefix}from`) ?? '')
+    const from = String(form.get(`${prefix}$from`) ?? '')
 
     if (!spec) {
       out.push({ type, data: {} })
       continue
     }
 
-    const before = /^\d{1,4}$/.test(from) ? stored[Number(from)] : undefined
+    const key = rowKey ? form.get(`${prefix}$key`) : null
+    const row = typeof key === 'string' && key !== '' ? keyed(stored, rowKey!, key) : undefined
+    const before = rowKey
+      ? taken.has(row)
+        ? undefined
+        : row
+      : /^\d{1,4}$/.test(from)
+        ? stored[Number(from)]
+        : undefined
+
+    taken.add(before)
+
     const held = (field.type === 'list' ? before : (before as PostedBlock | undefined)?.data) as
       Record<string, unknown> | null | undefined
     const data = valuesFrom(
@@ -276,12 +312,24 @@ function blocksFrom(field: Field, form: FormData, had: unknown): PostedBlock[] {
 
     out.push({
       type,
-      data: Object.fromEntries(Object.entries(data).map(([name, value]) => [name.slice(prefix.length), value])),
+      data: {
+        ...(rowKey && before ? { [rowKey]: (before as Record<string, unknown>)[rowKey] } : {}),
+        ...Object.fromEntries(Object.entries(data).map(([name, value]) => [name.slice(prefix.length), value])),
+      },
       ...(/^\d{1,4}$/.test(from) ? { from: Number(from) } : {}),
     })
   }
 
   return out
+}
+
+/** The stored row of a key, whatever type the record keeps it as. */
+function keyed(rows: unknown[], rowKey: string, key: string): unknown {
+  return rows.find((row) => {
+    const own = (row as Record<string, unknown> | null)?.[rowKey]
+
+    return own !== undefined && own !== null && String(own) === key
+  })
 }
 
 /**

@@ -56,7 +56,7 @@ fields: {
 
 | Key | What it does |
 | --- | --- |
-| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `date`, `datetime`, `file`, `image`, `blocks`, `list`, `keyvalue`, `money`, `custom` or `secret`. |
+| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `date`, `datetime`, `file`, `image`, `blocks`, `list`, `lines`, `keyvalue`, `money`, `custom` or `secret`. |
 | `label` | The field's label, when the humanized name is not the word. |
 | `description` | Help under the field. |
 | `required` | Required, for a schema that cannot say so, or a condition: required only while it holds. |
@@ -70,6 +70,7 @@ fields: {
 | `component`, `layout` | A field you draw yourself. See [below](#a-field-you-draw-yourself). |
 | `blocks` | The kinds a `blocks` field offers. See [Pages from blocks](/guides/pages/). |
 | `fields` | A list's row fields, or an object's, said the same way. See [Rows of the same fields](#rows-of-the-same-fields) and [An object, like an address](#an-object-like-an-address). |
+| `rowKey` | The property that tells a list's rows apart. See [Rows that are records](#rows-that-are-records). |
 | `visible`, `disabled`, `from` | Shown or greyed out only while a condition holds, or filled from another field. See [Fields that depend on others](/guides/blueprints/#fields-that-depend-on-others). |
 
 A schema's `z.iso.datetime()` (JSON Schema's `date-time`) is a `datetime`
@@ -155,6 +156,23 @@ an object could keep only one of them.
 It works inside a list's rows and a block too. The labels are
 `messages.pairKey` and `messages.pairValue`, and the refusals
 `messages.pairUnnamed` and `messages.pairTwice`.
+
+## A list of text
+
+An array of text is a `lines` field without being told: an input for each, and
+a button that adds one. The selling points of a product, the addresses a report
+goes to:
+
+```ts
+form: z.object({
+  highlights: z.array(z.string().max(80)).max(15),
+}),
+```
+
+It is saved as the array, in order: `['Free delivery', 'Two-year warranty']`.
+One left empty is dropped, and with none it is `[]`, which `.min(1)` refuses.
+A refused text is quoted in the message under the field. The button's label is
+`messages.addLine`.
 
 ## Money
 
@@ -694,6 +712,35 @@ fields: {
   save. Either fails at startup.
 - The labels are `messages.row` (`Row {number}`), `messages.addRow` and
   `messages.noRows`.
+
+### Rows that are records
+
+A product's prices are rows of a table of their own, with ids that orders point
+at. Name the id with `rowKey`, and a save says which rows were there before:
+
+```ts
+form: z.object({
+  name: z.string(),
+  prices: z.array(z.object({
+    id: z.number().int().optional(),
+    amount: z.number().int(),
+  })),
+}),
+fields: { prices: { rowKey: 'id' } },
+```
+
+```ts
+async update(id, { prices, ...values }, { tenant }) {
+  // A row with an id is one to update, one without is new, and one missing was removed.
+},
+```
+
+- The id is not drawn. A row keeps its own when it is moved.
+- It comes from the record, not the browser. A save accepts an id only if
+  `find` answers a row with it, so one posted by hand arrives as a new row.
+- Say it `.optional()` in the schema: a row just added has none.
+- A [duplicate](#duplicating-a-record) starts with the
+  rows and without their ids.
 
 ### A value once per list
 

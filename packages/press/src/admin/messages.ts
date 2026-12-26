@@ -219,6 +219,9 @@ export const english = {
   /** A unique field in a list's rows, given a value another row has. */
   alreadyChosen: 'Another row already has this.',
 
+  // A lines field: a list of text, an input each.
+  addLine: 'Add',
+
   // A keyvalue field: rows of a name and its value.
   pairKey: 'Name',
   pairValue: 'Value',

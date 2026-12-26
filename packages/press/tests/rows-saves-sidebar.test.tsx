@@ -148,6 +148,31 @@ describe('afterSave', () => {
   })
 })
 
+describe('the header', () => {
+  const Own = () => null
+  const drawnIn = async (path: string, more: object) => {
+    const panel = definePanel({
+      theme: { ...theme, Shell: ({ header }: any) => header } as never,
+      path,
+      resources: [prices({})],
+      ...more,
+    })
+    const Layout = panel.Layout as (props: unknown) => ReactNode
+
+    return visit(() => found(Layout({ params: Promise.resolve({}), children: 'x' }), Own))
+  }
+
+  test("holds the app's own component, handed the tenant, for a visitor let in", async () => {
+    const acme = { id: 'a', name: 'Acme' }
+    const tenancy = { tenants: () => [acme], current: () => acme, switch: () => {} }
+
+    expect(await drawnIn('/h1', { header: Own, tenancy })).toMatchObject([{ tenant: { id: 'a' } }])
+    expect(await drawnIn('/h2', { header: Own })).toMatchObject([{ tenant: null }])
+    expect(await drawnIn('/h3', { header: Own, authorize: () => false })).toEqual([])
+    expect(await drawnIn('/h4', {})).toEqual([])
+  })
+})
+
 describe('the sidebar', () => {
   async function navOf(path: string, nav: Parameters<typeof definePanel>[0]['nav']) {
     const Nav = () => null

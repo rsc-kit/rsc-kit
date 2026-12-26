@@ -342,7 +342,15 @@ export function valuesFor(fields: Field[], values: object | undefined, inBlocks 
 
       if (!inBlocks || !field.blocks || !Array.isArray(value)) return [[field.name, value]]
       if (field.type === 'list')
-        return [[field.name, itemsOf(field, value).map((row) => valuesFor(field.blocks![0]!.fields, row.data))]]
+        return [
+          [
+            field.name,
+            itemsOf(field, value).map((row) => ({
+              ...valuesFor(field.blocks![0]!.fields, row.data),
+              ...(field.rowKey && field.rowKey in row.data ? { [field.rowKey]: row.data[field.rowKey] } : {}),
+            })),
+          ],
+        ]
 
       return [
         [

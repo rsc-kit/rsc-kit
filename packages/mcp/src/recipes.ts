@@ -2653,6 +2653,34 @@ route's summary/tags/responses to its openapi export.
 Full guide: read_guide({ slug: 'openapi' }).`,
   },
   {
+    topic: 'ai-tools',
+    summary:
+      'Offering the app to AI apps over MCP - rscKit({ mcp }) answers /mcp with the route.ts methods and queries that opt in, as tools',
+    body: `Do NOT hand-write an MCP server, tool list or tool schemas for things the app
+already answers. bun add @modelcontextprotocol/server, then rscKit({ mcp: true })
+in vite.config.ts: /mcp serves the tools. Opt-in, one by one:
+  // route.ts, beside its handlers    (import type { McpRoute } from '@rsc-kit/core/mcp')
+  export const mcp = { GET: { description: 'Search the products by name' } } satisfies McpRoute
+  // a query
+  client.input(schema).query(handler, { mcp: { description: '…' } })
+Per tool: description (REQUIRED - the AI chooses by it), name, title, annotations.
+Default names: GET /api/products/[id] -> get_products_by_id; a query -> its export name.
+Input is the schemas already there (.describe() each field); params, searchParams
+and body are merged flat. Server actions are NOT offered: offer an api route for a
+write. A query with .args() cannot be a tool. Query files must be in the source dir.
+Option: { path, name, version, instructions }.
+
+A call is a request to the app with the caller's headers: the route's middleware.ts,
+schemas and rate limit apply, and a query runs its client's steps. Guard the
+address too, in src/app/mcp/middleware.ts (a Bearer key: refuse(msg, undefined,
+{ status: 401 })). OAuth sign-in needs an authorization server, which rsc-kit does
+not include (Better Auth's MCP plugin is one); set WWW-Authenticate with
+responseHeaders() before refusing. No description, a duplicate name or nothing
+offered fails the build. Works on Bun, Node and Workers; nothing kept between calls.
+
+Full guide: read_guide({ slug: 'ai-tools' }).`,
+  },
+  {
     topic: 'secrets',
     summary:
       'The secrets rsc-kit reads - RSC_SIGNING_SECRET, RSC_ACTION_ENCRYPTION_KEY - what each protects, how to generate them, where they go in production, and what rotating one does',

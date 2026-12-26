@@ -12,7 +12,7 @@
 // request. The page that reads it is Scalar's own package, mounted as a
 // route: `export const GET = ApiReference({ url: '/openapi.json' })`.
 
-type JsonSchema = Record<string, unknown> & {
+export type JsonSchema = Record<string, unknown> & {
   type?: string | string[]
   properties?: Record<string, JsonSchema>
   required?: string[]
@@ -100,7 +100,7 @@ export interface OpenApiDocumentOptions {
 export type OpenApiOperationExtras = Record<string, unknown>
 
 /** A Standard Schema's JSON Schema, or null when it cannot describe itself. */
-function jsonSchemaOf(schema: unknown): JsonSchema | null {
+export function jsonSchemaOf(schema: unknown): JsonSchema | null {
   if (schema === null || typeof schema !== 'object') return null
 
   try {

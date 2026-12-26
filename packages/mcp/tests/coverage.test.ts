@@ -41,6 +41,11 @@ interface Fact {
 
 const FACTS: Fact[] = [
   {
+    fact: 'rscKit({ mcp }) offers the route.ts methods and queries that opt in as MCP tools at /mcp, behind their own guards; the address is guarded by src/app/mcp/middleware.ts',
+    recipe: /Opt-in, one by one[\s\S]*Guard the\s+address too, in src\/app\/mcp\/middleware\.ts/,
+    guide: /Nothing is offered until it says so[\s\S]*Guard the address too/,
+  },
+  {
     fact: 'after an rsc-kit upgrade the dev server rewrites the rsc-kit section of AGENTS.md; own rules go outside its markers',
     recipe: /rewritten by the dev server after an rsc-kit upgrade[\s\S]*OUTSIDE the markers/,
     guide: /After you upgrade rsc-kit, the next `dev` updates the file[\s\S]*Write your own rules outside it/,

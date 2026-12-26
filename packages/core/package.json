@@ -248,6 +248,10 @@
       "types": "./dist/openapi.d.ts",
       "default": "./dist/openapi.js"
     },
+    "./mcp": {
+      "types": "./dist/mcp.d.ts",
+      "default": "./dist/mcp.js"
+    },
     "./PageTransition": {
       "types": "./dist/js/PageTransition.d.ts",
       "default": "./dist/js/PageTransition.js"
@@ -258,6 +262,7 @@
     }
   },
   "peerDependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "vite": "^8.0.0",
@@ -267,6 +272,9 @@
     "web-vitals": ">=4.0.0"
   },
   "peerDependenciesMeta": {
+    "@modelcontextprotocol/server": {
+      "optional": true
+    },
     "better-auth": {
       "optional": true
     },
@@ -284,6 +292,8 @@
     }
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@happy-dom/global-registrator": "^20.12.0",
     "@opentelemetry/core": "^2",
     "@opentelemetry/sdk-trace-base": "^2",

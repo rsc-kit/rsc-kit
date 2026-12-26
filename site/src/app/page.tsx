@@ -63,72 +63,130 @@ function Ledger() {
         ))}
       </ol>
       <div className="audit">
-        <span className="mark" aria-label="warning">
-          ⚠
+        <span className="mark" aria-label="note">
+          ℹ
         </span>
         <span>
-          2 actions run no middleware: <b>addToTotal, placeOrder</b> (src/actions.ts)
+          <b>8 public, callable by anyone:</b> getFeed, getListingCount, getListings, getPage, getRegion, getSeatsLeft
+          (src/queries.ts); addToTotal, placeOrder (src/actions.ts)
           <br />
-          Nothing checks who calls them. Fine for a public one; otherwise build it from an action client, so the check
-          cannot be forgotten.
+          An action that says neither who may call it nor that anyone may does not build.
         </span>
       </div>
     </figure>
   )
 }
 
-function Section({
-  n,
-  label,
+/**
+ * One selling point: a claim, a sentence, and where possible something drawn
+ * that proves it. The whole cell is its link.
+ */
+function Cell({
+  size,
   title,
-  evidence,
+  href,
+  proof,
   children,
 }: {
-  n: string
-  label: string
+  size?: 'wide' | 'half'
   title: string
-  evidence?: React.ReactNode
+  href: string
+  proof?: React.ReactNode
   children: React.ReactNode
 }) {
   return (
-    <section className="spec" id={label.toLowerCase().replace(/\s+/g, '-')}>
-      <div className="spec-label">
-        <span className="n">{n}</span>
-        <span className="lbl">{label}</span>
+    <li className={`cell${size ? ` ${size}` : ''}`}>
+      <div className="say">
+        <h3>
+          <a href={href}>{title}</a>
+        </h3>
+        <p>{children}</p>
       </div>
-      <div className="spec-body">
-        <h2>{title}</h2>
-        {children}
-      </div>
-      {evidence && (
-        <figure className="evidence">
-          <pre>
-            <code>{evidence}</code>
-          </pre>
-        </figure>
-      )}
-    </section>
+      {proof}
+    </li>
   )
 }
+
+const Code = ({ children }: { children: React.ReactNode }) => (
+  <pre className="proof">
+    <code>{children}</code>
+  </pre>
+)
+
+/** Two measurements of one thing, ours first, each bar its share of the larger. */
+function Bars({ unit, rows }: { unit: string; rows: [string, number][] }) {
+  const most = Math.max(...rows.map(([, value]) => value))
+
+  return (
+    <dl className="bars" aria-label={unit}>
+      {rows.map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>
+            <i style={{ width: `${(value / most) * 100}%` }} />
+            <span>
+              {value.toLocaleString('en-US')} {unit}
+            </span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/** A panel's list page, drawn small. */
+const PRODUCTS: [string, string, 'active' | 'draft'][] = [
+  ['Arc floor lamp', '$249.00', 'active'],
+  ['Canvas tote', '$38.00', 'active'],
+  ['Enamel mug', '$16.00', 'draft'],
+]
+
+function PanelPicture() {
+  return (
+    <div className="panel" aria-hidden="true">
+      <div className="side">
+        <b>Shop</b>
+        <span className="on">Products</span>
+        <span>Orders</span>
+        <span>Customers</span>
+        <span>Users</span>
+      </div>
+      <div className="table">
+        <div className="bar">
+          <span className="search">Search products</span>
+          <span className="new">New product</span>
+        </div>
+        {PRODUCTS.map(([name, price, status]) => (
+          <div className="tr" key={name}>
+            <span>{name}</span>
+            <span>{price}</span>
+            <span className={status}>{status}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+const RUNS_ON = ['Bun', 'Node', 'Deno', 'Cloudflare', 'Vercel', 'Netlify', 'one binary', 'static files']
 
 /** Hand-marked emphasis inside an evidence block. No highlighter, no runtime. */
 const K = ({ children }: { children: React.ReactNode }) => <b className="k">{children}</b>
 const S = ({ children }: { children: React.ReactNode }) => <i className="s">{children}</i>
 const C = ({ children }: { children: React.ReactNode }) => <span className="c">{children}</span>
+
 // From bench/README.md, re-run on 0.71.0. `shell` is /dynamic-ppr: a
 // stored shell, the greeting rendered per visitor.
-const VERSUS_NEXT: [string, string, string, string][] = [
-  ['/static', 'req/s', '23,814', '4,162'],
-  ['', 'js', '0 kB', '173 kB'],
-  ['/shell', 'req/s', '2,684', '902'],
-  ['', 'ttfb p99', '18 ms', '31 ms'],
-  ['', 'js', '86 kB', '173 kB'],
-  ['idle', 'memory', '94 MB', '303 MB'],
+const VERSUS_NEXT: [string, string, string][] = [
+  ['Static page', '23,814 req/s', '4,162 req/s'],
+  ['Its JavaScript', '0 kB', '173 kB'],
+  ['Page with a part rendered per visitor', '2,684 req/s', '902 req/s'],
+  ['Its slowest 1% to first byte', '18 ms', '31 ms'],
+  ['Its JavaScript, with a client component', '86 kB', '173 kB'],
+  ['Memory when idle', '94 MB', '303 MB'],
 ]
 
 const Bad = ({ children }: { children: React.ReactNode }) => <span className="bad">{children}</span>
-const Good = ({ children }: { children: React.ReactNode }) => <span className="good">{children}</span>
-
 export default function Page() {
   return (
     <main>
@@ -146,12 +204,11 @@ export default function Page() {
       <section className="hero">
         <p className="eyebrow">React Server Components as a Vite plugin · v{__RSC_KIT_VERSION__}</p>
         <h1>
-          The build tells you <em>the truth.</em>
+          React that ships <em>no JavaScript</em> until you ask.
         </h1>
         <p className="lede">
-          Every route is rendered at build time. What is not static says why. What cannot be right is refused, with the
-          fix named. Nothing ships JavaScript until you write <code>"use client"</code> — this page never did. It is
-          also exactly what an agent reads instead of guessing.
+          Server Components on Vite. A page is HTML until you write <code>"use client"</code>, and this one never did.
+          Routes, forms, actions, live data, an admin panel and tests come with it, typed from the action to the link.
         </p>
         <div className="cta">
           <pre className="install">
@@ -163,242 +220,175 @@ export default function Page() {
         </div>
       </section>
 
+      <ul className="grid" aria-label="What you get">
+        <Cell
+          size="half"
+          title="Zero JavaScript by default"
+          href="/blog/react-without-javascript"
+          proof={
+            <Bars
+              unit="kB of JavaScript"
+              rows={[
+                ['rsc-kit', 0],
+                ['Next 16', 173],
+              ]}
+            />
+          }
+        >
+          A page with nothing to hydrate ships none. One that does adds under 11 kB on top of React, held there by CI.
+        </Cell>
+        <Cell
+          size="half"
+          title="Over five times the throughput"
+          href={`${REPO}/tree/main/bench`}
+          proof={
+            <Bars
+              unit="req/s"
+              rows={[
+                ['rsc-kit', 23814],
+                ['Next 16', 4162],
+              ]}
+            />
+          }
+        >
+          The same static page, on the same machine, both on Node. Pages are stored at build time, and the build says
+          why when one is not.
+        </Cell>
+
+        <Cell
+          size="wide"
+          title="An admin panel, from a list of resources"
+          href={`${DOCS}/guides/admin`}
+          proof={<PanelPicture />}
+        >
+          Press gives you tables, forms, sign-in, roles, teams, uploads and dashboards over any database or API, drawn
+          with shadcn. It is your code in your app, not a service.
+        </Cell>
+        <Cell
+          title="Typed, all of it"
+          href={`${DOCS}/guides/typed-routes`}
+          proof={
+            <Code>
+              &lt;<K>Link</K> href=<Bad>"/serach"</Bad> /&gt;{'\n'}
+              <Bad>{'           ~~~~~~~~~'}</Bad>
+              {'\n'}
+              <C>not a route this app answers</C>
+            </Code>
+          }
+        >
+          Links, params, search queries, actions, form errors and env variables. A wrong one doesn't compile.
+        </Cell>
+
+        <Cell
+          title="Forms that work before React does"
+          href={`${DOCS}/guides/forms`}
+          proof={
+            <Code>
+              <K>return</K> fieldErrors({'{'}
+              {'\n  '}slug: <S>'Already taken'</S>,{'\n'}
+              {'}'})
+            </Code>
+          }
+        >
+          They post with no JavaScript, then upgrade. One schema checks both sides, and errors land on their field.
+        </Cell>
+        <Cell
+          title="Installable and offline"
+          href={`${DOCS}/guides/pwa`}
+          proof={
+            <Code>
+              rscKit({'{'} offline: <K>true</K> {'}'})
+            </Code>
+          }
+        >
+          One option adds the service worker. Install button, splash screens and push notifications are covered too.
+        </Cell>
+        <Cell
+          title="Tests without a browser"
+          href={`${DOCS}/guides/testing`}
+          proof={
+            <Code>
+              <K>const</K> app = <K>await</K> createTestApp(){'\n'}
+              <K>await</K> app.fetch(<S>'/orders'</S>)
+            </Code>
+          }
+        >
+          Call an action as a function, or fetch the whole built app with no port and no process.
+        </Cell>
+
+        <Cell
+          size="wide"
+          title="Runs everywhere"
+          href={`${DOCS}/hosts/deployment`}
+          proof={
+            <ul className="chips">
+              {RUNS_ON.map((name) => (
+                <li key={name}>{name}</li>
+              ))}
+            </ul>
+          }
+        >
+          Where it deploys is one string in the Vite config, not an adapter to wait for.
+        </Cell>
+        <Cell title="Closed by default" href={`${DOCS}/guides/authorization`}>
+          An action says who may call it, or it doesn't build. Posts from other sites are refused, and a strict content
+          security policy is one option.
+        </Cell>
+
+        <Cell title="Live data" href={`${DOCS}/guides/live-data`}>
+          Say <code>changed('orders')</code> on the server, and every open tab showing orders refreshes that section.
+        </Cell>
+        <Cell title="Refreshes one section" href={`${DOCS}/guides/sections`}>
+          An action's answer carries the parts of the page it changed. One request, no client cache to invalidate.
+        </Cell>
+        <Cell title="Built for agents" href={`${DOCS}/guides/mcp`}>
+          Every project has an <code>AGENTS.md</code> and an MCP server that answers from your last build, not from
+          memory.
+        </Cell>
+      </ul>
+
+      <section className="after" id="build">
+        <h2>The build tells you the truth</h2>
+        <p>
+          Every route is rendered at build time. What is not static says why, and what cannot be right is refused, with
+          the fix named. <a href={`${DOCS}/guides/static-generation`}>Static generation →</a>
+        </p>
+      </section>
+
       <Ledger />
 
-      <div className="figures" aria-label="Sizes">
-        <div>
-          <b>&lt;10 kB</b>
-          <span>gzipped on top of React, held there by CI</span>
+      <section className="after" id="versus-next">
+        <h2>Choose it over Next.js</h2>
+        <p>
+          For a new React app, start here. Your users never see the framework; they see the page arrive.{' '}
+          <a href={`${DOCS}/coming-from-next`}>Coming from Next.js →</a>
+        </p>
+        <div className="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Same pages, same machine, both on Node</th>
+                <th scope="col">rsc-kit</th>
+                <th scope="col">Next 16</th>
+              </tr>
+            </thead>
+            <tbody>
+              {VERSUS_NEXT.map(([measure, ours, theirs]) => (
+                <tr key={measure}>
+                  <th scope="row">{measure}</th>
+                  <td className="good">{ours}</td>
+                  <td>{theirs}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-        <div>
-          <b>0 kB</b>
-          <span>
-            on a page with nothing to hydrate — <a href="/blog/react-without-javascript">how</a>
-          </span>
-        </div>
-        <div>
-          <b>1 string</b>
-          <span>to move from a container to Workers</span>
-        </div>
-      </div>
-
-      <Section
-        n="01"
-        label="Static"
-        title="Nothing is dynamic by declaration"
-        evidence={
-          <>
-            <Good>○</Good> /pricing 84 kB{'\n'}
-            <span className="warn">◐</span> /account 85 kB{'\n'}
-            {'   '}
-            <C>dynamic — called cookies()</C>
-            {'\n'}
-            <Bad>✗</Bad> /orders{'\n'}
-            {'   '}
-            <Bad>reads the request before anything can paint.</Bad>
-            {'\n'}
-            {'   '}
-            <Bad>Add a loading.tsx beside it, or a &lt;Suspense&gt; above.</Bad>
-          </>
-        }
-      >
-        <p>
-          There is no <code>export const dynamic</code>. A page is frozen at build time unless it reads the request, and
-          the build prints which read did it. A page that blocks above every <code>&lt;Suspense&gt;</code> is refused
-          with the fix named, not stored blank. All of it lands in a <code>build-report.json</code> a CI step can assert
-          on.
-        </p>
-        <a href={`${DOCS}/guides/static-generation`}>Static generation →</a>
-      </Section>
-
-      <Section
-        n="02"
-        label="Agent-native"
-        title="The structure is exposed, and the guardrails are real"
-        evidence={
-          <>
-            <C>&gt; list_routes</C>
-            {'\n'}
-            19 static, 7 partial prerender, 4 dynamic{'\n'}
-            <C>(from the last build, just now)</C>
-            {'\n'}
-            {'\n'}
-            /locale 86 kB — a stored shell, the rest per request{'\n'}
-            {'    '}dynamic — called cookies(), headers(){'\n'}
-            {'\n'}
-            actions: 8, 6 built from an action client{'\n'}
-            <span className="warn">2 run NO middleware:</span> addToTotal, placeOrder{'\n'}
-            {'\n'}
-            <C>
-              &gt; how_to({'{'} topic: <S>'forms'</S> {'}'})
-            </C>
-            {'\n'}
-            <C>
-              &gt; read_guide({'{'} slug: <S>'server-actions'</S> {'}'})
-            </C>
-          </>
-        }
-      >
-        <p>
-          Not a framework that builds your app for you — one an agent can build correctly on. The build refuses what
-          cannot be right. Every project ships an <code>AGENTS.md</code> for the rules that compile either way, a{' '}
-          <code>.mcp.json</code> to a server that answers from the last build with every guide bundled, and tests that
-          hit the deployed handler with no port and no browser. <code>bun run check</code> is the whole loop.
-        </p>
-        <a href={`${DOCS}/guides/mcp`}>Working with an agent →</a>
-      </Section>
-
-      <Section
-        n="03"
-        label="Actions"
-        title="Failures come back, not thrown across the wire"
-        evidence={
-          <>
-            <K>export const</K> createPost = client{'\n'}
-            {'  '}.input(schema){'\n'}
-            {'  '}.handler(<K>async</K> ({'{'} input, ctx, fieldErrors {'}'}) =&gt; {'{'}
-            {'\n'}
-            {'    '}
-            <K>if</K> (<K>await</K> slugTaken(input.slug)){'\n'}
-            {'      '}
-            <K>return</K> fieldErrors({'{'} slug: <S>'Already taken'</S> {'}'}){'\n'}
-            {'    '}revalidate(<S>'posts'</S>){'\n'}
-            {'    '}
-            <K>return</K> save(input, ctx.user){'\n'}
-            {'  '}
-            {'}'}){'\n'}
-            <C>{'// → { data } | { validationErrors } | { serverError }'}</C>
-          </>
-        }
-      >
-        <p>
-          <code>createActionClient()</code> chains middleware with typed <code>ctx</code>, validates with any Standard
-          Schema, and <em>returns</em> what went wrong — React strips a thrown message in production, and the field it
-          named goes with it. <code>revalidate('posts')</code> re-renders one named section and sends it back with the
-          action's own answer: one request. The build lists every action not built this way.
-        </p>
-        <a href={`${DOCS}/guides/server-actions`}>Server actions →</a>
-      </Section>
-
-      <Section
-        n="04"
-        label="Forms"
-        title="Works before hydration, and after"
-        evidence={
-          <>
-            &lt;<K>Form</K> action={'{'}createPost{'}'} schema={'{'}schema{'}'}&gt;{'\n'}
-            {'  '}
-            {'{'}({'{'} pending, error {'}'}) =&gt; ({'\n'}
-            {'    '}&lt;&gt;{'\n'}
-            {'      '}&lt;input name=<S>"title"</S> /&gt;{'\n'}
-            {'      '}
-            {'{'}error(<S>'title'</S>) &amp;&amp; &lt;p&gt;{'{'}error(<S>'title'</S>){'}'}&lt;/p&gt;{'}'}
-            {'\n'}
-            {'      '}&lt;button disabled={'{'}pending{'}'}&gt;Save&lt;/button&gt;{'\n'}
-            {'    '}&lt;/&gt;{'\n'}
-            {'  '}){'}'}
-            {'\n'}
-            &lt;/<K>Form</K>&gt;{'\n'}
-            <C>{'// a real <form action>: submits with no JS, then upgrades'}</C>
-          </>
-        }
-      >
-        <p>
-          A real form: it submits without JavaScript, then upgrades. The schema runs in the browser and again in the
-          action; field errors land on the field. Uncontrolled by default, and read with two words: <code>error()</code>{' '}
-          for a field's error, <code>field()</code> to bind one. shadcn's <code>Field</code> fits as it is.
-        </p>
-        <a href={`${DOCS}/guides/forms`}>Forms →</a>
-      </Section>
-
-      <Section
-        n="05"
-        label="Types"
-        title="Typed all the way to the link"
-        evidence={
-          <>
-            &lt;<K>Link</K> href=<S>"/search"</S> search={'{{'} q: <S>'shoes'</S>, page: 2 {'}}'} /&gt;{'\n'}
-            {'\n'}
-            &lt;<K>Link</K> href=<S>"/search"</S> search={'{{'} page: <Bad>'2'</Bad> {'}}'} /&gt;{'\n'}
-            <Bad>{'                              ~~~'}</Bad>
-            {'\n'}
-            <C>Type 'string' is not assignable to type 'number'.</C>
-            {'\n'}
-            {'\n'}
-            &lt;<K>Link</K> href=<Bad>"/serach"</Bad> /&gt;{'\n'}
-            <Bad>{'           ~~~~~~~~~'}</Bad>
-            {'\n'}
-            <C>'/serach' is not a route this app answers.</C>
-          </>
-        }
-      >
-        <p>
-          An href that no route answers stops compiling. Export a <code>searchParams</code> schema beside a page and the
-          values arrive parsed — and the same schema types every <code>&lt;Link search&gt;</code> to it. Bad params are
-          a 404, a bad query reaches the error boundary, a bad body is a 422.
-        </p>
-        <a href={`${DOCS}/guides/typed-routes`}>Typed routes →</a>
-      </Section>
-
-      <Section
-        n="06"
-        label="Deploy"
-        title="Where it runs is one string"
-        evidence={
-          <>
-            nitro({'{'} preset: <S>'bun'</S> {'}'}){'\n'}
-            nitro({'{'} preset: <S>'node'</S> {'}'}){'\n'}
-            nitro({'{'} preset: <S>'cloudflare_module'</S> {'}'}){'\n'}
-            nitro({'{'} preset: <S>'vercel'</S> {'}'}){'\n'}
-            nitro({'{'} preset: <S>'netlify'</S> {'}'}){'\n'}
-            nitro({'{'} preset: <S>'deno_deploy'</S> {'}'}){'\n'}
-            rscKit({'{'} output: <S>'export'</S> {'}'}) <C>← this page: files, no server</C>
-            {'\n'}
-            <C>{'// same route tree, same build output, same report'}</C>
-          </>
-        }
-      >
-        <p>
-          There is no server file. Nitro builds one around the route tree, so the target is a preset, not an adapter
-          package to wait for. Or <code>bun build --compile</code> into one binary. Tailwind, PostCSS and any Vite
-          plugin work the way they do in any Vite app.
-        </p>
-        <a href={`${DOCS}/hosts/deployment`}>Deployment →</a>
-      </Section>
-
-      <Section
-        n="07"
-        label="Versus Next"
-        title="Choose it over Next.js"
-        evidence={
-          <>
-            <C>{'// same pages, same machine, both on Node'}</C>
-            {'\n'}
-            {`${''.padEnd(20)}${'rsc-kit'.padStart(8)}${'Next 16'.padStart(10)}`}
-            {VERSUS_NEXT.map(([page, measure, ours, theirs], row) => (
-              <span key={row}>
-                {'\n'}
-                {`${page.padEnd(10)}${measure.padEnd(10)}`}
-                <Good>{ours.padStart(8)}</Good>
-                {theirs.padStart(10)}
-              </span>
-            ))}
-          </>
-        }
-      >
-        <p>
-          For a new React app, start here. Measured against Next 16 on the same two pages, it serves a stored page at
-          more than five times the rate with none of the JavaScript, and a page rendered per visitor at nearly three
-          times the rate with half of it. Your users never see the framework; they see the page arrive.
-        </p>
         <p>
           It is version {__RSC_KIT_VERSION__}: the API still changes between minor versions, and every change is in the
           release notes. Next has the larger ecosystem and the longer record. If you need either more than speed, that
-          is still the reason to pick it.
+          is still the reason to pick it. <a href={`${REPO}/tree/main/bench`}>Re-run the benchmark →</a>
         </p>
-        <a href={`${REPO}/tree/main/bench`}>The benchmark, and how to re-run it →</a>
-        <a href={`${DOCS}/coming-from-next`}>Coming from Next.js →</a>
-      </Section>
+      </section>
 
       <footer>
         <div>

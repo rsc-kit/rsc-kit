@@ -34,6 +34,7 @@ import {
   tellable,
   uploadSlot,
   WrittenError,
+  unchecked,
 } from '../resource.js'
 import type {
   ChoicesAsked,
@@ -249,6 +250,25 @@ export const relationChoices = onResource
     if (!field?.relation) throw new Error(`[press] ${name} has no relation ${path}`)
 
     return offered(field, resources, name, asked, context, { fields: resource.fields, values })
+  })
+
+/** What a form's summary is of what it holds now, for whoever may save that form. Nothing is written. */
+export const formSummary = onResource
+  .args(args('string', 'string', 'string?'))
+  .input(formData)
+  .handler(async ({ args: [, name, id], input: form, ctx }) => {
+    const { resource, context, panel } = ctx
+    const record = await saveable(resource, context, name, id)
+
+    if (!resource.summary) throw new Error(`[press] ${name} has no summary`)
+
+    const values = unchecked(resource, form, {
+      current: record,
+      facts: await panel.facts(context),
+      zone: context.timeZone,
+    })
+
+    return (await resource.summary({ values, record, tenant: context.tenant })) ?? null
   })
 
 /** The relation in a row action's or a resource action's input, searched from its sheet by whoever may run the action. */

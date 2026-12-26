@@ -131,6 +131,8 @@ form: z.object({
 - A row just [added to a list](#rows-of-the-same-fields) starts on its own
   defaults, and so do a block, an action's input, a form in a sheet and a
   [blueprint's](/guides/blueprints/) form that creates.
+- A list the form requires, `.min(1)`, starts with as many rows as it wants. One
+  required under a condition does when the condition holds as the form opens.
 - An edit shows the record, never a default. A
   [duplicate](#duplicating-a-record) starts on one only in the fields `except`
   leaves out.
@@ -582,6 +584,43 @@ They are the `values` of the form's render prop, read by press's fields. What
 they show is the browser's: a figure that must be right - a price that is
 charged - is worked out again when the form is saved.
 
+## A total as the form is filled in
+
+An order's total with tax, a shipping quote, what a plan comes to: figures the
+server works out. `summary` draws them above the form's buttons, and again as
+the visitor changes something:
+
+```tsx
+defineResource<Order>()({
+  // ...
+  summary: async ({ values, tenant }) => {
+    const { total, tax } = await totalsOf(tenant, values)
+
+    return <p>{`Total ${money(total)}, with ${money(tax)} tax`}</p>
+  },
+})
+```
+
+It is a server component's body, so it reads the database and keeps the rates
+to itself: the browser is sent what it draws.
+
+- `values` are the form's as it stands, read the way the save reads them: a
+  number as a number, a list as its rows, a field hidden by its condition left
+  out. Nothing is checked yet, so any may be missing or not make sense. A file
+  is not among them.
+- `record` is the record being edited, and `null` on a create form.
+- It is asked a moment after the last change. The last answer stays, dimmed,
+  until the next is there; if one fails, a line under it says so.
+- Whoever may save the form may ask for it, and nobody else.
+- It is shown and never saved. Work the figures out again in the source's
+  `create`, with the same function, but strict where this one is lenient.
+- It is on the create page, the edit page, a settings page and in the create
+  sheet, and at every step of a form in steps.
+
+For something only the browser needs - a character count, a preview of the
+title - a custom field's [`values`](#reading-the-rest-of-the-form) costs no
+request.
+
 ## Checked in the browser first
 
 The constraints the browser can check itself come from the schema too, as
@@ -670,7 +709,11 @@ fields: {
 },
 ```
 
-An optional select starts on "None", which saves nothing.
+An optional select starts on "None", which saves nothing. A required one starts
+on its schema's default, or on "Choose one" without one, and the form is held
+until something is picked: `z.enum(['draft', 'live']).default('draft')` starts
+on Draft. That goes for a relation too, so nobody saves the first customer in
+the list by not looking.
 
 With more than 50 options, such as countries or time zones, the select is a
 field that searches them as the visitor types. So is a table's filter.

@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import Form from '@rsc-kit/core/form'
 import { ChevronDown } from 'lucide-react'
-import type { BrowserChecks, Field as FieldSpec, FormSection, StepsOption } from '../resource.js'
+import type { BrowserChecks, Field as FieldSpec, FormSection, StepsOption, SummaryOf } from '../resource.js'
 import { Button } from './components/ui/button.js'
 import { LinkButton } from './link-button.js'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './components/ui/card.js'
@@ -18,6 +18,7 @@ import type { UploadActions } from '../uploads.js'
 import { FormFields, RecordKey } from './record-key.js'
 import { Uploads } from './upload.js'
 import { Steps, stepsOf } from './steps.js'
+import { FormSummary } from './form-summary.js'
 import { useBrowserCheck } from './browser-check.js'
 
 /**
@@ -83,6 +84,8 @@ interface ResourceFormProps {
   precognitive?: true | string[]
   /** What the browser checks before anything is sent. */
   checks?: BrowserChecks
+  /** Above the buttons, worked out on the server as the form changes. */
+  summary?: SummaryOf
   submit: string
   /** Absent where the form is the page itself: a settings page. */
   cancel?: string
@@ -104,6 +107,7 @@ function DrawnForm({
   steps = false,
   precognitive,
   checks,
+  summary,
   submit,
   cancel,
   unsavedChanges = false,
@@ -166,6 +170,7 @@ function DrawnForm({
                     </Button>
                   </>
                 )
+                const summed = summary && <FormSummary {...summary} messages={messages} />
                 const asks = unsavedChanges && <AskBeforeLeaving />
                 const refused = (
                   <>
@@ -184,6 +189,7 @@ function DrawnForm({
                     <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4">
                       <FieldGroup>
                         <FieldList fields={fields} values={values} error={error} states={states} />
+                        {summed}
                         {refused}
                       </FieldGroup>
                       <div className="flex justify-end gap-2">{buttons}</div>
@@ -209,6 +215,7 @@ function DrawnForm({
                         cancel={leave}
                         after={
                           <>
+                            {summed}
                             {refused}
                             {asks}
                           </>
@@ -258,6 +265,7 @@ function DrawnForm({
                           </FieldGroup>
                         </Section>
                       ))}
+                      {summed}
                       {refused}
                       {asks}
                       <div className="flex justify-end gap-2">{buttons}</div>
@@ -270,6 +278,7 @@ function DrawnForm({
                     <CardContent>
                       <FieldGroup>
                         <FieldList fields={fields} values={values} error={error} states={states} />
+                        {summed}
                         {refused}
                         {asks}
                       </FieldGroup>

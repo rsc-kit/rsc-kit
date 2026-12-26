@@ -28,6 +28,7 @@ import { UserMenu } from './user-menu.js'
 
 export { PressMessages, useMessages } from './messages.js'
 export { BareProviders, ProviderIcon }
+export { FormSummary } from './form-summary.js'
 export { useBrowserCheck } from './browser-check.js'
 
 /**

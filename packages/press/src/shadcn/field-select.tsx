@@ -168,7 +168,8 @@ function followedBy(field: FieldSpec, form: HTMLFormElement | null | undefined):
 function SingleControl({ id, field, value, invalid, given: offeredNow, trigger, onPicked }: OfferedProps) {
   // An optional select can be left empty: its first choice is "None",
   // which arrives as "" and is left out of the values, as any empty
-  // optional field is. A required one starts on its first real choice.
+  // optional field is. A required one with nothing saved and no default asks
+  // "Choose one": the first choice, saved unread, would be the wrong customer.
   const words = useMessages()
   const [created, setCreated] = useState<Option[]>([])
   const given = [...offeredNow, ...created]
@@ -176,7 +177,7 @@ function SingleControl({ id, field, value, invalid, given: offeredNow, trigger, 
   const saved = value === null || value === undefined ? '' : String(value)
   // What is chosen now - the saved value, or the visitor's last pick - kept
   // across the remount below.
-  const chosen = useRef(saved !== '' || !field.required ? saved : (options[0]?.value ?? ''))
+  const chosen = useRef(saved)
   // Options another field offers only sometimes: when they change, the
   // select starts again on what is chosen if it is still offered. If not,
   // nothing is picked for the visitor: a required select asks "Choose one"

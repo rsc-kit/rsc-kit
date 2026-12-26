@@ -11,6 +11,7 @@ import {
   allowOf,
   contextOf,
   fieldsOfTenant,
+  hrefUnder,
   mayEditTenant,
   mayRegister,
   panelAt,
@@ -233,8 +234,27 @@ export const saveRecord = onResource
       ),
     )
 
-    redirect(`${path}/${name}` as never)
+    redirect((await afterSave(ctx, path, id, saved.row)) as never)
   })
+
+/** Where a save goes: the resource's afterSave, or the list - as it is for whoever may not open the record. */
+async function afterSave(
+  { resource, context }: Saving,
+  path: string,
+  id: string | null,
+  row: Record<string, unknown>,
+): Promise<string> {
+  const { afterSave: to } = resource
+
+  if (typeof to === 'function') return hrefUnder(path, to(row, { created: id === null }))
+
+  // The saved row's key, since the form may have changed it: a slug is one.
+  const key = row[resource.key] ?? id
+
+  return to === 'edit' && key !== null && key !== undefined && (await allows(resource, 'update', context))
+    ? `${path}/${resource.name}/${encodeURIComponent(String(key))}`
+    : `${path}/${resource.name}`
+}
 
 /**
  * A create from a sheet - a resource with quickCreate - bound by the page:

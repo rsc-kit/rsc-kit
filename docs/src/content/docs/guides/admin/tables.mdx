@@ -56,6 +56,25 @@ table: (col) => [
 `.locale()` on a column wins over the resource's. Both are handed to the
 theme's `Cell`, so a theme of your own writes them however it likes.
 
+### Money in each row's own currency
+
+A table of prices in several currencies says which column holds each row's:
+
+```ts
+table: (col) => [
+  col.money('unitAmount').currency((row) => row.currency).minorUnits().sortable(),
+  col.text('currency'),
+],
+```
+
+`.minorUnits()` is for an amount stored as Stripe keeps it, in the currency's
+smallest unit: `1999` is $19.99 in dollars and ¥1,999 in yen, which has no
+smaller one. The CSV export and a client table's sort and search use the same
+converted number, `19.99`. The export writes the number alone, so give it a
+currency column too. `.cell()` is still handed the amount as it is stored.
+
+A row with no amount is an empty cell, not a zero.
+
 ## Drawing a cell yourself
 
 `.cell()` is a server component, so it can use the app's own shadcn
@@ -399,3 +418,19 @@ export const products = defineResource<Product>()({
 becoming "y": Categories, Category. `icon` is a
 lucide icon or any component, and
 `description` shows under the page's heading.
+
+### Headings
+
+`group` puts a resource under a heading, with every other that says the same:
+
+```ts
+export const products = defineResource<Product>()({
+  name: 'products',
+  group: 'Catalogue',
+  // ...
+})
+```
+
+The resources with no group come first, under the panel's title, and the
+headings follow in the order they first appear in `resources`. A
+[link of your own](/guides/admin/#pages-of-your-own) takes a `group` too.

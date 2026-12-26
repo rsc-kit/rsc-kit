@@ -1,16 +1,53 @@
 'use client'
 
+import { useId } from 'react'
 import Link from '@rsc-kit/core/Link'
 import { usePathname } from '@rsc-kit/core/usePathname'
 import { Link2, LayoutDashboard, Puzzle, Table2 } from 'lucide-react'
 import type { NavItem } from '../admin/theme.js'
-import { SidebarMenuButton, SidebarMenuItem, useSidebar } from './components/ui/sidebar.js'
+import {
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  useSidebar,
+} from './components/ui/sidebar.js'
 
 /** The icon a link has when its resource brought none. */
 const icons = { dashboard: LayoutDashboard, resource: Table2, installed: Puzzle, plugins: Puzzle, link: Link2 }
 
-/** The sidebar's links, lit up for the page you are on. Closes the sheet on a phone. */
+/**
+ * The sidebar's links, lit up for the page you are on: those under no
+ * heading first, then each heading's, in the order the headings first appear.
+ */
 export function PanelNav({ items }: { items: NavItem[] }) {
+  const headings = [...new Set(items.flatMap((item) => item.group ?? []))]
+
+  return (
+    <>
+      <Links items={items.filter((item) => !item.group)} />
+      {headings.map((heading) => (
+        <Group key={heading} heading={heading} items={items.filter((item) => item.group === heading)} />
+      ))}
+    </>
+  )
+}
+
+function Group({ heading, items }: { heading: string; items: NavItem[] }) {
+  const id = useId()
+
+  return (
+    <li className="mt-4 group-data-[collapsible=icon]:mt-0">
+      <SidebarGroupLabel id={id}>{heading}</SidebarGroupLabel>
+      <SidebarMenu aria-labelledby={id}>
+        <Links items={items} />
+      </SidebarMenu>
+    </li>
+  )
+}
+
+/** Each closes the sheet on a phone. */
+function Links({ items }: { items: NavItem[] }) {
   const pathname = usePathname()
   const { isMobile, setOpenMobile } = useSidebar()
 

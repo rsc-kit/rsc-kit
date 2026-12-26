@@ -3276,6 +3276,9 @@ export const products = defineResource<Product>()({
   ],
   // locale: 'de-DE',                  // money/date columns and the dashboard count; 'en' unless said
   // col.money('price').currency('EUR') - 'USD' unless said; col.x(...).locale('en-GB') overrides
+  // col.money('amount').currency((row) => row.currency).minorUnits() - each row's currency, stored in cents
+  // group: 'Catalogue',               // a heading in the sidebar; links in nav take group too
+  // afterSave: 'edit',                // or (row, { created }) => 'prices/new?product=' + row.id; the list unless said
   filters: ['status'],                 // or { key, type: 'relation' | 'text' | 'dateRange' } - see FILTERS
   form: z.object({ name: z.string().min(2), price: z.number().positive(), status: z.enum(['draft', 'active']), featured: z.boolean() }),
   fields: { description: { type: 'textarea', description: 'Help text' } },
@@ -3557,7 +3560,8 @@ panel's folder - src/app/admin/(panel)/settings/page.tsx, built with <Form> - wh
 panel.Layout and panel.middleware already cover. Link it with definePanel({
 nav: [{ label: 'Settings', href: 'settings', icon: Settings }] }): after the
 resources, a relative href under the panel (at the url's team), / or a scheme
-as written. Its action guards itself; authorize covers only press's actions.
+as written. A link's can (a boolean, or asked with { tenant }) only HIDES it:
+the page needs its own middleware.ts asking the same. Its action guards itself; authorize covers only press's actions.
 Press has no settings resource: do not fake one with a one-row resource.
 AUTH: the panel has no login of its own; authorize asks the app's. It runs on
 every page AND every save, delete and tenant switch (actions are public

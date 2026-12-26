@@ -50,12 +50,14 @@ export interface Column {
   relation?: string
   /** The locale a money or date column is written in: the resource's, else 'en'. */
   locale?: string
-  /** A money column's ISO 4217 currency: 'USD' unless said. */
-  currency?: string
+  /** A money column's ISO 4217 currency, or the row's: 'USD' unless said. */
+  currency?: string | ((row: any) => string)
+  /** A money column holding its currency's smallest unit: 1999 is 19.99 in dollars, 1999 in yen. */
+  minorUnits?: boolean
 }
 
 /** A column, chained: text('name').searchable().sortable(). */
-export class ColumnBuilder {
+export class ColumnBuilder<Row = any> {
   readonly #column: Column
 
   constructor(column: Column) {
@@ -89,9 +91,22 @@ export class ColumnBuilder {
     return this
   }
 
-  /** A money column's currency, as ISO 4217: .currency('EUR'). 'USD' unless said. */
-  currency(currency: string): this {
+  /**
+   * A money column's currency, as ISO 4217: .currency('EUR'), or the row's
+   * own, .currency((row) => row.currency). 'USD' unless said.
+   */
+  currency(currency: string | ((row: Row) => string)): this {
     this.#column.currency = currency
+    return this
+  }
+
+  /**
+   * The money is stored in its currency's smallest unit, as Stripe keeps it:
+   * 1999 is shown, sorted and exported as 19.99 in dollars, and as 1999 in
+   * yen, which has no smaller one.
+   */
+  minorUnits(): this {
+    this.#column.minorUnits = true
     return this
   }
 
@@ -106,10 +121,36 @@ export class ColumnBuilder {
   }
 }
 
+const decimals = new Map<string, number>()
+
+/** How many digits a currency writes after the point: two for USD, none for JPY, three for KWD. */
+function decimalsOf(currency: string): number {
+  let digits = decimals.get(currency)
+
+  if (digits === undefined) {
+    digits = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
+    decimals.set(currency, digits)
+  }
+
+  return digits
+}
+
+/** The currency of a money cell: the column's, or the one its row says. */
+export function currencyOf(column: Column, row: unknown): string | undefined {
+  return typeof column.currency === 'function' ? column.currency(row) : column.currency
+}
+
+/** A cell's value as it is shown, sorted and exported: money kept in minor units, in major ones. */
+export function amountOf(column: Column, value: unknown, row: unknown): unknown {
+  if (!column.minorUnits || value === null || value === undefined || value === '') return value
+
+  return Number(value) / 10 ** decimalsOf(currencyOf(column, row) ?? 'USD')
+}
+
 /** The column helpers, typed to the row so a misspelt key fails the typecheck. */
 export interface Columns<Row> {
   text(key: keyof Row & string): ColumnBuilder
-  money(key: keyof Row & string): ColumnBuilder
+  money(key: keyof Row & string): ColumnBuilder<Row>
   badge(key: keyof Row & string): ColumnBuilder
   boolean(key: keyof Row & string): ColumnBuilder
   date(key: keyof Row & string): ColumnBuilder
@@ -648,6 +689,9 @@ export type TableMode = 'server' | 'client'
  */
 export type Permission = boolean | ((context: SourceContext) => boolean | Promise<boolean>)
 
+/** Where a save goes: the list, the record's own page, or what a function of the saved row says. */
+export type AfterSave<Row = any> = 'list' | 'edit' | ((row: Row, about: { created: boolean }) => string)
+
 /** What a resource's `can` decides, each on its own. */
 export type Operation = 'create' | 'update' | 'delete'
 
@@ -778,6 +822,10 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   duplicate: { except: string[] } | null
   /** Created in a sheet - see ResourceDefinition.quickCreate. */
   quickCreate: boolean
+  /** Where a save goes - see ResourceDefinition.afterSave. */
+  afterSave: AfterSave<Row>
+  /** The heading it is under in the sidebar. */
+  group?: string
   /** The locale its numbers and dates are written in, where a column does not say its own. */
   locale?: string
 }
@@ -900,6 +948,17 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
    * here; without JavaScript, New is still the create page.
    */
   quickCreate?: boolean
+  /**
+   * Where a save from the create or edit page goes: the 'list', unless said;
+   * 'edit', the record's own page, for one worked on over several saves; or a
+   * function of the saved row, whose answer is a page under the panel, or a
+   * path from the site's root when it starts with /:
+   *
+   *     afterSave: (row, { created }) => (created ? `prices/new?product=${row.id}` : 'products')
+   */
+  afterSave?: AfterSave<Row>
+  /** The heading it is under in the sidebar, with every resource and link that says the same: 'Catalogue'. */
+  group?: string
   /**
    * The locale its money and date columns, and its dashboard count, are
    * written in: 'de-DE'. A column's .locale() says its own. 'en' unless said.
@@ -1232,9 +1291,24 @@ export function defineResource<Row>() {
         throw new Error(`[press] ${definition.name}: precognitive names ${unchecked}, which the form does not have`)
     }
 
+    const { afterSave } = definition
+
+    if (afterSave !== undefined && afterSave !== 'list' && afterSave !== 'edit' && typeof afterSave !== 'function')
+      throw new Error(`[press] ${definition.name}: afterSave is 'list', 'edit' or a function of the saved row`)
+    if (afterSave !== undefined && definition.readOnly)
+      throw new Error(`[press] ${definition.name}: a read-only resource saves nothing, so it has no afterSave`)
+
     const built = definition
       .table(columns<Row>())
       .map((column) => column.build())
+      .map((column) => {
+        if (column.format !== 'money' && (column.currency !== undefined || column.minorUnits))
+          throw new Error(
+            `[press] ${definition.name}: the column ${column.key} is not money, so it has no currency or minorUnits`,
+          )
+
+        return column
+      })
       .map((column) => (definition.locale && !column.locale ? { ...column, locale: definition.locale } : column))
 
     shownNoSecret(
@@ -1279,6 +1353,8 @@ export function defineResource<Row>() {
       ...(definition.preview ? { preview: definition.preview } : {}),
       duplicate,
       quickCreate: definition.quickCreate ?? false,
+      afterSave: afterSave ?? 'list',
+      ...(definition.group ? { group: definition.group } : {}),
       ...(definition.locale ? { locale: definition.locale } : {}),
     }
   }

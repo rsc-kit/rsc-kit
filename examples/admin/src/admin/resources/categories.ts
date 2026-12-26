@@ -49,6 +49,7 @@ export const categories = defineResource<Category>()({
   key: 'id',
   title: 'name',
   icon: Tags,
+  group: 'Catalogue',
   description: 'Loaded once and searched, sorted and paged in the browser: no request per keystroke.',
   mode: 'client',
   source: perTenant(() => memorySource(seed(), 'id', (id, values: z.infer<typeof form>) => ({ id, ...values }))),

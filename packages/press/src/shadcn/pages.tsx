@@ -411,7 +411,9 @@ export function Cell({ format: shape, value, locale, currency = 'USD', messages 
 
   switch (shape) {
     case 'money':
-      return <span className="tabular-nums">{money(locale, currency).format(Number(value))}</span>
+      return value === null || value === undefined || value === '' ? null : (
+        <span className="tabular-nums">{money(locale, currency).format(Number(value))}</span>
+      )
     case 'badge':
       return value === null || value === undefined || value === '' ? null : (
         <Badge variant="outline">{String(value)}</Badge>

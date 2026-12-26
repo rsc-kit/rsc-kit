@@ -156,6 +156,26 @@ const FACTS: Fact[] = [
     guide: /### Money and dates in your locale/,
   },
   {
+    fact: "a money column takes each row's currency and an amount in minor units, converted for the table, the sort and the CSV",
+    recipe: /currency\(\(row\) => row\.currency\)\.minorUnits\(\)/,
+    guide: /### Money in each row's own currency/,
+  },
+  {
+    fact: "a resource's afterSave says where a save goes: the list, the record, or a function of the saved row",
+    recipe: /afterSave: 'edit'/,
+    guide: /Say another place with `afterSave`/,
+  },
+  {
+    fact: "a nav link's can hides the link and does not guard its page",
+    recipe: /only HIDES it/,
+    guide: /`can` hides the link and nothing else/,
+  },
+  {
+    fact: 'group puts resources and links under a heading in the sidebar',
+    recipe: /group: 'Catalogue'/,
+    guide: /`group` puts a resource under a heading/,
+  },
+  {
     fact: 'an admin write-only field is shown empty on an edit, and leaving it empty keeps what is stored: update is not given it',
     recipe: /WRITE-ONLY FIELDS: /,
     guide: /Leave it empty and the\s+save keeps what is stored/,

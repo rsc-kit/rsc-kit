@@ -171,6 +171,8 @@ export interface NavItem {
   kind: 'dashboard' | 'resource' | 'installed' | 'plugins' | 'link'
   /** The resource's own icon, drawn. */
   icon?: ReactNode
+  /** The heading it is under, shared by every item that says the same; none for one above them all. */
+  group?: string
   /** Exact for the dashboard, so it is not lit up on every page below it. */
   exact?: boolean
 }
@@ -200,6 +202,7 @@ export interface UserMenuProps extends Worded {
 
 export interface CellProps extends Worded {
   format: Exclude<Format, 'text' | 'relation'>
+  /** Money is in its currency's major unit, however the row keeps it; null where the row has none. */
   value: unknown
   /** The column's, or its resource's, else messages.locale: write money and dates in it. */
   locale?: string

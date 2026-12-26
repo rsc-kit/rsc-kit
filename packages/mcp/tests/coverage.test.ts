@@ -296,6 +296,11 @@ const FACTS: Fact[] = [
     guide: /say what is with `saveMessage`/,
   },
   {
+    fact: "a resource's version refuses a save of a record someone else saved since its form was opened, keeping what was typed; the column has to change on every save",
+    recipe: /version: 'updatedAt',\s+\/\/ TWO PEOPLE EDITING ONE RECORD[\s\S]*MUST change on every write/,
+    guide: /the\s+column that changes with every save, and the second is refused instead/,
+  },
+  {
     fact: "a nav link's can hides the link and does not guard its page",
     recipe: /only HIDES it/,
     guide: /`can` hides the link and nothing else/,

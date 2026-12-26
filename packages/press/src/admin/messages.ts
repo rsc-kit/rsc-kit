@@ -75,6 +75,12 @@ export const english = {
   rowRan: '{label}: {title}.',
   resourceRan: '{label}: done.',
 
+  // A save of a record someone else saved since its form was opened: a
+  // resource's `version`.
+  recordChanged: 'Someone changed this since you opened it. Nothing you typed is lost, and nothing was saved.',
+  seeLatest: 'See the latest',
+  saveAnyway: 'Save mine anyway',
+
   // What a save is refused with, under the field.
   relationUnlisted: 'Choose one of the listed {plural}.',
   /** A field required by its condition, left empty. */

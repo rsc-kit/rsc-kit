@@ -80,6 +80,10 @@ sidebar.
 
 `confirmIdentity: true` asks who the visitor is again before a save.
 
+`version: 'updatedAt'` refuses a save when someone else saved since the page was
+opened: see [When two people edit the same record](/press/saving/#when-two-people-edit-the-same-record).
+Before anything was saved, `find` may leave the column out.
+
 ## An application
 
 Some of these are filled in once and sent: a business asks to take payments, an

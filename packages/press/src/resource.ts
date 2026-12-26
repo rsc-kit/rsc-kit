@@ -1067,6 +1067,8 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   can: ResourceCan<Row>
   /** What asks who the visitor is again first - see ResourceDefinition.confirmIdentity. */
   confirmIdentity: Operation[]
+  /** The column that changes with every save - see ResourceDefinition.version. */
+  version?: string
   /** Null where a record has no page for a visitor who may not edit it. */
   view: { columns: Column[] } | null
   /** Under the form or the values on a record's page - see RecordContent. */
@@ -1195,6 +1197,16 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
    *     confirmIdentity: ['create', 'delete']   // a payout account
    */
   confirmIdentity?: boolean | Operation[]
+  /**
+   * The column that changes every time a record is saved - `updatedAt`, a
+   * counter - so a save cannot silently replace one made since the form was
+   * opened: it is refused, keeping what was typed, and the visitor may look at
+   * the latest or save theirs anyway. The source's find must answer it, and
+   * whatever writes the record must change it.
+   *
+   *     version: 'updatedAt'
+   */
+  version?: keyof Row & string
   /**
    * A record's page for a visitor who may not edit it: `true` shows the
    * table's columns, and { show } says others. A read-only resource's
@@ -1325,6 +1337,7 @@ export interface ReadOnlyResourceDefinition<Row, Schema extends FormSchema> exte
   | 'readOnly'
   | 'can'
   | 'confirmIdentity'
+  | 'version'
   | 'deleteConfirm'
   | 'bulkActions'
   | 'sections'
@@ -1526,6 +1539,13 @@ export function defineResource<Row>() {
         `[press] ${definition.name} is read-only, so nothing of its own asks who is there: confirmIdentity goes on its actions`,
       )
 
+    const { version } = definition
+
+    if (version !== undefined && (typeof version !== 'string' || version === ''))
+      throw new Error(`[press] ${definition.name}: version names the column that changes with every save: 'updatedAt'`)
+    if (version && definition.readOnly)
+      throw new Error(`[press] ${definition.name}: a read-only resource saves nothing, so it has no version`)
+
     for (const action of bulkActions) {
       confirmable(definition.name, 'bulk action', action)
       if (action.can !== undefined && typeof action.can !== 'boolean' && typeof action.can !== 'function') {
@@ -1723,6 +1743,7 @@ export function defineResource<Row>() {
       [...built, ...viewed].map((column) => column.key),
       (definition.filters ?? []).map((declared) => (typeof declared === 'string' ? declared : declared.key)),
       definition.title,
+      version,
     )
 
     return {
@@ -1750,6 +1771,7 @@ export function defineResource<Row>() {
       readOnly: definition.readOnly ?? false,
       can,
       confirmIdentity,
+      ...(version ? { version } : {}),
       view: view ? { columns: viewed } : null,
       ...(definition.content ? { content: definition.content } : {}),
       ...(definition.summary ? { summary: definition.summary } : {}),
@@ -1798,6 +1820,7 @@ export interface SettingsDefinition<Row, Schema extends FormSchema> extends Pick
   | 'group'
   | 'nav'
   | 'locale'
+  | 'version'
 > {
   /**
    * Reads and saves the one record the visitor's tenant has, or the app has.
@@ -1887,7 +1910,14 @@ export function defineSettings<Row>() {
  * filter, which would answer whether a guess is right, and not the title the
  * breadcrumbs and relations show.
  */
-function shownNoSecret(owner: string, fields: Field[], columns: string[], filters: string[], title: string): void {
+function shownNoSecret(
+  owner: string,
+  fields: Field[],
+  columns: string[],
+  filters: string[],
+  title: string,
+  version?: string,
+): void {
   const secrets = new Set(fields.filter((field) => field.type === 'secret').map((field) => field.name))
   const named = (where: string, name: string | undefined) => {
     if (name !== undefined && secrets.has(name))
@@ -1903,6 +1933,7 @@ function shownNoSecret(owner: string, fields: Field[], columns: string[], filter
     filters.find((key) => secrets.has(key)),
   )
   named('the title', title)
+  named('the version a form holds', version)
 }
 
 /** A field as the app says it, over what the schema said. */
@@ -3862,6 +3893,27 @@ export async function mayCreate(
   const answer = typeof create === 'function' ? await create(context) : (create ?? true)
 
   return answer === true || (typeof answer === 'string' && answer !== '' ? answer : false)
+}
+
+/**
+ * What a record's version column holds, as the form carries it; undefined for
+ * a resource with none. A row without the column is a mistake to say - every
+ * save would pass - but settings start on defaults, which have none yet.
+ */
+export function versionOf(
+  resource: Pick<Resource, 'name' | 'version' | 'single'>,
+  row: Record<string, unknown>,
+): string | undefined {
+  const { name, version, single } = resource
+
+  if (!version) return undefined
+
+  const value = row[version]
+
+  if (value === undefined && !single)
+    throw new Error(`[press] ${name}'s version is ${version}, which its source's find did not answer`)
+
+  return value === undefined || value === null ? '' : value instanceof Date ? value.toISOString() : String(value)
 }
 
 /** Whether this visitor has a page for the record: to edit it, or to see it where the resource has a view. */

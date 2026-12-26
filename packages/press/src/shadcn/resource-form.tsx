@@ -13,6 +13,7 @@ import { gridOf, SECTION } from './columns.js'
 import { FieldIds, allHidden, FieldList, Unseen, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
 import { AskAndResend } from './confirm-identity.js'
+import { Changed } from './changed.js'
 import { Sole } from './sole.js'
 import { showOnceIn } from './show-once.js'
 import { AskBeforeLeaving } from './unsaved.js'
@@ -42,7 +43,8 @@ import { useBrowserCheck } from './browser-check.js'
 export function ResourceForm(props: ResourceFormProps) {
   const [saves, setSaves] = useState(0)
   const typed = useRef(false)
-  const stored = JSON.stringify(props.values)
+  // The version too: with nothing typed, a save is of the record as it is now.
+  const stored = JSON.stringify([props.values, props.version])
   const drawn = useRef(stored)
 
   // Drawn again from what is stored once a save lands on the same page. The
@@ -77,6 +79,8 @@ interface ResourceFormProps {
   values: Record<string, unknown>
   /** The key of the record being edited, for a custom field; null on a create page. */
   record?: string | null
+  /** What the record's version column held when the action was bound; absent where it has none. */
+  version?: string
   /** For a control that uploads a file itself; null when the form has none. */
   uploads?: UploadActions | null
   sections?: FormSection[]
@@ -106,6 +110,7 @@ function DrawnForm({
   fields,
   values,
   record = null,
+  version,
   uploads = null,
   sections,
   steps = false,
@@ -121,6 +126,10 @@ function DrawnForm({
   onTyped,
 }: ResourceFormProps & { onReset: () => void; onTyped: () => void }) {
   const ids = useId()
+  // The page may be drawn again under what was typed - another tab's save, a
+  // row's action - with an action bound to the record as it is now. This form
+  // was filled from the record as it was, and is saved as that.
+  const [opened] = useState(() => action)
   const form = useRef<HTMLFormElement>(null)
   const browser = useBrowserErrors(form)
   const states = useConditions(form, fields, values)
@@ -134,7 +143,7 @@ function DrawnForm({
         <FormFields value={formFields}>
           <FieldIds value={`${ids}field-`}>
             <Form
-              action={action}
+              action={version === undefined ? action : opened}
               ref={form}
               onReset={onReset}
               onInput={onTyped}
@@ -186,6 +195,7 @@ function DrawnForm({
                         {formError}
                       </p>
                     )}
+                    {version !== undefined && <Changed refusal={formRefusal} form={form} />}
                   </>
                 )
 

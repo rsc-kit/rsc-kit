@@ -18,7 +18,16 @@ function thrown<A extends unknown[]>(action: (...args: A) => Promise<Result>) {
   }
 }
 
-export const saveRecord = thrown(admin.saveRecord)
+const save = thrown(admin.saveRecord)
+
+/** A save as a page binds it, with the version of the record the form was drawn from where a test is of that. */
+export const saveRecord = (
+  path: string,
+  name: string,
+  id: string | null,
+  form: FormData,
+  version: string | null = null,
+) => save(path, name, id, version, form)
 export const deleteRecord = thrown(admin.deleteRecord)
 export const bulkRecords = thrown(admin.bulkRecords)
 export const previewRecord = thrown(admin.previewRecord)

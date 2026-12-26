@@ -67,6 +67,20 @@ export const identityAsked: StandardSchemaV1<IdentityAsked, IdentityAsked> = {
   '~standard': { version: 1, vendor: 'press', validate: (value) => ({ value: value as IdentityAsked }) },
 }
 
+/** What a save is refused with when the record changed since its form was opened: the version it is at now. */
+export interface RecordChanged {
+  changed: { version: string }
+}
+
+/** What saving a record may be refused with: press's own too. */
+export const saveRefused: StandardSchemaV1<IdentityAsked | RecordChanged, IdentityAsked | RecordChanged> = {
+  '~standard': {
+    version: 1,
+    vendor: 'press',
+    validate: (value) => ({ value: value as IdentityAsked | RecordChanged }),
+  },
+}
+
 /** What a form's control sends to have an upload signed. */
 export const uploadRequest: StandardSchemaV1<UploadRequest, UploadRequest> = {
   '~standard': {

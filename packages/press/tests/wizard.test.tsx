@@ -128,7 +128,7 @@ describe('a resource with steps', () => {
 
     const errors = await asked(
       admin.saveRecord,
-      [path, 'products', null, posted({ name: 'L', sku: 'LMP' })],
+      [path, 'products', null, null, posted({ name: 'L', sku: 'LMP' })],
       ['name', 'sku'],
     )
 
@@ -139,7 +139,7 @@ describe('a resource with steps', () => {
     // is core's to leave out of the answer, and still nothing is saved.
     const passing = await asked(
       admin.saveRecord,
-      [path, 'products', null, posted({ name: 'Lamp', sku: 'LMP', price: '3' })],
+      [path, 'products', null, null, posted({ name: 'Lamp', sku: 'LMP', price: '3' })],
       ['name', 'sku'],
     )
 

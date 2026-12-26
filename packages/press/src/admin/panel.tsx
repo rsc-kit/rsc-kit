@@ -89,6 +89,7 @@ import {
   withData,
   takesAddress,
   uploadsItself,
+  versionOf,
 } from '../resource.js'
 import { flat, nest } from '../values.js'
 import type { Facts } from '../conditions.js'
@@ -2119,7 +2120,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
 
     return (
       <theme.Form
-        action={saveRecord.bind(null, base, resource.name, null)}
+        action={saveRecord.bind(null, base, resource.name, null, null)}
         fields={fields}
         values={values}
         record={null}
@@ -2381,11 +2382,13 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     // Only the form's fields reach the browser, not every column the record has.
     const editFields = await fieldsFor(base, resource, context, record)
     const values = valuesFor(editFields, record, true)
+    const version = versionOf(resource, record)
     const messages = await words(base)
 
     return (
       <theme.Form
-        action={saveRecord.bind(null, base, resource.name, id)}
+        action={saveRecord.bind(null, base, resource.name, id, version ?? null)}
+        {...(version === undefined ? {} : { version })}
         fields={editable(editFields, record)}
         values={values}
         record={id}

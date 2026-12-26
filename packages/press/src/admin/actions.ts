@@ -830,7 +830,7 @@ export const resourceActionInput = acting
 
 /** A resource action run, with can asked again. */
 async function ranOnResource(
-  ctx: { context: SourceContext; panel: PanelVisit },
+  ctx: { resource: Resource; context: SourceContext; panel: PanelVisit },
   path: string,
   offered: ResourceAction,
   input: unknown,
@@ -842,7 +842,8 @@ async function ranOnResource(
   const said = await offered.run(ctx.context, input)
 
   await flash(typeof said === 'string' ? said : format((await wordsAt(path)).resourceRan, { label: offered.label }))
-  revalidate('admin-table' as never)
+  // Settings have no table: what the action changed is in the form.
+  revalidate((ctx.resource.single ? 'page' : 'admin-table') as never)
 
   return answered(said)
 }

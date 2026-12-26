@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import Link from '@rsc-kit/core/Link'
 import { defineBlock } from '@rsc-kit/press'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { contact } from '@/forms/contact'
 import { inlineStorage } from '@/storage'
@@ -38,9 +38,9 @@ export const hero = defineBlock({
       <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">{data.heading}</h1>
       {data.lead && <p className="max-w-2xl text-lg text-muted-foreground">{data.lead}</p>}
       {data.action && data.href && (
-        <Button size="lg" nativeButton={false} render={<Link href={data.href as never} />}>
+        <Link href={data.href as never} className={buttonVariants({ size: 'lg' })}>
           {data.action}
-        </Button>
+        </Link>
       )}
     </section>
   ),

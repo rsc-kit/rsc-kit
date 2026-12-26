@@ -3,6 +3,8 @@ import { renderToString } from 'react-dom/server'
 import { z } from 'zod'
 import { fieldsOf, parse } from '../src/resource.js'
 import { shifted } from '../src/money.js'
+import { english } from '../src/admin/messages.js'
+import { browserCheck } from '../src/shadcn/browser-check.js'
 import { MoneyControl } from '../src/shadcn/field-money.js'
 
 const form = (entries: Record<string, string>) => {
@@ -79,6 +81,74 @@ describe('a money field', () => {
         { current: null },
       ),
     ).toMatchObject({ ok: true, values: { prices: [{ amount: 500 }, { amount: 500 }] } })
+  })
+
+  test("a row's amount can be in the currency of the form it is in", async () => {
+    const invoice = z.object({
+      currency: z.enum(['usd', 'jpy']).optional(),
+      lines: z.array(z.object({ amount: z.number().int() })),
+    })
+    const overrides = {
+      lines: { fields: { amount: { type: 'money', currency: { form: 'currency' }, minorUnits: true } } },
+    } as const
+    const lines = { 'lines.0.$type': 'row', 'lines.0.amount': '12' }
+    const fields = fieldsOf(invoice, overrides)
+
+    for (const [currency, amount] of [
+      ['usd', 1200],
+      ['jpy', 12],
+    ] as const)
+      expect(await parse({ schema: invoice, fields }, form({ currency, ...lines }), { current: null })).toMatchObject({
+        ok: true,
+        values: { lines: [{ amount }] },
+      })
+
+    // One that cannot be changed is the record's, whatever a post says.
+    expect(
+      await parse(
+        {
+          schema: invoice,
+          fields: fieldsOf(invoice, { ...overrides, currency: { disabled: { editing: true } } }),
+        },
+        form({ currency: 'usd', ...lines }),
+        { current: { currency: 'jpy', lines: [] } },
+      ),
+    ).toMatchObject({ values: { lines: [{ amount: 12 }] } })
+  })
+
+  test("a row's currency from the form is one the form has, and only for a row", () => {
+    const amount = { type: 'money', currency: { form: 'currency' } } as const
+
+    expect(() =>
+      fieldsOf(z.object({ lines: z.array(z.object({ amount: z.number() })) }), { lines: { fields: { amount } } }),
+    ).toThrow("in the currency of the form's currency")
+    expect(() => fieldsOf(z.object({ currency: z.string(), amount: z.number() }), { amount })).toThrow(
+      "{ field: 'currency' }",
+    )
+  })
+
+  test('the browser reads an amount in the currency nobody can change, which a form does not post', async () => {
+    const fields = fieldsOf(z.object({ currency: z.string(), amount: z.number().int() }), {
+      currency: { disabled: { when: 'amount' } },
+      amount: { type: 'money', currency: { field: 'currency' }, minorUnits: true },
+    } as never)
+    const check = (held?: () => FormData) =>
+      browserCheck(
+        {
+          editing: true,
+          schema: { type: 'object', properties: { amount: { type: 'integer' } } },
+        } as never,
+        () => form({ amount: '12.34' }),
+        fields,
+        english,
+        held,
+      )
+
+    const shown = () => form({ amount: '12.34', currency: 'usd' })
+
+    expect(await check(shown)['~standard'].validate({})).not.toHaveProperty('issues')
+    // Without them the amount is in no currency, so this would say a number is not one.
+    expect(await check()['~standard'].validate({})).toHaveProperty('issues')
   })
 
   test('kept as it is written when it is not in minor units', async () => {

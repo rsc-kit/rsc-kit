@@ -1,0 +1,98 @@
+---
+title: Settings
+description: One record and no list - a team's settings, the site's own - drawn as a form at a url of its own.
+sidebar:
+  order: 2.5
+---
+
+Some things a panel edits are not a list. A team has one set of invoice
+settings, a site has one name and one footer. `defineSettings` is a resource of
+one record: its page is its form.
+
+```ts title="src/admin/settings/invoicing.ts"
+import { defineSettings } from '@rsc-kit/press'
+import * as z from 'zod'
+
+const form = z.object({
+  footer: z.string().trim().max(500).default(''),
+  termsDays: z.number().int().min(1).max(999),
+})
+
+export const invoicing = defineSettings<z.infer<typeof form>>()({
+  name: 'invoicing',
+  description: 'Used by new invoices. Each invoice can say otherwise.',
+  source: {
+    find: ({ tenant }) => invoicingOf(tenant!.id),
+    update: (values, { tenant }) => saveInvoicing(tenant!.id, values),
+  },
+  form,
+  fields: {
+    footer: { type: 'textarea' },
+    termsDays: { label: 'Payment terms', suffix: 'days' },
+  },
+})
+```
+
+```ts title="src/admin/panel.ts"
+export const panel = definePanel({
+  // ...
+  resources: [invoices, customers, invoicing],
+})
+```
+
+That is `/admin/invoicing`, in the sidebar with the resources. There is no route
+file to add: it is drawn by the `[resource]` page the panel has. A save stays on
+the page and says "Invoicing saved."
+
+## Before anything was saved
+
+`find` always answers. For a team that never opened the page, answer what the
+form should start on:
+
+```ts
+const defaults = { footer: '', termsDays: 30 }
+
+async function invoicingOf(teamId: string) {
+  const [saved] = await db().select().from(settings).where(eq(settings.teamId, teamId))
+
+  return { ...defaults, ...saved?.invoicing }
+}
+```
+
+A `find` that answers nothing fails, and says so. A new setting added next year
+has its default for every team, with no migration to fill it in.
+
+## Who may save them
+
+`can` is one permission, since settings are only ever saved. `view` is what
+everyone else sees:
+
+```ts
+export const invoicing = defineSettings<Invoicing>()({
+  // ...
+  can: ({ tenant }) => isOwner(tenant),
+  view: (col) => [col.text('termsDays').label('Payment terms')],
+})
+```
+
+An owner gets the form and anyone else the values. Without `view`, the page is a
+404 for whoever may not save. The panel's [`authorize`](/guides/admin/tenants/)
+is asked first, as for any resource, and one it refuses to show is not in the
+sidebar.
+
+`confirmIdentity: true` asks who the visitor is again before a save.
+
+## What they take from resources
+
+The form is a resource's edit form, so [everything about those](/guides/admin/forms/)
+holds: `fields`, `sections`, `precognitive`, conditions, uploads, relations to
+the panel's other resources, and `refuse()` or an `ActionValidationError` from
+`update`.
+
+- `content` draws under the form: a preview of the invoice.
+- `resourceActions` are buttons beside the heading: Send a test email.
+- `icon`, `group`, `nav` and `locale` are a resource's.
+
+There is no list, so nothing about lists: no `table`, `filters` or `export`, and
+no resource can name settings as a relation. They are not counted on the
+dashboard.

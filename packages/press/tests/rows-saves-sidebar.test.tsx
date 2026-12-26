@@ -174,14 +174,14 @@ describe('the header', () => {
 })
 
 describe('the sidebar', () => {
-  async function navOf(path: string, nav: Parameters<typeof definePanel>[0]['nav']) {
+  async function navOf(path: string, nav: Parameters<typeof definePanel>[0]['nav'], more: object = {}) {
     const Nav = () => null
     const Breadcrumbs = () => null
     const Shell = ({ nav, crumbs }: any) => [nav, crumbs]
     const panel = definePanel({
       theme: { ...theme, Nav, Breadcrumbs, Shell } as never,
       path,
-      resources: [prices({ group: 'Catalogue' })],
+      resources: [prices({ group: 'Catalogue', ...more })],
       ...(nav ? { nav } : {}),
     })
     const Layout = panel.Layout as (props: unknown) => ReactNode
@@ -207,6 +207,13 @@ describe('the sidebar', () => {
     ])
     expect(labels).toMatchObject({ team: 'Team', prices: 'Prices' })
     expect(labels).not.toHaveProperty('billing')
+  })
+
+  test('leaves out a resource that says nav: false, which keeps its pages and its name', async () => {
+    const { items, labels } = await navOf('/n2', undefined, { nav: false })
+
+    expect(items.map(({ label }) => label)).toEqual(['Dashboard'])
+    expect(labels).toMatchObject({ prices: 'Prices' })
   })
 
   test('draws the links with no heading first, then each heading once with a list it names', () => {

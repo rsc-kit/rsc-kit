@@ -186,6 +186,11 @@ shadcn Field components, with the two words:
 
 FieldError renders its children and renders nothing when there are none.
 
+IDS: the pages just left stay in the document, hidden, so an id both pages have
+gives the new page's label the OLD page's input - no name for a screen reader,
+and a click on it does nothing. In a field component shared by pages (New and
+Edit, sign in and sign up) make the id with useId(), not from the name.
+
 A bound field re-renders the form. For a LARGE controlled form, put the field in
 its own component and use useField - the same two words for one name, and it
 re-renders that component and nothing else:
@@ -3304,12 +3309,14 @@ export const products = defineResource<Product>()({
     col.badge('status'),
     col.boolean('featured').hidden(),  // off in the Columns menu at first
     col.date('createdAt'),             // the day; col.datetime('startsAt') has the time too, in the panel's timeZone
-    // col.text('image').cell((value, row) => <Avatar .../>) - a server component
+    // col.image('cover') - a thumbnail of the url it holds; col.color('brand') - a swatch and the value
+    // col.text('owner').cell((value, row) => <Avatar .../>) - a server component, for what no column draws
   ],
   // locale: 'de-DE',                  // money/date columns and the dashboard count; 'en' unless said
   // col.money('price').currency('EUR') - 'USD' unless said; col.x(...).locale('en-GB') overrides
   // col.money('amount').currency((row) => row.currency).minorUnits() - each row's currency, stored in cents
   // group: 'Catalogue',               // a heading in the sidebar; links in nav take group too
+  // nav: false,                       // out of the sidebar and the dashboard: reached from a related list. Its pages stay; not access control
   // afterSave: 'edit',                // or (row, { created }) => 'prices/new?product=' + row.id; the list unless said
   filters: ['status'],                 // or { key, type: 'relation' | 'text' | 'dateRange' } - see FILTERS
   form: z.object({ name: z.string().min(2), price: z.number().positive(), status: z.enum(['draft', 'active']), featured: z.boolean() }),
@@ -3317,8 +3324,11 @@ export const products = defineResource<Product>()({
   // fields: { trn: { patternMessage: 'Nine digits.' } } - for a z.string().regex(): the browser checks the pattern first and cannot see zod's message
   // fields: { code: { placeholder: 'SUMMER25' }, opens: { type: 'time' } } - an example in an empty control; z.iso.time() does not say it is a time, the field does
   // fields: { plan: { options: [{ value: 'pro', label: 'Pro', description: 'Unlimited seats' }] } } - a line under the choice in the open list
+  // fields: { brand: { type: 'color' } } - '#1d4ed8', typed or picked; optional may stay empty
+  // fields: { slug: { prefix: 'https://', suffix: '.example.com' }, weight: { suffix: 'kg' } } - shown in the control, never saved
   // fields: { phone: { type: 'tel' } } - a phone number, with a phone's number pad; the schema cannot say it, z.email() can
   // fields: { amount: { type: 'money', currency: 'USD' | { field: 'currency' }, minorUnits: true } } - 12.34 typed, 1234 saved; schema limits in cents; NEVER convert cents in the source
+  // in a list's rows or a block, currency: { form: 'currency' } is the FORM's field, { field } the row's own - every invoice line in the invoice's currency
   // form: metadata: z.record(z.string(), z.string()) - a keyvalue field on its own: rows of a name and a value, saved as the object; {} with none
   // form: highlights: z.array(z.string().max(80)) - a lines field on its own: an input per text, saved as the array; [] with none
   // form: prices: z.array(z.object({ id: z.number().optional(), amount: z.number() })) - rows; fields: { prices: { rowKey: 'id' } } when rows are records: id never drawn, taken from the record not the browser - with id = update, without = new, missing = removed
@@ -3417,12 +3427,27 @@ id from another tenant is refused under the field ("Choose one of the listed
 categories."). A z.number() relation arrives as a number. A relation to a
 resource the panel does not have throws when the panel is defined.
 
+SETTINGS: one record and no list - a team's settings, the site's own - is
+defineSettings from @rsc-kit/press, listed in resources like any other; never a
+hand-written page or a resource with one row:
+  export const invoicing = defineSettings<Invoicing>()({
+    name: 'invoicing',               // /admin/invoicing IS the form; no route file to add
+    source: { find: ({ tenant }) => ..., update: (values, { tenant }) => ... },
+    form, fields, sections,          // as a resource's edit form
+    can: ({ tenant }) => isOwner(tenant),        // ONE permission, not { update }
+    view: (col) => [col.text('footer')],         // what whoever may not save sees; without it, a 404
+  })
+find always answers: { ...defaults, ...saved } before any was saved, or it
+throws. A save stays on the page. content, resourceActions, confirmIdentity:
+true, icon, group and nav work; table, filters and relations to it do not.
+
 SECTIONS: sections: [{ title: 'Details', fields: ['name', 'description'] },
 { title: 'Pricing', description?, fields: ['price', 'stock'], columns: 2 },
 { title: 'SEO', fields: ['seoTitle'], collapsed: true }] puts the form's fields
 under headings, a card each. Layout only - checks and saves are unchanged. A
 field no section names goes in a last card with no heading; a name the form
-lacks, or one in two sections, throws at definition. collapsed opens itself
+lacks, or one in two sections, throws at definition. A section whose fields
+are all hidden by \`visible\` is hidden with its heading. collapsed opens itself
 when a field in it is refused; keep a required field with no default out of a
 collapsed section (no-JS cannot show it).
 
@@ -3484,7 +3509,9 @@ and a relation's chosen key come in query.filters; text in query.contains
 YYYY-MM-DD days, to inclusive). contains/between arrive only for resources that
 declare them, so an enum-only source is unchanged; memorySource does all three.
 A relation filter's choices are the related resource's rows listed as the
-visitor. The url holds a range as one param: ?createdAt=2026-12-01..2026-12-31.
+visitor. A readOnly resource has no form to read an enum from, so its select
+says its choices: { key: 'level', type: 'select', options: ['info', 'error'] }
+({ value, label, group } too). The url holds a range as one param: ?createdAt=2026-12-01..2026-12-31.
 On a phone the shadcn table puts them behind a Filters button that counts the
 ones in use (messages.filters names it); nothing to configure.
 
@@ -4106,6 +4133,15 @@ each pick posted under the name, saved as the array, [] when none; required
 only with .min(1). categoryIds: z.array(z.number().int()) with { relation:
 'categories' } picks several rows, each checked as a single relation's id is;
 col.relation('categoryIds', 'categories') shows the titles joined.
+OPTIONS: fields: { bank: { options: ['ncb', { value, label }] } } makes a string
+or number field a select, and an array of strings a select of several: no type
+needed. A text that may be left empty is z.string().default(''): a plain
+z.string() is drawn required.
+EMPTY: a field left empty saves null when its schema is .nullable(), and is left
+out of the values when it is only .optional() - so an update keeps the old
+value. Use .nullable() for anything a person may clear. One a condition hides is
+always left out.
+
 CHECKBOXES: fields: { permissions: { type: 'checkboxes', options: [{ value,
 label, description?, group? }] } } draws an array of an enum (or a relation of
 50 rows or fewer) with every choice in sight and Select all, saved as the same

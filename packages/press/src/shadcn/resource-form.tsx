@@ -1,14 +1,14 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import Form from '@rsc-kit/core/form'
-import Link from '@rsc-kit/core/Link'
 import { ChevronDown } from 'lucide-react'
 import type { BrowserChecks, Field as FieldSpec, FormSection, StepsOption } from '../resource.js'
 import { Button } from './components/ui/button.js'
+import { LinkButton } from './link-button.js'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './components/ui/card.js'
 import { FieldGroup } from './components/ui/field.js'
-import { FieldIds, FieldList, Unseen, useBrowserErrors, useConditions } from './fields.js'
+import { FieldIds, allHidden, FieldList, Unseen, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
 import { AskAndResend } from './confirm-identity.js'
 import { Sole } from './sole.js'
@@ -84,7 +84,8 @@ interface ResourceFormProps {
   /** What the browser checks before anything is sent. */
   checks?: BrowserChecks
   submit: string
-  cancel: string
+  /** Absent where the form is the page itself: a settings page. */
+  cancel?: string
   unsavedChanges?: boolean
   /**
    * Drawn in a sheet: the fields without cards, Cancel closing it, and what
@@ -110,6 +111,7 @@ function DrawnForm({
   onReset,
   onTyped,
 }: ResourceFormProps & { onReset: () => void; onTyped: () => void }) {
+  const ids = useId()
   const form = useRef<HTMLFormElement>(null)
   const browser = useBrowserErrors(form)
   const states = useConditions(form, fields, values)
@@ -121,101 +123,130 @@ function DrawnForm({
     <RecordKey value={record}>
       <Uploads value={uploads}>
         <FormFields value={formFields}>
-          <Form
-            action={action}
-            ref={form}
-            onReset={onReset}
-            onInput={onTyped}
-            {...(schema ? { schema } : {})}
-            {...(precognitive ? { precognitive } : {})}
-            onSuccess={(result) => {
-              showOnceIn(result)
-              sheet?.onSuccess(result)
-            }}
-          >
-            {({
-              pending,
-              error: server,
-              formError: given,
-              formRefusal,
-              formRetryAfter,
-              validate,
-              validateInBrowser,
-              validating,
-            }) => {
-              // The browser's message while the field is still wrong, else the server's.
-              const error = (name: string) => browser[name] ?? server(name)
-              const formError = refusedIn(messages, given, formRetryAfter)
-              const leave = sheet ? (
-                <Button type="button" variant="outline" onClick={sheet.onCancel}>
-                  {messages.cancel}
-                </Button>
-              ) : (
-                <Button variant="outline" nativeButton={false} render={<Link href={cancel as never} />}>
-                  {messages.cancel}
-                </Button>
-              )
-              const buttons = (
-                <>
-                  {leave}
-                  <Button type="submit" disabled={pending}>
-                    {pending ? messages.saving : submit}
+          <FieldIds value={`${ids}field-`}>
+            <Form
+              action={action}
+              ref={form}
+              onReset={onReset}
+              onInput={onTyped}
+              {...(schema ? { schema } : {})}
+              {...(precognitive ? { precognitive } : {})}
+              onSuccess={(result) => {
+                showOnceIn(result)
+                sheet?.onSuccess(result)
+              }}
+            >
+              {({
+                pending,
+                error: server,
+                formError: given,
+                formRefusal,
+                formRetryAfter,
+                validate,
+                validateInBrowser,
+                validating,
+              }) => {
+                // The browser's message while the field is still wrong, else the server's.
+                const error = (name: string) => browser[name] ?? server(name)
+                const formError = refusedIn(messages, given, formRetryAfter)
+                const leave = sheet ? (
+                  <Button type="button" variant="outline" onClick={sheet.onCancel}>
+                    {messages.cancel}
                   </Button>
-                </>
-              )
-              const asks = unsavedChanges && <AskBeforeLeaving />
-              const refused = (
-                <>
-                  <AskAndResend refusal={formRefusal} form={form} />
-                  <Unseen fields={fields} states={states} error={error} />
-                  {formError && (
-                    <p role="alert" className="text-sm text-destructive">
-                      {formError}
-                    </p>
-                  )}
-                </>
-              )
+                ) : cancel === undefined ? null : (
+                  <LinkButton variant="outline" href={cancel as never}>
+                    {messages.cancel}
+                  </LinkButton>
+                )
+                const buttons = (
+                  <>
+                    {leave}
+                    <Button type="submit" disabled={pending}>
+                      {pending ? messages.saving : submit}
+                    </Button>
+                  </>
+                )
+                const asks = unsavedChanges && <AskBeforeLeaving />
+                const refused = (
+                  <>
+                    <AskAndResend refusal={formRefusal} form={form} />
+                    <Unseen fields={fields} states={states} error={error} />
+                    {formError && (
+                      <p role="alert" className="text-sm text-destructive">
+                        {formError}
+                      </p>
+                    )}
+                  </>
+                )
 
-              if (sheet) {
-                return (
-                  <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4">
-                    <FieldIds value="sheet-field-">
+                if (sheet) {
+                  return (
+                    <div className="flex flex-1 flex-col gap-6 overflow-y-auto px-4 pb-4">
                       <FieldGroup>
                         <FieldList fields={fields} values={values} error={error} states={states} />
                         {refused}
                       </FieldGroup>
-                    </FieldIds>
-                    <div className="flex justify-end gap-2">{buttons}</div>
-                  </div>
-                )
-              }
+                      <div className="flex justify-end gap-2">{buttons}</div>
+                    </div>
+                  )
+                }
 
-              if (sections && sections.length > 0 && steps && !sheet) {
-                return (
-                  <div className="flex max-w-2xl flex-col gap-6">
-                    <Steps
-                      steps={stepsOf(groupsOf(sections, fields))}
-                      hidden={states.hidden}
-                      validate={
-                        (typeof steps === 'object' && !steps.server ? validateInBrowser : validate) as (
-                          ...fields: string[]
-                        ) => Promise<boolean>
-                      }
-                      validating={validating}
-                      pending={pending}
-                      submit={submit}
-                      busy={messages.saving}
-                      cancel={leave}
-                      after={
-                        <>
-                          {refused}
-                          {asks}
-                        </>
-                      }
-                    >
-                      {({ section, fields: held }) => (
-                        // A step is open: collapsed is for the edit page's long form.
-                        <Section section={section && { ...section, collapsed: false }} fields={held} erred={false}>
+                if (sections && sections.length > 0 && steps && !sheet) {
+                  return (
+                    <div className="flex max-w-2xl flex-col gap-6">
+                      <Steps
+                        steps={stepsOf(groupsOf(sections, fields))}
+                        hidden={states.hidden}
+                        validate={
+                          (typeof steps === 'object' && !steps.server ? validateInBrowser : validate) as (
+                            ...fields: string[]
+                          ) => Promise<boolean>
+                        }
+                        validating={validating}
+                        pending={pending}
+                        submit={submit}
+                        busy={messages.saving}
+                        cancel={leave}
+                        after={
+                          <>
+                            {refused}
+                            {asks}
+                          </>
+                        }
+                      >
+                        {({ section, fields: held }) => (
+                          // A step is open: collapsed is for the edit page's long form.
+                          <Section section={section && { ...section, collapsed: false }} fields={held} erred={false}>
+                            <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
+                              <FieldList
+                                fields={held}
+                                values={values}
+                                error={error}
+                                states={states}
+                                {...(section?.columns ? { columns: section.columns } : {})}
+                              />
+                            </FieldGroup>
+                          </Section>
+                        )}
+                      </Steps>
+                    </div>
+                  )
+                }
+
+                if (sections && sections.length > 0) {
+                  return (
+                    <div className="flex max-w-2xl flex-col gap-6">
+                      {groupsOf(sections, fields).map(({ section, fields: held }, index) => (
+                        <Section
+                          key={section?.title ?? `rest-${index}`}
+                          section={section}
+                          fields={held}
+                          hidden={allHidden(held, states)}
+                          erred={held.some(
+                            (field) =>
+                              error(field.name) !== undefined || (field.group && error(field.group.name) !== undefined),
+                          )}
+                        >
                           <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
                             <FieldList
                               fields={held}
@@ -226,57 +257,29 @@ function DrawnForm({
                             />
                           </FieldGroup>
                         </Section>
-                      )}
-                    </Steps>
-                  </div>
-                )
-              }
-
-              if (sections && sections.length > 0) {
-                return (
-                  <div className="flex max-w-2xl flex-col gap-6">
-                    {groupsOf(sections, fields).map(({ section, fields: held }, index) => (
-                      <Section
-                        key={section?.title ?? `rest-${index}`}
-                        section={section}
-                        fields={held}
-                        erred={held.some(
-                          (field) =>
-                            error(field.name) !== undefined || (field.group && error(field.group.name) !== undefined),
-                        )}
-                      >
-                        <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
-                          <FieldList
-                            fields={held}
-                            values={values}
-                            error={error}
-                            states={states}
-                            {...(section?.columns ? { columns: section.columns } : {})}
-                          />
-                        </FieldGroup>
-                      </Section>
-                    ))}
-                    {refused}
-                    {asks}
-                    <div className="flex justify-end gap-2">{buttons}</div>
-                  </div>
-                )
-              }
-
-              return (
-                <Card className="max-w-2xl">
-                  <CardContent>
-                    <FieldGroup>
-                      <FieldList fields={fields} values={values} error={error} states={states} />
+                      ))}
                       {refused}
                       {asks}
-                    </FieldGroup>
-                  </CardContent>
-                  <CardFooter className="justify-end gap-2 border-t">{buttons}</CardFooter>
-                </Card>
-              )
-            }}
-          </Form>
+                      <div className="flex justify-end gap-2">{buttons}</div>
+                    </div>
+                  )
+                }
+
+                return (
+                  <Card className="max-w-2xl">
+                    <CardContent>
+                      <FieldGroup>
+                        <FieldList fields={fields} values={values} error={error} states={states} />
+                        {refused}
+                        {asks}
+                      </FieldGroup>
+                    </CardContent>
+                    <CardFooter className="justify-end gap-2 border-t">{buttons}</CardFooter>
+                  </Card>
+                )
+              }}
+            </Form>
+          </FieldIds>
         </FormFields>
       </Uploads>
     </RecordKey>
@@ -314,19 +317,26 @@ function soleOf(title: string, fields: FieldSpec[]): string | null {
     : null
 }
 
-/** One section's card: a heading, and closed until opened when it is collapsed - open again the moment it holds a refusal. */
+/**
+ * One section's card: a heading, and closed until opened when it is collapsed -
+ * open again the moment it holds a refusal. Out of sight while a condition
+ * hides every field in it, and not unmounted: what was typed is there again.
+ */
 function Section({
   section,
   fields,
   erred,
+  hidden = false,
   children,
 }: {
   section: FormSection | null
   fields: FieldSpec[]
   erred: boolean
+  hidden?: boolean
   children: ReactNode
 }) {
   const [open, setOpen] = useState(!section?.collapsed)
+  const out = hidden ? 'hidden' : undefined
   const header = section && (
     <CardHeader>
       <CardTitle className="flex items-center justify-between gap-2">
@@ -346,7 +356,7 @@ function Section({
 
   if (!section?.collapsed) {
     return (
-      <Card>
+      <Card className={out}>
         {header}
         {body}
       </Card>
@@ -355,7 +365,7 @@ function Section({
 
   // A closed section's controls are still sent: collapsed hides, it does not remove.
   return (
-    <Card>
+    <Card className={out}>
       <details
         open={open || erred}
         onToggle={(event) => setOpen(event.currentTarget.open)}

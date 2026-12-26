@@ -96,6 +96,7 @@ export const english = {
   checkEmail: 'Enter a valid email address.',
   checkUrl: 'Enter a valid URL.',
   checkDate: 'Enter a valid date.',
+  checkColor: 'Enter a color like #1d4ed8.',
   checkMinLength: 'Use at least {min} characters.',
   checkMaxLength: 'Use at most {max} characters.',
   checkMinimum: 'Must be {min} or more.',
@@ -161,6 +162,8 @@ export const english = {
   secretClear: 'Clear',
   /** The eye beside a password or a secret, for a screen reader: it shows what was typed. */
   showPassword: 'Show password',
+  /** The swatch in a color field, for a screen reader: it opens the picker. */
+  pickColor: 'Pick {label}',
   /** The buttons beside a number, for a screen reader. */
   increase: 'Increase',
   decrease: 'Decrease',
@@ -192,7 +195,7 @@ export const english = {
   previousPage: 'Previous page',
   nextPage: 'Next page',
   /** A select filter's every-row choice; `{label}` is the filter's, lowercased, `{Label}` as written. */
-  filterAll: 'All {label}',
+  filterAll: 'Any {label}',
   filterFrom: '{Label} from',
   filterTo: '{Label} to',
 

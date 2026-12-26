@@ -98,11 +98,11 @@ describe('groupsOf', () => {
 
 describe('the drawn form', () => {
   // A stream, not renderToStaticMarkup: a number field's control loads when it is first drawn.
-  const draw = async (sections?: FormSection[], values: Record<string, unknown> = {}) => {
+  const draw = async (sections?: FormSection[], values: Record<string, unknown> = {}, fields = products().fields) => {
     const stream = await renderToReadableStream(
       <ResourceForm
         action={async () => undefined}
-        fields={products().fields}
+        fields={fields}
         values={values}
         {...(sections ? { sections } : {})}
         submit="Save"
@@ -130,6 +130,28 @@ describe('the drawn form', () => {
 
     expect(html).toContain('sm:grid-cols-2')
     expect(html).toMatch(/class="sm:col-span-2"><[^>]*data-slot="field"[\s\S]*?name="description"/)
+  })
+
+  test('a section whose every field a condition hides is out of sight, its fields still there', async () => {
+    const fields = products().fields.map((field) =>
+      field.name === 'price' || field.name === 'name' ? { ...field, visible: { when: 'sku', is: 'L1' } } : field,
+    )
+    const card = (html: string, title: string) =>
+      html
+        .slice(0, html.indexOf(`>${title}<`))
+        .split('<div data-slot="card" ')
+        .pop()!
+        .match(/class="([^"]*)"/)![1]!
+        .split(' ')
+    const [unmet, met] = [await draw(layout, { sku: 'L2' }, fields), await draw(layout, { sku: 'L1' }, fields)]
+
+    expect([card(unmet, 'Pricing'), card(met, 'Pricing')].map((names) => names.includes('hidden'))).toEqual([
+      true,
+      false,
+    ])
+    expect(unmet).toContain('name="price"')
+    // Details has a field that still shows.
+    expect(card(unmet, 'Details')).not.toContain('hidden')
   })
 
   test('without sections it is the one card it was', async () => {

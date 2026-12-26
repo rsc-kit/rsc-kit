@@ -22,6 +22,9 @@ type Props = Omit<React.ComponentProps<'input'>, 'type' | 'defaultValue' | 'valu
   decreaseLabel: string
   /** What the number is of, before it: a currency. Money is typed, so it has no buttons. */
   unit?: string | undefined
+  /** Written before and after it, beside the buttons: '$', 'kg'. */
+  before?: string | undefined
+  after?: string | undefined
   /** How many digits are always written after the point. */
   digits?: number | undefined
 }
@@ -45,12 +48,14 @@ function NumberInput({ defaultValue, ...rest }: Props) {
     decreaseLabel: _decrease,
     digits: _digits,
     unit,
+    before = unit,
+    after,
     step = 'any',
     ...input
   } = props
 
   if (!taken) {
-    if (unit === undefined) return <Input ref={plain} type="number" step={step} {...input} />
+    if (before === undefined && after === undefined) return <Input ref={plain} type="number" step={step} {...input} />
 
     return (
       <InputGroup className={input.className}>
@@ -62,7 +67,8 @@ function NumberInput({ defaultValue, ...rest }: Props) {
           {...input}
           className={cn(inputGroupControlClassName, 'h-full tabular-nums')}
         />
-        <InputGroupAddon>{unit}</InputGroupAddon>
+        {before !== undefined && <InputGroupAddon>{before}</InputGroupAddon>}
+        {after !== undefined && <InputGroupAddon align="inline-end">{after}</InputGroupAddon>}
       </InputGroup>
     )
   }
@@ -86,6 +92,8 @@ function Stepped({
   from,
   focused,
   unit,
+  before = unit,
+  after,
   digits = 0,
   ...props
 }: Props & { from: string; focused: boolean }) {
@@ -153,7 +161,8 @@ function Stepped({
             )
           }
         />
-        {unit !== undefined && <InputGroupAddon>{unit}</InputGroupAddon>}
+        {before !== undefined && <InputGroupAddon>{before}</InputGroupAddon>}
+        {after !== undefined && <InputGroupAddon align="inline-end">{after}</InputGroupAddon>}
         {unit === undefined && (
           <InputGroupAddon align="inline-end" className="gap-0">
             <NumberField.Decrement aria-label={decreaseLabel} className={button}>

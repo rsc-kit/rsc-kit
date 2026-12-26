@@ -4,7 +4,7 @@
 // action and works before the page's JavaScript has loaded; a passkey is the
 // one thing that needs the browser, and its ceremony is loaded when clicked.
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import Form from '@rsc-kit/core/form'
 import Link from '@rsc-kit/core/Link'
@@ -62,7 +62,7 @@ export function TextField({
   value?: string | undefined
   readOnly?: boolean
 }) {
-  const id = `auth-${name}`
+  const id = useId()
   const said = error(name)
   const control = {
     id,
@@ -93,12 +93,13 @@ export function TextField({
 
 /** An authenticator app's code: six digits, a box each. */
 export function CodeField({ label, error, hint }: { label: string; error: ErrorOf; hint?: string }) {
+  const id = useId()
   const said = error('code')
 
   return (
     <Field data-invalid={!!said || undefined}>
-      <FieldLabel htmlFor="auth-code">{label}</FieldLabel>
-      <CodeInput id="auth-code" name="code" length={6} label={label} aria-invalid={said ? true : undefined} />
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <CodeInput id={id} name="code" length={6} label={label} aria-invalid={said ? true : undefined} />
       {said ? <FieldError>{said}</FieldError> : hint && <FieldDescription>{hint}</FieldDescription>}
     </Field>
   )

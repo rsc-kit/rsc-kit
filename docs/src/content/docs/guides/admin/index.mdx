@@ -49,6 +49,7 @@ own: where the data lives, who may see it, and whose it is.
 | [Tables](/guides/admin/tables/) | Columns, filters, server or client tables, bulk actions |
 | [A record's page](/guides/admin/records/) | Permission for one record, a page to read it, its actions and related records |
 | [Forms](/guides/admin/forms/) | The schema, browser checks, choices, relations, a blueprint |
+| [Settings](/guides/admin/settings/) | One record and no list: a team's settings, the site's own |
 | [Data sources](/guides/admin/data-sources/) | The five functions, paging by cursor, a source per tenant |
 | [Users and tenants](/guides/admin/tenants/) | Who may use the panel, and whose records it shows |
 | [Files and images](/guides/admin/uploads/) | Upload fields and where the files go |
@@ -188,45 +189,46 @@ has an eighth, `src/app/admin/(panel)/plugins/page.tsx`, exporting
 
 ## Pages of your own
 
-A settings page, a report, anything that is not a table of records: put it
-in the panel's folder and link it from the sidebar.
+A report, a calendar, anything that is neither a table of records nor
+[settings](/guides/admin/settings/): put it in the panel's folder and link it
+from the sidebar.
 
 ```ts title="src/admin/panel.ts"
-import { Settings } from 'lucide-react'
+import { ChartLine } from 'lucide-react'
 
 export const panel = definePanel({
   // ...
-  nav: [{ label: 'Settings', href: 'settings', icon: Settings }],
+  nav: [{ label: 'Reports', href: 'reports', icon: ChartLine }],
 })
 ```
 
-```tsx title="src/app/admin/(panel)/settings/page.tsx"
-export default function SettingsPage() {
+```tsx title="src/app/admin/(panel)/reports/page.tsx"
+export default function ReportsPage() {
   return (
     <>
-      <h1>Settings</h1>
+      <h1>Reports</h1>
       <Suspense fallback={<Skeleton className="h-40 max-w-md" />}>
-        <TeamSettings />
+        <Signups />
       </Suspense>
     </>
   )
 }
 
-async function TeamSettings() {
-  return <SettingsForm settings={await settingsOf(await currentTeam())} />
+async function Signups() {
+  return <SignupsChart weeks={await signupsOf(await currentTeam())} />
 }
 ```
 
-The settings are read under `<Suspense>`, because they depend on who is
-asking: the heading is a shell the build stores, and the form streams in. A
+The numbers are read under `<Suspense>`, because they depend on who is
+asking: the heading is a shell the build stores, and the chart streams in. A
 page that reads the request before anything paints fails the build, naming
 what it read.
 
-The page is yours, built with [`<Form>`](/guides/forms/) like any other; the
+The page is yours, like any other in the app; the
 panel's layout draws the sidebar around it, its middleware guards it, and the
-breadcrumbs read "Admin / Settings". The link goes after the resources, and a
+breadcrumbs read "Admin / Reports". The link goes after the resources, and a
 visitor `authorize` refuses sees none. A named folder wins over
-`[resource]`, so `settings` never reaches a resource of that name.
+`[resource]`, so `reports` never reaches a resource of that name.
 
 An `href` that does not start with `/` is under the panel - at the visitor's
 team in a panel under `/[team]/admin`. One starting with `/`, or a full url, is

@@ -1,6 +1,6 @@
 import { useForm } from '@rsc-kit/core/form'
 import type { Field as FieldSpec } from '../resource.js'
-import { decimalsOf, shifted } from '../money.js'
+import { currencyFrom, decimalsOf, shifted } from '../money.js'
 import { NumberInput } from './components/ui/number-input.js'
 import { useMessages } from './messages.js'
 
@@ -26,7 +26,8 @@ export function MoneyControl({
 }) {
   const words = useMessages()
   const { values } = useForm()
-  const typed = typeof field.currency === 'object' ? values?.[field.currency.field] : undefined
+  const from = currencyFrom(field.currency)
+  const typed = from === null ? undefined : values?.[from]
   // A disabled currency is not among what the form posts: it is what the record has.
   const currency = String((Array.isArray(typed) ? typed[0] : typed) ?? opened ?? '')
   const digits = decimalsOf(currency)

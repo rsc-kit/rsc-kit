@@ -20,6 +20,7 @@ import type {
 } from '../admin/theme.js'
 import { Badge } from './components/ui/badge.js'
 import { Button } from './components/ui/button.js'
+import { LinkButton } from './link-button.js'
 import {
   Card,
   CardAction,
@@ -121,7 +122,8 @@ export function Shell({ title, brand, nav, user, crumbs, header, modeToggle, mes
               {user && <SidebarFooter>{user}</SidebarFooter>}
               <SidebarRail />
             </Sidebar>
-            <SidebarInset>
+            {/* min-w-0: a table wider than the page scrolls in its own box, not the page with the header. */}
+            <SidebarInset className="min-w-0">
               <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
                 <SidebarTrigger className="-ml-1" />
                 <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-center" />
@@ -258,10 +260,10 @@ export function IndexButtons({ create, actions, messages }: IndexButtonsProps) {
         ) : create.quick ? (
           <QuickCreateLink href={create.href} label={create.label} quick={create.quick} />
         ) : (
-          <Button nativeButton={false} render={<Link href={create.href as never} />}>
+          <LinkButton href={create.href as never}>
             <Plus />
             {create.label}
-          </Button>
+          </LinkButton>
         ))}
     </div>
   )
@@ -312,15 +314,15 @@ export function Related({ title, noun, columns, rows, total, all, create, messag
         )}
         <CardAction className="flex gap-2">
           {all && rows.length > 0 && (
-            <Button variant="ghost" size="sm" nativeButton={false} render={<Link href={all as never} />}>
+            <LinkButton variant="ghost" size="sm" href={all as never}>
               {messages.viewAll}
-            </Button>
+            </LinkButton>
           )}
           {create && (
-            <Button variant="outline" size="sm" nativeButton={false} render={<Link href={create as never} />}>
+            <LinkButton variant="outline" size="sm" href={create as never}>
               <Plus />
               {format(messages.newRecord, named)}
-            </Button>
+            </LinkButton>
           )}
         </CardAction>
       </CardHeader>
@@ -372,10 +374,10 @@ export function RecordButtons({ preview, duplicate, messages, ...record }: Recor
   return (
     <div className="flex flex-wrap items-center gap-2">
       {duplicate && (
-        <Button variant="outline" nativeButton={false} render={<Link href={duplicate as never} />}>
+        <LinkButton variant="outline" href={duplicate as never}>
           <Copy />
           {messages.duplicate}
-        </Button>
+        </LinkButton>
       )}
       {preview && (
         <ActionButton action={preview} label={messages.preview} busy={messages.opening} variant="outline" leaves />
@@ -430,9 +432,9 @@ export function Plugins({ description, allowed, review, reviewing, installed, me
           </CardContent>
           <CardFooter className="gap-2">
             <ActionButton action={reviewing.install} label={messages.install} busy={messages.installing} />
-            <Button variant="ghost" size="sm" nativeButton={false} render={<Link href={reviewing.cancel as never} />}>
+            <LinkButton variant="ghost" size="sm" href={reviewing.cancel as never}>
               {messages.cancel}
-            </Button>
+            </LinkButton>
           </CardFooter>
         </Card>
       )}
@@ -536,6 +538,21 @@ export function Cell({ format: shape, value, locale, currency = 'USD', timeZone,
       return value === null || value === undefined || value === '' ? null : (
         <Badge variant="outline">{String(value)}</Badge>
       )
+    case 'color':
+      return value === null || value === undefined || value === '' ? null : (
+        <span className="flex items-center gap-2">
+          <span aria-hidden className="size-4 shrink-0 rounded border" style={{ backgroundColor: String(value) }} />
+          <span className="font-mono text-xs">{String(value)}</span>
+        </span>
+      )
+    case 'image': {
+      const src = Array.isArray(value) ? value[0] : value
+
+      // The row's title says what it is of, so the picture is not read out.
+      return typeof src !== 'string' || src === '' ? null : (
+        <img src={src} alt="" loading="lazy" decoding="async" className="size-10 rounded-md border object-cover" />
+      )
+    }
     case 'boolean':
       return <Badge variant={value ? 'default' : 'outline'}>{value ? messages.yes : messages.no}</Badge>
     case 'date':

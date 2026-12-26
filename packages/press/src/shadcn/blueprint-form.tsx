@@ -1,14 +1,14 @@
 'use client'
 
-import { useMemo, useRef } from 'react'
+import { useId, useMemo, useRef } from 'react'
 import Form from '@rsc-kit/core/form'
 import { Honeypot } from '@rsc-kit/core/honeypot'
 import { CircleCheck } from 'lucide-react'
 import type { FormProps } from '../forms/theme.js'
-import { decimalsOf, shifted } from '../money.js'
+import { currencyFrom, decimalsOf, shifted } from '../money.js'
 import { Button } from './components/ui/button.js'
 import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from './components/ui/field.js'
-import { FieldList, Unseen, useBrowserErrors, useConditions } from './fields.js'
+import { FieldIds, allHidden, FieldList, Unseen, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
 import { Uploads } from './upload.js'
 import { FormFields } from './record-key.js'
@@ -35,6 +35,7 @@ export function BlueprintForm({
   precognitive,
   checks,
 }: FormProps) {
+  const ids = useId()
   const form = useRef<HTMLFormElement>(null)
   const browser = useBrowserErrors(form)
   const states = useConditions(form, fields, values)
@@ -45,92 +46,112 @@ export function BlueprintForm({
   return (
     <Uploads value={uploads ?? null}>
       <FormFields value={formFields}>
-        <Form action={action} ref={form} {...(schema ? { schema } : {})} {...(precognitive ? { precognitive } : {})}>
-          {({
-            pending,
-            error: server,
-            formError: given,
-            formRetryAfter,
-            succeeded,
-            data,
-            validate,
-            validateInBrowser,
-            validating,
-          }) => {
-            if (succeeded && done !== undefined) {
-              return (
-                <p role="status" className="flex items-center gap-2 text-sm">
-                  <CircleCheck className="size-4 text-muted-foreground" />
-                  {done}
-                </p>
-              )
-            }
-
-            const error = (name: string) => browser[name] ?? server(name)
-            const formError = refusedIn(messages, given, formRetryAfter)
-            const shown = { ...values, ...typed(fields, data) }
-            // For bots: the engine drops a post with it filled before the action runs.
-            const trap = honeypot !== undefined && <Honeypot name={honeypot} />
-            const refused = (
-              <>
-                <Unseen fields={fields} states={states} error={error} />
-                {formError && (
-                  <p role="alert" className="text-sm text-destructive">
-                    {formError}
-                  </p>
-                )}
-              </>
-            )
-
-            if (sections && sections.length > 0) {
-              const groups = groupsOf(sections, fields)
-              // A section is a heading and its fields here, not a card: the
-              // page around the form decides how it looks.
-              const body = ({ section, fields: held }: (typeof groups)[number]) => (
-                <FieldSet>
-                  {section && <FieldLegend>{section.title}</FieldLegend>}
-                  {section?.description && <FieldDescription>{section.description}</FieldDescription>}
-                  <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
-                    <FieldList
-                      fields={held}
-                      values={shown}
-                      error={error}
-                      states={states}
-                      {...(section?.columns ? { columns: section.columns } : {})}
-                    />
-                  </FieldGroup>
-                </FieldSet>
-              )
-
-              if (steps) {
+        <FieldIds value={`${ids}field-`}>
+          <Form action={action} ref={form} {...(schema ? { schema } : {})} {...(precognitive ? { precognitive } : {})}>
+            {({
+              pending,
+              error: server,
+              formError: given,
+              formRetryAfter,
+              succeeded,
+              data,
+              validate,
+              validateInBrowser,
+              validating,
+            }) => {
+              if (succeeded && done !== undefined) {
                 return (
-                  <>
+                  <p role="status" className="flex items-center gap-2 text-sm">
+                    <CircleCheck className="size-4 text-muted-foreground" />
+                    {done}
+                  </p>
+                )
+              }
+
+              const error = (name: string) => browser[name] ?? server(name)
+              const formError = refusedIn(messages, given, formRetryAfter)
+              const shown = { ...values, ...typed(fields, data) }
+              // For bots: the engine drops a post with it filled before the action runs.
+              const trap = honeypot !== undefined && <Honeypot name={honeypot} />
+              const refused = (
+                <>
+                  <Unseen fields={fields} states={states} error={error} />
+                  {formError && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {formError}
+                    </p>
+                  )}
+                </>
+              )
+
+              if (sections && sections.length > 0) {
+                const groups = groupsOf(sections, fields)
+                // A section is a heading and its fields here, not a card: the
+                // page around the form decides how it looks.
+                const body = ({ section, fields: held }: (typeof groups)[number]) => (
+                  <FieldSet>
+                    {section && <FieldLegend>{section.title}</FieldLegend>}
+                    {section?.description && <FieldDescription>{section.description}</FieldDescription>}
+                    <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
+                      <FieldList
+                        fields={held}
+                        values={shown}
+                        error={error}
+                        states={states}
+                        {...(section?.columns ? { columns: section.columns } : {})}
+                      />
+                    </FieldGroup>
+                  </FieldSet>
+                )
+
+                if (steps) {
+                  return (
+                    <>
+                      {trap}
+                      <Steps
+                        steps={stepsOf(groups)}
+                        hidden={states.hidden}
+                        validate={
+                          (typeof steps === 'object' && !steps.server ? validateInBrowser : validate) as (
+                            ...fields: string[]
+                          ) => Promise<boolean>
+                        }
+                        validating={validating}
+                        pending={pending}
+                        submit={submit}
+                        busy={messages.sending}
+                        after={refused}
+                      >
+                        {body}
+                      </Steps>
+                    </>
+                  )
+                }
+
+                return (
+                  <FieldGroup>
+                    {groups.map((group, index) => (
+                      <div
+                        key={group.section?.title ?? `rest-${index}`}
+                        className={allHidden(group.fields, states) ? 'hidden' : undefined}
+                      >
+                        {body(group)}
+                      </div>
+                    ))}
                     {trap}
-                    <Steps
-                      steps={stepsOf(groups)}
-                      hidden={states.hidden}
-                      validate={
-                        (typeof steps === 'object' && !steps.server ? validateInBrowser : validate) as (
-                          ...fields: string[]
-                        ) => Promise<boolean>
-                      }
-                      validating={validating}
-                      pending={pending}
-                      submit={submit}
-                      busy={messages.sending}
-                      after={refused}
-                    >
-                      {body}
-                    </Steps>
-                  </>
+                    {refused}
+                    <div>
+                      <Button type="submit" disabled={pending}>
+                        {pending ? messages.sending : submit}
+                      </Button>
+                    </div>
+                  </FieldGroup>
                 )
               }
 
               return (
                 <FieldGroup>
-                  {groups.map((group, index) => (
-                    <div key={group.section?.title ?? `rest-${index}`}>{body(group)}</div>
-                  ))}
+                  <FieldList fields={fields} values={shown} error={error} states={states} />
                   {trap}
                   {refused}
                   <div>
@@ -140,22 +161,9 @@ export function BlueprintForm({
                   </div>
                 </FieldGroup>
               )
-            }
-
-            return (
-              <FieldGroup>
-                <FieldList fields={fields} values={shown} error={error} states={states} />
-                {trap}
-                {refused}
-                <div>
-                  <Button type="submit" disabled={pending}>
-                    {pending ? messages.sending : submit}
-                  </Button>
-                </div>
-              </FieldGroup>
-            )
-          }}
-        </Form>
+            }}
+          </Form>
+        </FieldIds>
       </FormFields>
     </Uploads>
   )
@@ -188,7 +196,8 @@ function typed(fields: FormProps['fields'], data: Record<string, unknown>): Reco
 
     // Typed as it is written, and drawn from what would be stored.
     if (field.type === 'money' && field.minorUnits) {
-      const currency = typeof field.currency === 'object' ? data[field.currency.field] : field.currency
+      const from = currencyFrom(field.currency)
+      const currency = from === null ? field.currency : data[from]
       const amount = shifted(String(data[field.name]), decimalsOf(String(currency ?? '')) ?? 0)
 
       if (!Number.isNaN(amount)) kept[field.name] = amount

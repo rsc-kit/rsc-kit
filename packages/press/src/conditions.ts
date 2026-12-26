@@ -3,6 +3,7 @@
  * while the visitor types, and the server applies it again to what was sent,
  * so the two cannot disagree. No functions - a field crosses to the browser.
  */
+import type { FieldCurrency } from './money.js'
 
 export type Scalar = string | number | boolean
 
@@ -199,7 +200,7 @@ interface Named {
   from?: Derivation
   options?: { visible?: Condition }[]
   where?: Record<string, string>
-  currency?: string | { field: string }
+  currency?: FieldCurrency
 }
 
 /**
@@ -225,7 +226,9 @@ export function renamed<F extends Named>(inner: F, rename: (name: string) => str
     ...(inner.where
       ? { where: Object.fromEntries(Object.entries(inner.where).map(([column, field]) => [column, rename(field)])) }
       : {}),
-    ...(typeof inner.currency === 'object' ? { currency: { field: rename(inner.currency.field) } } : {}),
+    ...(typeof inner.currency === 'object' && 'field' in inner.currency
+      ? { currency: { field: rename(inner.currency.field) } }
+      : {}),
     name: rename(inner.name),
     ...(inner.visible ? { visible: reading(inner.visible, rename) } : {}),
     ...(inner.disabled ? { disabled: reading(inner.disabled, rename) } : {}),

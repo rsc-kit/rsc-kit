@@ -6,6 +6,7 @@ import type { BrowserChecks, Field } from '../resource.js'
 import { format } from '../admin/messages.js'
 import type { Messages } from '../admin/messages.js'
 import { valuesFrom } from '../values.js'
+import { controlsOf } from './fields.js'
 import { useMessages } from './messages.js'
 
 type Issue = { message: string; path: PropertyKey[] }
@@ -42,7 +43,13 @@ export function useBrowserCheck(
   return useMemo(
     () =>
       checks
-        ? browserCheck(checks, () => (form.current ? new FormData(form.current) : null), fields, messages)
+        ? browserCheck(
+            checks,
+            () => (form.current ? new FormData(form.current) : null),
+            fields,
+            messages,
+            () => (form.current ? controlsOf(form.current) : null),
+          )
         : undefined,
     [checks, form, fields, messages],
   )
@@ -54,6 +61,8 @@ export function browserCheck(
   read: () => FormData | null,
   fields: Field[],
   messages: Messages,
+  /** Every control, the disabled too, which FormData leaves out: an amount is in a currency nobody can change. */
+  held: () => FormData | null = () => null,
 ): Check {
   let validators: Promise<Checker[]> | null = null
 
@@ -78,7 +87,13 @@ export function browserCheck(
             }
 
             return fromJsonSchema(schema as never, {
-              messages: messagesFor(name, property, messages, field?.patternMessage, rows),
+              messages: messagesFor(
+                name,
+                property,
+                messages,
+                field?.patternMessage ?? (field?.type === 'color' ? messages.checkColor : undefined),
+                rows,
+              ),
               // An empty list is posted as [] and the server counts it: a
               // .min(1) refuses it there, so it is no missing value here.
               emptyIsMissing: !isList(property),
@@ -133,7 +148,8 @@ export function browserCheck(
 
           if (!posted) return { value: {} }
 
-          const values = valuesFrom({ fields }, posted, checks.editing)
+          const shown = held()
+          const values = valuesFrom({ fields }, posted, checks.editing, (name) => shown?.get(name))
           const issues: Issue[] = []
 
           for (const { name, own, rows } of await load()) {
@@ -213,7 +229,9 @@ function messagesFor(
           ? messages.checkUrl
           : format_ === 'date' || format_ === 'date-time' || format_ === 'time'
             ? messages.checkDate
-            : messages.checkInvalid
+            : format_ === 'color'
+              ? messages.checkColor
+              : messages.checkInvalid
 
     return {
       type: (Array.isArray(schema.type) ? schema.type : [schema.type]).some(

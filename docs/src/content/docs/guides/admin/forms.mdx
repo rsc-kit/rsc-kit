@@ -40,7 +40,24 @@ fields: { title: { type: 'text' } },
 
 A number field arrives as a number, so the schema says `z.number()` - not
 `z.coerce.number()` - and is the same schema an API would use. A switch that is
-off is `false`, and an empty optional field is left out.
+off is `false`. A field left empty is `null` where the schema takes `null`, and
+left out where it doesn't.
+
+A text field is required unless the schema says it can be missing. One that may
+be left empty says what it is then:
+
+```ts
+z.object({
+  title: z.string().min(1), // required
+  subtitle: z.string().default(''), // saved as '' when empty
+  summary: z.string().nullable(), // saved as null when empty
+  source: z.string().optional(), // left out of the save when empty
+})
+```
+
+Use `.nullable()` for anything a person should be able to clear, of any type: a
+date, a number, a select. An `.optional()` one is only left out, so an `update`
+that writes what it is given keeps the old value.
 
 ## Saying what the schema can't
 
@@ -56,15 +73,17 @@ fields: {
 
 | Key | What it does |
 | --- | --- |
-| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `tel`, `date`, `datetime`, `time`, `file`, `image`, `blocks`, `list`, `lines`, `keyvalue`, `money`, `custom` or `secret`. |
+| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `tel`, `date`, `datetime`, `time`, `color`, `file`, `image`, `blocks`, `list`, `lines`, `keyvalue`, `money`, `custom` or `secret`. |
 | `type: 'tel'` | A phone number: a phone shows its number pad. A schema cannot say which text is one, so the field does. |
 | `type: 'time'` | A time of day, saved as `09:30`. Zod's `z.iso.time()` checks one but does not say it is one, so the field does. |
+| `type: 'color'` | A color, saved as `#1d4ed8`: typed, or picked with the swatch beside it. An optional one can be left empty. |
 | `label` | The field's label, when the humanized name is not the word. |
 | `description` | Help under the field. |
 | `placeholder` | What an empty text, number, money or select control shows: an example, `'SUMMER25'`. Not a label, which stays once something is typed. |
+| `prefix`, `suffix` | Written inside the control, before or after what is typed: `'https://'`, `'.example.com'`, `'kg'`. Shown only, never saved. For a `text`, `email`, `tel` or `number` field. |
 | `patternMessage` | What to say of a value the schema's pattern refuses: `'Nine digits, like 123456789.'`. The browser checks the pattern before anything is sent, and a schema's own message never reaches it. |
 | `required` | Required, for a schema that cannot say so, or a condition: required only while it holds. |
-| `options` | A select's choices, each one optionally offered under a condition. See [below](#choices-that-read-as-words). |
+| `options` | What there is to pick from. A string or number field with `options` is a select, and an array of strings a select of several. Each one is optionally offered under a condition. See [below](#choices-that-read-as-words). |
 | `relation`, `where` | Another resource, offered as a select, and narrowed by the form's other fields. See [Relations](#relations). |
 | `storage`, `accept`, `maxSize` | An upload. See [Files and images](/guides/admin/uploads/). |
 | `currency`, `minorUnits` | A `money` field's currency, and whether it is stored in cents. See [Money](#money). |
@@ -119,7 +138,7 @@ form: z.object({
 - A write-only field and an upload always start empty. So does an object that
   may be absent, unless the object itself has the default.
 - A `z.enum()` with a default offers no None. A text field that is emptied is
-  saved as its default, as the schema says.
+  saved as its default, as the schema says, or as `null` if it is `.nullable()`.
 
 This needs a schema that says its defaults as JSON Schema, as Zod's does.
 
@@ -231,6 +250,24 @@ least `0.5`. Leave `minorUnits` out for an amount stored as it is written.
 A currency field that is `disabled` on an edit is read from the record, so the
 amount is saved in the currency the record already has.
 
+In a list's rows, `{ field: 'currency' }` is the row's own field. Where every
+row is in one currency, such as the lines of an invoice, name the form's field
+with `form`:
+
+```ts
+form: z.object({
+  currency: z.enum(['usd', 'eur', 'jpy']),
+  lines: z.array(z.object({ description: z.string(), amount: z.number().int() })),
+}),
+fields: {
+  lines: {
+    fields: { amount: { type: 'money', currency: { form: 'currency' }, minorUnits: true } },
+  },
+},
+```
+
+A block's fields take it the same way.
+
 The field takes as many decimals as the currency has. For a price finer than
 that, such as $0.002 a request, say `step: 'any'` and leave `.int()` off the schema.
 
@@ -264,6 +301,10 @@ field to the schema never hides it. Sections are layout only: the same fields
 are checked and saved with or without them. A section that names a field the
 form doesn't have, or two that name the same field, throws when the resource
 is defined.
+
+A section whose fields are all hidden by their `visible` conditions is hidden
+too, heading and all, until one of them shows. So a section only the create
+page needs is one whose fields have `visible: { editing: false }`.
 
 A section holding one list, or one object, named the same as the section says
 the name once.

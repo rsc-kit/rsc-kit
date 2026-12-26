@@ -1,4 +1,4 @@
-export { defineResource, fieldsOf, humanize, parse, valuesFrom, WrittenError } from './resource.js'
+export { defineResource, defineSettings, fieldsOf, humanize, parse, valuesFrom, WrittenError } from './resource.js'
 export { showOnce } from './shown.js'
 export type { Answered, ShownOnce, ShowOnce } from './shown.js'
 export { holds, slugify } from './conditions.js'
@@ -39,6 +39,7 @@ export type {
   ResourceAction,
   ResourceCan,
   ResourceDefinition,
+  SettingsDefinition,
   SourceContext,
   StepsOption,
   TableMode,

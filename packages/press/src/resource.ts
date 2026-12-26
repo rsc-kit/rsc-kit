@@ -21,6 +21,7 @@ import { claiming, isToken, keyIn, refusalOf } from './uploading.js'
 import { flat, nest, pairsOf, readerOf, valuesFrom } from './values.js'
 import type { PostedBlock } from './values.js'
 export { valuesFrom } from './values.js'
+import type { FieldCurrency } from './money.js'
 import { decimalsOf, shifted } from './money.js'
 import type { UploadScope, UploadSlot, UploadWords } from './uploading.js'
 import type { Messages } from './admin/messages.js'
@@ -37,7 +38,7 @@ export type FormSchema = StandardSchemaV1<any, Record<string, unknown>>
 /** What a schema's save hands the data source. */
 export type ValuesOf<Schema extends FormSchema> = NonNullable<Schema['~standard']['types']>['output']
 
-export type Format = 'text' | 'money' | 'badge' | 'boolean' | 'date' | 'datetime' | 'relation'
+export type Format = 'text' | 'money' | 'badge' | 'boolean' | 'date' | 'datetime' | 'color' | 'image' | 'relation'
 
 export interface Column {
   key: string
@@ -146,6 +147,10 @@ export interface Columns<Row> {
   date(key: keyof Row & string): ColumnBuilder
   /** The day and the time, in the panel's time zone. */
   datetime(key: keyof Row & string): ColumnBuilder
+  /** A swatch of the color beside its value: '#1d4ed8'. */
+  color(key: keyof Row & string): ColumnBuilder
+  /** The picture at the url it holds, small; the first of an array of them. */
+  image(key: keyof Row & string): ColumnBuilder
   /**
    * A belongsTo: the value is another resource's key, shown as that row's
    * title - col.relation('categoryId', 'categories') shows "Lighting", not 3.
@@ -164,6 +169,8 @@ function columns<Row>(): Columns<Row> {
     boolean: make('boolean'),
     date: make('date'),
     datetime: make('datetime'),
+    color: make('color'),
+    image: make('image'),
     relation: (key, resource) =>
       new ColumnBuilder({
         key,
@@ -189,6 +196,7 @@ export type FieldType =
   | 'date'
   | 'datetime'
   | 'time'
+  | 'color'
   | 'blocks'
   | 'list'
   | 'file'
@@ -430,6 +438,13 @@ export interface Field {
   patternMessage?: string
   /** What an empty control shows: an example, 'SUMMER25'. Not a label, which stays when something is typed. */
   placeholder?: string
+  /**
+   * Written before or after what is typed, inside the control: 'https://',
+   * '.example.com', 'kg'. Shown only - it is not part of what is saved. On a
+   * text, email, tel or number field.
+   */
+  prefix?: string
+  suffix?: string
   step?: number | 'any'
   /**
    * A blocks field's kinds of block. Its value is a list of { type, data },
@@ -447,7 +462,7 @@ export interface Field {
   maxSize?: number
   /** Set by press on a file or image field whose storage has `presign`: the browser sends the file there as it is chosen. */
   direct?: boolean
-  /** The schema allows null: a file field that is emptied saves null, so the source clears it. */
+  /** The schema allows null: a field that is emptied saves null, so the source clears it. */
   nullable?: boolean
   /**
    * Shown only while the condition holds: { when: 'type', is: 'business' }.
@@ -527,9 +542,11 @@ export interface Field {
   singular?: string
   /**
    * A money field's currency: a code, or the form's field that holds one -
-   * { field: 'currency' }. Read as the visitor changes it.
+   * { field: 'currency' }. Read as the visitor changes it. In a list's rows
+   * or a block, `field` is one beside it, and { form: 'currency' } is one of
+   * the form the list is in: every line of an invoice in the invoice's.
    */
-  currency?: string | { field: string }
+  currency?: FieldCurrency
   /**
    * A money field kept in the currency's smallest unit: 12.34 is typed and
    * 1234 saved. The schema, its limits too, is of what is saved.
@@ -608,6 +625,8 @@ export interface FilterDefinition<Row> {
   label?: string
   /** For a relation filter whose field does not name its resource. */
   relation?: string
+  /** What a select offers, in place of an enum field's values: a log has no form to read them from. */
+  options?: (string | Option)[]
 }
 
 export interface ListQuery {
@@ -1017,6 +1036,10 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   afterSave: AfterSave<Row>
   /** The heading it is under in the sidebar. */
   group?: string
+  /** Listed in the sidebar and on the dashboard - see ResourceDefinition.nav. */
+  nav: boolean
+  /** One record and no list: its page is its form - see defineSettings. */
+  single?: true
   /** The locale its numbers and dates are written in, where a column does not say its own. */
   locale?: string
 }
@@ -1035,7 +1058,8 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
   /**
    * Above the table: an enum field's name is a select of its values, and
    * { key, type } says more - 'relation' a select of a related resource's
-   * rows, 'text' a match on one column, 'dateRange' a from and a to.
+   * rows, 'text' a match on one column, 'dateRange' a from and a to, and
+   * 'select' with options for a column no form names: a log's level.
    */
   filters?: ((keyof Row & string) | FilterDefinition<Row>)[]
   /** Any Standard Schema of an object: z.object(), v.object(), type({...}). */
@@ -1190,6 +1214,12 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
   /** The heading it is under in the sidebar, with every resource and link that says the same: 'Catalogue'. */
   group?: string
   /**
+   * False leaves it out of the sidebar and off the dashboard: records reached
+   * from another's page, a product's prices. Its pages are there as before,
+   * so it hides nothing - `can` and the panel's authorize do that.
+   */
+  nav?: boolean
+  /**
    * The locale its money and date columns, and its dashboard count, are
    * written in: 'de-DE'. A column's .locale() says its own. 'en' unless said.
    */
@@ -1302,6 +1332,9 @@ export function defineResource<Row>() {
           .find((candidate) => candidate.key === key)
         const label = said.label ?? field?.label ?? column?.label ?? humanize(key)
 
+        if (said.options && said.type !== 'select')
+          throw new Error(`[press] ${definition.name}: the filter ${key} has options, so its type is select`)
+
         if (said.type === 'text' || said.type === 'dateRange') return { key, label, type: said.type }
 
         if (said.type === 'relation') {
@@ -1323,10 +1356,15 @@ export function defineResource<Row>() {
 
         if (said.type !== 'select')
           throw new Error(`[press] ${definition.name}: the filter ${key}'s type is select, relation, text or dateRange`)
-        if (!field?.options)
-          throw new Error(`[press] ${definition.name}: the filter ${key} needs an enum field in the form`)
 
-        return { key, label: field.label, type: 'select', options: field.options }
+        const options = said.options?.map(optionOf) ?? field?.options
+
+        if (!options?.length)
+          throw new Error(
+            `[press] ${definition.name}: the filter ${key} needs an enum field in the form, or options on the filter`,
+          )
+
+        return { key, label, type: 'select', options }
       }))
 
     // A blueprint's are checked when the panel first draws.
@@ -1633,11 +1671,111 @@ export function defineResource<Row>() {
       quickCreate: definition.quickCreate ?? false,
       afterSave: afterSave ?? 'list',
       ...(definition.group ? { group: definition.group } : {}),
+      nav: definition.nav ?? true,
       ...(definition.locale ? { locale: definition.locale } : {}),
     }
   }
 
   return define
+}
+
+/** The one record of a defineSettings, by the id its saves name it with, in a column of its own. */
+export const SINGLE = 'settings'
+const SINGLE_KEY = '$settings'
+
+export interface SettingsDefinition<Row, Schema extends FormSchema> extends Pick<
+  ResourceDefinition<Row, Schema>,
+  | 'name'
+  | 'label'
+  | 'description'
+  | 'form'
+  | 'fields'
+  | 'sections'
+  | 'precognitive'
+  | 'content'
+  | 'resourceActions'
+  | 'icon'
+  | 'group'
+  | 'nav'
+  | 'locale'
+> {
+  /**
+   * Reads and saves the one record the visitor's tenant has, or the app has.
+   * `find` always answers: with what a form starts on, before any was saved.
+   */
+  source: {
+    find: (context: SourceContext) => Row | Promise<Row>
+    update: (values: ValuesOf<Schema>, context: SourceContext) => unknown
+  }
+  /** Who may save it: everyone the panel lets see it, unless said. */
+  can?: Permission
+  /** What a visitor who may see it and not save it is shown; with none, the page is not theirs. */
+  view?: (col: Columns<Row>) => ColumnBuilder[]
+  /** Ask who the visitor is again before a save - see ResourceDefinition.confirmIdentity. */
+  confirmIdentity?: boolean
+}
+
+/**
+ * One record and no list: a team's settings, the site's own. Its page, at
+ * /admin/<name>, is its form - fields, sections, checks, uploads, facts and
+ * conditions as a resource's edit page has them - and a save stays on it.
+ *
+ *     export const invoiceSettings = defineSettings<InvoiceSettings>()({
+ *       name: 'invoice-settings',
+ *       source: { find: ({ tenant }) => settingsOf(tenant), update: (values, { tenant }) => save(tenant, values) },
+ *       form: z.object({ footer: z.string(), termsDays: z.number().int().min(1) }),
+ *     })
+ */
+export function defineSettings<Row>() {
+  return function define<Schema extends FormSchema>(definition: SettingsDefinition<Row, Schema>): Resource {
+    const { source, can, view, confirmIdentity, ...rest } = definition
+
+    if (typeof source?.find !== 'function' || typeof source.update !== 'function')
+      throw new Error(`[press] ${definition.name}: settings have a source of find(context) and update(values, context)`)
+    if (can !== undefined && typeof can !== 'boolean' && typeof can !== 'function')
+      throw new Error(`[press] ${definition.name}: settings are only saved, so can is true, false or a function`)
+    if (view !== undefined && typeof view !== 'function')
+      throw new Error(`[press] ${definition.name}: view is a function of the columns to show`)
+
+    const find = async (context: SourceContext) => {
+      const found = await source.find(context)
+
+      if (!found)
+        throw new Error(
+          `[press] ${definition.name}'s find answered nothing: answer what the form starts on before any was saved`,
+        )
+
+      return { ...found, [SINGLE_KEY]: SINGLE }
+    }
+    const label = definition.label ?? humanize(definition.name)
+    const never = () => Promise.reject(new Error(`[press] ${definition.name} is one record, never created or deleted`))
+
+    const resource = defineResource<any>()<Schema>({
+      ...(rest as typeof rest & { content?: RecordContent }),
+      label,
+      singular: label,
+      key: SINGLE_KEY,
+      title: SINGLE_KEY,
+      source: {
+        list: async (_, context) => ({ rows: [await find(context)], total: 1 }),
+        find: async (id, context) => (id === SINGLE ? find(context) : null),
+        update: async (_, values, context) => {
+          const said = await source.update(values, context)
+
+          return { ...(typeof said === 'object' ? said : {}), [SINGLE_KEY]: SINGLE }
+        },
+        create: never,
+        delete: never,
+      },
+      table: () => [],
+      can: { create: false, delete: false, ...(can === undefined ? {} : { update: can }) },
+      ...(confirmIdentity ? { confirmIdentity: ['update'] } : {}),
+      ...(view ? { view: { show: view } } : {}),
+    })
+
+    // The getters of a resource are read when asked, so it is added to and not copied.
+    return Object.assign(resource, { single: true as const })
+  }
 }
 
 /**
@@ -1688,6 +1826,8 @@ export type FieldOverride = Partial<
     | 'step'
     | 'patternMessage'
     | 'placeholder'
+    | 'prefix'
+    | 'suffix'
   >
 > & {
   /** Required always, never, or while a condition holds: { when: 'collection_method', is: 'send_invoice' }. */
@@ -1738,6 +1878,9 @@ interface BlockLike {
  * it, because a field crosses to the browser and a schema cannot.
  */
 const schemasOf = new WeakMap<Field, Map<string, FormSchema>>()
+
+/** The fields drawn with a prefix or suffix. Money has its currency there. */
+const AFFIXED = new Set<FieldType>(['text', 'email', 'tel', 'number'])
 
 /** A file field's storage, kept beside it for the same reason. */
 const storageOf = new WeakMap<Field, Storage>()
@@ -1903,6 +2046,12 @@ function withSchemas(field: Field, override: FieldOverride | undefined): Field {
     throw new Error(`[press] layout: 'full' is for a custom field, and ${field.name} is a ${field.type} field`)
   }
 
+  if ((field.prefix !== undefined || field.suffix !== undefined) && !AFFIXED.has(field.type)) {
+    throw new Error(
+      `[press] prefix and suffix are for a text, email, tel or number field, and ${field.name} is a ${field.type} field`,
+    )
+  }
+
   if (field.type === 'checkboxes' && !field.options && !field.relation)
     throw new Error(
       `[press] the checkboxes field ${field.name} needs options, a relation, or a schema that is an array of an enum`,
@@ -2006,6 +2155,9 @@ function constraintsOf(type: FieldType, json: JsonSchema, integer: boolean): Par
     if (pattern) out.pattern = pattern
   }
 
+  // What the picker gives, unless the schema says which colors it takes.
+  if (type === 'color') out.pattern = patternOf(json.pattern) ?? '#[0-9a-fA-F]{6}'
+
   return out
 }
 
@@ -2044,6 +2196,7 @@ const CHECKED_IN_BROWSER = new Set<FieldType>([
   'date',
   'datetime',
   'time',
+  'color',
 ])
 
 /**
@@ -2267,10 +2420,14 @@ export function rowsStarted(schema: FormSchema, fields: Field[]): Field[] {
  * required, an enum's options. From its JSON Schema when it has one; from
  * `overrides` alone when it does not, which must then list every field.
  */
-export function fieldsOf(schema: FormSchema, overrides: Overrides = {}): Field[] {
+export function fieldsOf(schema: FormSchema, overrides: Overrides = {}, inBlock = false): Field[] {
   const fields = fieldsIn(schema, overrides)
 
   for (const field of fields) {
+    if (!inBlock && typeof field.currency === 'object' && 'form' in field.currency)
+      throw new Error(
+        `[press] the field ${field.name} is in the form's own fields, so its currency is { field: '${field.currency.form}' }; { form } is for a list's rows and blocks`,
+      )
     if (field.unique)
       throw new Error(`[press] the field ${field.name} is unique, which is for a select in a list's rows`)
   }
@@ -2295,7 +2452,13 @@ function fieldsAs(json: JsonSchema | null, overrides: Overrides, vendor: string)
         ? partsOf(name, null, override, vendor, {})
         : withRows(
             withSchemas(
-              { name, label: humanize(name), type: 'text' as FieldType, required: true, ...applied(override) },
+              {
+                name,
+                label: humanize(name),
+                type: (override?.options ? 'select' : 'text') as FieldType,
+                required: true,
+                ...applied(override),
+              },
               override,
             ),
             null,
@@ -2309,12 +2472,14 @@ function fieldsAs(json: JsonSchema | null, overrides: Overrides, vendor: string)
   return Object.entries(json.properties).flatMap(([name, property]) => {
     const inner = typeOf(property)
     const override = overrides[name]
-    // An array of an enum, or of the ids a relation picks: a select of several.
+    // Options said here for a schema that only says text or a number: something to pick from all the same.
+    const picked = override?.options !== undefined && !([] as string[]).concat(inner.type ?? []).includes('boolean')
+    // An array of an enum, of what the options say, or of the ids a relation picks: a select of several.
     const item =
       ([] as string[]).concat(inner.type ?? []).includes('array') && inner.items && !typeOf(inner.items).properties
         ? typeOf(inner.items)
         : null
-    const multiple = item !== null && (item.enum !== undefined || override?.relation !== undefined)
+    const multiple = item !== null && (item.enum !== undefined || override?.relation !== undefined || picked)
     const of = multiple ? item! : inner
     const types = ([] as string[]).concat(of.type ?? [])
     const options = of.enum?.filter((option) => option !== null).map((option) => optionOf(String(option)))
@@ -2323,7 +2488,7 @@ function fieldsAs(json: JsonSchema | null, overrides: Overrides, vendor: string)
       ([] as string[]).concat(property.type ?? []).includes('null') ||
       ((property.anyOf ?? property.oneOf)?.some((option) => option.type === 'null') ?? false)
     const type: FieldType =
-      options || multiple
+      options || multiple || picked
         ? 'select'
         : types.includes('boolean')
           ? 'toggle'
@@ -2337,13 +2502,15 @@ function fieldsAs(json: JsonSchema | null, overrides: Overrides, vendor: string)
                   ? 'datetime'
                   : inner.format === 'time'
                     ? 'time'
-                    : types.includes('array') && typeOf(inner.items ?? {}).properties
-                      ? 'list'
-                      : isRecord(inner)
-                        ? 'keyvalue'
-                        : item?.type === 'string'
-                          ? 'lines'
-                          : 'text'
+                    : inner.format === 'color'
+                      ? 'color'
+                      : types.includes('array') && typeOf(inner.items ?? {}).properties
+                        ? 'list'
+                        : isRecord(inner)
+                          ? 'keyvalue'
+                          : item?.type === 'string'
+                            ? 'lines'
+                            : 'text'
 
     const numeric = types.includes('number') || types.includes('integer')
     // required_if:type,business: shown for a business, and required then.
@@ -2378,7 +2545,9 @@ function fieldsAs(json: JsonSchema | null, overrides: Overrides, vendor: string)
               : final === 'keyvalue'
                 ? false
                 : // With a default to go back to, None is not one of a select's answers.
-                  (required.has(name) || conditional?.required === true || (!!options && said(property) != null)) &&
+                  (required.has(name) ||
+                    conditional?.required === true ||
+                    ((!!options || picked) && said(property) != null)) &&
                   !nullable,
           ...(multiple ? { multiple: true } : {}),
           ...(visible ? { visible } : {}),
@@ -2623,13 +2792,26 @@ function connected(fields: Field[]): Field[] {
         )
     }
 
-    if (typeof field.currency === 'object') {
+    if (typeof field.currency === 'object' && 'field' in field.currency) {
       const name = field.currency.field
 
       if (name === field.name || !names.has(name))
         throw new Error(
           `[press] the field ${field.name} is in the currency of ${name}, and the form has no other field of that name`,
         )
+    }
+
+    for (const { fields: inner } of field.blocks ?? []) {
+      for (const { name, currency } of inner) {
+        if (
+          typeof currency === 'object' &&
+          'form' in currency &&
+          (currency.form === field.name || !names.has(currency.form))
+        )
+          throw new Error(
+            `[press] the field ${name} in ${field.name} is in the currency of the form's ${currency.form}, and the form has no other field of that name`,
+          )
+      }
     }
 
     if (field.from && (field.from.field === field.name || !names.has(field.from.field))) {

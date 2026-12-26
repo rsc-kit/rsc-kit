@@ -191,6 +191,16 @@ const FACTS: Fact[] = [
     guide: /`patternMessage` \| What to say of a value/,
   },
   {
+    fact: 'a color field and its column, and an image column for the url a row holds',
+    recipe: /col\.image\('cover'\)[\s\S]*col\.color\('brand'\)[\s\S]*brand: \{ type: 'color' \}/,
+    guide: /`type: 'color'` \| A color, saved as/,
+  },
+  {
+    fact: 'a prefix or suffix is shown in the control and never saved',
+    recipe: /prefix: 'https:\/\/', suffix: '\.example\.com'/,
+    guide: /`prefix`, `suffix` \| Written inside the control/,
+  },
+  {
     fact: "a phone number is a tel field, for a phone's number pad",
     recipe: /phone: \{ type: 'tel' \}/,
     guide: /`type: 'tel'` \| A phone number/,
@@ -199,6 +209,11 @@ const FACTS: Fact[] = [
     fact: 'a money form field is typed as written and saved in minor units, its currency fixed or read from another field',
     recipe: /type: 'money', currency: 'USD' \| \{ field: 'currency' \}, minorUnits: true/,
     guide: /The visitor types `12\.34` and `1234` is saved/,
+  },
+  {
+    fact: "an amount in a list's rows can be in the currency of the form the list is in",
+    recipe: /currency: \{ form: 'currency' \} is the FORM's field/,
+    guide: /currency: \{ form: 'currency' \}, minorUnits: true/,
   },
   {
     fact: 'a record of text in the schema is a keyvalue field: rows of a name and a value, saved as an object',
@@ -249,6 +264,11 @@ const FACTS: Fact[] = [
     fact: "a nav link's can hides the link and does not guard its page",
     recipe: /only HIDES it/,
     guide: /`can` hides the link and nothing else/,
+  },
+  {
+    fact: 'nav: false on a press resource leaves it out of the sidebar and the dashboard, its pages still there',
+    recipe: /nav: false,\s+\/\/ out of the sidebar and the dashboard/,
+    guide: /`nav: false` leaves the resource out of the sidebar and off the\s+dashboard/,
   },
   {
     fact: 'group puts resources and links under a heading in the sidebar',
@@ -883,6 +903,16 @@ const FACTS: Fact[] = [
     guide: /### Picking several/,
   },
   {
+    fact: "options make a plain string or number field a select, and a text that may be empty says .default('')",
+    recipe: /OPTIONS: fields: \{ bank: \{ options[\s\S]*z\.string\(\)\.default\(''\)/,
+    guide: /A string or number field with `options` is a select/,
+  },
+  {
+    fact: 'an emptied field saves null when nullable, and is left out when only optional',
+    recipe: /EMPTY: a field left empty saves null when its schema is \.nullable\(\)/,
+    guide: /Use `\.nullable\(\)` for anything a person should be able to clear/,
+  },
+  {
     fact: "type: 'checkboxes' draws several choices as boxes, every one in sight with select all, and an option's group is its heading there and in selects",
     recipe: /CHECKBOXES: fields: \{ permissions: \{ type: 'checkboxes'[\s\S]*HEADINGS: an option's group/,
     guide: /type: 'checkboxes'[\s\S]*A box beside\s+each heading ticks that group/,
@@ -1188,6 +1218,11 @@ const FACTS: Fact[] = [
     guide: /`authorize` is also asked about each resource, with a second argument/,
   },
   {
+    fact: 'a press select filter can say its own options, for a read-only resource with no form to read an enum from',
+    recipe: /its select\s+says its choices: \{ key: 'level', type: 'select', options:/,
+    guide: /`select`\*\* with `options` is for a column no form names/,
+  },
+  {
     fact: 'a press filter can be a relation, text or dateRange: told as filters, contains and between, the last two only to resources that declare them',
     recipe: /FILTERS: filters: \['status', \{ key: 'categoryId', type: 'relation' \}/,
     guide: /`contains` and `between` arrive only for a resource that\s+declares those filters/,
@@ -1467,6 +1502,21 @@ const FACTS: Fact[] = [
     fact: "a url a visitor gave is fetched with fetchPublic() from @rsc-kit/core/fetch-public, which checks where the name leads as it connects; allow answers true to vouch for a place or 'public' for the checks",
     recipe: /NEVER fetch\(\) it - it\s+can lead into the server's own network/,
     guide: /checks the address the connection is\s+about to use/,
+  },
+  {
+    fact: 'a page just left stays in the document, so an id shared by two pages breaks the label: useId',
+    recipe: /IDS: the pages just left stay in the document/,
+    guide: /make the id with React's\s+`useId`/,
+  },
+  {
+    fact: 'defineSettings is one record and no list: its page is its form, find always answers, and can is one permission',
+    recipe: /SETTINGS: one record and no list[\s\S]*find always answers/,
+    guide: /`defineSettings` is a resource of\s+one record: its page is its form/,
+  },
+  {
+    fact: 'a press section whose fields a condition hides, every one, is hidden with its heading',
+    recipe: /A\s+section\s+whose\s+fields\s+are\s+all\s+hidden\s+by/,
+    guide: /section whose fields are all hidden by their `visible` conditions is hidden\s+too/,
   },
   {
     fact: "a press resource's sections put its form's fields under headings, two columns or collapsed; a field no section names is drawn after them, and a name the form lacks throws",

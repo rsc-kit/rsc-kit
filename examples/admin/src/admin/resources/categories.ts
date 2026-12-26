@@ -7,6 +7,7 @@ export interface Category {
   name: string
   slug: string
   visible: boolean
+  color?: string
   picks?: { productId: number; note?: string }[]
   managerRole?: 'admin' | 'moderator' | 'user'
   managerId?: number
@@ -16,6 +17,7 @@ const form = z.object({
   name: z.string().min(2),
   slug: z.string().regex(/^[a-z0-9-]+$/, 'Lowercase letters, digits and dashes'),
   visible: z.boolean(),
+  color: z.string().optional(),
   // Products shown first on the category's page: one row each, never twice.
   // A customer by role: customers page on the server, so the people of the
   // role picked are asked for as it changes - not every customer sent.
@@ -23,6 +25,8 @@ const form = z.object({
   managerId: z.number().int().optional(),
   picks: z.array(z.object({ productId: z.number().int(), note: z.string().optional() })).optional(),
 })
+
+const COLORS = ['#b45309', '#eab308', '#1d4ed8', '#be185d']
 
 const seed = (): Category[] =>
   [
@@ -38,7 +42,13 @@ const seed = (): Category[] =>
     'Plants',
     'Seating',
     'Desks',
-  ].map((name, index) => ({ id: index + 1, name, slug: name.toLowerCase(), visible: index % 5 !== 4 }))
+  ].map((name, index) => ({
+    id: index + 1,
+    name,
+    slug: name.toLowerCase(),
+    visible: index % 5 !== 4,
+    color: COLORS[index % 5],
+  }))
 
 /**
  * Client mode: every row arrives once, and search, sort and paging happen in
@@ -56,12 +66,14 @@ export const categories = defineResource<Category>()({
   table: (col) => [
     col.text('name').searchable().sortable(),
     col.text('slug').searchable().sortable(),
+    col.color('color'),
     col.boolean('visible').sortable(),
   ],
   form,
   // Typed as the name is, until someone edits it by hand.
   fields: {
-    slug: { from: { field: 'name' } },
+    slug: { from: { field: 'name' }, prefix: '/shop/' },
+    color: { type: 'color', description: 'Its label in the shop.' },
     managerId: {
       label: 'Manager',
       relation: 'customers',

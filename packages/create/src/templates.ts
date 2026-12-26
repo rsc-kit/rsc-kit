@@ -307,7 +307,12 @@ export function viteConfig(o: Options): string {
     // The policy, composed per page: a hash for each inline script a stored
     // page carries, a nonce where a response streams. Extend it for a
     // third-party script: contentSecurityPolicy: { extend: { 'script-src': '...' } }.
-    ...(o.csp ? ['contentSecurityPolicy: {}'] : []),
+    ...(o.csp
+      ? [
+          // The panel previews a chosen image before it is uploaded.
+          o.press ? "contentSecurityPolicy: { extend: { 'img-src': 'blob:' } }" : 'contentSecurityPolicy: {}',
+        ]
+      : []),
   ]
 
   // Nitro leads: it builds the server around the rsc entry's default export,

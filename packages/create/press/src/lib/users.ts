@@ -2,7 +2,8 @@ import { and, eq } from 'drizzle-orm'
 import { hashPassword } from 'better-auth/crypto'
 import { accounts, db, sessions, users } from './database'
 
-export const ROLES = ['admin', 'editor', 'viewer'] as const
+/** The one with the least first: a form starts on it. */
+export const ROLES = ['viewer', 'editor', 'admin'] as const
 
 export type Role = (typeof ROLES)[number]
 

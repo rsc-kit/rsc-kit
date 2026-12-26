@@ -14,8 +14,7 @@ const form = z.object({
   name: z.string().min(2, 'At least two characters'),
   email: z.email().toLowerCase(),
   role: z.enum(ROLES),
-  // Never sent back to the form: left empty on an edit, it stays as it is.
-  password: z.string().min(8, 'At least eight characters').max(128).meta({ writeOnly: true }),
+  password: z.string().min(8, 'At least eight characters').max(128),
 })
 
 type Values = z.infer<typeof form>
@@ -31,6 +30,12 @@ export const users = defineResource<User>()({
   description: 'Who can sign in here, and what they may do.',
   source: {
     ...source,
+    async find(id, context) {
+      const user = await source.find(id, context)
+
+      // Its hash is in Better Auth's accounts. The form is only told there is one.
+      return user && { ...user, password: 'set' }
+    },
     async create(values: Values) {
       await emailFree(values.email)
 
@@ -62,7 +67,8 @@ export const users = defineResource<User>()({
   form,
   fields: {
     role: { description: 'An editor changes records, a viewer looks, and an admin also manages users.' },
-    password: { description: 'Left empty when editing, it stays as it is.' },
+    // Drawn as a password and never sent back: left empty on an edit, it stays as it is.
+    password: { type: 'secret' },
   },
 })
 

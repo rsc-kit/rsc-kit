@@ -63,11 +63,7 @@ export const orders = defineResource<Order>()({
     col.text('tracking').searchable().hidden(),
     col.date('createdAt').label('Placed').sortable(),
   ],
-  filters: [
-    'status',
-    { key: 'customerId', type: 'relation' },
-    { key: 'createdAt', type: 'dateRange', label: 'Placed' },
-  ],
+  filters: ['status', { key: 'createdAt', type: 'dateRange', label: 'Placed' }],
   form,
   fields: {
     customerId: { relation: 'customers' },

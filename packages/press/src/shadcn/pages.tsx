@@ -48,12 +48,12 @@ import {
 import { Skeleton } from './components/ui/skeleton.js'
 import { TooltipProvider } from './components/ui/tooltip.js'
 import { FlashToasts } from './flash-toasts.js'
+import { InlineCode } from './inline-code.js'
 import { QuickCreateLink } from './quick-create.js'
 import { Busy, PressMessages } from './messages.js'
 import { ModeToggle } from './mode-toggle.js'
 import { ActionButton, ManifestForm, SecretField } from './plugin-forms.js'
 import { ResourceForm } from './resource-form.js'
-import { themeScript } from './theme-script.js'
 
 /**
  * What Bare gives its page without Bare's layout: the panel's words for its
@@ -73,11 +73,12 @@ import { themeScript } from './theme-script.js'
 export function BareProviders({ modeToggle, messages, children }: BareProps) {
   return (
     <PressMessages messages={messages}>
-      <TooltipProvider>
-        {modeToggle && <script dangerouslySetInnerHTML={{ __html: themeScript }} />}
-        {children}
-        <FlashToasts />
-      </TooltipProvider>
+      <InlineCode modeToggle={modeToggle}>
+        <TooltipProvider>
+          {children}
+          <FlashToasts />
+        </TooltipProvider>
+      </InlineCode>
     </PressMessages>
   )
 }
@@ -99,34 +100,35 @@ export function Bare({ children, ...props }: BareProps) {
 export function Shell({ title, brand, nav, user, crumbs, modeToggle, messages, children }: ShellProps) {
   return (
     <PressMessages messages={messages}>
-      <TooltipProvider>
-        {modeToggle && <script dangerouslySetInnerHTML={{ __html: themeScript }} />}
-        <SidebarProvider>
-          <Sidebar collapsible="icon">
-            <SidebarHeader>{brand}</SidebarHeader>
-            <SidebarContent>
-              <SidebarGroup>
-                <SidebarGroupLabel>{title}</SidebarGroupLabel>
-                <SidebarGroupContent>
-                  <SidebarMenu>{nav}</SidebarMenu>
-                </SidebarGroupContent>
-              </SidebarGroup>
-            </SidebarContent>
-            {user && <SidebarFooter>{user}</SidebarFooter>}
-            <SidebarRail />
-          </Sidebar>
-          <SidebarInset>
-            <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
-              <SidebarTrigger className="-ml-1" />
-              <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-center" />
-              {crumbs}
-              <div className="ml-auto">{modeToggle && <ModeToggle />}</div>
-            </header>
-            <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">{children}</main>
-          </SidebarInset>
-        </SidebarProvider>
-        <FlashToasts />
-      </TooltipProvider>
+      <InlineCode modeToggle={modeToggle}>
+        <TooltipProvider>
+          <SidebarProvider>
+            <Sidebar collapsible="icon">
+              <SidebarHeader>{brand}</SidebarHeader>
+              <SidebarContent>
+                <SidebarGroup>
+                  <SidebarGroupLabel>{title}</SidebarGroupLabel>
+                  <SidebarGroupContent>
+                    <SidebarMenu>{nav}</SidebarMenu>
+                  </SidebarGroupContent>
+                </SidebarGroup>
+              </SidebarContent>
+              {user && <SidebarFooter>{user}</SidebarFooter>}
+              <SidebarRail />
+            </Sidebar>
+            <SidebarInset>
+              <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+                <SidebarTrigger className="-ml-1" />
+                <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-center" />
+                {crumbs}
+                <div className="ml-auto">{modeToggle && <ModeToggle />}</div>
+              </header>
+              <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">{children}</main>
+            </SidebarInset>
+          </SidebarProvider>
+          <FlashToasts />
+        </TooltipProvider>
+      </InlineCode>
     </PressMessages>
   )
 }

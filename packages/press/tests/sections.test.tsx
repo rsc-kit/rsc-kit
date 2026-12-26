@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { isValidElement } from 'react'
 import type { ReactNode } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderToReadableStream } from 'react-dom/server'
 import * as z from 'zod'
 import { withCache } from '@rsc-kit/core/cache'
 import { withRequest } from '@rsc-kit/core/request'
@@ -97,8 +97,9 @@ describe('groupsOf', () => {
 })
 
 describe('the drawn form', () => {
-  const draw = (sections?: FormSection[], values: Record<string, unknown> = {}) =>
-    renderToStaticMarkup(
+  // A stream, not renderToStaticMarkup: a number field's control loads when it is first drawn.
+  const draw = async (sections?: FormSection[], values: Record<string, unknown> = {}) => {
+    const stream = await renderToReadableStream(
       <ResourceForm
         action={async () => undefined}
         fields={products().fields}
@@ -109,8 +110,13 @@ describe('the drawn form', () => {
       />,
     )
 
-  test('draws a heading per section and every field once, a collapsed one closed', () => {
-    const html = draw(layout)
+    await stream.allReady
+
+    return new Response(stream).text()
+  }
+
+  test('draws a heading per section and every field once, a collapsed one closed', async () => {
+    const html = await draw(layout)
 
     for (const heading of ['Pricing', 'Details', 'What the shop shows', 'SEO']) expect(html).toContain(heading)
     for (const name of ['name', 'description', 'price', 'seoTitle', 'sku'])
@@ -119,15 +125,15 @@ describe('the drawn form', () => {
     expect(html.match(/type="submit"/g)?.length).toBe(1)
   })
 
-  test('two columns put a textarea across both', () => {
-    const html = draw([{ title: 'Details', fields: ['name', 'description'], columns: 2 }])
+  test('two columns put a textarea across both', async () => {
+    const html = await draw([{ title: 'Details', fields: ['name', 'description'], columns: 2 }])
 
     expect(html).toContain('sm:grid-cols-2')
     expect(html).toMatch(/class="sm:col-span-2"><[^>]*data-slot="field"[\s\S]*?name="description"/)
   })
 
-  test('without sections it is the one card it was', () => {
-    const html = draw()
+  test('without sections it is the one card it was', async () => {
+    const html = await draw()
 
     expect(html).not.toContain('<details')
     expect(html).not.toContain('sm:grid-cols-2')

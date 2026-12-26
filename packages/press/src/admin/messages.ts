@@ -205,6 +205,14 @@ export const english = {
   /** A unique field in a list's rows, given a value another row has. */
   alreadyChosen: 'Another row already has this.',
 
+  // A keyvalue field: rows of a name and its value.
+  pairKey: 'Name',
+  pairValue: 'Value',
+  /** A value whose name was left empty. */
+  pairUnnamed: '"{value}" needs a name.',
+  /** Two rows of the same name: only one could be saved. */
+  pairTwice: '"{key}" is there twice.',
+
   // A custom field laid out full: the button that opens it over the window, and the one that closes it.
   openEditor: 'Open {label}',
   closeEditor: 'Done',

@@ -56,7 +56,7 @@ fields: {
 
 | Key | What it does |
 | --- | --- |
-| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `date`, `datetime`, `file`, `image`, `blocks`, `list`, `money`, `custom` or `secret`. |
+| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `date`, `datetime`, `file`, `image`, `blocks`, `list`, `keyvalue`, `money`, `custom` or `secret`. |
 | `label` | The field's label, when the humanized name is not the word. |
 | `description` | Help under the field. |
 | `required` | Required, for a schema that cannot say so, or a condition: required only while it holds. |
@@ -87,6 +87,27 @@ editors work in. Cloudflare Workers have no `TZ` and are always in UTC.
 
 A `date` is a day, not an instant, and shows the day it says, in any zone.
 A table's date column shows an instant on its day in `TZ` too.
+
+## Names and values
+
+For metadata, HTTP headers or anything else whose names you don't know ahead
+of time, say so in the schema. A record of text is a `keyvalue` field without
+being told:
+
+```ts
+form: z.object({
+  metadata: z.record(z.string(), z.string().max(500)),
+}),
+```
+
+The editor adds a row for each name and its value, and the object is saved:
+`{ plan: 'pro', region: 'eu' }`. A row left empty is dropped, and with no rows
+it is `{}`. A value without a name, or the same name twice, is refused, since
+an object could keep only one of them.
+
+It works inside a list's rows and a block too. The labels are
+`messages.pairKey` and `messages.pairValue`, and the refusals
+`messages.pairUnnamed` and `messages.pairTwice`.
 
 ## Money
 

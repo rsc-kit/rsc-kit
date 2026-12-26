@@ -166,6 +166,11 @@ const FACTS: Fact[] = [
     guide: /The visitor types `12\.34` and `1234` is saved/,
   },
   {
+    fact: 'a record of text in the schema is a keyvalue field: rows of a name and a value, saved as an object',
+    recipe: /z\.record\(z\.string\(\), z\.string\(\)\) - a keyvalue field/,
+    guide: /A record of text is a `keyvalue` field without\s+being told/,
+  },
+  {
     fact: "a resource's afterSave says where a save goes: the list, the record, or a function of the saved row",
     recipe: /afterSave: 'edit'/,
     guide: /Say another place with `afterSave`/,

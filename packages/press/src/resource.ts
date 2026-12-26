@@ -17,7 +17,7 @@ import { accepts, admitsNothing, IMAGE_TYPES, sizeOf } from './uploads.js'
 import { isBlueprint } from './forms/brand.js'
 import { english, format } from './admin/messages.js'
 import { claiming, isToken, keyIn, refusalOf } from './uploading.js'
-import { readerOf, valuesFrom } from './values.js'
+import { pairsOf, readerOf, valuesFrom } from './values.js'
 import type { PostedBlock } from './values.js'
 export { valuesFrom } from './values.js'
 import { decimalsOf, shifted } from './money.js'
@@ -187,6 +187,7 @@ export type FieldType =
   | 'custom'
   | 'secret'
   | 'money'
+  | 'keyvalue'
 
 /**
  * What a custom field's component is given. Its value is any JSON - an
@@ -1581,6 +1582,7 @@ type JsonSchema = {
   oneOf?: JsonSchema[]
   properties?: Record<string, JsonSchema>
   items?: JsonSchema
+  additionalProperties?: boolean | JsonSchema
   required?: string[]
   minimum?: number
   maximum?: number
@@ -1882,7 +1884,9 @@ function fieldsIn(schema: FormSchema, overrides: Overrides): Field[] {
                       ? 'datetime'
                       : types.includes('array') && typeOf(inner.items ?? {}).properties
                         ? 'list'
-                        : 'text'
+                        : isRecord(inner)
+                          ? 'keyvalue'
+                          : 'text'
 
         const numeric = types.includes('number') || types.includes('integer')
         // required_if:type,business: shown for a business, and required then.
@@ -1897,9 +1901,12 @@ function fieldsIn(schema: FormSchema, overrides: Overrides): Field[] {
               label: humanize(override?.relation ? name.replace(/_?[iI]d$/, '') : name),
               type,
               // Several picks are required only where the schema wants at least one: an empty array is an answer.
+              // So is an object with no pairs.
               required: multiple
                 ? (inner.minItems ?? 0) > 0
-                : (required.has(name) || conditional?.required === true) && !nullable,
+                : final === 'keyvalue'
+                  ? false
+                  : (required.has(name) || conditional?.required === true) && !nullable,
               ...(multiple ? { multiple: true } : {}),
               ...(conditional
                 ? {
@@ -1925,6 +1932,16 @@ function fieldsIn(schema: FormSchema, overrides: Overrides): Field[] {
         )
       }),
     ),
+  )
+}
+
+/** Any names, each with text: z.record(z.string(), z.string()). */
+function isRecord(json: JsonSchema): boolean {
+  return (
+    ([] as string[]).concat(json.type ?? []).includes('object') &&
+    !json.properties &&
+    typeof json.additionalProperties === 'object' &&
+    typeOf(json.additionalProperties).type === 'string'
   )
 }
 
@@ -2145,7 +2162,9 @@ async function checkBlocks(
         continue
       }
 
-      for (const [path, messages] of Object.entries(issuesToErrors(result.issues))) {
+      const inner = field.blocks?.find((candidate) => candidate.name === item.type)?.fields ?? []
+
+      for (const [path, messages] of Object.entries(onCustom(inner, issuesToErrors(result.issues)))) {
         errors[`${field.name}.${index}${path ? `.${path}` : ''}`] = messages
       }
     }
@@ -2274,19 +2293,35 @@ async function check<Schema extends FormSchema>(
 }
 
 /**
- * A custom field's refusals under its own name. The schema refuses a part of
- * the value - `content.root.props.title` - and the form has one control for
- * all of it, so the part's path goes in front of its message.
+ * A custom or keyvalue field's refusals under its own name, a list's rows'
+ * too. The schema refuses a part of the value - `content.root.props.title` -
+ * and the form has one control for all of it, so the part's path goes in
+ * front of its message.
  */
 function onCustom(fields: Field[], errors: Record<string, string[]>): Record<string, string[]> {
-  const custom = fields.filter((field) => field.type === 'custom').map((field) => field.name)
+  const whole = (field: Field) => field.type === 'custom' || field.type === 'keyvalue'
+  const custom = fields.filter(whole).map((field) => field.name)
+  const rows = new Map(
+    fields.flatMap((field): [string, string[]][] =>
+      field.type === 'list' ? [[field.name, field.blocks![0]!.fields.filter(whole).map((inner) => inner.name)]] : [],
+    ),
+  )
+  const ownerOf = (path: string): string | undefined => {
+    const own = custom.find((name) => path.startsWith(`${name}.`))
 
-  if (custom.length === 0) return errors
+    if (own) return own
+
+    const [list, at, inner, ...rest] = path.split('.')
+
+    return rest.length > 0 && rows.get(list!)?.includes(inner!) ? `${list}.${at}.${inner}` : undefined
+  }
+
+  if (custom.length === 0 && ![...rows.values()].some((names) => names.length > 0)) return errors
 
   const out: Record<string, string[]> = {}
 
   for (const [path, messages] of Object.entries(errors)) {
-    const owner = custom.find((name) => path.startsWith(`${name}.`))
+    const owner = ownerOf(path)
     const key = owner ?? path
     const said = owner ? messages.map((message) => `${path.slice(owner.length + 1)}: ${message}`) : messages
 
@@ -2335,7 +2370,7 @@ export interface ParseOptions {
   /** Filled with each file as it is stored, for discard() if the save that follows does not happen. */
   stored?: StoredUpload[]
   /** What a refused file, or a field required by its condition and left empty, is told, in the panel's words. English unless given. */
-  messages?: UploadWords & Pick<Messages, 'fillIn' | 'notAnOption' | 'alreadyChosen'>
+  messages?: UploadWords & Pick<Messages, 'fillIn' | 'notAnOption' | 'alreadyChosen' | 'pairUnnamed' | 'pairTwice'>
   /** The app's facts for the form's conditions, as it was drawn with them. */
   facts?: Facts
 }
@@ -2504,7 +2539,7 @@ function unmet(
   fields: Field[],
   form: FormData,
   prefix: string,
-  words: Pick<Messages, 'fillIn' | 'notAnOption' | 'alreadyChosen'>,
+  words: Pick<Messages, 'fillIn' | 'notAnOption' | 'alreadyChosen' | 'pairUnnamed' | 'pairTwice'>,
 ): Record<string, string[]> {
   const named = fields.map((field) => inBlock(field, prefix))
   const { read, off } = resolved(named, readerOf(named, form))
@@ -2537,6 +2572,18 @@ function unmet(
       }
     }
 
+    if (spec.type === 'keyvalue') {
+      const seen = new Set<string>()
+
+      // As an object the second would silently replace the first.
+      for (const [key, value] of pairsOf(field.name, form)) {
+        if (key === '') refused[field.name] = [format(words.pairUnnamed, { value })]
+        else if (seen.has(key)) refused[field.name] = [format(words.pairTwice, { key })]
+
+        seen.add(key)
+      }
+    }
+
     if (field.requiredWhen && holds(field.requiredWhen, read) && missing(field, form))
       refused[field.name] = [words.fillIn]
 
@@ -2553,6 +2600,8 @@ function unmet(
 function missing(field: Field, form: FormData): boolean {
   if (field.type === 'toggle') return !form.has(field.name)
   if (field.type === 'blocks' || field.type === 'list') return !form.has(`${field.name}.0.type`)
+
+  if (field.type === 'keyvalue') return pairsOf(field.name, form).length === 0
 
   return !form.getAll(field.name).some((entry) => (typeof entry === 'string' ? entry.trim() !== '' : entry.size > 0))
 }

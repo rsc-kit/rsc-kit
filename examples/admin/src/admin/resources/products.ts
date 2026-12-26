@@ -34,6 +34,8 @@ const form = z.object({
   description: z.string().max(500).optional(),
   photo: z.string().nullable().optional(),
   specs: z.array(z.object({ label: z.string().min(1, 'Name it'), value: z.string() })).optional(),
+  // Names and values of the editor's own: a keyvalue field, from the schema alone.
+  metadata: z.record(z.string(), z.string().max(200)).optional(),
   // A list field: rows press draws itself, each with these fields.
   tiers: z
     .array(

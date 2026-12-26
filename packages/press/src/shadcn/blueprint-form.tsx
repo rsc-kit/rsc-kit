@@ -172,7 +172,8 @@ function typed(fields: FormProps['fields'], data: Record<string, unknown>): Reco
       field.type === 'image' ||
       field.type === 'blocks' ||
       field.type === 'list' ||
-      field.type === 'custom'
+      field.type === 'custom' ||
+      field.type === 'keyvalue'
     )
       continue
     if (data[field.name] === undefined) continue

@@ -1,0 +1,124 @@
+---
+title: Double saves and bots
+description: Keep a payment or an order from being saved twice, and turn away automated posts.
+---
+
+A public form is posted twice by people on slow connections and posted at all by bots.
+
+## When a save must not happen twice
+
+Disable the button while the form is sending, and a second click does nothing:
+
+```tsx
+<button disabled={pending}>Pay</button>
+```
+
+That covers a double click. It can't cover a reply that is lost on the way
+back: the payment was saved, the visitor sees an error, and they press Pay
+again. A browser can also send a request again by itself when its connection
+drops. For most records a rare copy is one you delete. For a payment or an
+order, send an id with the form and let the database refuse the second one.
+
+Make the id when the form is sent, and keep it until the server answers:
+
+```tsx title="NewPayment.tsx"
+'use client'
+
+import { useRef } from 'react'
+import { Form, type FormFields } from '@rsc-kit/core/form'
+import { createPayment } from './actions'
+
+export function NewPayment() {
+  const sendId = useRef<string | null>(null)
+
+  async function pay(form: FormFields<'amount'>) {
+    sendId.current ??= crypto.randomUUID()
+    form.set('sendId', sendId.current)
+
+    const answer = await createPayment(form)
+    // Answered, so the next payment is a new one. A lost reply throws
+    // before this line, and pressing Pay again sends the same id.
+    if (!answer.serverError) sendId.current = null
+
+    return answer
+  }
+
+  return (
+    <Form action={pay}>
+      {({ pending, error, formError }) => (
+        <>
+          <input name="amount" inputMode="decimal" />
+          {error('amount') && <p>{error('amount')}</p>}
+          {formError && <p role="alert">{formError}</p>}
+          <button disabled={pending}>Pay</button>
+        </>
+      )}
+    </Form>
+  )
+}
+```
+
+Give the table a column for it, unique for each customer, and answer a second
+copy with the row the first one made:
+
+```ts title="actions.ts"
+'use server'
+
+export const createPayment = client
+  .input(z.object({ amount: z.coerce.number().positive(), sendId: z.uuid() }))
+  .handler(async ({ input, ctx }) => {
+    const [made] = await db
+      .insert(payments)
+      .values({ ...input, customerId: ctx.user.id })
+      .onConflictDoNothing({ target: [payments.customerId, payments.sendId] })
+      .returning()
+
+    return made ?? (await findPayment(ctx.user.id, input.sendId))
+  })
+```
+
+- **Let the database decide.** Looking for the id first and then inserting
+  leaves a gap that two requests at once both fit through. A unique index has
+  no gap.
+- **Do the rest once too.** Send the email or take stock only when `made` is
+  set. Give a payment provider the same id as its idempotency key.
+- **Show what was saved.** Someone who changes the amount before pressing Pay
+  again gets the first payment back, not a second one. Show the amount from the
+  answer, not the one typed.
+- **Not `useId`.** It is the same for every visitor, so the second customer's
+  payment would be taken for the first's. An id drawn into the page has the
+  same problem when the page is stored.
+- **It needs JavaScript**, since the browser makes the id. `crypto.randomUUID`
+  is there on `https` and on `localhost`.
+
+## Stopping bots
+
+Put `<Honeypot />` inside the form:
+
+```tsx
+import { Form } from '@rsc-kit/core/form'
+import { Honeypot } from '@rsc-kit/core/honeypot'
+
+<Form action={subscribe}>
+  <input name="email" type="email" />
+  <Honeypot />
+  <button>Subscribe</button>
+</Form>
+```
+
+It renders a field people never see. It is off screen, out of the tab order,
+hidden from screen readers and not autofilled. A bot that fills in every input
+fills that one too. Its post is answered as though it worked and dropped before
+the action runs, so the action never sees it and the bot learns nothing.
+
+- It works in any form that posts to a server action: `<Form>`, a plain
+  `<form action={…}>`, with JavaScript or without, and for an action of your
+  own or a press form. The check happens before the action runs.
+- The trap is taken out of the form either way, so the action sees only the
+  fields a person filled in.
+- The field is named `homepage`. `<Honeypot name="website" />` picks another
+  name, if the form has a real field called `homepage`. Forms without
+  `<Honeypot />` are not checked, so a `homepage` field elsewhere is ordinary.
+
+It stops the crudest spam, not a determined attacker. A form worth attacking
+wants a rate limit on its action as well: see [Rate limiting](/guides/rate-limiting/).

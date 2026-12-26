@@ -19,7 +19,6 @@ import type { Messages } from '../admin/messages.js'
 import { notAllowed, panelAt, signInAt } from '../admin/registry.js'
 import type { PanelHandle, PanelVisit } from '../admin/registry.js'
 import { refused } from './contract.js'
-import { builtInLimit } from './limit.js'
 import type { Attempt, AuthError, Done, SignInLimit, SignInSetup, Refused } from './contract.js'
 import { afterRegisterOf, landingOf, safeReturn, withTo } from './session.js'
 
@@ -62,13 +61,9 @@ function say(messages: Messages, answer: Refused, instead?: keyof Messages): nev
 }
 
 /** Refused with 429 when the app's limit says this attempt must wait. */
-async function limited(
-  panel: SignIn,
-  attempt: Omit<Attempt, 'ip'>,
-  limit: SignInLimit | undefined = panel.auth.limit,
-): Promise<Attempt> {
+async function limited(panel: SignIn, attempt: Omit<Attempt, 'ip'>): Promise<Attempt> {
   const asked: Attempt = { ...attempt, ip: requestClientIp() }
-  const seconds = limit ? await limit.attempt(asked) : 0
+  const seconds = (await panel.auth.limit?.attempt(asked)) ?? 0
 
   if (seconds > 0)
     refuse(format((await wordsOf(panel)).tooManyAttempts, { seconds: Math.ceil(seconds) }), undefined, {
@@ -450,10 +445,6 @@ export const removePasskey = securing
 
 // ── Confirming who someone is ──────────────────────────────────────────────
 
-// Counted even where the app set no signInLimit: Better Auth's limiter is on
-// its HTTP endpoints, and whoever guesses here is already signed in.
-const confirmLimit = builtInLimit()
-
 /** One try at saying who they are, counted, and cleared once it was right. */
 async function identified(
   panel: SignIn & Pick<PanelVisit, 'params'>,
@@ -461,8 +452,7 @@ async function identified(
   attempt: () => Done | Promise<Done>,
   instead?: keyof Messages,
 ): Promise<void> {
-  const limit = panel.auth.limit ?? confirmLimit
-  const counted = await limited(panel, { kind, email: (await panel.auth.user())?.email?.toLowerCase() ?? null }, limit)
+  const counted = await limited(panel, { kind, email: (await panel.auth.user())?.email?.toLowerCase() ?? null })
   const answer = await attempt()
 
   if (refused(answer)) {
@@ -471,7 +461,7 @@ async function identified(
     say(messages, answer, answer.error === 'passkey-failed' ? instead : undefined)
   }
 
-  await limit.succeeded?.(counted)
+  await panel.auth.limit?.succeeded?.(counted)
 }
 
 /** Their password, or a code: posted from the dialog an action's refusal opened. */

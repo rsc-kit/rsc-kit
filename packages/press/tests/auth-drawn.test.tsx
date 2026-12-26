@@ -115,6 +115,7 @@ describe('before the request is read', () => {
   }
   const panelWith = (path: string, more = {}) =>
     definePanel({
+      signInLimit: false,
       theme: { ...shadcn, Bare: ({ children }) => <main data-frame>{children}</main> },
       path,
       resources: [],

@@ -1343,11 +1343,13 @@ CSRF token (a cross-site POST is refused by Sec-Fetch-Site).
   definePanel({ auth, login: '/login' }) (how_to press-auth), or asks the app's
   login: definePanel({ authorize, user, signOut }).
 
-**RATE LIMITS**: import { limiter, rateLimited, visitorKey, type LimitStore } from
+**RATE LIMITS**: import { limiter, memoryStore, rateLimited, visitorKey, type LimitStore } from
 '@rsc-kit/core/rate-limit' - do NOT write a limiter, and do NOT install a library for one.
-  const messages = limiter({ name: 'contact', max: 5, windowMs: 60_000 })
+  const messages = limiter({ name: 'contact', max: 5, windowMs: 60_000, store })
   export const send = open.use(rateLimited(messages)).input(schema).handler(...)
   authed.use(rateLimited(invoices, ({ ctx }) => ctx.user.id))   // count by account
+store IS REQUIRED, no default: a limiter without one throws. export const store = memoryStore() in
+src/lib/rate-limit-store.ts for ONE server, imported by every limiter; several need one they share.
 name is part of the key: one per limiter. No key function counts by visitorKey(), the
 visitor's address (an IPv6 one by its /64); requestClientIp() is null when the server did not
 say; RSC_TRUST_FORWARDED=1 behind a balancer or Cloudflare, 2 behind both, or
@@ -1365,14 +1367,18 @@ over addresses), and calls
 reset(key) after a success, so only failures count. An API route
 answers 429 with Retry-After. BETTER AUTH'S rateLimit COVERS ONLY ITS
 /api/auth HANDLER: auth.api calls from an action are NOT counted - limit that
-action yourself. Counts live in this process's memory and restart with it. More than one process, or a
-window of hours: limiter({ ..., store }), the app's own LimitStore
+action yourself. memoryStore() is this process's memory and restarts with it. More than one process, or a
+window of hours: the app's own LimitStore
 (increment(key, windowMs) -> { count, resetAt: Date }, reset(key)). increment MUST BE ONE ATOMIC STEP,
 never read-then-write: on Redis an EVAL of INCR + PEXPIRE + PTTL; on Postgres one INSERT ... ON
 CONFLICT (key) DO UPDATE that restarts the count at 1 once reset_at has passed, RETURNING count,
 reset_at. ITS OWN TABLE, NEVER Better Auth's rateLimit table, which deletes rows older than its own
 longest window; and a src/commands file on a daily cron that deletes rows whose reset_at has passed,
-or it only grows. The guide has all of it in Drizzle. Floods: the CDN's rate limiting, not the app. Do NOT key on
+or it only grows. The guide has all of it in Drizzle.
+NEVER memoryStore() ON CLOUDFLARE WORKERS: it is one isolate's memory, no limit there (it warns). D1: the
+same one statement (ON CONFLICT ... RETURNING count, reset_at), import('cloudflare:workers') inside the
+method, never at the top; the guide has it. Leave RSC_TRUST_FORWARDED unset there. The Rate Limiting
+binding is not a LimitStore: yes/no only, approximate, per location, 10 or 60 s - never for a login. Floods: the CDN's rate limiting, not the app. Do NOT key on
 X-Forwarded-For yourself - the visitor writes it.
 
 **An action or a query** runs behind the middleware of the page it was called
@@ -3711,6 +3717,7 @@ export default panel.guest
 
 \`\`\`ts
 // src/admin/panel.ts
+import { memoryStore } from '@rsc-kit/core/rate-limit'
 import { definePanel } from '@rsc-kit/press/admin'
 import { shadcn } from '@rsc-kit/press/shadcn'
 import { auth } from '../lib/auth'
@@ -3718,6 +3725,7 @@ import { auth } from '../lib/auth'
 export const panel = definePanel({
   theme: shadcn,
   resources: [products],
+  signInLimit: { store: memoryStore() }, // REQUIRED with auth. One server; several, or Workers: a store they share
   auth,                 // THE betterAuth() INSTANCE ITSELF - no wrapper
   // login is ON with auth: /admin/login. login: '/login' mounts it at the site's; false is no login page
 })
@@ -3753,8 +3761,8 @@ GOTCHAS:
     passkeys            '/passkey/generate-authenticate-options', '/passkey/verify-authentication'
     register            '/sign-up/email'
     resetPassword       '/request-password-reset', '/reset-password'
-  With a signInLimit, one left open THROWS at definePanel naming each; without
-  one it is a console.warn. Keep '/sign-in/social' and the callback - OAuth
+  One left open THROWS at definePanel naming each; with signInLimit: false
+  it is a console.warn. Keep '/sign-in/social' and the callback - OAuth
   comes back through them.
 
 MORE PAGES, one line each, each OPTIONAL:
@@ -3832,14 +3840,15 @@ comes back as ?error= and is said over the login form in the panel's words
 oauthFailed) - never the raw code. Every form posts to a server action;
 only a passkey runs in the browser, loaded on click, with NO Better Auth
 client. Better Auth's own rate limiter does NOT count auth.api calls from
-actions - use signInLimit: true (press's own: 5 guesses a minute per account and
-address, 20 per account in 15 minutes, 3 registrations or resets a minute; in
-memory, or { store: { increment, reset } } shared by several servers; behind a
+actions, so signInLimit IS REQUIRED WITH auth, and definePanel throws without it:
+{ store: memoryStore() } for one server, { store } shared by several or on
+Workers (press's own limits: 5 guesses a minute per account and
+address, 20 per account in 15 minutes, 3 registrations or resets a minute; behind a
 proxy set RSC_TRUST_FORWARDED=1 or everyone shares one count), or limits of
 your own: { attempt: ({ kind, email, ip }) => secondsToWait,
 succeeded? } (a positive answer is a 429 with retryAfter - a real 429 response
 on a form posted before JavaScript, too; succeeded is told after a password,
-second step or passkey sign-in).
+second step or passkey sign-in), or false for none.
 
 A TEAM, ROLES, INVITATIONS (guide admin/team): NOT on by default, and nothing
 to prepare - a panel with one admin adds it later with no one signing in again.

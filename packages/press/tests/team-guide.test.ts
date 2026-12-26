@@ -136,7 +136,7 @@ test('a panel with users becomes a team: nobody signs in again, and only members
 
     return roles.includes('member') && (!ask || ask.operation === 'view')
   }
-  const panel = definePanel({ theme, path: '/admin', resources: [], auth, login: true, authorize })
+  const panel = definePanel({ signInLimit: false, theme, path: '/admin', resources: [], auth, login: true, authorize })
   const as = <T>(who: Headers, run: () => Promise<T>) =>
     withRequest(new Request('http://panel.test/admin', { headers: who }), () => withCache(run))
   const visit = (who: Headers) =>

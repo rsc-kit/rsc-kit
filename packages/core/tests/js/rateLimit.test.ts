@@ -22,7 +22,7 @@ function shared(): LimitStore & { keys: Set<string> } {
 
 describe('limiter', () => {
   test('lets max through a window, says how long to wait, and starts again', async () => {
-    const limit = limiter({ name: 'a', max: 2, windowMs: 60 })
+    const limit = limiter({ name: 'a', max: 2, windowMs: 60, store: memoryStore() })
 
     expect(await limit.attempt('ada')).toEqual({ allowed: true, retryAfter: 0 })
     expect((await limit.attempt('ada')).allowed).toBe(true)
@@ -34,7 +34,7 @@ describe('limiter', () => {
   })
 
   test('reset forgets one key', async () => {
-    const limit = limiter({ name: 'a', max: 1, windowMs: 60_000 })
+    const limit = limiter({ name: 'a', max: 1, windowMs: 60_000, store: memoryStore() })
 
     await Promise.all([limit.attempt('ada'), limit.attempt('bob')])
     await limit.reset('ada')
@@ -64,12 +64,39 @@ describe('limiter', () => {
     expect((await limit.attempt('one')).allowed).toBe(true)
   })
 
+  test('needs a store: counting in memory by default would hide where it does not hold', () => {
+    expect(() => limiter({ name: 'a', max: 1, windowMs: 1000 } as never)).toThrow('The limiter "a" needs a store')
+  })
+
+  test('memoryStore() says once, on a Worker, that it limits next to nothing', async () => {
+    const said: unknown[] = []
+    const { warn } = console
+    const { userAgent } = navigator
+    const store = memoryStore()
+
+    console.warn = (text) => void said.push(text)
+
+    try {
+      await store.increment('a', 1000)
+      expect(said).toEqual([])
+
+      Object.defineProperty(navigator, 'userAgent', { value: 'Cloudflare-Workers', configurable: true })
+      await store.increment('a', 1000)
+      await store.increment('a', 1000)
+    } finally {
+      console.warn = warn
+      Object.defineProperty(navigator, 'userAgent', { value: userAgent, configurable: true })
+    }
+
+    expect(said).toEqual([expect.stringContaining('many isolates')])
+  })
+
   test.each([
     { max: 0, windowMs: 1000 },
     { max: Number.NaN, windowMs: 1000 },
     { max: 5, windowMs: 0 },
   ])('%p is refused, since it would limit nothing or everyone', (given) => {
-    expect(() => limiter({ name: 'a', ...given })).toThrow('The limiter "a" needs a max')
+    expect(() => limiter({ name: 'a', ...given, store: memoryStore() })).toThrow('The limiter "a" needs a max')
   })
 })
 
@@ -84,7 +111,7 @@ describe('rateLimited', () => {
   test('refuses one over with a 429 and its wait, before the handler', async () => {
     let ran = 0
     const run = open
-      .use(rateLimited(limiter({ name: 'a', max: 1, windowMs: 3_600_000 }), by))
+      .use(rateLimited(limiter({ name: 'a', max: 1, windowMs: 3_600_000, store: memoryStore() }), by))
       .handler(async () => void ran++)
 
     await run()
@@ -96,7 +123,7 @@ describe('rateLimited', () => {
   })
 
   test('counts by the context, and says what it is told to', async () => {
-    const limit = limiter({ name: 'a', max: 1, windowMs: 60_000 })
+    const limit = limiter({ name: 'a', max: 1, windowMs: 60_000, store: memoryStore() })
     const as = (orgId: string) =>
       createActionClient()
         .use(({ next }) => next({ ctx: { orgId } }))

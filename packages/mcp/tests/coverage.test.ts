@@ -898,6 +898,16 @@ const FACTS: Fact[] = [
     guide: /### Picking several/,
   },
   {
+    fact: "options make a plain string or number field a select, and a text that may be empty says .default('')",
+    recipe: /OPTIONS: fields: \{ bank: \{ options[\s\S]*z\.string\(\)\.default\(''\)/,
+    guide: /A string or number field with `options` is a select/,
+  },
+  {
+    fact: 'an emptied field saves null when nullable, and is left out when only optional',
+    recipe: /EMPTY: a field left empty saves null when its schema is \.nullable\(\)/,
+    guide: /Use `\.nullable\(\)` for anything a person should be able to clear/,
+  },
+  {
     fact: "type: 'checkboxes' draws several choices as boxes, every one in sight with select all, and an option's group is its heading there and in selects",
     recipe: /CHECKBOXES: fields: \{ permissions: \{ type: 'checkboxes'[\s\S]*HEADINGS: an option's group/,
     guide: /type: 'checkboxes'[\s\S]*A box beside\s+each heading ticks that group/,

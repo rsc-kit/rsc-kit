@@ -87,7 +87,13 @@ export function valuesFrom(
       // A write-only field is never sent to the edit form, so one that comes
       // back empty from an edit was left alone, not emptied: it is left out,
       // required or not, and the save keeps what is stored.
-      if (value === null || (value === '' && (!field.required || (editing && field.writeOnly)))) return []
+      if (value === null) return []
+
+      // Emptied: null where the schema takes one, so an update can clear what
+      // was stored, and left out where it does not. A write-only field never
+      // showed what it holds, so an empty one says nothing about it.
+      if (value === '' && field.nullable && !field.writeOnly) return [[field.name, null]]
+      if (value === '' && (!field.required || (editing && field.writeOnly))) return []
 
       // A number field arrives as text. Converted here, so the schema says
       // z.number() and not z.coerce.number() - the same schema an API would

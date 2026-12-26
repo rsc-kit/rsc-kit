@@ -37,6 +37,21 @@ describe('a checkboxes field', () => {
     )
   })
 
+  test('takes its options from the field, for an array of any text', async () => {
+    const some = z.object({ days: z.array(z.string()).min(1) })
+    const fields = fieldsOf(some, { days: { type: 'checkboxes', options: ['mon', 'tue'] } })
+    const form = new FormData()
+
+    form.append('days', 'mon')
+    form.append('days', 'tue')
+
+    expect(fields[0]).toMatchObject({ type: 'checkboxes', multiple: true, required: true })
+    expect(await parse({ schema: some, fields }, form, { current: null })).toMatchObject({
+      ok: true,
+      values: { days: ['mon', 'tue'] },
+    })
+  })
+
   test('is saved as every box ticked', async () => {
     const form = new FormData()
 
@@ -147,6 +162,15 @@ describe('a checkboxes field', () => {
       expect(form.posted()).toEqual(['orders:read', 'orders:write', 'files:read'])
       await form.click(0)
       expect(form.posted()).toEqual([])
+
+      await form.close()
+    })
+
+    test('one option alone has no box over it', async () => {
+      const form = await drawn({ ...scopes(), options: [{ value: 'card', label: 'Card' }] }, ['card'])
+
+      expect(form.states()).toEqual(['true'])
+      expect(form.host.textContent).toBe('Card')
 
       await form.close()
     })

@@ -14,7 +14,7 @@ import { defineSettings } from '@rsc-kit/press'
 import * as z from 'zod'
 
 const form = z.object({
-  footer: z.string().trim().max(500),
+  footer: z.string().trim().max(500).default(''),
   termsDays: z.number().int().min(1).max(999),
 })
 

@@ -462,7 +462,7 @@ export interface Field {
   maxSize?: number
   /** Set by press on a file or image field whose storage has `presign`: the browser sends the file there as it is chosen. */
   direct?: boolean
-  /** The schema allows null: a file field that is emptied saves null, so the source clears it. */
+  /** The schema allows null: a field that is emptied saves null, so the source clears it. */
   nullable?: boolean
   /**
    * Shown only while the condition holds: { when: 'type', is: 'business' }.
@@ -2452,7 +2452,13 @@ function fieldsAs(json: JsonSchema | null, overrides: Overrides, vendor: string)
         ? partsOf(name, null, override, vendor, {})
         : withRows(
             withSchemas(
-              { name, label: humanize(name), type: 'text' as FieldType, required: true, ...applied(override) },
+              {
+                name,
+                label: humanize(name),
+                type: (override?.options ? 'select' : 'text') as FieldType,
+                required: true,
+                ...applied(override),
+              },
               override,
             ),
             null,
@@ -2466,12 +2472,14 @@ function fieldsAs(json: JsonSchema | null, overrides: Overrides, vendor: string)
   return Object.entries(json.properties).flatMap(([name, property]) => {
     const inner = typeOf(property)
     const override = overrides[name]
-    // An array of an enum, or of the ids a relation picks: a select of several.
+    // Options said here for a schema that only says text or a number: something to pick from all the same.
+    const picked = override?.options !== undefined && !([] as string[]).concat(inner.type ?? []).includes('boolean')
+    // An array of an enum, of what the options say, or of the ids a relation picks: a select of several.
     const item =
       ([] as string[]).concat(inner.type ?? []).includes('array') && inner.items && !typeOf(inner.items).properties
         ? typeOf(inner.items)
         : null
-    const multiple = item !== null && (item.enum !== undefined || override?.relation !== undefined)
+    const multiple = item !== null && (item.enum !== undefined || override?.relation !== undefined || picked)
     const of = multiple ? item! : inner
     const types = ([] as string[]).concat(of.type ?? [])
     const options = of.enum?.filter((option) => option !== null).map((option) => optionOf(String(option)))
@@ -2480,7 +2488,7 @@ function fieldsAs(json: JsonSchema | null, overrides: Overrides, vendor: string)
       ([] as string[]).concat(property.type ?? []).includes('null') ||
       ((property.anyOf ?? property.oneOf)?.some((option) => option.type === 'null') ?? false)
     const type: FieldType =
-      options || multiple
+      options || multiple || picked
         ? 'select'
         : types.includes('boolean')
           ? 'toggle'
@@ -2537,7 +2545,9 @@ function fieldsAs(json: JsonSchema | null, overrides: Overrides, vendor: string)
               : final === 'keyvalue'
                 ? false
                 : // With a default to go back to, None is not one of a select's answers.
-                  (required.has(name) || conditional?.required === true || (!!options && said(property) != null)) &&
+                  (required.has(name) ||
+                    conditional?.required === true ||
+                    ((!!options || picked) && said(property) != null)) &&
                   !nullable,
           ...(multiple ? { multiple: true } : {}),
           ...(visible ? { visible } : {}),

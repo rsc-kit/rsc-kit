@@ -4128,6 +4128,15 @@ each pick posted under the name, saved as the array, [] when none; required
 only with .min(1). categoryIds: z.array(z.number().int()) with { relation:
 'categories' } picks several rows, each checked as a single relation's id is;
 col.relation('categoryIds', 'categories') shows the titles joined.
+OPTIONS: fields: { bank: { options: ['ncb', { value, label }] } } makes a string
+or number field a select, and an array of strings a select of several: no type
+needed. A text that may be left empty is z.string().default(''): a plain
+z.string() is drawn required.
+EMPTY: a field left empty saves null when its schema is .nullable(), and is left
+out of the values when it is only .optional() - so an update keeps the old
+value. Use .nullable() for anything a person may clear. One a condition hides is
+always left out.
+
 CHECKBOXES: fields: { permissions: { type: 'checkboxes', options: [{ value,
 label, description?, group? }] } } draws an array of an enum (or a relation of
 50 rows or fewer) with every choice in sight and Select all, saved as the same

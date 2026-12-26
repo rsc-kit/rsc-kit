@@ -1,8 +1,6 @@
 ---
 title: Sign-in pages
 description: A panel's login, registration, password reset, two-factor and passkeys, drawn from your betterAuth() instance - or none, for a panel something else signs people in to.
-sidebar:
-  order: 5
 ---
 
 Hand a panel your `betterAuth()` instance as `auth`, and press draws its
@@ -78,7 +76,7 @@ export default panel.Login
 That is a panel behind an email and password login: a visitor not signed in is
 sent to `/admin/login` and back, a visitor signed in is sent from it to the
 panel, and the user menu shows who is signed in and signs them out. The
-groups are not in the url - see [Mounting it](/guides/admin/#mounting-it).
+groups are not in the url - see [Mounting it](/press/#mounting-it).
 
 Two things are easy to miss, and both fail where you cannot see them:
 
@@ -241,7 +239,7 @@ the panel an instance, the second only for passkeys.
   visitor lands on the panel instead.
 - `authorize` becomes signed in, then yours if you gave one - so
   `authorize: async () => (await currentUser())?.isAdmin === true` still
-  applies after. For roles and invitations, [add a team](/guides/admin/team/).
+  applies after. For roles and invitations, [add a team](/press/team/).
 - `user` defaults to the session's name, email and image, and `signOut` to
   Better Auth's, landing on the login page. Either may still be given.
 - The user menu links to the security page when the panel has passkeys or
@@ -293,8 +291,8 @@ export default async function middleware(params: Record<string, string | undefin
 
 `signOut` adds **Sign out** to the user menu. `login`, `register`,
 `resetPassword` and `signInLimit` belong to `auth`, and throw without it. See
-[Users and tenants](/guides/admin/tenants/) for all three options, and for
-[one policy for every resource](/guides/admin/tenants/#one-policy-for-every-resource),
+[Users and tenants](/press/tenants/) for all three options, and for
+[one policy for every resource](/press/tenants/#one-policy-for-every-resource),
 which works the same whoever signs people in.
 
 ## What each way in does
@@ -335,7 +333,7 @@ removed on the security page the same way.
 
 **Confirming it's you.** An action or a resource with `confirmIdentity` asks
 again for the password, a code or a passkey before it runs - see
-[Asking who they are first](/guides/admin/tables/#asking-who-they-are-first).
+[Asking who they are first](/press/tables/#asking-who-they-are-first).
 The tries are counted by the panel's [`signInLimit`](#limiting-attempts).
 
 ## Limiting attempts
@@ -425,22 +423,22 @@ too, as one made on the register page does.
 
 `shadcn` draws every page as a card: the heading, the passkey and provider
 buttons, then the form. To change the card and keep the forms, give the theme a
-`SignInPage` of your own - see [The sign-in card](/guides/admin/themes/#the-sign-in-card).
+`SignInPage` of your own - see [The sign-in card](/press/themes/#the-sign-in-card).
 
 A theme of your own draws the forms as six optional
 components, `SignIn`, `TwoFactorChallenge`, `SignUp`, `PasswordReset`,
 `Security` and `Profile`, each handed its actions already bound and the panel's words - see
-[Themes](/guides/admin/themes/). A panel with sign-in pages and a theme without
+[Themes](/press/themes/). A panel with sign-in pages and a theme without
 them throws when it is defined. Every message is in the panel's
-[messages](/guides/admin/translating/), so they translate with the rest.
+[messages](/press/translating/), so they translate with the rest.
 
 For a frame of your own around them - a two-column sign-in, a picture beside
 the form - replace the theme's `Bare` with one built on `BareProviders`, and
 for a provider's mark the theme's `ProviderIcon`. See
-[A sign-in frame of your own](/guides/admin/themes/#a-sign-in-frame-of-your-own).
+[A sign-in frame of your own](/press/themes/#a-sign-in-frame-of-your-own).
 
 To test them, `panel.act.signIn` posts each page's form - see
-[Testing its actions](/guides/admin/#signing-in).
+[Testing its actions](/press/#signing-in).
 
 ## How it works
 

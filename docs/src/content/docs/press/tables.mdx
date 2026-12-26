@@ -1,8 +1,6 @@
 ---
 title: Tables
 description: An admin resource's columns, filters, server or client tables, and bulk actions.
-sidebar:
-  order: 1
 ---
 
 A resource's `table` lists its columns. `col` is typed to the row, so a
@@ -28,10 +26,10 @@ filters: ['status'],
 | `col.badge(key)` | The value in a badge: a status, a role. An array has one each: tags. |
 | `col.boolean(key)` | A tick or a cross. |
 | `col.date(key)` | The day. |
-| `col.datetime(key)` | The day and the time, in the panel's [`timeZone`](/guides/admin/tenants/#each-tenants-time-zone). |
+| `col.datetime(key)` | The day and the time, in the panel's [`timeZone`](/press/tenants/#each-tenants-time-zone). |
 | `col.color(key)` | A swatch of the color beside its value: `#1d4ed8`. |
-| `col.image(key)` | The picture at the url it holds, small: what an [`image` field](/guides/admin/uploads/) saves. The first, for an array of them. |
-| `col.relation(key, resource)` | Another resource's title for the key it holds. See [Relations](/guides/admin/forms/#relations). |
+| `col.image(key)` | The picture at the url it holds, small: what an [`image` field](/press/uploads/) saves. The first, for an array of them. |
+| `col.relation(key, resource)` | Another resource's title for the key it holds. See [Relations](/press/forms/#relations). |
 
 Each one takes:
 
@@ -56,7 +54,7 @@ table: (col) => [
 ],
 ```
 
-The day is the one in the panel's [`timeZone`](/guides/admin/tenants/#each-tenants-time-zone),
+The day is the one in the panel's [`timeZone`](/press/tenants/#each-tenants-time-zone),
 or the server's.
 
 `.locale()` on a column wins over the resource's. Both are handed to the
@@ -129,7 +127,7 @@ filters: [
 
 - **`relation`** offers the related resource's rows, listed as the visitor
   (a tenant sees their own), and searches them when there are
-  [more than 50](/guides/admin/forms/#relations). It finds the resource from the field's
+  [more than 50](/press/forms/#relations). It finds the resource from the field's
   `relation`, a relation column, or `relation` on the filter. The source is
   told the chosen key in `filters`, like an enum's value.
 - **`select`** with `options` is for a column no form names. A read-only
@@ -144,7 +142,7 @@ filters: [
 
   For a column that holds an instant, `daysIn` turns those days into the first
   moment of the range and the first one after it, in
-  [the panel's zone](/guides/admin/tenants/#each-tenants-time-zone):
+  [the panel's zone](/press/tenants/#each-tenants-time-zone):
 
   ```ts
   import { daysIn } from '@rsc-kit/press'
@@ -250,7 +248,7 @@ its form is what asks, and its button is drawn as a destructive one.
 `icon` is drawn before the label, there and on a bulk or resource action's
 button. Without one the label lines up with the menu's others.
 
-They are on the [record's page](/guides/admin/records/#actions-on-the-page)
+They are on the [record's page](/press/records/#actions-on-the-page)
 too, beside its heading.
 
 A `readOnly` resource may have row actions: an action is not an edit, so a
@@ -296,7 +294,7 @@ The sheet can show the row it acts on, and start from its values:
 `describe` is drawn under the sheet's title, and `values` fill its form. Both
 are asked as the table is drawn, once for each row the action is offered on,
 and run where the source does - so keep them to what the row already holds.
-A [field you draw yourself](/guides/admin/forms/#a-field-you-draw-yourself)
+A [field you draw yourself](/press/forms/#a-field-you-draw-yourself)
 in the sheet is handed the description as `about`: a reply box that drafts
 with AI knows what it is replying to.
 
@@ -319,7 +317,7 @@ its own customer's cards:
 The cards are asked for as the sheet opens, and a card of another customer
 posted by hand is refused under the field. Each column is a filter the related
 resource declares, as for any
-[`only`](/guides/admin/forms/#only-some-of-the-rows).
+[`only`](/press/forms/#only-some-of-the-rows).
 
 ## Resource actions and export
 
@@ -398,7 +396,7 @@ form is sent as it was filled in. They are not asked again for ten minutes, nor
 within ten minutes of signing in. One with none of the three, having signed in
 through a provider, is sent to sign in again and comes back to the page.
 
-The panel needs [`auth`](/guides/admin/sign-in/), and the confirmation is a cookie
+The panel needs [`auth`](/press/sign-in/), and the confirmation is a cookie
 signed with [`RSC_SIGNING_SECRET`](/hosts/deployment/secrets/), so set that in
 production. The question comes after `can`, `when` and the form's own errors.
 Without JavaScript there is no dialog: the page says to sign in again.
@@ -429,7 +427,7 @@ It opens a dialog with a copy button beside each value, which stays until the
 visitor says they have copied it. The toast says what `done` says, as usual.
 
 A source's `create` or `update` spreads it into the row it returns, and the
-visitor goes on to the list, or [wherever the save goes](/guides/admin/forms/#after-a-save),
+visitor goes on to the list, or [wherever the save goes](/press/forms/#after-a-save),
 once the dialog is closed:
 
 ```ts
@@ -441,7 +439,7 @@ async create(values) {
 ```
 
 The value is in the answer to that one request. It is not in the toast's
-cookie, a url, or what a [plugin](/guides/admin-plugins/) is told. Store its hash,
+cookie, a url, or what a [plugin](/press/plugins/) is told. Store its hash,
 and a few last characters to list it by. The dialog needs JavaScript: a form
 posted without it does its work and shows nothing.
 
@@ -553,7 +551,7 @@ An edit page they may not use is a 404, and so is the new page.
 
 `update` and `delete` are handed the record second, so a sent invoice may be
 closed to someone who edits drafts: see
-[Permission for one record](/guides/admin/records/#permission-for-one-record).
+[Permission for one record](/press/records/#permission-for-one-record).
 
 Hiding a button is not the guard. Every save, delete and bulk action asks again
 when it runs and is refused if the answer is no, so a request sent without the
@@ -625,7 +623,7 @@ export const products = defineResource<Product>()({
 
 The resources with no group come first, under the panel's title, and the
 headings follow in the order they first appear in `resources`. A
-[link of your own](/guides/admin/#pages-of-your-own) takes a `group` too.
+[link of your own](/press/#pages-of-your-own) takes a `group` too.
 
 ### Out of the sidebar
 
@@ -641,6 +639,6 @@ export const prices = defineResource<Price>()({
 })
 ```
 
-Its pages are still there, for a [related list](/guides/admin/records/#the-records-that-name-it)
+Its pages are still there, for a [related list](/press/records/#the-records-that-name-it)
 or a link of yours to open. It hides nothing: say who may see them with
-[`can` or `authorize`](/guides/admin/records/#permission-for-one-record).
+[`can` or `authorize`](/press/records/#permission-for-one-record).

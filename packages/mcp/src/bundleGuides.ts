@@ -76,11 +76,19 @@ export function toMarkdown(mdx: string, repoRoot: string): { entry: Omit<GuideEn
   }
 }
 
+function slugOf(dir: string, page: string): string {
+  if (basename(dir) !== 'press') return page
+
+  return page === 'index' ? 'press' : `press-${page}`
+}
+
 /**
  * Every page under each of `from`, written as markdown into `into`, with an
  * index. The top-level pages - installation, coming from Next - and the
  * guides land in one flat list, because a slug is what an agent asks for and
- * which directory the site keeps it in is not its concern.
+ * which directory the site keeps it in is not its concern. Press's are the
+ * exception: it has a `forms` too, so its pages are `press-forms` and its first
+ * one `press`.
  */
 export function bundleGuides(from: string | string[], into: string, repoRoot: string): GuideEntry[] {
   rmSync(into, { recursive: true, force: true })
@@ -92,7 +100,7 @@ export function bundleGuides(from: string | string[], into: string, repoRoot: st
     for (const file of readdirSync(dir)
       .filter((f) => f.endsWith('.mdx'))
       .sort()) {
-      const slug = basename(file, '.mdx')
+      const slug = slugOf(dir, basename(file, '.mdx'))
       const { entry, body } = toMarkdown(readFileSync(join(dir, file), 'utf-8'), repoRoot)
 
       writeFileSync(join(into, `${slug}.md`), body)
@@ -134,7 +142,9 @@ export function readGuide(slug: string): string {
 
   if (!dir) return `No guides are bundled in this install. This one is at https://docs.rsc-kit.dev/guides/${slug}.`
 
-  const file = join(dir, `${basename(slug)}.md`)
+  // A url's path names a guide too: guides/forms, press/forms.
+  const press = /^\/?press\/([\w-]+)\/?$/.exec(slug)
+  const file = join(dir, `${press ? `press-${press[1]}` : basename(slug)}.md`)
 
   if (!existsSync(file)) return `No guide called "${slug}". list_guides has the names.`
 

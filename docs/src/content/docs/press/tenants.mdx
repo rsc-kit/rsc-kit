@@ -1,12 +1,10 @@
 ---
 title: Users and tenants
 description: Who may use an admin panel, and whose records it shows - the app's own login, a team switcher, and a source per tenant.
-sidebar:
-  order: 4
 ---
 
 A panel asks the app who is signed in - or, with `auth`, draws its own
-[sign-in pages](/guides/admin/sign-in/) on Better Auth. Without it, it asks
+[sign-in pages](/press/sign-in/) on Better Auth. Without it, it asks
 the app's:
 
 ```ts title="src/admin/panel.ts"
@@ -59,7 +57,7 @@ from one team to the next:
 return !ask || may(await roleIn(ask.tenant!.id), ask)
 ```
 
-It is asked first, and a resource's own [`can`](/guides/admin/tables/) after,
+It is asked first, and a resource's own [`can`](/press/tables/) after,
 so either can refuse. Each question is asked once a request. An `authorize`
 that takes no second argument answers the same for both, so nothing changes
 for one written before. A relation still shows the titles and choices of a
@@ -182,7 +180,7 @@ say otherwise. An `authorize` on `register` or `profile` is asked after.
 With a `form`, an `organization` or an `authorize`, the panel throws unless
 `/organization/create` and `/organization/update` are in `disabledPaths`:
 Better Auth would otherwise take them over HTTP, past your form. For inviting
-people, see [Add a team](/guides/admin/team/#4-invite-people).
+people, see [Add a team](/press/team/#4-invite-people).
 
 The rest of this page is for tenants of your own.
 
@@ -363,7 +361,7 @@ too. When it answers nothing, the zone is the server's: `TZ`, else UTC.
 - A date and time field is typed and shown in it, and saved as the instant.
 - A date column shows the day an instant falls on in it.
 - Each source is handed it as `context.timeZone`, since a
-  [date range](/guides/admin/tables/#filtering-by-a-field)'s days are that
+  [date range](/press/tables/#filtering-by-a-field)'s days are that
   zone's.
 
 A day with no time, `2026-12-01`, is that day in any zone. Have your database

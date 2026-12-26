@@ -37,7 +37,7 @@ export function pressFlags(flags: Flags): Flags {
   if (refused) {
     throw new Error(
       `--press is a whole app, on SQLite, Better Auth, Tailwind and Zod, for Bun or Node: it cannot take ${refused}. ` +
-        'To add a panel to an app of your own, see https://docs.rsc-kit.dev/guides/admin/',
+        'To add a panel to an app of your own, see https://docs.rsc-kit.dev/press/',
     )
   }
 

@@ -1,13 +1,11 @@
 ---
 title: Pages from blocks
 description: Landing pages, an about page, a pricing page - built in the admin panel from the app's own blocks, live on the next visit.
-sidebar:
-  order: 25
 ---
 
-`@rsc-kit/press/pages` lets an editor build pages in the [admin panel](/guides/admin/)
+`@rsc-kit/press/pages` lets an editor build pages in the [admin panel](/press/)
 from blocks the app defines: a hero, a feature grid, a call to action, a
-[blueprint's form](/guides/blueprints/). One catch-all route serves them. The
+[blueprint's form](/press/blueprints/). One catch-all route serves them. The
 blocks are the app's code and look like the rest of the site; what is on a
 page, and in what order, is the editor's.
 
@@ -51,8 +49,8 @@ export const hero = defineBlock({
 - `name` is what it is saved as: lowercase letters, digits and dashes.
 - `label` is what an editor picks it by. It is made from the name unless said.
 - `form` is any Standard Schema, and `fields` sets what it cannot say, as a
-  [resource's form](/guides/admin/forms/#the-form-is-any-standard-schema) does.
-  That includes [fields that depend on others](/guides/blueprints/#fields-that-depend-on-others),
+  [resource's form](/press/forms/#the-form-is-any-standard-schema) does.
+  That includes [fields that depend on others](/press/blueprints/#fields-that-depend-on-others),
   which read the fields of the same block:
 
   ```ts
@@ -342,7 +340,7 @@ and duplicate one to start a new page.
 
 ## Where pages are kept
 
-`source` is a [data source](/guides/admin/data-sources/) of rows shaped
+`source` is a [data source](/press/data-sources/) of rows shaped
 `{ id, title, slug, description?, published, blocks }`. `blocks` is a list of
 `{ type, data }`, a JSON column in a database.
 

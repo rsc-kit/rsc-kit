@@ -121,6 +121,6 @@ The last two are optional. A table's relation column shows the title of each rel
 
 - `authorize` asks the app's own auth, on every page and every save, delete and switch. A refusal is a 404. `user` and `signOut` fill the sidebar's footer.
 - `tenancy: { tenants, current, switch }` adds a team switcher, and every data source call is told `{ tenant }`. A tenant that is not the visitor's is refused.
-- `plugins: [auditLog()]` adds resources, dashboard widgets and a reaction to every change. Writing, publishing and selling one: [Admin plugins](https://rsc-kit.dev/guides/admin-plugins/).
+- `plugins: [auditLog()]` adds resources, dashboard widgets and a reaction to every change. Writing, publishing and selling one: [Admin plugins](https://rsc-kit.dev/press/plugins/).
 
-The shadcn theme needs Tailwind v4 and shadcn, and `@import "@rsc-kit/press/shadcn.css";` in the app's stylesheet. The full guide is [Admin panels](https://rsc-kit.dev/guides/admin/), and `examples/admin` is a panel over a per-team catalogue, a client-mode table and a REST API.
+The shadcn theme needs Tailwind v4 and shadcn, and `@import "@rsc-kit/press/shadcn.css";` in the app's stylesheet. The full guide is [Admin panels](https://rsc-kit.dev/press/), and `examples/admin` is a panel over a per-team catalogue, a client-mode table and a REST API.

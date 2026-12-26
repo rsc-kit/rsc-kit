@@ -102,16 +102,6 @@ const nimbusConfig = defineNimbusConfig({
               { label: 'Working with an AI agent', link: '/guides/mcp' },
             ],
           },
-          {
-            label: 'Press: admin panels and forms',
-            collapsed: true,
-            items: [
-              { label: 'Admin panels', collapsed: true, autogenerate: { directory: 'guides/admin' } },
-              { label: 'Admin plugins', link: '/guides/admin-plugins' },
-              { label: 'Blueprints', link: '/guides/blueprints' },
-              { label: 'Pages from blocks', link: '/guides/pages' },
-            ],
-          },
         ],
       },
       {
@@ -124,6 +114,48 @@ const nimbusConfig = defineNimbusConfig({
         ],
       },
       { label: 'Reference', autogenerate: { directory: 'reference' } },
+      // The other product. Its pages show this group alone and every other
+      // page shows the rest: see src/lib/products.ts.
+      {
+        label: 'Press',
+        items: [
+          { label: 'Getting started', link: '/press' },
+          {
+            label: 'Resources',
+            items: [
+              { label: 'Tables', link: '/press/tables' },
+              { label: 'Forms', link: '/press/forms' },
+              { label: "A record's page", link: '/press/records' },
+              { label: 'Data sources', link: '/press/data-sources' },
+              { label: 'Files and images', link: '/press/uploads' },
+              { label: 'Settings', link: '/press/settings' },
+            ],
+          },
+          {
+            label: 'People',
+            items: [
+              { label: 'Users and tenants', link: '/press/tenants' },
+              { label: 'Sign-in pages', link: '/press/sign-in' },
+              { label: 'Add a team', link: '/press/team' },
+            ],
+          },
+          {
+            label: 'Make it yours',
+            items: [
+              { label: 'Themes', link: '/press/themes' },
+              { label: 'Translating', link: '/press/translating' },
+              { label: 'Plugins', link: '/press/plugins' },
+            ],
+          },
+          {
+            label: 'Outside the panel',
+            items: [
+              { label: 'Blueprints', link: '/press/blueprints' },
+              { label: 'Pages from blocks', link: '/press/pages' },
+            ],
+          },
+        ],
+      },
     ],
   },
 })

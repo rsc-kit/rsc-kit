@@ -1,12 +1,10 @@
 ---
 title: Admin plugins
 description: Adding to an @rsc-kit/press panel from a package, or from a plugin installed while the panel runs - writing one, publishing it and selling it.
-sidebar:
-  order: 23
 ---
 
 A plugin adds resources, dashboard widgets and a reaction to every save and
-delete to an [admin panel](/guides/admin/), without changing its code:
+delete to an [admin panel](/press/), without changing its code:
 
 ```ts title="src/admin/panel.ts"
 import { auditLog } from 'rsc-kit-admin-audit-log'
@@ -79,7 +77,7 @@ an app writes `plugins: [auditLog({ keep: 500 })]`.
   not the plugin's audience. Do slow work (an email, a webhook) without making
   the save wait on it.
 - **`change.values`** is what was saved, without the fields the form marks
-  [`writeOnly`](/guides/admin/forms/): a plugin is told a user changed, not
+  [`writeOnly`](/press/forms/): a plugin is told a user changed, not
   the password they were given.
 - **`change.tenant`** is whose record it was, in a panel with tenants. Keep
   what you store split by it.
@@ -121,7 +119,7 @@ export { POST } from 'your-plugin/webhook'
 
 The page is under the panel's folder, so the panel's layout draws the sidebar
 around it and its middleware guards it, as for any of the app's
-[pages of its own](/guides/admin/#pages-of-your-own). The plugin links to it
+[pages of its own](/press/#pages-of-your-own). The plugin links to it
 with `nav`, and says which press it was written for with `press`:
 
 ```ts title="your-plugin/src/index.ts"

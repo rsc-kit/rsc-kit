@@ -258,7 +258,7 @@ export default function Page() {
         <Cell
           size="wide"
           title="An admin panel, from a list of resources"
-          href={`${DOCS}/guides/admin`}
+          href={`${DOCS}/press`}
           proof={<PanelPicture />}
         >
           Press gives you tables, forms, sign-in, roles, teams, uploads and dashboards over any database or API, drawn

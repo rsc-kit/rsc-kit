@@ -124,6 +124,52 @@ describe('the dev server starts again', () => {
     expect(server.restarts).toBe(0)
   })
 
+  // Each is read once, as the server starts: added to a page that was there, it did nothing.
+  test.each([
+    'export const params = schema',
+    'export const refreshOn = () => []',
+    'export { names as refreshOn }',
+    "export const metadata = { title: 'Hi' }",
+    'export async function generateStaticParams() { return [] }',
+    'export const revalidate = 60',
+  ])('when a page that was there says %s', (line) => {
+    const page = join(root, 'src/app/page.tsx')
+
+    writeFileSync(page, `const names = () => []\n${line}\nexport default function P() { return <main>hi</main> }\n`)
+    server.emit('change', page)
+    expect(server.restarts).toBe(1)
+
+    // And once: the next save of the same exports is an ordinary edit.
+    server.emit('change', page)
+    expect(server.restarts).toBe(1)
+  })
+
+  test('when a route.ts answers one more method', async () => {
+    const route = join(root, 'src/app/api/orders/route.ts')
+
+    mkdirSync(join(root, 'src/app/api/orders'), { recursive: true })
+    writeFileSync(route, 'export const GET = () => new Response()\n')
+    server = await serve()
+    writeFileSync(route, 'export const GET = () => new Response("edited")\n')
+    server.emit('change', route)
+    expect(server.restarts).toBe(0)
+
+    writeFileSync(route, 'export const GET = () => new Response()\nexport const POST = GET\n')
+    server.emit('change', route)
+    expect(server.restarts).toBe(1)
+  })
+
+  test('not in the middle of an edit that does not parse, or for an export nothing reads', () => {
+    const page = join(root, 'src/app/page.tsx')
+
+    writeFileSync(page, 'export const params = \nexport default function P( {')
+    server.emit('change', page)
+    writeFileSync(page, 'export const size = 4\nexport default function P() { return <main>hi</main> }\n')
+    server.emit('change', page)
+
+    expect(server.restarts).toBe(0)
+  })
+
   test('not for any other file at the project root', () => {
     server.emit('change', join(root, 'package.json'))
     server.emit('add', join(root, 'notes.json'))

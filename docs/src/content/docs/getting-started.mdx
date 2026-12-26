@@ -27,7 +27,7 @@ npm run start       # runs .output/server/index.mjs
 | --- | --- |
 | a client component | Fast Refresh — the code updates and its state survives |
 | a page or layout | the payload is re-fetched and the tree re-rendered |
-| adding or deleting a page | the server restarts to pick up the new route table |
+| adding or deleting a page, or an export such as `metadata` or `params` on one | the server restarts to pick up the new route table |
 
 The browser never holds a server component, so Vite cannot hot-swap it. Instead
 the client re-fetches the page — which remounts any client component below, so

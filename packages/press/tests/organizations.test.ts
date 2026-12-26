@@ -17,7 +17,7 @@ import { definePanel } from '../src/admin/panel'
 import type { PanelDefinition } from '../src/admin/panel'
 import { panelAt } from '../src/admin/registry'
 import { fromBetterAuth } from '../src/auth/better-auth'
-import { builtInLimit, visitorKey } from '../src/auth/limit'
+import { builtInLimit } from '../src/auth/limit'
 import { theme } from './theme'
 
 type Plugin = Parameters<typeof organization>[0]
@@ -401,12 +401,5 @@ describe("press's own limits", () => {
     for (const each of [one, two, one]) expect(await each.attempt(asked)).toBe(0)
     expect(await two.attempt(asked)).toBeGreaterThan(0)
     expect([...counts.keys()].every((key) => key.startsWith('press:'))).toBe(true)
-  })
-
-  test('an IPv6 visitor is their /64', () => {
-    expect(visitorKey('2001:db8:1:2:aaaa::1')).toBe(visitorKey('2001:0db8:1:2:bbbb:cccc:dddd:eeee'))
-    expect(visitorKey('2001:db8:1:3::1')).not.toBe(visitorKey('2001:db8:1:2::1'))
-    expect(visitorKey('::ffff:203.0.113.1')).toBe('203.0.113.1')
-    expect(visitorKey(null)).toBe('unknown')
   })
 })

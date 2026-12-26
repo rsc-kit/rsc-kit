@@ -23,7 +23,7 @@
 import { validateWith, type StandardSchemaV1 } from './js/standardSchema.js'
 import { decodeFormData } from './js/formEncoding.js'
 import { markQuery, QueryValidationError, type QueryOptions } from './query.js'
-import { LIMITED } from './actionLimit.js'
+import { COUNTS_ONLY, LIMITED } from './actionLimit.js'
 import { isRedirectSignal } from './redirectDigest.js'
 import { isNotFoundSignal } from './notFound.js'
 import { checkedFields, checkingOnly } from './request.js'
@@ -310,7 +310,7 @@ export function limitOf(result: unknown): number | null | undefined {
  * Mark a result refused with a 429 as a rate limit, for the host to answer
  * with a 429 and its Retry-After.
  */
-export function limited<R extends object>(result: R, error: ActionRefusal): R {
+function markRateLimited<R extends object>(result: R, error: ActionRefusal): R {
   if (error.refusalStatus !== 429) return result
 
   return Object.defineProperty(result, LIMITED, { value: error.retryAfter ?? null })
@@ -478,7 +478,7 @@ export interface ActionBuilder<
   /**
    * Add a step, and whatever context it contributes. An action built from a
    * client with at least one step is `guarded`: something checks who is
-   * calling before the body runs.
+   * calling before the body runs. A `rateLimited()` step doesn't count as one.
    */
   use<Extra extends Record<string, unknown> = Record<string, never>>(
     middleware: (args: {
@@ -693,7 +693,12 @@ export function createActionClient(options: ActionClientOptions = {}): ActionBui
      * Run the middleware, outermost first, then `end` with the context they
      * built. The checks a probe runs alone, and the run a call makes.
      */
-    const chain = async (args: unknown, input: unknown, end: (ctx: Ctx) => Promise<unknown>): Promise<unknown> => {
+    const chain = async (
+      args: unknown,
+      input: unknown,
+      end: (ctx: Ctx) => Promise<unknown>,
+      steps = middlewares,
+    ): Promise<unknown> => {
       // Composed inside-out so the first `use` is the outermost — it sees the
       // others run, which is what makes timing and cleanup possible rather
       // than only checks.
@@ -701,7 +706,7 @@ export function createActionClient(options: ActionClientOptions = {}): ActionBui
       let index = 0
 
       const run = async (): Promise<unknown> => {
-        const middleware = middlewares[index++]
+        const middleware = steps[index++]
 
         if (!middleware) return await end(ctx)
 
@@ -808,7 +813,7 @@ export function createActionClient(options: ActionClientOptions = {}): ActionBui
      */
     const probe = async (): Promise<ProbeOutcome> => {
       try {
-        await chain(undefined, undefined, async () => undefined)
+        await chain(undefined, undefined, async () => undefined, checks)
 
         return 'passed'
       } catch (error) {
@@ -820,12 +825,16 @@ export function createActionClient(options: ActionClientOptions = {}): ActionBui
       }
     }
 
+    // A rate limit says how often, not who: it is not a check, and a probe
+    // neither spends an attempt nor takes a full window for a refusal.
+    const checks = middlewares.filter((step) => !(step as unknown as Record<symbol, unknown>)[COUNTS_ONLY])
+
     /** What every function this builder makes carries - see ActionStanding. */
     const declare = <F extends Function>(fn: F): F => {
       markClientBuilt(fn)
 
       if (isPublic) Object.defineProperty(fn, PUBLIC_MARK, { value: true })
-      else if (middlewares.length > 0) Object.defineProperty(fn, GUARDED_MARK, { value: true })
+      else if (checks.length > 0) Object.defineProperty(fn, GUARDED_MARK, { value: true })
 
       if (argsSchema) Object.defineProperty(fn, ARGS_MARK, { value: true })
       if (schema) Object.defineProperty(fn, INPUT_MARK, { value: true })
@@ -904,7 +913,7 @@ export function createActionClient(options: ActionClientOptions = {}): ActionBui
             if (isActionRefusal(error)) {
               const refused = await refusalResult(error)
 
-              return limited(
+              return markRateLimited(
                 refused instanceof Error ? { serverError: report(refused) } : refused,
                 error,
               ) as ActionResult<never>

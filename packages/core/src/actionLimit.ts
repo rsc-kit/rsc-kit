@@ -17,3 +17,6 @@ export function limitedAs<R extends object>(wrapper: R, result: unknown): R {
 
   return limit === undefined ? wrapper : Object.defineProperty(wrapper, LIMITED, { value: limit })
 }
+
+/** On a client's step that counts calls and checks nobody: see rateLimited(). */
+export const COUNTS_ONLY = Symbol.for('@rsc-kit/core.action-counts-only')

@@ -47,7 +47,7 @@ export function valuesFrom(
   around: (name: string) => unknown = () => undefined,
 ): Record<string, unknown> {
   const raw = readerOf(target.fields, form)
-  const { off } = resolved(target.fields, raw)
+  const { off } = resolved(target.fields, raw, had)
 
   /** What a field holds now: posted, or the record's where this form cannot change it. */
   const now = (name: string) => (off.has(name) ? null : form.get(name)) ?? had(name)

@@ -52,12 +52,18 @@ describe('what a new form starts with', () => {
     expect(startsOf(schema, fields)).toEqual({ on: '2026-12-26' })
   })
 
-  test('a list starts with the rows it wants, each on its own defaults', () => {
+  test('a list has the rows it wants to open with, each on its own defaults, unless it has a default', () => {
     const price = z.object({ amount: z.number(), currency: z.enum(['jmd', 'usd']).default('jmd') })
+    const schema = z.object({
+      prices: z.array(price).min(2),
+      maybe: z.array(price).min(1).optional(),
+      any: z.array(price),
+    })
+    const fields = rowsStarted(schema, fieldsOf(schema))
 
-    expect(
-      starts(z.object({ prices: z.array(price).min(2), maybe: z.array(price).min(1).optional(), any: z.array(price) })),
-    ).toEqual({ prices: [{ currency: 'jmd' }, { currency: 'jmd' }] })
+    expect(fields.map(({ rows }) => rows)).toEqual([2, 1, undefined])
+    expect(fields[0]!.blocks![0]!.start).toEqual({ currency: 'jmd' })
+    expect(starts(schema)).toEqual({})
     expect(
       starts(
         z.object({
@@ -70,26 +76,6 @@ describe('what a new form starts with', () => {
     ).toEqual({
       prices: [{ amount: 5, currency: 'usd' }],
     })
-  })
-
-  test('a list required only sometimes starts with its rows when it is', () => {
-    const schema = z.object({
-      kind: z.enum(['one', 'many']).default('many'),
-      items: z
-        .array(z.object({ quantity: z.number().default(1) }))
-        .min(1)
-        .optional(),
-    })
-    const started = (required: Condition) => {
-      const fields = fieldsOf(schema, { items: { required } })
-
-      return startsOf(schema, rowsStarted(schema, fields)).items
-    }
-
-    expect(started({ editing: false })).toEqual([{ quantity: 1 }])
-    expect(started({ when: 'kind', is: 'many' })).toEqual([{ quantity: 1 }])
-    expect(started({ when: 'kind', is: 'one' })).toBeUndefined()
-    expect(started({ editing: true })).toBeUndefined()
   })
 
   test("an object's, unless the object may be absent, which would no longer be", () => {
@@ -264,7 +250,6 @@ describe('in a panel', () => {
     expect((await open(panel.Create, '/products/new', { resource: 'products' })).form!.values).toEqual({
       active: true,
       code: 'NEW',
-      prices: [{ amount: 5 }],
     })
   })
 
@@ -295,7 +280,7 @@ describe('in a panel', () => {
     const { panel, open } = shop()
     const { buttons, table } = await open(panel.Index, '/products', { resource: 'products' }, { dir: 'asc', page: 1 })
 
-    expect(buttons!.create!.quick!.start).toMatchObject({ active: true, prices: [{ amount: 5 }] })
+    expect(buttons!.create!.quick!.start).toMatchObject({ active: true })
     expect(table!.rowActions!.actions[0]!.start).toEqual({ notify: true })
   })
 })

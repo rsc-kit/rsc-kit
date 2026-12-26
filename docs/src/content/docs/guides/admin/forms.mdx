@@ -131,8 +131,9 @@ form: z.object({
 - A row just [added to a list](#rows-of-the-same-fields) starts on its own
   defaults, and so do a block, an action's input, a form in a sheet and a
   [blueprint's](/guides/blueprints/) form that creates.
-- A list the form requires, `.min(1)`, starts with as many rows as it wants. One
-  required under a condition does when the condition holds as the form opens.
+- A list the form requires, `.min(1)`, opens with as many rows as it wants, and
+  so does an edit of a record that has none. One required under a condition gets
+  them when the condition comes to hold.
 - An edit shows the record, never a default. A
   [duplicate](#duplicating-a-record) starts on one only in the fields `except`
   leaves out.
@@ -224,6 +225,7 @@ form: z.object({
 ```
 
 It is saved as the array, in order: `['Free delivery', 'Two-year warranty']`.
+One that must hold something opens with an empty line to type in.
 One left empty is dropped, and with none it is `[]`, which `.min(1)` refuses.
 A refused text is quoted in the message under the field. The button's label is
 `messages.addLine`.
@@ -361,7 +363,9 @@ A refusal the server gives then still takes the visitor to the step that holds
 the field.
 
 Steps are for the create page. The edit page stays one page of sections, since
-someone fixing one field shouldn't have to step through the rest. A form in
+someone fixing one field shouldn't have to step through the rest.
+[Settings](/guides/admin/settings/#an-application) have only that page, so `steps`
+on them is that page in steps. A form in
 steps needs `sections`. A `collapsed` section is open as a step and closed on
 the edit page. A resource whose form
 is a [blueprint](#a-blueprint-as-the-form) uses the blueprint's `sections` and
@@ -996,6 +1000,23 @@ the source refuses - an `ActionValidationError` from `create` or `update` -
 shows under the fields instead, with the values kept. When the reason belongs to
 no field, call `refuse('The provider is closed.')` from `@rsc-kit/core/action`,
 and it shows by the form's buttons.
+
+When saving the record is not the news, say what is with `saveMessage`: a
+sentence, or a function handed the saved row, where `undefined` keeps the usual
+words:
+
+```ts
+saveMessage: (row, { created }) => (created ? `Invitation sent to ${row.email}.` : undefined),
+```
+
+A record can be saved and the thing it is about still go wrong. Give the message
+a `kind` - `'error'`, `'warning'` or `'info'` - and the toast is drawn as one:
+
+```ts
+saveMessage: (row) => (row.status === 'failed' ? { message: `Import failed: ${row.reason}`, kind: 'error' } : undefined),
+```
+
+The message travels in a cookie the page can read, so put nothing secret in it.
 
 A save lands on the list. Say another place with `afterSave`:
 

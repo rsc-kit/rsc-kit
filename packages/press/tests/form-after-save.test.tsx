@@ -74,3 +74,32 @@ test('a save that stays on the page leaves the form on what was saved', async ()
   await act(async () => root.unmount())
   host.remove()
 })
+
+test("a destructive action's sheet has a destructive button, and another's does not", async () => {
+  const { createRoot } = await import('react-dom/client')
+  const { ResourceForm } = await import('../src/shadcn/resource-form.js')
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  const drawnWith = async (destructive: boolean) => {
+    await act(async () =>
+      root.render(
+        <ResourceForm
+          action={async () => {}}
+          fields={fieldsOf(z.object({ when: z.string() }), {})}
+          values={{}}
+          submit="Stop"
+          destructive={destructive}
+          sheet={{ onCancel: () => {}, onSuccess: () => {} }}
+        />,
+      ),
+    )
+
+    return host.querySelector('button[type=submit]')!.className
+  }
+
+  expect(await drawnWith(true)).toContain('text-destructive')
+  expect(await drawnWith(false)).not.toContain('text-destructive')
+
+  await act(async () => root.unmount())
+  host.remove()
+})

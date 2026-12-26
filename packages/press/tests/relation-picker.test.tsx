@@ -152,6 +152,27 @@ describe('a searched relation', () => {
     await page.close()
   })
 
+  test("of an action's row asks for that row's as it opens, keeping what it starts with", async () => {
+    const asked: ChoicesAsked[] = []
+    const page = await control(
+      fieldOf(
+        async (query) => {
+          asked.push(query as ChoicesAsked)
+
+          return { data: { options: [option(4), option(6)], more: true } }
+        },
+        { ofRow: true, options: [], more: false },
+      ),
+      4,
+    )
+
+    await pause(20)
+    expect(asked).toEqual([{ q: '', values: [], picked: ['4'] }])
+    expect(page.input().value).toBe('Customer 4')
+    expect(page.posted()).toEqual(['4'])
+    await page.close()
+  })
+
   test('of several posts each pick, and lets one go', async () => {
     const page = await control(
       fieldOf(async () => ({ data: { options: [], more: false } }), { multiple: true }),

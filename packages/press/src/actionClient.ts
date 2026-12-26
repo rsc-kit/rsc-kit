@@ -103,8 +103,19 @@ export const choicesAsked: StandardSchemaV1<ChoicesAsked, ChoicesAsked> = {
       const texts = (list: unknown) =>
         Array.isArray(list) && list.length <= 100 && list.every((one) => typeof one === 'string')
 
-      return typeof asked?.q === 'string' && asked.q.length <= 200 && texts(asked.values) && texts(asked.picked)
-        ? { value: { q: asked.q.trim(), values: asked.values!, picked: asked.picked! } }
+      return typeof asked?.q === 'string' &&
+        asked.q.length <= 200 &&
+        texts(asked.values) &&
+        texts(asked.picked) &&
+        (asked.row === undefined || typeof asked.row === 'string')
+        ? {
+            value: {
+              q: asked.q.trim(),
+              values: asked.values!,
+              picked: asked.picked!,
+              ...(asked.row === undefined ? {} : { row: asked.row }),
+            },
+          }
         : { issues: [{ message: 'This page is out of date. Reload it and try again.' }] }
     },
   },

@@ -37,6 +37,7 @@ import {
   DropdownMenuTrigger,
 } from './components/ui/dropdown-menu.js'
 import { Input } from './components/ui/input.js'
+import { Short } from './short.js'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table.js'
 import { counted, format, nouns } from '../admin/messages.js'
 import { useRun } from './refused.js'
@@ -422,7 +423,9 @@ export function DataTable({
                     </TableCell>
                   )}
                   {shownColumns.map((column) => (
-                    <TableCell key={column.key}>{row.cells[column.key]}</TableCell>
+                    <TableCell key={column.key}>
+                      <Short>{row.cells[column.key]}</Short>
+                    </TableCell>
                   ))}
                   {hasActions && (
                     <TableCell className="text-right">
@@ -546,12 +549,14 @@ export function DataTable({
             quick={{
               title: inputting.action.label,
               submit: inputting.action.label,
+              ...(inputting.action.destructive ? { destructive: true } : {}),
               fields: inputting.action.fields ?? [],
               ...(inputting.action.start ? { start: inputting.action.start } : {}),
               action: rowActions.submit.bind(null, inputting.action.name, inputting.row),
               ...(inputting.input?.description ? { description: inputting.input.description } : {}),
             }}
             values={inputting.input?.values ?? {}}
+            row={inputting.row}
             open={inputOpen}
             onOpenChange={setInputOpen}
           />

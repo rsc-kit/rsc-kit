@@ -34,10 +34,15 @@ export function stepsOf(groups: Step[]): Step[] {
  * blocks or list field each item's own - `content.*.*`, as the server names
  * them.
  */
-export const checkedNames = (fields: FieldSpec[]): string[] =>
-  fields.flatMap((field) =>
-    field.type === 'blocks' || field.type === 'list' ? [field.name, `${field.name}.*.*`] : [field.name],
-  )
+export const checkedNames = (fields: FieldSpec[]): string[] => [
+  ...new Set(
+    fields.flatMap((field) => [
+      field.name,
+      ...(field.type === 'blocks' || field.type === 'list' ? [`${field.name}.*.*`] : []),
+      ...(field.group ? [field.group.name] : []),
+    ]),
+  ),
+]
 
 /**
  * A form in steps, inside the one <Form>: every step is drawn and the ones

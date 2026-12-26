@@ -33,6 +33,11 @@ export async function currentTeam(): Promise<Tenant | null> {
   return teams.find((team) => team.id === id) ?? teams[0] ?? null
 }
 
+/** Where each team works: its dates are typed and shown on its own clock. A team made since is in the server's zone. */
+const zones: Record<string, string> = { acme: 'America/Jamaica', globex: 'Europe/Berlin', initech: 'Asia/Kolkata' }
+
+export const zoneOf = (team: Tenant | null) => (team ? zones[team.id] : null)
+
 /** Called by the panel's switcher, in a server action - which is what lets it set a cookie. */
 export async function chooseTeam(id: string): Promise<void> {
   ;(await cookies()).set('team', id, { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 })

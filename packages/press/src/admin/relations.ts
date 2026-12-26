@@ -68,10 +68,15 @@ export async function choicesOf(
  * field - `lines.item.productId`.
  */
 export function fieldAt(fields: Field[], path: string): Field | null {
+  // An object's field is named under it, `address.countryId`.
+  const own = fields.find((candidate) => candidate.name === path)
+
+  if (own) return own
+
   const [name, block, ...rest] = path.split('.')
   const field = fields.find((candidate) => candidate.name === name)
 
-  if (!field || block === undefined) return field ?? null
+  if (!field || block === undefined) return null
 
   return fieldAt(field.blocks?.find((candidate) => candidate.name === block)?.fields ?? [], rest.join('.'))
 }

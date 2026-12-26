@@ -237,7 +237,10 @@ function DrawnForm({
                       <Section
                         key={section?.title ?? `rest-${index}`}
                         section={section}
-                        erred={held.some((field) => error(field.name) !== undefined)}
+                        erred={held.some(
+                          (field) =>
+                            error(field.name) !== undefined || (field.group && error(field.group.name) !== undefined),
+                        )}
                       >
                         <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
                           <FieldList
@@ -286,12 +289,14 @@ export function groupsOf(
   sections: FormSection[],
   fields: FieldSpec[],
 ): { section: FormSection | null; fields: FieldSpec[] }[] {
-  const byName = new Map(fields.map((field) => [field.name, field]))
+  // An object's name is all of its fields but the ones a section names themselves.
+  const under = (name: string) =>
+    fields.filter((field) => field.name === name || (field.group?.name === name && !named.has(field.name)))
   const named = new Set(sections.flatMap((section) => section.fields))
   const groups: { section: FormSection | null; fields: FieldSpec[] }[] = sections
-    .map((section) => ({ section, fields: section.fields.flatMap((name) => byName.get(name) ?? []) }))
+    .map((section) => ({ section, fields: section.fields.flatMap(under) }))
     .filter((group) => group.fields.length > 0)
-  const rest = fields.filter((field) => !named.has(field.name))
+  const rest = fields.filter((field) => !named.has(field.name) && !(field.group && named.has(field.group.name)))
 
   return rest.length > 0 ? [...groups, { section: null, fields: rest }] : groups
 }

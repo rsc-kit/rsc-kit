@@ -336,6 +336,35 @@ asked with that team, and refuses as `register`'s does: no link, a 404, and a
 refused save that never calls `update`. A panel with a profile cannot also
 have a resource named `tenant`.
 
+## Each tenant's time zone
+
+A shop in Kingston types 9:00 and means 9:00 there. `timeZone` says whose
+clock the panel's dates are on:
+
+```ts
+export const panel = definePanel({
+  // ...
+  timeZone: async ({ tenant }) => (await settingsOf(tenant!.id)).timeZone, // 'America/Jamaica'
+})
+```
+
+Or give one name, `timeZone: 'America/Jamaica'`, for a panel with one. The
+function is asked for each visit, so it can read the signed-in user's own zone
+too. When it answers nothing, the zone is the server's: `TZ`, else UTC.
+
+- A date and time field is typed and shown in it, and saved as the instant.
+- A date column shows the day an instant falls on in it.
+- Each source is handed it as `context.timeZone`, since a
+  [date range](/guides/admin/tables/#filtering-by-a-field)'s days are that
+  zone's.
+
+A day with no time, `2026-12-01`, is that day in any zone. Have your database
+driver answer a `DATE` column as text, so it isn't mistaken for an instant.
+
+A name that isn't a time zone throws, so check it where it is saved. The form
+where someone [creates a team](#creating-a-team) is in the server's zone, as
+there is no team to ask about yet.
+
 ## Scoping each source
 
 The tenant arrives as `context.tenant`, so a source over one table filters by

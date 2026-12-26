@@ -18,6 +18,8 @@ export interface Product {
   tags: ('new' | 'sale' | 'gift')[]
   description?: string
   photo?: string | null
+  launchesAt?: string
+  shipsFrom?: { street: string; city: string; postcode?: string; country: 'us' | 'jm' | 'de' } | null
   specs?: Specs
   tiers?: { from: number; price: number; discounted: boolean; note?: string }[]
 }
@@ -36,6 +38,18 @@ const form = z.object({
   tags: z.array(z.enum(['new', 'sale', 'gift'])),
   description: z.string().max(500).optional(),
   photo: z.string().nullable().optional(),
+  // A date and time, in the team's own zone: see timeZone in panel.ts.
+  launchesAt: z.iso.datetime().optional(),
+  // An object: its fields under one heading, saved as one. Null while none of it is filled in.
+  shipsFrom: z
+    .object({
+      street: z.string().min(3, 'At least three characters'),
+      city: z.string().min(1),
+      postcode: z.string().optional(),
+      country: z.enum(['us', 'jm', 'de']),
+    })
+    .nullable()
+    .optional(),
   specs: z.array(z.object({ label: z.string().min(1, 'Name it'), value: z.string() })).optional(),
   // Names and values of the editor's own: a keyvalue field, from the schema alone.
   metadata: z.record(z.string(), z.string().max(200)).optional(),
@@ -90,6 +104,7 @@ function seed(team: string): Product[] {
     featured: index % 4 === 0,
     categoryId: (index % 12) + 1,
     tags: index % 3 === 0 ? ['new', 'sale'] : [],
+    launchesAt: new Date(Date.UTC(2026, 11, 1 + index, 2)).toISOString(),
   }))
 }
 
@@ -118,9 +133,15 @@ export const products = defineResource<Product>()({
     col.badge('status'),
     col.relation('categoryId', 'categories'),
     col.text('tags'),
+    col.date('launchesAt').label('Launches').sortable(),
     col.boolean('featured').hidden(),
   ],
-  filters: ['status', { key: 'categoryId', type: 'relation' }, { key: 'buyerId', type: 'relation' }],
+  filters: [
+    'status',
+    { key: 'categoryId', type: 'relation' },
+    { key: 'buyerId', type: 'relation' },
+    { key: 'launchesAt', type: 'dateRange' },
+  ],
   // An archived product is kept as it was: its page is there to read, and
   // Restore is what opens it for editing again.
   can: { update: (_, product) => product.status !== 'archived' },
@@ -169,6 +190,19 @@ export const products = defineResource<Product>()({
       description: 'A lower price from a quantity up.',
       fields: { note: { visible: { when: 'discounted' } } },
     },
+    shipsFrom: {
+      description: 'Left empty, it ships from the main warehouse.',
+      fields: {
+        postcode: { visible: { when: 'country', not: 'jm' } },
+        country: {
+          options: [
+            { value: 'us', label: 'United States' },
+            { value: 'jm', label: 'Jamaica' },
+            { value: 'de', label: 'Germany' },
+          ],
+        },
+      },
+    },
     specs: {
       type: 'custom',
       component: SpecsEditor,
@@ -187,8 +221,9 @@ export const products = defineResource<Product>()({
       fields: ['sku', 'price', 'stock', 'categoryId', 'buyerId'],
       columns: 2,
     },
+    { title: 'Shipping', fields: ['shipsFrom'], columns: 2 },
     { title: 'Volume prices', fields: ['tiers'] },
-    { title: 'Visibility', fields: ['status', 'featured', 'tags'], collapsed: true },
+    { title: 'Visibility', fields: ['status', 'launchesAt', 'featured', 'tags'], collapsed: true },
   ],
   // The create page one section at a time; the edit page stays as above.
   steps: true,

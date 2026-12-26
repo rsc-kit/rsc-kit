@@ -14,6 +14,7 @@ import type { Field as FieldSpec, OfferedChoices, Option } from '../resource.js'
 import { Button } from './components/ui/button.js'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select.js'
 import { useMessages } from './messages.js'
+import { useTold } from './hooks/use-told.js'
 
 // The sheet and the form in it load when a + is first pressed.
 const QuickCreateSheet = lazy(() =>
@@ -174,24 +175,30 @@ function SingleControl({ id, field, value, invalid, given: offeredNow, trigger, 
   const shape = options.map((option) => option.value).join('\u0000')
   // What it starts on is read once each time it is made: a default is not to change after.
   const start = useMemo(() => offered, [shape])
+  const hidden = useRef<HTMLInputElement>(null)
+  const [told, setTold] = useState(chosen.current)
+  const pick = (value: string) => {
+    chosen.current = value
+    onPicked(value)
+    setTold(value)
+  }
   const picks = (option: Option) => {
-    chosen.current = option.value
-    onPicked(chosen.current)
+    pick(option.value)
     setCreated((before) => [...before, option])
   }
+
+  useTold(hidden, told)
 
   return (
     <Creatable field={field} trigger={trigger} onCreated={picks}>
       <Select
         key={shape}
+        inputRef={hidden}
         name={field.name}
         items={options}
         defaultValue={start}
         required={field.required}
-        onValueChange={(next) => {
-          chosen.current = next === null || next === undefined ? '' : String(next)
-          onPicked(chosen.current)
-        }}
+        onValueChange={(next) => pick(next === null || next === undefined ? '' : String(next))}
       >
         <SelectTrigger
           ref={trigger as RefObject<HTMLButtonElement | null>}

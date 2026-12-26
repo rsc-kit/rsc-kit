@@ -497,7 +497,7 @@ const money = (locale: string, currency: string) =>
 const date = (locale: string, zone: string) =>
   formatter(`date:${locale}:${zone}`, () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: zone }))
 
-export function Cell({ format: shape, value, locale, currency = 'USD', messages }: CellProps) {
+export function Cell({ format: shape, value, locale, currency = 'USD', timeZone, messages }: CellProps) {
   locale ??= messages.locale
 
   switch (shape) {
@@ -520,7 +520,9 @@ export function Cell({ format: shape, value, locale, currency = 'USD', messages 
       return Number.isNaN(at.getTime()) ? (
         String(value ?? '')
       ) : (
-        <time dateTime={plain ? value : at.toISOString()}>{date(locale, plain ? 'UTC' : here()).format(at)}</time>
+        <time dateTime={plain ? value : at.toISOString()}>
+          {date(locale, plain ? 'UTC' : (timeZone ?? here())).format(at)}
+        </time>
       )
     }
   }

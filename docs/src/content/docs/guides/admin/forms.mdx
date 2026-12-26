@@ -69,12 +69,13 @@ fields: {
 | `type: 'secret'` | A credential: an API key, a signing secret, an SMTP password. Write-only, drawn as a password with Set or Not set and a Clear. See [Secret fields](#secret-fields). |
 | `component`, `layout` | A field you draw yourself. See [below](#a-field-you-draw-yourself). |
 | `blocks` | The kinds a `blocks` field offers. See [Pages from blocks](/guides/pages/). |
-| `fields` | A list's row fields, said the same way. See [Rows of the same fields](#rows-of-the-same-fields). |
+| `fields` | A list's row fields, or an object's, said the same way. See [Rows of the same fields](#rows-of-the-same-fields) and [An object, like an address](#an-object-like-an-address). |
 | `visible`, `disabled`, `from` | Shown or greyed out only while a condition holds, or filled from another field. See [Fields that depend on others](/guides/blueprints/#fields-that-depend-on-others). |
 
 A schema's `z.iso.datetime()` (JSON Schema's `date-time`) is a `datetime`
 field without being told: a date and time control. The browser sends it
 without a zone and the server can't know the visitor's, so it is in the
+panel's [`timeZone`](/guides/admin/tenants/#each-tenants-time-zone), or the
 server's: set `TZ` where the server runs, and what is typed is read there.
 
 ```sh
@@ -86,7 +87,53 @@ as 9:00 again. Without `TZ` the field is in UTC. Set it to the zone your
 editors work in. Cloudflare Workers have no `TZ` and are always in UTC.
 
 A `date` is a day, not an instant, and shows the day it says, in any zone.
-A table's date column shows an instant on its day in `TZ` too.
+A table's date column shows an instant on its day in the same zone.
+
+## An object, like an address
+
+An object in the schema is drawn as its fields under one heading, and saved as
+one object:
+
+```ts
+form: z.object({
+  name: z.string(),
+  address: z.object({
+    line1: z.string(),
+    city: z.string(),
+    postcode: z.string().optional(),
+    country: z.enum(['us', 'jm', 'de']),
+  }).nullable(),
+}),
+fields: {
+  address: {
+    label: 'Shipping address',
+    fields: {
+      line1: { label: 'Street' },
+      postcode: { visible: { when: 'country', not: 'jm' } },
+    },
+  },
+},
+```
+
+`fields` inside it says what the schema can't about each of its fields. A
+condition there names the object's own fields first, then the form's. `label`,
+`description`, `visible` and `disabled` on the object itself are for all of it.
+
+An object that is `.optional()` or `.nullable()` may be left empty: it is then
+left out of the save, or saved as `null`. Once one of its fields is filled in,
+the ones the schema requires are required.
+
+Elsewhere, its name stands for all of its fields: in a section, in `precognitive`
+and in `duplicate.except`. One field of it is `address.city`, which is also
+where a refusal from `update` goes.
+
+The object is saved whole, so your `update` gets every field of it the form
+has. That has a few limits, and each says so when the resource is defined:
+
+- A `writeOnly` or `secret` field is a field of the form, not of an object.
+- An object holds no other object, list or blocks, and isn't used in a list's rows
+  or a block. For those, give it `type: 'custom'` and
+  [a component that edits it](#a-field-you-draw-yourself).
 
 ## Names and values
 

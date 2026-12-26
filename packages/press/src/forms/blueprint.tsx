@@ -3,6 +3,8 @@ import {
   browserChecks,
   fieldsOf,
   itemsOf,
+  namedBy,
+  namesIn,
   precognitiveChecked,
   relationsIn,
   sectionsChecked,
@@ -11,6 +13,7 @@ import {
   asksForData,
   uploadsItself,
 } from '../resource.js'
+import { flat } from '../values.js'
 import type { Facts } from '../conditions.js'
 import type {
   Field,
@@ -191,7 +194,7 @@ export function defineBlueprint(definition: SchemaBlueprintDefinition<FormSchema
   // The fields are known now, so a section or a check naming one the form
   // lacks fails here, at startup.
   {
-    const known = new Set(createFields().map((field) => field.name))
+    const known = namesIn(createFields())
     const unknown = sections.flatMap((section) => section.fields).find((field) => !known.has(field))
 
     if (unknown)
@@ -269,7 +272,7 @@ export function defineBlueprint(definition: SchemaBlueprintDefinition<FormSchema
           submit={definition.submit ?? (editing ? 'Save' : 'Send')}
           {...(sections.length > 0 ? { sections } : {})}
           {...(steps && !editing ? { steps } : {})}
-          {...(precognitive ? { precognitive } : {})}
+          {...(precognitive ? { precognitive: precognitive === true ? true : namedBy(fields, precognitive) } : {})}
           {...(checks ? { checks } : {})}
           {...(uploadsItself(fields)
             ? { uploads: { sign: signFormUpload.bind(null, name, key), keep: keepFormUpload.bind(null, name, key) } }
@@ -329,7 +332,7 @@ export function defineBlueprint(definition: SchemaBlueprintDefinition<FormSchema
 export function valuesFor(fields: Field[], values: object | undefined, inBlocks = false): Record<string, unknown> {
   if (!values) return {}
 
-  const record = values as Record<string, unknown>
+  const record = flat(fields, values as Record<string, unknown>)
 
   return Object.fromEntries(
     fields.flatMap((field): [string, unknown][] => {
@@ -361,7 +364,7 @@ export function valuesFor(fields: Field[], values: object | undefined, inBlocks 
  * whether it holds one - `stored`, a yes or no - and nothing more of it.
  */
 export function editable(fields: Field[], record?: object): Field[] {
-  const values = record as Record<string, unknown> | undefined
+  const values = record && flat(fields, record as Record<string, unknown>)
 
   return fields.map((field) => {
     if (field.blocks)

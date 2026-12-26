@@ -32,6 +32,8 @@ export type Condition =
 export interface Situation {
   editing: boolean
   facts: Facts
+  /** The panel's time zone, for its date and time fields; the server's when it says none. */
+  zone?: string
 }
 
 /** The app's facts for a form: { mode: 'test' }. A fact the app did not give reads as empty. */
@@ -170,12 +172,12 @@ export function fieldsRead(condition: Condition): string[] {
   return 'when' in condition ? [condition.when] : []
 }
 
-/** A condition inside a block, its fields named as the block's are: `content.2.`. */
-export function within(condition: Condition, prefix: string): Condition {
-  if ('all' in condition) return { all: condition.all.map((inner) => within(inner, prefix)) }
-  if ('any' in condition) return { any: condition.any.map((inner) => within(inner, prefix)) }
+/** A condition with the fields it reads renamed: inside a block, `content.2.` goes in front. */
+function reading(condition: Condition, rename: (name: string) => string): Condition {
+  if ('all' in condition) return { all: condition.all.map((inner) => reading(inner, rename)) }
+  if ('any' in condition) return { any: condition.any.map((inner) => reading(inner, rename)) }
 
-  return 'when' in condition ? { ...condition, when: prefix + condition.when } : condition
+  return 'when' in condition ? { ...condition, when: rename(condition.when) } : condition
 }
 
 /** "Café & Bar - Downtown" is "cafe-bar-downtown". */
@@ -188,40 +190,46 @@ export function slugify(text: string): string {
     .replace(/^-+|-+$/g, '')
 }
 
+/** What `renamed` reads of a field: its name, and wherever it names another. */
+interface Named {
+  name: string
+  visible?: Condition
+  disabled?: Condition
+  requiredWhen?: Condition
+  from?: Derivation
+  options?: { visible?: Condition }[]
+  where?: Record<string, string>
+  currency?: string | { field: string }
+}
+
 /**
  * A block's field as it is posted: named under its block, `content.2.title`,
  * and its conditions and slug reading the fields of the same block. The
  * server reads a post by this and the browser draws by it, so the two agree.
  */
-export function inBlock<
-  F extends {
-    name: string
-    visible?: Condition
-    disabled?: Condition
-    requiredWhen?: Condition
-    from?: Derivation
-    options?: { visible?: Condition }[]
-    where?: Record<string, string>
-    currency?: string | { field: string }
-  },
->(inner: F, prefix: string): F {
+export function inBlock<F extends Named>(inner: F, prefix: string): F {
+  return renamed(inner, (name) => prefix + name)
+}
+
+/** A field under another name, and every field it names - in a condition, a narrowing, a currency - renamed the same way. */
+export function renamed<F extends Named>(inner: F, rename: (name: string) => string): F {
   return {
     ...inner,
     ...(inner.options?.some((option) => option.visible)
       ? {
           options: inner.options.map((option) =>
-            option.visible ? { ...option, visible: within(option.visible, prefix) } : option,
+            option.visible ? { ...option, visible: reading(option.visible, rename) } : option,
           ),
         }
       : {}),
     ...(inner.where
-      ? { where: Object.fromEntries(Object.entries(inner.where).map(([column, field]) => [column, prefix + field])) }
+      ? { where: Object.fromEntries(Object.entries(inner.where).map(([column, field]) => [column, rename(field)])) }
       : {}),
-    ...(typeof inner.currency === 'object' ? { currency: { field: prefix + inner.currency.field } } : {}),
-    name: prefix + inner.name,
-    ...(inner.visible ? { visible: within(inner.visible, prefix) } : {}),
-    ...(inner.disabled ? { disabled: within(inner.disabled, prefix) } : {}),
-    ...(inner.requiredWhen ? { requiredWhen: within(inner.requiredWhen, prefix) } : {}),
-    ...(inner.from ? { from: { ...inner.from, field: prefix + inner.from.field } } : {}),
+    ...(typeof inner.currency === 'object' ? { currency: { field: rename(inner.currency.field) } } : {}),
+    name: rename(inner.name),
+    ...(inner.visible ? { visible: reading(inner.visible, rename) } : {}),
+    ...(inner.disabled ? { disabled: reading(inner.disabled, rename) } : {}),
+    ...(inner.requiredWhen ? { requiredWhen: reading(inner.requiredWhen, rename) } : {}),
+    ...(inner.from ? { from: { ...inner.from, field: rename(inner.from.field) } } : {}),
   }
 }

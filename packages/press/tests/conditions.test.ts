@@ -472,7 +472,7 @@ describe('facts, end to end', () => {
     // In test mode the receipt is off, and the email never shows: decided before the browser sees them.
     expect(drawn[0]!.fields.find((field) => field.name === 'send_receipt')!.disabled).toEqual(ALWAYS)
     expect(drawn[0]!.fields.find((field) => field.name === 'email')!.visible).toEqual(NEVER)
-    expect(asked).toEqual([{ tenant: null }])
+    expect(asked).toEqual([{ tenant: null, timeZone: 'UTC' }])
 
     const sent = () => submit({ amount: '5', send_receipt: 'on', email: 'a@b.test' })
 

@@ -63,6 +63,7 @@ import {
   amountOf,
   browserChecks,
   copyOf,
+  namedBy,
   countOf,
   currencyOf,
   filterQuery,
@@ -79,6 +80,7 @@ import {
   withData,
   uploadsItself,
 } from '../resource.js'
+import { flat } from '../values.js'
 import type { Facts } from '../conditions.js'
 import type {
   BrowserChecks,
@@ -104,6 +106,7 @@ import type { Messages } from './messages.js'
 import type { ListSearch, PluginsSearch } from './url.js'
 
 import { cursorHref } from './url.js'
+import { here, knownZone } from '../dates.js'
 import { authPages, Meanwhile } from './auth-pages.js'
 import { checkPages, hasSecurity } from '../auth/contract.js'
 import type { SignInLimit, SignInPages, SignInSetup, WaysIn } from '../auth/contract.js'
@@ -234,6 +237,16 @@ export interface PanelDefinition<Register extends FormSchema = FormSchema, Profi
    * two agree.
    */
   facts?: (context: SourceContext) => Facts | Promise<Facts>
+  /**
+   * The time zone the panel's dates are in: a date and time field is typed and
+   * shown in it, a date column shows an instant's day in it, and each source
+   * is handed it as `context.timeZone`. One name, or asked as the visitor:
+   *
+   *     timeZone: ({ tenant }) => zoneOf(tenant),
+   *
+   * The server's (`TZ`, else UTC) when it is left out or answers nothing.
+   */
+  timeZone?: string | ((context: SourceContext) => string | null | undefined | Promise<string | null | undefined>)
   /**
    * The words the panel draws of its own - New product, Save changes, the
    * table's Search and Page 1 of 3, every toast - in the app's language.
@@ -581,6 +594,15 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     fixed ?? merged(await (given as Exclude<typeof given, Partial<Messages> | undefined>)(params))
 
   const facts = async (context: SourceContext): Promise<Facts> => (await definition.facts?.(context)) ?? {}
+  const { timeZone } = definition
+  const always = typeof timeZone === 'string' ? knownZone(timeZone) : null
+  const zoneOf = async (context: SourceContext): Promise<string> => {
+    if (always !== null || typeof timeZone !== 'function') return always ?? here()
+
+    const asked = await timeZone(context)
+
+    return asked ? knownZone(asked) : here()
+  }
   const handle: PanelHandle = {
     path,
     resources,
@@ -592,6 +614,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     installs,
     messages: wordsAt,
     facts,
+    timeZone: zoneOf,
   }
 
   registerPanel(handle)
@@ -675,6 +698,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     const of = choices(context, others)
     // What the form starts on: offered whatever the search, so a control can name it.
     const held = heldIn(resource.fields, starting)
+    const begun = flat(resource.fields, starting ?? {})
     const searched = searchedIn(others, context, held, (at) => relationChoices.bind(null, base, resource.name, at, id))
     const filled = (fields: Field[], top = false, at = ''): Promise<Field[]> =>
       Promise.all(
@@ -697,9 +721,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
           const plus = quick ? { quick } : {}
 
           if (fetched) {
-            const values = Object.values(field.where!).map((name) =>
-              starting?.[name] === undefined || starting[name] === null ? '' : String(starting[name]),
-            )
+            const values = Object.values(field.where!).map((name) => String(begun[name] ?? ''))
             const filters = narrowingOf(field, values)
 
             return {
@@ -739,6 +761,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     return settled(await filled(asked, true), {
       editing,
       facts: await facts(context),
+      zone: context.timeZone,
     })
   }
 
@@ -765,7 +788,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
       ),
     )
 
-    return settled(fields, { editing: false, facts: await facts(context) })
+    return settled(fields, { editing: false, facts: await facts(context), zone: context.timeZone })
   }
 
   /** A resource's create form for a sheet, where it offers one and the visitor may create there. */
@@ -804,7 +827,12 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   ): { precognitive?: true | string[]; checks?: BrowserChecks } {
     const checks = browserChecks(schema, fields, editing)
 
-    return { ...(resource.precognitive ? { precognitive: resource.precognitive } : {}), ...(checks ? { checks } : {}) }
+    return {
+      ...(resource.precognitive
+        ? { precognitive: resource.precognitive === true ? true : namedBy(fields, resource.precognitive) }
+        : {}),
+      ...(checks ? { checks } : {}),
+    }
   }
 
   /** The actions a form's controls upload with, for a form with a field that does. */
@@ -1597,7 +1625,10 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
             await Promise.all(
               resource.columns.map(
                 async (column) =>
-                  [column.key, await draw(theme, column, shown(column, row[column.key]), row, messages)] as const,
+                  [
+                    column.key,
+                    await draw(theme, column, shown(column, row[column.key]), row, messages, context.timeZone),
+                  ] as const,
               ),
             ),
           ),
@@ -2000,7 +2031,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
           columns.map(async (column) => ({
             key: column.key,
             label: column.label,
-            value: await draw(theme, column, shown(column, record[column.key]), record, messages),
+            value: await draw(theme, column, shown(column, record[column.key]), record, messages, context.timeZone),
           })),
         )}
         content={(await content?.({ record, tenant: context.tenant })) ?? null}
@@ -2078,7 +2109,10 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
                 await Promise.all(
                   columns.map(
                     async (column) =>
-                      [column.key, await draw(theme, column, shown(column, row[column.key]), row, messages)] as const,
+                      [
+                        column.key,
+                        await draw(theme, column, shown(column, row[column.key]), row, messages, context.timeZone),
+                      ] as const,
                   ),
                 ),
               ),
@@ -2396,7 +2430,10 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     const messages = await words(base)
     const values = await profile.values(tenant)
     const asked = await withData(fieldsOfTenant(profile), { record: values, tenant })
-    const fields = editable(settled(asked, { editing: true, facts: await facts(context) }), values)
+    const fields = editable(
+      settled(asked, { editing: true, facts: await facts(context), zone: context.timeZone }),
+      values,
+    )
     const checks = browserChecks(profile.form, fields, true)
 
     return (
@@ -2536,6 +2573,7 @@ async function draw(
   value: unknown,
   row: unknown,
   messages: Messages,
+  timeZone?: string,
 ): Promise<ReactNode> {
   if (column.cell) return column.cell(value, row)
   if (column.format === 'text' || column.format === 'relation')
@@ -2550,6 +2588,7 @@ async function draw(
       locale={column.locale ?? messages.locale}
       messages={messages}
       {...(currency ? { currency } : {})}
+      {...(timeZone ? { timeZone } : {})}
     />
   )
 }

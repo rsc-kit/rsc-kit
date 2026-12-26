@@ -4,8 +4,17 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { ReactElement } from 'react'
 import * as z from 'zod'
-import { dayOf as dayShown, here, instantOf, localOf } from '../src/dates'
-import { dayOf, fieldsOf, parse } from '../src/resource'
+import { withCache } from '@rsc-kit/core/cache'
+import { withRequest } from '@rsc-kit/core/request'
+import { definePanel } from '../src/admin/panel'
+import type { CellProps, FormProps } from '../src/admin/theme'
+import { dayOf as dayShown, daysIn, here, instantOf, localOf } from '../src/dates'
+import { memorySource } from '../src/memory'
+import { dayOf, defineResource, fieldsOf, parse } from '../src/resource'
+import type { SourceContext, Tenant } from '../src/resource'
+import { saveRecord } from './acting'
+import { draw } from './draw'
+import { theme } from './theme'
 
 const form = (entries: [string, string][]) => {
   const data = new FormData()
@@ -88,9 +97,12 @@ describe('a date field', () => {
     expect(dayShown(new Date('2026-12-01T05:00:00Z'), 'America/Jamaica')).toBe('2026-12-01')
   })
 
-  test('filters a Date by its day where the server is, and text by the day it says', () => {
+  test('filters by the day its column shows: a plain date is that day, an instant falls on its day in the zone', () => {
     expect(dayOf(new Date('2026-11-30T22:00:00Z'), 'Africa/Johannesburg')).toBe('2026-12-01')
-    expect(dayOf('2026-11-30T22:00:00Z', 'Africa/Johannesburg')).toBe('2026-11-30')
+    expect(dayOf('2026-11-30T22:00:00Z', 'Africa/Johannesburg')).toBe('2026-12-01')
+    expect(dayOf('2026-11-30', 'Africa/Johannesburg')).toBe('2026-11-30')
+    expect(dayOf('2026-13-45', 'Africa/Johannesburg')).toBe('2026-13-45')
+    expect(dayOf('not a day')).toBeNull()
   })
 })
 
@@ -107,5 +119,160 @@ describe('a date cell', () => {
     expect(
       inZone('America/Jamaica', () => text(Cell({ format: 'date', value: '2026-12-01T03:00:00Z', messages }))),
     ).toBe('Nov 30, 2026')
+  })
+})
+
+describe("a range's days as instants", () => {
+  test('are from the start of the first to the end of the last, in the zone', () => {
+    expect(daysIn({ from: '2026-12-01', to: '2026-12-31' }, 'America/Jamaica')).toEqual({
+      start: new Date('2026-12-01T05:00:00Z'),
+      end: new Date('2027-01-01T05:00:00Z'),
+    })
+    expect(daysIn({ to: '2026-12-31' })).toEqual({ end: new Date('2027-01-01T00:00:00Z') })
+    expect(daysIn({}, 'America/Jamaica')).toEqual({})
+  })
+
+  test('are as long as the day is where the clocks change', () => {
+    // New York's 8 March 2026 is 23 hours long; its 1 November is 25.
+    const hours = (day: string) => {
+      const { start, end } = daysIn({ from: day, to: day }, 'America/New_York')
+
+      return (end!.getTime() - start!.getTime()) / 3_600_000
+    }
+
+    expect([hours('2026-03-08'), hours('2026-11-01'), hours('2026-07-01')]).toEqual([23, 25, 24])
+    // Santiago's clocks go from midnight to one on 6 September 2026: the day starts at one.
+    expect(daysIn({ from: '2026-09-06' }, 'America/Santiago').start).toEqual(new Date('2026-09-06T04:00:00Z'))
+  })
+})
+
+describe("a panel's timeZone", () => {
+  type Row = { id: number; name: string; at: string }
+  const schema = z.object({
+    name: z.string(),
+    at: z.iso.datetime(),
+    slots: z.array(z.object({ opens: z.iso.datetime() })).optional(),
+  })
+  const zones: Record<string, string> = { kingston: 'America/Jamaica', delhi: 'Asia/Kolkata' }
+
+  const made = (path: string, timeZone: Parameters<typeof definePanel>[0]['timeZone'], tenant: Tenant | null) => {
+    const saved: unknown[] = []
+    const told: SourceContext[] = []
+    const forms: FormProps[] = []
+    const cells: CellProps[] = []
+    const rows: Row[] = [{ id: 1, name: 'Sale', at: '2026-12-01T03:00:00Z' }]
+    const source = memorySource<Row, z.infer<typeof schema>>(rows, 'id', (id, { name, at }) => ({ id, name, at }))
+    const events = defineResource<Row>()({
+      name: 'events',
+      key: 'id',
+      title: 'name',
+      source: {
+        ...source,
+        find: async (id, context) => (told.push(context), source.find(id, context)),
+        create: async (values) => (saved.push(values), rows[0]!),
+      },
+      table: (col) => [col.text('name'), col.date('at')],
+      form: schema,
+      view: { show: (col) => [col.date('at')] },
+      can: { update: false },
+    })
+    const panel = definePanel({
+      theme: {
+        ...theme,
+        Form: (props) => (forms.push(props), null),
+        Cell: (props) => (cells.push(props), null),
+        View: ({ entries }) => entries.map((entry) => entry.value),
+      },
+      path,
+      resources: [events],
+      timeZone,
+      ...(tenant ? { tenancy: { tenants: () => [tenant], current: () => tenant, switch: () => {} } } : {}),
+    })
+    const page = (at: string, of: () => unknown) =>
+      withRequest(new Request(`http://panel.test${path}/events/${at}`), () => withCache(() => draw(of() as never)))
+
+    return {
+      saved,
+      told,
+      forms,
+      cells,
+      create: () =>
+        page('new', () =>
+          panel.Create({
+            params: Promise.resolve({ resource: 'events' }),
+            searchParams: Promise.resolve(undefined as never),
+          }),
+        ),
+      show: () =>
+        page('1', () =>
+          panel.Edit({
+            params: Promise.resolve({ resource: 'events', id: '1' }),
+            searchParams: Promise.resolve(undefined as never),
+          }),
+        ),
+    }
+  }
+
+  const sent = () =>
+    form([
+      ['name', 'Sale'],
+      ['at', '2026-12-01T09:00'],
+    ])
+
+  test("is where a tenant's date and time fields are typed, shown and saved", async () => {
+    for (const [id, at] of [
+      ['kingston', '2026-12-01T14:00:00Z'],
+      ['delhi', '2026-12-01T03:30:00Z'],
+    ] as const) {
+      const { create, forms, saved } = made(`/z-${id}`, async ({ tenant }) => zones[tenant!.id], { id, name: id })
+
+      await create()
+
+      const fields = forms[0]!.fields
+
+      expect(fields.find((field) => field.name === 'at')!.zone).toBe(zones[id])
+      expect(fields.find((field) => field.name === 'slots')!.blocks![0]!.fields[0]!.zone).toBe(zones[id])
+
+      await saveRecord(`/z-${id}`, 'events', null, sent()).catch(() => {})
+      expect(saved).toMatchObject([{ name: 'Sale', at }])
+    }
+  })
+
+  test('is told to the source and to a date cell', async () => {
+    const { show, told, cells } = made('/z-told', 'America/Jamaica', null)
+
+    await show()
+    expect(told[0]).toEqual({ tenant: null, timeZone: 'America/Jamaica' })
+    expect(cells[0]!.timeZone).toBe('America/Jamaica')
+
+    const { Cell } = await import('../src/shadcn/pages')
+    const text = (element: unknown) => String((element as ReactElement<{ children: unknown }>).props.children)
+
+    expect(text(Cell(cells[0]!))).toBe('Nov 30, 2026')
+  })
+
+  test("is the server's when it answers nothing, and refused when it is no zone", async () => {
+    const { show, told } = made('/z-none', () => null, null)
+
+    await show()
+    expect(told[0]!.timeZone).toBe(here())
+    expect(() => made('/z-typo', 'America/Kingston', null)).toThrow(/timeZone is "America\/Kingston"/)
+    // From a settings form that let it in: said, rather than read as another zone.
+    await expect(made('/z-stored', () => 'Kingston', null).create()).rejects.toThrow(/timeZone is "Kingston"/)
+  })
+
+  test("a range filter's days are the zone's in memorySource", async () => {
+    const source = memorySource<Row, never>([{ id: 1, name: 'Sale', at: '2026-12-01T03:00:00Z' }], 'id', () => null!)
+    const found = async (day: string, timeZone?: string) =>
+      (
+        await source.list(
+          { dir: 'asc', page: 1, perPage: 10, filters: {}, searchable: [], between: { at: { from: day, to: day } } },
+          { tenant: null, timeZone },
+        )
+      ).rows.length
+
+    expect(await found('2026-11-30', 'America/Jamaica')).toBe(1)
+    expect(await found('2026-12-01', 'America/Jamaica')).toBe(0)
+    expect(await found('2026-12-01')).toBe(1)
   })
 })

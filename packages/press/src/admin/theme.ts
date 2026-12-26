@@ -220,6 +220,8 @@ export interface CellProps extends Worded {
   locale?: string
   /** A money column's ISO 4217 currency. 'USD' when it does not say. */
   currency?: string
+  /** The zone to show an instant's day in: the panel's `timeZone`, or the server's. */
+  timeZone?: string
 }
 
 /**

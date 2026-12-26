@@ -17,7 +17,7 @@ import { accepts, admitsNothing, IMAGE_TYPES, sizeOf } from './uploads.js'
 import { isBlueprint } from './forms/brand.js'
 import { english, format } from './admin/messages.js'
 import { claiming, isToken, keyIn, refusalOf } from './uploading.js'
-import { pairsOf, readerOf, valuesFrom } from './values.js'
+import { flat, nest, pairsOf, readerOf, valuesFrom } from './values.js'
 import type { PostedBlock } from './values.js'
 export { valuesFrom } from './values.js'
 import { decimalsOf, shifted } from './money.js'
@@ -25,7 +25,7 @@ import type { UploadScope, UploadSlot, UploadWords } from './uploading.js'
 import type { Messages } from './admin/messages.js'
 import { dayIn, here, instantOf } from './dates.js'
 import type { Condition, Derivation, Facts, Read, Situation } from './conditions.js'
-import { fieldsRead, holds, inBlock, resolved, settle, slugify } from './conditions.js'
+import { fieldsRead, holds, inBlock, renamed, resolved, settle, slugify } from './conditions.js'
 import type { BlueprintParts } from './forms/brand.js'
 import type { Storage } from './uploads.js'
 import type { ShownOnce } from './shown.js'
@@ -355,12 +355,26 @@ export interface Option {
   visible?: Condition
 }
 
+/** The object a field is part of, drawn as one heading over its fields. */
+export interface FieldGroup {
+  /** The object's name in the schema; its fields are named under it, `address.city`. */
+  name: string
+  label: string
+  description?: string
+  /** The object may be absent: with nothing filled in, it is. */
+  optional?: boolean
+  /** The schema takes null for it, which is what emptying it saves. */
+  nullable?: boolean
+}
+
 /** What the form renders. Plain data: it crosses to the client component. */
 export interface Field {
   name: string
   label: string
   type: FieldType
   required: boolean
+  /** Set by press on a field that is part of an object: z.object({ address: z.object({ city }) }). */
+  group?: FieldGroup
   options?: Option[]
   /**
    * A belongsTo: the options are another resource's rows, its key saved and
@@ -607,6 +621,8 @@ export interface Tenant {
 export interface SourceContext {
   /** The tenant the visitor is working in, or null in a panel without tenants. */
   tenant: Tenant | null
+  /** The panel's `timeZone` for this visitor, or the server's: whose days a date range's are. See daysIn(). */
+  timeZone?: string
 }
 
 /**
@@ -1426,7 +1442,7 @@ export function defineResource<Row>() {
 
     // A schema's fields are known now.
     if (!blueprint) {
-      const known = new Set(createFields().map((field) => field.name))
+      const known = namesIn(createFields())
       const unknown = sectioned.find((name) => !known.has(name))
 
       if (unknown)
@@ -1594,7 +1610,10 @@ export type FieldOverride = Partial<
   options?: (string | Option)[]
   /** The kinds a blocks field offers: { type: 'blocks', blocks: [hero, features] }. */
   blocks?: BlockLike[]
-  /** A list's row fields, as the form's own are said: { items: { fields: { qty: { label: 'Quantity' } } } }. */
+  /**
+   * A list's row fields, or an object's, as the form's own are said:
+   * { items: { fields: { qty: { label: 'Quantity' } } } }.
+   */
   fields?: Overrides
   /** Where a file or image field keeps what is uploaded - required for one - and where a custom field's `upload` does. */
   storage?: Storage
@@ -1964,7 +1983,9 @@ function checkable(schema: Record<string, JsonSchema>, fields: Field[]): Record<
   const properties: Record<string, JsonSchema> = {}
 
   for (const field of fields) {
-    const property = schema[field.name]
+    const property = field.group
+      ? nonNull(schema[field.group.name] ?? {}).properties?.[field.name.slice(field.group.name.length + 1)]
+      : schema[field.name]
 
     if (!property) continue
 
@@ -2072,19 +2093,21 @@ export function fieldsOf(schema: FormSchema, overrides: Overrides = {}): Field[]
 }
 
 function fieldsIn(schema: FormSchema, overrides: Overrides): Field[] {
-  const json = describe(schema)
+  return zoned(connected(fieldsAs(describe(schema), overrides, schema['~standard'].vendor)))
+}
 
+function fieldsAs(json: JsonSchema | null, overrides: Overrides, vendor: string): Field[] {
   if (!json?.properties) {
     if (Object.keys(overrides).length === 0) {
       throw new Error(
-        `[press] this ${schema['~standard'].vendor} schema does not describe its fields as JSON Schema; list them in fields: { name: { type: 'text' }, ... }`,
+        `[press] this ${vendor} schema does not describe its fields as JSON Schema; list them in fields: { name: { type: 'text' }, ... }`,
       )
     }
 
-    return zoned(
-      connected(
-        Object.entries(overrides).map(([name, override]) =>
-          withRows(
+    return Object.entries(overrides).flatMap(([name, override]) =>
+      override?.fields && isWhole(override)
+        ? partsOf(name, null, override, vendor, {})
+        : withRows(
             withSchemas(
               { name, label: humanize(name), type: 'text' as FieldType, required: true, ...applied(override) },
               override,
@@ -2092,95 +2115,171 @@ function fieldsIn(schema: FormSchema, overrides: Overrides): Field[] {
             null,
             override,
           ),
-        ),
-      ),
     )
   }
 
   const required = new Set(json.required ?? [])
 
-  return zoned(
-    connected(
-      Object.entries(json.properties).map(([name, property]) => {
-        const inner = typeOf(property)
-        const override = overrides[name]
-        // An array of an enum, or of the ids a relation picks: a select of several.
-        const item =
-          ([] as string[]).concat(inner.type ?? []).includes('array') && inner.items && !typeOf(inner.items).properties
-            ? typeOf(inner.items)
-            : null
-        const multiple = item !== null && (item.enum !== undefined || override?.relation !== undefined)
-        const of = multiple ? item! : inner
-        const types = ([] as string[]).concat(of.type ?? [])
-        const options = of.enum?.filter((option) => option !== null).map((option) => optionOf(String(option)))
-        // zod writes a nullable string as type: ['string', 'null'], and a nullable url as anyOf: [{ format: 'uri' }, { type: 'null' }].
-        const nullable =
-          ([] as string[]).concat(property.type ?? []).includes('null') ||
-          ((property.anyOf ?? property.oneOf)?.some((option) => option.type === 'null') ?? false)
-        const type: FieldType =
-          options || multiple
-            ? 'select'
-            : types.includes('boolean')
-              ? 'toggle'
-              : types.includes('number') || types.includes('integer')
-                ? 'number'
-                : inner.format === 'email'
-                  ? 'email'
-                  : inner.format === 'date'
-                    ? 'date'
-                    : inner.format === 'date-time'
-                      ? 'datetime'
-                      : types.includes('array') && typeOf(inner.items ?? {}).properties
-                        ? 'list'
-                        : isRecord(inner)
-                          ? 'keyvalue'
-                          : 'text'
+  return Object.entries(json.properties).flatMap(([name, property]) => {
+    const inner = typeOf(property)
+    const override = overrides[name]
+    // An array of an enum, or of the ids a relation picks: a select of several.
+    const item =
+      ([] as string[]).concat(inner.type ?? []).includes('array') && inner.items && !typeOf(inner.items).properties
+        ? typeOf(inner.items)
+        : null
+    const multiple = item !== null && (item.enum !== undefined || override?.relation !== undefined)
+    const of = multiple ? item! : inner
+    const types = ([] as string[]).concat(of.type ?? [])
+    const options = of.enum?.filter((option) => option !== null).map((option) => optionOf(String(option)))
+    // zod writes a nullable string as type: ['string', 'null'], and a nullable url as anyOf: [{ format: 'uri' }, { type: 'null' }].
+    const nullable =
+      ([] as string[]).concat(property.type ?? []).includes('null') ||
+      ((property.anyOf ?? property.oneOf)?.some((option) => option.type === 'null') ?? false)
+    const type: FieldType =
+      options || multiple
+        ? 'select'
+        : types.includes('boolean')
+          ? 'toggle'
+          : types.includes('number') || types.includes('integer')
+            ? 'number'
+            : inner.format === 'email'
+              ? 'email'
+              : inner.format === 'date'
+                ? 'date'
+                : inner.format === 'date-time'
+                  ? 'datetime'
+                  : types.includes('array') && typeOf(inner.items ?? {}).properties
+                    ? 'list'
+                    : isRecord(inner)
+                      ? 'keyvalue'
+                      : 'text'
 
-        const numeric = types.includes('number') || types.includes('integer')
-        // required_if:type,business: shown for a business, and required then.
-        const conditional = property['x-visible']
-        const final = override?.relation ? 'select' : (override?.type ?? type)
+    const numeric = types.includes('number') || types.includes('integer')
+    // required_if:type,business: shown for a business, and required then.
+    const conditional = property['x-visible']
+    const final = override?.relation ? 'select' : (override?.type ?? type)
 
-        return withRows(
-          withSchemas(
-            {
-              name,
-              // categoryId is a Category to whoever picks it.
-              label: humanize(override?.relation ? name.replace(/_?[iI]d$/, '') : name),
-              type,
-              // Several picks are required only where the schema wants at least one: an empty array is an answer.
-              // So is an object with no pairs.
-              required: multiple
-                ? (inner.minItems ?? 0) > 0
-                : final === 'keyvalue'
-                  ? false
-                  : (required.has(name) || conditional?.required === true) && !nullable,
-              ...(multiple ? { multiple: true } : {}),
-              ...(conditional
-                ? {
-                    visible: {
-                      when: conditional.when,
-                      ...(conditional.is !== undefined ? { is: conditional.is } : {}),
-                      ...(conditional.not !== undefined ? { not: conditional.not } : {}),
-                    },
-                  }
-                : {}),
-              ...(nullable ? { nullable: true } : {}),
-              ...(property.writeOnly === true || inner.writeOnly === true ? { writeOnly: true } : {}),
-              ...(options ? { options } : {}),
-              ...(numeric && final === 'select' ? { numeric: true } : {}),
-              // Checked for the type the field ends up as: a string made a textarea keeps its lengths, loses its pattern.
-              ...constraintsOf(final, inner, types.includes('integer')),
-              ...applied(override),
-            },
-            override,
-          ),
-          inner.items ? typeOf(inner.items) : null,
-          override,
-        )
-      }),
-    ),
-  )
+    const visible: Condition | undefined = conditional && {
+      when: conditional.when,
+      ...(conditional.is !== undefined ? { is: conditional.is } : {}),
+      ...(conditional.not !== undefined ? { not: conditional.not } : {}),
+    }
+
+    if (nonNull(property).properties && isWhole(override))
+      return partsOf(name, inner, override, vendor, {
+        optional: nullable || !(required.has(name) || conditional?.required === true),
+        nullable,
+        ...(visible ? { visible } : {}),
+      })
+
+    return withRows(
+      withSchemas(
+        {
+          name,
+          // categoryId is a Category to whoever picks it.
+          label: humanize(override?.relation ? name.replace(/_?[iI]d$/, '') : name),
+          type,
+          // Several picks are required only where the schema wants at least one: an empty array is an answer.
+          // So is an object with no pairs.
+          required: multiple
+            ? (inner.minItems ?? 0) > 0
+            : final === 'keyvalue'
+              ? false
+              : (required.has(name) || conditional?.required === true) && !nullable,
+          ...(multiple ? { multiple: true } : {}),
+          ...(visible ? { visible } : {}),
+          ...(nullable ? { nullable: true } : {}),
+          ...(property.writeOnly === true || inner.writeOnly === true ? { writeOnly: true } : {}),
+          ...(options ? { options } : {}),
+          ...(numeric && final === 'select' ? { numeric: true } : {}),
+          // Checked for the type the field ends up as: a string made a textarea keeps its lengths, loses its pattern.
+          ...constraintsOf(final, inner, types.includes('integer')),
+          ...applied(override),
+        },
+        override,
+      ),
+      inner.items ? typeOf(inner.items) : null,
+      override,
+    )
+  })
+}
+
+/** Whether an object is drawn as its fields: not one the app gave a control of its own. */
+function isWhole(override: FieldOverride | undefined): boolean {
+  return !override?.type && !override?.relation && !override?.options && !override?.component && !override?.blocks
+}
+
+/**
+ * An object's fields as the form's own, each named under it: `address.city`,
+ * which is what the control posts, and where the schema puts its refusal. A
+ * condition inside it names the object's fields first, then the form's. In
+ * one that may be absent a field is required once another of it is filled.
+ */
+function partsOf(
+  name: string,
+  json: JsonSchema | null,
+  override: FieldOverride | undefined,
+  vendor: string,
+  { optional = false, nullable = false, visible }: { optional?: boolean; nullable?: boolean; visible?: Condition },
+): Field[] {
+  const said = override?.fields ?? {}
+  const parts = fieldsAs(json, said, vendor)
+  const own = new Set(parts.map((part) => part.name))
+  const absent = override?.required === undefined ? optional : override.required !== true
+  const shown = override?.visible ?? visible
+  const group: FieldGroup = {
+    name,
+    label: override?.label ?? humanize(name),
+    ...(override?.description ? { description: override.description } : {}),
+    ...(absent ? { optional: true } : {}),
+    ...(nullable ? { nullable: true } : {}),
+  }
+  const unknown = Object.keys(said).find((part) => !own.has(part))
+
+  if (unknown) throw new Error(`[press] the object ${name} has no field ${unknown}`)
+
+  return parts.map((part) => {
+    if (part.group || part.type === 'list' || part.type === 'blocks')
+      throw new Error(
+        `[press] the object ${name} has ${part.group ? `the object ${part.group.name}` : `the ${part.type} field ${part.name}`} in it; objects do not nest - give ${name} type: 'custom' and a component that edits it`,
+      )
+
+    // An object is saved whole, and the edit form is never sent a write-only value.
+    if (part.writeOnly)
+      throw new Error(
+        `[press] the object ${name} has the write-only field ${part.name}; an object is saved whole, so it would be lost on every edit - make it a field of the form`,
+      )
+
+    const others = parts.filter((other) => other !== part && other.type !== 'keyvalue' && other.type !== 'custom')
+    const eased =
+      absent && part.required && said[part.name]?.required === undefined
+        ? { required: false, requiredWhen: { any: others.map((other) => ({ when: other.name })) } }
+        : {}
+    const placed = renamed({ ...part, ...eased }, (field) => (own.has(field) ? `${name}.${field}` : field))
+
+    return Object.assign(part, placed, {
+      group,
+      ...(shown ? { visible: placed.visible ? { all: [shown, placed.visible] } : shown } : {}),
+      ...(override?.disabled
+        ? { disabled: placed.disabled ? { any: [override.disabled, placed.disabled] } : override.disabled }
+        : {}),
+    })
+  })
+}
+
+/** The names a form's sections, checks and copies may say: its fields', and an object's for all of its fields. */
+export function namesIn(fields: Field[]): Set<string> {
+  return new Set(fields.flatMap((field) => (field.group ? [field.name, field.group.name] : [field.name])))
+}
+
+/** Those names as fields' own: an object's name is each of its fields'. */
+export function namedBy(fields: Field[], names: string[]): string[] {
+  return names.flatMap((name) => {
+    const parts = fields.filter((field) => field.group?.name === name).map((field) => field.name)
+
+    return parts.length > 0 ? parts : [name]
+  })
 }
 
 /** Any names, each with text: z.record(z.string(), z.string()). */
@@ -2193,7 +2292,7 @@ function isRecord(json: JsonSchema): boolean {
   )
 }
 
-/** A date or date and time field is in the server's zone, read once - `TZ` is the process's, fixed at start. */
+/** A date or date and time field is in the server's zone until a panel's says another - `TZ` is the process's, fixed at start. */
 function zoned(fields: Field[]): Field[] {
   for (const field of fields) {
     if (field.type === 'datetime' || field.type === 'date') field.zone = here()
@@ -2215,6 +2314,13 @@ function withRows(field: Field, item: JsonSchema | null, override: FieldOverride
   if (rows.some((row) => row.type === 'list' || row.type === 'blocks')) {
     throw new Error(`[press] the list ${field.name} has a list or blocks in its rows; they do not nest`)
   }
+
+  const object = rows.find((row) => row.group)?.group
+
+  if (object)
+    throw new Error(
+      `[press] the list ${field.name} has the object ${object.name} in its rows; say its fields in the row, or give it type: 'custom'`,
+    )
 
   // A list is saved whole, and the edit form is never sent a write-only
   // value: one in a row would be emptied by every save that did not retype it.
@@ -2344,6 +2450,8 @@ export function settled(fields: Field[], situation: Situation): Field[] {
           option.visible ? { ...option, visible: settle(option.visible, situation) } : option,
         )
       : field.options
+    // Only an instant has a zone to be shown in; a date is a day, and a driver's Date is the server's.
+    const zone = field.type === 'datetime' ? (situation.zone ?? field.zone) : field.zone
     const blocks = field.blocks?.map((block) => {
       const inner = settled(block.fields, situation)
 
@@ -2355,6 +2463,7 @@ export function settled(fields: Field[], situation: Situation): Field[] {
       disabled === field.disabled &&
       requiredWhen === field.requiredWhen &&
       options === field.options &&
+      zone === field.zone &&
       blocks?.every((block, index) => block === field.blocks![index]) !== false
     )
       return field
@@ -2365,6 +2474,7 @@ export function settled(fields: Field[], situation: Situation): Field[] {
       ...(disabled ? { disabled } : {}),
       ...(requiredWhen ? { requiredWhen } : {}),
       ...(options ? { options } : {}),
+      ...(zone ? { zone } : {}),
       ...(blocks ? { blocks } : {}),
     })
   })
@@ -2520,10 +2630,11 @@ async function uploadsIn(
 async function check<Schema extends FormSchema>(
   target: { schema: Schema; fields: Field[] },
   values: Record<string, unknown>,
+  form: FormData,
   apply: boolean,
 ): Promise<Parsed<ValuesOf<Schema>>> {
   const blocks = await checkBlocks(target.fields, values, apply)
-  const result = await target.schema['~standard'].validate(values)
+  const result = await target.schema['~standard'].validate(nest(target.fields, values, form))
 
   if (!result.issues && Object.keys(blocks).length === 0) return { ok: true, values: result.value as ValuesOf<Schema> }
 
@@ -2614,6 +2725,8 @@ export interface ParseOptions {
   messages?: UploadWords & Pick<Messages, 'fillIn' | 'notAnOption' | 'alreadyChosen' | 'pairUnnamed' | 'pairTwice'>
   /** The app's facts for the form's conditions, as it was drawn with them. */
   facts?: Facts
+  /** The time zone its date and time fields were drawn in. The server's unless given. */
+  zone?: string
 }
 
 /**
@@ -2661,15 +2774,18 @@ export async function parse<Schema extends FormSchema>(
   const editing = options.current !== null
 
   // Only the schema and fields: a blueprint's other getters may throw for what it cannot do.
-  target = { schema: target.schema, fields: settled(target.fields, { editing, facts: options.facts ?? {} }) }
+  target = {
+    schema: target.schema,
+    fields: settled(target.fields, { editing, facts: options.facts ?? {}, zone: options.zone }),
+  }
 
-  const values = valuesFrom(target, form, editing, (name) => options.current?.[name])
-  const kept = [
-    ...keptWriteOnly(target.fields, values, options.current),
-    ...keptDisabled(target.fields, form, values, options.current),
-  ]
+  const current = options.current && flat(target.fields, options.current)
+  const values = valuesFrom(target, form, editing, (name) => current?.[name])
+  const left = [...keptWriteOnly(target.fields, values, current), ...keptDisabled(target.fields, form, values, current)]
+  // An object is saved whole, so what it keeps is saved with it.
+  const kept = left.filter((name) => !target.fields.some((field) => field.name === name && field.group))
 
-  keptInBlocks(target.fields, values, options.current)
+  keptInBlocks(target.fields, values, current)
   const scope: UploadScope = {
     form: options.form ?? '',
     tenant: options.tenant ?? null,
@@ -2681,7 +2797,7 @@ export async function parse<Schema extends FormSchema>(
   const refused: Record<string, string[]> = unmet(target.fields, form, '', options.messages ?? english)
 
   // Left empty by an edit and kept as the record has it: not missing.
-  for (const name of kept) delete refused[name]
+  for (const name of left) delete refused[name]
   const also = async (checked: Record<string, unknown>): Promise<Parsed<ValuesOf<Schema>> | null> => {
     const errors = (await options.also?.(checked)) ?? {}
 
@@ -2691,7 +2807,7 @@ export async function parse<Schema extends FormSchema>(
   await uploadsIn(
     target.fields,
     values,
-    options.current === undefined ? null : options.current ? [options.current] : [],
+    current === undefined ? null : current ? [current] : [],
     '',
     uploads,
     refused,
@@ -2700,13 +2816,13 @@ export async function parse<Schema extends FormSchema>(
   )
 
   if (uploads.length === 0 && Object.keys(refused).length === 0) {
-    const checked = without(await check(target, values, true), kept)
+    const checked = without(await check(target, values, form, true), kept)
 
     return checked.ok ? ((await also(checked.values as Record<string, unknown>)) ?? checked) : checked
   }
 
   const waiting = new Set(uploads.map((upload) => upload.path))
-  const first = await check(target, values, false)
+  const first = await check(target, values, form, false)
   const others = first.ok ? {} : Object.fromEntries(Object.entries(first.errors).filter(([path]) => !waiting.has(path)))
 
   if (Object.keys(others).length > 0 || Object.keys(refused).length > 0)
@@ -2736,7 +2852,7 @@ export async function parse<Schema extends FormSchema>(
     throw error
   }
 
-  const checked = without(await check(target, values, true), kept)
+  const checked = without(await check(target, values, form, true), kept)
 
   if (!checked.ok) await discard(stored)
 
@@ -2967,6 +3083,8 @@ export function relatedIn(
   where?: Record<string, string>
   beside: Record<string, unknown>
 }[] {
+  values = flat(fields, values)
+
   return fields.flatMap((field) => {
     const value = values[field.name]
 
@@ -3066,21 +3184,23 @@ export function filterQuery(
 }
 
 /**
- * The day a value falls on, YYYY-MM-DD, for a date range: a Date, an ISO
- * string, or a timestamp. Text is the day it starts with, as a date input
- * shows it; a Date or a timestamp falls on its day where the server is (`TZ`).
+ * The day a value falls on, YYYY-MM-DD, for a date range: the one a date
+ * column shows. A plain date is that day; a Date, a timestamp or an ISO
+ * string with a time is an instant, on its day in the zone.
  */
 export function dayOf(value: unknown, zone = here()): string | null {
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : dayIn(value, zone)
-  if (typeof value === 'number') return dayIn(new Date(value), zone)
-  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10)
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value
+  if (typeof value !== 'number' && typeof value !== 'string' && !(value instanceof Date)) return null
+  if (typeof value === 'string' && !/^\d{4}-\d{2}-\d{2}/.test(value)) return null
 
-  return null
+  const at = new Date(value)
+
+  return Number.isNaN(at.getTime()) ? null : dayIn(at, zone)
 }
 
 /** Whether a row's value is inside a date range, its ends included. */
-export function inRange(value: unknown, { from, to }: { from?: string; to?: string }): boolean {
-  const day = dayOf(value)
+export function inRange(value: unknown, { from, to }: { from?: string; to?: string }, zone?: string): boolean {
+  const day = dayOf(value, zone)
 
   return day !== null && (!from || day >= from) && (!to || day <= to)
 }
@@ -3174,10 +3294,13 @@ export function copyOf(
   except: string[] = [],
 ): Record<string, unknown> {
   const kept = (field: Field) => !field.writeOnly && !uploads(field)
+  const left = namedBy(fields, except)
+
+  record = flat(fields, record)
 
   return Object.fromEntries(
     fields.flatMap((field): [string, unknown][] => {
-      if (!(field.name in record) || except.includes(field.name) || !kept(field)) return []
+      if (!(field.name in record) || left.includes(field.name) || !kept(field)) return []
 
       const value = record[field.name]
 

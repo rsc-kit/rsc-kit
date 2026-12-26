@@ -47,6 +47,13 @@ export function defineBlock<Schema extends FormSchema>(definition: BlockDefiniti
     throw new Error(`[press] the block ${definition.name} has a blocks or list field; blocks do not nest`)
   }
 
+  const object = fields.find((field) => field.group)?.group
+
+  if (object)
+    throw new Error(
+      `[press] the block ${definition.name} has the object ${object.name}; say its fields in the block, or give it type: 'custom'`,
+    )
+
   return {
     name: definition.name,
     label: definition.label ?? humanize(definition.name),

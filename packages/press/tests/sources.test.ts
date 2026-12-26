@@ -137,7 +137,7 @@ describe('a relation column', () => {
     expect(calls).toHaveLength(1)
     expect(calls[0]![0]).toBe('findMany')
     expect([...(calls[0]![1] as string[])].sort()).toEqual(['1', '3'])
-    expect(calls[0]![2]).toEqual({ tenant: null })
+    expect(calls[0]![2]).toEqual({ tenant: null, timeZone: 'UTC' })
     expect(table.rows.map((row) => row.values)).toEqual([
       { name: 'Lamp', categoryId: 'Lighting', secondId: 'Chairs' },
       { name: 'Bulb', categoryId: 'Lighting', secondId: null },
@@ -149,7 +149,7 @@ describe('a relation column', () => {
     expect((await tableOf(panel, 2)).rows.map((row) => row.values)).toEqual([
       { name: 'Bench', categoryId: 'Desks', secondId: null },
     ])
-    expect(calls).toEqual([['findMany', ['2'], { tenant: null }]])
+    expect(calls).toEqual([['findMany', ['2'], { tenant: null, timeZone: 'UTC' }]])
   })
 
   test('whose page names no row asks a source that can find many nothing', async () => {
@@ -172,7 +172,7 @@ describe('a relation column', () => {
     const table = await tableOf(panel)
 
     expect(calls).toEqual([
-      ['list', { dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant: null }],
+      ['list', { dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant: null, timeZone: 'UTC' }],
     ])
     expect(table.rows.map((row) => row.values)).toEqual([
       { name: 'Lamp', categoryId: 'Lighting', secondId: 'Chairs' },
@@ -215,7 +215,9 @@ describe('a relation column', () => {
     expect((await tableOf(panel)).rows.map((row) => row.values)).toEqual([
       { name: 'Lamp', categoryId: 'Lighting', secondId: 2 },
     ])
-    expect(asked.acme!.map(([call, , context]) => [call, context])).toEqual([['findMany', { tenant: acme }]])
+    expect(asked.acme!.map(([call, , context]) => [call, context])).toEqual([
+      ['findMany', { tenant: acme, timeZone: 'UTC' }],
+    ])
     expect(asked.globex).toBeUndefined()
   })
 
@@ -239,7 +241,7 @@ describe('a relation column', () => {
       { name: 'Lamp', categoryId: 'Lighting', secondId: null },
     ])
     expect(calls).toEqual([
-      ['list', { dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant: acme }],
+      ['list', { dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, { tenant: acme, timeZone: 'UTC' }],
     ])
   })
 
@@ -275,7 +277,7 @@ describe('the dashboard', () => {
     const panel = definePanel({ theme, path: '/s-count', resources: [categories(source)] })
 
     expect((await dashboardOf(panel)).counts.map(({ name, total }) => [name, total])).toEqual([['categories', 4]])
-    expect(calls).toEqual([['count', { tenant: null }]])
+    expect(calls).toEqual([['count', { tenant: null, timeZone: 'UTC' }]])
   })
 
   test('asks a source that cannot count for a page of one and reads its total, as it did before', async () => {
@@ -284,7 +286,7 @@ describe('the dashboard', () => {
 
     expect((await dashboardOf(panel)).counts.map(({ name, total }) => [name, total])).toEqual([['categories', 4]])
     expect(calls).toEqual([
-      ['list', { dir: 'asc', page: 1, perPage: 1, filters: {}, searchable: [] }, { tenant: null }],
+      ['list', { dir: 'asc', page: 1, perPage: 1, filters: {}, searchable: [] }, { tenant: null, timeZone: 'UTC' }],
     ])
   })
 
@@ -305,7 +307,7 @@ describe('the dashboard', () => {
     })
 
     expect((await dashboardOf(panel)).counts[0]!.total).toBe(4)
-    expect(asked).toEqual({ acme: [['count', { tenant: acme }]] })
+    expect(asked).toEqual({ acme: [['count', { tenant: acme, timeZone: 'UTC' }]] })
   })
 
   test("through perTenant asks a tenant's source that cannot count for a page of one, as it did before", async () => {
@@ -326,7 +328,7 @@ describe('the dashboard', () => {
 
     expect((await dashboardOf(panel)).counts[0]!.total).toBe(4)
     expect(calls).toEqual([
-      ['list', { dir: 'asc', page: 1, perPage: 1, filters: {}, searchable: [] }, { tenant: acme }],
+      ['list', { dir: 'asc', page: 1, perPage: 1, filters: {}, searchable: [] }, { tenant: acme, timeZone: 'UTC' }],
     ])
   })
 

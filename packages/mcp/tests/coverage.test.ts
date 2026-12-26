@@ -176,6 +176,11 @@ const FACTS: Fact[] = [
     guide: /A record of text is a `keyvalue` field without\s+being told/,
   },
   {
+    fact: 'an object in the schema is drawn as its fields under one heading and saved whole, null or absent while empty',
+    recipe: /an object: its fields under one heading, saved as ONE object, null while empty/,
+    guide: /An object in the schema is drawn as its fields under one heading, and saved as\s+one object/,
+  },
+  {
     fact: "a resource's afterSave says where a save goes: the list, the record, or a function of the saved row",
     recipe: /afterSave: 'edit'/,
     guide: /Say another place with `afterSave`/,
@@ -911,6 +916,16 @@ const FACTS: Fact[] = [
     fact: 'duplicate fills the create form from a record, leaving out except, files and write-only fields',
     recipe: /DUPLICATE: defineResource\(\{ duplicate/,
     guide: /## Duplicating a record/,
+  },
+  {
+    fact: "a panel's timeZone, fixed or asked per tenant, is the zone of its fields, date columns and ranges",
+    recipe: /timeZone: async \(\{ tenant \}\) =>\s+zoneOf\(tenant\)/,
+    guide: /`timeZone` says whose\s+clock the panel's dates are on/,
+  },
+  {
+    fact: "daysIn turns a date range's days into instants for a source",
+    recipe: /daysIn\(between\.createdAt \?\? \{\}, context\.timeZone\)/,
+    guide: /`daysIn` turns those days into the first\s+moment of the range/,
   },
   {
     fact: "a press datetime field is in the server's TZ, UTC when unset, and saved as the instant",

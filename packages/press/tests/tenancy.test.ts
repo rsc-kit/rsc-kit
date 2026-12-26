@@ -80,7 +80,7 @@ describe('a panel with tenants', () => {
 
     const { context } = await allowedResource('/t1', 'things')
 
-    expect(context).toEqual({ tenant: acme })
+    expect(context).toEqual({ tenant: acme, timeZone: 'UTC' })
   })
 
   test("refuses a current tenant that is not one of the visitor's - a cookie naming someone else's", async () => {

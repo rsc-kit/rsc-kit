@@ -3286,6 +3286,8 @@ export const products = defineResource<Product>()({
   fields: { description: { type: 'textarea', description: 'Help text' } },
   // fields: { amount: { type: 'money', currency: 'USD' | { field: 'currency' }, minorUnits: true } } - 12.34 typed, 1234 saved; schema limits in cents; NEVER convert cents in the source
   // form: metadata: z.record(z.string(), z.string()) - a keyvalue field on its own: rows of a name and a value, saved as the object; {} with none
+  // form: address: z.object({ line1: z.string(), city: z.string() }).nullable() - an object: its fields under one heading, saved as ONE object, null while empty
+  //   fields: { address: { label: 'Shipping address', fields: { line1: { label: 'Street' } } } }; sections name 'address' or 'address.city'; NO writeOnly, list, blocks or object inside
   // deleteConfirm: 'Its prices are deleted too.',  // under the delete question, one row or ticked rows
   perPage: 10,
 })
@@ -4065,8 +4067,13 @@ never copied, and related records are not. Only for a visitor who may create;
 new/page.tsx needs no change.
 DATE ZONE: a press datetime field is typed and shown in the server's zone,
 the process's TZ env (UTC when unset; Workers always UTC), and saved as the UTC
-instant: TZ=America/Jamaica reads 09:00 as 14:00Z. Set TZ on the server to
-the editors' zone. A date field is a day:
+instant: TZ=America/Jamaica reads 09:00 as 14:00Z. Per tenant or user, say
+definePanel({ timeZone: 'America/Jamaica' }) or timeZone: async ({ tenant }) =>
+zoneOf(tenant): fields, date columns and context.timeZone in every source follow
+it. A source filtering a timestamp by a dateRange turns its days into instants
+with const { start, end } = daysIn(between.createdAt ?? {}, context.timeZone)
+from '@rsc-kit/press' - gte start, lt end. NEVER new Date(day) yourself. A date
+field is a day:
 text shows the day it says in any zone.
 STEPS: defineResource({ sections, steps: true }) - or defineBlueprint, whose
 sections and steps a panel drawing it uses too - shows the create form one

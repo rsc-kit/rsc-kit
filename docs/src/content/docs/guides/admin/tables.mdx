@@ -53,6 +53,9 @@ table: (col) => [
 ],
 ```
 
+The day is the one in the panel's [`timeZone`](/guides/admin/tenants/#each-tenants-time-zone),
+or the server's.
+
 `.locale()` on a column wins over the resource's. Both are handed to the
 theme's `Cell`, so a theme of your own writes them however it likes.
 
@@ -131,6 +134,23 @@ filters: [
 - **`dateRange`** is told as `query.between`: `{ createdAt: { from: '2026-12-01', to: '2026-12-31' } }`.
   Each end is a day, `YYYY-MM-DD`, and either can be missing. `to` includes the
   whole day.
+
+  For a column that holds an instant, `daysIn` turns those days into the first
+  moment of the range and the first one after it, in
+  [the panel's zone](/guides/admin/tenants/#each-tenants-time-zone):
+
+  ```ts
+  import { daysIn } from '@rsc-kit/press'
+
+  list: async ({ between = {} }, { timeZone }) => {
+    const { start, end } = daysIn(between.createdAt ?? {}, timeZone)
+    const where = and(
+      start && gte(orders.createdAt, start),
+      end && lt(orders.createdAt, end),
+    )
+    // ...
+  },
+  ```
 
 `memorySource` handles all three. A source that only ever had enum filters
 needs no change: `contains` and `between` arrive only for a resource that

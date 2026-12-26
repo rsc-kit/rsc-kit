@@ -10,7 +10,7 @@ import { customers } from './resources/customers'
 import { messages } from './resources/messages'
 import { products } from './resources/products'
 import { site } from '@/site/pages'
-import { chooseTeam, createTeam, currentTeam, currentUser, teams, updateTeam } from './session'
+import { chooseTeam, createTeam, currentTeam, currentUser, teams, updateTeam, zoneOf } from './session'
 
 export const panel = definePanel({
   path: '/admin',
@@ -39,6 +39,8 @@ export const panel = definePanel({
       update: (team, values) => updateTeam(team.id, values),
     },
   },
+  // Each team's dates on its own clock.
+  timeZone: ({ tenant }) => zoneOf(tenant),
   // Pages of the app's own under src/app/admin, linked after the resources.
   nav: [{ label: 'Settings', href: 'settings', icon: Settings }],
   plugins: [auditLog()],

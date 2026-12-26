@@ -18,7 +18,7 @@ export function memorySource<Row extends object, Values>(
   let next = rows.reduce((highest, row) => Math.max(highest, Number(get(row, key)) || 0), 0) + 1
 
   return {
-    async list({ q, sort, dir, page, perPage, filters, contains = {}, between = {}, searchable }) {
+    async list({ q, sort, dir, page, perPage, filters, contains = {}, between = {}, searchable }, context) {
       let found = rows.filter(
         (row) =>
           Object.entries(filters).every(([name, value]) => String(get(row, name)) === value) &&
@@ -27,7 +27,7 @@ export function memorySource<Row extends object, Values>(
               .toLowerCase()
               .includes(value.toLowerCase()),
           ) &&
-          Object.entries(between).every(([name, range]) => inRange(get(row, name), range)),
+          Object.entries(between).every(([name, range]) => inRange(get(row, name), range, context?.timeZone)),
       )
 
       if (q) {

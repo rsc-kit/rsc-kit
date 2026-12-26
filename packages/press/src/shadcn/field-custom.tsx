@@ -8,7 +8,7 @@ import { Button } from './components/ui/button.js'
 import { Field, FieldDescription, FieldError, FieldLabel } from './components/ui/field.js'
 import { useMessages } from './messages.js'
 import { About, FormFields, RecordKey } from './record-key.js'
-import { valuesFrom } from '../values.js'
+import { nest, valuesFrom } from '../values.js'
 import { BlockKind, Uploads, uploadNow } from './upload.js'
 
 /**
@@ -141,13 +141,17 @@ function useFormFields(): Record<string, unknown> {
   const { fields, values: opened } = useContext(FormFields)
 
   return useMemo(() => {
-    if (posted === null) return opened
+    if (posted === null) return nest(fields, opened, new FormData())
 
     const data = new FormData()
 
     for (const [name, value] of Object.entries(posted))
       for (const one of Array.isArray(value) ? value : [value]) data.append(name, one)
 
-    return valuesFrom({ fields }, data, false, (name) => opened[name])
+    return nest(
+      fields,
+      valuesFrom({ fields }, data, false, (name) => opened[name]),
+      data,
+    )
   }, [posted, fields, opened])
 }

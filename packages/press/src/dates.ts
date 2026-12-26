@@ -2,9 +2,9 @@
  * A date and time field's two spellings. The browser's datetime-local input
  * reads and writes `2026-11-30T10:30`, with no zone; a schema's date-time is
  * an instant, `2026-11-30T10:30:00Z`. The browser's zone is the visitor's,
- * which the server cannot know, so the field is in the server's: the zone
- * its `TZ` says, UTC when it says none. Typed in that zone, saved as the
- * instant, shown in that zone again.
+ * which the server cannot know, so the field is in the panel's `timeZone`, or
+ * the server's: the zone its `TZ` says, UTC when it says none. Typed in that
+ * zone, saved as the instant, shown in that zone again.
  */
 
 const LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/
@@ -46,6 +46,42 @@ function wallOf(at: Date, zone: string): string {
 /** How far a zone is ahead of UTC at an instant, in milliseconds. */
 function offsetAt(at: number, zone: string): number {
   return Date.parse(`${wallOf(new Date(at), zone)}:00Z`) - Math.floor(at / 60_000) * 60_000
+}
+
+/** Throws for a zone Intl does not know: a typo, or a value a settings form let in. */
+export function knownZone(zone: string): string {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone })
+  } catch {
+    throw new Error(
+      `[press] timeZone is ${JSON.stringify(zone)}, which is not a time zone's name, like 'America/Jamaica'`,
+    )
+  }
+
+  return zone
+}
+
+/**
+ * A date range's days as instants, for a source whose column is a timestamp:
+ * from `start`, up to and not including `end`. The days are the zone's -
+ * `context.timeZone`, or the server's.
+ *
+ *     const { start, end } = daysIn(between.createdAt, context.timeZone)
+ */
+export function daysIn(
+  { from, to }: { from?: string; to?: string },
+  zone: string = here(),
+): { start?: Date; end?: Date } {
+  return { ...(from ? { start: startOf(from, zone) } : {}), ...(to ? { end: startOf(dayAfter(to), zone) } : {}) }
+}
+
+const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+
+function startOf(day: string, zone: string): Date {
+  const at = new Date(instantOf(`${day}T00:00`, zone))
+
+  // Where the clocks go forward at midnight, the day starts at one.
+  return dayIn(at, zone) < day ? new Date(at.getTime() + 3_600_000) : at
 }
 
 /** What a datetime-local input sent, as the instant a schema expects, read in the field's zone. Anything else is left for the schema to refuse. */

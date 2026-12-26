@@ -1555,6 +1555,11 @@ const FACTS: Fact[] = [
     guide: /checks the address the connection is\s+about to use/,
   },
   {
+    fact: 'a save that must not happen twice sends an id kept until the server answers, under a unique index: not useId',
+    recipe: /A SAVE THAT MUST NOT HAPPEN TWICE[\s\S]*NOT useId/,
+    guide: /## When a save must not happen twice[\s\S]*Not `useId`/,
+  },
+  {
     fact: 'a page just left stays in the document, so an id shared by two pages breaks the label: useId',
     recipe: /IDS: the pages just left stay in the document/,
     guide: /make the id with React's\s+`useId`/,

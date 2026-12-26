@@ -490,6 +490,92 @@ for you with [`steps: true`](/press/forms/#a-form-in-steps).
 `recentlySucceeded` is `succeeded` for two seconds only, for a tick that
 appears and fades. The form clears the timer when the component goes away.
 
+## When a save must not happen twice
+
+Disable the button while the form is sending, and a second click does nothing:
+
+```tsx
+<button disabled={pending}>Pay</button>
+```
+
+That covers a double click. It can't cover a reply that is lost on the way
+back: the payment was saved, the visitor sees an error, and they press Pay
+again. A browser can also send a request again by itself when its connection
+drops. For most records a rare copy is one you delete. For a payment or an
+order, send an id with the form and let the database refuse the second one.
+
+Make the id when the form is sent, and keep it until the server answers:
+
+```tsx title="NewPayment.tsx"
+'use client'
+
+import { useRef } from 'react'
+import { Form, type FormFields } from '@rsc-kit/core/form'
+import { createPayment } from './actions'
+
+export function NewPayment() {
+  const sendId = useRef<string | null>(null)
+
+  async function pay(form: FormFields<'amount'>) {
+    sendId.current ??= crypto.randomUUID()
+    form.set('sendId', sendId.current)
+
+    const answer = await createPayment(form)
+    // Answered, so the next payment is a new one. A lost reply throws
+    // before this line, and pressing Pay again sends the same id.
+    if (!answer.serverError) sendId.current = null
+
+    return answer
+  }
+
+  return (
+    <Form action={pay}>
+      {({ pending, error, formError }) => (
+        <>
+          <input name="amount" inputMode="decimal" />
+          {error('amount') && <p>{error('amount')}</p>}
+          {formError && <p role="alert">{formError}</p>}
+          <button disabled={pending}>Pay</button>
+        </>
+      )}
+    </Form>
+  )
+}
+```
+
+Give the table a column for it, unique for each customer, and answer a second
+copy with the row the first one made:
+
+```ts title="actions.ts"
+'use server'
+
+export const createPayment = client
+  .input(z.object({ amount: z.coerce.number().positive(), sendId: z.uuid() }))
+  .handler(async ({ input, ctx }) => {
+    const [made] = await db
+      .insert(payments)
+      .values({ ...input, customerId: ctx.user.id })
+      .onConflictDoNothing({ target: [payments.customerId, payments.sendId] })
+      .returning()
+
+    return made ?? (await findPayment(ctx.user.id, input.sendId))
+  })
+```
+
+- **Let the database decide.** Looking for the id first and then inserting
+  leaves a gap that two requests at once both fit through. A unique index has
+  no gap.
+- **Do the rest once too.** Send the email or take stock only when `made` is
+  set. Give a payment provider the same id as its idempotency key.
+- **Show what was saved.** Someone who changes the amount before pressing Pay
+  again gets the first payment back, not a second one. Show the amount from the
+  answer, not the one typed.
+- **Not `useId`.** It is the same for every visitor, so the second customer's
+  payment would be taken for the first's. An id drawn into the page has the
+  same problem when the page is stored.
+- **It needs JavaScript**, since the browser makes the id. `crypto.randomUUID`
+  is there on `https` and on `localhost`.
+
 ## Disabling save until something changes
 
 ```tsx

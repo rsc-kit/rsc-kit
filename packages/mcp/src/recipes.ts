@@ -60,6 +60,16 @@ ONE WAY TO READ A FORM - two words, the same everywhere:
 Beside them: pending, dirty, succeeded, recentlySucceeded, reset(), clearErrors(),
 and data (what is being submitted).
 
+A SAVE THAT MUST NOT HAPPEN TWICE (a payment, an order - not every form):
+disabled={pending} stops a double click, not a retry after a lost reply. Wrap
+the action in the client component: a useRef id, ??= crypto.randomUUID() and
+form.set('sendId', id) before the call, cleared once it answers without a
+serverError (a lost reply throws, so the retry sends the same id). The action
+inserts under a UNIQUE index on (owner, sendId) with onConflictDoNothing and
+answers a copy with the first row (show ITS amount, not the one typed); emails and stock only when a row was made;
+the same id is the payment provider's idempotency key. NOT useId (the same for
+every visitor) and NOT an id rendered into the page (a stored page shares it).
+
 There is nothing else. No errors map, no fieldState, no useFormValues, no
 useFormStatus - those were removed; if you see them in old code, convert them.
 

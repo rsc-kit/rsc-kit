@@ -130,13 +130,13 @@ theme the result as props. A theme is an object of components, typed
 | Component | Draws |
 | --- | --- |
 | `Shell` | The frame: `brand`, `nav`, `user` and `crumbs` arrive drawn, and the page as `children` |
-| `Brand`, `TenantSwitcher`, `Nav`, `Breadcrumbs`, `UserMenu` | What goes in the frame |
+| `Brand`, `TenantSwitcher`, `Nav`, `Breadcrumbs`, `UserMenu` | What goes in the frame. A `Nav` item's `group` is the heading it goes under |
 | `Bare` | Optional: the frame of the pages with no sidebar - creating a tenant, signing in - `modeToggle` and the panel's words, the page as `children`. See [A sign-in frame of your own](#a-sign-in-frame-of-your-own) |
 | `Page` | Every page's heading - `title`, `description`, `buttons` beside it - over its `children` |
 | `Dashboard`, `Form`, `Plugins` | What a page shows under its heading: the cards and widgets, a create or edit form |
 | `IndexButtons`, `FormButtons` | Beside a heading: New and a resource's actions on a list, Duplicate and Preview on an edit page |
 | `Table` | A resource's rows, in server or client mode |
-| `Cell` | A `money`, `badge`, `boolean` or `date` value, with the column's `locale` and `currency` when it has them |
+| `Cell` | A `money`, `badge`, `boolean` or `date` value, with the column's `locale` and `currency` when it has them. Money is already in the major unit, and `null` where the row has none |
 | `Loading` | What shows while a page, or a part of one, waits for the request |
 | `SignIn`, `TwoFactorChallenge`, `SignUp`, `PasswordReset`, `Security`, `Profile` | Optional: the [sign-in pages](/guides/admin/sign-in/), for a panel with `auth`, each handed its actions already bound |
 | `SignInPage` | Optional: a sign-in page's `title` and `description` around its form, in `Bare`; `Page` without one. See [The sign-in card](#the-sign-in-card) |

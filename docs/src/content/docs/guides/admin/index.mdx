@@ -229,6 +229,24 @@ An `href` that does not start with `/` is under the panel - at the visitor's
 team in a panel under `/[team]/admin`. One starting with `/`, or a full url, is
 used as written: `{ label: 'Help', href: 'https://help.example.com' }`.
 
+`group` puts a link under a [heading](/guides/admin/tables/#headings), and
+`can` says who sees it, asked as a resource's
+[`can`](/guides/admin/tables/#who-may-create-edit-and-delete) is:
+
+```ts
+nav: [
+  {
+    label: 'Billing',
+    href: 'billing',
+    group: 'Settings',
+    can: async ({ tenant }) => (await roleIn(tenant)) === 'owner',
+  },
+],
+```
+
+`can` hides the link and nothing else: the page's url still answers whoever
+types it, so give the page a `middleware.ts` that asks the same question.
+
 The page's action is a public endpoint like any other, so it checks who is
 calling itself: the panel's `authorize` guards the panel's own actions, not
 yours.

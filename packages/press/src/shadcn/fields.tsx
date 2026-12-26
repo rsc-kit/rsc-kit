@@ -20,6 +20,7 @@ import { Textarea } from './components/ui/textarea.js'
 const SelectControl = lazy(() => import('./field-select.js').then((module) => ({ default: module.SelectControl })))
 const SwitchControl = lazy(() => import('./field-switch.js').then((module) => ({ default: module.SwitchControl })))
 const NumberControl = lazy(() => import('./field-number.js').then((module) => ({ default: module.NumberControl })))
+const MoneyControl = lazy(() => import('./field-money.js').then((module) => ({ default: module.MoneyControl })))
 const BlocksField = lazy(() => import('./field-blocks.js').then((module) => ({ default: module.BlocksField })))
 const FileControl = lazy(() => import('./field-file.js').then((module) => ({ default: module.FileControl })))
 const SecretControl = lazy(() => import('./field-secret.js').then((module) => ({ default: module.SecretControl })))
@@ -314,6 +315,14 @@ function fieldOf(
       ) : field.type === 'secret' ? (
         // Not handed the value: a secret's control is drawn from the field alone.
         <SecretControl id={id} field={field} invalid={invalid} />
+      ) : field.type === 'money' ? (
+        <MoneyControl
+          id={id}
+          field={field}
+          value={values[field.name]}
+          currency={typeof field.currency === 'object' ? values[field.currency.field] : field.currency}
+          invalid={invalid}
+        />
       ) : (
         <Control id={id} field={field} value={values[field.name]} invalid={invalid} />
       )}

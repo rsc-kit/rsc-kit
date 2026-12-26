@@ -202,6 +202,7 @@ export function inBlock<
     from?: Derivation
     options?: { visible?: Condition }[]
     where?: Record<string, string>
+    currency?: string | { field: string }
   },
 >(inner: F, prefix: string): F {
   return {
@@ -216,6 +217,7 @@ export function inBlock<
     ...(inner.where
       ? { where: Object.fromEntries(Object.entries(inner.where).map(([column, field]) => [column, prefix + field])) }
       : {}),
+    ...(typeof inner.currency === 'object' ? { currency: { field: prefix + inner.currency.field } } : {}),
     name: prefix + inner.name,
     ...(inner.visible ? { visible: within(inner.visible, prefix) } : {}),
     ...(inner.disabled ? { disabled: within(inner.disabled, prefix) } : {}),

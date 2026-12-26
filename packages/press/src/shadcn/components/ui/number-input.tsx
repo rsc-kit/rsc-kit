@@ -20,6 +20,10 @@ type Props = Omit<React.ComponentProps<'input'>, 'type' | 'defaultValue' | 'valu
   /** The buttons' labels, in the form's language. */
   increaseLabel: string
   decreaseLabel: string
+  /** What the number is of, before it: a currency. Money is typed, so it has no buttons. */
+  unit?: string | undefined
+  /** How many digits are always written after the point. */
+  digits?: number | undefined
 }
 
 // As typed: no thousands separators, and no digits rounded away.
@@ -30,11 +34,38 @@ const FORMAT: Intl.NumberFormatOptions = { useGrouping: false, maximumFractionDi
  * notation, stepped with the buttons or the arrow keys. A plain number input
  * until JavaScript runs, and posted under the same name either way.
  */
-function NumberInput(props: Props) {
+function NumberInput({ defaultValue, ...rest }: Props) {
+  // Written as the control posts it, "12.50" from a database as 12.5: a form
+  // measures what changed against what the server sent.
+  const props = { ...rest, defaultValue: String(numberOf(defaultValue) ?? '') }
   const [plain, taken] = usePlainFirst()
-  const { locale: _locale, increaseLabel: _increase, decreaseLabel: _decrease, step = 'any', ...input } = props
+  const {
+    locale: _locale,
+    increaseLabel: _increase,
+    decreaseLabel: _decrease,
+    digits: _digits,
+    unit,
+    step = 'any',
+    ...input
+  } = props
 
-  if (!taken) return <Input ref={plain} type="number" step={step} {...input} />
+  if (!taken) {
+    if (unit === undefined) return <Input ref={plain} type="number" step={step} {...input} />
+
+    return (
+      <InputGroup className={input.className}>
+        <Input
+          ref={plain}
+          type="number"
+          step={step}
+          data-slot="input-group-control"
+          {...input}
+          className={cn(inputGroupControlClassName, 'h-full tabular-nums')}
+        />
+        <InputGroupAddon>{unit}</InputGroupAddon>
+      </InputGroup>
+    )
+  }
 
   return <Stepped {...props} from={taken.value} focused={taken.focused} />
 }
@@ -54,6 +85,8 @@ function Stepped({
   decreaseLabel,
   from,
   focused,
+  unit,
+  digits = 0,
   ...props
 }: Props & { from: string; focused: boolean }) {
   const hidden = React.useRef<HTMLInputElement>(null)
@@ -86,6 +119,7 @@ function Stepped({
     return () => form?.removeEventListener('reset', reset)
   }, [defaultValue])
 
+  const format = React.useMemo(() => (digits > 0 ? { ...FORMAT, minimumFractionDigits: digits } : FORMAT), [digits])
   const button = cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }))
 
   return (
@@ -103,7 +137,7 @@ function Stepped({
       required={required}
       disabled={disabled}
       locale={locale}
-      format={FORMAT}
+      format={format}
       className="contents"
     >
       <NumberField.Group render={<InputGroup />} className={className}>
@@ -119,14 +153,17 @@ function Stepped({
             )
           }
         />
-        <InputGroupAddon align="inline-end" className="gap-0">
-          <NumberField.Decrement aria-label={decreaseLabel} className={button}>
-            <MinusIcon />
-          </NumberField.Decrement>
-          <NumberField.Increment aria-label={increaseLabel} className={button}>
-            <PlusIcon />
-          </NumberField.Increment>
-        </InputGroupAddon>
+        {unit !== undefined && <InputGroupAddon>{unit}</InputGroupAddon>}
+        {unit === undefined && (
+          <InputGroupAddon align="inline-end" className="gap-0">
+            <NumberField.Decrement aria-label={decreaseLabel} className={button}>
+              <MinusIcon />
+            </NumberField.Decrement>
+            <NumberField.Increment aria-label={increaseLabel} className={button}>
+              <PlusIcon />
+            </NumberField.Increment>
+          </InputGroupAddon>
+        )}
       </NumberField.Group>
     </NumberField.Root>
   )

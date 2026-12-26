@@ -599,3 +599,10 @@ export async function resourceIn(
 
   return { resource, context, resources }
 }
+
+/** Whether an href is written from the site's root or in full, rather than under the panel. */
+export const outside = (href: string) => href.startsWith('/') || /^[a-z][a-z\d+.-]*:/i.test(href)
+
+/** An href as an app writes it for its panel: 'settings' is under it, '/help' and 'https://…' as they are. */
+export const hrefUnder = (base: string, href: string) =>
+  outside(href) ? href : `${base === '/' ? '' : base}/${href.replace(/^\.\//, '')}`

@@ -71,6 +71,7 @@
   },
   "devDependencies": {
     "@better-auth/passkey": "^1.7.31",
+    "@happy-dom/global-registrator": "^20.12.0",
     "@rsc-kit/core": "workspace:*",
     "@types/bun": "^1.4.2",
     "@types/react": "^19.3.0",

@@ -8,6 +8,7 @@ import type { Field } from './resource.js'
 import type { Read } from './conditions.js'
 import { inBlock, resolved, slugify } from './conditions.js'
 import { instantOf } from './dates.js'
+import { decimalsOf, shifted } from './money.js'
 
 /** Whether a posted value is an upload's token, rather than the value a field already had. */
 export const isToken = (value: string): boolean => value.startsWith(UPLOAD_TOKEN)
@@ -36,7 +37,13 @@ export function readerOf(fields: Field[], form: FormData): Read {
   return (name) => (types.get(name) === 'toggle' ? form.has(name) : String(form.get(name) ?? ''))
 }
 
-export function valuesFrom(target: { fields: Field[] }, form: FormData, editing = false): Record<string, unknown> {
+export function valuesFrom(
+  target: { fields: Field[] },
+  form: FormData,
+  editing = false,
+  /** What the record holds, for what a form cannot say: the currency of an amount, its field disabled. */
+  had: (name: string) => unknown = () => undefined,
+): Record<string, unknown> {
   const raw = readerOf(target.fields, form)
   const { off } = resolved(target.fields, raw)
 
@@ -59,8 +66,8 @@ export function valuesFrom(target: { fields: Field[] }, form: FormData, editing 
       if (off.has(field.name)) return []
 
       if (field.type === 'toggle') return [[field.name, form.has(field.name)]]
-      if (field.type === 'blocks') return [[field.name, blocksFrom(field, form)]]
-      if (field.type === 'list') return [[field.name, blocksFrom(field, form).map((row) => row.data)]]
+      if (field.type === 'blocks') return [[field.name, blocksFrom(field, form, had(field.name))]]
+      if (field.type === 'list') return [[field.name, blocksFrom(field, form, had(field.name)).map((row) => row.data)]]
       if (field.type === 'file' || field.type === 'image') return fileFrom(field, form)
       if (field.type === 'custom') return customFrom(field, form)
       if (field.multiple) return [[field.name, picksFrom(field, form)]]
@@ -87,6 +94,16 @@ export function valuesFrom(target: { fields: Field[] }, form: FormData, editing 
         Number.isFinite(Number(value))
       ) {
         return [[field.name, Number(value)]]
+      }
+
+      if (field.type === 'money' && typeof value === 'string' && DECIMAL.test(value.trim())) {
+        const from = typeof field.currency === 'object' ? field.currency.field : null
+        const currency = from === null ? field.currency : ((off.has(from) ? null : form.get(from)) ?? had(from))
+        const places = field.minorUnits ? decimalsOf(String(currency ?? '')) : 0
+        const amount = places === null ? Number.NaN : shifted(value, places)
+
+        // In no currency yet, an amount is only its text: the schema refuses it beside the missing currency.
+        return [[field.name, Number.isFinite(amount) ? amount : value]]
       }
 
       if (field.type === 'datetime' && typeof value === 'string') return [[field.name, instantOf(value, field.zone)]]
@@ -144,8 +161,9 @@ export type PostedBlock = { type: string; data: Record<string, unknown>; from?: 
  * A blocks field's list, read from `name.0.type`, `name.0.heading`, ... until
  * an index is missing, and `name.0.from` for a block the record already had.
  */
-function blocksFrom(field: Field, form: FormData): PostedBlock[] {
+function blocksFrom(field: Field, form: FormData, had: unknown): PostedBlock[] {
   const out: PostedBlock[] = []
+  const stored: unknown[] = Array.isArray(had) ? had : []
 
   for (let index = 0; form.has(`${field.name}.${index}.type`); index++) {
     const prefix = `${field.name}.${index}.`
@@ -158,11 +176,16 @@ function blocksFrom(field: Field, form: FormData): PostedBlock[] {
       continue
     }
 
+    const before = /^\d{1,4}$/.test(from) ? stored[Number(from)] : undefined
+    const held = (field.type === 'list' ? before : (before as PostedBlock | undefined)?.data) as
+      Record<string, unknown> | null | undefined
     const data = valuesFrom(
       {
         fields: spec.fields.map((inner) => inBlock(inner, prefix)),
       },
       form,
+      false,
+      (name) => held?.[name.slice(prefix.length)],
     )
 
     out.push({

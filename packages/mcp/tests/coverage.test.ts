@@ -1439,6 +1439,16 @@ const FACTS: Fact[] = [
     guide: /## Counting only failures/,
   },
   {
+    fact: "a press source refuses a save for a reason about no field with refuse(), shown by the form's buttons",
+    recipe: /A REASON ABOUT NO FIELD: refuse\(/,
+    guide: /belongs to\s+no field, call `refuse\(/,
+  },
+  {
+    fact: 'a sometimes hidden press field is optional to the schema, a switch too, and one refused while hidden is named by the buttons',
+    recipe: /A SWITCH TOO: z\.boolean\(\)\.optional\(\)/,
+    guide: /A switch\s+too: `z\.boolean\(\)\.optional\(\)`/,
+  },
+  {
     fact: "a press resource's sections put its form's fields under headings, two columns or collapsed; a field no section names is drawn after them, and a name the form lacks throws",
     recipe: /SECTIONS: sections: \[\{ title: 'Details'/,
     guide: /## Sections\n\nA long form reads better in parts/,

@@ -3368,7 +3368,8 @@ back), the editor sees the error, and an edit is still told to plugins. An
 installed plugin answering 2xx to create/update without { row } is the same.
 A REFUSED FIELD (a unique sku, a stock check): throw new
 ActionValidationError({ sku: ['Taken.'] }) from create/update - it shows under
-the same fields as the schema's, values kept.
+the same fields as the schema's, values kept. A REASON ABOUT NO FIELD: refuse('The provider is
+closed.') from create/update, shown by the form's buttons.
 memorySource(rows, key, make) is for tests and demos; perTenant((tenantId) =>
 source) keeps one source per tenant.
 
@@ -4037,7 +4038,8 @@ VISIBLE: fields: { company: { visible: { when: 'topic', is: 'sales' } } }
 shows a field only while another has one of the values in is (one or a
 list); not turns it round; neither means once the other is filled in or
 switched on. A hidden field is not sent or browser-checked, and the server
-drops one sent anyway, so the schema makes it optional.
+drops one sent anyway, so the schema makes it optional - A SWITCH TOO: z.boolean().optional(). One
+refused while hidden is named by the form's buttons.
 FROM: fields: { slug: { from: { field: 'title' } } } fills the slug as the
 title is typed, until it is edited by hand; left empty, the server fills it.
 DISABLED: fields: { currency: { disabled: { editing: true } } } greys a field

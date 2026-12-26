@@ -857,7 +857,9 @@ A create says "Product created." and an edit "Product saved." on the list it
 lands on, and a delete says "Product deleted." in place, as a toast. Both use
 [`flash()`](/guides/server-actions#a-message-for-the-next-page). A save that
 the source refuses - an `ActionValidationError` from `create` or `update` -
-shows under the fields instead, with the values kept.
+shows under the fields instead, with the values kept. When the reason belongs to
+no field, call `refuse('The provider is closed.')` from `@rsc-kit/core/action`,
+and it shows by the form's buttons.
 
 A save lands on the list. Say another place with `afterSave`:
 

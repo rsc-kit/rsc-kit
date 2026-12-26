@@ -192,7 +192,7 @@ export const english = {
   previousPage: 'Previous page',
   nextPage: 'Next page',
   /** A select filter's every-row choice; `{label}` is the filter's, lowercased, `{Label}` as written. */
-  filterAll: 'All {label}',
+  filterAll: 'Any {label}',
   filterFrom: '{Label} from',
   filterTo: '{Label} to',
 

@@ -148,9 +148,42 @@ test('two visits to one page are two places, and the last one it was left at win
   await expect(heading(page)).toHaveText('Feed')
   await expect.poll(() => scrollY(page)).toBe(0)
 
-  await page.evaluate(() => history.go(-2))
-  await expect(page).toHaveURL(/\/feed$/)
-  await page.waitForTimeout(600)
+  // Both entries are /feed, so the url says nothing about having arrived.
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        addEventListener('popstate', resolve, { once: true })
+        history.go(-2)
+      }),
+  )
+  await expect.poll(async () => Math.abs((await scrollY(page)) - 500)).toBeLessThan(80)
+})
+
+test('Back pressed before a busy page gave a frame is where the reader was, and stays there', async ({ page }) => {
+  await page.goto('/feed')
+  await hydrated(page)
+  await page.evaluate(() => window.scrollTo(0, 500))
+  await page.waitForTimeout(300)
+  await tapLink(page, '/feed/9')
+  await expect(heading(page)).toHaveText('Row 9')
+
+  // Every frame from here is late, as on a page busy with something else.
+  await page.evaluate(() => {
+    const frame = window.requestAnimationFrame.bind(window)
+
+    window.requestAnimationFrame = (then) => window.setTimeout(() => frame(then), 400)
+  })
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        addEventListener('rsc-navigate', () => setTimeout(() => history.go(-2), 50), { once: true })
+        addEventListener('popstate', resolve, { once: true })
+        ;[...document.querySelectorAll<HTMLElement>('a[href="/feed"]')].find((link) => link.offsetParent)!.click()
+      }),
+  )
+  await expect.poll(async () => Math.abs((await scrollY(page)) - 500)).toBeLessThan(80)
+  // Past the frame that was late.
+  await page.waitForTimeout(800)
   expect(Math.abs((await scrollY(page)) - 500)).toBeLessThan(80)
 })
 

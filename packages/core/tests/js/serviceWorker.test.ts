@@ -499,12 +499,24 @@ describe('what the worker sends on to the network', () => {
   const ORIGIN = 'https://app.test'
 
   /** The worker's fetch handler, against a network that answers everything. */
-  async function respond(url: string, opts: { navigate?: boolean; storable?: boolean; also?: string } = {}) {
+  async function respond(
+    url: string,
+    opts: { navigate?: boolean; storable?: boolean; also?: string; payloadFile?: 'kept' | 'unreachable' } = {},
+  ) {
     const worker = SERVICE_WORKER('abc123abc123', ['/'], [], null)
     const handlers: Record<string, (event: unknown) => void> = {}
     const seen: { url: string; rsc: boolean }[] = []
-    const fetch = (request: Request) => {
+    const kept: string[] = []
+    const fetch = (asked: Request | string) => {
+      const request = typeof asked === 'string' ? new AbsoluteRequest(asked) : asked
+
       seen.push({ url: new URL(request.url).pathname, rsc: !!request.headers.get('X-RSC') })
+
+      if (opts.payloadFile === 'unreachable' && request.url.endsWith('.rsc'))
+        return Promise.reject(new Error('offline'))
+      if (opts.payloadFile && !request.headers.get('X-RSC') && !request.url.endsWith('.rsc')) {
+        return Promise.resolve(new Response('<meta name="rsc-kit:payload" content="/assets/_rsc/abc.rsc"/>'))
+      }
 
       return Promise.resolve(
         new Response('fresh ' + seen.length, {
@@ -514,7 +526,7 @@ describe('what the worker sends on to the network', () => {
     }
     const cache = {
       match: async () => undefined,
-      put: async () => {},
+      put: async (key: Request | string) => void kept.push(typeof key === 'string' ? key : new URL(key.url).pathname),
     }
     const self = {
       addEventListener: (type: string, fn: (event: unknown) => void) => void (handlers[type] = fn),
@@ -561,7 +573,7 @@ describe('what the worker sends on to the network', () => {
     const response = await answers[0]!
     await Promise.all(answers.slice(1))
 
-    return { response, seen }
+    return { response, seen, kept }
   }
 
   test('a page load is one request - its payload is not fetched a second time behind it', async () => {
@@ -579,6 +591,18 @@ describe('what the worker sends on to the network', () => {
 
     await new Promise((r) => setTimeout(r, 20))
     expect(seen.filter((r) => !r.rsc)).toHaveLength(1)
+  })
+
+  test('a page reached by a link is kept with the payload its document names, or not at all', async () => {
+    // Kept without it, the page opened offline as markup nothing hydrates,
+    // where /offline would have answered.
+    const whole = await respond('/about', { storable: true, payloadFile: 'kept' })
+    const cut = await respond('/about', { storable: true, payloadFile: 'unreachable' })
+
+    await new Promise((r) => setTimeout(r, 20))
+    // The payload the link asked for, then the file, then the document.
+    expect(whole.kept).toEqual(['/about', '/assets/_rsc/abc.rsc', '/about'])
+    expect(cut.kept).toEqual(['/about'])
   })
 
   test('a request that answers is asked once - no extra traffic', async () => {

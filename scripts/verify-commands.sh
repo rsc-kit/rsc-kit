@@ -61,6 +61,23 @@ await_exit() {
   return 124
 }
 
+# Wait for a line in a log, for as long as a slow machine takes to start the
+# program. A stop sent before the line is there tests nothing: the program has
+# not run yet, and the default action ends it with 143.
+await_line() {
+  local pid="$1" log="$2" line="$3"
+
+  for _ in $(seq 1 1200); do
+    grep -q "$line" "$log" 2>/dev/null && return 0
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.05
+  done
+
+  echo "::error::never printed \"$line\", so the stop after it proves nothing:"
+  sed 's/^/    /' "$log"
+  fail=1
+}
+
 # check <description> <want exit> <output pattern> <command...>
 check() {
   local name="$1" want="$2" pattern="$3"
@@ -114,10 +131,7 @@ commands() {
   "${run[@]}" work > "$work/work.log" 2>&1 &
   local pid=$!
 
-  for _ in $(seq 1 50); do
-    grep -q 'work: started' "$work/work.log" 2>/dev/null && break
-    sleep 0.1
-  done
+  await_line "$pid" "$work/work.log" 'work: started'
 
   kill -TERM "$pid" 2>/dev/null
   await_exit "$pid" 15
@@ -137,10 +151,7 @@ commands() {
   RSC_EXAMPLE_SLOW_IMPORT=1 "${run[@]}" work > "$work/early.log" 2>&1 &
   pid=$!
 
-  for _ in $(seq 1 200); do
-    grep -q 'loading slowly' "$work/early.log" 2>/dev/null && break
-    sleep 0.05
-  done
+  await_line "$pid" "$work/early.log" 'loading slowly'
 
   kill -TERM "$pid" 2>/dev/null
   await_exit "$pid" 15
@@ -163,10 +174,7 @@ commands() {
   RSC_EXAMPLE_SLOW_REGISTER=1 "${run[@]}" work > "$work/register.log" 2>&1 &
   pid=$!
 
-  for _ in $(seq 1 200); do
-    grep -q 'registering slowly' "$work/register.log" 2>/dev/null && break
-    sleep 0.05
-  done
+  await_line "$pid" "$work/register.log" 'registering slowly'
 
   kill -TERM "$pid" 2>/dev/null
   await_exit "$pid" 15

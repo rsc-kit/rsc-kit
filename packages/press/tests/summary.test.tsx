@@ -179,6 +179,13 @@ describe('the drawn summary', () => {
 
   const wait = (ms: number) => act(() => new Promise<void>((done) => setTimeout(done, ms)))
 
+  /** Waits for it, however long a busy machine takes, rather than for a time it is usually done by. */
+  const until = async (done: () => boolean) => {
+    for (const end = Date.now() + 4000; !done() && Date.now() < end;) await wait(10)
+
+    expect(done()).toBe(true)
+  }
+
   async function mounted(update: (form: FormData) => Promise<{ data?: string }>, first?: string) {
     const { createRoot } = await import('react-dom/client')
     const { ResourceForm } = await import('../src/shadcn/resource-form.js')
@@ -200,10 +207,13 @@ describe('the drawn summary', () => {
     await wait(20)
 
     const input = at.querySelector<HTMLInputElement>('input[name=note]')!
-    const type = (value: string) =>
+    // Several at once are typed with no time between them, on any machine.
+    const type = (...values: string[]) =>
       act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
-        input.dispatchEvent(new Event('input', { bubbles: true }))
+        for (const value of values) {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        }
       })
 
     return { shown: () => at.querySelector('[role=status]')!, type, close: () => act(async () => root.unmount()) }
@@ -211,11 +221,12 @@ describe('the drawn summary', () => {
 
   test('asks once the typing stops, and drops an answer overtaken by a later one', async () => {
     const asked: string[] = []
+    let answerSlow = () => {}
     const { shown, type, close } = await mounted(async (form) => {
       const note = String(form.get('note'))
 
       asked.push(note)
-      await new Promise((done) => setTimeout(done, note === 'slow' ? 500 : 10))
+      if (note === 'slow') await new Promise<void>((done) => (answerSlow = done))
 
       return { data: `of ${note}` }
     }, 'of a')
@@ -223,14 +234,16 @@ describe('the drawn summary', () => {
     await wait(400)
     expect(asked).toEqual([])
 
-    await type('sl')
-    await type('slow')
-    await wait(350)
+    await type('sl', 'slow')
+    await until(() => asked.length > 0)
+    expect(asked).toEqual(['slow'])
     expect(shown().getAttribute('aria-busy')).toBe('true')
     expect(shown().textContent).toBe('of a')
 
     await type('next')
-    await wait(900)
+    await until(() => shown().textContent === 'of next')
+    answerSlow()
+    await wait(50)
     expect(asked).toEqual(['slow', 'next'])
     expect(shown().textContent).toBe('of next')
     expect(shown().getAttribute('aria-busy')).toBe('false')
@@ -243,18 +256,15 @@ describe('the drawn summary', () => {
       fails ? { serverError: 'no' } : { data: `of ${String(form.get('note'))}` },
     )
 
-    await wait(400)
-    expect(shown().textContent).toBe('of a')
+    await until(() => shown().textContent === 'of a')
 
     fails = true
     await type('b')
-    await wait(400)
-    expect(shown().textContent).toBe('of aNot up to date. Change something to try again.')
+    await until(() => shown().textContent === 'of aNot up to date. Change something to try again.')
 
     // Back to what is drawn: it is of the form again.
     await type('a')
-    await wait(50)
-    expect(shown().textContent).toBe('of a')
+    await until(() => shown().textContent === 'of a')
     await close()
   })
 })

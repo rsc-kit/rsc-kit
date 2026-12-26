@@ -75,13 +75,19 @@ test('a page reached by a link opens with no network too', async ({ page }) => {
   await installed(page)
   await page.locator('a[href="/about"]').tap()
   await expect(heading(page)).toHaveText('About')
-  // Its document is fetched behind it, and the payload that document names.
-  await page.waitForFunction(async () => {
-    const kept = await caches.match('/about')
-    const named = kept && /name="rsc-kit:payload" content="([^"]+)"/.exec(await kept.text())
+  // Its document is fetched behind it, and is kept once the payload it names is.
+  // Polled here and not in waitForFunction, which takes an async predicate's
+  // promise for its answer and never waits.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const kept = await caches.match('/about')
+        const named = kept && /name="rsc-kit:payload" content="([^"]+)"/.exec(await kept.text())
 
-    return !!named && (await caches.match(named[1])) !== undefined
-  })
+        return !!named && (await caches.match(named[1])) !== undefined
+      }),
+    )
+    .toBe(true)
   await stop()
   await page.reload()
   await works(page, 'About')

@@ -145,6 +145,14 @@ describe('rateLimited', () => {
     expect([...store.keys][0]).toStartWith('a:')
   })
 
+  test("takes a limiter of the app's own", async () => {
+    const theirs = { attempt: async (key: string) => ({ allowed: key !== 'ada', retryAfter: 30 }) }
+    const refused = await open.use(rateLimited(theirs, by)).handler(async () => 1)()
+
+    expect(refused).toEqual({ serverError: 'Too many attempts. Try again in 30 seconds.' })
+    expect(limitOf(refused)).toBe(30)
+  })
+
   test('input the schema refuses is not counted', async () => {
     const store = shared()
     const run = open

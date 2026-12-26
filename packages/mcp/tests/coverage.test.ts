@@ -1541,6 +1541,11 @@ const FACTS: Fact[] = [
     guide: /`memoryStore\(\)` runs there and is not a\s+limit/,
   },
   {
+    fact: "rateLimited() takes any object with attempt(key), so an app's own limiter or a library's can be used",
+    recipe: /rateLimited\(\) takes any \{ attempt\(key\)/,
+    guide: /`rateLimited` takes anything with an `attempt`/,
+  },
+  {
     fact: 'limiter() has no default store and throws without one; memoryStore() is for one server',
     recipe: /store IS REQUIRED, no default/,
     guide: /There is no default `store`: a limiter without one throws/,

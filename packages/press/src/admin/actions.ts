@@ -22,20 +22,30 @@ import {
   notAllowed,
 } from './registry.js'
 import {
+  actionFields,
   allows,
   bulkToast,
   discard,
   granted,
+  mayCreate,
   narrowedBy,
   opens,
   parse,
   relatedIn,
-  rowActionFields,
   tellable,
   uploadSlot,
   WrittenError,
 } from '../resource.js'
-import type { ChoicesAsked, Field, OfferedChoices, Operation, Resource, RowAction, SourceContext } from '../resource.js'
+import type {
+  ChoicesAsked,
+  Field,
+  OfferedChoices,
+  Operation,
+  Resource,
+  ResourceAction,
+  RowAction,
+  SourceContext,
+} from '../resource.js'
 import { choicesOf, fieldAt, narrowingOf } from './relations.js'
 import { OrganizationRefusal } from '../auth/organizations.js'
 import type { PanelVisit } from './registry.js'
@@ -92,11 +102,15 @@ async function mustBeAllowed(
     | [operation: 'create', context: SourceContext]
     | [operation: 'update' | 'delete', context: SourceContext, row: unknown]
 ): Promise<void> {
-  if (
-    !(await (operation === 'create' ? allows(resource, operation, context) : allows(resource, operation, context, row)))
-  ) {
-    notAllowed(`[press] not allowed to ${operation === 'update' ? 'edit' : operation} ${lowered(resource.label)}`)
-  }
+  if (operation === 'create') {
+    const may = await mayCreate(resource, context)
+
+    // Why there can be no more is the app's to say, and the visitor's to read.
+    if (typeof may === 'string') refuse(may)
+    if (may) return
+  } else if (await allows(resource, operation, context, row)) return
+
+  notAllowed(`[press] not allowed to ${operation === 'update' ? 'edit' : operation} ${lowered(resource.label)}`)
 }
 
 /**
@@ -239,17 +253,19 @@ export const relationChoices = onResource
     return offered(field, resources, name, asked, context)
   })
 
-/** A row action's relation, searched from its sheet by whoever may run the action. */
-export const rowActionChoices = acting
-  .args(args('string', 'string', 'string', 'string'))
+/** The relation in a row action's or a resource action's input, searched from its sheet by whoever may run the action. */
+export const actionChoices = acting
+  .args(args('string', 'string', 'string', 'string', 'string'))
   .input(choicesAsked)
-  .handler(async ({ args: [, name, action, path], input: asked, ctx }) => {
+  .handler(async ({ args: [, name, of, action, path], input: asked, ctx }) => {
     const { resource, context, resources } = ctx
-    const spec = resource.rowActions.find((candidate) => candidate.name === action)
-    const field = spec?.input ? fieldAt(rowActionFields(spec), path) : null
+    const spec = (of === 'row' ? resource.rowActions : resource.resourceActions).find(
+      (candidate) => candidate.name === action,
+    )
+    const field = spec?.input ? fieldAt(actionFields(spec), path) : null
 
     if (!spec || !field?.relation)
-      throw new Error(`[press] ${name} has no row action ${action} with a relation ${path}`)
+      throw new Error(`[press] ${name} has no ${of} action ${action} with a relation ${path}`)
     if (!(await granted(spec.can, context))) notAllowed(`[press] not allowed to ${spec.label}`)
 
     return offered(field, resources, name, asked, context)
@@ -698,21 +714,32 @@ export const rowActionInput = acting
     if (!offered) throw new Error(`[press] ${name} has no row action ${action}`)
     if (!offered.input) throw new Error(`[press] ${offered.label} asks for no input`)
 
-    const messages = await wordsAt(path)
-    const fields = rowActionFields(offered)
-    const parsed = await parse({ schema: offered.input, fields }, form, {
-      current: null,
-      facts: await ctx.panel.facts(ctx.context),
-      zone: ctx.context.timeZone,
-      tenant: ctx.context.tenant,
-      messages,
-      also: (values) => unrelatedIn(fields, values, ctx.resources, ctx.context, messages),
-    })
+    const parsed = await inputOf(ctx, path, offered, form)
 
     if (!parsed.ok) return fieldErrors(parsed.errors)
 
     return ranOnRow(ctx, path, from, offered, id, parsed.values)
   })
+
+/** What an action's sheet posted, checked by the action's schema as a resource's form is by its own. */
+async function inputOf(
+  ctx: { panel: PanelVisit; context: SourceContext; resources: Resource[] },
+  path: string,
+  action: Pick<RowAction, 'input' | 'fields'>,
+  form: FormData,
+) {
+  const messages = await wordsAt(path)
+  const fields = actionFields(action)
+
+  return parse({ schema: action.input!, fields }, form, {
+    current: null,
+    facts: await ctx.panel.facts(ctx.context),
+    zone: ctx.context.timeZone,
+    tenant: ctx.context.tenant,
+    messages,
+    also: (values) => unrelatedIn(fields, values, ctx.resources, ctx.context, messages),
+  })
+}
 
 /** A row action run on the row the visitor's id names, found as the visitor, with can and when asked again. */
 async function ranOnRow(
@@ -775,21 +802,51 @@ export const resourceAction = acting
   .args(args('string', 'string', 'string'))
   .refusal(identityAsked)
   .handler(async ({ args: [path, name, action], ctx }) => {
-    const { resource, context } = ctx
-    const offered = resource.resourceActions.find((candidate) => candidate.name === action)
+    const offered = ctx.resource.resourceActions.find((candidate) => candidate.name === action)
 
     if (!offered) throw new Error(`[press] ${name} has no action ${action}`)
-    if (!(await granted(offered.can, context))) notAllowed(`[press] not allowed to ${offered.label}`)
+    // One that asks for input is run with it, through its form, and never without.
+    if (offered.input) throw new Error(`[press] ${offered.label} asks for input first`)
 
-    await mustBeConfirmed(ctx.panel, offered.confirmIdentity)
-
-    const said = await offered.run(context)
-
-    await flash(typeof said === 'string' ? said : format((await wordsAt(path)).resourceRan, { label: offered.label }))
-    revalidate('admin-table' as never)
-
-    return answered(said)
+    return ranOnResource(ctx, path, offered, undefined)
   })
+
+/** A resource action that asks for input first: its form, posted from the sheet its button opens, as rowActionInput's is. */
+export const resourceActionInput = acting
+  .args(args('string', 'string', 'string'))
+  .input(formData)
+  .refusal(identityAsked)
+  .handler(async ({ args: [path, name, action], input: form, ctx }) => {
+    const offered = ctx.resource.resourceActions.find((candidate) => candidate.name === action)
+
+    if (!offered) throw new Error(`[press] ${name} has no action ${action}`)
+    if (!offered.input) throw new Error(`[press] ${offered.label} asks for no input`)
+
+    const parsed = await inputOf(ctx, path, offered, form)
+
+    if (!parsed.ok) return fieldErrors(parsed.errors)
+
+    return ranOnResource(ctx, path, offered, parsed.values)
+  })
+
+/** A resource action run, with can asked again. */
+async function ranOnResource(
+  ctx: { context: SourceContext; panel: PanelVisit },
+  path: string,
+  offered: ResourceAction,
+  input: unknown,
+): Promise<Answered | undefined> {
+  if (!(await granted(offered.can, ctx.context))) notAllowed(`[press] not allowed to ${offered.label}`)
+
+  await mustBeConfirmed(ctx.panel, offered.confirmIdentity)
+
+  const said = await offered.run(ctx.context, input)
+
+  await flash(typeof said === 'string' ? said : format((await wordsAt(path)).resourceRan, { label: offered.label }))
+  revalidate('admin-table' as never)
+
+  return answered(said)
+}
 
 /** The switcher's choice, checked against the visitor's own tenants, then the dashboard. */
 export const switchTenant = inPanel

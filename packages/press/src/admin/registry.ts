@@ -4,7 +4,7 @@ import type { Installs } from '../installable.js'
 import type { PanelPlugin, RecordChange } from '../plugin.js'
 import type { Messages } from './messages.js'
 import { tell } from '../plugin.js'
-import { fieldsOf, granted } from '../resource.js'
+import { fieldsOf, granted, mayCreate } from '../resource.js'
 import type {
   Field,
   FieldOverride,
@@ -219,7 +219,10 @@ export function guarded(resource: Resource, ask: Asker): Resource {
   return {
     ...resource,
     can: {
-      create: behind(resource.can.create, { resource: name, operation: 'create' }),
+      // Its words for no are kept: the panel's own no comes before them, and says nothing.
+      create: async (context) =>
+        (await ask({ resource: name, operation: 'create' })) &&
+        mayCreate({ readOnly: false, can: resource.can }, context),
       update: behind(resource.can.update, { resource: name, operation: 'update' }),
       delete: behind(resource.can.delete, { resource: name, operation: 'delete' }),
     },

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { FetchChoices, Option } from '../resource.js'
 import { format } from '../admin/messages.js'
 import type { Messages } from '../admin/messages.js'
+import { Choice } from './choice.js'
 import { useTold } from './hooks/use-told.js'
 import {
   Combobox,
@@ -134,7 +135,7 @@ function Found({ status, anchor }: { status: string; anchor?: RefObject<HTMLDivE
       <ComboboxList>
         {(option: Option) => (
           <ComboboxItem key={option.value} value={option}>
-            {option.label}
+            <Choice option={option} />
           </ComboboxItem>
         )}
       </ComboboxList>

@@ -57,7 +57,7 @@ export interface ManifestColumn {
 /** The JSON Schema a manifest's form is written in: flat, one level, scalar fields. */
 export interface ManifestProperty {
   type: 'string' | 'number' | 'integer' | 'boolean'
-  format?: 'email' | 'date' | 'date-time' | 'textarea'
+  format?: 'email' | 'date' | 'date-time' | 'time' | 'textarea'
   enum?: string[]
   minLength?: number
   maxLength?: number
@@ -163,7 +163,7 @@ export function memoryInstallations(name = 'default'): Installations {
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/
 const KEY = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
-const FORMATS: ManifestFormat[] = ['text', 'money', 'badge', 'boolean', 'date']
+const FORMATS: ManifestFormat[] = ['text', 'money', 'badge', 'boolean', 'date', 'datetime']
 /** The panel's own url segments under its path, which no resource may take. */
 export const RESERVED = ['plugins', 'new']
 
@@ -333,9 +333,9 @@ export function manifestProblems(manifest: unknown, manifestUrl: string, host: s
         problems.push(`${at}.type: string, number, integer or boolean`)
       if (
         property.format !== undefined &&
-        !['email', 'date', 'date-time', 'textarea'].includes(property.format as string)
+        !['email', 'date', 'date-time', 'time', 'textarea'].includes(property.format as string)
       ) {
-        problems.push(`${at}.format: email, date, date-time or textarea`)
+        problems.push(`${at}.format: email, date, date-time, time or textarea`)
       }
       if (
         property.enum !== undefined &&

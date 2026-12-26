@@ -52,6 +52,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { TooltipProvider } from './components/ui/tooltip.js'
 import { FlashToasts } from './flash-toasts.js'
 import { InlineCode } from './inline-code.js'
+import { InputAction } from './input-action.js'
 import { QuickCreateLink } from './quick-create.js'
 import { Busy, PressMessages } from './messages.js'
 import { ModeToggle } from './mode-toggle.js'
@@ -223,28 +224,38 @@ export function IndexButtons({ create, actions, messages }: IndexButtonsProps) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {offered.map((action) => (
-        // A form each, so it runs before the page has javascript.
-        <ActionButton
-          key={action.name}
-          action={actions!.run.bind(null, action.name)}
-          label={action.label}
-          {...(action.icon ? { icon: action.icon } : {})}
-          busy={messages.working}
-          variant="outline"
-          {...(action.destructive
-            ? {
-                confirm: {
-                  title: format(messages.confirmResourceAction, { label: action.label }),
-                  description: action.confirm ?? messages.confirmUndone,
-                  cancel: messages.cancel,
-                },
-              }
-            : {})}
-        />
-      ))}
+      {offered.map((action) =>
+        action.input ? (
+          <InputAction key={action.name} label={action.label} icon={action.icon} input={action.input} />
+        ) : (
+          // A form each, so it runs before the page has javascript.
+          <ActionButton
+            key={action.name}
+            action={actions!.run.bind(null, action.name)}
+            label={action.label}
+            {...(action.icon ? { icon: action.icon } : {})}
+            busy={messages.working}
+            variant="outline"
+            {...(action.destructive
+              ? {
+                  confirm: {
+                    title: format(messages.confirmResourceAction, { label: action.label }),
+                    description: action.confirm ?? messages.confirmUndone,
+                    cancel: messages.cancel,
+                  },
+                }
+              : {})}
+          />
+        ),
+      )}
+      {create?.blocked && <p className="text-sm text-muted-foreground">{create.blocked}</p>}
       {create &&
-        (create.quick ? (
+        (create.blocked ? (
+          <Button disabled>
+            <Plus />
+            {create.label}
+          </Button>
+        ) : create.quick ? (
           <QuickCreateLink href={create.href} label={create.label} quick={create.quick} />
         ) : (
           <Button nativeButton={false} render={<Link href={create.href as never} />}>
@@ -260,25 +271,22 @@ export function Form(form: FormProps) {
   return <ResourceForm {...form} />
 }
 
-export function View({ entries, content }: ViewProps) {
+export function View({ entries }: ViewProps) {
   return (
-    <>
-      <Card className="max-w-2xl">
-        <CardContent>
-          <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-[minmax(8rem,auto)_1fr]">
-            {entries.map(({ key, label, value }) => (
-              <div key={key} className="grid gap-1 sm:col-span-2 sm:grid-cols-subgrid">
-                <dt className="text-sm text-muted-foreground">{label}</dt>
-                <dd className="min-w-0 text-sm break-words">
-                  {value === '' || value === null || value === undefined ? '—' : value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </CardContent>
-      </Card>
-      {content}
-    </>
+    <Card className="max-w-2xl">
+      <CardContent>
+        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-[minmax(8rem,auto)_1fr]">
+          {entries.map(({ key, label, value }) => (
+            <div key={key} className="grid gap-1 sm:col-span-2 sm:grid-cols-subgrid">
+              <dt className="text-sm text-muted-foreground">{label}</dt>
+              <dd className="min-w-0 text-sm break-words">
+                {value === '' || value === null || value === undefined ? '—' : value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -500,6 +508,11 @@ const money = (locale: string, currency: string) =>
 // Keyed by zone, the server's included: a formatter made without one keeps the TZ it was made in.
 const date = (locale: string, zone: string) =>
   formatter(`date:${locale}:${zone}`, () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: zone }))
+const moment = (locale: string, zone: string) =>
+  formatter(
+    `datetime:${locale}:${zone}`,
+    () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: zone }),
+  )
 
 export function Cell({ format: shape, value, locale, currency = 'USD', timeZone, messages }: CellProps) {
   locale ??= messages.locale
@@ -515,17 +528,20 @@ export function Cell({ format: shape, value, locale, currency = 'USD', timeZone,
       )
     case 'boolean':
       return <Badge variant={value ? 'default' : 'outline'}>{value ? messages.yes : messages.no}</Badge>
-    case 'date': {
+    case 'date':
+    case 'datetime': {
       const at = value instanceof Date ? value : new Date(String(value))
       // A plain date is that day wherever the server is: read as midnight
       // UTC, it is shown in UTC, or a server behind UTC shows the day before.
       const plain = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      // One with no time in it has none to show.
+      const written = shape === 'date' || plain ? date : moment
 
       return Number.isNaN(at.getTime()) ? (
         String(value ?? '')
       ) : (
         <time dateTime={plain ? value : at.toISOString()}>
-          {date(locale, plain ? 'UTC' : (timeZone ?? here())).format(at)}
+          {written(locale, plain ? 'UTC' : (timeZone ?? here())).format(at)}
         </time>
       )
     }

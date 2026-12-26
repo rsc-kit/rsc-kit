@@ -21,6 +21,7 @@ export function NumberControl({
       id={id}
       name={field.name}
       required={field.required}
+      placeholder={field.placeholder}
       min={field.min}
       max={field.max}
       step={field.step}

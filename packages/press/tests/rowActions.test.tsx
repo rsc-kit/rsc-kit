@@ -11,7 +11,7 @@ import { withCache } from '@rsc-kit/core/cache'
 import { withRequest, withResponseDraft } from '@rsc-kit/core/request'
 import { refuse } from '@rsc-kit/core/action'
 import { sectionComponent } from '@rsc-kit/core/section'
-import { resourceAction, rowAction, rowActionInput } from './acting'
+import { resourceAction, resourceActionInput, rowAction, rowActionInput, saveRecord } from './acting'
 import { definePanel } from '../src/admin/panel'
 import type { AdminTheme, IndexButtonsProps, TableProps } from '../src/admin/theme'
 import { theme } from './theme'
@@ -328,6 +328,84 @@ describe('a row action that asks for input', () => {
 })
 
 describe('resource actions', () => {
+  test('one with input is drawn with its form, and run with what its schema let through', async () => {
+    const ran: unknown[] = []
+    const invite = {
+      name: 'invite',
+      label: 'Invite',
+      description: 'They get an email.',
+      input: z.object({ email: z.email(), role: z.enum(['admin', 'staff']).default('staff'), note: z.string() }),
+      fields: { note: { type: 'textarea', placeholder: 'Welcome' } },
+      values: () => ({ note: 'Hello' }),
+      run: (_: unknown, input: unknown) => void ran.push(input),
+    } as const
+    const { resource } = sites({ resourceActions: [invite] })
+    const { index } = await listed('/rsi', resource)
+    const { input } = index.actions!.actions[0]!
+
+    expect(input).toMatchObject({
+      title: 'Invite',
+      submit: 'Invite',
+      description: 'They get an email.',
+      start: { role: 'staff', note: 'Hello' },
+    })
+    expect(input!.fields.map((field) => [field.name, field.type, field.placeholder])).toEqual([
+      ['email', 'email', undefined],
+      ['role', 'select', undefined],
+      ['note', 'textarea', 'Welcome'],
+    ])
+
+    const form = (email: string) => {
+      const data = new FormData()
+
+      for (const [key, value] of Object.entries({ email, role: 'admin', note: 'Hi' })) data.append(key, value)
+
+      return data
+    }
+
+    // Never without its form, and nothing ran when the schema refused.
+    await expect(visit(() => resourceAction('/rsi', 'sites', 'invite'))).rejects.toThrow('asks for input first')
+    await expect(visit(() => resourceActionInput('/rsi', 'sites', 'invite', form('nobody')))).rejects.toThrow()
+    expect(ran).toEqual([])
+
+    await settle(visit(() => resourceActionInput('/rsi', 'sites', 'invite', form('ada@example.com'))))
+    expect(ran).toEqual([{ email: 'ada@example.com', role: 'admin', note: 'Hi' }])
+
+    // can is asked again when it runs.
+    const refused = sites({ resourceActions: [{ ...invite, can: () => false }] })
+
+    await listed('/rsi2', refused.resource)
+    await expect(visit(() => resourceActionInput('/rsi2', 'sites', 'invite', form('ada@example.com')))).rejects.toThrow(
+      'not allowed to Invite',
+    )
+    expect(ran).toHaveLength(1)
+
+    expect(() => sites({ resourceActions: [{ ...invite, input: undefined }] as never })).toThrow('no input')
+    expect(() => sites({ resourceActions: [{ ...invite, input: {} }] as never })).toThrow('input is a schema')
+  })
+
+  test('a create refused in words keeps New, and says them to a save that got past it', async () => {
+    const words = 'You have 2 sites, the most there can be.'
+    const { resource, source } = sites({ can: { create: async () => words } })
+    const { index } = await listed('/full', resource)
+
+    expect(index.create).toMatchObject({ href: '/full/sites/new', blocked: words })
+
+    const form = new FormData()
+    form.append('name', 'Docs')
+    form.append('state', 'running')
+
+    await expect(visit(() => saveRecord('/full', 'sites', null, form))).rejects.toThrow(words)
+    expect(await states(source)).toEqual(['Blog:running', 'Shop:paused'])
+
+    // A plain no still hides it, and so do no words at all.
+    for (const [path, answer] of [
+      ['/none', false],
+      ['/blank', ''],
+    ] as const)
+      expect((await listed(path, sites({ can: { create: () => answer } }).resource)).index.create).toBeUndefined()
+  })
+
   test('are buttons above the table, run as the visitor, and refused where can says no', async () => {
     const ran: unknown[] = []
     const { resource } = sites({

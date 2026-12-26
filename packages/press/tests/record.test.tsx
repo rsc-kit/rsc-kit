@@ -219,21 +219,44 @@ describe("a record's view", () => {
     expect(await opensPage(having, 'invoices', '99')).toBe(false)
   })
 
-  test('shows what it is told to, with content of its own under it, and a read-only resource may have one', async () => {
+  test('shows what it is told to, and a read-only resource may have one', async () => {
     const at = shop([
       customersOf(),
       invoicesOf({
         readOnly: true,
         view: {
           show: (col: any) => [col.text('number'), col.text('total').label('Amount')],
-          content: ({ record }: { record: Invoice }) => `Paid by ${record.customerId}`,
         },
       }),
     ])
 
     await recordPage(at, 'invoices', '3')
     expect(at.drawn.views[0]!.entries.map((entry) => entry.label)).toEqual(['Number', 'Amount'])
-    expect(at.drawn.views[0]!.content).toBe('Paid by 2')
+  })
+
+  test('has the content of its own under the form and under the values, told which', async () => {
+    const asked: [string, boolean][] = []
+    const at = shop([
+      customersOf(),
+      invoicesOf({
+        can: { update: draft },
+        view: true,
+        content: async ({ record, editing }: { record: Invoice; editing: boolean }) => {
+          asked.push([record.number, editing])
+
+          return `Paid by ${record.customerId}`
+        },
+      }),
+    ])
+
+    await recordPage(at, 'invoices', '1')
+    await recordPage(at, 'invoices', '2')
+    expect(asked).toEqual([
+      ['INV-1', true],
+      ['INV-2', false],
+    ])
+    expect(() => invoicesOf({ view: { content: () => null } as never })).toThrow('view has no content')
+    expect(() => invoicesOf({ content: 'words' as never })).toThrow('content is a function')
   })
 
   test('may not show a secret field', () => {

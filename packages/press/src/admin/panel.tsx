@@ -13,13 +13,14 @@ import {
   previewRecord,
   quickCreateRecord,
   resourceAction,
+  resourceActionInput,
   reviewPlugin,
   rowAction,
   rowActionInput,
   registerTenant,
   filterChoices,
   relationChoices,
-  rowActionChoices,
+  actionChoices,
   saveRecord,
   secretCopied,
   signOut,
@@ -69,12 +70,13 @@ import {
   filterQuery,
   granted,
   humanize,
+  mayCreate,
   narrowedBy,
   opens,
   quickable,
   relatedIn,
   relatedRows,
-  rowActionFields,
+  actionFields,
   carrying,
   rowsStarted,
   settled,
@@ -98,6 +100,7 @@ import type {
   QuickCreate,
   RelatedRecords,
   Resource,
+  ResourceAction,
   RowAction,
   SourceContext,
   Tenant,
@@ -788,20 +791,21 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     return rowsStarted(resource.schema, fields)
   }
 
-  /** A row action's input, as its sheet draws it: a relation's rows to choose from, and the panel's facts settled. */
+  /** An action's input, as its sheet draws it: a relation's rows to choose from, and the panel's facts settled. */
   async function inputFor(
     base: string,
     resource: Resource,
-    action: RowAction,
+    kind: 'row' | 'resource',
+    action: Pick<RowAction, 'name' | 'input' | 'fields'>,
     context: SourceContext,
   ): Promise<Field[]> {
     const others = await related(context)
     const of = choices(context, others)
     const searched = searchedIn(others, context, new Map(), (at) =>
-      rowActionChoices.bind(null, base, resource.name, action.name, at),
+      actionChoices.bind(null, base, resource.name, kind, action.name, at),
     )
     const fields = await Promise.all(
-      (await withData(rowActionFields(action), { record: null, tenant: context.tenant })).map(async (field) =>
+      (await withData(actionFields(action), { record: null, tenant: context.tenant })).map(async (field) =>
         field.relation
           ? {
               ...field,
@@ -951,12 +955,13 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     // A new page has the list's params, so it is told apart by its url. Its
     // heading is in the stored shell, sent before the form decides anything:
     // one this visitor may not create with is refused here, not halfway down.
-    if (
-      params.id === undefined &&
-      (await creating(base, resource.name)) &&
-      !(await allows(resource, 'create', context))
-    )
-      notFound()
+    if (params.id === undefined && (await creating(base, resource.name))) {
+      const may = await mayCreate(resource, context)
+
+      // The list says why beside its New, greyed.
+      if (typeof may === 'string') redirect(to(base, resource.name) as never)
+      if (!may) notFound()
+    }
 
     if (params.id === undefined) return
 
@@ -1773,10 +1778,16 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   }
 
   /** The form an action asks for its input with, and what it starts on. */
-  async function asksFor(base: string, resource: Resource, action: RowAction, context: SourceContext) {
+  async function asksFor(
+    base: string,
+    resource: Resource,
+    kind: 'row' | 'resource',
+    action: Pick<RowAction, 'name' | 'input' | 'fields'>,
+    context: SourceContext,
+  ) {
     if (!action.input) return {}
 
-    const fields = await inputFor(base, resource, action, context)
+    const fields = await inputFor(base, resource, kind, action, context)
 
     return { fields, start: startsOf(action.input, fields) }
   }
@@ -1797,7 +1808,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
           ...iconOf(action),
           destructive: action.destructive ?? false,
           ...(action.confirm ? { confirm: action.confirm } : {}),
-          ...(await asksFor(base, resource, action, context)),
+          ...(await asksFor(base, resource, 'row', action, context)),
         })),
       ),
       run: rowAction.bind(null, base, resource.name, from),
@@ -1833,10 +1844,10 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   /** New and the resource's actions: what this visitor may do here. */
   async function IndexButtons({ base, name }: { base: string; name: string }) {
     const { resource, context } = await enter(base, name)
-    const mayCreate = await allows(resource, 'create', context)
+    const may = await mayCreate(resource, context)
     const messages = await words(base)
     const named = nouns(resource.singular, resource.label)
-    const quick = mayCreate ? await quickOf(base, resource, context, 'list') : null
+    const quick = may === true ? await quickOf(base, resource, context, 'list') : null
     const quickly = quick ? { quick } : {}
     const actionsOffered = (
       await Promise.all(
@@ -1846,19 +1857,29 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
 
     return (
       <theme.IndexButtons
-        {...(mayCreate
-          ? { create: { href: to(base, resource.name, 'new'), label: format(messages.newRecord, named), ...quickly } }
+        {...(may
+          ? {
+              create: {
+                href: to(base, resource.name, 'new'),
+                label: format(messages.newRecord, named),
+                ...(typeof may === 'string' ? { blocked: may } : {}),
+                ...quickly,
+              },
+            }
           : {})}
         {...(actionsOffered.length > 0
           ? {
               actions: {
-                actions: actionsOffered.map(({ name, label, icon, destructive, confirm }) => ({
-                  name,
-                  label,
-                  ...(icon ? iconOf({ icon }) : {}),
-                  destructive: destructive ?? false,
-                  ...(confirm ? { confirm } : {}),
-                })),
+                actions: await Promise.all(
+                  actionsOffered.map(async (action) => ({
+                    name: action.name,
+                    label: action.label,
+                    ...iconOf(action),
+                    destructive: action.destructive ?? false,
+                    ...(action.confirm ? { confirm: action.confirm } : {}),
+                    ...(await asksOnce(base, resource, action, context)),
+                  })),
+                ),
                 run: resourceAction.bind(null, base, resource.name),
               },
             }
@@ -1866,6 +1887,24 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         messages={messages}
       />
     )
+  }
+
+  /** A resource action's sheet: its form, on what the schema and `values` start it with, posted to the action. */
+  async function asksOnce(base: string, resource: Resource, action: ResourceAction, context: SourceContext) {
+    const asks = await asksFor(base, resource, 'resource', action, context)
+
+    if (!asks.fields) return {}
+
+    return {
+      input: {
+        title: action.label,
+        submit: action.label,
+        fields: asks.fields,
+        start: { ...asks.start, ...(await action.values?.(context)) },
+        action: resourceActionInput.bind(null, base, resource.name, action.name),
+        ...(action.description ? { description: action.description } : {}),
+      } satisfies QuickCreate,
+    }
   }
 
   /**
@@ -2026,6 +2065,11 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         <Suspense fallback={<theme.Loading kind="fields" />}>
           <EditBody {...props} />
         </Suspense>
+        {resource.content && (
+          <Suspense fallback={null}>
+            <RecordExtra base={base} name={name} id={id} />
+          </Suspense>
+        )}
         {resource.related.map((related) => (
           <Suspense key={`${related.resource}.${related.by}`} fallback={null}>
             <RelatedBody base={base} name={name} id={id} related={related} />
@@ -2033,6 +2077,17 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         ))}
       </theme.Page>
     )
+  }
+
+  /** The resource's own content under the form or the values: what a visitor who opened the record may see. */
+  async function RecordExtra({ base, name, id }: { base: string; name: string; id: string }) {
+    const found = await opened(base, name, id)
+
+    if (!found) return null
+
+    const { resource, record, context, editing } = found
+
+    return (await resource.content?.({ record, tenant: context.tenant, editing })) ?? null
   }
 
   async function RecordTitle({ base, name, id }: { base: string; name: string; id: string }) {
@@ -2084,7 +2139,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
 
   /** The record's fields, read and not filled in, for a visitor who may not edit it. */
   async function ViewBody({ base, resource, context, record }: { base: string } & Shown) {
-    const { columns, content } = resource.view!
+    const { columns } = resource.view!
     const messages = await words(base)
     const shown = await titlesFor(columns, [record], context)
 
@@ -2097,7 +2152,6 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
             value: await draw(theme, column, shown(column, record[column.key]), record, messages, context.timeZone),
           })),
         )}
-        content={(await content?.({ record, tenant: context.tenant })) ?? null}
         messages={messages}
       />
     )
@@ -2533,7 +2587,10 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
       input === undefined
         ? rowAction(at, resource, 'list', action, id)
         : rowActionInput(at, resource, 'list', action, id, input instanceof FormData ? input : posted(input)),
-    resource: (resource: string, action: string, at = path) => resourceAction(at, resource, action),
+    resource: (resource: string, action: string, input?: FormData | Record<string, unknown>, at = path) =>
+      input === undefined
+        ? resourceAction(at, resource, action)
+        : resourceActionInput(at, resource, action, input instanceof FormData ? input : posted(input)),
     bulk: (resource: string, action: string, ids: string[], at = path) => bulkRecords(at, resource, action, ids),
   }
 

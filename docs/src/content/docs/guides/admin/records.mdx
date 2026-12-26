@@ -56,24 +56,38 @@ A `readOnly` resource may have one too. Nobody edits its records, so every one
 opens in its view.
 
 `true` shows the table's columns, the hidden ones included. Say others with
-`show`, which takes what `table` takes, and add anything else with `content`:
+`show`, which takes what `table` takes:
 
-```tsx
+```ts
 view: {
   show: (col) => [
     col.text('number'),
-    col.money('total', { currency: 'currency' }),
+    col.money('total').currency((invoice) => invoice.currency),
     col.relation('customerId', 'customers'),
-    col.date('sentAt'),
+    col.datetime('sentAt'),
   ],
-  content: ({ record, tenant }) => <InvoiceLines invoiceId={record.id} />,
 },
 ```
 
-`content` is a server component's body: it may be async and read your
-database. It is drawn for a visitor who may see the record, under its values.
 A [secret field](/guides/admin/forms/#secret-fields) cannot be shown, as in a
 table.
+
+## Your own content on the page
+
+`content` is drawn under the form, or under the values where the record is
+only viewed: a preview, a chart, what happened to it.
+
+```tsx
+export const invoices = defineResource<Invoice>()({
+  name: 'invoices',
+  // ...
+  content: ({ record, tenant, editing }) => <InvoiceLines invoiceId={record.id} />,
+})
+```
+
+It is a server component's body: it may be async and read your database, and
+the form does not wait for it. `editing` says whether the visitor has the form
+above it. A visitor who may not open the record gets none of it.
 
 ## Actions on the page
 

@@ -36,7 +36,7 @@ export type FormSchema = StandardSchemaV1<any, Record<string, unknown>>
 /** What a schema's save hands the data source. */
 export type ValuesOf<Schema extends FormSchema> = NonNullable<Schema['~standard']['types']>['output']
 
-export type Format = 'text' | 'money' | 'badge' | 'boolean' | 'date' | 'relation'
+export type Format = 'text' | 'money' | 'badge' | 'boolean' | 'date' | 'datetime' | 'relation'
 
 export interface Column {
   key: string
@@ -141,7 +141,10 @@ export interface Columns<Row> {
   money(key: keyof Row & string): ColumnBuilder<Row>
   badge(key: keyof Row & string): ColumnBuilder
   boolean(key: keyof Row & string): ColumnBuilder
+  /** The day. */
   date(key: keyof Row & string): ColumnBuilder
+  /** The day and the time, in the panel's time zone. */
+  datetime(key: keyof Row & string): ColumnBuilder
   /**
    * A belongsTo: the value is another resource's key, shown as that row's
    * title - col.relation('categoryId', 'categories') shows "Lighting", not 3.
@@ -159,6 +162,7 @@ function columns<Row>(): Columns<Row> {
     badge: make('badge'),
     boolean: make('boolean'),
     date: make('date'),
+    datetime: make('datetime'),
     relation: (key, resource) =>
       new ColumnBuilder({
         key,
@@ -182,6 +186,7 @@ export type FieldType =
   | 'tel'
   | 'date'
   | 'datetime'
+  | 'time'
   | 'blocks'
   | 'list'
   | 'file'
@@ -352,6 +357,8 @@ export interface BlockSpec {
 export interface Option {
   value: string
   label: string
+  /** Under the label in the open list, in small print: what choosing it means. */
+  description?: string
   /**
    * Offered only while this holds: { when: 'country', is: 'de' }. The browser
    * leaves it out of the list, and a save that picks it anyway is refused.
@@ -417,6 +424,8 @@ export interface Field {
    * the visitor is told only that the format is wrong.
    */
   patternMessage?: string
+  /** What an empty control shows: an example, 'SUMMER25'. Not a label, which stays when something is typed. */
+  placeholder?: string
   step?: number | 'any'
   /**
    * A blocks field's kinds of block. Its value is a list of { type, data },
@@ -766,7 +775,13 @@ export type RecordPermission<Row = any> = boolean | ((context: SourceContext, ro
 
 /** Who may create, edit and delete. A create has no record yet; an edit and a delete are asked about theirs. */
 export interface ResourceCan<Row = any> {
-  create?: Permission
+  /**
+   * Answered with words, it is no, and why: New stays, greyed, with them
+   * beside it. For a limit reached, which who is asking does not change:
+   *
+   *     create: async ({ tenant }) => (await count(tenant)) < 20 || 'You have 20 rates, the most there can be.'
+   */
+  create?: boolean | ((context: SourceContext) => boolean | string | Promise<boolean | string>)
   update?: RecordPermission<Row>
   delete?: RecordPermission<Row>
 }
@@ -778,9 +793,15 @@ export interface ResourceCan<Row = any> {
 export interface RecordView<Row = any> {
   /** What it shows, as the table's columns are said: the table's own, hidden ones too, unless given. */
   show?: (col: Columns<Row>) => ColumnBuilder[]
-  /** Under those: whatever else the page has, drawn on the server. */
-  content?: (about: { record: Row; tenant: Tenant | null }) => ReactNode | Promise<ReactNode>
 }
+
+/** What a record's page has under its form or its values, drawn on the server. */
+export type RecordContent<Row = any> = (about: {
+  record: Row
+  tenant: Tenant | null
+  /** Whether this visitor has the form above it, or only the values. */
+  editing: boolean
+}) => ReactNode | Promise<ReactNode>
 
 /**
  * Another resource's records that name this one, listed under it: a
@@ -885,23 +906,40 @@ export interface RowAction<Row = any, Input = any> {
   confirmIdentity?: boolean
 }
 
-/** The form a row action with input asks: its schema's fields, with the app's overrides. */
-export function rowActionFields(action: Pick<RowAction, 'input' | 'fields'>): Field[] {
+/** The form an action with input asks: its schema's fields, with the app's overrides. */
+export function actionFields(action: Pick<RowAction, 'input' | 'fields'>): Field[] {
   return action.input ? fieldsOf(action.input, action.fields ?? {}) : []
 }
 
-/** An action of the whole resource, a button above its table: Sync now, Recount. */
-export interface ResourceAction {
+/** An action of the whole resource, a button above its table: Sync now, Recount, Invite. */
+export interface ResourceAction<Input = any> {
   name: string
   label: string
   /** Drawn before its label: icon: RotateCw, from lucide-react. */
   icon?: ComponentType<{ className?: string }>
-  /** Asked about first: Purge, Recount everything. */
+  /** Asked about first: Purge, Recount everything. An action with input asks with its form instead. */
   destructive?: boolean
   /** What it asks under its question, in place of "This cannot be undone.": what is about to go. */
   confirm?: string
-  /** Returns its own words for the toast, or leaves it to say "<label>: done."; or a showOnce, for what is read once. */
-  run: (context: SourceContext) => Ran | Promise<Ran>
+  /**
+   * What it asks before it runs - an address to invite, a month to close - as
+   * a schema, as a row action's is. The button opens its form in a sheet, the
+   * schema checks what was typed on the server, and run is handed the values;
+   * a refusal is shown under its field.
+   */
+  input?: FormSchema
+  /** The input form's fields as the app says them, over what the schema said: a textarea, a label. */
+  fields?: Record<string, FieldOverride | undefined>
+  /** Under the sheet's title. */
+  description?: string
+  /** What the form starts with, over the schema's defaults. Asked as the button is drawn. */
+  values?: (context: SourceContext) => Partial<Input> | Promise<Partial<Input>>
+  /**
+   * Returns its own words for the toast, or leaves it to say "<label>: done.";
+   * or a showOnce, for what is read once. Handed the input's values when it
+   * has one.
+   */
+  run(context: SourceContext, input: Input): Ran | Promise<Ran>
   can?: Permission
   /**
    * Asks the visitor who they are again before it runs - their password, a
@@ -948,7 +986,9 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   /** What asks who the visitor is again first - see ResourceDefinition.confirmIdentity. */
   confirmIdentity: Operation[]
   /** Null where a record has no page for a visitor who may not edit it. */
-  view: { columns: Column[]; content?: RecordView<Row>['content'] } | null
+  view: { columns: Column[] } | null
+  /** Under the form or the values on a record's page - see RecordContent. */
+  content?: RecordContent<Row>
   /** Listed under the record - see RelatedRecords. */
   related: RelatedRecords[]
   /** What a delete asks under its question - see ResourceDefinition.deleteConfirm. */
@@ -1063,10 +1103,18 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
   confirmIdentity?: boolean | Operation[]
   /**
    * A record's page for a visitor who may not edit it: `true` shows the
-   * table's columns, and { show, content } says what else. A read-only
-   * resource's records have a page only with it.
+   * table's columns, and { show } says others. A read-only resource's
+   * records have a page only with it.
    */
   view?: boolean | RecordView<Row>
+  /**
+   * Under the form on a record's page, or under its values where it is only
+   * viewed: a preview, a chart, what happened to it. A server component's
+   * body, so it may be async; the form does not wait for it.
+   *
+   *     content: ({ record }) => <InvoiceLines invoiceId={record.id} />
+   */
+  content?: RecordContent<Row>
   /**
    * Other resources' records that name this one, listed on its page:
    * [{ resource: 'orders', by: 'customerId' }].
@@ -1389,33 +1437,36 @@ export function defineResource<Row>() {
       }
     }
 
-    for (const action of rowActions) {
+    for (const [kind, action, asked] of [
+      ...rowActions.map((action) => ['row action', action, ['describe', 'values']] as const),
+      ...resourceActions.map((action) => ['resource action', action, ['values']] as const),
+    ]) {
       const { input, fields } = action as RowAction
 
       if (input !== undefined && (typeof input !== 'object' || input === null || !('~standard' in input))) {
         throw new Error(
-          `[press] ${definition.name}: the row action ${action.name}'s input is a schema - Zod, Valibot, ArkType or any Standard Schema`,
+          `[press] ${definition.name}: the ${kind} ${action.name}'s input is a schema - Zod, Valibot, ArkType or any Standard Schema`,
         )
       }
       if (fields !== undefined && input === undefined)
         throw new Error(
-          `[press] ${definition.name}: the row action ${action.name} has fields and no input to draw them from`,
+          `[press] ${definition.name}: the ${kind} ${action.name} has fields and no input to draw them from`,
         )
-      for (const said of ['describe', 'values'] as const) {
+      for (const said of asked) {
         const given = (action as RowAction)[said]
 
         if (given !== undefined && typeof given !== 'function')
           throw new Error(
-            `[press] ${definition.name}: the row action ${action.name}'s ${said} is a function of the row`,
+            `[press] ${definition.name}: the ${kind} ${action.name}'s ${said} is a function of the ${kind === 'row action' ? 'row' : 'context'}`,
           )
         if (given !== undefined && input === undefined)
           throw new Error(
-            `[press] ${definition.name}: the row action ${action.name}'s ${said} is for its form, and it has no input`,
+            `[press] ${definition.name}: the ${kind} ${action.name}'s ${said} is for its form, and it has no input`,
           )
       }
       // Drawn in a sheet, as a quick create is: nothing that needs a page.
       if (input !== undefined)
-        sheetable(`${definition.name}'s row action ${action.name}`, rowActionFields(action as RowAction))
+        sheetable(`${definition.name}'s ${kind} ${action.name}`, actionFields(action as RowAction))
     }
 
     const exported =
@@ -1498,10 +1549,8 @@ export function defineResource<Row>() {
     const { view } = definition
 
     if (view !== undefined && typeof view !== 'boolean') {
-      for (const said of ['show', 'content'] as const) {
-        if (view[said] !== undefined && typeof view[said] !== 'function')
-          throw new Error(`[press] ${definition.name}: view.${said} is a function`)
-      }
+      if (view.show !== undefined && typeof view.show !== 'function')
+        throw new Error(`[press] ${definition.name}: view.show is a function`)
     }
 
     for (const each of definition.related ?? []) {
@@ -1524,6 +1573,11 @@ export function defineResource<Row>() {
         })
         .map((column) => (definition.locale && !column.locale ? { ...column, locale: definition.locale } : column))
     const built = drawnAs(definition.table)
+    if (typeof view === 'object' && 'content' in view)
+      throw new Error(`[press] ${definition.name}: view has no content; say content beside it, on the resource`)
+    if (definition.content !== undefined && typeof definition.content !== 'function')
+      throw new Error(`[press] ${definition.name}: content is a function of { record, tenant, editing }`)
+
     const viewed = view ? (typeof view === 'object' && view.show ? drawnAs(view.show) : built) : []
 
     shownNoSecret(
@@ -1559,9 +1613,8 @@ export function defineResource<Row>() {
       readOnly: definition.readOnly ?? false,
       can,
       confirmIdentity,
-      view: view
-        ? { columns: viewed, ...(typeof view === 'object' && view.content ? { content: view.content } : {}) }
-        : null,
+      view: view ? { columns: viewed } : null,
+      ...(definition.content ? { content: definition.content } : {}),
       related: definition.related ?? [],
       bulkActions,
       ...(definition.deleteConfirm ? { deleteConfirm: definition.deleteConfirm } : {}),
@@ -1630,6 +1683,7 @@ export type FieldOverride = Partial<
     | 'minorUnits'
     | 'step'
     | 'patternMessage'
+    | 'placeholder'
   >
 > & {
   /** Required always, never, or while a condition holds: { when: 'collection_method', is: 'send_invoice' }. */
@@ -1977,6 +2031,7 @@ const CHECKED_IN_BROWSER = new Set<FieldType>([
   'tel',
   'date',
   'datetime',
+  'time',
 ])
 
 /**
@@ -2268,13 +2323,15 @@ function fieldsAs(json: JsonSchema | null, overrides: Overrides, vendor: string)
                 ? 'date'
                 : inner.format === 'date-time'
                   ? 'datetime'
-                  : types.includes('array') && typeOf(inner.items ?? {}).properties
-                    ? 'list'
-                    : isRecord(inner)
-                      ? 'keyvalue'
-                      : item?.type === 'string'
-                        ? 'lines'
-                        : 'text'
+                  : inner.format === 'time'
+                    ? 'time'
+                    : types.includes('array') && typeOf(inner.items ?? {}).properties
+                      ? 'list'
+                      : isRecord(inner)
+                        ? 'keyvalue'
+                        : item?.type === 'string'
+                          ? 'lines'
+                          : 'text'
 
     const numeric = types.includes('number') || types.includes('integer')
     // required_if:type,business: shown for a business, and required then.
@@ -3398,9 +3455,22 @@ export async function allows(
     | [operation: 'update' | 'delete', context: SourceContext, row: unknown]
 ): Promise<boolean> {
   if (resource.readOnly) return false
-  if (operation === 'create') return granted(resource.can.create, context)
+  if (operation === 'create') return (await mayCreate(resource, context)) === true
 
   return granted(resource.can[operation], context, row)
+}
+
+/** Whether this visitor may create here now: yes, no, or no in the words can.create says why with. */
+export async function mayCreate(
+  resource: Pick<Resource, 'readOnly' | 'can'>,
+  context: SourceContext,
+): Promise<boolean | string> {
+  if (resource.readOnly) return false
+
+  const { create } = resource.can
+  const answer = typeof create === 'function' ? await create(context) : (create ?? true)
+
+  return answer === true || (typeof answer === 'string' && answer !== '' ? answer : false)
 }
 
 /** Whether this visitor has a page for the record: to edit it, or to see it where the resource has a view. */

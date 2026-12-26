@@ -14,6 +14,7 @@ import { OFFERED } from '../admin/offered.js'
 import type { Field as FieldSpec, OfferedChoices, Option } from '../resource.js'
 import { Button } from './components/ui/button.js'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select.js'
+import { Choice } from './choice.js'
 import { useMessages } from './messages.js'
 import { useTold } from './hooks/use-told.js'
 
@@ -99,6 +100,7 @@ function SearchedOne({ id, field, value, invalid, given, more, trigger, onPicked
         followed={() => followedBy(field, trigger.current?.closest('form'))}
         required={field.required}
         invalid={invalid}
+        {...(field.placeholder ? { placeholder: field.placeholder } : {})}
         messages={messages}
         control={trigger}
         value={picked}
@@ -135,6 +137,7 @@ function SearchedSeveral({ id, field, value, invalid, given, more, trigger, onPi
         followed={() => followedBy(field, trigger.current?.closest('form'))}
         required={field.required}
         invalid={invalid}
+        {...(field.placeholder ? { placeholder: field.placeholder } : {})}
         messages={messages}
         control={trigger}
         value={picked}
@@ -211,12 +214,12 @@ function SingleControl({ id, field, value, invalid, given: offeredNow, trigger, 
           aria-invalid={invalid || undefined}
           className="w-full"
         >
-          <SelectValue placeholder={words.chooseOne} />
+          <SelectValue placeholder={field.placeholder ?? words.chooseOne} />
         </SelectTrigger>
         <SelectContent>
           {options.map((option) => (
             <SelectItem key={option.value} value={option.value}>
-              {option.label}
+              <Choice option={option} />
             </SelectItem>
           ))}
         </SelectContent>
@@ -268,14 +271,16 @@ function MultipleControl({ id, field, value, invalid, given: offeredNow, trigger
           aria-invalid={invalid || undefined}
           className="w-full"
         >
-          <SelectValue placeholder={words.chooseSome}>
-            {(picked: string[]) => (picked.length === 0 ? words.chooseSome : picked.map(labelOf).join(', '))}
+          <SelectValue placeholder={field.placeholder ?? words.chooseSome}>
+            {(picked: string[]) =>
+              picked.length === 0 ? (field.placeholder ?? words.chooseSome) : picked.map(labelOf).join(', ')
+            }
           </SelectValue>
         </SelectTrigger>
         <SelectContent>
           {options.map((option) => (
             <SelectItem key={option.value} value={option.value}>
-              {option.label}
+              <Choice option={option} />
             </SelectItem>
           ))}
         </SelectContent>

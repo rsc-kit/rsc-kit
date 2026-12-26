@@ -6,7 +6,7 @@ import { cn } from 'cn'
 import { holds, resolved, slugify } from '../conditions.js'
 import type { Read } from '../conditions.js'
 import type { Field as FieldSpec } from '../resource.js'
-import { dayOf, localOf } from '../dates.js'
+import { dayOf, localOf, timeOf } from '../dates.js'
 import { sizeOf } from '../uploads.js'
 import {
   Field,
@@ -492,26 +492,28 @@ function Control({ id, field, value, invalid }: { id: string; field: FieldSpec; 
     'aria-invalid': invalid || undefined,
   }
   const pattern = { pattern: field.pattern, 'data-pattern-message': field.patternMessage }
-  const lengths = { minLength: field.minLength, maxLength: field.maxLength }
+  const typed = { minLength: field.minLength, maxLength: field.maxLength, placeholder: field.placeholder }
 
   switch (field.type) {
     case 'textarea':
-      return <Textarea {...shared} {...lengths} rows={4} defaultValue={String(value ?? '')} />
+      return <Textarea {...shared} {...typed} rows={4} defaultValue={String(value ?? '')} />
     case 'select':
       return <SelectControl id={id} field={field} value={value} invalid={invalid} />
     case 'number':
       return <NumberControl id={id} field={field} value={value} invalid={invalid} />
     case 'email':
-      return <Input {...shared} {...lengths} type="email" defaultValue={String(value ?? '')} />
+      return <Input {...shared} {...typed} type="email" defaultValue={String(value ?? '')} />
     case 'tel':
-      return <Input {...shared} {...lengths} type="tel" {...pattern} defaultValue={String(value ?? '')} />
+      return <Input {...shared} {...typed} type="tel" {...pattern} defaultValue={String(value ?? '')} />
     case 'date':
       return <Input {...shared} type="date" defaultValue={dayOf(value, field.zone)} />
     case 'datetime':
       // In the field's zone, both ways: the server that reads it back cannot know the visitor's.
       return <Input {...shared} type="datetime-local" defaultValue={localOf(value, field.zone)} />
+    case 'time':
+      return <Input {...shared} type="time" defaultValue={timeOf(value)} />
     default:
-      return <Input {...shared} {...lengths} {...pattern} defaultValue={String(value ?? '')} />
+      return <Input {...shared} {...typed} {...pattern} defaultValue={String(value ?? '')} />
   }
 }
 

@@ -166,6 +166,26 @@ const FACTS: Fact[] = [
     guide: /### Money in each row's own currency/,
   },
   {
+    fact: 'a resource action with input opens its form in a sheet',
+    recipe: /run: \(context, input\) => \.\.\., can\?, destructive\?, input\?/,
+    guide: /### A resource action that asks first/,
+  },
+  {
+    fact: 'can.create answered with words greys New and says why',
+    recipe: /can\.create may answer with words instead of false/,
+    guide: /### A limit that is reached/,
+  },
+  {
+    fact: "a record's content is under its form and its view alike, on the resource and not in view",
+    recipe: /content: \(\{ record, tenant, editing \}\)/,
+    guide: /`content` is drawn under the form, or under the values/,
+  },
+  {
+    fact: 'a datetime column has the time, a time field is said, and placeholder is an example',
+    recipe: /col\.datetime\('startsAt'\)[\s\S]*placeholder: 'SUMMER25'[\s\S]*type: 'time'/,
+    guide: /`type: 'time'` \| A time of day/,
+  },
+  {
     fact: 'what a refused pattern says is patternMessage: the schema message stays on the server',
     recipe: /trn: \{ patternMessage: 'Nine digits\.' \}/,
     guide: /`patternMessage` \| What to say of a value/,

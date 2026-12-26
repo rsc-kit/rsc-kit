@@ -8,12 +8,19 @@ import { setTimeout as wait } from 'node:timers/promises'
 const APP = 'http://localhost:4600'
 const driver = spawn('safaridriver', ['-p', '4650'], { stdio: 'inherit' })
 let session = ''
+let stuck = false
 
 async function call(method, path, body) {
   const answer = await fetch(`http://localhost:4650${path}`, {
     method,
     headers: { 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
+    // Safari on a CI machine stops answering now and then: say on what, rather than hang until the job is killed.
+    signal: AbortSignal.timeout(60_000),
+  }).catch((error) => {
+    if (error.name !== 'TimeoutError') throw error
+    stuck = true
+    throw new Error(`Safari did not answer ${method} ${path} within a minute`)
   })
   const { value } = await answer.json()
 
@@ -307,10 +314,11 @@ try {
     } catch (error) {
       failed++
       console.log(`  ✘ ${name}\n    ${error.message}`)
+      if (stuck) break
     }
   }
 
-  await command('DELETE', '')
+  if (!stuck) await command('DELETE', '')
 } finally {
   driver.kill()
 }

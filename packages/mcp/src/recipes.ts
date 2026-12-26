@@ -3416,6 +3416,8 @@ YYYY-MM-DD days, to inclusive). contains/between arrive only for resources that
 declare them, so an enum-only source is unchanged; memorySource does all three.
 A relation filter's choices are the related resource's rows listed as the
 visitor. The url holds a range as one param: ?createdAt=2026-12-01..2026-12-31.
+On a phone the shadcn table puts them behind a Filters button that counts the
+ones in use (messages.filters names it); nothing to configure.
 
 ROW ACTIONS: rowActions: [{ name, label, run: (row, context) => ..., when?:
 (row) => boolean, can?, destructive?, done? }] go in each row's menu (Pause,

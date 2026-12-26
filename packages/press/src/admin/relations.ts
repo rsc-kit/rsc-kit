@@ -1,5 +1,26 @@
 import { OFFERED } from './offered.js'
-import { type Field, type Option, type OfferedChoices, type Resource, type SourceContext } from '../resource.js'
+import {
+  type Field,
+  type Option,
+  type OfferedChoices,
+  type Resource,
+  type SourceContext,
+  relatedIn,
+} from '../resource.js'
+
+/** Whether a related row holds what `only` says it must. */
+export const holds = (row: Record<string, unknown>, only: Record<string, string> = {}): boolean =>
+  Object.entries(only).every(([column, value]) => String(row[column] ?? '') === value)
+
+/** The ids a form's values name, by the resource they are of: here and inside blocks. */
+export function heldIn(fields: Field[], values: Record<string, unknown> | null): Map<string, string[]> {
+  const held = new Map<string, string[]>()
+
+  for (const { relation, value } of values ? relatedIn(fields, values) : [])
+    held.set(relation, [...(held.get(relation) ?? []), String(value)])
+
+  return held
+}
 
 /**
  * What a search of a related resource matches, or null for one that is not
@@ -18,12 +39,26 @@ export function searchedBy(related: Resource): string[] | null {
  * its title shown. All of them, or for a resource that can be searched its
  * first ones and `more` - then the ones matching `q`. `picked` are ids to
  * offer whatever the search, for a control to name what it already holds; one
- * the visitor cannot see, or that `filters` leaves out, is not offered.
+ * the visitor cannot see, or that `filters` leaves out, is not
+ * offered. One `only` leaves out is offered while it is in `kept`: what the
+ * record being edited already names, archived since.
  */
 export async function choicesOf(
   related: Resource,
   context: SourceContext,
-  { q = '', filters = {}, picked = [] }: { q?: string; filters?: Record<string, string>; picked?: string[] } = {},
+  {
+    q = '',
+    filters = {},
+    only = {},
+    picked = [],
+    kept = [],
+  }: {
+    q?: string
+    filters?: Record<string, string>
+    only?: Record<string, string> | undefined
+    picked?: string[]
+    kept?: string[]
+  } = {},
 ): Promise<OfferedChoices> {
   const searchable = searchedBy(related)
   const page = await related.source.list(
@@ -31,7 +66,7 @@ export async function choicesOf(
       dir: 'asc',
       page: 1,
       perPage: searchable ? OFFERED : null,
-      filters,
+      filters: { ...filters, ...only },
       searchable: searchable ?? [],
       ...(searchable && q ? { q } : {}),
     },
@@ -46,7 +81,7 @@ export async function choicesOf(
   })
   const options = page.rows.map(option)
 
-  if (!more && !q) return { options, more }
+  if (!more && !q && Object.keys(only).length === 0) return { options, more }
 
   const missing = [...new Set(picked)].filter((id) => !options.some((offered) => offered.value === id))
   const found = await Promise.all(missing.map((id) => related.source.find(id, context)))
@@ -54,7 +89,8 @@ export async function choicesOf(
     (row): row is NonNullable<typeof row> =>
       row !== null &&
       row !== undefined &&
-      Object.entries(filters).every(([column, value]) => String(row[column] ?? '') === value),
+      holds(row, filters) &&
+      (holds(row, only) || kept.includes(String(row[related.key]))),
   )
 
   return { options: [...held.map(option), ...options], more }

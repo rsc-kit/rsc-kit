@@ -45,7 +45,7 @@ import type {
   RowAction,
   SourceContext,
 } from '../resource.js'
-import { choicesOf, fieldAt, narrowingOf } from './relations.js'
+import { choicesOf, fieldAt, heldIn, holds, narrowingOf } from './relations.js'
 import { OrganizationRefusal } from '../auth/organizations.js'
 import type { PanelVisit } from './registry.js'
 import type { StoredUpload } from '../resource.js'
@@ -243,13 +243,12 @@ export const relationChoices = onResource
   .handler(async ({ args: [, name, path, id], input: asked, ctx }) => {
     const { resource, context, resources } = ctx
 
-    await saveable(resource, context, name, id)
-
+    const values = await saveable(resource, context, name, id)
     const field = fieldAt(resource.fields, path)
 
     if (!field?.relation) throw new Error(`[press] ${name} has no relation ${path}`)
 
-    return offered(field, resources, name, asked, context)
+    return offered(field, resources, name, asked, context, { fields: resource.fields, values })
   })
 
 /** The relation in a row action's or a resource action's input, searched from its sheet by whoever may run the action. */
@@ -292,13 +291,16 @@ async function offered(
   owner: string,
   { q, values, picked }: ChoicesAsked,
   context: SourceContext,
+  record: { fields: Field[]; values: Record<string, unknown> | null } | null = null,
 ): Promise<OfferedChoices> {
+  const kept = (record && heldIn(record.fields, record.values).get(field.relation!)) ?? []
+
   if (!field.where) {
     const related = resources.find((candidate) => candidate.name === field.relation)
 
     if (!related) throw new Error(`[press] ${owner} has a relation to ${field.relation}, which is not in this panel`)
 
-    return choicesOf(related, context, { q, picked })
+    return choicesOf(related, context, { q, picked, kept, only: field.only })
   }
 
   const related = narrowedBy(field, resources, owner)
@@ -307,7 +309,9 @@ async function offered(
 
   const filters = narrowingOf(field, values)
 
-  return filters ? choicesOf(related, context, { q, filters, picked }) : { options: [], more: false }
+  return filters
+    ? choicesOf(related, context, { q, filters, picked, kept, only: field.only })
+    : { options: [], more: false }
 }
 
 /** A file chosen in the form, about to go straight to storage: the app signs where, for whoever may save the form. */
@@ -487,7 +491,7 @@ async function written(
     // visitor: one from another tenant, or none at all, is not one of theirs.
     // Inside a block as at the top, and before a file is stored for a save
     // this refuses.
-    also: (values) => unrelatedIn(resource.fields, values, resources, context, messages),
+    also: (values) => unrelatedIn(resource.fields, values, resources, context, messages, current),
   })
 
   if (!parsed.ok) return { errors: parsed.errors }
@@ -546,10 +550,12 @@ async function unrelatedIn(
   resources: Resource[],
   context: SourceContext,
   messages: Messages,
+  current: Record<string, unknown> | null = null,
 ): Promise<Record<string, string[]>> {
   const unrelated: Record<string, string[]> = {}
+  const held = heldIn(fields, current)
 
-  for (const { path: at, relation, value, where, beside } of relatedIn(fields, values)) {
+  for (const { path: at, relation, value, where, only, beside } of relatedIn(fields, values)) {
     const related = resources.find((candidate) => candidate.name === relation)
     const row = related ? await related.source.find(String(value), context) : null
     // Narrowed by where: the row must belong to what the other fields say.
@@ -557,7 +563,10 @@ async function unrelatedIn(
       ([column, field]) => String(row?.[column] ?? '') === String(beside[field] ?? ''),
     )
 
-    if (!row || !narrowed) {
+    // Held to a fixed value by only: the record keeps a row it already named.
+    const allowed = !row || holds(row, only) || held.get(relation)?.includes(String(value))
+
+    if (!row || !narrowed || !allowed) {
       unrelated[at] = [
         format(messages.relationUnlisted, nouns(related?.singular ?? relation, related?.label ?? relation)),
       ]

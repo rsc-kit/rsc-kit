@@ -74,7 +74,7 @@ import {
   narrowedBy,
   opens,
   quickable,
-  relatedIn,
+  limitedIn,
   relatedRows,
   actionFields,
   carrying,
@@ -105,7 +105,7 @@ import type {
   SourceContext,
   Tenant,
 } from '../resource.js'
-import { choicesOf, narrowingOf, searchedBy } from './relations.js'
+import { choicesOf, heldIn, holds, narrowingOf, searchedBy } from './relations.js'
 import type { UploadActions } from '../uploads.js'
 import type { AdminTheme, NavItem, PanelUser, PluginsProps, TableProps, TableRowData } from './theme.js'
 import { format, merged, nouns } from './messages.js'
@@ -608,6 +608,18 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         throw new Error(`[press] ${resource.name} relates to ${relation}, which is one record of settings and no list`)
     }
 
+    // Asked of the related resource's source, which is only ever given the filters it declares.
+    for (const field of limitedIn(resource.fields)) {
+      const other = resources.find((candidate) => candidate.name === field.relation)!
+
+      for (const column of other.mode === 'client' ? [] : Object.keys(field.only!)) {
+        if (!other.filters.some((filter) => filter.key === column && filter.type === 'select'))
+          throw new Error(
+            `[press] ${resource.name}'s ${field.name} offers only some ${other.name} by ${column}, so ${other.name} needs it as a filter: filters: ['${column}'], or { key: '${column}', type: 'select', options: [...] }`,
+          )
+      }
+    }
+
     for (const { resource: other } of resource.related) {
       if (!names.includes(other))
         throw new Error(`[press] ${resource.name}'s related ${other} is not a resource of this panel`)
@@ -685,13 +697,14 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
    * it once. A table's column does not come here: it shows the titles of the
    * rows on its page, and asks for those.
    */
-  function choices(context: SourceContext, resources: Resource[]) {
+  function choices(context: SourceContext, resources: Resource[], kept: Map<string, string[]> = new Map()) {
     const listed = new Map<string, Promise<Record<string, unknown>[]>>()
 
     // A relation narrowed by `where` carries, on each option, the condition
     // its row meets: { country_id: 'country' } makes a Lyon row's option
     // { when: 'country', is: 'fr' }. The browser offers it only then.
-    return async (name: string, where?: Record<string, string>): Promise<Option[]> => {
+    return async ({ relation, where, only }: Pick<Field, 'relation' | 'where' | 'only'>): Promise<Option[]> => {
+      const name = relation!
       const related = resources.find((resource) => resource.name === name)!
       let found = listed.get(name)
 
@@ -704,7 +717,11 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
 
       const narrowing = Object.entries(where ?? {})
 
-      return (await found).map((row) => ({
+      const offered = (await found).filter(
+        (row) => holds(row, only) || kept.get(name)?.includes(String(row[related.key])),
+      )
+
+      return offered.map((row) => ({
         value: String(row[related.key]),
         label: String(row[related.title]),
         ...(narrowing.length > 0
@@ -725,11 +742,15 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     const editing = record !== null
     const id = record === null ? null : String(record[resource.key])
     const others = await related(context)
-    const of = choices(context, others)
     // What the form starts on: offered whatever the search, so a control can name it.
     const held = heldIn(resource.fields, starting)
+    // What the record being edited names: offered though `only` leaves it out. A copy is a new record, so it has none.
+    const kept = heldIn(resource.fields, record)
+    const of = choices(context, others, kept)
     const begun = flat(resource.fields, starting ?? {})
-    const searched = searchedIn(others, context, held, (at) => relationChoices.bind(null, base, resource.name, at, id))
+    const searched = searchedIn(others, context, { held, kept }, (at) =>
+      relationChoices.bind(null, base, resource.name, at, id),
+    )
     const filled = (fields: Field[], top = false, at = ''): Promise<Field[]> =>
       Promise.all(
         fields.map(async (field) => {
@@ -757,7 +778,12 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
             return {
               ...field,
               ...(filters
-                ? await choicesOf(fetched, context, { filters, picked: held.get(field.relation!) ?? [] })
+                ? await choicesOf(fetched, context, {
+                    filters,
+                    picked: held.get(field.relation!) ?? [],
+                    kept: kept.get(field.relation!) ?? [],
+                    only: field.only,
+                  })
                 : { options: [], more: false }),
               fetchChoices: relationChoices.bind(null, base, resource.name, field.name, id),
               ...plus,
@@ -767,7 +793,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
           if (field.relation)
             return {
               ...field,
-              ...((await searched(field, at + field.name)) ?? { options: await of(field.relation, field.where) }),
+              ...((await searched(field, at + field.name)) ?? { options: await of(field) }),
               ...plus,
             }
           if (field.blocks)
@@ -807,7 +833,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   ): Promise<Field[]> {
     const others = await related(context)
     const of = choices(context, others)
-    const searched = searchedIn(others, context, new Map(), (at) =>
+    const searched = searchedIn(others, context, { held: new Map(), kept: new Map() }, (at) =>
       actionChoices.bind(null, base, resource.name, kind, action.name, at),
     )
     const fields = await Promise.all(
@@ -815,7 +841,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         field.relation
           ? {
               ...field,
-              ...((await searched(field, field.name)) ?? { options: await of(field.relation, field.where) }),
+              ...((await searched(field, field.name)) ?? { options: await of(field) }),
             }
           : field,
       ),
@@ -1539,7 +1565,8 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
           )
 
         // A table in the browser matches the titles it holds, so it is given them all.
-        if (resource.mode === 'client') return { ...filter, options: await choices(context, [relation])(relation.name) }
+        if (resource.mode === 'client')
+          return { ...filter, options: await choices(context, [relation])({ relation: relation.name }) }
 
         const picked = chosen[filter.key]
         const { options, more } = await choicesOf(relation, context, picked ? { picked: [picked] } : {})
@@ -2833,16 +2860,6 @@ function askedIn(fields: Field[], search: unknown): Record<string, string> {
   )
 }
 
-/** The ids a form's values name, by the resource they are of: here and inside blocks. */
-function heldIn(fields: Field[], values: Record<string, unknown> | null): Map<string, string[]> {
-  const held = new Map<string, string[]>()
-
-  for (const { relation, value } of values ? relatedIn(fields, values) : [])
-    held.set(relation, [...(held.get(relation) ?? []), String(value)])
-
-  return held
-}
-
 /**
  * A relation to a resource with more rows than a select should hold: its first
  * ones, the ones the form holds, and the way to search the rest. Null for one
@@ -2852,7 +2869,7 @@ function heldIn(fields: Field[], values: Record<string, unknown> | null): Map<st
 function searchedIn(
   resources: Resource[],
   context: SourceContext,
-  held: Map<string, string[]>,
+  { held, kept }: Record<'held' | 'kept', Map<string, string[]>>,
   search: (at: string) => FetchChoices,
 ) {
   const asked = new Map<string, Promise<OfferedChoices>>()
@@ -2862,9 +2879,16 @@ function searchedIn(
 
     if (!related || field.where || !searchedBy(related)) return null
 
-    const found = asked.get(related.name) ?? choicesOf(related, context, { picked: held.get(related.name) ?? [] })
+    const same = JSON.stringify([related.name, field.only])
+    const found =
+      asked.get(same) ??
+      choicesOf(related, context, {
+        picked: held.get(related.name) ?? [],
+        kept: kept.get(related.name) ?? [],
+        only: field.only,
+      })
 
-    asked.set(related.name, found)
+    asked.set(same, found)
 
     const { options, more } = await found
 

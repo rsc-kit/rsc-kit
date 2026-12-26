@@ -4116,6 +4116,11 @@ and a save checks the row it was sent. A related resource loaded whole (mode:
 server (the default) is asked for the matching rows as the field changes, and
 must declare each where column as a filter (filters: ['country_id']) - the form's
 first draw throws, naming it. Rows and blocks always narrow in the browser.
+ONLY SOME ROWS: { categoryId: { relation: 'categories', only: { status:
+'active' } } } holds a relation to a fixed value: others are not offered and
+are refused on save, but a record that already names one (archived since)
+keeps it. Each column must be a declared filter of a related resource that
+pages on the server, or definePanel throws. Goes with where.
 IN A BLOCK: defineBlock({ fields: { href: { visible: { when: 'action' } } } })
 names a field of the same block; each block reads its own, in the browser and
 on save, and keeps doing so when it is moved.

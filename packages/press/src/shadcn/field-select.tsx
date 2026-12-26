@@ -355,11 +355,12 @@ function Creatable({
     const data = form ? new FormData(form) : null
 
     setValues(
-      Object.fromEntries(
-        Object.entries(field.where ?? {}).flatMap(([column, name]) =>
+      Object.fromEntries([
+        ...Object.entries(field.only ?? {}),
+        ...Object.entries(field.where ?? {}).flatMap(([column, name]) =>
           data?.get(name) ? [[column, data.get(name)]] : [],
         ),
-      ),
+      ]),
     )
     setUsed(true)
     setOpen(true)

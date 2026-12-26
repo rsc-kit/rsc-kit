@@ -452,10 +452,11 @@ interface FormProps<
    * Called when a submit does not succeed.
    *
    * Validation failures arrive as field errors, with no second argument.
-   * Anything else arrives as an empty error map and the thrown value — there
-   * are no field errors to report, but the form still has to say so.
+   * Anything else arrives as an empty error map and an Error: the action's
+   * `serverError` as its message, or what was thrown on the way. Something
+   * thrown that is not an Error is wrapped in one, and kept as its `cause`.
    */
-  onError?: (errors: Record<string, string[]>, error?: unknown) => void
+  onError?: (errors: Record<string, string[]>, error?: Error) => void
   onSubmit?: (formData: FormData) => void | false
   children: ReactNode | ((form: FormRenderProps<T, RefusalOf<A>, FieldNameOf<T, A, F>>) => ReactNode)
 }
@@ -1546,7 +1547,7 @@ export default function Form<
             // settles React keeps the optimistic update on screen — so an
             // unexpected failure left the row showing as though the write had
             // worked. Settling is what takes it back.
-            onError({}, err)
+            onError({}, err instanceof Error ? err : new Error(String(err), { cause: err }))
           } else {
             // Nothing is handling it, and swallowing here would lose it
             // entirely — the reason this used to rethrow.

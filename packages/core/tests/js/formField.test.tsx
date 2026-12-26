@@ -320,6 +320,48 @@ describe('after a successful submit', () => {
     expect(seen).toEqual({ formError: 'Too many attempts. Try again later.', formRetryAfter: null })
   })
 
+  test('onError is given an Error, whatever was thrown', async () => {
+    const network = new TypeError('Failed to fetch')
+    const reported: (Error | undefined)[] = []
+    let answer: () => unknown = () => ({ serverError: 'Still in use' })
+
+    const host = await mount(
+      <Form action={async () => answer()} onError={(_errors, error) => reported.push(error)}>
+        {() => <input name="title" defaultValue="x" />}
+      </Form>,
+    )
+    const submit = () =>
+      act(async () => {
+        host
+          .querySelector('form')!
+          .dispatchEvent(
+            new (window as never as { Event: typeof Event }).Event('submit', { bubbles: true, cancelable: true }),
+          )
+      })
+
+    await submit()
+    answer = () => {
+      throw network
+    }
+    await submit()
+    answer = () => {
+      throw 'a plain string'
+    }
+    await submit()
+    answer = () => ({ validationErrors: { title: ['Too short'] } })
+    await submit()
+
+    const [refused, thrown, wrapped, invalid] = reported
+
+    expect(reported).toHaveLength(4)
+    expect(refused?.message).toBe('Still in use')
+    expect(thrown).toBe(network)
+    expect(wrapped).toBeInstanceOf(Error)
+    expect(wrapped?.message).toBe('a plain string')
+    expect(wrapped?.cause).toBe('a plain string')
+    expect(invalid).toBeUndefined()
+  })
+
   test('an action that redirected is not an error for the form to show', async () => {
     // callServer throws ServerRedirectError once it has started the
     // navigation; a form that treated it as a failure toasted "Something

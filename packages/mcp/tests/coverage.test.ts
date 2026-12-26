@@ -1489,6 +1489,11 @@ const FACTS: Fact[] = [
     guide: /checks the address the connection is\s+about to use/,
   },
   {
+    fact: 'a press section whose fields a condition hides, every one, is hidden with its heading',
+    recipe: /A\s+section\s+whose\s+fields\s+are\s+all\s+hidden\s+by/,
+    guide: /section whose fields are all hidden by their `visible` conditions is hidden\s+too/,
+  },
+  {
     fact: "a press resource's sections put its form's fields under headings, two columns or collapsed; a field no section names is drawn after them, and a name the form lacks throws",
     recipe: /SECTIONS: sections: \[\{ title: 'Details'/,
     guide: /## Sections\n\nA long form reads better in parts/,

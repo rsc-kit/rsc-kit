@@ -8,7 +8,7 @@ import type { BrowserChecks, Field as FieldSpec, FormSection, StepsOption } from
 import { Button } from './components/ui/button.js'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './components/ui/card.js'
 import { FieldGroup } from './components/ui/field.js'
-import { FieldIds, FieldList, Unseen, useBrowserErrors, useConditions } from './fields.js'
+import { FieldIds, allHidden, FieldList, Unseen, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
 import { AskAndResend } from './confirm-identity.js'
 import { Sole } from './sole.js'
@@ -240,6 +240,7 @@ function DrawnForm({
                         key={section?.title ?? `rest-${index}`}
                         section={section}
                         fields={held}
+                        hidden={allHidden(held, states)}
                         erred={held.some(
                           (field) =>
                             error(field.name) !== undefined || (field.group && error(field.group.name) !== undefined),
@@ -314,19 +315,26 @@ function soleOf(title: string, fields: FieldSpec[]): string | null {
     : null
 }
 
-/** One section's card: a heading, and closed until opened when it is collapsed - open again the moment it holds a refusal. */
+/**
+ * One section's card: a heading, and closed until opened when it is collapsed -
+ * open again the moment it holds a refusal. Out of sight while a condition
+ * hides every field in it, and not unmounted: what was typed is there again.
+ */
 function Section({
   section,
   fields,
   erred,
+  hidden = false,
   children,
 }: {
   section: FormSection | null
   fields: FieldSpec[]
   erred: boolean
+  hidden?: boolean
   children: ReactNode
 }) {
   const [open, setOpen] = useState(!section?.collapsed)
+  const out = hidden ? 'hidden' : undefined
   const header = section && (
     <CardHeader>
       <CardTitle className="flex items-center justify-between gap-2">
@@ -346,7 +354,7 @@ function Section({
 
   if (!section?.collapsed) {
     return (
-      <Card>
+      <Card className={out}>
         {header}
         {body}
       </Card>
@@ -355,7 +363,7 @@ function Section({
 
   // A closed section's controls are still sent: collapsed hides, it does not remove.
   return (
-    <Card>
+    <Card className={out}>
       <details
         open={open || erred}
         onToggle={(event) => setOpen(event.currentTarget.open)}

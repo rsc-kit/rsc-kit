@@ -285,6 +285,10 @@ are checked and saved with or without them. A section that names a field the
 form doesn't have, or two that name the same field, throws when the resource
 is defined.
 
+A section whose fields are all hidden by their `visible` conditions is hidden
+too, heading and all, until one of them shows. So a section only the create
+page needs is one whose fields have `visible: { editing: false }`.
+
 A section holding one list, or one object, named the same as the section says
 the name once.
 

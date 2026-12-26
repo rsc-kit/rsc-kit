@@ -3422,7 +3422,8 @@ SECTIONS: sections: [{ title: 'Details', fields: ['name', 'description'] },
 { title: 'SEO', fields: ['seoTitle'], collapsed: true }] puts the form's fields
 under headings, a card each. Layout only - checks and saves are unchanged. A
 field no section names goes in a last card with no heading; a name the form
-lacks, or one in two sections, throws at definition. collapsed opens itself
+lacks, or one in two sections, throws at definition. A section whose fields
+are all hidden by \`visible\` is hidden with its heading. collapsed opens itself
 when a field in it is refused; keep a required field with no default out of a
 collapsed section (no-JS cannot show it).
 

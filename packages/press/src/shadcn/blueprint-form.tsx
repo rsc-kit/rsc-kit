@@ -8,7 +8,7 @@ import type { FormProps } from '../forms/theme.js'
 import { currencyFrom, decimalsOf, shifted } from '../money.js'
 import { Button } from './components/ui/button.js'
 import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from './components/ui/field.js'
-import { FieldList, Unseen, useBrowserErrors, useConditions } from './fields.js'
+import { allHidden, FieldList, Unseen, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
 import { Uploads } from './upload.js'
 import { FormFields } from './record-key.js'
@@ -129,7 +129,12 @@ export function BlueprintForm({
               return (
                 <FieldGroup>
                   {groups.map((group, index) => (
-                    <div key={group.section?.title ?? `rest-${index}`}>{body(group)}</div>
+                    <div
+                      key={group.section?.title ?? `rest-${index}`}
+                      className={allHidden(group.fields, states) ? 'hidden' : undefined}
+                    >
+                      {body(group)}
+                    </div>
                   ))}
                   {trap}
                   {refused}

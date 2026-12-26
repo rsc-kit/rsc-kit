@@ -96,11 +96,15 @@ export function FieldList({ fields, ...rest }: FieldListProps) {
   })
 }
 
+/** Whether a condition hides every one of these fields now: what is drawn around them has nothing to show. */
+export const allHidden = (fields: FieldSpec[], states: Pick<FieldStates, 'hidden'> | undefined): boolean =>
+  fields.every((field) => states?.hidden.has(field.name) ?? false)
+
 /** An object's fields under its label; out of sight while every one of them is hidden. */
 function Group({ group, fields, columns, ...rest }: FieldListProps & { group: NonNullable<FieldSpec['group']> }) {
   const heading = useHeading(group.name)
   const refused = rest.error(group.name)
-  const hidden = fields.every((field) => rest.states?.hidden.has(field.name))
+  const hidden = allHidden(fields, rest.states)
 
   return (
     <FieldSet className={hidden ? 'hidden' : columns === 2 ? 'sm:col-span-2' : undefined}>

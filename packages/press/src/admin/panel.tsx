@@ -90,7 +90,7 @@ import type { SignInLimit, SignInPages, SignInSetup, WaysIn } from '../auth/cont
 import { fromBetterAuth, isBetterAuth } from '../auth/better-auth.js'
 import type { BetterAuthInstance, SignInMethod } from '../auth/better-auth.js'
 import { builtInLimit } from '../auth/limit.js'
-import type { AttemptStore } from '../auth/limit.js'
+import type { LimitStore } from '@rsc-kit/core/rate-limit'
 import { tenancyOf } from '../auth/organizations.js'
 import { elsewhere, signedIn, withTo } from '../auth/session.js'
 import { editable, valuesFor } from '../forms/blueprint.js'
@@ -169,7 +169,7 @@ export interface PanelDefinition<Register extends FormSchema = FormSchema, Profi
    * memory; `{ store }` counts them where several servers can; an object with
    * attempt() is the app's own.
    */
-  signInLimit?: true | { store: AttemptStore } | SignInLimit
+  signInLimit?: true | { store: LimitStore } | SignInLimit
   /** Who is signed in, for the sidebar's footer. */
   user?: () => PanelUser | null | Promise<PanelUser | null>
   /** Sign the visitor out. Runs in a server action; the visitor lands on /, or the login page with auth. */
@@ -234,7 +234,7 @@ export interface PanelDefinition<Register extends FormSchema = FormSchema, Profi
 }
 
 /** The limit the sign-in actions ask: press's own, or the app's. */
-function limitOf(given: true | { store: AttemptStore } | SignInLimit): SignInLimit {
+function limitOf(given: true | { store: LimitStore } | SignInLimit): SignInLimit {
   if (given === true) return builtInLimit()
 
   return 'attempt' in given ? given : builtInLimit(given.store)

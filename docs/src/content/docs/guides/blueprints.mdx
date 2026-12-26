@@ -405,14 +405,14 @@ it, and the bot learns nothing.
 
 It is a filter for the crudest spam, not a CAPTCHA. A form worth attacking
 wants rate limiting as well, keyed on the visitor's address. Limit in `handle`
-with `requestClientIp()` from `@rsc-kit/core/request`, as
+with a `limiter` from `@rsc-kit/core/rate-limit`, as
 [Rate limiting](/guides/rate-limiting/) shows:
 
 ```ts
 handle: async (values) => {
-  const { allowed } = await contactLimit.attempt(rateKey(requestClientIp()))
+  const { allowed, retryAfter } = await contactLimit.attempt(visitorKey())
 
-  if (!allowed) refuse('Too many messages. Try again in a minute.', undefined, { status: 429 })
+  if (!allowed) refuse('Too many messages. Try again in a minute.', undefined, { status: 429, retryAfter })
 
   await db.insert(messages).values(values)
 },

@@ -132,7 +132,8 @@ may render. An action can be called without any page, so it defends itself.
 Every export of a `"use server"` module is one or the other:
 
 - **guarded**: built from a client with a `.use()`. The check runs before the
-  body, on every call.
+  body, on every call. A [rate limit](/guides/rate-limiting/) isn't a check, so
+  one alone doesn't make an action guarded.
 - **public**: built from a client that said `.public()`. Anyone may call it,
   and you wrote down that they may: a contact form, a sign-up, signing out.
 

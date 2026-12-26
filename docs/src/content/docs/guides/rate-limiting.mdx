@@ -9,115 +9,19 @@ A form worth attacking gets attacked: a login guessed at, a contact form used
 to send spam, a signup used to fill a list. A rate limit lets each visitor do a
 thing a few times a minute and refuses the rest.
 
-A limiter is a counter per key that empties when its window ends. It is short
-enough to own, so no library is needed, whichever way the app signs people in:
-
-```ts title="src/lib/rate-limit.ts"
-export interface Store {
-  increment(key: string, windowMs: number): Promise<{ count: number; resetAt: Date }>
-  reset(key: string): Promise<void>
-}
-
-/** Counts in this process's memory, holding at most `most` keys. */
-export function memory(most = 10_000): Store {
-  const counts = new Map<string, { count: number; resetAt: number }>()
-
-  return {
-    async increment(key, windowMs) {
-      const now = Date.now()
-      const held = counts.get(key)
-
-      if (held && held.resetAt > now) {
-        held.count++
-
-        return { count: held.count, resetAt: new Date(held.resetAt) }
-      }
-
-      counts.delete(key)
-
-      // Full: forget the window that ends first - a Map keeps the order its
-      // keys were set in. Never refuse the new key instead, or a flood of
-      // made-up addresses locks every real visitor out.
-      if (counts.size >= most) counts.delete(counts.keys().next().value!)
-
-      counts.set(key, { count: 1, resetAt: now + windowMs })
-
-      return { count: 1, resetAt: new Date(now + windowMs) }
-    },
-    async reset(key) {
-      counts.delete(key)
-    },
-  }
-}
-
-/**
- * What to count a visitor by. An IPv6 connection is usually given a whole /64,
- * so its addresses are counted together: one visitor cannot switch to a new
- * address for every attempt.
- */
-export function rateKey(ip: string | null): string {
-  if (!ip) return 'unknown'
-  if (!ip.includes(':')) return ip
-
-  const address = ip.split('%')[0].toLowerCase()
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(address)
-
-  if (mapped) return mapped[1]
-
-  const [head, tail] = address.split('::')
-  const left = head ? head.split(':') : []
-  const right = tail ? tail.split(':') : []
-  const groups = tail === undefined ? left : [...left, ...Array(8 - left.length - right.length).fill('0'), ...right]
-
-  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':')}::/64`
-}
-
-export function limiter(most: number, windowMs = 60_000, store: Store = memory()) {
-  return {
-    async attempt(key: string) {
-      const { count, resetAt } = await store.increment(key, windowMs)
-      const seconds = Math.max(1, Math.ceil((resetAt.getTime() - Date.now()) / 1000))
-
-      return { allowed: count <= most, seconds }
-    },
-    reset: (key: string) => store.reset(key),
-  }
-}
-```
-
-Put it on an action client, and every action built from it is limited:
-
-```ts title="src/server/throttled.ts"
-'use server'
-
-import { createActionClient, refuse } from '@rsc-kit/core/action'
-import { requestClientIp } from '@rsc-kit/core/request'
-import { limiter, rateKey } from '../lib/rate-limit'
-
-const base = createActionClient()
-
-/** An action client that lets each visitor call it `most` times a window. */
-export function throttled(most: number, windowMs = 60_000) {
-  const limit = limiter(most, windowMs)
-
-  return base.use(async ({ next }) => {
-    const { allowed, seconds } = await limit.attempt(rateKey(requestClientIp()))
-
-    if (!allowed) {
-      refuse(`Too many attempts. Try again in ${seconds} seconds.`, undefined, { status: 429, retryAfter: seconds })
-    }
-
-    return next()
-  })
-}
-```
+A limiter is a counter per key that empties when its window ends. Put one on an
+action with `rateLimited`:
 
 ```ts title="src/server/contact.ts"
 'use server'
 
-import { throttled } from './throttled'
+import { limiter, rateLimited } from '@rsc-kit/core/rate-limit'
+import { open } from '../lib/action-client'
 
-export const sendMessage = throttled(5)
+const messages = limiter({ name: 'contact', max: 5, windowMs: 60_000 })
+
+export const sendMessage = open
+  .use(rateLimited(messages))
   .input(message)
   .handler(async ({ input }) => {
     await mail(input)
@@ -136,13 +40,42 @@ still shows your message; the browser reads it whatever the status. A form
 posted without JavaScript answers 429 with `Retry-After` too. Give
 `retryAfter`: without it a CDN or edge has no wait to hold the client for.
 
+Input the schema refuses isn't counted, and neither is a form checking a field
+as it is left.
+
+A limit says how often, not who. An action with only a limit is still neither
+[guarded nor public](/guides/server-actions/#guarded-or-public), so build it
+from a client that is one of them, as `open` is here.
+
 ## What to count by
+
+With no second argument, each visitor's address is counted. To count something
+else, give a function that answers the key. It gets `ctx`, `input` and `args`:
+
+```ts
+const invoices = limiter({ name: 'invoice-send', max: 100, windowMs: 60 * 60_000 })
+
+export const sendInvoice = authed
+  .use(rateLimited(invoices, ({ ctx }) => ctx.user.id))
+  .input(invoice)
+  .handler(/* … */)
+```
 
 | Key | Limits |
 | --- | --- |
-| `rateKey(requestClientIp())` | Each visitor's address, an IPv6 one by its /64. The usual choice for a public form. |
+| Left out, or `visitorKey()` | Each visitor's address, an IPv6 one by its /64. The usual choice for a public form. |
 | The signed-in user's id | Each account, wherever they sign in from. |
 | The email, alone and with the address | A login: guesses at one account, from one place and from anywhere. |
+
+The `name` is part of the key. Two limiters with one name in one store share a
+count, so give each its own.
+
+The person refused reads "Too many attempts. Try again in 40 seconds." To say
+it your way, give a `message`:
+
+```ts
+rateLimited(messages, undefined, { message: (seconds) => `Slow down. ${seconds}s to go.` })
+```
 
 `requestClientIp()` is the visitor's address, never one the visitor wrote.
 
@@ -175,20 +108,20 @@ at one account spread over many addresses never reach the first limit:
 
 import { refuse } from '@rsc-kit/core/action'
 import { redirect } from '@rsc-kit/core/redirect'
-import { requestClientIp } from '@rsc-kit/core/request'
-import { limiter, rateKey } from '../lib/rate-limit'
+import { limiter, visitorKey } from '@rsc-kit/core/rate-limit'
 import { attempt } from '../auth'
 import { open } from '../lib/action-client'
 
-const fromHere = limiter(5)                // one account, from one place
-const anywhere = limiter(20, 15 * 60_000)  // one account, from anywhere
+// One account: from one place, and from anywhere.
+const fromHere = limiter({ name: 'login-here', max: 5, windowMs: 60_000 })
+const anywhere = limiter({ name: 'login-anywhere', max: 20, windowMs: 15 * 60_000 })
 
 export const signIn = open.input(credentials).handler(async ({ input, fieldErrors }) => {
   const email = input.email.toLowerCase()
-  const here = `${email}|${rateKey(requestClientIp())}`
+  const here = `${email}|${visitorKey()}`
   const [a, b] = await Promise.all([fromHere.attempt(here), anywhere.attempt(email)])
 
-  const wait = Math.max(...[a, b].filter((r) => !r.allowed).map((r) => r.seconds), 0)
+  const wait = Math.max(a.retryAfter, b.retryAfter) // 0 when both allow it
 
   if (wait > 0) refuse(`Too many login attempts. Try again in ${wait} seconds.`, undefined, { status: 429, retryAfter: wait })
 
@@ -213,16 +146,15 @@ Check the same limiter inside the handler, and answer **429** with how long to
 wait:
 
 ```ts title="src/app/api/subscribe/route.ts"
-import { requestClientIp } from '@rsc-kit/core/request'
-import { limiter, rateKey } from '../../../lib/rate-limit'
+import { limiter, visitorKey } from '@rsc-kit/core/rate-limit'
 
-const subscribes = limiter(10)
+const subscribes = limiter({ name: 'subscribe', max: 10, windowMs: 60_000 })
 
 export async function POST(request: Request): Promise<Response> {
-  const { allowed, seconds } = await subscribes.attempt(rateKey(requestClientIp()))
+  const { allowed, retryAfter } = await subscribes.attempt(visitorKey())
 
   if (!allowed) {
-    return new Response('Too many requests', { status: 429, headers: { 'Retry-After': String(seconds) } })
+    return new Response('Too many requests', { status: 429, headers: { 'Retry-After': String(retryAfter) } })
   }
 
   return Response.json(await subscribe(await request.json()))
@@ -231,24 +163,44 @@ export async function POST(request: Request): Promise<Response> {
 
 ## More than one server
 
-`memory()` counts in one process, and each process counts on its own: behind
-three servers, five a minute is fifteen. Give the limiter a store they share.
-On Redis 7:
+A limiter counts in its process's memory, and each process counts on its own:
+behind three servers, five a minute is fifteen. A restart or a deploy starts
+every count again, which matters for a limit that lasts a day.
+
+Give the limiter a store they share. It is an object with two methods, and
+`increment` must count in **one step**: read the count, then write it, and two
+requests at the same moment both get through.
+
+```ts
+import type { LimitStore } from '@rsc-kit/core/rate-limit'
+
+interface LimitStore {
+  increment(key: string, windowMs: number): Promise<{ count: number; resetAt: Date }>
+  reset(key: string): Promise<void>
+}
+```
+
+```ts
+limiter({ name: 'contact', max: 5, windowMs: 60_000, store })
+```
+
+### On Redis
 
 ```ts title="src/lib/rate-limit-store.ts"
-import type { Store } from './rate-limit'
-import { redis } from './redis'
+import type { LimitStore } from '@rsc-kit/core/rate-limit'
+import { redis } from 'bun'
 
-export const shared: Store = {
+// One script, so the count and its window are set together.
+const COUNT = `
+  local count = redis.call('INCR', KEYS[1])
+  if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
+  return { count, redis.call('PTTL', KEYS[1]) }`
+
+export const store: LimitStore = {
   async increment(key, windowMs) {
-    const [[, count], , [, left]] = (await redis
-      .multi()
-      .incr(`limit:${key}`)
-      .pexpire(`limit:${key}`, windowMs, 'NX') // the window starts at the first attempt
-      .pttl(`limit:${key}`)
-      .exec()) as [unknown, number][]
+    const [count, left] = await redis.send('EVAL', [COUNT, '1', `limit:${key}`, String(windowMs)])
 
-    return { count, resetAt: new Date(Date.now() + Math.max(0, left)) }
+    return { count, resetAt: new Date(Date.now() + left) }
   },
   async reset(key) {
     await redis.del(`limit:${key}`)
@@ -256,50 +208,96 @@ export const shared: Store = {
 }
 ```
 
-```ts
-limiter(5, 60_000, shared)
-```
+With ioredis, the call is `redis.eval(COUNT, 1, key, windowMs)`. Redis deletes
+each key when its window ends, so there is nothing to clean up.
 
 ### On Postgres
 
-One statement counts, so two requests at the same moment never get the same
-count:
+A table of its own, here with Drizzle:
 
-```sql
-create unlogged table rate_limits (
-  key text primary key,
-  count integer not null,
-  reset_at timestamptz not null
-);
+```ts title="src/lib/database/schema.ts"
+export const attempts = pgTable(
+  'attempts',
+  {
+    key: text('key').primaryKey(),
+    count: integer('count').notNull(),
+    resetAt: timestamp('reset_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [index('attempts_reset_at').on(table.resetAt)],
+)
 ```
 
+<Aside type="caution" title="Not Better Auth's table">
+  Better Auth can keep its own counts in a `rateLimit` table, `rate_limits` in some
+  schemas. Don't share it: it
+  deletes rows older than its own longest window, and your daily limit would
+  start again with them.
+</Aside>
+
+One `insert … on conflict do update … returning` counts, so two requests at the
+same moment never get the same count:
+
 ```ts title="src/lib/rate-limit-store.ts"
-import type { Store } from './rate-limit'
-import { sql } from './db' // postgres.js, or Bun.sql
+import type { LimitStore } from '@rsc-kit/core/rate-limit'
+import { eq, sql } from 'drizzle-orm'
+import { db } from './database'
+import { attempts } from './database/schema'
 
-export const shared: Store = {
+const running = sql`${attempts.resetAt} > now()`
+
+export const store: LimitStore = {
   async increment(key, windowMs) {
-    const [row] = await sql`
-      insert into rate_limits (key, count, reset_at)
-      values (${key}, 1, now() + ${windowMs} * interval '1 millisecond')
-      on conflict (key) do update set
-        count    = case when rate_limits.reset_at > now() then rate_limits.count + 1 else 1 end,
-        reset_at = case when rate_limits.reset_at > now() then rate_limits.reset_at else excluded.reset_at end
-      returning count, reset_at`
+    const [row] = await db
+      .insert(attempts)
+      .values({ key, count: 1, resetAt: sql`now() + ${windowMs} * interval '1 millisecond'` })
+      .onConflictDoUpdate({
+        target: attempts.key,
+        set: {
+          count: sql`case when ${running} then ${attempts.count} + 1 else 1 end`,
+          resetAt: sql`case when ${running} then ${attempts.resetAt} else excluded.reset_at end`,
+        },
+      })
+      .returning({ count: attempts.count, resetAt: attempts.resetAt })
 
-    return { count: row.count, resetAt: row.reset_at }
+    return row!
   },
   async reset(key) {
-    await sql`delete from rate_limits where key = ${key}`
+    await db.delete(attempts).where(eq(attempts.key, key))
   },
 }
 ```
 
-- `unlogged` skips the write-ahead log, which a count that lasts a minute does
-  not need. A crash empties the table, and every count starts again.
-- A key whose window has ended starts again at 1 in place, so expired rows are
-  only clutter. Clear them now and then:
-  `delete from rate_limits where reset_at < now()`.
+Without Drizzle, `increment` is one query:
+
+```ts
+const [row] = await sql`
+  insert into attempts (key, count, reset_at)
+  values (${key}, 1, now() + ${windowMs} * interval '1 millisecond')
+  on conflict (key) do update set
+    count    = case when attempts.reset_at > now() then attempts.count + 1 else 1 end,
+    reset_at = case when attempts.reset_at > now() then attempts.reset_at else excluded.reset_at end
+  returning count, reset_at`
+
+return { count: row.count, resetAt: row.reset_at }
+```
+
+A key that comes back after its window starts again at 1. One that never comes
+back stays, so the table grows until something deletes them. Do it in a
+[command](/guides/commands/#running-on-a-schedule), and have your platform's
+cron run `./app clear-attempts` once a day:
+
+```ts title="src/commands/clear-attempts.ts"
+import { lt, sql } from 'drizzle-orm'
+import { db } from '../lib/database'
+import { attempts } from '../lib/database/schema'
+
+export const description = 'Delete the rate limit counts whose window has ended'
+export const register = true
+
+export default async function () {
+  await db.delete(attempts).where(lt(attempts.resetAt, sql`now()`))
+}
+```
 
 On Cloudflare Workers, the
 [Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)

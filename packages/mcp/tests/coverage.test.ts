@@ -783,8 +783,8 @@ const FACTS: Fact[] = [
     guide: /Once someone edits it by hand it is left\s+alone/,
   },
   {
-    fact: 'a form worth attacking is rate-limited on requestClientIp(); RSC_TRUST_FORWARDED=1 behind a balancer',
-    recipe: /keyed on requestClientIp\(\) from @rsc-kit\/core\/request/,
+    fact: "a form worth attacking is rate-limited by visitorKey(), the visitor's address; RSC_TRUST_FORWARDED=1 behind a balancer",
+    recipe: /No key function counts by visitorKey\(\)/,
     guide: /RSC_TRUST_FORWARDED=1/,
   },
   {
@@ -1309,7 +1309,7 @@ const FACTS: Fact[] = [
     guide: /A page that throws while rendering fails the build/,
   },
   {
-    fact: "a JS action is rate limited by a limiter the app owns, keyed on requestClientIp() and refused with refuse(message, undefined, { status: 429 }); Better Auth's rateLimit covers only its /api/auth handler, not auth.api calls from an action",
+    fact: "a JS action is rate limited with .use(rateLimited(limiter({ name, max, windowMs }))) from @rsc-kit/core/rate-limit; Better Auth's rateLimit covers only its /api/auth handler, not auth.api calls from an action",
     recipe: /BETTER AUTH'S rateLimit COVERS ONLY ITS\n\/api\/auth HANDLER/,
     guide: /## Counting only failures/,
   },
@@ -1419,6 +1419,17 @@ const FACTS: Fact[] = [
     fact: "a form's onError is given an Error, so its message is read without a cast",
     recipe: /error is always an Error/,
     guide: /always an `Error`, so there is nothing to cast/,
+  },
+  {
+    fact: 'a rate limit is not a check: an action with only rateLimited() is still undeclared',
+    recipe: /A LIMIT IS NOT A\nCHECK/,
+    guide: /A limit says how often, not who/,
+  },
+  {
+    fact: "a shared limit store counts in one atomic step, in a table of its own and not Better Auth's, with a command that deletes ended windows",
+    recipe:
+      /MUST BE ONE ATOMIC STEP[\s\S]*NEVER Better Auth's rateLimit table[\s\S]*src\/commands file on a daily cron/,
+    guide: /must count in \*\*one step\*\*[\s\S]*Not Better Auth's table[\s\S]*src\/commands\/clear-attempts\.ts/,
   },
   {
     fact: 'create-rsc-kit --press starts a finished admin app',

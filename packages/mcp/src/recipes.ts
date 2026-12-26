@@ -1341,15 +1341,19 @@ CSRF token (a cross-site POST is refused by Sec-Fetch-Site).
   definePanel({ auth, login: '/login' }) (how_to press-auth), or asks the app's
   login: definePanel({ authorize, user, signOut }).
 
-**RATE LIMITS**: the app owns a small limiter (guides/rate-limiting: a
-src/lib/rate-limit.ts with limiter(most, windowMs, store?) over a bounded
-memory() store that, when full, FORGETS THE OLDEST window - never refuses a new key, or
-a flood of made-up addresses locks everyone out) - do NOT install an auth library for its limiter. Keyed on
-rateKey(requestClientIp()) - an IPv6 address counted by its /64 - with requestClientIp from @rsc-kit/core/request (null when the server did not
+**RATE LIMITS**: import { limiter, rateLimited, visitorKey, type LimitStore } from
+'@rsc-kit/core/rate-limit' - do NOT write a limiter, and do NOT install a library for one.
+  const messages = limiter({ name: 'contact', max: 5, windowMs: 60_000 })
+  export const send = open.use(rateLimited(messages)).input(schema).handler(...)
+  authed.use(rateLimited(invoices, ({ ctx }) => ctx.user.id))   // count by account
+name is part of the key: one per limiter. No key function counts by visitorKey(), the
+visitor's address (an IPv6 one by its /64); requestClientIp() is null when the server did not
 say; RSC_TRUST_FORWARDED=1 behind a balancer or Cloudflare, 2 behind both, or
-every visitor shares one count; a host that sets it, homeport, is left as set). On an action: an action client whose .use()
-calls attempt(key) and refuse(message, undefined, { status: 429, retryAfter: seconds }) when
-!allowed - the refusal is formError. WITH status 429 THE ACTION ANSWERS 429 + Retry-After + Vary: X-RSC-Action
+every visitor shares one count; a host that sets it, homeport, is left as set. A LIMIT IS NOT A
+CHECK: an action with only rateLimited() is still undeclared and does not build - start from .public()
+or a client with a real check. Refused input and a field check are not counted. Third argument:
+{ message: (seconds) => string }. By hand: const { allowed, retryAfter } = await limit.attempt(key), then
+refuse(message, undefined, { status: 429, retryAfter }). The refusal is formError. WITH status 429 THE ACTION ANSWERS 429 + Retry-After + Vary: X-RSC-Action
 (every action posts to one url; Vary keeps a CDN/edge hold to that action), the payload still the body; a no-JS
 post answers 429 + Retry-After + the same Vary. A PLAIN 429 from a CDN or the host's edge resolves the action as
 { serverError: 'Too many attempts. Try again in N seconds.', retryAfter: N } - a <Form> shows it as formError,
@@ -1359,11 +1363,14 @@ over addresses), and calls
 reset(key) after a success, so only failures count. An API route
 answers 429 with Retry-After. BETTER AUTH'S rateLimit COVERS ONLY ITS
 /api/auth HANDLER: auth.api calls from an action are NOT counted - limit that
-action yourself. More than one process: give the limiter a shared store
-(Store: increment(key, windowMs) -> { count, resetAt }, reset(key)),
-e.g. Redis, or Postgres: one INSERT ... ON CONFLICT (key) DO UPDATE that
-restarts the count at 1 once reset_at has passed, RETURNING count, reset_at
-(an unlogged table). Floods: the CDN's rate limiting, not the app. Do NOT key on
+action yourself. Counts live in this process's memory and restart with it. More than one process, or a
+window of hours: limiter({ ..., store }), the app's own LimitStore
+(increment(key, windowMs) -> { count, resetAt: Date }, reset(key)). increment MUST BE ONE ATOMIC STEP,
+never read-then-write: on Redis an EVAL of INCR + PEXPIRE + PTTL; on Postgres one INSERT ... ON
+CONFLICT (key) DO UPDATE that restarts the count at 1 once reset_at has passed, RETURNING count,
+reset_at. ITS OWN TABLE, NEVER Better Auth's rateLimit table, which deletes rows older than its own
+longest window; and a src/commands file on a daily cron that deletes rows whose reset_at has passed,
+or it only grows. The guide has all of it in Drizzle. Floods: the CDN's rate limiting, not the app. Do NOT key on
 X-Forwarded-For yourself - the visitor writes it.
 
 **An action or a query** runs behind the middleware of the page it was called
@@ -3960,7 +3967,7 @@ on the blueprint, never again on the resource (that throws).
 THE BOT TRAP: every form carries a hidden field named homepage. Filled in, the
 submission is answered as a success and dropped - handle() never runs. So a
 form cannot have a field named homepage. It is not a CAPTCHA; rate-limit a form
-worth attacking, keyed on requestClientIp() from @rsc-kit/core/request. Behind a load
+worth attacking, a limiter from @rsc-kit/core/rate-limit keyed on visitorKey(). Behind a load
 balancer or Cloudflare set RSC_TRUST_FORWARDED=1 on the server, or every
 visitor arrives as the balancer; behind two in a row (Cloudflare in front of a
 balancer) set it to 2. The address is the X-Forwarded-For hop those proxies

@@ -184,6 +184,10 @@
       "types": "./dist/action.d.ts",
       "default": "./dist/action.js"
     },
+    "./rate-limit": {
+      "types": "./dist/rateLimit.d.ts",
+      "default": "./dist/rateLimit.js"
+    },
     "./not-found": {
       "types": "./dist/notFound.d.ts",
       "default": "./dist/notFound.js"

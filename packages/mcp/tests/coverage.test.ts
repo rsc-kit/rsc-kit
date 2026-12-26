@@ -989,9 +989,9 @@ const FACTS: Fact[] = [
     guide: /The trap is named `homepage`/,
   },
   {
-    fact: "summary draws figures the server works out from a press form's unchecked values, above its buttons, as it changes",
+    fact: "summary draws figures the server works out from a press form's unchecked values, beside it, as it changes",
     recipe: /A LIVE TOTAL FROM THE SERVER/,
-    guide: /`summary` draws them above the form's buttons/,
+    guide: /`summary` draws them beside the form/,
   },
   {
     fact: "a custom field's values prop is the rest of the form as the visitor types, as the save reads it",
@@ -1583,6 +1583,11 @@ const FACTS: Fact[] = [
     fact: "a press resource's sections put its form's fields under headings, two columns or collapsed; a field no section names is drawn after them, and a name the form lacks throws",
     recipe: /SECTIONS: sections: \[\{ title: 'Details'/,
     guide: /## Sections\n\nA long form reads better in parts/,
+  },
+  {
+    fact: 'a press section with aside: true is drawn in a column beside the rest, and short fields pair up by themselves where a section is wide enough',
+    recipe: /aside: true puts a section in a narrower column beside the rest/,
+    guide: /Puts the section in a narrower column beside the rest/,
   },
   {
     fact: "a press panel's messages replace the words press draws of its own, an object over English or a function of the url's params under /[locale]/admin; labels stay the app's own",

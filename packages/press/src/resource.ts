@@ -269,8 +269,14 @@ export interface FormSection {
   description?: string
   /** The fields it holds, in the order drawn. A field named nowhere goes in a last section with no heading. */
   fields: string[]
-  /** Two puts short fields side by side; a textarea, blocks or file field still takes the whole row. 1 unless said. */
+  /**
+   * Two puts short fields side by side; a textarea, blocks or file field still
+   * takes the whole row. 1 keeps one to a row. Left out, a panel's form pairs
+   * them where the section is wide enough, and a blueprint's own does not.
+   */
   columns?: 1 | 2
+  /** In a narrower column beside the rest where the window has room, under it where not: a status, who it belongs to. Not in a form in steps. */
+  aside?: boolean
   /** Closed until opened - for fields rarely touched. It opens itself when one of its fields is refused. */
   collapsed?: boolean
 }
@@ -321,6 +327,8 @@ export function sectionsChecked(
       throw new Error(`${owner}: the section ${section.title} names no fields`)
     if (section.columns !== undefined && section.columns !== 1 && section.columns !== 2)
       throw new Error(`${owner}: the section ${section.title}'s columns is 1 or 2`)
+    if (section.aside !== undefined && typeof section.aside !== 'boolean')
+      throw new Error(`${owner}: the section ${section.title}'s aside is true or false`)
   }
 
   for (const [index, name] of sectioned.entries()) {
@@ -340,6 +348,8 @@ export function sectionsChecked(
     throw new Error(`${owner}: steps is true, false or { server: false }`)
   }
   if (steps && given.length === 0) throw new Error(`${owner}: steps are its sections, and it has none`)
+  if (given.length > 0 && given.every((section) => section.aside))
+    throw new Error(`${owner}: every section is aside, and there is none for them to be beside`)
 
   return given
 }

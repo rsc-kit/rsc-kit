@@ -3462,8 +3462,13 @@ that answers false once it is sent, so the page shows view.
 
 SECTIONS: sections: [{ title: 'Details', fields: ['name', 'description'] },
 { title: 'Pricing', description?, fields: ['price', 'stock'], columns: 2 },
+{ title: 'Status', fields: ['status'], aside: true },
 { title: 'SEO', fields: ['seoTitle'], collapsed: true }] puts the form's fields
-under headings, a card each. Layout only - checks and saves are unchanged. A
+under headings, a card each. A form fills the page: leave columns out and short
+fields pair up where the section is wide enough (2 pairs them sooner, 1 never).
+aside: true puts a section in a narrower column beside the rest, under them on a
+small window - status, owner - and one section at least is not aside. The live
+summary goes in that column by itself. Steps and sheets have no such column. Layout only - checks and saves are unchanged. A
 field no section names goes in a last card with no heading; a name the form
 lacks, or one in two sections, throws at definition. A section whose fields
 are all hidden by \`visible\` is hidden with its heading. collapsed opens itself
@@ -4400,7 +4405,8 @@ it is in the page. For display only: a figure that must be right is worked out
 again on save.
 A LIVE TOTAL FROM THE SERVER (tax, a shipping quote): summary: async ({ values,
 record, tenant }) => <Totals .../> on the resource (or defineSettings) is drawn
-above the form's buttons on the server and again a moment after each change.
+beside the form (above its buttons where there is no room) on the server and
+again a moment after each change.
 values are unchecked - any may be missing, so be lenient there; nothing of it
 is saved, so work the figures out again in the source's create. record is null
 on a create form. Do NOT fetch totals from a custom field.`,

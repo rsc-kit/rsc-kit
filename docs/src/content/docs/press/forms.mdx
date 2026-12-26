@@ -154,7 +154,8 @@ each in a card of its own:
 sections: [
   { title: 'Details', fields: ['name', 'description', 'photo'] },
   { title: 'Inventory', description: 'What it costs and how many are left.', fields: ['sku', 'price', 'stock'], columns: 2 },
-  { title: 'Visibility', fields: ['status', 'featured'], collapsed: true },
+  { title: 'Visibility', fields: ['status', 'featured'], aside: true },
+  { title: 'Search results', fields: ['seoTitle', 'seoDescription'], collapsed: true },
 ],
 ```
 
@@ -163,7 +164,8 @@ sections: [
 | `title` | The heading. |
 | `description` | A line under it. |
 | `fields` | The fields it holds, in the order drawn. |
-| `columns` | `2` puts short fields side by side. A textarea, blocks, custom, file or image field still takes the whole row. |
+| `columns` | Left out, short fields go side by side where the section is wide enough for it. `2` pairs them sooner, in a narrower section, and `1` keeps one to a row. A textarea, blocks, custom, file or image field always takes the whole row. |
+| `aside` | Puts the section in a narrower column beside the rest, and under them where the window has no room. For what is about the record rather than in it: its status, its owner. |
 | `collapsed` | Closed until opened, for fields rarely touched. It opens itself when one of its fields is refused. |
 
 A field no section names is drawn in a last card with no heading, so adding a
@@ -175,6 +177,11 @@ is defined.
 A section whose fields are all hidden by their `visible` conditions is hidden
 too, heading and all, until one of them shows. So a section only the create
 page needs is one whose fields have `visible: { editing: false }`.
+
+At least one section stays out of the side column, or the definition throws. A
+form's [live total](/press/custom-fields/#a-total-as-the-form-is-filled-in) goes
+in that column too. A form in steps and a create sheet have no side column: an
+`aside` section is drawn there like the others.
 
 A section holding one list, or one object, named the same as the section says
 the name once.

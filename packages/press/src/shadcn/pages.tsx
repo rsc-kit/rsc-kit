@@ -3,6 +3,7 @@ import Link from '@rsc-kit/core/Link'
 import { Copy, LayoutDashboard, Plus, Table2 } from 'lucide-react'
 import { counted, format, nouns } from '../admin/messages.js'
 import { here } from '../dates.js'
+import { SECTION } from './columns.js'
 import { DataTable } from './data-table.js'
 import { filterParts, formParts } from './parts.js'
 import type {
@@ -298,9 +299,9 @@ export function ListTable(table: TableProps) {
 
 export function View({ entries }: ViewProps) {
   return (
-    <Card className="max-w-2xl">
-      <CardContent>
-        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-[minmax(8rem,auto)_1fr]">
+    <Card>
+      <CardContent className={SECTION}>
+        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-[minmax(8rem,auto)_1fr] @4xl/section:grid-cols-[repeat(2,minmax(8rem,auto)_1fr)]">
           {entries.map(({ key, label, value }) => (
             <div key={key} className="grid gap-1 sm:col-span-2 sm:grid-cols-subgrid">
               <dt className="text-sm text-muted-foreground">{label}</dt>
@@ -405,7 +406,7 @@ export function Plugins({ description, allowed, review, reviewing, installed, me
     <>
       <Heading title={messages.plugins} description={description} />
       {reviewing && 'problem' in reviewing && (
-        <Card className="max-w-2xl">
+        <Card>
           <CardHeader>
             <CardTitle>{messages.pluginRefused}</CardTitle>
             <CardDescription>{reviewing.problem}</CardDescription>
@@ -413,7 +414,7 @@ export function Plugins({ description, allowed, review, reviewing, installed, me
         </Card>
       )}
       {reviewing && 'install' in reviewing && (
-        <Card className="max-w-2xl">
+        <Card>
           <CardHeader>
             <CardTitle>
               {format(messages.pluginInstall, { plugin: reviewing.label })}
@@ -502,7 +503,7 @@ export function Plugins({ description, allowed, review, reviewing, installed, me
         </div>
       )}
       {allowed && !(reviewing && 'install' in reviewing) && (
-        <Card className="max-w-2xl">
+        <Card>
           <CardHeader>
             <CardTitle>{messages.installAPlugin}</CardTitle>
             <CardDescription>
@@ -618,7 +619,7 @@ export function Loading({ kind }: LoadingProps) {
           <Skeleton className="h-80 w-full rounded-lg" />
         </>
       )}
-      {(kind === 'form' || kind === 'fields') && <Skeleton className="h-96 w-full max-w-2xl rounded-xl" />}
+      {(kind === 'form' || kind === 'fields') && <Skeleton className="h-96 w-full rounded-xl" />}
     </Busy>
   )
 }

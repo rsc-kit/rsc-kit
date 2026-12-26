@@ -9,6 +9,7 @@ import { currencyFrom } from '../money.js'
 import type { Field as FieldSpec } from '../resource.js'
 import { dayOf, localOf, timeOf } from '../dates.js'
 import { sizeOf } from '../uploads.js'
+import { type Columns, gridOf, rowOf } from './columns.js'
 import {
   Field,
   FieldContent,
@@ -108,12 +109,12 @@ function Group({ group, fields, columns, ...rest }: FieldListProps & { group: No
   const hidden = allHidden(fields, rest.states)
 
   return (
-    <FieldSet className={hidden ? 'hidden' : columns === 2 ? 'sm:col-span-2' : undefined}>
+    <FieldSet className={hidden ? 'hidden' : rowOf(columns)}>
       <FieldLegend variant="label" className={cn('mb-3', heading)}>
         {group.label}
       </FieldLegend>
       {group.description && <FieldDescription>{group.description}</FieldDescription>}
-      <FieldGroup className={columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
+      <FieldGroup className={gridOf(columns)}>
         {fields.map((field) => (
           <DrawnField key={field.name} field={field} {...rest} {...(columns ? { columns } : {})} />
         ))}
@@ -130,7 +131,7 @@ interface FieldListProps {
   /** What the fields' conditions say now, from useConditions. */
   states?: FieldStates
   /** Laid out two to a row: a textarea, blocks or file field still takes the whole row. */
-  columns?: 1 | 2
+  columns?: Columns
   /** What the names start with inside a block: `content.2.`. It changes as the block moves, and the controls must not be made again for that, so it is left out of their keys. */
   base?: string
 }
@@ -151,7 +152,7 @@ function DrawnField({ field, values, error, states, columns }: Omit<FieldListPro
     ids,
     columns,
   )
-  const control = columns === 2 && WIDE.has(field.type) ? <div className="sm:col-span-2">{drawn}</div> : drawn
+  const control = rowOf(columns) && WIDE.has(field.type) ? <div className={rowOf(columns)}>{drawn}</div> : drawn
 
   if (!field.visible && !field.disabled) return control
 
@@ -354,7 +355,7 @@ function fieldOf(
   values: Record<string, unknown>,
   error: (name: string) => string | undefined,
   ids: string,
-  columns?: 1 | 2,
+  columns?: Columns,
 ) {
   const id = `${ids}${field.name}`
   const invalid = !!error(field.name)

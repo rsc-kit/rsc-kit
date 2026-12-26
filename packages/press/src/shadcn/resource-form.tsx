@@ -8,6 +8,8 @@ import { Button } from './components/ui/button.js'
 import { LinkButton } from './link-button.js'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './components/ui/card.js'
 import { FieldGroup } from './components/ui/field.js'
+import { cn } from 'cn'
+import { gridOf, SECTION } from './columns.js'
 import { FieldIds, allHidden, FieldList, Unseen, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
 import { AskAndResend } from './confirm-identity.js'
@@ -202,7 +204,7 @@ function DrawnForm({
 
                 if (sections && sections.length > 0 && steps && !sheet) {
                   return (
-                    <div className="flex max-w-2xl flex-col gap-6">
+                    <div className="flex flex-col gap-6">
                       <Steps
                         steps={stepsOf(groupsOf(sections, fields))}
                         hidden={states.hidden}
@@ -227,13 +229,13 @@ function DrawnForm({
                         {({ section, fields: held }) => (
                           // A step is open: collapsed is for the edit page's long form.
                           <Section section={section && { ...section, collapsed: false }} fields={held} erred={false}>
-                            <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
+                            <FieldGroup className={gridOf(section?.columns ?? 'auto')}>
                               <FieldList
                                 fields={held}
                                 values={values}
                                 error={error}
                                 states={states}
-                                {...(section?.columns ? { columns: section.columns } : {})}
+                                columns={section?.columns ?? 'auto'}
                               />
                             </FieldGroup>
                           </Section>
@@ -243,32 +245,53 @@ function DrawnForm({
                   )
                 }
 
+                const beside = summary && (
+                  <Card className="has-[[role=status]>div:only-child:empty]:hidden">
+                    <CardContent>{summed}</CardContent>
+                  </Card>
+                )
+
                 if (sections && sections.length > 0) {
-                  return (
-                    <div className="flex max-w-2xl flex-col gap-6">
-                      {groupsOf(sections, fields).map(({ section, fields: held }, index) => (
-                        <Section
-                          key={section?.title ?? `rest-${index}`}
-                          section={section}
+                  const groups = groupsOf(sections, fields)
+                  const drawn = ({ section, fields: held }: (typeof groups)[number], index: number) => (
+                    <Section
+                      key={section?.title ?? `rest-${index}`}
+                      section={section}
+                      fields={held}
+                      hidden={allHidden(held, states)}
+                      erred={held.some(
+                        (field) =>
+                          error(field.name) !== undefined || (field.group && error(field.group.name) !== undefined),
+                      )}
+                    >
+                      <FieldGroup className={gridOf(section?.columns ?? 'auto')}>
+                        <FieldList
                           fields={held}
-                          hidden={allHidden(held, states)}
-                          erred={held.some(
-                            (field) =>
-                              error(field.name) !== undefined || (field.group && error(field.group.name) !== undefined),
-                          )}
-                        >
-                          <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
-                            <FieldList
-                              fields={held}
-                              values={values}
-                              error={error}
-                              states={states}
-                              {...(section?.columns ? { columns: section.columns } : {})}
-                            />
-                          </FieldGroup>
-                        </Section>
-                      ))}
-                      {summed}
+                          values={values}
+                          error={error}
+                          states={states}
+                          columns={section?.columns ?? 'auto'}
+                        />
+                      </FieldGroup>
+                    </Section>
+                  )
+                  const aside = groups.filter(({ section }) => section?.aside)
+
+                  return (
+                    <div className="flex flex-col gap-6">
+                      <Beside
+                        sections={aside.some(({ fields: held }) => !allHidden(held, states))}
+                        aside={
+                          (aside.length > 0 || beside) && (
+                            <>
+                              {aside.map(drawn)}
+                              {beside}
+                            </>
+                          )
+                        }
+                      >
+                        {groups.filter(({ section }) => !section?.aside).map(drawn)}
+                      </Beside>
                       {refused}
                       {asks}
                       <div className="flex justify-end gap-2">{buttons}</div>
@@ -277,17 +300,20 @@ function DrawnForm({
                 }
 
                 return (
-                  <Card className="max-w-2xl">
-                    <CardContent>
-                      <FieldGroup>
-                        <FieldList fields={fields} values={values} error={error} states={states} />
-                        {summed}
-                        {refused}
-                        {asks}
-                      </FieldGroup>
-                    </CardContent>
-                    <CardFooter className="justify-end gap-2 border-t">{buttons}</CardFooter>
-                  </Card>
+                  <Beside aside={beside}>
+                    <Card>
+                      <CardContent className={SECTION}>
+                        <FieldGroup className={gridOf('auto')}>
+                          <FieldList fields={fields} values={values} error={error} states={states} columns="auto" />
+                        </FieldGroup>
+                        <div className="mt-5 flex flex-col gap-5 empty:hidden">
+                          {refused}
+                          {asks}
+                        </div>
+                      </CardContent>
+                      <CardFooter className="justify-end gap-2 border-t">{buttons}</CardFooter>
+                    </Card>
+                  </Beside>
                 )
               }}
             </Form>
@@ -330,6 +356,33 @@ function soleOf(title: string, fields: FieldSpec[]): string | null {
 }
 
 /**
+ * A form's cards, and a narrower column beside them where the window has room -
+ * under them where not. The column takes no room while there is nothing to see
+ * in it: `sections` says whether one is showing, and a summary with nothing to
+ * say yet is found by its being empty.
+ */
+function Beside({ aside, sections = false, children }: { aside?: ReactNode; sections?: boolean; children: ReactNode }) {
+  return (
+    <div className="@container/form">
+      <div className="flex flex-col gap-6 @4xl/form:flex-row @4xl/form:items-start">
+        <div className="flex min-w-0 flex-col gap-6 @4xl/form:flex-1">{children}</div>
+        {aside && (
+          <div
+            data-slot="form-aside"
+            className={cn(
+              'flex flex-col gap-6 @4xl/form:sticky @4xl/form:top-6 @4xl/form:w-80 @4xl/form:shrink-0 @6xl/form:w-96',
+              !sections && 'not-has-[[role=status]]:hidden has-[[role=status]>div:only-child:empty]:hidden',
+            )}
+          >
+            {aside}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/**
  * One section's card: a heading, and closed until opened when it is collapsed -
  * open again the moment it holds a refusal. Out of sight while a condition
  * hides every field in it, and not unmounted: what was typed is there again.
@@ -361,7 +414,7 @@ function Section({
     </CardHeader>
   )
   const body = (
-    <CardContent>
+    <CardContent className={SECTION}>
       <Sole.Provider value={section && soleOf(section.title, fields)}>{children}</Sole.Provider>
     </CardContent>
   )

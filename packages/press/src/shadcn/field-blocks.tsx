@@ -14,6 +14,7 @@ import {
 import { FieldDescription, FieldError, FieldGroup, FieldLegend, FieldSet } from './components/ui/field.js'
 import { controlsOf, FieldList, useConditions, type FieldStates } from './fields.js'
 import { format, rowNouns } from '../admin/messages.js'
+import { type Columns, gridOf } from './columns.js'
 import { useMessages } from './messages.js'
 import { useHeading } from './sole.js'
 import { BlockKind } from './upload.js'
@@ -46,7 +47,7 @@ export function BlocksField({
   around: Record<string, unknown>
   error: (name: string) => string | undefined
   /** How its section is laid out, and so each row's fields. */
-  columns?: 1 | 2
+  columns?: Columns
 }) {
   const kinds = field.blocks ?? []
   const messages = useMessages()
@@ -184,7 +185,7 @@ export function BlocksField({
                 </div>
               </div>
               <div className="p-3">
-                <FieldGroup className={columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
+                <FieldGroup className={gridOf(columns)}>
                   <BlockKind value={kind.name}>
                     <BlockFields
                       kind={kind}
@@ -254,7 +255,7 @@ function BlockFields({
   error: (name: string) => string | undefined
   /** A list row's unique fields: the values the other rows picked. */
   taken?: ReadonlyMap<string, ReadonlySet<string>>
-  columns: 1 | 2 | undefined
+  columns: Columns | undefined
 }) {
   const box = useRef<HTMLDivElement>(null)
   const fields = useMemo(() => kind.fields.map((inner) => inBlock(inner, base)), [kind, base])

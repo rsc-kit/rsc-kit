@@ -155,6 +155,8 @@ export const english = {
   // The table.
   search: 'Search {plural}…',
   searchLabel: 'Search {plural}',
+  /** The button that opens a table's filters on a phone, for a screen reader. */
+  filters: 'Filters',
   columns: 'Columns',
   showColumns: 'Show columns',
   export: 'Export',

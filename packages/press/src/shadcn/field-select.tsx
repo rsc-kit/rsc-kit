@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from 'react'
 import { Plus } from 'lucide-react'
+import { OFFERED } from '../admin/offered.js'
 import type { Field as FieldSpec, OfferedChoices, Option } from '../resource.js'
 import { Button } from './components/ui/button.js'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select.js'
@@ -21,7 +22,7 @@ const QuickCreateSheet = lazy(() =>
   import('./quick-create.js').then((module) => ({ default: module.QuickCreateSheet })),
 )
 
-// A relation with more rows than a select holds. No boundary around them, as
+// More choices than a select lists. No boundary around them, as
 // for the controls in fields.tsx: what switches to one does it in a transition.
 const Picker = lazy(() => import('./field-picker.js').then((module) => ({ default: module.Picker })))
 const MultiplePicker = lazy(() => import('./field-picker.js').then((module) => ({ default: module.MultiplePicker })))
@@ -36,6 +37,8 @@ interface ControlProps {
 interface OfferedProps extends ControlProps {
   /** The field's options now. */
   given: Option[]
+  /** Whether there are others, to ask the server for. */
+  more: boolean
   /** Told each pick the visitor makes. */
   onPicked: (value: unknown) => void
   trigger: RefObject<HTMLElement | null>
@@ -56,19 +59,21 @@ export function SelectControl(props: ControlProps) {
       held.current = value
     },
     given: options,
+    more,
     trigger,
   }
 
   // Components rather than early returns: the hooks in each would then run
   // only for that kind, and React needs the same hooks every render.
-  if (more && field.fetchChoices)
+  // More rows on the server, or a fixed list too long to look down.
+  if (more ? field.fetchChoices : options.length > OFFERED)
     return field.multiple ? <SearchedSeveral {...offered} /> : <SearchedOne {...offered} />
 
   return field.multiple ? <MultipleControl {...offered} /> : <SingleControl {...offered} />
 }
 
-/** A relation of one, searched. */
-function SearchedOne({ id, field, value, invalid, given, trigger, onPicked }: OfferedProps) {
+/** One choice, searched. */
+function SearchedOne({ id, field, value, invalid, given, more, trigger, onPicked }: OfferedProps) {
   const messages = useMessages()
   const [picked, setPicked] = useState(value === null || value === undefined ? '' : String(value))
   const [created, setCreated] = useState<Option[]>([])
@@ -90,7 +95,7 @@ function SearchedOne({ id, field, value, invalid, given, trigger, onPicked }: Of
         id={id}
         name={field.name}
         options={created.length > 0 ? [...created, ...given] : given}
-        fetchChoices={field.fetchChoices!}
+        {...(more && field.fetchChoices ? { fetchChoices: field.fetchChoices } : {})}
         followed={() => followedBy(field, trigger.current?.closest('form'))}
         required={field.required}
         invalid={invalid}
@@ -103,8 +108,8 @@ function SearchedOne({ id, field, value, invalid, given, trigger, onPicked }: Of
   )
 }
 
-/** A relation of several, searched. */
-function SearchedSeveral({ id, field, value, invalid, given, trigger, onPicked }: OfferedProps) {
+/** Several choices, searched. */
+function SearchedSeveral({ id, field, value, invalid, given, more, trigger, onPicked }: OfferedProps) {
   const messages = useMessages()
   const [picked, setPicked] = useState(Array.isArray(value) ? value.map(String) : [])
   const [created, setCreated] = useState<Option[]>([])
@@ -126,7 +131,7 @@ function SearchedSeveral({ id, field, value, invalid, given, trigger, onPicked }
         id={id}
         name={field.name}
         options={created.length > 0 ? [...created, ...given] : given}
-        fetchChoices={field.fetchChoices!}
+        {...(more && field.fetchChoices ? { fetchChoices: field.fetchChoices } : {})}
         followed={() => followedBy(field, trigger.current?.closest('form'))}
         required={field.required}
         invalid={invalid}

@@ -783,6 +783,11 @@ const FACTS: Fact[] = [
     guide: /With more,\s+the field becomes one that searches/,
   },
   {
+    fact: 'a select with more than 50 options is a field that searches them',
+    recipe: /A fixed list of over\s+50 options is searched the same way/,
+    guide: /With more than 50 options, such as countries or time zones/,
+  },
+  {
     fact: "an admin data source may have findMany(ids, context), asked for the rows a table page's relation column names and scoped as list is, and count(context) for the dashboard; without them list is asked",
     recipe: /TWO OPTIONAL FUNCTIONS/,
     guide: /Two more, when a table is big/,

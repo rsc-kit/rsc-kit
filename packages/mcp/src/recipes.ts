@@ -3381,7 +3381,8 @@ rows the select becomes a field that searches the server as the visitor types
 (first 50 sent; the held value always named) - automatic, in forms, list rows,
 row action inputs and relation filters - when the related resource has a
 .searchable() column and is not mode: 'client'; otherwise every row is sent, so
-mark its title column .searchable(). Never build a search field for this. The
+mark its title column .searchable(). A fixed list of over 50 options is searched
+the same way, in the browser. Never build a search field for this. The
 save checks the posted id with the related source's find() as the visitor: an
 id from another tenant is refused under the field ("Choose one of the listed
 categories."). A z.number() relation arrives as a number. A relation to a

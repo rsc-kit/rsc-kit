@@ -162,6 +162,27 @@ describe('a searched relation', () => {
     await page.close()
   })
 
+  test('of a long fixed list is searched where it is, asking nobody', async () => {
+    const many = Array.from({ length: 60 }, (_, index) => option(index + 1))
+    const field = { ...fieldOf(async () => ({})), more: undefined, fetchChoices: undefined } as unknown as Field
+    const page = await control({ ...field, options: [...many, { value: 'ci', label: "Côte d'Ivoire" }] }, 60)
+
+    expect(page.input().value).toBe('Customer 60')
+    await type(page.input(), 'cote')
+    expect(page.options()).toEqual(["Côte d'Ivoire"])
+    await act(async () => document.querySelector<HTMLElement>('[role="option"]')!.click())
+    expect(page.posted()).toEqual(['ci'])
+
+    await type(page.input(), 'zz')
+    expect(page.status()).toStartWith('Nothing found.')
+    await page.close()
+
+    const short = await control({ ...field, options: first }, 2)
+
+    expect(short.host.querySelector('input[role="combobox"]')).toBeNull()
+    await short.close()
+  })
+
   test('tells the form of a pick, as typing in a field does', async () => {
     const page = await control(
       fieldOf(async () => ({ data: { options: [option(9)], more: false } })),

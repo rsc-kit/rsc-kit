@@ -613,6 +613,9 @@ fields: { status: { options: ['draft', { value: 'active', label: 'Live' }] } },
 
 An optional select starts on "None", which saves nothing.
 
+With more than 50 options, such as countries or time zones, the select is a
+field that searches them as the visitor types. So is a table's filter.
+
 ### Picking several
 
 An array of an enum is a select the editor picks any number from:

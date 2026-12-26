@@ -3318,6 +3318,7 @@ export const products = defineResource<Product>()({
   // group: 'Catalogue',               // a heading in the sidebar; links in nav take group too
   // nav: false,                       // out of the sidebar and the dashboard: reached from a related list. Its pages stay; not access control
   // afterSave: 'edit',                // or (row, { created }) => 'prices/new?product=' + row.id; the list unless said
+  // saveMessage: (row, { created }) => created ? 'Invitation sent to ' + row.email + '.' : undefined, // the toast after a save; { message, kind: 'error' } for a record saved whose work failed; undefined keeps 'Product saved.'
   filters: ['status'],                 // or { key, type: 'relation' | 'text' | 'dateRange' } - see FILTERS
   form: z.object({ name: z.string().min(2), price: z.number().positive(), status: z.enum(['draft', 'active']), featured: z.boolean() }),
   fields: { description: { type: 'textarea', description: 'Help text' } },

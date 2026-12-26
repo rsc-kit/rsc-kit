@@ -997,6 +997,22 @@ shows under the fields instead, with the values kept. When the reason belongs to
 no field, call `refuse('The provider is closed.')` from `@rsc-kit/core/action`,
 and it shows by the form's buttons.
 
+When saving the record is not the news, say what is with `saveMessage`. It is
+handed the saved row, and `undefined` keeps the usual words:
+
+```ts
+saveMessage: (row, { created }) => (created ? `Invitation sent to ${row.email}.` : undefined),
+```
+
+A record can be saved and the thing it is about still go wrong. Give the message
+a `kind` - `'error'`, `'warning'` or `'info'` - and the toast is drawn as one:
+
+```ts
+saveMessage: (row) => (row.status === 'failed' ? { message: `Import failed: ${row.reason}`, kind: 'error' } : undefined),
+```
+
+The message travels in a cookie the page can read, so put nothing secret in it.
+
 A save lands on the list. Say another place with `afterSave`:
 
 ```ts

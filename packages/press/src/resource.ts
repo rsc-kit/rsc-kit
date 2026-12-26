@@ -10,6 +10,7 @@
  * (Standard JSON Schema - zod 4.2+, and others as they add it) gives its
  * fields too, and any other says them in `fields`.
  */
+import type { FlashKind } from '@rsc-kit/core/flash'
 import type { ComponentType, ReactNode } from 'react'
 import { issuesToErrors } from '@rsc-kit/core/standardSchema'
 import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema'
@@ -876,6 +877,12 @@ export interface RelatedRecords {
 /** Where a save goes: the list, the record's own page, or what a function of the saved row says. */
 export type AfterSave<Row = any> = 'list' | 'edit' | ((row: Row, about: { created: boolean }) => string)
 
+/** What a save tells the visitor in place of "Product saved.": the words, with a kind where it is not good news, or undefined for the usual ones. */
+export type SaveMessage<Row = any> = (
+  row: Row,
+  about: { created: boolean },
+) => string | { message: string; kind: FlashKind } | undefined
+
 /** What a resource's `can` decides, each on its own. */
 export type Operation = 'create' | 'update' | 'delete'
 
@@ -1072,6 +1079,8 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   quickCreate: boolean
   /** Where a save goes - see ResourceDefinition.afterSave. */
   afterSave: AfterSave<Row>
+  /** What a save says - see ResourceDefinition.saveMessage. */
+  saveMessage?: SaveMessage<Row>
   /** The heading it is under in the sidebar. */
   group?: string
   /** Listed in the sidebar and on the dashboard - see ResourceDefinition.nav. */
@@ -1257,6 +1266,17 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
    *     afterSave: (row, { created }) => (created ? `prices/new?product=${row.id}` : 'products')
    */
   afterSave?: AfterSave<Row>
+  /**
+   * What a save tells the visitor, from the saved row: for a record whose
+   * saving is not the news. Undefined keeps "Payment created."; a kind is for
+   * what was saved and did not go well:
+   *
+   *     saveMessage: (row) =>
+   *       row.status === 'failed' ? { message: row.failure, kind: 'error' } : undefined
+   *
+   * It travels in a cookie the page can read, so nothing secret goes in it.
+   */
+  saveMessage?: SaveMessage<Row>
   /** The heading it is under in the sidebar, with every resource and link that says the same: 'Catalogue'. */
   group?: string
   /**
@@ -1637,6 +1657,8 @@ export function defineResource<Row>() {
       throw new Error(`[press] ${definition.name}: afterSave is 'list', 'edit' or a function of the saved row`)
     if (afterSave !== undefined && definition.readOnly)
       throw new Error(`[press] ${definition.name}: a read-only resource saves nothing, so it has no afterSave`)
+    if (definition.saveMessage && definition.readOnly)
+      throw new Error(`[press] ${definition.name}: a read-only resource saves nothing, so it has no saveMessage`)
 
     const { view } = definition
 
@@ -1725,6 +1747,7 @@ export function defineResource<Row>() {
       duplicate,
       quickCreate: definition.quickCreate ?? false,
       afterSave: afterSave ?? 'list',
+      ...(definition.saveMessage ? { saveMessage: definition.saveMessage } : {}),
       ...(definition.group ? { group: definition.group } : {}),
       nav: definition.nav ?? true,
       ...(definition.locale ? { locale: definition.locale } : {}),

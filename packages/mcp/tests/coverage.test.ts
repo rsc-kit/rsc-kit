@@ -261,6 +261,11 @@ const FACTS: Fact[] = [
     guide: /Say another place with `afterSave`/,
   },
   {
+    fact: "a resource's saveMessage says what the toast after a save tells, and its kind",
+    recipe: /saveMessage: \(row, \{ created \}\)/,
+    guide: /say what is with `saveMessage`/,
+  },
+  {
     fact: "a nav link's can hides the link and does not guard its page",
     recipe: /only HIDES it/,
     guide: /`can` hides the link and nothing else/,

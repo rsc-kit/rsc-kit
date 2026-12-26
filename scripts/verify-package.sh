@@ -90,6 +90,8 @@ done
 # left out of the copy is on the site and nowhere else, and nothing fails: the
 # admin guides were missing from every release until this counted them.
 echo "checking @rsc-kit/mcp holds a guide for every page of the docs"
+# Its build reads create-rsc-kit's types, which a clean checkout has not built.
+(cd "$root/packages/create" && bun run build >/dev/null)
 cd "$root/packages/mcp"
 mcp="$(npm pack --pack-destination "$work" --silent | tail -1)"
 published="$(tar -tzf "$work/$mcp" | grep -c '^package/guides/.*\.md$')"

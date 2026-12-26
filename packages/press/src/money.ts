@@ -3,6 +3,16 @@
  * 1234. Nothing of the server in it: a form's control reads money the same way.
  */
 
+/** What a money field is in: a code, a field beside it that holds one, or from a list's row or a block, the form's. */
+export type FieldCurrency = string | { field: string } | { form: string }
+
+/** The name of the field an amount's currency is read from, or null for a code. */
+export function currencyFrom(currency: FieldCurrency | undefined): string | null {
+  if (typeof currency !== 'object') return null
+
+  return 'field' in currency ? currency.field : currency.form
+}
+
 const decimals = new Map<string, number | null>()
 
 /** How many digits a currency writes after the point - two for USD, none for JPY, three for KWD - or null for what is no currency. */

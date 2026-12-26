@@ -5,7 +5,7 @@ import Form from '@rsc-kit/core/form'
 import { Honeypot } from '@rsc-kit/core/honeypot'
 import { CircleCheck } from 'lucide-react'
 import type { FormProps } from '../forms/theme.js'
-import { decimalsOf, shifted } from '../money.js'
+import { currencyFrom, decimalsOf, shifted } from '../money.js'
 import { Button } from './components/ui/button.js'
 import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from './components/ui/field.js'
 import { FieldList, Unseen, useBrowserErrors, useConditions } from './fields.js'
@@ -188,7 +188,8 @@ function typed(fields: FormProps['fields'], data: Record<string, unknown>): Reco
 
     // Typed as it is written, and drawn from what would be stored.
     if (field.type === 'money' && field.minorUnits) {
-      const currency = typeof field.currency === 'object' ? data[field.currency.field] : field.currency
+      const from = currencyFrom(field.currency)
+      const currency = from === null ? field.currency : data[from]
       const amount = shifted(String(data[field.name]), decimalsOf(String(currency ?? '')) ?? 0)
 
       if (!Number.isNaN(amount)) kept[field.name] = amount

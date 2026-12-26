@@ -8,7 +8,7 @@ import type { Field } from './resource.js'
 import type { Read } from './conditions.js'
 import { inBlock, resolved, slugify } from './conditions.js'
 import { instantOf } from './dates.js'
-import { decimalsOf, shifted } from './money.js'
+import { currencyFrom, decimalsOf, shifted } from './money.js'
 
 /** Whether a posted value is an upload's token, rather than the value a field already had. */
 export const isToken = (value: string): boolean => value.startsWith(UPLOAD_TOKEN)
@@ -43,9 +43,14 @@ export function valuesFrom(
   editing = false,
   /** What the record holds, for what a form cannot say: the currency of an amount, its field disabled. */
   had: (name: string) => unknown = () => undefined,
+  /** In a list's row or a block, what the form around it says of one of its own fields. */
+  around: (name: string) => unknown = () => undefined,
 ): Record<string, unknown> {
   const raw = readerOf(target.fields, form)
   const { off } = resolved(target.fields, raw)
+
+  /** What a field holds now: posted, or the record's where this form cannot change it. */
+  const now = (name: string) => (off.has(name) ? null : form.get(name)) ?? had(name)
 
   // A slug left empty is made here as the browser would have: with
   // JavaScript off, or posted by something that is not a browser.
@@ -66,8 +71,8 @@ export function valuesFrom(
       if (off.has(field.name)) return []
 
       if (field.type === 'toggle') return [[field.name, form.has(field.name)]]
-      if (field.type === 'blocks') return [[field.name, blocksFrom(field, form, had(field.name))]]
-      if (field.type === 'list') return [[field.name, blocksFrom(field, form, had(field.name)).map((row) => row.data)]]
+      if (field.type === 'blocks') return [[field.name, blocksFrom(field, form, had, now)]]
+      if (field.type === 'list') return [[field.name, blocksFrom(field, form, had, now).map((row) => row.data)]]
       if (field.type === 'file' || field.type === 'image') return fileFrom(field, form)
       if (field.type === 'custom') return customFrom(field, form)
       if (field.type === 'keyvalue') return pairsFrom(field, form)
@@ -99,8 +104,9 @@ export function valuesFrom(
       }
 
       if (field.type === 'money' && typeof value === 'string' && DECIMAL.test(value.trim())) {
-        const from = typeof field.currency === 'object' ? field.currency.field : null
-        const currency = from === null ? field.currency : ((off.has(from) ? null : form.get(from)) ?? had(from))
+        const from = currencyFrom(field.currency)
+        const outside = typeof field.currency === 'object' && 'form' in field.currency
+        const currency = from === null ? field.currency : outside ? around(from) : now(from)
         const places = field.minorUnits ? decimalsOf(String(currency ?? '')) : 0
         const amount = places === null ? Number.NaN : shifted(value, places)
 
@@ -270,9 +276,15 @@ export type PostedBlock = { type: string; data: Record<string, unknown>; from?: 
  * rowKey posts each row's as `name.0.$key`; the save takes one only if the
  * record has a row of that key, and once, so a key made up is a new row.
  */
-function blocksFrom(field: Field, form: FormData, had: unknown): PostedBlock[] {
+function blocksFrom(
+  field: Field,
+  form: FormData,
+  had: (name: string) => unknown,
+  around: (name: string) => unknown,
+): PostedBlock[] {
   const out: PostedBlock[] = []
-  const stored: unknown[] = Array.isArray(had) ? had : []
+  const rows = had(field.name)
+  const stored: unknown[] = Array.isArray(rows) ? rows : []
   const { rowKey } = field
   const taken = new Set<unknown>()
 
@@ -307,7 +319,8 @@ function blocksFrom(field: Field, form: FormData, had: unknown): PostedBlock[] {
       },
       form,
       false,
-      (name) => held?.[name.slice(prefix.length)],
+      (name) => held?.[name.slice(prefix.length)] ?? had(name),
+      around,
     )
 
     out.push({

@@ -20,6 +20,7 @@ import { claiming, isToken, keyIn, refusalOf } from './uploading.js'
 import { flat, nest, pairsOf, readerOf, valuesFrom } from './values.js'
 import type { PostedBlock } from './values.js'
 export { valuesFrom } from './values.js'
+import type { FieldCurrency } from './money.js'
 import { decimalsOf, shifted } from './money.js'
 import type { UploadScope, UploadSlot, UploadWords } from './uploading.js'
 import type { Messages } from './admin/messages.js'
@@ -540,9 +541,11 @@ export interface Field {
   singular?: string
   /**
    * A money field's currency: a code, or the form's field that holds one -
-   * { field: 'currency' }. Read as the visitor changes it.
+   * { field: 'currency' }. Read as the visitor changes it. In a list's rows
+   * or a block, `field` is one beside it, and { form: 'currency' } is one of
+   * the form the list is in: every line of an invoice in the invoice's.
    */
-  currency?: string | { field: string }
+  currency?: FieldCurrency
   /**
    * A money field kept in the currency's smallest unit: 12.34 is typed and
    * 1234 saved. The schema, its limits too, is of what is saved.
@@ -2315,10 +2318,14 @@ export function rowsStarted(schema: FormSchema, fields: Field[]): Field[] {
  * required, an enum's options. From its JSON Schema when it has one; from
  * `overrides` alone when it does not, which must then list every field.
  */
-export function fieldsOf(schema: FormSchema, overrides: Overrides = {}): Field[] {
+export function fieldsOf(schema: FormSchema, overrides: Overrides = {}, inBlock = false): Field[] {
   const fields = fieldsIn(schema, overrides)
 
   for (const field of fields) {
+    if (!inBlock && typeof field.currency === 'object' && 'form' in field.currency)
+      throw new Error(
+        `[press] the field ${field.name} is in the form's own fields, so its currency is { field: '${field.currency.form}' }; { form } is for a list's rows and blocks`,
+      )
     if (field.unique)
       throw new Error(`[press] the field ${field.name} is unique, which is for a select in a list's rows`)
   }
@@ -2673,13 +2680,26 @@ function connected(fields: Field[]): Field[] {
         )
     }
 
-    if (typeof field.currency === 'object') {
+    if (typeof field.currency === 'object' && 'field' in field.currency) {
       const name = field.currency.field
 
       if (name === field.name || !names.has(name))
         throw new Error(
           `[press] the field ${field.name} is in the currency of ${name}, and the form has no other field of that name`,
         )
+    }
+
+    for (const { fields: inner } of field.blocks ?? []) {
+      for (const { name, currency } of inner) {
+        if (
+          typeof currency === 'object' &&
+          'form' in currency &&
+          (currency.form === field.name || !names.has(currency.form))
+        )
+          throw new Error(
+            `[press] the field ${name} in ${field.name} is in the currency of the form's ${currency.form}, and the form has no other field of that name`,
+          )
+      }
     }
 
     if (field.from && (field.from.field === field.name || !names.has(field.from.field))) {

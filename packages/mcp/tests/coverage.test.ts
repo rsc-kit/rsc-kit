@@ -211,6 +211,11 @@ const FACTS: Fact[] = [
     guide: /The visitor types `12\.34` and `1234` is saved/,
   },
   {
+    fact: "an amount in a list's rows can be in the currency of the form the list is in",
+    recipe: /currency: \{ form: 'currency' \} is the FORM's field/,
+    guide: /currency: \{ form: 'currency' \}, minorUnits: true/,
+  },
+  {
     fact: 'a record of text in the schema is a keyvalue field: rows of a name and a value, saved as an object',
     recipe: /z\.record\(z\.string\(\), z\.string\(\)\) - a keyvalue field/,
     guide: /A record of text is a `keyvalue` field without\s+being told/,

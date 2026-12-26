@@ -233,6 +233,24 @@ least `0.5`. Leave `minorUnits` out for an amount stored as it is written.
 A currency field that is `disabled` on an edit is read from the record, so the
 amount is saved in the currency the record already has.
 
+In a list's rows, `{ field: 'currency' }` is the row's own field. Where every
+row is in one currency, such as the lines of an invoice, name the form's field
+with `form`:
+
+```ts
+form: z.object({
+  currency: z.enum(['usd', 'eur', 'jpy']),
+  lines: z.array(z.object({ description: z.string(), amount: z.number().int() })),
+}),
+fields: {
+  lines: {
+    fields: { amount: { type: 'money', currency: { form: 'currency' }, minorUnits: true } },
+  },
+},
+```
+
+A block's fields take it the same way.
+
 The field takes as many decimals as the currency has. For a price finer than
 that, such as $0.002 a request, say `step: 'any'` and leave `.int()` off the schema.
 

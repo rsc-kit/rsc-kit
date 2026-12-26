@@ -3311,6 +3311,7 @@ export const products = defineResource<Product>()({
   // fields: { slug: { prefix: 'https://', suffix: '.example.com' }, weight: { suffix: 'kg' } } - shown in the control, never saved
   // fields: { phone: { type: 'tel' } } - a phone number, with a phone's number pad; the schema cannot say it, z.email() can
   // fields: { amount: { type: 'money', currency: 'USD' | { field: 'currency' }, minorUnits: true } } - 12.34 typed, 1234 saved; schema limits in cents; NEVER convert cents in the source
+  // in a list's rows or a block, currency: { form: 'currency' } is the FORM's field, { field } the row's own - every invoice line in the invoice's currency
   // form: metadata: z.record(z.string(), z.string()) - a keyvalue field on its own: rows of a name and a value, saved as the object; {} with none
   // form: highlights: z.array(z.string().max(80)) - a lines field on its own: an input per text, saved as the array; [] with none
   // form: prices: z.array(z.object({ id: z.number().optional(), amount: z.number() })) - rows; fields: { prices: { rowKey: 'id' } } when rows are records: id never drawn, taken from the record not the browser - with id = update, without = new, missing = removed

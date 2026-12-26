@@ -5,6 +5,7 @@ import type { ComponentProps, RefObject } from 'react'
 import { cn } from 'cn'
 import { holds, resolved, slugify } from '../conditions.js'
 import type { Read } from '../conditions.js'
+import { currencyFrom } from '../money.js'
 import type { Field as FieldSpec } from '../resource.js'
 import { dayOf, localOf, timeOf } from '../dates.js'
 import { sizeOf } from '../uploads.js'
@@ -356,9 +357,10 @@ function fieldOf(
 ) {
   const id = `${ids}${field.name}`
   const invalid = !!error(field.name)
+  const from = currencyFrom(field.currency)
 
   if (field.type === 'blocks' || field.type === 'list') {
-    return <BlocksField field={field} value={values[field.name]} error={error} columns={columns} />
+    return <BlocksField field={field} value={values[field.name]} around={values} error={error} columns={columns} />
   }
 
   if (field.type === 'keyvalue') {
@@ -423,7 +425,7 @@ function fieldOf(
           id={id}
           field={field}
           value={values[field.name]}
-          currency={typeof field.currency === 'object' ? values[field.currency.field] : field.currency}
+          currency={from === null ? field.currency : values[from]}
           invalid={invalid}
         />
       ) : (

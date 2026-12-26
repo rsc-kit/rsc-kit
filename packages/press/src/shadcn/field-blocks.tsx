@@ -34,11 +34,14 @@ interface Item {
 export function BlocksField({
   field,
   value,
+  around,
   error,
   columns,
 }: {
   field: FieldSpec
   value: unknown
+  /** What the form around it opened with. */
+  around: Record<string, unknown>
   error: (name: string) => string | undefined
   /** How its section is laid out, and so each row's fields. */
   columns?: 1 | 2
@@ -167,6 +170,7 @@ export function BlocksField({
                       kind={kind}
                       base={base}
                       data={item.data}
+                      around={around}
                       error={error}
                       taken={taken[index]}
                       columns={columns}
@@ -217,6 +221,7 @@ function BlockFields({
   kind,
   base,
   data,
+  around,
   error,
   taken,
   columns,
@@ -224,6 +229,8 @@ function BlockFields({
   kind: BlockSpec
   base: string
   data: Record<string, unknown>
+  /** What the form around it opened with: an amount may be in the currency of one of its fields. */
+  around: Record<string, unknown>
   error: (name: string) => string | undefined
   /** A list row's unique fields: the values the other rows picked. */
   taken?: ReadonlyMap<string, ReadonlySet<string>>
@@ -252,7 +259,7 @@ function BlockFields({
       <FieldList
         base={base}
         fields={fields}
-        values={values}
+        values={{ ...around, ...values }}
         error={error}
         states={states}
         {...(columns ? { columns } : {})}

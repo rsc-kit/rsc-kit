@@ -1,6 +1,6 @@
 ---
 title: Saving
-description: Where a save goes, unsaved changes, duplicating, creating in a sheet, and previewing a record on the site.
+description: Where a save goes, two people editing one record, unsaved changes, duplicating, creating in a sheet, and previewing a record on the site.
 ---
 
 What happens around a save: where the visitor goes, what is kept, and what they can
@@ -59,6 +59,49 @@ loads, with a value that differs from the stored one, counts as a change.
 `definePanel({ unsavedChanges: false })` turns it off. For a form of your own,
 [`<Form warnUnsaved>`](/guides/unsaved-changes/#warning-about-unsaved-changes) does the
 same.
+
+## When two people edit the same record
+
+Two people open the same product. One saves, then the other. Unless you say
+otherwise, the second save replaces the first and nobody is told. Name the
+column that changes with every save, and the second is refused instead:
+
+```ts
+export const products = defineResource<Product>()({
+  name: 'products',
+  // ...
+  version: 'updatedAt',
+})
+```
+
+The second person reads "Someone changed this since you opened it", and what they
+typed stays in the form. **See the latest** opens the record in a new tab.
+**Save mine anyway** saves over it, unless it has changed yet again, which they
+are told about too.
+
+- **The column has to change on every save**, whoever makes it: the panel, your
+  own pages, a job. A date, a number that counts up or a text all work. With
+  Drizzle, let the column do it:
+
+  ```ts
+  updatedAt: timestamp('updated_at')
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+  ```
+
+- **`find` has to answer it.** A save fails and says so when it doesn't. It need
+  not be in the form or the table, but the browser is handed its value.
+- **It covers the edit form.** Row and bulk actions and Delete run on the record
+  as it is.
+
+[Settings](/press/settings/) and [`definePages`](/press/pages/) take `version`
+too.
+
+The record is read again just before it is written, but reading and writing are
+two steps, so two saves in the same few milliseconds can both go through. Where
+even that must not happen, such as a balance, guard the write itself in your
+source's `update`.
 
 ## Duplicating a record
 

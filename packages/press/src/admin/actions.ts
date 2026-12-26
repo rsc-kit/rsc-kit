@@ -6,7 +6,16 @@ import { flash } from '@rsc-kit/core/flash'
 import { redirect } from '@rsc-kit/core/redirect'
 import { revalidate } from '@rsc-kit/core/revalidate'
 import { digestOf, fetchManifest, newInstallation } from '../installable.js'
-import { addressRequest, args, choicesAsked, identityAsked, one, pressAction, uploadRequest } from '../actionClient.js'
+import {
+  addressRequest,
+  args,
+  choicesAsked,
+  identityAsked,
+  one,
+  pressAction,
+  saveRefused,
+  uploadRequest,
+} from '../actionClient.js'
 import {
   contextOf,
   fieldsOfTenant,
@@ -34,6 +43,7 @@ import {
   relatedIn,
   tellable,
   uploadSlot,
+  versionOf,
   WrittenError,
   unchecked,
 } from '../resource.js'
@@ -56,6 +66,7 @@ import { fetchUpload } from '../fetching.js'
 import { counted, format, lowered, nouns } from './messages.js'
 import type { Messages } from './messages.js'
 import { shownOnceIn } from '../shown.js'
+import { SAVE_OVER } from '../values.js'
 import type { Answered } from '../shown.js'
 
 // Every action here is bound by a page to the panel it is in - the panel's
@@ -166,6 +177,20 @@ async function saveable(
   await mustBeAllowed(resource, 'update', context, row)
 
   return row as Record<string, unknown>
+}
+
+/** Refuses a save of a record that is no longer at the version its form was drawn from. */
+async function mustBeUnchanged(
+  panel: PanelVisit,
+  resource: Resource,
+  row: Record<string, unknown>,
+  known: string | null,
+): Promise<void> {
+  const version = versionOf(resource, row)
+
+  if (version === undefined || version === known) return
+
+  refuse((await panel.messages(panel.params)).recordChanged, { changed: { version } }, { status: 409 })
 }
 
 /** The panel, once this visitor may install and uninstall there. */
@@ -377,23 +402,23 @@ export const keepRecordUpload = onResource
 
 /**
  * One save for every resource, bound by the page:
- * saveRecord.bind(null, '/admin', 'products', id). The resource's own schema
+ * saveRecord.bind(null, '/admin', 'products', id, version). The resource's own schema
  * is the check, and the panel's authorize runs first, on every call - an
  * action is reachable without the page that rendered it.
  */
 export const saveRecord = onResource
-  .args(args('string', 'string', 'string?'))
+  .args(args('string', 'string', 'string?', 'string?'))
   .input(formData)
-  .refusal(identityAsked)
+  .refusal(saveRefused)
   // A step's Next, asked before the form is sent: the same checks as the
   // save - permission, schema, relations - and nothing written or stored.
   .check(async ({ args: [path, name, id], input: form, ctx }) => {
-    const saved = await written(ctx, path, name, id, form, true)
+    const saved = await written(ctx, path, name, id, form, { dry: true })
 
     if (saved && 'errors' in saved) fieldErrors(saved.errors)
   })
-  .handler(async ({ args: [path, name, id], input: form, ctx }) => {
-    const saved = (await written(ctx, path, name, id, form))!
+  .handler(async ({ args: [path, name, id, version], input: form, ctx }) => {
+    const saved = (await written(ctx, path, name, id, form, { version }))!
 
     if ('errors' in saved) return fieldErrors(saved.errors)
 
@@ -508,11 +533,20 @@ async function written(
   name: string,
   id: string | null,
   form: FormData,
-  dry = false,
+  { dry = false, version = null }: { dry?: boolean; version?: string | null } = {},
 ): Promise<{ errors: Record<string, string[]> } | { row: Record<string, unknown>; messages: Messages } | null> {
   const { resource, context, resources } = ctx
 
+  const over = form.get(SAVE_OVER)
+
+  form.delete(SAVE_OVER)
+
   const current = await saveable(resource, context, name, id)
+  // The version the form was drawn from, or the one the visitor was told of
+  // and chose to save over. Asked first, before a file is stored.
+  const known = typeof over === 'string' ? over : version
+
+  if (current && !dry) await mustBeUnchanged(ctx.panel, resource, current, known)
 
   // Not confirmed yet, the form is only checked - so what is wrong with it is
   // said first, and no file is stored for a save that is refused.
@@ -560,6 +594,18 @@ async function written(
       },
       context,
     )
+
+  // Asked again right before it is written: storing files and asking about
+  // relations takes a while, and the record may have changed meanwhile.
+  if (id !== null && resource.version) {
+    try {
+      await mustBeUnchanged(ctx.panel, resource, (await saveable(resource, context, name, id))!, known)
+    } catch (error) {
+      await discard(stored)
+
+      throw error
+    }
+  }
 
   const row = await (
     id === null ? resource.source.create(parsed.values, context) : resource.source.update(id, parsed.values, context)

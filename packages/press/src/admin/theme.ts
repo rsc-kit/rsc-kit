@@ -388,6 +388,14 @@ export interface FormProps extends Worded {
   /** The key of the record being edited; null on a create page. A custom field is handed it. */
   record: string | null
   /**
+   * What the record's `version` column held when `action` was bound to it;
+   * absent where the resource has none. A page drawn again brings a newer
+   * one, bound into a newer `action`: a form keeps the one it opened with
+   * while something typed in it is unsaved, or a save would go over what the
+   * visitor never saw.
+   */
+  version?: string
+  /**
    * For a control that uploads as a file is chosen - a field with `direct`, a
    * custom field's `upload`. Absent when the form has none.
    */

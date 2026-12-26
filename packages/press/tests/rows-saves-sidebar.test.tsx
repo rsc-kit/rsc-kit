@@ -117,7 +117,7 @@ describe('saveMessage', () => {
     return withRequest(new Request('http://panel.test/admin', { method: 'POST' }), () =>
       withRevalidation(() =>
         withResponseDraft(async () => {
-          await withCache(() => actions.saveRecord(path, 'prices', id, values)).catch((error) => {
+          await withCache(() => actions.saveRecord(path, 'prices', id, null, values)).catch((error) => {
             if (!isRedirectSignal(error)) throw error
           })
 
@@ -154,7 +154,7 @@ describe('afterSave', () => {
 
     return visit(async () => {
       try {
-        return JSON.stringify(await actions.saveRecord(path, 'prices', id, values))
+        return JSON.stringify(await actions.saveRecord(path, 'prices', id, null, values))
       } catch (error) {
         if (!isRedirectSignal(error)) throw error
         return (error as unknown as { location: string }).location

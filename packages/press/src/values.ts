@@ -22,6 +22,9 @@ export const UPLOAD_TOKEN = 'press-upload:'
  */
 export const CLEAR_SECRET = 'press-clear'
 
+/** The field a form sends to save over a record that changed: the version the visitor was told of. */
+export const SAVE_OVER = 'press-save-over'
+
 /**
  * A submitted form's values as the schema expects them, by its fields: a
  * resource's, a public form's, a block's. A checkbox that is off is not in

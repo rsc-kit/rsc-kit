@@ -430,7 +430,7 @@ describe('what asks', () => {
     await panel.signedUp()
 
     const save = (id: string | null, name: string) =>
-      panel.post(() => admin.saveRecord(panel.path, 'accounts', id, panel.form({ name })))
+      panel.post(() => admin.saveRecord(panel.path, 'accounts', id, null, panel.form({ name })))
 
     expect((await save(null, 'x')).validationErrors).toBeDefined()
     expect((await save(null, 'Second')).refusal).toBeDefined()

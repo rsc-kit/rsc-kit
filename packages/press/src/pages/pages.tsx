@@ -78,6 +78,8 @@ export interface PagesDefinition<Own extends object = None> {
    * always does: the app's own that belong to one page, such as a publish date.
    */
   duplicate?: { except: string[] }
+  /** The column that changes with every save, so one editor cannot silently replace another's - see ResourceDefinition.version. */
+  version?: keyof (PageRow & NoInfer<Own>) & string
   /** The slug served at the catch-all's root - the site's home page. home by default. */
   home?: string
   /** The sidebar's icon in the panel. */
@@ -288,6 +290,7 @@ export function definePages<Own extends object = None>(definition: PagesDefiniti
     key: 'id',
     title: 'title',
     ...(definition.icon ? { icon: definition.icon } : {}),
+    ...(definition.version ? { version: definition.version as keyof PageRow & string } : {}),
     description: 'Built from blocks, and live at their address once published.',
     preview: (row) => '/' + (row.slug === home ? '' : row.slug),
     source: guarded,

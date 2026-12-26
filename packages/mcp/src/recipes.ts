@@ -4358,6 +4358,12 @@ GIF, WebP, AVIF, PDF), and one with nothing provable under it ('text/*',
 'video/*') throws when the field is defined - name the types ('text/csv,.csv'). Make the property
 .nullable() for a Remove button that saves null. Old files are not deleted.
 
+UPLOADS FROM AN ADDRESS: fromUrl: true on a file or image field adds a box to
+paste a web address in. The server fetches it (public https only, up to maxSize
+or 20 MB, for whoever may save the form) and the form holds it as a chosen file.
+Panel forms only; a public form keeps the file input alone. Do NOT write an
+action that fetches a pasted url yourself.
+
 UPLOADS STRAIGHT TO THE BUCKET (presigned): storage is { presign, claim, put? }
 instead of { put }. The app's choice and the app's code; press ships no signing.
   presign({ field, tenant, record, name, type, size, accept, maxSize }) =>

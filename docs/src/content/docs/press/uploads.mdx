@@ -200,6 +200,32 @@ A wildcard with nothing under it press can read - `text/*`, `video/*` - would
 refuse every upload, so the field is refused when it is defined. Name the
 types instead: `accept: 'text/csv,.csv'`.
 
+## From a web address
+
+`fromUrl: true` lets someone paste the address of a file instead of choosing
+one:
+
+```ts
+fields: {
+  photo: { type: 'image', storage: uploads, maxSize: 2 * 1024 * 1024, fromUrl: true },
+},
+```
+
+A **From an address** button opens a box for it. Your server fetches the file,
+since a browser may not read another site's, and hands it to the form as if it
+had been chosen: the same preview, the same checks, and the same way to your
+storage. Nothing is stored until the form is saved.
+
+- Only someone who may save the form can have an address fetched.
+- The address has to be public and `https://`. One that leads to your own
+  network, or redirects there, is refused by
+  [`fetchPublic`](/guides/fetching-urls/), and every failure reads the same.
+- No more than `maxSize` is read, or 20 MB for a field without one or with a
+  larger one.
+- It is for the panel's own forms. A [public form](/press/blueprints/) with the
+  same field shows only the file input, so strangers can't have your server
+  fetch for them.
+
 ## Uploads inside a custom field
 
 A [field your app draws](/press/custom-fields/#a-field-you-draw-yourself) can upload

@@ -481,6 +481,8 @@ export interface Field {
   maxSize?: number
   /** Set by press on a file or image field whose storage has `presign`: the browser sends the file there as it is chosen. */
   direct?: boolean
+  /** A file or image field whose control also takes an address, which the server fetches the file from. */
+  fromUrl?: boolean
   /** The schema allows null: a field that is emptied saves null, so the source clears it. */
   nullable?: boolean
   /**
@@ -1954,6 +1956,13 @@ export type FieldOverride = Partial<
   /** A file or image field's largest file, in bytes. */
   maxSize?: number
   /**
+   * A file or image field that also takes a web address: the server fetches
+   * the file, and it is uploaded as a chosen one is. For a panel's forms; a
+   * public form's visitors would have the server fetch for anyone, so there
+   * the field stays a file input.
+   */
+  fromUrl?: boolean
+  /**
    * What a custom field's component needs from the server: the tax rates, the
    * plans, how many use this one. Asked each time the form is drawn, and
    * handed to the component as `data` - so what it answers is sent to the
@@ -2088,6 +2097,11 @@ export function uploadsItself(fields: Field[]): boolean {
   )
 }
 
+/** Whether a form has a file field that takes an address, at the top or in a block. */
+export function takesAddress(fields: Field[]): boolean {
+  return fields.some((field) => field.fromUrl || field.blocks?.some((block) => takesAddress(block.fields)))
+}
+
 /** A bare option labelled for reading, or one the app labelled itself. */
 function optionOf(option: string | Option): Option {
   return typeof option === 'string' ? { value: option, label: humanize(option) } : option
@@ -2136,6 +2150,9 @@ function moneyChecked(field: Field): void {
 /** Keeps a blocks field's schemas, and a file field's storage, where parse() finds them. */
 function withSchemas(field: Field, override: FieldOverride | undefined): Field {
   const uploads = field.type === 'file' || field.type === 'image'
+
+  if (field.fromUrl && !uploads)
+    throw new Error(`[press] fromUrl is for a file or image field, and ${field.name} is a ${field.type} field`)
 
   if (uploads || (field.type === 'custom' && override?.storage)) {
     if (!override?.storage)

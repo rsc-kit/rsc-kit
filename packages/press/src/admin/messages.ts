@@ -87,6 +87,8 @@ export const english = {
   /** `{size}` is the limit, written '2 MB'. */
   fileTooLarge: 'Choose a file of {size} or less.',
   uploadExpired: 'That upload has expired. Choose the file again.',
+  addressNotFetched:
+    'That address could not be fetched. It has to be a public https:// address that leads to the file itself.',
   uploadNeedsScript: 'Uploading here needs JavaScript. Turn it on and choose the file again.',
 
   // What the browser says before a form is sent, from the schema's own limits.
@@ -245,6 +247,12 @@ export const english = {
   uploading: 'Uploading…',
   uploadUnfinished: 'Wait for the upload to finish.',
   uploadFailed: 'The upload did not finish. Choose the file again.',
+
+  // A file taken from an address, on a field that says fromUrl.
+  fromAddress: 'From an address',
+  fileAddress: 'Address of the file',
+  fetchAddress: 'Fetch',
+  fetchingAddress: 'Fetching…',
 
   // The frame: the sidebar, the light and dark switch, the user menu.
   toggleSidebar: 'Toggle Sidebar',

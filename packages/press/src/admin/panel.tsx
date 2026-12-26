@@ -9,6 +9,7 @@ import {
   bulkRecords,
   deleteRecord,
   installPlugin,
+  fetchRecordUpload,
   keepRecordUpload,
   previewRecord,
   formSummary,
@@ -86,6 +87,7 @@ import {
   startsOf,
   asksForData,
   withData,
+  takesAddress,
   uploadsItself,
 } from '../resource.js'
 import { flat, nest } from '../values.js'
@@ -935,12 +937,15 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
 
   /** The actions a form's controls upload with, for a form with a field that does. */
   function uploadsOf(base: string, resource: Resource, id: string | null): { uploads?: UploadActions } {
-    if (!uploadsItself(resource.fields)) return {}
+    const addressed = takesAddress(resource.fields)
+
+    if (!addressed && !uploadsItself(resource.fields)) return {}
 
     return {
       uploads: {
         sign: signRecordUpload.bind(null, base, resource.name, id),
         keep: keepRecordUpload.bind(null, base, resource.name, id),
+        ...(addressed ? { fetch: fetchRecordUpload.bind(null, base, resource.name, id) } : {}),
       },
     }
   }

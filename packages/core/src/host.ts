@@ -660,6 +660,14 @@ function refusedWith(error: unknown, status: number): Response {
   })
 }
 
+/** An api route's refusal, its guard's or its own, in the shape its schemas refuse in: json, with a message. */
+function apiRefusedWith(error: unknown, status: number): Response {
+  return Response.json(
+    { message: refusalMessage(error) },
+    { status, headers: retryAfter((error as { retryAfter?: number } | null)?.retryAfter) },
+  )
+}
+
 /** `Retry-After`, in whole seconds, or nothing: a wait the refusal did not give is not invented. */
 function retryAfter(seconds: number | null | undefined): Record<string, string> {
   return typeof seconds === 'number' && seconds >= 0 ? { 'Retry-After': String(Math.ceil(seconds)) } : {}
@@ -1962,6 +1970,11 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
 
           if (redirected) return redirectResponse(redirected, false)
           if (currentNotFound(error)) return new Response('Not found', { status: 404 })
+
+          // refuse(), from the handler or a helper it shares with an action.
+          const status = refusalStatus(error)
+
+          if (status !== null) return apiRefusedWith(error, status)
 
           throw error
         }
@@ -3381,9 +3394,7 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
 
         if (status === null) throw error
 
-        return new Response(status === 401 ? 'Unauthorized' : 'Forbidden', {
-          status,
-        })
+        return apiRefusedWith(error, status)
       }
 
       const redirected = taken()

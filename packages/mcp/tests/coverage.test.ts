@@ -41,6 +41,16 @@ interface Fact {
 
 const FACTS: Fact[] = [
   {
+    fact: 'a route.ts limits a method with export const rateLimit = { POST: limiter(…) }: 429 with Retry-After and { message }, after its middleware.ts and before the body',
+    recipe: /RATE LIMIT a method by exporting it[\s\S]*after middleware\.ts and\s+before the body is read/,
+    guide: /Export `rateLimit` from the `route\.ts`[\s\S]*checked after the `middleware\.ts` above the route/,
+  },
+  {
+    fact: 'refuse() answers an api route with its status and { message }; middleware.ts passes no context to a route, which calls the same cached requireUser()',
+    recipe: /middleware\.ts passes NO context to a route/,
+    guide: /A middleware hands nothing to the route below it/,
+  },
+  {
     fact: 'rscKit({ mcp }) offers the route.ts methods and queries that opt in as MCP tools at /mcp, behind their own guards; the address is guarded by src/app/mcp/middleware.ts',
     recipe: /Opt-in, one by one[\s\S]*Guard the\s+address too, in src\/app\/mcp\/middleware\.ts/,
     guide: /Nothing is offered until it says so[\s\S]*Guard the address too/,

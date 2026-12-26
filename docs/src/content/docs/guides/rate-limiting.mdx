@@ -157,23 +157,55 @@ export const signIn = open.input(credentials).handler(async ({ input, fieldError
 
 ## An API route
 
-Check the same limiter inside the handler, and answer **429** with how long to
-wait:
+Export `rateLimit` from the `route.ts`, with a limiter for each method to
+limit:
 
 ```ts title="src/app/api/subscribe/route.ts"
-import { limiter, visitorKey } from '@rsc-kit/core/rate-limit'
+import { limiter, type RouteRateLimit } from '@rsc-kit/core/rate-limit'
 import { store } from '@/lib/rate-limit-store'
 
-const subscribes = limiter({ name: 'subscribe', max: 10, windowMs: 60_000, store })
+export const rateLimit = {
+  POST: limiter({ name: 'subscribe', max: 10, windowMs: 60_000, store }),
+} satisfies RouteRateLimit
 
 export async function POST(request: Request): Promise<Response> {
-  const { allowed, retryAfter } = await subscribes.attempt(visitorKey())
-
-  if (!allowed) {
-    return new Response('Too many requests', { status: 429, headers: { 'Retry-After': String(retryAfter) } })
-  }
-
   return Response.json(await subscribe(await request.json()))
+}
+```
+
+The eleventh request in a minute is answered **429** with `Retry-After` and
+`{ "message": "Too many attempts. Try again in 40 seconds." }`, and your handler
+doesn't run. The limit is checked after the `middleware.ts` above the route, so
+a request the guard refused isn't counted, and before the body is read.
+
+Each visitor's address is counted. To count something else, or to say it your
+way, give an object:
+
+```ts
+export const rateLimit = {
+  POST: {
+    limit: invoices,
+    key: async () => (await requireUser()).id,
+    message: (seconds) => `Slow down. ${seconds}s to go.`,
+  },
+} satisfies RouteRateLimit
+```
+
+`key` gets the request, for a key the caller sends in a header. Count an
+[AI app](/guides/ai-tools) by its user too: its requests come from the AI
+company's servers, so many people share one address.
+
+A `GET` with a limit is never stored at build, since nobody would be counted. A
+limit on a method the file doesn't export fails the build.
+
+One limit over a whole folder goes in its `middleware.ts`, where it also counts
+the pages there:
+
+```ts title="src/app/api/middleware.ts"
+export default async function middleware() {
+  const { allowed, retryAfter } = await api.attempt(visitorKey())
+
+  if (!allowed) refuse('Too many requests.', undefined, { status: 429, retryAfter })
 }
 ```
 

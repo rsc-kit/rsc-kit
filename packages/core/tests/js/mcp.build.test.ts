@@ -119,6 +119,19 @@ test('a tool that says nothing of itself fails the build, named with its file', 
   expect(out).toContain('app/api/products/route.ts (GET) offers an MCP tool with no description')
 }, 60_000)
 
+test('a rate limit on a method the file does not answer fails the build, named with its file', () => {
+  const { exitCode, out } = build({
+    'app/api/products/route.ts': `import { limiter, memoryStore } from ${JSON.stringify(join(packageRoot, 'src/rateLimit.ts'))}
+export const mcp = { GET: { description: 'x' } }
+export const rateLimit = { POST: limiter({ name: 'x', max: 1, windowMs: 1000, store: memoryStore() }) }
+export const GET = () => Response.json([])
+`,
+  })
+
+  expect(exitCode, out).not.toBe(0)
+  expect(out).toContain('app/api/products/route: export const rateLimit names POST, which the file does not answer')
+}, 60_000)
+
 test('a route.ts at /mcp and the option are one too many', () => {
   const { exitCode, out } = build({ 'app/mcp/route.ts': 'export const POST = () => new Response("mine")\n' })
 

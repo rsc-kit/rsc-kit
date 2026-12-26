@@ -2363,9 +2363,9 @@ export interface AuditedAction {
   args: boolean
 }
 
-/** rscKit({ mcp }): fail the build for a tool that cannot be offered, rather than the first AI app to ask. */
-function checkMcpTools(engine: unknown): void {
-  ;(engine as { checkMcpTools?: () => void } | null)?.checkMcpTools?.()
+/** Fail the build for a rate limit or an MCP tool that would do nothing, rather than find out from a visitor. */
+function checkApiRoutes(engine: unknown): void {
+  ;(engine as { checkApiRoutes?: () => void } | null)?.checkApiRoutes?.()
 }
 
 async function auditActions(engine: unknown, known: KnownAction[]): Promise<AuditedAction[]> {
@@ -2802,7 +2802,7 @@ ${legend(counted)}
 
   if (undeclared) throw undeclared
 
-  checkMcpTools(engine)
+  checkApiRoutes(engine)
 
   if (failed > 0) {
     throw new Error(
@@ -4743,6 +4743,7 @@ import { shareRender } from ${JSON.stringify(join(packageDir, 'sharedRenders'))}
 import { PathnameProvider } from ${JSON.stringify(join(packageDir, 'js/PathnameProvider'))}
 import { DefaultRouteError } from ${JSON.stringify(join(packageDir, 'js/DefaultRouteError'))}
 import { asGuard, clientAddress, guardsPassed, markAction, noteNotFoundRow, noteRenderFailure, renderAsNobody, renderedAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, 'request'))}
+import { checkRouteLimit, limitRoute } from ${JSON.stringify(join(packageDir, 'rateLimit'))}
 import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyError, refuseMalformedJson } from ${JSON.stringify(join(packageDir, 'routeSchema'))}
 import { notFoundDigest, isNotFoundSignal, recordNotFound } from ${JSON.stringify(join(packageDir, 'notFound'))}
 import { noteRequestRead, notePageProps, urlOf } from ${JSON.stringify(join(packageDir, 'request'))}
@@ -4916,6 +4917,8 @@ export async function handleApiRoute(
     // methods would have worked, and neither can a person reading the logs.
     return new Response('Method not allowed', { status: 405, headers: { Allow: allow } })
   }
+
+  if (mod.rateLimit !== undefined) await limitRoute(name, mod, request)
 
   if (hasBody(method)) refuseMalformedJson(request)
 
@@ -5130,9 +5133,11 @@ export async function probeActions(ids: string[]): Promise<Record<string, 'passe
   return out
 }
 
-/** Throws for an MCP tool that cannot be offered, naming its file. Asked by the build. */
-export function checkMcpTools(): void {
-  for (const mod of Object.values(apiRoutes) as { takesDispatch?: boolean; checkTools?: () => void }[]) {
+/** Throws for a rate limit that limits nothing or an MCP tool that cannot be offered, naming the file. Asked by the build. */
+export function checkApiRoutes(): void {
+  for (const [name, mod] of Object.entries(apiRoutes)) {
+    checkRouteLimit(name, mod)
+
     if (mod.takesDispatch === true) mod.checkTools?.()
   }
 }
@@ -10691,7 +10696,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         let audited: AuditedAction[] | null = null
         let engine: unknown = null
 
-        if (bundle && (known.length > 0 || mcp)) {
+        if (bundle && (known.length > 0 || apiRoutes.size > 0)) {
           try {
             engine = await import(pathToFileURL(bundle).href)
             audited = await auditActions(engine, known)
@@ -10707,7 +10712,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
 
         if (undeclared) throw undeclared
 
-        checkMcpTools(engine)
+        checkApiRoutes(engine)
 
         return
       }

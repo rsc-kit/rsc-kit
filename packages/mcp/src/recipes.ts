@@ -1235,6 +1235,17 @@ json the route reads itself and does not catch is 422
 { errors: { '': ['The request body could not be read.'] } }, the body-schema
 shape - still a SyntaxError to a route that catches it.
 
+RATE LIMIT a method by exporting it, never by hand in the handler:
+  import { limiter, type RouteRateLimit } from '@rsc-kit/core/rate-limit'
+  export const rateLimit = { POST: limiter({ name, max, windowMs, store }) } satisfies RouteRateLimit
+or { POST: { limit, key: (request) => …, message: (seconds) => … } }. Default key:
+the visitor's address. 429 + Retry-After + { message }, after middleware.ts and
+before the body is read. A limited GET is not stored at build. One limit over a
+folder: attempt() + refuse(msg, undefined, { status: 429, retryAfter }) in middleware.ts.
+refuse() from a handler, a helper or middleware.ts answers its status with
+{ message }. middleware.ts passes NO context to a route: share a cache()d
+requireUser() (@rsc-kit/core/cache) that refuses, and call it in both.
+
 TYPE THE CONTEXT (RouteContext and RouteHandler are GLOBAL types, import
 nothing): RouteContext<'/api/items/[id]'> types params, searchParams and body
 from the schemas that route.ts exports - without one, params from the route's

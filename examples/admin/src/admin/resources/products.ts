@@ -114,6 +114,8 @@ function seed(team: string): Product[] {
  * Server mode: each search, filter, sort and page is a request, and the
  * source returns one page. The table for data that grows.
  */
+const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+
 export const products = defineResource<Product>()({
   name: 'products',
   key: 'id',
@@ -215,6 +217,12 @@ export const products = defineResource<Product>()({
       layout: 'full',
       description: "Rows of a label and a value, edited in a component of the app's own.",
     },
+  },
+  // Above the buttons, worked out on the server from what is typed so far and never saved.
+  summary: ({ values }) => {
+    const { price, stock } = values
+
+    return typeof price === 'number' && typeof stock === 'number' ? `Stock worth ${usd.format(price * stock)}` : null
   },
   // Headings over the form: a card each, the rarely touched ones closed.
   sections: [

@@ -953,6 +953,11 @@ const FACTS: Fact[] = [
     guide: /The trap is named `homepage`/,
   },
   {
+    fact: "summary draws figures the server works out from a press form's unchecked values, above its buttons, as it changes",
+    recipe: /A LIVE TOTAL FROM THE SERVER/,
+    guide: /`summary` draws them above the form's buttons/,
+  },
+  {
     fact: "a custom field's values prop is the rest of the form as the visitor types, as the save reads it",
     recipe: /READING THE REST OF THE FORM: a custom field's values prop/,
     guide: /### Reading the rest of the form/,

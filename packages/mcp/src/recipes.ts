@@ -4374,7 +4374,13 @@ READING THE REST OF THE FORM: a custom field's values prop - the form's other
 values as the visitor types, read as the save reads them (numbers, toggles,
 list rows as arrays, hidden fields left out); what the form opened with until
 it is in the page. For display only: a figure that must be right is worked out
-again on save.`,
+again on save.
+A LIVE TOTAL FROM THE SERVER (tax, a shipping quote): summary: async ({ values,
+record, tenant }) => <Totals .../> on the resource (or defineSettings) is drawn
+above the form's buttons on the server and again a moment after each change.
+values are unchecked - any may be missing, so be lenient there; nothing of it
+is saved, so work the figures out again in the source's create. record is null
+on a create form. Do NOT fetch totals from a custom field.`,
   },
 ]
 

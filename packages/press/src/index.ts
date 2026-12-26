@@ -43,7 +43,6 @@ export type {
   ValuesOf,
   Tenant,
 } from './resource.js'
-export { acceptsStored, IMAGE_TYPES, sniff } from './uploads.js'
 export type {
   ClaimContext,
   DirectStorage,

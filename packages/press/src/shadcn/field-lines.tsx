@@ -46,6 +46,7 @@ export function LinesField({ field, value, error }: { field: FieldSpec; value: u
             minLength={field.minLength}
             maxLength={field.maxLength}
             pattern={field.pattern}
+            data-pattern-message={field.patternMessage}
             aria-label={`${field.label}, ${format(messages.row, { ...named, number: index + 1 })}`}
             aria-invalid={!!error || undefined}
             autoComplete="off"

@@ -166,6 +166,16 @@ const FACTS: Fact[] = [
     guide: /### Money in each row's own currency/,
   },
   {
+    fact: 'what a refused pattern says is patternMessage: the schema message stays on the server',
+    recipe: /trn: \{ patternMessage: 'Nine digits\.' \}/,
+    guide: /`patternMessage` \| What to say of a value/,
+  },
+  {
+    fact: "a phone number is a tel field, for a phone's number pad",
+    recipe: /phone: \{ type: 'tel' \}/,
+    guide: /`type: 'tel'` \| A phone number/,
+  },
+  {
     fact: 'a money form field is typed as written and saved in minor units, its currency fixed or read from another field',
     recipe: /type: 'money', currency: 'USD' \| \{ field: 'currency' \}, minorUnits: true/,
     guide: /The visitor types `12\.34` and `1234` is saved/,
@@ -781,6 +791,11 @@ const FACTS: Fact[] = [
     fact: 'a relation to a resource with more than 50 rows is searched on the server as the visitor types, when that resource has a searchable column and is not client mode',
     recipe: /Over 50\s+rows the select becomes a field that searches/,
     guide: /With more,\s+the field becomes one that searches/,
+  },
+  {
+    fact: 'a select with more than 50 options is a field that searches them',
+    recipe: /A fixed list of over\s+50 options is searched\s+the same way/,
+    guide: /With more than 50 options, such as countries or time zones/,
   },
   {
     fact: "an admin data source may have findMany(ids, context), asked for the rows a table page's relation column names and scoped as list is, and count(context) for the dashboard; without them list is asked",

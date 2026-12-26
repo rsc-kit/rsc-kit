@@ -240,6 +240,21 @@ describe('what the browser checks', () => {
     expect(field('price', schema).min).toBeUndefined()
   })
 
+  test('a phone number keeps its length and pattern, which type="tel" checks nothing of', () => {
+    const schema = z.object({
+      phone: z
+        .string()
+        .max(30)
+        .regex(/^\+\d+$/),
+    })
+
+    expect(field('phone', schema, { phone: { type: 'tel' } })).toMatchObject({
+      type: 'tel',
+      maxLength: 30,
+      pattern: '^\\+\\d+$',
+    })
+  })
+
   test('only an anchored pattern the v flag compiles becomes the pattern attribute', () => {
     const schema = z.object({
       sku: z.string().regex(/^[A-Z]{3}-\d{3}$/),

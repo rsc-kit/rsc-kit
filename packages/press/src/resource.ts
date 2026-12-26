@@ -179,6 +179,7 @@ export type FieldType =
   | 'select'
   | 'toggle'
   | 'email'
+  | 'tel'
   | 'date'
   | 'datetime'
   | 'blocks'
@@ -410,6 +411,12 @@ export interface Field {
   maxLength?: number
   /** Whole-value, as the pattern attribute matches. */
   pattern?: string
+  /**
+   * What the browser says of a value its pattern refuses: 'Nine digits, like
+   * 123456789.' A schema's own message stays on the server, so without this
+   * the visitor is told only that the format is wrong.
+   */
+  patternMessage?: string
   step?: number | 'any'
   /**
    * A blocks field's kinds of block. Its value is a list of { type, data },
@@ -1622,6 +1629,7 @@ export type FieldOverride = Partial<
     | 'currency'
     | 'minorUnits'
     | 'step'
+    | 'patternMessage'
   >
 > & {
   /** Required always, never, or while a condition holds: { when: 'collection_method', is: 'send_invoice' }. */
@@ -1920,14 +1928,14 @@ function constraintsOf(type: FieldType, json: JsonSchema, integer: boolean): Par
     if (type === 'number') out.step = integer ? 1 : 'any'
   }
 
-  if (type === 'text' || type === 'textarea' || type === 'email' || type === 'lines') {
+  if (type === 'text' || type === 'textarea' || type === 'email' || type === 'tel' || type === 'lines') {
     if (json.minLength !== undefined) out.minLength = json.minLength
     if (json.maxLength !== undefined) out.maxLength = json.maxLength
   }
 
-  // Only plain text: an email's or a date's pattern is the library's own
+  // Only plain text and a phone number, which a browser has no rule of its own for: an email's or a date's pattern is the library's own
   // spelling of the format, which type="email" and type="date" already check.
-  if (type === 'text' || type === 'lines') {
+  if (type === 'text' || type === 'tel' || type === 'lines') {
     const pattern = patternOf(json.pattern)
 
     if (pattern) out.pattern = pattern
@@ -1966,6 +1974,7 @@ const CHECKED_IN_BROWSER = new Set<FieldType>([
   'select',
   'toggle',
   'email',
+  'tel',
   'date',
   'datetime',
 ])

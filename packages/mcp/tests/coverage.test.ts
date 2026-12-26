@@ -1183,6 +1183,11 @@ const FACTS: Fact[] = [
     guide: /`authorize` is also asked about each resource, with a second argument/,
   },
   {
+    fact: 'a press select filter can say its own options, for a read-only resource with no form to read an enum from',
+    recipe: /its select\s+says its choices: \{ key: 'level', type: 'select', options:/,
+    guide: /`select`\*\* with `options` is for a column no form names/,
+  },
+  {
     fact: 'a press filter can be a relation, text or dateRange: told as filters, contains and between, the last two only to resources that declare them',
     recipe: /FILTERS: filters: \['status', \{ key: 'categoryId', type: 'relation' \}/,
     guide: /`contains` and `between` arrive only for a resource that\s+declares those filters/,

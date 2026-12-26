@@ -181,3 +181,49 @@ describe('a table with text, date range and relation filters', () => {
     ).toThrow('type is select, relation, text or dateRange')
   })
 })
+
+describe('a select that says its own options', () => {
+  const log = (filters: unknown) =>
+    defineResource<Event>()({
+      name: 'log',
+      key: 'id',
+      title: 'message',
+      readOnly: true,
+      source: { list: async () => ({ rows: seed, total: seed.length }), find: async () => null },
+      table: (col) => [col.text('message'), col.badge('level').label('Severity')],
+      filters: filters as [{ key: 'level'; type: 'select' }],
+    })
+
+  test('filters a read-only resource, which has no form to read them from', () => {
+    expect(
+      log([{ key: 'level', type: 'select', options: ['info', { value: 'error', label: 'Went wrong', group: 'Bad' }] }])
+        .filters,
+    ).toEqual([
+      {
+        key: 'level',
+        label: 'Severity',
+        type: 'select',
+        options: [
+          { value: 'info', label: 'Info' },
+          { value: 'error', label: 'Went wrong', group: 'Bad' },
+        ],
+      },
+    ])
+  })
+
+  test('wins over the form, with its own label', () => {
+    const [events] = resources([{ key: 'level', type: 'select', label: 'Kind', options: ['error'] }])
+
+    expect(events!.filters[0]).toEqual({
+      key: 'level',
+      label: 'Kind',
+      type: 'select',
+      options: [{ value: 'error', label: 'Error' }],
+    })
+  })
+
+  test('is refused with none, and on a filter that is no select', () => {
+    expect(() => log(['level'])).toThrow('needs an enum field in the form, or options on the filter')
+    expect(() => log([{ key: 'level', type: 'text', options: ['info'] }])).toThrow('has options, so its type is select')
+  })
+})

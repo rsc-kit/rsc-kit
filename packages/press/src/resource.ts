@@ -607,6 +607,8 @@ export interface FilterDefinition<Row> {
   label?: string
   /** For a relation filter whose field does not name its resource. */
   relation?: string
+  /** What a select offers, in place of an enum field's values: a log has no form to read them from. */
+  options?: (string | Option)[]
 }
 
 export interface ListQuery {
@@ -1034,7 +1036,8 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
   /**
    * Above the table: an enum field's name is a select of its values, and
    * { key, type } says more - 'relation' a select of a related resource's
-   * rows, 'text' a match on one column, 'dateRange' a from and a to.
+   * rows, 'text' a match on one column, 'dateRange' a from and a to, and
+   * 'select' with options for a column no form names: a log's level.
    */
   filters?: ((keyof Row & string) | FilterDefinition<Row>)[]
   /** Any Standard Schema of an object: z.object(), v.object(), type({...}). */
@@ -1301,6 +1304,9 @@ export function defineResource<Row>() {
           .find((candidate) => candidate.key === key)
         const label = said.label ?? field?.label ?? column?.label ?? humanize(key)
 
+        if (said.options && said.type !== 'select')
+          throw new Error(`[press] ${definition.name}: the filter ${key} has options, so its type is select`)
+
         if (said.type === 'text' || said.type === 'dateRange') return { key, label, type: said.type }
 
         if (said.type === 'relation') {
@@ -1322,10 +1328,15 @@ export function defineResource<Row>() {
 
         if (said.type !== 'select')
           throw new Error(`[press] ${definition.name}: the filter ${key}'s type is select, relation, text or dateRange`)
-        if (!field?.options)
-          throw new Error(`[press] ${definition.name}: the filter ${key} needs an enum field in the form`)
 
-        return { key, label: field.label, type: 'select', options: field.options }
+        const options = said.options?.map(optionOf) ?? field?.options
+
+        if (!options?.length)
+          throw new Error(
+            `[press] ${definition.name}: the filter ${key} needs an enum field in the form, or options on the filter`,
+          )
+
+        return { key, label, type: 'select', options }
       }))
 
     // A blueprint's are checked when the panel first draws.

@@ -130,6 +130,10 @@ filters: [
   [more than 50](/guides/admin/forms/#relations). It finds the resource from the field's
   `relation`, a relation column, or `relation` on the filter. The source is
   told the chosen key in `filters`, like an enum's value.
+- **`select`** with `options` is for a column no form names. A read-only
+  resource, such as a log, has no form to read an enum from:
+  `{ key: 'level', type: 'select', options: ['info', 'error'] }`. An option can
+  be `{ value, label, group }`, as a field's can.
 - **`text`** is told as `query.contains`: `{ name: 'lamp' }`. Match it however
   your store does: `ILIKE`, a full-text index, `LIKE` on MySQL.
 - **`dateRange`** is told as `query.between`: `{ createdAt: { from: '2026-12-01', to: '2026-12-31' } }`.

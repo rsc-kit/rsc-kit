@@ -166,6 +166,11 @@ const FACTS: Fact[] = [
     guide: /### Money in each row's own currency/,
   },
   {
+    fact: 'what a refused pattern says is patternMessage: the schema message stays on the server',
+    recipe: /trn: \{ patternMessage: 'Nine digits\.' \}/,
+    guide: /`patternMessage` \| What to say of a value/,
+  },
+  {
     fact: "a phone number is a tel field, for a phone's number pad",
     recipe: /phone: \{ type: 'tel' \}/,
     guide: /`type: 'tel'` \| A phone number/,

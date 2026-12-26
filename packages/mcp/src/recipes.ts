@@ -3290,6 +3290,7 @@ export const products = defineResource<Product>()({
   filters: ['status'],                 // or { key, type: 'relation' | 'text' | 'dateRange' } - see FILTERS
   form: z.object({ name: z.string().min(2), price: z.number().positive(), status: z.enum(['draft', 'active']), featured: z.boolean() }),
   fields: { description: { type: 'textarea', description: 'Help text' } },
+  // fields: { trn: { patternMessage: 'Nine digits.' } } - for a z.string().regex(): the browser checks the pattern first and cannot see zod's message
   // fields: { phone: { type: 'tel' } } - a phone number, with a phone's number pad; the schema cannot say it, z.email() can
   // fields: { amount: { type: 'money', currency: 'USD' | { field: 'currency' }, minorUnits: true } } - 12.34 typed, 1234 saved; schema limits in cents; NEVER convert cents in the source
   // form: metadata: z.record(z.string(), z.string()) - a keyvalue field on its own: rows of a name and a value, saved as the object; {} with none

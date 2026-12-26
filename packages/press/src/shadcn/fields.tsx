@@ -2,6 +2,7 @@
 
 import { createContext, lazy, useContext, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
+import { cn } from 'cn'
 import { holds, resolved, slugify } from '../conditions.js'
 import type { Read } from '../conditions.js'
 import type { Field as FieldSpec } from '../resource.js'
@@ -99,7 +100,7 @@ function Group({ group, fields, columns, ...rest }: FieldListProps & { group: No
 
   return (
     <FieldSet className={hidden ? 'hidden' : columns === 2 ? 'sm:col-span-2' : undefined}>
-      <FieldLegend variant="label" className={heading}>
+      <FieldLegend variant="label" className={cn('mb-3', heading)}>
         {group.label}
       </FieldLegend>
       {group.description && <FieldDescription>{group.description}</FieldDescription>}
@@ -399,6 +400,10 @@ function fieldOf(
   )
 }
 
+/** What the browser says of a control, or what the field does of its pattern. */
+const refusalOf = ({ validity, validationMessage, dataset }: Control) =>
+  (validity.patternMismatch && dataset.patternMessage) || validationMessage
+
 type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
 
 const isControl = (target: EventTarget | null): target is Control =>
@@ -424,12 +429,11 @@ export function useBrowserErrors(form: React.RefObject<HTMLFormElement | null>):
     const onInvalid = (event: Event) => {
       if (!isControl(event.target) || !event.target.name) return
 
-      const { name, validationMessage } = event.target
+      const { name } = event.target
+      const refusal = refusalOf(event.target)
 
       event.preventDefault()
-      setErrors((current) =>
-        current[name] === validationMessage ? current : { ...current, [name]: validationMessage },
-      )
+      setErrors((current) => (current[name] === refusal ? current : { ...current, [name]: refusal }))
 
       // Cancelling the bubble also cancels the browser's focus on the first
       // wrong field. Every control's 'invalid' fires before the next task, so
@@ -453,11 +457,12 @@ export function useBrowserErrors(form: React.RefObject<HTMLFormElement | null>):
     const onEdit = (event: Event) => {
       if (!isControl(event.target) || !event.target.name) return
 
-      const { name, validity, validationMessage } = event.target
+      const { name, validity } = event.target
+      const refusal = refusalOf(event.target)
 
       setErrors((current) => {
         if (!(name in current)) return current
-        if (!validity.valid) return { ...current, [name]: validationMessage }
+        if (!validity.valid) return { ...current, [name]: refusal }
 
         const { [name]: _, ...rest } = current
 
@@ -486,6 +491,7 @@ function Control({ id, field, value, invalid }: { id: string; field: FieldSpec; 
     required: field.required,
     'aria-invalid': invalid || undefined,
   }
+  const pattern = { pattern: field.pattern, 'data-pattern-message': field.patternMessage }
   const lengths = { minLength: field.minLength, maxLength: field.maxLength }
 
   switch (field.type) {
@@ -498,14 +504,14 @@ function Control({ id, field, value, invalid }: { id: string; field: FieldSpec; 
     case 'email':
       return <Input {...shared} {...lengths} type="email" defaultValue={String(value ?? '')} />
     case 'tel':
-      return <Input {...shared} {...lengths} type="tel" pattern={field.pattern} defaultValue={String(value ?? '')} />
+      return <Input {...shared} {...lengths} type="tel" {...pattern} defaultValue={String(value ?? '')} />
     case 'date':
       return <Input {...shared} type="date" defaultValue={dayOf(value, field.zone)} />
     case 'datetime':
       // In the field's zone, both ways: the server that reads it back cannot know the visitor's.
       return <Input {...shared} type="datetime-local" defaultValue={localOf(value, field.zone)} />
     default:
-      return <Input {...shared} {...lengths} pattern={field.pattern} defaultValue={String(value ?? '')} />
+      return <Input {...shared} {...lengths} {...pattern} defaultValue={String(value ?? '')} />
   }
 }
 

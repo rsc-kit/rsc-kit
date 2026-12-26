@@ -250,6 +250,24 @@ describe('the browser checks', () => {
     })
   })
 
+  test("say a field's own words for a pattern it refuses, in a row too", async () => {
+    const trn = z.string().regex(/^\d{9}$/, 'Never seen in a browser.')
+    const said = { patternMessage: 'Nine digits, like 123456789.' }
+    const schema = z.object({ trn, ids: z.array(z.object({ value: trn })) })
+    const drawn = fieldsOf(schema, { trn: said, ids: { fields: { value: said } } })
+    const { issues } = (await browserCheck(
+      browserChecks(schema, drawn, false)!,
+      () => posted({ trn: '12', 'ids.0.$type': 'row', 'ids.0.value': '34' }),
+      drawn,
+      english,
+    )['~standard'].validate({})) as { issues: { message: string; path: PropertyKey[] }[] }
+
+    expect(issues).toEqual([
+      { message: said.patternMessage, path: ['trn'] },
+      { message: said.patternMessage, path: ['ids', 0, 'value'] },
+    ])
+  })
+
   test('pass what the schema passes, and an empty field the server may still require', async () => {
     expect((await check({ name: 'Ada', email: 'ada@example.com', plan: 'pro', age: '30' })).issues).toBeUndefined()
     expect((await check({ name: '', email: '', plan: '', age: '' })).issues).toBeUndefined()

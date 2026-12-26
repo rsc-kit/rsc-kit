@@ -60,6 +60,7 @@ fields: {
 | `type: 'tel'` | A phone number: a phone shows its number pad. A schema cannot say which text is one, so the field does. |
 | `label` | The field's label, when the humanized name is not the word. |
 | `description` | Help under the field. |
+| `patternMessage` | What to say of a value the schema's pattern refuses: `'Nine digits, like 123456789.'`. The browser checks the pattern before anything is sent, and a schema's own message never reaches it. |
 | `required` | Required, for a schema that cannot say so, or a condition: required only while it holds. |
 | `options` | A select's choices, each one optionally offered under a condition. See [below](#choices-that-read-as-words). |
 | `relation`, `where` | Another resource, offered as a select, and narrowed by the form's other fields. See [Relations](#relations). |

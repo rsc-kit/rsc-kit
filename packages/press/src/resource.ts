@@ -411,6 +411,12 @@ export interface Field {
   maxLength?: number
   /** Whole-value, as the pattern attribute matches. */
   pattern?: string
+  /**
+   * What the browser says of a value its pattern refuses: 'Nine digits, like
+   * 123456789.' A schema's own message stays on the server, so without this
+   * the visitor is told only that the format is wrong.
+   */
+  patternMessage?: string
   step?: number | 'any'
   /**
    * A blocks field's kinds of block. Its value is a list of { type, data },
@@ -1623,6 +1629,7 @@ export type FieldOverride = Partial<
     | 'currency'
     | 'minorUnits'
     | 'step'
+    | 'patternMessage'
   >
 > & {
   /** Required always, never, or while a condition holds: { when: 'collection_method', is: 'send_invoice' }. */

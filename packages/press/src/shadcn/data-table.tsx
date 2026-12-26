@@ -1,6 +1,6 @@
 'use client'
 
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, useTransition } from 'react'
 import type { ReactNode } from 'react'
 import Link from '@rsc-kit/core/Link'
 import { visit } from '@rsc-kit/core/router'
@@ -16,6 +16,7 @@ import {
   MoreHorizontal,
   Pencil,
   Search,
+  SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react'
@@ -87,6 +88,9 @@ export function DataTable({
   const named = nouns(noun.one, noun.many)
   const [q, setQ] = useState(query.q)
   const [chosen, setChosen] = useState<Record<string, string>>(query.filters)
+  // On a phone the filters are behind a button, so the search keeps its line.
+  const [filtering, setFiltering] = useState(false)
+  const filtersId = useId()
   // Read in client mode only, where it starts from the url's: a server-mode table's sort is the url's alone.
   const [sorting, setSorting] = useState<{ key: string; desc: boolean } | null>(
     query.sort ? { key: query.sort, desc: query.dir === 'desc' } : null,
@@ -223,6 +227,7 @@ export function DataTable({
   const searchable = columns.some((column) => column.searchable)
   const hasActions = rows.some((row) => row.edit || row.duplicate || remove || offeredTo(row).length > 0)
   const page = server ? query.page : index + 1
+  const filtersOn = filters.filter((filter) => chosen[filter.key]).length
   // A list paged by cursor may not be counted: then it says nothing of how many.
   const count = server ? total : visible.length
 
@@ -235,7 +240,7 @@ export function DataTable({
           <form
             action={href}
             method="get"
-            className="relative min-w-0 flex-1 basis-40 sm:max-w-xs"
+            className="relative min-w-0 flex-1 basis-32 sm:max-w-xs"
             onSubmit={(event) => {
               event.preventDefault()
               if (server) go(urlFor({ q, page: 1 }))
@@ -257,21 +262,42 @@ export function DataTable({
             />
           </form>
         )}
-        {filters.map((filter) => (
-          <TableFilter
-            key={filter.key}
-            filter={filter}
-            value={chosen[filter.key] ?? ''}
-            messages={messages}
-            onChange={(value) => {
-              const next = { ...chosen, [filter.key]: value }
+        {filters.length > 0 && (
+          <>
+            <Button
+              variant="outline"
+              className="sm:hidden"
+              aria-expanded={filtering}
+              aria-controls={filtersId}
+              onClick={() => setFiltering(!filtering)}
+            >
+              <SlidersHorizontal />
+              <span className="sr-only">{messages.filters}</span>
+              {filtersOn > 0 && <span className="tabular-nums">{filtersOn}</span>}
+            </Button>
+            {/* From sm up the wrapper is not a box: each filter sits in the row itself. */}
+            <div
+              id={filtersId}
+              className={`${filtering ? 'grid' : 'hidden'} order-last w-full grid-cols-2 gap-2 sm:contents`}
+            >
+              {filters.map((filter) => (
+                <TableFilter
+                  key={filter.key}
+                  filter={filter}
+                  value={chosen[filter.key] ?? ''}
+                  messages={messages}
+                  onChange={(value) => {
+                    const next = { ...chosen, [filter.key]: value }
 
-              setChosen(next)
-              if (server) go(urlFor({ filters: next, page: 1 }))
-              else setPageIndex(0)
-            }}
-          />
-        ))}
+                    setChosen(next)
+                    if (server) go(urlFor({ filters: next, page: 1 }))
+                    else setPageIndex(0)
+                  }}
+                />
+              ))}
+            </div>
+          </>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="outline" className="ml-auto" />}>
             <Columns3 />

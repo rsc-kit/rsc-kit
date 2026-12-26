@@ -90,7 +90,7 @@ function DateRangeFilter({
   const set = (nextFrom: string, nextTo: string) => onChange(nextFrom || nextTo ? `${nextFrom}..${nextTo}` : '')
 
   return (
-    <div role="group" aria-label={label} className="flex items-center gap-1">
+    <div role="group" aria-label={label} className="col-span-2 flex items-center gap-1">
       <Input
         type="date"
         aria-label={format(messages.filterFrom, named)}

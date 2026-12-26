@@ -3300,7 +3300,7 @@ export const products = defineResource<Product>()({
     col.money('price').sortable(),
     col.badge('status'),
     col.boolean('featured').hidden(),  // off in the Columns menu at first
-    col.date('createdAt'),
+    col.date('createdAt'),             // the day; col.datetime('startsAt') has the time too, in the panel's timeZone
     // col.text('image').cell((value, row) => <Avatar .../>) - a server component
   ],
   // locale: 'de-DE',                  // money/date columns and the dashboard count; 'en' unless said
@@ -3312,6 +3312,8 @@ export const products = defineResource<Product>()({
   form: z.object({ name: z.string().min(2), price: z.number().positive(), status: z.enum(['draft', 'active']), featured: z.boolean() }),
   fields: { description: { type: 'textarea', description: 'Help text' } },
   // fields: { trn: { patternMessage: 'Nine digits.' } } - for a z.string().regex(): the browser checks the pattern first and cannot see zod's message
+  // fields: { code: { placeholder: 'SUMMER25' }, opens: { type: 'time' } } - an example in an empty control; z.iso.time() does not say it is a time, the field does
+  // fields: { plan: { options: [{ value: 'pro', label: 'Pro', description: 'Unlimited seats' }] } } - a line under the choice in the open list
   // fields: { phone: { type: 'tel' } } - a phone number, with a phone's number pad; the schema cannot say it, z.email() can
   // fields: { amount: { type: 'money', currency: 'USD' | { field: 'currency' }, minorUnits: true } } - 12.34 typed, 1234 saved; schema limits in cents; NEVER convert cents in the source
   // form: metadata: z.record(z.string(), z.string()) - a keyvalue field on its own: rows of a name and a value, saved as the object; {} with none
@@ -3387,7 +3389,8 @@ back), the editor sees the error, and an edit is still told to plugins. An
 installed plugin answering 2xx to create/update without { row } is the same.
 A REFUSED FIELD (a unique sku, a stock check): throw new
 ActionValidationError({ sku: ['Taken.'] }) from create/update - it shows under
-the same fields as the schema's, values kept.
+the same fields as the schema's, values kept. A REASON ABOUT NO FIELD: refuse('The provider is
+closed.') from create/update, shown by the form's buttons.
 memorySource(rows, key, make) is for tests and demos; perTenant((tenantId) =>
 source) keeps one source per tenant.
 
@@ -3496,9 +3499,11 @@ handed to a custom field as about), values: (row, context) => ({...}) fills
 its form; both asked per offered row as the table is drawn. CONFIRM: a
 destructive bulk, row or resource action may say confirm: 'Their orders go
 too.' in place of "This cannot be undone."; confirm without destructive throws.
-resourceActions: [{ name, label, run: (context) => ..., can?, destructive? }]
+resourceActions: [{ name, label, run: (context, input) => ..., can?, destructive?, input?, fields?, values?, description? }]
 are buttons above the table, each a form (works without JS); destructive:
-true asks in a dialog first, and the button is disabled until JS loads. SAYING NO: refuse('reason') (@rsc-kit/core/action)
+true asks in a dialog first, and the button is disabled until JS loads. With
+input (a schema, as a row action's) the button opens its form in a sheet and
+run gets the checked values: invite someone, close a month. SAYING NO: refuse('reason') (@rsc-kit/core/action)
 in source.delete or any of these runs shows the reason as an error toast
 (any other throw shows "Something went wrong.", never its message);
 the row stays, ticked rows stay ticked. A bulk delete stops at the refused
@@ -3515,15 +3520,17 @@ and the visitor. Left out is allowed. A bulk action takes can the same way.
 What is not allowed is not drawn (New button, edit link, Delete, the bulk
 action), its pages 404, and the action is refused when it runs - the button
 is not the guard. readOnly and can together throw: readOnly is everyone
-refused all three. ONE RECORD: update and delete are handed the record second -
+refused all three. A LIMIT: can.create may answer with words instead of false
+- (await count(tenant)) < 20 || 'You have 20, the most there can be.' - and
+New stays, greyed, with them beside it, and a save says them; false hides New. ONE RECORD: update and delete are handed the record second -
 can: { update: (_, invoice) => invoice.status === 'draft' } - asked per row
 drawn (cache() what it looks up) and again on the record found by the action;
 a bulk delete leaves the rows it may not take. create gets no record.
 RECORD PAGE (/admin/invoices/3): the form to who may edit that record. view:
 true gives everyone else a page to read it (the table's columns) where there
-would be a 404, also on a readOnly resource; view: { show: (col) => [...],
-content: ({ record, tenant }) => <Lines id={record.id} /> } says what is on
-it. rowActions and Delete are beside its heading with nothing to add.
+would be a 404, also on a readOnly resource; view: { show: (col) => [...] }
+says which. content: ({ record, tenant, editing }) => <Lines id={record.id} />,
+on the resource, is drawn under the form and under the values alike. rowActions and Delete are beside its heading with nothing to add.
 RELATED: related: [{ resource: 'orders', by: 'customerId', label?, limit? }]
 lists the orders naming this record under it, with View all and New (that
 form's customerId chosen from ?customerId=); a server-mode resource listed so
@@ -3532,7 +3539,7 @@ READ-ONLY: readOnly: true takes a source of list + find
 alone (no create/update/delete) and no form; form is only for enum filters.
 
 TESTING ACTIONS: panel.act.row(resource, action, id, input?),
-panel.act.resource(resource, action), panel.act.bulk(resource, action, ids)
+panel.act.resource(resource, action, input?), panel.act.bulk(resource, action, ids)
 run them as the page posts them (authorize, can, when, input schema, run)
 inside withResponseDraft(() => withRequest(request with the cookie, ...)),
 and answer { data } | { validationErrors } | { serverError } - a refusal is
@@ -4052,7 +4059,8 @@ VISIBLE: fields: { company: { visible: { when: 'topic', is: 'sales' } } }
 shows a field only while another has one of the values in is (one or a
 list); not turns it round; neither means once the other is filled in or
 switched on. A hidden field is not sent or browser-checked, and the server
-drops one sent anyway, so the schema makes it optional.
+drops one sent anyway, so the schema makes it optional - A SWITCH TOO: z.boolean().optional(). One
+refused while hidden is named by the form's buttons.
 FROM: fields: { slug: { from: { field: 'title' } } } fills the slug as the
 title is typed, until it is edited by hand; left empty, the server fills it.
 DISABLED: fields: { currency: { disabled: { editing: true } } } greys a field
@@ -4095,6 +4103,11 @@ each pick posted under the name, saved as the array, [] when none; required
 only with .min(1). categoryIds: z.array(z.number().int()) with { relation:
 'categories' } picks several rows, each checked as a single relation's id is;
 col.relation('categoryIds', 'categories') shows the titles joined.
+CHECKBOXES: fields: { permissions: { type: 'checkboxes', options: [{ value,
+label, description?, group? }] } } draws an array of an enum (or a relation of
+50 rows or fewer) with every choice in sight and Select all, saved as the same
+array: permissions, scopes, events. HEADINGS: an option's group is the heading
+it is listed under, there and in any select, each with its own box here.
 UNIQUE: { picks: { fields: { productId: { relation: 'products', unique: true
 } } } } offers each value to one row: a row's select leaves out what the
 others picked, and a save sending it twice is refused under the later row

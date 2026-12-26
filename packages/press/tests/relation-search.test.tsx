@@ -66,8 +66,8 @@ const ordersOf = (extra: Record<string, unknown> = {}) =>
 // What each action answers: the wrappers in acting.ts resolve to unknown.
 const relationChoices = async (...asked: Parameters<typeof acting.relationChoices>) =>
   (await acting.relationChoices(...asked)) as OfferedChoices
-const rowActionChoices = async (...asked: Parameters<typeof acting.rowActionChoices>) =>
-  (await acting.rowActionChoices(...asked)) as OfferedChoices
+const actionChoices = async (...asked: Parameters<typeof acting.actionChoices>) =>
+  (await acting.actionChoices(...asked)) as OfferedChoices
 const filterChoices = async (...asked: Parameters<typeof acting.filterChoices>) =>
   (await acting.filterChoices(...asked)) as OfferedChoices
 
@@ -266,11 +266,13 @@ describe("a row action's relation", () => {
 
     expect(to.more).toBe(true)
     expect(
-      (await rowActionChoices(allowed.path, 'orders', 'reassign', 'to', asking('Customer 199'))).options,
+      (await actionChoices(allowed.path, 'orders', 'row', 'reassign', 'to', asking('Customer 199'))).options,
     ).toHaveLength(1)
 
     const refused = shop([customersOf(200), reassign(false)])
 
-    await expect(rowActionChoices(refused.path, 'orders', 'reassign', 'to', asking(''))).rejects.toThrow('not allowed')
+    await expect(actionChoices(refused.path, 'orders', 'row', 'reassign', 'to', asking(''))).rejects.toThrow(
+      'not allowed',
+    )
   })
 })

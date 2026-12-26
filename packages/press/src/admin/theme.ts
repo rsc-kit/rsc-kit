@@ -258,13 +258,22 @@ export interface IndexButtonsProps extends Worded {
   /**
    * The new-record link, absent for a read-only resource. With quick - a
    * resource with quickCreate - it opens the create form in a sheet, and is
-   * still the link without JavaScript.
+   * still the link without JavaScript. With blocked, there can be no more
+   * now: the button is drawn disabled, and the words beside it say why.
    */
-  create?: { href: string; label: string; quick?: QuickCreate }
+  create?: { href: string; label: string; quick?: QuickCreate; blocked?: string }
   /** Buttons for the resource's own actions, beside New. */
   actions?: {
     /** confirm: what a destructive one asks under its question, where the resource says. */
-    actions: { name: string; label: string; icon?: ReactNode; destructive: boolean; confirm?: string }[]
+    actions: {
+      name: string
+      label: string
+      icon?: ReactNode
+      destructive: boolean
+      confirm?: string
+      /** One that asks for input: its form, for a sheet the button opens, posted to the action it carries. run refuses it. */
+      input?: QuickCreate
+    }[]
     run: (action: string) => Promise<unknown>
   }
 }
@@ -410,8 +419,6 @@ export interface FormProps extends Worded {
 export interface ViewProps extends Worded {
   /** Each field's label and its value, already drawn. */
   entries: { key: string; label: string; value: ReactNode }[]
-  /** The resource's own content under them, drawn; null when it has none. */
-  content: ReactNode
 }
 
 export interface RelatedProps extends Worded {

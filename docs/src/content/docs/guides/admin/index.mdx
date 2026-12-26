@@ -342,7 +342,7 @@ test('nobody else may purge', async () => {
 })
 ```
 
-`act.row(resource, action, id, input?)`, `act.resource(resource, action)` and
+`act.row(resource, action, id, input?)`, `act.resource(resource, action, input?)` and
 `act.bulk(resource, action, ids)`. A row action's input is given as values -
 a toggle `true` or `false` - or as the `FormData` a form would post. A panel
 whose path has segments, `/[team]/admin`, is told which with a last argument,

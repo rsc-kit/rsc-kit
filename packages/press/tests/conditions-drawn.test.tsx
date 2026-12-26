@@ -7,6 +7,7 @@ import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server'
 import * as z from 'zod'
 import { defineBlock } from '../src/blocks'
 import { fieldsOf } from '../src/resource'
+import { Unseen } from '../src/shadcn/fields'
 import { ResourceForm } from '../src/shadcn/resource-form'
 
 const invoice = z.object({
@@ -100,4 +101,34 @@ describe('a block drawn with conditions', () => {
     expect(control(html, 'body.0.credit')).toContain('required')
     expect(control(html, 'body.1.credit')).not.toContain('required')
   })
+})
+
+test('a refusal of a hidden field is said, and one on screen is left to the field', () => {
+  const states = {
+    hidden: new Set(['memo']),
+    disabled: new Set<string>(),
+    required: new Set<string>(),
+    withheld: new Map(),
+  }
+  const said = (refused: string) =>
+    renderToStaticMarkup(
+      <Unseen fields={fields} states={states} error={(name) => (name === refused ? 'Not this one.' : undefined)} />,
+    )
+
+  expect(said('memo')).toContain('Memo: Not this one.')
+  expect(said('due')).toBe('')
+})
+
+test('a placeholder is drawn in the empty control', () => {
+  const html = renderToStaticMarkup(
+    <ResourceForm
+      action={async () => undefined}
+      fields={fieldsOf(z.object({ name: z.string() }), { name: { placeholder: 'Ground shipping' } })}
+      values={{}}
+      submit="Save"
+      cancel="/admin/rates"
+    />,
+  )
+
+  expect(control(html, 'name')).toContain('placeholder="Ground shipping"')
 })

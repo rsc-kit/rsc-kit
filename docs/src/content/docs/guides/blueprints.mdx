@@ -166,7 +166,10 @@ fields: {
 - A hidden field is not sent, and the browser doesn't check it;
   if a post sends one anyway, the server drops it before the schema sees it.
 - So a field asked only sometimes is optional to the schema,
-  `z.string().min(2).optional()`, and checked whenever it is there.
+  `z.string().min(2).optional()`, and checked whenever it is there. A switch
+  too: `z.boolean().optional()`.
+- If the save refuses a hidden field all the same, the form says so by its
+  buttons, with the field's label.
 
 **`disabled`** greys a field out instead of hiding it, under the same kind of
 condition. Like a hidden field it is not sent, and when a record is edited it

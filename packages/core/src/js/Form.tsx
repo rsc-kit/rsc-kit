@@ -1682,6 +1682,13 @@ export default function Form<
 
             if (!name) return
 
+            // Not left at all: from one box of a group to another of the same
+            // name, or a hidden input handing its focus to the control drawn
+            // for it. Checked then, the group was refused for having nothing
+            // ticked on the way to its first tick, and kept saying so after.
+            if (event.target.getAttribute('aria-hidden') === 'true') return
+            if ((event.relatedTarget as { name?: string } | null)?.name === name) return
+
             // Leaving a field is the moment to check it; leaving the form is
             // not the same moment. Focus going to nothing, or to something
             // outside the form, is a click on the page - most often a dialog

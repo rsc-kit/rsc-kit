@@ -8,7 +8,7 @@ import type { FormProps } from '../forms/theme.js'
 import { decimalsOf, shifted } from '../money.js'
 import { Button } from './components/ui/button.js'
 import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from './components/ui/field.js'
-import { FieldList, useBrowserErrors, useConditions } from './fields.js'
+import { FieldList, Unseen, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
 import { Uploads } from './upload.js'
 import { FormFields } from './record-key.js'
@@ -71,10 +71,15 @@ export function BlueprintForm({
             const shown = { ...values, ...typed(fields, data) }
             // For bots: the engine drops a post with it filled before the action runs.
             const trap = honeypot !== undefined && <Honeypot name={honeypot} />
-            const refused = formError && (
-              <p role="alert" className="text-sm text-destructive">
-                {formError}
-              </p>
+            const refused = (
+              <>
+                <Unseen fields={fields} states={states} error={error} />
+                {formError && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {formError}
+                  </p>
+                )}
+              </>
             )
 
             if (sections && sections.length > 0) {

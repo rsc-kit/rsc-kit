@@ -39,6 +39,7 @@ export function MoneyControl({
       id={id}
       name={field.name}
       required={field.required}
+      placeholder={field.placeholder}
       min={field.min === undefined ? undefined : major(field.min)}
       max={field.max === undefined ? undefined : major(field.max)}
       step={field.step ?? (digits === null ? 'any' : shifted(1, -digits))}

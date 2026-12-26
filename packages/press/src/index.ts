@@ -62,7 +62,7 @@ export { daysIn } from './dates.js'
 export { definePlugin } from './plugin.js'
 export { version } from './version.js'
 export type { PanelPlugin, RecordChange, Widget } from './plugin.js'
-export { memoryInstallations, manifestProblems, publicHttps } from './installable.js'
+export { memoryInstallations, manifestProblems } from './installable.js'
 export type {
   Installation,
   Installations,

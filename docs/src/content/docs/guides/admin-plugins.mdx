@@ -239,7 +239,7 @@ export default panel.Plugins
 | Option | What it does |
 | --- | --- |
 | `store` | Where installations and their secrets are kept, per tenant. `memoryInstallations()` lasts as long as the process; a real app keeps them in its database. |
-| `allow(url)` | Which urls the panel may fetch. By default https to a public host name - not localhost, not an IP address, not `.local` or `.internal`. In development, allow localhost. |
+| `allow(url)` | Which urls the panel may fetch. By default https to a name that leads to a public address, checked on every call. Return `true` for a place you vouch for, such as localhost in development or a plugin on your own network, and `'public'` for the usual checks: `(url) => url.hostname === 'localhost' \|\| 'public'`. See [Fetching a given url](/guides/fetching-urls/). |
 | `manage()` | Who may install and uninstall. The panel's `authorize` unless said - an owner, usually. |
 
 ### Installing one

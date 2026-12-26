@@ -180,9 +180,12 @@ export interface OrganizationTenancy<
  * panel at all - its link, its pages, its dashboard card; 'action' is a bulk,
  * row or resource action, by name.
  */
-export type PanelAsk =
+export type PanelQuestion =
   | { resource: string; operation: 'view' | Operation | 'export' }
   | { resource: string; operation: 'action'; action: string }
+
+/** The question, and the tenant it is asked in: null in a panel without tenants. */
+export type PanelAsk = PanelQuestion & { tenant: Tenant | null }
 
 /**
  * Whether this request may use the panel - asked with no ask on every page
@@ -191,11 +194,11 @@ export type PanelAsk =
  */
 export type Authorize = (params: PanelParams, ask?: PanelAsk) => boolean | Promise<boolean>
 
-/** One visit's authorize, its params filled in: true only for a literal true. */
-export type Asker = (ask: PanelAsk) => Promise<boolean>
+/** One visit's authorize, its params and tenant filled in: true only for a literal true. */
+export type Asker = (ask: PanelQuestion) => Promise<boolean>
 
-export function askerOf(panel: Pick<PanelVisit, 'authorize' | 'params'>): Asker {
-  return async (ask) => (await panel.authorize(panel.params, ask)) === true
+export function askerOf(panel: Pick<PanelVisit, 'authorize' | 'params'>, tenant: Tenant | null): Asker {
+  return async (ask) => (await panel.authorize(panel.params, { ...ask, tenant })) === true
 }
 
 /**
@@ -208,10 +211,10 @@ export function askerOf(panel: Pick<PanelVisit, 'authorize' | 'params'>): Asker 
 export function guarded(resource: Resource, ask: Asker): Resource {
   const name = resource.name
   const behind =
-    (own: RecordPermission | undefined, question: PanelAsk) =>
+    (own: RecordPermission | undefined, question: PanelQuestion) =>
     async (context: SourceContext, row?: unknown): Promise<boolean> =>
       (await ask(question)) && (await granted(own, context, row))
-  const action = (named: string): PanelAsk => ({ resource: name, operation: 'action', action: named })
+  const action = (named: string): PanelQuestion => ({ resource: name, operation: 'action', action: named })
 
   return {
     ...resource,
@@ -593,7 +596,7 @@ export async function resourceIn(
 
   if (!context) notAllowed("[press] no tenant chosen, or not one of this visitor's")
 
-  const ask = askerOf(panel)
+  const ask = askerOf(panel, context.tenant)
   const resources = await resourcesFor(panel, context, ask)
   const resource = resources.find((candidate) => candidate.name === name)
 

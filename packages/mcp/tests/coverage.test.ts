@@ -1118,6 +1118,11 @@ const FACTS: Fact[] = [
     guide: /Every build writes it, one that stored no pages included/,
   },
   {
+    fact: "a press panel's authorize is told the tenant it is asked in, as ask.tenant",
+    recipe: /ask\.tenant is the tenant it is asked in/,
+    guide: /`ask\.tenant` is the \[tenant\]\(#tenants\) it is asked in/,
+  },
+  {
     fact: "a press panel's authorize is asked about each resource with { resource, operation }, before the resource's can, and 'view' hides it",
     recipe: /ONE POLICY: the panel's authorize\(params, ask\?\)/,
     guide: /`authorize` is also asked about each resource, with a second argument/,

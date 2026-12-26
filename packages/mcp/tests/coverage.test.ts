@@ -1406,6 +1406,11 @@ const FACTS: Fact[] = [
     guide: /`onValidationError` puts the variables' names in the error/,
   },
   {
+    fact: "a table's filters are behind a button on a phone",
+    recipe: /On a phone the shadcn table puts them behind a Filters button/,
+    guide: /On a phone the filters are behind a button beside the search/,
+  },
+  {
     fact: "betterAuth with a database adapter is imported from 'better-auth/minimal'",
     recipe: /DATABASE THROUGH AN ADAPTER[\s\S]*from 'better-auth\/minimal'/,
     guide: /### With Drizzle, Prisma or MongoDB[\s\S]*from 'better-auth\/minimal'/,

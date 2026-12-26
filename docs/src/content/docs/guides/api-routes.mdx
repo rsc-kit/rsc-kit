@@ -51,6 +51,8 @@ PUT  /api/echo                   → 405  Allow: GET, POST, HEAD, OPTIONS
 OPTIONS /api/echo                → 204  Allow: GET, POST, HEAD, OPTIONS
 ```
 
+- A handler written elsewhere can be exported under a method's name:
+  `export { answer as POST }`, or `export const { GET, POST } = handlers`.
 - A method you didn't export is answered **405**, with an `Allow` header naming
   the ones you did.
 - `HEAD` is answered by your `GET` with the body stripped.

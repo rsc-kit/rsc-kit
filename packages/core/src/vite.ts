@@ -3795,11 +3795,33 @@ function register(absPath: string): Component {
  * errs toward refusing a file whose shape we would be guessing at rather than
  * registering a url that answers 405 to everything.
  */
+/**
+ * The names a file exports in braces: `export { answer as POST }`, with or
+ * without a `from`, and `export const { GET, POST } = handlers`. The name is
+ * the one it leaves under - after `as`, or after the destructuring's colon.
+ */
+export function listedExports(source: string): Set<string> {
+  const names = new Set<string>()
+
+  for (const [, list] of source.matchAll(/^\s*export\s*(?:(?:const|let|var)\s*)?\{([^}]*)\}/gm)) {
+    for (const entry of list.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').split(',')) {
+      const name = /^(?:.*(?:\sas\s|:))?\s*(\w+)\s*(?:=[\s\S]*)?$/.exec(entry.trim())?.[1]
+
+      if (name && !/^type\s/.test(entry.trim())) names.add(name)
+    }
+  }
+
+  return names
+}
+
 function registerApiRoute(absPath: string): void {
   const name = componentName(absPath)
   const source = readFileSync(absPath, 'utf-8')
-  const methods = API_METHODS.filter((method) =>
-    new RegExp(`^\\s*export\\s+(?:async\\s+function|function|const|let|var)\\s+${method}\\b`, 'm').test(source),
+  const listed = listedExports(source)
+  const methods = API_METHODS.filter(
+    (method) =>
+      listed.has(method) ||
+      new RegExp(`^\\s*export\\s+(?:async\\s+function|function|const|let|var)\\s+${method}\\b`, 'm').test(source),
   )
 
   if (methods.length === 0) {

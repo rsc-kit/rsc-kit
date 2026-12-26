@@ -56,8 +56,8 @@ export const openapi = {
   responses: { 200: { description: 'The order' } },
 }
 
-export async function GET(request: Request, { params }: RouteContext<typeof params>) { … }
-export async function PATCH(request: Request, { params, body }: RouteContext<typeof params, never, typeof body>) { … }
+export async function GET(request: Request, { params }: RouteContext<'/api/orders/[id]'>) { … }
+export async function PATCH(request: Request, { params, body }: RouteContext<'/api/orders/[id]'>) { … }
 ```
 
 | from | into the document |

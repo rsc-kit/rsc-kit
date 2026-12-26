@@ -88,8 +88,8 @@ so does reading `params.name` without the `await`.
 
 - `RouteHandler<'/api/greet/[name]'>` types the whole function instead:
   `export const GET: RouteHandler<…> = async (request, { params }) => …`.
-- With a [`params` schema](/guides/url-validation), `RouteContext<typeof params>`
-  types them from its output.
+- Export a [`params`, `searchParams` or `body` schema](/guides/url-validation/#validating-an-api-route)
+  and the same `RouteContext<'/api/greet/[name]'>` types each from its schema.
 - A static segment beats a dynamic one: `/api/user/me` is answered by
   `me/route.ts`, not `[id]/route.ts`.
 

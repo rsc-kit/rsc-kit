@@ -126,6 +126,11 @@ const FACTS: Fact[] = [
     guide: /It's a global type, so there's nothing to import/,
   },
   {
+    fact: "RouteContext<'/api/posts/[id]'> types an api route's params, searchParams and body from the schemas its route.ts exports, and takes the route only",
+    recipe: /It takes the ROUTE and nothing else/,
+    guide: /Give it the\s+route, and each value is its schema's output/,
+  },
+  {
     fact: 'vite dev runs the app in React StrictMode, so effects run twice as a component mounts, in development only; strictMode: false turns it off',
     recipe: /STRICT MODE IS ON under vite dev/,
     guide: /rscKit\(\{ strictMode: false \}\)/,

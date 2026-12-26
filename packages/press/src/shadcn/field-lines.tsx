@@ -27,6 +27,13 @@ export function LinesField({ field, value, error }: { field: FieldSpec; value: u
     })),
   )
   const [made, setMade] = useState(0)
+  const [asked, setAsked] = useState(field.required)
+
+  // A condition can ask for it later, once the form is open.
+  if (asked !== field.required) {
+    setAsked(field.required)
+    if (field.required && lines.length === 0) setLines([{ id: `${prefix}-first`, value: '' }])
+  }
 
   const add = () => {
     setLines((current) => [...current, { id: `${prefix}-new-${made}`, value: '' }])

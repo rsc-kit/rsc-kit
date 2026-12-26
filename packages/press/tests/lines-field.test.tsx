@@ -93,6 +93,25 @@ describe('its inputs', () => {
     expect([inputs(true, []), inputs(true, ['a', 'b']), inputs(false, [])]).toEqual([1, 2, 0])
   })
 
+  test('open with one when a condition comes to ask for it, and none once it is taken away', async () => {
+    const { createRoot } = await import('react-dom/client')
+    const { LinesField } = await import('../src/shadcn/field-lines.js')
+    const host = document.createElement('form')
+    const root = createRoot(host)
+    const draw = (required: boolean) =>
+      act(async () => root.render(<LinesField field={{ ...fields[0]!, required }} value={[]} error={undefined} />))
+    const lines = () => host.querySelectorAll('[data-slot="input"]').length
+
+    await draw(false)
+    expect(lines()).toBe(0)
+    await draw(true)
+    expect(lines()).toBe(1)
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Remove"]')!.click())
+    await draw(true)
+    expect(lines()).toBe(0)
+    await act(async () => root.unmount())
+  })
+
   test('are added and removed, the others keeping what was typed', async () => {
     const { createRoot } = await import('react-dom/client')
     const { LinesField } = await import('../src/shadcn/field-lines.js')

@@ -63,7 +63,12 @@ export function browserCheck(
   const load = () =>
     (validators ??= import('json-schema-to-standard')
       .then(({ fromJsonSchema }) => {
-        const validator = (name: string, property: Property, rows = false): Validator | null => {
+        const validator = (
+          name: string,
+          property: Property,
+          field: Field | undefined,
+          rows = false,
+        ): Validator | null => {
           try {
             const schema = {
               type: 'object',
@@ -73,7 +78,7 @@ export function browserCheck(
             }
 
             return fromJsonSchema(schema as never, {
-              messages: messagesFor(name, property, messages, rows),
+              messages: messagesFor(name, property, messages, field?.patternMessage, rows),
               // An empty list is posted as [] and the server counts it: a
               // .min(1) refuses it there, so it is no missing value here.
               emptyIsMissing: !isList(property),
@@ -86,23 +91,25 @@ export function browserCheck(
         return Object.entries(checks.schema.properties).flatMap(([name, value]): Checker[] => {
           const property = value as Property
           const rows = rowsOf(property)
+          const field = fields.find((one) => one.name === name)
 
           if (!rows) {
-            const own = validator(name, property)
+            const own = validator(name, property, field)
 
             return own ? [{ name, own, rows: [] }] : []
           }
 
           // A list: its own count checked whole, each row's fields apart.
           const { items: _, ...counted } = property
-          const own = validator(name, counted, true)
+          const own = validator(name, counted, field, true)
 
           return [
             {
               name,
               own,
               rows: Object.entries(rows).flatMap(([inner, schema]): [string, Validator][] => {
-                const check = validator(inner, schema as Property)
+                const drawn = field?.blocks?.[0]?.fields.find((one) => one.name === inner)
+                const check = validator(inner, schema as Property, drawn)
 
                 return check ? [[inner, check]] : []
               }),
@@ -193,6 +200,7 @@ function messagesFor(
   name: string,
   property: Property,
   messages: Messages,
+  patternMessage: string | undefined,
   rows = false,
 ): Record<string, Record<string, string>> {
   const said = (schema: Property): Record<string, string> => {
@@ -218,7 +226,7 @@ function messagesFor(
       anyOf: messages.checkInvalid,
       oneOf: messages.checkInvalid,
       // A validator's email is a format and the pattern it checks it with: one message for both.
-      pattern: formatted,
+      pattern: patternMessage ?? formatted,
       format: formatted,
       minLength: format(messages.checkMinLength, { min: number('minLength') }),
       maxLength: format(messages.checkMaxLength, { max: number('maxLength') }),

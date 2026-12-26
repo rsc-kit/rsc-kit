@@ -26,9 +26,11 @@ const fieldOf = (fetchChoices: FetchChoices, more: Partial<Field> = {}): Field =
 const pause = (ms: number) => act(async () => void (await new Promise((done) => setTimeout(done, ms))))
 
 describe('a searched relation', () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     GlobalRegistrator.register({ url: 'https://example.test/' })
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
+    // Loaded lazily, so the first control would be looked at before it was drawn.
+    await import('../src/shadcn/field-picker.js')
   })
 
   afterAll(async () => {
@@ -160,6 +162,27 @@ describe('a searched relation', () => {
     await act(async () => page.host.querySelector<HTMLElement>('[aria-label="Remove Customer 1"]')!.click())
     expect(page.posted()).toEqual(['2'])
     await page.close()
+  })
+
+  test('of a long fixed list is searched where it is, asking nobody', async () => {
+    const many = Array.from({ length: 60 }, (_, index) => option(index + 1))
+    const field = { ...fieldOf(async () => ({})), more: undefined, fetchChoices: undefined } as unknown as Field
+    const page = await control({ ...field, options: [...many, { value: 'ci', label: "Côte d'Ivoire" }] }, 60)
+
+    expect(page.input().value).toBe('Customer 60')
+    await type(page.input(), 'cote')
+    expect(page.options()).toEqual(["Côte d'Ivoire"])
+    await act(async () => document.querySelector<HTMLElement>('[role="option"]')!.click())
+    expect(page.posted()).toEqual(['ci'])
+
+    await type(page.input(), 'zz')
+    expect(page.status()).toStartWith('Nothing found.')
+    await page.close()
+
+    const short = await control({ ...field, options: first }, 2)
+
+    expect(short.host.querySelector('input[role="combobox"]')).toBeNull()
+    await short.close()
   })
 
   test('tells the form of a pick, as typing in a field does', async () => {

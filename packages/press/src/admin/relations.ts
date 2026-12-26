@@ -1,7 +1,5 @@
+import { OFFERED } from './offered.js'
 import { type Field, type Option, type OfferedChoices, type Resource, type SourceContext } from '../resource.js'
-
-/** How many of a related resource's rows a select offers; a resource with more is searched. */
-const OFFERED = 50
 
 /**
  * What a search of a related resource matches, or null for one that is not

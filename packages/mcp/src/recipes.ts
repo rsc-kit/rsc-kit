@@ -1331,6 +1331,7 @@ maxBytes (5 MB), timeout (10 s, the lookup and body included), redirects (5; 0 r
 allow: (url) => url.hostname === 'plugins.corp.example' || 'public' - true vouches for a place wherever it leads,
 'public' keeps the checks. A refusal throws FetchPublicError with code 'address' | 'redirect' | 'size' |
 'encoding'; too slow is a TimeoutError. The content-type is only what the sender said: check the bytes.
+A press panel's installs.allow is this rule.
 
 **What a file really is**: file.type and file.name are the SENDER'S word - HTML can be posted as image/png.
 From '@rsc-kit/core/file-type': accepts('image/png,.pdf', file) reads the list as the accept attribute does AND
@@ -1338,7 +1339,6 @@ the first bytes (z.instanceof(File).refine((file) => accepts(IMAGE_TYPES, file),
 bytes or null (PNG, JPEG, GIF, WebP, AVIF, PDF) - pick the stored extension from it; acceptsStored(list, blob) by
 bytes alone, for a bucket's object or a fetched one. IMAGE_TYPES leaves out SVG, which can run script. text/* takes
 nothing: no bytes prove it, so name text/csv or .csv.
-A press panel's installs.allow is this rule.
 
 **Signing in**: rsc-kit has NO LOGIN OF ITS OWN - bring a library. Sign-in is
 a <Form> posting to a public server action, never a client fetch, and needs no
@@ -3309,6 +3309,8 @@ export const products = defineResource<Product>()({
   filters: ['status'],                 // or { key, type: 'relation' | 'text' | 'dateRange' } - see FILTERS
   form: z.object({ name: z.string().min(2), price: z.number().positive(), status: z.enum(['draft', 'active']), featured: z.boolean() }),
   fields: { description: { type: 'textarea', description: 'Help text' } },
+  // fields: { trn: { patternMessage: 'Nine digits.' } } - for a z.string().regex(): the browser checks the pattern first and cannot see zod's message
+  // fields: { phone: { type: 'tel' } } - a phone number, with a phone's number pad; the schema cannot say it, z.email() can
   // fields: { amount: { type: 'money', currency: 'USD' | { field: 'currency' }, minorUnits: true } } - 12.34 typed, 1234 saved; schema limits in cents; NEVER convert cents in the source
   // form: metadata: z.record(z.string(), z.string()) - a keyvalue field on its own: rows of a name and a value, saved as the object; {} with none
   // form: highlights: z.array(z.string().max(80)) - a lines field on its own: an input per text, saved as the array; [] with none
@@ -3400,7 +3402,8 @@ rows the select becomes a field that searches the server as the visitor types
 (first 50 sent; the held value always named) - automatic, in forms, list rows,
 row action inputs and relation filters - when the related resource has a
 .searchable() column and is not mode: 'client'; otherwise every row is sent, so
-mark its title column .searchable(). Never build a search field for this. The
+mark its title column .searchable(). A fixed list of over 50 options is searched
+the same way, in the browser. Never build a search field for this. The
 save checks the posted id with the related source's find() as the visitor: an
 id from another tenant is refused under the field ("Choose one of the listed
 categories."). A z.number() relation arrives as a number. A relation to a
@@ -4138,7 +4141,7 @@ NEVER write a password prompt of your own in front of an action.
 PRESS CHECKS: a press form checks the schema's own JSON Schema in the browser
 before anything is sent (enum, format, lengths, minimum, multipleOf) - only
 fields valuesFrom reads as the save does (text, textarea, number, select, toggle,
-email, date, datetime) and with required stripped (the attribute says it). A
+email, tel, date, datetime) and with required stripped (the attribute says it). A
 list's (repeater's) rows too: its minItems/maxItems/uniqueItems under the list's
 name (an empty list too: .min(1) is refused before it posts), and each row's checkable fields under the row field's own name,
 lines.0.sku - the key the server's refusal has; a select of several (tags) under

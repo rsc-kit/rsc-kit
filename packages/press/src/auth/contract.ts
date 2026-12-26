@@ -67,6 +67,15 @@ export interface PasskeyEntry {
   createdAt?: Date | string | null
 }
 
+/** How a visitor may say again who they are: what the panel's dialog offers them. */
+export interface IdentityWays {
+  /** A code from their authenticator app, or a recovery code: they have two-factor on. */
+  code: boolean
+  /** Their password: they have one, and no two-factor, which would want the code. */
+  password: boolean
+  passkey: boolean
+}
+
 /** Who is signed in, and a member for each way in Better Auth has on. The pages offer the ones there. */
 export interface WaysIn {
   /** The signed-in user, or null. Asked once a request. */
@@ -114,6 +123,16 @@ export interface WaysIn {
       /** The visitor's other sessions are signed out. */
       change(passwords: { current: string; next: string }): Maybe<Done>
     }
+  }
+  /** Asking who they are again, before an action that says confirmIdentity. */
+  identity?: {
+    /** Whether they signed in, or said who they are, in the last ten minutes. */
+    confirmed(): Maybe<boolean>
+    ways(): Maybe<IdentityWays>
+    withPassword(password: string): Maybe<Done>
+    withCode(answer: { code: string; recovery: boolean }): Maybe<Done>
+    /** The browser's answer to passkeys.signInOptions(): refused for a passkey that is not this visitor's. */
+    withPasskey(response: Record<string, unknown>): Maybe<Done>
   }
   /** How this browser signed in last: 'password', 'passkey' or a provider's id. Null when nothing says. */
   lastUsed?(): Maybe<string | null>

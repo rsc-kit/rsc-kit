@@ -331,6 +331,12 @@ challenge, hands it to the browser's `navigator.credentials`, and posts the
 answer to an action that has Better Auth verify it. Passkeys are added and
 removed on the security page the same way.
 
+**Confirming it's you.** An action or a resource with `confirmIdentity` asks
+again for the password, a code or a passkey before it runs - see
+[Asking who they are first](/guides/admin/tables/#asking-who-they-are-first).
+The tries are limited, by `signInLimit` where there is one and by press's own
+limits where there is not.
+
 ## Limiting attempts
 
 Better Auth has a [rate limiter](https://www.better-auth.com/docs/concepts/rate-limit)

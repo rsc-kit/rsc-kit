@@ -6,7 +6,7 @@ import { flash } from '@rsc-kit/core/flash'
 import { redirect } from '@rsc-kit/core/redirect'
 import { revalidate } from '@rsc-kit/core/revalidate'
 import { digestOf, fetchManifest, newInstallation } from '../installable.js'
-import { args, choicesAsked, one, pressAction, uploadRequest } from '../actionClient.js'
+import { args, choicesAsked, identityAsked, one, pressAction, uploadRequest } from '../actionClient.js'
 import {
   allowOf,
   contextOf,
@@ -97,6 +97,33 @@ async function mustBeAllowed(
   ) {
     notAllowed(`[press] not allowed to ${operation === 'update' ? 'edit' : operation} ${lowered(resource.label)}`)
   }
+}
+
+/**
+ * Refused until the visitor has said again who they are, for an action that
+ * asks: after everything else that would refuse it, and before anything is
+ * done. The theme's dialog asks and runs it again; without JavaScript the
+ * words say what to do.
+ */
+async function mustBeConfirmed(panel: PanelVisit, asks: boolean | undefined): Promise<void> {
+  if (!(await isConfirmed(panel, asks))) await askWhoTheyAre(panel)
+}
+
+/** Whether nothing asks, or the visitor has said who they are. */
+async function isConfirmed(panel: PanelVisit, asks: boolean | undefined): Promise<boolean> {
+  return !asks || (await panel.auth?.identity?.confirmed()) === true
+}
+
+async function askWhoTheyAre(panel: PanelVisit): Promise<never> {
+  const identity = panel.auth?.identity
+
+  if (!identity) notAllowed('[press] not allowed')
+
+  refuse(
+    (await panel.messages(panel.params)).identityNeeded,
+    { confirmIdentity: await identity.ways() },
+    { status: 403 },
+  )
 }
 
 /**
@@ -302,6 +329,7 @@ export const keepRecordUpload = onResource
 export const saveRecord = onResource
   .args(args('string', 'string', 'string?'))
   .input(formData)
+  .refusal(identityAsked)
   // A step's Next, asked before the form is sent: the same checks as the
   // save - permission, schema, relations - and nothing written or stored.
   .check(async ({ args: [path, name, id], input: form, ctx }) => {
@@ -370,6 +398,7 @@ async function afterSave(
 export const quickCreateRecord = onResource
   .args(args('string', 'string', 'string'))
   .input(formData)
+  .refusal(identityAsked)
   .handler(async ({ args: [path, name, from], input: form, ctx }) => {
     if (!ctx.resource.quickCreate) notAllowed(`[press] ${name} is not created in a sheet`)
 
@@ -419,6 +448,12 @@ async function written(
   const { resource, context, resources } = ctx
 
   const current = await saveable(resource, context, name, id)
+
+  // Not confirmed yet, the form is only checked - so what is wrong with it is
+  // said first, and no file is stored for a save that is refused.
+  const confirmed =
+    dry || (await isConfirmed(ctx.panel, resource.confirmIdentity.includes(id === null ? 'create' : 'update')))
+
   const messages = await wordsAt(path)
 
   // What the record had is what a file field may keep without uploading again.
@@ -431,7 +466,7 @@ async function written(
     form: uploadForm(path, name),
     stored,
     messages,
-    dry,
+    dry: dry || !confirmed,
     // A relation's value is an id the browser sent, so it is looked up as the
     // visitor: one from another tenant, or none at all, is not one of theirs.
     // Inside a block as at the top, and before a file is stored for a save
@@ -441,6 +476,7 @@ async function written(
 
   if (!parsed.ok) return { errors: parsed.errors }
   if (dry) return null
+  if (!confirmed) return askWhoTheyAre(ctx.panel)
 
   // Without what the form marks write-only: a plugin is told a user
   // changed, not the password they were given.
@@ -525,6 +561,7 @@ async function unrelatedIn(
 export const deleteRecord = onResource
   .args(args('string', 'string', 'string'))
   .input(one('string'))
+  .refusal(identityAsked)
   .handler(async ({ args: [path, name, from], input: id, ctx }) => {
     const { resource, context } = ctx
     const row = await resource.source.find(id, context)
@@ -532,6 +569,7 @@ export const deleteRecord = onResource
     if (!row) return
 
     await mustBeAllowed(resource, 'delete', context, row)
+    await mustBeConfirmed(ctx.panel, resource.confirmIdentity.includes('delete'))
     await resource.source.delete(id, context)
     await tellAll(
       panelAt(path),
@@ -551,6 +589,7 @@ export const deleteRecord = onResource
 export const bulkRecords = onResource
   .args(args('string', 'string', 'string'))
   .input(one('strings'))
+  .refusal(identityAsked)
   .handler(async ({ args: [path, name, action], input: ids, ctx }) => {
     const { resource, context } = ctx
     const bulk = action === 'delete' ? null : resource.bulkActions.find((candidate) => candidate.name === action)
@@ -575,6 +614,8 @@ export const bulkRecords = onResource
     const rows = bulk ? theirs : theirs.filter((_, index) => may[index])
 
     if (theirs.length > 0 && rows.length === 0) notAllowed(`[press] not allowed to delete ${lowered(resource.label)}`)
+
+    await mustBeConfirmed(ctx.panel, bulk ? bulk.confirmIdentity : resource.confirmIdentity.includes('delete'))
 
     const messages = await wordsAt(path)
     let answer: Answered | undefined
@@ -629,6 +670,7 @@ export const bulkRecords = onResource
 export const rowAction = acting
   .args(args('string', 'string', 'string', 'string'))
   .input(one('string'))
+  .refusal(identityAsked)
   .handler(async ({ args: [path, name, from, action], input: id, ctx }) => {
     const offered = ctx.resource.rowActions.find((candidate) => candidate.name === action)
 
@@ -648,6 +690,7 @@ export const rowAction = acting
 export const rowActionInput = acting
   .args(args('string', 'string', 'string', 'string', 'string'))
   .input(formData)
+  .refusal(identityAsked)
   .handler(async ({ args: [path, name, from, action, id], input: form, ctx }) => {
     const offered = ctx.resource.rowActions.find((candidate) => candidate.name === action)
 
@@ -671,7 +714,7 @@ export const rowActionInput = acting
 
 /** A row action run on the row the visitor's id names, found as the visitor, with can and when asked again. */
 async function ranOnRow(
-  ctx: { resource: Resource; context: SourceContext },
+  ctx: { resource: Resource; context: SourceContext; panel: PanelVisit },
   path: string,
   from: string,
   offered: RowAction,
@@ -687,6 +730,8 @@ async function ranOnRow(
   if (row === null || row === undefined) throw new Error(`[press] no ${lowered(resource.singular)} ${id}`)
   if (offered.when && !(await offered.when(row, context)))
     throw new Error(`[press] ${offered.label} is not offered for this ${lowered(resource.singular)}`)
+
+  await mustBeConfirmed(ctx.panel, offered.confirmIdentity)
 
   const said = await offered.run(row, context, input)
   const answer = answered(said)
@@ -726,12 +771,15 @@ async function ranOnRow(
  */
 export const resourceAction = acting
   .args(args('string', 'string', 'string'))
+  .refusal(identityAsked)
   .handler(async ({ args: [path, name, action], ctx }) => {
     const { resource, context } = ctx
     const offered = resource.resourceActions.find((candidate) => candidate.name === action)
 
     if (!offered) throw new Error(`[press] ${name} has no action ${action}`)
     if (!(await granted(offered.can, context))) notAllowed(`[press] not allowed to ${offered.label}`)
+
+    await mustBeConfirmed(ctx.panel, offered.confirmIdentity)
 
     const said = await offered.run(context)
 

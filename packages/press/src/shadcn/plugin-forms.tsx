@@ -7,6 +7,7 @@ import { Button } from './components/ui/button.js'
 import { Field, FieldDescription, FieldError, FieldLabel } from './components/ui/field.js'
 import { Input } from './components/ui/input.js'
 import { CopyValue } from './copy-value.js'
+import { AskAndResend, identityAskedIn } from './confirm-identity.js'
 import { useMessages } from './messages.js'
 import { told } from './refused.js'
 import { showOnceIn } from './show-once.js'
@@ -73,15 +74,16 @@ export function ActionButton({
   const [asking, setAsking] = useState(false)
   // The dialog stays mounted once asked for, so it can animate closed.
   const [asked, setAsked] = useState(false)
-  const sending = useRef<HTMLFormElement | null>(null)
+  const sending = useRef<HTMLFormElement>(null)
 
   useEffect(() => setReady(true), [])
 
   return (
-    <Form action={action} onSuccess={showOnceIn}>
-      {({ pending, formError }) => (
+    <Form action={action} ref={sending} onSuccess={showOnceIn}>
+      {({ pending, formError, formRefusal }) => (
         <>
-          <Refusal said={formError} />
+          <Refusal said={formError} refusal={formRefusal} />
+          <AskAndResend refusal={formRefusal} form={sending} />
           <Button
             type="submit"
             variant={variant}
@@ -95,7 +97,6 @@ export function ActionButton({
               event.preventDefault()
 
               if (confirm) {
-                sending.current = form
                 setAsked(true)
                 setAsking(true)
 
@@ -132,9 +133,9 @@ export function ActionButton({
   )
 }
 
-/** A button's form has nowhere to show a refusal, so it is a toast. */
-function Refusal({ said }: { said: string | undefined }) {
-  useEffect(() => void (said && told({ serverError: said })), [said])
+/** A button's form has nowhere to show a refusal, so it is a toast - unless a dialog is asking about it. */
+function Refusal({ said, refusal }: { said: string | undefined; refusal: unknown }) {
+  useEffect(() => void (said && !identityAskedIn(refusal) && told({ serverError: said })), [said, refusal])
 
   return null
 }

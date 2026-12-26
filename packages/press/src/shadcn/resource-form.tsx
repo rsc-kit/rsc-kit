@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { FieldGroup } from './components/ui/field.js'
 import { FieldIds, FieldList, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
+import { AskAndResend } from './confirm-identity.js'
 import { showOnceIn } from './show-once.js'
 import { AskBeforeLeaving } from './unsaved.js'
 import type { UploadActions } from '../uploads.js'
@@ -135,6 +136,7 @@ function DrawnForm({
               pending,
               error: server,
               formError: given,
+              formRefusal,
               formRetryAfter,
               validate,
               validateInBrowser,
@@ -161,10 +163,15 @@ function DrawnForm({
                 </>
               )
               const asks = unsavedChanges && <AskBeforeLeaving />
-              const refused = formError && (
-                <p role="alert" className="text-sm text-destructive">
-                  {formError}
-                </p>
+              const refused = (
+                <>
+                  <AskAndResend refusal={formRefusal} form={form} />
+                  {formError && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {formError}
+                    </p>
+                  )}
+                </>
               )
 
               if (sheet) {

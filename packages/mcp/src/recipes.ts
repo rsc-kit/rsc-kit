@@ -4086,6 +4086,13 @@ A dialog with copy buttons stays open until the visitor says they copied it, and
 the save's redirect waits for it. NEVER return a secret as run's string: that is
 the toast, which is a cookie. Store a hash and the last few characters. It needs
 JavaScript. A custom theme reads result.data.shown and result.data.to.
+CONFIRM IDENTITY: confirmIdentity: true on a row, bulk or resource action, or on a
+resource (true, or a list of 'create' | 'update' | 'delete'), asks the visitor who
+they are before it runs: a code with two-factor on, else their password, or a
+passkey; signing in again for one with none. Not again for ten minutes, nor within
+ten minutes of signing in. The panel needs auth, production needs
+RSC_SIGNING_SECRET. Checked on the server after can, when and the form's errors.
+NEVER write a password prompt of your own in front of an action.
 PRESS CHECKS: a press form checks the schema's own JSON Schema in the browser
 before anything is sent (enum, format, lengths, minimum, multipleOf) - only
 fields valuesFrom reads as the save does (text, textarea, number, select, toggle,

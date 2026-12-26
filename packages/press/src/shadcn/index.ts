@@ -5,6 +5,7 @@ import { DataTable } from './data-table.js'
 import { PanelNav } from './nav.js'
 import { BlueprintForm } from './blueprint-form.js'
 import { PasswordReset, Profile, Security, SignIn, SignInPage, SignUp, TwoFactorChallenge } from './auth.js'
+import { ConfirmIdentity } from './confirm-identity.js'
 import {
   Bare,
   BareProviders,
@@ -59,6 +60,7 @@ export const shadcn: AdminTheme & FormsTheme = {
   SignInPage,
   SignIn,
   TwoFactorChallenge,
+  ConfirmIdentity,
   SignUp,
   PasswordReset,
   ProviderIcon,

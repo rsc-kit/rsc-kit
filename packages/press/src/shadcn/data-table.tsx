@@ -38,7 +38,7 @@ import {
 import { Input } from './components/ui/input.js'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table.js'
 import { counted, format, nouns } from '../admin/messages.js'
-import { told } from './refused.js'
+import { useRun } from './refused.js'
 import type { Messages } from '../admin/messages.js'
 
 // What only some tables use loads when one does: a filter's select for a
@@ -104,9 +104,9 @@ export function DataTable({
   const [confirming, setConfirming] = useState<Confirming | null>(null)
   // The dialog stays mounted once asked for, so it can animate closed.
   const [asked, setAsked] = useState(false)
-  const [deleting, startDelete] = useTransition()
+  const [deleting, runDelete] = useRun()
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
-  const [running, startRun] = useTransition()
+  const [running, run] = useRun()
   // The row action whose form is open, and the row it is for. Kept once
   // opened, so the sheet can animate closed.
   const [inputting, setInputting] = useState<{
@@ -210,17 +210,18 @@ export function DataTable({
     })
 
   const runBulk = (action: TableBulkAction, ids: string[]) =>
-    startRun(async () => {
-      // A refusal keeps the rows ticked, to try again or untick the one in the way.
-      if (told(await bulk?.run(action.name, ids))) setSelected(new Set())
-      setConfirming(null)
-    })
+    // A refusal keeps the rows ticked, to try again or untick the one in the way.
+    run(
+      () => bulk?.run(action.name, ids),
+      () => setConfirming(null),
+      () => setSelected(new Set()),
+    )
 
   const runRow = (action: TableBulkAction, id: string) =>
-    startRun(async () => {
-      told(await rowActions?.run(action.name, id))
-      setConfirming(null)
-    })
+    run(
+      () => rowActions?.run(action.name, id),
+      () => setConfirming(null),
+    )
 
   /** The row's own actions, in the order the resource lists them. */
   const offeredTo = (row: TableRowData) =>
@@ -574,10 +575,11 @@ export function DataTable({
               if (confirming && 'ids' in confirming) return runBulk(confirming.action, confirming.ids)
               if (confirming && 'row' in confirming) return runRow(confirming.action, confirming.row)
 
-              startDelete(async () => {
-                if (confirming) told(await remove?.(confirming.id))
-                setConfirming(null)
-              })
+              if (confirming)
+                runDelete(
+                  () => remove?.(confirming.id),
+                  () => setConfirming(null),
+                )
             }}
           />
         </Suspense>

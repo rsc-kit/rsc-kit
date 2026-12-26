@@ -28,6 +28,12 @@ import {
   uninstallPlugin,
   updateTenant,
 } from './actions.js'
+import {
+  confirmBySigningIn,
+  confirmIdentity,
+  confirmIdentityWithPasskey,
+  identityPasskeyOptions,
+} from '../auth/actions.js'
 import { digestOf, fetchManifest, RESERVED, scopeWords } from '../installable.js'
 import type { Installs } from '../installable.js'
 import { supported } from '../plugin.js'
@@ -519,6 +525,18 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   if (tenancy?.profile && names.includes('tenant'))
     throw new Error(
       `[press] a panel with tenancy.profile has its page at ${path}/tenant, so no resource may be named tenant`,
+    )
+
+  // Asked of the account its auth signs in, and installed ones say nothing of it.
+  const askers = resources.filter(
+    ({ confirmIdentity, bulkActions, rowActions, resourceActions }) =>
+      confirmIdentity.length > 0 ||
+      [...bulkActions, ...rowActions, ...resourceActions].some((action) => action.confirmIdentity),
+  )
+
+  if (askers.length > 0 && !auth)
+    throw new Error(
+      `[press] ${askers[0]!.name} has confirmIdentity, which asks for the password, code or passkey the panel's auth signs in with: give definePanel auth`,
     )
 
   if (hasSecurity(auth) && names.includes('security'))
@@ -1232,7 +1250,37 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         }
       >
         {children}
+        {askers.length > 0 && theme.ConfirmIdentity && (
+          <Suspense fallback={null}>
+            <Identity place={params} />
+          </Suspense>
+        )}
       </theme.Shell>
+    )
+  }
+
+  /** What asks who the visitor is, on every page an action could be refused on. */
+  async function Identity({ place }: Place) {
+    await connection()
+
+    const base = await baseOf(place)
+    const Asks = theme.ConfirmIdentity
+
+    if (!auth || !Asks || !(await allowed(base))) return null
+
+    return (
+      <Asks
+        action={confirmIdentity.bind(null, base)}
+        {...(auth.passkeys
+          ? {
+              passkey: {
+                options: identityPasskeyOptions.bind(null, base),
+                verify: confirmIdentityWithPasskey.bind(null, base),
+              },
+            }
+          : {})}
+        {...(auth.pages.login ? { signIn: confirmBySigningIn.bind(null, base) } : {})}
+      />
     )
   }
 

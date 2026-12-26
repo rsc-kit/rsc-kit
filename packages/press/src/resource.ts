@@ -792,6 +792,12 @@ export interface BulkAction<Row = any> {
   run: (rows: Row[], context: SourceContext) => Ran | Promise<Ran>
   /** Who may run it: everyone the panel lets in, unless said. Not offered, and refused, where it says no. */
   can?: Permission
+  /**
+   * Asks the visitor who they are again before it runs - their password, a
+   * code or a passkey - unless they said so or signed in within ten minutes.
+   * For a panel with auth.
+   */
+  confirmIdentity?: boolean
 }
 
 /** One row's action, in its menu beside Edit and Delete: Pause, Redeploy, Resend. */
@@ -832,6 +838,12 @@ export interface RowAction<Row = any, Input = any> {
   run(row: Row, context: SourceContext, input: Input): Ran | Promise<Ran>
   /** Who may run it: everyone the panel lets in, unless said. */
   can?: Permission
+  /**
+   * Asks the visitor who they are again before it runs - their password, a
+   * code or a passkey - unless they said so or signed in within ten minutes.
+   * For a panel with auth.
+   */
+  confirmIdentity?: boolean
 }
 
 /** The form a row action with input asks: its schema's fields, with the app's overrides. */
@@ -850,6 +862,12 @@ export interface ResourceAction {
   /** Returns its own words for the toast, or leaves it to say "<label>: done."; or a showOnce, for what is read once. */
   run: (context: SourceContext) => Ran | Promise<Ran>
   can?: Permission
+  /**
+   * Asks the visitor who they are again before it runs - their password, a
+   * code or a passkey - unless they said so or signed in within ten minutes.
+   * For a panel with auth.
+   */
+  confirmIdentity?: boolean
 }
 
 /** The table's rows as a CSV file, from the list's own search, filters and sort. */
@@ -886,6 +904,8 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   readOnly: boolean
   /** Who may create, edit and delete - see allows(). */
   can: ResourceCan<Row>
+  /** What asks who the visitor is again first - see ResourceDefinition.confirmIdentity. */
+  confirmIdentity: Operation[]
   /** Null where a record has no page for a visitor who may not edit it. */
   view: { columns: Column[]; content?: RecordView<Row>['content'] } | null
   /** Listed under the record - see RelatedRecords. */
@@ -992,6 +1012,15 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
    */
   can?: ResourceCan<Row>
   /**
+   * What asks the visitor who they are again before it happens - their
+   * password, a code or a passkey - unless they said so or signed in within
+   * ten minutes: `true` for a create, an edit and a delete alike, or the ones
+   * that do. For a panel with auth. An action has a confirmIdentity of its own.
+   *
+   *     confirmIdentity: ['create', 'delete']   // a payout account
+   */
+  confirmIdentity?: boolean | Operation[]
+  /**
    * A record's page for a visitor who may not edit it: `true` shows the
    * table's columns, and { show, content } says what else. A read-only
    * resource's records have a page only with it.
@@ -1087,6 +1116,7 @@ export interface ReadOnlyResourceDefinition<Row, Schema extends FormSchema> exte
   | 'fields'
   | 'readOnly'
   | 'can'
+  | 'confirmIdentity'
   | 'deleteConfirm'
   | 'bulkActions'
   | 'sections'
@@ -1262,6 +1292,23 @@ export function defineResource<Row>() {
       if (typeof permission !== 'boolean' && typeof permission !== 'function')
         throw new Error(`[press] ${definition.name}: can.${operation} is true, false or a function`)
     }
+
+    const asksWho = (definition as { confirmIdentity?: unknown }).confirmIdentity ?? false
+    const confirmIdentity = (
+      Array.isArray(asksWho) ? asksWho : asksWho === true ? ['create', 'update', 'delete'] : []
+    ) as Operation[]
+
+    if (
+      (typeof asksWho !== 'boolean' && !Array.isArray(asksWho)) ||
+      confirmIdentity.some((operation) => !['create', 'update', 'delete'].includes(operation))
+    )
+      throw new Error(
+        `[press] ${definition.name}: confirmIdentity is true, or a list of 'create', 'update' and 'delete', not ${JSON.stringify(asksWho)}`,
+      )
+    if (definition.readOnly && confirmIdentity.length > 0)
+      throw new Error(
+        `[press] ${definition.name} is read-only, so nothing of its own asks who is there: confirmIdentity goes on its actions`,
+      )
 
     for (const action of bulkActions) {
       confirmable(definition.name, 'bulk action', action)
@@ -1470,6 +1517,7 @@ export function defineResource<Row>() {
       mode: definition.mode ?? 'server',
       readOnly: definition.readOnly ?? false,
       can,
+      confirmIdentity,
       view: view
         ? { columns: viewed, ...(typeof view === 'object' && view.content ? { content: view.content } : {}) }
         : null,

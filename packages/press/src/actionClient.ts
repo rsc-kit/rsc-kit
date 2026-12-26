@@ -2,6 +2,7 @@ import { createActionClient } from '@rsc-kit/core/action'
 import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema'
 import { WrittenError } from './resource.js'
 import type { ChoicesAsked } from './resource.js'
+import type { IdentityWays } from './auth/contract.js'
 import type { UploadRequest } from './uploads.js'
 
 /**
@@ -54,6 +55,16 @@ export function args<const K extends readonly Kind[]>(...kinds: K): StandardSche
           : { issues: [{ message: 'This page is out of date. Reload it and try again.' }] },
     },
   }
+}
+
+/** What an action refuses with when it asks who the visitor is first: the ways they may say. */
+export interface IdentityAsked {
+  confirmIdentity: IdentityWays
+}
+
+/** Checked as every refusal's data is; it is press's own, so there is nothing to correct in it. */
+export const identityAsked: StandardSchemaV1<IdentityAsked, IdentityAsked> = {
+  '~standard': { version: 1, vendor: 'press', validate: (value) => ({ value: value as IdentityAsked }) },
 }
 
 /** What a form's control sends to have an upload signed. */

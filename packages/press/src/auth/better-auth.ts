@@ -13,7 +13,19 @@
 import { cache } from '@rsc-kit/core/cache'
 import { cookies, headers } from '@rsc-kit/core/request'
 import { refused } from './contract.js'
-import type { AuthError, AuthUser, Done, PasskeyEntry, Provider, Refused, SignInPages, WaysIn } from './contract.js'
+import type {
+  AuthError,
+  AuthUser,
+  Done,
+  IdentityWays,
+  PasskeyEntry,
+  Provider,
+  Refused,
+  SignInPages,
+  WaysIn,
+} from './contract.js'
+import { confirmedLately, keepConfirmed } from './identity.js'
+import type { ConfirmedSession } from './identity.js'
 
 /** The app's `betterAuth()` instance. Typed loosely: its api's shape depends on its plugins. */
 export interface BetterAuthInstance {
@@ -102,7 +114,7 @@ const SENSITIVE: Record<string, AuthError> = {
 
 type Session = {
   user?: AuthUser & { twoFactorEnabled?: boolean | null }
-  session?: { activeOrganizationId?: string | number | null }
+  session?: ConfirmedSession & { token?: string; activeOrganizationId?: string | number | null }
 } | null
 
 /** auth.api[name], called as this visitor. */
@@ -210,6 +222,19 @@ export function fromBetterAuth(
   }
 
   const call = callOf(auth)
+  const session = async () => (await sessionOf(auth))?.session
+  const hasPassword = async () =>
+    (await call<{ providerId?: string }[]>('listUserAccounts')).some((account) => account.providerId === 'credential')
+  const hasTwoFactor = async () => (await sessionOf(auth))?.user?.twoFactorEnabled === true
+  const waysToConfirm = async (): Promise<IdentityWays> => {
+    const code = two && (await hasTwoFactor())
+
+    return {
+      code,
+      password: password && !code && (await hasPassword()),
+      passkey: keys && ((await call<unknown[] | null>('listPasskeys')) ?? []).length > 0,
+    }
+  }
 
   return {
     user: async () => {
@@ -241,10 +266,7 @@ export function fromBetterAuth(
       ...(password
         ? {
             password: {
-              has: async () =>
-                (await call<{ providerId?: string }[]>('listUserAccounts')).some(
-                  (account) => account.providerId === 'credential',
-                ),
+              has: hasPassword,
               change: async ({ current, next }: { current: string; next: string }): Promise<Done> => {
                 const answer = await asked(
                   () =>
@@ -260,6 +282,55 @@ export function fromBetterAuth(
             },
           }
         : {}),
+    },
+    identity: {
+      confirmed: async () => confirmedLately(await session()),
+      ways: waysToConfirm,
+      withPassword: async (given): Promise<Done> => {
+        // With two-factor on, the password alone is half of who they are.
+        if (!(await waysToConfirm()).password) return no('wrong-password')
+
+        const answer = await asked(() => call('verifyPassword', { body: { password: given } }), 'wrong-password', {
+          SESSION_EXPIRED: 'sign-in-again',
+        })
+
+        if (refused(answer)) return answer
+
+        await keepConfirmed(await session())
+      },
+      withCode: async ({ code, recovery }): Promise<Done> => {
+        // Asked of one still turning it on, the code would turn it on.
+        if (!(await waysToConfirm()).code) return no('wrong-code')
+
+        const answer = await asked(
+          () => call(recovery ? 'verifyBackupCode' : 'verifyTOTP', { body: { code } }),
+          'wrong-code',
+          // The session ended meanwhile, so it looked for a sign-in's code step.
+          { INVALID_TWO_FACTOR_COOKIE: 'sign-in-again' },
+        )
+
+        if (refused(answer)) return answer
+
+        await keepConfirmed(await session())
+      },
+      withPasskey: async (response): Promise<Done> => {
+        const before = await session()
+        const theirs = keys ? ((await call<{ credentialID?: string }[] | null>('listPasskeys')) ?? []) : []
+
+        // Better Auth signs in whoever the passkey belongs to, so someone
+        // else's would change who is here: it is asked only about their own.
+        if (!before || !theirs.some((key) => key.credentialID === response.id)) return no('passkey-failed')
+
+        const answer = await asked(() => call('verifyPasskeyAuthentication', { body: { response } }), 'passkey-failed')
+
+        if (refused(answer)) return answer
+
+        // That made a session, which is the confirmation. It takes the old
+        // one's place: in the same organization, and the old one ended.
+        if (before.activeOrganizationId != null)
+          await call('setActiveOrganization', { body: { organizationId: before.activeOrganizationId } })
+        if (before.token) await call('revokeSession', { body: { token: before.token } })
+      },
     },
     ...(last
       ? {
@@ -325,7 +396,7 @@ export function fromBetterAuth(
     ...(two
       ? {
           twoFactor: {
-            enabled: async () => (await sessionOf(auth))?.user?.twoFactorEnabled === true,
+            enabled: hasTwoFactor,
             verify: async ({ code, recovery, trust }): Promise<Done> => {
               const answer = await asked(
                 () => call(recovery ? 'verifyBackupCode' : 'verifyTOTP', { body: { code, trustDevice: trust } }),

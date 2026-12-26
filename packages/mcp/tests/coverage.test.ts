@@ -1477,6 +1477,11 @@ const FACTS: Fact[] = [
     guide: /### Showing a value once[\s\S]*\.\.\.showOnce\(\{/,
   },
   {
+    fact: 'confirmIdentity asks for a password, a code or a passkey before an action or a save, and lasts ten minutes',
+    recipe: /CONFIRM IDENTITY:[\s\S]*'create' \| 'update' \| 'delete'[\s\S]*ten minutes[\s\S]*RSC_SIGNING_SECRET/,
+    guide: /### Asking who they are first[\s\S]*confirmIdentity: \['create', 'delete'\][\s\S]*ten minutes/,
+  },
+  {
     fact: 'create-rsc-kit --press starts a finished admin app',
     recipe: /--press is a FINISHED ADMIN APP/,
     guide: /bun create rsc-kit@latest my-admin --press/,

@@ -94,6 +94,12 @@ export interface AdminTheme {
   SignIn?: ComponentType<SignInProps>
   /** The second step after a password, for a user with two-factor on. */
   TwoFactorChallenge?: ComponentType<TwoFactorChallengeProps>
+  /**
+   * Beside every page of a panel where something says confirmIdentity: what
+   * asks who the visitor is, and runs the action again. Without it, such an
+   * action only says that they must sign in again.
+   */
+  ConfirmIdentity?: ComponentType<ConfirmIdentityProps>
   /** The sign-up form. */
   SignUp?: ComponentType<SignUpProps>
   /** Asking for a reset link, or - with the link's token - choosing the new password. */
@@ -576,6 +582,20 @@ export interface ProfileProps extends Worded {
   email: boolean
   /** Posts password - the current one - newPassword and confirm. Left out for a visitor who has no password. */
   password?: Posted
+}
+
+/**
+ * How the visitor says who they are, once an action's `refusal` is
+ * `{ confirmIdentity: { code, password, passkey } }` - the ways this visitor
+ * has. None of the three is `signIn`'s to do.
+ */
+export interface ConfirmIdentityProps {
+  /** Posts method - 'password' with password, 'totp' or 'recovery' with code. */
+  action: Posted
+  /** The browser's ceremony, where the panel signs in with passkeys. */
+  passkey?: { options: () => Promise<unknown>; verify: (answer: PasskeyAnswer) => Promise<unknown> }
+  /** Signs out and goes to the login page. Posts to, the page to come back to. */
+  signIn?: Posted
 }
 
 export interface SecurityProps extends Worded {

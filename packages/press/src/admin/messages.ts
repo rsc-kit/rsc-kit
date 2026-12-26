@@ -388,6 +388,17 @@ export const english = {
   passkeyNotAdded: 'The passkey was not added.',
   signInAgain: 'Sign in again to change this: it has been a while since you did.',
 
+  // Before an action with confirmIdentity: the dialog, and what a form says without one.
+  identityNeeded: "Confirm it's you to do this. Signing in again does.",
+  identityTitle: "Confirm it's you",
+  identityWithPassword: 'Enter your password to go on.',
+  identityWithPasskey: 'Use your passkey to go on.',
+  identityWithSignIn: 'Sign in again to go on. You come back to this page.',
+  identityConfirm: 'Confirm',
+  identityConfirming: 'Confirming…',
+  usePasskey: 'Use a passkey',
+  passkeyNotConfirmed: 'That passkey could not confirm it is you.',
+
   // The profile page: the signed-in visitor's own name, email and password.
   profile: 'Profile',
   profileDescription: 'Your name, email and password.',

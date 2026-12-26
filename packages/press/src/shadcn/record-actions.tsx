@@ -1,10 +1,10 @@
 'use client'
 
-import { lazy, Suspense, useState, useTransition } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { MoreHorizontal, Trash2 } from 'lucide-react'
 import type { RecordButtonsProps, TableBulkAction } from '../admin/theme.js'
 import type { Confirming } from './data-table.js'
-import { told } from './refused.js'
+import { useRun } from './refused.js'
 import { Button } from './components/ui/button.js'
 import {
   DropdownMenu,
@@ -33,7 +33,7 @@ export function RecordActions({
   removeConfirm,
   messages,
 }: Pick<RecordButtonsProps, 'id' | 'noun' | 'actions' | 'inputs' | 'remove' | 'removeConfirm' | 'messages'>) {
-  const [running, startRun] = useTransition()
+  const [running, runThen] = useRun()
   const [confirming, setConfirming] = useState<Confirming | null>(null)
   // Kept once opened, so the dialog and the sheet can animate closed.
   const [asked, setAsked] = useState(false)
@@ -48,11 +48,7 @@ export function RecordActions({
     setConfirming(next)
   }
 
-  const run = (work: () => Promise<unknown> | undefined) =>
-    startRun(async () => {
-      told(await work())
-      setConfirming(null)
-    })
+  const run = (work: () => Promise<unknown> | undefined) => runThen(work, () => setConfirming(null))
 
   const start = (action: TableBulkAction) => {
     // Its form is what asks: a destructive one with input is not asked twice.

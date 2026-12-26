@@ -288,6 +288,40 @@ resourceActions: [
 The question is a dialog, which needs JavaScript, so until the page has it the
 button is disabled: a destructive action never runs unasked.
 
+### Asking who they are first
+
+For what a stolen session should not be able to do - change where money goes,
+approve an account, delete a workspace - `confirmIdentity` asks the visitor who
+they are again before it runs:
+
+```ts
+rowActions: [
+  { name: 'primary', label: 'Make primary', confirmIdentity: true, run: (account) => makePrimary(account.id) },
+],
+```
+
+It goes on row, bulk and resource actions. A resource takes it for its own
+create, edit and delete - `true` for all three, or the ones that need it:
+
+```ts
+defineResource<BankAccount>()({
+  name: 'bank-accounts',
+  confirmIdentity: ['create', 'delete'],
+  // …
+})
+```
+
+A dialog asks for the code from their authenticator app where two-factor is
+on, else for their password, or for a passkey. Then the action runs, or the
+form is sent as it was filled in. They are not asked again for ten minutes, nor
+within ten minutes of signing in. One with none of the three, having signed in
+through a provider, is sent to sign in again and comes back to the page.
+
+The panel needs [`auth`](/guides/admin/sign-in/), and the confirmation is a cookie
+signed with [`RSC_SIGNING_SECRET`](/hosts/deployment/secrets/), so set that in
+production. The question comes after `can`, `when` and the form's own errors.
+Without JavaScript there is no dialog: the page says to sign in again.
+
 ### Showing a value once
 
 A new API key or a webhook's signing secret can be read once, when it is made.

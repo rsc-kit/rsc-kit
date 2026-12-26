@@ -12,7 +12,7 @@ import { withRevalidation } from '@rsc-kit/core/revalidate'
 import * as admin from '../src/admin/actions'
 import { definePanel } from '../src/admin/panel'
 import type { FormProps } from '../src/admin/theme'
-import { defineResource, defineSettings, fieldsOf } from '../src/resource'
+import { defineResource, defineSettings, fieldsOf, RecordChangedError } from '../src/resource'
 import type { Resource } from '../src/resource'
 import { draw } from './draw'
 import { theme } from './theme'
@@ -194,6 +194,63 @@ describe('a save of a record with a version', () => {
     })
     expect(put).toHaveBeenCalledTimes(1)
     expect([...kept]).toEqual([])
+  })
+
+  /** A source that writes only where the version is still the one it is handed; `before` runs as the write begins. */
+  const guarded = (find: () => Date, before: () => void = () => {}) => {
+    const told: { version?: unknown }[] = []
+    const { path } = notes({
+      source: {
+        list: async () => ({ rows: [], total: 0 }),
+        find: async () => ({ id: 1, title: 'First', updatedAt: find() }),
+        create: async (_: unknown, context: object) => (told.push(context), {}),
+        update: async (_: string, __: unknown, context: { version?: unknown }) => {
+          told.push(context)
+          before()
+          if (find() !== context.version) throw new RecordChangedError()
+
+          return {}
+        },
+        delete: async () => {},
+      },
+    })
+
+    return { path, told }
+  }
+
+  test('hands update the version as find answered it, and a create none', async () => {
+    const { path, told } = guarded(() => opened)
+
+    expect(await save(path, '1', opened.toISOString(), { title: 'Mine' })).toBe('saved')
+    expect(told[0]!.version).toBe(opened)
+    expect(await save(path, null, null, { title: 'Mine' })).toBe('saved')
+    expect('version' in told[1]!).toBe(false)
+  })
+
+  test('is refused as changed when the write itself finds it so', async () => {
+    let now = opened
+    const { path } = guarded(
+      () => now,
+      () => (now = later),
+    )
+
+    expect(await save(path, '1', opened.toISOString(), { title: 'Mine' })).toMatchObject({
+      refusal: { changed: { version: later.toISOString() } },
+    })
+    // Told of it, they save over it: the write is handed the newer one.
+    expect(await save(path, '1', opened.toISOString(), { title: 'Mine', 'press-save-over': later.toISOString() })).toBe(
+      'saved',
+    )
+  })
+
+  test('says so when an update never matches: a column more exact than a Date', async () => {
+    const said = spyOn(console, 'error').mockImplementation(() => {})
+    const { path } = guarded(() => new Date(opened))
+
+    expect(await save(path, '1', opened.toISOString(), { title: 'Mine' })).toMatchObject({
+      serverError: expect.stringContaining('a Date holds only milliseconds'),
+    })
+    said.mockRestore()
   })
 
   test('counts by a number or a text as well, and by null until it was first saved', async () => {

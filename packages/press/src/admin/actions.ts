@@ -40,6 +40,7 @@ import {
   narrowedBy,
   opens,
   parse,
+  RecordChangedError,
   relatedIn,
   tellable,
   uploadSlot,
@@ -595,11 +596,17 @@ async function written(
       context,
     )
 
+  let writing = context
+
   // Asked again right before it is written: storing files and asking about
   // relations takes a while, and the record may have changed meanwhile.
   if (id !== null && resource.version) {
     try {
-      await mustBeUnchanged(ctx.panel, resource, (await saveable(resource, context, name, id))!, known)
+      const row = (await saveable(resource, context, name, id))!
+
+      await mustBeUnchanged(ctx.panel, resource, row, known)
+      // As find answered it: an update compares it with the column itself.
+      writing = { ...context, version: row[resource.version] }
     } catch (error) {
       await discard(stored)
 
@@ -608,7 +615,7 @@ async function written(
   }
 
   const row = await (
-    id === null ? resource.source.create(parsed.values, context) : resource.source.update(id, parsed.values, context)
+    id === null ? resource.source.create(parsed.values, context) : resource.source.update(id, parsed.values, writing)
   ).catch(async (error: unknown) => {
     // Written, and then something failed: the record names the files now,
     // so they stay. An edit is still told - its id is known; a new record's
@@ -622,6 +629,16 @@ async function written(
     // The source threw, or refused a field: the save did not
     // happen, and the files stored for it are taken back.
     await discard(stored)
+
+    if (id !== null && resource.version && error instanceof RecordChangedError) {
+      await mustBeUnchanged(ctx.panel, resource, (await saveable(resource, context, name, id))!, known)
+
+      // Still what it was, so no save would ever pass: most often a column
+      // that keeps microseconds, compared with a Date, which cannot.
+      throw new Error(
+        `[press] ${name}'s update said ${id} changed, and its ${resource.version} is what it was: context.version must equal the column exactly, and a Date holds only milliseconds`,
+      )
+    }
 
     throw error
   })

@@ -415,6 +415,8 @@ export interface Field {
    * stays offered, and saves, after its row stops matching.
    */
   only?: Record<string, string>
+  /** An action's relation whose `only` is a function of the row: its rows are asked for as the sheet opens. Set by press. */
+  ofRow?: true
   /** A select whose schema wants a number: its value is converted, as a number field's is. */
   numeric?: boolean
   /**
@@ -607,6 +609,8 @@ export interface ChoicesAsked {
   values: string[]
   /** Ids to offer whatever the search: what the control already holds and cannot name. */
   picked: string[]
+  /** The row an action's sheet was opened from, for a relation whose `only` is a function of it. */
+  row?: string
 }
 
 export type FetchChoices = (asked: ChoicesAsked) => Promise<{ data?: OfferedChoices }>
@@ -931,8 +935,12 @@ export interface RowAction<Row = any, Input = any> {
    * handed the values; a refusal is shown under its field.
    */
   input?: FormSchema
-  /** The input form's fields as the app says them, over what the schema said: a textarea, a label. */
-  fields?: Record<string, FieldOverride | undefined>
+  /**
+   * The input form's fields as the app says them, over what the schema said: a
+   * textarea, a label. A relation's `only` may be a function of the row:
+   * (invoice) => ({ customerId: invoice.customerId }) offers that customer's.
+   */
+  fields?: Record<string, RowFieldOverride<Row> | undefined>
   /**
    * Under the sheet's title, for this row: the message being replied to, the
    * order being refunded. A custom field in the form is handed it as `about`.
@@ -959,7 +967,7 @@ export interface RowAction<Row = any, Input = any> {
 
 /** The form an action with input asks: its schema's fields, with the app's overrides. */
 export function actionFields(action: Pick<RowAction, 'input' | 'fields'>): Field[] {
-  return action.input ? fieldsOf(action.input, action.fields ?? {}) : []
+  return action.input ? fieldsOf(action.input, (action.fields ?? {}) as Overrides) : []
 }
 
 /** An action of the whole resource, a button above its table: Sync now, Recount, Invite. */
@@ -1545,8 +1553,12 @@ export function defineResource<Row>() {
           )
       }
       // Drawn in a sheet, as a quick create is: nothing that needs a page.
-      if (input !== undefined)
-        sheetable(`${definition.name}'s ${kind} ${action.name}`, actionFields(action as RowAction))
+      if (input !== undefined) {
+        const drawn = actionFields(action as RowAction)
+
+        sheetable(`${definition.name}'s ${kind} ${action.name}`, drawn)
+        onRows(`${definition.name}'s ${kind} ${action.name}`, drawn, kind === 'row action')
+      }
     }
 
     const exported =
@@ -1878,7 +1890,7 @@ export type FieldOverride = Partial<
    * A relation's rows held to a fixed value, column to value: { status:
    * 'active' }. A record that already names another keeps it.
    */
-  only?: Record<string, string | number | boolean>
+  only?: Only
   /** Required always, never, or while a condition holds: { when: 'collection_method', is: 'send_invoice' }. */
   required?: boolean | Condition
   /** A bare value is labelled by humanizing it: 'in_stock' reads "In stock". */
@@ -1904,6 +1916,13 @@ export type FieldOverride = Partial<
    */
   data?: FieldData
 }
+
+/** A field of a row action's input: as any form's, and a relation's `only` may be a function of the row. */
+export type RowFieldOverride<Row = any> = Omit<FieldOverride, 'only'> & {
+  only?: Only | ((row: Row) => Only)
+}
+
+type Only = Record<string, string | number | boolean>
 
 /** Asked on the server as the form is drawn: the record, or null for a new one, and the visitor's tenant. */
 export type FieldData = (about: FieldDataAbout) => unknown
@@ -1937,15 +1956,36 @@ const storageOf = new WeakMap<Field, Storage>()
 /** A custom field's data, beside it for the same reason: a function does not cross. */
 const dataOf = new WeakMap<Field, FieldData>()
 
+/** A row action's `only`, where it is a function of the row, beside its field for the same reason. */
+const onlyOf = new WeakMap<Field, (row: unknown) => Only>()
+
+const texts = (only: Only): Record<string, string> =>
+  Object.fromEntries(Object.entries(only).map(([column, value]) => [column, String(value)]))
+
+/** An action's fields for the row it is run on: each `only` that is a function of it, asked. */
+export function fieldsOfRow(fields: Field[], row: unknown): Field[] {
+  return fields.map((field) => {
+    const only = onlyOf.get(field)
+
+    if (!only) return field
+
+    const { ofRow: _, ...rest } = field
+
+    return { ...rest, only: texts(only(row)) }
+  })
+}
+
 /** A copy of a field, found by whatever is kept beside the original. */
 export function carrying(from: Field, copy: Field): Field {
   const schemas = schemasOf.get(from)
   const storage = storageOf.get(from)
   const data = dataOf.get(from)
+  const only = onlyOf.get(from)
 
   if (schemas) schemasOf.set(copy, schemas)
   if (storage) storageOf.set(copy, storage)
   if (data) dataOf.set(copy, data)
+  if (only) onlyOf.set(copy, only)
 
   return copy
 }
@@ -2018,9 +2058,7 @@ function applied(override: FieldOverride | undefined): Partial<Field> {
   return {
     ...(override.relation ? { type: 'select' as FieldType } : {}),
     ...rest,
-    ...(only
-      ? { only: Object.fromEntries(Object.entries(only).map(([column, value]) => [column, String(value)])) }
-      : {}),
+    ...(typeof only === 'function' ? { ofRow: true as const } : only ? { only: texts(only) } : {}),
     // Boxes to tick are several, for a schema that cannot say so.
     ...(override.type === 'checkboxes' ? { multiple: true } : {}),
     // A secret is a write-only field drawn as one: never sent back, kept when left empty, never told.
@@ -2093,6 +2131,8 @@ function withSchemas(field: Field, override: FieldOverride | undefined): Field {
 
     dataOf.set(field, override.data)
   }
+
+  if (typeof override?.only === 'function') onlyOf.set(field, override.only)
 
   if (field.layout !== undefined && field.type !== 'custom') {
     throw new Error(`[press] layout: 'full' is for a custom field, and ${field.name} is a ${field.type} field`)
@@ -2851,7 +2891,7 @@ function connected(fields: Field[]): Field[] {
       }
     }
 
-    if (field.only && !field.relation)
+    if ((field.only || field.ofRow) && !field.relation)
       throw new Error(`[press] the field ${field.name} has only without a relation to narrow`)
 
     for (const name of Object.values(field.where ?? {})) {
@@ -3873,6 +3913,20 @@ export function quickable(name: string, fields: Field[]): void {
 }
 
 /** A row action's input, drawn in a sheet: without files, images or a full-screen field. */
+/** Refuse an `only` that is a function where there is no row to ask it of. */
+export function onRows(name: string, fields: Field[], own: boolean): void {
+  for (const field of fields) {
+    if (field.ofRow && !own)
+      throw new Error(
+        `[press] ${name}: ${field.name}'s only is a function of a row, which is for a field of a row action's input`,
+      )
+    if (field.ofRow && field.where)
+      throw new Error(`[press] ${name}: ${field.name} has where beside an only that is a function of the row; use one`)
+
+    for (const block of field.blocks ?? []) onRows(name, block.fields, false)
+  }
+}
+
 export function sheetable(name: string, fields: Field[]): void {
   const found = tooWide(fields)
 

@@ -12,6 +12,20 @@ import {
 export const holds = (row: Record<string, unknown>, only: Record<string, string> = {}): boolean =>
   Object.entries(only).every(([column, value]) => String(row[column] ?? '') === value)
 
+/** Refuse an `only` the related resource could not answer: its source is only ever given the filters it declares. */
+export function answersOnly(owner: string, field: Field, resources: Resource[]): void {
+  const other = resources.find((candidate) => candidate.name === field.relation)
+
+  if (!other || other.mode === 'client') return
+
+  for (const column of Object.keys(field.only ?? {})) {
+    if (!other.filters.some((filter) => filter.key === column && filter.type === 'select'))
+      throw new Error(
+        `[press] ${owner}'s ${field.name} offers only some ${other.name} by ${column}, so ${other.name} needs it as a filter: filters: ['${column}'], or { key: '${column}', type: 'select', options: [...] }`,
+      )
+  }
+}
+
 /** The ids a form's values name, by the resource they are of: here and inside blocks. */
 export function heldIn(fields: Field[], values: Record<string, unknown> | null): Map<string, string[]> {
   const held = new Map<string, string[]>()
@@ -61,12 +75,14 @@ export async function choicesOf(
   } = {},
 ): Promise<OfferedChoices> {
   const searchable = searchedBy(related)
+  const whole = related.mode === 'client'
   const page = await related.source.list(
     {
       dir: 'asc',
       page: 1,
       perPage: searchable ? OFFERED : null,
-      filters: { ...filters, ...only },
+      // One loaded whole declares no filters: its rows are narrowed here.
+      filters: whole ? {} : { ...filters, ...only },
       searchable: searchable ?? [],
       ...(searchable && q ? { q } : {}),
     },
@@ -79,7 +95,7 @@ export async function choicesOf(
     value: String(row[related.key]),
     label: String(row[related.title]),
   })
-  const options = page.rows.map(option)
+  const options = page.rows.filter((row) => !whole || (holds(row, filters) && holds(row, only))).map(option)
 
   if (!more && !q && Object.keys(only).length === 0) return { options, more }
 

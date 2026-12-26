@@ -20,6 +20,7 @@ export type {
   OfferedChoices,
   Filter,
   FieldOverride,
+  RowFieldOverride,
   FormSchema,
   FormSection,
   Format,

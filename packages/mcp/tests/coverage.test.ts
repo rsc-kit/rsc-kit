@@ -898,6 +898,11 @@ const FACTS: Fact[] = [
     guide: /`only` holds a relation to rows with a fixed value/,
   },
   {
+    fact: "a row action's relation offers only the rows that go with its row: only is a function of the row",
+    recipe: /may be a function of the row the sheet was opened from/,
+    guide: /`only` is then a function of the row/,
+  },
+  {
     fact: "a where-narrowed relation to a resource that pages on the server asks for its rows as the field changes, through the resource's declared filters",
     recipe: /must declare each where column as a filter/,
     guide: /asks for the matching rows each time a\s+field it follows changes/,

@@ -76,6 +76,8 @@ import {
   opens,
   quickable,
   limitedIn,
+  onRows,
+  relationsIn,
   relatedRows,
   actionFields,
   carrying,
@@ -107,7 +109,7 @@ import type {
   SummaryOf,
   Tenant,
 } from '../resource.js'
-import { choicesOf, heldIn, holds, narrowingOf, searchedBy } from './relations.js'
+import { answersOnly, choicesOf, heldIn, holds, narrowingOf, searchedBy } from './relations.js'
 import type { UploadActions } from '../uploads.js'
 import type { AdminTheme, NavItem, PanelUser, PluginsProps, TableProps, TableRowData } from './theme.js'
 import { format, merged, nouns } from './messages.js'
@@ -600,7 +602,8 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
 
   for (const resource of resources) {
     const columns = [...resource.columns, ...(resource.view?.columns ?? [])]
-    const named = [...resource.relations, ...columns.map((column) => column.relation)]
+    const asked = [...resource.rowActions, ...resource.resourceActions].flatMap((action) => actionFields(action))
+    const named = [...resource.relations, ...relationsIn(asked), ...columns.map((column) => column.relation)]
 
     for (const relation of named) {
       if (relation !== undefined && !names.includes(relation)) {
@@ -610,17 +613,8 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         throw new Error(`[press] ${resource.name} relates to ${relation}, which is one record of settings and no list`)
     }
 
-    // Asked of the related resource's source, which is only ever given the filters it declares.
-    for (const field of limitedIn(resource.fields)) {
-      const other = resources.find((candidate) => candidate.name === field.relation)!
-
-      for (const column of other.mode === 'client' ? [] : Object.keys(field.only!)) {
-        if (!other.filters.some((filter) => filter.key === column && filter.type === 'select'))
-          throw new Error(
-            `[press] ${resource.name}'s ${field.name} offers only some ${other.name} by ${column}, so ${other.name} needs it as a filter: filters: ['${column}'], or { key: '${column}', type: 'select', options: [...] }`,
-          )
-      }
-    }
+    onRows(resource.name, resource.fields, false)
+    for (const field of limitedIn([...resource.fields, ...asked])) answersOnly(resource.name, field, resources)
 
     for (const { resource: other } of resource.related) {
       if (!names.includes(other))
@@ -840,12 +834,19 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     )
     const fields = await Promise.all(
       (await withData(actionFields(action), { record: null, tenant: context.tenant })).map(async (field) =>
-        field.relation
+        // Which rows depends on the one the sheet is opened from, so they are asked for then.
+        field.ofRow
           ? {
               ...field,
-              ...((await searched(field, field.name)) ?? { options: await of(field) }),
+              options: [],
+              fetchChoices: actionChoices.bind(null, base, resource.name, kind, action.name, field.name),
             }
-          : field,
+          : field.relation
+            ? {
+                ...field,
+                ...((await searched(field, field.name)) ?? { options: await of(field) }),
+              }
+            : field,
       ),
     )
 

@@ -552,6 +552,7 @@ export function DataTable({
               ...(inputting.input?.description ? { description: inputting.input.description } : {}),
             }}
             values={inputting.input?.values ?? {}}
+            row={inputting.row}
             open={inputOpen}
             onOpenChange={setInputOpen}
           />

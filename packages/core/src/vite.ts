@@ -4161,6 +4161,46 @@ function topLevel(file: string): { body: AstNode[]; src: string } {
   return fresh
 }
 
+/** What the generated entries import from a page, a layout or a route.ts by name, when the file exports it. */
+const READ_BY_NAME = [
+  'metadata',
+  'generateMetadata',
+  'viewport',
+  'generateStaticParams',
+  'params',
+  'searchParams',
+  'refreshOn',
+  ...API_METHODS,
+]
+
+/** And those whose value is read, not only that they are there. */
+const READ_BY_VALUE = ['revalidate', 'prerender', 'crossOrigin', 'middleware']
+
+/**
+ * What the route table takes from a file of the tree, as one string to compare.
+ *
+ * The table and the entries are written in config(), once, so an export added
+ * to a page that was already there was not in them: a `params` schema checked
+ * nothing and `refreshOn` heard nothing until something else restarted the
+ * server. Null when the file cannot be read as it is, in the middle of an edit.
+ */
+function routeExports(file: string): string | null {
+  try {
+    const names = exportedNames(file)
+    const { body, src } = topLevel(file)
+
+    return JSON.stringify([
+      READ_BY_NAME.filter((name) => names.has(name)),
+      READ_BY_VALUE.map((name) => exportedConst(file, name)?.source ?? null),
+      // A guard the engine runs, or a list of names for the host.
+      /(?:^|\/)middleware\.\w+$/.test(file) && body.some((node) => node.type === 'ExportDefaultDeclaration'),
+      SECTION_FILE.test(file) && /\brefreshOn\b/.test(src),
+    ])
+  } catch {
+    return null
+  }
+}
+
 function exportedDeclarations(body: AstNode[]): AstNode[] {
   return body
     .filter((node) => node.type === 'ExportNamedDeclaration' && node.declaration)
@@ -10357,6 +10397,24 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
 
         server.watcher.on('add', restart)
         server.watcher.on('unlink', restart)
+
+        const known = new Map<string, string | null>()
+
+        for (const { absPath } of [...components.values(), ...apiRoutes.values()]) {
+          if (affectsRouting(absPath)) known.set(absPath, routeExports(absPath))
+        }
+
+        server.watcher.on('change', (file) => {
+          if (!/\.[jt]sx?$/.test(file) || !affectsRouting(file)) return
+
+          const now = routeExports(file)
+
+          if (now === null || now === known.get(file)) return
+
+          known.set(file, now)
+          server.config.logger.info(`[rsc-kit] what ${file.slice(sourceDir.length + 1)} exports changed — restarting`)
+          restartOnce(server)
+        })
 
         // An undeclared action, said as the dev server starts and each time a
         // "use server" file is saved - not first when the build fails or the

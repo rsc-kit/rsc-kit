@@ -23,7 +23,7 @@ import { memorySource } from '../src/memory'
 import { defineResource } from '../src/resource'
 import { panelAt } from '../src/admin/registry'
 import type { Tenancy } from '../src/admin/registry'
-import type { AdminTheme, SignInProps, SignUpProps, UserMenuProps } from '../src/admin/theme'
+import type { AdminTheme, ProfileProps, SignInProps, SignUpProps, UserMenuProps } from '../src/admin/theme'
 import { english } from '../src/admin/messages'
 import { theme as bare } from './theme'
 
@@ -34,6 +34,7 @@ const theme: AdminTheme = {
   SignUp: () => null,
   PasswordReset: () => null,
   Security: () => null,
+  Profile: () => null,
   ProviderIcon: () => null,
 }
 
@@ -52,7 +53,14 @@ const DOORS = [
 ]
 
 function makeAuth(
-  more: { twoFactor?: boolean; passkeys?: boolean; google?: boolean; signUp?: boolean; open?: boolean } = {},
+  more: {
+    twoFactor?: boolean
+    passkeys?: boolean
+    google?: boolean
+    signUp?: boolean
+    open?: boolean
+    changeEmail?: boolean
+  } = {},
 ) {
   return betterAuth({
     baseURL: 'http://panel.test',
@@ -64,6 +72,7 @@ function makeAuth(
       sendResetPassword: async ({ user, url }) => void sent.push({ email: user.email, url }),
       ...(more.signUp === false ? { disableSignUp: true } : {}),
     },
+    ...(more.changeEmail ? { user: { changeEmail: { enabled: true, updateEmailWithoutVerification: true } } } : {}),
     ...(more.google ? { socialProviders: { google: { clientId: 'dummy-id', clientSecret: 'dummy-secret' } } } : {}),
     logger: { disabled: true },
     plugins: [
@@ -77,9 +86,22 @@ function makeAuth(
 let panels = 0
 
 /** A panel signing in on its own betterAuth, at urls no other test's panel uses. */
-function setUp(options: { tenancy?: boolean; authorize?: () => boolean; twoFactor?: boolean; google?: boolean } = {}) {
+function setUp(
+  options: {
+    tenancy?: boolean
+    authorize?: () => boolean
+    twoFactor?: boolean
+    google?: boolean
+    profile?: boolean
+    changeEmail?: boolean
+  } = {},
+) {
   const n = ++panels
-  const auth = makeAuth({ twoFactor: options.twoFactor ?? true, google: options.google ?? true })
+  const auth = makeAuth({
+    twoFactor: options.twoFactor ?? true,
+    google: options.google ?? true,
+    changeEmail: options.changeEmail ?? false,
+  })
   const login = `/login${n}`
   const register = `/register${n}`
   const path = `/admin${n}`
@@ -101,6 +123,7 @@ function setUp(options: { tenancy?: boolean; authorize?: () => boolean; twoFacto
     resources: [],
     ...(options.authorize ? { authorize: options.authorize } : {}),
     ...(tenancy ? { tenancy } : {}),
+    ...(options.profile ? { profile: true } : {}),
     auth,
     login,
     register,
@@ -1286,5 +1309,150 @@ describe("a panel's auth is a betterAuth() instance", () => {
         resetPassword: true,
       }),
     ).toThrow(/give login too/)
+  })
+})
+
+describe('the profile page', () => {
+  const PASSWORD = 'correct-horse-battery'
+  const page = (setup: ReturnType<typeof setUp>, cookie = '') =>
+    visit(
+      `${setup.path}/profile`,
+      () =>
+        outcomeOf(async () => {
+          const drawn = (await body(
+            (setup.panel.Profile as (props: unknown) => ReactElement)({}),
+            'ProfileBody',
+          )) as ReactElement<{ children: ReactElement<ProfileProps> }>
+          const { user, email, password } = drawn.props.children.props
+
+          return { user, email, password: password !== undefined }
+        }),
+      cookie,
+    )
+  const signIn = (setup: ReturnType<typeof setUp>, email: string, password: string) =>
+    posted(() => actions.signInWithPassword(setup.login, form({ email, password })))
+
+  test('is the visitor, with a form for the password they have, and in their menu', async () => {
+    const setup = setUp({ profile: true })
+    const cookie = await registered(setup)
+
+    expect(await page(setup, cookie)).toEqual({
+      value: { user: { name: 'Ada', email: 'ada@press.test' }, email: false, password: true },
+    })
+
+    const shell = (setup.panel.Layout as (props: unknown) => ReactElement<{ user: ReactElement }>)({ children: null })
+    const menu = (await visit(setup.path, () => body(shell.props.user, 'User'), cookie)) as ReactElement<UserMenuProps>
+
+    expect(menu.props.profile).toEqual({ href: `${setup.path}/profile`, label: 'Profile' })
+  })
+
+  test('not asked for, it is a 404, not in the menu, and its actions are refused', async () => {
+    const setup = setUp()
+    const cookie = await registered(setup)
+
+    expect(await page(setup, cookie)).toEqual({ notFound: true })
+    expect(await visit(`${setup.path}/profile`, () => outcomeOf(() => setup.panel.middleware({})), cookie)).toEqual({
+      notFound: true,
+    })
+
+    for (const run of [
+      () => actions.updateProfile(setup.path, form({ name: 'Eve' })),
+      () => actions.changePassword(setup.path, form({ password: PASSWORD, newPassword: 'x', confirm: 'x' })),
+    ])
+      expect((await posted(run, cookie)).outcome).toHaveProperty('refused')
+  })
+
+  test('saves the name, and never an email Better Auth does not let change', async () => {
+    const setup = setUp({ profile: true })
+    const cookie = await registered(setup)
+    const { outcome, cookies } = await posted(
+      () => actions.updateProfile(setup.path, form({ name: ' Ada Lovelace ', email: 'eve@press.test' })),
+      cookie,
+    )
+
+    expect(outcome).toEqual({ to: `${setup.path}/profile` })
+    expect(await page(setup, jar(cookies, cookie))).toMatchObject({
+      value: { user: { name: 'Ada Lovelace', email: 'ada@press.test' } },
+    })
+    expect((await posted(() => actions.updateProfile(setup.path, form({ name: ' ' })), cookie)).outcome).toEqual({
+      errors: { name: [english.required] },
+    })
+  })
+
+  test('with changeEmail on, a new email is asked of Better Auth, and the same one is not', async () => {
+    const setup = setUp({ profile: true, changeEmail: true })
+    const cookie = await registered(setup)
+
+    expect(await page(setup, cookie)).toMatchObject({ value: { email: true } })
+
+    const same = await posted(
+      () => actions.updateProfile(setup.path, form({ name: 'Ada', email: 'ADA@press.test' })),
+      cookie,
+    )
+
+    expect(same.outcome).toEqual({ to: `${setup.path}/profile` })
+
+    const wrong = await posted(() => actions.updateProfile(setup.path, form({ name: 'Ada', email: 'ada' })), cookie)
+
+    expect(wrong.outcome).toEqual({ errors: { email: [english.invalidEmail] } })
+
+    const moved = await posted(
+      () => actions.updateProfile(setup.path, form({ name: 'Ada', email: 'countess@press.test' })),
+      cookie,
+    )
+
+    expect(moved.outcome).toEqual({ to: `${setup.path}/profile` })
+    expect((await signIn(setup, 'countess@press.test', PASSWORD)).outcome).toEqual({ to: setup.path })
+  })
+
+  test('changes the password for one who knows it, and signs the other sessions out', async () => {
+    const setup = setUp({ profile: true, twoFactor: false })
+    const cookie = await registered(setup)
+    const elsewhere = jar((await signIn(setup, 'ada@press.test', PASSWORD)).cookies)
+    const change = (fields: Record<string, string>) =>
+      posted(() => actions.changePassword(setup.path, form(fields)), cookie)
+
+    expect(
+      (await change({ password: 'not-it-at-all', newPassword: 'new-horse', confirm: 'new-horse' })).outcome,
+    ).toEqual({ errors: { password: [english.wrongCredentials] } })
+    expect((await change({ password: PASSWORD, newPassword: 'short', confirm: 'short' })).outcome).toEqual({
+      errors: { newPassword: [english.passwordTooShort] },
+    })
+    expect((await change({ password: PASSWORD, newPassword: 'new-horse', confirm: 'other' })).outcome).toEqual({
+      errors: { confirm: [english.passwordsDiffer] },
+    })
+
+    const { outcome, cookies } = await change({ password: PASSWORD, newPassword: 'new-horse', confirm: 'new-horse' })
+
+    expect(outcome).toEqual({ to: `${setup.path}/profile` })
+    // Still signed in here, on a new session; the other browser is not.
+    expect(await page(setup, jar(cookies, cookie))).toHaveProperty('value')
+    expect(await page(setup, elsewhere)).not.toHaveProperty('value')
+    expect((await signIn(setup, 'ada@press.test', 'new-horse')).outcome).toEqual({ to: setup.path })
+  })
+
+  test('needs auth, a theme that draws it, and its url', () => {
+    const people = defineResource<{ id: number; name: string }>()({
+      name: 'profile',
+      key: 'id',
+      title: 'name',
+      source: memorySource([], 'id', (id, values: { name: string }) => ({ id, ...values })),
+      table: (col) => [col.text('name')],
+      form: z.object({ name: z.string() }),
+    })
+
+    expect(() => definePanel({ theme, path: '/profile-alone', resources: [], profile: true })).toThrow(/give auth too/)
+    expect(() =>
+      definePanel({ theme, path: '/profile-named', resources: [people], auth: makeAuth(), profile: true }),
+    ).toThrow(/no resource may be named profile/)
+    expect(() =>
+      definePanel({
+        theme: { ...theme, Profile: undefined } as never,
+        path: '/profile-undrawn',
+        resources: [],
+        auth: makeAuth(),
+        profile: true,
+      }),
+    ).toThrow(/Profile/)
   })
 })

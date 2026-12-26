@@ -5,7 +5,7 @@ import { Glob } from 'bun'
 const root = `${import.meta.dir}/..`
 
 const drawing =
-  /^(import|export) .*from '((\.\.?\/)+shadcn\/|(lucide-react|@base-ui\/react|sonner|class-variance-authority|cn)')/
+  /^(import|export) .*from '((\.\.?\/)+shadcn\/|(lucide-react|@base-ui\/react|class-variance-authority|cn)')/
 
 describe('the core, the panel, the forms and the pages draw nothing', () => {
   test('neither imports the shadcn theme or what it draws with', async () => {

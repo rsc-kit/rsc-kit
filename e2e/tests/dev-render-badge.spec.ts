@@ -33,7 +33,7 @@ test('the badge says a page that reads nothing is stored whole, and names the co
   await expect(badge(page).locator('.reasons')).toHaveText(/reads nothing a build cannot answer/)
   await expect(badge(page).locator('.file')).toHaveText('/badge → app/badge/page')
 
-  // Fixed to the corner, out of the page's flow.
+  // Fixed to the bottom edge, out of the page's flow.
   expect(await badge(page).evaluate((el) => getComputedStyle(el).position)).toBe('fixed')
 
   await page.locator('a[href="/badge/visitor"]').click()

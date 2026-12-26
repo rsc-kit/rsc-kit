@@ -36,13 +36,14 @@ import * as d from './database.js'
 import { setUpShadcn } from './shadcn.js'
 import { createFromKit, resolveKit } from './kit.js'
 import { STARTER_ICONS } from './icons.js'
+import { ADMIN_EMAIL, pressFiles, pressFlags } from './press.js'
 
 // Same treatment as a refusal from write(): a bad flag is a decision this tool
 // made, and it happens before the try/catch below because the flags are what
 // everything else is built from.
 const flags = (() => {
   try {
-    return parseArgs(argv.slice(2))
+    return pressFlags(parseArgs(argv.slice(2)))
   } catch (error) {
     stdout.write(`\n${bold('Cannot scaffold here.')}\n  ${(error as Error).message}\n\n`)
     exit(1)
@@ -146,6 +147,8 @@ if (options.git) {
 
 let installed = false
 let migrated = false
+// The panel's first admin, made up here and shown once: nothing is written down.
+let password: string | undefined
 
 if (options.install) {
   stdout.write(`\n${dim('Installing dependencies…')}\n`)
@@ -174,6 +177,16 @@ if (options.install) {
 // thing to fall behind both.
 if (installed && d.hasDatabase(options)) {
   migrated = run(options.host === 'node' ? 'npm' : 'bun', ['run', 'db:generate'], options.dir)
+}
+
+if (migrated && options.press) {
+  const made = randomBytes(9).toString('base64url')
+  const seeded = run(options.host === 'node' ? 'npm' : 'bun', ['run', 'db:seed'], options.dir, {
+    ADMIN_EMAIL,
+    ADMIN_PASSWORD: made,
+  })
+
+  if (seeded) password = made
 }
 
 if (options.shadcn)
@@ -214,6 +227,7 @@ async function collect(): Promise<Options> {
       shadcn: flags.shadcn ?? false,
       db: flags.db ?? 'none',
       auth: flags.auth ?? false,
+      press: flags.press ?? false,
       sourceDir: flags.sourceDir ?? 'src',
       install: flags.install ?? true,
       git: flags.git ?? true,
@@ -314,19 +328,24 @@ function write(o: Options): void {
     ['tsconfig.json', t.tsconfig(o)],
     ['vite.config.ts', t.viteConfig(o)],
     ['.gitignore', t.gitignore(o)],
-    ['README.md', t.readme(o)],
     // Between markers, stamped: `rsc-kit agents` can bring it up to date.
     ['AGENTS.md', agentsSection(agentsOptions(o))],
     // The client every action and query is built from, so the check is there
     // before the first.
     [`${o.sourceDir}/lib/action-client.ts`, t.actionClient(o)],
     ['.mcp.json', t.mcp(o)],
-    [`${o.sourceDir}/app/layout.tsx`, t.layout(o)],
-    [`${o.sourceDir}/app/page.tsx`, t.page(o)],
-    [`${o.sourceDir}/app/welcome.css`, t.welcomeStyles],
-    [`${o.sourceDir}/components/Counter.tsx`, t.counter(o)],
     ['tests/app.test.ts', t.smokeTest(o)],
   ]
+
+  if (!o.press) {
+    files.push(
+      ['README.md', t.readme(o)],
+      [`${o.sourceDir}/app/layout.tsx`, t.layout(o)],
+      [`${o.sourceDir}/app/page.tsx`, t.page(o)],
+      [`${o.sourceDir}/app/welcome.css`, t.welcomeStyles],
+      [`${o.sourceDir}/components/Counter.tsx`, t.counter(o)],
+    )
+  }
 
   // Bun's test runner reads the real server-only package, which throws on
   // import; a preload stubs it so an action file that carries the line is
@@ -335,7 +354,7 @@ function write(o: Options): void {
     files.push(['bunfig.toml', t.bunfig])
     files.push(['tests/preload.ts', t.testPreload])
   }
-  if (o.tailwind) files.push([`${o.sourceDir}/app/styles.css`, t.styles])
+  if (o.tailwind && !o.press) files.push([`${o.sourceDir}/app/styles.css`, t.styles])
   if (o.env) {
     files.push([`${o.sourceDir}/env.ts`, t.env(o)])
   }
@@ -360,6 +379,8 @@ function write(o: Options): void {
     files.push([`${o.sourceDir}/app/offline/page.tsx`, t.offlinePage])
     for (const [name, bytes] of Object.entries(STARTER_ICONS)) files.push([`${o.sourceDir}/app/${name}`, bytes()])
   }
+  if (o.press) files.push(...pressFiles(o))
+
   const replaced: string[] = []
 
   for (const [path, contents] of files) {
@@ -405,8 +426,8 @@ function write(o: Options): void {
   }
 }
 
-function run(command: string, args: string[], cwd: string): boolean {
-  const result = runTool(command, args, { cwd, stdio: 'inherit' })
+function run(command: string, args: string[], cwd: string, env: Record<string, string> = {}): boolean {
+  const result = runTool(command, args, { cwd, stdio: 'inherit', env: { ...process.env, ...env } })
 
   return result.status === 0
 }
@@ -418,6 +439,7 @@ function report(o: Options): void {
     ...(o.install ? [] : [o.host === 'node' ? 'npm install' : 'bun install']),
     ...(d.hasDatabase(o) && !migrated ? [`${pm} db:generate`] : []),
     ...(o.db === 'postgres' ? [`${pm} db:migrate`] : []),
+    ...(o.press && !password ? [`${pm} db:seed`] : []),
     // dev first: it is what someone wants next, and it needs no build.
     `${pm} dev`,
     `${pm} build`,
@@ -435,7 +457,15 @@ function report(o: Options): void {
     stdout.write(`${bold('Postgres.')} DATABASE_URL in .env names the database; create it before db:migrate.\n\n`)
   }
 
-  if (o.auth) {
+  if (o.press) {
+    stdout.write(
+      `${bold('The admin panel')} is at ${cyan('http://localhost:5173/admin')} once dev runs.\n` +
+        (password
+          ? `  Email     ${ADMIN_EMAIL}\n  Password  ${password}\n` +
+            dim('  Shown once. Change it in the panel, under Profile.\n\n')
+          : dim('  db:seed adds the sample data and an admin, and shows the password.\n\n')),
+    )
+  } else if (o.auth) {
     stdout.write(
       `${bold('Better Auth')} is set up in ${o.sourceDir}/lib/auth.ts. There are no login pages yet:\n` +
         dim(

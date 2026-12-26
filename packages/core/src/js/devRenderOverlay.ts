@@ -7,6 +7,9 @@
  * devRenders.ts, which notes what each render read; this asks it about the
  * url on screen, once on load and again after every client navigation.
  *
+ * In the middle of the bottom edge: toasts, chat buttons and a sidebar's user
+ * menu are in the corners.
+ *
  * In a shadow root, so neither the app's styles nor its fixed-position UI
  * reach in, and below Vite's error overlay, which covers it when it opens.
  * Styled through a constructed stylesheet, which a Content-Security-Policy
@@ -20,7 +23,7 @@ const ENDPOINT = '/_rsc/dev/render'
 const OPEN_KEY = 'rsc-kit:dev-render-open'
 
 const CSS = `
-:host { all: initial; position: fixed; right: 12px; bottom: 12px; z-index: 99998; }
+:host { all: initial; position: fixed; left: 50%; translate: -50%; bottom: 12px; z-index: 99998; }
 .badge { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: #e5e7eb; background: #111827;
   border: 1px solid #374151; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.3); max-width: min(420px, calc(100vw - 24px)); }
 .head { display: flex; align-items: center; justify-content: space-between; }

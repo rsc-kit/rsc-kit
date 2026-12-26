@@ -2,7 +2,7 @@
 
 import { askToLeave } from '@rsc-kit/core/unsaved-changes'
 import Link from '@rsc-kit/core/Link'
-import { ChevronsUpDown, LogOut, ShieldCheck } from 'lucide-react'
+import { ChevronsUpDown, LogOut, ShieldCheck, UserRound } from 'lucide-react'
 import type { PanelUser, UserMenuProps } from '../admin/theme.js'
 import { Avatar, AvatarFallback, AvatarImage } from './components/ui/avatar.js'
 import {
@@ -42,7 +42,7 @@ function Who({ user }: { user: PanelUser }) {
 }
 
 /** The sidebar's footer: who is signed in, and a way out when the app gave one. */
-export function UserMenu({ user, signOut, security, messages }: UserMenuProps) {
+export function UserMenu({ user, signOut, profile, security, messages }: UserMenuProps) {
   const { isMobile } = useSidebar()
 
   return (
@@ -75,14 +75,18 @@ export function UserMenu({ user, signOut, security, messages }: UserMenuProps) {
                 </div>
               </DropdownMenuLabel>
             </DropdownMenuGroup>
+            {(profile || security) && <DropdownMenuSeparator />}
+            {profile && (
+              <DropdownMenuItem render={<Link href={profile.href as never} />}>
+                <UserRound />
+                {profile.label}
+              </DropdownMenuItem>
+            )}
             {security && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem render={<Link href={security.href as never} />}>
-                  <ShieldCheck />
-                  {security.label}
-                </DropdownMenuItem>
-              </>
+              <DropdownMenuItem render={<Link href={security.href as never} />}>
+                <ShieldCheck />
+                {security.label}
+              </DropdownMenuItem>
             )}
             {signOut && (
               <>

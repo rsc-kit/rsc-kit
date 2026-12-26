@@ -1,12 +1,12 @@
 'use client'
 
 import { useFlash } from '@rsc-kit/core/useFlash'
-import { toast } from 'sonner'
-import { Toaster } from './components/ui/sonner.js'
+import { toast, Toaster } from './components/ui/toast.js'
+import { useMessages } from './messages.js'
 
 /** Each message a save or delete flashed, as a toast: "Product saved." on the list the save lands on. */
 export function FlashToasts() {
-  useFlash(({ message, kind }) => toast[kind](message))
+  useFlash(({ message, kind }) => toast(message, kind))
 
-  return <Toaster position="bottom-right" />
+  return <Toaster closeLabel={useMessages().close} />
 }

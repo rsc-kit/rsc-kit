@@ -1420,6 +1420,16 @@ const FACTS: Fact[] = [
     recipe: /error is always an Error/,
     guide: /always an `Error`, so there is nothing to cast/,
   },
+  {
+    fact: 'create-rsc-kit --press starts a finished admin app',
+    recipe: /--press is a FINISHED ADMIN APP/,
+    guide: /bun create rsc-kit@latest my-admin --press/,
+  },
+  {
+    fact: "a panel's profile page needs profile: true, and its email stays read-only until Better Auth allows changing it",
+    recipe: /panel\.Profile[\s\S]*changeEmail: \{ enabled: true \}/,
+    guide: /`profile: true` adds a page[\s\S]*changeEmail: \{ enabled: true \}/,
+  },
 ]
 
 describe('what agents are told', () => {

@@ -8,10 +8,11 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import Form from '@rsc-kit/core/form'
 import Link from '@rsc-kit/core/Link'
-import { Fingerprint, KeyRound, Trash2 } from 'lucide-react'
+import { Fingerprint, KeyRound, Trash2, UserRound } from 'lucide-react'
 import type {
   PasskeyAnswer,
   PasswordResetProps,
+  ProfileProps,
   ProviderButton,
   SecurityProps,
   SignInPageProps,
@@ -24,6 +25,7 @@ import type { Messages } from '../admin/messages.js'
 import { Badge } from './components/ui/badge.js'
 import { Button } from './components/ui/button.js'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './components/ui/card.js'
+import { CodeInput } from './components/ui/code-input.js'
 import { Checkbox } from './components/ui/checkbox.js'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSeparator } from './components/ui/field.js'
 import { Input } from './components/ui/input.js'
@@ -43,9 +45,10 @@ function TextField({
   autoComplete,
   hint,
   aside,
-  inputMode,
   placeholder,
   show,
+  value,
+  readOnly,
 }: {
   name: string
   label: string
@@ -54,9 +57,10 @@ function TextField({
   autoComplete?: string
   hint?: ReactNode
   aside?: ReactNode
-  inputMode?: 'numeric' | 'text'
   placeholder?: string
   show?: string
+  value?: string | undefined
+  readOnly?: boolean
 }) {
   const id = `auth-${name}`
   const said = error(name)
@@ -66,6 +70,8 @@ function TextField({
     required: true,
     ...(autoComplete ? { autoComplete } : {}),
     ...(placeholder ? { placeholder } : {}),
+    ...(value === undefined ? {} : { defaultValue: value }),
+    ...(readOnly ? { readOnly } : {}),
     'aria-invalid': !!said || undefined,
   }
 
@@ -78,9 +84,22 @@ function TextField({
       {type === 'password' ? (
         <PasswordInput {...control} toggleLabel={show ?? english.showPassword} />
       ) : (
-        <Input {...control} type={type} {...(inputMode ? { inputMode } : {})} />
+        <Input {...control} type={type} />
       )}
       {said ? <FieldError>{said}</FieldError> : hint && <FieldDescription>{hint}</FieldDescription>}
+    </Field>
+  )
+}
+
+/** An authenticator app's code: six digits, a box each. */
+function CodeField({ label, error, hint }: { label: string; error: ErrorOf; hint: string }) {
+  const said = error('code')
+
+  return (
+    <Field data-invalid={!!said || undefined}>
+      <FieldLabel htmlFor="auth-code">{label}</FieldLabel>
+      <CodeInput id="auth-code" name="code" length={6} label={label} aria-invalid={said ? true : undefined} />
+      {said ? <FieldError>{said}</FieldError> : <FieldDescription>{hint}</FieldDescription>}
     </Field>
   )
 }
@@ -319,15 +338,17 @@ export function TwoFactorChallenge({ to, action, restart, messages }: TwoFactorC
           <FieldGroup>
             <Hidden name="to" value={to} />
             <input type="hidden" name="method" value={recovery ? 'recovery' : 'totp'} />
-            <TextField
-              key={recovery ? 'recovery' : 'totp'}
-              name="code"
-              label={recovery ? messages.recoveryCode : messages.code}
-              autoComplete="one-time-code"
-              {...(recovery ? {} : { inputMode: 'numeric' as const })}
-              error={error}
-              hint={recovery ? messages.recoveryDescription : messages.twoFactorDescription}
-            />
+            {recovery ? (
+              <TextField
+                name="code"
+                label={messages.recoveryCode}
+                autoComplete="off"
+                error={error}
+                hint={messages.recoveryDescription}
+              />
+            ) : (
+              <CodeField label={messages.code} error={error} hint={messages.twoFactorDescription} />
+            )}
             <Tick name="trust" label={messages.trustDevice} />
             <Refused said={refusedIn(messages, formError, formRetryAfter)} />
             <Button type="submit" className="w-full" disabled={pending}>
@@ -550,14 +571,7 @@ function TwoFactorCard({
               {({ pending, error }) => (
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                   <div className="flex-1">
-                    <TextField
-                      name="code"
-                      label={messages.code}
-                      autoComplete="one-time-code"
-                      inputMode="numeric"
-                      error={error}
-                      hint={messages.confirmSetup}
-                    />
+                    <CodeField label={messages.code} error={error} hint={messages.confirmSetup} />
                   </div>
                   <Button type="submit" disabled={pending}>
                     {pending ? messages.verifying : messages.verify}
@@ -677,5 +691,97 @@ export function Security({ twoFactor, passkeys, messages }: SecurityProps) {
       {twoFactor && <TwoFactorCard twoFactor={twoFactor} messages={messages} />}
       {passkeys && <PasskeysCard passkeys={passkeys} messages={messages} />}
     </div>
+  )
+}
+
+/** The visitor's own name and email, and their password in a card and a form of its own. */
+export function Profile({ user, save, email, password, messages }: ProfileProps) {
+  return (
+    <div className="grid max-w-2xl gap-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <UserRound className="size-4" />
+            {messages.profileDetails}
+          </CardTitle>
+          <CardDescription>{messages.profileDetailsDescription}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Form action={save}>
+            {({ pending, error, formError, formRetryAfter }) => (
+              <FieldGroup>
+                <TextField name="name" label={messages.name} autoComplete="name" value={user.name} error={error} />
+                <TextField
+                  name="email"
+                  type="email"
+                  label={messages.email}
+                  autoComplete="email"
+                  value={user.email ?? ''}
+                  error={error}
+                  {...(email ? {} : { readOnly: true, hint: messages.emailNotYours })}
+                />
+                <Refused said={refusedIn(messages, formError, formRetryAfter)} />
+                <Button type="submit" className="w-fit" disabled={pending}>
+                  {pending ? messages.saving : messages.saveChanges}
+                </Button>
+              </FieldGroup>
+            )}
+          </Form>
+        </CardContent>
+      </Card>
+      {password && <PasswordCard action={password} email={user.email} messages={messages} />}
+    </div>
+  )
+}
+
+function PasswordCard({ action, email, messages }: { action: Posted; email: string | undefined; messages: Messages }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <KeyRound className="size-4" />
+          {messages.changePassword}
+        </CardTitle>
+        <CardDescription>{messages.changePasswordDescription}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Form action={action}>
+          {({ pending, error, formError, formRetryAfter }) => (
+            <FieldGroup>
+              {/* Whose password it is, for a password manager to update the right one. */}
+              {email && <input type="text" autoComplete="username" value={email} readOnly hidden />}
+              <TextField
+                name="password"
+                type="password"
+                show={messages.showPassword}
+                label={messages.currentPassword}
+                autoComplete="current-password"
+                error={error}
+              />
+              <TextField
+                name="newPassword"
+                type="password"
+                show={messages.showPassword}
+                label={messages.newPassword}
+                autoComplete="new-password"
+                error={error}
+              />
+              <TextField
+                name="confirm"
+                type="password"
+                show={messages.showPassword}
+                label={messages.confirmPassword}
+                autoComplete="new-password"
+                error={error}
+              />
+              <Refused said={refusedIn(messages, formError, formRetryAfter)} />
+              <Button type="submit" className="w-fit" disabled={pending}>
+                {pending ? messages.saving : messages.changePassword}
+              </Button>
+            </FieldGroup>
+          )}
+        </Form>
+      </CardContent>
+    </Card>
   )
 }

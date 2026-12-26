@@ -96,6 +96,7 @@ export const panel = definePanel({
   auth,
   register: true,
   resetPassword: true,
+  profile: true,
 })
 ```
 
@@ -103,10 +104,11 @@ export const panel = definePanel({
 src/app/admin/(auth)/register/page.tsx         export default panel.Register
 src/app/admin/(auth)/reset-password/page.tsx   export default panel.ResetPassword
 src/app/admin/(panel)/security/page.tsx        export default panel.Security
+src/app/admin/(panel)/profile/page.tsx         export default panel.Profile
 ```
 
 `login` is on unless it is `false`, for a panel that only turns visitors away;
-the other two are off until you give them. `true` is `<path>/login`, `<path>/register` and
+`register` and `resetPassword` are off until you give them. `true` is `<path>/login`, `<path>/register` and
 `<path>/reset-password`; a path mounts it anywhere else instead, for an app
 whose sign-in is the whole site's rather than the panel's:
 
@@ -122,7 +124,26 @@ src/app/(auth)/register/page.tsx  export default panel.Register
 
 A panel whose path has a segment, `/[team]/admin`, has no one url under it to
 sign in at, and is given paths. A page at a url the panel already has - its
-dashboard, a resource, `security` - throws when the panel is defined.
+dashboard, a resource, `security`, `profile` - throws when the panel is defined.
+
+### Your own name and password
+
+`profile: true` adds a page where whoever is signed in changes their own name
+and password, and a link to it in the user menu. Mount it inside the panel, as
+above. Without `profile` the page is a 404 and its actions are refused.
+
+Changing the password asks for the current one and signs them out everywhere
+else. Someone who only signs in with a provider has no password, so they don't
+see that part.
+
+The email is shown but can't be edited until Better Auth allows it:
+
+```ts title="src/lib/auth.ts"
+export const auth = betterAuth({
+  // …
+  user: { changeEmail: { enabled: true } },
+})
+```
 
 ### Only for visitors, or only for the signed in
 
@@ -400,9 +421,9 @@ too, as one made on the register page does.
 buttons, then the form. To change the card and keep the forms, give the theme a
 `SignInPage` of your own - see [The sign-in card](/guides/admin/themes/#the-sign-in-card).
 
-A theme of your own draws the forms as five optional
-components, `SignIn`, `TwoFactorChallenge`, `SignUp`, `PasswordReset` and
-`Security`, each handed its actions already bound and the panel's words - see
+A theme of your own draws the forms as six optional
+components, `SignIn`, `TwoFactorChallenge`, `SignUp`, `PasswordReset`,
+`Security` and `Profile`, each handed its actions already bound and the panel's words - see
 [Themes](/guides/admin/themes/). A panel with sign-in pages and a theme without
 them throws when it is defined. Every message is in the panel's
 [messages](/guides/admin/translating/), so they translate with the rest.

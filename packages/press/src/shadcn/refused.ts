@@ -1,6 +1,6 @@
 'use client'
 
-import { toast } from 'sonner'
+import { toast } from './components/ui/toast.js'
 
 /**
  * An action's refusal, shown as an error toast - "Take it off that page
@@ -13,7 +13,7 @@ export function told(result: unknown): boolean {
   const said =
     answer?.serverError ?? Object.values(answer?.validationErrors ?? {}).find((messages) => messages?.length)?.[0]
 
-  if (said) toast.error(said)
+  if (said) toast(said, 'error')
 
   return !said
 }

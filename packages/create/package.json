@@ -7,7 +7,8 @@
     "create-rsc-kit": "dist/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "press"
   ],
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json && chmod +x dist/index.js",

@@ -145,7 +145,8 @@ Four things are yours to set up:
   origin, so the bucket's CORS rules must allow your site's origin, the
   method, and any header you signed.
 - **A [Content-Security-Policy](/guides/content-security-policy/)** names the
-  bucket in `connect-src`, if you have one.
+  bucket in `connect-src`, if you have one. An image chosen but not yet saved
+  is previewed from a `blob:` url, so add `blob:` to `img-src` too.
 - **`RSC_SIGNING_SECRET` is set** in production. Press signs the key it hands
   the browser, so a form can only claim a file that was uploaded to that field,
   by that form, in that tenant, in the last day.

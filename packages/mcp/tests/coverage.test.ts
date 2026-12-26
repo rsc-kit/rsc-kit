@@ -56,6 +56,11 @@ const FACTS: Fact[] = [
     guide: /Nothing is offered until it says so[\s\S]*Guard the address too/,
   },
   {
+    fact: 'an MCP tool is marked destructive as a hint: the AI app may run it unasked, so what cannot be undone answers with a link to a page instead',
+    recipe: /are HINTS: the AI app may run a DELETE without asking anyone/,
+    guide: /offer a tool that changes nothing and\s+answers with a link/,
+  },
+  {
     fact: 'after an rsc-kit upgrade the dev server rewrites the rsc-kit section of AGENTS.md; own rules go outside its markers',
     recipe: /rewritten by the dev server after an rsc-kit upgrade[\s\S]*OUTSIDE the markers/,
     guide: /After you upgrade rsc-kit, the next `dev` updates the file[\s\S]*Write your own rules outside it/,

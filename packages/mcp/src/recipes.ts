@@ -2682,7 +2682,10 @@ write. A query with .args() cannot be a tool. Query files must be in the source 
 Option: { path, name, version, instructions }.
 
 A call is a request to the app with the caller's headers: the route's middleware.ts,
-schemas and rate limit apply, and a query runs its client's steps. Guard the
+schemas and rate limit apply, and a query runs its client's steps. readOnlyHint
+and destructiveHint are HINTS: the AI app may run a DELETE without asking anyone.
+For what cannot be undone, offer a GET that changes nothing and answers with a
+link to a page of the app where the signed-in person presses the button. Guard the
 address too, in src/app/mcp/middleware.ts (a Bearer key: refuse(msg, undefined,
 { status: 401 })). OAuth sign-in needs an authorization server, which rsc-kit does
 not include (Better Auth's MCP plugin is one); set WWW-Authenticate with

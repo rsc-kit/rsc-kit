@@ -24,6 +24,7 @@ beforeAll(async () => {
 
       if (request.url === '/hop') return response.writeHead(302, { location: '/ok' }).end()
       if (request.url === '/loop') return response.writeHead(302, { location: '/loop' }).end()
+      if (request.url === '/nowhere') return response.writeHead(302, { location: 'http://' }).end()
       if (request.url === '/inside') return response.writeHead(302, { location: 'http://private.test/' }).end()
       if (request.url === '/away') {
         return response.writeHead(302, { location: `http://other.test:${new URL(origin).port}/ok` }).end()
@@ -160,6 +161,13 @@ describe('fetching', () => {
   test('a url the rules refuse is never looked up', async () => {
     await expect(fetchPublic('https://127.0.0.1/')).rejects.toMatchObject({ code: 'address' })
     await expect(fetchPublic('http://example.com/')).rejects.toMatchObject({ code: 'address' })
+  })
+
+  test('something that is not a url is refused as any other address, a redirect to one too', async () => {
+    for (const address of ['not an address', '', 'https://'])
+      await expect(fetchPublic(address)).rejects.toMatchObject({ name: 'FetchPublicError', code: 'address' })
+
+    await expect(get('/nowhere')).rejects.toMatchObject({ code: 'address' })
   })
 
   test('follows a redirect, checking where each leads', async () => {

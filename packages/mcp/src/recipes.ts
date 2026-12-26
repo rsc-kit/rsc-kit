@@ -3284,6 +3284,7 @@ export const products = defineResource<Product>()({
   fields: { description: { type: 'textarea', description: 'Help text' } },
   // fields: { amount: { type: 'money', currency: 'USD' | { field: 'currency' }, minorUnits: true } } - 12.34 typed, 1234 saved; schema limits in cents; NEVER convert cents in the source
   // form: metadata: z.record(z.string(), z.string()) - a keyvalue field on its own: rows of a name and a value, saved as the object; {} with none
+  // deleteConfirm: 'Its prices are deleted too.',  // under the delete question, one row or ticked rows
   perPage: 10,
 })
 \`\`\`
@@ -4225,6 +4226,12 @@ the field as "path: message". layout: 'full' opens it over the whole screen
 from a button (drawn only once opened). The stored value is in the server-sent
 form, so a no-JS save keeps it; an edit that does not post the field keeps it.
 Size is capped by rscKit({ maxActionBody }), 8 MB by default.
+DATA FROM THE SERVER for that component (tax rates, plans): fields: { taxRateId:
+{ type: 'custom', component, data: ({ record, tenant }) => activeRates(tenant.id) } }
+- asked on the server each time the form is drawn, handed over as the data prop
+(CustomFieldProps<Value, Data>). The answer is sent to the browser: return only
+what it shows. record is null on a new one and in a row action's form. Do NOT
+fetch from the component in an effect, or export an action for it.
 READING THE REST OF THE FORM: a custom field's values prop - the form's other
 values as the visitor types, read as the save reads them (numbers, toggles,
 list rows as arrays, hidden fields left out); what the form opened with until

@@ -370,6 +370,7 @@ nearer the cause.
 | `record` | The key of the record being edited, `null` on a create page - what an upload inside the editor files its pictures under. |
 | `values` | The rest of the form as the visitor fills it in. [Reading the rest of the form](#reading-the-rest-of-the-form). |
 | `about` | What the form is about, where it says: a row action's `describe`, for the row it runs on. `null` elsewhere. [Asking for input first](/guides/admin/tables/#asking-for-input-first). |
+| `data` | What the field's `data` answered on the server. [What it needs from the server](#what-it-needs-from-the-server). |
 | `upload` | Sends a file to the field's `storage` and answers `{ url }`. [Uploads inside a custom field](/guides/admin/uploads/#uploads-inside-a-custom-field). |
 
 `layout: 'full'` is for an editor that needs the room: the form shows a button,
@@ -383,6 +384,38 @@ that did not post the field at all keeps it too, as a write-only field does.
 
 A value is limited by the size of the whole post: 8 MB by default, and
 `rscKit({ maxActionBody })` says more.
+
+### What it needs from the server
+
+A price editor needs the tax rates, a plan picker the plans. Say what to load
+with `data`, and the component is handed the answer:
+
+```ts
+fields: {
+  taxRateId: {
+    type: 'custom',
+    component: TaxRatePicker,
+    data: ({ tenant }) => activeTaxRates(tenant!.id),
+  },
+},
+```
+
+```tsx title="src/admin/fields/tax-rate-picker.tsx"
+type Rate = { id: string; name: string; percent: number }
+
+export function TaxRatePicker({ value, onChange, data }: CustomFieldProps<string, Rate[]>) {
+  // ...
+}
+```
+
+It runs on the server each time the form is drawn, with the visitor's `tenant`
+and the `record` being edited - `null` on a new one, and in a row action's
+form. It may be async. What it returns is sent to the browser, so return what
+the component shows and not the whole row.
+
+It works wherever a custom field does - in a block, a list's rows, a row
+action's form, and a blueprint on a page of your own, where `tenant` is `null`.
+Only the form a new tenant is registered with has none.
 
 ### Reading the rest of the form
 

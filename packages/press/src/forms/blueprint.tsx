@@ -7,6 +7,8 @@ import {
   relationsIn,
   sectionsChecked,
   settled,
+  withData,
+  asksForData,
   uploadsItself,
 } from '../resource.js'
 import type { Facts } from '../conditions.js'
@@ -254,8 +256,8 @@ export function defineBlueprint(definition: SchemaBlueprintDefinition<FormSchema
         : undefined
     // Facts and editing settled here, as the save settles them. Without
     // facts to ask for, the form is drawn at once.
-    const draw = (facts: Facts) => {
-      const fields = settled(createFields(), { editing, facts })
+    const draw = (facts: Facts, from: Field[]) => {
+      const fields = settled(from, { editing, facts })
       const drawn = editing ? editable(fields, values) : fields
       const checks = browserChecks(schema, drawn, editing)
 
@@ -278,15 +280,20 @@ export function defineBlueprint(definition: SchemaBlueprintDefinition<FormSchema
       )
     }
 
-    if (!definition.facts) return draw({})
-
     const asked = definition.facts
 
-    async function WithFacts() {
-      return draw((await asked()) ?? {})
+    if (!asked && !asksForData(createFields())) return draw({}, createFields())
+
+    async function Asked() {
+      const [facts, from] = await Promise.all([
+        asked?.(),
+        withData(createFields(), { record: values ?? null, tenant: null }),
+      ])
+
+      return draw(facts ?? {}, from)
     }
 
-    return <WithFacts />
+    return <Asked />
   }
 
   return {

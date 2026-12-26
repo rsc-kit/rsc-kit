@@ -397,6 +397,18 @@ page is turned away the same.
 `can` and `readOnly` are one or the other: a read-only resource already says
 nobody may, and saying both throws.
 
+## What a delete asks
+
+Deleting asks first, and says the record is removed for good. Say what goes
+with it, or what stays, with `deleteConfirm`:
+
+```ts
+deleteConfirm: 'Its prices are deleted too. Past invoices keep their amounts.',
+```
+
+It is under the question for one row and for the ticked rows alike. An action
+of your own says the same with its `confirm`.
+
 ## In the sidebar
 
 ```ts

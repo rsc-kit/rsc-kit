@@ -22,6 +22,7 @@ export function ConfirmDialog({
   noun,
   busy,
   messages,
+  removeConfirm,
   onCancel,
   onConfirm,
 }: {
@@ -29,6 +30,8 @@ export function ConfirmDialog({
   noun: { one: string; many: string }
   busy: boolean
   messages: Messages
+  /** What the resource says of a delete, one row's or the ticked rows'. */
+  removeConfirm?: string
   onCancel: () => void
   onConfirm: () => void
 }) {
@@ -39,7 +42,7 @@ export function ConfirmDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{confirmTitle(confirming, noun, messages)}</AlertDialogTitle>
-          <AlertDialogDescription>{confirmDescription(confirming, messages)}</AlertDialogDescription>
+          <AlertDialogDescription>{confirmDescription(confirming, messages, removeConfirm)}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{messages.cancel}</AlertDialogCancel>
@@ -66,10 +69,12 @@ function confirmTitle(confirming: Confirming | null, noun: { one: string; many: 
     : format(messages.confirmBulkAction, { ...many, label: action.label })
 }
 
-function confirmDescription(confirming: Confirming | null, messages: Messages): string {
+function confirmDescription(confirming: Confirming | null, messages: Messages, removeConfirm?: string): string {
   if (confirming && 'row' in confirming) return confirming.action.confirm ?? messages.confirmUndone
   if (confirming && 'ids' in confirming && confirming.action.name !== 'delete')
     return confirming.action.confirm ?? messages.confirmUndone
+
+  if (removeConfirm) return removeConfirm
 
   const many = confirming !== null && 'ids' in confirming && confirming.ids.length > 1
 

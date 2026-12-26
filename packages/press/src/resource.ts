@@ -193,7 +193,7 @@ export type FieldType =
  * What a custom field's component is given. Its value is any JSON - an
  * object, a list - and whatever it hands to onChange is what the form posts.
  */
-export interface CustomFieldProps<Value = unknown> {
+export interface CustomFieldProps<Value = unknown, Data = unknown> {
   /** What the record holds, or what the editor last chose. Undefined on a new record. */
   value: Value | undefined
   /** Change the value. The form posts the last one, as JSON. */
@@ -220,6 +220,8 @@ export interface CustomFieldProps<Value = unknown> {
    * row it runs on - the message a reply answers. Null elsewhere.
    */
   about: string | null
+  /** What the field's `data` answered on the server: rates, plans, a count. Undefined where it says none. */
+  data: Data
   /**
    * Uploads a file to the field's `storage` and answers the url to put in the
    * value: straight to the bucket where the storage has `presign`, through
@@ -467,7 +469,9 @@ export interface Field {
    * A custom field's control: a "use client" component, which crosses to
    * the browser as a reference, as any client component does.
    */
-  component?: ComponentType<CustomFieldProps<any>>
+  component?: ComponentType<CustomFieldProps<any, any>>
+  /** What a custom field's `data` answered, for its component. Set by press as the form is drawn. */
+  data?: unknown
   /**
    * A custom field that needs the screen - a page editor. The form shows it
    * with a button that opens it over the whole window; closing it keeps
@@ -805,6 +809,8 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   readOnly: boolean
   /** Who may create, edit and delete - see allows(). */
   can: Partial<Record<Operation, Permission>>
+  /** What a delete asks under its question - see ResourceDefinition.deleteConfirm. */
+  deleteConfirm?: string
   bulkActions: BulkAction<Row>[]
   /** The most rows one bulk action, Delete included, is sent at a time. */
   bulkLimit: number
@@ -899,6 +905,12 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
    *     can: { create: false, delete: ({ tenant }) => isOwner(tenant) }
    */
   can?: Partial<Record<Operation, Permission>>
+  /**
+   * What a delete asks under its question, in place of "It is removed for
+   * good.": what goes with it. 'Its prices are deleted too.' One row's
+   * delete and the ticked rows' alike.
+   */
+  deleteConfirm?: string
   /** Offered when rows are ticked, beside the panel's own Delete. */
   bulkActions?: BulkAction<Row>[]
   /**
@@ -978,6 +990,7 @@ export interface ReadOnlyResourceDefinition<Row, Schema extends FormSchema> exte
   | 'fields'
   | 'readOnly'
   | 'can'
+  | 'deleteConfirm'
   | 'bulkActions'
   | 'sections'
   | 'steps'
@@ -1343,6 +1356,7 @@ export function defineResource<Row>() {
       readOnly: definition.readOnly ?? false,
       can,
       bulkActions,
+      ...(definition.deleteConfirm ? { deleteConfirm: definition.deleteConfirm } : {}),
       bulkLimit: definition.bulkLimit ?? BULK_LIMIT,
       rowActions,
       resourceActions,
@@ -1421,6 +1435,22 @@ export type FieldOverride = Partial<
   accept?: string
   /** A file or image field's largest file, in bytes. */
   maxSize?: number
+  /**
+   * What a custom field's component needs from the server: the tax rates, the
+   * plans, how many use this one. Asked each time the form is drawn, and
+   * handed to the component as `data` - so what it answers is sent to the
+   * browser, and nothing else of the record is.
+   */
+  data?: FieldData
+}
+
+/** Asked on the server as the form is drawn: the record, or null for a new one, and the visitor's tenant. */
+export type FieldData = (about: FieldDataAbout) => unknown
+
+export interface FieldDataAbout {
+  /** The record being edited, whole: null on a new one, and in a row action's form, which is drawn once for every row. */
+  record: any
+  tenant: Tenant | null
 }
 
 /** What a blocks field needs of a block: its name, label, fields and schema. */
@@ -1439,6 +1469,48 @@ const schemasOf = new WeakMap<Field, Map<string, FormSchema>>()
 
 /** A file field's storage, kept beside it for the same reason. */
 const storageOf = new WeakMap<Field, Storage>()
+
+/** A custom field's data, beside it for the same reason: a function does not cross. */
+const dataOf = new WeakMap<Field, FieldData>()
+
+/** A copy of a field, found by whatever is kept beside the original. */
+function carrying(from: Field, copy: Field): Field {
+  const schemas = schemasOf.get(from)
+  const storage = storageOf.get(from)
+  const data = dataOf.get(from)
+
+  if (schemas) schemasOf.set(copy, schemas)
+  if (storage) storageOf.set(copy, storage)
+  if (data) dataOf.set(copy, data)
+
+  return copy
+}
+
+/** Whether a form has a custom field that asks the server for data, at the top or in a block. */
+export function asksForData(fields: Field[]): boolean {
+  return fields.some((field) => dataOf.has(field) || field.blocks?.some((block) => asksForData(block.fields)))
+}
+
+/** The fields with each custom field's data asked, as its component is handed it. */
+export async function withData(fields: Field[], about: FieldDataAbout): Promise<Field[]> {
+  if (!asksForData(fields)) return fields
+
+  return Promise.all(
+    fields.map(async (field) => {
+      const data = dataOf.get(field)
+
+      if (data) return carrying(field, { ...field, data: await data(about) })
+      if (!field.blocks || !asksForData([field])) return field
+
+      return carrying(field, {
+        ...field,
+        blocks: await Promise.all(
+          field.blocks.map(async (block) => ({ ...block, fields: await withData(block.fields, about) })),
+        ),
+      })
+    }),
+  )
+}
 
 /**
  * The field a form's control names for an upload - `cover`, or
@@ -1476,8 +1548,8 @@ function optionOf(option: string | Option): Option {
 function applied(override: FieldOverride | undefined): Partial<Field> {
   if (!override) return {}
 
-  // storage never goes on the field: a field crosses to the browser.
-  const { options, blocks, storage: _, required, fields: _rows, ...rest } = override
+  // storage and data never go on the field: a field crosses to the browser.
+  const { options, blocks, storage: _, data: _data, required, fields: _rows, ...rest } = override
 
   return {
     ...(override.relation ? { type: 'select' as FieldType } : {}),
@@ -1542,6 +1614,15 @@ function withSchemas(field: Field, override: FieldOverride | undefined): Field {
 
   if (field.type === 'custom' && typeof field.component !== 'function' && typeof field.component !== 'object') {
     throw new Error(`[press] the custom field ${field.name} needs component: the "use client" component that edits it`)
+  }
+
+  if (override?.data !== undefined) {
+    if (field.type !== 'custom')
+      throw new Error(`[press] data is for a custom field's component, and ${field.name} is a ${field.type} field`)
+    if (typeof override.data !== 'function')
+      throw new Error(`[press] the custom field ${field.name}'s data is a function, asked as the form is drawn`)
+
+    dataOf.set(field, override.data)
   }
 
   if (field.layout !== undefined && field.type !== 'custom') {
@@ -2111,21 +2192,14 @@ export function settled(fields: Field[], situation: Situation): Field[] {
     )
       return field
 
-    const copy: Field = {
+    return carrying(field, {
       ...field,
       ...(visible ? { visible } : {}),
       ...(disabled ? { disabled } : {}),
       ...(requiredWhen ? { requiredWhen } : {}),
       ...(options ? { options } : {}),
       ...(blocks ? { blocks } : {}),
-    }
-    const schemas = schemasOf.get(field)
-    const storage = storageOf.get(field)
-
-    if (schemas) schemasOf.set(copy, schemas)
-    if (storage) storageOf.set(copy, storage)
-
-    return copy
+    })
   })
 }
 

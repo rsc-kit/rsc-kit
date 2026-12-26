@@ -331,6 +331,8 @@ export interface TableProps extends Worded {
    * per row, so a page of rows sends one reference. Absent for a read-only resource.
    */
   remove?: (id: string) => Promise<unknown>
+  /** What a delete asks under its question, a row's or the ticked rows', where the resource says. */
+  removeConfirm?: string
   /** A row's own actions: each row's `actions` names which of these it is offered. */
   rowActions?: {
     actions: TableBulkAction[]

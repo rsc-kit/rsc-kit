@@ -80,6 +80,7 @@ export function DataTable({
   noun,
   bulk,
   remove,
+  removeConfirm,
   rowActions,
   export: exported,
   messages,
@@ -564,6 +565,7 @@ export function DataTable({
             noun={noun}
             busy={deleting || running}
             messages={messages}
+            {...(removeConfirm ? { removeConfirm } : {})}
             onCancel={() => setConfirming(null)}
             onConfirm={() => {
               if (confirming && 'ids' in confirming) return runBulk(confirming.action, confirming.ids)

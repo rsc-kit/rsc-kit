@@ -100,6 +100,7 @@ export const products = defineResource<Product>()({
   title: 'name',
   icon: Package,
   group: 'Catalogue',
+  deleteConfirm: 'Its volume prices go with it. Past orders keep what was paid.',
   description: 'Searched, sorted and paged on the server: each change is a request for one page.',
   // A copy's SKU is typed fresh: two products never share one.
   duplicate: { except: ['sku'] },
@@ -137,6 +138,8 @@ export const products = defineResource<Product>()({
     specs: {
       type: 'custom',
       component: SpecsEditor,
+      // Loaded on the server as the form is drawn, and handed to the component.
+      data: ({ record }) => ({ labels: record ? ['Material', 'Width', 'Weight', 'Colour'] : ['Material', 'Width'] }),
       layout: 'full',
       description: "Rows of a label and a value, edited in a component of the app's own.",
     },

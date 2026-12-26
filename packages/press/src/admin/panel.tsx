@@ -66,6 +66,8 @@ import {
   relatedRows,
   rowActionFields,
   settled,
+  asksForData,
+  withData,
   uploadsItself,
 } from '../resource.js'
 import type { Facts } from '../conditions.js'
@@ -426,6 +428,10 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     if (profile && (typeof profile.update !== 'function' || typeof profile.values !== 'function' || !profile.form))
       throw new Error(`[press] tenancy.profile takes a form schema, values() and update()`)
 
+    // Its form is drawn before anyone's request is read, so there is nobody to ask it for.
+    if (register && asksForData(fieldsOfTenant(register)))
+      throw new Error("[press] tenancy.register has a custom field with data; a new tenant's form has none to ask")
+
     // A file uploads with the form; one the browser sends ahead, to a
     // presigned url, needs a sign and keep of its own that a resource has.
     for (const [which, form] of [
@@ -675,7 +681,9 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
       )
 
     // Facts and editing settled here, as the save settles them.
-    return settled(await filled(resource.fields, true), {
+    const asked = await withData(resource.fields, { record, tenant: context.tenant })
+
+    return settled(await filled(asked, true), {
       editing,
       facts: await facts(context),
     })
@@ -685,7 +693,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   async function inputFor(action: RowAction, context: SourceContext): Promise<Field[]> {
     const of = choices(context, await related(context))
     const fields = await Promise.all(
-      rowActionFields(action).map(async (field) =>
+      (await withData(rowActionFields(action), { record: null, tenant: context.tenant })).map(async (field) =>
         field.relation ? { ...field, options: await of(field.relation, field.where) } : field,
       ),
     )
@@ -1555,7 +1563,12 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         {...(bulkShown.length > 0
           ? { bulk: { actions: bulkShown, run: bulkRecords.bind(null, base, resource.name) } }
           : {})}
-        {...(mayDelete ? { remove: deleteRecord.bind(null, base, resource.name) } : {})}
+        {...(mayDelete
+          ? {
+              remove: deleteRecord.bind(null, base, resource.name),
+              ...(resource.deleteConfirm ? { removeConfirm: resource.deleteConfirm } : {}),
+            }
+          : {})}
         {...(rowOffered.length > 0
           ? {
               rowActions: {
@@ -2093,7 +2106,8 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
 
     const messages = await words(base)
     const values = await profile.values(tenant)
-    const fields = editable(settled(fieldsOfTenant(profile), { editing: true, facts: await facts(context) }), values)
+    const asked = await withData(fieldsOfTenant(profile), { record: values, tenant })
+    const fields = editable(settled(asked, { editing: true, facts: await facts(context) }), values)
     const checks = browserChecks(profile.form, fields, true)
 
     return (

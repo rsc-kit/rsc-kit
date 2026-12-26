@@ -1471,6 +1471,16 @@ const FACTS: Fact[] = [
     recipe: /panel\.Profile[\s\S]*changeEmail: \{ enabled: true \}/,
     guide: /`profile: true` adds a page[\s\S]*changeEmail: \{ enabled: true \}/,
   },
+  {
+    fact: "a custom field's data is asked on the server and handed to its component",
+    recipe: /data: \(\{ record, tenant \}\) =>/,
+    guide: /### What it needs from the server[\s\S]*?each time the form is drawn/,
+  },
+  {
+    fact: 'a resource says what its delete takes with it',
+    recipe: /deleteConfirm: 'Its prices are deleted too/,
+    guide: /## What a delete asks[\s\S]*?deleteConfirm:/,
+  },
 ]
 
 describe('what agents are told', () => {

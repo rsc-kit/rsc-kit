@@ -1,0 +1,100 @@
+---
+title: Testing
+description: Run a panel without a database, and test its actions the way its pages post them.
+---
+
+A panel is server code, so a test can run its actions without a browser.
+
+## Trying it without a database
+
+`memorySource` keeps rows in memory, searched, filtered, sorted and paged the
+way a database would. The rows last as long as the process, so it suits a
+prototype, a demo or a test:
+
+```ts
+import { memorySource } from '@rsc-kit/press'
+
+const productsSource = memorySource<Product, Values>(
+  [{ id: 1, name: 'Desk lamp', price: 49, status: 'active' }],
+  'id',
+  (id, values) => ({ id, ...values }),
+)
+```
+
+The third argument makes a new row from a create's values and its id.
+`examples/admin` in the repository is a whole panel: a per-team catalogue, a
+client-mode table, a REST API and a plugin.
+
+## Testing its actions
+
+`panel.act` runs a panel's actions the way its pages post them: the panel's
+`authorize`, the resource's and the action's `can`, a row action's `when`, its
+input's schema, then `run`. A test calls it inside a request for whoever is
+acting, and reads the answer an action gives - `data`, `validationErrors` or
+`serverError`:
+
+```ts
+import { withRequest, withResponseDraft } from '@rsc-kit/core/request'
+import { panel } from '@/admin/panel'
+
+const as = (cookie: string, run: () => Promise<unknown>) =>
+  withResponseDraft(() => withRequest(new Request('http://app.test/admin', { headers: { cookie } }), run))
+
+test('a reply is sent and closes the message', async () => {
+  const answer = await as(adminCookie, () => panel.act.row('support', 'reply', messageId, { body: 'On it.', close: true }))
+
+  expect(answer).not.toHaveProperty('serverError')
+})
+
+test('nobody else may purge', async () => {
+  expect(await as(memberCookie, () => panel.act.resource('users', 'purge'))).toHaveProperty('serverError')
+})
+```
+
+`act.row(resource, action, id, input?)`, `act.resource(resource, action, input?)` and
+`act.bulk(resource, action, ids)`. A row action's input is given as values -
+a toggle `true` or `false` - or as the `FormData` a form would post. A panel
+whose path has segments, `/[team]/admin`, is told which with a last argument,
+`'/acme/admin'`. A refusal is never thrown: it is the answer, as the page
+would have shown it.
+
+### Signing in
+
+`panel.act.signIn` posts the [sign-in pages](/press/sign-in/)' own
+forms: the panel's `signInLimit`, its checks, then the auth. Where a page
+would redirect, the answer is `{ redirected }`, and the session cookie is in
+the response the test reads with `taken()`:
+
+```ts
+import { withRequest, withResponseDraft } from '@rsc-kit/core/request'
+import { panel } from '@/admin/panel'
+
+const posted = (run: () => Promise<unknown>) =>
+  withResponseDraft(async ({ taken }) => ({
+    answer: await withRequest(new Request('http://app.test/admin/login', { method: 'POST' }), run),
+    cookies: taken().getSetCookie(),
+  }))
+
+test('a member signs in and lands on the panel', async () => {
+  const { answer, cookies } = await posted(() =>
+    panel.act.signIn.password({ email: 'ada@example.com', password: 'correct-horse-battery' }),
+  )
+
+  expect(answer).toEqual({ redirected: '/admin' })
+  expect(cookies.some((cookie) => cookie.startsWith('better-auth.session_token='))).toBe(true)
+})
+
+test('a wrong password is said under the email', async () => {
+  const { answer } = await posted(() => panel.act.signIn.password({ email: 'ada@example.com', password: 'wrong' }))
+
+  expect(answer).toHaveProperty('validationErrors.email')
+})
+```
+
+`signIn.password({ email, password, remember?, to? })`,
+`signIn.twoFactor({ code, recovery?, trust?, to? })`,
+`signIn.register({ name, email, password, to? })`,
+`signIn.requestReset({ email })`, `signIn.reset({ token, password })` and
+`signIn.provider(id, { to? })`, whose `redirected` is the provider's url. A
+second step is posted with the cookie the first set, in the request's
+`cookie` header.

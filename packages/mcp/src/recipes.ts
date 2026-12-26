@@ -3285,8 +3285,9 @@ add a second runner. The one in tests/ goes through the real build already.`,
     body: `@rsc-kit/press builds an admin panel from resources; a theme draws it
 (@rsc-kit/press/shadcn: sidebar, data table, dialogs). The app keeps what is
 its own: where the data lives, who may see it, whose it is. Full guides:
-read_guide('press'), then press-tables, press-forms, press-records,
-press-data-sources, press-uploads, press-settings, press-tenants,
+read_guide('press'), then press-installation, press-tables, press-forms,
+press-fields, press-choices, press-custom-fields, press-saving, press-records,
+press-your-pages, press-testing, press-data-sources, press-uploads, press-settings, press-tenants,
 press-sign-in, press-team, press-themes, press-plugins. There is no @rsc-kit/admin any more - do not import it.
   @rsc-kit/press          defineResource, memorySource, perTenant, definePlugin, types
   @rsc-kit/press/admin    definePanel, resourceParams, recordParams, listSearch, pluginsSearch, AdminTheme

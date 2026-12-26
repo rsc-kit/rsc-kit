@@ -2,18 +2,25 @@
 title: Admin panels
 description: An admin panel over any data - a database, an ORM, a REST API - with server or client tables, tenants and plugins.
 sidebar:
-  label: Getting started
+  label: Introduction
 ---
 
-To start from a finished one, run:
+Press is the admin panel for an rsc-kit app: lists, forms, sign-in and a
+dashboard, drawn from a description of your data.
+
+![A dashboard with counts, a sales chart and the latest orders](../../../assets/press/dashboard.png)
+
+## Start with a finished one
 
 ```sh
 bun create rsc-kit@latest my-admin --press
 ```
 
-That is a small shop with a database, sign-in, roles, a dashboard and sample
-data, and it prints the email and password to sign in with. Change it into
-yours, or read on to add a panel to an app you have.
+That is the panel above: a small shop with a database, sign-in, roles and
+sample data. It prints the email and password to sign in with. Change it into
+yours, or [add a panel to an app you have](/press/installation/).
+
+## A resource
 
 `@rsc-kit/press` builds an admin panel from a list of resources. A resource is
 a table, a form and a data source:
@@ -39,390 +46,25 @@ export const products = defineResource<Product>()({
 That is `/admin/products`: a table you can search, a create form, an edit
 form and a delete, all checked against the schema on the server.
 
+![The products list, with search, filters, sortable columns and paging](../../../assets/press/products.png)
+
 The panel decides what each page shows and who may see it. A [theme](/press/themes/)
 draws it; the shadcn theme ships with the package. The app keeps what is its
 own: where the data lives, who may see it, and whose it is.
+
+## Where to go next
 
 | Page | Covers |
 | --- | --- |
 | [Tables](/press/tables/) | Columns, filters, server or client tables, bulk actions |
 | [A record's page](/press/records/) | Permission for one record, a page to read it, its actions and related records |
-| [Forms](/press/forms/) | The schema, browser checks, choices, relations, a blueprint |
+| [A form](/press/forms/) | The schema, sections, steps, browser and server checks |
+| [Choices, relations and rows](/press/choices/) | Selects, records from another resource, rows of the same fields |
 | [Settings](/press/settings/) | One record and no list: a team's settings, the site's own |
 | [Data sources](/press/data-sources/) | The five functions, paging by cursor, a source per tenant |
+| [Sign-in pages](/press/sign-in/) | A login page, two steps, passkeys and providers |
 | [Users and tenants](/press/tenants/) | Who may use the panel, and whose records it shows |
 | [Files and images](/press/uploads/) | Upload fields and where the files go |
 | [Themes](/press/themes/) | What draws the panel, and replacing one page |
+| [Pages of your own](/press/your-pages/) | A report or a calendar in the panel's sidebar |
 | [Plugins](/press/plugins/) | Adding to a panel from a package, or while it runs |
-
-## Install
-
-The shadcn theme is styled by the app's shadcn variables, so the app needs
-Tailwind v4 and shadcn (`create-rsc-kit --tailwind --shadcn` sets up both):
-
-```sh
-bun add @rsc-kit/press
-```
-
-```css title="src/app/styles.css"
-@import "tailwindcss";
-@import "shadcn/tailwind.css";
-@import "@rsc-kit/press/shadcn.css";
-```
-
-The last line tells Tailwind to scan the theme's components. Without it the
-panel renders unstyled.
-
-The package has these entry points:
-
-- `@rsc-kit/press` - resources, data sources, tenants, plugins and blocks. Nothing here draws.
-- `@rsc-kit/press/admin` - `definePanel`, and the url schemas its routes export.
-- `@rsc-kit/press/forms` - `defineBlueprint`, for [blueprints](/press/blueprints/): a form defined once, drawn in any page and as a resource's form.
-- `@rsc-kit/press/pages` - `definePages`, for [pages an editor builds from blocks](/press/pages/).
-- `@rsc-kit/press/shadcn` - the shadcn theme, which draws both.
-- `@rsc-kit/press/signing` - `verifyPluginRequest`, for a [plugin installed while the panel runs](/press/plugins/#a-plugin-installed-while-the-panel-runs).
-
-## Defining the panel
-
-A panel is its resources, a theme, and a question to the app's own login:
-
-```ts title="src/admin/panel.ts"
-import { definePanel } from '@rsc-kit/press/admin'
-import { shadcn } from '@rsc-kit/press/shadcn'
-import { products } from './resources/products'
-import { customers } from './resources/customers'
-
-export const panel = definePanel({
-  path: '/admin',
-  title: 'Acme',
-  theme: shadcn,
-  resources: [products, customers],
-  authorize: async () => (await currentUser())?.isAdmin === true,
-  user: currentUser,
-  signOut: () => endSession(),
-})
-```
-
-| Option | What it does |
-| --- | --- |
-| `path` | The folder under `src/app` the panel is mounted in. |
-| `title` | The name in the sidebar. |
-| `logo` | A component drawn beside the title, in a panel without tenants: `logo: AcmeMark`. |
-| `resources` | What the sidebar lists, in this order. |
-| `theme` | What draws it. |
-| `auth` | Your `betterAuth()` instance, for a panel with its own login page. See [Sign-in pages](/press/sign-in/). |
-| `signInLimit` | Needed with `auth`: where tries at signing in are counted. See [Limiting attempts](/press/sign-in/#limiting-attempts). |
-| `authorize`, `user`, `signOut` | Who may use it. See [Users and tenants](/press/tenants/). |
-| `tenancy` | Whose records it shows. See [Users and tenants](/press/tenants/#tenants). |
-| `plugins`, `installs` | See [Plugins](/press/plugins/). |
-| `header` | A component of yours at the end of the header. See [In the header](#in-the-header). |
-| `modeToggle` | The light and dark menu in the header. On unless `false`. |
-| `unsavedChanges` | Asks before a link, signing out, switching tenant or closing the tab loses what was typed in a record's form. On unless `false`. |
-| `facts` | What its forms' conditions may read besides the fields: `facts: ({ tenant }) => ({ mode: tenant?.mode })`. See [What the server knows](/press/blueprints/#what-the-server-knows). |
-
-## Mounting it
-
-The engine finds routes, url schemas and sections by their files, so the
-panel is mounted with seven files of one or two lines each, in a route group
-of its own:
-
-```
-src/app/admin/(panel)/middleware.ts                      export default panel.middleware
-src/app/admin/(panel)/layout.tsx                         export default panel.Layout
-src/app/admin/(panel)/page.tsx                           export default panel.Dashboard
-src/app/admin/(panel)/[resource]/page.tsx                export const params = resourceParams
-                                                         export const searchParams = listSearch
-                                                         export const generateStaticParams = panel.staticParams
-                                                         export default panel.Index
-src/app/admin/(panel)/[resource]/admin-table.section.tsx export default panel.Table
-src/app/admin/(panel)/[resource]/new/page.tsx            export const params = resourceParams
-                                                         export default panel.Create
-src/app/admin/(panel)/[resource]/[id]/page.tsx           export const params = recordParams
-                                                         export default panel.Edit
-```
-
-`(panel)` is not in the url: the dashboard is still `/admin` and a list
-`/admin/products`. It is there so the panel's `middleware.ts` and layout stand
-in front of the panel's pages and nothing else in `src/app/admin/` - the
-[sign-in pages](/press/sign-in/) beside it in `src/app/admin/(auth)/`,
-say, at `/admin/login`, which a visitor not signed in must be able to reach:
-
-```
-src/app/admin/(auth)/middleware.ts                       export default panel.guest
-src/app/admin/(auth)/login/page.tsx                      export default panel.Login
-```
-
-A panel whose sign-in pages are elsewhere, or that has none, can leave the
-group out and put the same files straight into `src/app/admin/`.
-
-A resource with `export` needs an eighth, `src/app/admin/(panel)/[resource]/export/route.ts`,
-exporting `GET = panel.export` - see [Resource actions and export](/press/tables/#resource-actions-and-export).
-
-The list page in full:
-
-```tsx title="src/app/admin/(panel)/[resource]/page.tsx"
-import { listSearch, resourceParams } from '@rsc-kit/press/admin'
-import { panel } from '@/admin/panel'
-
-export const params = resourceParams
-export const searchParams = listSearch
-export const generateStaticParams = panel.staticParams
-
-export default panel.Index
-```
-
-`generateStaticParams` lists a page for each of the panel's resources, so the
-build stores each list with its heading drawn: a visitor sees "Products" and
-its description at once, and only New, the resource's actions and the rows
-wait for who they are. Without it the build stores one shell for every list,
-the whole page a skeleton. A panel whose path has a segment, `/[team]/admin`,
-cannot list its urls, and stores that one shell.
-
-`resourceParams`, `recordParams`, `listSearch` and `pluginsSearch` come from
-`@rsc-kit/press/admin`. The section must be named `admin-table.section.tsx`: a
-delete refreshes the table by that name.
-
-A panel with [`installs`](/press/plugins/#a-plugin-installed-while-the-panel-runs)
-has an eighth, `src/app/admin/(panel)/plugins/page.tsx`, exporting
-`searchParams = pluginsSearch` and `panel.Plugins`.
-
-## Pages of your own
-
-A report, a calendar, anything that is neither a table of records nor
-[settings](/press/settings/): put it in the panel's folder and link it
-from the sidebar.
-
-```ts title="src/admin/panel.ts"
-import { ChartLine } from 'lucide-react'
-
-export const panel = definePanel({
-  // ...
-  nav: [{ label: 'Reports', href: 'reports', icon: ChartLine }],
-})
-```
-
-```tsx title="src/app/admin/(panel)/reports/page.tsx"
-export default function ReportsPage() {
-  return (
-    <>
-      <h1>Reports</h1>
-      <Suspense fallback={<Skeleton className="h-40 max-w-md" />}>
-        <Signups />
-      </Suspense>
-    </>
-  )
-}
-
-async function Signups() {
-  return <SignupsChart weeks={await signupsOf(await currentTeam())} />
-}
-```
-
-The numbers are read under `<Suspense>`, because they depend on who is
-asking: the heading is a shell the build stores, and the chart streams in. A
-page that reads the request before anything paints fails the build, naming
-what it read.
-
-The page is yours, like any other in the app; the
-panel's layout draws the sidebar around it, its middleware guards it, and the
-breadcrumbs read "Admin / Reports". The link goes after the resources, and a
-visitor `authorize` refuses sees none. A named folder wins over
-`[resource]`, so `reports` never reaches a resource of that name.
-
-An `href` that does not start with `/` is under the panel - at the visitor's
-team in a panel under `/[team]/admin`. One starting with `/`, or a full url, is
-used as written: `{ label: 'Help', href: 'https://help.example.com' }`.
-
-## Changes from elsewhere
-
-A webhook, a job or another person can change what someone is looking at. The
-panel's route files are yours, so a page of it can refresh itself as any page
-does, with [`refreshOn`](/guides/live-data/#refreshing-a-whole-page):
-
-```tsx title="src/app/admin/(panel)/[resource]/page.tsx"
-import type { PageRefreshOn } from '@rsc-kit/core/section'
-
-export const refreshOn: PageRefreshOn<'/admin/[resource]'> = ({ params }) =>
-  params.resource === 'orders' ? ['orders'] : []
-
-export default panel.Index
-```
-
-```ts title="src/app/api/webhooks/payments/route.ts"
-await markPaid(order)
-await changed('orders')
-```
-
-Every open tab on that list draws it again. In `[id]/page.tsx`, name the
-record: `` [`${params.resource}:${params.id}`] ``. With tenants, put the tenant in
-the name, or one tenant's change refreshes everyone's.
-
-## In the header
-
-`header` is a component of yours at the end of the header, on every page: a
-live and test switch, a help button.
-
-```tsx title="src/admin/panel.tsx"
-export const panel = definePanel({
-  // ...
-  header: ModeSwitch,
-})
-```
-
-```tsx title="src/admin/mode-switch.tsx"
-import type { Tenant } from '@rsc-kit/press'
-
-export async function ModeSwitch({ tenant }: { tenant: Tenant | null }) {
-  const mode = await currentMode()
-
-  return (
-    <form action={switchMode}>
-      <button>{mode === 'test' ? 'Test mode' : 'Live'}</button>
-    </form>
-  )
-}
-```
-
-It runs on the server, for a visitor who may use the panel, with the tenant
-they are in. It streams in, so it may read the request without holding the page.
-
-A save redraws the page, not the header. When a save changes what the header
-shows, say so from the source:
-
-```ts title="src/admin/activation.ts"
-import { revalidate } from '@rsc-kit/core/revalidate'
-
-update: async (values, { tenant }) => {
-  await activate(tenant, values)
-  revalidate('all')
-},
-```
-
-`group` puts a link under a [heading](/press/tables/#headings), and
-`can` says who sees it, asked as a resource's
-[`can`](/press/tables/#who-may-create-edit-and-delete) is:
-
-```ts
-nav: [
-  {
-    label: 'Billing',
-    href: 'billing',
-    group: 'Settings',
-    can: async ({ tenant }) => (await roleIn(tenant)) === 'owner',
-  },
-],
-```
-
-`can` hides the link and nothing else: the page's url still answers whoever
-types it, so give the page a `middleware.ts` that asks the same question.
-
-The page's action is a public endpoint like any other, so it checks who is
-calling itself: the panel's `authorize` guards the panel's own actions, not
-yours.
-
-## Light and dark
-
-The header's theme menu is Light, Dark or System, and System - the default -
-follows the OS. It sets the `dark` class on `<html>` before the first paint,
-so give the root layout's `<html>` `suppressHydrationWarning`, as shadcn's own
-theme setup does:
-
-```tsx title="src/app/layout.tsx"
-<html lang="en" suppressHydrationWarning>
-```
-
-`definePanel({ modeToggle: false })` hides the menu, for an app with its own.
-
-## Trying it without a database
-
-`memorySource` keeps rows in memory, searched, filtered, sorted and paged the
-way a database would. The rows last as long as the process, so it suits a
-prototype, a demo or a test:
-
-```ts
-import { memorySource } from '@rsc-kit/press'
-
-const productsSource = memorySource<Product, Values>(
-  [{ id: 1, name: 'Desk lamp', price: 49, status: 'active' }],
-  'id',
-  (id, values) => ({ id, ...values }),
-)
-```
-
-The third argument makes a new row from a create's values and its id.
-`examples/admin` in the repository is a whole panel: a per-team catalogue, a
-client-mode table, a REST API and a plugin.
-
-## Testing its actions
-
-`panel.act` runs a panel's actions the way its pages post them: the panel's
-`authorize`, the resource's and the action's `can`, a row action's `when`, its
-input's schema, then `run`. A test calls it inside a request for whoever is
-acting, and reads the answer an action gives - `data`, `validationErrors` or
-`serverError`:
-
-```ts
-import { withRequest, withResponseDraft } from '@rsc-kit/core/request'
-import { panel } from '@/admin/panel'
-
-const as = (cookie: string, run: () => Promise<unknown>) =>
-  withResponseDraft(() => withRequest(new Request('http://app.test/admin', { headers: { cookie } }), run))
-
-test('a reply is sent and closes the message', async () => {
-  const answer = await as(adminCookie, () => panel.act.row('support', 'reply', messageId, { body: 'On it.', close: true }))
-
-  expect(answer).not.toHaveProperty('serverError')
-})
-
-test('nobody else may purge', async () => {
-  expect(await as(memberCookie, () => panel.act.resource('users', 'purge'))).toHaveProperty('serverError')
-})
-```
-
-`act.row(resource, action, id, input?)`, `act.resource(resource, action, input?)` and
-`act.bulk(resource, action, ids)`. A row action's input is given as values -
-a toggle `true` or `false` - or as the `FormData` a form would post. A panel
-whose path has segments, `/[team]/admin`, is told which with a last argument,
-`'/acme/admin'`. A refusal is never thrown: it is the answer, as the page
-would have shown it.
-
-### Signing in
-
-`panel.act.signIn` posts the [sign-in pages](/press/sign-in/)' own
-forms: the panel's `signInLimit`, its checks, then the auth. Where a page
-would redirect, the answer is `{ redirected }`, and the session cookie is in
-the response the test reads with `taken()`:
-
-```ts
-import { withRequest, withResponseDraft } from '@rsc-kit/core/request'
-import { panel } from '@/admin/panel'
-
-const posted = (run: () => Promise<unknown>) =>
-  withResponseDraft(async ({ taken }) => ({
-    answer: await withRequest(new Request('http://app.test/admin/login', { method: 'POST' }), run),
-    cookies: taken().getSetCookie(),
-  }))
-
-test('a member signs in and lands on the panel', async () => {
-  const { answer, cookies } = await posted(() =>
-    panel.act.signIn.password({ email: 'ada@example.com', password: 'correct-horse-battery' }),
-  )
-
-  expect(answer).toEqual({ redirected: '/admin' })
-  expect(cookies.some((cookie) => cookie.startsWith('better-auth.session_token='))).toBe(true)
-})
-
-test('a wrong password is said under the email', async () => {
-  const { answer } = await posted(() => panel.act.signIn.password({ email: 'ada@example.com', password: 'wrong' }))
-
-  expect(answer).toHaveProperty('validationErrors.email')
-})
-```
-
-`signIn.password({ email, password, remember?, to? })`,
-`signIn.twoFactor({ code, recovery?, trust?, to? })`,
-`signIn.register({ name, email, password, to? })`,
-`signIn.requestReset({ email })`, `signIn.reset({ token, password })` and
-`signIn.provider(id, { to? })`, whose `redirected` is the provider's url. A
-second step is posted with the cookie the first set, in the request's
-`cookie` header.

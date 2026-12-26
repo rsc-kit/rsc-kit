@@ -50,6 +50,7 @@ describe('bundling the guides', () => {
       expect(md.startsWith('# ')).toBe(true)
       expect(md).not.toContain('<CodeFromFile')
       expect(md).not.toContain('@/components/')
+      expect(md).not.toMatch(/^!\[/m)
     }
 
     expect(existsSync(join(out, 'index.json'))).toBe(true)

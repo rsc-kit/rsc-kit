@@ -22,6 +22,8 @@ export interface GuideEntry {
 
 const FRONTMATTER = /^---\n([\s\S]*?)\n---\n/
 const COMPONENT_IMPORT = /^import .* from ["']@\/components\/.*["'];?\n/gm
+// A screenshot is a file beside the site, not in the package.
+const IMAGE = /^!\[[^\]]*\]\([^)]*\)\n\n?/gm
 const CODE_FROM_FILE = /<CodeFromFile\s+([^>]*?)\/>/g
 
 function attribute(attrs: string, name: string): string | undefined {
@@ -57,7 +59,7 @@ export function toMarkdown(mdx: string, repoRoot: string): { entry: Omit<GuideEn
   const title = fm ? frontmatterField(fm[1]!, 'title') : ''
   const description = fm ? frontmatterField(fm[1]!, 'description') : ''
 
-  let body = mdx.replace(FRONTMATTER, '').replace(COMPONENT_IMPORT, '')
+  let body = mdx.replace(FRONTMATTER, '').replace(COMPONENT_IMPORT, '').replace(IMAGE, '')
 
   body = body.replace(CODE_FROM_FILE, (_, attrs: string) => {
     const file = attribute(attrs, 'file')!

@@ -119,16 +119,26 @@ const nimbusConfig = defineNimbusConfig({
       {
         label: 'Press',
         items: [
-          { label: 'Getting started', link: '/press' },
+          { label: 'Introduction', link: '/press' },
+          { label: 'Installation', link: '/press/installation' },
           {
             label: 'Resources',
             items: [
               { label: 'Tables', link: '/press/tables' },
-              { label: 'Forms', link: '/press/forms' },
               { label: "A record's page", link: '/press/records' },
               { label: 'Data sources', link: '/press/data-sources' },
               { label: 'Files and images', link: '/press/uploads' },
               { label: 'Settings', link: '/press/settings' },
+            ],
+          },
+          {
+            label: 'Forms',
+            items: [
+              { label: 'A form', link: '/press/forms' },
+              { label: 'Kinds of field', link: '/press/fields' },
+              { label: 'Choices, relations and rows', link: '/press/choices' },
+              { label: 'Fields you draw yourself', link: '/press/custom-fields' },
+              { label: 'Saving', link: '/press/saving' },
             ],
           },
           {
@@ -142,6 +152,7 @@ const nimbusConfig = defineNimbusConfig({
           {
             label: 'Make it yours',
             items: [
+              { label: 'Pages of your own', link: '/press/your-pages' },
               { label: 'Themes', link: '/press/themes' },
               { label: 'Translating', link: '/press/translating' },
               { label: 'Plugins', link: '/press/plugins' },
@@ -154,6 +165,7 @@ const nimbusConfig = defineNimbusConfig({
               { label: 'Pages from blocks', link: '/press/pages' },
             ],
           },
+          { label: 'Testing', link: '/press/testing' },
         ],
       },
     ],

@@ -1,0 +1,167 @@
+---
+title: Fields you draw yourself
+description: A component of yours as a field of the form, and totals worked out while it is filled in.
+---
+
+A form can hold a component of yours, and show numbers worked out from what is typed.
+
+## A field you draw yourself
+
+When no control fits - a page editor, a map, a colour picker - write one. A
+`custom` field draws your client component in the form, hands it the value,
+and posts whatever it hands back:
+
+```tsx title="src/admin/fields/specs-editor.tsx"
+'use client'
+
+import type { CustomFieldProps } from '@rsc-kit/press'
+
+type Specs = { label: string; value: string }[]
+
+export function SpecsEditor({ value, onChange, disabled }: CustomFieldProps<Specs>) {
+  const rows = value ?? []
+
+  return (
+    <div>
+      {rows.map((row, index) => (
+        <input key={index} value={row.label} disabled={disabled}
+          onChange={(event) => onChange(rows.map((other, at) => (at === index ? { ...other, label: event.target.value } : other)))} />
+      ))}
+      <button type="button" onClick={() => onChange([...rows, { label: '', value: '' }])}>Add</button>
+    </div>
+  )
+}
+```
+
+```ts
+form: z.object({
+  specs: z.array(z.object({ label: z.string().min(1), value: z.string() })),
+}),
+fields: {
+  specs: { type: 'custom', component: SpecsEditor },
+},
+```
+
+The value is any JSON. It is posted as JSON and checked by the schema like any
+other field, so the schema is where you say what a good value is. A refusal
+inside it lands on the field, prefixed with where it was: `0.label: Too short`.
+`error` is passed to your component too, if it wants to show the message
+nearer the cause.
+
+| Prop | What it is |
+| --- | --- |
+| `value` | The stored value on an edit, the last one handed back after that. `undefined` on a new record. |
+| `onChange` | Hand back the next value. |
+| `name`, `required` | The field's. |
+| `label` | The field's label. Press already shows it above the component, so use it for an `aria-label`, not a second label. |
+| `error` | The schema's message, while the field is refused. |
+| `disabled` | `true` while the form is saving. |
+| `record` | The key of the record being edited, `null` on a create page - what an upload inside the editor files its pictures under. |
+| `values` | The rest of the form as the visitor fills it in. [Reading the rest of the form](#reading-the-rest-of-the-form). |
+| `about` | What the form is about, where it says: a row action's `describe`, for the row it runs on. `null` elsewhere. [Asking for input first](/press/tables/#asking-for-input-first). |
+| `data` | What the field's `data` answered on the server. [What it needs from the server](#what-it-needs-from-the-server). |
+| `upload` | Sends a file to the field's `storage` and answers `{ url }`. [Uploads inside a custom field](/press/uploads/#uploads-inside-a-custom-field). |
+
+`layout: 'full'` is for an editor that needs the room: the form shows a button,
+and the editor opens over the whole screen until it is closed. Closing it -
+its button or Escape - keeps what was done; the form's save is what saves it. It is drawn only
+once opened, so a heavy editor costs nothing until someone uses it.
+
+The form is sent with the stored value already in it, so a form saved without
+JavaScript - or before the editor has loaded - keeps what is stored. An edit
+that did not post the field at all keeps it too, as a write-only field does.
+
+A value is limited by the size of the whole post: 8 MB by default, and
+`rscKit({ maxActionBody })` says more.
+
+### What it needs from the server
+
+A price editor needs the tax rates, a plan picker the plans. Say what to load
+with `data`, and the component is handed the answer:
+
+```ts
+fields: {
+  taxRateId: {
+    type: 'custom',
+    component: TaxRatePicker,
+    data: ({ tenant }) => activeTaxRates(tenant!.id),
+  },
+},
+```
+
+```tsx title="src/admin/fields/tax-rate-picker.tsx"
+type Rate = { id: string; name: string; percent: number }
+
+export function TaxRatePicker({ value, onChange, data }: CustomFieldProps<string, Rate[]>) {
+  // ...
+}
+```
+
+It runs on the server each time the form is drawn, with the visitor's `tenant`
+and the `record` being edited - `null` on a new one, and in a row action's
+form. It may be async. What it returns is sent to the browser, so return what
+the component shows and not the whole row.
+
+It works wherever a custom field does - in a block, a list's rows, a row
+action's form, and a blueprint on a page of your own, where `tenant` is `null`.
+Only the form a new tenant is registered with has none.
+
+### Reading the rest of the form
+
+`values` gives a custom field the form's other values as the visitor fills
+them in - for a preview, a count, a figure worked out from two others:
+
+```tsx
+export function SpecsEditor({ value, onChange, values }: CustomFieldProps<Specs>) {
+  const name = typeof values.name === 'string' ? values.name : ''
+
+  return <p>{name ? `What a buyer reads about ${name}.` : 'What a buyer reads about this product.'}</p>
+}
+```
+
+They are read the way the save reads them: a number field as a number, a
+toggle as `true` or `false`, a list field as an array of rows, a custom
+field's value parsed, and a field hidden by its condition left out. Nothing
+is checked yet, so any may be missing. Until the form is in the page they are
+what it opened with. A file chosen is not among them.
+
+They are the `values` of the form's render prop, read by press's fields. What
+they show is the browser's: a figure that must be right - a price that is
+charged - is worked out again when the form is saved.
+
+## A total as the form is filled in
+
+An order's total with tax, a shipping quote, what a plan comes to: figures the
+server works out. `summary` draws them above the form's buttons, and again as
+the visitor changes something:
+
+```tsx
+defineResource<Order>()({
+  // ...
+  summary: async ({ values, tenant }) => {
+    const { total, tax } = await totalsOf(tenant, values)
+
+    return <p>{`Total ${money(total)}, with ${money(tax)} tax`}</p>
+  },
+})
+```
+
+It is a server component's body, so it reads the database and keeps the rates
+to itself: the browser is sent what it draws.
+
+- `values` are the form's as it stands, read the way the save reads them: a
+  number as a number, a list as its rows, a field hidden by its condition left
+  out. Nothing is checked yet, so any may be missing or not make sense. A file
+  is not among them.
+- `record` is the record being edited, and `null` on a create form.
+- It is asked a moment after the last change. The last answer stays, dimmed,
+  until the next is there; if one fails, a line under it says so.
+- Whoever may save the form may ask for it, and nobody else.
+- It is shown and never saved. Work the figures out again in the source's
+  `create`, with the same function, but strict where this one is lenient.
+- It is on the create page, the edit page, a settings page and in the create
+  sheet, and at every step of a form in steps.
+
+For something only the browser needs - a character count, a preview of the
+title - a custom field's [`values`](#reading-the-rest-of-the-form) costs no
+request.

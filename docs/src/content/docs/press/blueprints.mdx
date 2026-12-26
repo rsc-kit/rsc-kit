@@ -243,7 +243,7 @@ submit until someone does, and an optional one goes to "None". A record saved
 with an option no longer offered opens the same way, so nothing changes without
 someone choosing it. A save that picks one anyway is refused with "Choose one
 of the options offered." In an
-admin panel, a [relation](/press/forms/#relations) can be narrowed in
+admin panel, a [relation](/press/choices/#relations) can be narrowed in
 the same way by `where`.
 
 `when` and `field` name another of the form's fields, and one that doesn't
@@ -273,7 +273,7 @@ export const payment = defineBlueprint({
 A fact is a string, number or boolean, read with `is` and `not` as a field is.
 Facts and `editing` are decided on the server before the form reaches the
 browser, so the facts themselves are never sent. A panel has its own
-[`facts`](/press/#defining-the-panel), asked with the tenant.
+[`facts`](/press/installation/#defining-the-panel), asked with the tenant.
 
 ## Sections and steps
 

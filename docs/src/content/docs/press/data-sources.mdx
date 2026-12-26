@@ -75,7 +75,7 @@ const categoriesSource: DataSource<Category, Values> = {
 
 | Function | Called for | Answers | Without it |
 | --- | --- | --- | --- |
-| `findMany(ids, context)` | A [relation column](/press/forms/#relations): the related rows one page of the table names | Those rows, in any order | `list` with `perPage: null`, every row |
+| `findMany(ids, context)` | A [relation column](/press/choices/#relations): the related rows one page of the table names | Those rows, in any order | `list` with `perPage: null`, every row |
 | `count(context)` | The dashboard's card | How many, or `null` for a dash | `list` with `perPage: 1`, and its `total` |
 
 `findMany` is asked once per related resource for each page of a table, with
@@ -84,7 +84,7 @@ the page names none. It answers as `list` would: only rows this visitor, in
 this tenant, could have listed. A key that is not one of those is left out -
 its cell shows the key - and is not an error. A form's relation asks `list`
 for its choices: the first 50, and a page of 50 for each
-[search](/press/forms/#relations).
+[search](/press/choices/#relations).
 
 `count` is how many rows the visitor could list. A count that throws leaves
 its card a dash and the dashboard standing.

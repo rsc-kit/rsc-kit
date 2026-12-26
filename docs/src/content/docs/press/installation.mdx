@@ -1,0 +1,151 @@
+---
+title: Installation
+description: Add a panel to an app you have - the package, the panel, its route files, and the light and dark menu.
+---
+
+To start with a finished panel instead, run `bun create rsc-kit@latest my-admin --press`.
+This page adds one to an app you have.
+
+## Install
+
+The shadcn theme is styled by the app's shadcn variables, so the app needs
+Tailwind v4 and shadcn (`create-rsc-kit --tailwind --shadcn` sets up both):
+
+```sh
+bun add @rsc-kit/press
+```
+
+```css title="src/app/styles.css"
+@import "tailwindcss";
+@import "shadcn/tailwind.css";
+@import "@rsc-kit/press/shadcn.css";
+```
+
+The last line tells Tailwind to scan the theme's components. Without it the
+panel renders unstyled.
+
+The package has these entry points:
+
+- `@rsc-kit/press` - resources, data sources, tenants, plugins and blocks. Nothing here draws.
+- `@rsc-kit/press/admin` - `definePanel`, and the url schemas its routes export.
+- `@rsc-kit/press/forms` - `defineBlueprint`, for [blueprints](/press/blueprints/): a form defined once, drawn in any page and as a resource's form.
+- `@rsc-kit/press/pages` - `definePages`, for [pages an editor builds from blocks](/press/pages/).
+- `@rsc-kit/press/shadcn` - the shadcn theme, which draws both.
+- `@rsc-kit/press/signing` - `verifyPluginRequest`, for a [plugin installed while the panel runs](/press/plugins/#a-plugin-installed-while-the-panel-runs).
+
+## Defining the panel
+
+A panel is its resources, a theme, and a question to the app's own login:
+
+```ts title="src/admin/panel.ts"
+import { definePanel } from '@rsc-kit/press/admin'
+import { shadcn } from '@rsc-kit/press/shadcn'
+import { products } from './resources/products'
+import { customers } from './resources/customers'
+
+export const panel = definePanel({
+  path: '/admin',
+  title: 'Acme',
+  theme: shadcn,
+  resources: [products, customers],
+  authorize: async () => (await currentUser())?.isAdmin === true,
+  user: currentUser,
+  signOut: () => endSession(),
+})
+```
+
+| Option | What it does |
+| --- | --- |
+| `path` | The folder under `src/app` the panel is mounted in. |
+| `title` | The name in the sidebar. |
+| `logo` | A component drawn beside the title, in a panel without tenants: `logo: AcmeMark`. |
+| `resources` | What the sidebar lists, in this order. |
+| `theme` | What draws it. |
+| `auth` | Your `betterAuth()` instance, for a panel with its own login page. See [Sign-in pages](/press/sign-in/). |
+| `signInLimit` | Needed with `auth`: where tries at signing in are counted. See [Limiting attempts](/press/sign-in/#limiting-attempts). |
+| `authorize`, `user`, `signOut` | Who may use it. See [Users and tenants](/press/tenants/). |
+| `tenancy` | Whose records it shows. See [Users and tenants](/press/tenants/#tenants). |
+| `plugins`, `installs` | See [Plugins](/press/plugins/). |
+| `header` | A component of yours at the end of the header. See [In the header](/press/your-pages/#in-the-header). |
+| `modeToggle` | The light and dark menu in the header. On unless `false`. |
+| `unsavedChanges` | Asks before a link, signing out, switching tenant or closing the tab loses what was typed in a record's form. On unless `false`. |
+| `facts` | What its forms' conditions may read besides the fields: `facts: ({ tenant }) => ({ mode: tenant?.mode })`. See [What the server knows](/press/blueprints/#what-the-server-knows). |
+
+## Mounting it
+
+The engine finds routes, url schemas and sections by their files, so the
+panel is mounted with seven files of one or two lines each, in a route group
+of its own:
+
+```
+src/app/admin/(panel)/middleware.ts                      export default panel.middleware
+src/app/admin/(panel)/layout.tsx                         export default panel.Layout
+src/app/admin/(panel)/page.tsx                           export default panel.Dashboard
+src/app/admin/(panel)/[resource]/page.tsx                export const params = resourceParams
+                                                         export const searchParams = listSearch
+                                                         export const generateStaticParams = panel.staticParams
+                                                         export default panel.Index
+src/app/admin/(panel)/[resource]/admin-table.section.tsx export default panel.Table
+src/app/admin/(panel)/[resource]/new/page.tsx            export const params = resourceParams
+                                                         export default panel.Create
+src/app/admin/(panel)/[resource]/[id]/page.tsx           export const params = recordParams
+                                                         export default panel.Edit
+```
+
+`(panel)` is not in the url: the dashboard is still `/admin` and a list
+`/admin/products`. It is there so the panel's `middleware.ts` and layout stand
+in front of the panel's pages and nothing else in `src/app/admin/` - the
+[sign-in pages](/press/sign-in/) beside it in `src/app/admin/(auth)/`,
+say, at `/admin/login`, which a visitor not signed in must be able to reach:
+
+```
+src/app/admin/(auth)/middleware.ts                       export default panel.guest
+src/app/admin/(auth)/login/page.tsx                      export default panel.Login
+```
+
+A panel whose sign-in pages are elsewhere, or that has none, can leave the
+group out and put the same files straight into `src/app/admin/`.
+
+A resource with `export` needs an eighth, `src/app/admin/(panel)/[resource]/export/route.ts`,
+exporting `GET = panel.export` - see [Resource actions and export](/press/tables/#resource-actions-and-export).
+
+The list page in full:
+
+```tsx title="src/app/admin/(panel)/[resource]/page.tsx"
+import { listSearch, resourceParams } from '@rsc-kit/press/admin'
+import { panel } from '@/admin/panel'
+
+export const params = resourceParams
+export const searchParams = listSearch
+export const generateStaticParams = panel.staticParams
+
+export default panel.Index
+```
+
+`generateStaticParams` lists a page for each of the panel's resources, so the
+build stores each list with its heading drawn: a visitor sees "Products" and
+its description at once, and only New, the resource's actions and the rows
+wait for who they are. Without it the build stores one shell for every list,
+the whole page a skeleton. A panel whose path has a segment, `/[team]/admin`,
+cannot list its urls, and stores that one shell.
+
+`resourceParams`, `recordParams`, `listSearch` and `pluginsSearch` come from
+`@rsc-kit/press/admin`. The section must be named `admin-table.section.tsx`: a
+delete refreshes the table by that name.
+
+A panel with [`installs`](/press/plugins/#a-plugin-installed-while-the-panel-runs)
+has an eighth, `src/app/admin/(panel)/plugins/page.tsx`, exporting
+`searchParams = pluginsSearch` and `panel.Plugins`.
+
+## Light and dark
+
+The header's theme menu is Light, Dark or System, and System - the default -
+follows the OS. It sets the `dark` class on `<html>` before the first paint,
+so give the root layout's `<html>` `suppressHydrationWarning`, as shadcn's own
+theme setup does:
+
+```tsx title="src/app/layout.tsx"
+<html lang="en" suppressHydrationWarning>
+```
+
+`definePanel({ modeToggle: false })` hides the menu, for an app with its own.

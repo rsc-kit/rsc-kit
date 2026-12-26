@@ -1,0 +1,139 @@
+---
+title: Saving
+description: Where a save goes, unsaved changes, duplicating, creating in a sheet, and previewing a record on the site.
+---
+
+What happens around a save: where the visitor goes, what is kept, and what they can
+see before it.
+
+## After a save
+
+A create says "Product created." and an edit "Product saved." on the list it
+lands on, and a delete says "Product deleted." in place, as a toast. Both use
+[`flash()`](/guides/server-actions#a-message-for-the-next-page). A save that
+the source refuses - an `ActionValidationError` from `create` or `update` -
+shows under the fields instead, with the values kept. When the reason belongs to
+no field, call `refuse('The provider is closed.')` from `@rsc-kit/core/action`,
+and it shows by the form's buttons.
+
+When saving the record is not the news, say what is with `saveMessage`: a
+sentence, or a function handed the saved row, where `undefined` keeps the usual
+words:
+
+```ts
+saveMessage: (row, { created }) => (created ? `Invitation sent to ${row.email}.` : undefined),
+```
+
+A record can be saved and the thing it is about still go wrong. Give the message
+a `kind` - `'error'`, `'warning'` or `'info'` - and the toast is drawn as one:
+
+```ts
+saveMessage: (row) => (row.status === 'failed' ? { message: `Import failed: ${row.reason}`, kind: 'error' } : undefined),
+```
+
+The message travels in a cookie the page can read, so put nothing secret in it.
+
+A save lands on the list. Say another place with `afterSave`:
+
+```ts
+afterSave: 'edit',   // the record's own page, for one worked on over several saves
+```
+
+```ts
+afterSave: (row, { created }) => (created ? `prices/new?product=${row.id}` : 'products'),
+```
+
+A function is handed the saved row, and answers a page under the panel, or a
+path from the site's root when it starts with `/`. With `'edit'`, a visitor
+who may create a record and not edit one still lands on the list. A create
+[in a sheet](#creating-in-a-sheet) stays on the page it was opened from.
+
+## Leaving with unsaved changes
+
+A form with something typed in it asks before a link, Preview, signing out or
+switching tenant leaves it, and before the tab is closed or reloaded. What was
+done in a custom field counts too, a `layout: 'full'` one included, once it has
+handed back a value with `onChange`. An editor that calls `onChange` as it
+loads, with a value that differs from the stored one, counts as a change.
+
+`definePanel({ unsavedChanges: false })` turns it off. For a form of your own,
+[`<Form warnUnsaved>`](/guides/forms/#warning-about-unsaved-changes) does the
+same.
+
+## Duplicating a record
+
+Say what a copy leaves out, and each row's menu and the edit page offer
+**Duplicate**:
+
+```ts
+export const products = defineResource<Product>()({
+  name: 'products',
+  // ...
+  duplicate: { except: ['sku', 'slug'] },
+})
+```
+
+Duplicate opens the create form filled from the record, at
+`/admin/products/new?from=1`. Nothing is saved until the editor presses
+Create, so a copy they change their mind about is never a record.
+
+`except` names what has to be unique. `duplicate: true` copies everything
+else. Some things are never copied:
+
+- **Files and images**, in the form and in its blocks and rows, since two
+  records would name one stored file.
+- **Write-only fields**, which never reach a form.
+- **Related records**, such as a product's reviews. What the record holds is
+  copied, its lists and blocks included.
+
+The record is found as the visitor, the way an edit finds it, so `?from=` with
+another team's id starts an empty form. Duplicate is only offered to a visitor
+who may create. Your `new/page.tsx` needs no change.
+
+## Creating in a sheet
+
+A small record, such as a category or a tag, can be created without leaving
+the page:
+
+```ts
+export const categories = defineResource<Category>()({
+  name: 'categories',
+  // ...
+  quickCreate: true,
+})
+```
+
+- **On its list page**, New opens the create form in a sheet over the table.
+  After Create, the table refreshes in place with the "Category created."
+  toast. New is still a link to the create page, so a new tab or a browser
+  without JavaScript gets the full page.
+- **On any form with a relation to it**, the select gets a **+**. The sheet
+  creates one and picks it, and what was typed in the form stays. A select of
+  several adds it to the picks. A [narrowed](/press/choices/#choices-that-follow-another-field)
+  relation's sheet starts on what the form has picked, so a new city lands in
+  the country already chosen.
+
+It is the create page's save: the resource's own fields, validation, tenant
+and `can.create`. Both are offered only to a visitor who may create there.
+Inside the sheet, relations get no **+** of their own.
+
+The form can't upload. A file or image field, in a block or a list's rows too,
+or a full-screen custom field fails at startup. Leave those to the create page.
+
+## Previewing a record on the site
+
+Say where a record is seen on the site, and its edit page offers **Preview**:
+
+```ts
+export const posts = defineResource<Post>()({
+  name: 'posts',
+  // ...
+  preview: (post) => `/blog/${post.slug}`,
+})
+```
+
+Preview turns on [draft mode](/guides/draft-mode/) for the editor and goes to
+that address. It shows what is saved, not what is being typed, so save first.
+The site must show an unpublished record when `draftMode().isEnabled` is true.
+Return `null` for a record with no page, and the button is left out. The
+panel's `authorize` runs first, as it does for a save.

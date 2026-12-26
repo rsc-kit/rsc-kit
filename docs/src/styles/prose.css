@@ -331,3 +331,9 @@
   margin-left: 1rem;
   color: var(--nb-muted-foreground);
 }
+
+/* Screenshots: a white panel on a white page needs an edge. */
+.docs-content :where(img:not([class])) {
+  border: 1px solid var(--nb-border);
+  border-radius: 0.5rem;
+}

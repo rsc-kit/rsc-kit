@@ -1,8 +1,6 @@
 ---
 title: Blueprints
 description: A form defined once - fields, checks and saves - and drawn anywhere it is needed - a contact page, an edit page, an admin panel - from a Standard Schema.
-sidebar:
-  order: 24
 ---
 
 A **blueprint** is a form defined once: its fields, its checks and what saving
@@ -51,7 +49,7 @@ it like any other static page. Only sending it runs on the server.
 
 The same blueprint draws an edit page with
 `<profile.Form id={user.id} values={user} />`, and an
-[admin panel](/guides/admin/)'s create and edit pages with
+[admin panel](/press/)'s create and edit pages with
 `defineResource({ form: profile })`. Each place gets the same fields, the same
 browser checks, and the same refusals under the same fields. A theme draws it;
 the `shadcn` theme draws both the form and the panel.
@@ -66,7 +64,7 @@ bun add @rsc-kit/press
 @import "@rsc-kit/press/shadcn.css";
 ```
 
-The two lines are the panel's too. [Admin panels](/guides/admin/) has the rest
+The two lines are the panel's too. [Admin panels](/press/) has the rest
 of its setup.
 
 ## Checking what was sent
@@ -201,7 +199,7 @@ counts as what the record has, as that is what the save keeps: lock a kind
 with `disabled: { editing: true }`, and the fields shown for that kind still
 show.
 
-In a [block](/guides/pages/#defining-a-block), `when` and `from` name a field of
+In a [block](/press/pages/#defining-a-block), `when` and `from` name a field of
 the same block, and each block reads its own: of two heroes, only the one
 whose button has words asks where it goes.
 
@@ -245,7 +243,7 @@ submit until someone does, and an optional one goes to "None". A record saved
 with an option no longer offered opens the same way, so nothing changes without
 someone choosing it. A save that picks one anyway is refused with "Choose one
 of the options offered." In an
-admin panel, a [relation](/guides/admin/forms/#relations) can be narrowed in
+admin panel, a [relation](/press/forms/#relations) can be narrowed in
 the same way by `where`.
 
 `when` and `field` name another of the form's fields, and one that doesn't
@@ -275,11 +273,11 @@ export const payment = defineBlueprint({
 A fact is a string, number or boolean, read with `is` and `not` as a field is.
 Facts and `editing` are decided on the server before the form reaches the
 browser, so the facts themselves are never sent. A panel has its own
-[`facts`](/guides/admin/#defining-the-panel), asked with the tenant.
+[`facts`](/press/#defining-the-panel), asked with the tenant.
 
 ## Sections and steps
 
-`sections` puts the fields under headings, as a [panel's form](/guides/admin/forms/#sections)
+`sections` puts the fields under headings, as a [panel's form](/press/forms/#sections)
 does. `steps: true` shows the form that creates one section at a time:
 
 ```ts
@@ -300,12 +298,12 @@ Next checks the step's fields, in the browser and then against the blueprint's
 schema on the server, without calling `handle`. The last step sends the whole
 form. With an `id` the form edits, and an edit is one page of sections. Without
 JavaScript every step shows at once. A panel drawing the blueprint uses the
-same sections and steps. See [A form in steps](/guides/admin/forms/#a-form-in-steps)
+same sections and steps. See [A form in steps](/press/forms/#a-form-in-steps)
 for how stepping behaves. `steps: { server: false }` checks each step in the
 browser alone and leaves the schema's server checks to the submit.
 
 The browser checks the schema's own limits before anything is sent, as a
-[panel's form](/guides/admin/forms/#checked-in-the-browser-first) does. To ask
+[panel's form](/press/forms/#checked-in-the-browser-first) does. To ask
 the server about a field as it is left, name it:
 
 ```ts
@@ -377,9 +375,9 @@ A blueprint that saves (its `handle` and `update`) saves the panel's records too
 finds and deletes. `handle` and `update` are given the context a source is,
 as their last argument - `handle(values, { tenant })`,
 `update(values, key, { tenant })` - so a panel with
-[tenants](/guides/admin/tenants/) saves into the one the visitor is working
+[tenants](/press/tenants/) saves into the one the visitor is working
 in. From a page the tenant is `null`. One that doesn't save leaves that to a whole
-[source](/guides/admin/). Say `fields` on the blueprint, not again on the
+[source](/press/). Say `fields` on the blueprint, not again on the
 resource.
 
 ## On a kept page

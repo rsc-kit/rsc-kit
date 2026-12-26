@@ -1,8 +1,6 @@
 ---
 title: Settings
 description: One record and no list - a team's settings, the site's own - drawn as a form at a url of its own.
-sidebar:
-  order: 2.5
 ---
 
 Some things a panel edits are not a list. A team has one set of invoice
@@ -76,7 +74,7 @@ export const invoicing = defineSettings<Invoicing>()({
 ```
 
 An owner gets the form and anyone else the values. Without `view`, the page is a
-404 for whoever may not save. The panel's [`authorize`](/guides/admin/tenants/)
+404 for whoever may not save. The panel's [`authorize`](/press/tenants/)
 is asked first, as for any resource, and one it refuses to show is not in the
 sidebar.
 
@@ -110,12 +108,12 @@ it. While `can` answers no, the page shows `view`.
 
 ## What they take from resources
 
-The form is a resource's edit form, so [everything about those](/guides/admin/forms/)
+The form is a resource's edit form, so [everything about those](/press/forms/)
 holds: `fields`, `sections`, `precognitive`, conditions, uploads, relations to
 the panel's other resources, and `refuse()` or an `ActionValidationError` from
 `update`.
 
-- [`steps: true`](/guides/admin/forms/#a-form-in-steps) shows its `sections`
+- [`steps: true`](/press/forms/#a-form-in-steps) shows its `sections`
   one at a time, for [an application](#an-application).
 - `saveMessage` says what became of a save.
 - `content` draws under the form: a preview of the invoice.

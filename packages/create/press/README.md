@@ -1,7 +1,7 @@
 # __NAME__
 
 An admin panel on React Server Components: [rsc-kit](https://docs.rsc-kit.dev)
-and [@rsc-kit/press](https://docs.rsc-kit.dev/guides/admin/), with a small
+and [@rsc-kit/press](https://docs.rsc-kit.dev/press/), with a small
 sample shop in it.
 
 ```sh

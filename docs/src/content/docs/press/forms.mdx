@@ -1,8 +1,6 @@
 ---
 title: Forms
 description: An admin resource's form - any Standard Schema, checked in the browser and on the server, with choices, relations or a blueprint.
-sidebar:
-  order: 2
 ---
 
 A resource's create and edit forms are drawn from its `form` schema, and every
@@ -85,22 +83,22 @@ fields: {
 | `required` | Required, for a schema that cannot say so, or a condition: required only while it holds. |
 | `options` | What there is to pick from. A string or number field with `options` is a select, and an array of strings a select of several. Each one is optionally offered under a condition. See [below](#choices-that-read-as-words). |
 | `relation`, `where` | Another resource, offered as a select, and narrowed by the form's other fields. See [Relations](#relations). |
-| `storage`, `accept`, `maxSize` | An upload. See [Files and images](/guides/admin/uploads/). |
+| `storage`, `accept`, `maxSize` | An upload. See [Files and images](/press/uploads/). |
 | `currency`, `minorUnits` | A `money` field's currency, and whether it is stored in cents. See [Money](#money). |
 | `step` | What a `number` or `money` field goes up by, or `'any'`. |
 | `writeOnly` | A password, a token: saved, never told to a plugin, and never sent back to the edit form. See [below](#fields-that-are-only-written). A schema says the same with `.meta({ writeOnly: true })`. |
 | `type: 'secret'` | A credential: an API key, a signing secret, an SMTP password. Write-only, drawn as a password with Set or Not set and a Clear. See [Secret fields](#secret-fields). |
 | `component`, `layout` | A field you draw yourself. See [below](#a-field-you-draw-yourself). |
-| `blocks` | The kinds a `blocks` field offers. See [Pages from blocks](/guides/pages/). |
+| `blocks` | The kinds a `blocks` field offers. See [Pages from blocks](/press/pages/). |
 | `fields` | A list's row fields, or an object's, said the same way. See [Rows of the same fields](#rows-of-the-same-fields) and [An object, like an address](#an-object-like-an-address). |
 | `singular` | What one row of a list, lines or keyvalue field is called, when the label's own singular is not the word. |
 | `rowKey` | The property that tells a list's rows apart. See [Rows that are records](#rows-that-are-records). |
-| `visible`, `disabled`, `from` | Shown or greyed out only while a condition holds, or filled from another field. See [Fields that depend on others](/guides/blueprints/#fields-that-depend-on-others). |
+| `visible`, `disabled`, `from` | Shown or greyed out only while a condition holds, or filled from another field. See [Fields that depend on others](/press/blueprints/#fields-that-depend-on-others). |
 
 A schema's `z.iso.datetime()` (JSON Schema's `date-time`) is a `datetime`
 field without being told: a date and time control. The browser sends it
 without a zone and the server can't know the visitor's, so it is in the
-panel's [`timeZone`](/guides/admin/tenants/#each-tenants-time-zone), or the
+panel's [`timeZone`](/press/tenants/#each-tenants-time-zone), or the
 server's: set `TZ` where the server runs, and what is typed is read there.
 
 ```sh
@@ -130,7 +128,7 @@ form: z.object({
 - A function is asked each time the form is drawn, so `startsOn` is today.
 - A row just [added to a list](#rows-of-the-same-fields) starts on its own
   defaults, and so do a block, an action's input, a form in a sheet and a
-  [blueprint's](/guides/blueprints/) form that creates.
+  [blueprint's](/press/blueprints/) form that creates.
 - A list the form requires, `.min(1)`, opens with as many rows as it wants, and
   so does an edit of a record that has none. One required under a condition gets
   them when the condition comes to hold.
@@ -276,7 +274,7 @@ The field takes as many decimals as the currency has. For a price finer than
 that, such as $0.002 a request, say `step: 'any'` and leave `.int()` off the schema.
 
 A table shows the same amounts with
-[`col.money`](/guides/admin/tables/#money-in-each-rows-own-currency).
+[`col.money`](/press/tables/#money-in-each-rows-own-currency).
 
 
 ## Sections
@@ -344,7 +342,7 @@ section names join the last step.
   while hidden, so nothing typed is lost going back.
 - **Back** and the header go back to a finished step. The header never skips
   ahead of the checks.
-- A step whose fields are all hidden by their [conditions](/guides/blueprints/#fields-that-depend-on-others)
+- A step whose fields are all hidden by their [conditions](/press/blueprints/#fields-that-depend-on-others)
   is skipped.
 - A refusal after sending goes to the first step that holds a refused field.
 - Without JavaScript, every step shows at once as the sectioned form, and works
@@ -364,13 +362,13 @@ the field.
 
 Steps are for the create page. The edit page stays one page of sections, since
 someone fixing one field shouldn't have to step through the rest.
-[Settings](/guides/admin/settings/#an-application) have only that page, so `steps`
+[Settings](/press/settings/#an-application) have only that page, so `steps`
 on them is that page in steps. A form in
 steps needs `sections`. A `collapsed` section is open as a step and closed on
 the edit page. A resource whose form
 is a [blueprint](#a-blueprint-as-the-form) uses the blueprint's `sections` and
 `steps` unless it sets its own. The words come from
-[`messages`](/guides/admin/translating/): `nextStep`, `previousStep` and
+[`messages`](/press/translating/): `nextStep`, `previousStep` and
 `stepOf`.
 
 ## Fields that are only written
@@ -389,10 +387,10 @@ form: z.object({
 
 So write `update` to change only the fields it is given. The schema may still
 require the field: on an edit the panel checks the stored value in its place.
-A [blueprint](/guides/blueprints/) placed on a page of your own has no record
+A [blueprint](/press/blueprints/) placed on a page of your own has no record
 to read, so give it an edit schema where the field is optional.
 
-Inside a [block](/guides/pages/) it works the same in the panel: the edit form
+Inside a [block](/press/pages/) it works the same in the panel: the edit form
 is sent each block without its write-only values, and a block saved with one
 left empty keeps what it had - found by where the block stood when the form
 was drawn, so moving it up or down keeps it too. Since a block list is saved
@@ -436,7 +434,7 @@ defineResource<Mailer>()({
   field, as it does any write-only field - it learns the key changed, not the
   key.
 
-The same field in a [blueprint](/guides/blueprints/) works the same on a page
+The same field in a [blueprint](/press/blueprints/) works the same on a page
 of your own: hand `<settings.Form id={...} values={record} />` the record as it
 is, and the form reads only whether the secret has a value.
 
@@ -449,7 +447,7 @@ export const smtp = defineBlueprint({
 })
 ```
 
-Its words are the panel's [`messages`](/guides/admin/translating/):
+Its words are the panel's [`messages`](/press/translating/):
 `secretSet`, `secretNotSet`, `secretKeep` (the empty input's placeholder),
 `secretClear` and `showPassword`.
 
@@ -517,9 +515,9 @@ nearer the cause.
 | `disabled` | `true` while the form is saving. |
 | `record` | The key of the record being edited, `null` on a create page - what an upload inside the editor files its pictures under. |
 | `values` | The rest of the form as the visitor fills it in. [Reading the rest of the form](#reading-the-rest-of-the-form). |
-| `about` | What the form is about, where it says: a row action's `describe`, for the row it runs on. `null` elsewhere. [Asking for input first](/guides/admin/tables/#asking-for-input-first). |
+| `about` | What the form is about, where it says: a row action's `describe`, for the row it runs on. `null` elsewhere. [Asking for input first](/press/tables/#asking-for-input-first). |
 | `data` | What the field's `data` answered on the server. [What it needs from the server](#what-it-needs-from-the-server). |
-| `upload` | Sends a file to the field's `storage` and answers `{ url }`. [Uploads inside a custom field](/guides/admin/uploads/#uploads-inside-a-custom-field). |
+| `upload` | Sends a file to the field's `storage` and answers `{ url }`. [Uploads inside a custom field](/press/uploads/#uploads-inside-a-custom-field). |
 
 `layout: 'full'` is for an editor that needs the room: the form shows a button,
 and the editor opens over the whole screen until it is closed. Closing it -
@@ -648,7 +646,7 @@ select. Press sends the browser the schema's JSON Schema - only the fields it
 reads as the save does, text, number, select, toggle, email, phone, date and time, and
 nothing marked required, since the `required` attribute already says that
 knowing what a condition hides. Each is checked when it is left and before a
-submit, with messages from [`messages`](/guides/admin/translating/):
+submit, with messages from [`messages`](/press/translating/):
 `checkEmail`, `checkMinLength`, `checkChoice` and the other `check` keys.
 
 A list's rows are checked too, by the same rule as the form's fields:
@@ -801,18 +799,18 @@ server for the rest as the visitor types. There is nothing to configure, and
 what the record already holds is named wherever it is in the list. Two things
 decide it:
 
-- The related resource needs a [`.searchable()`](/guides/admin/tables/) column.
+- The related resource needs a [`.searchable()`](/press/tables/) column.
   Without one there is nothing to search by, so every row is sent.
 - A resource loaded whole (`mode: 'client'`) sends every row too: it says
   itself that it is small.
 
 The column asks for less when the related source has a
-[`findMany`](/guides/admin/data-sources/#two-more-when-a-table-is-big): only
+[`findMany`](/press/data-sources/#two-more-when-a-table-is-big): only
 the rows its page names. A save checks
 the id it was sent with that resource's `find`, as the visitor, so an id posted
 by hand from another tenant is refused under the field. A relation to a
 resource the panel does not have fails when the panel is defined. A relation
-field inside a [block](/guides/pages/) is offered, checked and refused the
+field inside a [block](/press/pages/) is offered, checked and refused the
 same way.
 
 ### Choices that follow another field
@@ -829,7 +827,7 @@ fields: { cityId: { relation: 'cities', where: { country_id: 'country' } } },
 - The form offers the cities whose `country_id` is the country picked. It changes
   as soon as the country changes, without a request: each row carries the
   condition it meets, the same as an
-  [option's `visible`](/guides/blueprints/#fields-that-depend-on-others).
+  [option's `visible`](/press/blueprints/#fields-that-depend-on-others).
 - A save checks the row it was sent: a Boston posted with Germany is refused
   under the field, as an id from another tenant is.
 - How the rows arrive depends on the related resource. One loaded whole
@@ -900,7 +898,7 @@ fields: {
   starts on [its schema's defaults](#what-a-new-form-starts-with).
 - `fields` says what a row's schema cannot, the same keys as the form's own. A
   row's conditions name a field of the same row, and each row reads its own,
-  in the browser and on save, as [a block's](/guides/blueprints/#fields-that-depend-on-others) do.
+  in the browser and on save, as [a block's](/press/blueprints/#fields-that-depend-on-others) do.
 - A row holds what a form holds - a relation, an upload, a select - except
   another list or a blocks field, and a write-only field: a list is saved
   whole, so a value the edit form is never sent would be emptied by every
@@ -962,7 +960,7 @@ picks: { fields: { productId: { relation: 'products', unique: true } } },
 
 The same form is often wanted outside the panel too: a settings page where
 people edit their own profile, a sign-up that creates what the panel lists.
-Define it once as a [blueprint](/guides/blueprints/), and hand it to the
+Define it once as a [blueprint](/press/blueprints/), and hand it to the
 resource as its `form`:
 
 ```ts

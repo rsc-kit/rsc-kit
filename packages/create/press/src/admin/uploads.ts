@@ -19,7 +19,7 @@ export const TYPES: Record<string, string> = {
 /**
  * Files on this server's disk, served by src/app/uploads/[file]/route.ts. For
  * a bucket, put writes there and answers its url:
- * https://docs.rsc-kit.dev/guides/admin/uploads/
+ * https://docs.rsc-kit.dev/press/uploads/
  */
 export const uploads: Storage = {
   async put(file, { field }) {

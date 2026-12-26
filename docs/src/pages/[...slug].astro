@@ -12,6 +12,7 @@ import {
   getTOC,
 } from "@cloudflare/nimbus-docs";
 import { components } from "../components";
+import { sidebarOf } from "../lib/products";
 
 export const prerender = true;
 export const getStaticPaths = getDocsStaticPaths;
@@ -23,7 +24,7 @@ const currentSlug = Astro.url.pathname.replace(/\/$/, "") || "/";
 const { sidebar: sidebarOn, tableOfContents: tocOn } = await getRouteFlags(entry);
 
 const sidebar = sidebarOn
-  ? await getSidebar(currentSlug, { collection: entry.collection })
+  ? sidebarOf(currentSlug, await getSidebar(currentSlug, { collection: entry.collection }))
   : false;
 const prevNext = await getPrevNext(currentSlug, {
   sidebarTree: sidebar === false ? [] : sidebar,

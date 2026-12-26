@@ -1,8 +1,6 @@
 ---
 title: Themes
 description: What draws an admin panel - the shipped shadcn theme, replacing one page, or a theme of your own.
-sidebar:
-  order: 7
 ---
 
 `theme` is what draws the panel. The shadcn theme ships with the package:
@@ -15,7 +13,7 @@ export const panel = definePanel({ theme: shadcn, resources: [products] })
 ```
 
 It is styled by the app's own shadcn variables, so changing the app's colours,
-radius or font changes the panel's too. See [Install](/guides/admin/#install).
+radius or font changes the panel's too. See [Install](/press/#install).
 
 ## Replacing one page
 
@@ -97,7 +95,7 @@ export function SignInCard({ title, description, children }: SignInPageProps) {
 }
 ```
 
-Its words are the panel's [messages](/guides/admin/translating/): `signInTitle`
+Its words are the panel's [messages](/press/translating/): `signInTitle`
 and `signInDescription` head the login page, and `signIn` is its button.
 
 ### Provider marks
@@ -134,14 +132,14 @@ theme the result as props. A theme is an object of components, typed
 | `Bare` | Optional: the frame of the pages with no sidebar - creating a tenant, signing in - `modeToggle` and the panel's words, the page as `children`. See [A sign-in frame of your own](#a-sign-in-frame-of-your-own) |
 | `Page` | Every page's heading - `title`, `description`, `buttons` beside it - over its `children` |
 | `Dashboard`, `Form`, `Plugins` | What a page shows under its heading: the cards and widgets, a create or edit form |
-| `View` | A record's `entries` - a label and a drawn value each - in the form's place for a visitor who may not [edit it](/guides/admin/records/#a-page-to-read-a-record) |
+| `View` | A record's `entries` - a label and a drawn value each - in the form's place for a visitor who may not [edit it](/press/records/#a-page-to-read-a-record) |
 | `Related` | Another resource's records that name this one, with links to all of them and to a new one |
 | `IndexButtons`, `RecordButtons` | Beside a heading: New and a resource's actions on a list; a record's row actions, Duplicate, Preview and Delete on its page |
 | `Table` | A resource's rows, in server or client mode |
 | `Cell` | A `money`, `badge`, `boolean` or `date` value, with the column's `locale` and `currency` when it has them. Money is already in the major unit, and `null` where the row has none |
 | `Loading` | What shows while a page, or a part of one, waits for the request |
-| `SignIn`, `TwoFactorChallenge`, `SignUp`, `PasswordReset`, `Security`, `Profile` | Optional: the [sign-in pages](/guides/admin/sign-in/), for a panel with `auth`, each handed its actions already bound |
-| `ConfirmIdentity` | Optional: what asks who the visitor is, beside every page of a panel where something has [`confirmIdentity`](/guides/admin/tables/#asking-who-they-are-first). An action refuses with `result.refusal.confirmIdentity`, the ways this visitor has; run it again once the `action` or `passkey` it is handed succeeds |
+| `SignIn`, `TwoFactorChallenge`, `SignUp`, `PasswordReset`, `Security`, `Profile` | Optional: the [sign-in pages](/press/sign-in/), for a panel with `auth`, each handed its actions already bound |
+| `ConfirmIdentity` | Optional: what asks who the visitor is, beside every page of a panel where something has [`confirmIdentity`](/press/tables/#asking-who-they-are-first). An action refuses with `result.refusal.confirmIdentity`, the ways this visitor has; run it again once the `action` or `passkey` it is handed succeeds |
 | `SignInPage` | Optional: a sign-in page's `title` and `description` around its form, in `Bare`; `Page` without one. See [The sign-in card](#the-sign-in-card) |
 | `ProviderIcon` | Optional: the mark on an OAuth provider's button, handed `id` and `label`; the panel draws it and passes each button its `icon` |
 
@@ -168,9 +166,9 @@ dashboard's, `fields` a form's. `menu` is the sidebar's.
 Every component but `Loading` is also handed `messages`: the words a theme
 draws of its own - Cancel, Delete, Page 2 of 5 - in the app's language, or
 English. The shadcn theme's Shell puts them in a context its client
-components read with `useMessages()`. See [Translating](/guides/admin/translating/).
+components read with `useMessages()`. See [Translating](/press/translating/).
 
-An action may answer something to be [shown once](/guides/admin/tables/#showing-a-value-once).
+An action may answer something to be [shown once](/press/tables/#showing-a-value-once).
 A theme that draws its own `Form`, `Table`, `IndexButtons` or `RecordButtons`
 reads it from what the action resolved with, typed `Answered` from
 `@rsc-kit/press`: `result.data?.shown` holds the `title`, `description` and

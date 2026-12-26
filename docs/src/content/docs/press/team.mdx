@@ -1,8 +1,6 @@
 ---
 title: Add a team
 description: Take a panel from everyone-is-an-admin to a team with roles and invitations, on Better Auth's organization plugin, without anyone signing in again.
-sidebar:
-  order: 5.5
 ---
 
 A panel starts without a team: whoever signs in and passes `authorize` is an
@@ -12,7 +10,7 @@ add Better Auth's
 [organization plugin](https://www.better-auth.com/docs/plugins/organization) to
 the panel you have. Its users, passwords and sessions stay as they are.
 
-This guide is for a panel on [`auth`](/guides/admin/sign-in/). It makes **one**
+This guide is for a panel on [`auth`](/press/sign-in/). It makes **one**
 organization, your team, that every admin belongs to. A panel where each
 customer has a team and records of their own is a bigger change:
 [Several teams](#several-teams) says what it adds.
@@ -132,7 +130,7 @@ going on.
 ## 3. Ask for membership
 
 Being signed in is no longer enough. `authorize` asks for a role in the team,
-and its [second argument](/guides/admin/tenants/#one-policy-for-every-resource)
+and its [second argument](/press/tenants/#one-policy-for-every-resource)
 says what the visitor is about to do:
 
 ```ts title="src/lib/team.ts"
@@ -272,7 +270,7 @@ sign-in:
 - **Every business table gets an `organization_id`.** Add it nullable, set it to
   your first team's on each existing row, then make it required.
 - **Every query filters by it.** A panel's data sources are handed the team as
-  `context.tenant` - see [Scoping each source](/guides/admin/tenants/#scoping-each-source).
+  `context.tenant` - see [Scoping each source](/press/tenants/#scoping-each-source).
   Your own pages and jobs have to do it themselves, and one that forgets shows a
   customer someone else's data.
 - **The panel gets `tenancy`**, for the switcher and which team is shown:
@@ -293,7 +291,7 @@ With no `tenants` the teams are the visitor's organizations, checked on every
 page and action, so `authorize` no longer asks for membership - only for what a
 role may do. To let customers make their own, remove
 `allowUserToCreateOrganization: false`; to keep making them yourself, leave out
-`register`. See [Better Auth's organizations](/guides/admin/tenants/#better-auths-organizations).
+`register`. See [Better Auth's organizations](/press/tenants/#better-auths-organizations).
 
 If you already know you are building for many customers, start here rather than
 arriving later: scoping every table from the first migration is far less work

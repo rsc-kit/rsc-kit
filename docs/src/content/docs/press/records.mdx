@@ -1,8 +1,6 @@
 ---
 title: A record's page
 description: Who may open, edit and delete each record, a page to read one, what may be done on it, and the records that name it.
-sidebar:
-  order: 3
 ---
 
 A row opens the record at `/admin/invoices/3`: its form, for a visitor who may
@@ -11,7 +9,7 @@ and what goes beside and under the form.
 
 ## Permission for one record
 
-An `update` or `delete` in [`can`](/guides/admin/tables/#who-may-create-edit-and-delete)
+An `update` or `delete` in [`can`](/press/tables/#who-may-create-edit-and-delete)
 is handed the record second, so it may depend on what the record holds:
 
 ```ts title="src/admin/resources/invoices.ts"
@@ -69,7 +67,7 @@ view: {
 },
 ```
 
-A [secret field](/guides/admin/forms/#secret-fields) cannot be shown, as in a
+A [secret field](/press/forms/#secret-fields) cannot be shown, as in a
 table.
 
 ## Your own content on the page
@@ -91,7 +89,7 @@ above it. A visitor who may not open the record gets none of it.
 
 ## Actions on the page
 
-The resource's [row actions](/guides/admin/tables/#row-actions) are beside the
+The resource's [row actions](/press/tables/#row-actions) are beside the
 heading as well as in the row's menu. There is nothing to add:
 
 ```ts

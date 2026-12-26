@@ -2,8 +2,8 @@
 /  /introduction  301
 
 # Public forms became blueprints, which a panel draws too.
-/guides/public-forms  /guides/blueprints/  301
-/guides/public-forms/  /guides/blueprints/  301
+/guides/public-forms  /press/blueprints/  301
+/guides/public-forms/  /press/blueprints/  301
 
 # rsc-kit became JavaScript only: the Go, Laravel and own-backend hosts left,
 # with the pages that described them.
@@ -13,11 +13,21 @@
 /hosts/go/*  /hosts/where-it-runs/  301
 /hosts/your-own-backend  /hosts/where-it-runs/  301
 /hosts/your-own-backend/*  /hosts/where-it-runs/  301
-/hosts/backend-answered-pages  /guides/pages/  301
-/hosts/backend-answered-pages/  /guides/pages/  301
-/hosts/bap-vs-inertia  /guides/pages/  301
-/hosts/bap-vs-inertia/  /guides/pages/  301
+/hosts/backend-answered-pages  /press/pages/  301
+/hosts/backend-answered-pages/  /press/pages/  301
+/hosts/bap-vs-inertia  /press/pages/  301
+/hosts/bap-vs-inertia/  /press/pages/  301
 /coming-from-inertia  /coming-from-next/  301
 /coming-from-inertia/  /coming-from-next/  301
 /reference/how-it-works  /introduction/  301
 /reference/how-it-works/  /introduction/  301
+
+# Press got a section of its own.
+/guides/admin  /press/  301
+/guides/admin/*  /press/:splat  301
+/guides/admin-plugins  /press/plugins/  301
+/guides/admin-plugins/  /press/plugins/  301
+/guides/blueprints  /press/blueprints/  301
+/guides/blueprints/  /press/blueprints/  301
+/guides/pages  /press/pages/  301
+/guides/pages/  /press/pages/  301

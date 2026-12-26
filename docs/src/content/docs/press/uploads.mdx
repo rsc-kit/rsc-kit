@@ -1,8 +1,6 @@
 ---
 title: Files and images
 description: Upload fields in an admin form - where the file goes, what is checked, and what the source receives.
-sidebar:
-  order: 6
 ---
 
 A field the schema holds as a string - the url of what was uploaded - can be
@@ -204,7 +202,7 @@ types instead: `accept: 'text/csv,.csv'`.
 
 ## Uploads inside a custom field
 
-A [field your app draws](/guides/admin/forms/#a-field-you-draw-yourself) can upload
+A [field your app draws](/press/forms/#a-field-you-draw-yourself) can upload
 with the same storage. Give it one, and the component gets an `upload`:
 
 ```ts
@@ -224,11 +222,11 @@ images unless the field says otherwise.
 ## What is checked
 
 - **Upload last.** The form is checked first with the file still a file - a
-  [relation](/guides/admin/forms/#relations) too; only when nothing else is
+  [relation](/press/forms/#relations) too; only when nothing else is
   wrong is it stored. A refused save leaves nothing in the bucket.
 - **Taken back.** A file stored for a save the source then threw on or
   refused, is handed to the storage's `remove`, when it has one. Not
-  for a [`WrittenError`](/guides/admin/data-sources/#a-write-that-happened-then-failed):
+  for a [`WrittenError`](/press/data-sources/#a-write-that-happened-then-failed):
   that save happened, and the record names the file.
 - **Checked twice.** `accept` and `maxSize` are checked in the browser as the
   file is chosen and again on the server.
@@ -248,5 +246,5 @@ images unless the field says otherwise.
   old file; a bucket lifecycle rule, or a job that sweeps keys no record
   names, does that.
 
-The field works the same in a [block](/guides/pages/) and in a
-[blueprint's form](/guides/blueprints/).
+The field works the same in a [block](/press/pages/) and in a
+[blueprint's form](/press/blueprints/).

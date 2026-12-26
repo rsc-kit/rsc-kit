@@ -3275,7 +3275,9 @@ add a second runner. The one in tests/ goes through the real build already.`,
     body: `@rsc-kit/press builds an admin panel from resources; a theme draws it
 (@rsc-kit/press/shadcn: sidebar, data table, dialogs). The app keeps what is
 its own: where the data lives, who may see it, whose it is. Full guides:
-admin, admin-plugins. There is no @rsc-kit/admin any more - do not import it.
+read_guide('press'), then press-tables, press-forms, press-records,
+press-data-sources, press-uploads, press-settings, press-tenants,
+press-sign-in, press-team, press-themes, press-plugins. There is no @rsc-kit/admin any more - do not import it.
   @rsc-kit/press          defineResource, memorySource, perTenant, definePlugin, types
   @rsc-kit/press/admin    definePanel, resourceParams, recordParams, listSearch, pluginsSearch, AdminTheme
   @rsc-kit/press/auth     types only - sign-in pages are definePanel({ auth, login }) (how_to press-auth)
@@ -3740,7 +3742,7 @@ app's queue runs them).`,
     summary:
       'Press login and sign-in pages: Better Auth (login, register, passkeys, OAuth, two-factor) at /admin/login by default, panel.guest and panel.auth guards; or authorize/user/signOut for a panel signed in some other way',
     body: `A press panel's auth says who is signed in and what ways in there are; press
-draws a page for each way in (guides/admin/sign-in). auth is OPTIONAL - a
+draws a page for each way in (read_guide('press-sign-in')). auth is OPTIONAL - a
 panel without it keeps its own authorize/user/signOut exactly as before, and
 its resources keep whatever data source they had (press adds NO database or
 ORM).

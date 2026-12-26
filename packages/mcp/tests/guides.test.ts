@@ -6,6 +6,7 @@ import { bundleGuides, toMarkdown, searchGuides } from '../src/bundleGuides'
 
 const REPO = join(import.meta.dir, '..', '..', '..')
 const GUIDES = join(REPO, 'docs/src/content/docs/guides')
+const PRESS = join(REPO, 'docs/src/content/docs/press')
 
 describe('bundling the guides', () => {
   test('turns frontmatter into a heading and drops the component imports', () => {
@@ -32,12 +33,16 @@ describe('bundling the guides', () => {
 
   test('writes every guide and an index, with nothing left unexpanded', () => {
     const out = mkdtempSync(join(tmpdir(), 'guides-'))
-    const index = bundleGuides([join(REPO, 'docs/src/content/docs'), GUIDES], out, REPO)
+    const index = bundleGuides([join(REPO, 'docs/src/content/docs'), GUIDES, PRESS], out, REPO)
 
     expect(index.length).toBeGreaterThan(20)
     expect(index.find((g) => g.slug === 'server-actions')?.title).toBeTruthy()
     // The top-level pages are in the same flat list.
     expect(index.find((g) => g.slug === 'coming-from-next')?.title).toBe('Coming from Next.js')
+    // Press has a forms guide too, and neither takes the other's place.
+    expect(index.find((g) => g.slug === 'press')).toBeTruthy()
+    expect(readFileSync(join(out, 'forms.md'), 'utf-8')).not.toBe(readFileSync(join(out, 'press-forms.md'), 'utf-8'))
+    expect(new Set(index.map((g) => g.slug)).size).toBe(index.length)
 
     for (const { slug } of index) {
       const md = readFileSync(join(out, `${slug}.md`), 'utf-8')

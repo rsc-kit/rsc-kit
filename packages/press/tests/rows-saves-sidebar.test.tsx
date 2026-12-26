@@ -9,7 +9,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import * as z from 'zod'
 import { isRedirectSignal } from '@rsc-kit/core/redirect'
 import { withCache } from '@rsc-kit/core/cache'
-import { withRequest, withResponseDraft } from '@rsc-kit/core/request'
+import { FLASH_COOKIE, readFlash } from '../../core/src/flashCookie'
+import { cookies, withRequest, withResponseDraft } from '@rsc-kit/core/request'
 import { withRevalidation } from '@rsc-kit/core/revalidate'
 import * as actions from '../src/admin/actions'
 import { english } from '../src/admin/messages'
@@ -103,6 +104,44 @@ describe('a money column', () => {
   test('is the only one with a currency', () => {
     expect(() => prices({ table: (col: any) => [col.text('name').minorUnits()] })).toThrow('name is not money')
     expect(() => prices({ table: (col: any) => [col.date('name').currency('EUR')] })).toThrow('name is not money')
+  })
+})
+
+describe('saveMessage', () => {
+  async function said(extra: Record<string, unknown>, path: string, id: string | null) {
+    definePanel({ theme, path, resources: [prices(extra)] })
+
+    const values = new FormData()
+    values.append('name', 'new')
+
+    return withRequest(new Request('http://panel.test/admin', { method: 'POST' }), () =>
+      withRevalidation(() =>
+        withResponseDraft(async () => {
+          await withCache(() => actions.saveRecord(path, 'prices', id, values)).catch((error) => {
+            if (!isRedirectSignal(error)) throw error
+          })
+
+          return readFlash((await cookies()).get(FLASH_COOKIE)?.value)
+        }),
+      ),
+    )
+  }
+
+  const saveMessage = (row: Price, { created }: { created: boolean }) =>
+    created ? { message: `${row.name} was refused.`, kind: 'error' } : row.id === 1 ? 'Told everyone.' : undefined
+
+  test('is the toast after a save, with the kind it says, and the usual words where it says nothing', async () => {
+    expect(await said({}, '/w1', null)).toEqual([{ message: 'Price created.', kind: 'success' }])
+    expect(await said({ saveMessage }, '/w2', null)).toEqual([{ message: 'new was refused.', kind: 'error' }])
+    expect(await said({ saveMessage }, '/w3', '1')).toEqual([{ message: 'Told everyone.', kind: 'success' }])
+    expect(await said({ saveMessage }, '/w4', '2')).toEqual([{ message: 'Price saved.', kind: 'success' }])
+    expect(await said({ saveMessage: 'Sent for review.' }, '/w5', '2')).toEqual([
+      { message: 'Sent for review.', kind: 'success' },
+    ])
+  })
+
+  test('is not for a resource that saves nothing', () => {
+    expect(() => prices({ saveMessage, readOnly: true })).toThrow('saves nothing')
   })
 })
 

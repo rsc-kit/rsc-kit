@@ -20,9 +20,20 @@ export function LinesField({ field, value, error }: { field: FieldSpec; value: u
   const named = rowNouns(field)
   const prefix = useId()
   const [lines, setLines] = useState(() =>
-    (Array.isArray(value) ? value : []).map((line, index) => ({ id: `${prefix}-${index}`, value: String(line) })),
+    // One that has to be filled in opens with a line to do it in.
+    (Array.isArray(value) && value.length > 0 ? value : field.required ? [''] : []).map((line, index) => ({
+      id: `${prefix}-${index}`,
+      value: String(line),
+    })),
   )
   const [made, setMade] = useState(0)
+  const [asked, setAsked] = useState(field.required)
+
+  // A condition can ask for it later, once the form is open.
+  if (asked !== field.required) {
+    setAsked(field.required)
+    if (field.required && lines.length === 0) setLines([{ id: `${prefix}-first`, value: '' }])
+  }
 
   const add = () => {
     setLines((current) => [...current, { id: `${prefix}-new-${made}`, value: '' }])
@@ -33,7 +44,7 @@ export function LinesField({ field, value, error }: { field: FieldSpec; value: u
     <FieldSet data-invalid={!!error || undefined}>
       <FieldLegend variant="label" className={heading}>
         {field.label}
-        {field.required && <span className="text-destructive">*</span>}
+        {field.required && <span className="ms-2 text-destructive">*</span>}
       </FieldLegend>
       {field.description && <FieldDescription>{field.description}</FieldDescription>}
       {/* Says the field was drawn: with no lines left nothing else would, and an edit could not empty it. */}

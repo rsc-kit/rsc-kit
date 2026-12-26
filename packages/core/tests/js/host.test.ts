@@ -2364,6 +2364,8 @@ describe('a refusal with status 429', () => {
     expect(limitOf(limited)).toBe(39.2)
     expect(limitOf(await vague())).toBeNull()
     expect(limitOf(await busy())).toBeUndefined()
+    // React warns in development about a symbol on anything it sends.
+    expect(Object.getOwnPropertySymbols(limited as object)).toEqual([])
   })
 
   test('answers an action 429, with Retry-After, varied on the action', async () => {

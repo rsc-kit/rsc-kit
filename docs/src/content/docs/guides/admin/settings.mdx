@@ -82,6 +82,32 @@ sidebar.
 
 `confirmIdentity: true` asks who the visitor is again before a save.
 
+## An application
+
+Some of these are filled in once and sent: a business asks to take payments, an
+author asks for a profile. Ask a step at a time, say what the button does, and
+close the form once it is sent:
+
+```ts
+export const activation = defineSettings<Activation>()({
+  name: 'activation',
+  // ...
+  sections: [
+    { title: 'Business', fields: ['legalName', 'website'] },
+    { title: 'Owners', fields: ['owners'] },
+  ],
+  steps: true,
+  submit: 'Submit for review',
+  saveMessage: (row) => (row.status === 'approved' ? 'You are approved.' : 'Sent for review.'),
+  can: async ({ tenant }) => (await statusOf(tenant!.id)) !== 'in_review',
+  view: (col) => [col.badge('status'), col.text('legalName')],
+})
+```
+
+`saveMessage` is handed what `find` answers after the save, so it can say what
+the save decided. `submit` is only the button's words: "Save changes" without
+it. While `can` answers no, the page shows `view`.
+
 ## What they take from resources
 
 The form is a resource's edit form, so [everything about those](/guides/admin/forms/)
@@ -89,6 +115,9 @@ holds: `fields`, `sections`, `precognitive`, conditions, uploads, relations to
 the panel's other resources, and `refuse()` or an `ActionValidationError` from
 `update`.
 
+- [`steps: true`](/guides/admin/forms/#a-form-in-steps) shows its `sections`
+  one at a time, for [an application](#an-application).
+- `saveMessage` says what became of a save.
 - `content` draws under the form: a preview of the invoice.
 - `resourceActions` are buttons beside the heading: Send a test email.
 - `icon`, `group`, `nav` and `locale` are a resource's.

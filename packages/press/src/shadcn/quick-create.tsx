@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react'
+import { useMemo, useState, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react'
 import { Plus } from 'lucide-react'
-import type { QuickCreate } from '../resource.js'
+import type { Field, QuickCreate } from '../resource.js'
 import { LinkButton } from './link-button.js'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet.js'
 import { About } from './record-key.js'
@@ -19,6 +19,7 @@ export function QuickCreateSheet({
   open,
   onOpenChange,
   values = {},
+  row,
   onCreated,
 }: {
   quick: QuickCreate
@@ -26,10 +27,13 @@ export function QuickCreateSheet({
   onOpenChange: (open: boolean) => void
   /** What the form starts with: a narrowed relation's other values. */
   values?: Record<string, unknown>
+  /** The row an action's sheet was opened from. */
+  row?: string
   /** What the save answered. */
   onCreated?: (result: unknown) => void
 }) {
   const stop = (event: SyntheticEvent) => event.stopPropagation()
+  const fields = useMemo(() => askingOf(quick.fields, row), [quick.fields, row])
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -47,9 +51,10 @@ export function QuickCreateSheet({
             <About value={quick.description ?? null}>
               <ResourceForm
                 action={quick.action}
-                fields={quick.fields}
+                fields={fields}
                 values={{ ...quick.start, ...values }}
                 submit={quick.submit}
+                {...(quick.destructive ? { destructive: true } : {})}
                 {...(quick.checks ? { checks: quick.checks } : {})}
                 {...(quick.summary ? { summary: quick.summary } : {})}
                 cancel=""
@@ -67,6 +72,19 @@ export function QuickCreateSheet({
       </SheetContent>
     </Sheet>
   )
+}
+
+/** Each relation whose rows depend on the row the sheet is about, asking for that row's. */
+function askingOf(fields: Field[], row: string | undefined): Field[] {
+  return row === undefined
+    ? fields
+    : fields.map((field) => {
+        const { fetchChoices } = field
+
+        return field.ofRow && fetchChoices
+          ? { ...field, fetchChoices: (asked) => fetchChoices({ ...asked, row }) }
+          : field
+      })
 }
 
 /**

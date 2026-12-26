@@ -3,11 +3,12 @@
 // from sm up the button goes and each filter sits in the row itself.
 
 import { describe, expect, test } from 'bun:test'
-import { renderToReadableStream } from 'react-dom/server'
+import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server'
 import { english } from '../src/admin/messages'
 import type { TableProps } from '../src/admin/theme'
 import type { Filter } from '../src/resource'
 import { DataTable } from '../src/shadcn/data-table'
+import { Cell } from '../src/shadcn/pages'
 
 const filters = [
   { key: 'type', label: 'Type', type: 'select', options: [{ value: 'support', label: 'Support' }] },
@@ -40,6 +41,27 @@ async function drawn(props: Partial<TableProps>, chosen: Record<string, string> 
 /** The Filters button's tag and what is in it, or undefined when there is none. */
 const button = (html: string) =>
   html.match(/<button[^>]*aria-controls="[^"]*"[^>]*>(?:(?!<\/button>).)*Filters.*?<\/button>/s)?.[0]
+
+test('a cell too long for its column is cut short, with all of it on hover', async () => {
+  const long = 'Everything this key may do, one after the other, as nobody would read it'
+  const html = await drawn({
+    rows: [
+      { id: '1', title: 'One', cells: { name: long }, values: { name: long } },
+      { id: '2', title: 'Two', cells: { name: 'Ada' }, values: { name: 'Ada' } },
+    ] as never,
+    total: 2,
+  })
+
+  expect(html).toContain(`<span class="block max-w-xs truncate" title="${long}">${long}</span>`)
+  expect(html).not.toContain('title="Ada"')
+})
+
+test('an array in a badge column is a badge for each', () => {
+  const html = renderToStaticMarkup(<Cell format="badge" value={['red', 'blue']} messages={english} />)
+
+  expect(html.match(/data-slot="badge"/g)).toHaveLength(2)
+  expect(html).not.toContain('red,blue')
+})
 
 describe('the filters above a table', () => {
   test('start closed on a phone, behind a button that names what it opens', async () => {

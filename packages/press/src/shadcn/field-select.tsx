@@ -52,7 +52,7 @@ interface OfferedProps extends ControlProps {
 export function SelectControl(props: ControlProps) {
   const { field } = props
   const trigger = useRef<HTMLElement>(null)
-  const { options, more } = useOffered(field, trigger)
+  const { options, more } = useOffered(field, trigger, props.value)
   // The visitor's last pick, for the control that takes over when a narrowed
   // relation's rows go from few to many or back.
   const held = useRef(props.value)
@@ -418,9 +418,28 @@ function optionIn(result: unknown): Option | null {
  * while the new ones are on their way; an answer overtaken by a later change
  * is dropped.
  */
-function useOffered(field: FieldSpec, trigger: RefObject<HTMLElement | null>): OfferedChoices {
+function useOffered(field: FieldSpec, trigger: RefObject<HTMLElement | null>, value: unknown): OfferedChoices {
   const [fetched, setFetched] = useState<OfferedChoices | null>(null)
-  const { fetchChoices: fetch, where } = field
+  const { fetchChoices: fetch, where, ofRow } = field
+  const start = useRef(value)
+
+  // An action's relation whose rows depend on the row its sheet is about: asked once, as it opens.
+  useEffect(() => {
+    if (!fetch || !ofRow) return
+
+    let gone = false
+    const held = [start.current].flat().filter((one) => one !== undefined && one !== null && one !== '')
+
+    void fetch({ q: '', values: [], picked: held.map(String) })
+      .catch(() => null)
+      .then((answer) => {
+        if (!gone && answer?.data) startTransition(() => setFetched(answer.data!))
+      })
+
+    return () => {
+      gone = true
+    }
+  }, [fetch, ofRow])
 
   useEffect(() => {
     const form = trigger.current?.closest('form')

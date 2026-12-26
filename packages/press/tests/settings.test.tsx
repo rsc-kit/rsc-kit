@@ -123,6 +123,38 @@ describe('settings', () => {
     expect(JSON.stringify(went)).toContain(`${made.path}/invoice-settings"`)
   })
 
+  test('are asked for a step at a time, sent by a button of their own and answered with what became of them', async () => {
+    const sections = [
+      { title: 'Footer', fields: ['footer'] },
+      { title: 'Terms', fields: ['termsDays'] },
+    ]
+    const seen: unknown[] = []
+    const made = shop({
+      sections,
+      steps: true,
+      submit: 'Send for review',
+      saveMessage: (row: Invoicing, how: unknown) => {
+        seen.push(row, how)
+
+        return `Kept by ${row.updatedBy}.`
+      },
+    })
+
+    await page(made)
+    expect(made.drawn.forms[0]).toMatchObject({ steps: true, sections, submit: 'Send for review' })
+
+    await save(made, { footer: 'Cheers', termsDays: '14' }).catch(() => {})
+    // The stored record, with what the form never sent.
+    expect(seen).toMatchObject([{ footer: 'Cheers', updatedBy: 'lin' }, { created: false }])
+
+    const plain = shop({ sections })
+
+    await page(plain)
+    expect(plain.drawn.forms[0]!.steps).toBeUndefined()
+    expect(plain.drawn.forms[0]!.submit).toBe('Save changes')
+    expect(() => shop({ steps: true })).toThrow('steps are its sections')
+  })
+
   test('have no page under them, no other record, and nothing to delete', async () => {
     const made = shop()
 

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { renderToReadableStream, renderToStaticMarkup } from 'react-dom/server'
 import * as z from 'zod'
 import { defineBlock } from '../src/blocks'
-import { fieldsOf } from '../src/resource'
+import { fieldsOf, settled } from '../src/resource'
 import { Unseen } from '../src/shadcn/fields'
 import { ResourceForm } from '../src/shadcn/resource-form'
 
@@ -52,6 +52,29 @@ describe('a form drawn with conditions', () => {
     expect(disabled).toContain('disabled')
     expect(disabled).not.toContain('hidden')
     expect(around(draw({ method: 'charge' }), 'card')).not.toContain('disabled')
+  })
+
+  test('shows what a field locked on an edit asks for, by what the record has', () => {
+    const link = fieldsOf(invoice, {
+      method: { disabled: { editing: true } },
+      memo: { visible: { when: 'method', is: 'send' } },
+    })
+    const memo = (editing: boolean, method: string) =>
+      around(
+        renderToStaticMarkup(
+          <ResourceForm
+            action={async () => undefined}
+            fields={settled(link, { editing, facts: {} })}
+            values={{ method }}
+            submit="Save"
+            cancel="/admin/invoices"
+          />,
+        ),
+        'memo',
+      )
+
+    expect(memo(true, 'send')).not.toContain('hidden')
+    expect(memo(true, 'charge')).toContain('hidden')
   })
 
   test('hides a field until all of its condition holds', () => {

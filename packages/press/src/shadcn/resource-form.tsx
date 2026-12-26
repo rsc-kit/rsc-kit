@@ -78,7 +78,7 @@ interface ResourceFormProps {
   /** For a control that uploads a file itself; null when the form has none. */
   uploads?: UploadActions | null
   sections?: FormSection[]
-  /** The sections one at a time - the create page of a resource with `steps`. */
+  /** The sections one at a time - the create page of a resource with `steps`, or settings with them. */
   steps?: StepsOption
   /** The fields checked with the server as they are left. */
   precognitive?: true | string[]
@@ -87,6 +87,8 @@ interface ResourceFormProps {
   /** Above the buttons, worked out on the server as the form changes. */
   summary?: SummaryOf
   submit: string
+  /** Submitting it cannot be undone: a destructive action's sheet. */
+  destructive?: boolean
   /** Absent where the form is the page itself: a settings page. */
   cancel?: string
   unsavedChanges?: boolean
@@ -109,6 +111,7 @@ function DrawnForm({
   checks,
   summary,
   submit,
+  destructive = false,
   cancel,
   unsavedChanges = false,
   sheet,
@@ -165,7 +168,7 @@ function DrawnForm({
                 const buttons = (
                   <>
                     {leave}
-                    <Button type="submit" disabled={pending}>
+                    <Button type="submit" variant={destructive ? 'destructive' : 'default'} disabled={pending}>
                       {pending ? messages.saving : submit}
                     </Button>
                   </>

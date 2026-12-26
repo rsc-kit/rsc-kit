@@ -63,6 +63,7 @@ import { ModeToggle } from './mode-toggle.js'
 import { ActionButton, ManifestForm, SecretField } from './plugin-forms.js'
 import { RecordActions } from './record-actions.js'
 import { ResourceForm } from './resource-form.js'
+import { Short } from './short.js'
 
 /**
  * What Bare gives its page without Bare's layout: the panel's words for its
@@ -232,7 +233,12 @@ export function IndexButtons({ create, actions, messages }: IndexButtonsProps) {
     <div className="flex flex-wrap items-center gap-2 sm:justify-end">
       {offered.map((action) =>
         action.input ? (
-          <InputAction key={action.name} label={action.label} icon={action.icon} input={action.input} />
+          <InputAction
+            key={action.name}
+            label={action.label}
+            icon={action.icon}
+            input={{ ...action.input, ...(action.destructive ? { destructive: true } : {}) }}
+          />
         ) : (
           // A form each, so it runs before the page has javascript.
           <ActionButton
@@ -356,10 +362,10 @@ export function Related({ title, noun, columns, rows, total, all, create, messag
                           href={row.href as never}
                           className="font-medium underline-offset-4 outline-none hover:underline focus-visible:underline"
                         >
-                          {row.cells[column.key] || row.id}
+                          <Short>{row.cells[column.key] || row.id}</Short>
                         </Link>
                       ) : (
-                        row.cells[column.key]
+                        <Short>{row.cells[column.key]}</Short>
                       )}
                     </TableCell>
                   ))}
@@ -543,7 +549,13 @@ export function Cell({ format: shape, value, locale, currency = 'USD', timeZone,
       )
     case 'badge':
       return value === null || value === undefined || value === '' ? null : (
-        <Badge variant="outline">{String(value)}</Badge>
+        <span className="flex max-w-xs flex-wrap gap-1">
+          {(Array.isArray(value) ? value : [value]).map((one) => (
+            <Badge key={String(one)} variant="outline">
+              {String(one)}
+            </Badge>
+          ))}
+        </span>
       )
     case 'color':
       return value === null || value === undefined || value === '' ? null : (

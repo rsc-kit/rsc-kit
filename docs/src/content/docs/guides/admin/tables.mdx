@@ -23,9 +23,9 @@ filters: ['status'],
 
 | Column | Shows |
 | --- | --- |
-| `col.text(key)` | The value as text. |
+| `col.text(key)` | The value as text. A long one is cut short in a table, with all of it on hover. |
 | `col.money(key)` | A number as a price. |
-| `col.badge(key)` | The value in a badge: a status, a role. |
+| `col.badge(key)` | The value in a badge: a status, a role. An array has one each: tags. |
 | `col.boolean(key)` | A tick or a cross. |
 | `col.date(key)` | The day. |
 | `col.datetime(key)` | The day and the time, in the panel's [`timeZone`](/guides/admin/tenants/#each-tenants-time-zone). |
@@ -244,7 +244,8 @@ rowActions: [
 Pause and a paused one Resume. `run` is given the row found by the source's
 `find` as the visitor, and `when` and `can` are asked again before it runs - a
 menu offering it is not a guard. The toast says "Site paused." from `done`, or
-whatever string `run` returns. A `destructive` action asks first.
+whatever string `run` returns. A `destructive` action asks first; with `input`,
+its form is what asks, and its button is drawn as a destructive one.
 
 `icon` is drawn before the label, there and on a bulk or resource action's
 button. Without one the label lines up with the menu's others.
@@ -298,6 +299,27 @@ and run where the source does - so keep them to what the row already holds.
 A [field you draw yourself](/guides/admin/forms/#a-field-you-draw-yourself)
 in the sheet is handed the description as `about`: a reply box that drafts
 with AI knows what it is replying to.
+
+A relation in the sheet can offer only the rows that go with the one it acts
+on. `only` is then a function of the row, and an invoice is paid with one of
+its own customer's cards:
+
+```ts
+{
+  name: 'pay',
+  label: 'Pay',
+  input: z.object({ cardId: z.string() }),
+  fields: {
+    cardId: { relation: 'cards', only: (invoice) => ({ customerId: invoice.customerId }) },
+  },
+  run: payInvoice,
+}
+```
+
+The cards are asked for as the sheet opens, and a card of another customer
+posted by hand is refused under the field. Each column is a filter the related
+resource declares, as for any
+[`only`](/guides/admin/forms/#only-some-of-the-rows).
 
 ## Resource actions and export
 

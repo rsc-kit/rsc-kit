@@ -293,6 +293,94 @@ const refusal = (save: Promise<unknown>) =>
     (error: unknown) => (isActionValidationError(error) ? error.errors : null),
   )
 
+describe("an action's relation held to the row it is run on", () => {
+  const ran: unknown[] = []
+  const movable = (to: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) =>
+    ordersOf({
+      rowActions: [
+        {
+          name: 'reassign',
+          label: 'Reassign',
+          input: z.object({ to: z.number().int(), region: z.string().optional() }),
+          fields: {
+            to: {
+              relation: 'customers',
+              only: (order: Order) => ({ region: order.customerId % 2 === 0 ? 'us' : 'eu' }),
+              ...to,
+            },
+          },
+          run: (order: Order, _: unknown, input: unknown) => void ran.push([order.id, input]),
+          ...extra,
+        },
+      ],
+    })
+  const run = (path: string, to: string) =>
+    acting.rowActionInput(path, 'orders', 'list', 'reassign', '1', typed({ to }))
+
+  test('is asked for that row, and searched among its rows', async () => {
+    const { path, list } = shop([customersOf(200), movable()])
+    const to = (await list()).rowActions!.actions[0]!.fields![0]!
+    const ask = (q: string, more: object = {}) =>
+      actionChoices(path, 'orders', 'row', 'reassign', 'to', { ...asking(q), row: '1', ...more })
+
+    expect(to).toMatchObject({ ofRow: true, options: [] })
+    expect(to.only).toBeUndefined()
+    // Order 1 is Customer 180's, of the us.
+    const first = await ask('')
+
+    expect(first.more).toBe(true)
+    expect(first.options.every((option) => Number(option.value) % 2 === 0)).toBe(true)
+    expect((await ask('Customer 199')).options).toEqual([])
+    await expect(ask('', { row: '9' })).rejects.toThrow('no order 9')
+  })
+
+  test('of a resource loaded whole, is narrowed too', async () => {
+    const { path } = shop([customersOf(6, [], { mode: 'client', filters: [] }), movable()])
+
+    expect(
+      (await actionChoices(path, 'orders', 'row', 'reassign', 'to', { ...asking(''), row: '1' })).options.map(
+        (option) => option.value,
+      ),
+    ).toEqual(['2', '4', '6'])
+  })
+
+  test('refuses one of another row, and runs nothing', async () => {
+    const { path } = shop([customersOf(200), movable()])
+
+    ran.length = 0
+    expect(await refusal(run(path, '181'))).toEqual({ to: ['Choose one of the listed customers.'] })
+    expect(ran).toEqual([])
+    expect(await refusal(run(path, '182'))).toBeNull()
+    expect(ran).toEqual([[1, { to: 182 }]])
+  })
+
+  test('is refused where there is no row to ask', () => {
+    const only = () => ({ region: 'eu' })
+
+    expect(() => shop([customersOf(6), ordersOf({ fields: { customerId: { relation: 'customers', only } } })])).toThrow(
+      "customerId's only is a function of a row",
+    )
+    expect(() =>
+      ordersOf({
+        resourceActions: [
+          {
+            name: 'invite',
+            label: 'Invite',
+            input: z.object({ to: z.number() }),
+            fields: { to: { relation: 'customers', only } },
+            run: () => {},
+          },
+        ],
+      }),
+    ).toThrow("to's only is a function of a row")
+    expect(() => movable({ where: { region: 'region' } })).toThrow('use one')
+  })
+
+  test("a misspelt relation in an action's input fails at startup", () => {
+    expect(() => shop([customersOf(6), movable({ relation: 'clients' })])).toThrow('orders relates to clients')
+  })
+})
+
 describe('a relation held to a fixed value by only', () => {
   const eu = { fields: { customerId: { relation: 'customers', only: { region: 'eu' } } } }
   const refused = { customerId: ['Choose one of the listed customers.'] }

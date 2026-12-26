@@ -27,7 +27,9 @@ here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
 # What the binary said, on any failure: a curl that exits early says only how
 # the connection ended, and the cause is in the server's log.
-trap 'status=$?; if [ "$status" != 0 ] && [ -f "$work/app/server.log" ]; then echo "--- server.log"; tail -50 "$work/app/server.log"; fi; kill "${pid:-}" 2>/dev/null || true; rm -rf "$work"' EXIT
+# Waits for the server to go: it drains for six seconds in CI, and the next run
+# of this script takes the same port.
+trap 'status=$?; if [ "$status" != 0 ] && [ -f "$work/app/server.log" ]; then echo "--- server.log"; tail -50 "$work/app/server.log"; fi; kill "${pid:-}" 2>/dev/null || true; wait "${pid:-}" 2>/dev/null || true; rm -rf "$work"' EXIT
 
 cd "$work"
 bun "$here/../packages/create/src/index.ts" app --yes --host=bun --no-git --no-install >/dev/null

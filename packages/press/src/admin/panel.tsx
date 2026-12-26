@@ -35,8 +35,10 @@ import {
   askerOf,
   contextOf,
   fieldsOfTenant,
+  hrefUnder,
   mayEditTenant,
   mayRegister,
+  outside,
   paramsAt,
   pathAt,
   registerPanel,
@@ -50,9 +52,11 @@ import type { Asker, Authorize } from './registry.js'
 import type { OrganizationTenancy, PanelHandle, PanelParams, PanelVisit, Tenancy } from './registry.js'
 import {
   allows,
+  amountOf,
   browserChecks,
   copyOf,
   countOf,
+  currencyOf,
   filterQuery,
   granted,
   humanize,
@@ -72,6 +76,7 @@ import type {
   Filter,
   FormSchema,
   Option,
+  Permission,
   QuickCreate,
   Resource,
   RowAction,
@@ -246,6 +251,14 @@ export interface PanelLink {
   /** 'settings' is under the panel; '/help' or 'https://…' is as it is. */
   href: string
   icon?: ComponentType
+  /** The heading it is under in the sidebar, with every link and resource that says the same. */
+  group?: string
+  /**
+   * Whether this visitor is shown it: yes, no, or asked as the panel is
+   * drawn. It hides the link, and does not guard the page - its own
+   * middleware.ts does that.
+   */
+  can?: Permission
 }
 
 /**
@@ -545,9 +558,13 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     `${to(base, resource.name, 'new')}?${new URLSearchParams({ from: id })}`
   // The app's links, then each plugin's in the order the plugins were given.
   const links = [...(definition.nav ?? []), ...plugins.flatMap((plugin) => plugin.nav ?? [])]
-  const outside = (href: string) => href.startsWith('/') || /^[a-z][a-z\d+.-]*:/i.test(href)
-  const hrefOf = (base: string, link: PanelLink) =>
-    outside(link.href) ? link.href : to(base, link.href.replace(/^\.\//, ''))
+  const hrefOf = (base: string, link: PanelLink) => hrefUnder(base, link.href)
+  /** The links this visitor may see. */
+  const linksFor = cache(async (context: SourceContext) => {
+    const may = await Promise.all(links.map((link) => granted(link.can, context)))
+
+    return links.filter((_, index) => may[index])
+  })
 
   /**
    * Where this visit is: the panel's path with the url's segments filled in.
@@ -1016,7 +1033,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   }
 
   /** The sidebar's links: the panel's resources, then the tenant's installed ones, then Plugins. */
-  function navOf(listed: Resource[], base: string, messages: Messages): NavItem[] {
+  function navOf(listed: Resource[], shown: PanelLink[], base: string, messages: Messages): NavItem[] {
     return [
       { href: base, label: messages.dashboard, kind: 'dashboard', exact: true },
       ...listed.map((resource): NavItem => ({
@@ -1024,12 +1041,14 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         label: resource.label,
         kind: own.has(resource.name) ? 'resource' : 'installed',
         ...iconOf(resource),
+        ...(resource.group ? { group: resource.group } : {}),
       })),
-      ...links.map((link): NavItem => ({
+      ...shown.map((link): NavItem => ({
         href: hrefOf(base, link),
         label: link.label,
         kind: 'link',
         ...(link.icon ? { icon: <link.icon /> } : {}),
+        ...(link.group ? { group: link.group } : {}),
       })),
       ...(installs ? [{ href: to(base, 'plugins'), label: messages.plugins, kind: 'plugins' } as const] : []),
     ]
@@ -1051,11 +1070,14 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     const messages = await words(base)
 
     return (
-      <theme.Nav items={context ? navOf(await available(base, context), base, messages) : []} messages={messages} />
+      <theme.Nav
+        items={context ? navOf(await available(base, context), await linksFor(context), base, messages) : []}
+        messages={messages}
+      />
     )
   }
 
-  function crumbsOf(listed: Resource[], base: string, messages: Messages) {
+  function crumbsOf(listed: Resource[], shown: PanelLink[], base: string, messages: Messages) {
     return (
       <theme.Breadcrumbs
         root={base}
@@ -1067,7 +1089,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
           ...(auth?.profile ? { profile: messages.profile } : {}),
           // A link under the panel names its page: Admin / Settings.
           ...Object.fromEntries(
-            links.filter((link) => !outside(link.href)).map((link) => [link.href.split('/')[0]!, link.label]),
+            shown.filter((link) => !outside(link.href)).map((link) => [link.href.split('/')[0]!, link.label]),
           ),
           ...Object.fromEntries(listed.map((resource) => [resource.name, resource.label])),
         }}
@@ -1085,7 +1107,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     const messages = await words(base)
 
     return context ? (
-      crumbsOf(await available(base, context), base, messages)
+      crumbsOf(await available(base, context), await linksFor(context), base, messages)
     ) : (
       <theme.Breadcrumbs root={base} title={title} labels={{}} messages={messages} />
     )
@@ -1358,7 +1380,9 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     const shown = await titlesFor(resource, rows, context)
     const lines = [
       resource.columns.map((column) => csvCell(column.label)),
-      ...rows.map((row) => resource.columns.map((column) => csvCell(plain(shown(column, row[column.key]))))),
+      ...rows.map((row) =>
+        resource.columns.map((column) => csvCell(plain(amountOf(column, shown(column, row[column.key]), row)))),
+      ),
     ]
     const filename = (resource.export.filename ?? resource.name).replace(/[^\w.-]+/g, '-')
 
@@ -1490,7 +1514,10 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
             ),
           ),
           values: Object.fromEntries(
-            resource.columns.map((column) => [column.key, plain(shown(column, row[column.key]))]),
+            resource.columns.map((column) => [
+              column.key,
+              plain(amountOf(column, shown(column, row[column.key]), row)),
+            ]),
           ),
           ...(mayEdit ? { edit: to(base, resource.name, encodeURIComponent(id)) } : {}),
           ...(mayDuplicate ? { duplicate: duplicateHref(base, resource, id) } : {}),
@@ -2211,13 +2238,15 @@ async function draw(
   if (column.format === 'text' || column.format === 'relation')
     return Array.isArray(value) ? value.join(', ') : String(value ?? '')
 
+  const currency = currencyOf(column, row)
+
   return (
     <theme.Cell
       format={column.format}
-      value={value}
+      value={amountOf(column, value, row)}
       locale={column.locale ?? messages.locale}
       messages={messages}
-      {...(column.currency ? { currency: column.currency } : {})}
+      {...(currency ? { currency } : {})}
     />
   )
 }

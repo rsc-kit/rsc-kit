@@ -20,6 +20,7 @@ import { claiming, isToken, keyIn, refusalOf } from './uploading.js'
 import { readerOf, valuesFrom } from './values.js'
 import type { PostedBlock } from './values.js'
 export { valuesFrom } from './values.js'
+import { decimalsOf, shifted } from './money.js'
 import type { UploadScope, UploadSlot, UploadWords } from './uploading.js'
 import type { Messages } from './admin/messages.js'
 import { dayIn, here, instantOf } from './dates.js'
@@ -50,12 +51,14 @@ export interface Column {
   relation?: string
   /** The locale a money or date column is written in: the resource's, else 'en'. */
   locale?: string
-  /** A money column's ISO 4217 currency: 'USD' unless said. */
-  currency?: string
+  /** A money column's ISO 4217 currency, or the row's: 'USD' unless said. */
+  currency?: string | ((row: any) => string)
+  /** A money column holding its currency's smallest unit: 1999 is 19.99 in dollars, 1999 in yen. */
+  minorUnits?: boolean
 }
 
 /** A column, chained: text('name').searchable().sortable(). */
-export class ColumnBuilder {
+export class ColumnBuilder<Row = any> {
   readonly #column: Column
 
   constructor(column: Column) {
@@ -89,9 +92,22 @@ export class ColumnBuilder {
     return this
   }
 
-  /** A money column's currency, as ISO 4217: .currency('EUR'). 'USD' unless said. */
-  currency(currency: string): this {
+  /**
+   * A money column's currency, as ISO 4217: .currency('EUR'), or the row's
+   * own, .currency((row) => row.currency). 'USD' unless said.
+   */
+  currency(currency: string | ((row: Row) => string)): this {
     this.#column.currency = currency
+    return this
+  }
+
+  /**
+   * The money is stored in its currency's smallest unit, as Stripe keeps it:
+   * 1999 is shown, sorted and exported as 19.99 in dollars, and as 1999 in
+   * yen, which has no smaller one.
+   */
+  minorUnits(): this {
+    this.#column.minorUnits = true
     return this
   }
 
@@ -106,10 +122,22 @@ export class ColumnBuilder {
   }
 }
 
+/** The currency of a money cell: the column's, or the one its row says. */
+export function currencyOf(column: Column, row: unknown): string | undefined {
+  return typeof column.currency === 'function' ? column.currency(row) : column.currency
+}
+
+/** A cell's value as it is shown, sorted and exported: money kept in minor units, in major ones. */
+export function amountOf(column: Column, value: unknown, row: unknown): unknown {
+  if (!column.minorUnits || value === null || value === undefined || value === '') return value
+
+  return shifted(String(value), -(decimalsOf(currencyOf(column, row) ?? 'USD') ?? 2))
+}
+
 /** The column helpers, typed to the row so a misspelt key fails the typecheck. */
 export interface Columns<Row> {
   text(key: keyof Row & string): ColumnBuilder
-  money(key: keyof Row & string): ColumnBuilder
+  money(key: keyof Row & string): ColumnBuilder<Row>
   badge(key: keyof Row & string): ColumnBuilder
   boolean(key: keyof Row & string): ColumnBuilder
   date(key: keyof Row & string): ColumnBuilder
@@ -158,6 +186,7 @@ export type FieldType =
   | 'image'
   | 'custom'
   | 'secret'
+  | 'money'
 
 /**
  * What a custom field's component is given. Its value is any JSON - an
@@ -444,6 +473,16 @@ export interface Field {
    * what was done, for the form's save.
    */
   layout?: 'full'
+  /**
+   * A money field's currency: a code, or the form's field that holds one -
+   * { field: 'currency' }. Read as the visitor changes it.
+   */
+  currency?: string | { field: string }
+  /**
+   * A money field kept in the currency's smallest unit: 12.34 is typed and
+   * 1234 saved. The schema, its limits too, is of what is saved.
+   */
+  minorUnits?: boolean
 }
 
 /**
@@ -648,6 +687,9 @@ export type TableMode = 'server' | 'client'
  */
 export type Permission = boolean | ((context: SourceContext) => boolean | Promise<boolean>)
 
+/** Where a save goes: the list, the record's own page, or what a function of the saved row says. */
+export type AfterSave<Row = any> = 'list' | 'edit' | ((row: Row, about: { created: boolean }) => string)
+
 /** What a resource's `can` decides, each on its own. */
 export type Operation = 'create' | 'update' | 'delete'
 
@@ -778,6 +820,10 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   duplicate: { except: string[] } | null
   /** Created in a sheet - see ResourceDefinition.quickCreate. */
   quickCreate: boolean
+  /** Where a save goes - see ResourceDefinition.afterSave. */
+  afterSave: AfterSave<Row>
+  /** The heading it is under in the sidebar. */
+  group?: string
   /** The locale its numbers and dates are written in, where a column does not say its own. */
   locale?: string
 }
@@ -900,6 +946,17 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
    * here; without JavaScript, New is still the create page.
    */
   quickCreate?: boolean
+  /**
+   * Where a save from the create or edit page goes: the 'list', unless said;
+   * 'edit', the record's own page, for one worked on over several saves; or a
+   * function of the saved row, whose answer is a page under the panel, or a
+   * path from the site's root when it starts with /:
+   *
+   *     afterSave: (row, { created }) => (created ? `prices/new?product=${row.id}` : 'products')
+   */
+  afterSave?: AfterSave<Row>
+  /** The heading it is under in the sidebar, with every resource and link that says the same: 'Catalogue'. */
+  group?: string
   /**
    * The locale its money and date columns, and its dashboard count, are
    * written in: 'de-DE'. A column's .locale() says its own. 'en' unless said.
@@ -1232,9 +1289,24 @@ export function defineResource<Row>() {
         throw new Error(`[press] ${definition.name}: precognitive names ${unchecked}, which the form does not have`)
     }
 
+    const { afterSave } = definition
+
+    if (afterSave !== undefined && afterSave !== 'list' && afterSave !== 'edit' && typeof afterSave !== 'function')
+      throw new Error(`[press] ${definition.name}: afterSave is 'list', 'edit' or a function of the saved row`)
+    if (afterSave !== undefined && definition.readOnly)
+      throw new Error(`[press] ${definition.name}: a read-only resource saves nothing, so it has no afterSave`)
+
     const built = definition
       .table(columns<Row>())
       .map((column) => column.build())
+      .map((column) => {
+        if (column.format !== 'money' && (column.currency !== undefined || column.minorUnits))
+          throw new Error(
+            `[press] ${definition.name}: the column ${column.key} is not money, so it has no currency or minorUnits`,
+          )
+
+        return column
+      })
       .map((column) => (definition.locale && !column.locale ? { ...column, locale: definition.locale } : column))
 
     shownNoSecret(
@@ -1279,6 +1351,8 @@ export function defineResource<Row>() {
       ...(definition.preview ? { preview: definition.preview } : {}),
       duplicate,
       quickCreate: definition.quickCreate ?? false,
+      afterSave: afterSave ?? 'list',
+      ...(definition.group ? { group: definition.group } : {}),
       ...(definition.locale ? { locale: definition.locale } : {}),
     }
   }
@@ -1327,6 +1401,9 @@ export type FieldOverride = Partial<
     | 'multiple'
     | 'component'
     | 'layout'
+    | 'currency'
+    | 'minorUnits'
+    | 'step'
   >
 > & {
   /** Required always, never, or while a condition holds: { when: 'collection_method', is: 'send_invoice' }. */
@@ -1414,6 +1491,23 @@ function applied(override: FieldOverride | undefined): Partial<Field> {
   }
 }
 
+/** A money field says its currency, and no other field has one. */
+function moneyChecked(field: Field): void {
+  if (field.type !== 'money') {
+    if (field.currency !== undefined || field.minorUnits)
+      throw new Error(`[press] the field ${field.name} is a ${field.type} field, so it has no currency or minorUnits`)
+
+    return
+  }
+
+  if (field.currency === undefined)
+    throw new Error(
+      `[press] the money field ${field.name} needs currency: a code, 'USD', or the field that holds it, { field: 'currency' }`,
+    )
+  if (typeof field.currency === 'string' && decimalsOf(field.currency) === null)
+    throw new Error(`[press] the money field ${field.name} is in ${field.currency}, which is not a currency code`)
+}
+
 /** Keeps a blocks field's schemas, and a file field's storage, where parse() finds them. */
 function withSchemas(field: Field, override: FieldOverride | undefined): Field {
   const uploads = field.type === 'file' || field.type === 'image'
@@ -1452,6 +1546,8 @@ function withSchemas(field: Field, override: FieldOverride | undefined): Field {
   if (field.layout !== undefined && field.type !== 'custom') {
     throw new Error(`[press] layout: 'full' is for a custom field, and ${field.name} is a ${field.type} field`)
   }
+
+  moneyChecked(field)
 
   if (field.type !== 'blocks') return field
 
@@ -1525,12 +1621,13 @@ function patternOf(pattern: string | undefined): string | undefined {
 function constraintsOf(type: FieldType, json: JsonSchema, integer: boolean): Partial<Field> {
   const out: Partial<Field> = {}
 
-  if (type === 'number') {
+  if (type === 'number' || type === 'money') {
     // zod's int() writes the safe-integer range as bounds: not a constraint anyone wrote.
     if (json.minimum !== undefined && json.minimum > Number.MIN_SAFE_INTEGER) out.min = json.minimum
     if (json.maximum !== undefined && json.maximum < Number.MAX_SAFE_INTEGER) out.max = json.maximum
     // Without step a number input refuses 12.5: 'any' unless the schema says integer.
-    out.step = integer ? 1 : 'any'
+    // Money's is its currency's, which the form may not know yet.
+    if (type === 'number') out.step = integer ? 1 : 'any'
   }
 
   if (type === 'text' || type === 'textarea' || type === 'email') {
@@ -1946,6 +2043,15 @@ function connected(fields: Field[]): Field[] {
         )
     }
 
+    if (typeof field.currency === 'object') {
+      const name = field.currency.field
+
+      if (name === field.name || !names.has(name))
+        throw new Error(
+          `[press] the field ${field.name} is in the currency of ${name}, and the form has no other field of that name`,
+        )
+    }
+
     if (field.from && (field.from.field === field.name || !names.has(field.from.field))) {
       throw new Error(
         `[press] the field ${field.name} is made from ${field.from.field}, and the form has no other field of that name`,
@@ -2281,7 +2387,7 @@ export async function parse<Schema extends FormSchema>(
   // Only the schema and fields: a blueprint's other getters may throw for what it cannot do.
   target = { schema: target.schema, fields: settled(target.fields, { editing, facts: options.facts ?? {} }) }
 
-  const values = valuesFrom(target, form, editing)
+  const values = valuesFrom(target, form, editing, (name) => options.current?.[name])
   const kept = [
     ...keptWriteOnly(target.fields, values, options.current),
     ...keptDisabled(target.fields, form, values, options.current),

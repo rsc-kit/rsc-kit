@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Form from '@rsc-kit/core/form'
 import Link from '@rsc-kit/core/Link'
 import { ChevronDown } from 'lucide-react'
@@ -33,21 +33,37 @@ import { useBrowserCheck } from './browser-check.js'
  * With sections, each is a card of its own, the buttons under the last; a
  * field no section names is drawn in a card after them.
  */
-export function ResourceForm({
-  action,
-  fields,
-  values,
-  record = null,
-  uploads = null,
-  sections,
-  steps = false,
-  precognitive,
-  checks,
-  submit,
-  cancel,
-  unsavedChanges = false,
-  sheet,
-}: {
+export function ResourceForm(props: ResourceFormProps) {
+  const [saves, setSaves] = useState(0)
+  const saved = useRef(false)
+  const stored = JSON.stringify(props.values)
+
+  // Drawn again from what is stored once a save lands on the same page. The
+  // form resets itself then, but a list's rows, a number and an editor keep
+  // state of their own, and would go back to what they opened with. What was
+  // stored may arrive a moment after the reset: drawn again for that too,
+  // unless something has been typed since.
+  useEffect(() => {
+    if (!saved.current) return
+
+    saved.current = false
+    setSaves((count) => count + 1)
+  }, [stored])
+
+  return (
+    <DrawnForm
+      key={saves}
+      {...props}
+      onReset={() => {
+        saved.current = true
+        setSaves((count) => count + 1)
+      }}
+      onTyped={() => (saved.current = false)}
+    />
+  )
+}
+
+interface ResourceFormProps {
   action: (form: FormData) => Promise<unknown>
   fields: FieldSpec[]
   values: Record<string, unknown>
@@ -70,7 +86,25 @@ export function ResourceForm({
    * the save answered handed to onSuccess rather than a page to go to.
    */
   sheet?: { onCancel: () => void; onSuccess: (result: unknown) => void }
-}) {
+}
+
+function DrawnForm({
+  action,
+  fields,
+  values,
+  record = null,
+  uploads = null,
+  sections,
+  steps = false,
+  precognitive,
+  checks,
+  submit,
+  cancel,
+  unsavedChanges = false,
+  sheet,
+  onReset,
+  onTyped,
+}: ResourceFormProps & { onReset: () => void; onTyped: () => void }) {
   const form = useRef<HTMLFormElement>(null)
   const browser = useBrowserErrors(form)
   const states = useConditions(form, fields, values)
@@ -85,6 +119,8 @@ export function ResourceForm({
           <Form
             action={action}
             ref={form}
+            onReset={onReset}
+            onInput={onTyped}
             {...(schema ? { schema } : {})}
             {...(precognitive ? { precognitive } : {})}
             {...(sheet ? { onSuccess: sheet.onSuccess } : {})}

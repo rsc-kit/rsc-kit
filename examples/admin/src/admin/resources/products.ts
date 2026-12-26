@@ -97,6 +97,7 @@ export const products = defineResource<Product>()({
   key: 'id',
   title: 'name',
   icon: Package,
+  group: 'Catalogue',
   description: 'Searched, sorted and paged on the server: each change is a request for one page.',
   // A copy's SKU is typed fresh: two products never share one.
   duplicate: { except: ['sku'] },
@@ -116,6 +117,7 @@ export const products = defineResource<Product>()({
   filters: ['status'],
   form,
   fields: {
+    price: { type: 'money', currency: 'USD' },
     categoryId: { relation: 'categories' },
     // Conditions on other fields, applied as the visitor types and again on save.
     description: {

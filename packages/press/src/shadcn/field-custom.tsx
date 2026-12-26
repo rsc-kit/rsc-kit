@@ -147,6 +147,6 @@ function useFormFields(): Record<string, unknown> {
     for (const [name, value] of Object.entries(posted))
       for (const one of Array.isArray(value) ? value : [value]) data.append(name, one)
 
-    return valuesFrom({ fields }, data)
+    return valuesFrom({ fields }, data, false, (name) => opened[name])
   }, [posted, fields, opened])
 }

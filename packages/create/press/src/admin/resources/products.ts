@@ -1,5 +1,5 @@
 import { inArray } from 'drizzle-orm'
-import { Package } from 'lucide-react'
+import { Archive, Eye, Package } from 'lucide-react'
 import * as z from 'zod'
 import { defineResource } from '@rsc-kit/press'
 import { db, products as table } from '@/lib/database'
@@ -52,8 +52,8 @@ export const products = defineResource<Product>()({
     { title: 'Visibility', description: 'Active products are on the home page.', fields: ['status', 'featured'] },
   ],
   bulkActions: [
-    { name: 'publish', label: 'Publish', done: 'published', run: (rows) => setStatus(rows, 'active') },
-    { name: 'archive', label: 'Archive', done: 'archived', run: (rows) => setStatus(rows, 'archived') },
+    { name: 'publish', label: 'Publish', icon: Eye, done: 'published', run: (rows) => setStatus(rows, 'active') },
+    { name: 'archive', label: 'Archive', icon: Archive, done: 'archived', run: (rows) => setStatus(rows, 'archived') },
   ],
   // The copy's SKU is typed again: two products never share one.
   duplicate: { except: ['sku'] },

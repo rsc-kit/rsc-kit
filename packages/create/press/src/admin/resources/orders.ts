@@ -1,5 +1,5 @@
 import { eq, inArray } from 'drizzle-orm'
-import { ShoppingCart } from 'lucide-react'
+import { Ban, PackageCheck, ShoppingCart, Truck } from 'lucide-react'
 import * as z from 'zod'
 import { refuse } from '@rsc-kit/core/action'
 import { defineResource } from '@rsc-kit/press'
@@ -74,6 +74,7 @@ export const orders = defineResource<Order>()({
     {
       name: 'ship',
       label: 'Ship',
+      icon: Truck,
       done: 'shipped',
       when: (order: Order) => order.status === 'paid',
       // Asked in a sheet before it runs, and checked like any form.
@@ -89,6 +90,7 @@ export const orders = defineResource<Order>()({
     {
       name: 'cancel',
       label: 'Cancel order',
+      icon: Ban,
       done: 'cancelled',
       destructive: true,
       confirm: 'The customer is not told, and nothing is refunded.',
@@ -102,6 +104,7 @@ export const orders = defineResource<Order>()({
     {
       name: 'deliver',
       label: 'Mark as delivered',
+      icon: PackageCheck,
       done: 'delivered',
       async run(rows: Order[]) {
         const early = rows.find((order) => order.status !== 'shipped')

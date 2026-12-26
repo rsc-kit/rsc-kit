@@ -18,6 +18,7 @@ import {
   FieldSet,
 } from './components/ui/field.js'
 import { Input } from './components/ui/input.js'
+import { useHeading } from './sole.js'
 import { Textarea } from './components/ui/textarea.js'
 
 // The controls that bring a component library of their own - a select's
@@ -92,12 +93,15 @@ export function FieldList({ fields, ...rest }: FieldListProps) {
 
 /** An object's fields under its label; out of sight while every one of them is hidden. */
 function Group({ group, fields, columns, ...rest }: FieldListProps & { group: NonNullable<FieldSpec['group']> }) {
+  const heading = useHeading(group.name)
   const refused = rest.error(group.name)
   const hidden = fields.every((field) => rest.states?.hidden.has(field.name))
 
   return (
     <FieldSet className={hidden ? 'hidden' : columns === 2 ? 'sm:col-span-2' : undefined}>
-      <FieldLegend variant="label">{group.label}</FieldLegend>
+      <FieldLegend variant="label" className={heading}>
+        {group.label}
+      </FieldLegend>
       {group.description && <FieldDescription>{group.description}</FieldDescription>}
       <FieldGroup className={columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
         {fields.map((field) => (
@@ -135,6 +139,7 @@ function DrawnField({ field, values, error, states, columns }: Omit<FieldListPro
     values,
     error,
     ids,
+    columns,
   )
   const control = columns === 2 && WIDE.has(field.type) ? <div className="sm:col-span-2">{drawn}</div> : drawn
 
@@ -324,12 +329,13 @@ function fieldOf(
   values: Record<string, unknown>,
   error: (name: string) => string | undefined,
   ids: string,
+  columns?: 1 | 2,
 ) {
   const id = `${ids}${field.name}`
   const invalid = !!error(field.name)
 
   if (field.type === 'blocks' || field.type === 'list') {
-    return <BlocksField field={field} value={values[field.name]} error={error} />
+    return <BlocksField field={field} value={values[field.name]} error={error} columns={columns} />
   }
 
   if (field.type === 'keyvalue') {

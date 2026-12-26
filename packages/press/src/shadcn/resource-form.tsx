@@ -11,6 +11,7 @@ import { FieldGroup } from './components/ui/field.js'
 import { FieldIds, FieldList, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
 import { AskAndResend } from './confirm-identity.js'
+import { Sole } from './sole.js'
 import { showOnceIn } from './show-once.js'
 import { AskBeforeLeaving } from './unsaved.js'
 import type { UploadActions } from '../uploads.js'
@@ -213,7 +214,7 @@ function DrawnForm({
                     >
                       {({ section, fields: held }) => (
                         // A step is open: collapsed is for the edit page's long form.
-                        <Section section={section && { ...section, collapsed: false }} erred={false}>
+                        <Section section={section && { ...section, collapsed: false }} fields={held} erred={false}>
                           <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
                             <FieldList
                               fields={held}
@@ -237,6 +238,7 @@ function DrawnForm({
                       <Section
                         key={section?.title ?? `rest-${index}`}
                         section={section}
+                        fields={held}
                         erred={held.some(
                           (field) =>
                             error(field.name) !== undefined || (field.group && error(field.group.name) !== undefined),
@@ -301,8 +303,28 @@ export function groupsOf(
   return rest.length > 0 ? [...groups, { section: null, fields: rest }] : groups
 }
 
+/** The one field or object a section is of, where its title says the same as the label. */
+function soleOf(title: string, fields: FieldSpec[]): string | null {
+  const { group, name, label } = fields[0]!
+  const one = group ?? { name, label }
+
+  return one.label === title && fields.every((field) => (field.group?.name ?? field.name) === one.name)
+    ? one.name
+    : null
+}
+
 /** One section's card: a heading, and closed until opened when it is collapsed - open again the moment it holds a refusal. */
-function Section({ section, erred, children }: { section: FormSection | null; erred: boolean; children: ReactNode }) {
+function Section({
+  section,
+  fields,
+  erred,
+  children,
+}: {
+  section: FormSection | null
+  fields: FieldSpec[]
+  erred: boolean
+  children: ReactNode
+}) {
   const [open, setOpen] = useState(!section?.collapsed)
   const header = section && (
     <CardHeader>
@@ -315,7 +337,11 @@ function Section({ section, erred, children }: { section: FormSection | null; er
       {section.description && <CardDescription>{section.description}</CardDescription>}
     </CardHeader>
   )
-  const body = <CardContent>{children}</CardContent>
+  const body = (
+    <CardContent>
+      <Sole.Provider value={section && soleOf(section.title, fields)}>{children}</Sole.Provider>
+    </CardContent>
+  )
 
   if (!section?.collapsed) {
     return (

@@ -70,6 +70,7 @@ fields: {
 | `component`, `layout` | A field you draw yourself. See [below](#a-field-you-draw-yourself). |
 | `blocks` | The kinds a `blocks` field offers. See [Pages from blocks](/guides/pages/). |
 | `fields` | A list's row fields, or an object's, said the same way. See [Rows of the same fields](#rows-of-the-same-fields) and [An object, like an address](#an-object-like-an-address). |
+| `singular` | What one row of a list, lines or keyvalue field is called, when the label's own singular is not the word. |
 | `rowKey` | The property that tells a list's rows apart. See [Rows that are records](#rows-that-are-records). |
 | `visible`, `disabled`, `from` | Shown or greyed out only while a condition holds, or filled from another field. See [Fields that depend on others](/guides/blueprints/#fields-that-depend-on-others). |
 
@@ -89,6 +90,34 @@ editors work in. Cloudflare Workers have no `TZ` and are always in UTC.
 
 A `date` is a day, not an instant, and shows the day it says, in any zone.
 A table's date column shows an instant on its day in the same zone.
+
+## What a new form starts with
+
+A field with a `.default()` is filled in when a new record's form opens:
+
+```ts
+form: z.object({
+  name: z.string().min(2),
+  active: z.boolean().default(true),                          // the switch is on
+  currency: z.enum(['jmd', 'usd']).default('jmd'),
+  startsOn: z.iso.date().default(() => new Date().toISOString().slice(0, 10)),
+}),
+```
+
+- A function is asked each time the form is drawn, so `startsOn` is today.
+- A row just [added to a list](#rows-of-the-same-fields) starts on its own
+  defaults, and so do a block, an action's input, a form in a sheet and a
+  [blueprint's](/guides/blueprints/) form that creates.
+- An edit shows the record, never a default. A
+  [duplicate](#duplicating-a-record) starts on one only in the fields `except`
+  leaves out.
+- A relation picked in the url, `?customerId=3`, wins over its default.
+- A write-only field and an upload always start empty. So does an object that
+  may be absent, unless the object itself has the default.
+- A `z.enum()` with a default offers no None. A text field that is emptied is
+  saved as its default, as the schema says.
+
+This needs a schema that says its defaults as JSON Schema, as Zod's does.
 
 ## An object, like an address
 
@@ -231,6 +260,9 @@ field to the schema never hides it. Sections are layout only: the same fields
 are checked and saved with or without them. A section that names a field the
 form doesn't have, or two that name the same field, throws when the resource
 is defined.
+
+A section holding one list, or one object, named the same as the section says
+the name once.
 
 A collapsed section's fields are still sent. Leave a required field with no
 default out of one: without JavaScript, the browser can't show its message
@@ -703,6 +735,8 @@ fields: {
 - The save is handed `items` as the array the schema describes, numbers made
   numbers, and the schema checks it whole: `.min(1)` refuses an empty list
   under the field, and a refusal in a row shows under that row's control.
+- A new form starts with the rows `.min()` asks for, one here, and each row
+  starts on [its schema's defaults](#what-a-new-form-starts-with).
 - `fields` says what a row's schema cannot, the same keys as the form's own. A
   row's conditions name a field of the same row, and each row reads its own,
   in the browser and on save, as [a block's](/guides/blueprints/#fields-that-depend-on-others) do.
@@ -710,8 +744,11 @@ fields: {
   another list or a blocks field, and a write-only field: a list is saved
   whole, so a value the edit form is never sent would be emptied by every
   save. Either fails at startup.
-- The labels are `messages.row` (`Row {number}`), `messages.addRow` and
-  `messages.noRows`.
+- Its rows are named after its label: "Items" has "Item 1" and "Add item".
+  `singular: 'Line item'` says it where that guess is wrong. The words around
+  it are `messages.row`, `messages.addRow` and `messages.noRows`.
+- In a [section](#sections) with `columns: 2`, a row's fields are two to a line
+  as well.
 
 ### Rows that are records
 

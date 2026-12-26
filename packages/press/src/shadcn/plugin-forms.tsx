@@ -1,6 +1,6 @@
 'use client'
 
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import Form from '@rsc-kit/core/form'
 import { askToLeave } from '@rsc-kit/core/unsaved-changes'
 import { Button } from './components/ui/button.js'
@@ -53,6 +53,7 @@ export function ManifestForm({ action }: { action: (form: FormData) => Promise<u
 export function ActionButton({
   action,
   label,
+  icon,
   busy,
   variant = 'default',
   leaves = false,
@@ -60,6 +61,7 @@ export function ActionButton({
 }: {
   action: () => Promise<unknown>
   label: string
+  icon?: ReactNode
   busy: string
   variant?: 'default' | 'outline' | 'destructive' | 'ghost'
   /** Whether it goes to another page: a form with unsaved changes beside it asks first. */
@@ -106,6 +108,7 @@ export function ActionButton({
               askToLeave(() => form.requestSubmit())
             }}
           >
+            {icon}
             {pending ? busy : label}
           </Button>
           {confirm && asked && (

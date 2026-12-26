@@ -212,10 +212,10 @@ export const english = {
   moveDown: 'Move down',
   addBlock: 'Add block',
 
-  // A list field: rows of the same fields.
-  noRows: 'No rows yet.',
-  row: 'Row {number}',
-  addRow: 'Add row',
+  // A list or keyvalue field: rows, named as the field is - 'Prices', 'Price 1', 'Add price'.
+  noRows: 'No {plural} yet.',
+  row: '{Singular} {number}',
+  addRow: 'Add {singular}',
   /** A unique field in a list's rows, given a value another row has. */
   alreadyChosen: 'Another row already has this.',
 
@@ -436,6 +436,18 @@ export function format(template: string, values: Record<string, string | number>
 export function lowered(label: string): string {
   return label.replace(/\S+/g, (word) => (/^.+\p{Lu}/u.test(word) ? word : word.toLowerCase()))
 }
+
+/** One of what a label names: 'Categories' is 'Category'. A guess at English, so whatever is asked for one can be told it. */
+export function singularOf(plural: string): string {
+  return plural
+    .replace(/ies$/, 'y')
+    .replace(/(ch|sh|ss|x)es$/, '$1')
+    .replace(/([^s])s$/, '$1')
+}
+
+/** What a field's rows are called: 'Price' and 'Prices'. */
+export const rowNouns = (field: { label: string; singular?: string }) =>
+  nouns(field.singular ?? singularOf(field.label), field.label)
 
 /** The four ways a template names a resource, from its two forms. */
 export function nouns(

@@ -1,4 +1,4 @@
-import { Mail } from 'lucide-react'
+import { Mail, Reply, Trash2 } from 'lucide-react'
 import * as z from 'zod'
 import { defineResource } from '@rsc-kit/press'
 import { contact, inbox } from '@/forms/contact'
@@ -21,6 +21,7 @@ export const messages = defineResource<Message>()({
     {
       name: 'reply',
       label: 'Reply',
+      icon: Reply,
       input: z.object({ reply: z.string().min(3, 'Say a little more.') }),
       fields: { reply: { type: 'textarea', label: 'Your reply' } },
       run: (message: Message, _context, input: { reply: string }) => `Replied to ${message.email}: “${input.reply}”`,
@@ -31,6 +32,7 @@ export const messages = defineResource<Message>()({
     {
       name: 'clear',
       label: 'Clear inbox',
+      icon: Trash2,
       destructive: true,
       run: async (context) => {
         const { rows } = await inbox.list({ dir: 'asc', page: 1, perPage: null, filters: {}, searchable: [] }, context)

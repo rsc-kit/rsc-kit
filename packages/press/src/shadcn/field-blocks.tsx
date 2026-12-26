@@ -11,8 +11,9 @@ import {
 } from './components/ui/dropdown-menu.js'
 import { FieldDescription, FieldError, FieldGroup, FieldLegend, FieldSet } from './components/ui/field.js'
 import { controlsOf, FieldList, useConditions, type FieldStates } from './fields.js'
-import { format } from '../admin/messages.js'
+import { format, rowNouns } from '../admin/messages.js'
 import { useMessages } from './messages.js'
+import { useHeading } from './sole.js'
 import { BlockKind } from './upload.js'
 
 interface Item {
@@ -34,16 +35,21 @@ export function BlocksField({
   field,
   value,
   error,
+  columns,
 }: {
   field: FieldSpec
   value: unknown
   error: (name: string) => string | undefined
+  /** How its section is laid out, and so each row's fields. */
+  columns?: 1 | 2
 }) {
   const kinds = field.blocks ?? []
   const messages = useMessages()
+  const heading = useHeading(field.name)
   const prefix = useId()
   // A list's rows are its one kind's data, posted as blocks of that kind.
   const list = field.type === 'list'
+  const named = rowNouns(field)
   const saved: { type: string; data?: Record<string, unknown>; from?: number }[] = !Array.isArray(value)
     ? []
     : list
@@ -69,7 +75,7 @@ export function BlocksField({
   // nearest Suspense boundary showing its fallback in the meantime.
   const add = (kind: BlockSpec) =>
     startTransition(() => {
-      setItems((current) => [...current, { key: `${prefix}-new-${made}`, type: kind.name, data: {} }])
+      setItems((current) => [...current, { key: `${prefix}-new-${made}`, type: kind.name, data: { ...kind.start } }])
       setMade((count) => count + 1)
     })
 
@@ -94,10 +100,12 @@ export function BlocksField({
 
   return (
     <FieldSet>
-      <FieldLegend variant="label">{field.label}</FieldLegend>
+      <FieldLegend variant="label" className={heading}>
+        {field.label}
+      </FieldLegend>
       {field.description && <FieldDescription>{field.description}</FieldDescription>}
       {items.length === 0 && (
-        <p className="text-sm text-muted-foreground">{list ? messages.noRows : messages.noBlocks}</p>
+        <p className="text-sm text-muted-foreground">{list ? format(messages.noRows, named) : messages.noBlocks}</p>
       )}
       {retired > 0 && (
         <p className="text-sm text-muted-foreground">
@@ -113,7 +121,7 @@ export function BlocksField({
             <div key={item.key} className="rounded-lg border">
               <div className="flex items-center gap-1 border-b px-3 py-2">
                 <span className="text-sm font-medium">
-                  {list ? format(messages.row, { number: index + 1 }) : kind.label}
+                  {list ? format(messages.row, { ...named, number: index + 1 }) : kind.label}
                 </span>
                 <input type="hidden" name={`${base}$type`} value={item.type} />
                 {item.from !== undefined && <input type="hidden" name={`${base}$from`} value={item.from} />}
@@ -153,9 +161,16 @@ export function BlocksField({
                 </div>
               </div>
               <div className="p-3">
-                <FieldGroup>
+                <FieldGroup className={columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
                   <BlockKind value={kind.name}>
-                    <BlockFields kind={kind} base={base} data={item.data} error={error} taken={taken[index]} />
+                    <BlockFields
+                      kind={kind}
+                      base={base}
+                      data={item.data}
+                      error={error}
+                      taken={taken[index]}
+                      columns={columns}
+                    />
                   </BlockKind>
                 </FieldGroup>
               </div>
@@ -171,7 +186,7 @@ export function BlocksField({
         {list ? (
           <Button type="button" variant="outline" onClick={() => add(kinds[0]!)}>
             <Plus />
-            {messages.addRow}
+            {format(messages.addRow, named)}
           </Button>
         ) : (
           <DropdownMenu>
@@ -204,6 +219,7 @@ function BlockFields({
   data,
   error,
   taken,
+  columns,
 }: {
   kind: BlockSpec
   base: string
@@ -211,6 +227,7 @@ function BlockFields({
   error: (name: string) => string | undefined
   /** A list row's unique fields: the values the other rows picked. */
   taken?: ReadonlyMap<string, ReadonlySet<string>>
+  columns: 1 | 2 | undefined
 }) {
   const box = useRef<HTMLDivElement>(null)
   const fields = useMemo(() => kind.fields.map((inner) => inBlock(inner, base)), [kind, base])
@@ -232,7 +249,14 @@ function BlockFields({
 
   return (
     <div ref={box} className="contents">
-      <FieldList base={base} fields={fields} values={values} error={error} states={states} />
+      <FieldList
+        base={base}
+        fields={fields}
+        values={values}
+        error={error}
+        states={states}
+        {...(columns ? { columns } : {})}
+      />
     </div>
   )
 }

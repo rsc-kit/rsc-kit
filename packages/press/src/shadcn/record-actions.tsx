@@ -42,6 +42,8 @@ export function RecordActions({
 
   const offered = actions?.actions ?? []
   const rest = offered.slice(SHOWN)
+  // One without an icon lines up with the ones that have one.
+  const iconed = !!remove || rest.some((action) => action.icon)
 
   const confirm = (next: Confirming) => {
     setAsked(true)
@@ -63,6 +65,7 @@ export function RecordActions({
     <>
       {offered.slice(0, SHOWN).map((action) => (
         <Button key={action.name} variant="outline" disabled={running} onClick={() => start(action)}>
+          {action.icon}
           {action.label}
         </Button>
       ))}
@@ -76,9 +79,10 @@ export function RecordActions({
               <DropdownMenuItem
                 key={action.name}
                 disabled={running}
-                {...(action.destructive ? { variant: 'destructive' as const } : {})}
+                {...(iconed && !action.icon ? { inset: true } : {})}
                 onClick={() => start(action)}
               >
+                {action.icon}
                 {action.label}
               </DropdownMenuItem>
             ))}
@@ -101,6 +105,7 @@ export function RecordActions({
               title: inputting.label,
               submit: inputting.label,
               fields: inputting.fields ?? [],
+              ...(inputting.start ? { start: inputting.start } : {}),
               action: actions.submit.bind(null, inputting.name, id),
               ...(inputs[inputting.name]?.description ? { description: inputs[inputting.name]!.description! } : {}),
             }}

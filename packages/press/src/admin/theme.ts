@@ -264,7 +264,7 @@ export interface IndexButtonsProps extends Worded {
   /** Buttons for the resource's own actions, beside New. */
   actions?: {
     /** confirm: what a destructive one asks under its question, where the resource says. */
-    actions: { name: string; label: string; destructive: boolean; confirm?: string }[]
+    actions: { name: string; label: string; icon?: ReactNode; destructive: boolean; confirm?: string }[]
     run: (action: string) => Promise<unknown>
   }
 }
@@ -304,11 +304,15 @@ export interface TableRowData {
 export interface TableBulkAction {
   name: string
   label: string
+  /** The action's own icon, drawn. */
+  icon?: ReactNode
   destructive: boolean
   /** What it asks under its question, in place of "This cannot be undone.", where the resource says. */
   confirm?: string
   /** A row action's input: the form its sheet draws, posted to the table's rowActions.submit. */
   fields?: Field[]
+  /** What that form starts with, under what a row's `inputs` say: its schema's defaults. */
+  start?: Record<string, unknown>
 }
 
 /** What a server-mode table is showing: the url's state, as the page read it. */

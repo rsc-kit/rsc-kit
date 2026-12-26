@@ -122,7 +122,7 @@ describe('its rows', () => {
 
     expect(read()).toEqual(['pro', '5'])
 
-    await act(async () => button('Add row')[0]!.click())
+    await act(async () => button('Add metadata')[0]!.click())
     const typed = host.querySelectorAll<HTMLInputElement>('[name="metadata.value"]')[2]!
     typed.value = 'typed'
     await act(async () => button('aria-label="Remove"')[0]!.click())

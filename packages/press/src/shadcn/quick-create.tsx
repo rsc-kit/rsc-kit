@@ -49,7 +49,7 @@ export function QuickCreateSheet({
               <ResourceForm
                 action={quick.action}
                 fields={quick.fields}
-                values={values}
+                values={{ ...quick.start, ...values }}
                 submit={quick.submit}
                 {...(quick.checks ? { checks: quick.checks } : {})}
                 cancel=""

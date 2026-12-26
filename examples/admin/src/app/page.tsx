@@ -1,6 +1,6 @@
 import Link from '@rsc-kit/core/Link'
 import type { Metadata } from '@rsc-kit/core/metadata'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
 
 export const metadata: Metadata = { title: 'Home' }
 
@@ -13,15 +13,15 @@ export default function HomePage() {
         customers from a REST API.
       </p>
       <div className="flex gap-2">
-        <Button nativeButton={false} render={<Link href="/admin" />}>
+        <Link href="/admin" className={buttonVariants()}>
           Open the panel
-        </Button>
-        <Button variant="outline" nativeButton={false} render={<Link href="/contact" />}>
+        </Link>
+        <Link href="/contact" className={buttonVariants({ variant: 'outline' })}>
           A public form
-        </Button>
-        <Button variant="outline" nativeButton={false} render={<Link href="/launch" />}>
+        </Link>
+        <Link href="/launch" className={buttonVariants({ variant: 'outline' })}>
           A page from blocks
-        </Button>
+        </Link>
       </div>
     </main>
   )

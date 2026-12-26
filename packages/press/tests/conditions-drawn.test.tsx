@@ -38,7 +38,7 @@ const around = (html: string, name: string) => {
   return html.slice(start, html.indexOf('>', start) + 1)
 }
 const control = (html: string, name: string) =>
-  /<input[^>]*name="([^"]+)"[^>]*>/g.exec(html.slice(html.indexOf(`id="field-${name}"`) - 200))?.[0] ?? ''
+  /<input[^>]*name="([^"]+)"[^>]*>/g.exec(html.slice(html.indexOf(`field-${name}"`) - 200))?.[0] ?? ''
 
 describe('a form drawn with conditions', () => {
   test('asks for a field while its condition holds, and not otherwise', () => {

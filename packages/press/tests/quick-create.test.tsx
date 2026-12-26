@@ -17,7 +17,7 @@ import type { FormProps, IndexButtonsProps } from '../src/admin/theme'
 import { memorySource } from '../src/memory'
 import { defineResource } from '../src/resource'
 import type { Permission } from '../src/resource'
-import { FieldIds, FieldList } from '../src/shadcn/fields'
+import { ResourceForm } from '../src/shadcn/resource-form'
 import { theme } from './theme'
 
 type Category = { id: number; name: string; parentId?: number }
@@ -227,18 +227,29 @@ describe('defining quickCreate', () => {
 })
 
 describe('the sheet', () => {
-  test("draws its fields under ids of their own, apart from the page form's", () => {
-    const fields = [{ name: 'name', label: 'Name', type: 'text' as const, required: true }]
-    const page = renderToStaticMarkup(<FieldList fields={fields} values={{}} error={() => undefined} />)
-    const sheet = renderToStaticMarkup(
-      <FieldIds value="sheet-field-">
-        <FieldList fields={fields} values={{}} error={() => undefined} />
-      </FieldIds>,
+  // The sheet's beside the page's, and a page's beside the one just left, kept hidden.
+  test('every form draws its fields under ids of its own', async () => {
+    const form = {
+      action: async () => undefined,
+      fields: [{ name: 'name', label: 'Name', type: 'text' as const, required: true }],
+      values: {},
+      submit: 'Save',
+      cancel: '/',
+    }
+    const html = renderToStaticMarkup(
+      <>
+        <ResourceForm {...form} />
+        <ResourceForm {...form} />
+        <ResourceForm {...form} sheet={{ onCancel: () => {}, onSuccess: () => {} }} />
+      </>,
     )
+    const ids = [...html.matchAll(/<input[^>]* id="([^"]*field-name)"/g)].map(([, id]) => id!)
 
-    expect(page).toContain('id="field-name"')
-    expect(sheet).toContain('id="sheet-field-name"')
-    expect(sheet).toContain('for="sheet-field-name"')
+    expect(new Set(ids).size).toBe(3)
+    for (const id of ids) expect(html).toContain(`for="${id}"`)
+    // Cancel goes to a page, and is announced as the link it is.
+    expect(html).toMatch(/<a [^>]*href="\/"/)
+    expect(html).not.toMatch(/<a [^>]*role="button"/)
   })
 })
 

@@ -49,7 +49,7 @@ test('a save that stays on the page leaves the form on what was saved', async ()
   await wait(50)
 
   const price = () => host.querySelector<HTMLInputElement>('input[name=price]')!
-  const shown = () => host.querySelector<HTMLInputElement>('#field-price')!
+  const shown = () => host.querySelector<HTMLInputElement>('input[id$="field-price"]')!
   const save = async () => {
     await act(async () => host.querySelector<HTMLButtonElement>('button[type=submit]')!.click())
     await wait(50)

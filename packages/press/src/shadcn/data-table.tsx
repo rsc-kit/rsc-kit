@@ -23,7 +23,8 @@ import {
 } from 'lucide-react'
 import type { Filter } from '../resource.js'
 import type { TableBulkAction, TableProps, TableQuery, TableRowData } from '../admin/theme.js'
-import { Button } from './components/ui/button.js'
+import { Button, buttonVariants } from './components/ui/button.js'
+import { LinkButton } from './link-button.js'
 import { Checkbox } from './components/ui/checkbox.js'
 import {
   DropdownMenu,
@@ -333,10 +334,10 @@ export function DataTable({
         </DropdownMenu>
         {exported && (
           // A plain link: it is a download, which a client-side visit cannot be.
-          <Button variant="outline" nativeButton={false} render={<a href={exported} download />}>
+          <a data-slot="button" className={buttonVariants({ variant: 'outline' })} href={exported} download>
             <Download />
             <span className="hidden sm:inline">{messages.export}</span>
-          </Button>
+          </a>
         )}
       </div>
 
@@ -375,23 +376,16 @@ export function DataTable({
                     {!column.sortable ? (
                       column.label
                     ) : server ? (
-                      <Button
+                      <LinkButton
                         variant="ghost"
                         size="sm"
                         className="-ml-2.5 h-8"
-                        nativeButton={false}
-                        render={
-                          <Link
-                            href={
-                              urlFor({ sort: column.key, dir: sorted === 'asc' ? 'desc' : 'asc', page: 1 }) as never
-                            }
-                            replace
-                          />
-                        }
+                        href={urlFor({ sort: column.key, dir: sorted === 'asc' ? 'desc' : 'asc', page: 1 }) as never}
+                        replace
                       >
                         {column.label}
                         <Arrow className={sorted ? undefined : 'text-muted-foreground/60'} />
-                      </Button>
+                      </LinkButton>
                     ) : (
                       <Button
                         variant="ghost"
@@ -599,15 +593,9 @@ function Pager({ to, label, children }: { to: string | null; label: string; chil
   }
 
   return (
-    <Button
-      variant="outline"
-      size="icon-sm"
-      aria-label={label}
-      nativeButton={false}
-      render={<Link href={to as never} replace />}
-    >
+    <LinkButton variant="outline" size="icon-sm" aria-label={label} href={to as never} replace>
       {children}
-    </Button>
+    </LinkButton>
   )
 }
 

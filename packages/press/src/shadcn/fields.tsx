@@ -49,8 +49,9 @@ const CustomField = lazy(() => import('./field-custom.js').then((module) => ({ d
  * both.
  */
 /**
- * What each control's id starts with. A sheet's form says its own, so its
- * fields - a list's rows too - are apart from the page form's beside it.
+ * What each control's id starts with. Every form gives its own: a sheet's is
+ * beside the page's form, and the page just left stays in the document, hidden,
+ * with fields of the same names. A label is for the first element with its id.
  */
 export const FieldIds = createContext('field-')
 

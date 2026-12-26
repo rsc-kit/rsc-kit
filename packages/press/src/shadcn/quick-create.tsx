@@ -1,10 +1,9 @@
 'use client'
 
 import { useState, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react'
-import Link from '@rsc-kit/core/Link'
 import { Plus } from 'lucide-react'
 import type { QuickCreate } from '../resource.js'
-import { Button } from './components/ui/button.js'
+import { LinkButton } from './link-button.js'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from './components/ui/sheet.js'
 import { About } from './record-key.js'
 import { ResourceForm } from './resource-form.js'
@@ -95,10 +94,10 @@ export function QuickCreateLink({
 
   return (
     <>
-      <Button nativeButton={false} render={<Link href={href as never} onClick={opens} />}>
+      <LinkButton href={href as never} onClick={opens}>
         {icon ?? <Plus />}
         {label}
-      </Button>
+      </LinkButton>
       <QuickCreateSheet quick={quick} open={open} onOpenChange={setOpen} />
     </>
   )

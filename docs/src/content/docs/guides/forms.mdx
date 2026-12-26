@@ -607,6 +607,31 @@ Outside a `<Form>`, say when there is something to lose:
 <UnsavedChanges when={draft !== saved} message="Leave without saving this draft?" />
 ```
 
+## Ids for labels
+
+The [page you just left](/guides/navigation/#what-a-navigation-keeps) stays in
+the document, hidden, so that Back finds it as it was. If both pages have an
+`id="title"`, the label on the new one belongs to the old one's input: clicking
+it does nothing, and a screen reader reads the input with no name.
+
+Where two pages can have a field of the same name, make the id with React's
+`useId`:
+
+```tsx
+function TextField({ name, label }: { name: string; label: string }) {
+  const id = useId()
+
+  return (
+    <>
+      <label htmlFor={id}>{label}</label>
+      <input id={id} name={name} />
+    </>
+  )
+}
+```
+
+A `<label>` around its input needs no id.
+
 ## Controlling one field
 
 Bind a field with `field(name)` when it has no native element behind it, or

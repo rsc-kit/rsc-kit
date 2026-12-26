@@ -1,6 +1,6 @@
 'use client'
 
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import Form from '@rsc-kit/core/form'
 import { askToLeave } from '@rsc-kit/core/unsaved-changes'
 import { Button } from './components/ui/button.js'
@@ -17,17 +17,18 @@ const ActionConfirm = lazy(() => import('./action-confirm.js').then((module) => 
 /** A manifest url, sent for review. Its problems land under the field. */
 export function ManifestForm({ action }: { action: (form: FormData) => Promise<unknown> }) {
   const messages = useMessages()
+  const id = useId()
 
   return (
     <Form action={action}>
       {({ pending, error }) => (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
           <Field data-invalid={!!error('manifest') || undefined} className="flex-1">
-            <FieldLabel htmlFor="plugin-manifest" className="sr-only">
+            <FieldLabel htmlFor={id} className="sr-only">
               {messages.manifestUrl}
             </FieldLabel>
             <Input
-              id="plugin-manifest"
+              id={id}
               name="manifest"
               type="url"
               required

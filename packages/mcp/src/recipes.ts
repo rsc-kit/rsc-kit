@@ -186,6 +186,11 @@ shadcn Field components, with the two words:
 
 FieldError renders its children and renders nothing when there are none.
 
+IDS: the pages just left stay in the document, hidden, so an id both pages have
+gives the new page's label the OLD page's input - no name for a screen reader,
+and a click on it does nothing. In a field component shared by pages (New and
+Edit, sign in and sign up) make the id with useId(), not from the name.
+
 A bound field re-renders the form. For a LARGE controlled form, put the field in
 its own component and use useField - the same two words for one name, and it
 re-renders that component and nothing else:

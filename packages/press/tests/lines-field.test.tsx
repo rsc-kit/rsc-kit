@@ -83,6 +83,16 @@ describe('its inputs', () => {
     await GlobalRegistrator.unregister()
   })
 
+  test('are one, empty, where the field must be filled in and nothing is there yet', async () => {
+    const { LinesField } = await import('../src/shadcn/field-lines.js')
+    const inputs = (required: boolean, value: string[]) =>
+      renderToString(<LinesField field={{ ...fields[0]!, required }} value={value} error={undefined} />).split(
+        'data-slot="input"',
+      ).length - 1
+
+    expect([inputs(true, []), inputs(true, ['a', 'b']), inputs(false, [])]).toEqual([1, 2, 0])
+  })
+
   test('are added and removed, the others keeping what was typed', async () => {
     const { createRoot } = await import('react-dom/client')
     const { LinesField } = await import('../src/shadcn/field-lines.js')

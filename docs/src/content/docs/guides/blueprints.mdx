@@ -195,9 +195,11 @@ fields: {
 Keep such a field optional to the schema: the condition is what asks for it.
 One that is also hidden is never asked for while hidden.
 
-A field that is hidden or disabled counts as empty to every other field's
-conditions, as it is not sent: a featured switch disabled while the product
-is archived no longer makes the description required.
+A field that is hidden, or disabled on a new record's form, counts as empty
+to every other field's conditions, as it is not sent. One disabled on an edit
+counts as what the record has, as that is what the save keeps: lock a kind
+with `disabled: { editing: true }`, and the fields shown for that kind still
+show.
 
 In a [block](/guides/pages/#defining-a-block), `when` and `from` name a field of
 the same block, and each block reads its own: of two heroes, only the one

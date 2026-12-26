@@ -485,6 +485,8 @@ export interface Field {
    * server drops what a post sends for it anyway.
    */
   disabled?: Condition
+  /** On an edit's form, whether a disabled field reads as what the record has to the others' conditions. */
+  keeps?: boolean
   /**
    * Required only while the condition holds, checked by the browser as it
    * changes and by the server on save. `required` stays false: it is the
@@ -2964,12 +2966,15 @@ function connected(fields: Field[]): Field[] {
  * decided, so what is left reads only the form's own fields - what the
  * browser can apply as the visitor types. A field that changes is a copy,
  * and keeps its schemas and storage. Settled the same way where the form is
- * drawn and where it is saved, so the two agree.
+ * drawn and where it is saved, so the two agree. A field an edit may disable
+ * is marked as keeping what the record has; one in a row is not, as a row
+ * has no record of its own to read.
  */
-export function settled(fields: Field[], situation: Situation): Field[] {
+export function settled(fields: Field[], situation: Situation, inner = false): Field[] {
   return fields.map((field) => {
     const visible = field.visible && settle(field.visible, situation)
     const disabled = field.disabled && settle(field.disabled, situation)
+    const keeps = field.disabled !== undefined && situation.editing && !inner
     const requiredWhen = field.requiredWhen && settle(field.requiredWhen, situation)
     const options = field.options?.some((option) => option.visible)
       ? field.options.map((option) =>
@@ -2979,14 +2984,15 @@ export function settled(fields: Field[], situation: Situation): Field[] {
     // Only an instant has a zone to be shown in; a date is a day, and a driver's Date is the server's.
     const zone = field.type === 'datetime' ? (situation.zone ?? field.zone) : field.zone
     const blocks = field.blocks?.map((block) => {
-      const inner = settled(block.fields, situation)
+      const own = settled(block.fields, situation, true)
 
-      return inner.every((one, index) => one === block.fields[index]) ? block : { ...block, fields: inner }
+      return own.every((one, index) => one === block.fields[index]) ? block : { ...block, fields: own }
     })
 
     if (
       visible === field.visible &&
       disabled === field.disabled &&
+      keeps === (field.keeps ?? false) &&
       requiredWhen === field.requiredWhen &&
       options === field.options &&
       zone === field.zone &&
@@ -2998,6 +3004,7 @@ export function settled(fields: Field[], situation: Situation): Field[] {
       ...field,
       ...(visible ? { visible } : {}),
       ...(disabled ? { disabled } : {}),
+      ...(keeps ? { keeps } : {}),
       ...(requiredWhen ? { requiredWhen } : {}),
       ...(options ? { options } : {}),
       ...(zone ? { zone } : {}),
@@ -3365,7 +3372,13 @@ export async function parse<Schema extends FormSchema>(
   const uploads: Upload[] = []
   // Required while a condition holds, and left empty: the schema cannot say
   // so, as the field is optional to it.
-  const refused: Record<string, string[]> = unmet(target.fields, form, '', options.messages ?? english)
+  const refused: Record<string, string[]> = unmet(
+    target.fields,
+    form,
+    '',
+    options.messages ?? english,
+    (name) => current?.[name],
+  )
 
   // Left empty by an edit and kept as the record has it: not missing.
   for (const name of left) delete refused[name]
@@ -3444,7 +3457,7 @@ function keptDisabled(
 ): string[] {
   if (!current) return []
 
-  const { read } = resolved(fields, readerOf(fields, form))
+  const { read } = resolved(fields, readerOf(fields, form), (name) => current[name])
 
   return fields.flatMap((field) => {
     const had = current[field.name]
@@ -3468,9 +3481,10 @@ function unmet(
   form: FormData,
   prefix: string,
   words: Pick<Messages, 'fillIn' | 'notAnOption' | 'alreadyChosen' | 'pairUnnamed' | 'pairTwice'>,
+  had?: (name: string) => unknown,
 ): Record<string, string[]> {
   const named = fields.map((field) => inBlock(field, prefix))
-  const { read, off } = resolved(named, readerOf(named, form))
+  const { read, off } = resolved(named, readerOf(named, form), had)
   const refused: Record<string, string[]> = {}
 
   for (const [index, field] of named.entries()) {

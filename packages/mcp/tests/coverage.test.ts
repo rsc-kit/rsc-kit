@@ -888,6 +888,11 @@ const FACTS: Fact[] = [
     guide: /Facts and `editing` are decided on the server before the form reaches the\s+browser/,
   },
   {
+    fact: "a field disabled on an edit reads as what the record has to the other fields' conditions; hidden, or disabled on a new record, it reads as empty",
+    recipe: /disabled on an EDIT reads as what the record has/,
+    guide: /One disabled on an edit\s+counts as what the record has/,
+  },
+  {
     fact: "a block's field conditions name a field of the same block, and each block reads its own in the browser and on save",
     recipe: /IN A BLOCK: defineBlock/,
     guide: /name a field of\s+the same block, and each block reads its own/,

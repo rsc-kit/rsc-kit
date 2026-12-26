@@ -93,6 +93,16 @@ export interface Conditional {
   type?: string
   visible?: Condition
   disabled?: Condition
+  /** Disabled, it still has a value: the record's, on an edit. */
+  keeps?: boolean
+}
+
+/** A record's value as a condition reads a field's control. */
+export function asRead(value: unknown): string | boolean {
+  if (typeof value === 'boolean') return value
+  if (Array.isArray(value)) return asRead(value[0])
+
+  return value === undefined || value === null ? '' : value instanceof Date ? value.toISOString() : String(value)
 }
 
 /**
@@ -103,33 +113,46 @@ export interface Conditional {
  * whose condition reads itself could flip for ever, so it stops after as many
  * rounds as there are fields. The browser and the server both decide by this,
  * so a field the browser asks for is the one the server refuses empty.
+ *
+ * One disabled on an edit is not empty: it shows what the record holds, and
+ * the save keeps it. `had` is the record, and it reads as that.
  */
-export function resolved(fields: readonly Conditional[], raw: Read): { read: Read; off: ReadonlySet<string> } {
+export function resolved(
+  fields: readonly Conditional[],
+  raw: Read,
+  had?: (name: string) => unknown,
+): { read: Read; off: ReadonlySet<string> } {
   const toggles = new Set(fields.filter((field) => field.type === 'toggle').map((field) => field.name))
+  const keeping = new Set(fields.filter((field) => field.keeps).map((field) => field.name))
   const reader =
-    (off: ReadonlySet<string>): Read =>
-    (name) =>
-      off.has(name) ? (toggles.has(name) ? false : '') : raw(name)
+    (off: ReadonlySet<string>, hidden: ReadonlySet<string>): Read =>
+    (name) => {
+      if (!off.has(name)) return raw(name)
+
+      const kept = had && keeping.has(name) && !hidden.has(name) ? had(name) : undefined
+
+      return toggles.has(name) ? kept === true : asRead(kept)
+    }
+  const named = (keep: (field: Conditional) => boolean) => new Set(fields.filter(keep).map((field) => field.name))
+  const same = (one: ReadonlySet<string>, other: ReadonlySet<string>) =>
+    one.size === other.size && [...one].every((name) => other.has(name))
   let off: ReadonlySet<string> = new Set()
+  let hidden: ReadonlySet<string> = new Set()
 
   for (let round = 0; round <= fields.length; round++) {
-    const read = reader(off)
-    const next = new Set(
-      fields
-        .filter(
-          (field) =>
-            (field.visible !== undefined && !holds(field.visible, read)) ||
-            (field.disabled !== undefined && holds(field.disabled, read)),
-        )
-        .map((field) => field.name),
+    const read = reader(off, hidden)
+    const unseen = named((field) => field.visible !== undefined && !holds(field.visible, read))
+    const next = named(
+      (field) => unseen.has(field.name) || (field.disabled !== undefined && holds(field.disabled, read)),
     )
 
-    if (next.size === off.size && [...next].every((name) => off.has(name))) return { read, off }
+    if (same(next, off) && same(unseen, hidden)) return { read, off }
 
     off = next
+    hidden = unseen
   }
 
-  return { read: reader(off), off }
+  return { read: reader(off, hidden), off }
 }
 
 /** Always true and always false, as conditions: every one of none, and one of none. */

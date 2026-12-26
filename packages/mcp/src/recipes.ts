@@ -4100,8 +4100,9 @@ out under a condition; it is not sent, and an edit keeps the record's value.
 REQUIRED WHEN: fields: { due_date: { required: { when: 'collection', is:
 'send_invoice' } } } asks for it while the condition holds and refuses it
 empty with "Fill in this field." (messages.fillIn); keep it optional in the
-schema. Never asked while hidden. A hidden or disabled field reads as empty
-to the others' conditions, on both sides.
+schema. Never asked while hidden. A hidden field, or one disabled on a new
+record's form, reads as empty to the others' conditions, on both sides; one
+disabled on an EDIT reads as what the record has.
 ALL / ANY: { any: [{ when: 'pricing', is: 'package' }, { all: [{ when:
 'pricing', is: 'usage' }, { when: 'usage_mode', is: 'per_package' }] }] }
 combine and nest, in visible, disabled and required alike.

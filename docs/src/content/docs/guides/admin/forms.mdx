@@ -224,6 +224,7 @@ form: z.object({
 ```
 
 It is saved as the array, in order: `['Free delivery', 'Two-year warranty']`.
+One that must hold something opens with an empty line to type in.
 One left empty is dropped, and with none it is `[]`, which `.min(1)` refuses.
 A refused text is quoted in the message under the field. The button's label is
 `messages.addLine`.

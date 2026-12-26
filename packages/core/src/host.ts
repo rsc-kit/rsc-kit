@@ -58,6 +58,7 @@ import {
   type KeptAnswer,
   type PageCache,
 } from './pageCache.js'
+import type { Dispatch } from './mcp.js'
 import { inlineHashes, newNonce, policyHeaderName, policyValue, type InlineHashes } from './csp.js'
 /**
  * @internal For a host adapter that embeds the engine. An app imports this
@@ -275,7 +276,14 @@ export interface RscEngine {
    * without it the url falls through to page routing, which is what that
    * bundle would have done anyway.
    */
-  handleApiRoute?(name: string, request: Request, params: Record<string, string>, allow: string): Promise<Response>
+  handleApiRoute?(
+    name: string,
+    request: Request,
+    params: Record<string, string>,
+    allow: string,
+    /** How the /mcp route calls the app's own. */
+    dispatch?: Dispatch,
+  ): Promise<Response>
 }
 
 export interface RscHostOptions {
@@ -737,6 +745,10 @@ function trustedOriginsOf(origins: readonly string[] | undefined): string[] {
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
+/** Headers about one request's own bytes, or this engine's instructions: not passed on by dispatchAs(). */
+const NOT_THE_CALLERS =
+  /^(?:accept|accept-encoding|connection|content-.*|expect|if-.*|keep-alive|last-event-id|mcp-.*|range|te|trailer|transfer-encoding|upgrade|x-rsc-.*)$/
+
 const DEFAULT_MAX_ACTION_BODY = 8 * 1024 * 1024
 
 /** A form post whose body passed the ceiling: answered 413, never rendered. */
@@ -1129,7 +1141,53 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
     return `stored\n${version ?? ''}\n${file}`
   }
 
-  return async function handle(request: Request): Promise<Response | null> {
+  /**
+   * Answer another url of this app as the caller of this request: for /mcp,
+   * whose tools are the app's api routes. In process, since a Worker cannot
+   * fetch itself, and through handle() whole, so a guard, a stored answer and
+   * a response header are what they are for anyone else.
+   *
+   * The url has to be the named route's. A param is the caller's, and with
+   * `export` for an id /api/orders/[id] is /api/orders/export - a route that
+   * was never offered.
+   */
+  function dispatchAs(from: Request): Dispatch {
+    return async (route, path, { method, body }) => {
+      const url = new URL(path, requestUrl(from).origin)
+      const routed = siteHosts.length > 0 ? onHost(url, requestHost(from, url)) : url
+
+      if (matchApiRoute(routes, routed.pathname)?.route.name !== route) return null
+
+      const headers = new Headers()
+
+      // Who is calling and from where; not what this request carried, nor
+      // what it would take back.
+      from.headers.forEach((value, name) => {
+        if (!NOT_THE_CALLERS.test(name)) headers.set(name, value)
+      })
+
+      if (body !== undefined) headers.set('Content-Type', 'application/json')
+
+      const request = new Request(url, { method, headers, body, signal: from.signal })
+      const { ip, context, waitUntil } = from as Request & {
+        ip?: unknown
+        context?: unknown
+        waitUntil?: (work: Promise<unknown>) => void
+      }
+
+      // What the server put on the request: the peer's address, which a rate
+      // limit counts by, and a Worker's way to finish work after answering.
+      for (const [name, value] of Object.entries({ ip, context, waitUntil: waitUntil?.bind(from) })) {
+        if (value !== undefined) Object.defineProperty(request, name, { value, configurable: true })
+      }
+
+      return await handle(request)
+    }
+  }
+
+  return handle
+
+  async function handle(request: Request): Promise<Response | null> {
     if (version === undefined && engine.buildId) version = await engine.buildId()
 
     if (!cacheBuildSet) {
@@ -1892,7 +1950,13 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
       // export that lives on a signed url. notFound() is its 404.
       return await withRedirect(async (taken) => {
         try {
-          return await engine.handleApiRoute!(api.route.name, request, api.params, allowFor(api.route))
+          return await engine.handleApiRoute!(
+            api.route.name,
+            request,
+            api.params,
+            allowFor(api.route),
+            dispatchAs(request),
+          )
         } catch (error) {
           const redirected = taken()
 

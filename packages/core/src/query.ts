@@ -26,6 +26,8 @@
 // a-crawler-emptied-the-database bug.
 
 import { isNotFoundSignal } from './notFound.js'
+import type { StandardSchemaV1 } from './js/standardSchema.js'
+import type { McpTool } from './mcp.js'
 
 /**
  * Marks a function as safe to invoke over GET.
@@ -40,6 +42,7 @@ import { isNotFoundSignal } from './notFound.js'
  */
 const QUERY_MARK = Symbol.for('@rsc-kit/core.query')
 const QUERY_OPTIONS = Symbol.for('@rsc-kit/core.query-options')
+const QUERY_INPUT = Symbol.for('@rsc-kit/core.query-input')
 
 /** How the answer may be stored. Conservative by default — see `QueryOptions`. */
 export interface QueryOptions {
@@ -58,6 +61,11 @@ export interface QueryOptions {
   cache?: 'no-store' | 'private' | 'public'
   /** Seconds the answer stays fresh. Ignored when `cache` is `'no-store'`. */
   maxAge?: number
+  /**
+   * Offer this read as a tool at `/mcp`, when `rscKit({ mcp })` is on. It
+   * runs behind this client's own steps, as whoever called.
+   */
+  mcp?: McpTool
 }
 
 /**
@@ -66,11 +74,16 @@ export interface QueryOptions {
  * For the builder, `createActionClient().query()`, which has assembled the
  * function it registers.
  */
-export function markQuery<F extends (...args: never[]) => unknown>(fn: F, options: QueryOptions = {}): F {
+export function markQuery<F extends (...args: never[]) => unknown>(
+  fn: F,
+  options: QueryOptions = {},
+  input: StandardSchemaV1 | null = null,
+): F {
   // Non-enumerable, so the mark does not show up in anything that walks the
   // function's own keys — a bundler's export analysis, a test's snapshot.
   Object.defineProperty(fn, QUERY_MARK, { value: true })
   Object.defineProperty(fn, QUERY_OPTIONS, { value: options })
+  Object.defineProperty(fn, QUERY_INPUT, { value: input })
 
   return fn
 }
@@ -119,6 +132,13 @@ export function queryOptions(fn: unknown): QueryOptions {
   if (typeof fn !== 'function') return {}
 
   return ((fn as unknown as Record<symbol, unknown>)[QUERY_OPTIONS] as QueryOptions) ?? {}
+}
+
+/** The schema the query checks its input with, or null when it takes none. */
+export function queryInput(fn: unknown): StandardSchemaV1 | null {
+  if (typeof fn !== 'function') return null
+
+  return ((fn as unknown as Record<symbol, unknown>)[QUERY_INPUT] as StandardSchemaV1) ?? null
 }
 
 /** The `Cache-Control` a query's answer goes out with. */

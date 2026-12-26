@@ -924,6 +924,13 @@ export function createActionClient(options: ActionClientOptions = {}): ActionBui
         return action as never
       },
       query(fn, options) {
+        // What a page binds is the page's to say; a tool has no page.
+        if (options?.mcp && argsSchema) {
+          throw new ActionMisuse(
+            'A query with .args() cannot be an MCP tool: nothing binds them for the AI that calls it. Take them in .input() instead.',
+          )
+        }
+
         const read = async (...raw: unknown[]) => {
           try {
             return await pipeline(raw, fn)
@@ -960,7 +967,7 @@ export function createActionClient(options: ActionClientOptions = {}): ActionBui
           }
         }
 
-        return declare(markQuery(read, options)) as never
+        return declare(markQuery(read, options, schema)) as never
       },
     }
   }

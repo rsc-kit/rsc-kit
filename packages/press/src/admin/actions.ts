@@ -8,7 +8,6 @@ import { revalidate } from '@rsc-kit/core/revalidate'
 import { digestOf, fetchManifest, newInstallation } from '../installable.js'
 import { args, choicesAsked, identityAsked, one, pressAction, uploadRequest } from '../actionClient.js'
 import {
-  allowOf,
   contextOf,
   fieldsOfTenant,
   hrefUnder,
@@ -1005,7 +1004,7 @@ export const reviewPlugin = managing
     try {
       await fetchManifest(
         url,
-        allowOf(panel),
+        panel.installs?.allow,
         panel.resources.map((resource) => resource.name),
       )
     } catch (error) {
@@ -1027,7 +1026,7 @@ export const installPlugin = managing
   .handler(async ({ args: [path, url, digest], ctx }) => {
     const { panel, installs, context } = ctx
     const host = panel.resources.map((resource) => resource.name)
-    const manifest = await fetchManifest(url, allowOf(panel), host)
+    const manifest = await fetchManifest(url, panel.installs?.allow, host)
     const messages = await wordsAt(path)
 
     if ((await digestOf(manifest)) !== digest) {

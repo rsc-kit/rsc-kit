@@ -1469,6 +1469,11 @@ const FACTS: Fact[] = [
     guide: /A switch\s+too: `z\.boolean\(\)\.optional\(\)`/,
   },
   {
+    fact: "a url a visitor gave is fetched with fetchPublic() from @rsc-kit/core/fetch-public, which checks where the name leads as it connects; allow answers true to vouch for a place or 'public' for the checks",
+    recipe: /NEVER fetch\(\) it - it\s+can lead into the server's own network/,
+    guide: /checks the address the connection is\s+about to use/,
+  },
+  {
     fact: "a press resource's sections put its form's fields under headings, two columns or collapsed; a field no section names is drawn after them, and a name the form lacks throws",
     recipe: /SECTIONS: sections: \[\{ title: 'Details'/,
     guide: /## Sections\n\nA long form reads better in parts/,

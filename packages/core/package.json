@@ -188,6 +188,10 @@
       "types": "./dist/rateLimit.d.ts",
       "default": "./dist/rateLimit.js"
     },
+    "./fetch-public": {
+      "types": "./dist/fetchPublic.d.ts",
+      "default": "./dist/fetchPublic.js"
+    },
     "./not-found": {
       "types": "./dist/notFound.d.ts",
       "default": "./dist/notFound.js"

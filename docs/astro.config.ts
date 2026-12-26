@@ -39,6 +39,7 @@ const nimbusConfig = defineNimbusConfig({
               { label: 'Authentication', link: '/guides/authentication' },
               { label: 'Authorization', link: '/guides/authorization' },
               { label: 'Rate limiting', link: '/guides/rate-limiting' },
+              { label: 'Fetching a given url', link: '/guides/fetching-urls' },
               { label: 'Redirects', link: '/guides/redirects' },
               { label: 'Page metadata', link: '/guides/metadata' },
               { label: 'Internationalisation', link: '/guides/internationalisation' },

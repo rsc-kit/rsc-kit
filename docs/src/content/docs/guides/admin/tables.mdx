@@ -27,7 +27,8 @@ filters: ['status'],
 | `col.money(key)` | A number as a price. |
 | `col.badge(key)` | The value in a badge: a status, a role. |
 | `col.boolean(key)` | A tick or a cross. |
-| `col.date(key)` | A date. |
+| `col.date(key)` | The day. |
+| `col.datetime(key)` | The day and the time, in the panel's [`timeZone`](/guides/admin/tenants/#each-tenants-time-zone). |
 | `col.relation(key, resource)` | Another resource's title for the key it holds. See [Relations](/guides/admin/forms/#relations). |
 
 Each one takes:
@@ -313,6 +314,33 @@ resourceActions: [
 The question is a dialog, which needs JavaScript, so until the page has it the
 button is disabled: a destructive action never runs unasked.
 
+### A resource action that asks first
+
+One that needs something from the visitor - an address to invite, a month to
+close - takes an `input`, as a [row action](#row-actions) does. Its button
+opens the form in a sheet, the schema checks what was typed, and `run` is
+handed the values:
+
+```ts
+resourceActions: [
+  {
+    name: 'invite',
+    label: 'Invite',
+    description: 'They get an email with a link.',
+    input: z.object({ email: z.email(), role: z.enum(['admin', 'staff']).default('staff') }),
+    run: async ({ tenant }, input: { email: string; role: string }) => {
+      await invite(tenant!.id, input)
+
+      return `${input.email} is invited.`
+    },
+  },
+],
+```
+
+`fields` says what the schema can't, as a resource's does, and `values`, a
+function of the context, fills the form over the schema's defaults. A field the
+schema refuses says so under it, and nothing has run.
+
 ### Asking who they are first
 
 For what a stolen session should not be able to do - change where money goes,
@@ -505,6 +533,21 @@ page is turned away the same.
 
 `can` and `readOnly` are one or the other: a read-only resource already says
 nobody may, and saying both throws.
+
+### A limit that is reached
+
+A visitor who may create, but not now, needs to know why. Answer `can.create`
+with the words instead of `false`:
+
+```ts
+can: {
+  create: async ({ tenant }) =>
+    (await countRates(tenant!.id)) < 20 || 'You have 20 rates, the most there can be. Archive one to add another.',
+},
+```
+
+**New** stays, greyed out, with the words beside it. The save asks again, so a
+form left open since says the same when it is sent. Only a create takes words.
 
 ## What a delete asks
 

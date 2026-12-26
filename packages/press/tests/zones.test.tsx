@@ -3,12 +3,13 @@
 
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { ReactElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import * as z from 'zod'
 import { withCache } from '@rsc-kit/core/cache'
 import { withRequest } from '@rsc-kit/core/request'
 import { definePanel } from '../src/admin/panel'
 import type { CellProps, FormProps } from '../src/admin/theme'
-import { dayOf as dayShown, daysIn, here, instantOf, localOf } from '../src/dates'
+import { dayOf as dayShown, daysIn, here, instantOf, localOf, timeOf } from '../src/dates'
 import { memorySource } from '../src/memory'
 import { dayOf, defineResource, fieldsOf, parse } from '../src/resource'
 import type { SourceContext, Tenant } from '../src/resource'
@@ -107,6 +108,37 @@ describe('a date field', () => {
 })
 
 describe('a date cell', () => {
+  test('a datetime column has the time too, in the zone it is shown in', async () => {
+    const { Cell } = await import('../src/shadcn/pages')
+    const { english: messages } = await import('../src/admin/messages')
+    const text = (node: unknown) => renderToStaticMarkup(node as ReactElement).replace(/<[^>]*>/g, '')
+    const cell = (value: unknown, extra = {}) =>
+      text(Cell({ format: 'datetime', value, timeZone: 'America/Jamaica', messages, ...extra })).replace(/\u202f/g, ' ')
+
+    expect(cell('2026-12-01T03:05:00Z')).toMatch(/^Nov 30, 2026(,| at) 10:05 PM$/)
+    expect(cell(new Date('2026-12-01T14:00:00Z'), { locale: 'de-DE' })).toMatch(/^01\.12\.2026(,| um) 09:00$/)
+    // A plain date has no time to show.
+    expect(cell('2026-12-01')).toBe('Dec 1, 2026')
+  })
+
+  test("a time field reads a schema's time format, and shows a database's time without its seconds", () => {
+    const schema = {
+      '~standard': {
+        version: 1,
+        vendor: 'test',
+        validate: (value: unknown) => ({ value }),
+        jsonSchema: {
+          input: () => ({ type: 'object', properties: { opens: { type: 'string', format: 'time' } } }),
+        },
+      },
+    }
+
+    expect(fieldsOf(schema as never)[0]!.type).toBe('time')
+    expect(timeOf('09:00:00')).toBe('09:00')
+    expect(timeOf('09:00:30')).toBe('09:00:30')
+    expect(timeOf(null)).toBe('')
+  })
+
   test('shows a plain date as that day on a server behind UTC', async () => {
     const { Cell } = await import('../src/shadcn/pages')
     const { english: messages } = await import('../src/admin/messages')

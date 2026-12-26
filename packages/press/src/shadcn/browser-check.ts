@@ -211,7 +211,7 @@ function messagesFor(
         ? messages.checkEmail
         : format_ === 'uri' || format_ === 'url'
           ? messages.checkUrl
-          : format_ === 'date' || format_ === 'date-time'
+          : format_ === 'date' || format_ === 'date-time' || format_ === 'time'
             ? messages.checkDate
             : messages.checkInvalid
 

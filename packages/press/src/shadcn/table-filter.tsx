@@ -3,6 +3,7 @@ import { OFFERED } from '../admin/offered.js'
 import type { Filter } from '../resource.js'
 import { Input } from './components/ui/input.js'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select.js'
+import { SelectChoices } from './select-choices.js'
 import { format, lowered } from '../admin/messages.js'
 import type { Messages } from '../admin/messages.js'
 
@@ -58,11 +59,7 @@ export function TableFilter({
       </SelectTrigger>
       <SelectContent>
         <SelectItem value={ALL}>{all}</SelectItem>
-        {filter.options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
+        <SelectChoices options={filter.options.map(({ description: _, ...option }) => option)} />
       </SelectContent>
     </Select>
   )

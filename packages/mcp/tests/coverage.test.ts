@@ -166,6 +166,26 @@ const FACTS: Fact[] = [
     guide: /### Money in each row's own currency/,
   },
   {
+    fact: 'a resource action with input opens its form in a sheet',
+    recipe: /run: \(context, input\) => \.\.\., can\?, destructive\?, input\?/,
+    guide: /### A resource action that asks first/,
+  },
+  {
+    fact: 'can.create answered with words greys New and says why',
+    recipe: /can\.create may answer with words instead of false/,
+    guide: /### A limit that is reached/,
+  },
+  {
+    fact: "a record's content is under its form and its view alike, on the resource and not in view",
+    recipe: /content: \(\{ record, tenant, editing \}\)/,
+    guide: /`content` is drawn under the form, or under the values/,
+  },
+  {
+    fact: 'a datetime column has the time, a time field is said, and placeholder is an example',
+    recipe: /col\.datetime\('startsAt'\)[\s\S]*placeholder: 'SUMMER25'[\s\S]*type: 'time'/,
+    guide: /`type: 'time'` \| A time of day/,
+  },
+  {
     fact: 'what a refused pattern says is patternMessage: the schema message stays on the server',
     recipe: /trn: \{ patternMessage: 'Nine digits\.' \}/,
     guide: /`patternMessage` \| What to say of a value/,
@@ -863,6 +883,11 @@ const FACTS: Fact[] = [
     guide: /### Picking several/,
   },
   {
+    fact: "type: 'checkboxes' draws several choices as boxes, every one in sight with select all, and an option's group is its heading there and in selects",
+    recipe: /CHECKBOXES: fields: \{ permissions: \{ type: 'checkboxes'[\s\S]*HEADINGS: an option's group/,
+    guide: /type: 'checkboxes'[\s\S]*A box beside\s+each heading ticks that group/,
+  },
+  {
     fact: 'an array of objects is a list field of rows added, ordered and removed, each row reading its own conditions, with no list, blocks or write-only field inside a row',
     recipe: /LIST: items: z\.array\(z\.object/,
     guide: /An array of objects is a list: rows the editor adds/,
@@ -1422,6 +1447,16 @@ const FACTS: Fact[] = [
     fact: "a JS action is rate limited with .use(rateLimited(limiter({ name, max, windowMs }))) from @rsc-kit/core/rate-limit; Better Auth's rateLimit covers only its /api/auth handler, not auth.api calls from an action",
     recipe: /BETTER AUTH'S rateLimit COVERS ONLY ITS\n\/api\/auth HANDLER/,
     guide: /## Counting only failures/,
+  },
+  {
+    fact: "a press source refuses a save for a reason about no field with refuse(), shown by the form's buttons",
+    recipe: /A REASON ABOUT NO FIELD: refuse\(/,
+    guide: /belongs to\s+no field, call `refuse\(/,
+  },
+  {
+    fact: 'a sometimes hidden press field is optional to the schema, a switch too, and one refused while hidden is named by the buttons',
+    recipe: /A SWITCH TOO: z\.boolean\(\)\.optional\(\)/,
+    guide: /A switch\s+too: `z\.boolean\(\)\.optional\(\)`/,
   },
   {
     fact: 'an uploaded file is checked by its bytes with accepts(list, file) or sniff(blob) from @rsc-kit/core/file-type, never by file.type',

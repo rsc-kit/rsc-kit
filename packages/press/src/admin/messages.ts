@@ -143,6 +143,8 @@ export const english = {
   chooseOne: 'Choose one',
   /** A select of several with nothing picked. */
   chooseSome: 'Choose any',
+  /** Over a checkboxes field: the box that ticks every one. */
+  selectAll: 'Select all',
   /** A relation with too many rows for a select, searched as it is typed in. */
   searching: 'Searching…',
   searchFailed: 'That search failed. Try again.',

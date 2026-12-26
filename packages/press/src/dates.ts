@@ -129,3 +129,8 @@ export function dayOf(value: unknown, zone = 'UTC'): string {
 
   return String(value ?? '').slice(0, 10)
 }
+
+/** What a time input shows of a time of day: a database's 09:00:00 without the seconds it was never given. */
+export function timeOf(value: unknown): string {
+  return String(value ?? '').replace(/^(\d{2}:\d{2}):00(\.0+)?$/, '$1')
+}

@@ -56,10 +56,12 @@ fields: {
 
 | Key | What it does |
 | --- | --- |
-| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `tel`, `date`, `datetime`, `file`, `image`, `blocks`, `list`, `lines`, `keyvalue`, `money`, `custom` or `secret`. |
+| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `tel`, `date`, `datetime`, `time`, `file`, `image`, `blocks`, `list`, `lines`, `keyvalue`, `money`, `custom` or `secret`. |
 | `type: 'tel'` | A phone number: a phone shows its number pad. A schema cannot say which text is one, so the field does. |
+| `type: 'time'` | A time of day, saved as `09:30`. Zod's `z.iso.time()` checks one but does not say it is one, so the field does. |
 | `label` | The field's label, when the humanized name is not the word. |
 | `description` | Help under the field. |
+| `placeholder` | What an empty text, number, money or select control shows: an example, `'SUMMER25'`. Not a label, which stays once something is typed. |
 | `patternMessage` | What to say of a value the schema's pattern refuses: `'Nine digits, like 123456789.'`. The browser checks the pattern before anything is sent, and a schema's own message never reaches it. |
 | `required` | Required, for a schema that cannot say so, or a condition: required only while it holds. |
 | `options` | A select's choices, each one optionally offered under a condition. See [below](#choices-that-read-as-words). |
@@ -613,10 +615,34 @@ yourself where that is not the word:
 fields: { status: { options: ['draft', { value: 'active', label: 'Live' }] } },
 ```
 
+An option whose name is not enough takes a `description`, a line under it in
+the open list:
+
+```ts
+fields: {
+  plan: {
+    options: [
+      { value: 'free', label: 'Free', description: 'One project, no card.' },
+      { value: 'pro', label: 'Pro', description: 'Unlimited projects and seats.' },
+    ],
+  },
+},
+```
+
 An optional select starts on "None", which saves nothing.
 
 With more than 50 options, such as countries or time zones, the select is a
 field that searches them as the visitor types. So is a table's filter.
+
+An option with a `group` is listed under that heading, in every one of these:
+
+```ts
+options: [
+  { value: 'kingston', label: 'Kingston', group: 'Jamaica' },
+  { value: 'montego-bay', label: 'Montego Bay', group: 'Jamaica' },
+  { value: 'bridgetown', label: 'Bridgetown', group: 'Barbados' },
+],
+```
 
 ### Picking several
 
@@ -629,6 +655,28 @@ form: z.object({ tags: z.array(z.enum(['new', 'sale', 'gift'])) }),
 The trigger lists what is picked ("New, Sale"), the save gets the array, and
 nothing picked saves `[]` - an empty array is an answer, so the field is only
 asked for when the schema wants at least one: `.min(1)`.
+
+When the editor should read every choice before picking - permissions, the
+events to be told of - draw it as checkboxes:
+
+```ts
+form: z.object({ permissions: z.array(z.enum(['orders.view', 'orders.edit', 'files.view'])).min(1) }),
+fields: {
+  permissions: {
+    type: 'checkboxes',
+    options: [
+      { value: 'orders.view', label: 'View orders', group: 'Orders' },
+      { value: 'orders.edit', label: 'Edit orders', group: 'Orders', description: 'Create and cancel them too.' },
+      { value: 'files.view', label: 'View files', group: 'Files' },
+    ],
+  },
+},
+```
+
+Every option is shown with its description, under its `group`. A box beside
+each heading ticks that group, and one over them all ticks everything. The save
+gets the same array. It works for a `relation` as well; one with more than 50
+rows is searched instead, as below.
 
 An array of ids with a `relation` picks several rows of another resource -
 the categories a product is in:
@@ -841,7 +889,9 @@ A create says "Product created." and an edit "Product saved." on the list it
 lands on, and a delete says "Product deleted." in place, as a toast. Both use
 [`flash()`](/guides/server-actions#a-message-for-the-next-page). A save that
 the source refuses - an `ActionValidationError` from `create` or `update` -
-shows under the fields instead, with the values kept.
+shows under the fields instead, with the values kept. When the reason belongs to
+no field, call `refuse('The provider is closed.')` from `@rsc-kit/core/action`,
+and it shows by the form's buttons.
 
 A save lands on the list. Say another place with `afterSave`:
 

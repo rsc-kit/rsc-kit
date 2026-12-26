@@ -337,7 +337,7 @@ describe('resource actions', () => {
 
     await settle(visit(() => button(new FormData())))
     await expect(visit(() => resourceAction('/rs1', 'sites', 'wipe'))).rejects.toThrow('not allowed to Wipe')
-    expect(ran).toEqual([{ tenant: null }])
+    expect(ran).toEqual([{ tenant: null, timeZone: 'UTC' }])
   })
 })
 

@@ -37,7 +37,7 @@ type Posted = (form: FormData) => Promise<unknown>
 type ErrorOf = (name: string) => string | undefined
 
 /** A labelled input, its error under it. A password is Base UI's Password Field, with its eye labelled `show`. */
-function TextField({
+export function TextField({
   name,
   label,
   type = 'text',
@@ -92,14 +92,14 @@ function TextField({
 }
 
 /** An authenticator app's code: six digits, a box each. */
-function CodeField({ label, error, hint }: { label: string; error: ErrorOf; hint: string }) {
+export function CodeField({ label, error, hint }: { label: string; error: ErrorOf; hint?: string }) {
   const said = error('code')
 
   return (
     <Field data-invalid={!!said || undefined}>
       <FieldLabel htmlFor="auth-code">{label}</FieldLabel>
       <CodeInput id="auth-code" name="code" length={6} label={label} aria-invalid={said ? true : undefined} />
-      {said ? <FieldError>{said}</FieldError> : <FieldDescription>{hint}</FieldDescription>}
+      {said ? <FieldError>{said}</FieldError> : hint && <FieldDescription>{hint}</FieldDescription>}
     </Field>
   )
 }
@@ -118,7 +118,7 @@ function Tick({ name, label }: { name: string; label: string }) {
 }
 
 /** What a form was refused with as a whole: a rate limit, a passkey that would not do. */
-function Refused({ said }: { said: string | undefined }) {
+export function Refused({ said }: { said: string | undefined }) {
   return said ? (
     <p role="alert" className="text-sm text-destructive">
       {said}
@@ -204,6 +204,36 @@ function Providers({
 /** The browser's part of a passkey: asked for when the button is pressed, so it is not in the page's bundle. */
 const ceremony = () => import('./webauthn.js')
 
+/**
+ * The browser's ceremony with a passkey the visitor has, and what the server
+ * made of it: what went wrong - `failed`, where the browser gives no reason -
+ * or nothing.
+ */
+export async function passkeyCeremony(
+  passkey: { options: () => Promise<unknown>; verify: (answer: PasskeyAnswer) => Promise<unknown> },
+  messages: Messages,
+  failed: string,
+  to?: string | null,
+): Promise<string | undefined> {
+  try {
+    const { supported, sign } = await ceremony()
+
+    if (!supported()) return messages.passkeysUnsupported
+
+    const options = (await passkey.options()) as { data?: unknown; serverError?: string }
+
+    if (options.serverError || !options.data) return options.serverError ?? failed
+
+    const answer: PasskeyAnswer = { response: await sign(options.data), ...(to === undefined ? {} : { to }) }
+    const result = (await passkey.verify(answer)) as { serverError?: string } | undefined
+
+    return result?.serverError
+  } catch {
+    // Cancelled, timed out, or no passkey for this site: the browser says which, and nothing here can.
+    return failed
+  }
+}
+
 /** The passkey button: the challenge from the server, the browser's ceremony, the answer back. */
 function PasskeyButton({
   passkey,
@@ -219,32 +249,14 @@ function PasskeyButton({
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<string | undefined>()
 
-  /** What went wrong, or nothing: a passkey signed in redirects away. */
-  async function ceremonyOf(): Promise<string | undefined> {
-    const { supported, sign } = await ceremony()
-
-    if (!supported()) return messages.passkeysUnsupported
-
-    const options = (await passkey.options()) as { data?: unknown; serverError?: string }
-
-    if (options.serverError || !options.data) return options.serverError ?? messages.passkeyFailed
-
-    const answer: PasskeyAnswer = { response: await sign(options.data), to }
-    const result = (await passkey.verify(answer)) as { serverError?: string } | undefined
-
-    return result?.serverError
-  }
-
   function signIn() {
     setBusy(true)
     setRefused(undefined)
-    // Cancelled, timed out, or no passkey for this site: the browser says which, and nothing here can.
-    void ceremonyOf()
-      .catch(() => messages.passkeyFailed)
-      .then((said) => {
-        setRefused(said)
-        setBusy(false)
-      })
+    // Signed in, it redirects away.
+    void passkeyCeremony(passkey, messages, messages.passkeyFailed, to).then((said) => {
+      setRefused(said)
+      setBusy(false)
+    })
   }
 
   return (

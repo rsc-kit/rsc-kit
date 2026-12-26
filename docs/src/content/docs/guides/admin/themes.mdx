@@ -141,6 +141,7 @@ theme the result as props. A theme is an object of components, typed
 | `Cell` | A `money`, `badge`, `boolean` or `date` value, with the column's `locale` and `currency` when it has them. Money is already in the major unit, and `null` where the row has none |
 | `Loading` | What shows while a page, or a part of one, waits for the request |
 | `SignIn`, `TwoFactorChallenge`, `SignUp`, `PasswordReset`, `Security`, `Profile` | Optional: the [sign-in pages](/guides/admin/sign-in/), for a panel with `auth`, each handed its actions already bound |
+| `ConfirmIdentity` | Optional: what asks who the visitor is, beside every page of a panel where something has [`confirmIdentity`](/guides/admin/tables/#asking-who-they-are-first). An action refuses with `result.refusal.confirmIdentity`, the ways this visitor has; run it again once the `action` or `passkey` it is handed succeeds |
 | `SignInPage` | Optional: a sign-in page's `title` and `description` around its form, in `Bare`; `Page` without one. See [The sign-in card](#the-sign-in-card) |
 | `ProviderIcon` | Optional: the mark on an OAuth provider's button, handed `id` and `label`; the panel draws it and passes each button its `icon` |
 
@@ -168,6 +169,12 @@ Every component but `Loading` is also handed `messages`: the words a theme
 draws of its own - Cancel, Delete, Page 2 of 5 - in the app's language, or
 English. The shadcn theme's Shell puts them in a context its client
 components read with `useMessages()`. See [Translating](/guides/admin/translating/).
+
+An action may answer something to be [shown once](/guides/admin/tables/#showing-a-value-once).
+A theme that draws its own `Form`, `Table`, `IndexButtons` or `RecordButtons`
+reads it from what the action resolved with, typed `Answered` from
+`@rsc-kit/press`: `result.data?.shown` holds the `title`, `description` and
+`values`, and `result.data?.to`, when it is there, is the page to go to after.
 
 `Form` is handed `unsavedChanges`: whether to ask before what was typed is
 lost. Pass it to your form as

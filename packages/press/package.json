@@ -48,7 +48,7 @@
     "dist"
   ],
   "scripts": {
-    "test": "tsc --noEmit && bun test tests",
+    "test": "tsc --noEmit && bun test --isolate tests",
     "typecheck": "bun check --no-script",
     "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/react-compiler.mjs && cp src/shadcn/styles.css dist/shadcn/styles.css",
     "prepack": "bun run build"

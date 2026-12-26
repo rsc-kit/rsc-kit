@@ -13,7 +13,7 @@ import {
   type SQL,
 } from 'drizzle-orm'
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core'
-import { WrittenError, type DataSource } from '@rsc-kit/press'
+import { daysIn, WrittenError, type DataSource } from '@rsc-kit/press'
 import { db } from '@/lib/database'
 
 /**
@@ -33,12 +33,12 @@ export function tableSource<Table extends SQLiteTable & { id: SQLiteColumn }, Va
   const is = (id: string) => eq(table.id, idOf(id))
 
   return {
-    async list({ q, sort, dir, page, perPage, filters, contains = {}, between = {}, searchable }) {
+    async list({ q, sort, dir, page, perPage, filters, contains = {}, between = {}, searchable }, { timeZone }) {
       const where = and(
         q ? or(...searchable.map((name) => like(column(name), `%${q}%`))) : undefined,
         ...Object.entries(filters).map(([name, value]) => eq(column(name), value)),
         ...Object.entries(contains).map(([name, value]) => like(column(name), `%${value}%`)),
-        ...Object.entries(between).map(([name, days]) => inDays(column(name), days)),
+        ...Object.entries(between).map(([name, days]) => within(column(name), daysIn(days, timeZone))),
       )
       const order = sort ? (dir === 'desc' ? desc : asc)(column(sort)) : desc(table.id)
       const query = db()
@@ -103,15 +103,7 @@ export function tableSource<Table extends SQLiteTable & { id: SQLiteColumn }, Va
   }
 }
 
-/** From the start of one day to the end of another, either left open. */
-function inDays(column: SQLiteColumn, { from, to }: { from?: string; to?: string }): SQL | undefined {
-  const start = (day: string, after = 0) => {
-    const date = new Date(`${day}T00:00:00`)
-
-    date.setDate(date.getDate() + after)
-
-    return date
-  }
-
-  return and(from ? gte(column, start(from)) : undefined, to ? lt(column, start(to, 1)) : undefined)
+/** From one moment up to another, either left open. */
+function within(column: SQLiteColumn, { start, end }: { start?: Date; end?: Date }): SQL | undefined {
+  return and(start ? gte(column, start) : undefined, end ? lt(column, end) : undefined)
 }

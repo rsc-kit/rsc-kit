@@ -3,12 +3,14 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import Form from '@rsc-kit/core/form'
 import { askToLeave } from '@rsc-kit/core/unsaved-changes'
-import { Check, Copy } from 'lucide-react'
 import { Button } from './components/ui/button.js'
 import { Field, FieldDescription, FieldError, FieldLabel } from './components/ui/field.js'
 import { Input } from './components/ui/input.js'
+import { CopyValue } from './copy-value.js'
+import { AskAndResend, identityAskedIn } from './confirm-identity.js'
 import { useMessages } from './messages.js'
 import { told } from './refused.js'
+import { showOnceIn } from './show-once.js'
 
 const ActionConfirm = lazy(() => import('./action-confirm.js').then((module) => ({ default: module.ActionConfirm })))
 
@@ -72,15 +74,16 @@ export function ActionButton({
   const [asking, setAsking] = useState(false)
   // The dialog stays mounted once asked for, so it can animate closed.
   const [asked, setAsked] = useState(false)
-  const sending = useRef<HTMLFormElement | null>(null)
+  const sending = useRef<HTMLFormElement>(null)
 
   useEffect(() => setReady(true), [])
 
   return (
-    <Form action={action}>
-      {({ pending, formError }) => (
+    <Form action={action} ref={sending} onSuccess={showOnceIn}>
+      {({ pending, formError, formRefusal }) => (
         <>
-          <Refusal said={formError} />
+          <Refusal said={formError} refusal={formRefusal} />
+          <AskAndResend refusal={formRefusal} form={sending} />
           <Button
             type="submit"
             variant={variant}
@@ -94,7 +97,6 @@ export function ActionButton({
               event.preventDefault()
 
               if (confirm) {
-                sending.current = form
                 setAsked(true)
                 setAsking(true)
 
@@ -131,16 +133,15 @@ export function ActionButton({
   )
 }
 
-/** A button's form has nowhere to show a refusal, so it is a toast. */
-function Refusal({ said }: { said: string | undefined }) {
-  useEffect(() => void (said && told({ serverError: said })), [said])
+/** A button's form has nowhere to show a refusal, so it is a toast - unless a dialog is asking about it. */
+function Refusal({ said, refusal }: { said: string | undefined; refusal: unknown }) {
+  useEffect(() => void (said && !identityAskedIn(refusal) && told({ serverError: said })), [said, refusal])
 
   return null
 }
 
 /** The secret, shown once, with a copy button. */
 export function SecretField({ secret, installation }: { secret: string; installation: string }) {
-  const [copied, setCopied] = useState(false)
   const messages = useMessages()
 
   return (
@@ -149,26 +150,7 @@ export function SecretField({ secret, installation }: { secret: string; installa
         <span className="text-muted-foreground">{messages.installation}</span>
         <code className="rounded-md bg-muted px-2 py-1 font-mono text-xs break-all">{installation}</code>
       </div>
-      <div className="grid gap-1">
-        <span className="text-muted-foreground">{messages.secret}</span>
-        <div className="flex items-center gap-2">
-          <code className="min-w-0 flex-1 rounded-md bg-muted px-2 py-1 font-mono text-xs break-all">{secret}</code>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-sm"
-            aria-label={messages.copySecret}
-            onClick={() =>
-              void navigator.clipboard.writeText(secret).then(() => {
-                setCopied(true)
-                setTimeout(() => setCopied(false), 1500)
-              })
-            }
-          >
-            {copied ? <Check /> : <Copy />}
-          </Button>
-        </div>
-      </div>
+      <CopyValue label={messages.secret} value={secret} copy={messages.copySecret} />
     </div>
   )
 }

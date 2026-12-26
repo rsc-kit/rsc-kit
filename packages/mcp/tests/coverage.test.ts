@@ -176,6 +176,11 @@ const FACTS: Fact[] = [
     guide: /A record of text is a `keyvalue` field without\s+being told/,
   },
   {
+    fact: 'an object in the schema is drawn as its fields under one heading and saved whole, null or absent while empty',
+    recipe: /an object: its fields under one heading, saved as ONE object, null while empty/,
+    guide: /An object in the schema is drawn as its fields under one heading, and saved as\s+one object/,
+  },
+  {
     fact: "a resource's afterSave says where a save goes: the list, the record, or a function of the saved row",
     recipe: /afterSave: 'edit'/,
     guide: /Say another place with `afterSave`/,
@@ -743,6 +748,11 @@ const FACTS: Fact[] = [
     guide: /an id posted\s+by hand from another tenant is refused under the field/,
   },
   {
+    fact: 'a relation to a resource with more than 50 rows is searched on the server as the visitor types, when that resource has a searchable column and is not client mode',
+    recipe: /Over 50\s+rows the select becomes a field that searches/,
+    guide: /With more,\s+the field becomes one that searches/,
+  },
+  {
     fact: "an admin data source may have findMany(ids, context), asked for the rows a table page's relation column names and scoped as list is, and count(context) for the dashboard; without them list is asked",
     recipe: /TWO OPTIONAL FUNCTIONS/,
     guide: /Two more, when a table is big/,
@@ -906,6 +916,16 @@ const FACTS: Fact[] = [
     fact: 'duplicate fills the create form from a record, leaving out except, files and write-only fields',
     recipe: /DUPLICATE: defineResource\(\{ duplicate/,
     guide: /## Duplicating a record/,
+  },
+  {
+    fact: "a panel's timeZone, fixed or asked per tenant, is the zone of its fields, date columns and ranges",
+    recipe: /timeZone: async \(\{ tenant \}\) =>\s+zoneOf\(tenant\)/,
+    guide: /`timeZone` says whose\s+clock the panel's dates are on/,
+  },
+  {
+    fact: "daysIn turns a date range's days into instants for a source",
+    recipe: /daysIn\(between\.createdAt \?\? \{\}, context\.timeZone\)/,
+    guide: /`daysIn` turns those days into the first\s+moment of the range/,
   },
   {
     fact: "a press datetime field is in the server's TZ, UTC when unset, and saved as the instant",
@@ -1465,6 +1485,16 @@ const FACTS: Fact[] = [
     recipe:
       /MUST BE ONE ATOMIC STEP[\s\S]*NEVER Better Auth's rateLimit table[\s\S]*src\/commands file on a daily cron/,
     guide: /must count in \*\*one step\*\*[\s\S]*Not Better Auth's table[\s\S]*src\/commands\/clear-attempts\.ts/,
+  },
+  {
+    fact: 'a press action or create shows a secret once with showOnce, never as the toast, which is a cookie',
+    recipe: /SHOW ONCE:[\s\S]*\{ \.\.\.row, \.\.\.showOnce\(\.\.\.\) \}[\s\S]*NEVER return a secret as run's string/,
+    guide: /### Showing a value once[\s\S]*\.\.\.showOnce\(\{/,
+  },
+  {
+    fact: 'confirmIdentity asks for a password, a code or a passkey before an action or a save, and lasts ten minutes',
+    recipe: /CONFIRM IDENTITY:[\s\S]*'create' \| 'update' \| 'delete'[\s\S]*ten minutes[\s\S]*RSC_SIGNING_SECRET/,
+    guide: /### Asking who they are first[\s\S]*confirmIdentity: \['create', 'delete'\][\s\S]*ten minutes/,
   },
   {
     fact: 'create-rsc-kit --press starts a finished admin app',

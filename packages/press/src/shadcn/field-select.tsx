@@ -1,41 +1,163 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import {
+  lazy,
+  startTransition,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { Plus } from 'lucide-react'
-import type { Field as FieldSpec, Option } from '../resource.js'
+import type { Field as FieldSpec, OfferedChoices, Option } from '../resource.js'
 import { Button } from './components/ui/button.js'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select.js'
 import { useMessages } from './messages.js'
+import { useTold } from './hooks/use-told.js'
 
 // The sheet and the form in it load when a + is first pressed.
 const QuickCreateSheet = lazy(() =>
   import('./quick-create.js').then((module) => ({ default: module.QuickCreateSheet })),
 )
 
-/** A select field's control, loaded by fields.tsx only for a form that has one. */
-export function SelectControl(props: { id: string; field: FieldSpec; value: unknown; invalid: boolean }) {
-  // Two components rather than an early return: the hooks below would then
-  // run only for a select of one, and React needs the same hooks every render.
-  return props.field.multiple ? <MultipleControl {...props} /> : <SingleControl {...props} />
-}
+// A relation with more rows than a select holds. No boundary around them, as
+// for the controls in fields.tsx: what switches to one does it in a transition.
+const Picker = lazy(() => import('./field-picker.js').then((module) => ({ default: module.Picker })))
+const MultiplePicker = lazy(() => import('./field-picker.js').then((module) => ({ default: module.MultiplePicker })))
 
-/** A select of one. */
-function SingleControl({
-  id,
-  field,
-  value,
-  invalid,
-}: {
+interface ControlProps {
   id: string
   field: FieldSpec
   value: unknown
   invalid: boolean
-}) {
+}
+
+interface OfferedProps extends ControlProps {
+  /** The field's options now. */
+  given: Option[]
+  /** Told each pick the visitor makes. */
+  onPicked: (value: unknown) => void
+  trigger: RefObject<HTMLElement | null>
+}
+
+/** A select field's control, loaded by fields.tsx only for a form that has one. */
+export function SelectControl(props: ControlProps) {
+  const { field } = props
+  const trigger = useRef<HTMLElement>(null)
+  const { options, more } = useOffered(field, trigger)
+  // The visitor's last pick, for the control that takes over when a narrowed
+  // relation's rows go from few to many or back.
+  const held = useRef(props.value)
+  const offered = {
+    ...props,
+    value: held.current,
+    onPicked: (value: unknown) => {
+      held.current = value
+    },
+    given: options,
+    trigger,
+  }
+
+  // Components rather than early returns: the hooks in each would then run
+  // only for that kind, and React needs the same hooks every render.
+  if (more && field.fetchChoices)
+    return field.multiple ? <SearchedSeveral {...offered} /> : <SearchedOne {...offered} />
+
+  return field.multiple ? <MultipleControl {...offered} /> : <SingleControl {...offered} />
+}
+
+/** A relation of one, searched. */
+function SearchedOne({ id, field, value, invalid, given, trigger, onPicked }: OfferedProps) {
+  const messages = useMessages()
+  const [picked, setPicked] = useState(value === null || value === undefined ? '' : String(value))
+  const [created, setCreated] = useState<Option[]>([])
+  const pick = (next: string) => {
+    setPicked(next)
+    onPicked(next)
+  }
+
+  return (
+    <Creatable
+      field={field}
+      trigger={trigger}
+      onCreated={(option) => {
+        setCreated((before) => [...before, option])
+        pick(option.value)
+      }}
+    >
+      <Picker
+        id={id}
+        name={field.name}
+        options={created.length > 0 ? [...created, ...given] : given}
+        fetchChoices={field.fetchChoices!}
+        followed={() => followedBy(field, trigger.current?.closest('form'))}
+        required={field.required}
+        invalid={invalid}
+        messages={messages}
+        control={trigger}
+        value={picked}
+        onPick={(option) => pick(option?.value ?? '')}
+      />
+    </Creatable>
+  )
+}
+
+/** A relation of several, searched. */
+function SearchedSeveral({ id, field, value, invalid, given, trigger, onPicked }: OfferedProps) {
+  const messages = useMessages()
+  const [picked, setPicked] = useState(Array.isArray(value) ? value.map(String) : [])
+  const [created, setCreated] = useState<Option[]>([])
+  const pick = (next: string[]) => {
+    setPicked(next)
+    onPicked(next)
+  }
+
+  return (
+    <Creatable
+      field={field}
+      trigger={trigger}
+      onCreated={(option) => {
+        setCreated((before) => [...before, option])
+        pick([...picked, option.value])
+      }}
+    >
+      <MultiplePicker
+        id={id}
+        name={field.name}
+        options={created.length > 0 ? [...created, ...given] : given}
+        fetchChoices={field.fetchChoices!}
+        followed={() => followedBy(field, trigger.current?.closest('form'))}
+        required={field.required}
+        invalid={invalid}
+        messages={messages}
+        control={trigger}
+        value={picked}
+        onPick={(options) => pick(options.map((option) => option.value))}
+      />
+    </Creatable>
+  )
+}
+
+/** What a narrowed relation's followed fields hold in the form, in `where`'s order. */
+function followedBy(field: FieldSpec, form: HTMLFormElement | null | undefined): string[] {
+  const names = Object.values(field.where ?? {})
+
+  if (!form || names.length === 0) return []
+
+  const data = new FormData(form)
+
+  return names.map((name) => String(data.get(name) ?? ''))
+}
+
+/** A select of one. */
+function SingleControl({ id, field, value, invalid, given: offeredNow, trigger, onPicked }: OfferedProps) {
   // An optional select can be left empty: its first choice is "None",
   // which arrives as "" and is left out of the values, as any empty
   // optional field is. A required one starts on its first real choice.
   const words = useMessages()
-  const trigger = useRef<HTMLButtonElement>(null)
   const [created, setCreated] = useState<Option[]>([])
-  const given = [...(useFetched(field, trigger) ?? field.options ?? []), ...created]
+  const given = [...offeredNow, ...created]
   const options = field.required ? given : [{ value: '', label: words.none }, ...given]
   const saved = value === null || value === undefined ? '' : String(value)
   // What is chosen now - the saved value, or the visitor's last pick - kept
@@ -53,24 +175,37 @@ function SingleControl({
   const shape = options.map((option) => option.value).join('\u0000')
   // What it starts on is read once each time it is made: a default is not to change after.
   const start = useMemo(() => offered, [shape])
+  const hidden = useRef<HTMLInputElement>(null)
+  const [told, setTold] = useState(chosen.current)
+  const pick = (value: string) => {
+    chosen.current = value
+    onPicked(value)
+    setTold(value)
+  }
   const picks = (option: Option) => {
-    chosen.current = option.value
+    pick(option.value)
     setCreated((before) => [...before, option])
   }
+
+  useTold(hidden, told)
 
   return (
     <Creatable field={field} trigger={trigger} onCreated={picks}>
       <Select
         key={shape}
+        inputRef={hidden}
         name={field.name}
         items={options}
         defaultValue={start}
         required={field.required}
-        onValueChange={(next) => {
-          chosen.current = next === null || next === undefined ? '' : String(next)
-        }}
+        onValueChange={(next) => pick(next === null || next === undefined ? '' : String(next))}
       >
-        <SelectTrigger ref={trigger} id={id} aria-invalid={invalid || undefined} className="w-full">
+        <SelectTrigger
+          ref={trigger as RefObject<HTMLButtonElement | null>}
+          id={id}
+          aria-invalid={invalid || undefined}
+          className="w-full"
+        >
           <SelectValue placeholder={words.chooseOne} />
         </SelectTrigger>
         <SelectContent>
@@ -91,21 +226,10 @@ function SingleControl({
  * trigger lists what is picked. Picks the options no longer offer are let go,
  * as a single select's are.
  */
-function MultipleControl({
-  id,
-  field,
-  value,
-  invalid,
-}: {
-  id: string
-  field: FieldSpec
-  value: unknown
-  invalid: boolean
-}) {
+function MultipleControl({ id, field, value, invalid, given: offeredNow, trigger, onPicked }: OfferedProps) {
   const words = useMessages()
-  const trigger = useRef<HTMLButtonElement>(null)
   const [created, setCreated] = useState<Option[]>([])
-  const options = [...(useFetched(field, trigger) ?? field.options ?? []), ...created]
+  const options = [...offeredNow, ...created]
   const saved = Array.isArray(value) ? value.map(String) : []
   const chosen = useRef(saved)
   const offered = chosen.current.filter((pick) => options.some((option) => option.value === pick))
@@ -115,6 +239,7 @@ function MultipleControl({
   const start = useMemo(() => offered, [shape])
   const picks = (option: Option) => {
     chosen.current = [...chosen.current, option.value]
+    onPicked(chosen.current)
     setCreated((before) => [...before, option])
   }
 
@@ -129,9 +254,15 @@ function MultipleControl({
         required={field.required}
         onValueChange={(next) => {
           chosen.current = Array.isArray(next) ? next.map(String) : []
+          onPicked(chosen.current)
         }}
       >
-        <SelectTrigger ref={trigger} id={id} aria-invalid={invalid || undefined} className="w-full">
+        <SelectTrigger
+          ref={trigger as RefObject<HTMLButtonElement | null>}
+          id={id}
+          aria-invalid={invalid || undefined}
+          className="w-full"
+        >
           <SelectValue placeholder={words.chooseSome}>
             {(picked: string[]) => (picked.length === 0 ? words.chooseSome : picked.map(labelOf).join(', '))}
           </SelectValue>
@@ -235,14 +366,15 @@ function optionIn(result: unknown): Option | null {
 }
 
 /**
- * A relation narrowed from the server: its rows asked again when a field it
- * follows changes. Null until then - the options it was drawn with are the
- * rows for the values the form started with. The old rows go at once, so
- * none is picked while the new ones are on their way; an answer overtaken
- * by a later change is dropped.
+ * What a select offers, and whether there is more to search. A relation
+ * narrowed from the server has its rows asked again when a field it follows
+ * changes; until then it is the options it was drawn with, the rows for the
+ * values the form started with. The old rows go at once, so none is picked
+ * while the new ones are on their way; an answer overtaken by a later change
+ * is dropped.
  */
-function useFetched(field: FieldSpec, trigger: RefObject<HTMLElement | null>): Option[] | null {
-  const [fetched, setFetched] = useState<Option[] | null>(null)
+function useOffered(field: FieldSpec, trigger: RefObject<HTMLElement | null>): OfferedChoices {
+  const [fetched, setFetched] = useState<OfferedChoices | null>(null)
   const { fetchChoices: fetch, where } = field
 
   useEffect(() => {
@@ -250,12 +382,7 @@ function useFetched(field: FieldSpec, trigger: RefObject<HTMLElement | null>): O
 
     if (!fetch || !where || !form) return
 
-    const names = Object.values(where)
-    const read = () => {
-      const data = new FormData(form)
-
-      return names.map((name) => String(data.get(name) ?? ''))
-    }
+    const read = () => followedBy(field, form)
     let last = read().join('\u0000')
     let asked = 0
     const check = async () => {
@@ -266,11 +393,12 @@ function useFetched(field: FieldSpec, trigger: RefObject<HTMLElement | null>): O
       last = now.join('\u0000')
       const mine = ++asked
 
-      setFetched([])
+      setFetched({ options: [], more: false })
 
-      const answer = await fetch(now).catch(() => ({ data: [] as Option[] }))
+      const answer = await fetch({ q: '', values: now, picked: [] }).catch(() => null)
 
-      if (mine === asked) setFetched(answer.data ?? [])
+      // In a transition: more rows than a select holds load the control that searches them.
+      if (mine === asked) startTransition(() => setFetched(answer?.data ?? { options: [], more: false }))
     }
 
     // A select sets its hidden input a moment after the click or key that chose it.
@@ -296,5 +424,5 @@ function useFetched(field: FieldSpec, trigger: RefObject<HTMLElement | null>): O
     }
   }, [fetch, where, trigger])
 
-  return fetched
+  return fetched ?? { options: field.options ?? [], more: field.more ?? false }
 }

@@ -1,13 +1,22 @@
 'use client'
 
-import { createContext, Fragment, lazy, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, lazy, useContext, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { holds, resolved, slugify } from '../conditions.js'
 import type { Read } from '../conditions.js'
 import type { Field as FieldSpec } from '../resource.js'
 import { dayOf, localOf } from '../dates.js'
 import { sizeOf } from '../uploads.js'
-import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from './components/ui/field.js'
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from './components/ui/field.js'
 import { Input } from './components/ui/input.js'
 import { Textarea } from './components/ui/textarea.js'
 
@@ -59,14 +68,46 @@ export interface FieldStates {
   withheld: ReadonlyMap<string, ReadonlySet<string>>
 }
 
-export function FieldList({
-  fields,
-  values,
-  error,
-  states,
-  columns,
-  base = '',
-}: {
+export function FieldList({ fields, ...rest }: FieldListProps) {
+  const runs: FieldSpec[][] = []
+
+  // An object's fields together under its name, wherever a section put them.
+  for (const field of fields) {
+    const run = runs[runs.length - 1]
+
+    if (run && run[0]!.group && run[0]!.group.name === field.group?.name) run.push(field)
+    else runs.push([field])
+  }
+
+  return runs.map((run) => {
+    const { group } = run[0]!
+
+    if (!group) return <DrawnField key={run[0]!.name.slice(rest.base?.length ?? 0)} field={run[0]!} {...rest} />
+
+    return <Group key={`${group.name}:${run[0]!.name}`} group={group} fields={run} {...rest} />
+  })
+}
+
+/** An object's fields under its label; out of sight while every one of them is hidden. */
+function Group({ group, fields, columns, ...rest }: FieldListProps & { group: NonNullable<FieldSpec['group']> }) {
+  const refused = rest.error(group.name)
+  const hidden = fields.every((field) => rest.states?.hidden.has(field.name))
+
+  return (
+    <FieldSet className={hidden ? 'hidden' : columns === 2 ? 'sm:col-span-2' : undefined}>
+      <FieldLegend variant="label">{group.label}</FieldLegend>
+      {group.description && <FieldDescription>{group.description}</FieldDescription>}
+      <FieldGroup className={columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
+        {fields.map((field) => (
+          <DrawnField key={field.name} field={field} {...rest} {...(columns ? { columns } : {})} />
+        ))}
+      </FieldGroup>
+      {refused && <FieldError>{refused}</FieldError>}
+    </FieldSet>
+  )
+}
+
+interface FieldListProps {
   fields: FieldSpec[]
   values: Record<string, unknown>
   error: (name: string) => string | undefined
@@ -76,41 +117,40 @@ export function FieldList({
   columns?: 1 | 2
   /** What the names start with inside a block: `content.2.`. It changes as the block moves, and the controls must not be made again for that, so it is left out of their keys. */
   base?: string
-}) {
+}
+
+/** One field, as its conditions leave it now. */
+function DrawnField({ field, values, error, states, columns }: Omit<FieldListProps, 'fields'> & { field: FieldSpec }) {
   const ids = useContext(FieldIds)
+  const required = field.required || (states?.required.has(field.name) ?? false)
+  const withheld = states?.withheld.get(field.name)
+  const options =
+    withheld && field.options ? field.options.filter((option) => !withheld.has(option.value)) : field.options
+  const drawn = fieldOf(
+    required === field.required && options === field.options
+      ? field
+      : { ...field, required, ...(options ? { options } : {}) },
+    values,
+    error,
+    ids,
+  )
+  const control = columns === 2 && WIDE.has(field.type) ? <div className="sm:col-span-2">{drawn}</div> : drawn
 
-  return fields.map((field) => {
-    const key = field.name.slice(base.length)
-    const required = field.required || (states?.required.has(field.name) ?? false)
-    const withheld = states?.withheld.get(field.name)
-    const options =
-      withheld && field.options ? field.options.filter((option) => !withheld.has(option.value)) : field.options
-    const drawn = fieldOf(
-      required === field.required && options === field.options
-        ? field
-        : { ...field, required, ...(options ? { options } : {}) },
-      values,
-      error,
-      ids,
-    )
-    const control = columns === 2 && WIDE.has(field.type) ? <div className="sm:col-span-2">{drawn}</div> : drawn
+  if (!field.visible && !field.disabled) return control
 
-    if (!field.visible && !field.disabled) return <Fragment key={key}>{control}</Fragment>
+  // Disabled, a field's controls are neither sent nor checked by the
+  // browser - hidden as well, or shown greyed out. A fieldset disables only
+  // native controls, and a switch or a select is a span: inert keeps every
+  // control in it from being clicked or focused.
+  const hidden = states?.hidden.has(field.name) ?? false
+  const off = hidden || (states?.disabled.has(field.name) ?? false)
+  const look = hidden ? 'hidden' : off ? 'contents *:opacity-50' : 'contents'
 
-    // Disabled, a field's controls are neither sent nor checked by the
-    // browser - hidden as well, or shown greyed out. A fieldset disables only
-    // native controls, and a switch or a select is a span: inert keeps every
-    // control in it from being clicked or focused.
-    const hidden = states?.hidden.has(field.name) ?? false
-    const off = hidden || (states?.disabled.has(field.name) ?? false)
-    const look = hidden ? 'hidden' : off ? 'contents *:opacity-50' : 'contents'
-
-    return (
-      <fieldset key={key} disabled={off} inert={off} hidden={hidden} className={look}>
-        {control}
-      </fieldset>
-    )
-  })
+  return (
+    <fieldset disabled={off} inert={off} hidden={hidden} className={look}>
+      {control}
+    </fieldset>
+  )
 }
 
 /** What the fields' conditions say, read with `read`. */
@@ -448,7 +488,7 @@ function Control({ id, field, value, invalid }: { id: string; field: FieldSpec; 
     case 'date':
       return <Input {...shared} type="date" defaultValue={dayOf(value, field.zone)} />
     case 'datetime':
-      // In UTC, both ways: the server that reads it back cannot know the visitor's zone.
+      // In the field's zone, both ways: the server that reads it back cannot know the visitor's.
       return <Input {...shared} type="datetime-local" defaultValue={localOf(value, field.zone)} />
     default:
       return <Input {...shared} {...lengths} pattern={field.pattern} defaultValue={String(value ?? '')} />

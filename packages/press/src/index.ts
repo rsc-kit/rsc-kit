@@ -1,4 +1,6 @@
 export { defineResource, fieldsOf, humanize, parse, valuesFrom, WrittenError } from './resource.js'
+export { showOnce } from './shown.js'
+export type { Answered, ShownOnce, ShowOnce } from './shown.js'
 export { holds, slugify } from './conditions.js'
 export type { Condition, Derivation, Facts } from './conditions.js'
 export type {
@@ -13,6 +15,9 @@ export type {
   Field,
   FieldType,
   CustomFieldProps,
+  ChoicesAsked,
+  FetchChoices,
+  OfferedChoices,
   Filter,
   FieldOverride,
   FormSchema,
@@ -24,7 +29,13 @@ export type {
   Parsed,
   ParseOptions,
   PrecognitiveOption,
+  FieldData,
+  FieldDataAbout,
+  RecordPermission,
+  RecordView,
+  RelatedRecords,
   Resource,
+  ResourceCan,
   ResourceDefinition,
   SourceContext,
   StepsOption,
@@ -47,6 +58,7 @@ export { Blocks, defineBlock } from './blocks.js'
 export type { Block, BlockDefinition, BlockValue } from './blocks.js'
 export { memorySource } from './memory.js'
 export { perTenant } from './tenant.js'
+export { daysIn } from './dates.js'
 export { definePlugin } from './plugin.js'
 export { version } from './version.js'
 export type { PanelPlugin, RecordChange, Widget } from './plugin.js'

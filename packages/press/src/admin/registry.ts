@@ -258,6 +258,8 @@ export interface PanelHandle {
   messages: (params: PanelParams) => Promise<Messages>
   /** The app's facts for a form's conditions, asked as the visitor; none when it gave none. */
   facts: (context: SourceContext) => Promise<Facts>
+  /** The time zone its dates are in for this visit: the panel's, or the server's. */
+  timeZone: (context: SourceContext) => Promise<string>
 }
 
 /** A panel as one request reached it: where, and the url's segments there. */
@@ -536,6 +538,12 @@ export async function mayEditTenant(panel: PanelVisit, tenant: Tenant): Promise<
  * a cookie would otherwise hand anyone the tenant the cookie names.
  */
 export async function contextOf(panel: PanelVisit): Promise<SourceContext | null> {
+  const context = await tenantOf(panel)
+
+  return context && { ...context, timeZone: await panel.timeZone(context) }
+}
+
+async function tenantOf(panel: PanelVisit): Promise<SourceContext | null> {
   const { tenancy } = panel
 
   if (!tenancy) return { tenant: null }

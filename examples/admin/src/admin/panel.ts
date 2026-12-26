@@ -4,18 +4,19 @@ import { memoryInstallations } from '@rsc-kit/press'
 import { definePanel } from '@rsc-kit/press/admin'
 import { shadcn } from '@rsc-kit/press/shadcn'
 import { auditLog } from './plugins/audit-log'
+import { apiKeys } from './resources/api-keys'
 import { categories } from './resources/categories'
 import { customers } from './resources/customers'
 import { messages } from './resources/messages'
 import { products } from './resources/products'
 import { site } from '@/site/pages'
-import { chooseTeam, createTeam, currentTeam, currentUser, teams, updateTeam } from './session'
+import { chooseTeam, createTeam, currentTeam, currentUser, teams, updateTeam, zoneOf } from './session'
 
 export const panel = definePanel({
   path: '/admin',
   title: 'Admin',
   theme: shadcn,
-  resources: [products, categories, customers, messages, site.resource],
+  resources: [products, categories, customers, messages, apiKeys, site.resource],
   // The panel has no login of its own: it asks the app's.
   authorize: async () => (await currentUser()) !== null,
   user: currentUser,
@@ -38,6 +39,8 @@ export const panel = definePanel({
       update: (team, values) => updateTeam(team.id, values),
     },
   },
+  // Each team's dates on its own clock.
+  timeZone: ({ tenant }) => zoneOf(tenant),
   // Pages of the app's own under src/app/admin, linked after the resources.
   nav: [{ label: 'Settings', href: 'settings', icon: Settings }],
   plugins: [auditLog()],

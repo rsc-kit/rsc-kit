@@ -53,6 +53,9 @@ table: (col) => [
 ],
 ```
 
+The day is the one in the panel's [`timeZone`](/guides/admin/tenants/#each-tenants-time-zone),
+or the server's.
+
 `.locale()` on a column wins over the resource's. Both are handed to the
 theme's `Cell`, so a theme of your own writes them however it likes.
 
@@ -122,7 +125,8 @@ filters: [
 ```
 
 - **`relation`** offers the related resource's rows, listed as the visitor
-  (a tenant sees their own). It finds the resource from the field's
+  (a tenant sees their own), and searches them when there are
+  [more than 50](/guides/admin/forms/#relations). It finds the resource from the field's
   `relation`, a relation column, or `relation` on the filter. The source is
   told the chosen key in `filters`, like an enum's value.
 - **`text`** is told as `query.contains`: `{ name: 'lamp' }`. Match it however
@@ -130,6 +134,23 @@ filters: [
 - **`dateRange`** is told as `query.between`: `{ createdAt: { from: '2026-12-01', to: '2026-12-31' } }`.
   Each end is a day, `YYYY-MM-DD`, and either can be missing. `to` includes the
   whole day.
+
+  For a column that holds an instant, `daysIn` turns those days into the first
+  moment of the range and the first one after it, in
+  [the panel's zone](/guides/admin/tenants/#each-tenants-time-zone):
+
+  ```ts
+  import { daysIn } from '@rsc-kit/press'
+
+  list: async ({ between = {} }, { timeZone }) => {
+    const { start, end } = daysIn(between.createdAt ?? {}, timeZone)
+    const where = and(
+      start && gte(orders.createdAt, start),
+      end && lt(orders.createdAt, end),
+    )
+    // ...
+  },
+  ```
 
 `memorySource` handles all three. A source that only ever had enum filters
 needs no change: `contains` and `between` arrive only for a resource that
@@ -240,8 +261,8 @@ rowActions: [
 ```
 
 The sheet's fields come from the schema the way a resource's form does, with
-`fields` overriding one as a form's would; a relation field lists the related
-resource's rows. `run` is handed what the schema checked, never the raw form,
+`fields` overriding one as a form's would; a relation field offers the related
+resource's rows, searched when there are many. `run` is handed what the schema checked, never the raw form,
 and a refusal is shown on its field with nothing run. `when` and `can` are
 asked again, as for any row action. The sheet holds no files, images or
 full-screen fields: an action that needs one is a page of its own.
@@ -286,6 +307,80 @@ resourceActions: [
 
 The question is a dialog, which needs JavaScript, so until the page has it the
 button is disabled: a destructive action never runs unasked.
+
+### Asking who they are first
+
+For what a stolen session should not be able to do - change where money goes,
+approve an account, delete a workspace - `confirmIdentity` asks the visitor who
+they are again before it runs:
+
+```ts
+rowActions: [
+  { name: 'primary', label: 'Make primary', confirmIdentity: true, run: (account) => makePrimary(account.id) },
+],
+```
+
+It goes on row, bulk and resource actions. A resource takes it for its own
+create, edit and delete - `true` for all three, or the ones that need it:
+
+```ts
+defineResource<BankAccount>()({
+  name: 'bank-accounts',
+  confirmIdentity: ['create', 'delete'],
+  // …
+})
+```
+
+A dialog asks for the code from their authenticator app where two-factor is
+on, else for their password, or for a passkey. Then the action runs, or the
+form is sent as it was filled in. They are not asked again for ten minutes, nor
+within ten minutes of signing in. One with none of the three, having signed in
+through a provider, is sent to sign in again and comes back to the page.
+
+The panel needs [`auth`](/guides/admin/sign-in/), and the confirmation is a cookie
+signed with [`RSC_SIGNING_SECRET`](/hosts/deployment/secrets/), so set that in
+production. The question comes after `can`, `when` and the form's own errors.
+Without JavaScript there is no dialog: the page says to sign in again.
+
+### Showing a value once
+
+A new API key or a webhook's signing secret can be read once, when it is made.
+Return it with `showOnce()`, from a row action, a resource action or a bulk
+action:
+
+```ts
+import { showOnce } from '@rsc-kit/press'
+
+rowActions: [
+  {
+    name: 'roll',
+    label: 'Roll',
+    done: 'rolled',
+    destructive: true,
+    run: async (row) => showOnce({ title: 'Your new API key', values: { 'Secret key': await rollKey(row.id) } }),
+  },
+],
+```
+
+It opens a dialog with a copy button beside each value, which stays until the
+visitor says they have copied it. The toast says what `done` says, as usual.
+
+A source's `create` or `update` spreads it into the row it returns, and the
+visitor goes on to the list, or [wherever the save goes](/guides/admin/forms/#after-a-save),
+once the dialog is closed:
+
+```ts
+async create(values) {
+  const { row, key } = await createKey(values)
+
+  return { ...row, ...showOnce({ title: 'Your new API key', values: { 'Secret key': key } }) }
+},
+```
+
+The value is in the answer to that one request. It is not in the toast's
+cookie, a url, or what a [plugin](/guides/admin-plugins/) is told. Store its hash,
+and a few last characters to list it by. The dialog needs JavaScript: a form
+posted without it does its work and shows nothing.
 
 ### Saying no
 

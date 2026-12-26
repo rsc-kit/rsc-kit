@@ -466,8 +466,8 @@ describe('a blueprint drawn in a page', () => {
     await submitForm('h-note', null, form([['name', 'three']]))
 
     expect(told).toEqual([
-      ['create', { tenant: acme }],
-      ['update', { tenant: acme }],
+      ['create', { tenant: acme, timeZone: 'UTC' }],
+      ['update', { tenant: acme, timeZone: 'UTC' }],
       ['create', { tenant: null }],
     ])
   })

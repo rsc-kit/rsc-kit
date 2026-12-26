@@ -45,7 +45,7 @@ export const english = {
   tenantProfileDescription: 'Everything about {tenant}.',
   tenantSaved: 'Saved.',
   newRecord: 'New {singular}',
-  createDescription: 'Add a {singular} to {plural}.',
+  createDescription: 'Add one to {plural}.',
   /** A create form filled from another record. */
   duplicateDescription: 'A copy of {title}. Nothing is saved until you create it.',
   /** The row menu's and the edit page's Duplicate. */
@@ -143,6 +143,15 @@ export const english = {
   chooseOne: 'Choose one',
   /** A select of several with nothing picked. */
   chooseSome: 'Choose any',
+  /** A relation with too many rows for a select, searched as it is typed in. */
+  searching: 'Searching…',
+  searchFailed: 'That search failed. Try again.',
+  noChoices: 'Nothing found.',
+  moreChoices: 'Type to find more.',
+  /** Its buttons, for a screen reader. */
+  showChoices: 'Show choices',
+  clearChoice: 'Clear',
+  removeChoice: 'Remove {label}',
   /** A secret field on an edit: whether the record holds one, and how to keep or empty it. */
   secretSet: 'Set',
   secretNotSet: 'Not set',
@@ -261,6 +270,10 @@ export const english = {
   secret: 'Secret',
   copySecret: 'Copy the secret',
   secretCopied: "I've copied it",
+  /** Over a value an action answers with showOnce, when it gives no title or description of its own. */
+  shownOnce: 'Copy this now',
+  shownOnceDescription: 'It is not shown again.',
+  copyValue: 'Copy {label}',
   installAPlugin: 'Install a plugin',
   nothingInstalled: 'Nothing is installed yet.',
   addAnother: 'Add another.',
@@ -375,6 +388,17 @@ export const english = {
   passkeyNotAdded: 'The passkey was not added.',
   signInAgain: 'Sign in again to change this: it has been a while since you did.',
 
+  // Before an action with confirmIdentity: the dialog, and what a form says without one.
+  identityNeeded: "Confirm it's you to do this. Signing in again does.",
+  identityTitle: "Confirm it's you",
+  identityWithPassword: 'Enter your password to go on.',
+  identityWithPasskey: 'Use your passkey to go on.',
+  identityWithSignIn: 'Sign in again to go on. You come back to this page.',
+  identityConfirm: 'Confirm',
+  identityConfirming: 'Confirming…',
+  usePasskey: 'Use a passkey',
+  passkeyNotConfirmed: 'That passkey could not confirm it is you.',
+
   // The profile page: the signed-in visitor's own name, email and password.
   profile: 'Profile',
   profileDescription: 'Your name, email and password.',
@@ -401,17 +425,26 @@ export function format(template: string, values: Record<string, string | number>
   return template.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole))
 }
 
+/**
+ * A label as it reads inside a sentence: 'Order lines' is 'order lines', and
+ * 'API keys' stays 'API keys', since a word with a capital past its first
+ * letter is written that way on purpose.
+ */
+export function lowered(label: string): string {
+  return label.replace(/\S+/g, (word) => (/^.+\p{Lu}/u.test(word) ? word : word.toLowerCase()))
+}
+
 /** The four ways a template names a resource, from its two forms. */
 export function nouns(
   singular: string,
   plural: string,
 ): { singular: string; Singular: string; plural: string; Plural: string } {
-  return { singular: singular.toLowerCase(), Singular: singular, plural: plural.toLowerCase(), Plural: plural }
+  return { singular: lowered(singular), Singular: singular, plural: lowered(plural), Plural: plural }
 }
 
 /** A count and the noun for it: the singular when the count is one, the label otherwise, lowercased. */
 export function counted(count: number, singular: string, plural: string): { count: number; noun: string } {
-  return { count, noun: (count === 1 ? singular : plural).toLowerCase() }
+  return { count, noun: lowered(count === 1 ? singular : plural) }
 }
 
 /** English, with what the app gave over it. A key it left out, or gave as something other than a string, stays English. */

@@ -6,7 +6,7 @@ import { flash } from '@rsc-kit/core/flash'
 import { redirect } from '@rsc-kit/core/redirect'
 import { revalidate } from '@rsc-kit/core/revalidate'
 import { digestOf, fetchManifest, newInstallation } from '../installable.js'
-import { args, one, pressAction, uploadRequest } from '../actionClient.js'
+import { args, choicesAsked, identityAsked, one, pressAction, uploadRequest } from '../actionClient.js'
 import {
   allowOf,
   contextOf,
@@ -27,7 +27,6 @@ import {
   discard,
   granted,
   narrowedBy,
-  narrowedChoices,
   opens,
   parse,
   relatedIn,
@@ -36,13 +35,16 @@ import {
   uploadSlot,
   WrittenError,
 } from '../resource.js'
-import type { Field, Operation, Resource, RowAction, SourceContext } from '../resource.js'
+import type { ChoicesAsked, Field, OfferedChoices, Operation, Resource, RowAction, SourceContext } from '../resource.js'
+import { choicesOf, fieldAt, narrowingOf } from './relations.js'
 import { OrganizationRefusal } from '../auth/organizations.js'
 import type { PanelVisit } from './registry.js'
 import type { StoredUpload } from '../resource.js'
 import { keepUpload, signUpload } from '../uploading.js'
-import { counted, format, nouns } from './messages.js'
+import { counted, format, lowered, nouns } from './messages.js'
 import type { Messages } from './messages.js'
+import { shownOnceIn } from '../shown.js'
+import type { Answered } from '../shown.js'
 
 // Every action here is bound by a page to the panel it is in - the panel's
 // path first - and is guarded: the panel's authorize runs before the body, on
@@ -93,8 +95,35 @@ async function mustBeAllowed(
   if (
     !(await (operation === 'create' ? allows(resource, operation, context) : allows(resource, operation, context, row)))
   ) {
-    notAllowed(`[press] not allowed to ${operation === 'update' ? 'edit' : operation} ${resource.label.toLowerCase()}`)
+    notAllowed(`[press] not allowed to ${operation === 'update' ? 'edit' : operation} ${lowered(resource.label)}`)
   }
+}
+
+/**
+ * Refused until the visitor has said again who they are, for an action that
+ * asks: after everything else that would refuse it, and before anything is
+ * done. The theme's dialog asks and runs it again; without JavaScript the
+ * words say what to do.
+ */
+async function mustBeConfirmed(panel: PanelVisit, asks: boolean | undefined): Promise<void> {
+  if (!(await isConfirmed(panel, asks))) await askWhoTheyAre(panel)
+}
+
+/** Whether nothing asks, or the visitor has said who they are. */
+async function isConfirmed(panel: PanelVisit, asks: boolean | undefined): Promise<boolean> {
+  return !asks || (await panel.auth?.identity?.confirmed()) === true
+}
+
+async function askWhoTheyAre(panel: PanelVisit): Promise<never> {
+  const identity = panel.auth?.identity
+
+  if (!identity) notAllowed('[press] not allowed')
+
+  refuse(
+    (await panel.messages(panel.params)).identityNeeded,
+    { confirmIdentity: await identity.ways() },
+    { status: 403 },
+  )
 }
 
 /**
@@ -191,25 +220,80 @@ async function uploadAt(
 }
 
 /**
- * A relation's rows, narrowed by the fields it follows, as they change: for
- * whoever may fill in the form it is on, and only for a field that is
- * narrowed - not any resource's rows by any column.
+ * A relation's rows, for whoever may fill in the form it is on, as the fields
+ * it follows change or as they search: the rows that field offers, listed as
+ * the visitor - not any resource's by any column.
  */
 export const relationChoices = onResource
   .args(args('string', 'string', 'string', 'string?'))
-  .input(one('strings'))
-  .handler(async ({ args: [, name, field, id], input: values, ctx }) => {
+  .input(choicesAsked)
+  .handler(async ({ args: [, name, path, id], input: asked, ctx }) => {
     const { resource, context, resources } = ctx
 
     await saveable(resource, context, name, id)
 
-    const spec = resource.fields.find((candidate) => candidate.name === field)
-    const related = spec ? narrowedBy(spec, resources, name) : null
+    const field = fieldAt(resource.fields, path)
 
-    if (!spec || !related) throw new Error(`[press] ${name} has no field ${field} narrowed from the server`)
+    if (!field?.relation) throw new Error(`[press] ${name} has no relation ${path}`)
 
-    return narrowedChoices(spec, related, values, context)
+    return offered(field, resources, name, asked, context)
   })
+
+/** A row action's relation, searched from its sheet by whoever may run the action. */
+export const rowActionChoices = acting
+  .args(args('string', 'string', 'string', 'string'))
+  .input(choicesAsked)
+  .handler(async ({ args: [, name, action, path], input: asked, ctx }) => {
+    const { resource, context, resources } = ctx
+    const spec = resource.rowActions.find((candidate) => candidate.name === action)
+    const field = spec?.input ? fieldAt(rowActionFields(spec), path) : null
+
+    if (!spec || !field?.relation)
+      throw new Error(`[press] ${name} has no row action ${action} with a relation ${path}`)
+    if (!(await granted(spec.can, context))) notAllowed(`[press] not allowed to ${spec.label}`)
+
+    return offered(field, resources, name, asked, context)
+  })
+
+/** A table's relation filter, searched by whoever may see the table. */
+export const filterChoices = acting
+  .args(args('string', 'string', 'string'))
+  .input(choicesAsked)
+  .handler(async ({ args: [, name, key], input: { q, picked }, ctx }) => {
+    const { resource, context, resources } = ctx
+    const filter = resource.filters.find((candidate) => candidate.key === key)
+    const related =
+      filter?.type === 'select' ? resources.find((candidate) => candidate.name === filter.relation) : undefined
+
+    if (!related) throw new Error(`[press] ${name} has no relation filter ${key}`)
+
+    return choicesOf(related, context, { q, picked })
+  })
+
+/** The rows a relation field offers for what its control asks. */
+async function offered(
+  field: Field,
+  resources: Resource[],
+  owner: string,
+  { q, values, picked }: ChoicesAsked,
+  context: SourceContext,
+): Promise<OfferedChoices> {
+  if (!field.where) {
+    const related = resources.find((candidate) => candidate.name === field.relation)
+
+    if (!related) throw new Error(`[press] ${owner} has a relation to ${field.relation}, which is not in this panel`)
+
+    return choicesOf(related, context, { q, picked })
+  }
+
+  const related = narrowedBy(field, resources, owner)
+
+  if (!related) throw new Error(`[press] ${owner}'s ${field.name} is narrowed in the browser`)
+
+  const filters = narrowingOf(field, values)
+
+  return filters ? choicesOf(related, context, { q, filters, picked }) : { options: [], more: false }
+}
 
 /** A file chosen in the form, about to go straight to storage: the app signs where, for whoever may save the form. */
 export const signRecordUpload = onResource
@@ -245,6 +329,7 @@ export const keepRecordUpload = onResource
 export const saveRecord = onResource
   .args(args('string', 'string', 'string?'))
   .input(formData)
+  .refusal(identityAsked)
   // A step's Next, asked before the form is sent: the same checks as the
   // save - permission, schema, relations - and nothing written or stored.
   .check(async ({ args: [path, name, id], input: form, ctx }) => {
@@ -259,6 +344,8 @@ export const saveRecord = onResource
 
     // The form is replaced by the list the redirect lands on, so the word
     // that it worked rides along to that page.
+    const shown = shownOnceIn(saved.row)
+
     await flash(
       format(
         id === null ? saved.messages.created : saved.messages.saved,
@@ -266,7 +353,15 @@ export const saveRecord = onResource
       ),
     )
 
-    redirect((await afterSave(ctx, path, id, saved.row)) as never)
+    const to = await afterSave(ctx, path, id, saved.row)
+
+    if (!shown) redirect(to as never)
+
+    // Not followed yet: what is shown once is read first, and the theme goes
+    // there after. What the browser holds of the list is from before the save.
+    revalidate('page' as never)
+
+    return { shown, to }
   })
 
 /** Where a save goes: the resource's afterSave, or the list - as it is for whoever may not open the record. */
@@ -303,6 +398,7 @@ async function afterSave(
 export const quickCreateRecord = onResource
   .args(args('string', 'string', 'string'))
   .input(formData)
+  .refusal(identityAsked)
   .handler(async ({ args: [path, name, from], input: form, ctx }) => {
     if (!ctx.resource.quickCreate) notAllowed(`[press] ${name} is not created in a sheet`)
 
@@ -311,16 +407,28 @@ export const quickCreateRecord = onResource
     if ('errors' in saved) return fieldErrors(saved.errors)
 
     const { resource } = ctx
+    const answer = answered(saved.row)
 
     if (from === 'list') {
       await flash(format(saved.messages.created, nouns(resource.singular, resource.label)))
       revalidate('admin-table' as never)
 
-      return undefined
+      return answer
     }
 
-    return { value: String(saved.row[resource.key] ?? ''), label: String(saved.row[resource.title] ?? '') }
+    return {
+      value: String(saved.row[resource.key] ?? ''),
+      label: String(saved.row[resource.title] ?? ''),
+      ...answer,
+    }
   })
+
+/** What a run or a save asked to be shown once, for the theme; undefined for the rest. */
+function answered(said: unknown): Answered | undefined {
+  const shown = shownOnceIn(said)
+
+  return shown ? { shown } : undefined
+}
 
 type Saving = Awaited<ReturnType<typeof resourceIn>> & { panel: ReturnType<typeof panelAt> }
 
@@ -340,6 +448,12 @@ async function written(
   const { resource, context, resources } = ctx
 
   const current = await saveable(resource, context, name, id)
+
+  // Not confirmed yet, the form is only checked - so what is wrong with it is
+  // said first, and no file is stored for a save that is refused.
+  const confirmed =
+    dry || (await isConfirmed(ctx.panel, resource.confirmIdentity.includes(id === null ? 'create' : 'update')))
+
   const messages = await wordsAt(path)
 
   // What the record had is what a file field may keep without uploading again.
@@ -347,12 +461,13 @@ async function written(
   const parsed = await parse(resource, form, {
     current,
     facts: await ctx.panel.facts(context),
+    zone: context.timeZone,
     tenant: context.tenant,
     record: id,
     form: uploadForm(path, name),
     stored,
     messages,
-    dry,
+    dry: dry || !confirmed,
     // A relation's value is an id the browser sent, so it is looked up as the
     // visitor: one from another tenant, or none at all, is not one of theirs.
     // Inside a block as at the top, and before a file is stored for a save
@@ -362,6 +477,7 @@ async function written(
 
   if (!parsed.ok) return { errors: parsed.errors }
   if (dry) return null
+  if (!confirmed) return askWhoTheyAre(ctx.panel)
 
   // Without what the form marks write-only: a plugin is told a user
   // changed, not the password they were given.
@@ -446,6 +562,7 @@ async function unrelatedIn(
 export const deleteRecord = onResource
   .args(args('string', 'string', 'string'))
   .input(one('string'))
+  .refusal(identityAsked)
   .handler(async ({ args: [path, name, from], input: id, ctx }) => {
     const { resource, context } = ctx
     const row = await resource.source.find(id, context)
@@ -453,6 +570,7 @@ export const deleteRecord = onResource
     if (!row) return
 
     await mustBeAllowed(resource, 'delete', context, row)
+    await mustBeConfirmed(ctx.panel, resource.confirmIdentity.includes('delete'))
     await resource.source.delete(id, context)
     await tellAll(
       panelAt(path),
@@ -472,6 +590,7 @@ export const deleteRecord = onResource
 export const bulkRecords = onResource
   .args(args('string', 'string', 'string'))
   .input(one('strings'))
+  .refusal(identityAsked)
   .handler(async ({ args: [path, name, action], input: ids, ctx }) => {
     const { resource, context } = ctx
     const bulk = action === 'delete' ? null : resource.bulkActions.find((candidate) => candidate.name === action)
@@ -495,10 +614,12 @@ export const bulkRecords = onResource
     const may = bulk ? [] : await Promise.all(theirs.map(([, row]) => allows(resource, 'delete', context, row)))
     const rows = bulk ? theirs : theirs.filter((_, index) => may[index])
 
-    if (theirs.length > 0 && rows.length === 0)
-      notAllowed(`[press] not allowed to delete ${resource.label.toLowerCase()}`)
+    if (theirs.length > 0 && rows.length === 0) notAllowed(`[press] not allowed to delete ${lowered(resource.label)}`)
+
+    await mustBeConfirmed(ctx.panel, bulk ? bulk.confirmIdentity : resource.confirmIdentity.includes('delete'))
 
     const messages = await wordsAt(path)
+    let answer: Answered | undefined
 
     if (bulk === null) {
       let deleted = 0
@@ -533,10 +654,13 @@ export const bulkRecords = onResource
 
       const { count, noun } = counted(rows.length, resource.singular, resource.label)
 
+      answer = answered(said)
       await flash(typeof said === 'string' ? said : bulkToast(bulk, count, noun, messages))
     }
 
     revalidate('admin-table' as never)
+
+    return answer
   })
 
 /**
@@ -547,6 +671,7 @@ export const bulkRecords = onResource
 export const rowAction = acting
   .args(args('string', 'string', 'string', 'string'))
   .input(one('string'))
+  .refusal(identityAsked)
   .handler(async ({ args: [path, name, from, action], input: id, ctx }) => {
     const offered = ctx.resource.rowActions.find((candidate) => candidate.name === action)
 
@@ -554,7 +679,7 @@ export const rowAction = acting
     // One that asks for input is run with it, through its form, and never without.
     if (offered.input) throw new Error(`[press] ${offered.label} asks for input first`)
 
-    await ranOnRow(ctx, path, from, offered, id, undefined)
+    return ranOnRow(ctx, path, from, offered, id, undefined)
   })
 
 /**
@@ -566,6 +691,7 @@ export const rowAction = acting
 export const rowActionInput = acting
   .args(args('string', 'string', 'string', 'string', 'string'))
   .input(formData)
+  .refusal(identityAsked)
   .handler(async ({ args: [path, name, from, action, id], input: form, ctx }) => {
     const offered = ctx.resource.rowActions.find((candidate) => candidate.name === action)
 
@@ -577,6 +703,7 @@ export const rowActionInput = acting
     const parsed = await parse({ schema: offered.input, fields }, form, {
       current: null,
       facts: await ctx.panel.facts(ctx.context),
+      zone: ctx.context.timeZone,
       tenant: ctx.context.tenant,
       messages,
       also: (values) => unrelatedIn(fields, values, ctx.resources, ctx.context, messages),
@@ -584,32 +711,32 @@ export const rowActionInput = acting
 
     if (!parsed.ok) return fieldErrors(parsed.errors)
 
-    await ranOnRow(ctx, path, from, offered, id, parsed.values)
-
-    return undefined
+    return ranOnRow(ctx, path, from, offered, id, parsed.values)
   })
 
 /** A row action run on the row the visitor's id names, found as the visitor, with can and when asked again. */
 async function ranOnRow(
-  ctx: { resource: Resource; context: SourceContext },
+  ctx: { resource: Resource; context: SourceContext; panel: PanelVisit },
   path: string,
   from: string,
   offered: RowAction,
   id: string,
   input: unknown,
-): Promise<void> {
+): Promise<Answered | undefined> {
   const { resource, context } = ctx
 
   if (!(await granted(offered.can, context))) notAllowed(`[press] not allowed to ${offered.label}`)
 
   const row = await resource.source.find(id, context)
 
-  if (row === null || row === undefined) throw new Error(`[press] no ${resource.singular.toLowerCase()} ${id}`)
+  if (row === null || row === undefined) throw new Error(`[press] no ${lowered(resource.singular)} ${id}`)
   if (offered.when && !(await offered.when(row, context)))
-    throw new Error(`[press] ${offered.label} is not offered for this ${resource.singular.toLowerCase()}`)
+    throw new Error(`[press] ${offered.label} is not offered for this ${lowered(resource.singular)}`)
+
+  await mustBeConfirmed(ctx.panel, offered.confirmIdentity)
 
   const said = await offered.run(row, context, input)
-
+  const answer = answered(said)
   const messages = await wordsAt(path)
 
   await flash(
@@ -620,12 +747,23 @@ async function ranOnRow(
         : format(messages.rowRan, { label: offered.label, title: String(row[resource.title]) }),
   )
 
-  if (from !== 'record') return revalidate('admin-table' as never)
+  if (from !== 'record') {
+    revalidate('admin-table' as never)
+
+    return answer
+  }
 
   // The record's own page: drawn again, or left for the list when the action
   // took the record away - archived, moved to another tenant.
-  if (!(await resource.source.find(id, context))) redirect(`${path}/${resource.name}` as never)
-  revalidate('page' as never)
+  const list = `${path}/${resource.name}`
+  const gone = !(await resource.source.find(id, context))
+
+  if (gone && !answer) redirect(list as never)
+  // Drawn again, the page of a record that is gone is a 404 under what is
+  // being read: it is left for the list once that is done with.
+  if (!gone) revalidate('page' as never)
+
+  return answer && gone ? { ...answer, to: list } : answer
 }
 
 /**
@@ -635,6 +773,7 @@ async function ranOnRow(
  */
 export const resourceAction = acting
   .args(args('string', 'string', 'string'))
+  .refusal(identityAsked)
   .handler(async ({ args: [path, name, action], ctx }) => {
     const { resource, context } = ctx
     const offered = resource.resourceActions.find((candidate) => candidate.name === action)
@@ -642,10 +781,14 @@ export const resourceAction = acting
     if (!offered) throw new Error(`[press] ${name} has no action ${action}`)
     if (!(await granted(offered.can, context))) notAllowed(`[press] not allowed to ${offered.label}`)
 
+    await mustBeConfirmed(ctx.panel, offered.confirmIdentity)
+
     const said = await offered.run(context)
 
     await flash(typeof said === 'string' ? said : format((await wordsAt(path)).resourceRan, { label: offered.label }))
     revalidate('admin-table' as never)
+
+    return answered(said)
   })
 
 /** The switcher's choice, checked against the visitor's own tenants, then the dashboard. */
@@ -761,6 +904,7 @@ export const updateTenant = inPanel
     // What it has now: a logo left as it was is kept, not cleared.
     const parsed = await parse({ schema: profile.form, fields: fieldsOfTenant(profile) }, form, {
       current: { ...(await profile.values(tenant)) },
+      zone: context.timeZone,
       tenant,
       record: tenant.id,
       form: 'tenant:profile',

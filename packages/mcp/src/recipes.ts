@@ -3286,6 +3286,8 @@ export const products = defineResource<Product>()({
   fields: { description: { type: 'textarea', description: 'Help text' } },
   // fields: { amount: { type: 'money', currency: 'USD' | { field: 'currency' }, minorUnits: true } } - 12.34 typed, 1234 saved; schema limits in cents; NEVER convert cents in the source
   // form: metadata: z.record(z.string(), z.string()) - a keyvalue field on its own: rows of a name and a value, saved as the object; {} with none
+  // form: address: z.object({ line1: z.string(), city: z.string() }).nullable() - an object: its fields under one heading, saved as ONE object, null while empty
+  //   fields: { address: { label: 'Shipping address', fields: { line1: { label: 'Street' } } } }; sections name 'address' or 'address.city'; NO writeOnly, list, blocks or object inside
   // deleteConfirm: 'Its prices are deleted too.',  // under the delete question, one row or ticked rows
   perPage: 10,
 })
@@ -3331,7 +3333,7 @@ findMany serves a table's col.relation(): one call per related resource per
 page, with only the keys that page's rows hold, instead of list() with
 perPage: null. It MUST scope as list does - only rows this visitor, in this
 tenant, could have listed; a key that is not theirs is left out, not an
-error. A form's relation select still calls list() for every row. count
+error. A form's relation calls list() for its first 50 choices and per search. count
 serves the dashboard's card instead of list() with perPage: 1. memorySource
 has both; perTenant passes them to the tenant's source.
 PAGES BY COUNT OR BY CURSOR - list answers either, per resource:
@@ -3363,8 +3365,12 @@ on "None", which saves nothing.
 RELATIONS (belongsTo): fields: { categoryId: { relation: 'categories' } } is a
 select of the categories resource's rows - its key saved, its title shown -
 and col.relation('categoryId', 'categories') shows the title, not the id.
-The choices are that resource's list() with perPage: null AS THE VISITOR
-(tenant-scoped), so relate to a resource with a select's worth of rows. The
+The choices are that resource's list() AS THE VISITOR (tenant-scoped). Over 50
+rows the select becomes a field that searches the server as the visitor types
+(first 50 sent; the held value always named) - automatic, in forms, list rows,
+row action inputs and relation filters - when the related resource has a
+.searchable() column and is not mode: 'client'; otherwise every row is sent, so
+mark its title column .searchable(). Never build a search field for this. The
 save checks the posted id with the related source's find() as the visitor: an
 id from another tenant is refused under the field ("Choose one of the listed
 categories."). A z.number() relation arrives as a number. A relation to a
@@ -4061,8 +4067,13 @@ never copied, and related records are not. Only for a visitor who may create;
 new/page.tsx needs no change.
 DATE ZONE: a press datetime field is typed and shown in the server's zone,
 the process's TZ env (UTC when unset; Workers always UTC), and saved as the UTC
-instant: TZ=America/Jamaica reads 09:00 as 14:00Z. Set TZ on the server to
-the editors' zone. A date field is a day:
+instant: TZ=America/Jamaica reads 09:00 as 14:00Z. Per tenant or user, say
+definePanel({ timeZone: 'America/Jamaica' }) or timeZone: async ({ tenant }) =>
+zoneOf(tenant): fields, date columns and context.timeZone in every source follow
+it. A source filtering a timestamp by a dateRange turns its days into instants
+with const { start, end } = daysIn(between.createdAt ?? {}, context.timeZone)
+from '@rsc-kit/press' - gte start, lt end. NEVER new Date(day) yourself. A date
+field is a day:
 text shows the day it says in any zone.
 STEPS: defineResource({ sections, steps: true }) - or defineBlueprint, whose
 sections and steps a panel drawing it uses too - shows the create form one
@@ -4074,6 +4085,21 @@ Every step stays in the one form, so the last sends everything. Edit pages stay
 sections (a collapsed one is open as a step); no steps without sections. Without
 JavaScript every step shows at once. steps: { server: false } makes Next check
 in the browser alone; the server checks everything once, on the submit.
+SHOW ONCE: a value read one time (a new API key, a rolled webhook secret) is
+returned with showOnce({ title?, description?, values: { 'Secret key': key } })
+from '@rsc-kit/press' - as it is from a row, resource or bulk action's run, or
+spread into the row a source's create/update returns: { ...row, ...showOnce(...) }.
+A dialog with copy buttons stays open until the visitor says they copied it, and
+the save's redirect waits for it. NEVER return a secret as run's string: that is
+the toast, which is a cookie. Store a hash and the last few characters. It needs
+JavaScript. A custom theme reads result.data.shown and result.data.to.
+CONFIRM IDENTITY: confirmIdentity: true on a row, bulk or resource action, or on a
+resource (true, or a list of 'create' | 'update' | 'delete'), asks the visitor who
+they are before it runs: a code with two-factor on, else their password, or a
+passkey; signing in again for one with none. Not again for ten minutes, nor within
+ten minutes of signing in. The panel needs auth, production needs
+RSC_SIGNING_SECRET. Checked on the server after can, when and the form's errors.
+NEVER write a password prompt of your own in front of an action.
 PRESS CHECKS: a press form checks the schema's own JSON Schema in the browser
 before anything is sent (enum, format, lengths, minimum, multipleOf) - only
 fields valuesFrom reads as the save does (text, textarea, number, select, toggle,

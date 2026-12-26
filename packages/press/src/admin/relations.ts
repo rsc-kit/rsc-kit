@@ -1,0 +1,91 @@
+import { type Field, type Option, type OfferedChoices, type Resource, type SourceContext } from '../resource.js'
+
+/** How many of a related resource's rows a select offers; a resource with more is searched. */
+const OFFERED = 50
+
+/**
+ * What a search of a related resource matches, or null for one that is not
+ * searched: loaded whole in the browser anyway, or with no searchable column.
+ */
+export function searchedBy(related: Resource): string[] | null {
+  if (related.mode === 'client') return null
+
+  const columns = related.columns.filter((column) => column.searchable).map((column) => column.key)
+
+  return columns.length > 0 ? columns : null
+}
+
+/**
+ * A related resource's rows as choices, listed as the visitor: its key saved,
+ * its title shown. All of them, or for a resource that can be searched its
+ * first ones and `more` - then the ones matching `q`. `picked` are ids to
+ * offer whatever the search, for a control to name what it already holds; one
+ * the visitor cannot see, or that `filters` leaves out, is not offered.
+ */
+export async function choicesOf(
+  related: Resource,
+  context: SourceContext,
+  { q = '', filters = {}, picked = [] }: { q?: string; filters?: Record<string, string>; picked?: string[] } = {},
+): Promise<OfferedChoices> {
+  const searchable = searchedBy(related)
+  const page = await related.source.list(
+    {
+      dir: 'asc',
+      page: 1,
+      perPage: searchable ? OFFERED : null,
+      filters,
+      searchable: searchable ?? [],
+      ...(searchable && q ? { q } : {}),
+    },
+    context,
+  )
+  const more =
+    searchable !== null &&
+    ('next' in page ? page.next !== null && page.next !== undefined : page.total > page.rows.length)
+  const option = (row: Record<string, unknown>): Option => ({
+    value: String(row[related.key]),
+    label: String(row[related.title]),
+  })
+  const options = page.rows.map(option)
+
+  if (!more && !q) return { options, more }
+
+  const missing = [...new Set(picked)].filter((id) => !options.some((offered) => offered.value === id))
+  const found = await Promise.all(missing.map((id) => related.source.find(id, context)))
+  const held = found.filter(
+    (row): row is NonNullable<typeof row> =>
+      row !== null &&
+      row !== undefined &&
+      Object.entries(filters).every(([column, value]) => String(row[column] ?? '') === value),
+  )
+
+  return { options: [...held.map(option), ...options], more }
+}
+
+/**
+ * The field a form's control asks about, by the names that lead to it: a
+ * field's own, or for one inside blocks the blocks field, the block and the
+ * field - `lines.item.productId`.
+ */
+export function fieldAt(fields: Field[], path: string): Field | null {
+  // An object's field is named under it, `address.countryId`.
+  const own = fields.find((candidate) => candidate.name === path)
+
+  if (own) return own
+
+  const [name, block, ...rest] = path.split('.')
+  const field = fields.find((candidate) => candidate.name === name)
+
+  if (!field || block === undefined) return null
+
+  return fieldAt(field.blocks?.find((candidate) => candidate.name === block)?.fields ?? [], rest.join('.'))
+}
+
+/** What a narrowed relation's rows must hold, from its followed fields' values: null while one of them is empty. */
+export function narrowingOf(field: Field, values: readonly string[]): Record<string, string> | null {
+  const columns = Object.keys(field.where ?? {})
+
+  if (values.length !== columns.length || values.some((value) => value === '')) return null
+
+  return Object.fromEntries(columns.map((column, at) => [column, values[at]!]))
+}

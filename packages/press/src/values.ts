@@ -114,6 +114,67 @@ export function valuesFrom(
   )
 }
 
+/**
+ * A record with an object's parts beside it, under the names its fields have:
+ * `{ address: { city } }` has `address.city` too. What reads a value by its
+ * field's name reads this; one already so is answered as it is.
+ */
+export function flat(fields: Field[], values: Record<string, unknown>): Record<string, unknown> {
+  const parts = fields.flatMap((field): [string, unknown][] => {
+    const held = field.group && !(field.name in values) ? values[field.group.name] : null
+    const key = field.group ? field.name.slice(field.group.name.length + 1) : ''
+
+    return typeof held === 'object' && held !== null && key in held
+      ? [[field.name, (held as Record<string, unknown>)[key]]]
+      : []
+  })
+
+  return parts.length > 0 ? { ...values, ...Object.fromEntries(parts) } : values
+}
+
+/**
+ * A form's values as its schema takes them: each object put back together
+ * from its fields. One that may be absent and has nothing filled in is left
+ * out - or is null, where the schema takes null and the form was drawn with
+ * it - rather than refused for parts nobody gave.
+ */
+export function nest(fields: Field[], values: Record<string, unknown>, form: FormData): Record<string, unknown> {
+  const groups = new Map<string, Field[]>()
+
+  for (const field of fields)
+    if (field.group) groups.set(field.group.name, [...(groups.get(field.group.name) ?? []), field])
+
+  if (groups.size === 0) return values
+
+  const out = { ...values }
+
+  for (const [name, parts] of groups) {
+    const { optional, nullable } = parts[0]!.group!
+    const drawn = parts.some((part) => form.has(part.name) || part.name in values)
+    const inner = Object.fromEntries(
+      parts.flatMap((part) => (part.name in values ? [[part.name.slice(name.length + 1), values[part.name]]] : [])),
+    )
+
+    for (const part of parts) delete out[part.name]
+
+    if (!drawn) continue
+    if (!optional || !Object.values(inner).every(isEmpty)) out[name] = inner
+    else if (nullable) out[name] = null
+  }
+
+  return out
+}
+
+/** A value nobody gave: nothing, a switch left off, a list or object of nothing. */
+function isEmpty(value: unknown): boolean {
+  if (value === undefined || value === null || value === '' || value === false) return true
+  if (Array.isArray(value)) return value.length === 0
+
+  return (
+    typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype && Object.keys(value).length === 0
+  )
+}
+
 /** What a keyvalue field's names, and its values, post under. */
 export const pairKeys = (name: string): string => `${name}.key`
 export const pairValues = (name: string): string => `${name}.value`

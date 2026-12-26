@@ -17,9 +17,10 @@ import { args, pressAction } from '../actionClient.js'
 import { format } from '../admin/messages.js'
 import type { Messages } from '../admin/messages.js'
 import { notAllowed, panelAt, signInAt } from '../admin/registry.js'
-import type { PanelHandle } from '../admin/registry.js'
+import type { PanelHandle, PanelVisit } from '../admin/registry.js'
 import { refused } from './contract.js'
-import type { Attempt, AuthError, SignInSetup, Refused } from './contract.js'
+import { builtInLimit } from './limit.js'
+import type { Attempt, AuthError, Done, SignInLimit, SignInSetup, Refused } from './contract.js'
 import { afterRegisterOf, landingOf, safeReturn, withTo } from './session.js'
 
 type SignIn = PanelHandle & { auth: SignInSetup }
@@ -61,9 +62,13 @@ function say(messages: Messages, answer: Refused, instead?: keyof Messages): nev
 }
 
 /** Refused with 429 when the app's limit says this attempt must wait. */
-async function limited(panel: SignIn, attempt: Omit<Attempt, 'ip'>): Promise<Attempt> {
+async function limited(
+  panel: SignIn,
+  attempt: Omit<Attempt, 'ip'>,
+  limit: SignInLimit | undefined = panel.auth.limit,
+): Promise<Attempt> {
   const asked: Attempt = { ...attempt, ip: requestClientIp() }
-  const seconds = panel.auth.limit ? await panel.auth.limit.attempt(asked) : 0
+  const seconds = limit ? await limit.attempt(asked) : 0
 
   if (seconds > 0)
     refuse(format((await wordsOf(panel)).tooManyAttempts, { seconds: Math.ceil(seconds) }), undefined, {
@@ -441,6 +446,87 @@ export const removePasskey = securing
     await keys.remove(id)
     await flash((await panel.messages(panel.params)).passkeyRemoved)
     redirect(`${at}/security` as never)
+  })
+
+// ── Confirming who someone is ──────────────────────────────────────────────
+
+// Counted even where the app set no signInLimit: Better Auth's limiter is on
+// its HTTP endpoints, and whoever guesses here is already signed in.
+const confirmLimit = builtInLimit()
+
+/** One try at saying who they are, counted, and cleared once it was right. */
+async function identified(
+  panel: SignIn & Pick<PanelVisit, 'params'>,
+  kind: Attempt['kind'],
+  attempt: () => Done | Promise<Done>,
+  instead?: keyof Messages,
+): Promise<void> {
+  const limit = panel.auth.limit ?? confirmLimit
+  const counted = await limited(panel, { kind, email: (await panel.auth.user())?.email?.toLowerCase() ?? null }, limit)
+  const answer = await attempt()
+
+  if (refused(answer)) {
+    const messages = await panel.messages(panel.params)
+
+    say(messages, answer, answer.error === 'passkey-failed' ? instead : undefined)
+  }
+
+  await limit.succeeded?.(counted)
+}
+
+/** Their password, or a code: posted from the dialog an action's refusal opened. */
+export const confirmIdentity = securing
+  .args(args('string'))
+  .input(formData)
+  .handler(async ({ input: form, ctx: { panel } }) => {
+    const identity = panel.auth.identity
+
+    if (!identity) notAllowed('[press] not allowed')
+
+    const method = text(form, 'method')
+    const field = method === 'password' ? 'password' : 'code'
+    const given = field === 'password' ? text(form, field) : text(form, field).replace(/\s+/g, '')
+
+    if (!given) fieldErrors({ [field]: (await panel.messages(panel.params)).required })
+
+    await identified(panel, field === 'password' ? 'sign-in' : 'two-factor', () =>
+      field === 'password'
+        ? identity.withPassword(given)
+        : identity.withCode({ code: given, recovery: method === 'recovery' }),
+    )
+  })
+
+/** The challenge one of their passkeys signs, for the browser's ceremony. */
+export const identityPasskeyOptions = securing.args(args('string')).handler(async ({ ctx: { panel } }) => {
+  if (!panel.auth.passkeys) notAllowed('[press] not allowed')
+
+  return panel.auth.passkeys.signInOptions()
+})
+
+/** The passkey's answer: one of this visitor's own, or refused. */
+export const confirmIdentityWithPasskey = securing
+  .args(args('string'))
+  .input(ceremony)
+  .handler(async ({ input: { response }, ctx: { panel } }) => {
+    const identity = panel.auth.identity
+
+    if (!identity) notAllowed('[press] not allowed')
+
+    await identified(panel, 'passkey', () => identity.withPasskey(response), 'passkeyNotConfirmed')
+  })
+
+/** For one with no password, code or passkey: signed out, and back here once signed in. */
+export const confirmBySigningIn = securing
+  .args(args('string'))
+  .input(formData)
+  .handler(async ({ args: [at], input: form, ctx: { panel } }) => {
+    const login = panel.auth.pages.login
+
+    if (!login) notAllowed('[press] not allowed')
+
+    await panel.signOut?.()
+    revalidate('all' as never)
+    redirect(withTo(login, safeReturn(form.get('to')) ?? at) as never)
   })
 
 // ── The profile page ───────────────────────────────────────────────────────

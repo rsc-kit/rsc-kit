@@ -10,6 +10,8 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { FieldGroup } from './components/ui/field.js'
 import { FieldIds, FieldList, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
+import { AskAndResend } from './confirm-identity.js'
+import { showOnceIn } from './show-once.js'
 import { AskBeforeLeaving } from './unsaved.js'
 import type { UploadActions } from '../uploads.js'
 import { FormFields, RecordKey } from './record-key.js'
@@ -125,12 +127,16 @@ function DrawnForm({
             onInput={onTyped}
             {...(schema ? { schema } : {})}
             {...(precognitive ? { precognitive } : {})}
-            {...(sheet ? { onSuccess: sheet.onSuccess } : {})}
+            onSuccess={(result) => {
+              showOnceIn(result)
+              sheet?.onSuccess(result)
+            }}
           >
             {({
               pending,
               error: server,
               formError: given,
+              formRefusal,
               formRetryAfter,
               validate,
               validateInBrowser,
@@ -157,10 +163,15 @@ function DrawnForm({
                 </>
               )
               const asks = unsavedChanges && <AskBeforeLeaving />
-              const refused = formError && (
-                <p role="alert" className="text-sm text-destructive">
-                  {formError}
-                </p>
+              const refused = (
+                <>
+                  <AskAndResend refusal={formRefusal} form={form} />
+                  {formError && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {formError}
+                    </p>
+                  )}
+                </>
               )
 
               if (sheet) {
@@ -226,7 +237,10 @@ function DrawnForm({
                       <Section
                         key={section?.title ?? `rest-${index}`}
                         section={section}
-                        erred={held.some((field) => error(field.name) !== undefined)}
+                        erred={held.some(
+                          (field) =>
+                            error(field.name) !== undefined || (field.group && error(field.group.name) !== undefined),
+                        )}
                       >
                         <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
                           <FieldList
@@ -275,12 +289,14 @@ export function groupsOf(
   sections: FormSection[],
   fields: FieldSpec[],
 ): { section: FormSection | null; fields: FieldSpec[] }[] {
-  const byName = new Map(fields.map((field) => [field.name, field]))
+  // An object's name is all of its fields but the ones a section names themselves.
+  const under = (name: string) =>
+    fields.filter((field) => field.name === name || (field.group?.name === name && !named.has(field.name)))
   const named = new Set(sections.flatMap((section) => section.fields))
   const groups: { section: FormSection | null; fields: FieldSpec[] }[] = sections
-    .map((section) => ({ section, fields: section.fields.flatMap((name) => byName.get(name) ?? []) }))
+    .map((section) => ({ section, fields: section.fields.flatMap(under) }))
     .filter((group) => group.fields.length > 0)
-  const rest = fields.filter((field) => !named.has(field.name))
+  const rest = fields.filter((field) => !named.has(field.name) && !(field.group && named.has(field.group.name)))
 
   return rest.length > 0 ? [...groups, { section: null, fields: rest }] : groups
 }

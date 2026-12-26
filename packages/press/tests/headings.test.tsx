@@ -64,7 +64,7 @@ describe("a page's heading", () => {
 
     expect(headings.map((heading) => [heading.title, heading.description])).toEqual([
       ['Things', 'Everything on the shelf.'],
-      ['New thing', 'Add a thing to things.'],
+      ['New thing', 'Add one to things.'],
       // The record's title is the record's: it waits, in a boundary of its own.
       [expect.anything(), 'Edit this thing.'],
     ])

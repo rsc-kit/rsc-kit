@@ -14,7 +14,7 @@ import { withRequest } from '@rsc-kit/core/request'
 import { sectionComponent } from '@rsc-kit/core/section'
 import { saveRecord } from './acting'
 import { definePanel } from '../src/admin/panel'
-import { english, format } from '../src/admin/messages'
+import { english, format, lowered } from '../src/admin/messages'
 import type { Messages } from '../src/admin/messages'
 import type { AdminTheme, FormProps, IndexButtonsProps, PageProps, ShellProps, TableProps } from '../src/admin/theme'
 import { memorySource } from '../src/memory'
@@ -133,7 +133,7 @@ describe('a panel given no messages', () => {
     const form = await createdAt(panel, '/m-english/products/new', { resource: 'products' })
 
     expect(form.title).toBe('New product')
-    expect(form.description).toBe('Add a product to products.')
+    expect(form.description).toBe('Add one to products.')
     expect(form.submit).toBe('Create product')
     expect(form.messages).toEqual(english)
   })
@@ -174,7 +174,7 @@ describe('a panel given an object', () => {
     expect(form.title).toBe('Nouveau product')
     expect(form.submit).toBe('Créer')
     // Not given, so English.
-    expect(form.description).toBe('Add a product to products.')
+    expect(form.description).toBe('Add one to products.')
     expect(form.messages.saveChanges).toBe('Save changes')
     expect(form.messages.cancel).toBe('Annuler')
   })
@@ -339,6 +339,15 @@ describe('format', () => {
     expect(format('New {singular}', { singular: 'product' })).toBe('New product')
     expect(format('{count} selected', { count: 3 })).toBe('3 selected')
     expect(format('Page {page} of {pages}', { page: 2 })).toBe('Page 2 of {pages}')
+  })
+})
+
+describe('a label inside a sentence', () => {
+  test('is lowercased, except a word written with capitals', () => {
+    expect(lowered('Order Lines')).toBe('order lines')
+    expect(lowered('API keys')).toBe('API keys')
+    expect(lowered('SKUs')).toBe('SKUs')
+    expect(lowered('Écoles')).toBe('écoles')
   })
 })
 

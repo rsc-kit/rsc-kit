@@ -17,7 +17,7 @@
  * reasoning and what is left out.
  */
 import { ActionValidationError } from '@rsc-kit/core/action'
-import { english, format } from './admin/messages.js'
+import { english, format, lowered } from './admin/messages.js'
 import type { RecordChange } from './plugin.js'
 import { defineResource, WrittenError } from './resource.js'
 import type { DataSource, Format, FormSchema, ListQuery, Resource, SourceContext, Tenant } from './resource.js'
@@ -458,7 +458,7 @@ export function scopeWords(
   return manifest.scopes.map((scope) => {
     const label = labelOf(scope.slice('read:'.length))
 
-    return format(template, { plural: label.toLowerCase(), Plural: label })
+    return format(template, { plural: lowered(label), Plural: label })
   })
 }
 

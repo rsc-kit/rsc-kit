@@ -74,7 +74,7 @@ jobs:
         run: bun test packages/mcp/tests
 
       - name: Admin panel tests
-        run: bun test packages/press/tests
+        run: bun test --isolate packages/press/tests
 
       # The example edge against a stand-in origin and cache: what it does
       # when the origin is wrong or away, which only reading it used to check.

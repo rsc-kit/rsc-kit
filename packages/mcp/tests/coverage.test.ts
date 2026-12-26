@@ -306,6 +306,11 @@ const FACTS: Fact[] = [
     guide: /the\s+column that changes with every save, and the second is refused instead/,
   },
   {
+    fact: 'a press update is handed the checked version, and throws RecordChangedError when no row still has it; a timestamp needs precision: 3',
+    recipe: /throws new RecordChangedError\(\) \(from @rsc-kit\/press\)[\s\S]*precision: 3/,
+    guide: /declare the column\s+`timestamp\('updated_at', \{ precision: 3 \}\)`/,
+  },
+  {
     fact: "a nav link's can hides the link and does not guard its page",
     recipe: /only HIDES it/,
     guide: /`can` hides the link and nothing else/,

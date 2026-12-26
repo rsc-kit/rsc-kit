@@ -98,10 +98,36 @@ are told about too.
 [Settings](/press/settings/) and [`definePages`](/press/pages/) take `version`
 too.
 
+### Two saves at the same instant
+
 The record is read again just before it is written, but reading and writing are
-two steps, so two saves in the same few milliseconds can both go through. Where
-even that must not happen, such as a balance, guard the write itself in your
-source's `update`.
+two steps, so two saves in the same few milliseconds can both go through. To
+close that too, let the write do the check. `update` is handed the version the
+save was checked against, as `find` returned it:
+
+```ts
+import { RecordChangedError } from '@rsc-kit/press'
+
+async update(id, values, { version }) {
+  const [row] = await db()
+    .update(products)
+    .set(values)
+    .where(and(eq(products.id, Number(id)), eq(products.updatedAt, version as Date)))
+    .returning()
+
+  if (!row) throw new RecordChangedError()
+
+  return row
+}
+```
+
+The visitor is told the same as before, and files uploaded for the save are
+removed.
+
+The two have to match exactly. Postgres keeps microseconds in a timestamp, and a
+JavaScript `Date` only milliseconds, so declare the column
+`timestamp('updated_at', { precision: 3 })`, or count with a number. If they never
+match, the save fails and the message says so.
 
 ## Duplicating a record
 

@@ -705,6 +705,13 @@ export interface SourceContext {
   tenant: Tenant | null
   /** The panel's `timeZone` for this visitor, or the server's: whose days a date range's are. See daysIn(). */
   timeZone?: string
+  /**
+   * On the update of a resource with a `version`: what that column held in
+   * the record the save was checked against, as find answered it. An update
+   * that writes only where it still holds it, and throws RecordChangedError
+   * where no row did, leaves no moment for two saves to both pass.
+   */
+  version?: unknown
 }
 
 /**
@@ -3350,6 +3357,19 @@ export interface ParseOptions {
  */
 export class WrittenError extends Error {
   override name = 'WrittenError'
+}
+
+/**
+ * Thrown from the update of a resource with a `version`: nothing was written,
+ * since the record no longer held context.version. The save is refused as one
+ * of a record someone else changed, and what was typed is kept.
+ */
+export class RecordChangedError extends Error {
+  override name = 'RecordChangedError'
+
+  constructor(message = 'The record changed since it was read') {
+    super(message)
+  }
 }
 
 /**

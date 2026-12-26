@@ -131,8 +131,9 @@ form: z.object({
 - A row just [added to a list](#rows-of-the-same-fields) starts on its own
   defaults, and so do a block, an action's input, a form in a sheet and a
   [blueprint's](/guides/blueprints/) form that creates.
-- A list the form requires, `.min(1)`, starts with as many rows as it wants. One
-  required under a condition does when the condition holds as the form opens.
+- A list the form requires, `.min(1)`, opens with as many rows as it wants, and
+  so does an edit of a record that has none. One required under a condition gets
+  them when the condition comes to hold.
 - An edit shows the record, never a default. A
   [duplicate](#duplicating-a-record) starts on one only in the fields `except`
   leaves out.

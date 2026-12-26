@@ -27,7 +27,7 @@ import { decimalsOf, shifted } from './money.js'
 import type { UploadScope, UploadSlot, UploadWords } from './uploading.js'
 import type { Messages } from './admin/messages.js'
 import { dayIn, here, instantOf } from './dates.js'
-import type { Condition, Derivation, Facts, Read, Situation } from './conditions.js'
+import type { Condition, Derivation, Facts, Situation } from './conditions.js'
 import { fieldsRead, holds, inBlock, renamed, resolved, settle, slugify } from './conditions.js'
 import type { BlueprintParts } from './forms/brand.js'
 import type { Storage } from './uploads.js'
@@ -549,6 +549,8 @@ export interface Field {
    * the record had is saved with it, and a new one without.
    */
   rowKey?: string
+  /** How many rows a list wants when it is required, its `.min()`: one with none opens with these. */
+  rows?: number
   /** What one row of a list, lines or keyvalue field is called: 'Price' for 'Prices', which is guessed from the label. */
   singular?: string
   /**
@@ -2459,12 +2461,11 @@ function said(property: JsonSchema): unknown {
 }
 
 /**
- * What a new form starts with: the schema's defaults, z.boolean().default(true),
- * and for a list that wants rows, as many as it wants. Read as the form is
- * drawn, so a default that is a function - today - is of then. A write-only
+ * What a new form starts with: the schema's defaults, z.boolean().default(true).
+ * Read as the form is drawn, so a default that is a function - today - is of then. A write-only
  * field and an upload start empty, and an object that may be absent starts
- * absent unless it has a default of its own. The fields are the form's as
- * `rowsStarted` left them.
+ * absent unless it has a default of its own. The rows a list wants are the
+ * field's, not among these: see `rowsStarted`.
  */
 export function startsOf(schema: FormSchema, fields: Field[]): Record<string, unknown> {
   return startsIn(describe(schema), fields)
@@ -2475,8 +2476,7 @@ function startsIn(json: JsonSchema | null, fields: Field[]): Record<string, unkn
 
   if (!properties) return {}
 
-  const wanted: [Field, number][] = []
-  const starts: Record<string, unknown> = Object.fromEntries(
+  return Object.fromEntries(
     fields.flatMap((field): [string, unknown][] => {
       if (field.writeOnly || field.type === 'secret' || uploads(field)) return []
 
@@ -2490,11 +2490,7 @@ function startsIn(json: JsonSchema | null, fields: Field[]): Record<string, unkn
       const whole = group ? (said(property) as Record<string, unknown> | null | undefined)?.[part] : undefined
       const value = whole ?? (own && !group?.optional ? said(own) : undefined)
 
-      if (value === undefined || value === null) {
-        if (field.type === 'list') wanted.push([field, typeOf(property).minItems ?? 0])
-
-        return []
-      }
+      if (value === undefined || value === null) return []
 
       // A relation starts only on a row the visitor is offered.
       if (field.relation && field.options) {
@@ -2507,24 +2503,11 @@ function startsIn(json: JsonSchema | null, fields: Field[]): Record<string, unkn
       return [[field.name, value]]
     }),
   )
-  // A list required only sometimes is asked once the rest has started: its condition may read any of it.
-  const read: Read = (name) => {
-    const value = starts[name]
-
-    return typeof value === 'boolean' ? value : value === undefined || value === null ? '' : String(value)
-  }
-  const situation: Situation = { editing: false, facts: {} }
-
-  for (const [field, rows] of wanted) {
-    if (rows > 0 && (field.required || (field.requiredWhen && holds(field.requiredWhen, read, situation))))
-      starts[field.name] = Array.from({ length: rows }, () => ({ ...field.blocks![0]!.start }))
-  }
-
-  return starts
 }
 
 /**
- * The fields with what a row or block just added starts with, on an edit too.
+ * The fields with what a row or block just added starts with, and how many rows
+ * a list wants, on an edit too.
  * Read twice, and a default that differs is left to the save: one id made
  * here would be every added row's.
  */
@@ -2551,9 +2534,12 @@ export function rowsStarted(schema: FormSchema, fields: Field[]): Field[] {
       return Object.keys(start).length > 0 ? { ...block, start } : block
     })
 
-    return blocks.every((block, index) => block === field.blocks![index])
+    const property = field.type === 'list' ? describe(schema)?.properties?.[field.name] : undefined
+    const rows = property ? (typeOf(property).minItems ?? 0) : 0
+
+    return rows === 0 && blocks.every((block, index) => block === field.blocks![index])
       ? field
-      : carrying(field, { ...field, blocks })
+      : carrying(field, { ...field, blocks, ...(rows > 0 ? { rows } : {}) })
   })
 }
 

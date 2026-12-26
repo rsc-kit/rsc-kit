@@ -63,17 +63,35 @@ export function BlocksField({
   // A kind the app no longer offers has no fields to draw; it is left out,
   // and saving drops it.
   const retired = saved.filter((item) => !kinds.some((kind) => kind.name === item.type)).length
-  const [items, setItems] = useState<Item[]>(() =>
-    saved
+  // One that has to hold something opens with the rows it wants, to fill in.
+  const wanted = (): Item[] =>
+    list && field.required
+      ? Array.from({ length: field.rows ?? 0 }, (_, index) => ({
+          key: `${prefix}-first-${index}`,
+          type: kinds[0]!.name,
+          data: { ...kinds[0]!.start },
+        }))
+      : []
+  const [items, setItems] = useState<Item[]>(() => {
+    const held = saved
       .filter((item) => kinds.some((kind) => kind.name === item.type))
       .map((item, index) => ({
         key: `${prefix}-${index}`,
         type: item.type,
         data: item.data ?? {},
         ...(typeof item.from === 'number' ? { from: item.from } : {}),
-      })),
-  )
+      }))
+
+    return held.length > 0 ? held : wanted()
+  })
   const [made, setMade] = useState(0)
+  const [asked, setAsked] = useState(field.required)
+
+  // A condition can ask for it later, once the form is open.
+  if (asked !== field.required) {
+    setAsked(field.required)
+    if (field.required && items.length === 0) setItems(wanted())
+  }
 
   // In a transition: a new block may hold a control whose code has not
   // loaded yet, and the block then appears once it has, rather than the

@@ -1032,6 +1032,8 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   afterSave: AfterSave<Row>
   /** The heading it is under in the sidebar. */
   group?: string
+  /** Listed in the sidebar and on the dashboard - see ResourceDefinition.nav. */
+  nav: boolean
   /** The locale its numbers and dates are written in, where a column does not say its own. */
   locale?: string
 }
@@ -1205,6 +1207,12 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
   afterSave?: AfterSave<Row>
   /** The heading it is under in the sidebar, with every resource and link that says the same: 'Catalogue'. */
   group?: string
+  /**
+   * False leaves it out of the sidebar and off the dashboard: records reached
+   * from another's page, a product's prices. Its pages are there as before,
+   * so it hides nothing - `can` and the panel's authorize do that.
+   */
+  nav?: boolean
   /**
    * The locale its money and date columns, and its dashboard count, are
    * written in: 'de-DE'. A column's .locale() says its own. 'en' unless said.
@@ -1657,6 +1665,7 @@ export function defineResource<Row>() {
       quickCreate: definition.quickCreate ?? false,
       afterSave: afterSave ?? 'list',
       ...(definition.group ? { group: definition.group } : {}),
+      nav: definition.nav ?? true,
       ...(definition.locale ? { locale: definition.locale } : {}),
     }
   }

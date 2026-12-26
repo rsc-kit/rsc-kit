@@ -261,6 +261,11 @@ const FACTS: Fact[] = [
     guide: /`can` hides the link and nothing else/,
   },
   {
+    fact: 'nav: false on a press resource leaves it out of the sidebar and the dashboard, its pages still there',
+    recipe: /nav: false,\s+\/\/ out of the sidebar and the dashboard/,
+    guide: /`nav: false` leaves the resource out of the sidebar and off the\s+dashboard/,
+  },
+  {
     fact: 'group puts resources and links under a heading in the sidebar',
     recipe: /group: 'Catalogue'/,
     guide: /`group` puts a resource under a heading/,

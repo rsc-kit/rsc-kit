@@ -1180,13 +1180,15 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   function navOf(listed: Resource[], shown: PanelLink[], base: string, messages: Messages): NavItem[] {
     return [
       { href: base, label: messages.dashboard, kind: 'dashboard', exact: true },
-      ...listed.map((resource): NavItem => ({
-        href: to(base, resource.name),
-        label: resource.label,
-        kind: own.has(resource.name) ? 'resource' : 'installed',
-        ...iconOf(resource),
-        ...(resource.group ? { group: resource.group } : {}),
-      })),
+      ...listed
+        .filter(({ nav }) => nav)
+        .map((resource): NavItem => ({
+          href: to(base, resource.name),
+          label: resource.label,
+          kind: own.has(resource.name) ? 'resource' : 'installed',
+          ...iconOf(resource),
+          ...(resource.group ? { group: resource.group } : {}),
+        })),
       ...shown.map((link): NavItem => ({
         href: hrefOf(base, link),
         label: link.label,
@@ -1363,24 +1365,26 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     const context = await enter(base)
     const messages = await words(base)
     const counts = await Promise.all(
-      (await available(base, context)).map(async (resource) => {
-        // An installed plugin is somebody else's server: one that is down
-        // leaves its card blank, not the dashboard broken.
-        const total = await countOf(resource.source, context).catch((error: unknown) => {
-          console.error(`[press] counting ${resource.name} failed`, error)
+      (await available(base, context))
+        .filter(({ nav }) => nav)
+        .map(async (resource) => {
+          // An installed plugin is somebody else's server: one that is down
+          // leaves its card blank, not the dashboard broken.
+          const total = await countOf(resource.source, context).catch((error: unknown) => {
+            console.error(`[press] counting ${resource.name} failed`, error)
 
-          return null
-        })
+            return null
+          })
 
-        return {
-          name: resource.name,
-          label: resource.label,
-          href: to(base, resource.name),
-          total,
-          locale: resource.locale ?? messages.locale,
-          ...iconOf(resource),
-        }
-      }),
+          return {
+            name: resource.name,
+            label: resource.label,
+            href: to(base, resource.name),
+            total,
+            locale: resource.locale ?? messages.locale,
+            ...iconOf(resource),
+          }
+        }),
     )
 
     return (

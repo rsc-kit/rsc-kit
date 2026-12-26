@@ -604,3 +604,21 @@ export const products = defineResource<Product>()({
 The resources with no group come first, under the panel's title, and the
 headings follow in the order they first appear in `resources`. A
 [link of your own](/guides/admin/#pages-of-your-own) takes a `group` too.
+
+### Out of the sidebar
+
+Some records are only ever reached from another's page: a product's prices, an
+order's refunds. `nav: false` leaves the resource out of the sidebar and off the
+dashboard:
+
+```ts
+export const prices = defineResource<Price>()({
+  name: 'prices',
+  nav: false,
+  // ...
+})
+```
+
+Its pages are still there, for a [related list](/guides/admin/records/#the-records-that-name-it)
+or a link of yours to open. It hides nothing: say who may see them with
+[`can` or `authorize`](/guides/admin/records/#permission-for-one-record).

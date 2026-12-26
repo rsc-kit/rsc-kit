@@ -3299,6 +3299,7 @@ export const products = defineResource<Product>()({
   // col.money('price').currency('EUR') - 'USD' unless said; col.x(...).locale('en-GB') overrides
   // col.money('amount').currency((row) => row.currency).minorUnits() - each row's currency, stored in cents
   // group: 'Catalogue',               // a heading in the sidebar; links in nav take group too
+  // nav: false,                       // out of the sidebar and the dashboard: reached from a related list. Its pages stay; not access control
   // afterSave: 'edit',                // or (row, { created }) => 'prices/new?product=' + row.id; the list unless said
   filters: ['status'],                 // or { key, type: 'relation' | 'text' | 'dateRange' } - see FILTERS
   form: z.object({ name: z.string().min(2), price: z.number().positive(), status: z.enum(['draft', 'active']), featured: z.boolean() }),

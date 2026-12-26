@@ -20,6 +20,11 @@ to a framework is one line and there is no per-framework module.
 
 - Client components use `"use client"`, server actions `"use server"`
 - Route guards are a colocated `middleware.ts`
+- Nothing application-specific, in any package: a feature is something many
+  apps would use. One app's need goes in that app or a plugin, on a generic hook
+- What an app without a panel could use goes in core with its own entry point,
+  and press imports it (the rate limiter, `fetchPublic`); press keeps what is
+  about panels
 - The engine publishes compiled `dist/`, never TypeScript — see the section below
 
 ## Testing

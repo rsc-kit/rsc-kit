@@ -1,0 +1,101 @@
+---
+title: Fetching a given url
+description: Fetching an address a visitor typed without letting it reach your own network.
+sidebar:
+  order: 14
+---
+
+Copying a picture from a pasted url, calling a customer's webhook and reading a
+feed all have your server fetch an address somebody else chose. With a plain
+`fetch()` they can choose one only your server can reach: a database's admin
+page, or the cloud provider's credentials at `169.254.169.254`.
+
+Use `fetchPublic` for those:
+
+```ts title="src/server/pictures.ts"
+'use server'
+
+import { FetchPublicError, fetchPublic } from '@rsc-kit/core/fetch-public'
+import { refuse } from '@rsc-kit/core/action'
+import { z } from 'zod'
+import { client } from '../lib/action-client'
+import { savePicture } from '../lib/pictures'
+
+export const copyPicture = client.input(z.object({ url: z.url() })).handler(async ({ input }) => {
+  const response = await fetchPublic(input.url, { maxBytes: 2_000_000 }).catch((error) => {
+    if (error instanceof FetchPublicError) refuse('That picture could not be copied.')
+
+    throw error
+  })
+
+  if (!response.ok) refuse('That picture could not be copied.')
+
+  await savePicture(await response.bytes())
+})
+```
+
+It takes `https` urls with a host name, and checks the address the connection is
+about to use. A name such as `inside.example` that leads to `10.0.0.5` is
+refused, and so is one that answers with a public address first and a private
+one a moment later. Each redirect is checked the same way.
+
+The answer is a `Response` that has already been read whole.
+
+:::caution
+The `content-type` is only what the other server said. Check the bytes
+themselves before you keep a file as a picture.
+:::
+
+## Limits
+
+| Option | What it does | Unless said |
+| --- | --- | --- |
+| `maxBytes` | The most the answer may be. Past it, the request is stopped. | 5 MB |
+| `timeout` | How long it may take in milliseconds, the lookup, redirects and body included. | 10 seconds |
+| `redirects` | How many redirects to follow. `0` refuses one. | 5 |
+| `signal` | Stops it early, as with `fetch`. | |
+| `allow` | Which urls may be fetched: see below. | public ones |
+
+`method`, `headers` and `body` are as in `fetch`, with a string or bytes for the
+body. Only a `GET` or `HEAD` follows a redirect, and `authorization` and
+`cookie` headers aren't sent on to another host.
+
+## Your own places
+
+`allow` decides per url. Return `true` for a place you vouch for, wherever its
+name leads, and `'public'` for the usual checks:
+
+```ts
+await fetchPublic(url, {
+  allow: (url) => url.hostname === 'plugins.corp.example' || 'public',
+})
+```
+
+To fetch from one host and nowhere else, return `false` for the rest:
+
+```ts
+await fetchPublic(url, {
+  allow: (url) => url.hostname === 'images.example.com' && 'public',
+})
+```
+
+## When it refuses
+
+A refusal throws a `FetchPublicError`, whose `code` says why:
+
+- `address`: not a url it may fetch, or a name that leads to a private address
+- `redirect`: too many redirects, or one in answer to a `POST`
+- `size`: more than `maxBytes`
+- `encoding`: a compressed answer, which it doesn't ask for
+
+Its message names the host, so keep it for your log. Telling a visitor which
+names exist on your network is what they were after. Running out of time throws
+a `TimeoutError`, and a name that doesn't exist throws the error `fetch` would.
+
+## On Cloudflare Workers
+
+A deployed Worker's own `fetch`
+[refuses private addresses](https://developers.cloudflare.com/workers/runtime-apis/fetch/),
+so there `fetchPublic` checks the url and the limits, and Cloudflare checks where
+it leads. Such a refusal comes back as Cloudflare's own error answer, a `530`,
+rather than a `FetchPublicError`, so check `response.ok`.

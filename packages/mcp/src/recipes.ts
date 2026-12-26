@@ -1321,6 +1321,18 @@ layout or data read runs, so a dynamic /[team] route does not run its guard
 for /favicon.ico. A route.ts still answers such a request - an image endpoint
 is a route, not a page - and a navigation or fetch() gets the page as always.
 
+**Fetching a url somebody gave** (a picture to copy, a webhook to call, a feed): NEVER fetch() it - it
+can lead into the server's own network, and a name checked first can answer differently after. Use
+import { fetchPublic, FetchPublicError } from '@rsc-kit/core/fetch-public':
+  const response = await fetchPublic(input.url, { maxBytes: 2_000_000 })   // a Response, read whole
+https to a name only, its address checked by the lookup the connection makes (Bun, Node; a Worker's
+platform refuses private ones itself), each redirect checked again. Options: method, headers, body,
+maxBytes (5 MB), timeout (10 s, the lookup and body included), redirects (5; 0 refuses), signal, allow.
+allow: (url) => url.hostname === 'plugins.corp.example' || 'public' - true vouches for a place wherever it leads,
+'public' keeps the checks. A refusal throws FetchPublicError with code 'address' | 'redirect' | 'size' |
+'encoding'; too slow is a TimeoutError. The content-type is only what the sender said: check the bytes.
+A press panel's installs.allow is this rule.
+
 **Signing in**: rsc-kit has NO LOGIN OF ITS OWN - bring a library. Sign-in is
 a <Form> posting to a public server action, never a client fetch, and needs no
 CSRF token (a cross-site POST is refused by Sec-Fetch-Site).

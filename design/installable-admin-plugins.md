@@ -61,7 +61,7 @@ response.
 | A plugin reads what it was not granted | It is sent only its own resources' calls, and events and relation lookups for resources its scopes name. A relation to a host resource without `read:` is refused at validation. |
 | A manifest asks for a permission the panel does not understand | Unknown fields are refused. A field ignored is a permission the person reviewing did not see. |
 | A manifest changes between review and install | The digest is compared at install. It is also re-validated on every request; an installation that stopped validating is skipped and logged. |
-| SSRF: a manifest url or endpoint aimed at the panel's network | `allow(url)` defaults to `publicHttps`: https, a name, not localhost, not an IP literal, not `.local` / `.internal`. No redirects are followed. The endpoint must share the manifest's origin. |
+| SSRF: a manifest url or endpoint aimed at the panel's network | `allow(url)` defaults to core's `fetchPublic` rules, which also check where the name leads as the connection looks it up: https, a name, not localhost, not an IP literal, not `.local` / `.internal`. No redirects are followed. The endpoint must share the manifest's origin. |
 | A slow or huge plugin | Timeouts on every call (10s, 3s for events), size caps (256 KB manifest, 5 MB answers). A dashboard count from a plugin that is down shows "—", not an error page. |
 | ReDoS through a form's `pattern` | Patterns are never run on the server; they reach the browser as a hint, and the plugin enforces its own rules with a 422. |
 | A forged call to the plugin | HMAC over timestamp and body, constant-time compare, an empty secret refused, a stale timestamp refused. |

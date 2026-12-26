@@ -117,6 +117,7 @@ export const products = defineResource<Product>()({
   filters: ['status'],
   form,
   fields: {
+    price: { type: 'money', currency: 'USD' },
     categoryId: { relation: 'categories' },
     // Conditions on other fields, applied as the visitor types and again on save.
     description: {

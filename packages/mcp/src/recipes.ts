@@ -3282,6 +3282,7 @@ export const products = defineResource<Product>()({
   filters: ['status'],                 // or { key, type: 'relation' | 'text' | 'dateRange' } - see FILTERS
   form: z.object({ name: z.string().min(2), price: z.number().positive(), status: z.enum(['draft', 'active']), featured: z.boolean() }),
   fields: { description: { type: 'textarea', description: 'Help text' } },
+  // fields: { amount: { type: 'money', currency: 'USD' | { field: 'currency' }, minorUnits: true } } - 12.34 typed, 1234 saved; schema limits in cents; NEVER convert cents in the source
   perPage: 10,
 })
 \`\`\`

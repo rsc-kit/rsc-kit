@@ -56,13 +56,15 @@ fields: {
 
 | Key | What it does |
 | --- | --- |
-| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `date`, `datetime`, `file`, `image`, `blocks`, `list`, `custom` or `secret`. |
+| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `date`, `datetime`, `file`, `image`, `blocks`, `list`, `money`, `custom` or `secret`. |
 | `label` | The field's label, when the humanized name is not the word. |
 | `description` | Help under the field. |
 | `required` | Required, for a schema that cannot say so, or a condition: required only while it holds. |
 | `options` | A select's choices, each one optionally offered under a condition. See [below](#choices-that-read-as-words). |
 | `relation`, `where` | Another resource, offered as a select, and narrowed by the form's other fields. See [Relations](#relations). |
 | `storage`, `accept`, `maxSize` | An upload. See [Files and images](/guides/admin/uploads/). |
+| `currency`, `minorUnits` | A `money` field's currency, and whether it is stored in cents. See [Money](#money). |
+| `step` | What a `number` or `money` field goes up by, or `'any'`. |
 | `writeOnly` | A password, a token: saved, never told to a plugin, and never sent back to the edit form. See [below](#fields-that-are-only-written). A schema says the same with `.meta({ writeOnly: true })`. |
 | `type: 'secret'` | A credential: an API key, a signing secret, an SMTP password. Write-only, drawn as a password with Set or Not set and a Clear. See [Secret fields](#secret-fields). |
 | `component`, `layout` | A field you draw yourself. See [below](#a-field-you-draw-yourself). |
@@ -85,6 +87,36 @@ editors work in. Cloudflare Workers have no `TZ` and are always in UTC.
 
 A `date` is a day, not an instant, and shows the day it says, in any zone.
 A table's date column shows an instant on its day in `TZ` too.
+
+## Money
+
+A `money` field is an amount beside its currency. Give it a code, or the
+form's field that holds one, and the field follows it as the visitor picks:
+
+```ts
+form: z.object({
+  currency: z.enum(['usd', 'eur', 'jpy']),
+  unitAmount: z.number().int('No finer than a cent').min(50),
+}),
+fields: {
+  unitAmount: { type: 'money', currency: { field: 'currency' }, minorUnits: true },
+},
+```
+
+`minorUnits: true` is for an amount stored as Stripe keeps it, in the
+currency's smallest unit. The visitor types `12.34` and `1234` is saved; in
+yen, which has no smaller unit, `1200` is saved as `1200`. The schema is of
+what is saved, so `.min(50)` above is 50 cents, and the browser asks for at
+least `0.5`. Leave `minorUnits` out for an amount stored as it is written.
+
+A currency field that is `disabled` on an edit is read from the record, so the
+amount is saved in the currency the record already has.
+
+The field takes as many decimals as the currency has. For a price finer than
+that, such as $0.002 a request, say `step: 'any'` and leave `.int()` off the schema.
+
+A table shows the same amounts with
+[`col.money`](/guides/admin/tables/#money-in-each-rows-own-currency).
 
 
 ## Sections

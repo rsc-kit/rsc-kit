@@ -161,6 +161,11 @@ const FACTS: Fact[] = [
     guide: /### Money in each row's own currency/,
   },
   {
+    fact: 'a money form field is typed as written and saved in minor units, its currency fixed or read from another field',
+    recipe: /type: 'money', currency: 'USD' \| \{ field: 'currency' \}, minorUnits: true/,
+    guide: /The visitor types `12\.34` and `1234` is saved/,
+  },
+  {
     fact: "a resource's afterSave says where a save goes: the list, the record, or a function of the saved row",
     recipe: /afterSave: 'edit'/,
     guide: /Say another place with `afterSave`/,

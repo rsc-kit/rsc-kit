@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Plus } from 'lucide-react'
 import type { Field as FieldSpec, Option } from '../resource.js'
 import { Button } from './components/ui/button.js'
@@ -50,6 +50,9 @@ function SingleControl({
     : field.required
       ? null
       : ''
+  const shape = options.map((option) => option.value).join('\u0000')
+  // What it starts on is read once each time it is made: a default is not to change after.
+  const start = useMemo(() => offered, [shape])
   const picks = (option: Option) => {
     chosen.current = option.value
     setCreated((before) => [...before, option])
@@ -58,10 +61,10 @@ function SingleControl({
   return (
     <Creatable field={field} trigger={trigger} onCreated={picks}>
       <Select
-        key={options.map((option) => option.value).join('\u0000')}
+        key={shape}
         name={field.name}
         items={options}
-        defaultValue={offered}
+        defaultValue={start}
         required={field.required}
         onValueChange={(next) => {
           chosen.current = next === null || next === undefined ? '' : String(next)
@@ -107,6 +110,9 @@ function MultipleControl({
   const chosen = useRef(saved)
   const offered = chosen.current.filter((pick) => options.some((option) => option.value === pick))
   const labelOf = (pick: string) => options.find((option) => option.value === pick)?.label ?? pick
+  const shape = options.map((option) => option.value).join('\u0000')
+  // What it starts on is read once each time it is made: a default is not to change after.
+  const start = useMemo(() => offered, [shape])
   const picks = (option: Option) => {
     chosen.current = [...chosen.current, option.value]
     setCreated((before) => [...before, option])
@@ -115,11 +121,11 @@ function MultipleControl({
   return (
     <Creatable field={field} trigger={trigger} onCreated={picks}>
       <Select
-        key={options.map((option) => option.value).join('\u0000')}
+        key={shape}
         multiple
         name={field.name}
         items={options}
-        defaultValue={offered}
+        defaultValue={start}
         required={field.required}
         onValueChange={(next) => {
           chosen.current = Array.isArray(next) ? next.map(String) : []

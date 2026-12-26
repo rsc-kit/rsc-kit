@@ -211,7 +211,7 @@ describe('a file field in a block', () => {
     const ok = await parse(
       target,
       form([
-        ['body.0.type', 'picture'],
+        ['body.0.$type', 'picture'],
         ['body.0.image', png('a.png')],
         ['body.0.caption', 'Dawn'],
       ]),
@@ -226,7 +226,7 @@ describe('a file field in a block', () => {
     const refused = await parse(
       target,
       form([
-        ['body.0.type', 'picture'],
+        ['body.0.$type', 'picture'],
         ['body.0.image', png('b.png')],
         ['body.0.caption', 'D'],
       ]),
@@ -242,10 +242,10 @@ describe('a file field in a block', () => {
     const parsed = await parse(
       target,
       form([
-        ['body.0.type', 'picture'],
+        ['body.0.$type', 'picture'],
         ['body.0.image', png('new.png')],
         ['body.0.caption', 'New'],
-        ['body.1.type', 'picture'],
+        ['body.1.$type', 'picture'],
         ['body.1.image', empty()],
         ['body.1.image', 'https://cdn.test/old.png'],
         ['body.1.caption', 'Old'],

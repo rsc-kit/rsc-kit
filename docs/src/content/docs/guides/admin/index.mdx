@@ -114,6 +114,7 @@ export const panel = definePanel({
 | `authorize`, `user`, `signOut` | Who may use it. See [Users and tenants](/guides/admin/tenants/). |
 | `tenancy` | Whose records it shows. See [Users and tenants](/guides/admin/tenants/#tenants). |
 | `plugins`, `installs` | See [Plugins](/guides/admin-plugins/). |
+| `header` | A component of yours at the end of the header. See [In the header](#in-the-header). |
 | `modeToggle` | The light and dark menu in the header. On unless `false`. |
 | `unsavedChanges` | Asks before a link, signing out, switching tenant or closing the tab loses what was typed in a record's form. On unless `false`. |
 | `facts` | What its forms' conditions may read besides the fields: `facts: ({ tenant }) => ({ mode: tenant?.mode })`. See [What the server knows](/guides/blueprints/#what-the-server-knows). |
@@ -229,6 +230,35 @@ visitor `authorize` refuses sees none. A named folder wins over
 An `href` that does not start with `/` is under the panel - at the visitor's
 team in a panel under `/[team]/admin`. One starting with `/`, or a full url, is
 used as written: `{ label: 'Help', href: 'https://help.example.com' }`.
+
+## In the header
+
+`header` is a component of yours at the end of the header, on every page: a
+live and test switch, a help button.
+
+```tsx title="src/admin/panel.tsx"
+export const panel = definePanel({
+  // ...
+  header: ModeSwitch,
+})
+```
+
+```tsx title="src/admin/mode-switch.tsx"
+import type { Tenant } from '@rsc-kit/press'
+
+export async function ModeSwitch({ tenant }: { tenant: Tenant | null }) {
+  const mode = await currentMode()
+
+  return (
+    <form action={switchMode}>
+      <button>{mode === 'test' ? 'Test mode' : 'Live'}</button>
+    </form>
+  )
+}
+```
+
+It runs on the server, for a visitor who may use the panel, with the tenant
+they are in. It streams in, so it may read the request without holding the page.
 
 `group` puts a link under a [heading](/guides/admin/tables/#headings), and
 `can` says who sees it, asked as a resource's

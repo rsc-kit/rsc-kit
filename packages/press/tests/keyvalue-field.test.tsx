@@ -81,7 +81,7 @@ describe('a keyvalue field', () => {
     const row = (value: string) => {
       const form = post([['size', value]], 'lines.0.extra')
 
-      form.append('lines.0.type', target.fields[0]!.blocks![0]!.name)
+      form.append('lines.0.$type', target.fields[0]!.blocks![0]!.name)
 
       return form
     }

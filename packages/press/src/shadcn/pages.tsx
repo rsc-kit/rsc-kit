@@ -101,7 +101,7 @@ export function Bare({ children, ...props }: BareProps) {
  * breadcrumbs, the page. Its client components - the table, the fields,
  * the mode switch - read the panel's words from the PressMessages around it.
  */
-export function Shell({ title, brand, nav, user, crumbs, modeToggle, messages, children }: ShellProps) {
+export function Shell({ title, brand, nav, user, crumbs, header, modeToggle, messages, children }: ShellProps) {
   return (
     <PressMessages messages={messages}>
       <InlineCode modeToggle={modeToggle}>
@@ -125,7 +125,10 @@ export function Shell({ title, brand, nav, user, crumbs, modeToggle, messages, c
                 <SidebarTrigger className="-ml-1" />
                 <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-center" />
                 {crumbs}
-                <div className="ml-auto">{modeToggle && <ModeToggle />}</div>
+                <div className="ml-auto flex items-center gap-2">
+                  {header}
+                  {modeToggle && <ModeToggle />}
+                </div>
               </header>
               <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">{children}</main>
             </SidebarInset>

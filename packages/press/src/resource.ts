@@ -189,6 +189,7 @@ export type FieldType =
   | 'secret'
   | 'money'
   | 'keyvalue'
+  | 'lines'
 
 /**
  * What a custom field's component is given. Its value is any JSON - an
@@ -495,6 +496,11 @@ export interface Field {
    * what was done, for the form's save.
    */
   layout?: 'full'
+  /**
+   * What tells a list's rows apart: a property of each, never drawn. A row
+   * the record had is saved with it, and a new one without.
+   */
+  rowKey?: string
   /**
    * A money field's currency: a code, or the form's field that holds one -
    * { field: 'currency' }. Read as the visitor changes it.
@@ -1596,6 +1602,7 @@ export type FieldOverride = Partial<
     | 'from'
     | 'writeOnly'
     | 'unique'
+    | 'rowKey'
     | 'multiple'
     | 'component'
     | 'layout'
@@ -1899,14 +1906,14 @@ function constraintsOf(type: FieldType, json: JsonSchema, integer: boolean): Par
     if (type === 'number') out.step = integer ? 1 : 'any'
   }
 
-  if (type === 'text' || type === 'textarea' || type === 'email') {
+  if (type === 'text' || type === 'textarea' || type === 'email' || type === 'lines') {
     if (json.minLength !== undefined) out.minLength = json.minLength
     if (json.maxLength !== undefined) out.maxLength = json.maxLength
   }
 
   // Only plain text: an email's or a date's pattern is the library's own
   // spelling of the format, which type="email" and type="date" already check.
-  if (type === 'text') {
+  if (type === 'text' || type === 'lines') {
     const pattern = patternOf(json.pattern)
 
     if (pattern) out.pattern = pattern
@@ -2153,7 +2160,9 @@ function fieldsAs(json: JsonSchema | null, overrides: Overrides, vendor: string)
                     ? 'list'
                     : isRecord(inner)
                       ? 'keyvalue'
-                      : 'text'
+                      : item?.type === 'string'
+                        ? 'lines'
+                        : 'text'
 
     const numeric = types.includes('number') || types.includes('integer')
     // required_if:type,business: shown for a business, and required then.
@@ -2181,12 +2190,13 @@ function fieldsAs(json: JsonSchema | null, overrides: Overrides, vendor: string)
           label: humanize(override?.relation ? name.replace(/_?[iI]d$/, '') : name),
           type,
           // Several picks are required only where the schema wants at least one: an empty array is an answer.
-          // So is an object with no pairs.
-          required: multiple
-            ? (inner.minItems ?? 0) > 0
-            : final === 'keyvalue'
-              ? false
-              : (required.has(name) || conditional?.required === true) && !nullable,
+          // So is an object with no pairs, and a list of text with none.
+          required:
+            multiple || final === 'lines'
+              ? (inner.minItems ?? 0) > 0
+              : final === 'keyvalue'
+                ? false
+                : (required.has(name) || conditional?.required === true) && !nullable,
           ...(multiple ? { multiple: true } : {}),
           ...(visible ? { visible } : {}),
           ...(nullable ? { nullable: true } : {}),
@@ -2194,7 +2204,7 @@ function fieldsAs(json: JsonSchema | null, overrides: Overrides, vendor: string)
           ...(options ? { options } : {}),
           ...(numeric && final === 'select' ? { numeric: true } : {}),
           // Checked for the type the field ends up as: a string made a textarea keeps its lengths, loses its pattern.
-          ...constraintsOf(final, inner, types.includes('integer')),
+          ...constraintsOf(final, final === 'lines' ? (item ?? {}) : inner, types.includes('integer')),
           ...applied(override),
         },
         override,
@@ -2307,9 +2317,25 @@ function zoned(fields: Field[]): Field[] {
  * and relations are read as a block's are. Rows do not nest.
  */
 function withRows(field: Field, item: JsonSchema | null, override: FieldOverride | undefined): Field {
-  if (field.type !== 'list') return field
+  if (field.type !== 'list') {
+    if (field.rowKey)
+      throw new Error(`[press] the field ${field.name} has a rowKey, which is for a list: z.array(z.object({...}))`)
 
-  const rows = rowFieldsOf(item, override?.fields ?? {})
+    return field
+  }
+
+  const key = field.rowKey
+  const all = rowFieldsOf(item, override?.fields ?? {})
+  const rows = all.filter((row) => row.name !== key)
+
+  if (key && item?.properties && rows.length === all.length)
+    throw new Error(
+      `[press] the list ${field.name} has rowKey '${key}', and its rows have no ${key}: say it in the schema`,
+    )
+
+  // A row just added has none yet.
+  if (key && item?.required?.includes(key))
+    throw new Error(`[press] the list ${field.name} needs its rowKey ${key} optional: a row just added has none`)
 
   if (rows.some((row) => row.type === 'list' || row.type === 'blocks')) {
     throw new Error(`[press] the list ${field.name} has a list or blocks in its rows; they do not nest`)
@@ -2515,7 +2541,7 @@ async function checkBlocks(
 
       const inner = field.blocks?.find((candidate) => candidate.name === item.type)?.fields ?? []
 
-      for (const [path, messages] of Object.entries(onCustom(inner, issuesToErrors(result.issues)))) {
+      for (const [path, messages] of Object.entries(onCustom(inner, issuesToErrors(result.issues), item.data))) {
         errors[`${field.name}.${index}${path ? `.${path}` : ''}`] = messages
       }
     }
@@ -2640,19 +2666,36 @@ async function check<Schema extends FormSchema>(
 
   return {
     ok: false,
-    errors: { ...(result.issues ? onCustom(target.fields, issuesToErrors(result.issues)) : {}), ...blocks },
+    errors: { ...(result.issues ? onCustom(target.fields, issuesToErrors(result.issues), values) : {}), ...blocks },
   }
 }
 
 /**
- * A custom or keyvalue field's refusals under its own name, a list's rows'
- * too. The schema refuses a part of the value - `content.root.props.title` -
- * and the form has one control for all of it, so the part's path goes in
- * front of its message.
+ * A custom, keyvalue or lines field's refusals under its own name, a list's
+ * rows' too. The schema refuses a part of the value - `content.root.props.title` -
+ * and the form has one place to say so for all of it, so the part's path goes
+ * in front of its message; a line's own text does, since its number is of the
+ * lines without the ones left empty.
  */
-function onCustom(fields: Field[], errors: Record<string, string[]>): Record<string, string[]> {
-  const whole = (field: Field) => field.type === 'custom' || field.type === 'keyvalue'
+function onCustom(
+  fields: Field[],
+  errors: Record<string, string[]>,
+  values: Record<string, unknown>,
+): Record<string, string[]> {
+  const whole = (field: Field) => field.type === 'custom' || field.type === 'keyvalue' || field.type === 'lines'
   const custom = fields.filter(whole).map((field) => field.name)
+  // A line's text goes in front, in a list's rows too: `lines` holds each as name, or list.name.
+  const lines = new Set(
+    fields.flatMap((field) =>
+      field.type === 'list'
+        ? field
+            .blocks![0]!.fields.filter((inner) => inner.type === 'lines')
+            .map((inner) => `${field.name}.${inner.name}`)
+        : field.type === 'lines'
+          ? [field.name]
+          : [],
+    ),
+  )
   const rows = new Map(
     fields.flatMap((field): [string, string[]][] =>
       field.type === 'list' ? [[field.name, field.blocks![0]!.fields.filter(whole).map((inner) => inner.name)]] : [],
@@ -2675,7 +2718,19 @@ function onCustom(fields: Field[], errors: Record<string, string[]>): Record<str
   for (const [path, messages] of Object.entries(errors)) {
     const owner = ownerOf(path)
     const key = owner ?? path
-    const said = owner ? messages.map((message) => `${path.slice(owner.length + 1)}: ${message}`) : messages
+    const part = path
+      .split('.')
+      .reduce<unknown>((held, name) => (held as Record<string, unknown> | null)?.[name], values)
+    const line =
+      owner !== undefined &&
+      lines.has(
+        owner
+          .split('.')
+          .filter((_, at) => at !== 1)
+          .join('.'),
+      )
+    const about = line && typeof part === 'string' ? `"${part.length > 40 ? `${part.slice(0, 40)}…` : part}"` : null
+    const said = owner ? messages.map((message) => `${about ?? path.slice(owner.length + 1)}: ${message}`) : messages
 
     out[key] = [...(out[key] ?? []), ...said]
   }
@@ -2908,8 +2963,8 @@ function unmet(
     if (off.has(field.name)) continue
 
     if (spec.type === 'blocks' || spec.type === 'list') {
-      for (let at = 0; form.has(`${field.name}.${at}.type`); at++) {
-        const kind = spec.blocks?.find((candidate) => candidate.name === String(form.get(`${field.name}.${at}.type`)))
+      for (let at = 0; form.has(`${field.name}.${at}.$type`); at++) {
+        const kind = spec.blocks?.find((candidate) => candidate.name === String(form.get(`${field.name}.${at}.$type`)))
 
         if (kind) Object.assign(refused, unmet(kind.fields, form, `${field.name}.${at}.`, words))
       }
@@ -2918,7 +2973,7 @@ function unmet(
       for (const inner of spec.type === 'list' ? spec.blocks![0]!.fields.filter((candidate) => candidate.unique) : []) {
         const seen = new Set<string>()
 
-        for (let at = 0; form.has(`${field.name}.${at}.type`); at++) {
+        for (let at = 0; form.has(`${field.name}.${at}.$type`); at++) {
           const value = String(form.get(`${field.name}.${at}.${inner.name}`) ?? '')
 
           if (value === '') continue
@@ -2956,7 +3011,7 @@ function unmet(
 /** Whether a post left a field empty, as its control would send it. */
 function missing(field: Field, form: FormData): boolean {
   if (field.type === 'toggle') return !form.has(field.name)
-  if (field.type === 'blocks' || field.type === 'list') return !form.has(`${field.name}.0.type`)
+  if (field.type === 'blocks' || field.type === 'list') return !form.has(`${field.name}.0.$type`)
 
   if (field.type === 'keyvalue') return pairsOf(field.name, form).length === 0
 

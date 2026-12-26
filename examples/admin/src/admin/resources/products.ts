@@ -51,6 +51,8 @@ const form = z.object({
     .nullable()
     .optional(),
   specs: z.array(z.object({ label: z.string().min(1, 'Name it'), value: z.string() })).optional(),
+  // A list of text: a lines field, from the schema alone.
+  highlights: z.array(z.string().max(40, 'Forty characters at most')).max(6).optional(),
   // Names and values of the editor's own: a keyvalue field, from the schema alone.
   metadata: z.record(z.string(), z.string().max(200)).optional(),
   // A list field: rows press draws itself, each with these fields.

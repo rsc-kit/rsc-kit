@@ -323,9 +323,9 @@ describe('saving one', () => {
       {
         name: 'Lamp',
         cover: 'https://cdn.test/old',
-        'body.0.type': 'hero',
+        'body.0.$type': 'hero',
         'body.0.image': token,
-        'body.1.type': 'hero',
+        'body.1.$type': 'hero',
         'body.1.image': token,
       },
       '1',

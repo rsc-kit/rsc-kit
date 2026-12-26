@@ -83,9 +83,9 @@ describe('a blocks field', () => {
       submit({
         title: 'About',
         slug: 'about',
-        'blocks.0.type': 'quote',
+        'blocks.0.$type': 'quote',
         'blocks.0.text': 'Hello',
-        'blocks.1.type': 'hero',
+        'blocks.1.$type': 'hero',
         'blocks.1.heading': 'Welcome',
         'blocks.1.wide': 'on',
         'blocks.1.columns': '3',
@@ -113,9 +113,9 @@ describe('a blocks field', () => {
       submit({
         title: 'About',
         slug: 'About Us',
-        'blocks.0.type': 'hero',
+        'blocks.0.$type': 'hero',
         'blocks.0.heading': 'Hi',
-        'blocks.1.type': 'gone',
+        'blocks.1.$type': 'gone',
       }),
     )
 

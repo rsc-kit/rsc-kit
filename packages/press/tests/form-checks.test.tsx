@@ -287,11 +287,11 @@ describe('the browser checks', () => {
     const fields = fieldsOf(order, { lines: { fields: { note: { type: 'textarea' } } } })
     const form = {
       title: 'Order',
-      'lines.0.type': 'row',
+      'lines.0.$type': 'row',
       'lines.0.sku': 'ABC',
       'lines.0.quantity': '2',
       'lines.0.note': 'ok',
-      'lines.1.type': 'row',
+      'lines.1.$type': 'row',
       'lines.1.sku': 'abc',
       'lines.1.quantity': '0',
       'lines.1.note': '',
@@ -337,7 +337,7 @@ describe('the browser checks', () => {
         ...form,
         'lines.1.sku': 'DEF',
         'lines.1.quantity': '1',
-        'lines.2.type': 'row',
+        'lines.2.$type': 'row',
         'lines.2.sku': 'GHI',
         'lines.2.quantity': '1',
         tags: ['new', 'sale'],
@@ -374,7 +374,7 @@ describe('the browser checks', () => {
 
     test('pass rows the schema passes, and an empty row field the server may still require', async () => {
       expect(await run({ ...form, 'lines.1.sku': 'DEF', 'lines.1.quantity': '3' })).toEqual({})
-      expect(await run({ title: 'Order', 'lines.0.type': 'row', 'lines.0.sku': '', 'lines.0.quantity': '' })).toEqual(
+      expect(await run({ title: 'Order', 'lines.0.$type': 'row', 'lines.0.sku': '', 'lines.0.quantity': '' })).toEqual(
         {},
       )
     })

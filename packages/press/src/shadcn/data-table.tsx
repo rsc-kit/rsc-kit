@@ -546,6 +546,7 @@ export function DataTable({
             quick={{
               title: inputting.action.label,
               submit: inputting.action.label,
+              ...(inputting.action.destructive ? { destructive: true } : {}),
               fields: inputting.action.fields ?? [],
               ...(inputting.action.start ? { start: inputting.action.start } : {}),
               action: rowActions.submit.bind(null, inputting.action.name, inputting.row),

@@ -574,6 +574,8 @@ export interface QuickCreate {
   description?: string
   /** Create category. */
   submit: string
+  /** An action that cannot be undone: its button says so. */
+  destructive?: boolean
   fields: Field[]
   /** What the form starts with: the schema's defaults. */
   start?: Record<string, unknown>

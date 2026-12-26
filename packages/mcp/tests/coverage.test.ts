@@ -1283,6 +1283,11 @@ const FACTS: Fact[] = [
     guide: /what is about to go with `confirm`/,
   },
   {
+    fact: 'a destructive press action with input is asked by its form, whose button is drawn as a destructive one',
+    recipe: /A destructive one with input is asked by its form/,
+    guide: /its form is what asks, and its button is drawn as a destructive one/,
+  },
+  {
     fact: "a press row action's describe is drawn under its sheet's title and handed to a custom field as about, and values fills its form, both per offered row",
     recipe: /describe: \(row, context\) => string is drawn under the sheet's title/,
     guide: /`describe` is drawn under the sheet's title, and `values` fill its form/,

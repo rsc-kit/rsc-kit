@@ -3530,6 +3530,7 @@ handed to a custom field as about), values: (row, context) => ({...}) fills
 its form; both asked per offered row as the table is drawn. CONFIRM: a
 destructive bulk, row or resource action may say confirm: 'Their orders go
 too.' in place of "This cannot be undone."; confirm without destructive throws.
+A destructive one with input is asked by its form, whose button is drawn destructive.
 resourceActions: [{ name, label, run: (context, input) => ..., can?, destructive?, input?, fields?, values?, description? }]
 are buttons above the table, each a form (works without JS); destructive:
 true asks in a dialog first, and the button is disabled until JS loads. With

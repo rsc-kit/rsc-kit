@@ -54,6 +54,7 @@ export function QuickCreateSheet({
                 fields={fields}
                 values={{ ...quick.start, ...values }}
                 submit={quick.submit}
+                {...(quick.destructive ? { destructive: true } : {})}
                 {...(quick.checks ? { checks: quick.checks } : {})}
                 {...(quick.summary ? { summary: quick.summary } : {})}
                 cancel=""

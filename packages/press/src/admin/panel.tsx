@@ -2818,6 +2818,9 @@ async function draw(
   if (column.format === 'text' || column.format === 'relation')
     return Array.isArray(value) ? value.join(', ') : String(value ?? '')
 
+  // Nothing to format is left to the theme, which says so in its own way. No is an answer.
+  if (column.format !== 'boolean' && (value === null || value === undefined || value === '')) return null
+
   const currency = currencyOf(column, row)
 
   return (

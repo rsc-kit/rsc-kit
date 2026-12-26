@@ -232,7 +232,12 @@ export function IndexButtons({ create, actions, messages }: IndexButtonsProps) {
     <div className="flex flex-wrap items-center gap-2 sm:justify-end">
       {offered.map((action) =>
         action.input ? (
-          <InputAction key={action.name} label={action.label} icon={action.icon} input={action.input} />
+          <InputAction
+            key={action.name}
+            label={action.label}
+            icon={action.icon}
+            input={{ ...action.input, ...(action.destructive ? { destructive: true } : {}) }}
+          />
         ) : (
           // A form each, so it runs before the page has javascript.
           <ActionButton

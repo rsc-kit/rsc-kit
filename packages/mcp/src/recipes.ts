@@ -1368,7 +1368,9 @@ CSRF token (a cross-site POST is refused by Sec-Fetch-Site).
   login: definePanel({ authorize, user, signOut }).
 
 **RATE LIMITS**: import { limiter, memoryStore, rateLimited, visitorKey, type LimitStore } from
-'@rsc-kit/core/rate-limit' - do NOT write a limiter, and do NOT install a library for one.
+'@rsc-kit/core/rate-limit' - enough for most apps, with nothing to install. An app that already has a
+limiter (Upstash, a service) keeps it: rateLimited() takes any { attempt(key) => Promise<{ allowed,
+retryAfter }> }, retryAfter in seconds, so wrap theirs and keep the 429 handling below.
   const messages = limiter({ name: 'contact', max: 5, windowMs: 60_000, store })
   export const send = open.use(rateLimited(messages)).input(schema).handler(...)
   authed.use(rateLimited(invoices, ({ ctx }) => ctx.user.id))   // count by account

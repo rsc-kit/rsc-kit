@@ -235,6 +235,15 @@ async function checkedRequest(
   })
 }
 
+/** The url an address is, refused as any other that may not be fetched when it is none. */
+function parsed(address: string | URL, base?: URL): URL {
+  try {
+    return new URL(address, base)
+  } catch {
+    throw new FetchPublicError('address', base ? `${base.host} redirected to something not a url` : 'That is not a url')
+  }
+}
+
 export async function fetchReaching(
   address: string | URL,
   options: FetchPublicOptions,
@@ -245,7 +254,7 @@ export async function fetchReaching(
   const headers = new Headers(options.headers)
   const late = AbortSignal.timeout(timeout)
   const signal = options.signal ? AbortSignal.any([options.signal, late]) : late
-  let url = new URL(address)
+  let url = parsed(address)
 
   // Asked for as it is: a small compressed answer can unpack to gigabytes.
   headers.set('accept-encoding', 'identity')
@@ -283,7 +292,7 @@ export async function fetchReaching(
       if (hop >= redirects)
         throw new FetchPublicError('redirect', `${url.host} redirected more than ${redirects} times`)
 
-      const next = new URL(location, url)
+      const next = parsed(location, url)
 
       // What was meant for one host is not another's to read.
       if (next.origin !== url.origin) for (const name of ['authorization', 'cookie']) headers.delete(name)

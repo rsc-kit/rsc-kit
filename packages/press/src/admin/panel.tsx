@@ -145,8 +145,8 @@ export interface PanelDefinition<Register extends FormSchema = FormSchema, Profi
    *
    * Asked again with a second argument about one resource - { resource,
    * operation: 'view' | 'create' | 'update' | 'delete' | 'export' } or
-   * { resource, operation: 'action', action } - before that resource's own
-   * can. One policy for every resource:
+   * { resource, operation: 'action', action }, each with the tenant it is
+   * asked in - before that resource's own can. One policy for every resource:
    *
    *     authorize: async (params, ask) => {
    *       const user = await currentUser()
@@ -863,8 +863,8 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   const allowed = cache(async (base: string) => authorize(visitAt(base).params))
   const visitor = cache(async (base: string) => ((await allowed(base)) ? contextOf(visitAt(base)) : null))
   // The panel's authorize, asked about one resource: once per question per request.
-  const asker = cache((base: string): Asker => {
-    const ask = askerOf(visitAt(base))
+  const asker = cache((base: string, tenant: Tenant | null): Asker => {
+    const ask = askerOf(visitAt(base), tenant)
     const asked = new Map<string, Promise<boolean>>()
 
     return (question) => {
@@ -877,7 +877,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   })
   // The resources this visitor may see, each permission behind authorize.
   const available = cache(async (base: string, context: SourceContext) =>
-    viewable(await resourcesFor(handle, context, asker(base)), asker(base)),
+    viewable(await resourcesFor(handle, context, asker(base, context.tenant)), asker(base, context.tenant)),
   )
   // Every resource, for a relation's choices and titles.
   const related = cache((context: SourceContext) => unguarded(handle, context))

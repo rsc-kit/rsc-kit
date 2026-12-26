@@ -151,7 +151,7 @@ test('a panel with users becomes a team: nobody signs in again, and only members
       ),
     )
   const may = (who: Headers, operation: 'view' | 'update') =>
-    as(who, () => authorize({}, { resource: 'products', operation }))
+    as(who, () => authorize({}, { resource: 'products', operation, tenant: null }))
 
   // The sessions made before the plugin still stand.
   expect(await visit(ada)).toBe('in')

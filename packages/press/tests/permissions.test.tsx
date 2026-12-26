@@ -15,6 +15,7 @@ import { sectionComponent } from '@rsc-kit/core/section'
 import { bulkRecords, deleteRecord, saveRecord } from './acting'
 import { definePanel } from '../src/admin/panel'
 import type { Authorize, PanelAsk } from '../src/admin/registry'
+import type { Tenant } from '../src/resource'
 import type { AdminTheme } from '../src/admin/theme'
 import { theme } from './theme'
 import { defineResource } from '../src/resource'
@@ -298,9 +299,33 @@ describe("the panel's authorize, asked about one resource", () => {
 
     await settle(visit(() => saveRecord('/pa-ops', 'things', '1', post({ name: 'uno' }))))
     expect(await names(source)).toEqual(['uno', 'two'])
-    expect(asked).toContainEqual({ resource: 'things', operation: 'delete' })
-    expect(asked).toContainEqual({ resource: 'things', operation: 'action', action: 'archive' })
-    expect(asked).toContainEqual({ resource: 'things', operation: 'update' })
+    expect(asked).toContainEqual({ resource: 'things', operation: 'delete', tenant: null })
+    expect(asked).toContainEqual({ resource: 'things', operation: 'action', action: 'archive', tenant: null })
+    expect(asked).toContainEqual({ resource: 'things', operation: 'update', tenant: null })
+  })
+
+  test('is told the tenant the panel is in, for a role each tenant gives', async () => {
+    const [acme, globex] = [
+      { id: 'acme', name: 'Acme' },
+      { id: 'globex', name: 'Globex' },
+    ]
+    let current: Tenant = acme!
+    const { source, resource } = things({})
+    const panel = definePanel({
+      theme,
+      path: '/pa-tenant',
+      resources: [resource],
+      tenancy: { tenants: () => [acme!, globex!], current: () => current, switch: () => {} },
+      authorize: policy((ask) => ask.tenant?.id !== 'acme' && ask.operation !== 'view'),
+    })
+    const edit = () => visit(() => panel.middleware({ resource: 'things', id: '1' }))
+    const remove = () => visit(() => deleteRecord('/pa-tenant', 'things', 'list', '1'))
+
+    await edit()
+    current = globex!
+    await expect(Promise.resolve().then(edit)).rejects.toThrow()
+    await expect(remove()).rejects.toThrow('not allowed to delete things')
+    expect(await names(source)).toEqual(['one', 'two'])
   })
 
   test('what it refuses is not drawn', async () => {

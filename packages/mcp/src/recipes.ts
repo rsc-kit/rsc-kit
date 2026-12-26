@@ -3509,7 +3509,8 @@ panel path with segments takes the url last: '/acme/admin'.
 ONE POLICY: the panel's authorize(params, ask?) is also asked about each
 resource, before its can: ask is { resource, operation: 'view' | 'create' |
 'update' | 'delete' | 'export' } or { resource, operation: 'action', action }.
-No ask is the panel itself. 'view' false hides the resource (no link, 404,
+ask.tenant is the tenant it is asked in: read the visitor's role THERE, not from
+the session. No ask is the panel itself. 'view' false hides the resource (no link, 404,
 every action on it refused); relations still show its titles. Asked once per
 question per request; an authorize ignoring ask answers the same for both.
 

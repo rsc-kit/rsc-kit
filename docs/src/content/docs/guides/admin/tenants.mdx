@@ -52,6 +52,13 @@ authorize: async (params, ask) => {
 | `'export'` | The Download button and the CSV route |
 | `'action'` | A bulk, row or resource action, named in `ask.action` |
 
+`ask.tenant` is the [tenant](#tenants) it is asked in, for a role that differs
+from one team to the next:
+
+```ts
+return !ask || may(await roleIn(ask.tenant!.id), ask)
+```
+
 It is asked first, and a resource's own [`can`](/guides/admin/tables/) after,
 so either can refuse. Each question is asked once a request. An `authorize`
 that takes no second argument answers the same for both, so nothing changes

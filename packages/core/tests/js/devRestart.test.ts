@@ -95,6 +95,29 @@ describe('the dev server starts again', () => {
     expect(server.restarts).toBe(1)
   })
 
+  // Left out, a new route.ts answered 404, and a deleted one took every page down with it.
+  test.each(['api/orders/route.ts', 'robots.ts', 'sitemap.ts', 'llms.ts', 'robots.txt', 'orders/orders.section.tsx'])(
+    'when %s appears',
+    (file) => {
+      server.emit('add', join(root, 'src/app', file))
+      expect(server.restarts).toBe(1)
+    },
+  )
+
+  test('when a route.ts goes', () => {
+    server.emit('unlink', join(root, 'src/app/api/orders/route.ts'))
+
+    expect(server.restarts).toBe(1)
+  })
+
+  test("not for a component of the app's own beside a page, or a sitemap.ts below the root", () => {
+    server.emit('add', join(root, 'src/app/orders/table.tsx'))
+    server.emit('add', join(root, 'src/app/orders/sitemap.ts'))
+    server.emit('add', join(root, 'src/lib/route-names.ts'))
+
+    expect(server.restarts).toBe(0)
+  })
+
   test('not when a page is edited', () => {
     server.emit('change', join(root, 'src/app/page.tsx'))
 

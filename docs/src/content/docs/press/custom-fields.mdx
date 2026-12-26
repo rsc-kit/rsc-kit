@@ -132,8 +132,8 @@ charged - is worked out again when the form is saved.
 ## A total as the form is filled in
 
 An order's total with tax, a shipping quote, what a plan comes to: figures the
-server works out. `summary` draws them above the form's buttons, and again as
-the visitor changes something:
+server works out. `summary` draws them beside the form, or above its
+buttons where there is no room, and again as the visitor changes something:
 
 ```tsx
 defineResource<Order>()({

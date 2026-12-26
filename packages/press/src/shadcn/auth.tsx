@@ -700,7 +700,7 @@ function PasskeysCard({
 
 export function Security({ twoFactor, passkeys, messages }: SecurityProps) {
   return (
-    <div className="grid max-w-2xl gap-6">
+    <div className="grid items-start gap-6 xl:grid-cols-2 xl:*:only:col-span-2">
       {twoFactor && <TwoFactorCard twoFactor={twoFactor} messages={messages} />}
       {passkeys && <PasskeysCard passkeys={passkeys} messages={messages} />}
     </div>
@@ -710,7 +710,7 @@ export function Security({ twoFactor, passkeys, messages }: SecurityProps) {
 /** The visitor's own name and email, and their password in a card and a form of its own. */
 export function Profile({ user, save, email, password, messages }: ProfileProps) {
   return (
-    <div className="grid max-w-2xl gap-6">
+    <div className="grid items-start gap-6 xl:grid-cols-2 xl:*:only:col-span-2">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">

@@ -10,6 +10,7 @@ import { Button } from './components/ui/button.js'
 import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from './components/ui/field.js'
 import { FieldIds, allHidden, FieldList, Unseen, useBrowserErrors, useConditions } from './fields.js'
 import { refusedIn, useMessages } from './messages.js'
+import { gridOf, SECTION } from './columns.js'
 import { Uploads } from './upload.js'
 import { FormFields } from './record-key.js'
 import { groupsOf } from './resource-form.js'
@@ -89,10 +90,10 @@ export function BlueprintForm({
                 // A section is a heading and its fields here, not a card: the
                 // page around the form decides how it looks.
                 const body = ({ section, fields: held }: (typeof groups)[number]) => (
-                  <FieldSet>
+                  <FieldSet className={SECTION}>
                     {section && <FieldLegend>{section.title}</FieldLegend>}
                     {section?.description && <FieldDescription>{section.description}</FieldDescription>}
-                    <FieldGroup className={section?.columns === 2 ? 'grid gap-x-4 sm:grid-cols-2' : undefined}>
+                    <FieldGroup className={gridOf(section?.columns)}>
                       <FieldList
                         fields={held}
                         values={shown}

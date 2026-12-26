@@ -72,6 +72,10 @@ describe('a resource with sections', () => {
     expect(() => products([{ title: 'Wide', fields: ['name'], columns: 3 as never }])).toThrow(
       "the section Wide's columns is 1 or 2",
     )
+    expect(() => products([{ title: 'Side', fields: ['name'], aside: 'yes' as never }])).toThrow(
+      "the section Side's aside is true or false",
+    )
+    expect(() => products([{ title: 'Side', fields: ['name'], aside: true }])).toThrow('every section is aside')
   })
 })
 
@@ -98,7 +102,12 @@ describe('groupsOf', () => {
 
 describe('the drawn form', () => {
   // A stream, not renderToStaticMarkup: a number field's control loads when it is first drawn.
-  const draw = async (sections?: FormSection[], values: Record<string, unknown> = {}, fields = products().fields) => {
+  const draw = async (
+    sections?: FormSection[],
+    values: Record<string, unknown> = {},
+    fields = products().fields,
+    more: Partial<FormProps> = {},
+  ) => {
     const stream = await renderToReadableStream(
       <ResourceForm
         action={async () => undefined}
@@ -107,6 +116,7 @@ describe('the drawn form', () => {
         {...(sections ? { sections } : {})}
         submit="Save"
         cancel="/admin/products"
+        {...more}
       />,
     )
 
@@ -128,8 +138,8 @@ describe('the drawn form', () => {
   test('two columns put a textarea across both', async () => {
     const html = await draw([{ title: 'Details', fields: ['name', 'description'], columns: 2 }])
 
-    expect(html).toContain('sm:grid-cols-2')
-    expect(html).toMatch(/class="sm:col-span-2"><[^>]*data-slot="field"[\s\S]*?name="description"/)
+    expect(html).toContain('@lg/section:grid-cols-2')
+    expect(html).toMatch(/class="@lg\/section:col-span-2"><[^>]*data-slot="field"[\s\S]*?name="description"/)
   })
 
   test('a section whose every field a condition hides is out of sight, its fields still there', async () => {
@@ -154,11 +164,49 @@ describe('the drawn form', () => {
     expect(card(unmet, 'Details')).not.toContain('hidden')
   })
 
+  test('fields pair up where a section is wide enough, unless it says one column', async () => {
+    const auto = '@3xl/section:grid-cols-2'
+
+    expect(await draw()).toContain(auto)
+    expect(await draw([{ title: 'All', fields: ['name', 'description', 'price', 'seoTitle', 'sku'] }])).toContain(auto)
+    expect(
+      await draw([{ title: 'All', fields: ['name', 'description', 'price', 'seoTitle', 'sku'], columns: 1 }]),
+    ).not.toContain(auto)
+  })
+
+  test('an aside section is drawn in the column beside the rest, its fields once and in the same form', async () => {
+    const html = await draw([{ title: 'Pricing', fields: ['price'], aside: true }, ...layout.slice(1)])
+    const column = html.indexOf('data-slot="form-aside"')
+
+    expect(column).toBeGreaterThan(html.indexOf('name="sku"'))
+    expect(html.indexOf('name="price"')).toBeGreaterThan(column)
+    expect(html.split('name="price"').length - 1).toBe(1)
+    expect(html.indexOf('type="submit"')).toBeGreaterThan(html.indexOf('name="price"'))
+    expect(await draw(layout)).not.toContain('data-slot="form-aside"')
+  })
+
+  test('the column takes no room while a condition hides every section in it', async () => {
+    const sections = [{ title: 'Pricing', fields: ['price'], aside: true }, ...layout.slice(1)]
+    const fields = products().fields.map((field) =>
+      field.name === 'price' ? { ...field, visible: { when: 'sku', is: 'L1' } } : field,
+    )
+    const hides = async (sku: string) =>
+      /data-slot="form-aside" class="[^"]*not-has-/.test(await draw(sections, { sku }, fields))
+
+    expect([await hides('L2'), await hides('L1')]).toEqual([true, false])
+  })
+
+  test('a form in steps has no column: an aside section is a step like the others', async () => {
+    const sections = [{ title: 'Pricing', fields: ['price'], aside: true }, ...layout.slice(1)]
+
+    expect(await draw(sections, {}, products().fields, { steps: true })).not.toContain('data-slot="form-aside"')
+  })
+
   test('without sections it is the one card it was', async () => {
     const html = await draw()
 
     expect(html).not.toContain('<details')
-    expect(html).not.toContain('sm:grid-cols-2')
+    expect(html).not.toContain('@lg/section:grid-cols-2')
   })
 })
 

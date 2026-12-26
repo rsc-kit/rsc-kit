@@ -351,5 +351,5 @@ test("a list's rows are named after its label, or as it says", async () => {
   for (const said of ['Price 1', 'Add price', 'No items yet.', 'Add line item', 'Add address'])
     expect(html).toContain(said)
   // The row's own fields are laid out as its section is.
-  expect(html.slice(html.indexOf('Price 1'))).toContain('sm:grid-cols-2')
+  expect(html.slice(html.indexOf('Price 1'))).toContain('@lg/section:grid-cols-2')
 })

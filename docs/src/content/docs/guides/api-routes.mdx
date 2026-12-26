@@ -101,12 +101,17 @@ A route runs the `middleware.ts` files above it, as a page in that folder
 would, so an endpoint under a guarded path needs no second check.
 See [Authorization](/guides/authorization/#protect-an-api-route).
 
-A refusal answers code that fetched the route with a `401` or `403` and the
-destination in `X-RSC-Redirect`, rather than a redirect `fetch` would follow
-to a login page. A browser that navigated to the route gets a real `Location`.
+A refusal answers with its status and `{ "message": "…" }`. One that redirects
+answers code that fetched the route with a `401` and the destination in
+`X-RSC-Redirect`, rather than a redirect `fetch` would follow to a login page.
+A browser that navigated to the route gets a real `Location`.
 
 A `redirect()` thrown from the handler is the route's own answer, a real `3xx`
-for whoever asked. `notFound()` answers `404`.
+for whoever asked. `notFound()` answers `404`, and `refuse()` its own status and
+message.
+
+To limit how often a visitor may call a route, export
+[`rateLimit`](/guides/rate-limiting/#an-api-route).
 
 ## Posts from another site
 

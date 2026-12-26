@@ -14,7 +14,7 @@
 
 import { type ActionMiddleware, refuse } from './action.js'
 import { COUNTS_ONLY } from './actionLimit.js'
-import { checkingOnly, requestClientIp } from './request.js'
+import { checkingOnly, connection, requestClientIp } from './request.js'
 
 /**
  * Where attempts are counted: a counter per key that empties when its window
@@ -157,6 +157,72 @@ function wait(seconds: number): string {
         : [Math.ceil(seconds / 3600), 'hour']
 
   return `Too many attempts. Try again in ${count} ${unit}${count === 1 ? '' : 's'}.`
+}
+
+/** One method's limit, when a visitor's address is not what to count or the message is not the one to send. */
+export interface RouteLimit extends RateLimitedOptions {
+  limit: Pick<Limiter, 'attempt'>
+  /** What to count by. Default `visitorKey()`, the visitor's address. */
+  key?: (request: Request) => string | Promise<string>
+}
+
+/**
+ * What a route.ts exports to limit its methods:
+ *
+ *     export const rateLimit = { POST: subscribes } satisfies RouteRateLimit
+ *
+ * One over is answered 429 with its Retry-After, after the middleware.ts
+ * above the route and before the body is read. A HEAD answered by GET counts
+ * as one.
+ */
+export type RouteRateLimit = Partial<
+  Record<'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS', Pick<Limiter, 'attempt'> | RouteLimit>
+>
+
+/**
+ * Throws for a route's `rateLimit` that would limit nothing: a method the
+ * file does not answer, or a value that cannot count. @internal
+ */
+export function checkRouteLimit(name: string, module: Record<string, unknown>): void {
+  const declared = module.rateLimit
+
+  if (declared === undefined) return
+
+  if (declared === null || typeof declared !== 'object' || 'attempt' in declared) {
+    throw new Error(`[rsc-kit] ${name}: export const rateLimit is an object keyed by method - { POST: limiter }.`)
+  }
+
+  for (const [method, one] of Object.entries(declared as Record<string, Partial<RouteLimit & Limiter> | null>)) {
+    if (typeof module[method] !== 'function') {
+      throw new Error(`[rsc-kit] ${name}: export const rateLimit names ${method}, which the file does not answer.`)
+    }
+
+    if (typeof one?.attempt !== 'function' && typeof one?.limit?.attempt !== 'function') {
+      throw new Error(`[rsc-kit] ${name}: the rateLimit of ${method} is not a limiter(), nor { limit: limiter() }.`)
+    }
+  }
+}
+
+/** Count a request against its route's `rateLimit`, and refuse one over it. @internal */
+export async function limitRoute(name: string, module: Record<string, unknown>, request: Request): Promise<void> {
+  if (module.rateLimit === undefined) return
+
+  checkRouteLimit(name, module)
+
+  const declared = module.rateLimit as RouteRateLimit
+  const method = request.method === 'HEAD' && module.HEAD === undefined ? 'GET' : request.method
+  const own = declared[method as keyof RouteRateLimit]
+
+  if (!own) return
+
+  // Not at the build: a stored answer is one nobody counts, and the count
+  // would be the build machine's.
+  await connection()
+
+  const { limit, key = () => visitorKey(), message = wait }: RouteLimit = 'attempt' in own ? { limit: own } : own
+  const { allowed, retryAfter } = await limit.attempt(await key(request))
+
+  if (!allowed) refuse(message(retryAfter), undefined, { status: 429, retryAfter })
 }
 
 /**

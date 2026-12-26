@@ -306,23 +306,42 @@ src/app/admin/
   api/export/route.ts    ← guarded too
 ```
 
-A refused route answers **401** or **403** instead of redirecting, and names
-the destination in `X-RSC-Redirect` if the middleware redirected. A `fetch`
-would otherwise follow the redirect and return a login page as your data.
+A `refuse()` answers with its status, its message as `{ "message": "…" }`, and
+`Retry-After` when you gave one. A middleware that redirected answers **401**
+and names the destination in `X-RSC-Redirect`, because a `fetch` would follow
+the redirect and return a login page as your data.
 
 For a route with no middleware above it, check inside the handler:
 
 ```ts title="src/app/api/orders/route.ts"
-import { currentUser } from '../../../auth';
+import { requireUser } from '../../../auth';
 
 export async function GET(): Promise<Response> {
-  const user = await currentUser();
-
-  if (!user) return new Response('Unauthorized', { status: 401 });
+  const user = await requireUser();
 
   return Response.json(await orders(user.id));
 }
 ```
+
+`requireUser` is a function of your own, and the same one can guard a
+middleware, a page and a query. With `cache` it reads the session once per
+request, however many of them call it:
+
+```ts title="src/auth.ts"
+import { refuse } from '@rsc-kit/core/action';
+import { cache } from '@rsc-kit/core/cache';
+
+export const requireUser = cache(async () => {
+  const user = await currentUser();
+
+  if (!user) refuse('Sign in first.', undefined, { status: 401 });
+
+  return user;
+});
+```
+
+A middleware hands nothing to the route below it. Call the function again
+instead: the value is typed, and the route stays guarded if its folder moves.
 
 ## Reading the session
 

@@ -213,6 +213,12 @@ export function buildOpenApi(routes: OpenApiRoute[], options: OpenApiDocumentOpt
         ;(operation.responses as Record<string, unknown>)['403'] = { description: 'Signed in, and still not allowed.' }
       }
 
+      if ((route.module.rateLimit as Record<string, unknown> | undefined)?.[method]) {
+        ;(operation.responses as Record<string, unknown>)['429'] = {
+          description: 'Too many requests; Retry-After says how many seconds to wait.',
+        }
+      }
+
       // What the route said about itself wins over what was derived, field
       // by field; its responses merge onto the derived ones.
       const extras = extrasFor(route.module, method)

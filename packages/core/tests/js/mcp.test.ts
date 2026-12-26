@@ -263,8 +263,7 @@ const endpoint = mcpEndpoint(
 const engine = {
   manifest: () => manifest,
   async runRouteMiddleware() {
-    if ((await headers()).get('authorization') !== 'Bearer key')
-      throw Object.assign(new Error('no'), { refusalStatus: 401 })
+    if ((await headers()).get('authorization') !== 'Bearer key') refuse('Send a key.', undefined, { status: 401 })
   },
   async handleApiRoute(
     name: string,
@@ -361,7 +360,7 @@ describe('an AI app', () => {
   test('meets the guard above the route', async () => {
     const client = await connect({})
 
-    expect(await call(client, 'get_products_by_id', { id: '7' })).toEqual(['Unauthorized', true])
+    expect(await call(client, 'get_products_by_id', { id: '7' })).toEqual(['Send a key.', true])
     expect(seen).toHaveLength(0)
   })
 

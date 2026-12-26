@@ -1,4 +1,4 @@
-import { KeyRound } from 'lucide-react'
+import { KeyRound, RotateCw } from 'lucide-react'
 import * as z from 'zod'
 import { defineResource, memorySource, showOnce } from '@rsc-kit/press'
 
@@ -47,6 +47,7 @@ export const apiKeys = defineResource<ApiKey>()({
     {
       name: 'roll',
       label: 'Roll',
+      icon: RotateCw,
       done: 'rolled',
       destructive: true,
       confirm: 'Whatever uses the old key stops working.',

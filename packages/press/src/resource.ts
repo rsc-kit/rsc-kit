@@ -15,7 +15,7 @@ import { issuesToErrors } from '@rsc-kit/core/standardSchema'
 import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema'
 import { accepts, admitsNothing, IMAGE_TYPES, sizeOf } from './uploads.js'
 import { isBlueprint } from './forms/brand.js'
-import { english, format } from './admin/messages.js'
+import { english, format, singularOf } from './admin/messages.js'
 import { claiming, isToken, keyIn, refusalOf } from './uploading.js'
 import { flat, nest, pairsOf, readerOf, valuesFrom } from './values.js'
 import type { PostedBlock } from './values.js'
@@ -503,6 +503,8 @@ export interface Field {
    * the record had is saved with it, and a new one without.
    */
   rowKey?: string
+  /** What one row of a list, lines or keyvalue field is called: 'Price' for 'Prices', which is guessed from the label. */
+  singular?: string
   /**
    * A money field's currency: a code, or the form's field that holds one -
    * { field: 'currency' }. Read as the visitor changes it.
@@ -808,6 +810,8 @@ export interface BulkAction<Row = any> {
   /** Identifies it in the call; 'delete' is the panel's own. */
   name: string
   label: string
+  /** Drawn before its label: icon: RotateCw, from lucide-react. */
+  icon?: ComponentType<{ className?: string }>
   /** Asked about first, as a delete is. */
   destructive?: boolean
   /** What a destructive one asks under its question, in place of "This cannot be undone.": what is about to go. */
@@ -831,6 +835,8 @@ export interface RowAction<Row = any, Input = any> {
   /** Identifies it in the call. */
   name: string
   label: string
+  /** Drawn before its label: icon: RotateCw, from lucide-react. */
+  icon?: ComponentType<{ className?: string }>
   /** Asked about first, as a delete is. An action with input asks with its form instead. */
   destructive?: boolean
   /** What a destructive one asks under its question, in place of "This cannot be undone.": what is about to go. */
@@ -881,6 +887,8 @@ export function rowActionFields(action: Pick<RowAction, 'input' | 'fields'>): Fi
 export interface ResourceAction {
   name: string
   label: string
+  /** Drawn before its label: icon: RotateCw, from lucide-react. */
+  icon?: ComponentType<{ className?: string }>
   /** Asked about first: Purge, Recount everything. */
   destructive?: boolean
   /** What it asks under its question, in place of "This cannot be undone.": what is about to go. */
@@ -1523,7 +1531,7 @@ export function defineResource<Row>() {
       name: definition.name,
       label: definition.label ?? humanize(definition.name),
       // Categories is a category, not a categorie; products a product.
-      singular: definition.singular ?? humanize(definition.name).replace(/ies$/, 'y').replace(/s$/, ''),
+      singular: definition.singular ?? singularOf(humanize(definition.name)),
       key: definition.key,
       title: definition.title,
       source: source as Resource<Row>['source'],
@@ -1607,6 +1615,7 @@ export type FieldOverride = Partial<
     | 'writeOnly'
     | 'unique'
     | 'rowKey'
+    | 'singular'
     | 'multiple'
     | 'component'
     | 'layout'

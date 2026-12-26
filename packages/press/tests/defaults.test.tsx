@@ -290,3 +290,27 @@ test('a section of one field that is called the same says it once to the eye', a
     ['Tags', false],
   ])
 })
+
+test("a list's rows are named after its label, or as it says", async () => {
+  const row = z.object({ amount: z.number() })
+  const schema = z.object({ prices: z.array(row), items: z.array(row), addresses: z.array(row) })
+  const stream = await renderToReadableStream(
+    <ResourceForm
+      action={async () => {}}
+      fields={fieldsOf(schema, { items: { singular: 'Line item' } })}
+      values={{ prices: [{ amount: 1 }], items: [] }}
+      sections={[{ title: 'Money', fields: ['prices', 'items', 'addresses'], columns: 2 }]}
+      submit="Save"
+      cancel="/"
+    />,
+  )
+
+  await stream.allReady
+
+  const html = await new Response(stream).text()
+
+  for (const said of ['Price 1', 'Add price', 'No items yet.', 'Add line item', 'Add address'])
+    expect(html).toContain(said)
+  // The row's own fields are laid out as its section is.
+  expect(html.slice(html.indexOf('Price 1'))).toContain('sm:grid-cols-2')
+})

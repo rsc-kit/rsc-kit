@@ -229,6 +229,7 @@ export function IndexButtons({ create, actions, messages }: IndexButtonsProps) {
           key={action.name}
           action={actions!.run.bind(null, action.name)}
           label={action.label}
+          {...(action.icon ? { icon: action.icon } : {})}
           busy={messages.working}
           variant="outline"
           {...(action.destructive

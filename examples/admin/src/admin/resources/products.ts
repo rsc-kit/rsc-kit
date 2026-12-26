@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { Package } from 'lucide-react'
+import { Archive, ArchiveRestore, Eye, Package } from 'lucide-react'
 import { defineResource, memorySource, perTenant } from '@rsc-kit/press'
 import type { SourceContext } from '@rsc-kit/press'
 import { inlineStorage } from '@/storage'
@@ -162,6 +162,7 @@ export const products = defineResource<Product>()({
     {
       name: 'restore',
       label: 'Restore',
+      icon: ArchiveRestore,
       done: 'restored',
       when: (product) => product.status === 'archived',
       run: (product, context) => setStatus([product], 'draft', context),
@@ -169,6 +170,7 @@ export const products = defineResource<Product>()({
     {
       name: 'archive',
       label: 'Archive',
+      icon: Archive,
       done: 'archived',
       when: (product) => product.status !== 'archived',
       run: (product, context) => setStatus([product], 'archived', context),
@@ -236,12 +238,14 @@ export const products = defineResource<Product>()({
     {
       name: 'publish',
       label: 'Publish',
+      icon: Eye,
       done: 'published',
       run: (rows, context) => setStatus(rows, 'active', context),
     },
     {
       name: 'archive',
       label: 'Archive',
+      icon: Archive,
       done: 'archived',
       destructive: true,
       run: (rows, context) => setStatus(rows, 'archived', context),

@@ -139,6 +139,7 @@ function DrawnField({ field, values, error, states, columns }: Omit<FieldListPro
     values,
     error,
     ids,
+    columns,
   )
   const control = columns === 2 && WIDE.has(field.type) ? <div className="sm:col-span-2">{drawn}</div> : drawn
 
@@ -328,12 +329,13 @@ function fieldOf(
   values: Record<string, unknown>,
   error: (name: string) => string | undefined,
   ids: string,
+  columns?: 1 | 2,
 ) {
   const id = `${ids}${field.name}`
   const invalid = !!error(field.name)
 
   if (field.type === 'blocks' || field.type === 'list') {
-    return <BlocksField field={field} value={values[field.name]} error={error} />
+    return <BlocksField field={field} value={values[field.name]} error={error} columns={columns} />
   }
 
   if (field.type === 'keyvalue') {

@@ -136,6 +136,23 @@ const pause = {
 }
 
 describe('row actions', () => {
+  test('are handed to the theme with their icon, as bulk and resource actions are', async () => {
+    const Icon = () => null
+    const run = () => {}
+    const { resource } = sites({
+      rowActions: [{ ...pause, icon: Icon }],
+      bulkActions: [{ name: 'wake', label: 'Wake', icon: Icon, run }],
+      resourceActions: [{ name: 'sync', label: 'Sync', icon: Icon, run }],
+    })
+    const { table, index } = await listed('/ra-icon', resource)
+
+    expect(
+      [table.rowActions!.actions[0], table.bulk!.actions[0], index.actions!.actions[0]].map(
+        (action) => (action!.icon as { type: unknown }).type,
+      ),
+    ).toEqual([Icon, Icon, Icon])
+  })
+
   test('are offered on the rows their when fits, and run on the row asked for', async () => {
     const { source, resource } = sites({ rowActions: [pause] })
     const { table } = await listed('/ra1', resource)

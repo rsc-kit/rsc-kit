@@ -186,6 +186,16 @@ const FACTS: Fact[] = [
     guide: /A field with a `\.default\(\)` is filled in when a new record's form opens/,
   },
   {
+    fact: "a list's rows are named after its label, or by singular",
+    recipe: /singular: 'Line item' where that is wrong/,
+    guide: /`singular: 'Line item'` says it where that guess is wrong/,
+  },
+  {
+    fact: 'a row, bulk or resource action takes an icon',
+    recipe: /rowActions: \[\{ name, label, icon: RotateCw/,
+    guide: /`icon` is drawn before the label/,
+  },
+  {
     fact: 'a list whose rows are records names their id with rowKey: never drawn, and taken from the record, so a made-up one is a new row',
     recipe: /rowKey: 'id' \} \} when rows are records: id never drawn, taken from the record not the browser/,
     guide: /It comes from the record, not the browser/,

@@ -161,8 +161,8 @@ describe('a list field', () => {
 
     expect(html).toContain('name="items.0.$type" value="row"')
     expect(html).toContain('name="items.1.description" value="Fitting"')
-    expect(html).toContain('Row 2')
-    expect(html).toContain('Add row')
+    expect(html).toContain('Item 2')
+    expect(html).toContain('Add item')
     expect(around('items.0.hours')).toContain('hidden')
     expect(around('items.1.hours')).not.toContain('hidden')
   })

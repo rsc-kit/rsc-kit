@@ -70,6 +70,7 @@ fields: {
 | `component`, `layout` | A field you draw yourself. See [below](#a-field-you-draw-yourself). |
 | `blocks` | The kinds a `blocks` field offers. See [Pages from blocks](/guides/pages/). |
 | `fields` | A list's row fields, or an object's, said the same way. See [Rows of the same fields](#rows-of-the-same-fields) and [An object, like an address](#an-object-like-an-address). |
+| `singular` | What one row of a list, lines or keyvalue field is called, when the label's own singular is not the word. |
 | `rowKey` | The property that tells a list's rows apart. See [Rows that are records](#rows-that-are-records). |
 | `visible`, `disabled`, `from` | Shown or greyed out only while a condition holds, or filled from another field. See [Fields that depend on others](/guides/blueprints/#fields-that-depend-on-others). |
 
@@ -743,8 +744,11 @@ fields: {
   another list or a blocks field, and a write-only field: a list is saved
   whole, so a value the edit form is never sent would be emptied by every
   save. Either fails at startup.
-- The labels are `messages.row` (`Row {number}`), `messages.addRow` and
-  `messages.noRows`.
+- Its rows are named after its label: "Items" has "Item 1" and "Add item".
+  `singular: 'Line item'` says it where that guess is wrong. The words around
+  it are `messages.row`, `messages.addRow` and `messages.noRows`.
+- In a [section](#sections) with `columns: 2`, a row's fields are two to a line
+  as well.
 
 ### Rows that are records
 

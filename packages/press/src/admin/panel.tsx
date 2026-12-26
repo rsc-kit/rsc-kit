@@ -1167,10 +1167,8 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     return Own && context ? <Own tenant={context.tenant} /> : null
   }
 
-  /** A resource's own icon, drawn; the theme draws a default for one without. */
-  function iconOf(resource: Resource) {
-    const Icon = resource.icon
-
+  /** A resource's or an action's own icon, drawn; the theme draws a default for one without. */
+  function iconOf({ icon: Icon }: { icon?: ComponentType<{ className?: string }> }) {
     return Icon ? { icon: <Icon /> } : {}
   }
 
@@ -1629,9 +1627,10 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     ])
     const deletes = mayDelete.includes(true)
     const bulkShown = [
-      ...bulkOffered.map(({ name, label, destructive, confirm }) => ({
+      ...bulkOffered.map(({ name, label, icon, destructive, confirm }) => ({
         name,
         label,
+        ...(icon ? iconOf({ icon }) : {}),
         destructive: destructive ?? false,
         ...(confirm ? { confirm } : {}),
       })),
@@ -1795,6 +1794,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         actions.map(async (action) => ({
           name: action.name,
           label: action.label,
+          ...iconOf(action),
           destructive: action.destructive ?? false,
           ...(action.confirm ? { confirm: action.confirm } : {}),
           ...(await asksFor(base, resource, action, context)),
@@ -1852,9 +1852,10 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         {...(actionsOffered.length > 0
           ? {
               actions: {
-                actions: actionsOffered.map(({ name, label, destructive, confirm }) => ({
+                actions: actionsOffered.map(({ name, label, icon, destructive, confirm }) => ({
                   name,
                   label,
+                  ...(icon ? iconOf({ icon }) : {}),
                   destructive: destructive ?? false,
                   ...(confirm ? { confirm } : {}),
                 })),

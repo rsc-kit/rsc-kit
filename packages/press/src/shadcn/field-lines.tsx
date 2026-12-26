@@ -3,7 +3,7 @@
 import { useId, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { Field as FieldSpec } from '../resource.js'
-import { format } from '../admin/messages.js'
+import { format, rowNouns } from '../admin/messages.js'
 import { Button } from './components/ui/button.js'
 import { FieldDescription, FieldError, FieldLegend, FieldSet } from './components/ui/field.js'
 import { Input } from './components/ui/input.js'
@@ -17,6 +17,7 @@ import { useHeading } from './sole.js'
 export function LinesField({ field, value, error }: { field: FieldSpec; value: unknown; error: string | undefined }) {
   const messages = useMessages()
   const heading = useHeading(field.name)
+  const named = rowNouns(field)
   const prefix = useId()
   const [lines, setLines] = useState(() =>
     (Array.isArray(value) ? value : []).map((line, index) => ({ id: `${prefix}-${index}`, value: String(line) })),
@@ -45,7 +46,7 @@ export function LinesField({ field, value, error }: { field: FieldSpec; value: u
             minLength={field.minLength}
             maxLength={field.maxLength}
             pattern={field.pattern}
-            aria-label={`${field.label}, ${format(messages.row, { number: index + 1 })}`}
+            aria-label={`${field.label}, ${format(messages.row, { ...named, number: index + 1 })}`}
             aria-invalid={!!error || undefined}
             autoComplete="off"
             // One just added is the one about to be typed in.

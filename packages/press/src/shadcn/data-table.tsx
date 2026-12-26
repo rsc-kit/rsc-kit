@@ -478,7 +478,7 @@ export function DataTable({
                 disabled={running}
                 onClick={() => (action.destructive ? confirm({ action, ids: ticked }) : runBulk(action, ticked))}
               >
-                {action.name === 'delete' && <Trash2 />}
+                {action.name === 'delete' ? <Trash2 /> : action.icon}
                 {action.label}
               </Button>
             ))}
@@ -626,6 +626,9 @@ function RowActions({
   onAction: (action: TableBulkAction) => void
   onDelete?: () => void
 }) {
+  // One without an icon lines up with the ones that have one.
+  const iconed = !!(row.edit || row.view || row.duplicate || onDelete) || actions.some((action) => action.icon)
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={messages.actions} />}>
@@ -654,9 +657,11 @@ function RowActions({
           <DropdownMenuItem
             key={action.name}
             disabled={busy}
-            {...(action.destructive ? { variant: 'destructive' as const } : {})}
+            // Red is Delete's alone: a destructive one asks, in red.
+            {...(iconed && !action.icon ? { inset: true } : {})}
             onClick={() => onAction(action)}
           >
+            {action.icon}
             {action.label}
           </DropdownMenuItem>
         ))}

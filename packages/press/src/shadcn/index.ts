@@ -1,9 +1,8 @@
 import type { AdminTheme } from '../admin/theme.js'
 import type { FormsTheme } from '../forms/theme.js'
 import { PanelBreadcrumbs } from './breadcrumbs.js'
-import { DataTable } from './data-table.js'
 import { PanelNav } from './nav.js'
-import { BlueprintForm } from './blueprint-form.js'
+import { BlueprintForm } from './public-form.js'
 import { PasswordReset, Profile, Security, SignIn, SignInPage, SignUp, TwoFactorChallenge } from './auth.js'
 import { ConfirmIdentity } from './confirm-identity.js'
 import {
@@ -15,6 +14,7 @@ import {
   Form,
   RecordButtons,
   Related,
+  ListTable,
   View,
   IndexButtons,
   Loading,
@@ -48,7 +48,7 @@ export const shadcn: AdminTheme & FormsTheme = {
   Page,
   Dashboard,
   IndexButtons,
-  Table: DataTable,
+  Table: ListTable,
   Form,
   RecordButtons,
   Related,

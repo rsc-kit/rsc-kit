@@ -120,7 +120,7 @@ export function DataTable({
   // New rows - another page, a search, the table after an action - start
   // with nothing ticked: a selection is of rows the visitor can see.
   useEffect(() => setSelected(new Set()), [rows])
-  const [, startVisit] = useTransition()
+  const [visiting, startVisit] = useTransition()
 
   const confirm = (next: Confirming) => {
     setAsked(true)
@@ -144,7 +144,7 @@ export function DataTable({
     return qs ? `${href}?${qs}` : href
   }
 
-  const go = (url: string) => startVisit(() => void visit(url as never, { replace: true }))
+  const go = (url: string) => startVisit(() => visit(url as never, { replace: true }).catch(() => {}))
 
   // Typing searches after a pause, not per keystroke; the page resets to the first.
   const typed = useRef(false)
@@ -238,7 +238,7 @@ export function DataTable({
   const count = server ? total : visible.length
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="group/table flex flex-col gap-4" aria-busy={visiting || undefined}>
       <div className="flex flex-wrap items-center gap-2">
         {searchable && (
           // A form, so Enter searches and a server-mode search works before
@@ -341,7 +341,8 @@ export function DataTable({
         )}
       </div>
 
-      <div className="overflow-hidden rounded-lg border">
+      {/* Dimmed while the next rows are on their way, after a moment: a quick answer changes nothing but the rows. */}
+      <div className="overflow-hidden rounded-lg border transition-opacity delay-100 group-has-[a[data-pending]]/table:opacity-60 group-aria-busy/table:opacity-60">
         <Table>
           <TableHeader className="bg-muted/50">
             <TableRow>

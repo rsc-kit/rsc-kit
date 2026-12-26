@@ -1,3 +1,5 @@
+'use client'
+
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { FetchChoices, Option } from '../resource.js'
 import { groupsOf } from '../options.js'

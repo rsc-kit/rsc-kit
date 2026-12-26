@@ -3,6 +3,8 @@ import Link from '@rsc-kit/core/Link'
 import { Copy, LayoutDashboard, Plus, Table2 } from 'lucide-react'
 import { counted, format, nouns } from '../admin/messages.js'
 import { here } from '../dates.js'
+import { DataTable } from './data-table.js'
+import { filterParts, formParts } from './parts.js'
 import type {
   BrandProps,
   CellProps,
@@ -15,6 +17,7 @@ import type {
   RecordButtonsProps,
   RelatedProps,
   ShellProps,
+  TableProps,
   ViewProps,
   BareProps,
 } from '../admin/theme.js'
@@ -280,7 +283,11 @@ export function IndexButtons({ create, actions, messages }: IndexButtonsProps) {
 }
 
 export function Form(form: FormProps) {
-  return <ResourceForm {...form} />
+  return <ResourceForm {...form} {...{ parts: formParts(form.fields) }} />
+}
+
+export function ListTable(table: TableProps) {
+  return <DataTable {...table} {...{ parts: filterParts(table.filters) }} />
 }
 
 export function View({ entries }: ViewProps) {

@@ -1,3 +1,5 @@
+'use client'
+
 import { lazy, useState } from 'react'
 import { OFFERED } from '../admin/offered.js'
 import type { Filter } from '../resource.js'

@@ -1,3 +1,5 @@
+'use client'
+
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { useForm } from '@rsc-kit/core/form'
 import { useFormStatus } from 'react-dom'

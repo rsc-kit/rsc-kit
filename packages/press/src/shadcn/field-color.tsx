@@ -1,3 +1,5 @@
+'use client'
+
 import { useEffect, useRef, useState } from 'react'
 import { cn } from 'cn'
 import type { Field as FieldSpec } from '../resource.js'

@@ -1,3 +1,5 @@
+'use client'
+
 import { startTransition, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { inBlock } from '../conditions.js'

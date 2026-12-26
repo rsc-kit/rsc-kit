@@ -165,6 +165,7 @@ import { teamRoles } from '@/lib/team'
 export const panel = definePanel({
   // …
   auth,
+  signInLimit: { store },
   authorize: async (_params, ask) => {
     const roles = await teamRoles()
 
@@ -279,6 +280,7 @@ sign-in:
 ```ts title="src/admin/panel.ts"
 export const panel = definePanel({
   auth,
+  signInLimit: { store },
   tenancy: {
     label: 'Teams',
     register: { path: '/teams/new' },

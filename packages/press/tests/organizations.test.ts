@@ -1,6 +1,7 @@
 // A tenancy with no tenants() is Better Auth's organizations: listed, switched,
 // created and edited through a real betterAuth(), by visitors with real sessions.
 
+import { memoryStore } from '@rsc-kit/core/rate-limit'
 import { describe, expect, test } from 'bun:test'
 import * as z from 'zod'
 import { betterAuth } from 'better-auth'
@@ -56,6 +57,7 @@ function setUp(options: { plugin?: Plugin; tenancy?: Row; param?: boolean } = {}
   const path = options.param ? `/[team]/o${n}` : `/o${n}`
   const teams = `/teams-o${n}/new`
   const panel = definePanel({
+    signInLimit: false,
     theme,
     path,
     resources: [],
@@ -314,6 +316,7 @@ describe("editing the current one is its members' whose role may", () => {
 describe('what cannot work fails at definePanel', () => {
   const at = (more: Row, auth: ReturnType<typeof makeAuth>['auth'] | undefined) => () =>
     definePanel({
+      signInLimit: false,
       theme,
       path: `/o-bad${++panels}`,
       resources: [],
@@ -367,7 +370,7 @@ describe("press's own limits", () => {
   const signIn = (email: string, ip: string) => ({ kind: 'sign-in' as const, email, ip })
 
   test('five guesses a minute from one place; signing in clears them', async () => {
-    const limit = builtInLimit()
+    const limit = builtInLimit(memoryStore())
     const guess = signIn('ada@press.test', '203.0.113.1')
 
     for (let n = 0; n < 5; n++) expect(await limit.attempt(guess)).toBe(0)
@@ -379,7 +382,7 @@ describe("press's own limits", () => {
   })
 
   test('twenty at one account from anywhere', async () => {
-    const limit = builtInLimit()
+    const limit = builtInLimit(memoryStore())
 
     for (let n = 0; n < 20; n++) expect(await limit.attempt(signIn('ada@press.test', `203.0.113.${n}`))).toBe(0)
     expect(await limit.attempt(signIn('ada@press.test', '203.0.113.99'))).toBeGreaterThan(60)

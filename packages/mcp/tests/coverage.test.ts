@@ -1261,9 +1261,9 @@ const FACTS: Fact[] = [
       /### Only for visitors, or only for the signed in[\s\S]*export default panel\.guest[\s\S]*Both run before an action posted to their pages/,
   },
   {
-    fact: "Better Auth's HTTP ways in the panel has a page for go in disabledPaths; one left open throws at definePanel with a signInLimit and warns without, naming each",
+    fact: "Better Auth's HTTP ways in the panel has a page for go in disabledPaths; one left open throws at definePanel and warns with signInLimit: false, naming each",
     recipe:
-      /DISABLEDPATHS: Better Auth answers each way in over HTTP too[\s\S]*resetPassword {7}'\/request-password-reset', '\/reset-password'[\s\S]*With a signInLimit, one left open THROWS at definePanel naming each/,
+      /DISABLEDPATHS: Better Auth answers each way in over HTTP too[\s\S]*resetPassword {7}'\/request-password-reset', '\/reset-password'[\s\S]*One left open THROWS at definePanel naming each/,
     guide:
       /### Better Auth's own ways in[\s\S]*\| `resetPassword` \| `\/request-password-reset`, `\/reset-password` \|[\s\S]*A panel with a `signInLimit` and any of them still answering throws/,
   },
@@ -1339,9 +1339,9 @@ const FACTS: Fact[] = [
     guide: /`noUncheckedIndexedAccess` is not required, and a new project has it/,
   },
   {
-    fact: "signInLimit: true is press's own limits, in memory or in a store several servers share",
-    recipe: /use signInLimit: true \(press's own[\s\S]*\{ store: \{ increment, reset \} \} shared by several servers/,
-    guide: /definePanel\(\{ auth, signInLimit: true \}\)[\s\S]*unless you give them a store in common/,
+    fact: "a panel's auth needs a signInLimit: { store } is press's own limits, memoryStore() for one server or a store several share; false is none",
+    recipe: /signInLimit IS REQUIRED WITH auth[\s\S]*\{ store: memoryStore\(\) \} for one server/,
+    guide: /definePanel\(\{ auth, signInLimit: \{ store: memoryStore\(\) \} \}\)[\s\S]*give them a store they share/,
   },
   {
     fact: "the theme's SignInPage is the card around a sign-in form, replaced to restyle it with press's forms kept",
@@ -1355,7 +1355,7 @@ const FACTS: Fact[] = [
   },
   {
     fact: "Better Auth's rate limiter does not count auth.api calls from actions, so press takes a signInLimit hook",
-    recipe: /Better Auth's own rate limiter does NOT count auth\.api calls from\nactions - use signInLimit/,
+    recipe: /Better Auth's own rate limiter does NOT count auth\.api calls from\nactions, so signInLimit IS REQUIRED/,
     guide: /it guards its HTTP endpoints, and press calls `auth\.api` from\s+server actions, which it does not count/,
   },
   {
@@ -1492,8 +1492,13 @@ const FACTS: Fact[] = [
   },
   {
     fact: 'on Cloudflare Workers a limiter needs a store (D1 in one statement); its memory is one isolate, and the Rate Limiting binding is not a LimitStore',
-    recipe: /CLOUDFLARE WORKERS ALWAYS NEED A store/,
-    guide: /A limiter without a `store` runs there and\s+is not a limit/,
+    recipe: /NEVER memoryStore\(\) ON CLOUDFLARE WORKERS/,
+    guide: /`memoryStore\(\)` runs there and is not a\s+limit/,
+  },
+  {
+    fact: 'limiter() has no default store and throws without one; memoryStore() is for one server',
+    recipe: /store IS REQUIRED, no default/,
+    guide: /There is no default `store`: a limiter without one throws/,
   },
   {
     fact: 'a rate limit is not a check: an action with only rateLimited() is still undeclared',

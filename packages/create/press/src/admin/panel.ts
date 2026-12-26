@@ -1,3 +1,4 @@
+import { memoryStore } from '@rsc-kit/core/rate-limit'
 import { definePanel } from '@rsc-kit/press/admin'
 import { shadcn } from '@rsc-kit/press/shadcn'
 import { auth, currentUser } from '@/lib/auth'
@@ -20,8 +21,8 @@ export const panel = definePanel({
   auth,
   // Their own name and password, at /admin/profile.
   profile: true,
-  // Counted in this server's memory. For several servers, give it a store.
-  signInLimit: true,
+  // Counted in this server's memory. Several servers, or Cloudflare Workers, need a store they share.
+  signInLimit: { store: memoryStore() },
   authorize: async (_params, ask) => {
     const user = await currentUser()
 

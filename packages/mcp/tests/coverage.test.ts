@@ -893,6 +893,11 @@ const FACTS: Fact[] = [
     guide: /`where` narrows a relation's rows by the form's other fields/,
   },
   {
+    fact: 'only: { column: value } holds a relation to a fixed value, and a record keeps one it already names',
+    recipe: /ONLY SOME ROWS: \{ categoryId/,
+    guide: /`only` holds a relation to rows with a fixed value/,
+  },
+  {
     fact: "a where-narrowed relation to a resource that pages on the server asks for its rows as the field changes, through the resource's declared filters",
     recipe: /must declare each where column as a filter/,
     guide: /asks for the matching rows each time a\s+field it follows changes/,

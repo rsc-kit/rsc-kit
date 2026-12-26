@@ -409,6 +409,12 @@ export interface Field {
    * { country_id: 'country' } offers the cities of the country picked.
    */
   where?: Record<string, string>
+  /**
+   * A relation's rows held to a fixed value, column to value:
+   * { status: 'active' } offers the active ones. What a record already holds
+   * stays offered, and saves, after its row stops matching.
+   */
+  only?: Record<string, string>
   /** A select whose schema wants a number: its value is converted, as a number field's is. */
   numeric?: boolean
   /**
@@ -1830,6 +1836,11 @@ export type FieldOverride = Partial<
     | 'suffix'
   >
 > & {
+  /**
+   * A relation's rows held to a fixed value, column to value: { status:
+   * 'active' }. A record that already names another keeps it.
+   */
+  only?: Record<string, string | number | boolean>
   /** Required always, never, or while a condition holds: { when: 'collection_method', is: 'send_invoice' }. */
   required?: boolean | Condition
   /** A bare value is labelled by humanizing it: 'in_stock' reads "In stock". */
@@ -1964,11 +1975,14 @@ function applied(override: FieldOverride | undefined): Partial<Field> {
   if (!override) return {}
 
   // storage and data never go on the field: a field crosses to the browser.
-  const { options, blocks, storage: _, data: _data, required, fields: _rows, ...rest } = override
+  const { options, blocks, storage: _, data: _data, required, fields: _rows, only, ...rest } = override
 
   return {
     ...(override.relation ? { type: 'select' as FieldType } : {}),
     ...rest,
+    ...(only
+      ? { only: Object.fromEntries(Object.entries(only).map(([column, value]) => [column, String(value)])) }
+      : {}),
     // Boxes to tick are several, for a schema that cannot say so.
     ...(override.type === 'checkboxes' ? { multiple: true } : {}),
     // A secret is a write-only field drawn as one: never sent back, kept when left empty, never told.
@@ -2784,6 +2798,9 @@ function connected(fields: Field[]): Field[] {
       }
     }
 
+    if (field.only && !field.relation)
+      throw new Error(`[press] the field ${field.name} has only without a relation to narrow`)
+
     for (const name of Object.values(field.where ?? {})) {
       if (!field.relation) throw new Error(`[press] the field ${field.name} has where without a relation to narrow`)
       if (name === field.name || !names.has(name))
@@ -3491,6 +3508,14 @@ export function relationsIn(fields: Field[]): string[] {
   ]
 }
 
+/** The relation fields held to a fixed value by `only`, the ones inside blocks too. */
+export function limitedIn(fields: Field[]): Field[] {
+  return fields.flatMap((field) => [
+    ...(field.relation && field.only ? [field] : []),
+    ...(field.blocks ?? []).flatMap((block) => limitedIn(block.fields)),
+  ])
+}
+
 /**
  * Each relation field with what was sent for it, here and inside blocks, at
  * the name the form shows its error under: `category`, or `content.2.author`.
@@ -3504,6 +3529,7 @@ export function relatedIn(
   relation: string
   value: unknown
   where?: Record<string, string>
+  only?: Record<string, string>
   beside: Record<string, unknown>
 }[] {
   values = flat(fields, values)
@@ -3529,6 +3555,7 @@ export function relatedIn(
         relation: field.relation!,
         value: one,
         ...(field.where ? { where: field.where } : {}),
+        ...(field.only ? { only: field.only } : {}),
         beside: values,
       }))
   })

@@ -806,6 +806,26 @@ defineResource<City>()({
 - Only a field of the form itself is asked for. In a list's rows or a block,
   every row is sent and the browser narrows them.
 
+### Only some of the rows
+
+`only` holds a relation to rows with a fixed value, mapping each column to it.
+A product goes in a category that is still in use:
+
+```ts
+fields: { categoryId: { relation: 'categories', only: { status: 'active' } } },
+```
+
+- The archived ones are not offered, and one posted by hand is refused under
+  the field.
+- A product already in a category that was archived since keeps it: the edit
+  form still offers that one, and it saves. A new product, or a duplicate,
+  cannot take it.
+- The columns are filters the related resource declares, as they are for
+  `where`; one missing fails when the panel is defined. A resource loaded whole
+  (`mode: 'client'`) needs none.
+- It goes with `where`, and works in a list's rows, a block and an action's
+  `input`.
+
 ## Rows of the same fields
 
 An array of objects is a list: rows the editor adds, orders and removes, each

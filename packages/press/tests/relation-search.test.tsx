@@ -5,6 +5,7 @@
 
 import { describe, expect, test } from 'bun:test'
 import * as z from 'zod'
+import { isActionValidationError } from '@rsc-kit/core/action'
 import { withCache } from '@rsc-kit/core/cache'
 import { withRequest } from '@rsc-kit/core/request'
 import { definePanel } from '../src/admin/panel'
@@ -273,6 +274,71 @@ describe("a row action's relation", () => {
 
     await expect(actionChoices(refused.path, 'orders', 'row', 'reassign', 'to', asking(''))).rejects.toThrow(
       'not allowed',
+    )
+  })
+})
+
+const typed = (values: Record<string, string>) => {
+  const data = new FormData()
+
+  for (const [name, value] of Object.entries(values)) data.append(name, value)
+
+  return data
+}
+
+/** A save ends in redirect(), which throws its signal; a refusal is what its fields say. */
+const refusal = (save: Promise<unknown>) =>
+  save.then(
+    () => null,
+    (error: unknown) => (isActionValidationError(error) ? error.errors : null),
+  )
+
+describe('a relation held to a fixed value by only', () => {
+  const eu = { fields: { customerId: { relation: 'customers', only: { region: 'eu' } } } }
+  const refused = { customerId: ['Choose one of the listed customers.'] }
+  const saved = (path: string, id: string | null, customerId: string) =>
+    acting.saveRecord(path, 'orders', id, typed({ number: 'O-9', customerId }))
+
+  test('is searched among the rows that hold it, however it is asked', async () => {
+    const { path, create } = shop([customersOf(200), ordersOf(eu)])
+    const field = (await create()).fields.find((candidate) => candidate.name === 'customerId')!
+
+    expect(field.more).toBe(true)
+    expect(field.options!.every((option) => Number(option.value) % 2 === 1)).toBe(true)
+    expect(
+      (await relationChoices(path, 'orders', 'customerId', null, asking('Customer 180', { picked: ['180'] })))!.options,
+    ).toEqual([])
+  })
+
+  test('refuses a row that does not, but keeps the one a record already names', async () => {
+    const { path } = shop([customersOf(200), ordersOf(eu)])
+
+    expect(await refusal(saved(path, null, '180'))).toEqual(refused)
+    expect(await refusal(saved(path, '1', '182'))).toEqual(refused)
+    // Order 1 is Customer 180's, of the us.
+    expect(
+      (await relationChoices(path, 'orders', 'customerId', '1', asking('', { picked: ['180'] })))!.options[0],
+    ).toEqual({ value: '180', label: 'Customer 180' })
+    expect(await refusal(saved(path, '1', '180'))).toBeNull()
+    expect(await refusal(saved(path, '1', '181'))).toBeNull()
+    // It has let go of 180, so 180 is no longer its to keep.
+    expect(await refusal(saved(path, '1', '180'))).toEqual(refused)
+  })
+
+  test('of a resource loaded whole, sends only those, and needs no filter', async () => {
+    const { create } = shop([customersOf(6, [], { mode: 'client', filters: [] }), ordersOf(eu)])
+
+    expect(
+      (await create()).fields.find((field) => field.name === 'customerId')!.options!.map((option) => option.value),
+    ).toEqual(['1', '3', '5'])
+  })
+
+  test('is refused at startup without the filter, or without a relation', () => {
+    expect(() => shop([customersOf(6, [], { filters: [] }), ordersOf(eu)])).toThrow(
+      "orders's customerId offers only some customers by region, so customers needs it as a filter",
+    )
+    expect(() => ordersOf({ fields: { number: { only: { region: 'eu' } } } })).toThrow(
+      'the field number has only without a relation to narrow',
     )
   })
 })

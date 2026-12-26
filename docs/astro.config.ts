@@ -116,6 +116,7 @@ const nimbusConfig = defineNimbusConfig({
               { label: 'Startup', link: '/guides/instrumentation' },
               { label: 'React Compiler', link: '/guides/react-compiler' },
               { label: 'OpenAPI', link: '/guides/openapi' },
+              { label: 'Tools for AI apps', link: '/guides/ai-tools' },
             ],
           },
         ],

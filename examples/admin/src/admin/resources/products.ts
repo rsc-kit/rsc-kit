@@ -117,7 +117,37 @@ export const products = defineResource<Product>()({
     col.text('tags'),
     col.boolean('featured').hidden(),
   ],
-  filters: ['status'],
+  filters: ['status', { key: 'categoryId', type: 'relation' }],
+  // An archived product is kept as it was: its page is there to read, and
+  // Restore is what opens it for editing again.
+  can: { update: (_, product) => product.status !== 'archived' },
+  view: {
+    show: (col) => [
+      col.text('name'),
+      col.text('sku').label('SKU'),
+      col.money('price'),
+      col.text('stock'),
+      col.badge('status'),
+      col.relation('categoryId', 'categories'),
+      col.text('description'),
+    ],
+  },
+  rowActions: [
+    {
+      name: 'restore',
+      label: 'Restore',
+      done: 'restored',
+      when: (product) => product.status === 'archived',
+      run: (product, context) => setStatus([product], 'draft', context),
+    },
+    {
+      name: 'archive',
+      label: 'Archive',
+      done: 'archived',
+      when: (product) => product.status !== 'archived',
+      run: (product, context) => setStatus([product], 'archived', context),
+    },
+  ],
   form,
   fields: {
     price: { type: 'money', currency: 'USD' },

@@ -1481,6 +1481,21 @@ const FACTS: Fact[] = [
     recipe: /deleteConfirm: 'Its prices are deleted too/,
     guide: /## What a delete asks[\s\S]*?deleteConfirm:/,
   },
+  {
+    fact: "a resource's can asks about one record for an edit and a delete",
+    recipe: /can: \{ update: \(_, invoice\) => invoice\.status === 'draft' \}/,
+    guide: /## Permission for one record[\s\S]*?handed the record second/,
+  },
+  {
+    fact: 'a record has a page to read for a visitor who may not edit it, only with view',
+    recipe: /view:\s+true gives everyone else a page to read it/,
+    guide: /## A page to read a record[\s\S]*?view: true/,
+  },
+  {
+    fact: "a record's page lists the records of other resources that name it, and a server-mode one needs the filter",
+    recipe: /related: \[\{ resource: 'orders', by: 'customerId'/,
+    guide: /## The records that name it[\s\S]*?filters: \[\{ key: 'customerId', type: 'relation' \}\]/,
+  },
 ]
 
 describe('what agents are told', () => {

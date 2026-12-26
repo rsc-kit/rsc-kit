@@ -71,6 +71,9 @@ export const categories = defineResource<Category>()({
     picks: { label: 'Staff picks', fields: { productId: { relation: 'products', unique: true } } },
   },
   perPage: 5,
+  // Its products, under its form: products page on the server, so they are
+  // found with their categoryId filter.
+  related: [{ resource: 'products', by: 'categoryId' }],
   // New opens the form over the table, and a product's Category select gets a +.
   quickCreate: true,
 })

@@ -141,7 +141,7 @@ describe("a resource's can", () => {
 
     definePanel({ theme, path: '/p-del', resources: [resource] })
 
-    await expect(deleteRecord('/p-del', 'things', '1')).rejects.toThrow('not allowed to delete things')
+    await expect(deleteRecord('/p-del', 'things', 'list', '1')).rejects.toThrow('not allowed to delete things')
     await expect(bulkRecords('/p-del', 'things', 'delete', ['1', '2'])).rejects.toThrow('not allowed to delete things')
     expect(await names(source)).toEqual(['one', 'two'])
 
@@ -285,7 +285,9 @@ describe("the panel's authorize, asked about one resource", () => {
       authorize: policy((ask) => ask.operation === 'delete' || ask.operation === 'action', asked),
     })
 
-    await expect(visit(() => deleteRecord('/pa-ops', 'things', '1'))).rejects.toThrow('not allowed to delete things')
+    await expect(visit(() => deleteRecord('/pa-ops', 'things', 'list', '1'))).rejects.toThrow(
+      'not allowed to delete things',
+    )
     await expect(visit(() => bulkRecords('/pa-ops', 'things', 'delete', ['1']))).rejects.toThrow(
       'not allowed to delete things',
     )
@@ -344,7 +346,9 @@ describe("the panel's authorize, asked about one resource", () => {
 
     expect(await refused(() => visit(() => panel.middleware({ resource: 'things' })))).toBe(true)
     expect(await refused(() => visit(() => panel.middleware({ resource: 'others' })))).toBe(false)
-    await expect(visit(() => deleteRecord('/pa-view', 'things', '1'))).rejects.toThrow('not allowed to use things')
+    await expect(visit(() => deleteRecord('/pa-view', 'things', 'list', '1'))).rejects.toThrow(
+      'not allowed to use things',
+    )
     expect(await names(source)).toEqual(['one', 'two'])
   })
 

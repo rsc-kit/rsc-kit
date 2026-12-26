@@ -146,7 +146,7 @@ describe('row actions', () => {
       ['2', []],
     ])
 
-    await settle(visit(() => rowAction('/ra1', 'sites', 'pause', '1')))
+    await settle(visit(() => rowAction('/ra1', 'sites', 'list', 'pause', '1')))
     expect(await states(source)).toEqual(['Blog:paused', 'Shop:paused'])
   })
 
@@ -161,12 +161,14 @@ describe('row actions', () => {
     const { table } = await listed('/ra2', resource)
 
     expect(table.rowActions?.actions.map((action) => action.name)).toEqual(['pause'])
-    await expect(visit(() => rowAction('/ra2', 'sites', 'pause', '2'))).rejects.toThrow(
+    await expect(visit(() => rowAction('/ra2', 'sites', 'list', 'pause', '2'))).rejects.toThrow(
       'Pause is not offered for this site',
     )
-    await expect(visit(() => rowAction('/ra2', 'sites', 'purge', '1'))).rejects.toThrow('not allowed to Purge')
-    await expect(visit(() => rowAction('/ra2', 'sites', 'pause', '99'))).rejects.toThrow('no site 99')
-    await expect(visit(() => rowAction('/ra2', 'sites', 'nope', '1'))).rejects.toThrow('sites has no row action nope')
+    await expect(visit(() => rowAction('/ra2', 'sites', 'list', 'purge', '1'))).rejects.toThrow('not allowed to Purge')
+    await expect(visit(() => rowAction('/ra2', 'sites', 'list', 'pause', '99'))).rejects.toThrow('no site 99')
+    await expect(visit(() => rowAction('/ra2', 'sites', 'list', 'nope', '1'))).rejects.toThrow(
+      'sites has no row action nope',
+    )
     expect(ran).toBe(0)
   })
 
@@ -174,7 +176,7 @@ describe('row actions', () => {
     const { source, resource } = sites({ readOnly: true, rowActions: [pause] })
 
     definePanel({ theme, path: '/ra3', resources: [resource] })
-    await settle(visit(() => rowAction('/ra3', 'sites', 'pause', '1')))
+    await settle(visit(() => rowAction('/ra3', 'sites', 'list', 'pause', '1')))
     expect(await states(source)).toEqual(['Blog:paused', 'Shop:paused'])
   })
 
@@ -226,7 +228,7 @@ describe('a row action that asks for input', () => {
     const short = new FormData()
 
     short.set('message', 'hi')
-    await expect(visit(() => rowActionInput('/ri2', 'sites', 'reply', '1', short))).rejects.toMatchObject({
+    await expect(visit(() => rowActionInput('/ri2', 'sites', 'list', 'reply', '1', short))).rejects.toMatchObject({
       errors: { message: [expect.any(String)] },
     })
     expect(said).toEqual([])
@@ -234,7 +236,7 @@ describe('a row action that asks for input', () => {
     const typed = new FormData()
 
     typed.set('message', 'On it.')
-    await settle(visit(() => rowActionInput('/ri2', 'sites', 'reply', '1', typed)))
+    await settle(visit(() => rowActionInput('/ri2', 'sites', 'list', 'reply', '1', typed)))
     expect(said).toEqual([['Blog', 'On it.']])
   })
 
@@ -252,8 +254,10 @@ describe('a row action that asks for input', () => {
     const typed = new FormData()
 
     typed.set('message', 'On it.')
-    await expect(visit(() => rowAction('/ri3', 'sites', 'reply', '1'))).rejects.toThrow('Reply asks for input first')
-    await expect(visit(() => rowActionInput('/ri3', 'sites', 'pause', '1', typed))).rejects.toThrow(
+    await expect(visit(() => rowAction('/ri3', 'sites', 'list', 'reply', '1'))).rejects.toThrow(
+      'Reply asks for input first',
+    )
+    await expect(visit(() => rowActionInput('/ri3', 'sites', 'list', 'pause', '1', typed))).rejects.toThrow(
       'Pause asks for no input',
     )
     expect(ran).toBe(0)
@@ -273,13 +277,15 @@ describe('a row action that asks for input', () => {
     const typed = new FormData()
 
     typed.set('message', 'On it.')
-    await expect(visit(() => rowActionInput('/ri4', 'sites', 'reply', '2', typed))).rejects.toThrow(
+    await expect(visit(() => rowActionInput('/ri4', 'sites', 'list', 'reply', '2', typed))).rejects.toThrow(
       'Reply is not offered for this site',
     )
-    await expect(visit(() => rowActionInput('/ri4', 'sites', 'note', '1', typed))).rejects.toThrow(
+    await expect(visit(() => rowActionInput('/ri4', 'sites', 'list', 'note', '1', typed))).rejects.toThrow(
       'not allowed to Note',
     )
-    await expect(visit(() => rowActionInput('/ri4', 'sites', 'reply', '99', typed))).rejects.toThrow('no site 99')
+    await expect(visit(() => rowActionInput('/ri4', 'sites', 'list', 'reply', '99', typed))).rejects.toThrow(
+      'no site 99',
+    )
     expect(ran).toBe(0)
   })
 

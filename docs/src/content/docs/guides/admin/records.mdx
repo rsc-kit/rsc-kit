@@ -1,0 +1,129 @@
+---
+title: A record's page
+description: Who may open, edit and delete each record, a page to read one, what may be done on it, and the records that name it.
+sidebar:
+  order: 3
+---
+
+A row opens the record at `/admin/invoices/3`: its form, for a visitor who may
+edit it. This page is about the rest - who that is, what everyone else sees,
+and what goes beside and under the form.
+
+## Permission for one record
+
+An `update` or `delete` in [`can`](/guides/admin/tables/#who-may-create-edit-and-delete)
+is handed the record second, so it may depend on what the record holds:
+
+```ts title="src/admin/resources/invoices.ts"
+export const invoices = defineResource<Invoice>()({
+  name: 'invoices',
+  // ...
+  can: {
+    update: (_, invoice) => invoice.status === 'draft',
+    delete: async (_, invoice) => invoice.status === 'draft' && (await isOwner()),
+  },
+})
+```
+
+Each row of the table offers only what may be done to that row. The save and
+the delete find the record again and ask again, so a page left open since the
+invoice was sent cannot change it.
+
+A bulk Delete is offered while any row on the page may go. The ticked rows
+that may not are left where they are, and a click where none may is refused.
+
+They are asked once for each row drawn. A question that reads the database is
+worth a [`cache()`](/guides/caching/), so a table of 50 rows asks it once.
+
+## A page to read a record
+
+A visitor who may not edit a record gets a 404 at its url. Give the resource a
+`view` and they get its page instead, with the values to read and no form:
+
+```ts
+export const invoices = defineResource<Invoice>()({
+  name: 'invoices',
+  // ...
+  can: { update: (_, invoice) => invoice.status === 'draft' },
+  view: true,
+})
+```
+
+A draft opens in its form and a sent invoice in its view, at the same url. The
+row's menu says **Edit** or **View** to match.
+
+A `readOnly` resource may have one too. Nobody edits its records, so every one
+opens in its view.
+
+`true` shows the table's columns, the hidden ones included. Say others with
+`show`, which takes what `table` takes, and add anything else with `content`:
+
+```tsx
+view: {
+  show: (col) => [
+    col.text('number'),
+    col.money('total', { currency: 'currency' }),
+    col.relation('customerId', 'customers'),
+    col.date('sentAt'),
+  ],
+  content: ({ record, tenant }) => <InvoiceLines invoiceId={record.id} />,
+},
+```
+
+`content` is a server component's body: it may be async and read your
+database. It is drawn for a visitor who may see the record, under its values.
+A [secret field](/guides/admin/forms/#secret-fields) cannot be shown, as in a
+table.
+
+## Actions on the page
+
+The resource's [row actions](/guides/admin/tables/#row-actions) are beside the
+heading as well as in the row's menu. There is nothing to add:
+
+```ts
+rowActions: [
+  { name: 'send', label: 'Send', when: (invoice) => invoice.status === 'draft', run: sendInvoice },
+  { name: 'void', label: 'Void', destructive: true, when: (invoice) => invoice.status === 'sent', run: voidInvoice },
+],
+```
+
+The first two offered are buttons, and the rest are in a menu with Delete. One
+with `input` opens the same sheet, and a destructive one asks first.
+
+When an action is done the page is drawn again from what is stored, keeping
+anything typed in the form and not saved. If the record is gone - deleted, or
+moved to another team - the visitor lands on the list.
+
+## The records that name it
+
+A customer has orders, and an order names its customer. `related` lists them
+on the customer's page:
+
+```ts title="src/admin/resources/customers.ts"
+export const customers = defineResource<Customer>()({
+  name: 'customers',
+  // ...
+  related: [
+    { resource: 'orders', by: 'customerId' },
+    { resource: 'invoices', by: 'customerId', label: 'Billing', limit: 10 },
+  ],
+})
+```
+
+`resource` is the other resource's name and `by` is its column holding this
+record's key. The first 5 are shown, or `limit`, each a link to its own page.
+**New order** opens the create form with this customer chosen, and **View all**
+opens the orders list filtered to them.
+
+The rows come from the other resource's own source, as this visitor, so a team
+sees only its own. Someone who may not see orders is not told there are any.
+
+An orders table that pages on the server is asked for them with a filter, so it
+has to have it. Without one the page throws and says which:
+
+```ts title="src/admin/resources/orders.ts"
+filters: [{ key: 'customerId', type: 'relation' }],
+```
+
+A create page reads the same `?customerId=3` from any link of yours. Only a
+relation is filled in that way, and only with a choice the visitor is offered.

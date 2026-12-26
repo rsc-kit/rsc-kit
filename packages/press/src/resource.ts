@@ -692,6 +692,46 @@ export type TableMode = 'server' | 'client'
  */
 export type Permission = boolean | ((context: SourceContext) => boolean | Promise<boolean>)
 
+/**
+ * A permission about one record: who is asking, and the record it is about.
+ *
+ *     can: { update: (_, invoice) => invoice.status === 'draft' }
+ */
+export type RecordPermission<Row = any> = boolean | ((context: SourceContext, row: Row) => boolean | Promise<boolean>)
+
+/** Who may create, edit and delete. A create has no record yet; an edit and a delete are asked about theirs. */
+export interface ResourceCan<Row = any> {
+  create?: Permission
+  update?: RecordPermission<Row>
+  delete?: RecordPermission<Row>
+}
+
+/**
+ * A record's page for a visitor who may not edit it - a viewer, a payment
+ * nobody edits, an invoice already sent - where there would be a 404.
+ */
+export interface RecordView<Row = any> {
+  /** What it shows, as the table's columns are said: the table's own, hidden ones too, unless given. */
+  show?: (col: Columns<Row>) => ColumnBuilder[]
+  /** Under those: whatever else the page has, drawn on the server. */
+  content?: (about: { record: Row; tenant: Tenant | null }) => ReactNode | Promise<ReactNode>
+}
+
+/**
+ * Another resource's records that name this one, listed under it: a
+ * customer's orders, by their customerId.
+ */
+export interface RelatedRecords {
+  /** The other resource's name. */
+  resource: string
+  /** Its column that holds this record's key. A resource that pages on the server filters by it, so it is one of its filters. */
+  by: string
+  /** The heading: the other resource's label unless said. */
+  label?: string
+  /** How many are shown before "View all": 5 unless said. */
+  limit?: number
+}
+
 /** Where a save goes: the list, the record's own page, or what a function of the saved row says. */
 export type AfterSave<Row = any> = 'list' | 'edit' | ((row: Row, about: { created: boolean }) => string)
 
@@ -808,7 +848,11 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   /** Listed and searched, never created, edited or deleted from the panel. */
   readOnly: boolean
   /** Who may create, edit and delete - see allows(). */
-  can: Partial<Record<Operation, Permission>>
+  can: ResourceCan<Row>
+  /** Null where a record has no page for a visitor who may not edit it. */
+  view: { columns: Column[]; content?: RecordView<Row>['content'] } | null
+  /** Listed under the record - see RelatedRecords. */
+  related: RelatedRecords[]
   /** What a delete asks under its question - see ResourceDefinition.deleteConfirm. */
   deleteConfirm?: string
   bulkActions: BulkAction<Row>[]
@@ -903,8 +947,24 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
    * buttons are not a guard. The panel's authorize still runs first.
    *
    *     can: { create: false, delete: ({ tenant }) => isOwner(tenant) }
+   *
+   * An edit and a delete are asked about one record, handed second, once for
+   * each row a table draws - so what they look up is worth a cache():
+   *
+   *     can: { update: (_, invoice) => invoice.status === 'draft' }
    */
-  can?: Partial<Record<Operation, Permission>>
+  can?: ResourceCan<Row>
+  /**
+   * A record's page for a visitor who may not edit it: `true` shows the
+   * table's columns, and { show, content } says what else. A read-only
+   * resource's records have a page only with it.
+   */
+  view?: boolean | RecordView<Row>
+  /**
+   * Other resources' records that name this one, listed on its page:
+   * [{ resource: 'orders', by: 'customerId' }].
+   */
+  related?: RelatedRecords[]
   /**
    * What a delete asks under its question, in place of "It is removed for
    * good.": what goes with it. 'Its prices are deleted too.' One row's
@@ -1151,7 +1211,7 @@ export function defineResource<Row>() {
       throw new Error(`[press] ${definition.name} is read-only, so it has no bulk actions`)
     }
 
-    const can = (definition as { can?: Partial<Record<Operation, Permission>> }).can ?? {}
+    const can = (definition as { can?: ResourceCan<Row> }).can ?? {}
 
     if (definition.readOnly && Object.keys(can).length > 0) {
       throw new Error(
@@ -1310,23 +1370,41 @@ export function defineResource<Row>() {
     if (afterSave !== undefined && definition.readOnly)
       throw new Error(`[press] ${definition.name}: a read-only resource saves nothing, so it has no afterSave`)
 
-    const built = definition
-      .table(columns<Row>())
-      .map((column) => column.build())
-      .map((column) => {
-        if (column.format !== 'money' && (column.currency !== undefined || column.minorUnits))
-          throw new Error(
-            `[press] ${definition.name}: the column ${column.key} is not money, so it has no currency or minorUnits`,
-          )
+    const { view } = definition
 
-        return column
-      })
-      .map((column) => (definition.locale && !column.locale ? { ...column, locale: definition.locale } : column))
+    if (view !== undefined && typeof view !== 'boolean') {
+      for (const said of ['show', 'content'] as const) {
+        if (view[said] !== undefined && typeof view[said] !== 'function')
+          throw new Error(`[press] ${definition.name}: view.${said} is a function`)
+      }
+    }
+
+    for (const each of definition.related ?? []) {
+      if (typeof each?.resource !== 'string' || typeof each.by !== 'string')
+        throw new Error(`[press] ${definition.name}: related is a list of { resource, by }`)
+      if (each.limit !== undefined && !(Number.isInteger(each.limit) && each.limit > 0))
+        throw new Error(`[press] ${definition.name}: related ${each.resource}'s limit is a whole number, 1 or more`)
+    }
+
+    const drawnAs = (table: (col: Columns<Row>) => ColumnBuilder[]): Column[] =>
+      table(columns<Row>())
+        .map((column) => column.build())
+        .map((column) => {
+          if (column.format !== 'money' && (column.currency !== undefined || column.minorUnits))
+            throw new Error(
+              `[press] ${definition.name}: the column ${column.key} is not money, so it has no currency or minorUnits`,
+            )
+
+          return column
+        })
+        .map((column) => (definition.locale && !column.locale ? { ...column, locale: definition.locale } : column))
+    const built = drawnAs(definition.table)
+    const viewed = view ? (typeof view === 'object' && view.show ? drawnAs(view.show) : built) : []
 
     shownNoSecret(
       definition.name,
       createFields(),
-      built.map((column) => column.key),
+      [...built, ...viewed].map((column) => column.key),
       (definition.filters ?? []).map((declared) => (typeof declared === 'string' ? declared : declared.key)),
       definition.title,
     )
@@ -1355,6 +1433,10 @@ export function defineResource<Row>() {
       mode: definition.mode ?? 'server',
       readOnly: definition.readOnly ?? false,
       can,
+      view: view
+        ? { columns: viewed, ...(typeof view === 'object' && view.content ? { content: view.content } : {}) }
+        : null,
+      related: definition.related ?? [],
       bulkActions,
       ...(definition.deleteConfirm ? { deleteConfirm: definition.deleteConfirm } : {}),
       bulkLimit: definition.bulkLimit ?? BULK_LIMIT,
@@ -2931,26 +3013,41 @@ export function bulkToast(
 }
 
 /**
- * Whether this visitor may create, edit or delete the resource's records -
- * never on a read-only one. Asked where a button is drawn and again where
- * the action runs.
+ * Whether this visitor may create the resource's records, or edit or delete
+ * this one - never on a read-only resource. Asked where a button is drawn
+ * and again where the action runs.
  */
 export async function allows(
   resource: Pick<Resource, 'readOnly' | 'can'>,
-  operation: Operation,
-  context: SourceContext,
+  ...[operation, context, row]:
+    | [operation: 'create', context: SourceContext]
+    | [operation: 'update' | 'delete', context: SourceContext, row: unknown]
 ): Promise<boolean> {
   if (resource.readOnly) return false
+  if (operation === 'create') return granted(resource.can.create, context)
 
-  return granted(resource.can[operation], context)
+  return granted(resource.can[operation], context, row)
+}
+
+/** Whether this visitor has a page for the record: to edit it, or to see it where the resource has a view. */
+export async function opens(
+  resource: Pick<Resource, 'readOnly' | 'can' | 'view'>,
+  context: SourceContext,
+  row: unknown,
+): Promise<boolean> {
+  return resource.view !== null || (await allows(resource, 'update', context, row))
 }
 
 /** Whether a permission, said or not, lets this visitor in. */
-export async function granted(permission: Permission | undefined, context: SourceContext): Promise<boolean> {
+export async function granted(
+  permission: RecordPermission | undefined,
+  context: SourceContext,
+  row?: unknown,
+): Promise<boolean> {
   if (permission === undefined) return true
   if (typeof permission === 'boolean') return permission
 
-  return (await permission(context)) === true
+  return (await permission(context, row)) === true
 }
 
 /**

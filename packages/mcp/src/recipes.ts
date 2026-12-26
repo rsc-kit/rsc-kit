@@ -3471,7 +3471,20 @@ and the visitor. Left out is allowed. A bulk action takes can the same way.
 What is not allowed is not drawn (New button, edit link, Delete, the bulk
 action), its pages 404, and the action is refused when it runs - the button
 is not the guard. readOnly and can together throw: readOnly is everyone
-refused all three. READ-ONLY: readOnly: true takes a source of list + find
+refused all three. ONE RECORD: update and delete are handed the record second -
+can: { update: (_, invoice) => invoice.status === 'draft' } - asked per row
+drawn (cache() what it looks up) and again on the record found by the action;
+a bulk delete leaves the rows it may not take. create gets no record.
+RECORD PAGE (/admin/invoices/3): the form to who may edit that record. view:
+true gives everyone else a page to read it (the table's columns) where there
+would be a 404, also on a readOnly resource; view: { show: (col) => [...],
+content: ({ record, tenant }) => <Lines id={record.id} /> } says what is on
+it. rowActions and Delete are beside its heading with nothing to add.
+RELATED: related: [{ resource: 'orders', by: 'customerId', label?, limit? }]
+lists the orders naming this record under it, with View all and New (that
+form's customerId chosen from ?customerId=); a server-mode resource listed so
+needs filters: [{ key: 'customerId', type: 'relation' }], or the page throws.
+READ-ONLY: readOnly: true takes a source of list + find
 alone (no create/update/delete) and no form; form is only for enum filters.
 
 TESTING ACTIONS: panel.act.row(resource, action, id, input?),
@@ -3571,7 +3584,7 @@ every page AND every save, delete and tenant switch (actions are public
 endpoints). A refusal is a 404. Do NOT guard only the pages.
 THEME: an AdminTheme is an object of components - Shell, Brand,
 TenantSwitcher, Nav, Breadcrumbs, UserMenu, Page, Dashboard, IndexButtons,
-Table, Form, FormButtons, Plugins, Cell, Loading, and an optional Bare (the
+Table, Form, View, Related, RecordButtons, Plugins, Cell, Loading, and an optional Bare (the
 sidebar-less frame of the page that creates a tenant). Each gets data, bound server
 actions and drawn elements as props, never a component, so any may be a client
 component. The panel owns the guard, the data and the Suspense boundaries;

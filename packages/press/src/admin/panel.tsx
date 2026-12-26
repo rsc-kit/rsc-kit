@@ -62,6 +62,7 @@ import {
   humanize,
   narrowedBy,
   narrowedChoices,
+  opens,
   quickable,
   relatedRows,
   rowActionFields,
@@ -80,12 +81,13 @@ import type {
   Option,
   Permission,
   QuickCreate,
+  RelatedRecords,
   Resource,
   RowAction,
   SourceContext,
 } from '../resource.js'
 import type { UploadActions } from '../uploads.js'
-import type { AdminTheme, NavItem, PanelUser, PluginsProps, TableRowData } from './theme.js'
+import type { AdminTheme, NavItem, PanelUser, PluginsProps, TableProps, TableRowData } from './theme.js'
 import { format, merged, nouns } from './messages.js'
 import type { Messages } from './messages.js'
 import type { ListSearch, PluginsSearch } from './url.js'
@@ -274,6 +276,13 @@ type Props<P, S = URLSearchParams> = {
 }
 
 /** The create page reads ?from= for a Duplicate: its route exports no searchParams, so they arrive as URLSearchParams. */
+/** A record a visitor may open: their view of its resource, and the record. */
+interface Shown {
+  resource: Resource
+  context: SourceContext
+  record: Record<string, unknown>
+}
+
 type CreateProps = { params: Promise<{ resource: string }>; searchParams?: Promise<unknown> }
 
 /**
@@ -526,12 +535,18 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   // resource is known, so a misspelt one fails at startup and not on the
   // first form that needs its choices.
   for (const resource of resources) {
-    const named = [...resource.relations, ...resource.columns.map((column) => column.relation)]
+    const columns = [...resource.columns, ...(resource.view?.columns ?? [])]
+    const named = [...resource.relations, ...columns.map((column) => column.relation)]
 
     for (const relation of named) {
       if (relation !== undefined && !names.includes(relation)) {
         throw new Error(`[press] ${resource.name} relates to ${relation}, which is not a resource of this panel`)
       }
+    }
+
+    for (const { resource: other } of resource.related) {
+      if (!names.includes(other))
+        throw new Error(`[press] ${resource.name}'s related ${other} is not a resource of this panel`)
     }
   }
 
@@ -632,6 +647,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     inSheet = false,
   ): Promise<Field[]> {
     const editing = record !== null
+    const id = record === null ? null : String(record[resource.key])
     const others = await related(context)
     const of = choices(context, others)
     const filled = (fields: Field[], top = false): Promise<Field[]> =>
@@ -662,7 +678,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
             return {
               ...field,
               options: await narrowedChoices(field, fetched, values, context),
-              fetchChoices: relationChoices.bind(null, base, resource.name, field.name, editing ? 'edit' : 'create'),
+              fetchChoices: relationChoices.bind(null, base, resource.name, field.name, id),
               ...plus,
             }
           }
@@ -836,11 +852,13 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     )
       notFound()
 
-    // An edit page changes a record: one this visitor may not edit is not
-    // theirs to open.
-    if (params.id !== undefined && !(await allows(resource, 'update', context))) notFound()
+    if (params.id === undefined) return
 
-    if (params.id !== undefined && !(await resource.source.find(params.id, context))) notFound()
+    // A record is its form, or its view: one this visitor may neither edit
+    // nor be shown is not theirs to open.
+    const row = await resource.source.find(params.id, context)
+
+    if (!row || !(await opens(resource, context, row))) notFound()
   }
 
   /** Whether this request is for a resource's new page. */
@@ -1101,6 +1119,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
           ),
           ...Object.fromEntries(listed.map((resource) => [resource.name, resource.label])),
         }}
+        views={listed.filter((resource) => resource.view).map((resource) => resource.name)}
         messages={messages}
       />
     )
@@ -1277,13 +1296,13 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
    * whole, as it always was.
    */
   async function titlesFor(
-    resource: Resource,
+    columns: Column[],
     rows: Record<string, unknown>[],
     context: SourceContext,
   ): Promise<(column: Column, value: unknown) => unknown> {
     const named = new Map<string, Set<string>>()
 
-    for (const column of resource.columns.filter((candidate) => candidate.relation !== undefined)) {
+    for (const column of columns.filter((candidate) => candidate.relation !== undefined)) {
       const ids = named.get(column.relation!) ?? new Set<string>()
 
       for (const row of rows) {
@@ -1385,7 +1404,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
       },
       context,
     )
-    const shown = await titlesFor(resource, rows, context)
+    const shown = await titlesFor(resource.columns, rows, context)
     const lines = [
       resource.columns.map((column) => csvCell(column.label)),
       ...rows.map((row) =>
@@ -1442,14 +1461,15 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     // What this visitor may do here, asked once for the page: what they may
     // not is not drawn, and is refused if it is sent anyway.
     const [mayEdit, mayDelete, bulkOffered] = await Promise.all([
-      allows(resource, 'update', context),
-      allows(resource, 'delete', context),
+      Promise.all(rows.map((row) => allows(resource, 'update', context, row))),
+      Promise.all(rows.map((row) => allows(resource, 'delete', context, row))),
       resource.readOnly
         ? []
         : Promise.all(
             resource.bulkActions.map(async (action) => ((await granted(action.can, context)) ? [action] : [])),
           ).then((each) => each.flat()),
     ])
+    const deletes = mayDelete.includes(true)
     const bulkShown = [
       ...bulkOffered.map(({ name, label, destructive, confirm }) => ({
         name,
@@ -1457,7 +1477,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         destructive: destructive ?? false,
         ...(confirm ? { confirm } : {}),
       })),
-      ...(mayDelete ? [{ name: 'delete', label: messages.delete, destructive: true }] : []),
+      ...(deletes ? [{ name: 'delete', label: messages.delete, destructive: true }] : []),
     ]
     // A page of a list paged by cursor: the pager asks for the cursor it was
     // handed, with the search, filters and sort the visitor is on.
@@ -1472,44 +1492,18 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     const cursors =
       server && 'next' in listed ? { prev: cursorUrl(listed.prev), next: cursorUrl(listed.next) } : undefined
 
-    const shown = await titlesFor(resource, rows, context)
+    const shown = await titlesFor(resource.columns, rows, context)
     // Each row's own actions: those this visitor may run, and whose when says
     // yes for the row. Asked again when one runs.
-    const rowOffered = (
-      await Promise.all(
-        resource.rowActions.map(async (action) => ((await granted(action.can, context)) ? [action] : [])),
-      )
-    ).flat()
+    const rowOffered = await rowActionsFor(resource, context)
     const mayExport = resource.export !== null && (await granted(resource.export.can, context))
     const mayDuplicate = resource.duplicate !== null && (await allows(resource, 'create', context))
 
     const drawn: TableRowData[] = await Promise.all(
-      rows.map(async (row) => {
+      rows.map(async (row, index) => {
         const id = String(row[resource.key])
-        const offered = (
-          await Promise.all(
-            rowOffered.map(async (action) => (!action.when || (await action.when(row, context)) ? [action] : [])),
-          )
-        ).flat()
-        // A sheet's words and starting values for this row, from the actions that say them.
-        const inputs = Object.fromEntries(
-          await Promise.all(
-            offered
-              .filter((action) => action.input && (action.describe || action.values))
-              .map(
-                async (action) =>
-                  [
-                    action.name,
-                    {
-                      ...(action.describe ? { description: await action.describe(row, context) } : {}),
-                      ...(action.values
-                        ? { values: (await action.values(row, context)) as Record<string, unknown> }
-                        : {}),
-                    },
-                  ] as const,
-              ),
-          ),
-        )
+        const at = to(base, resource.name, encodeURIComponent(id))
+        const { offered, inputs } = await offeredOn(rowOffered, row, context)
 
         return {
           id,
@@ -1527,7 +1521,8 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
               plain(amountOf(column, shown(column, row[column.key]), row)),
             ]),
           ),
-          ...(mayEdit ? { edit: to(base, resource.name, encodeURIComponent(id)) } : {}),
+          ...(mayEdit[index] ? { edit: at } : resource.view ? { view: at } : {}),
+          ...(mayDelete[index] ? { remove: true } : {}),
           ...(mayDuplicate ? { duplicate: duplicateHref(base, resource, id) } : {}),
           ...(rowOffered.length > 0 ? { actions: offered.map((action) => action.name) } : {}),
           ...(Object.keys(inputs).length > 0 ? { inputs } : {}),
@@ -1563,29 +1558,15 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         {...(bulkShown.length > 0
           ? { bulk: { actions: bulkShown, run: bulkRecords.bind(null, base, resource.name) } }
           : {})}
-        {...(mayDelete
+        {...(deletes
           ? {
-              remove: deleteRecord.bind(null, base, resource.name),
+              remove: deleteRecord.bind(null, base, resource.name, 'list'),
               ...(resource.deleteConfirm ? { removeConfirm: resource.deleteConfirm } : {}),
             }
           : {})}
         {...(rowOffered.length > 0
           ? {
-              rowActions: {
-                actions: await Promise.all(
-                  rowOffered.map(async (action) => ({
-                    name: action.name,
-                    label: action.label,
-                    destructive: action.destructive ?? false,
-                    ...(action.confirm ? { confirm: action.confirm } : {}),
-                    ...(action.input ? { fields: await inputFor(action, context) } : {}),
-                  })),
-                ),
-                run: rowAction.bind(null, base, resource.name),
-                ...(rowOffered.some((action) => action.input)
-                  ? { submit: rowActionInput.bind(null, base, resource.name) }
-                  : {}),
-              },
+              rowActions: await actionsOf(base, resource, rowOffered, context, 'list'),
             }
           : {})}
         {...(mayExport ? { export: `${to(base, resource.name, 'export')}?${listQuery}` } : {})}
@@ -1594,6 +1575,67 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   }
 
   const Table = section('admin-table', TableBody)
+
+  /** The row actions this visitor may run, on whichever row: each row's `when` is asked apart. */
+  async function rowActionsFor(resource: Resource, context: SourceContext): Promise<RowAction[]> {
+    return (
+      await Promise.all(
+        resource.rowActions.map(async (action) => ((await granted(action.can, context)) ? [action] : [])),
+      )
+    ).flat()
+  }
+
+  /** Those offered on this row, with a sheet's words and starting values for it from the actions that say them. */
+  async function offeredOn(actions: RowAction[], row: Record<string, unknown>, context: SourceContext) {
+    const offered = (
+      await Promise.all(
+        actions.map(async (action) => (!action.when || (await action.when(row, context)) ? [action] : [])),
+      )
+    ).flat()
+    const inputs = Object.fromEntries(
+      await Promise.all(
+        offered
+          .filter((action) => action.input && (action.describe || action.values))
+          .map(
+            async (action) =>
+              [
+                action.name,
+                {
+                  ...(action.describe ? { description: await action.describe(row, context) } : {}),
+                  ...(action.values ? { values: (await action.values(row, context)) as Record<string, unknown> } : {}),
+                },
+              ] as const,
+          ),
+      ),
+    )
+
+    return { offered, inputs }
+  }
+
+  /** Row actions as the browser is given them, bound to the page they are run from. */
+  async function actionsOf(
+    base: string,
+    resource: Resource,
+    actions: RowAction[],
+    context: SourceContext,
+    from: 'list' | 'record',
+  ): Promise<NonNullable<TableProps['rowActions']>> {
+    return {
+      actions: await Promise.all(
+        actions.map(async (action) => ({
+          name: action.name,
+          label: action.label,
+          destructive: action.destructive ?? false,
+          ...(action.confirm ? { confirm: action.confirm } : {}),
+          ...(action.input ? { fields: await inputFor(action, context) } : {}),
+        })),
+      ),
+      run: rowAction.bind(null, base, resource.name, from),
+      ...(actions.some((action) => action.input)
+        ? { submit: rowActionInput.bind(null, base, resource.name, from) }
+        : {}),
+    }
+  }
 
   async function IndexBody({ params, searchParams }: Props<{ resource: string }, ListSearch>) {
     const base = await baseOf(params)
@@ -1736,7 +1778,9 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
       <theme.Form
         action={saveRecord.bind(null, base, resource.name, null)}
         fields={fields}
-        values={original ? copyOf(fields, original, resource.duplicate!.except) : {}}
+        values={
+          original ? copyOf(fields, original, resource.duplicate!.except) : startingOf(fields, await searchParams)
+        }
         record={null}
         {...uploadsOf(base, resource, null)}
         {...(resource.sections.length > 0 ? { sections: resource.sections } : {})}
@@ -1750,11 +1794,20 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     )
   }
 
-  /** The record an edit page is of: found once, by its title, its buttons and its form. */
-  const edited = cache(async (base: string, name: string, id: string) => {
+  /**
+   * The record a page is of, found once by its title, its buttons, its form
+   * and what is listed under it - and whether this visitor edits it there or
+   * is shown it. Null where they may do neither.
+   */
+  const opened = cache(async (base: string, name: string, id: string) => {
     const { resource, context } = await enter(base, name)
+    const record = (await resource.source.find(id, context)) as Record<string, unknown> | null
 
-    return (await allows(resource, 'update', context)) ? await resource.source.find(id, context) : null
+    if (!record) return null
+
+    const editing = await allows(resource, 'update', context, record)
+
+    return editing || resource.view ? { resource, context, record, editing } : null
   })
 
   async function EditPage(props: Props<{ resource: string; id: string }>) {
@@ -1771,10 +1824,19 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
             <RecordTitle base={base} name={name} id={id} />
           </Suspense>
         }
-        description={format(messages.editDescription, nouns(resource.singular, resource.label))}
+        // Edit this product - which only a record that may be shown instead has to be read to say.
+        description={
+          resource.view ? (
+            <Suspense fallback={null}>
+              <RecordDescription base={base} name={name} id={id} />
+            </Suspense>
+          ) : (
+            format(messages.editDescription, nouns(resource.singular, resource.label))
+          )
+        }
         buttons={
           <Suspense fallback={null}>
-            <EditButtons base={base} name={name} id={id} />
+            <RecordButtons base={base} name={name} id={id} />
           </Suspense>
         }
         messages={messages}
@@ -1782,30 +1844,166 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         <Suspense fallback={<theme.Loading kind="fields" />}>
           <EditBody {...props} />
         </Suspense>
+        {resource.related.map((related) => (
+          <Suspense key={`${related.resource}.${related.by}`} fallback={null}>
+            <RelatedBody base={base} name={name} id={id} related={related} />
+          </Suspense>
+        ))}
       </theme.Page>
     )
   }
 
   async function RecordTitle({ base, name, id }: { base: string; name: string; id: string }) {
-    const record = await edited(base, name, id)
+    const found = await opened(base, name, id)
 
-    return record ? String(record[(await named(base, name)).title]) : null
+    return found ? String(found.record[found.resource.title]) : null
   }
 
-  async function EditButtons({ base, name, id }: { base: string; name: string; id: string }) {
-    const record = await edited(base, name, id)
+  async function RecordDescription({ base, name, id }: { base: string; name: string; id: string }) {
+    const found = await opened(base, name, id)
 
-    if (!record) return null
+    if (!found?.editing) return null
 
-    const { resource, context } = await enter(base, name)
+    return format((await words(base)).editDescription, nouns(found.resource.singular, found.resource.label))
+  }
+
+  /** What may be done with the record: its row actions and Delete, as its row's menu offers them, Duplicate and Preview. */
+  async function RecordButtons({ base, name, id }: { base: string; name: string; id: string }) {
+    const found = await opened(base, name, id)
+
+    if (!found) return null
+
+    const { resource, context, record, editing } = found
+    const { offered, inputs } = await offeredOn(await rowActionsFor(resource, context), record, context)
 
     return (
-      <theme.FormButtons
-        {...(resource.preview?.(record) ? { preview: previewRecord.bind(null, base, resource.name, id) } : {})}
+      <theme.RecordButtons
+        id={id}
+        noun={{ one: resource.singular, many: resource.label }}
+        {...(editing && resource.preview?.(record)
+          ? { preview: previewRecord.bind(null, base, resource.name, id) }
+          : {})}
         {...(resource.duplicate && (await allows(resource, 'create', context))
           ? { duplicate: duplicateHref(base, resource, id) }
           : {})}
+        {...(offered.length > 0
+          ? { actions: await actionsOf(base, resource, offered, context, 'record'), inputs }
+          : {})}
+        {...((await allows(resource, 'delete', context, record))
+          ? {
+              remove: deleteRecord.bind(null, base, resource.name, 'record'),
+              ...(resource.deleteConfirm ? { removeConfirm: resource.deleteConfirm } : {}),
+            }
+          : {})}
         messages={await words(base)}
+      />
+    )
+  }
+
+  /** The record's fields, read and not filled in, for a visitor who may not edit it. */
+  async function ViewBody({ base, resource, context, record }: { base: string } & Shown) {
+    const { columns, content } = resource.view!
+    const messages = await words(base)
+    const shown = await titlesFor(columns, [record], context)
+
+    return (
+      <theme.View
+        entries={await Promise.all(
+          columns.map(async (column) => ({
+            key: column.key,
+            label: column.label,
+            value: await draw(theme, column, shown(column, record[column.key]), record, messages),
+          })),
+        )}
+        content={(await content?.({ record, tenant: context.tenant })) ?? null}
+        messages={messages}
+      />
+    )
+  }
+
+  /**
+   * Another resource's records that name this one: the first few, each a
+   * link to its own page, New with this one chosen, and all of them in that
+   * resource's list, filtered. Nothing for a visitor who may not see that
+   * resource, and the rows are the ones its own source gives them.
+   */
+  async function RelatedBody({
+    base,
+    name,
+    id,
+    related,
+  }: {
+    base: string
+    name: string
+    id: string
+    related: RelatedRecords
+  }) {
+    const found = await opened(base, name, id)
+
+    if (!found) return null
+
+    const { context, record } = found
+    const other = (await available(base, context)).find((candidate) => candidate.name === related.resource)
+
+    if (!other) return null
+
+    const limit = related.limit ?? 5
+    const value = String(record[found.resource.key])
+    const server = other.mode === 'server'
+
+    // Without the filter the source would answer with everyone's.
+    if (server && !other.filters.some((filter) => filter.key === related.by && filter.type === 'select'))
+      throw new Error(
+        `[press] ${name}'s related ${other.name} are those whose ${related.by} is it, so ${other.name} needs that filter: filters: [{ key: '${related.by}', type: 'relation' }]`,
+      )
+
+    const listed = await other.source.list(
+      {
+        dir: 'asc',
+        page: 1,
+        perPage: server ? limit : null,
+        searchable: [],
+        ...(server ? filterQuery(other.filters, { [related.by]: value }) : { filters: {} }),
+      },
+      context,
+    )
+    const all = server ? listed.rows : listed.rows.filter((row) => String(row[related.by] ?? '') === value)
+    const rows = all.slice(0, limit)
+    const messages = await words(base)
+    // The column that says which record this is says the same on every row.
+    const columns = other.columns.filter((column) => column.visible && column.key !== related.by)
+    const shown = await titlesFor(columns, rows, context)
+    const query = new URLSearchParams({ [related.by]: value }).toString()
+
+    return (
+      <theme.Related
+        title={related.label ?? other.label}
+        noun={{ one: other.singular, many: other.label }}
+        columns={columns.map(({ key, label }) => ({ key, label }))}
+        rows={await Promise.all(
+          rows.map(async (row) => {
+            const key = String(row[other.key])
+
+            return {
+              id: key,
+              cells: Object.fromEntries(
+                await Promise.all(
+                  columns.map(
+                    async (column) =>
+                      [column.key, await draw(theme, column, shown(column, row[column.key]), row, messages)] as const,
+                  ),
+                ),
+              ),
+              ...((await opens(other, context, row)) ? { href: to(base, other.name, encodeURIComponent(key)) } : {}),
+            }
+          }),
+        )}
+        total={server ? (typeof listed.total === 'number' ? listed.total : null) : all.length}
+        {...(other.filters.some((filter) => filter.key === related.by)
+          ? { all: `${to(base, other.name)}?${query}` }
+          : {})}
+        {...((await allows(other, 'create', context)) ? { create: `${to(base, other.name, 'new')}?${query}` } : {})}
+        messages={messages}
       />
     )
   }
@@ -1813,8 +2011,11 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   async function EditBody({ params }: Props<{ resource: string; id: string }>) {
     const { resource: name, id } = await params
     const base = await baseOf(params)
-    const { resource, context } = await enter(base, name)
-    const record = (await edited(base, name, id)) ?? notFound()
+    const found = (await opened(base, name, id)) ?? notFound()
+
+    if (!found.editing) return <ViewBody base={base} {...found} />
+
+    const { resource, context, record } = found
 
     // Only the form's fields reach the browser, not every column the record has.
     const editFields = await fieldsFor(base, resource, context, record)
@@ -2142,8 +2343,8 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   const act = {
     row: (resource: string, action: string, id: string, input?: FormData | Record<string, unknown>, at = path) =>
       input === undefined
-        ? rowAction(at, resource, action, id)
-        : rowActionInput(at, resource, action, id, input instanceof FormData ? input : posted(input)),
+        ? rowAction(at, resource, 'list', action, id)
+        : rowActionInput(at, resource, 'list', action, id, input instanceof FormData ? input : posted(input)),
     resource: (resource: string, action: string, at = path) => resourceAction(at, resource, action),
     bulk: (resource: string, action: string, ids: string[], at = path) => bulkRecords(at, resource, action, ids),
   }
@@ -2289,14 +2490,32 @@ function plain(value: unknown): string | number | boolean | null {
   return String(value)
 }
 
-/** The record a create page is told to start from: ?from=, as URLSearchParams or as an app's own schema read it. */
-function fromOf(search: unknown): string | null {
-  const from =
+/** The record a create page is told to start from: ?from=. */
+const fromOf = (search: unknown): string | null => asked(search, 'from')
+
+/** One value of a create page's url, as URLSearchParams or as an app's own schema read it. */
+function asked(search: unknown, name: string): string | null {
+  const value =
     search instanceof URLSearchParams
-      ? search.get('from')
+      ? search.get(name)
       : typeof search === 'object' && search !== null
-        ? (search as { from?: unknown }).from
+        ? (search as Record<string, unknown>)[name]
         : null
 
-  return typeof from === 'string' && from !== '' ? from : null
+  return typeof value === 'string' && value !== '' ? value : null
+}
+
+/**
+ * What a create form starts with, from its url: a relation already chosen -
+ * ?customerId=3, as New under a customer says it. Relations alone, and only a
+ * choice the visitor is offered: a link cannot fill in the rest of a form.
+ */
+function startingOf(fields: Field[], search: unknown): Record<string, unknown> {
+  return Object.fromEntries(
+    fields.flatMap((field) => {
+      const value = field.relation && !field.multiple ? asked(search, field.name) : null
+
+      return value !== null && field.options?.some((option) => option.value === value) ? [[field.name, value]] : []
+    }),
+  )
 }

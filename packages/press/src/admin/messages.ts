@@ -53,9 +53,10 @@ export const english = {
   createSubmit: 'Create {singular}',
   editDescription: 'Edit this {singular}.',
   saveChanges: 'Save changes',
-  /** The crumb of a create page, and of an edit page. */
+  /** The crumb of a create page, of an edit page, and of one that is an edit page or a view. */
   crumbNew: 'New',
   crumbEdit: 'Edit',
+  crumbRecord: 'Details',
   breadcrumb: 'Breadcrumb',
   loading: 'Loading',
 
@@ -112,6 +113,10 @@ export const english = {
   cancel: 'Cancel',
   delete: 'Delete',
   edit: 'Edit',
+  /** A record's page for a visitor who may not edit it, in its row's menu. */
+  view: 'View',
+  /** Under a record's related records: the rest of them, in their own list. */
+  viewAll: 'View all',
   preview: 'Preview',
   opening: 'Opening…',
   saving: 'Saving…',

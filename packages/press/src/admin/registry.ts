@@ -10,7 +10,7 @@ import type {
   FieldOverride,
   FormSchema,
   Operation,
-  Permission,
+  RecordPermission,
   Resource,
   SourceContext,
   Tenant,
@@ -208,9 +208,9 @@ export function askerOf(panel: Pick<PanelVisit, 'authorize' | 'params'>): Asker 
 export function guarded(resource: Resource, ask: Asker): Resource {
   const name = resource.name
   const behind =
-    (own: Permission | undefined, question: PanelAsk): Permission =>
-    async (context) =>
-      (await ask(question)) && (await granted(own, context))
+    (own: RecordPermission | undefined, question: PanelAsk) =>
+    async (context: SourceContext, row?: unknown): Promise<boolean> =>
+      (await ask(question)) && (await granted(own, context, row))
   const action = (named: string): PanelAsk => ({ resource: name, operation: 'action', action: named })
 
   return {

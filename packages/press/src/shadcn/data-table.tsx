@@ -13,6 +13,7 @@ import {
   Columns3,
   Copy,
   Download,
+  Eye,
   MoreHorizontal,
   Pencil,
   Search,
@@ -226,7 +227,9 @@ export function DataTable({
     (rowActions?.actions ?? []).filter((action) => row.actions?.includes(action.name))
 
   const searchable = columns.some((column) => column.searchable)
-  const hasActions = rows.some((row) => row.edit || row.duplicate || remove || offeredTo(row).length > 0)
+  const hasActions = rows.some(
+    (row) => row.edit || row.view || row.duplicate || row.remove || offeredTo(row).length > 0,
+  )
   const page = server ? query.page : index + 1
   const filtersOn = filters.filter((filter) => chosen[filter.key]).length
   // A list paged by cursor may not be counted: then it says nothing of how many.
@@ -440,7 +443,7 @@ export function DataTable({
                           } else if (action.destructive) confirm({ action, row: row.id })
                           else runRow(action, row.id)
                         }}
-                        {...(remove ? { onDelete: () => confirm({ id: row.id }) } : {})}
+                        {...(remove && row.remove ? { onDelete: () => confirm({ id: row.id }) } : {})}
                       />
                     </TableCell>
                   )}
@@ -632,6 +635,12 @@ function RowActions({
             {messages.edit}
           </DropdownMenuItem>
         )}
+        {row.view && (
+          <DropdownMenuItem render={<Link href={row.view as never} />}>
+            <Eye />
+            {messages.view}
+          </DropdownMenuItem>
+        )}
         {row.duplicate && (
           <DropdownMenuItem render={<Link href={row.duplicate as never} />}>
             <Copy />
@@ -648,7 +657,7 @@ function RowActions({
             {action.label}
           </DropdownMenuItem>
         ))}
-        {(row.edit || row.duplicate || actions.length > 0) && onDelete && <DropdownMenuSeparator />}
+        {(row.edit || row.view || row.duplicate || actions.length > 0) && onDelete && <DropdownMenuSeparator />}
         {onDelete && (
           <DropdownMenuItem variant="destructive" onClick={onDelete}>
             <Trash2 />

@@ -35,19 +35,21 @@ import { useBrowserCheck } from './browser-check.js'
  */
 export function ResourceForm(props: ResourceFormProps) {
   const [saves, setSaves] = useState(0)
-  const saved = useRef(false)
+  const typed = useRef(false)
   const stored = JSON.stringify(props.values)
+  const drawn = useRef(stored)
 
   // Drawn again from what is stored once a save lands on the same page. The
   // form resets itself then, but a list's rows, a number and an editor keep
   // state of their own, and would go back to what they opened with. What was
-  // stored may arrive a moment after the reset: drawn again for that too,
-  // unless something has been typed since.
+  // stored may arrive a moment after the reset, or be changed by one of the
+  // record's actions: drawn again for that too, unless something has been
+  // typed since.
   useEffect(() => {
-    if (!saved.current) return
+    if (drawn.current === stored) return
 
-    saved.current = false
-    setSaves((count) => count + 1)
+    drawn.current = stored
+    if (!typed.current) setSaves((count) => count + 1)
   }, [stored])
 
   return (
@@ -55,10 +57,10 @@ export function ResourceForm(props: ResourceFormProps) {
       key={saves}
       {...props}
       onReset={() => {
-        saved.current = true
+        typed.current = false
         setSaves((count) => count + 1)
       }}
-      onTyped={() => (saved.current = false)}
+      onTyped={() => (typed.current = true)}
     />
   )
 }

@@ -461,6 +461,11 @@ const FACTS: Fact[] = [
     guide: /## When a page's content breaks off/,
   },
   {
+    fact: 'a connection that breaks after part of a page is showing keeps that part, and the page is asked for again until all of it comes',
+    recipe: /A CONNECTION THAT BREAKS AFTER PART OF A PAGE IS SHOWING/,
+    guide: /asks for the page again\s+until all of it comes/,
+  },
+  {
     fact: 'instrumentation-client.ts runs before the page hydrates, and its onError receives every error React handled at the root, which window.onerror never sees',
     recipe: /export\s+onError\(error, info\) from src\/instrumentation-client\.ts/,
     guide: /## In the browser/,

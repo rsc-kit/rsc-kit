@@ -278,6 +278,36 @@ export type RouteQuery<P extends string> = Unregistered extends true
     ? URLSearchParams
     : OutputOf<SchemaFor<P>>
 
+/** What a route.ts contributes: its `body` export, or nothing. For the generated file. */
+export type BodyExportOf<M> = M extends { body: infer S } ? S : undefined
+
+type ApiSchemas<K extends 'params' | 'search' | 'body'> = RegisterApi extends { [N in K]: infer M } ? M : {}
+
+/** One schema a route.ts exports, or undefined. For RouteContext. */
+type ApiSchema<K extends 'params' | 'search' | 'body', P extends string> = P extends keyof ApiSchemas<K>
+  ? ApiSchemas<K>[P]
+  : undefined
+
+/** The `params` schema a route.ts exports, or undefined. For RouteContext. */
+export type ApiParamsSchema<P extends string> = ApiSchema<'params', P>
+
+/** What a route.ts is handed as its query, as RouteQuery is for a page. For RouteContext. */
+export type ApiQuery<P extends string> = NoApis extends true
+  ? any
+  : [ApiSchema<'search', P>] extends [undefined]
+    ? URLSearchParams
+    : OutputOf<ApiSchema<'search', P>>
+
+/**
+ * A route.ts's `body`: its schema's output behind a promise. With no schema it
+ * is what was sent, unchecked, and undefined for a method that has none.
+ */
+export type ApiBody<P extends string> = NoApis extends true
+  ? any
+  : [ApiSchema<'body', P>] extends [undefined]
+    ? Promise<unknown> | undefined
+    : Promise<OutputOf<ApiSchema<'body', P>>>
+
 type LayoutMap = Register extends { layouts: infer M } ? M : {}
 
 /** The urls a layout.tsx answers for: `'/'`, `'/teams/[team]'`. `string` until the build has written the types. */

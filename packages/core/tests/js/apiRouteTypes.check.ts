@@ -36,17 +36,32 @@ export const catchAll = async (_r: Request, { params }: RouteContext<'/docs/[...
   return new Response(p)
 }
 
-const idSchema = z.object({ id: z.coerce.number() })
+export const idSchema = z.object({ id: z.coerce.number() })
 
-export async function fromASchema(
+// routeTypes.check.ts registers this route with idSchema for all three.
+export async function fromItsSchemas(
   _request: Request,
-  { params, searchParams, body }: RouteContext<typeof idSchema, typeof idSchema, typeof idSchema>,
+  { params, searchParams, body }: RouteContext<'/api/orders/[id]/lines'>,
 ) {
   const n: number = (await params).id
   const q: number = (await searchParams).id
   const b: number = (await body).id
 
   return Response.json({ n, q, b })
+}
+
+// @ts-expect-error the route says it, not a schema
+export type BySchema = RouteContext<typeof idSchema>
+
+// @ts-expect-error nor one schema for each
+export type BySchemas = RouteContext<'/api/orders/[id]/lines', never, typeof idSchema>
+
+export async function noSchemas(_request: Request, { searchParams, body }: RouteContext<'/api/health'>) {
+  const query: URLSearchParams = await searchParams
+  const sent = await body
+
+  // @ts-expect-error no schema has said what was sent
+  return Response.json({ query: query.toString(), title: sent.title })
 }
 
 export async function bare(_request: Request, { params, searchParams, body }: RouteContext) {

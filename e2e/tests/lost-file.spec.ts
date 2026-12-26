@@ -206,3 +206,29 @@ test('a link to a page whose file is lost does not blank the one it left', async
   lost.failing = false
   await expect(page.locator('#mounts')).toHaveText('first', { timeout: 20_000 })
 })
+
+test("the runtime's own file, lost to a connection that drops, is asked for again", async ({ page }) => {
+  const lost = await lose(page, 'index')
+
+  await page.goto('/vitals', { waitUntil: 'commit' })
+  await expect.poll(() => lost.asked).toBeGreaterThanOrEqual(2)
+  lost.failing = false
+
+  await hydrated(page)
+  await page.locator('#count').tap()
+  await expect(page.locator('#count')).toHaveText('Clicked 1')
+})
+
+test("the runtime's own file, gone for a while, costs one document and no more", async ({ page }) => {
+  const lost = await lose(page, 'index')
+
+  await page.goto('/vitals', { waitUntil: 'commit' })
+  await expect.poll(() => lost.documents, { timeout: 10_000 }).toBe(2)
+  await page.waitForTimeout(3000)
+  expect(lost.documents).toBe(2)
+  await expect(heading(page)).toBeVisible()
+
+  lost.failing = false
+  await hydrated(page)
+  expect(lost.documents).toBe(2)
+})

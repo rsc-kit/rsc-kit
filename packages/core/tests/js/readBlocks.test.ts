@@ -94,3 +94,21 @@ test('a page with no blocks is left with no queue, so the runtime fetches its pa
 
   expect(w.__rsc_f).toBeUndefined()
 })
+
+test('a block half way through the parser waits, though a portal was put after it', async () => {
+  new Function(READ_BLOCKS)()
+
+  const half = block('"0:a')
+
+  // Base UI's toasts, appended to <body> by a page that is already alive.
+  document.body.append(half, document.createElement('div'))
+  await settle()
+
+  expect(w.__rsc_f).toBeUndefined()
+
+  half.textContent = '"0:abc"'
+  document.body.append(document.createComment(''), block('"1:d"'), document.createComment(''))
+  await settle()
+
+  expect(w.__rsc_f).toEqual(['0:abc', '1:d'])
+})

@@ -78,8 +78,25 @@ it. Describe the inputs too, with `.describe()` on the schema.
 | `title` | a name for people |
 | `annotations` | hints such as `destructiveHint`, over the ones the method gives |
 
-A `GET` and a query are marked read-only, and a `DELETE` destructive. An AI app
-may ask its user before it runs a tool that is not read-only.
+A `GET` and a query are marked read-only, and a `DELETE` destructive. These are
+hints: the AI app decides whether to ask its user first, and may not ask at all.
+Nothing in your app waits for a yes.
+
+So for something that cannot be undone, offer a tool that changes nothing and
+answers with a link. The person opens it, signed in to your app, and presses the
+button there:
+
+```ts title="src/app/api/orders/[id]/refund-link/route.ts"
+export const mcp = {
+  GET: { description: 'Get the page where the person can refund this order' },
+} satisfies McpRoute
+
+export async function GET(request: Request, { params }: RouteContext<'/api/orders/[id]/refund-link'>) {
+  const { id } = await params
+
+  return Response.json({ open: `https://your-app.example/orders/${id}/refund` })
+}
+```
 
 The route's `params`, `searchParams` and `body` become one set of inputs. When
 two of them use the same name, the second is sent as an object under
@@ -136,9 +153,7 @@ responseHeaders().set(
 
 :::caution
 An AI app acts on text it reads, and some of that text was written by other
-people. Offer only what you would let the signed-in person do by mistake, and
-keep anything that cannot be undone out, or behind a step a person confirms in
-your app.
+people. Offer only what you would let the signed-in person do by mistake.
 :::
 
 ## What the AI reads back

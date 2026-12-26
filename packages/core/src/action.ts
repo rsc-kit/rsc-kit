@@ -23,7 +23,7 @@
 import { validateWith, type StandardSchemaV1 } from './js/standardSchema.js'
 import { decodeFormData } from './js/formEncoding.js'
 import { markQuery, QueryValidationError, type QueryOptions } from './query.js'
-import { COUNTS_ONLY, LIMITED } from './actionLimit.js'
+import { COUNTS_ONLY, markLimited } from './actionLimit.js'
 import { isRedirectSignal } from './redirectDigest.js'
 import { isNotFoundSignal } from './notFound.js'
 import { checkedFields, checkingOnly } from './request.js'
@@ -294,17 +294,7 @@ export interface RefuseOptions {
   retryAfter?: number
 }
 
-/**
- * The 429 an action's result was refused with, for the host to answer with:
- * its `Retry-After` in seconds, or null when the refusal gave none. Undefined
- * when the result is not a 429. Carried off the result rather than in it, so
- * nothing of it reaches the payload.
- */
-export function limitOf(result: unknown): number | null | undefined {
-  return typeof result === 'object' && result !== null
-    ? (result as Record<symbol, number | null | undefined>)[LIMITED]
-    : undefined
-}
+export { limitOf } from './actionLimit.js'
 
 /**
  * Mark a result refused with a 429 as a rate limit, for the host to answer
@@ -313,7 +303,7 @@ export function limitOf(result: unknown): number | null | undefined {
 function markRateLimited<R extends object>(result: R, error: ActionRefusal): R {
   if (error.refusalStatus !== 429) return result
 
-  return Object.defineProperty(result, LIMITED, { value: error.retryAfter ?? null })
+  return markLimited(result, error.retryAfter ?? null)
 }
 
 /**

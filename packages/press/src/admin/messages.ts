@@ -53,9 +53,10 @@ export const english = {
   createSubmit: 'Create {singular}',
   editDescription: 'Edit this {singular}.',
   saveChanges: 'Save changes',
-  /** The crumb of a create page, and of an edit page. */
+  /** The crumb of a create page, of an edit page, and of one that is an edit page or a view. */
   crumbNew: 'New',
   crumbEdit: 'Edit',
+  crumbRecord: 'Details',
   breadcrumb: 'Breadcrumb',
   loading: 'Loading',
 
@@ -112,6 +113,10 @@ export const english = {
   cancel: 'Cancel',
   delete: 'Delete',
   edit: 'Edit',
+  /** A record's page for a visitor who may not edit it, in its row's menu. */
+  view: 'View',
+  /** Under a record's related records: the rest of them, in their own list. */
+  viewAll: 'View all',
   preview: 'Preview',
   opening: 'Opening…',
   saving: 'Saving…',
@@ -204,6 +209,14 @@ export const english = {
   addRow: 'Add row',
   /** A unique field in a list's rows, given a value another row has. */
   alreadyChosen: 'Another row already has this.',
+
+  // A keyvalue field: rows of a name and its value.
+  pairKey: 'Name',
+  pairValue: 'Value',
+  /** A value whose name was left empty. */
+  pairUnnamed: '"{value}" needs a name.',
+  /** Two rows of the same name: only one could be saved. */
+  pairTwice: '"{key}" is there twice.',
 
   // A custom field laid out full: the button that opens it over the window, and the one that closes it.
   openEditor: 'Open {label}',

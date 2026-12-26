@@ -17,7 +17,7 @@ import { accepts, admitsNothing, IMAGE_TYPES, sizeOf } from './uploads.js'
 import { isBlueprint } from './forms/brand.js'
 import { english, format } from './admin/messages.js'
 import { claiming, isToken, keyIn, refusalOf } from './uploading.js'
-import { readerOf, valuesFrom } from './values.js'
+import { pairsOf, readerOf, valuesFrom } from './values.js'
 import type { PostedBlock } from './values.js'
 export { valuesFrom } from './values.js'
 import { decimalsOf, shifted } from './money.js'
@@ -187,12 +187,13 @@ export type FieldType =
   | 'custom'
   | 'secret'
   | 'money'
+  | 'keyvalue'
 
 /**
  * What a custom field's component is given. Its value is any JSON - an
  * object, a list - and whatever it hands to onChange is what the form posts.
  */
-export interface CustomFieldProps<Value = unknown> {
+export interface CustomFieldProps<Value = unknown, Data = unknown> {
   /** What the record holds, or what the editor last chose. Undefined on a new record. */
   value: Value | undefined
   /** Change the value. The form posts the last one, as JSON. */
@@ -219,6 +220,8 @@ export interface CustomFieldProps<Value = unknown> {
    * row it runs on - the message a reply answers. Null elsewhere.
    */
   about: string | null
+  /** What the field's `data` answered on the server: rates, plans, a count. Undefined where it says none. */
+  data: Data
   /**
    * Uploads a file to the field's `storage` and answers the url to put in the
    * value: straight to the bucket where the storage has `presign`, through
@@ -466,7 +469,9 @@ export interface Field {
    * A custom field's control: a "use client" component, which crosses to
    * the browser as a reference, as any client component does.
    */
-  component?: ComponentType<CustomFieldProps<any>>
+  component?: ComponentType<CustomFieldProps<any, any>>
+  /** What a custom field's `data` answered, for its component. Set by press as the form is drawn. */
+  data?: unknown
   /**
    * A custom field that needs the screen - a page editor. The form shows it
    * with a button that opens it over the whole window; closing it keeps
@@ -687,6 +692,46 @@ export type TableMode = 'server' | 'client'
  */
 export type Permission = boolean | ((context: SourceContext) => boolean | Promise<boolean>)
 
+/**
+ * A permission about one record: who is asking, and the record it is about.
+ *
+ *     can: { update: (_, invoice) => invoice.status === 'draft' }
+ */
+export type RecordPermission<Row = any> = boolean | ((context: SourceContext, row: Row) => boolean | Promise<boolean>)
+
+/** Who may create, edit and delete. A create has no record yet; an edit and a delete are asked about theirs. */
+export interface ResourceCan<Row = any> {
+  create?: Permission
+  update?: RecordPermission<Row>
+  delete?: RecordPermission<Row>
+}
+
+/**
+ * A record's page for a visitor who may not edit it - a viewer, a payment
+ * nobody edits, an invoice already sent - where there would be a 404.
+ */
+export interface RecordView<Row = any> {
+  /** What it shows, as the table's columns are said: the table's own, hidden ones too, unless given. */
+  show?: (col: Columns<Row>) => ColumnBuilder[]
+  /** Under those: whatever else the page has, drawn on the server. */
+  content?: (about: { record: Row; tenant: Tenant | null }) => ReactNode | Promise<ReactNode>
+}
+
+/**
+ * Another resource's records that name this one, listed under it: a
+ * customer's orders, by their customerId.
+ */
+export interface RelatedRecords {
+  /** The other resource's name. */
+  resource: string
+  /** Its column that holds this record's key. A resource that pages on the server filters by it, so it is one of its filters. */
+  by: string
+  /** The heading: the other resource's label unless said. */
+  label?: string
+  /** How many are shown before "View all": 5 unless said. */
+  limit?: number
+}
+
 /** Where a save goes: the list, the record's own page, or what a function of the saved row says. */
 export type AfterSave<Row = any> = 'list' | 'edit' | ((row: Row, about: { created: boolean }) => string)
 
@@ -803,7 +848,13 @@ export interface Resource<Row = any, Schema extends FormSchema = FormSchema> {
   /** Listed and searched, never created, edited or deleted from the panel. */
   readOnly: boolean
   /** Who may create, edit and delete - see allows(). */
-  can: Partial<Record<Operation, Permission>>
+  can: ResourceCan<Row>
+  /** Null where a record has no page for a visitor who may not edit it. */
+  view: { columns: Column[]; content?: RecordView<Row>['content'] } | null
+  /** Listed under the record - see RelatedRecords. */
+  related: RelatedRecords[]
+  /** What a delete asks under its question - see ResourceDefinition.deleteConfirm. */
+  deleteConfirm?: string
   bulkActions: BulkAction<Row>[]
   /** The most rows one bulk action, Delete included, is sent at a time. */
   bulkLimit: number
@@ -896,8 +947,30 @@ export interface ResourceDefinition<Row, Schema extends FormSchema> {
    * buttons are not a guard. The panel's authorize still runs first.
    *
    *     can: { create: false, delete: ({ tenant }) => isOwner(tenant) }
+   *
+   * An edit and a delete are asked about one record, handed second, once for
+   * each row a table draws - so what they look up is worth a cache():
+   *
+   *     can: { update: (_, invoice) => invoice.status === 'draft' }
    */
-  can?: Partial<Record<Operation, Permission>>
+  can?: ResourceCan<Row>
+  /**
+   * A record's page for a visitor who may not edit it: `true` shows the
+   * table's columns, and { show, content } says what else. A read-only
+   * resource's records have a page only with it.
+   */
+  view?: boolean | RecordView<Row>
+  /**
+   * Other resources' records that name this one, listed on its page:
+   * [{ resource: 'orders', by: 'customerId' }].
+   */
+  related?: RelatedRecords[]
+  /**
+   * What a delete asks under its question, in place of "It is removed for
+   * good.": what goes with it. 'Its prices are deleted too.' One row's
+   * delete and the ticked rows' alike.
+   */
+  deleteConfirm?: string
   /** Offered when rows are ticked, beside the panel's own Delete. */
   bulkActions?: BulkAction<Row>[]
   /**
@@ -977,6 +1050,7 @@ export interface ReadOnlyResourceDefinition<Row, Schema extends FormSchema> exte
   | 'fields'
   | 'readOnly'
   | 'can'
+  | 'deleteConfirm'
   | 'bulkActions'
   | 'sections'
   | 'steps'
@@ -1137,7 +1211,7 @@ export function defineResource<Row>() {
       throw new Error(`[press] ${definition.name} is read-only, so it has no bulk actions`)
     }
 
-    const can = (definition as { can?: Partial<Record<Operation, Permission>> }).can ?? {}
+    const can = (definition as { can?: ResourceCan<Row> }).can ?? {}
 
     if (definition.readOnly && Object.keys(can).length > 0) {
       throw new Error(
@@ -1296,23 +1370,41 @@ export function defineResource<Row>() {
     if (afterSave !== undefined && definition.readOnly)
       throw new Error(`[press] ${definition.name}: a read-only resource saves nothing, so it has no afterSave`)
 
-    const built = definition
-      .table(columns<Row>())
-      .map((column) => column.build())
-      .map((column) => {
-        if (column.format !== 'money' && (column.currency !== undefined || column.minorUnits))
-          throw new Error(
-            `[press] ${definition.name}: the column ${column.key} is not money, so it has no currency or minorUnits`,
-          )
+    const { view } = definition
 
-        return column
-      })
-      .map((column) => (definition.locale && !column.locale ? { ...column, locale: definition.locale } : column))
+    if (view !== undefined && typeof view !== 'boolean') {
+      for (const said of ['show', 'content'] as const) {
+        if (view[said] !== undefined && typeof view[said] !== 'function')
+          throw new Error(`[press] ${definition.name}: view.${said} is a function`)
+      }
+    }
+
+    for (const each of definition.related ?? []) {
+      if (typeof each?.resource !== 'string' || typeof each.by !== 'string')
+        throw new Error(`[press] ${definition.name}: related is a list of { resource, by }`)
+      if (each.limit !== undefined && !(Number.isInteger(each.limit) && each.limit > 0))
+        throw new Error(`[press] ${definition.name}: related ${each.resource}'s limit is a whole number, 1 or more`)
+    }
+
+    const drawnAs = (table: (col: Columns<Row>) => ColumnBuilder[]): Column[] =>
+      table(columns<Row>())
+        .map((column) => column.build())
+        .map((column) => {
+          if (column.format !== 'money' && (column.currency !== undefined || column.minorUnits))
+            throw new Error(
+              `[press] ${definition.name}: the column ${column.key} is not money, so it has no currency or minorUnits`,
+            )
+
+          return column
+        })
+        .map((column) => (definition.locale && !column.locale ? { ...column, locale: definition.locale } : column))
+    const built = drawnAs(definition.table)
+    const viewed = view ? (typeof view === 'object' && view.show ? drawnAs(view.show) : built) : []
 
     shownNoSecret(
       definition.name,
       createFields(),
-      built.map((column) => column.key),
+      [...built, ...viewed].map((column) => column.key),
       (definition.filters ?? []).map((declared) => (typeof declared === 'string' ? declared : declared.key)),
       definition.title,
     )
@@ -1341,7 +1433,12 @@ export function defineResource<Row>() {
       mode: definition.mode ?? 'server',
       readOnly: definition.readOnly ?? false,
       can,
+      view: view
+        ? { columns: viewed, ...(typeof view === 'object' && view.content ? { content: view.content } : {}) }
+        : null,
+      related: definition.related ?? [],
       bulkActions,
+      ...(definition.deleteConfirm ? { deleteConfirm: definition.deleteConfirm } : {}),
       bulkLimit: definition.bulkLimit ?? BULK_LIMIT,
       rowActions,
       resourceActions,
@@ -1420,6 +1517,22 @@ export type FieldOverride = Partial<
   accept?: string
   /** A file or image field's largest file, in bytes. */
   maxSize?: number
+  /**
+   * What a custom field's component needs from the server: the tax rates, the
+   * plans, how many use this one. Asked each time the form is drawn, and
+   * handed to the component as `data` - so what it answers is sent to the
+   * browser, and nothing else of the record is.
+   */
+  data?: FieldData
+}
+
+/** Asked on the server as the form is drawn: the record, or null for a new one, and the visitor's tenant. */
+export type FieldData = (about: FieldDataAbout) => unknown
+
+export interface FieldDataAbout {
+  /** The record being edited, whole: null on a new one, and in a row action's form, which is drawn once for every row. */
+  record: any
+  tenant: Tenant | null
 }
 
 /** What a blocks field needs of a block: its name, label, fields and schema. */
@@ -1438,6 +1551,48 @@ const schemasOf = new WeakMap<Field, Map<string, FormSchema>>()
 
 /** A file field's storage, kept beside it for the same reason. */
 const storageOf = new WeakMap<Field, Storage>()
+
+/** A custom field's data, beside it for the same reason: a function does not cross. */
+const dataOf = new WeakMap<Field, FieldData>()
+
+/** A copy of a field, found by whatever is kept beside the original. */
+function carrying(from: Field, copy: Field): Field {
+  const schemas = schemasOf.get(from)
+  const storage = storageOf.get(from)
+  const data = dataOf.get(from)
+
+  if (schemas) schemasOf.set(copy, schemas)
+  if (storage) storageOf.set(copy, storage)
+  if (data) dataOf.set(copy, data)
+
+  return copy
+}
+
+/** Whether a form has a custom field that asks the server for data, at the top or in a block. */
+export function asksForData(fields: Field[]): boolean {
+  return fields.some((field) => dataOf.has(field) || field.blocks?.some((block) => asksForData(block.fields)))
+}
+
+/** The fields with each custom field's data asked, as its component is handed it. */
+export async function withData(fields: Field[], about: FieldDataAbout): Promise<Field[]> {
+  if (!asksForData(fields)) return fields
+
+  return Promise.all(
+    fields.map(async (field) => {
+      const data = dataOf.get(field)
+
+      if (data) return carrying(field, { ...field, data: await data(about) })
+      if (!field.blocks || !asksForData([field])) return field
+
+      return carrying(field, {
+        ...field,
+        blocks: await Promise.all(
+          field.blocks.map(async (block) => ({ ...block, fields: await withData(block.fields, about) })),
+        ),
+      })
+    }),
+  )
+}
 
 /**
  * The field a form's control names for an upload - `cover`, or
@@ -1475,8 +1630,8 @@ function optionOf(option: string | Option): Option {
 function applied(override: FieldOverride | undefined): Partial<Field> {
   if (!override) return {}
 
-  // storage never goes on the field: a field crosses to the browser.
-  const { options, blocks, storage: _, required, fields: _rows, ...rest } = override
+  // storage and data never go on the field: a field crosses to the browser.
+  const { options, blocks, storage: _, data: _data, required, fields: _rows, ...rest } = override
 
   return {
     ...(override.relation ? { type: 'select' as FieldType } : {}),
@@ -1543,6 +1698,15 @@ function withSchemas(field: Field, override: FieldOverride | undefined): Field {
     throw new Error(`[press] the custom field ${field.name} needs component: the "use client" component that edits it`)
   }
 
+  if (override?.data !== undefined) {
+    if (field.type !== 'custom')
+      throw new Error(`[press] data is for a custom field's component, and ${field.name} is a ${field.type} field`)
+    if (typeof override.data !== 'function')
+      throw new Error(`[press] the custom field ${field.name}'s data is a function, asked as the form is drawn`)
+
+    dataOf.set(field, override.data)
+  }
+
   if (field.layout !== undefined && field.type !== 'custom') {
     throw new Error(`[press] layout: 'full' is for a custom field, and ${field.name} is a ${field.type} field`)
   }
@@ -1581,6 +1745,7 @@ type JsonSchema = {
   oneOf?: JsonSchema[]
   properties?: Record<string, JsonSchema>
   items?: JsonSchema
+  additionalProperties?: boolean | JsonSchema
   required?: string[]
   minimum?: number
   maximum?: number
@@ -1882,7 +2047,9 @@ function fieldsIn(schema: FormSchema, overrides: Overrides): Field[] {
                       ? 'datetime'
                       : types.includes('array') && typeOf(inner.items ?? {}).properties
                         ? 'list'
-                        : 'text'
+                        : isRecord(inner)
+                          ? 'keyvalue'
+                          : 'text'
 
         const numeric = types.includes('number') || types.includes('integer')
         // required_if:type,business: shown for a business, and required then.
@@ -1897,9 +2064,12 @@ function fieldsIn(schema: FormSchema, overrides: Overrides): Field[] {
               label: humanize(override?.relation ? name.replace(/_?[iI]d$/, '') : name),
               type,
               // Several picks are required only where the schema wants at least one: an empty array is an answer.
+              // So is an object with no pairs.
               required: multiple
                 ? (inner.minItems ?? 0) > 0
-                : (required.has(name) || conditional?.required === true) && !nullable,
+                : final === 'keyvalue'
+                  ? false
+                  : (required.has(name) || conditional?.required === true) && !nullable,
               ...(multiple ? { multiple: true } : {}),
               ...(conditional
                 ? {
@@ -1925,6 +2095,16 @@ function fieldsIn(schema: FormSchema, overrides: Overrides): Field[] {
         )
       }),
     ),
+  )
+}
+
+/** Any names, each with text: z.record(z.string(), z.string()). */
+function isRecord(json: JsonSchema): boolean {
+  return (
+    ([] as string[]).concat(json.type ?? []).includes('object') &&
+    !json.properties &&
+    typeof json.additionalProperties === 'object' &&
+    typeOf(json.additionalProperties).type === 'string'
   )
 }
 
@@ -2094,21 +2274,14 @@ export function settled(fields: Field[], situation: Situation): Field[] {
     )
       return field
 
-    const copy: Field = {
+    return carrying(field, {
       ...field,
       ...(visible ? { visible } : {}),
       ...(disabled ? { disabled } : {}),
       ...(requiredWhen ? { requiredWhen } : {}),
       ...(options ? { options } : {}),
       ...(blocks ? { blocks } : {}),
-    }
-    const schemas = schemasOf.get(field)
-    const storage = storageOf.get(field)
-
-    if (schemas) schemasOf.set(copy, schemas)
-    if (storage) storageOf.set(copy, storage)
-
-    return copy
+    })
   })
 }
 
@@ -2145,7 +2318,9 @@ async function checkBlocks(
         continue
       }
 
-      for (const [path, messages] of Object.entries(issuesToErrors(result.issues))) {
+      const inner = field.blocks?.find((candidate) => candidate.name === item.type)?.fields ?? []
+
+      for (const [path, messages] of Object.entries(onCustom(inner, issuesToErrors(result.issues)))) {
         errors[`${field.name}.${index}${path ? `.${path}` : ''}`] = messages
       }
     }
@@ -2274,19 +2449,35 @@ async function check<Schema extends FormSchema>(
 }
 
 /**
- * A custom field's refusals under its own name. The schema refuses a part of
- * the value - `content.root.props.title` - and the form has one control for
- * all of it, so the part's path goes in front of its message.
+ * A custom or keyvalue field's refusals under its own name, a list's rows'
+ * too. The schema refuses a part of the value - `content.root.props.title` -
+ * and the form has one control for all of it, so the part's path goes in
+ * front of its message.
  */
 function onCustom(fields: Field[], errors: Record<string, string[]>): Record<string, string[]> {
-  const custom = fields.filter((field) => field.type === 'custom').map((field) => field.name)
+  const whole = (field: Field) => field.type === 'custom' || field.type === 'keyvalue'
+  const custom = fields.filter(whole).map((field) => field.name)
+  const rows = new Map(
+    fields.flatMap((field): [string, string[]][] =>
+      field.type === 'list' ? [[field.name, field.blocks![0]!.fields.filter(whole).map((inner) => inner.name)]] : [],
+    ),
+  )
+  const ownerOf = (path: string): string | undefined => {
+    const own = custom.find((name) => path.startsWith(`${name}.`))
 
-  if (custom.length === 0) return errors
+    if (own) return own
+
+    const [list, at, inner, ...rest] = path.split('.')
+
+    return rest.length > 0 && rows.get(list!)?.includes(inner!) ? `${list}.${at}.${inner}` : undefined
+  }
+
+  if (custom.length === 0 && ![...rows.values()].some((names) => names.length > 0)) return errors
 
   const out: Record<string, string[]> = {}
 
   for (const [path, messages] of Object.entries(errors)) {
-    const owner = custom.find((name) => path.startsWith(`${name}.`))
+    const owner = ownerOf(path)
     const key = owner ?? path
     const said = owner ? messages.map((message) => `${path.slice(owner.length + 1)}: ${message}`) : messages
 
@@ -2335,7 +2526,7 @@ export interface ParseOptions {
   /** Filled with each file as it is stored, for discard() if the save that follows does not happen. */
   stored?: StoredUpload[]
   /** What a refused file, or a field required by its condition and left empty, is told, in the panel's words. English unless given. */
-  messages?: UploadWords & Pick<Messages, 'fillIn' | 'notAnOption' | 'alreadyChosen'>
+  messages?: UploadWords & Pick<Messages, 'fillIn' | 'notAnOption' | 'alreadyChosen' | 'pairUnnamed' | 'pairTwice'>
   /** The app's facts for the form's conditions, as it was drawn with them. */
   facts?: Facts
 }
@@ -2504,7 +2695,7 @@ function unmet(
   fields: Field[],
   form: FormData,
   prefix: string,
-  words: Pick<Messages, 'fillIn' | 'notAnOption' | 'alreadyChosen'>,
+  words: Pick<Messages, 'fillIn' | 'notAnOption' | 'alreadyChosen' | 'pairUnnamed' | 'pairTwice'>,
 ): Record<string, string[]> {
   const named = fields.map((field) => inBlock(field, prefix))
   const { read, off } = resolved(named, readerOf(named, form))
@@ -2537,6 +2728,18 @@ function unmet(
       }
     }
 
+    if (spec.type === 'keyvalue') {
+      const seen = new Set<string>()
+
+      // As an object the second would silently replace the first.
+      for (const [key, value] of pairsOf(field.name, form)) {
+        if (key === '') refused[field.name] = [format(words.pairUnnamed, { value })]
+        else if (seen.has(key)) refused[field.name] = [format(words.pairTwice, { key })]
+
+        seen.add(key)
+      }
+    }
+
     if (field.requiredWhen && holds(field.requiredWhen, read) && missing(field, form))
       refused[field.name] = [words.fillIn]
 
@@ -2553,6 +2756,8 @@ function unmet(
 function missing(field: Field, form: FormData): boolean {
   if (field.type === 'toggle') return !form.has(field.name)
   if (field.type === 'blocks' || field.type === 'list') return !form.has(`${field.name}.0.type`)
+
+  if (field.type === 'keyvalue') return pairsOf(field.name, form).length === 0
 
   return !form.getAll(field.name).some((entry) => (typeof entry === 'string' ? entry.trim() !== '' : entry.size > 0))
 }
@@ -2808,26 +3013,41 @@ export function bulkToast(
 }
 
 /**
- * Whether this visitor may create, edit or delete the resource's records -
- * never on a read-only one. Asked where a button is drawn and again where
- * the action runs.
+ * Whether this visitor may create the resource's records, or edit or delete
+ * this one - never on a read-only resource. Asked where a button is drawn
+ * and again where the action runs.
  */
 export async function allows(
   resource: Pick<Resource, 'readOnly' | 'can'>,
-  operation: Operation,
-  context: SourceContext,
+  ...[operation, context, row]:
+    | [operation: 'create', context: SourceContext]
+    | [operation: 'update' | 'delete', context: SourceContext, row: unknown]
 ): Promise<boolean> {
   if (resource.readOnly) return false
+  if (operation === 'create') return granted(resource.can.create, context)
 
-  return granted(resource.can[operation], context)
+  return granted(resource.can[operation], context, row)
+}
+
+/** Whether this visitor has a page for the record: to edit it, or to see it where the resource has a view. */
+export async function opens(
+  resource: Pick<Resource, 'readOnly' | 'can' | 'view'>,
+  context: SourceContext,
+  row: unknown,
+): Promise<boolean> {
+  return resource.view !== null || (await allows(resource, 'update', context, row))
 }
 
 /** Whether a permission, said or not, lets this visitor in. */
-export async function granted(permission: Permission | undefined, context: SourceContext): Promise<boolean> {
+export async function granted(
+  permission: RecordPermission | undefined,
+  context: SourceContext,
+  row?: unknown,
+): Promise<boolean> {
   if (permission === undefined) return true
   if (typeof permission === 'boolean') return permission
 
-  return (await permission(context)) === true
+  return (await permission(context, row)) === true
 }
 
 /**

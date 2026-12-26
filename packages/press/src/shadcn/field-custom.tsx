@@ -81,6 +81,7 @@ export function CustomField({
       disabled={pending}
       record={record}
       about={about}
+      data={field.data}
       values={form}
       upload={upload}
     />

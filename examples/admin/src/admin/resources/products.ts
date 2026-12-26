@@ -34,6 +34,8 @@ const form = z.object({
   description: z.string().max(500).optional(),
   photo: z.string().nullable().optional(),
   specs: z.array(z.object({ label: z.string().min(1, 'Name it'), value: z.string() })).optional(),
+  // Names and values of the editor's own: a keyvalue field, from the schema alone.
+  metadata: z.record(z.string(), z.string().max(200)).optional(),
   // A list field: rows press draws itself, each with these fields.
   tiers: z
     .array(
@@ -98,6 +100,7 @@ export const products = defineResource<Product>()({
   title: 'name',
   icon: Package,
   group: 'Catalogue',
+  deleteConfirm: 'Its volume prices go with it. Past orders keep what was paid.',
   description: 'Searched, sorted and paged on the server: each change is a request for one page.',
   // A copy's SKU is typed fresh: two products never share one.
   duplicate: { except: ['sku'] },
@@ -114,7 +117,37 @@ export const products = defineResource<Product>()({
     col.text('tags'),
     col.boolean('featured').hidden(),
   ],
-  filters: ['status'],
+  filters: ['status', { key: 'categoryId', type: 'relation' }],
+  // An archived product is kept as it was: its page is there to read, and
+  // Restore is what opens it for editing again.
+  can: { update: (_, product) => product.status !== 'archived' },
+  view: {
+    show: (col) => [
+      col.text('name'),
+      col.text('sku').label('SKU'),
+      col.money('price'),
+      col.text('stock'),
+      col.badge('status'),
+      col.relation('categoryId', 'categories'),
+      col.text('description'),
+    ],
+  },
+  rowActions: [
+    {
+      name: 'restore',
+      label: 'Restore',
+      done: 'restored',
+      when: (product) => product.status === 'archived',
+      run: (product, context) => setStatus([product], 'draft', context),
+    },
+    {
+      name: 'archive',
+      label: 'Archive',
+      done: 'archived',
+      when: (product) => product.status !== 'archived',
+      run: (product, context) => setStatus([product], 'archived', context),
+    },
+  ],
   form,
   fields: {
     price: { type: 'money', currency: 'USD' },
@@ -135,6 +168,8 @@ export const products = defineResource<Product>()({
     specs: {
       type: 'custom',
       component: SpecsEditor,
+      // Loaded on the server as the form is drawn, and handed to the component.
+      data: ({ record }) => ({ labels: record ? ['Material', 'Width', 'Weight', 'Colour'] : ['Material', 'Width'] }),
       layout: 'full',
       description: "Rows of a label and a value, edited in a component of the app's own.",
     },

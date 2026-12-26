@@ -171,6 +171,11 @@ const FACTS: Fact[] = [
     guide: /The visitor types `12\.34` and `1234` is saved/,
   },
   {
+    fact: 'a record of text in the schema is a keyvalue field: rows of a name and a value, saved as an object',
+    recipe: /z\.record\(z\.string\(\), z\.string\(\)\) - a keyvalue field/,
+    guide: /A record of text is a `keyvalue` field without\s+being told/,
+  },
+  {
     fact: "a resource's afterSave says where a save goes: the list, the record, or a function of the saved row",
     recipe: /afterSave: 'edit'/,
     guide: /Say another place with `afterSave`/,
@@ -1470,6 +1475,31 @@ const FACTS: Fact[] = [
     fact: "a panel's profile page needs profile: true, and its email stays read-only until Better Auth allows changing it",
     recipe: /panel\.Profile[\s\S]*changeEmail: \{ enabled: true \}/,
     guide: /`profile: true` adds a page[\s\S]*changeEmail: \{ enabled: true \}/,
+  },
+  {
+    fact: "a custom field's data is asked on the server and handed to its component",
+    recipe: /data: \(\{ record, tenant \}\) =>/,
+    guide: /### What it needs from the server[\s\S]*?each time the form is drawn/,
+  },
+  {
+    fact: 'a resource says what its delete takes with it',
+    recipe: /deleteConfirm: 'Its prices are deleted too/,
+    guide: /## What a delete asks[\s\S]*?deleteConfirm:/,
+  },
+  {
+    fact: "a resource's can asks about one record for an edit and a delete",
+    recipe: /can: \{ update: \(_, invoice\) => invoice\.status === 'draft' \}/,
+    guide: /## Permission for one record[\s\S]*?handed the record second/,
+  },
+  {
+    fact: 'a record has a page to read for a visitor who may not edit it, only with view',
+    recipe: /view:\s+true gives everyone else a page to read it/,
+    guide: /## A page to read a record[\s\S]*?view: true/,
+  },
+  {
+    fact: "a record's page lists the records of other resources that name it, and a server-mode one needs the filter",
+    recipe: /related: \[\{ resource: 'orders', by: 'customerId'/,
+    guide: /## The records that name it[\s\S]*?filters: \[\{ key: 'customerId', type: 'relation' \}\]/,
   },
 ]
 

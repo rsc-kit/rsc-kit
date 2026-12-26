@@ -216,6 +216,9 @@ Pause and a paused one Resume. `run` is given the row found by the source's
 menu offering it is not a guard. The toast says "Site paused." from `done`, or
 whatever string `run` returns. A `destructive` action asks first.
 
+They are on the [record's page](/guides/admin/records/#actions-on-the-page)
+too, beside its heading.
+
 A `readOnly` resource may have row actions: an action is not an edit, so a
 list of deployments can offer Redeploy without being editable.
 
@@ -390,12 +393,28 @@ allowed. What a visitor may not do is not drawn: no **New** button, no
 edit link, no Delete in the bulk menu, no bulk action whose own `can` says no.
 An edit page they may not use is a 404, and so is the new page.
 
+`update` and `delete` are handed the record second, so a sent invoice may be
+closed to someone who edits drafts: see
+[Permission for one record](/guides/admin/records/#permission-for-one-record).
+
 Hiding a button is not the guard. Every save, delete and bulk action asks again
 when it runs and is refused if the answer is no, so a request sent without the
 page is turned away the same.
 
 `can` and `readOnly` are one or the other: a read-only resource already says
 nobody may, and saying both throws.
+
+## What a delete asks
+
+Deleting asks first, and says the record is removed for good. Say what goes
+with it, or what stays, with `deleteConfirm`:
+
+```ts
+deleteConfirm: 'Its prices are deleted too. Past invoices keep their amounts.',
+```
+
+It is under the question for one row and for the ticked rows alike. An action
+of your own says the same with its `confirm`.
 
 ## In the sidebar
 

@@ -83,7 +83,7 @@ describe('a plugin', () => {
 
     await settle(saveRecord('/p4', 'things', null, submit('two')))
     await settle(saveRecord('/p4', 'things', '1', submit('uno')))
-    await settle(deleteRecord('/p4', 'things', '2'))
+    await settle(deleteRecord('/p4', 'things', 'list', '2'))
 
     expect(seen).toEqual([
       { panel: '/p4', resource: 'things', id: '2', change: 'created', values: { name: 'two' }, tenant: null },
@@ -145,7 +145,7 @@ describe('a read-only resource', () => {
     definePanel({ theme, path: '/p7', resources: [resource] })
 
     await expect(saveRecord('/p7', 'log', null, submit('x'))).rejects.toThrow('log is read-only')
-    await expect(deleteRecord('/p7', 'log', '1')).rejects.toThrow('log is read-only')
+    await expect(deleteRecord('/p7', 'log', 'list', '1')).rejects.toThrow('log is read-only')
     expect(await resource.source.find('1', none)).not.toBeNull()
   })
 })

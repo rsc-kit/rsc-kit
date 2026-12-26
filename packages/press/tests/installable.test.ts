@@ -404,7 +404,7 @@ describe('an installed plugin', () => {
 
     await store.remove(acme, installation!.id)
     await expect(allowedResource('/installs', 'reviews')).rejects.toThrow('no resource reviews')
-    await expect(deleteRecord('/installs', 'reviews', '1')).rejects.toThrow('no resource reviews')
+    await expect(deleteRecord('/installs', 'reviews', 'list', '1')).rejects.toThrow('no resource reviews')
   })
 })
 

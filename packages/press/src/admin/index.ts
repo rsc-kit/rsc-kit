@@ -21,7 +21,8 @@ export type {
   BreadcrumbsProps,
   CellProps,
   DashboardProps,
-  FormButtonsProps,
+  RecordButtonsProps,
+  RelatedProps,
   FormProps,
   IndexButtonsProps,
   LoadingProps,
@@ -49,5 +50,6 @@ export type {
   TableRowData,
   TenantSwitcherProps,
   UserMenuProps,
+  ViewProps,
   Worded,
 } from './theme.js'

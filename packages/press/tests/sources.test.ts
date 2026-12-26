@@ -415,7 +415,7 @@ describe("a table's delete", () => {
     const panel = definePanel({ theme, path: '/s-remove', resources: [resource, categories(source)] })
     const table = await tableOf(panel)
 
-    expect(table.rows.every((row) => !('remove' in row))).toBe(true)
+    expect(table.rows.map((row) => row.remove)).toEqual([true, true])
     expect(typeof table.remove).toBe('function')
 
     await table.remove!('2').catch(() => undefined)

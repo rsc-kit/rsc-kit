@@ -24,6 +24,7 @@ const MoneyControl = lazy(() => import('./field-money.js').then((module) => ({ d
 const BlocksField = lazy(() => import('./field-blocks.js').then((module) => ({ default: module.BlocksField })))
 const FileControl = lazy(() => import('./field-file.js').then((module) => ({ default: module.FileControl })))
 const SecretControl = lazy(() => import('./field-secret.js').then((module) => ({ default: module.SecretControl })))
+const PairsField = lazy(() => import('./field-pairs.js').then((module) => ({ default: module.PairsField })))
 const CustomField = lazy(() => import('./field-custom.js').then((module) => ({ default: module.CustomField })))
 
 /**
@@ -39,7 +40,15 @@ const CustomField = lazy(() => import('./field-custom.js').then((module) => ({ d
 export const FieldIds = createContext('field-')
 
 /** The controls too wide to share a row. */
-const WIDE: ReadonlySet<FieldSpec['type']> = new Set(['textarea', 'blocks', 'list', 'file', 'image', 'custom'])
+const WIDE: ReadonlySet<FieldSpec['type']> = new Set([
+  'textarea',
+  'blocks',
+  'list',
+  'file',
+  'image',
+  'custom',
+  'keyvalue',
+])
 
 /** Which fields their conditions hide, disable and require now, by name. */
 export interface FieldStates {
@@ -279,6 +288,10 @@ function fieldOf(
 
   if (field.type === 'blocks' || field.type === 'list') {
     return <BlocksField field={field} value={values[field.name]} error={error} />
+  }
+
+  if (field.type === 'keyvalue') {
+    return <PairsField field={field} value={values[field.name]} error={error(field.name)} />
   }
 
   if (field.type === 'custom') {

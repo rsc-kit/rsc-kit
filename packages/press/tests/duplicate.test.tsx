@@ -11,7 +11,7 @@ import { withCache } from '@rsc-kit/core/cache'
 import { withRequest } from '@rsc-kit/core/request'
 import { defineBlock } from '../src/blocks'
 import { definePanel } from '../src/admin/panel'
-import type { FormButtonsProps, FormProps, PageProps, TableProps } from '../src/admin/theme'
+import type { RecordButtonsProps, FormProps, PageProps, TableProps } from '../src/admin/theme'
 import { memorySource } from '../src/memory'
 import { copyOf, defineResource, fieldsOf } from '../src/resource'
 import type { Permission, SourceContext } from '../src/resource'
@@ -80,12 +80,12 @@ function shop({
     can: { create },
     duplicate,
   })
-  const drawn: { forms: FormProps[]; buttons: FormButtonsProps[] } = { forms: [], buttons: [] }
+  const drawn: { forms: FormProps[]; buttons: RecordButtonsProps[] } = { forms: [], buttons: [] }
   const panel = definePanel({
     theme: {
       ...theme,
       Form: (props) => (drawn.forms.push(props), null),
-      FormButtons: (props) => (drawn.buttons.push(props), null),
+      RecordButtons: (props) => (drawn.buttons.push(props), null),
     },
     path,
     resources: [products],
@@ -117,7 +117,7 @@ async function created(
 }
 
 /** What an edit page offers beside its heading. */
-async function edited({ path, panel, drawn }: ReturnType<typeof shop>): Promise<FormButtonsProps> {
+async function edited({ path, panel, drawn }: ReturnType<typeof shop>): Promise<RecordButtonsProps> {
   await visit(`${path}/products/1/edit`, () =>
     draw(
       panel.Edit({

@@ -1,19 +1,21 @@
 import type { ReactNode } from 'react'
 import Link from '@rsc-kit/core/Link'
 import { Copy, LayoutDashboard, Plus, Table2 } from 'lucide-react'
-import { format } from '../admin/messages.js'
+import { counted, format, nouns } from '../admin/messages.js'
 import { here } from '../dates.js'
 import type {
   BrandProps,
   CellProps,
   DashboardProps,
-  FormButtonsProps,
   FormProps,
   IndexButtonsProps,
   PageProps,
   LoadingProps,
   PluginsProps,
+  RecordButtonsProps,
+  RelatedProps,
   ShellProps,
+  ViewProps,
   BareProps,
 } from '../admin/theme.js'
 import { Badge } from './components/ui/badge.js'
@@ -46,6 +48,7 @@ import {
   SidebarTrigger,
 } from './components/ui/sidebar.js'
 import { Skeleton } from './components/ui/skeleton.js'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table.js'
 import { TooltipProvider } from './components/ui/tooltip.js'
 import { FlashToasts } from './flash-toasts.js'
 import { InlineCode } from './inline-code.js'
@@ -53,6 +56,7 @@ import { QuickCreateLink } from './quick-create.js'
 import { Busy, PressMessages } from './messages.js'
 import { ModeToggle } from './mode-toggle.js'
 import { ActionButton, ManifestForm, SecretField } from './plugin-forms.js'
+import { RecordActions } from './record-actions.js'
 import { ResourceForm } from './resource-form.js'
 
 /**
@@ -252,10 +256,96 @@ export function Form(form: FormProps) {
   return <ResourceForm {...form} />
 }
 
-// Beside the heading, apart from the form: it shows what is saved, so it is
-// not a way to submit what is being typed.
-export function FormButtons({ preview, duplicate, messages }: FormButtonsProps) {
-  if (!preview && !duplicate) return null
+export function View({ entries, content }: ViewProps) {
+  return (
+    <>
+      <Card className="max-w-2xl">
+        <CardContent>
+          <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-[minmax(8rem,auto)_1fr]">
+            {entries.map(({ key, label, value }) => (
+              <div key={key} className="grid gap-1 sm:col-span-2 sm:grid-cols-subgrid">
+                <dt className="text-sm text-muted-foreground">{label}</dt>
+                <dd className="min-w-0 text-sm break-words">
+                  {value === '' || value === null || value === undefined ? '—' : value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </CardContent>
+      </Card>
+      {content}
+    </>
+  )
+}
+
+export function Related({ title, noun, columns, rows, total, all, create, messages }: RelatedProps) {
+  const named = nouns(noun.one, noun.many)
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        {total !== null && total > 0 && (
+          <CardDescription>{format(messages.count, counted(total, noun.one, noun.many))}</CardDescription>
+        )}
+        <CardAction className="flex gap-2">
+          {all && rows.length > 0 && (
+            <Button variant="ghost" size="sm" nativeButton={false} render={<Link href={all as never} />}>
+              {messages.viewAll}
+            </Button>
+          )}
+          {create && (
+            <Button variant="outline" size="sm" nativeButton={false} render={<Link href={create as never} />}>
+              <Plus />
+              {format(messages.newRecord, named)}
+            </Button>
+          )}
+        </CardAction>
+      </CardHeader>
+      <CardContent>
+        {rows.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{format(messages.noRecords, named)}</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {columns.map((column) => (
+                  <TableHead key={column.key}>{column.label}</TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row) => (
+                <TableRow key={row.id}>
+                  {columns.map((column, index) => (
+                    <TableCell key={column.key}>
+                      {/* The first cell is the row's link, so the row is not one link around several cells. */}
+                      {index === 0 && row.href ? (
+                        <Link
+                          href={row.href as never}
+                          className="font-medium underline-offset-4 outline-none hover:underline focus-visible:underline"
+                        >
+                          {row.cells[column.key] || row.id}
+                        </Link>
+                      ) : (
+                        row.cells[column.key]
+                      )}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+// Beside the heading, apart from the form: they are about what is saved, so
+// none is a way to submit what is being typed.
+export function RecordButtons({ preview, duplicate, messages, ...record }: RecordButtonsProps) {
+  if (!preview && !duplicate && !record.actions && !record.remove) return null
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -268,6 +358,7 @@ export function FormButtons({ preview, duplicate, messages }: FormButtonsProps) 
       {preview && (
         <ActionButton action={preview} label={messages.preview} busy={messages.opening} variant="outline" leaves />
       )}
+      {(record.actions || record.remove) && <RecordActions {...record} messages={messages} />}
     </div>
   )
 }

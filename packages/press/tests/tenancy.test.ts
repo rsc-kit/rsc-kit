@@ -113,7 +113,7 @@ describe('a panel with tenants', () => {
   test("a delete reaches only the current tenant's rows", async () => {
     const { resource } = panelFor('/t5', () => globex)
 
-    await settle(deleteRecord('/t5', 'things', '1'))
+    await settle(deleteRecord('/t5', 'things', 'list', '1'))
     expect(await resource.source.find('1', { tenant: globex })).toBeNull()
     expect(await resource.source.find('1', { tenant: acme })).not.toBeNull()
   })

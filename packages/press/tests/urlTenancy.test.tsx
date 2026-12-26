@@ -133,13 +133,13 @@ describe('a panel whose tenant is in its url', () => {
     const { titles } = panelAt('/[team]/u2')
 
     // 3 is Globex's: from Acme's url it is not there to delete.
-    await deleteRecord('/acme/u2', 'posts', '3').catch(() => {})
+    await deleteRecord('/acme/u2', 'posts', 'list', '3').catch(() => {})
     expect(await titles(globex)).toEqual(['Three'])
 
-    await deleteRecord('/globex/u2', 'posts', '3').catch(() => {})
+    await deleteRecord('/globex/u2', 'posts', 'list', '3').catch(() => {})
     expect(await titles(globex)).toEqual([])
 
-    await expect(deleteRecord('/initech/u2', 'posts', '1')).rejects.toThrow(
+    await expect(deleteRecord('/initech/u2', 'posts', 'list', '1')).rejects.toThrow(
       "no tenant chosen, or not one of this visitor's",
     )
     expect(await titles(acme)).toEqual(['One', 'Two'])
@@ -151,7 +151,7 @@ describe('a panel whose tenant is in its url', () => {
 
     expect(await notFoundIn(() => visit('/acme/u3', () => panel.middleware({ team: 'acme' })))).toBe(false)
     expect(await notFoundIn(() => visit('/globex/u3', () => panel.middleware({ team: 'globex' })))).toBe(true)
-    await expect(deleteRecord('/globex/u3', 'posts', '3')).rejects.toThrow('not allowed')
+    await expect(deleteRecord('/globex/u3', 'posts', 'list', '3')).rejects.toThrow('not allowed')
     expect(seen).toContainEqual({ team: 'acme' })
     expect(seen).toContainEqual({ team: 'globex' })
   })

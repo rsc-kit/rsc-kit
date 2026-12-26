@@ -28,6 +28,7 @@ import {
   granted,
   narrowedBy,
   narrowedChoices,
+  opens,
   parse,
   relatedIn,
   rowActionFields,
@@ -83,10 +84,43 @@ function wordsAt(path: string): Promise<Messages> {
 }
 
 /** Refused unless this visitor may: the button not being drawn is not the guard. */
-async function mustBeAllowed(resource: Resource, operation: Operation, context: SourceContext): Promise<void> {
-  if (!(await allows(resource, operation, context))) {
+async function mustBeAllowed(
+  resource: Resource,
+  ...[operation, context, row]:
+    | [operation: 'create', context: SourceContext]
+    | [operation: 'update' | 'delete', context: SourceContext, row: unknown]
+): Promise<void> {
+  if (
+    !(await (operation === 'create' ? allows(resource, operation, context) : allows(resource, operation, context, row)))
+  ) {
     notAllowed(`[press] not allowed to ${operation === 'update' ? 'edit' : operation} ${resource.label.toLowerCase()}`)
   }
+}
+
+/**
+ * The record a save is of, null for a new one: found as the visitor, who may
+ * edit it, or may create. Found before it is asked about - an edit's
+ * permission is of the record - and one not theirs is not there.
+ */
+async function saveable(
+  resource: Resource,
+  context: SourceContext,
+  name: string,
+  id: string | null,
+): Promise<Record<string, unknown> | null> {
+  if (id === null) {
+    await mustBeAllowed(resource, 'create', context)
+
+    return null
+  }
+
+  const row = await resource.source.find(id, context)
+
+  if (!row) throw new Error(`[press] no ${name} ${id} here`)
+
+  await mustBeAllowed(resource, 'update', context, row)
+
+  return row as Record<string, unknown>
 }
 
 /** The panel, once this visitor may install and uninstall there. */
@@ -114,12 +148,12 @@ export const previewRecord = onResource
   .handler(async ({ args: [, name, id], ctx }) => {
     const { resource, context } = ctx
 
-    // Preview is offered on the edit page, which only an editor reaches.
-    await mustBeAllowed(resource, 'update', context)
-
     const row = await resource.source.find(id, context)
 
     if (!row) throw new Error(`[press] no ${name} ${id} here`)
+
+    // Preview is offered beside the edit form, which only an editor is drawn.
+    await mustBeAllowed(resource, 'update', context, row)
 
     const at = resource.preview?.(row)
 
@@ -142,10 +176,8 @@ async function uploadAt(
 ) {
   const { resource, context } = ctx
 
-  await mustBeAllowed(resource, id === null ? 'create' : 'update', context)
-
   // An edit's uploads are filed under its record, so it must be one of theirs.
-  if (id !== null && !(await resource.source.find(id, context))) throw new Error(`[press] no ${name} ${id} here`)
+  await saveable(resource, context, name, id)
 
   const slot = uploadSlot(resource.fields, field, block)
 
@@ -164,12 +196,12 @@ async function uploadAt(
  * narrowed - not any resource's rows by any column.
  */
 export const relationChoices = onResource
-  .args(args('string', 'string', 'string', 'string'))
+  .args(args('string', 'string', 'string', 'string?'))
   .input(one('strings'))
-  .handler(async ({ args: [, name, field, form], input: values, ctx }) => {
+  .handler(async ({ args: [, name, field, id], input: values, ctx }) => {
     const { resource, context, resources } = ctx
 
-    await mustBeAllowed(resource, form === 'edit' ? 'update' : 'create', context)
+    await saveable(resource, context, name, id)
 
     const spec = resource.fields.find((candidate) => candidate.name === field)
     const related = spec ? narrowedBy(spec, resources, name) : null
@@ -248,12 +280,16 @@ async function afterSave(
 
   if (typeof to === 'function') return hrefUnder(path, to(row, { created: id === null }))
 
+  const list = `${path}/${resource.name}`
   // The saved row's key, since the form may have changed it: a slug is one.
   const key = row[resource.key] ?? id
 
-  return to === 'edit' && key !== null && key !== undefined && (await allows(resource, 'update', context))
-    ? `${path}/${resource.name}/${encodeURIComponent(String(key))}`
-    : `${path}/${resource.name}`
+  if (to !== 'edit' || key === null || key === undefined) return list
+
+  // Found again: what a save answers may be less than the record a permission reads.
+  const saved = await resource.source.find(String(key), context)
+
+  return saved && (await opens(resource, context, saved)) ? `${list}/${encodeURIComponent(String(key))}` : list
 }
 
 /**
@@ -303,17 +339,13 @@ async function written(
 ): Promise<{ errors: Record<string, string[]> } | { row: Record<string, unknown>; messages: Messages } | null> {
   const { resource, context, resources } = ctx
 
-  await mustBeAllowed(resource, id === null ? 'create' : 'update', context)
-
+  const current = await saveable(resource, context, name, id)
   const messages = await wordsAt(path)
-  const current = id === null ? null : await resource.source.find(id, context)
-
-  if (id !== null && !current) throw new Error(`[press] no ${name} ${id} here`)
 
   // What the record had is what a file field may keep without uploading again.
   const stored: StoredUpload[] = []
   const parsed = await parse(resource, form, {
-    current: current as Record<string, unknown> | null,
+    current,
     facts: await ctx.panel.facts(context),
     tenant: context.tenant,
     record: id,
@@ -405,21 +437,22 @@ async function unrelatedIn(
 }
 
 /**
- * Deleting from the table refreshes the table, and nothing else on the page.
- * The table binds the panel and resource once and sends the row's id, so the
- * id is the visitor's to write: it is found as the visitor first, like a bulk
- * action's, and one from another tenant, or already gone, deletes nothing.
+ * Deleting from the table refreshes the table, and nothing else on the page;
+ * from the record's own page - `from` - it goes to the list. The page binds
+ * the panel and resource once and sends the row's id, so the id is the
+ * visitor's to write: it is found as the visitor first, like a bulk action's,
+ * and one from another tenant, or already gone, deletes nothing.
  */
 export const deleteRecord = onResource
-  .args(args('string', 'string'))
+  .args(args('string', 'string', 'string'))
   .input(one('string'))
-  .handler(async ({ args: [path, name], input: id, ctx }) => {
+  .handler(async ({ args: [path, name, from], input: id, ctx }) => {
     const { resource, context } = ctx
+    const row = await resource.source.find(id, context)
 
-    await mustBeAllowed(resource, 'delete', context)
+    if (!row) return
 
-    if (!(await resource.source.find(id, context))) return
-
+    await mustBeAllowed(resource, 'delete', context, row)
     await resource.source.delete(id, context)
     await tellAll(
       panelAt(path),
@@ -427,6 +460,7 @@ export const deleteRecord = onResource
       context,
     )
     await flash(format((await wordsAt(path)).deleted, nouns(resource.singular, resource.label)))
+    if (from === 'record') redirect(`${path}/${name}` as never)
     revalidate('admin-table' as never)
   })
 
@@ -444,8 +478,7 @@ export const bulkRecords = onResource
 
     if (bulk === undefined) throw new Error(`[press] ${name} has no bulk action ${action}`)
 
-    if (bulk === null) await mustBeAllowed(resource, 'delete', context)
-    else if (!(await granted(bulk.can, context))) notAllowed(`[press] not allowed to ${bulk.label}`)
+    if (bulk && !(await granted(bulk.can, context))) notAllowed(`[press] not allowed to ${bulk.label}`)
 
     const asked = [...new Set(ids)]
 
@@ -456,7 +489,15 @@ export const bulkRecords = onResource
     }
 
     const found = await Promise.all(asked.map(async (id) => [id, await resource.source.find(id, context)] as const))
-    const rows = found.filter(([, row]) => row !== null && row !== undefined)
+    const theirs = found.filter(([, row]) => row !== null && row !== undefined)
+    // A delete is asked about each row: one that may not go is left where it
+    // is, and none that may is a refusal.
+    const may = bulk ? [] : await Promise.all(theirs.map(([, row]) => allows(resource, 'delete', context, row)))
+    const rows = bulk ? theirs : theirs.filter((_, index) => may[index])
+
+    if (theirs.length > 0 && rows.length === 0)
+      notAllowed(`[press] not allowed to delete ${resource.label.toLowerCase()}`)
+
     const messages = await wordsAt(path)
 
     if (bulk === null) {
@@ -504,16 +545,16 @@ export const bulkRecords = onResource
  * offered is only what it offered.
  */
 export const rowAction = acting
-  .args(args('string', 'string', 'string'))
+  .args(args('string', 'string', 'string', 'string'))
   .input(one('string'))
-  .handler(async ({ args: [path, name, action], input: id, ctx }) => {
+  .handler(async ({ args: [path, name, from, action], input: id, ctx }) => {
     const offered = ctx.resource.rowActions.find((candidate) => candidate.name === action)
 
     if (!offered) throw new Error(`[press] ${name} has no row action ${action}`)
     // One that asks for input is run with it, through its form, and never without.
     if (offered.input) throw new Error(`[press] ${offered.label} asks for input first`)
 
-    await ranOnRow(ctx, path, offered, id, undefined)
+    await ranOnRow(ctx, path, from, offered, id, undefined)
   })
 
 /**
@@ -523,9 +564,9 @@ export const rowAction = acting
  * refusal is that field's error, and nothing ran.
  */
 export const rowActionInput = acting
-  .args(args('string', 'string', 'string', 'string'))
+  .args(args('string', 'string', 'string', 'string', 'string'))
   .input(formData)
-  .handler(async ({ args: [path, name, action, id], input: form, ctx }) => {
+  .handler(async ({ args: [path, name, from, action, id], input: form, ctx }) => {
     const offered = ctx.resource.rowActions.find((candidate) => candidate.name === action)
 
     if (!offered) throw new Error(`[press] ${name} has no row action ${action}`)
@@ -543,7 +584,7 @@ export const rowActionInput = acting
 
     if (!parsed.ok) return fieldErrors(parsed.errors)
 
-    await ranOnRow(ctx, path, offered, id, parsed.values)
+    await ranOnRow(ctx, path, from, offered, id, parsed.values)
 
     return undefined
   })
@@ -552,6 +593,7 @@ export const rowActionInput = acting
 async function ranOnRow(
   ctx: { resource: Resource; context: SourceContext },
   path: string,
+  from: string,
   offered: RowAction,
   id: string,
   input: unknown,
@@ -577,7 +619,13 @@ async function ranOnRow(
         ? format(messages.rowDone, { ...nouns(resource.singular, resource.label), done: offered.done })
         : format(messages.rowRan, { label: offered.label, title: String(row[resource.title]) }),
   )
-  revalidate('admin-table' as never)
+
+  if (from !== 'record') return revalidate('admin-table' as never)
+
+  // The record's own page: drawn again, or left for the list when the action
+  // took the record away - archived, moved to another tenant.
+  if (!(await resource.source.find(id, context))) redirect(`${path}/${resource.name}` as never)
+  revalidate('page' as never)
 }
 
 /**

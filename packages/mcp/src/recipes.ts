@@ -3285,6 +3285,8 @@ export const products = defineResource<Product>()({
   form: z.object({ name: z.string().min(2), price: z.number().positive(), status: z.enum(['draft', 'active']), featured: z.boolean() }),
   fields: { description: { type: 'textarea', description: 'Help text' } },
   // fields: { amount: { type: 'money', currency: 'USD' | { field: 'currency' }, minorUnits: true } } - 12.34 typed, 1234 saved; schema limits in cents; NEVER convert cents in the source
+  // form: metadata: z.record(z.string(), z.string()) - a keyvalue field on its own: rows of a name and a value, saved as the object; {} with none
+  // deleteConfirm: 'Its prices are deleted too.',  // under the delete question, one row or ticked rows
   perPage: 10,
 })
 \`\`\`
@@ -3471,7 +3473,20 @@ and the visitor. Left out is allowed. A bulk action takes can the same way.
 What is not allowed is not drawn (New button, edit link, Delete, the bulk
 action), its pages 404, and the action is refused when it runs - the button
 is not the guard. readOnly and can together throw: readOnly is everyone
-refused all three. READ-ONLY: readOnly: true takes a source of list + find
+refused all three. ONE RECORD: update and delete are handed the record second -
+can: { update: (_, invoice) => invoice.status === 'draft' } - asked per row
+drawn (cache() what it looks up) and again on the record found by the action;
+a bulk delete leaves the rows it may not take. create gets no record.
+RECORD PAGE (/admin/invoices/3): the form to who may edit that record. view:
+true gives everyone else a page to read it (the table's columns) where there
+would be a 404, also on a readOnly resource; view: { show: (col) => [...],
+content: ({ record, tenant }) => <Lines id={record.id} /> } says what is on
+it. rowActions and Delete are beside its heading with nothing to add.
+RELATED: related: [{ resource: 'orders', by: 'customerId', label?, limit? }]
+lists the orders naming this record under it, with View all and New (that
+form's customerId chosen from ?customerId=); a server-mode resource listed so
+needs filters: [{ key: 'customerId', type: 'relation' }], or the page throws.
+READ-ONLY: readOnly: true takes a source of list + find
 alone (no create/update/delete) and no form; form is only for enum filters.
 
 TESTING ACTIONS: panel.act.row(resource, action, id, input?),
@@ -3571,7 +3586,7 @@ every page AND every save, delete and tenant switch (actions are public
 endpoints). A refusal is a 404. Do NOT guard only the pages.
 THEME: an AdminTheme is an object of components - Shell, Brand,
 TenantSwitcher, Nav, Breadcrumbs, UserMenu, Page, Dashboard, IndexButtons,
-Table, Form, FormButtons, Plugins, Cell, Loading, and an optional Bare (the
+Table, Form, View, Related, RecordButtons, Plugins, Cell, Loading, and an optional Bare (the
 sidebar-less frame of the page that creates a tenant). Each gets data, bound server
 actions and drawn elements as props, never a component, so any may be a client
 component. The panel owns the guard, the data and the Suspense boundaries;
@@ -4226,6 +4241,12 @@ the field as "path: message". layout: 'full' opens it over the whole screen
 from a button (drawn only once opened). The stored value is in the server-sent
 form, so a no-JS save keeps it; an edit that does not post the field keeps it.
 Size is capped by rscKit({ maxActionBody }), 8 MB by default.
+DATA FROM THE SERVER for that component (tax rates, plans): fields: { taxRateId:
+{ type: 'custom', component, data: ({ record, tenant }) => activeRates(tenant.id) } }
+- asked on the server each time the form is drawn, handed over as the data prop
+(CustomFieldProps<Value, Data>). The answer is sent to the browser: return only
+what it shows. record is null on a new one and in a row action's form. Do NOT
+fetch from the component in an effect, or export an action for it.
 READING THE REST OF THE FORM: a custom field's values prop - the form's other
 values as the visitor types, read as the save reads them (numbers, toggles,
 list rows as arrays, hidden fields left out); what the form opened with until

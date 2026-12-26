@@ -70,6 +70,7 @@ export function valuesFrom(
       if (field.type === 'list') return [[field.name, blocksFrom(field, form, had(field.name)).map((row) => row.data)]]
       if (field.type === 'file' || field.type === 'image') return fileFrom(field, form)
       if (field.type === 'custom') return customFrom(field, form)
+      if (field.type === 'keyvalue') return pairsFrom(field, form)
       if (field.multiple) return [[field.name, picksFrom(field, form)]]
       // Cleared: emptied whatever was typed, null where the schema takes one.
       if (field.type === 'secret' && form.getAll(CLEAR_SECRET).includes(field.name))
@@ -111,6 +112,30 @@ export function valuesFrom(
       return [[field.name, value]]
     }),
   )
+}
+
+/** What a keyvalue field's names, and its values, post under. */
+export const pairKeys = (name: string): string => `${name}.key`
+export const pairValues = (name: string): string => `${name}.value`
+
+/** A keyvalue field's rows as posted, in order, without those left wholly empty. */
+export function pairsOf(name: string, form: FormData): [key: string, value: string][] {
+  const values = form.getAll(pairValues(name)).map(String)
+
+  return form
+    .getAll(pairKeys(name))
+    .map((key, index): [string, string] => [String(key).trim(), values[index] ?? ''])
+    .filter(([key, value]) => key !== '' || value !== '')
+}
+
+/**
+ * A keyvalue field's object. Not drawn at all, it is left out and the save
+ * keeps what is stored; drawn with no pairs it is empty, which is an answer.
+ */
+function pairsFrom(field: Field, form: FormData): [string, unknown][] {
+  if (!form.has(field.name) && !form.has(pairKeys(field.name))) return []
+
+  return [[field.name, Object.fromEntries(pairsOf(field.name, form))]]
 }
 
 /**

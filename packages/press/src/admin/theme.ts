@@ -68,8 +68,12 @@ export interface AdminTheme {
   Table: ComponentType<TableProps>
   /** A create or edit page's form, under its heading. */
   Form: ComponentType<FormProps>
-  /** Duplicate and Preview, beside an edit page's heading. */
-  FormButtons: ComponentType<FormButtonsProps>
+  /** A record's page for a visitor who may not edit it: its fields to read, in the Form's place. */
+  View: ComponentType<ViewProps>
+  /** Another resource's records that name this one, under its form or its view. */
+  Related: ComponentType<RelatedProps>
+  /** What may be done with a record, beside its page's heading: its actions, Duplicate, Preview and Delete. */
+  RecordButtons: ComponentType<RecordButtonsProps>
   Plugins: ComponentType<PluginsProps>
 
   /** A value in a column with a format: money, a badge, yes or no, a date. A column's own cell() is drawn instead. */
@@ -183,6 +187,8 @@ export interface BreadcrumbsProps extends Worded {
   title: string
   /** Each first segment's label: { products: 'Products' }. */
   labels: Record<string, string>
+  /** The resources whose record page may be a view, so Edit is not always what it is. */
+  views?: string[]
 }
 
 export interface PanelUser {
@@ -218,7 +224,7 @@ export interface CellProps extends Worded {
 export interface PageProps extends Worded {
   title: ReactNode
   description?: ReactNode
-  /** IndexButtons or FormButtons, still to come: beside the heading. */
+  /** IndexButtons or RecordButtons, still to come: beside the heading. */
   buttons?: ReactNode
   children: ReactNode
 }
@@ -272,6 +278,10 @@ export interface TableRowData {
   cells: Record<string, ReactNode>
   values: Record<string, string | number | boolean | null>
   edit?: string
+  /** Its page, for a visitor who is shown the record and may not edit it: a resource with a view. */
+  view?: string
+  /** Whether this visitor may delete it. */
+  remove?: true
   /** The create form filled from this row: a resource with duplicate, for a visitor who may create. */
   duplicate?: string
   /** The names of the table's rowActions this row is offered: those whose when says yes. */
@@ -331,6 +341,8 @@ export interface TableProps extends Worded {
    * per row, so a page of rows sends one reference. Absent for a read-only resource.
    */
   remove?: (id: string) => Promise<unknown>
+  /** What a delete asks under its question, a row's or the ticked rows', where the resource says. */
+  removeConfirm?: string
   /** A row's own actions: each row's `actions` names which of these it is offered. */
   rowActions?: {
     actions: TableBulkAction[]
@@ -381,7 +393,39 @@ export interface FormProps extends Worded {
   unsavedChanges: boolean
 }
 
-export interface FormButtonsProps extends Worded {
+export interface ViewProps extends Worded {
+  /** Each field's label and its value, already drawn. */
+  entries: { key: string; label: string; value: ReactNode }[]
+  /** The resource's own content under them, drawn; null when it has none. */
+  content: ReactNode
+}
+
+export interface RelatedProps extends Worded {
+  title: string
+  noun: { one: string; many: string }
+  columns: { key: string; label: string }[]
+  /** href: the record's page, for a visitor who may open it. */
+  rows: { id: string; cells: Record<string, ReactNode>; href?: string }[]
+  /** Every one that names the record, not only the rows here; null from a source that does not count. */
+  total: number | null
+  /** The other resource's list, only these in it. Absent where it has no filter for them. */
+  all?: string
+  /** Its create page with this record chosen, for a visitor who may create one. */
+  create?: string
+}
+
+export interface RecordButtonsProps extends Worded {
+  /** The record's key, which `actions` and `remove` are run with. */
+  id: string
+  noun: { one: string; many: string }
+  /** The row actions this record is offered. */
+  actions?: NonNullable<TableProps['rowActions']>
+  /** An action with input's sheet, for this record: see TableRowData. */
+  inputs?: NonNullable<TableRowData['inputs']>
+  /** Deletes the record and goes to the list, for a visitor who may. */
+  remove?: (id: string) => Promise<unknown>
+  /** What a delete asks under its question, where the resource says. */
+  removeConfirm?: string
   /**
    * Turns on draft mode and goes to the record on the site. Only for a
    * resource that says where its records are seen.

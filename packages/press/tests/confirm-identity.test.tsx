@@ -1,6 +1,7 @@
 // An action with confirmIdentity: refused until the visitor says again who
 // they are, and run once they have.
 
+import { memoryStore } from '@rsc-kit/core/rate-limit'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createHash, createHmac, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
 import { GlobalRegistrator } from '@happy-dom/global-registrator'
@@ -65,7 +66,14 @@ function setUp(asks: Record<string, unknown>, more: Record<string, unknown> = {}
   }
   const auth = betterAuth({
     baseURL: 'http://panel.test',
-    disabledPaths: ['/sign-in/email', '/sign-up/email', '/two-factor/verify-totp', '/two-factor/verify-backup-code'],
+    disabledPaths: [
+      '/sign-in/email',
+      '/sign-up/email',
+      '/two-factor/verify-totp',
+      '/two-factor/verify-backup-code',
+      '/passkey/generate-authenticate-options',
+      '/passkey/verify-authentication',
+    ],
     secret: 'a-test-secret-that-is-long-enough-to-pass-checks',
     database: memoryAdapter(db),
     emailAndPassword: { enabled: true },
@@ -79,6 +87,7 @@ function setUp(asks: Record<string, unknown>, more: Record<string, unknown> = {}
   }))
 
   definePanel({
+    signInLimit: { store: memoryStore() },
     theme,
     path,
     login,
@@ -382,7 +391,7 @@ describe('an action that asks who the visitor is', () => {
     expect(panel.db.session).toEqual([])
   })
 
-  test('guesses are limited, though the panel counts no sign-ins', async () => {
+  test("guesses are counted by the panel's signInLimit", async () => {
     const panel = setUp({})
 
     await panel.signedUp('guessed@press.test')
@@ -439,7 +448,9 @@ describe('what asks', () => {
   })
 
   test('is refused at startup where nothing could ask, or it is misspelt', () => {
-    expect(() => setUp({}, { auth: undefined, login: undefined, register: undefined })).toThrow('give definePanel auth')
+    expect(() => setUp({}, { auth: undefined, login: undefined, register: undefined, signInLimit: undefined })).toThrow(
+      'give definePanel auth',
+    )
     expect(() => setUp({ confirmIdentity: ['remove'] })).toThrow("a list of 'create', 'update' and 'delete'")
   })
 })

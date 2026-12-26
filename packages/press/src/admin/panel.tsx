@@ -188,12 +188,12 @@ export interface PanelDefinition<Register extends FormSchema = FormSchema, Profi
   /** Ways in Better Auth has on that this panel leaves out: ['passkeys']. */
   signInExcept?: SignInMethod[]
   /**
-   * A rate limit on the sign-in actions; Better Auth's does not count calls
-   * from the server. `true` is press's own limits, counted in this process's
-   * memory; `{ store }` counts them where several servers can; an object with
-   * attempt() is the app's own.
+   * A rate limit on the sign-in actions, needed with auth: Better Auth's does
+   * not count calls from the server. `{ store }` is press's own limits,
+   * counted there - memoryStore() for one server, or a store several share;
+   * an object with attempt() is the app's own; false is none.
    */
-  signInLimit?: true | { store: LimitStore } | SignInLimit
+  signInLimit?: { store: LimitStore } | SignInLimit | false
   /** Who is signed in, for the sidebar's footer. */
   user?: () => PanelUser | null | Promise<PanelUser | null>
   /** Sign the visitor out. Runs in a server action; the visitor lands on /, or the login page with auth. */
@@ -274,9 +274,7 @@ export interface PanelDefinition<Register extends FormSchema = FormSchema, Profi
 }
 
 /** The limit the sign-in actions ask: press's own, or the app's. */
-function limitOf(given: true | { store: LimitStore } | SignInLimit): SignInLimit {
-  if (given === true) return builtInLimit()
-
+function limitOf(given: { store: LimitStore } | SignInLimit): SignInLimit {
   return 'attempt' in given ? given : builtInLimit(given.store)
 }
 
@@ -365,15 +363,28 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
       `[press] definePanel's profile page changes the account its auth signs in: give auth too, or a page of your own in nav`,
     )
 
+  // Never a default: a panel anyone may guess at, or one counting in memory
+  // where that does not hold, looks exactly like one that is limited.
+  const limit = definition.signInLimit
+
+  if (
+    handed &&
+    limit !== false &&
+    typeof (limit && 'attempt' in limit ? limit.attempt : limit?.store?.increment) !== 'function'
+  )
+    throw new Error(
+      "[press] definePanel's auth needs a signInLimit, or passwords can be guessed without end: signInLimit: { store: memoryStore() }, with memoryStore from @rsc-kit/core/rate-limit, for one server; a store they share for several, or on Cloudflare Workers; false for no limit",
+    )
+
   const { profile: account, ...ways } = handed
-    ? fromBetterAuth(handed, pages, definition.signInExcept, definition.signInLimit !== undefined)
+    ? fromBetterAuth(handed, pages, definition.signInExcept, !!limit)
     : ({} as WaysIn)
   const auth: SignInSetup | null = handed && {
     ...ways,
     // Off, its actions are refused too: nothing the app did not mount is reachable.
     ...(definition.profile && account ? { profile: account } : {}),
     pages,
-    ...(definition.signInLimit ? { limit: limitOf(definition.signInLimit) } : {}),
+    ...(limit ? { limit: limitOf(limit) } : {}),
   }
   const ownAuthorize = definition.authorize ?? (() => true)
   // Signed in first, then the app's: one that ignores the second argument

@@ -28,6 +28,7 @@ npx wrangler d1 migrations apply DB --local
   ◐  /live         a stored shell; the stock, from D1, filled per request
   ƒ  /api/time     answered by the Worker on every request
   ƒ  /api/restock  the webhook that changes the stock
+  ƒ  /api/limited  five POSTs in ten seconds from one address, counted in D1
 ```
 
 - **`/`** reads nothing from the request, so the whole page is rendered once,
@@ -43,6 +44,8 @@ npx wrangler d1 migrations apply DB --local
   the changes hub (`RSC_CHANGES_HUB` in `wrangler.jsonc`), which reads D1 once
   for all of them, and the webhook's `changed()` wakes it at once. The store is made inside a request (`src/versions.ts`): the
   build prerenders in Node, which cannot load `cloudflare:workers`.
+- **`/api/limited`** is a rate limit whose counts are in D1
+  (`src/rate-limit-store.ts`), since a limiter's own memory is one isolate's.
 - **`/api/time`** is a `route.ts`. `await connection()` says it answers per
   request; without it the build would store the answer it got at build time.
 

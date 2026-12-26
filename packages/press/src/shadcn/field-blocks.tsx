@@ -13,6 +13,7 @@ import { FieldDescription, FieldError, FieldGroup, FieldLegend, FieldSet } from 
 import { controlsOf, FieldList, useConditions, type FieldStates } from './fields.js'
 import { format } from '../admin/messages.js'
 import { useMessages } from './messages.js'
+import { useHeading } from './sole.js'
 import { BlockKind } from './upload.js'
 
 interface Item {
@@ -41,6 +42,7 @@ export function BlocksField({
 }) {
   const kinds = field.blocks ?? []
   const messages = useMessages()
+  const heading = useHeading(field.name)
   const prefix = useId()
   // A list's rows are its one kind's data, posted as blocks of that kind.
   const list = field.type === 'list'
@@ -69,7 +71,7 @@ export function BlocksField({
   // nearest Suspense boundary showing its fallback in the meantime.
   const add = (kind: BlockSpec) =>
     startTransition(() => {
-      setItems((current) => [...current, { key: `${prefix}-new-${made}`, type: kind.name, data: {} }])
+      setItems((current) => [...current, { key: `${prefix}-new-${made}`, type: kind.name, data: { ...kind.start } }])
       setMade((count) => count + 1)
     })
 
@@ -94,7 +96,9 @@ export function BlocksField({
 
   return (
     <FieldSet>
-      <FieldLegend variant="label">{field.label}</FieldLegend>
+      <FieldLegend variant="label" className={heading}>
+        {field.label}
+      </FieldLegend>
       {field.description && <FieldDescription>{field.description}</FieldDescription>}
       {items.length === 0 && (
         <p className="text-sm text-muted-foreground">{list ? messages.noRows : messages.noBlocks}</p>

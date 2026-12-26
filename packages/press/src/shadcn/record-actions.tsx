@@ -101,6 +101,7 @@ export function RecordActions({
               title: inputting.label,
               submit: inputting.label,
               fields: inputting.fields ?? [],
+              ...(inputting.start ? { start: inputting.start } : {}),
               action: actions.submit.bind(null, inputting.name, id),
               ...(inputs[inputting.name]?.description ? { description: inputs[inputting.name]!.description! } : {}),
             }}

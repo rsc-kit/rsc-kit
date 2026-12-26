@@ -552,6 +552,7 @@ export function DataTable({
               title: inputting.action.label,
               submit: inputting.action.label,
               fields: inputting.action.fields ?? [],
+              ...(inputting.action.start ? { start: inputting.action.start } : {}),
               action: rowActions.submit.bind(null, inputting.action.name, inputting.row),
               ...(inputting.input?.description ? { description: inputting.input.description } : {}),
             }}

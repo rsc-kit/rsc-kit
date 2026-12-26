@@ -343,6 +343,8 @@ export interface BlockSpec {
   name: string
   label: string
   fields: Field[]
+  /** What one just added starts with: its schema's defaults. Set by press as the form is drawn. */
+  start?: Record<string, unknown>
 }
 
 /** One choice of a select: what is saved, and what the visitor reads. */
@@ -525,6 +527,8 @@ export interface QuickCreate {
   /** Create category. */
   submit: string
   fields: Field[]
+  /** What the form starts with: the schema's defaults. */
+  start?: Record<string, unknown>
   /**
    * Saves the record. From a relation it answers { data: { value, label } },
    * the option to pick; from the list page it refreshes the table.
@@ -1667,7 +1671,7 @@ const storageOf = new WeakMap<Field, Storage>()
 const dataOf = new WeakMap<Field, FieldData>()
 
 /** A copy of a field, found by whatever is kept beside the original. */
-function carrying(from: Field, copy: Field): Field {
+export function carrying(from: Field, copy: Field): Field {
   const schemas = schemasOf.get(from)
   const storage = storageOf.get(from)
   const data = dataOf.get(from)
@@ -1864,6 +1868,7 @@ type JsonSchema = {
   maxLength?: number
   pattern?: string
   minItems?: number
+  default?: unknown
   writeOnly?: boolean
   /** A conditional rule: the field shows, or is required, when another has a value. */
   'x-visible'?: {
@@ -2083,6 +2088,95 @@ function typeOf(property: JsonSchema): JsonSchema {
   return property
 }
 
+/** A property's default, wherever in a nullable it is said. */
+function said(property: JsonSchema): unknown {
+  return property.default ?? typeOf(property).default
+}
+
+/**
+ * What a new form starts with: the schema's defaults, z.boolean().default(true),
+ * and for a list that wants rows, as many as it wants. Read as the form is
+ * drawn, so a default that is a function - today - is of then. A write-only
+ * field and an upload start empty, and an object that may be absent starts
+ * absent unless it has a default of its own. The fields are the form's as
+ * `rowsStarted` left them.
+ */
+export function startsOf(schema: FormSchema, fields: Field[]): Record<string, unknown> {
+  return startsIn(describe(schema), fields)
+}
+
+function startsIn(json: JsonSchema | null, fields: Field[]): Record<string, unknown> {
+  const properties = json?.properties
+
+  if (!properties) return {}
+
+  return Object.fromEntries(
+    fields.flatMap((field): [string, unknown][] => {
+      if (field.writeOnly || field.type === 'secret' || uploads(field)) return []
+
+      const { group } = field
+      const property = properties[group?.name ?? field.name]
+
+      if (!property) return []
+
+      const part = group ? field.name.slice(group.name.length + 1) : ''
+      const own = group ? typeOf(property).properties?.[part] : property
+      const whole = group ? (said(property) as Record<string, unknown> | null | undefined)?.[part] : undefined
+      const value = whole ?? (own && !group?.optional ? said(own) : undefined)
+
+      if (value === undefined || value === null) {
+        const rows = field.type === 'list' && field.required ? (typeOf(property).minItems ?? 0) : 0
+
+        return rows > 0 ? [[field.name, Array.from({ length: rows }, () => ({ ...field.blocks![0]!.start }))]] : []
+      }
+
+      // A relation starts only on a row the visitor is offered.
+      if (field.relation && field.options) {
+        const offered = (id: unknown) => field.options!.some((option) => option.value === String(id))
+
+        if (Array.isArray(value)) return [[field.name, value.filter(offered)]]
+        if (!offered(value)) return []
+      }
+
+      return [[field.name, value]]
+    }),
+  )
+}
+
+/**
+ * The fields with what a row or block just added starts with, on an edit too.
+ * Read twice, and a default that differs is left to the save: one id made
+ * here would be every added row's.
+ */
+export function rowsStarted(schema: FormSchema, fields: Field[]): Field[] {
+  return fields.map((field) => {
+    if (!field.blocks) return field
+
+    const schemas = schemasOf.get(field)
+    const blocks = field.blocks.map((block) => {
+      const read = () => {
+        if (field.type !== 'list')
+          return startsIn(schemas?.has(block.name) ? describe(schemas.get(block.name)!) : null, block.fields)
+
+        const list = describe(schema)?.properties?.[field.name]
+        const item = list && typeOf(list).items
+
+        return startsIn(item ? typeOf(item) : null, block.fields)
+      }
+      const [first, again] = [read(), read()]
+      const start = Object.fromEntries(
+        Object.entries(first).filter(([name, value]) => JSON.stringify(value) === JSON.stringify(again[name])),
+      )
+
+      return Object.keys(start).length > 0 ? { ...block, start } : block
+    })
+
+    return blocks.every((block, index) => block === field.blocks![index])
+      ? field
+      : carrying(field, { ...field, blocks })
+  })
+}
+
 /**
  * The fields a schema describes: the type of each property, whether it is
  * required, an enum's options. From its JSON Schema when it has one; from
@@ -2196,7 +2290,9 @@ function fieldsAs(json: JsonSchema | null, overrides: Overrides, vendor: string)
               ? (inner.minItems ?? 0) > 0
               : final === 'keyvalue'
                 ? false
-                : (required.has(name) || conditional?.required === true) && !nullable,
+                : // With a default to go back to, None is not one of a select's answers.
+                  (required.has(name) || conditional?.required === true || (!!options && said(property) != null)) &&
+                  !nullable,
           ...(multiple ? { multiple: true } : {}),
           ...(visible ? { visible } : {}),
           ...(nullable ? { nullable: true } : {}),

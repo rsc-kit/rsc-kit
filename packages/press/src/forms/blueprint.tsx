@@ -8,7 +8,9 @@ import {
   precognitiveChecked,
   relationsIn,
   sectionsChecked,
+  rowsStarted,
   settled,
+  startsOf,
   withData,
   asksForData,
   uploadsItself,
@@ -260,7 +262,7 @@ export function defineBlueprint(definition: SchemaBlueprintDefinition<FormSchema
     // Facts and editing settled here, as the save settles them. Without
     // facts to ask for, the form is drawn at once.
     const draw = (facts: Facts, from: Field[]) => {
-      const fields = settled(from, { editing, facts })
+      const fields = rowsStarted(schema, settled(from, { editing, facts }))
       const drawn = editing ? editable(fields, values) : fields
       const checks = browserChecks(schema, drawn, editing)
 
@@ -268,7 +270,7 @@ export function defineBlueprint(definition: SchemaBlueprintDefinition<FormSchema
         <Draw
           action={submitForm.bind(null, name, key)}
           fields={drawn}
-          values={valuesFor(fields, values)}
+          values={{ ...(editing ? {} : startsOf(schema, fields)), ...valuesFor(fields, values) }}
           submit={definition.submit ?? (editing ? 'Save' : 'Send')}
           {...(sections.length > 0 ? { sections } : {})}
           {...(steps && !editing ? { steps } : {})}

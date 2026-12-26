@@ -8,6 +8,7 @@ import { Button } from './components/ui/button.js'
 import { FieldDescription, FieldError, FieldLegend, FieldSet } from './components/ui/field.js'
 import { Input } from './components/ui/input.js'
 import { useMessages } from './messages.js'
+import { useHeading } from './sole.js'
 
 /**
  * A list of text, an input for each, all under the field's own name and read
@@ -15,6 +16,7 @@ import { useMessages } from './messages.js'
  */
 export function LinesField({ field, value, error }: { field: FieldSpec; value: unknown; error: string | undefined }) {
   const messages = useMessages()
+  const heading = useHeading(field.name)
   const prefix = useId()
   const [lines, setLines] = useState(() =>
     (Array.isArray(value) ? value : []).map((line, index) => ({ id: `${prefix}-${index}`, value: String(line) })),
@@ -28,7 +30,7 @@ export function LinesField({ field, value, error }: { field: FieldSpec; value: u
 
   return (
     <FieldSet data-invalid={!!error || undefined}>
-      <FieldLegend variant="label">
+      <FieldLegend variant="label" className={heading}>
         {field.label}
         {field.required && <span className="text-destructive">*</span>}
       </FieldLegend>

@@ -3288,6 +3288,7 @@ export const products = defineResource<Product>()({
   // form: metadata: z.record(z.string(), z.string()) - a keyvalue field on its own: rows of a name and a value, saved as the object; {} with none
   // form: highlights: z.array(z.string().max(80)) - a lines field on its own: an input per text, saved as the array; [] with none
   // form: prices: z.array(z.object({ id: z.number().optional(), amount: z.number() })) - rows; fields: { prices: { rowKey: 'id' } } when rows are records: id never drawn, taken from the record not the browser - with id = update, without = new, missing = removed
+  // .default() IS WHAT A NEW FORM STARTS WITH: active: z.boolean().default(true) opens on; a function is asked per draw (today); rows added, blocks, action inputs and sheets too; a list with .min(n) opens with n rows. Never on an edit. Don't write a custom component or a prefilled url for it
   // form: address: z.object({ line1: z.string(), city: z.string() }).nullable() - an object: its fields under one heading, saved as ONE object, null while empty
   //   fields: { address: { label: 'Shipping address', fields: { line1: { label: 'Street' } } } }; sections name 'address' or 'address.city'; NO writeOnly, list, blocks or object inside
   // definePanel({ header: ModeSwitch }) - a server component of yours at the end of the header, handed { tenant }; do NOT rewrite the Shell for it

@@ -9,6 +9,7 @@ import { Button } from './components/ui/button.js'
 import { FieldDescription, FieldError, FieldLegend, FieldSet } from './components/ui/field.js'
 import { Input } from './components/ui/input.js'
 import { useMessages } from './messages.js'
+import { useHeading } from './sole.js'
 
 /** A stored value as its input shows it: one that is not text is written out, not lost as [object Object]. */
 const shown = (value: unknown) => (typeof value === 'string' ? value : value === null ? '' : JSON.stringify(value))
@@ -20,6 +21,7 @@ const shown = (value: unknown) => (typeof value === 'string' ? value : value ===
  */
 export function PairsField({ field, value, error }: { field: FieldSpec; value: unknown; error: string | undefined }) {
   const messages = useMessages()
+  const heading = useHeading(field.name)
   const prefix = useId()
   const [pairs, setPairs] = useState(() =>
     Object.entries(typeof value === 'object' && value !== null ? value : {}).map(([key, held], index) => ({
@@ -37,7 +39,9 @@ export function PairsField({ field, value, error }: { field: FieldSpec; value: u
 
   return (
     <FieldSet data-invalid={!!error || undefined}>
-      <FieldLegend variant="label">{field.label}</FieldLegend>
+      <FieldLegend variant="label" className={heading}>
+        {field.label}
+      </FieldLegend>
       {field.description && <FieldDescription>{field.description}</FieldDescription>}
       {/* Says the field was drawn: with no pairs left nothing else would, and an edit could not empty it. */}
       <input type="hidden" name={field.name} value="" />

@@ -309,6 +309,8 @@ export interface TableBulkAction {
   confirm?: string
   /** A row action's input: the form its sheet draws, posted to the table's rowActions.submit. */
   fields?: Field[]
+  /** What that form starts with, under what a row's `inputs` say: its schema's defaults. */
+  start?: Record<string, unknown>
 }
 
 /** What a server-mode table is showing: the url's state, as the page read it. */

@@ -75,7 +75,10 @@ import {
   relatedIn,
   relatedRows,
   rowActionFields,
+  carrying,
+  rowsStarted,
   settled,
+  startsOf,
   asksForData,
   withData,
   uploadsItself,
@@ -748,7 +751,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
               ...plus,
             }
           if (field.blocks)
-            return {
+            return carrying(field, {
               ...field,
               blocks: await Promise.all(
                 field.blocks.map(async (block) => ({
@@ -756,7 +759,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
                   fields: await filled(block.fields, false, `${at}${field.name}.${block.name}.`),
                 })),
               ),
-            }
+            })
 
           return field
         }),
@@ -765,11 +768,13 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     // Facts and editing settled here, as the save settles them.
     const asked = await withData(resource.fields, { record, tenant: context.tenant })
 
-    return settled(await filled(asked, true), {
+    const fields = settled(await filled(asked, true), {
       editing,
       facts: await facts(context),
       zone: context.timeZone,
     })
+
+    return rowsStarted(resource.schema, fields)
   }
 
   /** A row action's input, as its sheet draws it: a relation's rows to choose from, and the panel's facts settled. */
@@ -795,7 +800,10 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
       ),
     )
 
-    return settled(fields, { editing: false, facts: await facts(context), zone: context.timeZone })
+    return rowsStarted(
+      action.input!,
+      settled(fields, { editing: false, facts: await facts(context), zone: context.timeZone }),
+    )
   }
 
   /** A resource's create form for a sheet, where it offers one and the visitor may create there. */
@@ -820,6 +828,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
       title: format(messages.newRecord, named),
       submit: format(messages.createSubmit, named),
       fields,
+      start: startsOf(resource.schema, fields),
       action: quickCreateRecord.bind(null, base, resource.name, from),
       ...(checks ? { checks } : {}),
     }
@@ -1753,6 +1762,15 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     return { offered, inputs }
   }
 
+  /** The form an action asks for its input with, and what it starts on. */
+  async function asksFor(base: string, resource: Resource, action: RowAction, context: SourceContext) {
+    if (!action.input) return {}
+
+    const fields = await inputFor(base, resource, action, context)
+
+    return { fields, start: startsOf(action.input, fields) }
+  }
+
   /** Row actions as the browser is given them, bound to the page they are run from. */
   async function actionsOf(
     base: string,
@@ -1768,7 +1786,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
           label: action.label,
           destructive: action.destructive ?? false,
           ...(action.confirm ? { confirm: action.confirm } : {}),
-          ...(action.input ? { fields: await inputFor(base, resource, action, context) } : {}),
+          ...(await asksFor(base, resource, action, context)),
         })),
       ),
       run: rowAction.bind(null, base, resource.name, from),
@@ -1913,16 +1931,25 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     const messages = await words(base)
     const named = nouns(resource.singular, resource.label)
     const original = await duplicatedOf(base, resource.name, fromOf(await searchParams))
+    const search = await searchParams
     const fields = await fieldsFor(base, resource, context, null, {
-      starting: original ?? askedIn(resource.fields, await searchParams),
+      starting: original ?? { ...startsOf(resource.schema, resource.fields), ...askedIn(resource.fields, search) },
     })
+    const starts = startsOf(resource.schema, fields)
+    // A copy starts where its original says nothing for it to: in what is not copied.
+    const left = original ? namedBy(fields, resource.duplicate!.except ?? []) : []
 
     return (
       <theme.Form
         action={saveRecord.bind(null, base, resource.name, null)}
         fields={fields}
         values={
-          original ? copyOf(fields, original, resource.duplicate!.except) : startingOf(fields, await searchParams)
+          original
+            ? {
+                ...Object.fromEntries(Object.entries(starts).filter(([name]) => left.includes(name))),
+                ...copyOf(fields, original, resource.duplicate!.except),
+              }
+            : { ...starts, ...startingOf(fields, search) }
         }
         record={null}
         {...uploadsOf(base, resource, null)}
@@ -2376,14 +2403,14 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     messages: Messages,
     visit?: { href: string; cancel: string },
   ) {
-    const fields = settled(fieldsOfTenant(register), { editing: false, facts: {} })
+    const fields = rowsStarted(register.form, settled(fieldsOfTenant(register), { editing: false, facts: {} }))
     const checks = browserChecks(register.form, fields, false)
 
     return (
       <theme.Form
         action={registerTenant.bind(null, visit?.href ?? register.path)}
         fields={fields}
-        values={{}}
+        values={startsOf(register.form, fields)}
         record={null}
         {...(checks ? { checks } : {})}
         submit={messages.newTenantSubmit}
@@ -2455,7 +2482,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     const values = await profile.values(tenant)
     const asked = await withData(fieldsOfTenant(profile), { record: values, tenant })
     const fields = editable(
-      settled(asked, { editing: true, facts: await facts(context), zone: context.timeZone }),
+      rowsStarted(profile.form, settled(asked, { editing: true, facts: await facts(context), zone: context.timeZone })),
       values,
     )
     const checks = browserChecks(profile.form, fields, true)

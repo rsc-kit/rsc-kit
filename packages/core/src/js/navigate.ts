@@ -992,9 +992,18 @@ function entered(url: string, replace?: boolean): number {
   return y
 }
 
+/** How many times Back or Forward was used: what settle() was asked before is not for the page they reached. */
+let traversed = 0
+
 /** Where a page arrived at by a link starts: its hash's element, or the top. Once React has committed. */
 function settle(url: string): void {
+  const before = traversed
+
   requestAnimationFrame(() => {
+    // Gone back from before a busy page gave this frame: the browser has put
+    // the reader where they were, and the top was the other page's.
+    if (traversed !== before) return
+
     const at = url.indexOf('#')
     let target: Element | null = null
 
@@ -1015,6 +1024,8 @@ function settle(url: string): void {
  * threw the reader to the top.
  */
 function popped(): void {
+  traversed++
+
   const to = retentionKey(window.location.href, null)
 
   if (to === shown && interceptedOver === null) return

@@ -19,7 +19,9 @@ import { assertServerRuntime } from './serverRuntime'
 assertServerRuntime('routeManifest.test.ts')
 
 const packageRoot = join(import.meta.dir, '../..')
-const outDir = join(packageRoot, '.tmp/vite-test')
+// Its own, not fixtureBuild.ts's: this builds every time, and a run beside this
+// one would be importing the bundle as it was rewritten.
+const outDir = join(packageRoot, '.tmp/route-manifest')
 
 interface Segment {
   type: string

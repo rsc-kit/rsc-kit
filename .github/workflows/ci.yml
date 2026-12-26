@@ -524,8 +524,10 @@ jobs:
   safari:
     # Safari itself: Playwright's WebKit has no back/forward cache, and a page
     # Safari froze whole is where Back breaks. See e2e/safari.mjs.
+    # On an Intel Mac: GitHub has too few of the arm ones, and gave up looking for
+    # one after 15 minutes often enough that a green change could not be merged.
     name: Browser journeys, Safari
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

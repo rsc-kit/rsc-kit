@@ -1586,7 +1586,9 @@ const keepNamedPayload = async (cache, document) => {
   if (!(await cache.match(named[1], MATCH))) {
     const payload = await fetch(named[1])
 
-    if (mayStore(payload)) await cache.put(named[1], payload)
+    if (!mayStore(payload)) throw new Error(named[1] + ' answered ' + payload.status)
+
+    await cache.put(named[1], payload)
   }
 
   return true
@@ -1813,11 +1815,13 @@ self.addEventListener('fetch', (event) => {
 
                 if (!fresh || !mayStore(fresh)) return
 
-                const copy = fresh.clone()
-
+                // The payload first. Kept without it - the network went
+                // between the two - the page opened offline as markup that
+                // never answers a tap, where /offline would have.
+                await keepNamedPayload(cache, fresh.clone())
                 await cache.put(document, fresh)
-                await keepNamedPayload(cache, copy).catch(() => {})
               })
+              .catch(() => {})
               .finally(() => documentsInFlight.delete(page))
           }
         }

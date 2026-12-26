@@ -15,6 +15,16 @@ const names = (batches: Batch[]) => batches.flatMap((b) => b.metrics.map((m) => 
 /** Layout shifts are measured by Chromium alone: the other two have no CLS to report. */
 const cls = (page: Page) => (page.context().browser()?.browserType().name() === 'chromium' ? ['CLS'] : [])
 
+/**
+ * web-vitals leaves TTFB out where the browser says the answer began at 0 - as
+ * Firefox does, whose clock is coarse, for a server on the same machine that
+ * answered within its first tick.
+ */
+const ttfb = (page: Page) =>
+  page.evaluate(() =>
+    (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).responseStart > 0 ? ['TTFB'] : [],
+  )
+
 /** web-vitals has loaded and reported the first paint: it is listening. */
 async function measuring(page: Page): Promise<void> {
   await page.waitForFunction(() => (window as { __vitalsHeard?: string[] }).__vitalsHeard?.includes('FCP'))
@@ -46,10 +56,11 @@ test('leaving for another document sends LCP, CLS, FCP and TTFB in one batch, fo
 }) => {
   await page.goto('/vitals')
   await measuring(page)
+  const timed = await ttfb(page)
   // A real hidden: the browser unloads the document.
   await page.goto('/about')
 
-  await expect.poll(async () => names(await received(request))).toEqual([...cls(page), 'FCP', 'LCP', 'TTFB'])
+  await expect.poll(async () => names(await received(request))).toEqual([...cls(page), 'FCP', 'LCP', ...timed])
 
   const batches = await received(request)
   expect(batches).toHaveLength(1)
@@ -76,9 +87,10 @@ test('an interaction is reported as INP when the tab is hidden', async ({ page, 
   await page.waitForFunction(() => (window as { __timed?: boolean }).__timed)
   // web-vitals reads the entry in an idle callback, queued before this one.
   await page.evaluate(() => new Promise((resolve) => requestIdleCallback(resolve, { timeout: 2000 })))
+  const timed = await ttfb(page)
   await hide(page)
 
-  await expect.poll(async () => names(await received(request))).toEqual([...cls(page), 'FCP', 'INP', 'LCP', 'TTFB'])
+  await expect.poll(async () => names(await received(request))).toEqual([...cls(page), 'FCP', 'INP', 'LCP', ...timed])
 
   const inp = (await received(request)).flatMap((b) => b.metrics).find((m) => m.name === 'INP')!
   expect(inp.value).toBeGreaterThanOrEqual(80)

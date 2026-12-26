@@ -251,6 +251,11 @@ const FACTS: Fact[] = [
     guide: /`header` is a component of yours at the end of the header, on every page/,
   },
   {
+    fact: "a save redraws the page and not the panel's header; revalidate('all') in the source redraws both",
+    recipe: /A save redraws the page, not the header: revalidate\('all'\)/,
+    guide: /A save redraws the page, not the header/,
+  },
+  {
     fact: 'an object in the schema is drawn as its fields under one heading and saved whole, null or absent while empty',
     recipe: /an object: its fields under one heading, saved as ONE object, null while empty/,
     guide: /An object in the schema is drawn as its fields under one heading, and saved as\s+one object/,

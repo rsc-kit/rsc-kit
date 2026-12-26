@@ -3337,7 +3337,7 @@ export const products = defineResource<Product>()({
   // A list's rows are named after its label (Prices: Price 1, Add price); singular: 'Line item' where that is wrong. A section with columns: 2 lays each row's fields out two to a line too
   // form: address: z.object({ line1: z.string(), city: z.string() }).nullable() - an object: its fields under one heading, saved as ONE object, null while empty
   //   fields: { address: { label: 'Shipping address', fields: { line1: { label: 'Street' } } } }; sections name 'address' or 'address.city'; NO writeOnly, list, blocks or object inside
-  // definePanel({ header: ModeSwitch }) - a server component of yours at the end of the header, handed { tenant }; do NOT rewrite the Shell for it
+  // definePanel({ header: ModeSwitch }) - a server component of yours at the end of the header, handed { tenant }; do NOT rewrite the Shell for it. A save redraws the page, not the header: revalidate('all') (@rsc-kit/core/revalidate) in the source's create/update when the save changes what it shows
   // deleteConfirm: 'Its prices are deleted too.',  // under the delete question, one row or ticked rows
   perPage: 10,
 })

@@ -263,6 +263,18 @@ export async function ModeSwitch({ tenant }: { tenant: Tenant | null }) {
 It runs on the server, for a visitor who may use the panel, with the tenant
 they are in. It streams in, so it may read the request without holding the page.
 
+A save redraws the page, not the header. When a save changes what the header
+shows, say so from the source:
+
+```ts title="src/admin/activation.ts"
+import { revalidate } from '@rsc-kit/core/revalidate'
+
+update: async (values, { tenant }) => {
+  await activate(tenant, values)
+  revalidate('all')
+},
+```
+
 `group` puts a link under a [heading](/guides/admin/tables/#headings), and
 `can` says who sees it, asked as a resource's
 [`can`](/guides/admin/tables/#who-may-create-edit-and-delete) is:

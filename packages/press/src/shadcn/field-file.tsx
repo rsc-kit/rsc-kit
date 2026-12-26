@@ -1,3 +1,5 @@
+'use client'
+
 import { useContext, useEffect, useRef, useState } from 'react'
 import { FileIcon } from 'lucide-react'
 import type { Field as FieldSpec } from '../resource.js'

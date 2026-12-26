@@ -1,3 +1,5 @@
+'use client'
+
 import { useForm } from '@rsc-kit/core/form'
 import type { Field as FieldSpec } from '../resource.js'
 import { currencyFrom, decimalsOf, shifted } from '../money.js'

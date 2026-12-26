@@ -1,3 +1,5 @@
+'use client'
+
 import { Switch } from './components/ui/switch.js'
 
 /** A toggle field's control, loaded by fields.tsx only for a form that has one. */

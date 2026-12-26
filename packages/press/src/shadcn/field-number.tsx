@@ -1,3 +1,5 @@
+'use client'
+
 import type { Field as FieldSpec } from '../resource.js'
 import { NumberInput } from './components/ui/number-input.js'
 import { useMessages } from './messages.js'

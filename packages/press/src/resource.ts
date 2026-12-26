@@ -448,12 +448,14 @@ export interface Field {
    */
   unique?: boolean
   /**
-   * A relation narrowed by `where` to a resource that pages on the server:
-   * its rows, asked as the fields it follows change - their values in
-   * `where`'s order. Set by the panel; the options it is drawn with are the
-   * rows for the values the form starts with.
+   * A relation's rows, asked from the browser: as the fields a `where`
+   * follows change, and as the visitor searches a relation with `more`. Set
+   * by the panel; the options it is drawn with are the ones for the values
+   * the form starts with.
    */
-  fetchChoices?: (values: string[]) => Promise<{ data?: Option[] }>
+  fetchChoices?: FetchChoices
+  /** A relation with more rows than its options: a control searches the rest through fetchChoices. Set by the panel. */
+  more?: boolean
   /**
    * A relation to a resource with quickCreate, for a visitor who may create
    * there: a + beside the select opens that resource's create form in a
@@ -519,8 +521,35 @@ export interface QuickCreate {
  *   text       a free-text match on one column, told as contains[key].
  *   dateRange  a from and a to, either open, told as between[key].
  */
+/** A relation's rows as choices, and whether there are more that a search would find. */
+export interface OfferedChoices {
+  options: Option[]
+  more: boolean
+}
+
+/** What a control asks a relation's rows with. */
+export interface ChoicesAsked {
+  /** What the visitor typed, or ''. */
+  q: string
+  /** The values of the fields a narrowed relation follows, in `where`'s order. */
+  values: string[]
+  /** Ids to offer whatever the search: what the control already holds and cannot name. */
+  picked: string[]
+}
+
+export type FetchChoices = (asked: ChoicesAsked) => Promise<{ data?: OfferedChoices }>
+
 export type Filter =
-  | { key: string; label: string; type: 'select'; options: Option[]; relation?: string }
+  | {
+      key: string
+      label: string
+      type: 'select'
+      options: Option[]
+      relation?: string
+      /** A relation with more rows than its options: searched through fetchChoices. */
+      more?: boolean
+      fetchChoices?: FetchChoices
+    }
   | { key: string; label: string; type: 'text' }
   | { key: string; label: string; type: 'dateRange' }
 
@@ -3073,31 +3102,6 @@ export function narrowedBy(field: Field, resources: Resource[], owner: string): 
   }
 
   return related
-}
-
-/** The related rows a narrowed relation offers for these values - an empty one offers none. */
-export async function narrowedChoices(
-  field: Field,
-  related: Resource,
-  values: readonly string[],
-  context: SourceContext,
-): Promise<Option[]> {
-  const columns = Object.keys(field.where ?? {})
-
-  if (values.length !== columns.length || values.some((value) => value === '')) return []
-
-  const { rows } = await related.source.list(
-    {
-      dir: 'asc',
-      page: 1,
-      perPage: null,
-      filters: Object.fromEntries(columns.map((column, at) => [column, values[at]!])),
-      searchable: [],
-    },
-    context,
-  )
-
-  return rows.map((row) => ({ value: String(row[related.key]), label: String(row[related.title]) }))
 }
 
 /**

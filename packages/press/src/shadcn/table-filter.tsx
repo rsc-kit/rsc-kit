@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, useState } from 'react'
 import type { Filter } from '../resource.js'
 import { Input } from './components/ui/input.js'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select.js'
@@ -6,6 +6,9 @@ import { format } from '../admin/messages.js'
 import type { Messages } from '../admin/messages.js'
 
 const ALL = '__all__'
+
+// Loaded for a relation with more rows than a select holds.
+const Picker = lazy(() => import('./field-picker.js').then((module) => ({ default: module.Picker })))
 
 /**
  * One of a table's filters, loaded by data-table.tsx only for a resource that
@@ -28,6 +31,20 @@ export function TableFilter({
   if (filter.type === 'text') return <TextFilter label={filter.label} value={value} onChange={onChange} />
   if (filter.type === 'dateRange')
     return <DateRangeFilter label={filter.label} value={value} messages={messages} onChange={onChange} />
+
+  if (filter.more && filter.fetchChoices)
+    return (
+      <Picker
+        label={filter.label}
+        options={filter.options}
+        fetchChoices={filter.fetchChoices}
+        placeholder={all}
+        className="w-full sm:w-44"
+        messages={messages}
+        value={value}
+        onPick={(option) => onChange(option?.value ?? '')}
+      />
+    )
 
   return (
     <Select

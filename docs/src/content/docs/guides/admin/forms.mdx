@@ -556,10 +556,19 @@ The form offers the categories as a select, labelled "Category": each one's
 client-mode table searches and sorts it by that word. A `z.number()` relation
 arrives as a number, as a number field does.
 
-The choices are the related resource's `list` with `perPage: null`, asked as
-the visitor - scoped to their tenant like any list - so a relation is for a
-resource with a select's worth of rows: categories, teams, plans. The column
-asks for less when the related source has a
+The choices are the related resource's `list`, asked as the visitor - scoped
+to their tenant like any list. With 50 rows or fewer it is a select. With more,
+the field becomes one that searches: it opens on the first 50, and asks the
+server for the rest as the visitor types. There is nothing to configure, and
+what the record already holds is named wherever it is in the list. Two things
+decide it:
+
+- The related resource needs a [`.searchable()`](/guides/admin/tables/) column.
+  Without one there is nothing to search by, so every row is sent.
+- A resource loaded whole (`mode: 'client'`) sends every row too: it says
+  itself that it is small.
+
+The column asks for less when the related source has a
 [`findMany`](/guides/admin/data-sources/#two-more-when-a-table-is-big): only
 the rows its page names. A save checks
 the id it was sent with that resource's `find`, as the visitor, so an id posted
@@ -590,6 +599,7 @@ fields: { cityId: { relation: 'cities', where: { country_id: 'country' } } },
   them. One that pages on the server, the default, sends only the rows for
   the values the form opens with, and asks for the matching rows each time a
   field it follows changes, so a long table never reaches the page whole.
+  More than 50 for one value are searched, as any relation's are.
 - A resource asked this way finds its rows through its own filters, so it
   declares each column in `where` as one. The form says so when it is drawn
   if one is missing:

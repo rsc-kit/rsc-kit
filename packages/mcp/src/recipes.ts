@@ -3331,7 +3331,7 @@ findMany serves a table's col.relation(): one call per related resource per
 page, with only the keys that page's rows hold, instead of list() with
 perPage: null. It MUST scope as list does - only rows this visitor, in this
 tenant, could have listed; a key that is not theirs is left out, not an
-error. A form's relation select still calls list() for every row. count
+error. A form's relation calls list() for its first 50 choices and per search. count
 serves the dashboard's card instead of list() with perPage: 1. memorySource
 has both; perTenant passes them to the tenant's source.
 PAGES BY COUNT OR BY CURSOR - list answers either, per resource:
@@ -3363,8 +3363,12 @@ on "None", which saves nothing.
 RELATIONS (belongsTo): fields: { categoryId: { relation: 'categories' } } is a
 select of the categories resource's rows - its key saved, its title shown -
 and col.relation('categoryId', 'categories') shows the title, not the id.
-The choices are that resource's list() with perPage: null AS THE VISITOR
-(tenant-scoped), so relate to a resource with a select's worth of rows. The
+The choices are that resource's list() AS THE VISITOR (tenant-scoped). Over 50
+rows the select becomes a field that searches the server as the visitor types
+(first 50 sent; the held value always named) - automatic, in forms, list rows,
+row action inputs and relation filters - when the related resource has a
+.searchable() column and is not mode: 'client'; otherwise every row is sent, so
+mark its title column .searchable(). Never build a search field for this. The
 save checks the posted id with the related source's find() as the visitor: an
 id from another tenant is refused under the field ("Choose one of the listed
 categories."). A z.number() relation arrives as a number. A relation to a

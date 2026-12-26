@@ -6,7 +6,7 @@ import { flash } from '@rsc-kit/core/flash'
 import { redirect } from '@rsc-kit/core/redirect'
 import { revalidate } from '@rsc-kit/core/revalidate'
 import { digestOf, fetchManifest, newInstallation } from '../installable.js'
-import { args, one, pressAction, uploadRequest } from '../actionClient.js'
+import { args, choicesAsked, one, pressAction, uploadRequest } from '../actionClient.js'
 import {
   allowOf,
   contextOf,
@@ -27,7 +27,6 @@ import {
   discard,
   granted,
   narrowedBy,
-  narrowedChoices,
   opens,
   parse,
   relatedIn,
@@ -36,7 +35,8 @@ import {
   uploadSlot,
   WrittenError,
 } from '../resource.js'
-import type { Field, Operation, Resource, RowAction, SourceContext } from '../resource.js'
+import type { ChoicesAsked, Field, OfferedChoices, Operation, Resource, RowAction, SourceContext } from '../resource.js'
+import { choicesOf, fieldAt, narrowingOf } from './relations.js'
 import { OrganizationRefusal } from '../auth/organizations.js'
 import type { PanelVisit } from './registry.js'
 import type { StoredUpload } from '../resource.js'
@@ -191,25 +191,80 @@ async function uploadAt(
 }
 
 /**
- * A relation's rows, narrowed by the fields it follows, as they change: for
- * whoever may fill in the form it is on, and only for a field that is
- * narrowed - not any resource's rows by any column.
+ * A relation's rows, for whoever may fill in the form it is on, as the fields
+ * it follows change or as they search: the rows that field offers, listed as
+ * the visitor - not any resource's by any column.
  */
 export const relationChoices = onResource
   .args(args('string', 'string', 'string', 'string?'))
-  .input(one('strings'))
-  .handler(async ({ args: [, name, field, id], input: values, ctx }) => {
+  .input(choicesAsked)
+  .handler(async ({ args: [, name, path, id], input: asked, ctx }) => {
     const { resource, context, resources } = ctx
 
     await saveable(resource, context, name, id)
 
-    const spec = resource.fields.find((candidate) => candidate.name === field)
-    const related = spec ? narrowedBy(spec, resources, name) : null
+    const field = fieldAt(resource.fields, path)
 
-    if (!spec || !related) throw new Error(`[press] ${name} has no field ${field} narrowed from the server`)
+    if (!field?.relation) throw new Error(`[press] ${name} has no relation ${path}`)
 
-    return narrowedChoices(spec, related, values, context)
+    return offered(field, resources, name, asked, context)
   })
+
+/** A row action's relation, searched from its sheet by whoever may run the action. */
+export const rowActionChoices = acting
+  .args(args('string', 'string', 'string', 'string'))
+  .input(choicesAsked)
+  .handler(async ({ args: [, name, action, path], input: asked, ctx }) => {
+    const { resource, context, resources } = ctx
+    const spec = resource.rowActions.find((candidate) => candidate.name === action)
+    const field = spec?.input ? fieldAt(rowActionFields(spec), path) : null
+
+    if (!spec || !field?.relation)
+      throw new Error(`[press] ${name} has no row action ${action} with a relation ${path}`)
+    if (!(await granted(spec.can, context))) notAllowed(`[press] not allowed to ${spec.label}`)
+
+    return offered(field, resources, name, asked, context)
+  })
+
+/** A table's relation filter, searched by whoever may see the table. */
+export const filterChoices = acting
+  .args(args('string', 'string', 'string'))
+  .input(choicesAsked)
+  .handler(async ({ args: [, name, key], input: { q, picked }, ctx }) => {
+    const { resource, context, resources } = ctx
+    const filter = resource.filters.find((candidate) => candidate.key === key)
+    const related =
+      filter?.type === 'select' ? resources.find((candidate) => candidate.name === filter.relation) : undefined
+
+    if (!related) throw new Error(`[press] ${name} has no relation filter ${key}`)
+
+    return choicesOf(related, context, { q, picked })
+  })
+
+/** The rows a relation field offers for what its control asks. */
+async function offered(
+  field: Field,
+  resources: Resource[],
+  owner: string,
+  { q, values, picked }: ChoicesAsked,
+  context: SourceContext,
+): Promise<OfferedChoices> {
+  if (!field.where) {
+    const related = resources.find((candidate) => candidate.name === field.relation)
+
+    if (!related) throw new Error(`[press] ${owner} has a relation to ${field.relation}, which is not in this panel`)
+
+    return choicesOf(related, context, { q, picked })
+  }
+
+  const related = narrowedBy(field, resources, owner)
+
+  if (!related) throw new Error(`[press] ${owner}'s ${field.name} is narrowed in the browser`)
+
+  const filters = narrowingOf(field, values)
+
+  return filters ? choicesOf(related, context, { q, filters, picked }) : { options: [], more: false }
+}
 
 /** A file chosen in the form, about to go straight to storage: the app signs where, for whoever may save the form. */
 export const signRecordUpload = onResource

@@ -143,6 +143,15 @@ export const english = {
   chooseOne: 'Choose one',
   /** A select of several with nothing picked. */
   chooseSome: 'Choose any',
+  /** A relation with too many rows for a select, searched as it is typed in. */
+  searching: 'Searching…',
+  searchFailed: 'That search failed. Try again.',
+  noChoices: 'Nothing found.',
+  moreChoices: 'Type to find more.',
+  /** Its buttons, for a screen reader. */
+  showChoices: 'Show choices',
+  clearChoice: 'Clear',
+  removeChoice: 'Remove {label}',
   /** A secret field on an edit: whether the record holds one, and how to keep or empty it. */
   secretSet: 'Set',
   secretNotSet: 'Not set',

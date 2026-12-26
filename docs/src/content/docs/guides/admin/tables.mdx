@@ -122,7 +122,8 @@ filters: [
 ```
 
 - **`relation`** offers the related resource's rows, listed as the visitor
-  (a tenant sees their own). It finds the resource from the field's
+  (a tenant sees their own), and searches them when there are
+  [more than 50](/guides/admin/forms/#relations). It finds the resource from the field's
   `relation`, a relation column, or `relation` on the filter. The source is
   told the chosen key in `filters`, like an enum's value.
 - **`text`** is told as `query.contains`: `{ name: 'lamp' }`. Match it however
@@ -240,8 +241,8 @@ rowActions: [
 ```
 
 The sheet's fields come from the schema the way a resource's form does, with
-`fields` overriding one as a form's would; a relation field lists the related
-resource's rows. `run` is handed what the schema checked, never the raw form,
+`fields` overriding one as a form's would; a relation field offers the related
+resource's rows, searched when there are many. `run` is handed what the schema checked, never the raw form,
 and a refusal is shown on its field with nothing run. `when` and `can` are
 asked again, as for any row action. The sheet holds no files, images or
 full-screen fields: an action that needs one is a page of its own.

@@ -1,6 +1,7 @@
 import { createActionClient } from '@rsc-kit/core/action'
 import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema'
 import { WrittenError } from './resource.js'
+import type { ChoicesAsked } from './resource.js'
 import type { UploadRequest } from './uploads.js'
 
 /**
@@ -76,6 +77,23 @@ export const uploadRequest: StandardSchemaV1<UploadRequest, UploadRequest> = {
 
       return fits
         ? { value: { field, block, name, type, size } as UploadRequest }
+        : { issues: [{ message: 'This page is out of date. Reload it and try again.' }] }
+    },
+  },
+}
+
+/** What a relation's control sends to have its rows searched. */
+export const choicesAsked: StandardSchemaV1<ChoicesAsked, ChoicesAsked> = {
+  '~standard': {
+    version: 1,
+    vendor: 'press',
+    validate: (value) => {
+      const asked = value as Partial<ChoicesAsked> | null
+      const texts = (list: unknown) =>
+        Array.isArray(list) && list.length <= 100 && list.every((one) => typeof one === 'string')
+
+      return typeof asked?.q === 'string' && asked.q.length <= 200 && texts(asked.values) && texts(asked.picked)
+        ? { value: { q: asked.q.trim(), values: asked.values!, picked: asked.picked! } }
         : { issues: [{ message: 'This page is out of date. Reload it and try again.' }] }
     },
   },

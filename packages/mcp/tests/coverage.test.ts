@@ -743,6 +743,11 @@ const FACTS: Fact[] = [
     guide: /an id posted\s+by hand from another tenant is refused under the field/,
   },
   {
+    fact: 'a relation to a resource with more than 50 rows is searched on the server as the visitor types, when that resource has a searchable column and is not client mode',
+    recipe: /Over 50\s+rows the select becomes a field that searches/,
+    guide: /With more,\s+the field becomes one that searches/,
+  },
+  {
     fact: "an admin data source may have findMany(ids, context), asked for the rows a table page's relation column names and scoped as list is, and count(context) for the dashboard; without them list is asked",
     recipe: /TWO OPTIONAL FUNCTIONS/,
     guide: /Two more, when a table is big/,

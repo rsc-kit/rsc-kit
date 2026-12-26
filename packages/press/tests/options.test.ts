@@ -75,6 +75,8 @@ describe('an option offered under a condition', () => {
 
 type Row = { id: number; name: string; country_id?: string }
 
+const asking = (...values: string[]) => ({ q: '', values, picked: [] })
+
 describe('a relation narrowed by another field', () => {
   // Loaded whole, so the browser narrows; one that pages on the server is asked.
   const cities = (paged = false) =>
@@ -178,12 +180,16 @@ describe('a relation narrowed by another field', () => {
     // No country yet: no rows sent, and a way to ask for them.
     expect(city.options).toEqual([])
     expect(typeof city.fetchChoices).toBe('function')
-    expect(await relationChoices('/o-fetch', 'offices', 'cityId', null, ['us'])).toEqual([
-      { value: '2', label: 'Boston' },
-    ])
-    expect(await relationChoices('/o-fetch', 'offices', 'cityId', null, [''])).toEqual([])
-    await expect(relationChoices('/o-fetch', 'offices', 'name', null, ['us'])).rejects.toThrow(
-      'has no field name narrowed from the server',
+    expect(await relationChoices('/o-fetch', 'offices', 'cityId', null, asking('us'))).toEqual({
+      options: [{ value: '2', label: 'Boston' }],
+      more: false,
+    })
+    expect(await relationChoices('/o-fetch', 'offices', 'cityId', null, asking(''))).toEqual({
+      options: [],
+      more: false,
+    })
+    await expect(relationChoices('/o-fetch', 'offices', 'name', null, asking('us'))).rejects.toThrow(
+      'has no relation name',
     )
   })
 
@@ -199,7 +205,7 @@ describe('a relation narrowed by another field', () => {
 
     definePanel({ theme, path: '/o-nofilter', resources: [unfiltered, offices()] })
 
-    await expect(relationChoices('/o-nofilter', 'offices', 'cityId', null, ['us'])).rejects.toThrow(
+    await expect(relationChoices('/o-nofilter', 'offices', 'cityId', null, asking('us'))).rejects.toThrow(
       "offices's cityId is narrowed by country_id, so cities needs it as a filter",
     )
   })

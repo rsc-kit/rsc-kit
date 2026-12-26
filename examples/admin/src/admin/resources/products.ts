@@ -14,6 +14,7 @@ export interface Product {
   status: 'draft' | 'active' | 'archived'
   featured: boolean
   categoryId: number
+  buyerId?: number
   tags: ('new' | 'sale' | 'gift')[]
   description?: string
   photo?: string | null
@@ -29,6 +30,8 @@ const form = z.object({
   status: z.enum(['draft', 'active', 'archived']),
   featured: z.boolean(),
   categoryId: z.number().int(),
+  // Two hundred customers: more than a select holds, so this field searches.
+  buyerId: z.number().int().optional(),
   // A select of several: each pick saved in the array.
   tags: z.array(z.enum(['new', 'sale', 'gift'])),
   description: z.string().max(500).optional(),
@@ -117,7 +120,7 @@ export const products = defineResource<Product>()({
     col.text('tags'),
     col.boolean('featured').hidden(),
   ],
-  filters: ['status', { key: 'categoryId', type: 'relation' }],
+  filters: ['status', { key: 'categoryId', type: 'relation' }, { key: 'buyerId', type: 'relation' }],
   // An archived product is kept as it was: its page is there to read, and
   // Restore is what opens it for editing again.
   can: { update: (_, product) => product.status !== 'archived' },
@@ -152,6 +155,7 @@ export const products = defineResource<Product>()({
   fields: {
     price: { type: 'money', currency: 'USD' },
     categoryId: { relation: 'categories' },
+    buyerId: { label: 'Buyer', relation: 'customers' },
     // Conditions on other fields, applied as the visitor types and again on save.
     description: {
       type: 'textarea',
@@ -180,7 +184,7 @@ export const products = defineResource<Product>()({
     {
       title: 'Inventory',
       description: 'What it costs and how many are left.',
-      fields: ['sku', 'price', 'stock', 'categoryId'],
+      fields: ['sku', 'price', 'stock', 'categoryId', 'buyerId'],
       columns: 2,
     },
     { title: 'Volume prices', fields: ['tiers'] },

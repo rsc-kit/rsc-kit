@@ -84,8 +84,9 @@ const categoriesSource: DataSource<Category, Values> = {
 the keys that page's rows hold, as strings and each once. It is not asked when
 the page names none. It answers as `list` would: only rows this visitor, in
 this tenant, could have listed. A key that is not one of those is left out -
-its cell shows the key - and is not an error. A form's select still asks
-`list` for every row, since those are the choices.
+its cell shows the key - and is not an error. A form's relation asks `list`
+for its choices: the first 50, and a page of 50 for each
+[search](/guides/admin/forms/#relations).
 
 `count` is how many rows the visitor could list. A count that throws leaves
 its card a dash and the dashboard standing.
@@ -104,8 +105,8 @@ list: async ({ q, filters, sort, dir, page, perPage, searchable }) => { /* ... *
   for a resource that declares them: `{ name: 'lamp' }`, `{ createdAt: { from: '2026-12-01' } }`.
 - `sort` and `dir` - the column sorted on, and `'asc'` or `'desc'`.
 - `page` and `perPage` - which page, counted from 1. `perPage` is `null` for a
-  [client table](/guides/admin/tables/#server-or-client-tables) or a
-  relation's choices: answer every row.
+  [client table](/guides/admin/tables/#server-or-client-tables), or the choices
+  of a relation that cannot be searched: answer every row.
 - `searchable` - the keys of the columns marked `.searchable()`.
 - `cursor` - see below.
 

@@ -191,6 +191,16 @@ const FACTS: Fact[] = [
     guide: /`patternMessage` \| What to say of a value/,
   },
   {
+    fact: 'a color field and its column, and an image column for the url a row holds',
+    recipe: /col\.image\('cover'\)[\s\S]*col\.color\('brand'\)[\s\S]*brand: \{ type: 'color' \}/,
+    guide: /`type: 'color'` \| A color, saved as/,
+  },
+  {
+    fact: 'a prefix or suffix is shown in the control and never saved',
+    recipe: /prefix: 'https:\/\/', suffix: '\.example\.com'/,
+    guide: /`prefix`, `suffix` \| Written inside the control/,
+  },
+  {
     fact: "a phone number is a tel field, for a phone's number pad",
     recipe: /phone: \{ type: 'tel' \}/,
     guide: /`type: 'tel'` \| A phone number/,

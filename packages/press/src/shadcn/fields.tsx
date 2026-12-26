@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, lazy, useContext, useEffect, useRef, useState } from 'react'
-import type { RefObject } from 'react'
+import type { ComponentProps, RefObject } from 'react'
 import { cn } from 'cn'
 import { holds, resolved, slugify } from '../conditions.js'
 import type { Read } from '../conditions.js'
@@ -19,6 +19,7 @@ import {
   FieldSet,
 } from './components/ui/field.js'
 import { Input } from './components/ui/input.js'
+import { InputGroup, InputGroupAddon, inputGroupControlClassName } from './components/ui/input-group.js'
 import { useHeading } from './sole.js'
 import { Textarea } from './components/ui/textarea.js'
 
@@ -31,6 +32,7 @@ import { Textarea } from './components/ui/textarea.js'
 const SelectControl = lazy(() => import('./field-select.js').then((module) => ({ default: module.SelectControl })))
 const SwitchControl = lazy(() => import('./field-switch.js').then((module) => ({ default: module.SwitchControl })))
 const NumberControl = lazy(() => import('./field-number.js').then((module) => ({ default: module.NumberControl })))
+const ColorControl = lazy(() => import('./field-color.js').then((module) => ({ default: module.ColorControl })))
 const MoneyControl = lazy(() => import('./field-money.js').then((module) => ({ default: module.MoneyControl })))
 const BlocksField = lazy(() => import('./field-blocks.js').then((module) => ({ default: module.BlocksField })))
 const FileControl = lazy(() => import('./field-file.js').then((module) => ({ default: module.FileControl })))
@@ -535,12 +537,14 @@ function Control({ id, field, value, invalid }: { id: string; field: FieldSpec; 
     case 'select':
     case 'checkboxes':
       return <SelectControl id={id} field={field} value={value} invalid={invalid} />
+    case 'color':
+      return <ColorControl id={id} field={field} value={value} invalid={invalid} />
     case 'number':
       return <NumberControl id={id} field={field} value={value} invalid={invalid} />
     case 'email':
-      return <Input {...shared} {...typed} type="email" defaultValue={String(value ?? '')} />
+      return <Affixed field={field} {...shared} {...typed} type="email" defaultValue={String(value ?? '')} />
     case 'tel':
-      return <Input {...shared} {...typed} type="tel" {...pattern} defaultValue={String(value ?? '')} />
+      return <Affixed field={field} {...shared} {...typed} type="tel" {...pattern} defaultValue={String(value ?? '')} />
     case 'date':
       return <Input {...shared} type="date" defaultValue={dayOf(value, field.zone)} />
     case 'datetime':
@@ -549,8 +553,38 @@ function Control({ id, field, value, invalid }: { id: string; field: FieldSpec; 
     case 'time':
       return <Input {...shared} type="time" defaultValue={timeOf(value)} />
     default:
-      return <Input {...shared} {...typed} {...pattern} defaultValue={String(value ?? '')} />
+      return <Affixed field={field} {...shared} {...typed} {...pattern} defaultValue={String(value ?? '')} />
   }
+}
+
+/** An input, with the field's prefix and suffix inside its border where it has them. */
+function Affixed({
+  field: { prefix, suffix },
+  id,
+  ...props
+}: { field: FieldSpec; id: string } & ComponentProps<'input'>) {
+  if (prefix === undefined && suffix === undefined) return <Input id={id} {...props} />
+
+  const before = prefix === undefined ? undefined : `${id}-prefix`
+  const after = suffix === undefined ? undefined : `${id}-suffix`
+
+  return (
+    <InputGroup>
+      {before && <InputGroupAddon id={before}>{prefix}</InputGroupAddon>}
+      <Input
+        id={id}
+        {...props}
+        aria-describedby={[before, after].filter(Boolean).join(' ')}
+        data-slot="input-group-control"
+        className={cn(inputGroupControlClassName, 'h-full')}
+      />
+      {after && (
+        <InputGroupAddon id={after} align="inline-end">
+          {suffix}
+        </InputGroupAddon>
+      )}
+    </InputGroup>
+  )
 }
 
 /** A file field's size limit, said under it when the app said nothing else. */

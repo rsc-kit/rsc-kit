@@ -78,7 +78,13 @@ export function browserCheck(
             }
 
             return fromJsonSchema(schema as never, {
-              messages: messagesFor(name, property, messages, field?.patternMessage, rows),
+              messages: messagesFor(
+                name,
+                property,
+                messages,
+                field?.patternMessage ?? (field?.type === 'color' ? messages.checkColor : undefined),
+                rows,
+              ),
               // An empty list is posted as [] and the server counts it: a
               // .min(1) refuses it there, so it is no missing value here.
               emptyIsMissing: !isList(property),
@@ -213,7 +219,9 @@ function messagesFor(
           ? messages.checkUrl
           : format_ === 'date' || format_ === 'date-time' || format_ === 'time'
             ? messages.checkDate
-            : messages.checkInvalid
+            : format_ === 'color'
+              ? messages.checkColor
+              : messages.checkInvalid
 
     return {
       type: (Array.isArray(schema.type) ? schema.type : [schema.type]).some(

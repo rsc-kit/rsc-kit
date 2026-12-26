@@ -25,6 +25,8 @@ export function NumberControl({
       min={field.min}
       max={field.max}
       step={field.step}
+      before={field.prefix}
+      after={field.suffix}
       defaultValue={value === undefined || value === null ? '' : String(value)}
       aria-invalid={invalid || undefined}
       locale={words.locale}

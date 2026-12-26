@@ -36,7 +36,7 @@ export type FormSchema = StandardSchemaV1<any, Record<string, unknown>>
 /** What a schema's save hands the data source. */
 export type ValuesOf<Schema extends FormSchema> = NonNullable<Schema['~standard']['types']>['output']
 
-export type Format = 'text' | 'money' | 'badge' | 'boolean' | 'date' | 'datetime' | 'relation'
+export type Format = 'text' | 'money' | 'badge' | 'boolean' | 'date' | 'datetime' | 'color' | 'image' | 'relation'
 
 export interface Column {
   key: string
@@ -145,6 +145,10 @@ export interface Columns<Row> {
   date(key: keyof Row & string): ColumnBuilder
   /** The day and the time, in the panel's time zone. */
   datetime(key: keyof Row & string): ColumnBuilder
+  /** A swatch of the color beside its value: '#1d4ed8'. */
+  color(key: keyof Row & string): ColumnBuilder
+  /** The picture at the url it holds, small; the first of an array of them. */
+  image(key: keyof Row & string): ColumnBuilder
   /**
    * A belongsTo: the value is another resource's key, shown as that row's
    * title - col.relation('categoryId', 'categories') shows "Lighting", not 3.
@@ -163,6 +167,8 @@ function columns<Row>(): Columns<Row> {
     boolean: make('boolean'),
     date: make('date'),
     datetime: make('datetime'),
+    color: make('color'),
+    image: make('image'),
     relation: (key, resource) =>
       new ColumnBuilder({
         key,
@@ -188,6 +194,7 @@ export type FieldType =
   | 'date'
   | 'datetime'
   | 'time'
+  | 'color'
   | 'blocks'
   | 'list'
   | 'file'
@@ -429,6 +436,13 @@ export interface Field {
   patternMessage?: string
   /** What an empty control shows: an example, 'SUMMER25'. Not a label, which stays when something is typed. */
   placeholder?: string
+  /**
+   * Written before or after what is typed, inside the control: 'https://',
+   * '.example.com', 'kg'. Shown only - it is not part of what is saved. On a
+   * text, email, tel or number field.
+   */
+  prefix?: string
+  suffix?: string
   step?: number | 'any'
   /**
    * A blocks field's kinds of block. Its value is a list of { type, data },
@@ -1698,6 +1712,8 @@ export type FieldOverride = Partial<
     | 'step'
     | 'patternMessage'
     | 'placeholder'
+    | 'prefix'
+    | 'suffix'
   >
 > & {
   /** Required always, never, or while a condition holds: { when: 'collection_method', is: 'send_invoice' }. */
@@ -1748,6 +1764,9 @@ interface BlockLike {
  * it, because a field crosses to the browser and a schema cannot.
  */
 const schemasOf = new WeakMap<Field, Map<string, FormSchema>>()
+
+/** The fields drawn with a prefix or suffix. Money has its currency there. */
+const AFFIXED = new Set<FieldType>(['text', 'email', 'tel', 'number'])
 
 /** A file field's storage, kept beside it for the same reason. */
 const storageOf = new WeakMap<Field, Storage>()
@@ -1913,6 +1932,12 @@ function withSchemas(field: Field, override: FieldOverride | undefined): Field {
     throw new Error(`[press] layout: 'full' is for a custom field, and ${field.name} is a ${field.type} field`)
   }
 
+  if ((field.prefix !== undefined || field.suffix !== undefined) && !AFFIXED.has(field.type)) {
+    throw new Error(
+      `[press] prefix and suffix are for a text, email, tel or number field, and ${field.name} is a ${field.type} field`,
+    )
+  }
+
   if (field.type === 'checkboxes' && !field.options && !field.relation)
     throw new Error(
       `[press] the checkboxes field ${field.name} needs options, a relation, or a schema that is an array of an enum`,
@@ -2016,6 +2041,9 @@ function constraintsOf(type: FieldType, json: JsonSchema, integer: boolean): Par
     if (pattern) out.pattern = pattern
   }
 
+  // What the picker gives, unless the schema says which colors it takes.
+  if (type === 'color') out.pattern = patternOf(json.pattern) ?? '#[0-9a-fA-F]{6}'
+
   return out
 }
 
@@ -2054,6 +2082,7 @@ const CHECKED_IN_BROWSER = new Set<FieldType>([
   'date',
   'datetime',
   'time',
+  'color',
 ])
 
 /**
@@ -2347,13 +2376,15 @@ function fieldsAs(json: JsonSchema | null, overrides: Overrides, vendor: string)
                   ? 'datetime'
                   : inner.format === 'time'
                     ? 'time'
-                    : types.includes('array') && typeOf(inner.items ?? {}).properties
-                      ? 'list'
-                      : isRecord(inner)
-                        ? 'keyvalue'
-                        : item?.type === 'string'
-                          ? 'lines'
-                          : 'text'
+                    : inner.format === 'color'
+                      ? 'color'
+                      : types.includes('array') && typeOf(inner.items ?? {}).properties
+                        ? 'list'
+                        : isRecord(inner)
+                          ? 'keyvalue'
+                          : item?.type === 'string'
+                            ? 'lines'
+                            : 'text'
 
     const numeric = types.includes('number') || types.includes('integer')
     // required_if:type,business: shown for a business, and required then.

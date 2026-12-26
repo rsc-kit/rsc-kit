@@ -3280,7 +3280,8 @@ export const products = defineResource<Product>()({
     col.badge('status'),
     col.boolean('featured').hidden(),  // off in the Columns menu at first
     col.date('createdAt'),             // the day; col.datetime('startsAt') has the time too, in the panel's timeZone
-    // col.text('image').cell((value, row) => <Avatar .../>) - a server component
+    // col.image('cover') - a thumbnail of the url it holds; col.color('brand') - a swatch and the value
+    // col.text('owner').cell((value, row) => <Avatar .../>) - a server component, for what no column draws
   ],
   // locale: 'de-DE',                  // money/date columns and the dashboard count; 'en' unless said
   // col.money('price').currency('EUR') - 'USD' unless said; col.x(...).locale('en-GB') overrides
@@ -3293,6 +3294,8 @@ export const products = defineResource<Product>()({
   // fields: { trn: { patternMessage: 'Nine digits.' } } - for a z.string().regex(): the browser checks the pattern first and cannot see zod's message
   // fields: { code: { placeholder: 'SUMMER25' }, opens: { type: 'time' } } - an example in an empty control; z.iso.time() does not say it is a time, the field does
   // fields: { plan: { options: [{ value: 'pro', label: 'Pro', description: 'Unlimited seats' }] } } - a line under the choice in the open list
+  // fields: { brand: { type: 'color' } } - '#1d4ed8', typed or picked; optional may stay empty
+  // fields: { slug: { prefix: 'https://', suffix: '.example.com' }, weight: { suffix: 'kg' } } - shown in the control, never saved
   // fields: { phone: { type: 'tel' } } - a phone number, with a phone's number pad; the schema cannot say it, z.email() can
   // fields: { amount: { type: 'money', currency: 'USD' | { field: 'currency' }, minorUnits: true } } - 12.34 typed, 1234 saved; schema limits in cents; NEVER convert cents in the source
   // form: metadata: z.record(z.string(), z.string()) - a keyvalue field on its own: rows of a name and a value, saved as the object; {} with none

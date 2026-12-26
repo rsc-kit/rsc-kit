@@ -537,6 +537,21 @@ export function Cell({ format: shape, value, locale, currency = 'USD', timeZone,
       return value === null || value === undefined || value === '' ? null : (
         <Badge variant="outline">{String(value)}</Badge>
       )
+    case 'color':
+      return value === null || value === undefined || value === '' ? null : (
+        <span className="flex items-center gap-2">
+          <span aria-hidden className="size-4 shrink-0 rounded border" style={{ backgroundColor: String(value) }} />
+          <span className="font-mono text-xs">{String(value)}</span>
+        </span>
+      )
+    case 'image': {
+      const src = Array.isArray(value) ? value[0] : value
+
+      // The row's title says what it is of, so the picture is not read out.
+      return typeof src !== 'string' || src === '' ? null : (
+        <img src={src} alt="" loading="lazy" decoding="async" className="size-10 rounded-md border object-cover" />
+      )
+    }
     case 'boolean':
       return <Badge variant={value ? 'default' : 'outline'}>{value ? messages.yes : messages.no}</Badge>
     case 'date':

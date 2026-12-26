@@ -56,12 +56,14 @@ fields: {
 
 | Key | What it does |
 | --- | --- |
-| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `tel`, `date`, `datetime`, `time`, `file`, `image`, `blocks`, `list`, `lines`, `keyvalue`, `money`, `custom` or `secret`. |
+| `type` | `text`, `textarea`, `number`, `select`, `toggle`, `email`, `tel`, `date`, `datetime`, `time`, `color`, `file`, `image`, `blocks`, `list`, `lines`, `keyvalue`, `money`, `custom` or `secret`. |
 | `type: 'tel'` | A phone number: a phone shows its number pad. A schema cannot say which text is one, so the field does. |
 | `type: 'time'` | A time of day, saved as `09:30`. Zod's `z.iso.time()` checks one but does not say it is one, so the field does. |
+| `type: 'color'` | A color, saved as `#1d4ed8`: typed, or picked with the swatch beside it. An optional one can be left empty. |
 | `label` | The field's label, when the humanized name is not the word. |
 | `description` | Help under the field. |
 | `placeholder` | What an empty text, number, money or select control shows: an example, `'SUMMER25'`. Not a label, which stays once something is typed. |
+| `prefix`, `suffix` | Written inside the control, before or after what is typed: `'https://'`, `'.example.com'`, `'kg'`. Shown only, never saved. For a `text`, `email`, `tel` or `number` field. |
 | `patternMessage` | What to say of a value the schema's pattern refuses: `'Nine digits, like 123456789.'`. The browser checks the pattern before anything is sent, and a schema's own message never reaches it. |
 | `required` | Required, for a schema that cannot say so, or a condition: required only while it holds. |
 | `options` | A select's choices, each one optionally offered under a condition. See [below](#choices-that-read-as-words). |

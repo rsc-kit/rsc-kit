@@ -57,10 +57,9 @@ export interface BuildReport {
   /**
    * Server files reaching a React API the server does not have: the packages
    * whose code does (empty when the file's own does), the APIs, and who
-   * imports the file. Absent from older reports; `calls` absent from reports
-   * before it, which listed every server file importing a React package.
+   * imports the file. Absent from older reports.
    */
-  clientImports?: { file: string; packages: string[]; calls?: string[]; from: string | null }[]
+  clientImports?: { file: string; packages: string[]; calls: string[]; from: string | null }[]
   totals: { static: number; kept?: number; partial: number; dynamic: number; failed: number }
 }
 

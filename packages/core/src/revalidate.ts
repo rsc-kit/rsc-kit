@@ -38,7 +38,6 @@ const SCOPE = Symbol.for('@rsc-kit/core.revalidation-scope')
 const globals = globalThis as Record<symbol | string, unknown>
 
 let ready: Promise<void> | null = null
-let warned = false
 
 /**
  * AsyncLocalStorage, wherever this happens to be running.
@@ -87,11 +86,6 @@ function scope(): Scope | null {
  */
 export function revalidate(target: RevalidateTarget): void {
   scope()?.getStore()?.add(target)
-}
-
-/** Whether anything is listening, for a host that wants to warn about the rest. */
-export function isRevalidating(): boolean {
-  return scope()?.getStore() !== undefined
 }
 
 /**

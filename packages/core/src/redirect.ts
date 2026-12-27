@@ -147,11 +147,6 @@ function redirectTo(location: Route, status: number): never {
   throw new RedirectSignal(location, status)
 }
 
-/** The redirect asked for during the current render, if any. */
-export function currentRedirect(): Redirection | null {
-  return scope()?.getStore()?.redirect ?? null
-}
-
 /**
  * Whether the current render called notFound().
  *

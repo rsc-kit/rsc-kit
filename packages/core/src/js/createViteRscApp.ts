@@ -48,7 +48,6 @@ import {
   setStaticPayloads,
   seedStaticChain,
   bootPayloadUrl,
-  payloadUrl,
   setDeserializer,
   setInterceptManifest,
   getHeldLayouts,

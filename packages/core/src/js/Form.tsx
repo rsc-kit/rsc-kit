@@ -846,7 +846,6 @@ export default function Form<
       ? { for: postedFormLevel, data: postedRefusal.refusal }
       : null,
   )
-  const [touched, setTouched] = useState<Record<string, boolean>>({})
 
   const [validating, setValidating] = useState(0)
   // Fields checked and passed since they last changed: what valid() reads.
@@ -899,13 +898,6 @@ export default function Form<
     if (!form) return true
 
     const literal = names.filter((name) => !name.includes('*'))
-
-    setTouched((prev) =>
-      literal.every((name) => prev[name])
-        ? prev
-        : { ...prev, ...Object.fromEntries(literal.map((name) => [name, true])) },
-    )
-
     const formData = new FormData(form)
     const data = decodeFormData<T>(formData, schema)
     const trap = trapOf(formData, data)
@@ -1263,7 +1255,6 @@ export default function Form<
     resetOwed.current = null
     store.reset()
     formRef.current?.reset()
-    setTouched({})
     setPassed({})
     setCurrentData({} as T)
     snapshot()

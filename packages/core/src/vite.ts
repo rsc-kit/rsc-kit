@@ -668,15 +668,6 @@ function thisDir(): string {
   return dirname(fileURLToPath(import.meta.url))
 }
 
-/** The `.ts` files under a folder, at any depth. */
-function tsFilesUnder(dir: string): string[] {
-  if (!existsSync(dir)) return []
-
-  return readdirSync(dir, { recursive: true, encoding: 'utf-8' })
-    .filter((f) => f.endsWith('.ts'))
-    .map((f) => join(dir, f))
-}
-
 /**
  * rscKit({ headers }), in the case the contract spells each name. Refused at
  * build, never trimmed at runtime: a header that was asked for and quietly not
@@ -2598,8 +2589,6 @@ async function prerenderBundles(
 
     for (const line of row.extra) console.log(line)
   }
-
-  const count = (type: string) => results.filter((r) => r.type === type).length
 
   // The actions, after the routes. Who may call each is a mark on the loaded
   // function, so the bundle is asked; the answer is the one fact about an

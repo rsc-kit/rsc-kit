@@ -24,13 +24,6 @@
  * load it. `process` is reached lazily, inside the functions that need it.
  */
 
-/**
- * Set on `globalThis` before the server's entry is imported, by whatever runs
- * a command. The entry would otherwise call register() the moment it loads, as
- * a server does at startup, which a command has not asked for.
- */
-export const COMMAND_MODE = Symbol.for('rsc-kit.command')
-
 /** What a command receives beside its arguments. */
 export interface CommandContext {
   /** Aborted by SIGTERM or SIGINT: a long-running command stops when it is. */
@@ -107,11 +100,6 @@ export interface RunCommandOptions {
   }
   /** Milliseconds a command gets to stop once told to, and shutdown() after it. RSC_SHUTDOWN_TIMEOUT seconds (10) by default. */
   limit?: number
-}
-
-/** Whether this process was started to run a command rather than to serve. */
-export function inCommandMode(): boolean {
-  return Boolean((globalThis as Record<symbol, unknown>)[COMMAND_MODE])
 }
 
 /** The list `--help` prints, and what an unknown name is answered with. */

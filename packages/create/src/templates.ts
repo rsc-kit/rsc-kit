@@ -4,7 +4,7 @@
 // each other — the compiler changes vite.config, Tailwind changes it and the
 // layout — and a template directory would need one copy per combination.
 
-import type { Compiler, Host, Options } from './options.js'
+import type { Host, Options } from './options.js'
 import { ADMIN_EMAIL, pressDependencies, pressScripts, pressTest } from './press.js'
 import { databaseDependencies, databaseScripts, hasDatabase, variableLines, variables } from './database.js'
 
@@ -355,8 +355,6 @@ export default defineConfig({
 })
 `
 }
-
-export const WRANGLER_FILE = 'wrangler.toml'
 
 export const tsconfig = (o: Options): string =>
   JSON.stringify(

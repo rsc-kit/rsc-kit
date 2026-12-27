@@ -251,22 +251,6 @@ export async function parseSearchParams(
 }
 
 /**
- * What an api route's schemas turn a request into.
- *
- * Every field is optional and every one is opt-in: a route that exports no
- * schema gets the raw values it always got, and a handler written before any
- * of this existed keeps working untouched.
- */
-export interface ApiInput {
-  /** Parsed by the route's `params` export, or the raw url segments. */
-  params: unknown
-  /** Parsed by the route's `searchParams` export, or the URLSearchParams. */
-  searchParams: unknown
-  /** Parsed by the route's `body` export. Undefined when it declared none. */
-  body?: unknown
-}
-
-/**
  * Its own mark, not the query string's.
  *
  * Sharing one was a real bug for as long as it took a test to run: both

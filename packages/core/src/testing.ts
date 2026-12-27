@@ -119,10 +119,7 @@ export interface TestAppOptions {
 function findBundle(root: string): string | null {
   const candidates = [
     join(root, 'node_modules/.nitro/vite/services/rsc/index.js'),
-    // The default outDir since 0.29.8; .rsc before it.
     join(root, '.rsc-kit/dist/rsc/index.js'),
-    join(root, '.rsc/dist/rsc/index.js'),
-    join(root, 'build/dist/rsc/index.js'),
   ]
 
   return candidates.find((path) => existsSync(path)) ?? null

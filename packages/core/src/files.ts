@@ -365,16 +365,6 @@ export async function inlineModuleSource(dir: string): Promise<string> {
   )
 }
 
-function contentTypeOf(pathname: string): string {
-  if (pathname.endsWith('.js')) return 'text/javascript; charset=utf-8'
-  if (pathname.endsWith('.css')) return 'text/css; charset=utf-8'
-  if (pathname.endsWith('.map')) return 'application/json; charset=utf-8'
-  if (pathname.endsWith('.svg')) return 'image/svg+xml'
-  if (pathname.endsWith('.woff2')) return 'font/woff2'
-
-  return 'application/octet-stream'
-}
-
 /**
  * Write build output into a directory.
  *

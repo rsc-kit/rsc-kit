@@ -125,23 +125,3 @@ export function buildReport(
 
   return JSON.stringify(report, null, 2) + '\n'
 }
-
-/**
- * The routes worth asking about, most interesting first.
- *
- * "Interesting" is not a judgement about the app — it is the order someone
- * looking for a problem reads in. A failure first, then a page that could not
- * be stored at all, then one that ships a shell, then the ones that are fine.
- */
-export function byInterest(routes: ReportedRoute[]): ReportedRoute[] {
-  const rank: Record<string, number> = {
-    error: 0,
-    blocked: 1,
-    shell: 2,
-    dynamic: 3,
-    kept: 4,
-    frozen: 5,
-  }
-
-  return [...routes].sort((a, b) => (rank[a.type] ?? 9) - (rank[b.type] ?? 9) || a.url.localeCompare(b.url))
-}

@@ -418,11 +418,6 @@ function across<A extends unknown[], R>(
   }
 }
 
-/** Whether anything is listening, for code that wants to know. */
-export function isCaching(): boolean {
-  return scope()?.getStore() !== undefined
-}
-
 /**
  * Run one request with a memo table of its own.
  *

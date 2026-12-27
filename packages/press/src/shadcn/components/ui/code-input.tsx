@@ -1,6 +1,5 @@
 'use client'
 
-import * as React from 'react'
 import { OTPField } from '@base-ui/react/otp-field'
 import { cn } from 'cn'
 import { usePlainFirst } from '../../hooks/use-plain-first.js'

@@ -849,16 +849,15 @@ export async function verifyFor(purpose: string, message: string, signature: str
  * Whether `signature` is this name's, under the secret or the one a rotation
  * is leaving - and if it is, whether it has expired. The expiry is checked
  * only once the signature is, so a made-up name is refused rather than told
- * to renew. A signature from before names expired - no expiry in it - is
- * treated as expired when it is genuine: an open tab renews rather than stops.
+ * to renew.
  */
 async function verify(name: string, signature: string): Promise<'valid' | 'expired' | 'refused'> {
   const dot = signature.indexOf('.')
-  const expires = dot === -1 ? '' : signature.slice(0, dot)
-  const message = dot === -1 ? name : expires + '\0' + name
+  const expires = signature.slice(0, Math.max(dot, 0))
+  const message = expires + '\0' + name
   const mac = signature.slice(dot + 1)
 
-  if (dot !== -1 && !/^[0-9a-z]{1,8}$/.test(expires)) return 'refused'
+  if (!/^[0-9a-z]{1,8}$/.test(expires)) return 'refused'
 
   let genuine = sameSignature(await signWith(await key(), message), mac)
 
@@ -871,7 +870,7 @@ async function verify(name: string, signature: string): Promise<'valid' | 'expir
 
   if (!genuine) return 'refused'
 
-  return dot !== -1 && parseInt(expires, 36) * HOUR_MS > Date.now() ? 'valid' : 'expired'
+  return parseInt(expires, 36) * HOUR_MS > Date.now() ? 'valid' : 'expired'
 }
 
 function base64url(bytes: Uint8Array): string {

@@ -200,6 +200,16 @@ describe('the compressed answer', () => {
     expect(await answer.text()).toBe('ok then done')
   })
 
+  test('a finished answer is compressed at once, not through a stream', async () => {
+    const rows = Array.from({ length: 200 }, (_, id) => ({ id, status: 'paid' }))
+    const answer = await compressed(accepting(), Response.json(rows, { status: 201 }))
+
+    expect(Bun.inspect(answer)).not.toContain('ReadableStream')
+    expect(answer.status).toBe(201)
+    expect(answer.headers.get('content-encoding')).toBe('gzip')
+    expect(JSON.parse(gunzipSync(Buffer.from(await answer.arrayBuffer())).toString())).toEqual(rows)
+  })
+
   test('the first chunk is waited for, however long it takes', async () => {
     const encoder = new TextEncoder()
     const body = new ReadableStream<Uint8Array>({

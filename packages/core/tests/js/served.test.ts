@@ -262,6 +262,55 @@ describe('a response may be quiet for as long as it takes, under Bun', () => {
     expect(threw.set).toEqual([0, 10])
   })
 
+  test('a finished answer goes out as its bytes, not through a stream', async () => {
+    const { request, set } = underBun()
+    const answer = Response.json({ ok: true }, { status: 201, headers: { 'x-from': 'route' } })
+
+    const response = await quietAllowed(request, async () => answer)
+
+    // The clock is Bun's again before anyone has read a byte, and what is
+    // sent is no longer a stream.
+    expect(set).toEqual([0, 10])
+    expect(Bun.inspect(response)).not.toContain('ReadableStream')
+    expect(response.status).toBe(201)
+    expect(response.headers.get('x-from')).toBe('route')
+    expect(await response.json()).toEqual({ ok: true })
+  })
+
+  test('JSON still being written is not taken for a finished one', async () => {
+    const { request, set } = underBun()
+    const slow = held()
+
+    slow.push('{"rows":[')
+
+    const response = await quietAllowed(
+      request,
+      async () => new Response(slow.response.body, { headers: { 'content-type': 'application/json' } }),
+    )
+
+    // Answered before the rest exists, and still allowed to be quiet.
+    expect(set).toEqual([0])
+
+    const text = response.text()
+
+    await Bun.sleep(5)
+    slow.push('1]}')
+    slow.end()
+
+    expect(await text).toBe('{"rows":[1]}')
+    expect(set).toEqual([0, 10])
+  })
+
+  test('a finished answer too large to read ahead arrives whole and in order', async () => {
+    const { request, set } = underBun()
+    const text = Array.from({ length: 200_000 }, (_, i) => i).join(',')
+
+    const response = await quietAllowed(request, async () => new Response(text))
+
+    expect(await response.text()).toBe(text)
+    expect(set).toEqual([0, 10])
+  })
+
   test('anywhere else the response is the handler’s own, untouched', async () => {
     const page = new Response('hello')
     expect(await quietAllowed(new Request('https://app.test/'), async () => page)).toBe(page)

@@ -1369,6 +1369,26 @@ const FACTS: Fact[] = [
     guide: /## Testing its actions/,
   },
   {
+    fact: 'panel.act.create, update and delete post what a press form and its delete button do, answering { redirected } once saved',
+    recipe: /TESTING FORMS: panel\.act\.create\(resource, values\)/,
+    guide: /`act\.create`, `act\.update` and `act\.delete` post what the form/,
+  },
+  {
+    fact: 'a day kept as text is filtered by the range days themselves, not by daysIn',
+    recipe: /A column holding a day as TEXT has no zone/,
+    guide: /A column that holds a day as text/,
+  },
+  {
+    fact: 'a user suspended with the admin plugin is told so by the press login page, once the password is right',
+    recipe: /SUSPENDED: Better Auth's admin plugin/,
+    guide: /### Suspending someone/,
+  },
+  {
+    fact: "a panel team's own roles are the organization plugin's access control, one statement per resource",
+    recipe: /ROLES OF YOUR OWN: createAccessControl/,
+    guide: /### Roles of your own/,
+  },
+  {
     fact: 'a press action\'s run that throws anything but refuse() shows "Something went wrong.", never the error\'s message',
     recipe: /any other throw shows "Something went wrong\."/,
     guide: /Anything else a `run` throws is shown as "Something went wrong\."/,

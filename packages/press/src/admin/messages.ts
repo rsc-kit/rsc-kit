@@ -350,6 +350,8 @@ export const english = {
   oauthFailed: 'Signing in with that provider did not work. Try again.',
   wrongCredentials: 'These credentials do not match our records.',
   emailNotVerified: 'Verify your email first: we sent you a link.',
+  /** Someone an admin banned, once their password or passkey was right. */
+  accountSuspended: 'This account has been suspended.',
   register: 'Create an account',
   registerDescription: 'Fill in your details to get started.',
   registerSubmit: 'Create account',

@@ -605,6 +605,108 @@ describe('panel.act', () => {
   })
 })
 
+describe('panel.act saves', () => {
+  const drafted = <T,>(run: () => Promise<T>) =>
+    withResponseDraft(() => withRequest(new Request('http://panel.test/admin'), () => withCache(run)))
+
+  test('create, update and delete post what the pages do: checked, refused as an answer, sent where the page goes', async () => {
+    const { source, resource } = sites({ can: { delete: (_context: unknown, row?: Site) => row?.name !== 'Blog' } })
+    const panel = definePanel({ theme, path: '/as1', resources: [resource] })
+
+    expect(await drafted(() => panel.act.create('sites', { name: 'Docs' }))).toMatchObject({
+      validationErrors: { state: [expect.any(String)] },
+    })
+    expect(await drafted(() => panel.act.create('sites', { name: 'Docs', state: 'running' }))).toEqual({
+      redirected: '/as1/sites',
+    })
+    expect(await drafted(() => panel.act.update('sites', '2', { name: 'Store', state: 'paused' }))).toEqual({
+      redirected: '/as1/sites',
+    })
+    expect(await drafted(() => panel.act.delete('sites', '1'))).toHaveProperty('serverError')
+    expect(await drafted(() => panel.act.delete('sites', '2'))).toEqual({ redirected: '/as1/sites' })
+    expect(await states(source)).toEqual(['Blog:running', 'Docs:running'])
+  })
+
+  test('nobody the panel turns away may, told in the answer', async () => {
+    const { source, resource } = sites({ version: 'name' })
+    const panel = definePanel({ theme, path: '/as2', resources: [resource], authorize: () => false })
+
+    expect(await drafted(() => panel.act.create('sites', { name: 'x', state: 'running' }))).toHaveProperty(
+      'serverError',
+    )
+    expect(await drafted(() => panel.act.update('sites', '1', { name: 'x', state: 'running' }))).toHaveProperty(
+      'serverError',
+    )
+    expect(await states(source)).toEqual(['Blog:running', 'Shop:paused'])
+  })
+
+  test('an update carries the version its page would have drawn', async () => {
+    const { source, resource } = sites({ version: 'name' })
+    const panel = definePanel({ theme, path: '/as3', resources: [resource] })
+
+    expect(await drafted(() => panel.act.update('sites', '1', { name: 'News', state: 'paused' }))).toEqual({
+      redirected: '/as3/sites',
+    })
+    expect(await states(source)).toEqual(['News:paused', 'Shop:paused'])
+  })
+
+  test('every kind of field is posted as its input would: rows, an object, pairs, a tick, a date and a moment', async () => {
+    const saved: unknown[] = []
+    const shape = z.object({
+      title: z.string(),
+      live: z.boolean(),
+      count: z.number(),
+      tags: z.array(z.enum(['a', 'b'])),
+      lines: z.array(z.object({ sku: z.string(), quantity: z.number(), gift: z.boolean() })),
+      address: z.object({ city: z.string(), country: z.string() }),
+      headers: z.record(z.string(), z.string()),
+      due: z.iso.date(),
+      at: z.iso.datetime(),
+    })
+    const resource = defineResource<{ id: number; title: string }>()({
+      name: 'parcels',
+      key: 'id',
+      title: 'title',
+      source: {
+        list: async () => ({ rows: [], total: 0 }),
+        find: async () => null,
+        create: async (values: z.infer<typeof shape>) => {
+          saved.push(values)
+
+          return { id: 1, title: values.title }
+        },
+        update: async () => ({ id: 1, title: 'x' }),
+        delete: async () => {},
+      },
+      table: (col) => [col.text('title')],
+      form: shape,
+    })
+    const panel = definePanel({ theme, path: '/as4', resources: [resource] })
+    const given = {
+      title: 'Lamp',
+      live: true,
+      count: 3,
+      tags: ['a', 'b'],
+      lines: [
+        { sku: 'LMP-1', quantity: 2, gift: false },
+        { sku: 'LMP-2', quantity: 1, gift: true },
+      ],
+      address: { city: 'Kingston', country: 'JM' },
+      headers: { 'x-one': '1', 'x-two': '2' },
+      due: '2026-12-31',
+      at: '2026-12-31T09:00:00Z',
+    }
+
+    expect(await drafted(() => panel.act.create('parcels', given))).toEqual({ redirected: '/as4/parcels' })
+    expect(saved).toEqual([given])
+
+    await drafted(() =>
+      panel.act.create('parcels', { ...given, due: new Date('2026-12-31'), at: new Date('2026-12-31T09:00:00Z') }),
+    )
+    expect(saved[1]).toMatchObject({ due: '2026-12-31', at: '2026-12-31T09:00:00.000Z' })
+  })
+})
+
 describe('a read-only resource', () => {
   test('lists from a source that only lists and finds, with no form, and refuses a save', async () => {
     const rows: Site[] = [{ id: 1, name: 'Blog', state: 'running' }]

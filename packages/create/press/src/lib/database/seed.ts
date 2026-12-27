@@ -1,12 +1,13 @@
 import { randomBytes } from 'node:crypto'
-import { createUser } from '../users'
+import { auth } from '../auth'
 import { type OrderItem, categories, closeDb, customers, db, orders, products, users } from './index'
 
 // Sample data and the first admin, for a new database:
 //
 //   __RUN__ db:seed
 //
-// To start over, delete the file DATABASE_FILE names and run it again.
+// To start over, delete the file DATABASE_FILE names and run it again. Set
+// ADMIN_PASSWORD to choose the admin's password; without it, a new one is shown.
 
 const DAY = 24 * 60 * 60 * 1000
 const daysAgo = (days: number) => new Date(Date.now() - days * DAY)
@@ -113,7 +114,10 @@ async function seed() {
   const email = process.env.ADMIN_EMAIL || 'admin@example.com'
   const password = process.env.ADMIN_PASSWORD || randomBytes(9).toString('base64url')
 
-  await createUser({ name: 'Admin', email, role: 'admin', password })
+  // Asked with no request, so there is nobody signed in to be allowed.
+  await auth.api.createUser({
+    body: { name: 'Admin', email, role: 'admin', password, data: { emailVerified: true } },
+  })
 
   // The scaffolder made the password itself, and says it once it is done.
   if (process.env.ADMIN_PASSWORD) console.log(`Sample data added, and an admin: ${email}`)

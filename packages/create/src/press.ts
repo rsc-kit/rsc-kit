@@ -57,14 +57,10 @@ export function pressFiles(o: Options): [string, string][] {
       const full = join(entry.parentPath, entry.name)
       const inside = full.slice(TEMPLATE.length + 1).replaceAll('\\', '/')
       const text = readFileSync(full, 'utf-8').replaceAll('__NAME__', o.name).replaceAll('__RUN__', run)
-      const elsewhere = o.sourceDir !== 'src'
-
       return [
-        elsewhere ? inside.replace(/^src\//, `${o.sourceDir}/`) : inside,
-        // Only the files that name the directory: the rest import through @/.
-        elsewhere && /^(README\.md|components\.json)/.test(inside)
-          ? text.replace(/(^|[\s"'`/])src\//gm, `$1${o.sourceDir}/`)
-          : text,
+        inside.replace(/^src\//, `${o.sourceDir}/`),
+        // Named in the README and in comments: the code imports through @/.
+        text.replace(/(^|[\s"'`/])src\//gm, `$1${o.sourceDir}/`),
       ] as [string, string]
     })
     .sort(([a], [b]) => a.localeCompare(b))
@@ -78,6 +74,7 @@ export function pressDependencies(
   return {
     deps: {
       '@rsc-kit/press': press,
+      '@better-auth/passkey': '^1.7.31',
       '@fontsource-variable/geist': '^5.3.0',
       '@base-ui/react': '^1.10.0',
       'class-variance-authority': '^0.7.1',
@@ -99,15 +96,19 @@ export function pressScripts(o: Options): Record<string, string> {
   return { 'db:seed': o.host === 'node' ? `tsx --env-file-if-exists=.env ${seed}` : `bun ${seed}` }
 }
 
-/** What the smoke test gains: the login in front of the panel, and the roles. */
+/** What the smoke test gains: the login in front of the panel, the roles, and a record made as each of them. */
 export function pressTest(o: Options): { imports: string; setup: string; tests: string } {
+  const node = o.host === 'node'
   const equal = (actual: string, expected: string) =>
-    o.host === 'node' ? `assert.equal(${actual}, ${expected})` : `expect(${actual}).toBe(${expected})`
+    node ? `assert.equal(${actual}, ${expected})` : `expect(${actual}).toBe(${expected})`
+  const same = (actual: string, expected: string) =>
+    node ? `assert.deepEqual(${actual}, ${expected})` : `expect(${actual}).toEqual(${expected})`
 
   return {
     imports: `import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { withRequest, withResponseDraft } from '@rsc-kit/core/request'
 import { may } from '../${o.sourceDir}/admin/roles'
 `,
     setup: `
@@ -130,7 +131,38 @@ describe('the panel', () => {
     ${equal("may('editor', { resource: 'users', operation: 'view' })", 'false')}
     ${equal("may('admin', { resource: 'users', operation: 'delete' })", 'true')}
   })
+
+  // panel.act posts what the panel's own pages post. Copy this for a resource of yours.
+  test('an editor adds a category, a viewer may not, and a bad one is refused under its field', async () => {
+    const { panel } = await import('../${o.sourceDir}/admin/panel')
+    const add = (values: Record<string, unknown>) => () => panel.act.create('categories', values)
+    const editor = await signedInAs('editor')
+    const viewer = await signedInAs('viewer')
+
+    ${same("await editor(add({ name: 'Rugs', slug: 'rugs', visible: true }))", "{ redirected: '/admin/categories' }")}
+    ${equal("typeof (await viewer(add({ name: 'Chairs', slug: 'chairs' }))).serverError", "'string'")}
+    ${same("Object.keys((await editor(add({ name: '', slug: 'none' }))).validationErrors ?? {})", "['name']")}
+  })
 })
+
+/** Someone with this role, signed in: what they run is run as a request of theirs. */
+async function signedInAs(role: 'viewer' | 'editor' | 'admin') {
+  const { auth } = await import('../${o.sourceDir}/lib/auth')
+  const { panel } = await import('../${o.sourceDir}/admin/panel')
+  const person = { email: \`\${role}@example.com\`, password: 'correct-horse-battery' }
+  const as = <T,>(cookie: string, run: () => Promise<T>) =>
+    withResponseDraft(async ({ taken }) => ({
+      answer: await withRequest(new Request('http://localhost/admin', { headers: { cookie } }), run),
+      cookies: taken().getSetCookie(),
+    }))
+
+  await auth.api.createUser({ body: { ...person, name: role, role } })
+
+  const { cookies } = await as('', () => panel.act.signIn.password(person))
+  const cookie = cookies.map((set) => set.split(';')[0]).join('; ')
+
+  return async <T,>(run: () => Promise<T>) => (await as(cookie, run)).answer
+}
 `,
   }
 }

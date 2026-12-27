@@ -7,6 +7,7 @@ import {
   inArray,
   like,
   lt,
+  lte,
   or,
   type InferInsertModel,
   type InferSelectModel,
@@ -38,7 +39,7 @@ export function tableSource<Table extends SQLiteTable & { id: SQLiteColumn }, Va
         q ? or(...searchable.map((name) => like(column(name), `%${q}%`))) : undefined,
         ...Object.entries(filters).map(([name, value]) => eq(column(name), value)),
         ...Object.entries(contains).map(([name, value]) => like(column(name), `%${value}%`)),
-        ...Object.entries(between).map(([name, days]) => within(column(name), daysIn(days, timeZone))),
+        ...Object.entries(between).map(([name, days]) => within(column(name), days, timeZone)),
       )
       const order = sort ? (dir === 'desc' ? desc : asc)(column(sort)) : desc(table.id)
       const query = db()
@@ -103,7 +104,13 @@ export function tableSource<Table extends SQLiteTable & { id: SQLiteColumn }, Va
   }
 }
 
-/** From one moment up to another, either left open. */
-function within(column: SQLiteColumn, { start, end }: { start?: Date; end?: Date }): SQL | undefined {
+/** From one day to another, that one included, either left open. */
+function within(column: SQLiteColumn, days: { from?: string; to?: string }, timeZone?: string): SQL | undefined {
+  // A day kept as text, such as a due date, has no zone: '2026-12-31' is compared as it is written.
+  if (column.dataType.startsWith('string'))
+    return and(days.from ? gte(column, days.from) : undefined, days.to ? lte(column, days.to) : undefined)
+
+  const { start, end } = daysIn(days, timeZone)
+
   return and(start ? gte(column, start) : undefined, end ? lt(column, end) : undefined)
 }

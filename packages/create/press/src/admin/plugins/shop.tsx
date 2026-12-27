@@ -1,7 +1,9 @@
 import { and, desc, eq, gte, lt, ne } from 'drizzle-orm'
 import Link from '@rsc-kit/core/Link'
 import { definePlugin } from '@rsc-kit/press'
+import { currentUser } from '@/lib/auth'
 import { customers, db, orders, products } from '@/lib/database'
+import { may } from '../roles'
 
 const DAYS = 14
 const LOW = 10
@@ -100,13 +102,20 @@ async function LowStock() {
 
   if (low.length === 0) return <Nothing>Every product has {LOW} or more.</Nothing>
 
+  // A viewer has no edit page to be sent to.
+  const editable = may((await currentUser())?.role, { resource: 'products', operation: 'update' })
+
   return (
     <ul className="flex flex-col divide-y">
       {low.map(({ id, name, stock }) => (
         <li key={id} className="flex items-center justify-between gap-4 py-2 text-sm first:pt-0 last:pb-0">
-          <Link href={`/admin/products/${id}`} className="min-w-0 truncate font-medium hover:underline">
-            {name}
-          </Link>
+          {editable ? (
+            <Link href={`/admin/products/${id}`} className="min-w-0 truncate font-medium hover:underline">
+              {name}
+            </Link>
+          ) : (
+            <span className="min-w-0 truncate font-medium">{name}</span>
+          )}
           <span className="shrink-0 text-muted-foreground tabular-nums">{stock === 0 ? 'None' : `${stock} left`}</span>
         </li>
       ))}

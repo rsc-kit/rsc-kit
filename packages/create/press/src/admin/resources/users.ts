@@ -1,11 +1,12 @@
 import { eq } from 'drizzle-orm'
-import { UserCog } from 'lucide-react'
+import { Ban, ShieldOff, UserCheck, UserCog } from 'lucide-react'
 import * as z from 'zod'
 import { ActionValidationError, refuse } from '@rsc-kit/core/action'
+import { headers } from '@rsc-kit/core/request'
 import { defineResource } from '@rsc-kit/press'
-import { currentUser } from '@/lib/auth'
-import { db, users as table } from '@/lib/database'
-import { ROLES, createUser, setPassword } from '@/lib/users'
+import { auth, currentUser } from '@/lib/auth'
+import { db, twoFactors, users as table } from '@/lib/database'
+import { ROLES } from '../roles'
 import { tableSource } from '../source'
 
 type User = typeof table.$inferSelect & { password?: string }
@@ -21,7 +22,10 @@ type Values = z.infer<typeof form>
 
 const source = tableSource<typeof table>(table)
 
-/** Who can sign in. Only an admin sees this - see roles.ts. */
+/**
+ * Who can sign in. Only an admin sees this - see roles.ts. Every change is
+ * Better Auth's to make, asked as the admin who is signed in.
+ */
 export const users = defineResource<User>()({
   name: 'users',
   key: 'id',
@@ -36,31 +40,44 @@ export const users = defineResource<User>()({
       // Its hash is in Better Auth's accounts. The form is only told there is one.
       return user && { ...user, password: 'set' }
     },
-    async create(values: Values) {
-      await emailFree(values.email)
+    async create({ name, email, role, password }: Values, context) {
+      await emailFree(email)
 
-      return createUser(values)
+      const { user } = await auth.api.createUser({
+        // Added by an admin, so there is no link to click.
+        body: { name, email, role, password, data: { emailVerified: true } },
+        headers: await headers(),
+      })
+
+      return (await source.find(user.id, context))!
     },
-    async update(id, { password, ...values }: Partial<Values>, context) {
-      if (values.email) await emailFree(values.email, id)
-      if (values.role && values.role !== 'admin') await notYourself(id, 'You cannot take the admin role from yourself.')
+    async update(id, { password, ...data }: Partial<Values>, context) {
+      if (data.email) await emailFree(data.email, id)
+      if (data.role && data.role !== 'admin') await notYourself(id, 'You cannot take the admin role from yourself.')
 
-      const user = await source.update(id, { ...values, updatedAt: new Date() } as never, context)
+      const asked = await headers()
 
-      if (password) await setPassword(id, password)
+      await auth.api.adminUpdateUser({ body: { userId: id, data }, headers: asked })
 
-      return user
+      if (password) {
+        await auth.api.setUserPassword({ body: { userId: id, newPassword: password }, headers: asked })
+        // Whoever knew the old one is signed out everywhere.
+        await auth.api.revokeUserSessions({ body: { userId: id }, headers: asked })
+      }
+
+      return (await source.find(id, context))!
     },
-    async delete(id, context) {
+    async delete(id) {
       await notYourself(id, 'You cannot delete yourself.')
-
-      return source.delete(id, context)
+      await auth.api.removeUser({ body: { userId: id }, headers: await headers() })
     },
   },
   table: (col) => [
     col.text('name').searchable().sortable(),
     col.text('email').searchable(),
     col.badge('role'),
+    col.boolean('twoFactorEnabled').label('Two-factor'),
+    col.boolean('banned').label('Suspended'),
     col.date('createdAt').label('Added').sortable(),
   ],
   filters: ['role'],
@@ -70,6 +87,47 @@ export const users = defineResource<User>()({
     // Drawn as a password and never sent back: left empty on an edit, it stays as it is.
     password: { type: 'secret' },
   },
+  rowActions: [
+    {
+      name: 'suspend',
+      label: 'Suspend',
+      icon: Ban,
+      done: 'suspended',
+      destructive: true,
+      confirm: 'They are signed out everywhere, and cannot sign in until you restore them.',
+      when: (user: User) => !user.banned,
+      async run(user: User) {
+        await notYourself(user.id, 'You cannot suspend yourself.')
+        await auth.api.banUser({ body: { userId: user.id }, headers: await headers() })
+      },
+    },
+    {
+      name: 'restore',
+      label: 'Restore',
+      icon: UserCheck,
+      done: 'restored',
+      when: (user: User) => user.banned,
+      async run(user: User) {
+        await auth.api.unbanUser({ body: { userId: user.id }, headers: await headers() })
+      },
+    },
+    {
+      name: 'two-factor-off',
+      label: 'Turn off two-factor',
+      icon: ShieldOff,
+      destructive: true,
+      confirm:
+        'For someone who lost their phone and their backup codes. Their password alone signs them in after this.',
+      when: (user: User) => user.twoFactorEnabled,
+      // The one change Better Auth leaves to whoever it is, so it is made here.
+      async run(user: User) {
+        await db().delete(twoFactors).where(eq(twoFactors.userId, user.id))
+        await db().update(table).set({ twoFactorEnabled: false }).where(eq(table.id, user.id))
+
+        return `Two-factor is off for ${user.name}.`
+      },
+    },
+  ],
 })
 
 async function emailFree(email: string, id?: string) {

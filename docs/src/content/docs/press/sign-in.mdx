@@ -233,6 +233,17 @@ turn on: a login page with no way in, a `register` page with sign-up off, a
 `@better-auth/passkey` are optional peers of press: install the first to hand
 the panel an instance, the second only for passkeys.
 
+### Suspending someone
+
+Better Auth's [admin plugin](https://www.better-auth.com/docs/plugins/admin) can
+ban a user, which signs them out and stops them signing in. The panel's login
+page then says "This account has been suspended." once their password or
+passkey is right, and nothing before, so it tells a stranger nothing.
+
+`bun create rsc-kit@latest my-admin --press` has this set up: a users screen that adds,
+suspends and removes people through `auth.api`, with roles from Better Auth's
+[access control](https://www.better-auth.com/docs/plugins/admin#access-control).
+
 ### What the panel does with it
 
 - A visitor not signed in is sent to the login page with `?to=` and the url

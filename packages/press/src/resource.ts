@@ -518,6 +518,8 @@ export interface Field {
    * press; absent on a create.
    */
   stored?: boolean
+  /** A secret field on an edit whose schema refuses an empty one: replaced, never cleared. Set by press. */
+  kept?: boolean
   /**
    * In a list's rows, a select whose value one row picked is not offered to
    * the others, and a save with two the same is refused.

@@ -329,7 +329,7 @@ function write(o: Options): void {
     ['vite.config.ts', t.viteConfig(o)],
     ['.gitignore', t.gitignore(o)],
     // Between markers, stamped: `rsc-kit agents` can bring it up to date.
-    ['AGENTS.md', agentsSection(agentsOptions(o))],
+    ['AGENTS.md', agentsSection(agentsOptions(o), undefined, o.press)],
     // The client every action and query is built from, so the check is there
     // before the first.
     [`${o.sourceDir}/lib/action-client.ts`, t.actionClient(o)],
@@ -363,12 +363,13 @@ function write(o: Options): void {
   if (d.hasDatabase(o)) {
     files.push(['drizzle.config.ts', d.drizzleConfig(o)])
     files.push([`${o.sourceDir}/lib/database/index.ts`, d.database(o)])
-    files.push([`${o.sourceDir}/lib/database/schema.ts`, d.databaseSchema(o)])
+    // --press has a schema and an auth.ts of its own, for the plugins it uses.
+    if (!o.press) files.push([`${o.sourceDir}/lib/database/schema.ts`, d.databaseSchema(o)])
     if (o.db === 'postgres') files.push([`${o.sourceDir}/commands/migrate.ts`, d.migrateCommand])
     files.push(['.env', d.dotEnv(o, () => randomBytes(32).toString('base64url'))])
   }
   if (o.auth) {
-    files.push([`${o.sourceDir}/lib/auth.ts`, d.auth(o)])
+    if (!o.press) files.push([`${o.sourceDir}/lib/auth.ts`, d.auth(o)])
     files.push([`${o.sourceDir}/app/api/auth/[...all]/route.ts`, d.authRoute])
   }
   if (o.lint) files.push(['.oxlintrc.json', t.oxlintConfig(o)])

@@ -157,6 +157,10 @@ filters: [
   },
   ```
 
+  A column that holds a day as text, such as a due date, has no zone to work
+  out. Compare it with `from` and `to` as they come, `to` included:
+  `gte(invoices.due, from)` and `lte(invoices.due, to)`.
+
 `memorySource` handles all three. A source that only ever had enum filters
 needs no change: `contains` and `between` arrive only for a resource that
 declares those filters. In the url a range is one param, `?createdAt=2026-12-01..2026-12-31`,

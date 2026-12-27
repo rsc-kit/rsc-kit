@@ -191,9 +191,8 @@ defineResource<Mailer>()({
   what is being typed.
 - **Left empty, it keeps what is stored**: `update` is not given the field.
 - **Clear empties it**: the field is saved as `null` where the schema takes
-  one, `''` where it does not - whatever was typed beside it. A schema that
-  requires the field refuses that, so a required secret is replaced, never
-  cleared.
+  one, `''` where it does not - whatever was typed beside it. A field the
+  schema requires has no Clear: it is replaced, never emptied.
 - **On a create**, empty is no value, and the schema says whether that will do.
 - **Nothing that shows a record may name one**: a column, and so the CSV
   export, a filter, or the resource's `title` naming a secret is refused when

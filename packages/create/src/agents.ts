@@ -56,16 +56,27 @@ function actionClientIn(dir: string, sourceDir: string): string | undefined {
   return file && `${sourceDir}/${file}`
 }
 
+/** Whether the app in `dir` has a press panel. Read from what it depends on, so one added later is told of too. */
+function hasPress(dir: string): boolean {
+  try {
+    const app = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as Record<string, object | undefined>
+
+    return ['dependencies', 'devDependencies'].some((kind) => '@rsc-kit/press' in (app[kind] ?? {}))
+  } catch {
+    return false
+  }
+}
+
 /**
  * The rules alone, for the options given: what the MCP server's `rules` tool
  * answers. `dir` is the app they are for, when there is one already.
  */
-export function rules(o: AgentsOptions, dir?: string): string {
-  return t.agents(o as Options, dir === undefined ? undefined : actionClientIn(dir, o.sourceDir)).trim()
+export function rules(o: AgentsOptions, dir?: string, press = dir !== undefined && hasPress(dir)): string {
+  return t.agents({ ...o, press } as Options, dir === undefined ? undefined : actionClientIn(dir, o.sourceDir)).trim()
 }
 
 /** The section, between its markers, stamped with this version and the options. */
-export function agentsSection(o: AgentsOptions, dir?: string): string {
+export function agentsSection(o: AgentsOptions, dir?: string, press?: boolean): string {
   const stamp: AgentsStamp = {
     version: selfVersion(import.meta.url),
     host: o.host,
@@ -74,7 +85,7 @@ export function agentsSection(o: AgentsOptions, dir?: string): string {
     pwa: Boolean(o.pwa),
   }
 
-  return `${START} ${JSON.stringify(stamp)} -->\n${rules(o, dir)}\n${END}\n`
+  return `${START} ${JSON.stringify(stamp)} -->\n${rules(o, dir, press)}\n${END}\n`
 }
 
 /** The stamp in an AGENTS.md's section; `{}` for a section from before stamps; null with no section. */

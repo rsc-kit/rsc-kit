@@ -217,7 +217,7 @@ export default function Page() {
             <figure>
               <figcaption>
                 <h3>Sign-in, with Better Auth</h3>
-                <p>Add passkeys, two steps or a provider when you need them.</p>
+                <p>Passkeys and two-factor are included. Add a provider when you need one.</p>
               </figcaption>
               <img src={login} width="900" height="640" loading="lazy" alt="The sign-in page" />
             </figure>

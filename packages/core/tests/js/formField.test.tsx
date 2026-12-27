@@ -1095,6 +1095,112 @@ describe('dirty', () => {
     expect(seen.dirty).toBe(false)
   })
 
+  test('changed() names the field that differs, by either spelling, and only while it differs', async () => {
+    let changed = (_: string) => true
+    let renders = 0
+
+    const host = await mount(
+      <Form action={async () => ({})}>
+        {(form) => {
+          changed = form.changed
+          renders++
+
+          return (
+            <>
+              <input name="title" defaultValue="hello" data-edited={form.changed('title')} />
+              <input name="items[0].name" defaultValue="one" />
+              <input type="checkbox" name="tags" value="a" defaultChecked />
+              <input type="checkbox" name="tags" value="b" />
+            </>
+          )
+        }}
+      </Form>,
+    )
+    const [title, item, , b] = host.querySelectorAll('input')
+    const now = () => ['title', 'items[0].name', 'items.0.name', 'tags', 'nothing'].filter((name) => changed(name))
+
+    expect(now()).toEqual([])
+
+    title!.value = 'hello there'
+    await fire(title!, 'input')
+    expect(now()).toEqual(['title'])
+
+    // Still different, so nothing to render again.
+    const rendered = renders
+
+    title!.value = 'hello there, you'
+    await fire(title!, 'input')
+    expect(renders).toBe(rendered)
+
+    item!.value = 'two'
+    await fire(item!, 'input')
+    b!.checked = true
+    await fire(b!, 'input')
+    expect(now()).toEqual(['title', 'items[0].name', 'items.0.name', 'tags'])
+
+    title!.value = 'hello'
+    await fire(title!, 'input')
+    expect(now()).toEqual(['items[0].name', 'items.0.name', 'tags'])
+  })
+
+  test('changed() goes back to nothing on reset(), and on a submit that keeps the values', async () => {
+    let form = { changed: (_: string) => true, reset: () => {} }
+
+    const host = await mount(
+      <Form action={async () => ({})} resetOnSuccess={false}>
+        {({ changed, reset }) => {
+          form = { changed, reset }
+
+          return <input name="title" defaultValue="hello" data-edited={changed('title')} />
+        }}
+      </Form>,
+    )
+    const input = host.querySelector('input')!
+
+    input.value = 'one'
+    await fire(input, 'input')
+    expect(form.changed('title')).toBe(true)
+
+    await act(async () => {
+      form.reset()
+      await Promise.resolve()
+    })
+    expect(input.value).toBe('hello')
+    expect(form.changed('title')).toBe(false)
+
+    input.value = 'two'
+    await fire(input, 'input')
+    expect(form.changed('title')).toBe(true)
+
+    await act(async () => {
+      host
+        .querySelector('form')!
+        .dispatchEvent(
+          new (window as never as { Event: typeof Event }).Event('submit', { bubbles: true, cancelable: true }),
+        )
+    })
+    expect(input.value).toBe('two')
+    expect(form.changed('title')).toBe(false)
+  })
+
+  test('changed() read only once the form is dirty is right on that render', async () => {
+    const host = await mount(
+      <Form action={async () => ({})}>
+        {({ dirty, changed }) => (
+          <>
+            <input name="title" defaultValue="hello" />
+            {dirty && <p>{changed('title') ? 'edited' : 'not edited'}</p>}
+          </>
+        )}
+      </Form>,
+    )
+    const input = host.querySelector('input')!
+
+    input.value = 'x'
+    await fire(input, 'input')
+    expect(host.querySelector('p')!.textContent).toBe('edited')
+  })
+
   test('a checkbox toggled counts, and reset() goes back to clean', async () => {
     let seen = { dirty: true, reset: () => {} }
 

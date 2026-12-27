@@ -61,6 +61,11 @@ const FACTS: Fact[] = [
     guide: /offer a tool that changes nothing and\s+answers with a link/,
   },
   {
+    fact: "a form's changed(name) says whether one field differs from what the form started with, false again once it is put back",
+    recipe: /changed\('title'\) is the same for one field[\s\S]*false again once it is put back/,
+    guide: /`changed\(name\)` is the same question for one field[\s\S]*put back the way it was hasn't changed/,
+  },
+  {
     fact: 'after an rsc-kit upgrade the dev server rewrites the rsc-kit section of AGENTS.md; own rules go outside its markers',
     recipe: /rewritten by the dev server after an rsc-kit upgrade[\s\S]*OUTSIDE the markers/,
     guide: /After you upgrade rsc-kit, the next `dev` updates the file[\s\S]*Write your own rules outside it/,

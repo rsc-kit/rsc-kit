@@ -240,6 +240,18 @@ interface FormRenderProps<
    */
   dirty: boolean
   /**
+   * Whether one field differs from what the form started with: the mark
+   * beside a setting that was edited, on a form with one Save for all of them.
+   *
+   *     {({ changed }) => <Label>Title {changed('title') && <Badge>Edited</Badge>}</Label>}
+   *
+   * Measured as `dirty` is, against the same start, so a field put back the
+   * way it was has not changed. A name sent more than once - checkboxes
+   * sharing it - is one field. In a list of rows a field is known by its
+   * index, so taking a row out changes the ones after it.
+   */
+  changed: (field: Name) => boolean
+  /**
    * The form's values now, as the browser would post them: a name sent once
    * is a string, a name sent more than once - checkboxes sharing it - is an
    * array, and a file is left out. Null until the form is in the page, so the
@@ -542,6 +554,7 @@ export const FormStatusContext = createContext<FormRenderProps>({
   pending: false,
   data: {},
   dirty: false,
+  changed: () => false,
   values: null,
   error: () => undefined,
   formError: undefined,
@@ -767,13 +780,31 @@ function postedValues(form: HTMLFormElement): Record<string, string | string[]> 
 }
 
 function serializeForm(form: HTMLFormElement): string {
-  const parts: string[] = []
+  return JSON.stringify(
+    [...new FormData(form)].map(([name, value]) => [
+      name,
+      typeof value === 'string' ? value : 'file:' + value.name + ':' + value.size,
+    ]),
+  )
+}
 
-  for (const [name, value] of new FormData(form)) {
-    parts.push(name + '=' + (typeof value === 'string' ? value : 'file:' + value.name + ':' + value.size))
+/** The fields two serialized forms hold differently, by canonical name. */
+function changedBetween(before: string, after: string): string[] {
+  const byName = (serialized: string) => {
+    const held = new Map<string, string>()
+
+    for (const [name, value] of JSON.parse(serialized) as [string, string][]) {
+      const key = canonicalName(name)
+
+      held.set(key, (held.get(key) ?? '') + JSON.stringify(value))
+    }
+
+    return held
   }
+  const was = byName(before)
+  const now = byName(after)
 
-  return parts.join('\n')
+  return [...new Set([...was.keys(), ...now.keys()])].filter((name) => was.get(name) !== now.get(name))
 }
 
 /**
@@ -1099,6 +1130,10 @@ export default function Form<
   // is a render of the whole form, and a field that subscribes for itself
   // is promised that typing in it renders it alone.
   const dirtyRead = useRef(false)
+  // The same bargain for `changed()`: a render when a field starts or stops
+  // differing, and only for a form that asks.
+  const changedRead = useRef(false)
+  const [changed, setChanged] = useState<string[]>([])
 
   // `values`, kept only once something reads it - the same bargain as `dirty`.
   const valuesRead = useRef(false)
@@ -1134,6 +1169,7 @@ export default function Form<
     lastChecked.current = {}
     baseline.current = serializeForm(formRef.current)
     setDirty(false)
+    setChanged((was) => (was.length === 0 ? was : []))
   }, [])
 
   const measureDirty = useCallback(() => {
@@ -1141,10 +1177,28 @@ export default function Form<
 
     if (!dirtyRead.current || !formRef.current || baseline.current === null) return
 
-    const now = serializeForm(formRef.current) !== baseline.current
+    const held = serializeForm(formRef.current)
+    const now = held !== baseline.current
 
     setDirty((was) => (was === now ? was : now))
+
+    if (!changedRead.current) return
+
+    const names = now ? changedBetween(baseline.current, held) : []
+
+    setChanged((was) => (was.join('\n') === names.join('\n') ? was : names))
   }, [])
+
+  // `changed()` first read after something was typed - `dirty && changed('x')`
+  // reads it no sooner - is measured then, not at the next keystroke.
+  const changedMeasured = useRef(false)
+
+  useEffect(() => {
+    if (!changedRead.current || changedMeasured.current) return
+
+    changedMeasured.current = true
+    measureDirty()
+  })
 
   const hydrating = useSyncExternalStore(never, inBrowser, onServer)
 
@@ -1606,6 +1660,12 @@ export default function Form<
       dirtyRead.current = true
 
       return dirty
+    },
+    changed: (name) => {
+      dirtyRead.current = true
+      changedRead.current = true
+
+      return changed.includes(canonicalName(name))
     },
     get values() {
       valuesRead.current = true

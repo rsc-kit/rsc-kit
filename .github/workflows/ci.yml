@@ -561,20 +561,22 @@ jobs:
           node-version-file: site/.node-version
 
       # site/ is a normal consumer of the PUBLISHED packages, on purpose: what
-      # it builds is what a user gets. The one thing it asserts is the claim
-      # the page makes about itself - that the build stored it without the
-      # runtime - plus its own check, which tests the files it exports.
+      # it builds is what a user gets. The home page has a runtime, for its
+      # demos; the post about pages without one has to be such a page, and
+      # that is the claim asserted here. (The job keeps its old name: the
+      # branch rules require it by name.)
       - name: Build it
         working-directory: site
         run: |
           npm ci
           npm run build 2>&1 | tee /tmp/site-build.log
           # The url column is padded to the table's longest url, so the
-          # spaces between / and its size are however many that needs.
-          grep -Eq '○  / +no js' /tmp/site-build.log
-          test "$(grep -o '<script' dist/index.html | wc -l)" -eq 0
+          # spaces between it and its size are however many that needs.
+          grep -Eq '○  /blog/react-without-javascript +no js' /tmp/site-build.log
+          post=dist/blog/react-without-javascript/index.html
+          test "$(grep -o '<script' "$post" | wc -l)" -eq 0
           # No stylesheet request either: it is inlined into a page with no runtime.
-          test "$(grep -o 'rel="stylesheet"' dist/index.html | wc -l)" -eq 0
+          test "$(grep -o 'rel="stylesheet"' "$post" | wc -l)" -eq 0
           # Files alone: Nitro is the dev server's, and builds no server here.
           test ! -e .output/server
           # What Cloudflare would deploy, read by wrangler without deploying.

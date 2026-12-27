@@ -1,8 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <style>
-    .g { fill: #15191c } .m { fill: none; stroke: #5cc98a; stroke-width: 7 }
-    @media (prefers-color-scheme: light) { .g { fill: #f4f5f2 } .m { stroke: #157a45 } }
-  </style>
-  <rect class="g" width="64" height="64" rx="14"/>
-  <circle class="m" cx="32" cy="32" r="15"/>
+  <rect width="64" height="64" fill="#110d08"/>
+  <path fill="#fff" d="M11 11h19v19H11zM34 11h19v19H34zM11 34h19v19H11z"/>
+  <path fill="#ffc53a" d="M34 34h19v19H34z"/>
 </svg>

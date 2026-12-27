@@ -188,9 +188,54 @@ column, this replaces it. Remove the column once the team is live.
 - **A page of your own** in the panel asks `teamRoles()` itself. `authorize` is
   told of resources, not of your pages.
 
-`owner`, `admin` and `member` are Better Auth's. For others, give the plugin
-[`ac` and `roles`](https://www.better-auth.com/docs/plugins/organization#access-control),
-and test for them here.
+### Roles of your own
+
+`owner`, `admin` and `member` are Better Auth's. For others, say what each may
+do with its
+[access control](https://www.better-auth.com/docs/plugins/organization#access-control),
+one line for each of the panel's resources:
+
+```ts title="src/admin/roles.ts"
+import { createAccessControl } from 'better-auth/plugins/access'
+import { adminAc, defaultStatements, memberAc, ownerAc } from 'better-auth/plugins/organization/access'
+
+const everything = ['view', 'create', 'update', 'delete', 'export', 'action'] as const
+
+export const ac = createAccessControl({ ...defaultStatements, products: everything, orders: everything })
+
+export const roles = {
+  owner: ac.newRole({ ...ownerAc.statements, products: everything, orders: everything }),
+  admin: ac.newRole({ ...adminAc.statements, products: everything, orders: everything }),
+  // Packs and ships, and only looks at the catalogue.
+  warehouse: ac.newRole({ products: ['view'], orders: ['view', 'update', 'action'] }),
+  member: ac.newRole({ ...memberAc.statements, products: ['view'], orders: ['view'] }),
+}
+
+export const may = (held: string[], ask: { resource: string; operation: string }) =>
+  held.some((name) => {
+    const role = roles[name as keyof typeof roles] as (typeof roles)['owner'] | undefined
+
+    return role?.authorize({ [ask.resource]: [ask.operation] }).success ?? false
+  })
+```
+
+Give the plugin the same two, so an invitation can name `warehouse`, and ask
+`may` in the panel:
+
+```ts
+organization({ ac, roles /* … */ })
+```
+
+```ts title="src/admin/panel.ts"
+authorize: async (_params, ask) => {
+  const held = await teamRoles()
+
+  return held.length > 0 && (!ask || may(held, ask))
+},
+```
+
+The operations are the ones [`authorize` is asked about](/press/tenants/#one-policy-for-every-resource).
+A resource no role names is refused.
 
 ## 4. Invite people
 

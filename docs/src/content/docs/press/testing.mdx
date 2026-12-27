@@ -51,6 +51,45 @@ test('nobody else may purge', async () => {
 })
 ```
 
+### Creating and editing
+
+`act.create`, `act.update` and `act.delete` post what the form and the delete
+button do. The values are the ones your schema takes: numbers, booleans,
+arrays, a list's rows and an object's parts are written the way the form posts
+them, then checked by the schema on the way in.
+
+```ts
+test('an editor adds a product', async () => {
+  const answer = await as(editorCookie, () =>
+    panel.act.create('products', { name: 'Desk lamp', price: 49, tags: ['new'], featured: true }),
+  )
+
+  // Where the page goes once it has saved.
+  expect(answer).toEqual({ redirected: '/admin/products' })
+})
+
+test('a product needs a name', async () => {
+  const answer = await as(editorCookie, () => panel.act.create('products', { name: '', price: 49 }))
+
+  expect(answer.validationErrors).toHaveProperty('name')
+})
+
+test('a viewer may not change one', async () => {
+  const answer = await as(viewerCookie, () => panel.act.update('products', productId, { name: 'Mine', price: 1 }))
+
+  expect(answer).toHaveProperty('serverError')
+})
+```
+
+An update sends the whole form, as the edit page does, so give every field and
+not only the one that changed. A toggle left out is off. The record is taken as
+it is at that moment, so a resource with a `version` accepts it.
+
+`act.create(resource, values)`, `act.update(resource, id, values)` and
+`act.delete(resource, id)`.
+
+### Everything else
+
 `act.row(resource, action, id, input?)`, `act.resource(resource, action, input?)` and
 `act.bulk(resource, action, ids)`. A row action's input is given as values -
 a toggle `true` or `false` - or as the `FormData` a form would post. A panel

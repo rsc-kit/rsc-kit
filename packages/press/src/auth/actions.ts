@@ -38,6 +38,7 @@ const text = (form: FormData, name: string): string => {
 const SAID: Record<AuthError, [keyof Messages, string | null]> = {
   'wrong-credentials': ['wrongCredentials', 'email'],
   'email-not-verified': ['emailNotVerified', 'email'],
+  banned: ['accountSuspended', 'email'],
   'email-taken': ['emailTaken', 'email'],
   'invalid-email': ['invalidEmail', 'email'],
   'password-too-short': ['passwordTooShort', 'password'],

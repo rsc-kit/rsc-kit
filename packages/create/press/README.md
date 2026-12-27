@@ -12,7 +12,8 @@ __RUN__ build    # then `__RUN__ start` serves it on http://localhost:3000
 
 The first admin is `admin@example.com`; the password was shown when the app
 was made. Lost it? Delete `database/app.sqlite` and run `__RUN__ db:seed`,
-which adds the sample data again and shows a new one.
+which adds the sample data again and shows a new one. To choose it yourself,
+put `ADMIN_PASSWORD` in `.env` first, and `ADMIN_EMAIL` for another address.
 
 To sign in to a build on this machine, set `BETTER_AUTH_URL` in `.env` to
 `http://localhost:3000`.
@@ -23,6 +24,7 @@ To sign in to a build on this machine, set `BETTER_AUTH_URL` in `.env` to
     src/admin/resources/      one file per screen: products, orders, users, ...
     src/admin/source.ts       a Drizzle table as a resource's data
     src/admin/roles.ts        what an admin, an editor and a viewer may do
+    src/lib/auth.ts           Better Auth: the ways in, and its plugins
     src/admin/plugins/        the dashboard's cards
     src/admin/uploads.ts      where uploaded photos are kept
     src/app/admin/            the panel's pages, one line each
@@ -38,7 +40,8 @@ To sign in to a build on this machine, set `BETTER_AUTH_URL` in `.env` to
 - **Categories**: searched and sorted in the browser, and created in a sheet.
 - **Orders**: a list of lines in the form, and Ship, which asks for a tracking number first.
 - **Profile**, in the menu at the bottom of the sidebar: your own name and password.
-- **Users**: three roles. Add a viewer, sign in as them, and the buttons are gone.
+- **Users**: three roles, and Suspend. Add a viewer, sign in as them, and the buttons are gone.
+- **Security**, in the same menu: an authenticator app, passkeys and where you are signed in.
 
 ## Adding a screen
 
@@ -46,6 +49,8 @@ To sign in to a build on this machine, set `BETTER_AUTH_URL` in `.env` to
    app applies the migration when it next opens the database.
 2. Copy a file in `src/admin/resources/` and change its columns and form.
 3. Add it to `resources` in `src/admin/panel.ts`.
+4. Name it in `src/admin/roles.ts`, with what each role may do to it. Until
+   then it is refused.
 
 Starting on your own? Delete the sample's resources, its tables, the plugin,
 `public/shop` and `seed.ts`.

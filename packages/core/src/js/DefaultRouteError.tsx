@@ -16,13 +16,14 @@
 import { createElement, type ReactNode } from 'react'
 import type { RouteErrorProps } from './RouteErrorBoundary.js'
 
-// `import.meta.env.DEV` as Vite spells it, so the build replaces the whole
-// expression with a literal. A `typeof import.meta` guard in front of it
+// `import.meta.env?.DEV`, so the build replaces the whole expression with a
+// literal, and Node - a test that imports a server action - finds no env there
+// and reads undefined rather than throwing. A `typeof import.meta` guard in front of it
 // survived the build as a bare `import.meta` in the ssr chunk - the one
 // thing Bun cannot lower when it compiles a binary's bytecode, so
 // `--bytecode` failed on this file - and guarded nothing: where import.meta
 // does not exist, a typeof of it does not parse either.
-const DEV = Boolean(import.meta.env.DEV)
+const DEV = Boolean(import.meta.env?.DEV)
 
 const mono = 'ui-monospace,SFMono-Regular,Menlo,monospace'
 const box = {

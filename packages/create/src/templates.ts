@@ -5,7 +5,7 @@
 // layout — and a template directory would need one copy per combination.
 
 import type { Compiler, Host, Options } from './options.js'
-import { pressDependencies, pressScripts, pressTest } from './press.js'
+import { ADMIN_EMAIL, pressDependencies, pressScripts, pressTest } from './press.js'
 import { databaseDependencies, databaseScripts, hasDatabase, variableLines, variables } from './database.js'
 
 const PORT = 3000
@@ -1451,7 +1451,42 @@ files in \`${o.sourceDir}/app\` found by name (\`icon-192.png\`, \`icon-512.png\
 
 `
     : ''
-}## Forms
+}${
+    o.press
+      ? `## The admin panel
+
+The panel is \`@rsc-kit/press\`: a screen is a **resource**, one file that says
+its table, form, filters and actions. Press draws the pages. Do not write a
+list, a form or a delete dialog by hand under \`${o.sourceDir}/app\`.
+
+- **Read \`how_to({ topic: 'press' })\` first**, and
+  https://docs.rsc-kit.dev/press/ for the guides: tables, forms, fields,
+  records, data sources, sign-in and testing.
+- **To add a screen**: add its table to the database schema and make the
+  migration, write a \`defineResource\` beside the others, and list it in the
+  \`resources\` of \`definePanel\`. Its pages are already there:
+  \`[resource]\` in the panel's directory draws every one of them.
+- **Who may do what is decided on the server.** The panel's \`authorize\` is
+  asked before every page, save, delete and action, and a resource's \`can\`
+  after it. If the app names its resources in one roles file, a new one is
+  refused until it is named there. Hiding a button is not a check.
+- **The form is a schema**, and it runs on the server too. A rule that needs the
+  database is refused in the source with \`ActionValidationError\`, under the
+  field it is about.
+- **An action on a row is a \`rowActions\` entry**, with \`when\` for the rows it
+  is offered on, \`input\` for what it asks first and \`confirm\` for one that
+  cannot be undone. Not a new page.
+- **People, roles and passwords are Better Auth's**: call \`auth.api\`
+  (\`createUser\`, \`banUser\`, \`setUserPassword\`, …) with the request's
+  \`headers()\`. Never write its tables to add someone or change a password.
+- **Test through \`panel.act\`**, which posts what the pages post: \`create\`,
+  \`update\`, \`delete\`, \`row\`, \`bulk\` and \`resource\`. Test that it
+  saves, that a bad value is refused under its field, and that a role without
+  the right is refused: https://docs.rsc-kit.dev/press/testing/
+
+`
+      : ''
+  }## Forms
 
 Uncontrolled. Inputs keep their value in the DOM, an initial value is
 \`defaultValue\`, and the action reads \`FormData\`. Do not write \`useState\` +
@@ -1900,6 +1935,13 @@ export async function shutdown() {
   }`
 }
 
+/** What db:seed reads and the app does not, so they are not in env.ts. */
+const seedLines = `# Who db:seed makes the first admin. With no password given it makes one and
+# prints it, so a database seeded again has a new one.
+# ADMIN_EMAIL=${ADMIN_EMAIL}
+# ADMIN_PASSWORD=
+`
+
 /** The example beside it - the one file that is committed. */
 export const envExample = (o: Options): string => `# Copy to .env and fill in. Server variables never reach the browser;
 # a browser-readable one starts with VITE_.${o.env ? ` The schema is ${o.sourceDir}/env.ts.` : ''}
@@ -1908,7 +1950,7 @@ export const envExample = (o: Options): string => `# Copy to .env and fill in. S
 # \`vite build\` - and a value written here overrides that: NODE_ENV=development
 # in .env makes a production build emit React's development JSX runtime,
 # which the production server does not have, and every page fails to render.
-${hasDatabase(o) ? '\n' + variableLines(variables(o), true) : '# DATABASE_URL=\n# SESSION_SECRET=\n'}# VITE_SITE_URL=
+${hasDatabase(o) ? '\n' + variableLines(variables(o), true) : '# DATABASE_URL=\n# SESSION_SECRET=\n'}${o.press ? seedLines : ''}# VITE_SITE_URL=
 `
 
 /**

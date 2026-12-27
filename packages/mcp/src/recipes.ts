@@ -3643,6 +3643,12 @@ inside withResponseDraft(() => withRequest(request with the cookie, ...)),
 and answer { data } | { validationErrors } | { serverError } - a refusal is
 the answer, never thrown. input is values ({ close: true }) or FormData; a
 panel path with segments takes the url last: '/acme/admin'.
+TESTING FORMS: panel.act.create(resource, values), panel.act.update(resource,
+id, values), panel.act.delete(resource, id) post what the form and the delete
+button do. values are the schema's own (numbers, booleans, arrays, a list's
+rows, an object); an update is the WHOLE form, a toggle left out is off. One
+that worked answers { redirected: '/admin/products' }, a bad value
+{ validationErrors: { name: [...] } }, a refusal { serverError }.
 
 ONE POLICY: the panel's authorize(params, ask?) is also asked about each
 resource, before its can: ask is { resource, operation: 'view' | 'create' |

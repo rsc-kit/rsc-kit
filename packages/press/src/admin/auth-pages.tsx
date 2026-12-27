@@ -6,7 +6,7 @@
 import { Suspense } from 'react'
 import type { ReactNode } from 'react'
 import { notFound } from '@rsc-kit/core/not-found'
-import { isRedirectSignal, redirect } from '@rsc-kit/core/redirect'
+import { redirect } from '@rsc-kit/core/redirect'
 import { connection } from '@rsc-kit/core/request'
 import {
   addPasskey,
@@ -30,6 +30,8 @@ import { hasSecurity } from '../auth/contract.js'
 import type { SignInSetup } from '../auth/contract.js'
 import { elsewhere, safeReturn, searchOf, signedIn, withTo } from '../auth/session.js'
 import type { Messages } from './messages.js'
+import { answered } from './posted.js'
+import type { ActAnswer } from './posted.js'
 import type { PanelHandle } from './registry.js'
 import type { AdminTheme, ProviderButton, SecurityProps } from './theme.js'
 
@@ -49,10 +51,6 @@ interface Panel {
   /** The words when they are the same for every visit; null when the app is asked. */
   fixed: Messages | null
 }
-
-/** What a sign-in action answered: a refusal, data, or where it sent the visitor. */
-export type SignInAnswer =
-  { data?: unknown; validationErrors?: Record<string, string[]>; serverError?: string } | { redirected: string }
 
 /** Values as a sign-in form posts them: a tick sent when on, nothing for one left out. */
 function fields(values: Record<string, string | boolean | undefined>): FormData {
@@ -372,19 +370,13 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words, fix
     )
 
   /** One of the sign-in actions, bound to the login page as its form is, its redirect answered rather than thrown. */
-  async function answered(run: (login: string) => Promise<unknown>): Promise<SignInAnswer> {
+  async function signingIn(run: (login: string) => Promise<unknown>): Promise<ActAnswer> {
     const login = auth?.pages?.login
 
     if (!login)
       throw new Error(`[press] panel.act.signIn posts to the sign-in pages' actions, and this panel has no login page`)
 
-    try {
-      return (await run(login)) as SignInAnswer
-    } catch (error) {
-      if (isRedirectSignal(error)) return { redirected: (error as { location: string }).location }
-
-      throw error
-    }
+    return answered(() => run(login))
   }
 
   /**
@@ -395,9 +387,9 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words, fix
    */
   const signIn = {
     password: (values: { email: string; password: string; remember?: boolean; to?: string }) =>
-      answered((login) => signInWithPassword(login, fields(values))),
+      signingIn((login) => signInWithPassword(login, fields(values))),
     twoFactor: (values: { code: string; recovery?: boolean; trust?: boolean; to?: string }) =>
-      answered((login) =>
+      signingIn((login) =>
         verifyTwoFactor(
           login,
           fields({
@@ -409,12 +401,12 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words, fix
         ),
       ),
     register: (values: { name: string; email: string; password: string; confirm?: string; to?: string }) =>
-      answered((login) => registerAccount(login, fields({ confirm: values.password, ...values }))),
-    requestReset: (values: { email: string }) => answered((login) => requestPasswordReset(login, fields(values))),
+      signingIn((login) => registerAccount(login, fields({ confirm: values.password, ...values }))),
+    requestReset: (values: { email: string }) => signingIn((login) => requestPasswordReset(login, fields(values))),
     reset: (values: { token: string; password: string; confirm?: string }) =>
-      answered((login) => resetPassword(login, fields({ confirm: values.password, ...values }))),
+      signingIn((login) => resetPassword(login, fields({ confirm: values.password, ...values }))),
     provider: (provider: string, values: { to?: string } = {}) =>
-      answered((login) => signInWithProvider(login, provider, fields(values))),
+      signingIn((login) => signInWithProvider(login, provider, fields(values))),
   }
 
   return {

@@ -16,6 +16,7 @@ export interface AuthUser {
 export type AuthError =
   | 'wrong-credentials'
   | 'email-not-verified'
+  | 'banned'
   | 'email-taken'
   | 'invalid-email'
   | 'password-too-short'

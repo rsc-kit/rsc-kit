@@ -105,6 +105,9 @@ const PASSWORD_CODES: Record<string, AuthError> = {
   INVALID_EMAIL: 'invalid-email',
 }
 
+/** The admin plugin's ban, said once whoever it is has proved who they are. */
+const BANNED: Record<string, AuthError> = { BANNED_USER: 'banned' }
+
 /** A change to how one signs in: Better Auth asks for the password, and a fresh session. */
 const SENSITIVE: Record<string, AuthError> = {
   INVALID_PASSWORD: 'wrong-password',
@@ -353,7 +356,7 @@ export function fromBetterAuth(
                   body: { email, password, rememberMe: remember },
                 }),
               'wrong-credentials',
-              { EMAIL_NOT_VERIFIED: 'email-not-verified' },
+              { EMAIL_NOT_VERIFIED: 'email-not-verified', ...BANNED },
             )
 
             if (refused(answer)) return answer
@@ -402,7 +405,7 @@ export function fromBetterAuth(
                 () => call(recovery ? 'verifyBackupCode' : 'verifyTOTP', { body: { code, trustDevice: trust } }),
                 'wrong-code',
                 // Whose sign-in this is lives in a cookie Better Auth set: gone or used up.
-                { INVALID_TWO_FACTOR_COOKIE: 'expired' },
+                { INVALID_TWO_FACTOR_COOKIE: 'expired', ...BANNED },
               )
 
               return refused(answer) ? answer : undefined
@@ -452,6 +455,7 @@ export function fromBetterAuth(
               const answer = await asked(
                 () => call('verifyPasskeyAuthentication', { body: { response } }),
                 'passkey-failed',
+                BANNED,
               )
 
               return refused(answer) ? answer : undefined

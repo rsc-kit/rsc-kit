@@ -13,7 +13,7 @@ export type {
 } from './registry.js'
 export { english, format } from './messages.js'
 export type { Messages } from './messages.js'
-export type { SignInAnswer } from './auth-pages.js'
+export type { ActAnswer } from './posted.js'
 export type {
   AdminTheme,
   BareProps,

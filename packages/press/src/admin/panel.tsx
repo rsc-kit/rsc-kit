@@ -122,6 +122,7 @@ import type { ListSearch, PluginsSearch } from './url.js'
 import { cursorHref } from './url.js'
 import { here, knownZone } from '../dates.js'
 import { authPages, Meanwhile } from './auth-pages.js'
+import { answered, posted } from './posted.js'
 import { checkPages, hasSecurity } from '../auth/contract.js'
 import type { SignInLimit, SignInPages, SignInSetup, WaysIn } from '../auth/contract.js'
 import { fromBetterAuth, isBetterAuth } from '../auth/better-auth.js'
@@ -2709,17 +2710,44 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
    * does - data, validationErrors or serverError - and a panel whose path has
    * segments is told which one: `{ at: '/teams/acme/admin' }`. act.signIn
    * is the sign-in pages' actions, the same way.
+   *
+   * create and update post a form's fields as the page does: a value left out
+   * is a field left empty - an update sends the whole form, not a patch - and
+   * a list's rows are given as an array of values. A save or a delete that
+   * worked answers { redirected }, where the page would go.
    */
+  const formOf = (input: FormData | Record<string, unknown>, resource?: string) =>
+    input instanceof FormData ? input : posted(input, resources.find(({ name }) => name === resource)?.fields)
   const act = {
+    create: (resource: string, input: FormData | Record<string, unknown>, at = path) =>
+      answered(() => saveRecord(at, resource, null, null, formOf(input, resource))),
+    update: (resource: string, id: string, input: FormData | Record<string, unknown>, at = path) =>
+      answered(async () => saveRecord(at, resource, id, await versionAt(at, resource, id), formOf(input, resource))),
+    delete: (resource: string, id: string, at = path) => answered(() => deleteRecord(at, resource, 'record', id)),
     row: (resource: string, action: string, id: string, input?: FormData | Record<string, unknown>, at = path) =>
       input === undefined
         ? rowAction(at, resource, 'list', action, id)
-        : rowActionInput(at, resource, 'list', action, id, input instanceof FormData ? input : posted(input)),
+        : rowActionInput(at, resource, 'list', action, id, formOf(input)),
     resource: (resource: string, action: string, input?: FormData | Record<string, unknown>, at = path) =>
       input === undefined
         ? resourceAction(at, resource, action)
-        : resourceActionInput(at, resource, action, input instanceof FormData ? input : posted(input)),
+        : resourceActionInput(at, resource, action, formOf(input)),
     bulk: (resource: string, action: string, ids: string[], at = path) => bulkRecords(at, resource, action, ids),
+  }
+
+  /**
+   * The version the edit page's form would carry, so a test's update is of the
+   * record as it is now. No tenant, or no record, is the save's to refuse.
+   */
+  async function versionAt(at: string, name: string, id: string): Promise<string | null> {
+    const resource = resources.find((candidate) => candidate.name === name)
+
+    if (!resource?.version) return null
+
+    const context = await contextOf(visitAt(at))
+    const row = context && (await resource.source.find(id, context))
+
+    return (row && versionOf(resource, row as Record<string, unknown>)) ?? null
   }
 
   const { signIn, ...signInPages } = authPages({
@@ -2796,20 +2824,6 @@ function shadows(panelPath: string, at: string): string | null {
   }
 
   return filled.length > 0 ? ` with ${filled.join(', ')}` : ''
-}
-
-/** Values as a form posts them: a toggle sent when on, a list as its items, nothing for null. */
-function posted(values: Record<string, unknown>): FormData {
-  const form = new FormData()
-
-  for (const [name, value] of Object.entries(values)) {
-    for (const item of Array.isArray(value) ? value : [value]) {
-      if (item === null || item === undefined || item === false) continue
-      form.append(name, item === true ? 'on' : item instanceof Blob ? item : String(item))
-    }
-  }
-
-  return form
 }
 
 export type Panel = ReturnType<typeof definePanel>

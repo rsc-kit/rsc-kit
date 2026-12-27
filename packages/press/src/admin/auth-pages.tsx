@@ -18,6 +18,8 @@ import {
   passkeySignInOptions,
   registerAccount,
   removePasskey,
+  signOutDevice,
+  signOutOtherDevices,
   requestPasswordReset,
   resetPassword,
   signInWithPasskey,
@@ -27,13 +29,17 @@ import {
   verifyTwoFactor,
 } from '../auth/actions.js'
 import { hasSecurity } from '../auth/contract.js'
+import { deviceOf } from '../auth/device.js'
 import type { SignInSetup } from '../auth/contract.js'
 import { elsewhere, safeReturn, searchOf, signedIn, withTo } from '../auth/session.js'
+import { here } from '../dates.js'
+import { format } from './messages.js'
 import type { Messages } from './messages.js'
 import { answered } from './posted.js'
 import type { ActAnswer } from './posted.js'
+import { contextOf, panelAt } from './registry.js'
 import type { PanelHandle } from './registry.js'
-import type { AdminTheme, ProviderButton, SecurityProps } from './theme.js'
+import type { AdminTheme, ProfileProps, ProviderButton, SecurityProps } from './theme.js'
 
 type Search = { searchParams?: Promise<unknown> }
 type Params = { params?: Promise<Record<string, unknown>> }
@@ -294,6 +300,34 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words, fix
     )
   }
 
+  async function devicesOf(base: string, messages: Messages): Promise<ProfileProps['devices']> {
+    const found = (await auth?.profile?.devices?.list()) ?? []
+
+    if (found.length === 0) return undefined
+
+    const at = panelAt(base)
+    const timeZone = (at && (await contextOf(at))?.timeZone) ?? here()
+    const day = new Intl.DateTimeFormat(messages.locale, { dateStyle: 'medium', timeZone })
+
+    return {
+      list: found.map(({ id, current, userAgent, lastUsedAt }) => {
+        const { browser, system } = deviceOf(userAgent)
+
+        return {
+          id,
+          current,
+          name:
+            browser && system
+              ? format(messages.device, { browser, system })
+              : (browser ?? system ?? messages.unknownDevice),
+          lastUsed: lastUsedAt ? day.format(new Date(lastUsedAt)) : null,
+        }
+      }),
+      signOut: signOutDevice.bind(null, base),
+      signOutOthers: signOutOtherDevices.bind(null, base),
+    }
+  }
+
   async function ProfileBody({ params }: Params) {
     const base = await baseOf(params)
 
@@ -302,6 +336,7 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words, fix
     const profile = auth?.profile ?? notFound()
     const user = (await auth!.user()) ?? notFound()
     const messages = await words(base)
+    const devices = await devicesOf(base, messages)
     const Profile = theme.Profile!
 
     return (
@@ -315,6 +350,7 @@ export function authPages({ handle, theme, modeToggle, baseOf, enter, words, fix
           save={updateProfile.bind(null, base)}
           email={profile.changeEmail !== undefined}
           {...((await profile.password?.has()) ? { password: changePassword.bind(null, base) } : {})}
+          {...(devices ? { devices } : {})}
           messages={messages}
         />
       </theme.Page>

@@ -19,7 +19,7 @@ export const panel = definePanel({
   resources: [products, categories, orders, customers, users],
   // Signing in is Better Auth's; the login page is the panel's.
   auth,
-  // Their own name and password, at /admin/profile.
+  // Their own name and password, and where they are signed in, at /admin/profile.
   profile: true,
   // Counted in this server's memory. Several servers, or Cloudflare Workers, need a store they share.
   signInLimit: { store: memoryStore() },

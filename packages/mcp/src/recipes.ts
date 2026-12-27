@@ -3913,7 +3913,9 @@ MORE PAGES, one line each, each OPTIONAL:
   src/app/admin/(panel)/security/page.tsx        export default panel.Security   (INSIDE the panel; two-factor + passkeys)
   src/app/admin/(panel)/profile/page.tsx         export default panel.Profile    (INSIDE the panel; NEEDS profile: true)
   profile: true: the signed-in visitor's own name and password, linked from the
-  user menu; without it the page is a 404. Changing the password asks for the
+  user menu; without it the page is a 404. It lists where they are signed in
+  ("Chrome on Mac", last used) with Sign out for each other one and for all:
+  nothing to add, do NOT write a sessions page. Changing the password asks for the
   current one and ends their other sessions. The email is read-only until
   betterAuth({ user: { changeEmail: { enabled: true } } }).
 

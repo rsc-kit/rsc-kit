@@ -593,3 +593,35 @@ export const changePassword = securing
     await flash(messages.passwordChanged)
     redirect(`${at}/profile` as never)
   })
+
+/** One of the visitor's other sign-ins ended, by its name in the list. The auth checks it is theirs. */
+export const signOutDevice = securing
+  .args(args('string', 'string'))
+  .handler(async ({ args: [at, id], ctx: { panel } }) => {
+    const devices = panel.auth.profile?.devices
+
+    if (!devices) notAllowed('[press] not allowed')
+
+    const messages = await panel.messages(panel.params)
+    const answer = await devices.signOut(id)
+
+    if (refused(answer)) say(messages, answer)
+
+    await flash(messages.deviceSignedOut)
+    redirect(`${at}/profile` as never)
+  })
+
+/** Every sign-in of the visitor's ended but this one. */
+export const signOutOtherDevices = securing.args(args('string')).handler(async ({ args: [at], ctx: { panel } }) => {
+  const devices = panel.auth.profile?.devices
+
+  if (!devices) notAllowed('[press] not allowed')
+
+  const messages = await panel.messages(panel.params)
+  const answer = await devices.signOutOthers()
+
+  if (refused(answer)) say(messages, answer)
+
+  await flash(messages.otherDevicesSignedOut)
+  redirect(`${at}/profile` as never)
+})

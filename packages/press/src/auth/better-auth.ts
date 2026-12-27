@@ -21,6 +21,7 @@ import type {
   PasskeyEntry,
   Provider,
   Refused,
+  SignedInDevice,
   SignInPages,
   WaysIn,
 } from './contract.js'
@@ -32,6 +33,7 @@ export interface BetterAuthInstance {
   api: object
   options: object
   handler: unknown
+  $context?: Promise<unknown>
 }
 
 /** A way in Better Auth has on that a panel may leave out: `definePanel({ signInExcept: ['passkeys'] })`. */
@@ -119,6 +121,18 @@ type Session = {
   user?: AuthUser & { twoFactorEnabled?: boolean | null }
   session?: ConfirmedSession & { token?: string; activeOrganizationId?: string | number | null }
 } | null
+
+type Kept = { token: string; userId: string; userAgent?: string | null; updatedAt?: Date | string | null }
+
+/**
+ * A sign-in's name in the page: its token's digest, since the token itself is
+ * the way in, and one kept in secondary storage may have no id.
+ */
+async function nameOf(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))
+
+  return Array.from(new Uint8Array(digest).slice(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
 
 /** auth.api[name], called as this visitor. */
 export const callOf =
@@ -226,6 +240,33 @@ export function fromBetterAuth(
 
   const call = callOf(auth)
   const session = async () => (await sessionOf(auth))?.session
+  /**
+   * The visitor's own sign-ins, this one first. Read from Better Auth's store
+   * rather than auth.api.listSessions, which hands out tokens and so refuses
+   * anyone who signed in more than a day ago.
+   */
+  const signIns = async (): Promise<(Kept & { current: boolean })[]> => {
+    const here = await sessionOf(auth)
+    const token = here?.session?.token
+    const userId = (here?.user as { id?: string } | undefined)?.id
+    const store = (
+      (await auth.$context) as
+        { internalAdapter?: { listSessions(userId: string, options: object): Promise<Kept[]> } } | undefined
+    )?.internalAdapter
+
+    if (!token || !userId || !store) return []
+
+    const found = await store.listSessions(userId, { onlyActiveSessions: true })
+
+    // With sessions kept only in the cookie there is no list that has this one.
+    if (!found.some((each) => each.token === token)) return []
+
+    const at = (each: Kept) => (each.updatedAt ? new Date(each.updatedAt).getTime() : 0)
+
+    return found
+      .map((each) => ({ ...each, current: each.token === token }))
+      .sort((a, b) => Number(b.current) - Number(a.current) || at(b) - at(a))
+  }
   const hasPassword = async () =>
     (await call<{ providerId?: string }[]>('listUserAccounts')).some((account) => account.providerId === 'credential')
   const hasTwoFactor = async () => (await sessionOf(auth))?.user?.twoFactorEnabled === true
@@ -251,6 +292,31 @@ export function fromBetterAuth(
         const answer = await asked(() => call('updateUser', { body: { name } }), 'sign-in-again')
 
         return refused(answer) ? answer : undefined
+      },
+      devices: {
+        list: async (): Promise<SignedInDevice[]> =>
+          Promise.all(
+            (await signIns()).map(async ({ token, current, userAgent, updatedAt }) => ({
+              id: await nameOf(token),
+              current,
+              userAgent: userAgent ?? null,
+              lastUsedAt: updatedAt ?? null,
+            })),
+          ),
+        signOut: async (id): Promise<Done> => {
+          for (const { token, current } of await signIns()) {
+            if (current || (await nameOf(token)) !== id) continue
+
+            const answer = await asked(() => call('revokeSession', { body: { token } }), 'sign-in-again')
+
+            return refused(answer) ? answer : undefined
+          }
+        },
+        signOutOthers: async (): Promise<Done> => {
+          const answer = await asked(() => call('revokeOtherSessions'), 'sign-in-again')
+
+          return refused(answer) ? answer : undefined
+        },
       },
       ...(settings.user?.changeEmail?.enabled
         ? {

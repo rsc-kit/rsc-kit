@@ -612,6 +612,19 @@ export interface ProfileProps extends Worded {
   email: boolean
   /** Posts password - the current one - newPassword and confirm. Left out for a visitor who has no password. */
   password?: Posted
+  /** Where the visitor is signed in, this browser first. Left out when Better Auth keeps no list. */
+  devices?: {
+    list: {
+      id: string
+      /** 'Chrome on Mac', in the panel's words. */
+      name: string
+      current: boolean
+      /** The day it was last used, written out. */
+      lastUsed: string | null
+    }[]
+    signOut: (id: string) => Promise<unknown>
+    signOutOthers: () => Promise<unknown>
+  }
 }
 
 /**

@@ -1384,6 +1384,11 @@ const FACTS: Fact[] = [
     guide: /### Suspending someone/,
   },
   {
+    fact: 'the profile page lists where the visitor is signed in, and signs out one or all of the others',
+    recipe: /It lists where they are signed in/,
+    guide: /The page also lists \*\*where they are signed in\*\*/,
+  },
+  {
     fact: "a panel team's own roles are the organization plugin's access control, one statement per resource",
     recipe: /ROLES OF YOUR OWN: createAccessControl/,
     guide: /### Roles of your own/,

@@ -39,9 +39,9 @@ To sign in to a build on this machine, set `BETTER_AUTH_URL` in `.env` to
 - **Products**: a photo, sections, a field required only when another is on, filters, bulk publish, duplicate and CSV export.
 - **Categories**: searched and sorted in the browser, and created in a sheet.
 - **Orders**: a list of lines in the form, and Ship, which asks for a tracking number first.
-- **Profile**, in the menu at the bottom of the sidebar: your own name and password.
+- **Profile**, in the menu at the bottom of the sidebar: your own name and password, and where you are signed in.
 - **Users**: three roles, and Suspend. Add a viewer, sign in as them, and the buttons are gone.
-- **Security**, in the same menu: an authenticator app, passkeys and where you are signed in.
+- **Security**, in the same menu: an authenticator app and passkeys.
 
 ## Adding a screen
 

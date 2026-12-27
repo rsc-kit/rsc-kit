@@ -1,10 +1,9 @@
-import { eq } from 'drizzle-orm'
 import { Contact } from 'lucide-react'
 import * as z from 'zod'
 import { refuse } from '@rsc-kit/core/action'
 import { defineResource } from '@rsc-kit/press'
-import { customers as table, db, orders } from '@/lib/database'
-import { tableSource } from '../source'
+import { customers as table, orders } from '@/lib/database'
+import { tableSource, usedBy } from '../source'
 
 type Customer = typeof table.$inferSelect
 
@@ -27,7 +26,7 @@ export const customers = defineResource<Customer>()({
   source: {
     ...source,
     async delete(id, context) {
-      const placed = await db().$count(orders, eq(orders.customerId, Number(id)))
+      const placed = await usedBy(orders, orders.customerId, id, context)
 
       if (placed > 0) refuse(`This customer has ${placed === 1 ? 'an order' : `${placed} orders`}, so they are kept.`)
 

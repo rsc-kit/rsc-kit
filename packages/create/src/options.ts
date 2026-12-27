@@ -72,6 +72,8 @@ export interface Options {
   auth?: boolean
   /** The admin panel's app: @rsc-kit/press with login, roles and sample data. See press.ts. */
   press?: boolean
+  /** The same app for many teams: organizations, a Team page, and every record one team's. Turns `press` on. */
+  tenants?: boolean
   install: boolean
   git: boolean
   /** What to depend on for the engine. A path makes a local checkout testable. */
@@ -280,6 +282,7 @@ export function parseArgs(argv: string[]): Flags {
     else if (arg === '--auth') out.auth = true
     else if (arg === '--no-auth') out.auth = false
     else if (arg === '--press') out.press = true
+    else if (arg === '--tenants') out.tenants = true
     else if (arg === '--shadcn') out.shadcn = true
     else if (arg === '--pwa') out.pwa = true
     else if (arg === '--no-pwa') out.pwa = false
@@ -362,6 +365,8 @@ export const HELP = `
 
   An admin panel - login, roles, a dashboard and a sample shop, ready to open
     create-rsc-kit <dir> --press        Bun, or Node with --host=node; SQLite
+    create-rsc-kit <dir> --press --tenants
+                                        for many teams: register, invite, each with its own records
 
   Options
     --host=bun|node|worker        where it runs — picks the Nitro preset

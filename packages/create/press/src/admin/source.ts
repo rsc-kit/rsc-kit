@@ -14,8 +14,13 @@ import {
   type SQL,
 } from 'drizzle-orm'
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core'
-import { daysIn, WrittenError, type DataSource } from '@rsc-kit/press'
+import { daysIn, WrittenError, type DataSource, type SourceContext } from '@rsc-kit/press'
 import { db } from '@/lib/database'
+
+export interface TableSource<Row, Values> extends DataSource<Row, Values> {
+  /** Writes the same to each of these: what a row's action or a bulk action changes. */
+  set(ids: (string | number)[], values: Partial<Values>, context: SourceContext): Promise<void>
+}
 
 /**
  * A table as a resource's data source: search, filters, sorting and paging as
@@ -24,7 +29,7 @@ import { db } from '@/lib/database'
  */
 export function tableSource<Table extends SQLiteTable & { id: SQLiteColumn }, Values = InferInsertModel<Table>>(
   table: Table,
-): DataSource<InferSelectModel<Table>, Values> {
+): TableSource<InferSelectModel<Table>, Values> {
   type Row = InferSelectModel<Table>
 
   const column = (name: string) => (table as unknown as Record<string, SQLiteColumn>)[name]!
@@ -96,6 +101,17 @@ export function tableSource<Table extends SQLiteTable & { id: SQLiteColumn }, Va
 
       return row
     },
+    async set(ids, values) {
+      await db()
+        .update(table as SQLiteTable)
+        .set(values as never)
+        .where(
+          inArray(
+            table.id,
+            ids.map((id) => idOf(String(id))),
+          ),
+        )
+    },
     async delete(id) {
       await db()
         .delete(table as SQLiteTable)
@@ -114,3 +130,7 @@ function within(column: SQLiteColumn, days: { from?: string; to?: string }, time
 
   return and(start ? gte(column, start) : undefined, end ? lt(column, end) : undefined)
 }
+
+/** How many of another table's rows point at this one: what a delete is refused for. */
+export const usedBy = (table: SQLiteTable, column: SQLiteColumn, id: string, _context: SourceContext) =>
+  db().$count(table, eq(column, Number(id)))

@@ -408,6 +408,28 @@ jobs:
           bun run build
           bun run test
 
+      - name: Scaffold --press --tenants the same way
+        run: |
+          cd /tmp && /tmp/coldapp/node_modules/.bin/create-rsc-kit teamsapp --press --tenants --no-install --no-git
+          cd teamsapp
+          node -e "
+            const fs = require('fs');
+            const at = (name) => 'file:/tmp/tarballs/' + fs.readdirSync('/tmp/tarballs').find((file) => name.test(file));
+            const p = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            const core = at(/^rsc-kit-core-/);
+            p.dependencies['@rsc-kit/core'] = core;
+            p.dependencies['@rsc-kit/press'] = at(/^rsc-kit-press-/);
+            p.devDependencies['rsc-kit'] = at(/^rsc-kit-\\d/);
+            p.devDependencies['@rsc-kit/mcp'] = at(/^rsc-kit-mcp-/);
+            p.overrides = { '@rsc-kit/core': core, 'create-rsc-kit': at(/^create-rsc-kit-/) };
+            fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\\n');
+          "
+          "$GITHUB_WORKSPACE/.github/scripts/retry.sh" bun install
+          bun run db:generate
+          bun run check
+          bun run build
+          bun run test
+
   journeys:
     # Every bug in this job was found on a phone after the unit suites passed:
     # a url that changed while the page did not, add to cart landing the

@@ -41,6 +41,7 @@ bun create rsc-kit@latest my-app --host=bun --compiler=oxc --tailwind
 | `--db=sqlite\|postgres\|none` | A database, through Drizzle. Bun and Node. Off by default. |
 | `--auth`, `--no-auth` | Better Auth, in that database. Needs `--db`. See below. |
 | `--press` | A finished admin app instead. See below. |
+| `--press --tenants` | The same app for many teams, each with its own records. See below. |
 | `--pwa`, `--no-pwa` | Installable: offline, a manifest and starter icons. Off by default. |
 | `--csp`, `--no-csp` | A [Content Security Policy](/guides/content-security-policy) on every page. On by default. |
 | `--shadcn` | shadcn/ui, set up for RSC. Needs Tailwind. See below. |
@@ -111,6 +112,17 @@ once. `ADMIN_PASSWORD` in the environment sets it instead.
 It asks nothing and runs on Bun, or on Node with `--host=node`. It brings its
 own database, sign-in, Tailwind and Zod, so a flag that says otherwise is
 refused.
+
+For an app that many customers will share, add `--tenants`:
+
+```sh
+bun create rsc-kit@latest my-app --press --tenants
+```
+
+Anyone can register, start a team and [invite people to it](/press/team/).
+Every table carries the team's id, every query asks for the current team's
+rows, and a test looks for one team's records in every screen as someone from
+another. It starts with two sample teams to switch between.
 
 The rest of this page is for adding rsc-kit to an app you already have.
 

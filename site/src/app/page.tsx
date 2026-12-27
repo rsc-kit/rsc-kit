@@ -27,18 +27,18 @@ const ROLES = `export const roles = {
   }),
 }`
 
-type Result = { name: string; rps: number; js: number; ttfb: string }
+type Result = { name: string; rps: number; js: number; whole: string }
 
-// From bench/README.md, 0.71.0 on 2026-12-24. The second page is /dynamic-ppr.
+// From bench/README.md, 0.76.0 on 2026-12-27. The second page is /dynamic-ppr.
 const SAME_FOR_ALL: Result[] = [
-  { name: 'rsc-kit', rps: 23814, js: 0, ttfb: '1.9 ms' },
-  { name: 'TanStack Start', rps: 6215, js: 110, ttfb: '7.0 ms' },
-  { name: 'Next.js 16', rps: 4162, js: 173, ttfb: '8.6 ms' },
+  { name: 'rsc-kit', rps: 23817, js: 0, whole: '1.9 ms' },
+  { name: 'TanStack Start', rps: 6150, js: 110, whole: '7.1 ms' },
+  { name: 'Next.js 16', rps: 3815, js: 173, whole: '12.0 ms' },
 ]
 const PER_VISITOR: Result[] = [
-  { name: 'TanStack Start', rps: 6161, js: 110, ttfb: '7.2 ms' },
-  { name: 'rsc-kit', rps: 2684, js: 86, ttfb: '11.6 ms' },
-  { name: 'Next.js 16', rps: 902, js: 173, ttfb: '13.7 ms' },
+  { name: 'TanStack Start', rps: 5895, js: 110, whole: '7.4 ms' },
+  { name: 'rsc-kit', rps: 2480, js: 88, whole: '18.9 ms' },
+  { name: 'Next.js 16', rps: 895, js: 173, whole: '54.6 ms' },
 ]
 
 function Results({ title, rows }: { title: string; rows: Result[] }) {
@@ -51,7 +51,7 @@ function Results({ title, rows }: { title: string; rows: Result[] }) {
         <tr>
           <th scope="col">Framework</th>
           <th scope="col">Requests a second</th>
-          <th scope="col">First byte</th>
+          <th scope="col">Whole page</th>
           <th scope="col">JavaScript</th>
         </tr>
       </thead>
@@ -63,7 +63,7 @@ function Results({ title, rows }: { title: string; rows: Result[] }) {
               <i style={{ width: `${(row.rps / most) * 100}%` }} />
               <span>{row.rps.toLocaleString('en-US')}</span>
             </td>
-            <td>{row.ttfb}</td>
+            <td>{row.whole}</td>
             <td>{row.js} kB</td>
           </tr>
         ))}
@@ -244,7 +244,7 @@ export default function Page() {
           </div>
           <p className="under">
             TanStack Start is quicker on the second one, because Server Components render twice. Fifty rows on one M1
-            laptop, all on Node, version 0.71.{' '}
+            laptop, all on Node, version 0.76.{' '}
             <a href={`${REPO}/tree/main/bench`} target="_blank" rel="noreferrer">
               Run it yourself
             </a>

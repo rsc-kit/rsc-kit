@@ -189,7 +189,7 @@ for (const t of TARGETS) {
     clearInterval(sampler)
     const after = usage(child.pid!)
     const cpuMsPerK = ((after.cpuS - before.cpuS) / r.total) * 1000 * 1000
-    const line = `| ${t.name} | \`${page}\` | ${Math.round(r.rps).toLocaleString()} | ${r.p50.toFixed(1)} | ${r.p99.toFixed(1)} | ${(bytes.html / 1024).toFixed(1)} | ${(bytes.js / 1024).toFixed(1)} (${bytes.files}) | ${Math.round(idle.rssMb)} | ${Math.round(peak)} | ${cpuMsPerK.toFixed(0)} |`
+    const line = `| ${t.name} | \`${page}\` | ${Math.round(r.rps).toLocaleString()} | ${r.p50.toFixed(1)} | ${r.p99.toFixed(1)} | ${r.fullP50.toFixed(1)} | ${(bytes.html / 1024).toFixed(1)} | ${(bytes.js / 1024).toFixed(1)} (${bytes.files}) | ${Math.round(idle.rssMb)} | ${Math.round(peak)} | ${cpuMsPerK.toFixed(0)} |`
     console.log(line)
     rows.push(line)
   }
@@ -198,8 +198,8 @@ for (const t of TARGETS) {
 }
 
 const table = [
-  '| server | page | req/s | TTFB p50 ms | TTFB p99 ms | html kB gz | js kB gz (files) | RSS idle MB | RSS peak MB | CPU ms / 1k req |',
-  '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+  '| server | page | req/s | TTFB p50 ms | TTFB p99 ms | whole p50 ms | html kB gz | js kB gz (files) | RSS idle MB | RSS peak MB | CPU ms / 1k req |',
+  '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
   ...rows,
 ].join('\n')
 await Bun.write(join(HERE, 'results.md'), table + '\n')

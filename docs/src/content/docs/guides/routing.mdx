@@ -361,7 +361,8 @@ export function ModeToggle() {
 ```
 
 The value is in the page's first HTML, so nothing changes when the page
-hydrates. A link changes it as the new page appears, and the layout stays
+hydrates. That includes a page like `/orders/[id]`, which the build stores once
+for every id, and it needs no `<Suspense>`. A link changes it as the new page appears, and the layout stays
 mounted with its state. If the new page has a loading state, the header changes
 with that, before the page's data arrives.
 

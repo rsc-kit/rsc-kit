@@ -1535,6 +1535,13 @@ const FACTS: Fact[] = [
       /## 2\. Create the team[\s\S]*## 3\. Ask for membership[\s\S]*getActiveMemberRole\(\{\s+query: \{ organizationSlug: slug \}/,
   },
   {
+    fact: "a panel's team page is press's own: team with the invitation page's url, and the organization's slug unless it has tenancy",
+    recipe:
+      /TEAM PAGE - members[\s\S]*do NOT write it[\s\S]*LEFT OUT in a panel with tenancy[\s\S]*export default panel\.Invitation   \(OUTSIDE/,
+    guide:
+      /team: \{ organization: 'team', invitation: '\/invite' \}[\s\S]*export default panel\.Invitation[\s\S]*requireEmailVerificationOnInvitation/,
+  },
+  {
     fact: 'a visitor not signed in is sent to the login page with a same-site ?to= return path',
     recipe: /SENT TO THE LOGIN PAGE WITH\n\?to= \(same-site paths only/,
     guide: /sent to the login page with `\?to=`[\s\S]*`\/\/evil\.test` and `https:\/\/…` are\s+ignored/,

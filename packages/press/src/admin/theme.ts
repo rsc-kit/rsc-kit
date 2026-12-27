@@ -115,6 +115,10 @@ export interface AdminTheme {
   Security?: ComponentType<SecurityProps>
   /** The signed-in visitor's own name, email and password, for a panel with `profile`. */
   Profile?: ComponentType<ProfileProps>
+  /** Who is in the visitor's team and who is invited, for a panel with `team`. */
+  Team?: ComponentType<TeamProps>
+  /** An invitation's buttons, under its heading, for a panel with `team`. */
+  Invitation?: ComponentType<InvitationProps>
 }
 
 /** What a theme's own words are, for this visit: every component is handed them but Loading. */
@@ -181,7 +185,7 @@ export interface NavItem {
    * What the link leads to, for the theme's default icon. `installed` is a
    * resource a plugin installed while the panel ran.
    */
-  kind: 'dashboard' | 'resource' | 'installed' | 'plugins' | 'link'
+  kind: 'dashboard' | 'resource' | 'installed' | 'plugins' | 'link' | 'team'
   /** The resource's own icon, drawn. */
   icon?: ReactNode
   /** The heading it is under, shared by every item that says the same; none for one above them all. */
@@ -625,6 +629,53 @@ export interface ProfileProps extends Worded {
     signOut: (id: string) => Promise<unknown>
     signOutOthers: () => Promise<unknown>
   }
+}
+
+export interface TeamProps extends Worded {
+  members: {
+    id: string
+    name: string
+    email: string
+    avatar?: string
+    role: { value: string; label: string }
+    /** The visitor themselves. */
+    you: boolean
+    /** Whether the visitor may give them another role. */
+    change: boolean
+    /** Whether the visitor may remove them. */
+    remove: boolean
+  }[]
+  /** How many there are, which may be more than are listed. */
+  total: number
+  /** The roles the visitor may give. */
+  roles: { value: string; label: string }[]
+  changeRole: (id: string, role: string) => Promise<unknown>
+  remove: (id: string) => Promise<unknown>
+  /** Takes the visitor out. Left out for the only owner, whom a team cannot be without. */
+  leave?: { team: string; action: () => Promise<unknown> }
+  /** Posts email and role. Left out, as the rest are, for a visitor who may not invite. */
+  invite?: Posted
+  /** Those not answered yet. */
+  invitations?: {
+    id: string
+    email: string
+    role: string
+    /** The invitation's link, from the site's root. */
+    href: string
+    expired: boolean
+    /** The day it expires, or did, written out. */
+    expires: string
+  }[]
+  resend?: (id: string) => Promise<unknown>
+  cancel?: (id: string) => Promise<unknown>
+}
+
+/** An invitation opened from its link: open, another person's, or neither when it is no longer one. */
+export interface InvitationProps extends Worded {
+  accept?: () => Promise<unknown>
+  decline?: () => Promise<unknown>
+  /** Signs out, and comes back here once signed in as someone else. */
+  another?: () => Promise<unknown>
 }
 
 /**

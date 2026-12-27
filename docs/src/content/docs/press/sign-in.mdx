@@ -380,6 +380,7 @@ definePanel({ auth, signInLimit: { store: memoryStore() } })
 | At one account's password, from anywhere | 20 in 15 minutes |
 | Registering, or asking for a reset link | 3 a minute and 10 a day, from one place |
 | A two-factor code, a passkey, a new password | 10 a minute, from one place |
+| Inviting someone to the [team](/press/team/#4-invite-people) | 50 an hour from one place, 3 an hour to one address |
 
 Signing in clears the first two. A place is an address, or an IPv6 visitor's
 `/64`. Behind a proxy, set `RSC_TRUST_FORWARDED=1` so the address is the
@@ -406,8 +407,8 @@ definePanel({
 })
 ```
 
-`attempt` is asked before every sign-in, second step, passkey, registration
-and reset request; `kind` says which. A positive answer refuses with 429 and
+`attempt` is asked before every sign-in, second step, passkey, registration,
+reset request and invitation; `kind` says which. A positive answer refuses with 429 and
 **Too many attempts. Try again in 60 seconds.** under the form, and the auth is
 never asked.
 

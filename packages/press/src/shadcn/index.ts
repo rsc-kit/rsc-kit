@@ -3,6 +3,7 @@ import type { FormsTheme } from '../forms/theme.js'
 import { PanelBreadcrumbs } from './breadcrumbs.js'
 import { PanelNav } from './nav.js'
 import { BlueprintForm } from './public-form.js'
+import { Invitation, Team } from './team.js'
 import { PasswordReset, Profile, Security, SignIn, SignInPage, SignUp, TwoFactorChallenge } from './auth.js'
 import { ConfirmIdentity } from './confirm-identity.js'
 import {
@@ -67,4 +68,6 @@ export const shadcn: AdminTheme & FormsTheme = {
   ProviderIcon,
   Security,
   Profile,
+  Team,
+  Invitation,
 }

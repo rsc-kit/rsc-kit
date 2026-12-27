@@ -3,7 +3,7 @@
 import { useId } from 'react'
 import Link from '@rsc-kit/core/Link'
 import { usePathname } from '@rsc-kit/core/usePathname'
-import { Link2, LayoutDashboard, Puzzle, Table2 } from 'lucide-react'
+import { Link2, LayoutDashboard, Puzzle, Table2, Users } from 'lucide-react'
 import type { NavItem } from '../admin/theme.js'
 import {
   SidebarGroupLabel,
@@ -14,7 +14,14 @@ import {
 } from './components/ui/sidebar.js'
 
 /** The icon a link has when its resource brought none. */
-const icons = { dashboard: LayoutDashboard, resource: Table2, installed: Puzzle, plugins: Puzzle, link: Link2 }
+const icons = {
+  dashboard: LayoutDashboard,
+  resource: Table2,
+  installed: Puzzle,
+  plugins: Puzzle,
+  link: Link2,
+  team: Users,
+}
 
 /**
  * The sidebar's links, lit up for the page you are on: those under no

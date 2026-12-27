@@ -130,6 +130,9 @@ import type { BetterAuthInstance, SignInMethod } from '../auth/better-auth.js'
 import { builtInLimit } from '../auth/limit.js'
 import type { LimitStore } from '@rsc-kit/core/rate-limit'
 import { tenancyOf } from '../auth/organizations.js'
+import { teamPages } from './team-pages.js'
+import { teamOf } from '../auth/team.js'
+import type { TeamOptions } from '../auth/team.js'
 import { elsewhere, signedIn, withTo } from '../auth/session.js'
 import { editable, valuesFor } from '../forms/blueprint.js'
 export { listSearch, pluginsSearch, recordParams, resourceParams } from './url.js'
@@ -218,6 +221,15 @@ export interface PanelDefinition<Register extends FormSchema = FormSchema, Profi
    * organizations, from Better Auth's organization plugin.
    */
   tenancy?: Tenancy<Register, Profile> | OrganizationTenancy<Register, Profile>
+  /**
+   * The app mounted panel.Team, as src/app/admin/team/page.tsx, and
+   * panel.Invitation, outside the panel: members, their roles and
+   * invitations, from Better Auth's organization plugin. The team is the
+   * current tenant's, or `organization`'s in a panel with no tenancy.
+   *
+   *     team: { invitation: '/invite' }
+   */
+  team?: TeamOptions
   /** Packages that add resources, dashboard widgets and reactions to changes. */
   plugins?: PanelPlugin[]
   /**
@@ -423,6 +435,9 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
       : undefined)
   const signOutOf = definition.signOut ?? (auth ? () => auth.signOut() : undefined)
   const tenancy = definition.tenancy ? tenancyOf(definition.tenancy as Tenancy | OrganizationTenancy, handed) : null
+  const team = definition.team
+    ? teamOf(definition.team, path, tenancy, !(definition.tenancy as Tenancy | undefined)?.tenants, handed)
+    : null
   const installs = definition.installs ?? null
   const theme = definition.theme
   /** The panel's own resources and its plugins'; any other is one a tenant installed. */
@@ -533,7 +548,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
           ? 'the dashboard'
           : names.includes(first)
             ? `the ${first} resource`
-            : ['security', 'profile', 'tenant', 'plugins'].includes(first)
+            : ['security', 'profile', 'tenant', 'team', 'plugins'].includes(first)
               ? `the panel's ${first} page`
               : null
 
@@ -570,6 +585,13 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
   if (tenancy?.profile && names.includes('tenant'))
     throw new Error(
       `[press] a panel with tenancy.profile has its page at ${path}/tenant, so no resource may be named tenant`,
+    )
+
+  if (team && names.includes('team'))
+    throw new Error(`[press] a panel with team has its page at ${path}/team, so no resource may be named team`)
+  if (team && (!theme.Team || !theme.Invitation))
+    throw new Error(
+      `[press] this theme draws no team page (Team, Invitation); use shadcn, draw them, or leave team out`,
     )
 
   // Asked of the account its auth signs in, and installed ones say nothing of it.
@@ -653,6 +675,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     tenancy,
     signOut: signOutOf ?? null,
     auth,
+    team,
     installs,
     messages: wordsAt,
     facts,
@@ -1018,6 +1041,10 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
       if (!(await mayEditTenant(visitAt(base), context.tenant!))) notFound()
     }
 
+    if (params.resource === undefined && team && (await at(to(base, 'team')))) {
+      if (!(await team.organizationOf(context.tenant))) notFound()
+    }
+
     if (params.resource === undefined && !hasSecurity(auth) && (await at(to(base, 'security')))) notFound()
     if (params.resource === undefined && auth && !auth.profile && (await at(to(base, 'profile')))) notFound()
 
@@ -1260,8 +1287,8 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     return Icon ? { icon: <Icon /> } : {}
   }
 
-  /** The sidebar's links: the panel's resources, then the tenant's installed ones, then Plugins. */
-  function navOf(listed: Resource[], shown: PanelLink[], base: string, messages: Messages): NavItem[] {
+  /** The sidebar's links: the panel's resources, then the tenant's installed ones, then Team and Plugins. */
+  function navOf(listed: Resource[], shown: PanelLink[], base: string, messages: Messages, teamed: boolean): NavItem[] {
     return [
       { href: base, label: messages.dashboard, kind: 'dashboard', exact: true },
       ...listed
@@ -1280,6 +1307,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         ...(link.icon ? { icon: <link.icon /> } : {}),
         ...(link.group ? { group: link.group } : {}),
       })),
+      ...(teamed ? [{ href: to(base, 'team'), label: messages.team, kind: 'team' } as const] : []),
       ...(installs ? [{ href: to(base, 'plugins'), label: messages.plugins, kind: 'plugins' } as const] : []),
     ]
   }
@@ -1301,7 +1329,17 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
 
     return (
       <theme.Nav
-        items={context ? navOf(await available(base, context), await linksFor(context), base, messages) : []}
+        items={
+          context
+            ? navOf(
+                await available(base, context),
+                await linksFor(context),
+                base,
+                messages,
+                team !== null && (await team.organizationOf(context.tenant)) !== null,
+              )
+            : []
+        }
         messages={messages}
       />
     )
@@ -1315,6 +1353,7 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
         labels={{
           ...(installs ? { plugins: messages.plugins } : {}),
           ...(tenancy?.profile ? { tenant: tenancy.profile.title ?? messages.tenantProfile } : {}),
+          ...(team ? { team: messages.team } : {}),
           ...(hasSecurity(auth) ? { security: messages.security } : {}),
           ...(auth?.profile ? { profile: messages.profile } : {}),
           // A link under the panel names its page: Admin / Settings.
@@ -2760,6 +2799,16 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     fixed,
   })
 
+  const { Team, Invitation } = teamPages({
+    handle,
+    theme,
+    modeToggle: definition.modeToggle !== false,
+    baseOf,
+    enter: (base) => enter(base),
+    words,
+    toLogin,
+  })
+
   return {
     path,
     resources,
@@ -2778,6 +2827,8 @@ export function definePanel<Register extends FormSchema = FormSchema, Profile ex
     Plugins,
     RegisterTenant,
     TenantProfile,
+    Team,
+    Invitation,
     ...signInPages,
   }
 }

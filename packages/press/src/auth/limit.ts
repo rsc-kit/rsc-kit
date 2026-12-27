@@ -21,6 +21,10 @@ export function builtInLimit(store: LimitStore): SignInLimit {
   const guessesAnywhere = limit('guesses-anywhere', 20, 15 * MINUTE)
   const mailAMinute = limit('mail-minute', 3, MINUTE)
   const mailADay = limit('mail-day', 10, 24 * 60 * MINUTE)
+  // A team is invited in one sitting, so by the visitor there are more of
+  // these; one address is mailed only so often, whoever asks.
+  const invites = limit('invites', 50, 60 * MINUTE)
+  const invitesTo = limit('invites-to', 3, 60 * MINUTE)
   const others = limit('others', 10, MINUTE)
 
   const here = ({ email, ip }: Attempt) => `${email ?? ''}|${visitorKey(ip)}`
@@ -35,7 +39,9 @@ export function builtInLimit(store: LimitStore): SignInLimit {
           ? [guessesHere.attempt(here(attempt)), guessesAnywhere.attempt(attempt.email ?? visitor)]
           : attempt.kind === 'register' || attempt.kind === 'reset-password'
             ? [mailAMinute.attempt(each), mailADay.attempt(each)]
-            : [others.attempt(each)],
+            : attempt.kind === 'invite'
+              ? [invites.attempt(each), invitesTo.attempt(attempt.email ?? visitor)]
+              : [others.attempt(each)],
       )
 
       return Math.max(...asked.map(({ retryAfter }) => retryAfter))

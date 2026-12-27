@@ -239,72 +239,63 @@ A resource no role names is refused.
 
 ## 4. Invite people
 
-An owner or an admin posts an email and a role. `createInvitation` checks that
-they may, and calls your `sendInvitationEmail`:
+Give the panel `team`, and mount its two pages:
 
-```ts title="src/actions/team.ts"
-'use server'
-
-import { redirect } from '@rsc-kit/core/redirect'
-import { headers } from '@rsc-kit/core/request'
-import { auth } from '@/lib/auth'
-
-export async function invite(form: FormData) {
-  const visitor = await headers()
-  const team = await auth.api.getOrganization({ query: { organizationSlug: 'team' }, headers: visitor })
-
-  await auth.api.createInvitation({
-    body: {
-      email: String(form.get('email')),
-      role: form.get('role') === 'admin' ? 'admin' : 'member',
-      organizationId: team!.id,
-    },
-    headers: visitor,
-  })
-}
-
-export async function accept(invitationId: string) {
-  await auth.api.acceptInvitation({ body: { invitationId }, headers: await headers() })
-
-  redirect('/admin')
-}
+```ts title="src/admin/panel.ts"
+export const panel = definePanel({
+  // …
+  team: { organization: 'team', invitation: '/invite' },
+})
 ```
 
-The link in the email opens a page outside the panel, since they are not in the
-team yet:
-
-```tsx title="src/app/invite/[id]/page.tsx"
-import { accept } from '@/actions/team'
-
-export default async function Invite({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
-
-  return (
-    <form action={accept.bind(null, id)}>
-      <button>Join the team</button>
-    </form>
-  )
-}
+```
+src/app/admin/(panel)/team/page.tsx     export default panel.Team
+src/app/invite/[id]/page.tsx            export default panel.Invitation
+src/app/invite/[id]/middleware.ts       export default panel.auth
 ```
 
-```ts title="src/app/invite/[id]/middleware.ts"
-import { panel } from '@/admin/panel'
+`organization` is the team's slug. `invitation` is where the second page is,
+without its `[id]`: your `sendInvitationEmail` links to `/invite/${id}`. That
+page is outside the panel, since whoever opens it is not in the team yet.
 
-export default panel.auth
-```
+**Team** is then in the sidebar. It lists:
 
-`panel.auth` sends them to sign in first and back to the invitation. The button
-matters: mail scanners open links, and opening one must not accept it.
+- **The members**, with a role to choose for each, and Remove. Your own row has
+  Leave instead.
+- **An invitation form**, an email and a role.
+- **The invitations not answered yet**, to resend, cancel, or copy the link of.
+  One that has expired stays until it is sent again or cancelled.
+
+The page asks Better Auth what the visitor may do and draws only that: a
+`member` sees who is in the team and nothing to press. Only an owner makes or
+changes another owner, and the only owner cannot leave.
+
+The link opens the invitation: who sent it, to which team and as what, with
+Accept and Decline. Opening it accepts nothing, because mail scanners open
+links. Someone signed out signs in first and comes back; someone signed in with
+another email is told so, and can switch account.
 
 Someone with no account has to be able to make one, so the panel needs a way:
 `register: true`, with `/sign-up/email` added to `disabledPaths`, or a provider
-such as Google. The account must have the email
-that was invited. Better Auth refuses anyone else, and an invitation lapses
-after 48 hours unless you set `invitationExpiresIn`.
+such as Google. The account must have the email that was invited. If people can
+register without confirming their email, set the plugin's
+`requireEmailVerificationOnInvitation: true`, so that knowing an address is not
+enough to take its invitation.
 
-Changing and removing members are `auth.api.updateMemberRole` and
-`auth.api.removeMember`, with the same `headers`. The last owner cannot leave.
-A team holds 100 people unless you raise `membershipLimit`.
+An invitation lapses after 48 hours unless you set `invitationExpiresIn`, and a
+team holds 100 people unless you raise `membershipLimit`. The panel's
+[`signInLimit`](/press/sign-in/#limiting-attempts) counts invitations too: 50 an
+hour from one place, and 3 an hour to one address.
+
+### Naming the roles
+
+The roles offered are the plugin's: Better Auth's three, or
+[your own](#roles-of-your-own). `warehouse` is shown as "Warehouse", and
+`read-only` as "Read only". Name one differently with `roles`:
+
+```ts
+team: { organization: 'team', invitation: '/invite', roles: { warehouse: 'Packing and shipping' } },
+```
 
 ## Several teams
 
@@ -318,7 +309,8 @@ sign-in:
   `context.tenant` - see [Scoping each source](/press/tenants/#scoping-each-source).
   Your own pages and jobs have to do it themselves, and one that forgets shows a
   customer someone else's data.
-- **The panel gets `tenancy`**, for the switcher and which team is shown:
+- **The panel gets `tenancy`**, for the switcher and which team is shown. `team`
+  then leaves out `organization`: the page is the current team's.
 
 ```ts title="src/admin/panel.ts"
 export const panel = definePanel({
@@ -328,6 +320,7 @@ export const panel = definePanel({
     label: 'Teams',
     register: { path: '/teams/new' },
   },
+  team: { invitation: '/invite' },
   // ...
 })
 ```

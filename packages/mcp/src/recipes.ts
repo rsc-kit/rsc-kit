@@ -4007,14 +4007,24 @@ body: { name, slug, userId } }) with NO headers, then auth.api.addMember for
 each other admin; (3) only once that ran in production, authorize asks
 auth.api.getActiveMemberRole({ query: { organizationSlug }, headers }) - by
 SLUG, because older sessions have no activeOrganizationId - and uses ask for
-what a role may do; (4) createInvitation / acceptInvitation from actions, the
-accept page outside the panel behind panel.auth, a button and not on load.
+what a role may do; (4) the TEAM PAGE below.
+TEAM PAGE - members, change role, remove, leave, invite by email, resend,
+cancel, accept: press DRAWS it, do NOT write it. definePanel({ auth, team: {
+invitation: '/invite', organization: 'team' } }) - organization is the SLUG, and
+is LEFT OUT in a panel with tenancy, whose current organization it is - and
+  src/app/admin/(panel)/team/page.tsx     export default panel.Team
+  src/app/invite/[id]/page.tsx            export default panel.Invitation   (OUTSIDE the panel)
+  src/app/invite/[id]/middleware.ts       export default panel.auth
+sendInvitationEmail links to /invite/ and the invitation's id. The roles are the
+plugin's own; team.roles: { warehouse: 'Packing' } renames one. Better Auth's
+invitation and member permissions decide which buttons a visitor gets. Open
+registration needs requireEmailVerificationOnInvitation: true.
 ROLES OF YOUR OWN: createAccessControl from 'better-auth/plugins/access' with
 ...defaultStatements and one statement per resource (view, create, update,
 delete, export, action), ac.newRole() for each role, the same { ac, roles } to
 organization(), and role.authorize({ [ask.resource]: [ask.operation] }).success
 in authorize. The --press app does it with the admin plugin: src/admin/roles.ts.
-Press draws no team pages. One team per customer also needs organization_id on
+One team per customer also needs organization_id on
 every business table and tenancy: decide that at the start.
 
 A FRAME OF YOUR OWN for the sign-in pages (two columns, a picture): replace

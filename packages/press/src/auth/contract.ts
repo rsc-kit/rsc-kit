@@ -45,9 +45,9 @@ export interface Provider {
 
 /** What a sign-in attempt is, for a rate limit to count. */
 export interface Attempt {
-  /** sign-in, two-factor and passkey are guesses at a secret; register and reset-password send mail or make accounts. */
-  kind: 'sign-in' | 'two-factor' | 'register' | 'reset-password' | 'passkey'
-  /** The email typed, lowercased; null where the form has none. */
+  /** sign-in, two-factor and passkey are guesses at a secret; register, reset-password and invite send mail or make accounts. */
+  kind: 'sign-in' | 'two-factor' | 'register' | 'reset-password' | 'passkey' | 'invite'
+  /** The email typed, or invited, lowercased; null where the form has none. */
   email: string | null
   /** The visitor's address, from requestClientIp(): null when the server did not say. */
   ip: string | null

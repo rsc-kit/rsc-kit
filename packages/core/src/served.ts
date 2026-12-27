@@ -6,6 +6,7 @@
  * closes the tab mid-stream ends it early. Only the engine holds the body, so
  * only the engine can say which happened, and when.
  */
+import { concat, READY_BYTES, readyBody } from './readyBody.js'
 import { requestUrl } from './requestUrl.js'
 
 export interface ServedRequest {
@@ -185,11 +186,24 @@ export async function quietAllowed(
     return response
   }
 
-  const reader = response.body.getReader()
+  const answer = { status: response.status, statusText: response.statusText, headers: response.headers }
+  const ready = await readyBody(response.body, READY_BYTES)
+
+  // Finished, so there is nothing to be quiet about - and Bun sends bytes for
+  // about a third of what a stream read through JavaScript costs it.
+  if (ready.ended) {
+    restore()
+
+    return new Response(concat(ready.chunks, ready.size) as unknown as BodyInit, answer)
+  }
+
   const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of ready.chunks) controller.enqueue(chunk)
+    },
     async pull(controller) {
       try {
-        const { done, value } = await reader.read()
+        const { done, value } = await ready.next()
 
         if (done) {
           restore()
@@ -204,9 +218,9 @@ export async function quietAllowed(
     },
     cancel(reason) {
       restore()
-      return reader.cancel(reason)
+      return ready.cancel(reason)
     },
   })
 
-  return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers })
+  return new Response(body, answer)
 }

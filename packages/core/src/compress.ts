@@ -14,6 +14,7 @@
 // out, which costs a little ratio and keeps the stream a stream.
 
 import { deflate } from './compressRuntime.js'
+import { concat, READY_BYTES, readyNow } from './readyBody.js'
 
 /** What is worth compressing: text of every kind, and the formats that are text. */
 const COMPRESSIBLE =
@@ -184,12 +185,14 @@ export async function compressed(request: Request, response: Response, storedKey
   // asking again would skip one.
   let pending: ReturnType<typeof reader.read> | null = null
 
-  while (size < MIN_BYTES) {
+  while (size < READY_BYTES) {
     const read = pending ?? reader.read()
 
     pending = read
 
-    const result = size === 0 ? await read : await within(read, PEEK_MS)
+    // Past the first kilobyte nothing is waited for: a finished answer is
+    // read to its end, so it can be compressed at once.
+    const result = size === 0 ? await read : size < MIN_BYTES ? await within(read, PEEK_MS) : await readyNow(read)
 
     if (result === null) break
 
@@ -205,7 +208,11 @@ export async function compressed(request: Request, response: Response, storedKey
   }
 
   if (ended) {
-    return new Response(size === 0 ? null : (concat(peeked, size) as unknown as BodyInit), {
+    const bytes = concat(peeked, size)
+
+    if (size >= MIN_BYTES) return withEncoding(response, (await gzip.whole(bytes)) as unknown as BodyInit)
+
+    return new Response(size === 0 ? null : (bytes as unknown as BodyInit), {
       status: response.status,
       statusText: response.statusText,
       headers: response.headers,
@@ -236,6 +243,12 @@ export async function compressed(request: Request, response: Response, storedKey
 
 /** What the promise settles with, or null if it has not within `ms`. */
 async function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  // A finished answer is over already, and a timer for each was a good part
+  // of what answering a small one cost.
+  const now = await readyNow(promise)
+
+  if (now !== null) return now
+
   let timer: ReturnType<typeof setTimeout> | undefined
 
   try {
@@ -248,18 +261,6 @@ async function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
   } finally {
     clearTimeout(timer)
   }
-}
-
-function concat(chunks: Uint8Array[], size: number): Uint8Array {
-  const out = new Uint8Array(size)
-  let at = 0
-
-  for (const chunk of chunks) {
-    out.set(chunk, at)
-    at += chunk.byteLength
-  }
-
-  return out
 }
 
 /** For a test, or a redeploy that reuses the process: forget the stored bytes. */

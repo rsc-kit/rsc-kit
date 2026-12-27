@@ -838,6 +838,9 @@ const MAX_QUERY = 8_000
  */
 const hostOf = new WeakMap<URL, string>()
 
+/** The api route each url was matched to, or null - see apiAt(). */
+const apis = new WeakMap<URL, MatchedApiRoute | null>()
+
 /** The stored file a response was read from, which is what its compressed bytes are kept under. */
 const storedAs = new WeakMap<Response, string>()
 
@@ -1195,6 +1198,24 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
 
   return handle
 
+  /**
+   * The api route at a url, if there is one. Asked before the page, which an
+   * api route is answered ahead of, and kept with the url: it is asked for
+   * again where the request is routed.
+   */
+  function apiAt(url: URL): MatchedApiRoute | null {
+    if (!routes.apis?.length) return null
+
+    let api = apis.get(url)
+
+    if (api === undefined) {
+      api = matchApiRoute(routes, url.pathname)
+      apis.set(url, api)
+    }
+
+    return api
+  }
+
   async function handle(request: Request): Promise<Response | null> {
     if (version === undefined && engine.buildId) version = await engine.buildId()
 
@@ -1221,7 +1242,7 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
     const askedHost =
       siteHosts.length > 0 && !asked.pathname.startsWith(HEADER.endpoints) ? requestHost(request, asked) : null
     const routedAs = askedHost === null ? asked : onHost(asked, askedHost)
-    const page = matchPage(routes, routedAs)
+    const page = apiAt(routedAs) ? null : matchPage(routes, routedAs)
 
     if (page) routeSpan(request.method, page.route)
 
@@ -1267,14 +1288,14 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
     // so is what the ?_rsc= key stands for: the key is a hash, and two
     // payloads can be made to share one.
     //
-    // The query sorted and without campaign tags - see keptUrl().
-    const kept = keptUrl(arrived.url)
+    // The query sorted and without campaign tags - see keptUrl(). Worked out
+    // for a page that may be kept and for nothing else: it parses the url and
+    // writes it again.
+    const kept = caching && !caching.refused ? keptUrl(arrived.url) : null
     const pageKey =
-      pages && caching && !caching.refused
-        ? `${version ?? ''}|${hostOf.get(routedAs) ?? ''}|${kept.url}|${payloadShape(arrived)}`
-        : null
+      pages && kept ? `${version ?? ''}|${hostOf.get(routedAs) ?? ''}|${kept.url}|${payloadShape(arrived)}` : null
 
-    if (pages && pageKey) {
+    if (pages && kept && pageKey) {
       const hit = await pages.lookup(pageKey, arrived)
 
       if (hit) {
@@ -1313,7 +1334,7 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
     // An edge in front keeps the page, so there is no store here to refresh
     // into: the build's copy while it is fresh, and a render after that,
     // which the edge keeps. Never when the app turned the page cache off.
-    if (!pages && keepsBuildCopies && caching && !caching.refused && page) {
+    if (!pages && keepsBuildCopies && kept && page) {
       const built = await keptAtBuild(arrived, routedAs, page, keptUrl(request.url).url)
 
       if (built && !built.stale) {
@@ -1916,7 +1937,7 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
 
     // Api routes first. A url is one or the other, and a page that shares a
     // path with a route.ts would otherwise win by accident of ordering.
-    const api = matchApiRoute(routes, url.pathname)
+    const api = apiAt(url)
 
     // The sitemap the build writes itself when the app has none: stored, with
     // no route.ts behind it, so nothing above looks for it. Every server

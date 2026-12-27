@@ -18,6 +18,7 @@ import type {
 } from '../resource.js'
 import type { Facts } from '../conditions.js'
 import type { SignInSetup } from '../auth/contract.js'
+import type { Team } from '../auth/team.js'
 
 /** Turned away: a refusal with 403, so a page answers 403 and a form shows the message. */
 export function notAllowed(message: string): never {
@@ -258,6 +259,8 @@ export interface PanelHandle {
   signOut: (() => void | Promise<void>) | null
   /** Its sign-in pages on Better Auth, or null when the app signs people in itself. */
   auth: SignInSetup | null
+  /** The team page's organization on Better Auth, or null when the panel has no such page. */
+  team: Team | null
   /** Plugins installed while it runs, or null when the panel takes none. */
   installs: Installs | null
   /** The words it draws for a visit with these params: English, with the app's over it. */
@@ -476,6 +479,9 @@ export function panelAt(at: string): PanelVisit {
 
   throw new Error(`[press] no panel at ${at}; definePanel({ path: ${JSON.stringify(at)} }) has not run`)
 }
+
+/** The panel defined at this path, its segments unfilled: for a page outside it, which is at no tenant's. */
+export const panelNamed = (path: string): PanelHandle | undefined => panels.get(path)
 
 /** A tenant form's fields, worked out once. */
 const tenantFields = new WeakMap<TenantForm, Field[]>()

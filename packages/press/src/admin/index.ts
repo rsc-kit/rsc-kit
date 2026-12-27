@@ -40,6 +40,8 @@ export type {
   TwoFactorChallengeProps,
   PluginReview,
   ProfileProps,
+  TeamProps,
+  InvitationProps,
   PageProps,
   PluginsProps,
   ShellProps,

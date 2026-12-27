@@ -179,8 +179,11 @@ say otherwise. An `authorize` on `register` or `profile` is asked after.
 
 With a `form`, an `organization` or an `authorize`, the panel throws unless
 `/organization/create` and `/organization/update` are in `disabledPaths`:
-Better Auth would otherwise take them over HTTP, past your form. For inviting
-people, see [Add a team](/press/team/#4-invite-people).
+Better Auth would otherwise take them over HTTP, past your form.
+
+For members, their roles and invitations, add `team: { invitation: '/invite' }`
+beside `tenancy` and mount the [team page](/press/team/#4-invite-people). It is
+the current organization's.
 
 The rest of this page is for tenants of your own.
 

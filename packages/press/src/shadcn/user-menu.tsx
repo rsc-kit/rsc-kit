@@ -4,7 +4,6 @@ import { askToLeave } from '@rsc-kit/core/unsaved-changes'
 import Link from '@rsc-kit/core/Link'
 import { ChevronsUpDown, LogOut, ShieldCheck, UserRound } from 'lucide-react'
 import type { PanelUser, UserMenuProps } from '../admin/theme.js'
-import { Avatar, AvatarFallback, AvatarImage } from './components/ui/avatar.js'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,22 +14,7 @@ import {
   DropdownMenuTrigger,
 } from './components/ui/dropdown-menu.js'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from './components/ui/sidebar.js'
-
-function UserAvatar({ user }: { user: PanelUser }) {
-  return (
-    <Avatar className="size-8 rounded-lg">
-      {user.avatar && <AvatarImage src={user.avatar} alt={user.name} />}
-      <AvatarFallback className="rounded-lg">
-        {user.name
-          .split(/\s+/)
-          .map((word) => word.charAt(0))
-          .slice(0, 2)
-          .join('')
-          .toUpperCase()}
-      </AvatarFallback>
-    </Avatar>
-  )
-}
+import { UserAvatar } from './user-avatar.js'
 
 function Who({ user }: { user: PanelUser }) {
   return (

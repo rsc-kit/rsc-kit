@@ -10,7 +10,6 @@
 import { fieldErrors, formData, refuse } from '@rsc-kit/core/action'
 import { flash } from '@rsc-kit/core/flash'
 import { redirect } from '@rsc-kit/core/redirect'
-import { requestClientIp } from '@rsc-kit/core/request'
 import { revalidate } from '@rsc-kit/core/revalidate'
 import type { StandardSchemaV1 } from '@rsc-kit/core/standardSchema'
 import { args, pressAction } from '../actionClient.js'
@@ -20,6 +19,7 @@ import { notAllowed, panelAt, signInAt } from '../admin/registry.js'
 import type { PanelHandle, PanelVisit } from '../admin/registry.js'
 import { refused } from './contract.js'
 import type { Attempt, AuthError, Done, SignInLimit, SignInSetup, Refused } from './contract.js'
+import { limited } from './limited.js'
 import { afterRegisterOf, landingOf, safeReturn, withTo } from './session.js'
 
 type SignIn = PanelHandle & { auth: SignInSetup }
@@ -59,20 +59,6 @@ function say(messages: Messages, answer: Refused, instead?: keyof Messages): nev
   if (field) fieldErrors({ [field]: message })
 
   refuse(message, undefined, { status: answer.error === 'sign-in-again' ? 403 : 422 })
-}
-
-/** Refused with 429 when the app's limit says this attempt must wait. */
-async function limited(panel: SignIn, attempt: Omit<Attempt, 'ip'>): Promise<Attempt> {
-  const asked: Attempt = { ...attempt, ip: requestClientIp() }
-  const seconds = (await panel.auth.limit?.attempt(asked)) ?? 0
-
-  if (seconds > 0)
-    refuse(format((await wordsOf(panel)).tooManyAttempts, { seconds: Math.ceil(seconds) }), undefined, {
-      status: 429,
-      retryAfter: Math.ceil(seconds),
-    })
-
-  return asked
 }
 
 /** The panel that signs in at the login path an action was bound to. */

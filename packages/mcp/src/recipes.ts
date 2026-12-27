@@ -484,6 +484,16 @@ strings) and a prop per @slot in the folder. A layout is NOT handed
 searchParams or a deeper folder's param: the typecheck fails one that asks. A
 slot renders its default.tsx; a page.tsx straight inside @slot is not used.
 
+A PAGE TELLS ITS LAYOUT SOMETHING (a toggle off on some pages, a title, the open
+section): \`export const pageInfo = { liveOnly: true }\` in page.tsx, and
+\`const { liveOnly = false } = usePageInfo()\` from @rsc-kit/core/usePageInfo in a
+client component the layout renders. It is in the first HTML and changes with
+the page on a link, the layout staying mounted. Do NOT match on usePathname()
+or set a context from an effect. Typed from the pages: every key is optional, and
+one no page sets fails tsc. Static, the same for every visitor, and sent to the
+browser: never a permission check. Only a server page.tsx exports it; a layout,
+a slot or a "use client" page fails the build.
+
 Values arrive parsed and typed — \`?page=3\` is the number 3, a missing one is
 the default. Never hand-parse \`Number(searchParams.get('page'))\`.
 

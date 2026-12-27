@@ -333,6 +333,49 @@ A page rendered for each request answers with that request's query string, and
 there is no fallback. `usePathname` needs no boundary: the path is known for a
 stored page.
 
+## Telling the layout about the page
+
+A header in the layout sometimes depends on the page below it: a toggle that is
+off on some pages, a title, which section is open. Export `pageInfo` from the
+page:
+
+```tsx title="src/app/orders/live/page.tsx"
+export const pageInfo = { liveOnly: true };
+
+export default function LiveOrders() {
+  return <h1>Live orders</h1>;
+}
+```
+
+Read it with `usePageInfo` in a client component the layout renders:
+
+```tsx title="src/components/ModeToggle.tsx"
+"use client";
+import { usePageInfo } from '@rsc-kit/core/usePageInfo';
+
+export function ModeToggle() {
+  const { liveOnly = false } = usePageInfo();
+
+  return <button disabled={liveOnly}>{liveOnly ? 'Live only' : 'Live or test'}</button>;
+}
+```
+
+The value is in the page's first HTML, so nothing changes when the page
+hydrates. A link changes it as the new page appears, and the layout stays
+mounted with its state. If the new page has a loading state, the header changes
+with that, before the page's data arrives.
+
+The hook is typed from your pages. Every key is optional, because a page that
+exports no `pageInfo` answers `{}`, and a key no page sets does not compile.
+
+- The value is the same for everyone who opens the page. For something that
+  depends on the record or the visitor, read the data in the layout with a
+  [section](/guides/sections).
+- It is sent to the browser. Use it to change what is shown, and check
+  permissions on the server.
+- Only a `page.tsx` that is a Server Component can export it. The build stops on
+  one in a layout, a slot or a `"use client"` page.
+
 ## Search params as state
 
 For a filter or a tab kept in the URL, use [nuqs](https://nuqs.dev) with this

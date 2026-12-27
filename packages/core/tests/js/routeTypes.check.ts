@@ -17,7 +17,16 @@ import { redirect } from '../../src/redirect'
 import { revalidate } from '../../src/revalidate'
 import { refresh } from '../../src/js/router'
 import type { RevalidateTarget } from '../../src/routes'
-import type { ApiRoute, EventsExportOf, Route, RoutePattern, SearchFor, SearchProp } from '../../src/routes'
+import type {
+  ApiRoute,
+  EventsExportOf,
+  PageInfo,
+  PageInfoExportOf,
+  Route,
+  RoutePattern,
+  SearchFor,
+  SearchProp,
+} from '../../src/routes'
 
 // Two schemas, shaped like what a page exports, without a validator library:
 // the Standard Schema `~standard.types` slot is all the typing reads.
@@ -36,6 +45,11 @@ declare module '../../src/routes' {
       '/': undefined
       '/docs/[...path]': undefined
       '/t/[team]/[project]': undefined
+    }
+    pageInfo: {
+      '/orders': { liveOnly: boolean; section: 'sales' }
+      '/posts/[slug]': { section: 'blog' }
+      '/docs/[...path]': PageInfoExportOf<{ default: () => null }>
     }
   }
 
@@ -249,3 +263,14 @@ export const nowhere: PageRefreshOn<'/t/[team]/[nope]'> = () => []
 
 // A catch-all is one string, slashes kept.
 export const docs: PageRefreshOn<'/docs/[...path]'> = ({ params }) => [`doc:${params.path}`]
+
+// ── What a page says about itself, read by a layout ──────────────────────────
+
+declare const pageInfo: PageInfo
+const liveOnly: boolean | undefined = pageInfo.liveOnly
+const infoSection: 'sales' | 'blog' | undefined = pageInfo.section
+// @ts-expect-error a page may not set it
+const certainly: boolean = pageInfo.liveOnly
+// @ts-expect-error no page sets this one
+void pageInfo.liveOnyl
+void [liveOnly, infoSection, certainly]

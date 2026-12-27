@@ -13,12 +13,15 @@
  * in the same process, and a variable would hand one page the other's url.
  */
 
-import { createContext, useContext, useEffect } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect } from 'react'
 import type { ReactNode } from 'react'
+import { NO_INFO, showPageInfo } from './pageInfoStore.js'
+import type { PageInfoValue } from './pageInfoStore.js'
 
 // "/" with no provider at all - a component rendered outside the tree, a test.
 // null from a provider means the url is not known: see below.
 const PathnameContext = createContext<string | null>('/')
+const PageInfoContext = createContext<PageInfoValue>(NO_INFO)
 
 /**
  * `value` is null where the url is not known: the shell of a route that
@@ -28,8 +31,30 @@ const PathnameContext = createContext<string | null>('/')
  * usePathname, a useSyncExternalStore, moves to the browser's url the
  * moment hydration is done. The three renders agree with each other, which
  * is what hydration needs; the browser knows the rest.
+ *
+ * `info` is the page's `pageInfo`, on every provider, for the server render
+ * and hydration. `page` marks the innermost one, inside the page's own
+ * segment, which says the page is the one on screen. Only that one: a page
+ * kept behind this one is hidden, which tears its effects down, and Back runs
+ * them again, inner before outer - and an outer segment can still hold the
+ * info of the page it first arrived with.
  */
-export function PathnameProvider({ value, children }: { value: string | null; children: ReactNode }) {
+export function PathnameProvider({
+  value,
+  info = NO_INFO,
+  page = false,
+  children,
+}: {
+  value: string | null
+  info?: PageInfoValue
+  page?: boolean
+  children: ReactNode
+}) {
+  // A layout effect: the header changes in the frame the page does.
+  useLayoutEffect(() => {
+    if (page) showPageInfo(info)
+  }, [page, info])
+
   // The outermost client component on every page with a runtime, so its
   // first effect is the moment hydration has committed - the moment a
   // click on a <Link> is React's to handle. Until then the bootstrap
@@ -45,7 +70,11 @@ export function PathnameProvider({ value, children }: { value: string | null; ch
     w.__rsc_on_hydrated?.()
   }, [])
 
-  return <PathnameContext.Provider value={value}>{children}</PathnameContext.Provider>
+  return (
+    <PathnameContext.Provider value={value}>
+      <PageInfoContext.Provider value={info}>{children}</PageInfoContext.Provider>
+    </PathnameContext.Provider>
+  )
 }
 
 /**
@@ -55,4 +84,9 @@ export function PathnameProvider({ value, children }: { value: string | null; ch
  */
 export function useRenderedPathname(): string {
   return useContext(PathnameContext) ?? ''
+}
+
+/** The rendered page's `pageInfo`, as the server and hydration both read it. */
+export function useRenderedPageInfo(): PageInfoValue {
+  return useContext(PageInfoContext)
 }

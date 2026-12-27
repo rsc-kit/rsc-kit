@@ -262,6 +262,24 @@ type SchemaFor<P> = P extends keyof SearchMap ? SearchMap[P] : undefined
 /** What a page module contributes: its `params` export, or nothing. For the generated file. */
 export type ParamsExportOf<M> = M extends { params: infer S } ? S : undefined
 
+/** What a page module contributes: its `pageInfo` export, or nothing. For the generated file. */
+export type PageInfoExportOf<M> = M extends { pageInfo: infer I } ? I : never
+
+type AnyPageInfo = Register extends { pageInfo: infer M } ? M[keyof M] : never
+
+type KeyOfAny<U> = U extends unknown ? keyof U : never
+
+type ValueOfAny<U, K> = U extends unknown ? (K extends keyof U ? U[K] : never) : never
+
+/**
+ * What usePageInfo() returns: every key any page's `pageInfo` has, each
+ * optional, because the page on screen may not be one that sets it. A key no
+ * page sets does not compile. Anything until the build has written the types.
+ */
+export type PageInfo = Unregistered extends true
+  ? Readonly<Record<string, any>>
+  : { readonly [K in KeyOfAny<AnyPageInfo>]?: ValueOfAny<AnyPageInfo, K> }
+
 type ParamsMap = Register extends { params: infer M } ? M : {}
 
 /** The `params` schema a route's page exports, or undefined. For PageProps. */

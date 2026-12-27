@@ -141,6 +141,11 @@ const FACTS: Fact[] = [
     guide: /rscKit\(\{ devOverlay: false \}\)/,
   },
   {
+    fact: 'a page tells its layout something with `export const pageInfo`, read by usePageInfo() in a client component; it is public and static',
+    recipe: /export const pageInfo = \{ liveOnly: true \}[\s\S]{0,700}never a permission check/,
+    guide: /const \{ liveOnly = false \} = usePageInfo\(\)[\s\S]{0,1200}It is sent to the browser/,
+  },
+  {
     fact: "LayoutProps<'/teams/[team]'> is a global type giving a layout its children, params and slots, and a layout asking for anything else fails the typecheck",
     recipe: /LAYOUT PROPS: `LayoutProps<'\/teams\/\[team\]'>` is a GLOBAL type/,
     guide: /`LayoutProps` does the same for a layout/,

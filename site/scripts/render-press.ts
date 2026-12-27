@@ -107,7 +107,19 @@ const page = await browser.newPage()
 await page.setContent(`<canvas width="${width}" height="${height}"></canvas>`)
 
 const url: string = await page.evaluate(
-  async ({ TRACE, DEVELOP, width, height, samples }: Record<string, any>) => {
+  async ({
+    TRACE,
+    DEVELOP,
+    width,
+    height,
+    samples,
+  }: {
+    TRACE: string
+    DEVELOP: string
+    width: number
+    height: number
+    samples: number
+  }) => {
     const canvas = document.querySelector('canvas')!
     const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true })!
 

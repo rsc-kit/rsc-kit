@@ -24,6 +24,8 @@ test('the first HTML has the value, and hydration agrees with it', async ({ page
     ['/info/slow', 'Live only', 'slow'],
     ['/info/hole', 'Live or test', 'hole'],
     ['/info/team/one', 'Live only', 'one'],
+    // One stored page for every id: no path to match on in the first HTML.
+    ['/info/order/7', 'Live only', 'order'],
   ] as const) {
     const html = await (await request.get(path)).text()
 

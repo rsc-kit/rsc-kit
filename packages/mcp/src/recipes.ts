@@ -487,7 +487,8 @@ slot renders its default.tsx; a page.tsx straight inside @slot is not used.
 A PAGE TELLS ITS LAYOUT SOMETHING (a toggle off on some pages, a title, the open
 section): \`export const pageInfo = { liveOnly: true }\` in page.tsx, and
 \`const { liveOnly = false } = usePageInfo()\` from @rsc-kit/core/usePageInfo in a
-client component the layout renders. It is in the first HTML and changes with
+client component the layout renders. It is in the first HTML, on a stored [id]
+page too, and needs no <Suspense>. It changes with
 the page on a link, the layout staying mounted. Do NOT match on usePathname()
 or set a context from an effect. Typed from the pages: every key is optional, and
 one no page sets fails tsc. Static, the same for every visitor, and sent to the

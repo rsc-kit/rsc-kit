@@ -1,8 +1,7 @@
-import { inArray } from 'drizzle-orm'
 import { Archive, Eye, Package } from 'lucide-react'
 import * as z from 'zod'
-import { defineResource } from '@rsc-kit/press'
-import { db, products as table } from '@/lib/database'
+import { defineResource, type SourceContext } from '@rsc-kit/press'
+import { products as table } from '@/lib/database'
 import { tableSource } from '../source'
 import { uploads } from '../uploads'
 
@@ -20,13 +19,15 @@ const form = z.object({
   categoryId: z.number().int(),
 })
 
+const source = tableSource<typeof table, z.infer<typeof form>>(table)
+
 export const products = defineResource<Product>()({
   name: 'products',
   key: 'id',
   title: 'name',
   icon: Package,
   description: 'What the shop sells.',
-  source: tableSource<typeof table, z.infer<typeof form>>(table),
+  source,
   table: (col) => [
     col.text('name').searchable().sortable(),
     col.text('sku').label('SKU').searchable(),
@@ -52,16 +53,19 @@ export const products = defineResource<Product>()({
     { title: 'Visibility', description: 'Active products are on the home page.', fields: ['status', 'featured'] },
   ],
   bulkActions: [
-    { name: 'publish', label: 'Publish', icon: Eye, done: 'published', run: (rows) => setStatus(rows, 'active') },
-    { name: 'archive', label: 'Archive', icon: Archive, done: 'archived', run: (rows) => setStatus(rows, 'archived') },
+    { name: 'publish', label: 'Publish', icon: Eye, done: 'published', run: setStatus('active') },
+    { name: 'archive', label: 'Archive', icon: Archive, done: 'archived', run: setStatus('archived') },
   ],
   // The copy's SKU is typed again: two products never share one.
   duplicate: { except: ['sku'] },
   export: true,
 })
 
-async function setStatus(rows: Product[], status: Product['status']) {
-  const ids = rows.map((row) => row.id)
-
-  await db().update(table).set({ status }).where(inArray(table.id, ids))
+function setStatus(status: Product['status']) {
+  return (rows: Product[], context: SourceContext) =>
+    source.set(
+      rows.map((row) => row.id),
+      { status },
+      context,
+    )
 }

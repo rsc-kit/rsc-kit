@@ -152,3 +152,58 @@ test('the agent rules tell of the panel only in an app that has one, read from i
     rmSync(dir, { recursive: true })
   }
 })
+
+describe('--tenants', () => {
+  const files = (over: Partial<Options> = {}) => Object.fromEntries(pressFiles(app({ tenants: true, ...over })))
+
+  test('is --press for many teams, with or without saying --press', () => {
+    for (const argv of [
+      ['app', '--tenants'],
+      ['app', '--press', '--tenants'],
+    ])
+      expect(pressFlags(parseArgs(argv))).toMatchObject({ press: true, tenants: true, db: 'sqlite', auth: true })
+
+    expect(() => pressFlags(parseArgs(['app', '--tenants', '--db=postgres']))).toThrow('--tenants is a whole app')
+  })
+
+  test('lays its files over the panel app, and leaves out what teams replace', () => {
+    const plain = Object.fromEntries(pressFiles(app()))
+    const teams = files()
+
+    expect(teams['src/admin/resources/products.ts']).toBe(plain['src/admin/resources/products.ts']!)
+    expect(teams['src/admin/source.ts']).not.toBe(plain['src/admin/source.ts']!)
+    expect(Object.keys(teams)).toContain('src/app/invite/[id]/page.tsx')
+    expect(Object.keys(teams)).not.toContain('src/admin/resources/users.ts')
+    expect(Object.keys(plain)).not.toContain('src/app/invite/[id]/page.tsx')
+    // Nothing kept imports what was left out.
+    expect(Object.values(teams).join('')).not.toMatch(/resources\/users|product-card|createUser\(/)
+  })
+
+  test('carries no placeholder, and names the directory the source is in', () => {
+    for (const [name, text] of Object.entries(files({ sourceDir: 'web' }))) {
+      expect([name, text.match(/__[A-Z]+__/)]).toEqual([name, null])
+      if (name.startsWith('web/') || name === 'README.md')
+        expect([name, text.match(/\bsrc\/\w+/)]).toEqual([name, null])
+    }
+  })
+
+  test('names every screen in its roles, and pictures every sample product', () => {
+    const teams = files()
+    const names = Object.keys(teams)
+
+    for (const [, screen] of names.join('\n').matchAll(/^src\/admin\/resources\/(\w+)\.tsx?$/gm))
+      expect(teams['src/admin/roles.ts']).toContain(`${screen}: everything`)
+
+    const products = [...teams['src/lib/database/sample.ts']!.matchAll(/\['([^']+)', '[A-Z]{3}-\d{3}'/g)]
+
+    expect(products.length).toBeGreaterThan(10)
+    for (const [, name] of products)
+      expect(names).toContain(`public/shop/${name!.toLowerCase().replaceAll(' ', '-')}.svg`)
+  })
+
+  test("has a test of its own that no screen reaches another team's records", () => {
+    expect(pressTest(app({ tenants: true })).tests).toContain("another team's records")
+    expect(pressTest(app({ tenants: true, host: 'node' })).tests).toContain('assert.deepEqual')
+    expect(pressTest(app()).tests).not.toContain("another team's records")
+  })
+})

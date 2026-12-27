@@ -228,6 +228,7 @@ async function collect(): Promise<Options> {
       db: flags.db ?? 'none',
       auth: flags.auth ?? false,
       press: flags.press ?? false,
+      tenants: flags.tenants ?? false,
       sourceDir: flags.sourceDir ?? 'src',
       install: flags.install ?? true,
       git: flags.git ?? true,
@@ -464,7 +465,9 @@ function report(o: Options): void {
         (password
           ? `  Email     ${ADMIN_EMAIL}\n  Password  ${password}\n` +
             dim('  Shown once. Change it in the panel, under Profile.\n\n')
-          : dim('  db:seed adds the sample data and an admin, and shows the password.\n\n')),
+          : dim(
+              `  db:seed adds the sample data and ${o.tenants ? 'the owner of its two teams' : 'an admin'}, and shows the password.\n\n`,
+            )),
     )
   } else if (o.auth) {
     stdout.write(

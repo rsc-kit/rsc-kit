@@ -1,9 +1,8 @@
-import { eq, inArray } from 'drizzle-orm'
 import { Ban, PackageCheck, ShoppingCart, Truck } from 'lucide-react'
 import * as z from 'zod'
 import { refuse } from '@rsc-kit/core/action'
-import { defineResource } from '@rsc-kit/press'
-import { db, orders as table } from '@/lib/database'
+import { defineResource, type SourceContext } from '@rsc-kit/press'
+import { orders as table } from '@/lib/database'
 import { tableSource } from '../source'
 
 type Order = typeof table.$inferSelect
@@ -45,14 +44,10 @@ export const orders = defineResource<Order>()({
         { ...values, total: totalOf(values.items), number: `#${crypto.randomUUID().slice(0, 6).toUpperCase()}` },
         context,
       ),
-    async update(id, values: Values) {
-      const [row] = await db()
-        .update(table)
-        .set({ ...values, total: totalOf(values.items) })
-        .where(eq(table.id, Number(id)))
-        .returning()
+    async update(id, values: Values, context) {
+      await source.set([id], { ...values, total: totalOf(values.items) }, context)
 
-      return row!
+      return (await source.find(id, context))!
     },
   },
   table: (col) => [
@@ -83,8 +78,8 @@ export const orders = defineResource<Order>()({
         tracking: z.string().min(4, 'The number on the label'),
       }),
       describe: (order: Order) => `Order ${order.number}, $${order.total.toFixed(2)}`,
-      async run(order: Order, _context, { carrier, tracking }: { carrier: string; tracking: string }) {
-        await db().update(table).set({ status: 'shipped', carrier, tracking }).where(eq(table.id, order.id))
+      async run(order: Order, context, { carrier, tracking }: { carrier: string; tracking: string }) {
+        await source.set([order.id], { status: 'shipped', carrier, tracking }, context)
       },
     },
     {
@@ -95,8 +90,8 @@ export const orders = defineResource<Order>()({
       destructive: true,
       confirm: 'The customer is not told, and nothing is refunded.',
       when: (order: Order) => order.status === 'pending' || order.status === 'paid',
-      async run(order: Order) {
-        await db().update(table).set({ status: 'cancelled' }).where(eq(table.id, order.id))
+      async run(order: Order, context) {
+        await source.set([order.id], { status: 'cancelled' }, context)
       },
     },
   ],
@@ -106,14 +101,14 @@ export const orders = defineResource<Order>()({
       label: 'Mark as delivered',
       icon: PackageCheck,
       done: 'delivered',
-      async run(rows: Order[]) {
+      async run(rows: Order[], context: SourceContext) {
         const early = rows.find((order) => order.status !== 'shipped')
 
         if (early) refuse(`${early.number} has not been shipped.`)
 
         const ids = rows.map((order) => order.id)
 
-        await db().update(table).set({ status: 'delivered' }).where(inArray(table.id, ids))
+        await source.set(ids, { status: 'delivered' }, context)
       },
     },
   ],

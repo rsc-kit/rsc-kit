@@ -1954,7 +1954,11 @@ secret; NEEDS --db; no login page is written). --press is a FINISHED ADMIN APP
 instead: SQLite, Better Auth (roles by its admin plugin and access control in
 src/admin/roles.ts, two-factor, passkeys, suspending), a dashboard, sample data and a first admin
 whose password is printed once (ADMIN_PASSWORD sets it); it asks nothing, runs
-on Bun or --host=node, and refuses flags that say otherwise. After a schema change:
+on Bun or --host=node, and refuses flags that say otherwise. --press --tenants is that app FOR MANY
+TEAMS: open registration, organizations, press's Team page and invitations,
+organizationId on every table, src/admin/source.ts scoping every query, and a
+test that no screen reaches another team's records. Start there when customers
+share one app: adding teams later means a migration. After a schema change:
 db:generate, and on Postgres db:migrate. SQLite migrates as the app opens it.
 src/instrumentation.ts pings Postgres at startup (unreachable: the server exits;
 a build with no database sets SKIP_ENV_VALIDATION=1) and closes either on stop.

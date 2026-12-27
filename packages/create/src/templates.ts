@@ -1476,8 +1476,13 @@ list, a form or a delete dialog by hand under \`${o.sourceDir}/app\`.
 - **An action on a row is a \`rowActions\` entry**, with \`when\` for the rows it
   is offered on, \`input\` for what it asks first and \`confirm\` for one that
   cannot be undone. Not a new page.
+- **With \`tenancy\`, every record is one team's.** Its table names the team, and
+  every query does too: a source reads \`context.tenant\`, and so does one of
+  your own in a widget or an action. A query without it shows one team's
+  records to another.
 - **People, roles and passwords are Better Auth's**: call \`auth.api\`
-  (\`createUser\`, \`banUser\`, \`setUserPassword\`, …) with the request's
+  (\`createUser\` and \`banUser\` with its admin plugin, \`createInvitation\` and
+  \`updateMemberRole\` with organizations) with the request's
   \`headers()\`. Never write its tables to add someone or change a password.
 - **Test through \`panel.act\`**, which posts what the pages post: \`create\`,
   \`update\`, \`delete\`, \`row\`, \`bulk\` and \`resource\`. Test that it

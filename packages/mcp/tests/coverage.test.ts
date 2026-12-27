@@ -1800,6 +1800,11 @@ const FACTS: Fact[] = [
     guide: /bun create rsc-kit@latest my-admin --press/,
   },
   {
+    fact: 'create-rsc-kit --press --tenants starts it for many teams, each with its own records',
+    recipe: /--press --tenants is that app FOR MANY/,
+    guide: /--press --tenants[\s\S]*Every table carries the team's id/,
+  },
+  {
     fact: "a panel's profile page needs profile: true, and its email stays read-only until Better Auth allows changing it",
     recipe: /panel\.Profile[\s\S]*changeEmail: \{ enabled: true \}/,
     guide: /`profile: true` adds a page[\s\S]*changeEmail: \{ enabled: true \}/,

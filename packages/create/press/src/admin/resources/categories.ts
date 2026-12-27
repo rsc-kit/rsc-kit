@@ -1,10 +1,9 @@
-import { eq } from 'drizzle-orm'
 import { Tags } from 'lucide-react'
 import * as z from 'zod'
 import { refuse } from '@rsc-kit/core/action'
 import { defineResource } from '@rsc-kit/press'
-import { categories as table, db, products } from '@/lib/database'
-import { tableSource } from '../source'
+import { categories as table, products } from '@/lib/database'
+import { tableSource, usedBy } from '../source'
 
 type Category = typeof table.$inferSelect
 
@@ -28,7 +27,7 @@ export const categories = defineResource<Category>()({
     ...source,
     // The reason is shown to whoever pressed Delete.
     async delete(id, context) {
-      const used = await db().$count(products, eq(products.categoryId, Number(id)))
+      const used = await usedBy(products, products.categoryId, id, context)
 
       if (used > 0) refuse(`${used === 1 ? 'A product is' : `${used} products are`} in this category. Move them first.`)
 

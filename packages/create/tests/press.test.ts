@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { rules } from '../src/agents'
 import { type Options, parseArgs } from '../src/options'
 import { pressDependencies, pressFiles, pressFlags, pressScripts, pressTest } from '../src/press'
+import { envExample } from '../src/templates'
 
 const app = (over: Partial<Options> = {}): Options => ({
   lint: false,
@@ -67,6 +72,22 @@ describe('its files', () => {
     expect(names.filter((name) => name.startsWith('src/'))).toEqual([])
   })
 
+  test('name the directory the source is in, not src/', () => {
+    const files = pressFiles(app({ sourceDir: 'web' })).filter(([name]) => name.startsWith('web/'))
+
+    for (const [name, text] of files) expect([name, text.match(/\bsrc\/\w+/)]).toEqual([name, null])
+  })
+
+  test('name every screen of the panel in the roles, so none is refused as unknown', () => {
+    const files = Object.fromEntries(pressFiles(app()))
+    const screens = Object.keys(files)
+      .map((name) => /^src\/admin\/resources\/(\w+)\.tsx?$/.exec(name)?.[1])
+      .filter((name) => name !== undefined)
+
+    expect(screens).toContain('users')
+    for (const screen of screens) expect(files['src/admin/roles.ts']).toContain(`${screen}: everything`)
+  })
+
   test('each sample product has its picture', () => {
     const files = Object.fromEntries(pressFiles(app()))
     const seeded = [...files['src/lib/database/seed.ts']!.matchAll(/\['([^']+)', '[A-Z]{3}-\d{3}'/g)].map(
@@ -109,4 +130,25 @@ test('a Node app runs the seed and the smoke test without Bun', () => {
   expect(pressDependencies(node, '^0.1.0').dev).toHaveProperty('tsx')
   expect(pressTest(node).tests).toContain('assert.equal')
   expect(pressTest(app()).tests).toContain('expect(')
+})
+
+test('.env.example says who db:seed makes the admin, with no password written in it', () => {
+  expect(envExample(app())).toMatch(/^# ADMIN_PASSWORD=$/m)
+  expect(envExample(app({ press: false }))).not.toContain('ADMIN_PASSWORD')
+})
+
+test('the agent rules tell of the panel only in an app that has one, read from its package.json', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'press-rules-'))
+  const told = (dependencies: Record<string, string>) => {
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ dependencies }))
+
+    return rules({ host: 'bun', sourceDir: 'src', env: true }, dir).includes('## The admin panel')
+  }
+
+  try {
+    expect(told({ '@rsc-kit/press': '^0.1.0' })).toBe(true)
+    expect(told({ '@rsc-kit/core': '^0.1.0' })).toBe(false)
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
 })

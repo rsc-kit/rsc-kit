@@ -55,6 +55,24 @@ describe('with no SDK registered', () => {
     expect(result.stream).toBe(stream)
     expect(await inSpan('rsc-kit.action', {}, async () => 42)).toBe(42)
   })
+
+  test('nor is the stream asked for: a finished Response stays one', async () => {
+    let asked = false
+
+    await inStreamSpan(
+      'rsc-kit.api_route',
+      {},
+      async () => Response.json({ ok: true }),
+      (r) => {
+        asked = true
+
+        return r.body ?? undefined
+      },
+      (r) => r,
+    )
+
+    expect(asked).toBe(false)
+  })
 })
 
 describe('with an SDK registered', () => {

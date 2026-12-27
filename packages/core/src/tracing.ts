@@ -154,11 +154,12 @@ export function inStreamSpan<T>(
       throw error
     }
 
-    const stream = result == null ? undefined : streamOf(result)
-
     // Not recording - no SDK, or sampled out - is the common case, and
-    // costs nothing more: the stream is handed back as it came.
-    if (!stream || !span.isRecording()) {
+    // costs nothing more: the stream is not asked for, since reading a
+    // Response's body turns a finished one into a stream under Bun.
+    const stream = result == null || !span.isRecording() ? undefined : streamOf(result)
+
+    if (!stream) {
       span.end()
 
       return result

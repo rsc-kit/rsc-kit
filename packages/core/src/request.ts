@@ -1212,13 +1212,14 @@ export function urlOf(request: Request): string {
  * with nothing to return; this is for one that has something and should still
  * be noticed.
  *
- * A no-op outside a render scope, so a handler called at request time pays a
- * property read and nothing else.
+ * A no-op once there is a request: only the build asks who read, and naming
+ * the reader takes a stack - a third of what a small api route cost, on
+ * every request.
  */
 export function noteRequestRead(by: string): void {
   const store = scope()?.getStore()
 
-  if (!store) return
+  if (!store || store.request) return
 
   recordRead(store, by)
 }
@@ -1614,11 +1615,12 @@ export function requestFallbacks(): string[] {
 /**
  * A component called a cache()-wrapped helper. Recorded on every call, hit
  * or miss, so a read the helper makes can name everyone who waited for it.
+ * Only in a build, which is what asks: the name takes a stack.
  */
 export function noteAwaiter(helper: unknown): void {
   const store = scope()?.getStore()
 
-  if (!store) return
+  if (!store || store.request) return
 
   const { name } = caller('cache')
 

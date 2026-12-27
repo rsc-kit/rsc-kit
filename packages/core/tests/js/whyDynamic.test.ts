@@ -5,7 +5,17 @@
 // which call did it, and that is the afternoon this line saves.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { cookies, headers, requestReadBy, searchParams, url, withRequest } from '../../src/request'
+import {
+  cookies,
+  headers,
+  noteAwaiter,
+  noteRequestRead,
+  requestReadBy,
+  requestReadWhere,
+  searchParams,
+  url,
+  withRequest,
+} from '../../src/request'
 import { clientJsSize, notes } from '../../src/prerender'
 
 /** A render with no request, which is what a build is. */
@@ -44,6 +54,41 @@ describe('what reached for the request', () => {
 
       expect(requestReadBy()[0]).toBe('searchParams()')
     })
+  })
+
+  test('a live request names no reader, and takes no stack to find one', async () => {
+    // Only the build asks. A route with a searchParams schema, and every
+    // call of a cache()d helper, built an Error per request to name a
+    // component nobody would read.
+    const RealError = globalThis.Error
+    let built = 0
+
+    // A function, since a bundler may drop the `new` from `new Error()`.
+    globalThis.Error = function (message?: string) {
+      built++
+
+      return new RealError(message)
+    } as unknown as ErrorConstructor
+
+    try {
+      await duringABuild(async () => noteRequestRead('searchParams'))
+      expect(built).toBe(1)
+
+      await withRequest(
+        new Request('http://localhost/orders?expand=items', { headers: { cookie: 'a=1' } }),
+        async () => {
+          noteRequestRead('searchParams')
+          noteAwaiter(() => {})
+          await Promise.all([headers(), cookies(), searchParams(), url()])
+
+          expect(requestReadBy()).toEqual([])
+          expect(requestReadWhere()).toEqual([])
+        },
+      )
+      expect(built).toBe(1)
+    } finally {
+      globalThis.Error = RealError
+    }
   })
 
   test('lists several without repeating one', async () => {

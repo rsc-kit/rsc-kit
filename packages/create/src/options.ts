@@ -70,6 +70,8 @@ export interface Options {
   db?: DatabaseChoice
   /** Better Auth on that database, with its route and `currentUser()`. Needs `db`. */
   auth?: boolean
+  /** No pages: route.ts files alone. See api.ts. */
+  api?: boolean
   /** The admin panel's app: @rsc-kit/press with login, roles and sample data. See press.ts. */
   press?: boolean
   /** The same app for many teams: organizations, a Team page, and every record one team's. Turns `press` on. */
@@ -279,6 +281,7 @@ export function parseArgs(argv: string[]): Flags {
     else if (arg.startsWith('--db=')) out.db = assertDatabase(arg.slice(5))
     else if (arg === '--auth') out.auth = true
     else if (arg === '--no-auth') out.auth = false
+    else if (arg === '--api') out.api = true
     else if (arg === '--press') out.press = true
     else if (arg === '--tenants') out.tenants = true
     else if (arg === '--shadcn') out.shadcn = true
@@ -365,6 +368,9 @@ export const HELP = `
     create-rsc-kit <dir> --press        Bun, or Node with --host=node; SQLite
     create-rsc-kit <dir> --press --tenants
                                         for many teams: register, invite, each with its own records
+
+  An api - route.ts files and an OpenAPI document, no pages
+    create-rsc-kit <dir> --api          any host; takes --validation, --env, --db and --auth
 
   Options
     --host=bun|node|worker        where it runs — picks the Nitro preset

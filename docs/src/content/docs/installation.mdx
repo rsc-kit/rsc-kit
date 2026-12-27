@@ -40,6 +40,7 @@ bun create rsc-kit@latest my-app --host=bun --compiler=oxc --tailwind
 | `--env`, `--no-env` | Typed environment variables. |
 | `--db=sqlite\|postgres\|none` | A database, through Drizzle. Bun and Node. Off by default. |
 | `--auth`, `--no-auth` | Better Auth, in that database. Needs `--db`. See below. |
+| `--api` | No pages: an app of API routes. See below. |
 | `--press` | A finished admin app instead. See below. |
 | `--press --tenants` | The same app for many teams, each with its own records. See below. |
 | `--pwa`, `--no-pwa` | Installable: offline, a manifest and starter icons. Off by default. |
@@ -97,6 +98,18 @@ that has them made.
 
 Neither is set up for Cloudflare Workers, or by `rsc-kit init` in an app you
 already have.
+
+### An API with no pages
+
+```sh
+bun create rsc-kit@latest my-api --api
+```
+
+Two [API routes](/guides/api-routes/), a test for each, and an
+[OpenAPI document](/guides/openapi/) at `/openapi.json`. It runs on every host
+and still asks about validation, typed environment variables, a database and
+sign-in. A flag that is only about pages, such as `--tailwind`, is refused.
+See [An app with no pages](/guides/api-routes/#an-app-with-no-pages).
 
 ### With an admin panel
 

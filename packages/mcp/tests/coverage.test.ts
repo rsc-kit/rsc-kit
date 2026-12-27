@@ -41,6 +41,11 @@ interface Fact {
 
 const FACTS: Fact[] = [
   {
+    fact: 'an app of route.ts files alone builds and serves, with no layout, browser runtime or React DOM; create-rsc-kit --api scaffolds one',
+    recipe: /NO PAGES AT ALL is an app too[\s\S]*my-api --api/,
+    guide: /An app can be `route\.ts` files alone, with no page and no layout[\s\S]*my-api --api/,
+  },
+  {
     fact: 'a route.ts limits a method with export const rateLimit = { POST: limiter(…) }: 429 with Retry-After and { message }, after its middleware.ts and before the body',
     recipe: /RATE LIMIT a method by exporting it[\s\S]*after middleware\.ts and\s+before the body is read/,
     guide: /Export `rateLimit` from the `route\.ts`[\s\S]*checked after the `middleware\.ts` above the route/,

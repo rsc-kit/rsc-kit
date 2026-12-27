@@ -1296,6 +1296,12 @@ caller sends, check Origin yourself, and export OPTIONS for the CORS preflight.
 They run their directory's \`middleware.ts\`, so an endpoint under a guarded
 path is guarded.
 
+NO PAGES AT ALL is an app too: route.ts files alone build and serve, with no
+layout.tsx, no browser runtime and no React DOM in the server. Do NOT add a
+placeholder page or layout. New one: bun create rsc-kit@latest my-api --api
+(takes --host, --validation, --env, --db, --auth; refuses page flags). The first
+page.tsx + layout.tsx turns pages on, in dev without a restart.
+
 A \`GET\` that reads nothing from the request is answered from disk. Awaiting
 \`searchParams\` says the answer depends on the query; never touching it means
 the stored answer is served for any query at all. NEVER read the query with

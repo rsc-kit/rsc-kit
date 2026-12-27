@@ -384,6 +384,32 @@ jobs:
 
           echo "✅ packed tarballs scaffold, build, serve and ship production React"
 
+      # Route files and no page: what a build with nothing to render leaves out
+      # is only noticed by building one with Nitro and asking it.
+      - name: Scaffold --api with the packed CLI, check it, build it and ask it
+        run: |
+          cd /tmp && /tmp/coldapp/node_modules/.bin/create-rsc-kit apiapp --api --yes --no-install --no-git
+          cd apiapp
+          node -e "
+            const fs = require('fs');
+            const at = (name) => 'file:/tmp/tarballs/' + fs.readdirSync('/tmp/tarballs').find((file) => name.test(file));
+            const p = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            const core = at(/^rsc-kit-core-/);
+            p.dependencies['@rsc-kit/core'] = core;
+            p.devDependencies['rsc-kit'] = at(/^rsc-kit-\\d/);
+            p.devDependencies['@rsc-kit/mcp'] = at(/^rsc-kit-mcp-/);
+            p.overrides = { '@rsc-kit/core': core, 'create-rsc-kit': at(/^create-rsc-kit-/) };
+            fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\\n');
+          "
+          "$GITHUB_WORKSPACE/.github/scripts/retry.sh" bun install
+          bun run check
+          bun run build
+          PORT=4123 bun .output/server/index.mjs > server.log 2>&1 &
+          curl -sf --retry 10 --retry-delay 1 --retry-connrefused http://localhost:4123/api/health
+          curl -sf 'http://localhost:4123/api/greetings?name=Ada' | grep -q 'Hello, Ada'
+          curl -sf http://localhost:4123/openapi.json | grep -q '/api/greetings'
+          kill %1
+
       # The finished admin app is real files nothing else in the repository
       # compiles: its own check, build and tests are what say it still works.
       - name: Scaffold --press with the packed CLI, check it, build it and test it

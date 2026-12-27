@@ -36,6 +36,7 @@ import * as d from './database.js'
 import { setUpShadcn } from './shadcn.js'
 import { createFromKit, resolveKit } from './kit.js'
 import { STARTER_ICONS } from './icons.js'
+import { apiFiles, apiFlags } from './api.js'
 import { ADMIN_EMAIL, pressFiles, pressFlags } from './press.js'
 
 // Same treatment as a refusal from write(): a bad flag is a decision this tool
@@ -43,7 +44,7 @@ import { ADMIN_EMAIL, pressFiles, pressFlags } from './press.js'
 // everything else is built from.
 const flags = (() => {
   try {
-    return pressFlags(parseArgs(argv.slice(2)))
+    return pressFlags(apiFlags(parseArgs(argv.slice(2))))
   } catch (error) {
     stdout.write(`\n${bold('Cannot scaffold here.')}\n  ${(error as Error).message}\n\n`)
     exit(1)
@@ -227,6 +228,7 @@ async function collect(): Promise<Options> {
       shadcn: flags.shadcn ?? false,
       db: flags.db ?? 'none',
       auth: flags.auth ?? false,
+      api: flags.api ?? false,
       press: flags.press ?? false,
       tenants: flags.tenants ?? false,
       sourceDir: flags.sourceDir ?? 'src',
@@ -295,6 +297,7 @@ async function collect(): Promise<Options> {
       shadcn,
       db,
       auth,
+      api: flags.api ?? false,
       sourceDir: flags.sourceDir ?? 'src',
       install: flags.install ?? (await p.confirm('Install dependencies now', true)),
       git: flags.git ?? true,
@@ -331,16 +334,18 @@ function write(o: Options): void {
     ['.gitignore', t.gitignore(o)],
     // Between markers, stamped: `rsc-kit agents` can bring it up to date.
     ['AGENTS.md', agentsSection(agentsOptions(o), undefined, o.press)],
-    // The client every action and query is built from, so the check is there
-    // before the first.
-    [`${o.sourceDir}/lib/action-client.ts`, t.actionClient(o)],
     ['.mcp.json', t.mcp(o)],
     ['tests/app.test.ts', t.smokeTest(o)],
   ]
 
-  if (!o.press) {
+  // The client every action and query is built from, so the check is there
+  // before the first. Both are called from a page, and an api has none.
+  if (!o.api) files.push([`${o.sourceDir}/lib/action-client.ts`, t.actionClient(o)])
+  if (!o.press) files.push(['README.md', t.readme(o)])
+  if (o.api) files.push(...apiFiles(o))
+
+  if (!o.press && !o.api) {
     files.push(
-      ['README.md', t.readme(o)],
       [`${o.sourceDir}/app/layout.tsx`, t.layout(o)],
       [`${o.sourceDir}/app/page.tsx`, t.page(o)],
       [`${o.sourceDir}/app/welcome.css`, t.welcomeStyles],
@@ -452,11 +457,18 @@ function report(o: Options): void {
   stdout.write(`\n${bold('Done.')} ${dim(o.dir)}\n\n`)
   for (const step of steps) stdout.write(`  ${cyan(step)}\n`)
   stdout.write(
-    `\n${dim(`Pages live in ${o.sourceDir}/app. Where it deploys is the Nitro preset in vite.config.ts.`)}\n\n`,
+    `\n${dim(`${o.api ? 'Routes' : 'Pages'} live in ${o.sourceDir}/app. Where it deploys is the Nitro preset in vite.config.ts.`)}\n\n`,
   )
 
   if (o.db === 'postgres') {
     stdout.write(`${bold('Postgres.')} DATABASE_URL in .env names the database; create it before db:migrate.\n\n`)
+  }
+
+  if (o.api) {
+    stdout.write(
+      `${bold('Try')} ${cyan('http://localhost:5173/api/greetings?name=Ada')} once dev runs.\n` +
+        dim('  The OpenAPI document is at /openapi.json.\n\n'),
+    )
   }
 
   if (o.press) {
@@ -471,10 +483,13 @@ function report(o: Options): void {
     )
   } else if (o.auth) {
     stdout.write(
-      `${bold('Better Auth')} is set up in ${o.sourceDir}/lib/auth.ts. There are no login pages yet:\n` +
-        dim(
-          '  https://docs.rsc-kit.dev/guides/authentication shows how to write them, and --kit js has them made.\n\n',
-        ),
+      `${bold('Better Auth')} is set up in ${o.sourceDir}/lib/auth.ts` +
+        (o.api
+          ? ' and answers under /api/auth.\n\n'
+          : '. There are no login pages yet:\n' +
+            dim(
+              '  https://docs.rsc-kit.dev/guides/authentication shows how to write them, and --kit js has them made.\n\n',
+            )),
     )
   }
 

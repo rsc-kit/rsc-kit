@@ -165,6 +165,14 @@ describe('a secret field', () => {
     expect(page).not.toContain(CLEAR_SECRET)
   })
 
+  test('has no Clear where the schema requires one: it is replaced, never emptied', async () => {
+    const made = accounts({ form: z.object({ name: z.string(), apiKey: z.string().min(1) }) })
+    const page = await html(<ResourceForm {...await editPage(made)} />)
+
+    expect(page).toContain('>Set<')
+    expect(page).not.toContain(CLEAR_SECRET)
+  })
+
   test('left empty on an edit keeps what is stored: the update is not given it', async () => {
     const made = accounts()
 

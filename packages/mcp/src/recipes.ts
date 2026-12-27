@@ -1951,7 +1951,8 @@ tsconfig.json while it is moved, and back on after.
 migration; bun and node hosts only) and --auth (Better Auth on that database:
 src/lib/auth.ts with auth and currentUser(), /api/auth mounted, a .env with a
 secret; NEEDS --db; no login page is written). --press is a FINISHED ADMIN APP
-instead: SQLite, Better Auth, roles, a dashboard, sample data and a first admin
+instead: SQLite, Better Auth (roles by its admin plugin and access control in
+src/admin/roles.ts, two-factor, passkeys, suspending), a dashboard, sample data and a first admin
 whose password is printed once (ADMIN_PASSWORD sets it); it asks nothing, runs
 on Bun or --host=node, and refuses flags that say otherwise. After a schema change:
 db:generate, and on Postgres db:migrate. SQLite migrates as the app opens it.
@@ -3938,6 +3939,10 @@ method by toggling it in betterAuth():
   socialProviders: { google: { clientId, clientSecret } }   a Google button
   twoFactor() from 'better-auth/plugins'       code after the password; issuer = its issuer or appName
   lastLoginMethod() from 'better-auth/plugins' "Last used" on the button this browser used last
+SUSPENDED: Better Auth's admin plugin (admin() from 'better-auth/plugins')
+bans with auth.api.banUser({ body: { userId }, headers }), which signs them out;
+the login page then says "This account has been suspended.", only once the
+password or passkey was right.
 
 \`\`\`ts
 import { twoFactor } from 'better-auth/plugins'
@@ -4004,6 +4009,11 @@ auth.api.getActiveMemberRole({ query: { organizationSlug }, headers }) - by
 SLUG, because older sessions have no activeOrganizationId - and uses ask for
 what a role may do; (4) createInvitation / acceptInvitation from actions, the
 accept page outside the panel behind panel.auth, a button and not on load.
+ROLES OF YOUR OWN: createAccessControl from 'better-auth/plugins/access' with
+...defaultStatements and one statement per resource (view, create, update,
+delete, export, action), ac.newRole() for each role, the same { ac, roles } to
+organization(), and role.authorize({ [ask.resource]: [ask.operation] }).success
+in authorize. The --press app does it with the admin plugin: src/admin/roles.ts.
 Press draws no team pages. One team per customer also needs organization_id on
 every business table and tenancy: decide that at the start.
 
@@ -4249,8 +4259,9 @@ definePanel({ timeZone: 'America/Jamaica' }) or timeZone: async ({ tenant }) =>
 zoneOf(tenant): fields, date columns and context.timeZone in every source follow
 it. A source filtering a timestamp by a dateRange turns its days into instants
 with const { start, end } = daysIn(between.createdAt ?? {}, context.timeZone)
-from '@rsc-kit/press' - gte start, lt end. NEVER new Date(day) yourself. A date
-field is a day:
+from '@rsc-kit/press' - gte start, lt end. NEVER new Date(day) yourself.
+A column holding a day as TEXT has no zone: compare it with from and to as they
+come, gte(due, from) and lte(due, to). A date field is a day:
 text shows the day it says in any zone.
 STEPS: defineResource({ sections, steps: true }) - or defineBlueprint, whose
 sections and steps a panel drawing it uses too - shows the create form one

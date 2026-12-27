@@ -386,6 +386,11 @@ export function editable(fields: Field[], record?: object): Field[] {
 
     const had = values[field.name]
 
-    return { ...drawn, stored: had !== undefined && had !== null && had !== '' }
+    return {
+      ...drawn,
+      stored: had !== undefined && had !== null && had !== '',
+      // The schema wants one: a Clear would only ever be refused.
+      ...(field.required && !field.nullable ? { kept: true } : {}),
+    }
   })
 }

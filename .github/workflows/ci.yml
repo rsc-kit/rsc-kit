@@ -558,6 +558,14 @@ jobs:
         with:
           node-version: 22
 
+      # safaridriver waits about 30 seconds for Safari, and its first launch on
+      # a new machine has taken longer: no session, and nothing tested. So that
+      # launch happens here, and the build gives it time to finish.
+      - name: Launch Safari for the first time
+        run: |
+          sudo safaridriver --enable
+          open -g -a Safari
+
       - name: Build the journey app on the packed engine
         working-directory: e2e
         run: bun run core && bun run build
@@ -565,7 +573,9 @@ jobs:
       - name: Click through it
         working-directory: e2e
         run: |
-          sudo safaridriver --enable
+          # The driver starts its own.
+          pkill -x Safari || true
+          for i in $(seq 50); do pgrep -x Safari > /dev/null || break; sleep 0.2; done
           PORT=4600 RSC_SIGNING_SECRET=e2e-signing-secret bun .output/server/index.mjs > server.log 2>&1 &
           bun tests/standin.ts &
           for i in $(seq 50); do curl -sf localhost:4600/about > /dev/null && break; sleep 0.2; done

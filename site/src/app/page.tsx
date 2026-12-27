@@ -1,90 +1,30 @@
 /**
- * The landing page, built with the framework it describes.
- *
- * No client component anywhere on it, so the build stores it without the
- * runtime. The switches in the picture are checkboxes, the code is coloured
- * as the page is built, and yellow is kept for one thing: JavaScript that
- * reaches the browser.
+ * The landing page: the framework first, then what stops an agent's mistakes,
+ * then Press, the admin that comes with it.
  */
-import { Building } from '@/components/building'
 import { DOCS, Footer, Masthead, REPO } from '@/components/chrome'
 import { Code } from '@/components/code'
-import products from '@/images/press-products.png'
+import { Start } from '@/components/copy'
+import { Framework } from '@/components/framework'
+import { Guards } from '@/components/guards'
+import { PrintingPress } from '@/components/printing-press'
+import { Resource } from '@/components/resource'
+import form from '@/images/press-form.webp'
+import login from '@/images/press-login.webp'
+import products from '@/images/press-products.webp'
+import shop from '@/images/press-shop.webp'
 
 /** The installed @rsc-kit/core's major.minor, from vite.config.ts. */
 declare const __RSC_KIT_VERSION__: string
 
-const PAGE = `import { db } from '@/lib/database'
-import { AddToCart } from './add-to-cart'
+// The template's src/admin/roles.ts.
+const ROLES = `export function may(role: Role, ask: Ask): boolean {
+  if (role === 'admin') return true
+  if (ask.resource === 'users') return false
 
-export default async function Page({ params }: PageProps<'/products/[id]'>) {
-  const { id } = await params
-  const product = await db.product(id)
-
-  return (
-    <article>
-      <h1>{product.name}</h1>
-      <p>{product.description}</p>
-      <AddToCart id={product.id} />
-    </article>
-  )
+  return role === 'editor' || ask.operation === 'view'
+      || ask.operation === 'export'
 }`
-
-const BUTTON = `'use client'
-
-import { useAction } from '@rsc-kit/core/useAction'
-import { addToCart } from '@/actions'
-
-export function AddToCart({ id }: { id: string }) {
-  const { execute, isPending } = useAction(addToCart)
-
-  return (
-    <button disabled={isPending} onClick={() => execute(id)}>
-      Add to cart
-    </button>
-  )
-}`
-
-// The resource behind the screenshot, from the app \`--press\` makes.
-const RESOURCE = `export const products = defineResource<Product>()({
-  name: 'products',
-  key: 'id',
-  title: 'name',
-  description: 'What the shop sells.',
-  source: tableSource(table),
-  table: (col) => [
-    col.text('name').searchable().sortable(),
-    col.text('sku').label('SKU').searchable(),
-    col.relation('categoryId', 'categories'),
-    col.money('price').sortable(),
-    col.text('stock').sortable(),
-    col.badge('status'),
-  ],
-  filters: [
-    'status',
-    { key: 'categoryId', type: 'relation' },
-  ],
-  form,
-  export: true,
-})`
-
-type Route = { mark: '○' | '◐' | 'ƒ' | '✗'; url: string; size?: string; note?: string }
-
-// From the example app's build and this site's, verbatim.
-const ROUTES: Route[] = [
-  { mark: '○', url: '/', size: 'no js', note: 'no client components, so ships no javascript' },
-  { mark: '○', url: '/orders', size: '86 kB' },
-  { mark: '◐', url: '/locale', size: '86 kB', note: 'dynamic — called cookies(), headers()' },
-  { mark: '◐', url: '/dashboard', size: '85 kB', note: 'data took longer than the build budget' },
-  { mark: 'ƒ', url: '/guarded/api/secret', note: 'guarded by middleware' },
-  {
-    mark: '✗',
-    url: '/account',
-    note: 'reads the request before anything can paint. Add a loading.tsx beside it, or put a <Suspense> above the waiting, and it has a skeleton to store.',
-  },
-]
-
-const MARKS = { '○': 'static', '◐': 'partial', ƒ: 'dynamic', '✗': 'refused' } as const
 
 type Result = { name: string; rps: number; js: number; ttfb: string }
 
@@ -132,7 +72,7 @@ function Results({ title, rows }: { title: string; rows: Result[] }) {
 }
 
 const REST: [string, string, string][] = [
-  ['Forms', 'guides/forms', 'They post with no JavaScript, then upgrade. One schema checks both sides.'],
+  ['Forms', 'guides/forms', 'One schema checks them in the browser and on the server.'],
   [
     'Typed routes',
     'guides/typed-routes',
@@ -159,166 +99,187 @@ const REST: [string, string, string][] = [
 export default function Page() {
   return (
     <>
-      <div className="dusk">
+      <div className="hero">
+        <PrintingPress />
         <Masthead />
-        <section className="hero wrap">
-          <div className="say">
-            <h1>JavaScript only where you turn it on.</h1>
-            <p>
-              rsc-kit brings React Server Components to Vite. Pages arrive as HTML. Write <code>"use client"</code> in a
-              component and that one runs in the browser too.
-            </p>
-            <pre className="install">
-              <code>bun create rsc-kit@latest my-app</code>
-            </pre>
-            <p className="start">
-              <a href={`${DOCS}/quick-start`}>Quick start</a>
-              <a href={`${DOCS}/coming-from-next`}>Coming from Next.js</a>
-            </p>
-            <p className="hint">
-              <span className="off">
-                Every window is a component. <b>Turn one on to see what it costs.</b>
-              </span>
-              <span className="on">
-                That one says <code>"use client"</code>, so React comes with it. The first costs 86 kB. The next one
-                adds only its own code.
-              </span>
-            </p>
-          </div>
-          <Building />
-        </section>
+        <div className="wide pitch">
+          <h1>The React framework built for AI agents</h1>
+          <p>
+            Ask for a site, a dashboard or an API and have it in minutes. The build catches your agent’s mistakes and
+            says how to fix them.
+          </p>
+          <Start />
+          <p className="go">
+            <a href={DOCS}>Read the docs</a>
+            <a href={REPO} target="_blank" rel="noreferrer">
+              See the code
+            </a>
+          </p>
+        </div>
       </div>
 
       <main>
-        <section className="wrap two">
-          <div className="intro">
-            <h2>You already know how to write this</h2>
-            <p>
-              A page is an async function that reads what it needs. No loader, no fetch from the browser, no API in
-              between. The database never leaves the server.
-            </p>
-          </div>
-          <Code file="app/products/[id]/page.tsx" note="stays on the server">
-            {PAGE}
-          </Code>
-          <div className="intro">
-            <p>
-              The button does run in the browser, so it says so on its first line. That line is the whole difference,
-              and it’s where the yellow comes from.
-            </p>
-          </div>
-          <Code file="app/products/[id]/add-to-cart.tsx" note={<em>sent to the browser</em>}>
-            {BUTTON}
-          </Code>
+        <section className="wide">
+          <h2>
+            One project for the whole app. <span>The server code sits beside the page that needs it.</span>
+          </h2>
+          <Framework />
+          <p className="under">
+            It’s React Server Components on Vite. If you know the Next.js App Router, you already know the folders.{' '}
+            <a href={`${DOCS}/installation`}>Start without the admin</a>
+          </p>
         </section>
 
-        <section className="wrap build">
-          <div className="intro">
-            <h2>The build says what each page costs</h2>
-            <p>
-              Every route is rendered while you build. If one can’t be stored, the line under it says why. If one would
-              leave a visitor looking at a blank screen, the build stops and tells you the fix.
-            </p>
-            <p>
-              <a href={`${DOCS}/guides/static-generation`}>How pages are stored</a>
-            </p>
-          </div>
-          <figure className="terminal" aria-label="Build output">
-            <p>$ vite build</p>
-            <ol>
-              {ROUTES.map((route) => (
-                <li key={route.url} className={MARKS[route.mark]}>
-                  <span aria-label={MARKS[route.mark]}>{route.mark}</span>
-                  <span>{route.url}</span>
-                  <span>{route.size}</span>
-                  {route.note && <small>{route.note}</small>}
-                </li>
-              ))}
-            </ol>
-          </figure>
+        <section className="wide">
+          <h2>
+            Agents make mistakes. <span>These don’t get past the build.</span>
+          </h2>
+          <Guards />
+          <ul className="briefed">
+            <li>
+              <h3>It knows the rules</h3>
+              <p>
+                Every project has an <code>AGENTS.md</code> with the patterns to follow, including a test with every
+                change.
+              </p>
+            </li>
+            <li>
+              <h3>It can look things up</h3>
+              <p>
+                An <a href={`${DOCS}/guides/mcp`}>MCP server</a> gives it the guides for your version, and what your
+                last build did with each page.
+              </p>
+            </li>
+            <li>
+              <h3>It can prove it works</h3>
+              <p>
+                <code>bun run check</code> runs the types, the linter and <a href={`${DOCS}/guides/testing`}>tests</a>{' '}
+                against the built app, permissions included.
+              </p>
+            </li>
+          </ul>
         </section>
 
-        <section className="press">
-          <div className="wrap">
-            <div className="intro">
-              <h2>Press, for the admin side</h2>
-              <p>
-                Describe a table once and get its list, search, filters, forms and exports. Sign-in, roles, teams and
-                uploads are there too. It’s shadcn components in your own app, over your own database.
-              </p>
-              <p>
-                <a href={`${DOCS}/press`}>Read about Press</a>
-              </p>
-            </div>
-            <Code file="admin/resources/products.ts">{RESOURCE}</Code>
-            <figure className="shot">
-              <img
-                src={products}
-                width="1800"
-                height="1125"
-                loading="lazy"
-                alt="The products list: search, two filters, sortable columns, an export button and paging"
-              />
+        <section className="wide">
+          <h2>
+            The admin comes with it, and it’s called Press.{' '}
+            <span>One short file is a whole screen. Click a line to take it out.</span>
+          </h2>
+          <Resource />
+          <p className="under">
+            That’s less for an agent to write, and less for you to review. The forms come from the Zod schema in the
+            same file. Press New product and leave something out to see it.{' '}
+            <a href={`${DOCS}/press/tables`}>Everything a table can do</a>
+          </p>
+        </section>
+
+        <section className="wide both">
+          <div>
+            <h2>
+              The site and the admin are one app. <span>Change a price and the shop has it.</span>
+            </h2>
+            <p>
+              There’s no second project to deploy and no API to keep in step. Your public pages read the same database
+              the admin writes to, and you can build them however you like.
+            </p>
+          </div>
+          <div className="pile">
+            <img
+              src={shop}
+              width="1800"
+              height="1125"
+              loading="lazy"
+              alt="The sample shop’s front page, with a desk, a lamp and a coffee jug"
+            />
+            <img
+              src={products}
+              width="1800"
+              height="1125"
+              loading="lazy"
+              alt="The admin’s products list, with search, filters and paging"
+            />
+          </div>
+        </section>
+
+        <section className="wide kit">
+          <h2>
+            The parts you’d have built first. <span>They’re in your project, as code you can change.</span>
+          </h2>
+          <div className="parts">
+            <figure className="tall">
               <figcaption>
-                The screen that file draws; it’s shortened here. Get the whole app with{' '}
-                <code>bun create rsc-kit@latest my-admin --press</code>
+                <h3>Forms with photos, sections and rules</h3>
+                <p>A field can be required only when another one is on.</p>
               </figcaption>
+              <img src={form} width="1800" height="1125" loading="lazy" alt="The form for a new product" />
+            </figure>
+            <figure>
+              <figcaption>
+                <h3>Sign-in, with Better Auth</h3>
+                <p>Add passkeys, two steps or a provider when you need them.</p>
+              </figcaption>
+              <img src={login} width="900" height="640" loading="lazy" alt="The sign-in page" />
+            </figure>
+            <figure>
+              <figcaption>
+                <h3>Roles in one function</h3>
+                <p>It’s asked before every page, save, delete and action.</p>
+              </figcaption>
+              <Code file="src/admin/roles.ts">{ROLES}</Code>
             </figure>
           </div>
+          <p className="under">
+            The database is SQLite with Drizzle, with migrations and sample data. The components are shadcn/ui.
+          </p>
         </section>
 
-        <section className="wrap bench">
-          <div className="intro">
-            <h2>Fast where it should be, and not everywhere</h2>
-            <p>
-              A page that’s the same for everyone is a file, and nothing here serves it faster. A page rendered for each
-              visitor is another matter: TanStack Start is quicker at that, because Server Components render twice.
-            </p>
-            <p>
-              Fifty rows, one M1 laptop, all on Node, version 0.71.{' '}
-              <a href={`${REPO}/tree/main/bench`} target="_blank" rel="noreferrer">
-                Run it yourself
-              </a>
-            </p>
-          </div>
+        <section className="wide bench">
+          <h2>
+            Faster than Next.js <span>on both pages we measured.</span>
+          </h2>
           <div className="tables">
             <Results title="The same page for everyone" rows={SAME_FOR_ALL} />
             <Results title="With a greeting for each visitor" rows={PER_VISITOR} />
           </div>
+          <p className="under">
+            TanStack Start is quicker on the second one, because Server Components render twice. Fifty rows on one M1
+            laptop, all on Node, version 0.71.{' '}
+            <a href={`${REPO}/tree/main/bench`} target="_blank" rel="noreferrer">
+              Run it yourself
+            </a>
+          </p>
         </section>
 
-        <section className="wall">
-          <div className="wrap">
-            <div className="panel">
-              <h2>Also in the building</h2>
-              <dl>
-                {REST.map(([name, href, text]) => (
-                  <div key={name}>
-                    <dt>
-                      <a href={`${DOCS}/${href}`}>{name}</a>
-                    </dt>
-                    <dd>{text}</dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          </div>
+        <section className="wide rest">
+          <h2>
+            And the rest of the framework. <span>All of it documented, for you and your agent.</span>
+          </h2>
+          <dl>
+            {REST.map(([name, href, text]) => (
+              <div key={name}>
+                <dt>
+                  <a href={`${DOCS}/${href}`}>{name}</a>
+                </dt>
+                <dd>{text}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
-      </main>
 
-      <Footer>
-        <div className="status">
-          <h2>It’s version {__RSC_KIT_VERSION__}, and it still changes.</h2>
-          <p>
-            Minor versions can break things, and the{' '}
+        <section className="wide last">
+          <h2>What will you have it build?</h2>
+          <Start />
+          <p className="under">
+            It’s version {__RSC_KIT_VERSION__}, and minor versions can still break things. The{' '}
             <a href={`${REPO}/releases`} target="_blank" rel="noreferrer">
               release notes
             </a>{' '}
-            say how. Next.js has the bigger ecosystem and the longer record. If you need those more than a light page,
-            use Next.js.
+            say how.
           </p>
-        </div>
-      </Footer>
+        </section>
+      </main>
+
+      <Footer />
     </>
   )
 }

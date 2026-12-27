@@ -1,15 +1,15 @@
-/** Code, coloured while the page is built. Yellow is the browser's: only "use client" gets it. */
+/** Code, coloured while the page is built.  */
 const TOKENS =
-  /(?<client>'use client')|(?<comment>\/\/[^\n]*)|(?<string>'[^'\n]*')|(?<keyword>\b(?:import|from|export|default|async|function|const|return|await)\b(?!:))|(?<tag><\/?[A-Za-z][\w.]*|\/?>)/g
+  /(?<client>'use client')|(?<string>'[^'\n]*')|(?<keyword>\b(?:import|from|export|default|async|function|const|return|await)\b(?!:))/g
 
-export function Code({ file, note, children }: { file: string; note?: React.ReactNode; children: string }) {
+function Line({ text }: { text: string }) {
   const parts: React.ReactNode[] = []
   let last = 0
 
-  for (const match of children.matchAll(TOKENS)) {
-    const kind = Object.entries(match.groups ?? {}).find(([, text]) => text !== undefined)?.[0]
+  for (const match of text.matchAll(TOKENS)) {
+    const kind = Object.entries(match.groups ?? {}).find(([, found]) => found !== undefined)?.[0]
 
-    parts.push(children.slice(last, match.index))
+    parts.push(text.slice(last, match.index))
     parts.push(
       <span key={match.index} className={`t-${kind}`}>
         {match[0]}
@@ -19,6 +19,26 @@ export function Code({ file, note, children }: { file: string; note?: React.Reac
   }
 
   return (
+    <>
+      {parts}
+      {text.slice(last)}
+    </>
+  )
+}
+
+export function Code({
+  file,
+  note,
+  marked,
+  children,
+}: {
+  file: string
+  note?: string
+  /** The lines to run the marker over. */
+  marked?: RegExp
+  children: string
+}) {
+  return (
     <figure className="code">
       <figcaption>
         <span>{file}</span>
@@ -26,8 +46,12 @@ export function Code({ file, note, children }: { file: string; note?: React.Reac
       </figcaption>
       <pre>
         <code>
-          {parts}
-          {children.slice(last)}
+          {children.split('\n').map((line, i) => (
+            <span key={i} className={marked?.test(line) ? 'line js' : 'line'}>
+              <Line text={line} />
+              {'\n'}
+            </span>
+          ))}
         </code>
       </pre>
     </figure>

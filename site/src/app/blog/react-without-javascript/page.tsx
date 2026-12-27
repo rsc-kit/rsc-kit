@@ -80,7 +80,7 @@ function Results({ caption, rows }: { caption: string; rows: [string, string, st
 export default function Post() {
   return (
     <>
-      <div className="dusk">
+      <div className="top">
         <Masthead />
       </div>
 

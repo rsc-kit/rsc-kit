@@ -1,7 +1,7 @@
 export const DOCS = 'https://docs.rsc-kit.dev'
 export const REPO = 'https://github.com/rsc-kit/rsc-kit'
 
-/** Four windows, one lit. */
+/** A page in four parts, one of them the browser’s. */
 export function Mark() {
   return (
     <svg className="mark" viewBox="0 0 20 20" aria-hidden="true">
@@ -15,7 +15,7 @@ export function Mark() {
 
 export function Masthead() {
   return (
-    <header className="masthead wrap">
+    <header className="masthead wide">
       <a className="wordmark" href="/">
         <Mark />
         rsc-kit
@@ -37,7 +37,7 @@ export function Masthead() {
 export function Footer({ children }: { children?: React.ReactNode }) {
   return (
     <footer className="foot">
-      <div className="wrap">
+      <div className="wide">
         {children}
         <div className="links">
           <a className="wordmark" href="/">

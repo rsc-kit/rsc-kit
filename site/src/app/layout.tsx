@@ -20,10 +20,10 @@ export const metadata: Metadata = {
   metadataBase: 'https://rsc-kit.dev',
   title: 'rsc-kit',
   description:
-    'React Server Components on Vite. Pages arrive as HTML, and only the components you mark run in the browser.',
+    'A React framework for building with AI agents. Start from a working admin, site, database and sign-in, and a build that catches mistakes.',
   openGraph: {
     title: 'rsc-kit',
-    description: 'JavaScript only where you turn it on. React Server Components on Vite.',
+    description: 'The React framework built for AI agents, with an admin panel ready to use.',
     type: 'website',
   },
   twitter: { card: 'summary_large_image' },
@@ -33,12 +33,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
-        <meta name="color-scheme" content="light" />
-        <meta name="theme-color" content="#1c4a50" />
+        <meta name="color-scheme" content="dark" />
+        <meta name="theme-color" content="#120d07" />
         {[mona, commit].map((href) => (
           <link key={href} rel="preload" href={href} as="font" type="font/woff2" crossOrigin="anonymous" />
         ))}
-        <style>{FACES}</style>
+        {/* As HTML: React escapes the quotes in text, and a browser doesn’t unescape them in a style. */}
+        <style dangerouslySetInnerHTML={{ __html: FACES }} />
       </head>
       <body>{children}</body>
     </html>

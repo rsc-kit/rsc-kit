@@ -213,6 +213,22 @@ stored answer is kept for the bare URL alone. A route that reads the query off
 `request.url` is not stored at all; the build output says
 `reads the request — url` and what to await.
 
+## An app with no pages
+
+An app can be `route.ts` files alone, with no page and no layout. Start one
+with [`--api`](/installation/#an-api-with-no-pages):
+
+```sh
+bun create rsc-kit@latest my-api --api
+```
+
+Everything on this page works the same. The build leaves out what only a page
+needs: no React runtime for the browser is written, and the server carries no
+React DOM. A URL nothing answers is a plain `404`.
+
+Add a `page.tsx` and a `layout.tsx` whenever you want a page. The dev server
+picks up the first one without a restart, and the next build serves both.
+
 ## A route that streams
 
 `events()` turns an async generator into server-sent events. Each `yield` is a

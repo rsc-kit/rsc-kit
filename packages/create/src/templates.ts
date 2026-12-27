@@ -4,6 +4,7 @@
 // each other — the compiler changes vite.config, Tailwind changes it and the
 // layout — and a template directory would need one copy per combination.
 
+import { apiPlaces, apiTests } from './api.js'
 import type { Host, Options } from './options.js'
 import { ADMIN_EMAIL, pressDependencies, pressScripts, pressTest } from './press.js'
 import { databaseDependencies, databaseScripts, hasDatabase, variableLines, variables } from './database.js'
@@ -232,7 +233,7 @@ export function packageJson(o: Options): string {
 
     Object.assign(deps, press.deps)
     Object.assign(dev, press.dev)
-  } else {
+  } else if (!o.api) {
     // The welcome page's display face, imported by its welcome.css. Delete the
     // page and this goes with it.
     deps['@fontsource/instrument-serif'] = '^5.3.0'
@@ -300,6 +301,8 @@ export function viteConfig(o: Options): string {
     // A service worker: the app survives a reload with no network. Off
     // unless asked for, because it outlives the code that installed it.
     ...(o.pwa ? ['offline: true'] : []),
+    // The document at /openapi.json, derived from the routes and their schemas.
+    ...(o.api ? ['openapi: true'] : []),
     // The policy, composed per page: a hash for each inline script a stored
     // page carries, a nonce where a response streams. Extend it for a
     // third-party script: contentSecurityPolicy: { extend: { 'script-src': '...' } }.
@@ -482,10 +485,17 @@ import assert from 'node:assert/strict'`
     assert.match(await res.text(), /${o.name}/)`
       : `    expect(res.status).toBe(200)
     expect(await res.text()).toContain('${o.name}')`
+  const what = o.api ? 'route' : 'page'
+  const home = `  test('serves the home page', async () => {
+    const res = await app.fetch('/')
+
+${ok}
+  })
+`
   const missing =
     o.host === 'node'
-      ? `    assert.equal((await app.fetch('/no-such-page')).status, 404)`
-      : `    expect((await app.fetch('/no-such-page')).status).toBe(404)`
+      ? `    assert.equal((await app.fetch('/no-such-${what}')).status, 404)`
+      : `    expect((await app.fetch('/no-such-${what}')).status).toBe(404)`
 
   const press = o.press ? pressTest(o) : { imports: '', setup: '', tests: '' }
 
@@ -504,11 +514,7 @@ ${setup}(async () => {
 }${o.host === 'node' ? '' : ', 120_000'})
 
 describe('the app', () => {
-  test('serves the home page', async () => {
-    const res = await app.fetch('/')
-
-${ok}
-  })
+${o.api ? apiTests(o) : home}
 
   test('answers a url that matches nothing with a 404', async () => {
 ${missing}
@@ -1658,46 +1664,8 @@ export function mcp(o?: Options): string {
   )
 }
 
-export function readme(o: Options): string {
-  const pm = o.host === 'node' ? 'npm run' : 'bun run'
-  const runtime = o.host === 'worker' ? 'Cloudflare Workers' : o.host === 'node' ? 'Node' : 'Bun'
-
-  // A Worker is deployed rather than started, and only Bun compiles.
-  const serve =
-    o.host === 'worker'
-      ? `${pm} preview     # wrangler dev, on workerd\n${pm} deploy      # nitro deploy --prebuilt`
-      : `${pm} start       # serve on http://localhost:${PORT}`
-
-  const compile =
-    o.host === 'bun'
-      ? `\n\n\`${pm} compile\` builds and then puts the whole application into
-\`dist/app\` — engine, pages and assets, with Bun's runtime inside it. Run it
-directly:
-
-\`\`\`sh
-./dist/app
-\`\`\`
-
-It builds first, so the binary is never a version behind your source. Frozen
-pages stay outside it: a binary has no filesystem to read them from, so it
-renders those live.`
-      : ''
-
-  return `# ${o.name}
-
-React Server Components, served by ${runtime}.
-
-\`\`\`sh
-${pm} dev         # vite — serves from source, no build step
-${pm} build       # bundles, then freezes every page it can
-${serve}
-\`\`\`
-
-There is no server file here. \`vite.config.ts\` names a Nitro preset and the
-server is built around your route tree, into \`.output/\` — changing where this
-deploys is changing that one string.${compile}
-
-Freezing is part of \`build\`: it renders every page it can and stores the
+/** What the README says about an app with pages. */
+const pageGuide = (o: Options): string => `Freezing is part of \`build\`: it renders every page it can and stores the
 result, so those pages are read off disk instead of rendered per visitor.
 There is no switch to turn it off for the app; a page that must render per
 request says \`await connection()\`, and the build names any page it could
@@ -1716,7 +1684,67 @@ A directory with a \`page.tsx\` is a route, so \`${o.sourceDir}/app/about/page.t
 \`middleware.ts\` runs before anything at or below it renders; its default export is one
 check or a list of them, run in order and stopping at the first refusal.
 
-${dataSection(o, pm)}\`.rsc-kit/\` is the build's: the route types that make \`href\` checkable, and
+`
+
+/** And about an api. */
+const apiGuide = (o: Options): string => `Freezing is part of \`build\`: it calls every \`GET\` that reads nothing from
+the request and stores the answer, so it is read off disk instead of worked
+out per caller. One that must run each time says \`await connection()\`.
+
+The OpenAPI document is at \`/openapi.json\`, derived from the routes and their
+schemas.
+
+## Where things go
+
+${apiPlaces(o)}${dataReadme(o)}
+A directory with a \`route.ts\` is a url, so \`${o.sourceDir}/app/api/orders/route.ts\`
+is \`/api/orders\` with nothing to register. \`[id]\` is a parameter, and
+\`middleware.ts\` runs before anything at or below it.
+
+A \`page.tsx\` makes a page the day you want one, with a \`layout.tsx\` beside the
+first: https://docs.rsc-kit.dev/guides/routing/
+
+`
+
+export function readme(o: Options): string {
+  const pm = o.host === 'node' ? 'npm run' : 'bun run'
+  const what = o.api ? 'route' : 'page'
+  const runtime = o.host === 'worker' ? 'Cloudflare Workers' : o.host === 'node' ? 'Node' : 'Bun'
+
+  // A Worker is deployed rather than started, and only Bun compiles.
+  const serve =
+    o.host === 'worker'
+      ? `${pm} preview     # wrangler dev, on workerd\n${pm} deploy      # nitro deploy --prebuilt`
+      : `${pm} start       # serve on http://localhost:${PORT}`
+
+  const compile =
+    o.host === 'bun'
+      ? `\n\n\`${pm} compile\` builds and then puts the whole application into
+\`dist/app\` — engine, routes and assets, with Bun's runtime inside it. Run it
+directly:
+
+\`\`\`sh
+./dist/app
+\`\`\`
+
+It builds first, so the binary is never a version behind your source.`
+      : ''
+
+  return `# ${o.name}
+
+${o.api ? `An api built with rsc-kit, served by ${runtime}.` : `React Server Components, served by ${runtime}.`}
+
+\`\`\`sh
+${pm} dev         # vite — serves from source, no build step
+${pm} build       # bundles, then freezes every ${what} it can
+${serve}
+\`\`\`
+
+There is no server file here. \`vite.config.ts\` names a Nitro preset and the
+server is built around your routes, into \`.output/\` — changing where this
+deploys is changing that one string.${compile}
+
+${o.api ? apiGuide(o) : pageGuide(o)}${dataSection(o, pm)}\`.rsc-kit/\` is the build's: the route types that make \`href\` checkable, and
 the ambient declarations. Rewritten every build, and gitignored.
 
 Docs: https://docs.rsc-kit.dev

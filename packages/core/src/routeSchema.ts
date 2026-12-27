@@ -164,7 +164,7 @@ export class SearchParamsError extends Error {
   public readonly errors: Record<string, string[]>
 
   constructor(errors: Record<string, string[]>) {
-    super('The query string is not valid for this page.')
+    super('The query string is not valid.')
     this.name = 'SearchParamsError'
     this.errors = errors
     ;(this as unknown as Record<symbol, boolean>)[MARK] = true

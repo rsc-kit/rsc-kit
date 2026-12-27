@@ -3131,6 +3131,8 @@ function renderRouteTypes(manifest: RouteManifest): string {
   // Its `params` schema is recorded the same way, for PageProps<'/posts/[slug]'>.
   const search = new Map<string, string>()
   const params = new Map<string, string>()
+  // And its `pageInfo`, for what usePageInfo() returns.
+  const infos = new Map<string, string>()
   const seen = new Set<string>()
   const imports: string[] = []
 
@@ -3139,7 +3141,12 @@ function renderRouteTypes(manifest: RouteManifest): string {
     pattern: string,
     target: string,
     file: string | undefined,
-    schemas: readonly (readonly ['searchParams' | 'params' | 'body', Map<string, string>, string, string])[],
+    schemas: readonly (readonly [
+      'searchParams' | 'params' | 'body' | 'pageInfo',
+      Map<string, string>,
+      string,
+      string,
+    ])[],
   ) => {
     const module = JSON.stringify(target.startsWith('.') ? target : './' + target)
 
@@ -3172,6 +3179,7 @@ function renderRouteTypes(manifest: RouteManifest): string {
     record(pattern, target, components.get(route.component)?.absPath, [
       ['searchParams', search, 'search', 'SearchExportOf'],
       ['params', params, 'params', 'ParamsExportOf'],
+      ['pageInfo', infos, 'info', 'PageInfoExportOf'],
     ])
   }
 
@@ -3259,6 +3267,9 @@ function renderRouteTypes(manifest: RouteManifest): string {
     '    params: {',
     ...[...params].sort().map(([pattern, type]) => '      ' + JSON.stringify(pattern) + ': ' + type),
     '    }',
+    '    pageInfo: {',
+    ...[...infos].sort().map(([pattern, type]) => '      ' + JSON.stringify(pattern) + ': ' + type),
+    '    }',
     // Each url a layout answers for, with the names of the slots it is handed.
     '    layouts: {',
     ...[...layoutSlots].sort().map(
@@ -3333,7 +3344,7 @@ function renderRouteTypes(manifest: RouteManifest): string {
  * `export *`. Unreadable is a 'maybe' too - the import costs a line, leaving
  * out a schema loses its type.
  */
-function schemaExport(file: string, name: 'searchParams' | 'params' | 'body'): 'yes' | 'maybe' | 'no' {
+function schemaExport(file: string, name: 'searchParams' | 'params' | 'body' | 'pageInfo'): 'yes' | 'maybe' | 'no' {
   let source: string
 
   try {
@@ -4192,6 +4203,7 @@ const READ_BY_NAME = [
   'params',
   'searchParams',
   'refreshOn',
+  'pageInfo',
   ...API_METHODS,
 ]
 
@@ -4311,12 +4323,14 @@ function urlSchemaExports(absPath: string): {
   params: boolean
   searchParams: boolean
   refreshOn: boolean
+  pageInfo: boolean
 } {
   const src = readFileSync(absPath, 'utf-8')
 
   return {
     params: /export\s+const\s+params\s*[=:]/.test(src),
     searchParams: /export\s+const\s+searchParams\s*[=:]/.test(src),
+    pageInfo: exportedNames(absPath).has('pageInfo'),
     // What the page itself refreshes on, beside its url schemas: a change to
     // one of its names refreshes the page, as refresh('page') does.
     //
@@ -4568,13 +4582,14 @@ function generateEntryRsc(withCommands = false): string {
 
     const urlSchemas = urlSchemaExports(c.absPath)
 
-    if (urlSchemas.params || urlSchemas.searchParams || urlSchemas.refreshOn) {
+    if (urlSchemas.params || urlSchemas.searchParams || urlSchemas.refreshOn || urlSchemas.pageInfo) {
       imports.push(`import * as ${c.alias}_schema from ${JSON.stringify(c.absPath)}`)
 
       const fields = [
         urlSchemas.params ? `params: ${c.alias}_schema.params` : null,
         urlSchemas.searchParams ? `searchParams: ${c.alias}_schema.searchParams` : null,
         urlSchemas.refreshOn ? `refreshOn: ${c.alias}_schema.refreshOn` : null,
+        urlSchemas.pageInfo ? `pageInfo: ${c.alias}_schema.pageInfo` : null,
       ].filter(Boolean)
 
       schemaEntries.push(`  ${JSON.stringify(c.name)}: { ${fields.join(', ')} },`)
@@ -4692,7 +4707,7 @@ const WEB_MANIFEST: { href: string; themeColor?: string } | null = ${JSON.string
       : null,
   )}
 
-const urlSchemas: Record<string, { params?: any; searchParams?: any; refreshOn?: any }> = {
+const urlSchemas: Record<string, { params?: any; searchParams?: any; refreshOn?: any; pageInfo?: any }> = {
 ${schemaEntries.join('\n')}
 }
 
@@ -5358,8 +5373,14 @@ function buildElement(
   // everything under it. A port lost the one-time secret in a modal that
   // way. With the provider at every level the three trees agree.
   const rendered = pathname === undefined ? pageKey || null : pathname
-  const withPathname = (node: unknown): unknown =>
-    bootstrap ? createElement(PathnameProvider, { value: rendered }, node) : node
+  //
+  // It carries the page's pageInfo too, and the innermost one is the page's
+  // own - see PathnameProvider.
+  const info = urlSchemas[component]?.pageInfo
+  const withPathname = (node: unknown, page: boolean): unknown =>
+    bootstrap
+      ? createElement(PathnameProvider, { value: rendered, ...(info ? { info } : {}), ...(page ? { page } : {}) }, node)
+      : node
 
   // Awaitable rather than spread. Spread, a page reads its slug synchronously
   // and renders to completion during the probe — producing a page about an
@@ -5498,7 +5519,7 @@ function buildElement(
     // one — otherwise every page would drag React in for a seam nothing can
     // use, and no page could ever be JS-free.
     if (bootstrap) {
-      element = createElement(SegmentBoundary, { depth: i + 1, pageKey }, withPathname(element))
+      element = createElement(SegmentBoundary, { depth: i + 1, pageKey }, withPathname(element, i === layouts.length - 1))
     }
 
     // Its own segments' params and those above it, awaitable as a page's
@@ -5514,7 +5535,7 @@ function buildElement(
   }
 
   // And outside the boundaries, for the root layout, which is above them all.
-  return withPathname(element)
+  return withPathname(element, from >= layouts.length)
 }
 
 // Resolve route metadata into React elements. React 19 hoists <title>/<meta>
@@ -8152,6 +8173,29 @@ function validateErrorBoundaries(): string[] {
   return wrong
 }
 
+/**
+ * Every `pageInfo` the server could not read: on a "use client" page, whose
+ * exports reach the server as references, or on a file that is not the page
+ * the url names. Each would leave usePageInfo() answering {} without a word.
+ */
+function misplacedPageInfo(): string[] {
+  const wrong: string[] = []
+
+  for (const c of components.values()) {
+    if (!exportedNames(c.absPath).has('pageInfo')) continue
+
+    const file = relative(projectRoot, c.absPath)
+
+    if (!c.name.endsWith('/page') || slotOf(c.name)) {
+      wrong.push(`  ${file}: only a page's is read. Export it from the page.tsx files it is about.`)
+    } else if (topLevel(c.absPath).body.some((node) => node.directive === 'use client')) {
+      wrong.push(`  ${file}: a "use client" page cannot hand it to the server. Move the client part to its own file.`)
+    }
+  }
+
+  return wrong
+}
+
 // ── Plugin ───────────────────────────────────────────────────────────────────
 
 /** Names of plugins that transform JSX and must run after rsc() has split it. */
@@ -9976,6 +10020,10 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
             'handed a reset() callback to call, neither of which a server component can do.',
         )
       }
+
+      const noInfo = misplacedPageInfo()
+
+      if (noInfo.length) throw new Error('[rsc-kit] pageInfo cannot be read here.\n\n' + noInfo.join('\n'))
 
       // Before the entries, because the app's own source imports these and the
       // module graph is walked as soon as this hook returns.

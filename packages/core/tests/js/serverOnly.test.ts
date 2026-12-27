@@ -108,6 +108,7 @@ describe('what a client component may import', () => {
     'Link',
     'navigate',
     'router',
+    'usePageInfo',
     'usePathname',
     'useSearchParams',
     'useLinkStatus',

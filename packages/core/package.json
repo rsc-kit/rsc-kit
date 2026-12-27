@@ -64,6 +64,10 @@
       "types": "./dist/js/usePathname.d.ts",
       "default": "./dist/js/usePathname.js"
     },
+    "./usePageInfo": {
+      "types": "./dist/js/usePageInfo.d.ts",
+      "default": "./dist/js/usePageInfo.js"
+    },
     "./useNonce": {
       "types": "./dist/js/useNonce.d.ts",
       "default": "./dist/js/useNonce.js"

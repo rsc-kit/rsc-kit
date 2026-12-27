@@ -133,11 +133,8 @@ let onPrerender: ((tree: ReactNode, key: string, segmentDepth: number) => void) 
  * as fresh. Thirty seconds covers leaving a form to check something and coming
  * straight back, which is the case this exists for.
  */
-let revealWithin = 30_000
+const REVEAL_WITHIN_MS = 30_000
 
-export function setRevealWindow(ms: number): void {
-  revealWithin = ms
-}
 let flightDeserializer: Deserializer | null = null
 let callServerFn: CallServerFn | null = null
 let activeController: AbortController | null = null
@@ -622,13 +619,6 @@ export function retentionKey(url: string, interceptSlot: string | null): string 
   }
 
   return retentionKeyFor(path, interceptSlot)
-}
-
-export function getCallServer(): CallServerFn {
-  if (!callServerFn) {
-    throw new Error('A server action was called before the page hydrated.')
-  }
-  return callServerFn
 }
 
 function fetchRscPayload(
@@ -1239,7 +1229,7 @@ async function go(
     (!askingForThisPage && !interceptSlot && interceptedOver === null && interceptedAtDepth === null)
 
   // Unbounded for the back button, bounded for a link.
-  if (mayReveal && onRestore?.(activityKey, opts?.restore ? undefined : revealWithin)) {
+  if (mayReveal && onRestore?.(activityKey, opts?.restore ? undefined : REVEAL_WITHIN_MS)) {
     // A restored tree carries its own slot contents, so the flag only has to
     // reflect whether what is now showing is an intercepted view.
     if (!interceptSlot) {
@@ -1791,7 +1781,7 @@ export function prefetch(url: string, cacheForMs?: number, intent = false): void
   // Nor a page still held behind this one, which a navigation would reveal
   // rather than fetch: the page just left, whose link is on every page,
   // was one wasted payload per navigation.
-  if (!matchIntercept(url) && isHeldPage?.(retentionKey(url, null), revealWithin)) return
+  if (!matchIntercept(url) && isHeldPage?.(retentionKey(url, null), REVEAL_WITHIN_MS)) return
 
   // Nor anything, once this page is known to be the previous build: the
   // next navigation is a document load, and a payload it would not use is

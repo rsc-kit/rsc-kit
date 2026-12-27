@@ -346,9 +346,6 @@ export interface Cookies {
   delete(name: string, options?: CookieOptions): void
 }
 
-/** Kept for the name it had when it could only read. */
-export type ReadonlyCookies = Cookies
-
 /**
  * The response being built, while it can still be changed.
  *

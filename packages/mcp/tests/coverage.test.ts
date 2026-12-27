@@ -51,9 +51,9 @@ const FACTS: Fact[] = [
     guide: /A middleware hands nothing to the route below it/,
   },
   {
-    fact: 'rscKit({ mcp }) offers the route.ts methods and queries that opt in as MCP tools at /mcp, behind their own guards; the address is guarded by src/app/mcp/middleware.ts',
-    recipe: /Opt-in, one by one[\s\S]*Guard the\s+address too, in src\/app\/mcp\/middleware\.ts/,
-    guide: /Nothing is offered until it says so[\s\S]*Guard the address too/,
+    fact: 'answerTools() in src/app/mcp/route.ts offers the route.ts methods and queries that opt in as MCP tools, behind their own guards; caller and toolCaller() say who is calling, with any auth or none, and show decides what each is offered',
+    recipe: /Opt-in, one by one[\s\S]*answerTools checks no one[\s\S]*NOT a guard/,
+    guide: /Nothing is offered until it says so[\s\S]*`answerTools\(\)` checks no one[\s\S]*`show` is not a guard/,
   },
   {
     fact: 'an MCP tool is marked destructive as a hint: the AI app may run it unasked, so what cannot be undone answers with a link to a page instead',

@@ -92,7 +92,6 @@ export function installedPurge(): Purger | null {
  * Where an edge in front of the app takes its purges: `CDN_PURGE_URL`, the
  * one name. It belongs to neither side: a platform sets it with nothing of
  * this engine's in its code, and this reads it with nothing of a platform's.
- * `RSC_PURGE_URL` and `HOMEPORT_PURGE_URL` were read before, and are not.
  */
 export function purgeUrl(): string | undefined {
   const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env

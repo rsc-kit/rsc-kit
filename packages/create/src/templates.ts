@@ -4,7 +4,7 @@
 // each other — the compiler changes vite.config, Tailwind changes it and the
 // layout — and a template directory would need one copy per combination.
 
-import type { Compiler, Host, Options } from './options.js'
+import type { Host, Options } from './options.js'
 import { ADMIN_EMAIL, pressDependencies, pressScripts, pressTest } from './press.js'
 import { databaseDependencies, databaseScripts, hasDatabase, variableLines, variables } from './database.js'
 
@@ -18,12 +18,8 @@ export interface Paths {
 /**
  * Where this host's build writes.
  *
- * There is no assetsDir or assetsUrl any more. Nitro publishes the browser
- * assets to .output/public and serves them from its own root, so naming a
- * directory or a prefix here would be read and then ignored — the markup asks
- * for the app's path, Nitro answers at its own, and every asset 404s while
- * every page still renders. rscKit() refuses the pair outright rather than
- * letting that happen quietly.
+ * Nitro publishes the browser assets to .output/public and serves them from
+ * its own root, so there is no directory or prefix for them here.
  */
 export function paths(o: Options): Paths {
   return { sourceDir: o.sourceDir }
@@ -359,8 +355,6 @@ export default defineConfig({
 })
 `
 }
-
-export const WRANGLER_FILE = 'wrangler.toml'
 
 export const tsconfig = (o: Options): string =>
   JSON.stringify(

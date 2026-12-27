@@ -356,9 +356,7 @@ the server, read through `process.env`.
 
 The prefix is the whole boundary, so never put a secret behind it.
 `VITE_STRIPE_KEY` is a published key. It is Vite's own prefix and the only
-one: a `PUBLIC_*` variable, the spelling this package once accepted beside
-it, is refused by the build with its name, because the alternative was a
-value that reads as `undefined` in the browser and nowhere else.
+one.
 
 And one line never to write into a `.env`: `NODE_ENV`. Vite sets it itself —
 `development` under `vite`, `production` under `vite build` — and honours a
@@ -485,11 +483,10 @@ fails the **build** — the prerender imports it — instead of the first reques
 in production.
 
 The build writes its declaration files into `.rsc-kit/` at the project root,
-not among your own source. Three of them:
+not among your own source. Two of them:
 
 - `rsc-routes.d.ts` — the routes it found, which is what makes `Link` and
   `redirect()` [typed](/guides/routing#typed-links)
-- `rsc-env.d.ts` — the host global
 - `rsc-engine.d.ts` — the generated bundle
 
 Only what has to be generated is. Anything you can import, you import —

@@ -52,7 +52,6 @@ import type {
   ChoicesAsked,
   Field,
   OfferedChoices,
-  Operation,
   Resource,
   ResourceAction,
   RowAction,

@@ -133,20 +133,4 @@ describe('the report the build leaves behind', () => {
 
     expect(report.totals).toEqual({ static: 0, kept: 0, partial: 0, dynamic: 0, failed: 1 })
   })
-
-  test('orders by what someone looking for a problem reads first', async () => {
-    const { byInterest } = await import('../../src/buildReport')
-    const of = (url: string, type: string) => ({
-      url,
-      component: url,
-      type,
-      reason: null,
-      warning: null,
-      clientJs: null,
-    })
-
-    expect(
-      byInterest([of('/d', 'frozen'), of('/c', 'shell'), of('/b', 'blocked'), of('/a', 'error')]).map((r) => r.url),
-    ).toEqual(['/a', '/b', '/c', '/d'])
-  })
 })

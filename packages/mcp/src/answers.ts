@@ -213,8 +213,7 @@ export function clientImportLines(report: BuildReport): string[] {
       found
         .map(
           (c) =>
-            // A report from before calls was every React package imported; it has only the names.
-            `${c.file} (${!c.calls ? c.packages.join(', ') : `${c.packages.length > 0 ? `${c.packages.join(', ')}: ` : ''}${c.calls.join(', ')}`}${c.from ? `; imported by ${c.from}` : ''})`,
+            `${c.file} (${c.packages.length > 0 ? `${c.packages.join(', ')}: ` : ''}${c.calls.join(', ')}${c.from ? `; imported by ${c.from}` : ''})`,
         )
         .join('; '),
     'The server has none of these, so a render that calls one fails with "... is not a function". A file that only wraps client components wants "use client" - as shadcn ships it. A library export holding a hook the page never renders is fine.',

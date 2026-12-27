@@ -573,7 +573,7 @@ Without .input(), a <form>'s FormData is dropped and input is undefined.
 Middleware gets { ctx, input, args, next }: check ownership of args[0] there.
 A built action is a <form action> as it is - no cast.
 
-The standalone query() is gone: a read is client.query() or open.query(),
+A read is client.query() or open.query(),
 with the same options (client.query(fn, { cache: 'public', maxAge })).
 
 TESTING WHO MAY CALL WHAT: createTestApp() (from '@rsc-kit/core/testing')
@@ -906,7 +906,7 @@ CDN that purges by tag. changed(tag) calls the purge installed with
 installPurge(async ({ tags }) => ...) from @rsc-kit/core/purge, after the
 answer has gone - one hook, any CDN's API; a failure is logged, never fails
 the change. With CDN_PURGE_URL set it is cdnPurge() with nothing to install;
-CDN_PURGE_URL is the ONLY name read (RSC_PURGE_URL and HOMEPORT_PURGE_URL no longer are; homeportPurge() is now cdnPurge(), no alias). The host also keeps the page itself - ISR on every host.
+CDN_PURGE_URL is the ONLY name read. The host also keeps the page itself - ISR on every host.
 vite build RENDERS a revalidate page (Next-style ISR; printed with ↻, type kept in build-report.json) into a copy the
 host serves from the FIRST request (X-RSC-Kit: cached, Age counted from the build) until revalidate passes or a
 cache() tag it read changes; a [slug] page only for the urls generateStaticParams lists, the rest on first visit; a
@@ -1551,9 +1551,8 @@ once. A site on several domains sets it per tenant in app/[domain]/layout.tsx:
 generateMetadata returns { metadataBase: \`https:\${hostUrl(domain, '/')}\` }.
 
 Use the structured objects: openGraph and twitter are typed, an image can be
-{ url, width, height, alt }, and it is the shape a Next app already has. A flat
-'og:title' or 'twitter:card' key at the top level was removed and throws an
-error naming the key; a tag with no field of its own goes under other. og: renders as property=, twitter: as name= -
+{ url, width, height, alt }, and it is the shape a Next app already has. A tag
+with no field of its own goes under other. og: renders as property=, twitter: as name= -
 what each scraper reads.
 
 alternates: { canonical, languages: { en, fr, 'x-default' } } renders
@@ -2671,31 +2670,45 @@ Full guide: read_guide({ slug: 'openapi' }).`,
   {
     topic: 'ai-tools',
     summary:
-      'Offering the app to AI apps over MCP - rscKit({ mcp }) answers /mcp with the route.ts methods and queries that opt in, as tools',
+      'Offering the app to AI apps over MCP - answerTools() in src/app/mcp/route.ts offers the route.ts methods and queries that opt in, as tools; the app says who is calling',
     body: `Do NOT hand-write an MCP server, tool list or tool schemas for things the app
-already answers. bun add @modelcontextprotocol/server, then rscKit({ mcp: true })
-in vite.config.ts: /mcp serves the tools. Opt-in, one by one:
+already answers. bun add @modelcontextprotocol/server, then:
+  // src/app/mcp/route.ts
+  import { answerTools } from '@rsc-kit/core/mcp'
+  export const POST = (request: Request) => answerTools(request)
+Opt-in, one by one:
   // route.ts, beside its handlers    (import type { McpRoute } from '@rsc-kit/core/mcp')
   export const mcp = { GET: { description: 'Search the products by name' } } satisfies McpRoute
   // a query
   client.input(schema).query(handler, { mcp: { description: '…' } })
-Per tool: description (REQUIRED - the AI chooses by it), name, title, annotations.
+Per tool: description (REQUIRED - the AI chooses by it), name, title, annotations, show.
 Default names: GET /api/products/[id] -> get_products_by_id; a query -> its export name.
 Input is the schemas already there (.describe() each field); params, searchParams
 and body are merged flat. Prefer an api route; a query only for a simple lookup.
 Server actions are NOT offered: for a write, offer an api route, and share the work
 with the form's action through one plain function both call. A query with .args() cannot be a tool. Query files must be in the source dir.
-Option: { path, name, version, instructions }.
+answerTools(request, { caller, name, version, instructions }).
 
 A call is a request to the app with the caller's headers: the route's middleware.ts,
 schemas and rate limit apply, and a query runs its client's steps. readOnlyHint
 and destructiveHint are HINTS: the AI app may run a DELETE without asking anyone.
 For what cannot be undone, offer a GET that changes nothing and answers with a
-link to a page of the app where the signed-in person presses the button. Guard the
-address too, in src/app/mcp/middleware.ts (a Bearer key: refuse(msg, undefined,
-{ status: 401 })). OAuth sign-in needs an authorization server, which rsc-kit does
-not include (Better Auth's MCP plugin is one); set WWW-Authenticate with
-responseHeaders() before refusing. No description, a duplicate name or nothing
+link to a page of the app where the signed-in person presses the button.
+
+WHO IS CALLING: answerTools checks no one - no auth provider is built in. Check the
+request in the /mcp route with the app's OWN auth, then pass { caller: { id } }.
+In a tool, await toolCaller<{ id: string }>() is that value, null everywhere else.
+Read it FIRST in the app's currentUser(), before the session, so every guard works
+for both. No check at all = public tools; guarded ones still refuse.
+- API key: look it up, 401 when unknown, else answerTools(request, { caller: user }).
+- Better Auth (@better-auth/mcp): POST = requireMcpAuth(auth, (request, claims) =>
+  answerTools(request, { caller: { id: claims.sub } }), { resource }), plus
+  src/app/.well-known/[...path]/route.ts with GET = (r) => auth.handler(r).
+  getSession() is null for an OAuth access token: that is what caller is for.
+show: async () => boolean on a tool = offered to this caller or not, asked per
+request; not offered is neither listed nor callable. NOT a guard: the route keeps
+its middleware.ts, since it is also reached at its own address.
+No description, a duplicate name or nothing
 offered fails the build. Works on Bun, Node and Workers; nothing kept between calls.
 
 Full guide: read_guide({ slug: 'ai-tools' }).`,
@@ -2798,8 +2811,7 @@ server with nothing set (the server sets it from the build's mode before the
 app loads), so its .default('development') is only a dev server's or a
 script's. A server variable never reaches the browser;
 a browser-readable one MUST start with VITE_ and is read from import.meta.env
-(Vite's own prefix and the only one - a PUBLIC_* variable, once accepted
-beside it, fails the build by name). Commit .env.example, not .env.
+(Vite's own prefix and the only one). Commit .env.example, not .env.
 
 In dev, saving a .env file restarts the server with the new values, VITE_* and
 process.env both: never tell anyone to restart it by hand. A variable set in

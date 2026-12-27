@@ -56,7 +56,14 @@ import {
 import { MANIFEST_PATH, manifestWarning, webManifest } from './webManifest.js'
 import { ASSET_BASE, allAppAssets, assetFile, appAssets, headTags, shareImageUrls, typeOf } from './appAssets.js'
 import { reactCacheImports } from './reactCache.js'
-import { clientEntries, clientScanPlugin, engineClientEntries, opensUseServer, serverModules } from './clientEntries.js'
+import {
+  clientEntries,
+  clientScanPlugin,
+  engineClientEntries,
+  modulesSaying,
+  opensUseServer,
+  serverModules,
+} from './clientEntries.js'
 import { serverImportsOfClientPackages } from './clientImports.js'
 import { automaticSitemap, METADATA_ROUTES, ROOT_FILES, rootFileType } from './metadataRoutes.js'
 import { ownHosts } from './hostRouting.js'
@@ -192,30 +199,6 @@ export interface RscKitOptions {
         security?: Record<string, string[]>[]
         components?: Record<string, unknown>
         tags?: { name: string; description?: string }[]
-      }
-  /**
-   * The app's api routes and queries as tools an AI app can call, at `/mcp`
-   * (the Model Context Protocol).
-   *
-   * Only what says so is offered: a route.ts with `export const mcp = { GET:
-   * { description: '…' } }`, a query with `.query(handler, { mcp: {
-   * description: '…' } })`. Its input is the schemas it already has, and a
-   * call runs behind the same middleware.ts, rate limit and client steps as
-   * any other caller's, with the headers the AI app sent.
-   *
-   * Guard the address itself with `src/app/mcp/middleware.ts`. Needs
-   * `@modelcontextprotocol/server` installed.
-   */
-  mcp?:
-    | boolean
-    | {
-        /** Where it answers. Default `/mcp`. */
-        path?: string
-        /** What the server calls itself. Default the package.json's name. */
-        name?: string
-        version?: string
-        /** Told to the AI once, about the tools as a whole. */
-        instructions?: string
       }
   /**
    * Unroll named imports from a barrel package on the server, in development.
@@ -636,8 +619,6 @@ let devLockDir: string | undefined
 /** Resolved from RscKitOptions.openapi; null when off. */
 let openapi: { path: string; document: Record<string, unknown> } | null = null
 
-/** Resolved from RscKitOptions.mcp; null when off. */
-let mcp: { path: string; name?: string; version?: string; instructions?: string } | null = null
 let foundAssets: AppAssets = {
   favicon: null,
   icons: [],
@@ -685,15 +666,6 @@ const PACKAGE_NAME: string = (() => {
 
 function thisDir(): string {
   return dirname(fileURLToPath(import.meta.url))
-}
-
-/** The `.ts` files under a folder, at any depth. */
-function tsFilesUnder(dir: string): string[] {
-  if (!existsSync(dir)) return []
-
-  return readdirSync(dir, { recursive: true, encoding: 'utf-8' })
-    .filter((f) => f.endsWith('.ts'))
-    .map((f) => join(dir, f))
 }
 
 /**
@@ -801,36 +773,6 @@ export function subdomainProblem(
   return null
 }
 
-/**
- * Options a host driving the build from outside once passed, and what an app
- * still passing one does now. Refused by name in resolvePaths.
- */
-const REMOVED_OPTIONS: Record<string, string> = {
-  interceptManifestFile: 'remove it. Intercepted routes are found by the build, from the (.) folders under app/.',
-  routeConfig:
-    'remove it. A page that needs the request says so with `await connection()`, and a guard is a middleware.ts beside the page.',
-  packageAlias:
-    "remove it and install @rsc-kit/core, which resolves by its own name. For another name, use Vite's resolve.alias.",
-  devOrigin: 'remove it. `vite dev` serves the whole app.',
-  staticPayloads:
-    "remove it. output: 'export' writes each page's payload as index.rsc and builds the client to ask for it.",
-  ...Object.fromEntries(
-    [
-      'hotFile',
-      'hostCall',
-      'devFallback',
-      'backendPaths',
-      'hostGlobal',
-      'hostActions',
-      'hostStandings',
-      'hostManifest',
-    ].map((key) => [
-      key,
-      'remove it. rsc-kit is JavaScript only: call your API from a server component, an action or a route.ts.',
-    ]),
-  ),
-}
-
 function resolvePaths(options: RscKitOptions): void {
   projectRoot = resolve(options.projectRoot || process.env.RSC_PROJECT_ROOT || process.cwd())
   sourceDir = resolve(options.sourceDir || join(projectRoot, 'src'))
@@ -845,42 +787,6 @@ function resolvePaths(options: RscKitOptions): void {
   // Generated entries live under the (in-project) out dir so module resolution
   // can walk up to the project's node_modules (@vitejs/plugin-rsc, react, ...).
   genDir = join(outDir, '.gen')
-
-  // Not a migration guard — those are not worth carrying in a pre-release.
-  // This is the silent-failure guard the rest of this file is written to be.
-  //
-  // Nitro publishes the assets and serves them from its own root. A prefix set
-  // here would be emitted into the markup and answered by nobody: every asset
-  // 404s while every page still renders, so the app arrives unstyled, never
-  // hydrates, and logs nothing anywhere. Vite does not typecheck a config, so
-  // removing the option from the type is not enough to stop it.
-  //
-  // There is deliberately no check for `nitro`. It is gone from the type, and
-  // a config still passing `nitro: true` is asking for exactly what it gets.
-  const removed = ['assetsDir', 'assetsUrl'].filter((key) => (options as Record<string, unknown>)[key] !== undefined)
-
-  if (removed.length > 0) {
-    throw new Error(
-      `[rsc-kit] ${removed.join(' and ')} ${removed.length === 1 ? 'is' : 'are'} no longer an option.\n\n` +
-        'Nitro publishes the browser assets to .output/public and serves them from its own\n' +
-        'root, so there is no prefix to set. That directory is the deployment — point nginx\n' +
-        'or a CDN at it if something other than the app should serve them.',
-    )
-  }
-
-  // The same guard for what a host driving the build from outside used to
-  // pass. Each was read quietly or not at all, so a config still passing one
-  // would build as if it had not - a page that was held back for its route
-  // config is stored, an import by an alias resolves to nothing - and Vite
-  // does not typecheck a config. Each names what to do instead.
-  const gone = Object.keys(REMOVED_OPTIONS).filter((key) => (options as Record<string, unknown>)[key] !== undefined)
-
-  if (gone.length > 0) {
-    throw new Error(
-      `[rsc-kit] ${gone.join(', ')} ${gone.length === 1 ? 'is' : 'are'} no longer an option of rscKit().\n\n` +
-        gone.map((key) => `  ${key}: ${REMOVED_OPTIONS[key]}`).join('\n'),
-    )
-  }
 
   typesDir = join(projectRoot, '.rsc-kit')
   packageDir = resolve(options.packageDir || process.env.RSC_PACKAGE_DIR || thisDir())
@@ -927,12 +833,6 @@ function resolvePaths(options: RscKitOptions): void {
 
         return { path: path || '/openapi.json', document }
       })()
-    : null
-  mcp = options.mcp
-    ? {
-        ...(typeof options.mcp === 'object' ? options.mcp : {}),
-        path: (options.mcp as { path?: string }).path || '/mcp',
-      }
     : null
   inlineStylesheets = options.inlineStylesheets ?? 'auto'
   maxActionBody = options.maxActionBody
@@ -1228,8 +1128,7 @@ function manifestOfRoutes(): RouteManifest {
         : relative(sourceDir, absPath).replace(/\\/g, '/'),
       // A synthesised robots.txt or sitemap.xml runs no guard: it exists to be
       // read by anyone, and a guard on the root would 401 the crawler.
-      // /mcp is guarded like a route the app wrote: by src/app/mcp/middleware.ts.
-      middleware: generated && generated.kind !== 'mcp' ? [] : ancestors(name, 'middleware'),
+      middleware: generated ? [] : ancestors(name, 'middleware'),
       ...(crossOrigin ? { crossOrigin } : {}),
     })),
   }
@@ -1300,11 +1199,6 @@ function warnIfTypesUnreachable(): void {
 function writeBindings(manifest: RouteManifest): void {
   mkdirSync(sourceDir, { recursive: true })
   mkdirSync(typesDir, { recursive: true })
-
-  // Written by an earlier rsc-kit for the rpc() global, which is gone: left
-  // behind, it would go on declaring a function nothing installs.
-  rmSync(join(typesDir, 'rsc-env.d.ts'), { force: true })
-  rmSync(join(typesDir, 'rsc-env.d.ts.map'), { force: true })
 
   // The urls this build found, so a link to a page that does not exist fails
   // the typecheck instead of the browser.
@@ -2364,8 +2258,8 @@ export interface AuditedAction {
 }
 
 /** Fail the build for a rate limit or an MCP tool that would do nothing, rather than find out from a visitor. */
-function checkApiRoutes(engine: unknown): void {
-  ;(engine as { checkApiRoutes?: () => void } | null)?.checkApiRoutes?.()
+async function checkApiRoutes(engine: unknown): Promise<void> {
+  await (engine as { checkApiRoutes?: () => Promise<void> } | null)?.checkApiRoutes?.()
 }
 
 async function auditActions(engine: unknown, known: KnownAction[]): Promise<AuditedAction[]> {
@@ -2696,8 +2590,6 @@ async function prerenderBundles(
     for (const line of row.extra) console.log(line)
   }
 
-  const count = (type: string) => results.filter((r) => r.type === type).length
-
   // The actions, after the routes. Who may call each is a mark on the loaded
   // function, so the bundle is asked; the answer is the one fact about an
   // action nothing else in the app states. Thrown once the report is written.
@@ -2802,7 +2694,7 @@ ${legend(counted)}
 
   if (undeclared) throw undeclared
 
-  checkApiRoutes(engine)
+  await checkApiRoutes(engine)
 
   if (failed > 0) {
     throw new Error(
@@ -3658,7 +3550,7 @@ const apiRoutes = new Map<
     absPath: string
     methods: string[]
     /** Synthesised from a convention file beside the root layout - see metadataRoutes. */
-    generated?: { kind: MetadataRouteKind | 'openapi' | 'mcp'; file: string }
+    generated?: { kind: MetadataRouteKind | 'openapi'; file: string }
     crossOrigin?: true
   }
 >()
@@ -3684,44 +3576,29 @@ function registerOpenApiRoutes(): void {
   apiRoutes.set(name, { name, absPath: OPENAPI_ROUTE_ID, methods: ['GET'], generated: { kind: 'openapi', file: '' } })
 }
 
-const MCP_ROUTE_ID = 'virtual:rsc-kit/mcp'
+const TOOLS_MODULE_ID = 'virtual:rsc-kit/tools'
 const MCP_PACKAGE = '@modelcontextprotocol/server'
 
-/**
- * /mcp, when asked for. POST only: the protocol's own answer to a GET on a
- * server that keeps no stream open is a 405, which the engine gives.
- */
-function registerMcpRoute(): void {
-  if (!mcp) return
+/** Whether the app answers AI apps. In development it may start to at any save. */
+const offersTools = (): boolean => devServer || modulesSaying(sourceDir, /\banswerTools\b/).length > 0
 
-  const name = `app${mcp.path.replace(/\/$/, '')}/route`
-
-  if (apiRoutes.has(name)) {
-    throw new Error(
-      `[rsc-kit] ${mcp.path} is answered by ${apiRoutes.get(name)!.absPath} and by rscKit({ mcp }). Move one.`,
-    )
-  }
-
-  try {
-    createRequire(join(projectRoot, 'package.json')).resolve(MCP_PACKAGE)
-  } catch {
-    throw new Error(
-      `[rsc-kit] rscKit({ mcp }) needs ${MCP_PACKAGE}, which is not installed. Add it to the project: bun add ${MCP_PACKAGE}`,
-    )
-  }
-
-  apiRoutes.set(name, { name, absPath: MCP_ROUTE_ID, methods: ['POST'], generated: { kind: 'mcp', file: '' } })
-}
-
-/** The module behind the synthesised /mcp route. */
-function mcpPlugin(): Plugin {
+/** The table behind answerTools(): every route.ts and query that could be a tool. */
+function toolsPlugin(): Plugin {
   return {
-    name: 'rsc-kit:mcp',
+    name: 'rsc-kit:tools',
     resolveId(id) {
-      if (id === MCP_ROUTE_ID) return '\0' + id
+      if (id === TOOLS_MODULE_ID) return '\0' + id
     },
     load(id) {
-      if (id !== '\0' + MCP_ROUTE_ID || !mcp) return
+      if (id !== '\0' + TOOLS_MODULE_ID) return
+
+      try {
+        createRequire(join(projectRoot, 'package.json')).resolve(MCP_PACKAGE)
+      } catch {
+        throw new Error(
+          `[rsc-kit] answerTools() needs ${MCP_PACKAGE}, which is not installed. Add it to the project: bun add ${MCP_PACKAGE}`,
+        )
+      }
 
       const routes = [...apiRoutes.values()].filter((r) => !r.generated)
       // In a build, only the modules that could offer one: importing the rest
@@ -3737,16 +3614,15 @@ function mcpPlugin(): Plugin {
         version?: string
       }
       const info = {
-        name: mcp.name ?? own.name ?? 'app',
-        version: mcp.version ?? own.version ?? '0.0.0',
-        ...(mcp.instructions ? { instructions: mcp.instructions } : {}),
+        name: own.name ?? 'app',
+        version: own.version ?? '0.0.0',
       }
 
       return [
         ...routes.map((r, i) => `import * as __r${i} from ${JSON.stringify(r.absPath)}`),
         ...modules.map((file, i) => `import * as __m${i} from ${JSON.stringify(file)}`),
         `import { createMcpHandler, McpServer } from ${JSON.stringify(MCP_PACKAGE)}`,
-        `import { mcpEndpoint } from ${JSON.stringify(join(packageDir, 'mcp'))}`,
+        `import { toolTable } from ${JSON.stringify(join(packageDir, 'mcp'))}`,
         'const routes = [',
         ...routes.map(
           (r, i) =>
@@ -3756,12 +3632,7 @@ function mcpPlugin(): Plugin {
         'const modules = [',
         ...modules.map((file, i) => `  { file: ${shown(file)}, module: __m${i} },`),
         ']',
-        `const endpoint = mcpEndpoint({ createMcpHandler, McpServer }, ${JSON.stringify(info)}, routes, modules)`,
-        // Asked by the build, not run as this loads: one tool that cannot be
-        // offered must not keep a whole app from starting.
-        'export const checkTools = () => endpoint.check()',
-        'export const takesDispatch = true',
-        'export const POST = (request, { dispatch }) => endpoint.answer(request, dispatch)',
+        `export const table = toolTable({ createMcpHandler, McpServer }, ${JSON.stringify(info)}, routes, modules)`,
         '',
       ].join('\n')
     },
@@ -4748,6 +4619,15 @@ import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyE
 import { notFoundDigest, isNotFoundSignal, recordNotFound } from ${JSON.stringify(join(packageDir, 'notFound'))}
 import { noteRequestRead, notePageProps, urlOf } from ${JSON.stringify(join(packageDir, 'request'))}
 import { redirectDigest } from ${JSON.stringify(join(packageDir, 'redirectDigest'))}
+${
+  offersTools()
+    ? `import { asCall } from ${JSON.stringify(join(packageDir, 'toolCall'))}
+
+const TOOLS = Symbol.for('@rsc-kit/core.tools')
+globalThis[TOOLS] = () => import('virtual:rsc-kit/tools')
+`
+    : ''
+}
 import { cancelledByConsumer } from ${JSON.stringify(join(packageDir, 'js/fallbackReport'))}
 import { withoutPayloadKey } from ${JSON.stringify(join(packageDir, 'js/payloadKey'))}
 import { cachingOf, finishCacheable, keptBodyOf } from ${JSON.stringify(join(packageDir, 'pageCache'))}
@@ -4944,15 +4824,13 @@ export async function handleApiRoute(
       return parseSearchParams(mod.searchParams, new URL(urlOf(request)).searchParams)
     }),
     body: hasBody(method) ? lazily(() => parseBody(mod.body, request)) : undefined,
-    // The engine's own /mcp, which answers by asking the app's other routes.
-    ...(mod.takesDispatch === true ? { dispatch } : {}),
   }
 
   if (mod.searchParams) noteRequestRead('searchParams')
 
   let answer
   try {
-    answer = await handler(request, input)
+    answer = ${offersTools() ? '(await asCall({ dispatch }, () => handler(request, input)))' : 'await handler(request, input)'}
   } catch (error) {
     // A refusal raised by one of the thenables above surfaces here, because the
     // handler awaited it and did not catch it. Anything else is the route's own
@@ -5134,12 +5012,12 @@ export async function probeActions(ids: string[]): Promise<Record<string, 'passe
 }
 
 /** Throws for a rate limit that limits nothing or an MCP tool that cannot be offered, naming the file. Asked by the build. */
-export function checkApiRoutes(): void {
+export async function checkApiRoutes(): Promise<void> {
   for (const [name, mod] of Object.entries(apiRoutes)) {
     checkRouteLimit(name, mod)
-
-    if (mod.takesDispatch === true) mod.checkTools?.()
   }
+
+  ${offersTools() ? '(await globalThis[TOOLS]()).table.check()' : ''}
 }
 
 export async function auditActions(ids: string[]): Promise<{ id: string; client: boolean; query: boolean; standing: string; input: boolean; args: boolean; target: string | null }[]> {
@@ -5980,21 +5858,9 @@ async function renderTree(
 
       // other is flattened in beside the named keys, because it is a place to put
       // meta tags rather than a meta tag by that name. A key at the top level
-      // still renders, except the flat share-card spellings, which were
-      // removed: dropped in silence, a page would lose its card and nothing
-      // would say so, so it is refused by name instead.
+      // still renders as the tag it names.
       const structured = new Set(['title', 'description', 'robots', 'metadataBase', 'alternates', 'openGraph', 'twitter', 'icons', 'appleWebApp', 'other'])
       const named = Object.entries(md).filter(([k]) => !structured.has(k))
-      const flat = named.find(([k]) => /^(og|twitter):/.test(k))
-
-      if (flat) {
-        const [group, field] = flat[0].split(':')
-
-        throw new Error(
-          "metadata['" + flat[0] + "'] was removed. Write it as " + (group === 'og' ? 'openGraph' : 'twitter') +
-            ': { … } (the ' + field + " field), or keep the tag as it is under other: { '" + flat[0] + "': … }.",
-        )
-      }
       const extra = Object.entries((md.other ?? {}) as Record<string, unknown>)
 
       for (const [k, v] of [...named, ...extra]) {
@@ -8386,40 +8252,6 @@ export function retireServiceWorker(clientDir: string): boolean {
 }
 
 /**
- * A read of import.meta.env.PUBLIC_*, refused by name.
- *
- * PUBLIC_ was a client prefix beside VITE_ until 0.22. Dropped silently, a
- * read of one would compile to undefined - in the browser, for a pixel id or
- * an api url, with nothing said anywhere - so the build names each file that
- * still reads one and the variable to rename, and stops. Server code reading
- * process.env.PUBLIC_* is untouched: that is an ordinary server variable.
- */
-export function publicPrefixReads(code: string): string[] {
-  return [...new Set([...code.matchAll(/\bimport\.meta\.env\.(PUBLIC_[A-Za-z0-9_]+)/g)].map((m) => m[1]))]
-}
-
-function publicPrefixRefused(): Plugin {
-  return {
-    name: 'rsc-kit:public-prefix',
-    enforce: 'pre',
-    transform(code, id) {
-      if (id.includes('/node_modules/') || !code.includes('import.meta.env.PUBLIC_')) return
-
-      const names = publicPrefixReads(code)
-
-      if (names.length === 0) return
-
-      this.error(
-        `${id.split('?')[0]} reads ${names.map((n) => `import.meta.env.${n}`).join(', ')}. ` +
-          'Only VITE_ variables reach the browser now; rename ' +
-          names.map((n) => `${n} to VITE_${n.slice('PUBLIC_'.length)}`).join(', ') +
-          ' in the code and in your .env files.',
-      )
-    },
-  }
-}
-
-/**
  * A section whose section() name is not its file's.
  *
  * A section is found by its file: `orders.section.tsx` is the one
@@ -9595,58 +9427,6 @@ function nodeEnvSetIn(mode: string, envDir?: string | false): string | null {
 }
 
 /**
- * The PUBLIC_ variables an app still sets, and where each one is set.
- *
- * PUBLIC_ was a client prefix beside VITE_ until 0.22. An app that sets one
- * expects it in the browser, and most read it through a validated env object
- * rather than import.meta.env, so no source scan sees the read: in the
- * browser the value was simply gone, and a required one threw from the
- * validator on the first page that imported it. The variables themselves are
- * the signal. Same files, same order and same directories as nodeEnvSetIn;
- * a name only in the process environment is reported as such.
- */
-export function publicVariablesSet(
-  mode: string,
-  envDir?: string | false,
-  environment: Record<string, string | undefined> = process.env,
-): { name: string; where: string }[] {
-  const files = ['.env', '.env.local', `.env.${mode}`, `.env.${mode}.local`]
-  const found = new Map<string, string>()
-  const dirs = [...new Set([projectRoot, envDir || projectRoot])].filter((dir): dir is string => !!dir)
-
-  for (const dir of dirs)
-    for (const file of files) {
-      const path = join(dir, file)
-
-      if (!existsSync(path)) continue
-
-      readFileSync(path, 'utf-8')
-        .split('\n')
-        .forEach((line, at) => {
-          const name = /^\s*(?:export\s+)?(PUBLIC_[A-Za-z0-9_]+)\s*=/.exec(line)?.[1]
-
-          if (name) found.set(name, `${path}:${at + 1}`)
-        })
-    }
-
-  for (const name of Object.keys(environment)) {
-    if (name.startsWith('PUBLIC_') && !found.has(name)) found.set(name, 'the environment')
-  }
-
-  return [...found].map(([name, where]) => ({ name, where }))
-}
-
-function refusePublicVariables(set: { name: string; where: string }[]): string {
-  return (
-    '[rsc-kit] Only VITE_ variables reach the browser; PUBLIC_ stopped being a client prefix in 0.22. ' +
-    'These are still set, and would be undefined in the browser:\n\n' +
-    set.map(({ name, where }) => `  ${name} (${where}) -> VITE_${name.slice('PUBLIC_'.length)}`).join('\n') +
-    "\n\nRename each where it is set and where it is read - an env schema's clientPrefix and client " +
-    'keys included.'
-  )
-}
-
-/**
  * A build with no Nitro has no server. rscKit() hands its server handler to
  * Nitro (`serverHandler: false` below), so without nitro() the build finishes,
  * writes bundles and a route table, and there is nothing to run them: no
@@ -10152,7 +9932,6 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       discover(appDir)
       registerMetadataRoutes(appDir)
       registerOpenApiRoutes()
-      registerMcpRoute()
 
       // A file in public/ answered in place of the app's own - an empty
       // favicon.ico or robots.txt left by a template. Once per message: this hook runs
@@ -10350,8 +10129,6 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
           rollupOptions: { checks: { pluginTimings: false } },
         },
         // What reaches the browser: Vite's own VITE_ prefix, and only that.
-        // PUBLIC_ was accepted beside it until 0.22; a read of one is now
-        // refused by name (publicPrefixRefused) rather than left undefined.
         // A config that set its own prefixes keeps them; Vite merges.
         envPrefix: ['VITE_'],
         environments: {
@@ -10712,7 +10489,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
 
         if (undeclared) throw undeclared
 
-        checkApiRoutes(engine)
+        await checkApiRoutes(engine)
 
         return
       }
@@ -10902,10 +10679,6 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // old to say". Not by an export, which has no origin to answer for it.
         const markerFile = join(manifestDir, 'edge.json')
 
-        // v1's marker, from a build before this one: an edge reading it
-        // would ask for endpoints that are no longer here.
-        rmSync(join(manifestDir, 'ppr.json'), { force: true })
-
         if (output !== 'export' && marker) {
           writeFileSync(markerFile, JSON.stringify(marker, null, 2) + '\n')
         } else {
@@ -10948,13 +10721,6 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       if (config.plugins.some((plugin) => plugin.name?.startsWith('@tailwindcss/vite'))) {
         for (const warning of tailwindSourceWarnings(sourceDir, appDir, projectRoot)) config.logger.warn(warning)
       }
-
-      // Named before anything is bundled, in development and in a build: a
-      // PUBLIC_ variable is one the app expects in the browser, and it would
-      // arrive there as undefined. See publicVariablesSet.
-      const publicSet = publicVariablesSet(config.mode, config.envDir)
-
-      if (publicSet.length > 0) throw new Error(refusePublicVariables(publicSet))
 
       isWatch = config.build?.watch != null
       resolvedConfig = config
@@ -11030,14 +10796,13 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       clientChunks: (meta) => meta.normalizedId,
       ...actionEncryptionKey(),
     }),
-    publicPrefixRefused(),
     sectionNameRefused(),
     barrelImportsPlugin(),
     ssrModulesPlugin(),
     serverRendererInRsc(),
     metadataRoutesPlugin(),
     openApiPlugin(),
-    mcpPlugin(),
+    toolsPlugin(),
     commandsPlugin(),
     extendableClientReferences(),
     stableComponentNames(),

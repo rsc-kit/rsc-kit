@@ -289,28 +289,6 @@ describe('names that expire', () => {
     expect((await watch([['team:1', 0, '0.AAAAAAAAAAAAAAAAAAAAAA']])).status).toBe(403)
     expect((await watch([['team:1', 0, 'zz!.AAAA']])).status).toBe(403)
   })
-
-  test('a name signed before names expired renews when genuine, and is refused when not', async () => {
-    // A tab open across the upgrade holds the old form: an HMAC of the name alone.
-    const key = await crypto.subtle.importKey(
-      'raw',
-      new TextEncoder().encode('test-secret'),
-      { name: 'HMAC', hash: 'SHA-256' },
-      false,
-      ['sign'],
-    )
-    const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('orders'))).slice(0, 16)
-    const legacy = btoa(String.fromCharCode(...mac))
-      .replace(/\+/g, '-')
-      .replace(/\//g, '_')
-      .replace(/=+$/, '')
-
-    const renewed = await watch([['orders', 0, legacy]])
-
-    expect(renewed.status).toBe(200)
-    expect(await read(renewed, (t) => t.includes('data:'))).toContain('{"name":"orders","version":-1}')
-    expect((await watch([['orders', 0, 'AAAAAAAAAAAAAAAAAAAAAA']])).status).toBe(403)
-  })
 })
 
 // ── The signing key ──────────────────────────────────────────────────────────

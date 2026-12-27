@@ -3,7 +3,7 @@
 // no device, silently - which is what writing these by hand gets wrong.
 
 import { describe, expect, test } from 'bun:test'
-import { isAppleSplash, splashMedia, unknownSplashes } from '../../src/appleSplash'
+import { isAppleSplash, splashMedia } from '../../src/appleSplash'
 
 describe("a launch screen's media query", () => {
   test('an iPhone, portrait and landscape', () => {
@@ -32,11 +32,5 @@ describe("a launch screen's media query", () => {
     expect(splashMedia('apple-splash-1000x2000.png')).toBeNull()
     expect(splashMedia('apple-icon.png')).toBeNull()
     expect(isAppleSplash('apple-splash-1179x2556.webp')).toBe(false)
-  })
-
-  test('the unmatched are named, the rest are not', () => {
-    expect(unknownSplashes(['apple-splash-1179x2556.png', 'apple-splash-1000x2000.png', 'icon.png'])).toEqual([
-      'apple-splash-1000x2000.png',
-    ])
   })
 })

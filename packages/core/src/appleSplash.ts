@@ -82,8 +82,3 @@ export function splashMedia(file: string): string | null {
     ` and (-webkit-device-pixel-ratio: ${screen.ratio}) and (orientation: ${landscape ? 'landscape' : 'portrait'})`
   )
 }
-
-/** The launch screens whose size matches no device, for the build to name. */
-export function unknownSplashes(files: string[]): string[] {
-  return files.filter((file) => isAppleSplash(file) && splashMedia(file) === null)
-}

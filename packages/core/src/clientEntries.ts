@@ -46,12 +46,17 @@ export function serverModules(sourceDir: string): string[] {
   return modulesWith(sourceDir, SERVER)
 }
 
+/** The app's modules that say a word anywhere, for a feature whose code is built only when it is used. */
+export function modulesSaying(sourceDir: string, word: RegExp): string[] {
+  return modulesWith(sourceDir, word, (file) => readFileSync(file, 'utf-8'))
+}
+
 /** Whether a module's source opens with "use server". */
 export function opensUseServer(source: string): boolean {
   return SERVER.test(source.slice(0, 2048))
 }
 
-function modulesWith(sourceDir: string, directive: RegExp): string[] {
+function modulesWith(sourceDir: string, directive: RegExp, read = head): string[] {
   const found: string[] = []
 
   const walk = (dir: string): void => {
@@ -76,7 +81,7 @@ function modulesWith(sourceDir: string, directive: RegExp): string[] {
 
       if (!SOURCE.test(entry.name) || entry.name.endsWith('.d.ts')) continue
 
-      const source = head(path)
+      const source = read(path)
 
       if (source !== null && directive.test(source)) found.push(path)
     }

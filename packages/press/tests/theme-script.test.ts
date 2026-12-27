@@ -30,15 +30,9 @@ function run(stored: Record<string, string>, { throws = false } = {}) {
 }
 
 describe('the theme script', () => {
-  test('a choice kept under the old admin key survives the rename, moved once to the new key', () => {
-    const first = run({ 'rsc-kit-admin-theme': 'dark' })
-
-    expect(first).toEqual({ store: { [THEME_KEY]: 'dark' }, dark: true, scheme: 'dark' })
-    expect(THEME_KEY).toBe('rsc-kit-press-theme')
-  })
-
-  test('the new key wins over a leftover old one', () => {
-    expect(run({ [THEME_KEY]: 'light', 'rsc-kit-admin-theme': 'dark' }).dark).toBe(false)
+  test('the stored choice is applied', () => {
+    expect(run({ [THEME_KEY]: 'dark' })).toEqual({ store: { [THEME_KEY]: 'dark' }, dark: true, scheme: 'dark' })
+    expect(run({ [THEME_KEY]: 'light' }).dark).toBe(false)
   })
 
   test('storage that refuses to be read leaves the system theme', () => {

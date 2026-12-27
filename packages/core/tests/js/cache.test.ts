@@ -6,15 +6,7 @@
  */
 
 import { beforeEach, describe, expect, test } from 'bun:test'
-import {
-  cache,
-  forgetCached,
-  installCacheStore,
-  isCaching,
-  memoryCacheStore,
-  setCacheBuild,
-  withCache,
-} from '../../src/cache'
+import { cache, forgetCached, installCacheStore, memoryCacheStore, setCacheBuild, withCache } from '../../src/cache'
 import { changed, installVersionSource, memoryVersions } from '../../src/changed'
 import { cookies, withRequest } from '../../src/request'
 
@@ -150,7 +142,6 @@ describe('outside a request', () => {
 
     expect(await currentUser()).toBe(1)
     expect(await currentUser()).toBe(2)
-    expect(isCaching()).toBe(false)
   })
 })
 

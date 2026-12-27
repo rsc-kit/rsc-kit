@@ -2836,6 +2836,11 @@ In dev, saving a .env file restarts the server with the new values, VITE_* and
 process.env both: never tell anyone to restart it by hand. A variable set in
 the shell wins over the file.
 
+A missing variable does not stop the dev server. Pages answer 500, the terminal
+says "[rsc-kit] src/instrumentation.ts did not load: <the error>", and saving a
+fix, in the code or in .env, tries again. A build fails, and a built server
+exits with code 1.
+
 CLIENT COMPONENTS DO NOT IMPORT src/env.ts. A "use client" file (or a lib file
 one imports) reads import.meta.env.VITE_X directly, typed from env.ts's client
 list by the ImportMetaEnv above: no vite-env.d.ts beside it. Always a string

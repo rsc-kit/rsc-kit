@@ -35,6 +35,13 @@ import './env'
 `src/env.ts` refuses at import, so a missing variable is the server's failure
 at startup rather than a visitor's, three calls later.
 
+What happens then depends on where it runs:
+
+- **`vite build`** fails.
+- **A built server** says why and exits with code 1.
+- **The dev server** keeps running. The terminal names what is missing, and
+  saving a fix, in the code or in `.env`, tries again without a restart.
+
 The build prerenders pages, so it runs this file too. A build machine without
 the server's variables sets `SKIP_ENV_VALIDATION=1`, which the generated
 schema honours. The server that runs the build still validates at startup.

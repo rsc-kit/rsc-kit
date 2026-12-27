@@ -91,6 +91,11 @@ const FACTS: Fact[] = [
     guide: /saving `\.env`[\s\S]*restarts the server with the new values/,
   },
   {
+    fact: 'an instrumentation.ts that does not load leaves the dev server running and saving a fix tries again; a build fails and a built server exits with code 1',
+    recipe: /does not stop the dev server[\s\S]*saving a\s+fix, in the code or in \.env, tries again/,
+    guide: /\*\*The dev server\*\* keeps running[\s\S]*tries again without a restart/,
+  },
+  {
     fact: 'every action is declared guarded (.use()) or public (.public()): any other export of a "use server" module fails the build, warns in dev and answers 404; a backend action is a guard or #[PublicAction] / rsckit.Public',
     recipe: /EVERY ACTION IS DECLARED: guarded/,
     guide: /A plain `async function`, or an action from a client that said neither, fails\s+the build/,

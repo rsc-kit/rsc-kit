@@ -1476,6 +1476,104 @@ describe('the profile page', () => {
     expect((await signIn(setup, 'ada@press.test', 'new-horse')).outcome).toEqual({ to: setup.path })
   })
 
+  describe('where they are signed in', () => {
+    const devicesAt = async (setup: ReturnType<typeof setUp>, cookie: string) => {
+      const found = (await visit(
+        `${setup.path}/profile`,
+        () =>
+          outcomeOf(async () => {
+            const drawn = (await body(
+              (setup.panel.Profile as (props: unknown) => ReactElement)({}),
+              'ProfileBody',
+            )) as ReactElement<{ children: ReactElement<ProfileProps> }>
+
+            return drawn.props.children.props.devices?.list
+          }),
+        cookie,
+      )) as { value: NonNullable<ProfileProps['devices']>['list'] }
+
+      return found.value
+    }
+
+    test('lists this browser first, and no token', async () => {
+      const setup = setUp({ profile: true, twoFactor: false })
+      const cookie = await registered(setup)
+
+      await signIn(setup, 'ada@press.test', PASSWORD)
+
+      const list = await devicesAt(setup, cookie)
+      const { internalAdapter } = await setup.auth.$context
+      const kept = await internalAdapter.listSessions(
+        (await internalAdapter.findUserByEmail('ada@press.test'))!.user.id,
+      )
+
+      expect(list.map(({ current }) => current)).toEqual([true, false])
+      expect(list[0]!.name).toBe(english.unknownDevice)
+      expect(kept).toHaveLength(2)
+      for (const { token } of kept) expect(JSON.stringify(list)).not.toContain(token)
+    })
+
+    test('is there for one who signed in long ago, whom auth.api.listSessions refuses', async () => {
+      const setup = setUp({ profile: true, twoFactor: false })
+      const cookie = await registered(setup)
+      const { adapter } = await setup.auth.$context
+
+      await adapter.updateMany({
+        model: 'session',
+        where: [],
+        update: { createdAt: new Date(Date.now() - 3 * 86_400_000) },
+      })
+
+      expect(await devicesAt(setup, cookie)).toHaveLength(1)
+    })
+
+    test('signs out one, then all the others, and stays in here', async () => {
+      const setup = setUp({ profile: true, twoFactor: false })
+      const cookie = await registered(setup)
+      const [phone, tablet, desk] = await Promise.all(
+        [1, 2, 3].map(async () => jar((await signIn(setup, 'ada@press.test', PASSWORD)).cookies)),
+      )
+      const theirs = (await devicesAt(setup, phone!)).find((device) => device.current)!
+
+      expect((await posted(() => actions.signOutDevice(setup.path, theirs.id), cookie)).outcome).toEqual({
+        to: `${setup.path}/profile`,
+      })
+      expect(await page(setup, phone)).not.toHaveProperty('value')
+      expect(await page(setup, tablet)).toHaveProperty('value')
+
+      expect((await posted(() => actions.signOutOtherDevices(setup.path), cookie)).outcome).toEqual({
+        to: `${setup.path}/profile`,
+      })
+      expect(await page(setup, tablet)).not.toHaveProperty('value')
+      expect(await page(setup, desk)).not.toHaveProperty('value')
+      expect(await devicesAt(setup, cookie)).toHaveLength(1)
+    })
+
+    test("never signs out someone else's, nor is it there without the page", async () => {
+      const setup = setUp({ profile: true, twoFactor: false })
+      const ada = await registered(setup)
+      const { cookies } = await posted(() =>
+        actions.registerAccount(
+          setup.login,
+          form({ name: 'Eve', email: 'eve@press.test', password: PASSWORD, confirm: PASSWORD }),
+        ),
+      )
+      const [hers] = await devicesAt(setup, ada)
+
+      await posted(() => actions.signOutDevice(setup.path, hers!.id), jar(cookies))
+      expect(await page(setup, ada)).toHaveProperty('value')
+
+      const without = setUp()
+      const cookie = await registered(without)
+
+      for (const run of [
+        () => actions.signOutDevice(without.path, 'any'),
+        () => actions.signOutOtherDevices(without.path),
+      ])
+        expect((await posted(run, cookie)).outcome).toHaveProperty('refused')
+    })
+  })
+
   test('needs auth, a theme that draws it, and its url', () => {
     const people = defineResource<{ id: number; name: string }>()({
       name: 'profile',

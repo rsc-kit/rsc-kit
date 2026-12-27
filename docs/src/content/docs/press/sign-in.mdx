@@ -147,6 +147,18 @@ export const auth = betterAuth({
 })
 ```
 
+The page also lists **where they are signed in**: each browser and system, such
+as "Chrome on Mac", the day it was last used, and which one they are looking at.
+They can sign out any one of the others, or all of them at once. There is nothing
+to turn on:
+
+- The day is Better Auth's `updatedAt`, which it writes once each
+  `session.updateAge` - a day, unless you set it.
+- With `session.cookieCache` on, a browser signed out stays in until its cache
+  runs out, as with every sign-out made from somewhere else.
+- With no database or secondary storage for sessions there is no list, and the
+  card is not drawn.
+
 ### Only for visitors, or only for the signed in
 
 `panel.guest` and `panel.auth` are guards for a route's `middleware.ts`:

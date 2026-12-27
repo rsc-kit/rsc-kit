@@ -255,6 +255,29 @@ describe('the profile page', () => {
     expect(page).not.toContain(english.changePassword)
   })
 
+  test('offers to sign out the other devices, and never this one', async () => {
+    const here = { id: 'a', name: 'Chrome on Mac', current: true, lastUsed: 'Dec 26, 2026' }
+    const phone = { id: 'b', name: 'Safari on iPhone', current: false, lastUsed: null }
+    const listed = (list: (typeof here | typeof phone)[]) =>
+      html(
+        <Profile
+          user={{ name: 'Ada' }}
+          save={action}
+          email={false}
+          devices={{ list, signOut: async () => null, signOutOthers: async () => null }}
+          messages={english}
+        />,
+      )
+    const both = await listed([here, phone])
+
+    expect(both).toContain(english.thisDevice)
+    expect(both).toContain('Last used Dec 26, 2026')
+    expect(both).toContain('aria-label="Sign out Safari on iPhone"')
+    expect(both).not.toContain('aria-label="Sign out Chrome on Mac"')
+    expect(both).toContain(english.signOutOthers)
+    expect(await listed([here])).not.toContain(english.signOutOthers)
+  })
+
   test('takes a new email and a new password where it may', async () => {
     const page = await draw({ email: true, password: action })
 

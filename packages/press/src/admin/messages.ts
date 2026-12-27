@@ -427,7 +427,7 @@ export const english = {
 
   // The profile page: the signed-in visitor's own name, email and password.
   profile: 'Profile',
-  profileDescription: 'Your name, email and password.',
+  profileDescription: 'Your name, how you sign in and where.',
   profileDetails: 'Your details',
   profileDetailsDescription: 'How you are shown to the people you work with.',
   profileSaved: 'Profile saved.',
@@ -437,6 +437,17 @@ export const english = {
   changePassword: 'Change password',
   changePasswordDescription: 'You stay signed in here, and are signed out everywhere else.',
   passwordChanged: 'Your password was changed.',
+  devices: 'Where you are signed in',
+  devicesDescription: 'Sign out any you do not recognise, then change your password.',
+  device: '{browser} on {system}',
+  /** A sign-in made with something that did not say what it was. */
+  unknownDevice: 'Unknown device',
+  thisDevice: 'This device',
+  lastUsedOn: 'Last used {date}',
+  signOutDevice: 'Sign out {device}',
+  signOutOthers: 'Sign out everywhere else',
+  deviceSignedOut: 'Signed out of that device.',
+  otherDevicesSignedOut: 'Signed out everywhere else.',
 }
 
 /** Every word a panel draws; `english` is the whole set, and what a panel's `messages` are merged over. */

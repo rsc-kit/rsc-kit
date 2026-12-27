@@ -8,7 +8,7 @@ import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import Form from '@rsc-kit/core/form'
 import Link from '@rsc-kit/core/Link'
-import { Fingerprint, KeyRound, Trash2, UserRound } from 'lucide-react'
+import { Fingerprint, KeyRound, MonitorSmartphone, Trash2, UserRound } from 'lucide-react'
 import type {
   PasskeyAnswer,
   PasswordResetProps,
@@ -20,7 +20,7 @@ import type {
   SignUpProps,
   TwoFactorChallengeProps,
 } from '../admin/theme.js'
-import { english } from '../admin/messages.js'
+import { english, format } from '../admin/messages.js'
 import type { Messages } from '../admin/messages.js'
 import { Badge } from './components/ui/badge.js'
 import { Button } from './components/ui/button.js'
@@ -31,7 +31,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSepar
 import { Input } from './components/ui/input.js'
 import { PasswordInput } from './components/ui/password-input.js'
 import { refusedIn } from './messages.js'
-import { told } from './refused.js'
+import { told, useRun } from './refused.js'
 
 type Posted = (form: FormData) => Promise<unknown>
 type ErrorOf = (name: string) => string | undefined
@@ -708,7 +708,7 @@ export function Security({ twoFactor, passkeys, messages }: SecurityProps) {
 }
 
 /** The visitor's own name and email, and their password in a card and a form of its own. */
-export function Profile({ user, save, email, password, messages }: ProfileProps) {
+export function Profile({ user, save, email, password, devices, messages }: ProfileProps) {
   return (
     <div className="grid items-start gap-6 xl:grid-cols-2 xl:*:only:col-span-2">
       <Card>
@@ -743,7 +743,76 @@ export function Profile({ user, save, email, password, messages }: ProfileProps)
         </CardContent>
       </Card>
       {password && <PasswordCard action={password} email={user.email} messages={messages} />}
+      {devices && <DevicesCard devices={devices} messages={messages} />}
     </div>
+  )
+}
+
+function DevicesCard({ devices, messages }: { devices: NonNullable<ProfileProps['devices']>; messages: Messages }) {
+  const [busy, run] = useRun()
+  const others = devices.list.some((device) => !device.current)
+
+  return (
+    <Card className="xl:col-span-2">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <MonitorSmartphone className="size-4" />
+          {messages.devices}
+        </CardTitle>
+        <CardDescription>{messages.devicesDescription}</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <ul className="max-h-96 divide-y overflow-y-auto rounded-md border">
+          {devices.list.map((device) => (
+            <li key={device.id} className="flex min-h-13 items-center justify-between gap-2 px-3 py-2 text-sm">
+              <span className="grid">
+                <span className="font-medium">{device.name}</span>
+                {device.lastUsed && (
+                  <span className="text-xs text-muted-foreground">
+                    {format(messages.lastUsedOn, { date: device.lastUsed })}
+                  </span>
+                )}
+              </span>
+              {device.current ? (
+                <Badge variant="secondary">{messages.thisDevice}</Badge>
+              ) : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  aria-label={format(messages.signOutDevice, { device: device.name })}
+                  onClick={() =>
+                    run(
+                      () => devices.signOut(device.id),
+                      () => {},
+                    )
+                  }
+                >
+                  {messages.signOut}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {others && (
+          <Button
+            type="button"
+            variant="outline"
+            className="w-fit"
+            disabled={busy}
+            onClick={() =>
+              run(
+                () => devices.signOutOthers(),
+                () => {},
+              )
+            }
+          >
+            {messages.signOutOthers}
+          </Button>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 

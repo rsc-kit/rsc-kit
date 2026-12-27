@@ -68,6 +68,17 @@ export interface PasskeyEntry {
   createdAt?: Date | string | null
 }
 
+/** A browser the visitor is signed in on, on the profile page. */
+export interface SignedInDevice {
+  /** Names the sign-in to `devices.signOut`. Never its token, which would sign anyone in. */
+  id: string
+  /** The browser asking. */
+  current: boolean
+  userAgent?: string | null
+  /** When it was last seen: Better Auth writes it once each `session.updateAge`, a day unless set. */
+  lastUsedAt?: Date | string | null
+}
+
 /** How a visitor may say again who they are: what the panel's dialog offers them. */
 export interface IdentityWays {
   /** A code from their authenticator app, or a recovery code: they have two-factor on. */
@@ -123,6 +134,15 @@ export interface WaysIn {
       has(): Maybe<boolean>
       /** The visitor's other sessions are signed out. */
       change(passwords: { current: string; next: string }): Maybe<Done>
+    }
+    /** Where the visitor is signed in. Empty when Better Auth keeps no sessions on the server to list. */
+    devices?: {
+      /** This browser first, then the last used. */
+      list(): Maybe<SignedInDevice[]>
+      /** Sign one of the visitor's own out. One already gone is no error. */
+      signOut(id: string): Maybe<Done>
+      /** All but this one. */
+      signOutOthers(): Maybe<Done>
     }
   }
   /** Asking who they are again, before an action that says confirmIdentity. */

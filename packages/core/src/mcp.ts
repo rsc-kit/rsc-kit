@@ -1,21 +1,21 @@
-// The app's own api routes and queries, as tools an AI app can call.
+// The app's own api routes, queries and actions, as tools an AI app can call.
 //
-// rscKit({ mcp: true }) answers /mcp, and a route.ts or a `.query()` that
-// says so is a tool there: its description is what it says about itself, its
+// rscKit({ mcp: true }) answers /mcp, and a route.ts, a `.query()` or a
+// `.handler()` that says so is a tool there: its description is what it says about itself, its
 // input the schemas it already checks a request with. Nothing is offered
 // that did not ask to be.
 //
 // A call is the request it stands for. A route's tool goes back through the
 // app's own handler with the caller's headers, so the route's middleware.ts,
 // its schemas and its rate limit answer it as they would anyone; a query
-// runs the steps of the client it was built from. There is no second way in,
+// or an action runs the steps of the client it was built from. There is no second way in,
 // and nothing here decides who may do what.
 //
 // The protocol is @modelcontextprotocol/server's, which the app installs. It
 // is handed in by the generated entry, never imported here: an app without
 // this feature does not have the package.
 
-import { actionStanding } from './action.js'
+import { actionStanding, actionTool, isRedirectOnward, type ActionResult } from './action.js'
 import { jsonSchemaOf, type JsonSchema } from './openapi.js'
 import { isQuery, isQueryValidationError, queryInput, queryOptions, queryRefusal } from './query.js'
 import { isRedirectSignal } from './redirectDigest.js'
@@ -24,14 +24,15 @@ import { isRedirectSignal } from './redirectDigest.js'
 export interface McpTool {
   /** What it does and when to use it - what the AI chooses by. */
   description: string
-  /** Its name. Derived when left out: `get_products_by_id` for a route, the export's name for a query. */
+  /** Its name. Derived when left out: `get_products_by_id` for a route, the export's name for a query or an action. */
   name?: string
   /** A name for people, where the AI app shows one. */
   title?: string
   /**
    * Hints for the AI app, over the derived ones: a GET or a query is
    * `readOnlyHint`, a PUT `idempotentHint`, a DELETE both `idempotentHint`
-   * and `destructiveHint`. An app may ask before running one that is not
+   * and `destructiveHint`. An action has none: say whether it destroys
+   * anything. An app may ask before running one that is not
    * read-only.
    */
   annotations?: {
@@ -425,6 +426,30 @@ async function runQuery(read: () => unknown): Promise<ToolResult> {
   }
 }
 
+/** An action's answer, as a tool's: what it returned, or what it refused with, in the words the page would show. */
+async function runAction(act: () => unknown): Promise<ToolResult> {
+  try {
+    const result = (await act()) as ActionResult<unknown, unknown>
+
+    if (result.validationErrors) return refusal(withFields('The input was refused.', result.validationErrors))
+    if (result.serverError !== undefined) {
+      const more = result.refusal === undefined ? '' : `\n${JSON.stringify(result.refusal)}`
+
+      return refusal(result.serverError + more)
+    }
+
+    return said(JSON.stringify(result.data) ?? 'Done.')
+  } catch (error) {
+    // Its body redirecting is where a person goes next; a step of its client doing so turned the caller away.
+    if (isRedirectOnward(error)) return said(`The app went on to ${(error as { location: string }).location}.`)
+    if (isRedirectSignal(error)) return refusal(`The app sent this to ${error.location}.`)
+
+    console.error('[rsc-kit] An action called as an MCP tool threw:', error)
+
+    return refusal('Something went wrong.')
+  }
+}
+
 // ── The tools ────────────────────────────────────────────────────────────────
 
 /** `GET /api/products/[id]` as `get_products_by_id`. `api` says nothing a tool's name needs. */
@@ -506,30 +531,33 @@ function routeTools(route: McpRouteModule): Tool[] {
   })
 }
 
-function queryTools({ file, module }: McpServerModule): Tool[] {
+/** The tools of one "use server" file: its queries, and its actions. */
+function serverTools({ file, module }: McpServerModule): Tool[] {
   return Object.entries(module).flatMap(([name, fn]) => {
-    const config = queryOptions(fn).mcp
+    const action = actionTool(fn)
+    const config = action ? action.mcp : isQuery(fn) ? queryOptions(fn).mcp : undefined
 
     // One nobody declared is answered as unknown everywhere else, and the
     // build has already refused it by name.
-    if (!isQuery(fn) || config === undefined || actionStanding(fn as never) === 'undeclared') return []
+    if (config === undefined || actionStanding(fn as never) === 'undeclared') return []
 
     const from = `${file} (${name})`
     const tool = checked(name, config, from)
-    const schema = queryInput(fn)
+    const schema = action ? action.input : queryInput(fn)
     const described = schema ? jsonSchemaOf(schema) : null
 
-    // An MCP tool's input is an object. Anything else a query takes - an id
+    // An MCP tool's input is an object. Anything else one takes - an id
     // on its own, a list - is that object's one field.
     const isObject = !schema || (described !== null && listsFields(described))
-    const read = fn as (input?: unknown) => unknown
+    const call = fn as (input?: unknown) => unknown
+    const run = action ? runAction : runQuery
 
     return [
       {
         name: tool.name ?? name,
         config: tool,
         from,
-        annotations: { readOnlyHint: true, ...tool.annotations },
+        annotations: { ...(action ? {} : { readOnlyHint: true }), ...tool.annotations },
         inputSchema: () => {
           if (!schema) return { type: 'object', properties: {} }
           if (isObject) return described!
@@ -544,7 +572,7 @@ function queryTools({ file, module }: McpServerModule): Tool[] {
             ...(Object.keys(defs).length > 0 ? { $defs: defs } : {}),
           }
         },
-        run: async (given) => await runQuery(() => (schema ? read(isObject ? given : given.input) : read())),
+        run: async (given) => await run(() => (schema ? call(isObject ? given : given.input) : call())),
       } satisfies Tool,
     ]
   })
@@ -552,7 +580,7 @@ function queryTools({ file, module }: McpServerModule): Tool[] {
 
 /** Every tool the app offers. Throws for one that cannot be offered, naming the file. */
 export function mcpTools(routes: McpRouteModule[], modules: McpServerModule[]): Tool[] {
-  const tools = [...routes.flatMap(routeTools), ...modules.flatMap(queryTools)]
+  const tools = [...routes.flatMap(routeTools), ...modules.flatMap(serverTools)]
   const byName = new Map<string, Tool>()
 
   for (const tool of tools) {
@@ -570,7 +598,7 @@ export function mcpTools(routes: McpRouteModule[], modules: McpServerModule[]): 
   if (tools.length === 0) {
     throw new Error(
       '[rsc-kit] rscKit({ mcp }) is on and nothing is offered. Export `mcp` from a route.ts - ' +
-        "export const mcp = { GET: { description: '…' } } - or give a query one: .query(handler, { mcp: { description: '…' } }).",
+        "export const mcp = { GET: { description: '…' } } - or give a query or an action one: .query(fn, { mcp: { description: '…' } }), .handler(fn, { mcp: { description: '…' } }).",
     )
   }
 
@@ -613,7 +641,7 @@ export function mcpEndpoint(
               ...(tool.config.title ? { title: tool.config.title } : {}),
               description: tool.config.description,
               annotations: tool.annotations,
-              // Described here and checked by the route or the query, whose
+              // Described here and checked by the route, the query or the action, whose
               // refusal names each field.
               inputSchema: {
                 '~standard': {

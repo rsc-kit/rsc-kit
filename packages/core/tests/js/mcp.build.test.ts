@@ -1,6 +1,6 @@
-// The build's side of rscKit({ mcp }): /mcp is a route of the app like any
-// other - in the manifest, guarded by the middleware.ts beside it - and a
-// tool that cannot be offered fails the build rather than the first AI app.
+// The build's side of answerTools(): the app's own /mcp route is given every
+// tool the app offers, and one that cannot be offered fails the build rather
+// than the first AI app.
 //
 // Built in a child process, as declaredActions.build.test.ts builds.
 
@@ -15,22 +15,26 @@ afterAll(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true })
 })
 
+const mcp = JSON.stringify(join(packageRoot, 'src/mcp.ts'))
 const client = JSON.stringify(join(packageRoot, 'src/action.ts'))
 
 const files = {
   'app/layout.tsx': 'export default function L({ children }: any) { return <html><body>{children}</body></html> }\n',
   'app/page.tsx': 'export default function P() { return <main>home</main> }\n',
-  'app/mcp/middleware.ts': 'export default async function guard() {}\n',
+  'app/mcp/route.ts': `import { answerTools } from ${mcp}
+export const POST = (request: Request) => answerTools(request, { caller: request.headers.get('x-caller') })
+`,
   'app/api/products/route.ts': `export const mcp = { GET: { description: 'List the products' } }
 export async function GET(request: Request) { return Response.json([request.headers.get('x-caller')]) }
 `,
   'queries.ts': `'use server'
+import { toolCaller } from ${mcp}
 import { createActionClient } from ${client}
-export const getTotals = createActionClient().public().query(async () => 5, { mcp: { description: 'The totals' } })
+export const getTotals = createActionClient().public().query(async () => [5, await toolCaller()], { mcp: { description: 'The totals' } })
 `,
 }
 
-function build(over: Record<string, string> = {}) {
+function build(over: Record<string, string> = {}, option = '') {
   mkdirSync(join(packageRoot, '.tmp'), { recursive: true })
 
   const root = mkdtempSync(join(packageRoot, '.tmp', 'mcp-'))
@@ -47,7 +51,7 @@ function build(over: Record<string, string> = {}) {
     join(root, 'vite.rsc.config.mjs'),
     `import { rscKit } from ${JSON.stringify(join(packageRoot, 'src/vite.ts'))}
 
-export default { plugins: [rscKit({ sourceDir: ${JSON.stringify(join(root, 'src'))}, mcp: true })] }
+export default { plugins: [rscKit({ sourceDir: ${JSON.stringify(join(root, 'src'))}${option} })] }
 `,
   )
 
@@ -64,21 +68,22 @@ export default { plugins: [rscKit({ sourceDir: ${JSON.stringify(join(root, 'src'
   return { root, exitCode: proc.exitCode, out: proc.stdout.toString() + proc.stderr.toString() }
 }
 
-test('the bundle answers /mcp with the tools the app offers, behind its middleware.ts', () => {
+test('the bundle answers /mcp with the tools the app offers, as the caller it names', () => {
   const { root, exitCode, out } = build()
 
   expect(exitCode, out).toBe(0)
 
   const probe = `
 const engine = await import(${JSON.stringify(join(root, 'dist/rsc/index.js'))})
+const request_ = await import(${JSON.stringify(join(packageRoot, 'src/request.ts'))})
 const api = engine.manifest().apis.find((a) => a.name === 'app/mcp/route')
 const ask = async (method, params) => {
   const request = new Request('http://shop.test/mcp', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18' },
+    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18', 'x-caller': 'ada' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
   })
-  const response = await engine.handleApiRoute('app/mcp/route', request, {}, 'POST', async (route, path, init) => Response.json({ route, path, init }))
+  const response = await request_.withRequest({ url: request.url, headers: {} }, () => engine.handleApiRoute('app/mcp/route', request, {}, 'POST', async (route, path, init) => Response.json({ route, path, init })))
   const text = await response.text()
   return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)).result
 }
@@ -100,14 +105,14 @@ process.exit(0)
 
   const found = JSON.parse(line!.slice('PROBE'.length))
 
-  expect(found.api).toMatchObject({ methods: ['POST'], middleware: ['app/mcp/middleware'] })
+  expect(found.api).toMatchObject({ methods: ['POST'] })
   expect(found.tools).toEqual(['getTotals', 'get_products'])
   expect(JSON.parse(found.route)).toEqual({
     route: 'app/api/products/route',
     path: '/api/products',
     init: { method: 'GET' },
   })
-  expect(found.query).toBe('5')
+  expect(JSON.parse(found.query)).toEqual([5, 'ada'])
 }, 60_000)
 
 test('a tool that says nothing of itself fails the build, named with its file', () => {
@@ -132,9 +137,19 @@ export const GET = () => Response.json([])
   expect(out).toContain('app/api/products/route: export const rateLimit names POST, which the file does not answer')
 }, 60_000)
 
-test('a route.ts at /mcp and the option are one too many', () => {
-  const { exitCode, out } = build({ 'app/mcp/route.ts': 'export const POST = () => new Response("mine")\n' })
+test('the option this replaced says what to write instead', () => {
+  const { exitCode, out } = build({}, ', mcp: true')
 
   expect(exitCode).not.toBe(0)
-  expect(out).toContain('/mcp is answered by')
+  expect(out).toContain('src/app/mcp/route.ts')
+}, 60_000)
+
+test('an app that offers none is built without the table, or the package behind it', () => {
+  const { root, exitCode, out } = build({ 'app/mcp/route.ts': 'export const POST = () => new Response("mine")\n' })
+
+  expect(exitCode, out).toBe(0)
+
+  const built = Bun.spawnSync(['grep', '-rl', 'createMcpHandler', join(root, 'dist/rsc')]).stdout.toString()
+
+  expect(built).toBe('')
 }, 60_000)

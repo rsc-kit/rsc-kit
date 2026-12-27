@@ -56,7 +56,14 @@ import {
 import { MANIFEST_PATH, manifestWarning, webManifest } from './webManifest.js'
 import { ASSET_BASE, allAppAssets, assetFile, appAssets, headTags, shareImageUrls, typeOf } from './appAssets.js'
 import { reactCacheImports } from './reactCache.js'
-import { clientEntries, clientScanPlugin, engineClientEntries, opensUseServer, serverModules } from './clientEntries.js'
+import {
+  clientEntries,
+  clientScanPlugin,
+  engineClientEntries,
+  modulesSaying,
+  opensUseServer,
+  serverModules,
+} from './clientEntries.js'
 import { serverImportsOfClientPackages } from './clientImports.js'
 import { automaticSitemap, METADATA_ROUTES, ROOT_FILES, rootFileType } from './metadataRoutes.js'
 import { ownHosts } from './hostRouting.js'
@@ -192,30 +199,6 @@ export interface RscKitOptions {
         security?: Record<string, string[]>[]
         components?: Record<string, unknown>
         tags?: { name: string; description?: string }[]
-      }
-  /**
-   * The app's api routes and queries as tools an AI app can call, at `/mcp`
-   * (the Model Context Protocol).
-   *
-   * Only what says so is offered: a route.ts with `export const mcp = { GET:
-   * { description: '…' } }`, a query with `.query(handler, { mcp: {
-   * description: '…' } })`. Its input is the schemas it already has, and a
-   * call runs behind the same middleware.ts, rate limit and client steps as
-   * any other caller's, with the headers the AI app sent.
-   *
-   * Guard the address itself with `src/app/mcp/middleware.ts`. Needs
-   * `@modelcontextprotocol/server` installed.
-   */
-  mcp?:
-    | boolean
-    | {
-        /** Where it answers. Default `/mcp`. */
-        path?: string
-        /** What the server calls itself. Default the package.json's name. */
-        name?: string
-        version?: string
-        /** Told to the AI once, about the tools as a whole. */
-        instructions?: string
       }
   /**
    * Unroll named imports from a barrel package on the server, in development.
@@ -636,8 +619,6 @@ let devLockDir: string | undefined
 /** Resolved from RscKitOptions.openapi; null when off. */
 let openapi: { path: string; document: Record<string, unknown> } | null = null
 
-/** Resolved from RscKitOptions.mcp; null when off. */
-let mcp: { path: string; name?: string; version?: string; instructions?: string } | null = null
 let foundAssets: AppAssets = {
   favicon: null,
   icons: [],
@@ -928,12 +909,12 @@ function resolvePaths(options: RscKitOptions): void {
         return { path: path || '/openapi.json', document }
       })()
     : null
-  mcp = options.mcp
-    ? {
-        ...(typeof options.mcp === 'object' ? options.mcp : {}),
-        path: (options.mcp as { path?: string }).path || '/mcp',
-      }
-    : null
+
+  if ('mcp' in options)
+    throw new Error(
+      "[rsc-kit] rscKit({ mcp }) is gone: the app answers /mcp with a route of its own. Write src/app/mcp/route.ts - import { answerTools } from '@rsc-kit/core/mcp', then export const POST = (request: Request) => answerTools(request) - and remove the option.",
+    )
+
   inlineStylesheets = options.inlineStylesheets ?? 'auto'
   maxActionBody = options.maxActionBody
   trustedOrigins = options.trustedOrigins
@@ -1228,8 +1209,7 @@ function manifestOfRoutes(): RouteManifest {
         : relative(sourceDir, absPath).replace(/\\/g, '/'),
       // A synthesised robots.txt or sitemap.xml runs no guard: it exists to be
       // read by anyone, and a guard on the root would 401 the crawler.
-      // /mcp is guarded like a route the app wrote: by src/app/mcp/middleware.ts.
-      middleware: generated && generated.kind !== 'mcp' ? [] : ancestors(name, 'middleware'),
+      middleware: generated ? [] : ancestors(name, 'middleware'),
       ...(crossOrigin ? { crossOrigin } : {}),
     })),
   }
@@ -2364,8 +2344,8 @@ export interface AuditedAction {
 }
 
 /** Fail the build for a rate limit or an MCP tool that would do nothing, rather than find out from a visitor. */
-function checkApiRoutes(engine: unknown): void {
-  ;(engine as { checkApiRoutes?: () => void } | null)?.checkApiRoutes?.()
+async function checkApiRoutes(engine: unknown): Promise<void> {
+  await (engine as { checkApiRoutes?: () => Promise<void> } | null)?.checkApiRoutes?.()
 }
 
 async function auditActions(engine: unknown, known: KnownAction[]): Promise<AuditedAction[]> {
@@ -2802,7 +2782,7 @@ ${legend(counted)}
 
   if (undeclared) throw undeclared
 
-  checkApiRoutes(engine)
+  await checkApiRoutes(engine)
 
   if (failed > 0) {
     throw new Error(
@@ -3658,7 +3638,7 @@ const apiRoutes = new Map<
     absPath: string
     methods: string[]
     /** Synthesised from a convention file beside the root layout - see metadataRoutes. */
-    generated?: { kind: MetadataRouteKind | 'openapi' | 'mcp'; file: string }
+    generated?: { kind: MetadataRouteKind | 'openapi'; file: string }
     crossOrigin?: true
   }
 >()
@@ -3684,44 +3664,29 @@ function registerOpenApiRoutes(): void {
   apiRoutes.set(name, { name, absPath: OPENAPI_ROUTE_ID, methods: ['GET'], generated: { kind: 'openapi', file: '' } })
 }
 
-const MCP_ROUTE_ID = 'virtual:rsc-kit/mcp'
+const TOOLS_MODULE_ID = 'virtual:rsc-kit/tools'
 const MCP_PACKAGE = '@modelcontextprotocol/server'
 
-/**
- * /mcp, when asked for. POST only: the protocol's own answer to a GET on a
- * server that keeps no stream open is a 405, which the engine gives.
- */
-function registerMcpRoute(): void {
-  if (!mcp) return
+/** Whether the app answers AI apps. In development it may start to at any save. */
+const offersTools = (): boolean => devServer || modulesSaying(sourceDir, /\banswerTools\b/).length > 0
 
-  const name = `app${mcp.path.replace(/\/$/, '')}/route`
-
-  if (apiRoutes.has(name)) {
-    throw new Error(
-      `[rsc-kit] ${mcp.path} is answered by ${apiRoutes.get(name)!.absPath} and by rscKit({ mcp }). Move one.`,
-    )
-  }
-
-  try {
-    createRequire(join(projectRoot, 'package.json')).resolve(MCP_PACKAGE)
-  } catch {
-    throw new Error(
-      `[rsc-kit] rscKit({ mcp }) needs ${MCP_PACKAGE}, which is not installed. Add it to the project: bun add ${MCP_PACKAGE}`,
-    )
-  }
-
-  apiRoutes.set(name, { name, absPath: MCP_ROUTE_ID, methods: ['POST'], generated: { kind: 'mcp', file: '' } })
-}
-
-/** The module behind the synthesised /mcp route. */
-function mcpPlugin(): Plugin {
+/** The table behind answerTools(): every route.ts and query that could be a tool. */
+function toolsPlugin(): Plugin {
   return {
-    name: 'rsc-kit:mcp',
+    name: 'rsc-kit:tools',
     resolveId(id) {
-      if (id === MCP_ROUTE_ID) return '\0' + id
+      if (id === TOOLS_MODULE_ID) return '\0' + id
     },
     load(id) {
-      if (id !== '\0' + MCP_ROUTE_ID || !mcp) return
+      if (id !== '\0' + TOOLS_MODULE_ID) return
+
+      try {
+        createRequire(join(projectRoot, 'package.json')).resolve(MCP_PACKAGE)
+      } catch {
+        throw new Error(
+          `[rsc-kit] answerTools() needs ${MCP_PACKAGE}, which is not installed. Add it to the project: bun add ${MCP_PACKAGE}`,
+        )
+      }
 
       const routes = [...apiRoutes.values()].filter((r) => !r.generated)
       // In a build, only the modules that could offer one: importing the rest
@@ -3737,16 +3702,15 @@ function mcpPlugin(): Plugin {
         version?: string
       }
       const info = {
-        name: mcp.name ?? own.name ?? 'app',
-        version: mcp.version ?? own.version ?? '0.0.0',
-        ...(mcp.instructions ? { instructions: mcp.instructions } : {}),
+        name: own.name ?? 'app',
+        version: own.version ?? '0.0.0',
       }
 
       return [
         ...routes.map((r, i) => `import * as __r${i} from ${JSON.stringify(r.absPath)}`),
         ...modules.map((file, i) => `import * as __m${i} from ${JSON.stringify(file)}`),
         `import { createMcpHandler, McpServer } from ${JSON.stringify(MCP_PACKAGE)}`,
-        `import { mcpEndpoint } from ${JSON.stringify(join(packageDir, 'mcp'))}`,
+        `import { toolTable } from ${JSON.stringify(join(packageDir, 'mcp'))}`,
         'const routes = [',
         ...routes.map(
           (r, i) =>
@@ -3756,12 +3720,7 @@ function mcpPlugin(): Plugin {
         'const modules = [',
         ...modules.map((file, i) => `  { file: ${shown(file)}, module: __m${i} },`),
         ']',
-        `const endpoint = mcpEndpoint({ createMcpHandler, McpServer }, ${JSON.stringify(info)}, routes, modules)`,
-        // Asked by the build, not run as this loads: one tool that cannot be
-        // offered must not keep a whole app from starting.
-        'export const checkTools = () => endpoint.check()',
-        'export const takesDispatch = true',
-        'export const POST = (request, { dispatch }) => endpoint.answer(request, dispatch)',
+        `export const table = toolTable({ createMcpHandler, McpServer }, ${JSON.stringify(info)}, routes, modules)`,
         '',
       ].join('\n')
     },
@@ -4748,6 +4707,15 @@ import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyE
 import { notFoundDigest, isNotFoundSignal, recordNotFound } from ${JSON.stringify(join(packageDir, 'notFound'))}
 import { noteRequestRead, notePageProps, urlOf } from ${JSON.stringify(join(packageDir, 'request'))}
 import { redirectDigest } from ${JSON.stringify(join(packageDir, 'redirectDigest'))}
+${
+  offersTools()
+    ? `import { asCall } from ${JSON.stringify(join(packageDir, 'toolCall'))}
+
+const TOOLS = Symbol.for('@rsc-kit/core.tools')
+globalThis[TOOLS] = () => import('virtual:rsc-kit/tools')
+`
+    : ''
+}
 import { cancelledByConsumer } from ${JSON.stringify(join(packageDir, 'js/fallbackReport'))}
 import { withoutPayloadKey } from ${JSON.stringify(join(packageDir, 'js/payloadKey'))}
 import { cachingOf, finishCacheable, keptBodyOf } from ${JSON.stringify(join(packageDir, 'pageCache'))}
@@ -4944,15 +4912,13 @@ export async function handleApiRoute(
       return parseSearchParams(mod.searchParams, new URL(urlOf(request)).searchParams)
     }),
     body: hasBody(method) ? lazily(() => parseBody(mod.body, request)) : undefined,
-    // The engine's own /mcp, which answers by asking the app's other routes.
-    ...(mod.takesDispatch === true ? { dispatch } : {}),
   }
 
   if (mod.searchParams) noteRequestRead('searchParams')
 
   let answer
   try {
-    answer = await handler(request, input)
+    answer = ${offersTools() ? '(await asCall({ dispatch }, () => handler(request, input)))' : 'await handler(request, input)'}
   } catch (error) {
     // A refusal raised by one of the thenables above surfaces here, because the
     // handler awaited it and did not catch it. Anything else is the route's own
@@ -5134,12 +5100,12 @@ export async function probeActions(ids: string[]): Promise<Record<string, 'passe
 }
 
 /** Throws for a rate limit that limits nothing or an MCP tool that cannot be offered, naming the file. Asked by the build. */
-export function checkApiRoutes(): void {
+export async function checkApiRoutes(): Promise<void> {
   for (const [name, mod] of Object.entries(apiRoutes)) {
     checkRouteLimit(name, mod)
-
-    if (mod.takesDispatch === true) mod.checkTools?.()
   }
+
+  ${offersTools() ? '(await globalThis[TOOLS]()).table.check()' : ''}
 }
 
 export async function auditActions(ids: string[]): Promise<{ id: string; client: boolean; query: boolean; standing: string; input: boolean; args: boolean; target: string | null }[]> {
@@ -10152,7 +10118,6 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       discover(appDir)
       registerMetadataRoutes(appDir)
       registerOpenApiRoutes()
-      registerMcpRoute()
 
       // A file in public/ answered in place of the app's own - an empty
       // favicon.ico or robots.txt left by a template. Once per message: this hook runs
@@ -10712,7 +10677,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
 
         if (undeclared) throw undeclared
 
-        checkApiRoutes(engine)
+        await checkApiRoutes(engine)
 
         return
       }
@@ -11037,7 +11002,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
     serverRendererInRsc(),
     metadataRoutesPlugin(),
     openApiPlugin(),
-    mcpPlugin(),
+    toolsPlugin(),
     commandsPlugin(),
     extendableClientReferences(),
     stableComponentNames(),

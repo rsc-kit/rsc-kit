@@ -8,16 +8,16 @@ sidebar:
 An AI app such as Claude or ChatGPT can use your app on someone's behalf when
 your app offers it tools, over the Model Context Protocol (MCP). Your API routes
 and queries already have what a tool needs: a name, an input schema and a guard.
-Turn the feature on, and say which of them to offer:
+Add a route that answers with them, and say which to offer:
 
 ```sh
 bun add @modelcontextprotocol/server
 ```
 
-```ts title="vite.config.ts"
-rscKit({
-  mcp: true,
-})
+```ts title="src/app/mcp/route.ts"
+import { answerTools } from '@rsc-kit/core/mcp'
+
+export const POST = (request: Request) => answerTools(request)
 ```
 
 ```ts title="src/app/api/products/route.ts"
@@ -40,7 +40,8 @@ export async function GET(request: Request, { searchParams }: RouteContext<'/api
 ```
 
 Your app now answers at `/mcp`, with one tool: `get_products`. The address an
-AI app is given is `https://your-app.example/mcp`.
+AI app is given is `https://your-app.example/mcp`. The route is yours, so it can
+live at any address, and [who may call it](#who-is-calling) is decided there.
 
 Nothing is offered until it says so. A route with no `mcp` export, and a method
 it does not name, stay out.
@@ -89,6 +90,7 @@ it. Describe the inputs too, with `.describe()` on the schema.
 | `name` | replaces the name made from the route: `get_products_by_id` for `GET /api/products/[id]` |
 | `title` | a name for people |
 | `annotations` | hints such as `destructiveHint`, over the ones the method gives |
+| `show` | whether this caller is offered it. [More below](#showing-each-person-their-own-tools) |
 
 A `GET` and a query are marked read-only, and a `DELETE` destructive. These are
 hints: the AI app decides whether to ask its user first, and may not ask at all.
@@ -116,52 +118,112 @@ two of them use the same name, the second is sent as an object under
 
 To tell the AI about the tools as a whole, use `instructions`:
 
-```ts title="vite.config.ts"
-rscKit({
-  mcp: { name: 'Shop', instructions: 'Prices are in cents.' },
-})
+```ts title="src/app/mcp/route.ts"
+export const POST = (request: Request) =>
+  answerTools(request, { name: 'Shop', instructions: 'Prices are in cents.' })
 ```
 
-`path` moves the address. `name` and `version` come from your `package.json`
-unless you set them.
+`name` and `version` come from your `package.json` unless you set them.
 
-## Who can call it
+## Who is calling
+
+`answerTools()` checks no one. With nothing else in the route, anyone can use the
+tools, and the guard on each route or query still decides what it answers.
+
+To know who is calling, check the request first, with whatever your app signs
+people in with. Then pass the person as `caller`:
+
+```ts title="src/app/mcp/route.ts"
+import { answerTools } from '@rsc-kit/core/mcp'
+import { userForKey } from '../../server/api-keys'
+
+export async function POST(request: Request) {
+  const key = request.headers.get('authorization')?.replace(/^Bearer /, '')
+  const user = key ? await userForKey(key) : null
+
+  if (!user) return new Response('Send a valid key.', { status: 401 })
+
+  return answerTools(request, { caller: { id: user.id } })
+}
+```
+
+Inside a tool, `toolCaller()` is that person. It is `null` everywhere else. Read
+it in the one function that works out who is signed in, and every guard that uses
+the function accepts both a visitor and an AI app:
+
+```ts title="src/server/user.ts"
+import { toolCaller } from '@rsc-kit/core/mcp'
+
+export async function currentUser(): Promise<{ id: string } | null> {
+  const caller = await toolCaller<{ id: string }>()
+
+  if (caller) return caller
+
+  return userFromSession()
+}
+```
+
+`caller` can be any value: a user, an API key's record, the claims of a token.
+
+### Signing in with OAuth
+
+A key suits an AI app whose user can type one in. Most apps people use from a
+browser sign their user in with OAuth instead, and for that you need an
+authorization server. Any one works: your route checks the token, answers `401`
+with a `WWW-Authenticate` header when there is none, and passes `caller`.
+
+With Better Auth, its [MCP plugin](https://better-auth.com/docs/plugins/mcp) is
+the authorization server, and `requireMcpAuth()` checks the token:
+
+```ts title="src/app/mcp/route.ts"
+import { requireMcpAuth } from '@better-auth/mcp'
+import { answerTools } from '@rsc-kit/core/mcp'
+import { auth } from '../../server/auth'
+
+export const POST = requireMcpAuth(
+  auth,
+  (request, claims) => answerTools(request, { caller: { id: claims.sub } }),
+  { resource: 'https://your-app.example/mcp' },
+)
+```
+
+An AI app finds the sign-in through addresses under `/.well-known`, which Better
+Auth answers:
+
+```ts title="src/app/.well-known/[...path]/route.ts"
+import { auth } from '../../../server/auth'
+
+export const GET = (request: Request) => auth.handler(request)
+```
+
+The access token is not a session, so `auth.api.getSession()` answers `null` for
+it. That is why `currentUser()` above asks `toolCaller()` first.
+
+### Showing each person their own tools
+
+Give a tool `show`, and it is offered only when that answers `true`:
+
+```ts title="src/app/api/refunds/route.ts"
+export const mcp = {
+  POST: {
+    description: 'Refund an order',
+    show: async () => (await currentUser())?.role === 'admin',
+  },
+} satisfies McpRoute
+```
+
+It runs for each request to `/mcp`. A tool that is not offered is left out of the
+list and cannot be called there. One whose `show` throws is not offered.
+
+`show` is not a guard. The route still has its own address, so keep the check in
+its `middleware.ts` too.
+
+### What a call goes through
 
 A call to a tool is a request to your app, with the headers the AI app sent. The
 route's `middleware.ts`, its schemas and its rate limit all apply, and a query
 runs every step of its client. When one refuses, the AI reads the message and
 the fields that were wrong, so it can try again.
-
-So a guarded route stays guarded. Guard the address too, so that a stranger
-cannot read the list of tools:
-
-```ts title="src/app/mcp/middleware.ts"
-import { refuse } from '@rsc-kit/core/action'
-import { headers } from '@rsc-kit/core/request'
-import { userForKey } from '../../server/api-keys'
-
-export default async function requireKey() {
-  const key = (await headers()).get('authorization')?.replace(/^Bearer /, '')
-
-  if (!key || !(await userForKey(key))) refuse('Send a valid key.', undefined, { status: 401 })
-}
-```
-
-A key suits an AI app whose user can type one in. Most apps people use from a
-browser sign their user in with OAuth instead, and for that your app needs an
-authorization server. rsc-kit does not include one; Better Auth has an MCP
-plugin that is one. An AI app starts the sign-in when `/mcp` answers `401` with
-a `WWW-Authenticate` header, which your `middleware.ts` can set before it
-refuses:
-
-```ts
-import { responseHeaders } from '@rsc-kit/core/request'
-
-responseHeaders().set(
-  'WWW-Authenticate',
-  'Bearer resource_metadata="https://your-app.example/.well-known/oauth-protected-resource"',
-)
-```
 
 :::caution
 An AI app acts on text it reads, and some of that text was written by other
@@ -186,6 +248,6 @@ to your server's log.
 Everywhere your app does, Cloudflare Workers included. Nothing is kept between
 two calls, so any server can answer any of them.
 
-A tool with no description, two tools with one name, or `mcp` on with nothing
-offered fails the build and names the file. In development, the request to
-`/mcp` fails instead.
+A tool with no description, two tools with one name, or `answerTools()` with
+nothing offered fails the build and names the file. In development, the request
+to `/mcp` fails instead.

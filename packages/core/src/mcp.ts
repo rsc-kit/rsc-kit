@@ -1,24 +1,29 @@
 // The app's own api routes and queries, as tools an AI app can call.
 //
-// rscKit({ mcp: true }) answers /mcp, and a route.ts or a `.query()` that
-// says so is a tool there: its description is what it says about itself, its
-// input the schemas it already checks a request with. Nothing is offered
-// that did not ask to be.
+// answerTools(), called from the app's own /mcp route.ts, answers with them.
+// A route.ts or a `.query()` that says so is a tool there: its description is
+// what it says about itself, its input the schemas it already checks a
+// request with. Nothing is offered that did not ask to be.
 //
 // A call is the request it stands for. A route's tool goes back through the
 // app's own handler with the caller's headers, so the route's middleware.ts,
 // its schemas and its rate limit answer it as they would anyone; a query
 // runs the steps of the client it was built from. There is no second way in,
-// and nothing here decides who may do what.
+// and nothing here decides who may do what. Who is calling is the app's to
+// say - by an OAuth token, a key, or not at all - so no auth provider is
+// known here.
 //
 // The protocol is @modelcontextprotocol/server's, which the app installs. It
-// is handed in by the generated entry, never imported here: an app without
+// is handed in by the generated table, never imported here: an app without
 // this feature does not have the package.
 
 import { actionStanding } from './action.js'
 import { jsonSchemaOf, type JsonSchema } from './openapi.js'
 import { isQuery, isQueryValidationError, queryInput, queryOptions, queryRefusal } from './query.js'
 import { isRedirectSignal } from './redirectDigest.js'
+import { asCall, currentCall } from './toolCall.js'
+
+export { toolCaller } from './toolCall.js'
 
 /** What a tool says about itself. */
 export interface McpTool {
@@ -28,6 +33,15 @@ export interface McpTool {
   name?: string
   /** A name for people, where the AI app shows one. */
   title?: string
+  /**
+   * Whether this caller is offered it: asked for each request to /mcp, where
+   * headers(), cookies() and toolCaller() answer. Not offered, it is neither
+   * listed nor callable there, and one that throws is not offered.
+   *
+   * What is offered, not what is allowed: a route is also reached at its own
+   * address, so its guard is still what protects it.
+   */
+  show?: () => boolean | Promise<boolean>
   /**
    * Hints for the AI app, over the derived ones: a GET or a query is
    * `readOnlyHint`, a PUT `idempotentHint`, a DELETE both `idempotentHint`
@@ -73,7 +87,7 @@ export interface McpServerModule {
   module: Record<string, unknown>
 }
 
-/** rscKit({ mcp }), resolved. */
+/** What the server says of itself. */
 export interface McpServerInfo {
   name: string
   version: string
@@ -569,7 +583,7 @@ export function mcpTools(routes: McpRouteModule[], modules: McpServerModule[]): 
 
   if (tools.length === 0) {
     throw new Error(
-      '[rsc-kit] rscKit({ mcp }) is on and nothing is offered. Export `mcp` from a route.ts - ' +
+      '[rsc-kit] answerTools() is called and nothing is offered. Export `mcp` from a route.ts - ' +
         "export const mcp = { GET: { description: '…' } } - or give a query one: .query(handler, { mcp: { description: '…' } }).",
     )
   }
@@ -577,69 +591,139 @@ export function mcpTools(routes: McpRouteModule[], modules: McpServerModule[]): 
   return tools
 }
 
+/** What /mcp answers with, built once from the app's routes and queries. */
+export interface ToolTable {
+  check(): void
+  answer(
+    request: Request,
+    dispatch: Dispatch,
+    options?: { caller?: unknown; info?: Partial<McpServerInfo> },
+  ): Promise<Response>
+}
+
+/** Whether this caller is offered a tool. One that cannot say is not. */
+async function shown({ name, config }: Tool): Promise<boolean> {
+  if (!config.show) return true
+
+  try {
+    return (await config.show()) === true
+  } catch (error) {
+    console.error(`[rsc-kit] The MCP tool ${name} is not offered, because its \`show\` threw:`, error)
+
+    return false
+  }
+}
+
 /**
- * The /mcp route the generated entry mounts. A fresh server per request, with
- * nothing kept between two: any instance can answer any call.
+ * The generated table's own. A fresh server per request, with nothing kept
+ * between two: any instance can answer any call.
  */
-export function mcpEndpoint(
+export function toolTable(
   sdk: McpSdk,
-  info: McpServerInfo,
+  own: McpServerInfo,
   routes: McpRouteModule[],
   modules: McpServerModule[],
-): { check(): void; answer(request: Request, dispatch: Dispatch): Promise<Response> } {
+): ToolTable {
   let tools: Tool[] | null = null
   const offered = () => (tools ??= mcpTools(routes, modules))
 
   return {
     check: () => void offered(),
-    async answer(request, dispatch) {
-      const { instructions, ...named } = info
-      const all = offered()
+    async answer(request, dispatch, { caller, info } = {}) {
+      return await asCall({ caller }, async () => {
+        const { instructions, name = own.name, version = own.version } = info ?? {}
+        const all = offered()
+        const visible = await Promise.all(all.map(shown))
+        const theirs = all.filter((_, i) => visible[i])
 
-      const handler = sdk.createMcpHandler(() => {
-        const server = new sdk.McpServer(named, {
-          // The list changes with a deploy, never under a connection. Said
-          // otherwise, a client holds a stream open to be told.
-          capabilities: { tools: { listChanged: false } },
-          ...(instructions ? { instructions } : {}),
-        })
-
-        for (const tool of all) {
-          const schema = tool.inputSchema()
-
-          server.registerTool(
-            tool.name,
+        const handler = sdk.createMcpHandler(() => {
+          const server = new sdk.McpServer(
+            { name, version },
             {
-              ...(tool.config.title ? { title: tool.config.title } : {}),
-              description: tool.config.description,
-              annotations: tool.annotations,
-              // Described here and checked by the route or the query, whose
-              // refusal names each field.
-              inputSchema: {
-                '~standard': {
-                  version: 1,
-                  vendor: 'rsc-kit',
-                  jsonSchema: { input: () => schema, output: () => schema },
-                  validate: (value: unknown) => ({ value }),
-                },
-              },
-            },
-            async (input) => {
-              try {
-                return await tool.run(input ?? {}, dispatch)
-              } catch (error) {
-                console.error(`[rsc-kit] The MCP tool ${tool.name} threw:`, error)
-
-                return refusal('Something went wrong.')
-              }
+              // The list changes with a deploy, never under a connection. Said
+              // otherwise, a client holds a stream open to be told.
+              capabilities: { tools: { listChanged: false } },
+              ...(instructions ? { instructions } : {}),
             },
           )
-        }
 
-        return server as never
+          for (const tool of theirs) {
+            const schema = tool.inputSchema()
+
+            server.registerTool(
+              tool.name,
+              {
+                ...(tool.config.title ? { title: tool.config.title } : {}),
+                description: tool.config.description,
+                annotations: tool.annotations,
+                // Described here and checked by the route or the query, whose
+                // refusal names each field.
+                inputSchema: {
+                  '~standard': {
+                    version: 1,
+                    vendor: 'rsc-kit',
+                    jsonSchema: { input: () => schema, output: () => schema },
+                    validate: (value: unknown) => ({ value }),
+                  },
+                },
+              },
+              async (input) => {
+                try {
+                  return await tool.run(input ?? {}, dispatch)
+                } catch (error) {
+                  console.error(`[rsc-kit] The MCP tool ${tool.name} threw:`, error)
+
+                  return refusal('Something went wrong.')
+                }
+              },
+            )
+          }
+
+          return server as never
+        })
+
+        return await handler.fetch(request)
       })
-
-      return await handler.fetch(request)
     },
   }
+}
+
+/** Where the generated entry leaves the table: a function, so it is loaded by the first request for it. */
+export const TOOLS = Symbol.for('@rsc-kit/core.tools')
+
+export interface AnswerToolsOptions {
+  /**
+   * Who the AI app is calling for, once your route has made sure of it: a
+   * user id, a key's record, an OAuth token's claims. A tool reads it with
+   * `toolCaller()`. Leave it out for tools anyone may use.
+   */
+  caller?: unknown
+  /** What the server calls itself. Default the package.json's name. */
+  name?: string
+  /** Default the package.json's version. */
+  version?: string
+  /** Told to the AI once, about the tools as a whole. */
+  instructions?: string
+}
+
+/**
+ * Answer an AI app with the routes and queries that say they are tools.
+ *
+ *     // src/app/mcp/route.ts
+ *     export const POST = (request: Request) => answerTools(request)
+ *
+ * It checks no one: that is the route's, before it calls this, with whatever
+ * the app signs people in with.
+ */
+export async function answerTools(request: Request, options: AnswerToolsOptions = {}): Promise<Response> {
+  const load = (globalThis as Record<symbol, unknown>)[TOOLS] as (() => Promise<{ table: ToolTable }>) | undefined
+  const dispatch = currentCall()?.dispatch
+
+  if (!load || !dispatch) {
+    throw new Error('[rsc-kit] answerTools() is for a route.ts of a running app: src/app/mcp/route.ts.')
+  }
+
+  const { caller, ...info } = options
+
+  return await (await load()).table.answer(request, dispatch, { caller, info })
 }

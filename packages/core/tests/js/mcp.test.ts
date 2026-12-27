@@ -1,4 +1,4 @@
-// rscKit({ mcp }): the app's routes and queries as MCP tools, called through
+// answerTools(): the app's routes and queries as MCP tools, called through
 // the official client's protocol. What matters is that a call is the request
 // it stands for: guarded, checked and counted like one, and never a way to a
 // route that was not offered.
@@ -10,8 +10,21 @@ import * as z from 'zod'
 import { createActionClient, refuse } from '../../src/action'
 import { createRscHandler } from '../../src/host'
 import type { RouteManifest } from '../../src/manifest'
-import { mcpEndpoint, mcpTools, toolAnswer, toolInput, toolName, toolRequest, type McpRouteModule } from '../../src/mcp'
+import {
+  answerTools,
+  mcpTools,
+  toolAnswer,
+  toolCaller,
+  toolInput,
+  toolName,
+  TOOLS,
+  toolRequest,
+  toolTable,
+  type McpRouteModule,
+  type ToolTable,
+} from '../../src/mcp'
 import { headers } from '../../src/request'
+import { asCall } from '../../src/toolCall'
 import { assertServerRuntime } from './serverRuntime'
 
 assertServerRuntime('mcp.test.ts')
@@ -218,9 +231,27 @@ const queries = {
     { mcp: { description: 'Breaks' } },
   ),
   notOffered: signedIn.query(async () => 'hidden'),
+  whoami: createActionClient()
+    .public()
+    .query(async () => await toolCaller(), { mcp: { description: 'Who is asking' } }),
+  adminOnly: createActionClient()
+    .public()
+    .query(async () => 'secret', {
+      mcp: { description: 'For admins', show: async () => (await toolCaller<{ role: string }>())?.role === 'admin' },
+    }),
+  cannotSay: createActionClient()
+    .public()
+    .query(async () => 'secret', {
+      mcp: {
+        description: 'Its show throws',
+        show: () => {
+          throw new Error('no database')
+        },
+      },
+    }),
 }
 
-let seen: { url: string; method: string; body: string; headers: Headers; ip: unknown }[] = []
+let seen: { url: string; method: string; body: string; headers: Headers; ip: unknown; caller: unknown }[] = []
 
 const products = route('/api/products/[id]', {
   body: z.object({ title: z.string() }),
@@ -253,12 +284,24 @@ const manifest = {
   ],
 } as unknown as RouteManifest
 
-const endpoint = mcpEndpoint(
+const table: ToolTable = toolTable(
   { createMcpHandler, McpServer } as never,
-  { name: 'shop', version: '1.2.3', instructions: 'Prices are in cents.' },
+  { name: 'shop', version: '1.2.3' },
   [products],
   [{ file: 'src/queries.ts', module: queries }],
 )
+
+;(globalThis as Record<symbol, unknown>)[TOOLS] = async () => ({ table })
+
+/** The app's own: who an AI app calls for, by a header here. */
+const mcpRoute = async (request: Request) => {
+  const role = request.headers.get('x-role')
+
+  return await answerTools(request, {
+    instructions: 'Prices are in cents.',
+    ...(role ? { caller: { role } } : {}),
+  })
+}
 
 const engine = {
   manifest: () => manifest,
@@ -270,9 +313,12 @@ const engine = {
     request: Request,
     _params: Record<string, string>,
     _allow: string,
-    dispatch: Parameters<typeof endpoint.answer>[1],
+    dispatch: Parameters<ToolTable['answer']>[1],
   ) {
-    if (name === 'app/mcp/route') return await endpoint.answer(request, dispatch)
+    if (name === 'app/mcp/route') return await asCall({ dispatch }, () => mcpRoute(request))
+
+    // As the generated entry opens one for every route, a tool's included.
+    const caller = await asCall({ dispatch }, () => toolCaller())
 
     seen.push({
       url: request.url,
@@ -280,6 +326,7 @@ const engine = {
       body: await request.text(),
       headers: request.headers,
       ip: (request as { ip?: unknown }).ip,
+      caller,
     })
 
     return Response.json({ name })
@@ -317,6 +364,55 @@ beforeEach(() => {
   seen = []
 })
 
+describe('who is calling', () => {
+  const quiet = () => spyOn(console, 'error').mockImplementation(() => {})
+
+  test('is what the app says, for a query and for the route a tool stands for', async () => {
+    const logged = quiet()
+
+    try {
+      const client = await connect({ authorization: 'Bearer key', 'x-role': 'editor' })
+
+      expect(await call(client, 'whoami')).toEqual(['{"role":"editor"}', false])
+      await call(client, 'get_products_by_id', { id: '7' })
+      expect(seen[0].caller).toEqual({ role: 'editor' })
+
+      // No one, where the app names no one - and never the last one named.
+      expect(await call(await connect(), 'whoami')).toEqual(['null', false])
+    } finally {
+      logged.mockRestore()
+    }
+  })
+
+  test('decides which tools there are, to list and to call', async () => {
+    const logged = quiet()
+    const names = async (client: Client) => (await client.listTools()).tools.map((tool) => tool.name)
+
+    try {
+      const admin = await connect({ 'x-role': 'admin' })
+      const editor = await connect({ 'x-role': 'editor' })
+
+      expect(await names(admin)).toContain('adminOnly')
+      expect(await call(admin, 'adminOnly')).toEqual(['"secret"', false])
+      expect(await names(editor)).not.toContain('adminOnly')
+
+      const refused = await editor.callTool({ name: 'adminOnly', arguments: {} }).then(
+        (result) => JSON.stringify(result),
+        (error: Error) => error.message,
+      )
+
+      expect(refused).toContain('not found')
+      expect(refused).not.toContain('secret')
+
+      // One that cannot say is offered to nobody.
+      expect(await names(admin)).not.toContain('cannotSay')
+      expect(logged).toHaveBeenCalled()
+    } finally {
+      logged.mockRestore()
+    }
+  })
+})
+
 describe('an AI app', () => {
   test('is told of what was offered, and nothing else', async () => {
     const client = await connect()
@@ -328,6 +424,7 @@ describe('an AI app', () => {
       'getTotals',
       'get_products_by_id',
       'patch_products_by_id',
+      'whoami',
     ])
     expect(tools.find((tool) => tool.name === 'get_products_by_id')).toMatchObject({
       description: 'Read a product',

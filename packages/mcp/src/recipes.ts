@@ -2671,31 +2671,45 @@ Full guide: read_guide({ slug: 'openapi' }).`,
   {
     topic: 'ai-tools',
     summary:
-      'Offering the app to AI apps over MCP - rscKit({ mcp }) answers /mcp with the route.ts methods and queries that opt in, as tools',
+      'Offering the app to AI apps over MCP - answerTools() in src/app/mcp/route.ts offers the route.ts methods and queries that opt in, as tools; the app says who is calling',
     body: `Do NOT hand-write an MCP server, tool list or tool schemas for things the app
-already answers. bun add @modelcontextprotocol/server, then rscKit({ mcp: true })
-in vite.config.ts: /mcp serves the tools. Opt-in, one by one:
+already answers. bun add @modelcontextprotocol/server, then:
+  // src/app/mcp/route.ts
+  import { answerTools } from '@rsc-kit/core/mcp'
+  export const POST = (request: Request) => answerTools(request)
+(rscKit({ mcp }) was removed; the build says so.) Opt-in, one by one:
   // route.ts, beside its handlers    (import type { McpRoute } from '@rsc-kit/core/mcp')
   export const mcp = { GET: { description: 'Search the products by name' } } satisfies McpRoute
   // a query
   client.input(schema).query(handler, { mcp: { description: '…' } })
-Per tool: description (REQUIRED - the AI chooses by it), name, title, annotations.
+Per tool: description (REQUIRED - the AI chooses by it), name, title, annotations, show.
 Default names: GET /api/products/[id] -> get_products_by_id; a query -> its export name.
 Input is the schemas already there (.describe() each field); params, searchParams
 and body are merged flat. Prefer an api route; a query only for a simple lookup.
 Server actions are NOT offered: for a write, offer an api route, and share the work
 with the form's action through one plain function both call. A query with .args() cannot be a tool. Query files must be in the source dir.
-Option: { path, name, version, instructions }.
+answerTools(request, { caller, name, version, instructions }).
 
 A call is a request to the app with the caller's headers: the route's middleware.ts,
 schemas and rate limit apply, and a query runs its client's steps. readOnlyHint
 and destructiveHint are HINTS: the AI app may run a DELETE without asking anyone.
 For what cannot be undone, offer a GET that changes nothing and answers with a
-link to a page of the app where the signed-in person presses the button. Guard the
-address too, in src/app/mcp/middleware.ts (a Bearer key: refuse(msg, undefined,
-{ status: 401 })). OAuth sign-in needs an authorization server, which rsc-kit does
-not include (Better Auth's MCP plugin is one); set WWW-Authenticate with
-responseHeaders() before refusing. No description, a duplicate name or nothing
+link to a page of the app where the signed-in person presses the button.
+
+WHO IS CALLING: answerTools checks no one - no auth provider is built in. Check the
+request in the /mcp route with the app's OWN auth, then pass { caller: { id } }.
+In a tool, await toolCaller<{ id: string }>() is that value, null everywhere else.
+Read it FIRST in the app's currentUser(), before the session, so every guard works
+for both. No check at all = public tools; guarded ones still refuse.
+- API key: look it up, 401 when unknown, else answerTools(request, { caller: user }).
+- Better Auth (@better-auth/mcp): POST = requireMcpAuth(auth, (request, claims) =>
+  answerTools(request, { caller: { id: claims.sub } }), { resource }), plus
+  src/app/.well-known/[...path]/route.ts with GET = (r) => auth.handler(r).
+  getSession() is null for an OAuth access token: that is what caller is for.
+show: async () => boolean on a tool = offered to this caller or not, asked per
+request; not offered is neither listed nor callable. NOT a guard: the route keeps
+its middleware.ts, since it is also reached at its own address.
+No description, a duplicate name or nothing
 offered fails the build. Works on Bun, Node and Workers; nothing kept between calls.
 
 Full guide: read_guide({ slug: 'ai-tools' }).`,

@@ -97,3 +97,25 @@ new starting point, and `reset()` goes back to the first one.
 
 A form only measures `dirty` when something reads it, and it renders once when
 the value first differs, not on every keystroke after.
+
+## Marking the fields that changed
+
+`changed(name)` is the same question for one field:
+
+```tsx
+{({ dirty, changed }) => (
+  <>
+    <Label htmlFor="title">Title {changed('title') && <Badge>Edited</Badge>}</Label>
+    <Input id="title" name="title" defaultValue={settings.title} />
+
+    <Button type="submit" disabled={!dirty}>Save</Button>
+  </>
+)}
+```
+
+A field put back the way it was hasn't changed. Checkboxes that share a name are
+one field. In a list of rows, a field is known by its index, so removing a row
+also marks the rows after it.
+
+This is `dirtyFields` in React Hook Form. In TanStack Form it is the opposite of
+`isDefaultValue`, not `isDirty`, which stays on once a field is edited.

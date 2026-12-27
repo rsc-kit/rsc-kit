@@ -77,6 +77,7 @@ What the render function receives:
 | `field(name)` | A binding to spread onto a control you need to hold. |
 | `pending` | `true` while the submit is running. |
 | `dirty` | Whether any value differs from what the form started with. |
+| `changed(name)` | Whether [that field differs](/guides/unsaved-changes/#marking-the-fields-that-changed) from what the form started with. |
 | `values` | The form's values now, as it would post them; `null` until it is in the page. |
 | `succeeded`, `recentlySucceeded` | Whether the last submit succeeded; the second for two seconds only. |
 | `reset()`, `clearErrors()` | Go back to the starting values; clear the errors. |

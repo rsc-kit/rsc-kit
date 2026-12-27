@@ -57,7 +57,7 @@ ONE WAY TO READ A FORM - two words, the same everywhere:
                   form is in the page. For a character count or a live preview
                   of uncontrolled fields: {String(values?.body ?? '').length}.
                   Watched only once read; each change renders the whole form.
-Beside them: pending, dirty, succeeded, recentlySucceeded, reset(), clearErrors(),
+Beside them: pending, dirty, changed('title'), succeeded, recentlySucceeded, reset(), clearErrors(),
 and data (what is being submitted).
 
 A SAVE THAT MUST NOT HAPPEN TWICE (a payment, an order - not every form):
@@ -1848,7 +1848,9 @@ with no JSON Schema (z.date()) arrives as posted; its siblings still coerce.
 Render props also carry dirty (anything differs from mount, uncontrolled
 fields included; baseline moves on a successful submit; reset() clears it):
 {({ dirty, reset }) => <Button disabled={!dirty}>Save</Button>} - the RHF
-isDirty gate for Save/Discard.
+isDirty gate for Save/Discard. changed('title') is the same for one field (RHF
+dirtyFields): false again once it is put back. There is no touched: error() is
+empty until a field is left or submitted.
 UNSAVED CHANGES: <Form warnUnsaved> (or warnUnsaved="Leave this post?") asks
 before a <Link>, a reload or a closed tab loses what was typed. Works in a
 server component; a link asks with window.confirm. From

@@ -1,14 +1,13 @@
 ---
 title: Tools for AI apps
-description: Offer your API routes, queries and server actions to Claude, ChatGPT and other AI apps over MCP.
+description: Offer your API routes and queries to Claude, ChatGPT and other AI apps over MCP.
 sidebar:
   order: 22
 ---
 
 An AI app such as Claude or ChatGPT can use your app on someone's behalf when
-your app offers it tools, over the Model Context Protocol (MCP). Your API routes,
-queries and server actions already have what a tool needs: a name, an input
-schema and a guard.
+your app offers it tools, over the Model Context Protocol (MCP). Your API routes
+and queries already have what a tool needs: a name, an input schema and a guard.
 Turn the feature on, and say which of them to offer:
 
 ```sh
@@ -64,36 +63,20 @@ The tool is named after the export, `getOrders`. The query's file has to be
 inside your source directory. A query with `.args()` cannot be a tool, because
 no page is there to bind them.
 
-## Offering an action
+Reach for a query only for a simple lookup. An API route is the better tool for
+everything else: it is made for callers outside your app, with an address and
+answers you keep stable, and it is where a key or a token is checked.
 
-An action your forms already use can be a tool as well. Give it a description
-in the same place:
+Server actions are not offered. One belongs to the page whose form calls it, and
+changes when the page does. To let an AI app change something, offer an API route
+for it. When a form does the same thing, put the work in a function and call it
+from both:
 
-```ts title="src/actions/products.ts"
-'use server'
-
-export const setStock = signedIn
-  .input(z.object({ sku: z.string(), stock: z.number().int().min(0) }))
-  .handler(async ({ input }) => products.setStock(input.sku, input.stock), {
-    mcp: { description: 'Set how many of a product are in stock' },
-  })
+```ts title="src/lib/orders.ts"
+export async function createOrder(input: NewOrder) {
+  // …
+}
 ```
-
-The AI sends what a form would, and the action checks it the same way. What the
-AI reads back:
-
-| the action | the AI reads |
-| --- | --- |
-| returns something | that, as JSON, or "Done." for nothing |
-| refuses a field, or calls `refuse()` | the message and each field, marked as an error |
-| calls `redirect()` | where the app went on to |
-| throws | what your client's `onError` answers, marked as an error |
-
-An action is not marked read-only. Set `annotations: { destructiveHint: true }`
-on one that deletes, and `false` on one that only adds.
-
-An action with `.args()`, or one that takes the whole form with
-`.input(formData)`, cannot be a tool.
 
 ## Writing a good tool
 
@@ -145,8 +128,8 @@ unless you set them.
 ## Who can call it
 
 A call to a tool is a request to your app, with the headers the AI app sent. The
-route's `middleware.ts`, its schemas and its rate limit all apply, and a query or
-an action runs every step of its client. When one refuses, the AI reads the message and
+route's `middleware.ts`, its schemas and its rate limit all apply, and a query
+runs every step of its client. When one refuses, the AI reads the message and
 the fields that were wrong, so it can try again.
 
 So a guarded route stays guarded. Guard the address too, so that a stranger

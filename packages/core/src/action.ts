@@ -22,7 +22,6 @@
 
 import { validateWith, type StandardSchemaV1 } from './js/standardSchema.js'
 import { decodeFormData } from './js/formEncoding.js'
-import type { McpTool } from './mcp.js'
 import { markQuery, QueryValidationError, type QueryOptions } from './query.js'
 import { COUNTS_ONLY, markLimited } from './actionLimit.js'
 import { isRedirectSignal } from './redirectDigest.js'
@@ -544,7 +543,6 @@ export interface ActionBuilder<
    */
   handler<Data>(
     fn: (args: HandlerArgs<Input, Ctx, Refusal, Args>) => Promise<Data> | Data,
-    options?: ActionOptions,
   ): Action<Raw, Data, Refusal, RawArgs>
   /**
    * The body of a READ, sharing this client's middleware and schema.
@@ -566,30 +564,6 @@ export interface ActionBuilder<
     fn: (args: { input: Input; args: Args; ctx: Ctx }) => Promise<Data> | Data,
     options?: QueryOptions,
   ): Query<Raw, Data, RawArgs>
-}
-
-/** What `.handler()` takes beside the body. */
-export interface ActionOptions {
-  /**
-   * Offer this action as a tool at `/mcp`, when `rscKit({ mcp })` is on. It
-   * runs behind this client's own steps, as whoever called.
-   */
-  mcp?: McpTool
-}
-
-const TOOL_MARK = Symbol.for('@rsc-kit/core.action-tool')
-const ONWARD_MARK = Symbol.for('@rsc-kit/core.redirect-from-handler')
-
-/** What an action offered as a tool says about itself, and the schema of what it takes. Null for any other function. */
-export function actionTool(fn: unknown): { mcp: McpTool; input: StandardSchemaV1 | null } | null {
-  if (typeof fn !== 'function') return null
-
-  return (fn as unknown as Record<symbol, { mcp: McpTool; input: StandardSchemaV1 | null }>)[TOOL_MARK] ?? null
-}
-
-/** Whether a redirect came from an action's own body - where it goes next - rather than from a step that refused. */
-export function isRedirectOnward(error: unknown): boolean {
-  return isRedirectSignal(error) && ONWARD_MARK in error
 }
 
 export interface ActionClientOptions {
@@ -908,35 +882,10 @@ export function createActionClient(options: ActionClientOptions = {}): ActionBui
       check(fn) {
         return build({ ...built, checker: fn as never }) as never
       },
-      handler(fn, options) {
-        // What a page binds is the page's to say, and a form is a browser's to post; a tool has neither.
-        if (options?.mcp && argsSchema) {
-          throw new ActionMisuse(
-            'An action with .args() cannot be an MCP tool: nothing binds them for the AI that calls it. Take them in .input() instead.',
-          )
-        }
-
-        if (options?.mcp && schema && WHOLE_FORM in (schema as object)) {
-          throw new ActionMisuse(
-            'An action with .input(formData) cannot be an MCP tool: an AI sends fields, not a form. Give it a schema instead.',
-          )
-        }
-
-        const body: typeof fn = options?.mcp
-          ? async (args) => {
-              try {
-                return await fn(args)
-              } catch (error) {
-                if (isRedirectSignal(error)) Object.defineProperty(error, ONWARD_MARK, { value: true })
-
-                throw error
-              }
-            }
-          : fn
-
+      handler(fn) {
         const action = declare(async (...raw: unknown[]) => {
           try {
-            return { data: (await pipeline(raw, body)) as Awaited<ReturnType<typeof fn>> }
+            return { data: (await pipeline(raw, fn)) as Awaited<ReturnType<typeof fn>> }
           } catch (error) {
             // Past onError deliberately — see ActionMisuse.
             if (error instanceof ActionMisuse) throw error
@@ -971,7 +920,6 @@ export function createActionClient(options: ActionClientOptions = {}): ActionBui
         })
 
         if (schema) Object.defineProperty(action, CHECKS_MARK, { value: true })
-        if (options?.mcp) Object.defineProperty(action, TOOL_MARK, { value: { mcp: options.mcp, input: schema } })
 
         return action as never
       },

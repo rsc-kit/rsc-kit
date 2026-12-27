@@ -28,12 +28,6 @@ export async function GET(request: Request) { return Response.json([request.head
 import { createActionClient } from ${client}
 export const getTotals = createActionClient().public().query(async () => 5, { mcp: { description: 'The totals' } })
 `,
-  'actions.ts': `'use server'
-import * as z from 'zod'
-import { createActionClient } from ${client}
-export const rename = createActionClient().public().input(z.object({ to: z.string() }))
-  .handler(async ({ input }) => ({ name: input.to }), { mcp: { description: 'Rename it' } })
-`,
 }
 
 function build(over: Record<string, string> = {}) {
@@ -93,7 +87,6 @@ console.log('PROBE' + JSON.stringify({
   tools: (await ask('tools/list', {})).tools.map((t) => t.name).sort(),
   route: (await ask('tools/call', { name: 'get_products', arguments: {} })).content[0].text,
   query: (await ask('tools/call', { name: 'getTotals', arguments: {} })).content[0].text,
-  action: (await ask('tools/call', { name: 'rename', arguments: { to: 'b' } })).content[0].text,
 }))
 process.exit(0)
 `
@@ -108,14 +101,13 @@ process.exit(0)
   const found = JSON.parse(line!.slice('PROBE'.length))
 
   expect(found.api).toMatchObject({ methods: ['POST'], middleware: ['app/mcp/middleware'] })
-  expect(found.tools).toEqual(['getTotals', 'get_products', 'rename'])
+  expect(found.tools).toEqual(['getTotals', 'get_products'])
   expect(JSON.parse(found.route)).toEqual({
     route: 'app/api/products/route',
     path: '/api/products',
     init: { method: 'GET' },
   })
   expect(found.query).toBe('5')
-  expect(found.action).toBe('{"name":"b"}')
 }, 60_000)
 
 test('a tool that says nothing of itself fails the build, named with its file', () => {

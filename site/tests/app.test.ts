@@ -9,12 +9,11 @@ const dist = join(import.meta.dir, '../dist')
 const read = (file: string) => readFileSync(join(dist, file), 'utf-8')
 
 describe('the exported site', () => {
-  test('has the home page, with no script and no stylesheet request', () => {
+  test('has the home page, with no stylesheet that holds up the first paint', () => {
     const html = read('index.html')
 
-    expect(html).toContain('React Server Components')
-    expect(html).not.toContain('<script')
-    expect(html).not.toContain('rel="stylesheet"')
+    expect(html).toContain('rsc-kit@latest')
+    for (const [link] of html.matchAll(/<link[^>]*rel="stylesheet"[^>]*>/g)) expect(link).toContain('media="print"')
   })
 
   test('has the post about pages with no javascript, which has none', () => {

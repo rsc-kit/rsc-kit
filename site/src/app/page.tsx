@@ -1,404 +1,285 @@
 /**
- * The landing page, built with the framework it describes.
- *
- * No client component anywhere on it — plain anchors, CSS for motion, the
- * viewer's colour scheme for theme — so the build stores it without the
- * runtime. The ledger in the hero is real build output, and the highlighted
- * row is this page's own.
+ * The landing page: the framework first, then what stops an agent's mistakes,
+ * then Press, the admin that comes with it.
  */
+import { DOCS, Footer, Masthead, REPO } from '@/components/chrome'
+import { Code } from '@/components/code'
+import { Start } from '@/components/copy'
+import { Framework } from '@/components/framework'
+import { Guards } from '@/components/guards'
+import { PrintingPress } from '@/components/printing-press'
+import { Resource } from '@/components/resource'
+import form from '@/images/press-form.webp'
+import login from '@/images/press-login.webp'
+import products from '@/images/press-products.webp'
+import shop from '@/images/press-shop.webp'
 
 /** The installed @rsc-kit/core's major.minor, from vite.config.ts. */
 declare const __RSC_KIT_VERSION__: string
 
-const DOCS = 'https://docs.rsc-kit.dev'
-const REPO = 'https://github.com/rsc-kit/rsc-kit'
+// The template's src/admin/roles.ts.
+const ROLES = `export function may(role: Role, ask: Ask): boolean {
+  if (role === 'admin') return true
+  if (ask.resource === 'users') return false
 
-type Row = { mark: '○' | '◐' | 'ƒ' | '✗' | '⚠'; url: string; size?: string; note?: string; self?: boolean }
+  return role === 'editor' || ask.operation === 'view'
+      || ask.operation === 'export'
+}`
 
-// From the example app's build and this site's, verbatim.
-const LEDGER: Row[] = [
-  { mark: '○', url: '/', size: 'no js', note: 'no client components, so ships no javascript', self: true },
-  { mark: '○', url: '/orders', size: '86 kB' },
-  { mark: '◐', url: '/locale', size: '86 kB', note: 'dynamic — called cookies(), headers()' },
-  { mark: '◐', url: '/dashboard', size: '85 kB', note: 'data took longer than the build budget' },
-  {
-    mark: '◐',
-    url: '/posts/_slug_',
-    size: '85 kB',
-    note: 'one shell for every url — add generateStaticParams to store each',
-  },
-  { mark: 'ƒ', url: '/guarded/api/secret', note: 'guarded by middleware' },
-  {
-    mark: '✗',
-    url: '/account',
-    note: 'reads the request before anything can paint. Add a loading.tsx beside it, or put a <Suspense> above the waiting, and it has a skeleton to store.',
-  },
+type Result = { name: string; rps: number; js: number; ttfb: string }
+
+// From bench/README.md, 0.71.0 on 2026-12-24. The second page is /dynamic-ppr.
+const SAME_FOR_ALL: Result[] = [
+  { name: 'rsc-kit', rps: 23814, js: 0, ttfb: '1.9 ms' },
+  { name: 'TanStack Start', rps: 6215, js: 110, ttfb: '7.0 ms' },
+  { name: 'Next.js 16', rps: 4162, js: 173, ttfb: '8.6 ms' },
+]
+const PER_VISITOR: Result[] = [
+  { name: 'TanStack Start', rps: 6161, js: 110, ttfb: '7.2 ms' },
+  { name: 'rsc-kit', rps: 2684, js: 86, ttfb: '11.6 ms' },
+  { name: 'Next.js 16', rps: 902, js: 173, ttfb: '13.7 ms' },
 ]
 
-const MARKS: Record<Row['mark'], string> = {
-  '○': 'static',
-  '◐': 'partial',
-  ƒ: 'dynamic',
-  '✗': 'refused',
-  '⚠': 'warning',
-}
+function Results({ title, rows }: { title: string; rows: Result[] }) {
+  const most = Math.max(...rows.map((row) => row.rps))
 
-function Ledger() {
   return (
-    <figure className="ledger" aria-label="Build output">
-      <figcaption>
-        <span className="cmd">$ vite build</span>
-      </figcaption>
-      <ol>
-        {LEDGER.map((row) => (
-          <li key={row.url} className={`row mark-${MARKS[row.mark]}${row.self ? ' self' : ''}`}>
-            <span className="mark" aria-label={MARKS[row.mark]}>
-              {row.mark}
-            </span>
-            <span className="url">{row.url}</span>
-            <span className="size">{row.size ?? ''}</span>
-            {row.note && <span className="note">{row.note}</span>}
-            {row.self && <span className="you">this page</span>}
-          </li>
+    <table className="results">
+      <caption>{title}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Framework</th>
+          <th scope="col">Requests a second</th>
+          <th scope="col">First byte</th>
+          <th scope="col">JavaScript</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.name} className={row.name === 'rsc-kit' ? 'us' : undefined}>
+            <th scope="row">{row.name}</th>
+            <td className="rps">
+              <i style={{ width: `${(row.rps / most) * 100}%` }} />
+              <span>{row.rps.toLocaleString('en-US')}</span>
+            </td>
+            <td>{row.ttfb}</td>
+            <td>{row.js} kB</td>
+          </tr>
         ))}
-      </ol>
-      <div className="audit">
-        <span className="mark" aria-label="note">
-          ℹ
-        </span>
-        <span>
-          <b>8 public, callable by anyone:</b> getFeed, getListingCount, getListings, getPage, getRegion, getSeatsLeft
-          (src/queries.ts); addToTotal, placeOrder (src/actions.ts)
-          <br />
-          An action that says neither who may call it nor that anyone may does not build.
-        </span>
-      </div>
-    </figure>
+      </tbody>
+    </table>
   )
 }
 
-/**
- * One selling point: a claim, a sentence, and where possible something drawn
- * that proves it. The whole cell is its link.
- */
-function Cell({
-  size,
-  title,
-  href,
-  proof,
-  children,
-}: {
-  size?: 'wide' | 'half'
-  title: string
-  href: string
-  proof?: React.ReactNode
-  children: React.ReactNode
-}) {
-  return (
-    <li className={`cell${size ? ` ${size}` : ''}`}>
-      <div className="say">
-        <h3>
-          <a href={href}>{title}</a>
-        </h3>
-        <p>{children}</p>
-      </div>
-      {proof}
-    </li>
-  )
-}
-
-const Code = ({ children }: { children: React.ReactNode }) => (
-  <pre className="proof">
-    <code>{children}</code>
-  </pre>
-)
-
-/** Two measurements of one thing, ours first, each bar its share of the larger. */
-function Bars({ unit, rows }: { unit: string; rows: [string, number][] }) {
-  const most = Math.max(...rows.map(([, value]) => value))
-
-  return (
-    <dl className="bars" aria-label={unit}>
-      {rows.map(([name, value]) => (
-        <div key={name}>
-          <dt>{name}</dt>
-          <dd>
-            <i style={{ width: `${(value / most) * 100}%` }} />
-            <span>
-              {value.toLocaleString('en-US')} {unit}
-            </span>
-          </dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-/** A panel's list page, drawn small. */
-const PRODUCTS: [string, string, 'active' | 'draft'][] = [
-  ['Arc floor lamp', '$249.00', 'active'],
-  ['Canvas tote', '$38.00', 'active'],
-  ['Enamel mug', '$16.00', 'draft'],
+const REST: [string, string, string][] = [
+  ['Forms', 'guides/forms', 'One schema checks them in the browser and on the server.'],
+  [
+    'Typed routes',
+    'guides/typed-routes',
+    'A link to a page that isn’t there doesn’t compile. Neither does a misspelt param.',
+  ],
+  ['Authorization', 'guides/authorization', 'A server action says who may call it, or the build stops.'],
+  ['Live data', 'guides/live-data', 'Tell the server orders changed and every open tab showing them updates.'],
+  ['API routes', 'guides/api-routes', 'Typed input, rate limits and an OpenAPI document from the same file.'],
+  ['Offline', 'guides/pwa', 'One option makes the app installable and keeps visited pages for when the network goes.'],
+  ['Tests', 'guides/testing', 'Call an action as a function, or fetch the whole built app without opening a port.'],
+  [
+    'Tools for AI apps',
+    'guides/ai-tools',
+    'Offer the queries and routes you already have to Claude or ChatGPT, one by one.',
+  ],
+  ['Caching', 'guides/caching', 'Name what a page read, then say when that changed. Only its pages are made again.'],
+  [
+    'Deployment',
+    'hosts/where-it-runs',
+    'Bun, Node, Deno, Cloudflare, Vercel, Netlify, a single binary or plain files.',
+  ],
 ]
 
-function PanelPicture() {
-  return (
-    <div className="panel" aria-hidden="true">
-      <div className="side">
-        <b>Shop</b>
-        <span className="on">Products</span>
-        <span>Orders</span>
-        <span>Customers</span>
-        <span>Users</span>
-      </div>
-      <div className="table">
-        <div className="bar">
-          <span className="search">Search products</span>
-          <span className="new">New product</span>
-        </div>
-        {PRODUCTS.map(([name, price, status]) => (
-          <div className="tr" key={name}>
-            <span>{name}</span>
-            <span>{price}</span>
-            <span className={status}>{status}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-const RUNS_ON = ['Bun', 'Node', 'Deno', 'Cloudflare', 'Vercel', 'Netlify', 'one binary', 'static files']
-
-/** Hand-marked emphasis inside an evidence block. No highlighter, no runtime. */
-const K = ({ children }: { children: React.ReactNode }) => <b className="k">{children}</b>
-const S = ({ children }: { children: React.ReactNode }) => <i className="s">{children}</i>
-const C = ({ children }: { children: React.ReactNode }) => <span className="c">{children}</span>
-
-// From bench/README.md, re-run on 0.71.0. `shell` is /dynamic-ppr: a
-// stored shell, the greeting rendered per visitor.
-const VERSUS_NEXT: [string, string, string][] = [
-  ['Static page', '23,814 req/s', '4,162 req/s'],
-  ['Its JavaScript', '0 kB', '173 kB'],
-  ['Page with a part rendered per visitor', '2,684 req/s', '902 req/s'],
-  ['Its slowest 1% to first byte', '18 ms', '31 ms'],
-  ['Its JavaScript, with a client component', '86 kB', '173 kB'],
-  ['Memory when idle', '94 MB', '303 MB'],
-]
-
-const Bad = ({ children }: { children: React.ReactNode }) => <span className="bad">{children}</span>
 export default function Page() {
   return (
-    <main>
-      <header className="masthead">
-        <a className="wordmark" href="/">
-          rsc-kit
-        </a>
-        <nav aria-label="Primary">
-          <a href={DOCS}>Docs</a>
-          <a href={`${DOCS}/coming-from-next`}>From Next.js</a>
-          <a href={REPO}>GitHub</a>
-        </nav>
-      </header>
-
-      <section className="hero">
-        <p className="eyebrow">React Server Components as a Vite plugin · v{__RSC_KIT_VERSION__}</p>
-        <h1>
-          React that ships <em>no JavaScript</em> until you ask.
-        </h1>
-        <p className="lede">
-          Server Components on Vite. A page is HTML until you write <code>"use client"</code>, and this one never did.
-          Routes, forms, actions, live data, an admin panel and tests come with it, typed from the action to the link.
-        </p>
-        <div className="cta">
-          <pre className="install">
-            <code>bun create rsc-kit@latest my-app</code>
-          </pre>
-          <a className="button" href={`${DOCS}/quick-start`}>
-            Quick start
-          </a>
+    <>
+      <div className="hero">
+        <PrintingPress />
+        <Masthead />
+        <div className="wide pitch">
+          <h1>The React framework built for AI agents</h1>
+          <p>
+            Ask for a site, a dashboard or an API and have it in minutes. The build catches your agent’s mistakes and
+            says how to fix them.
+          </p>
+          <Start />
+          <p className="go">
+            <a href={DOCS}>Read the docs</a>
+            <a href={REPO} target="_blank" rel="noreferrer">
+              See the code
+            </a>
+          </p>
         </div>
-      </section>
+      </div>
 
-      <ul className="grid" aria-label="What you get">
-        <Cell
-          size="half"
-          title="Zero JavaScript by default"
-          href="/blog/react-without-javascript"
-          proof={
-            <Bars
-              unit="kB of JavaScript"
-              rows={[
-                ['rsc-kit', 0],
-                ['Next 16', 173],
-              ]}
+      <main>
+        <section className="wide">
+          <h2>
+            One project for the whole app. <span>The server code sits beside the page that needs it.</span>
+          </h2>
+          <Framework />
+          <p className="under">
+            It’s React Server Components on Vite. If you know the Next.js App Router, you already know the folders.{' '}
+            <a href={`${DOCS}/installation`}>Start without the admin</a>
+          </p>
+        </section>
+
+        <section className="wide">
+          <h2>
+            Agents make mistakes. <span>These don’t get past the build.</span>
+          </h2>
+          <Guards />
+          <ul className="briefed">
+            <li>
+              <h3>It knows the rules</h3>
+              <p>
+                Every project has an <code>AGENTS.md</code> with the patterns to follow, including a test with every
+                change.
+              </p>
+            </li>
+            <li>
+              <h3>It can look things up</h3>
+              <p>
+                An <a href={`${DOCS}/guides/mcp`}>MCP server</a> gives it the guides for your version, and what your
+                last build did with each page.
+              </p>
+            </li>
+            <li>
+              <h3>It can prove it works</h3>
+              <p>
+                <code>bun run check</code> runs the types, the linter and <a href={`${DOCS}/guides/testing`}>tests</a>{' '}
+                against the built app, permissions included.
+              </p>
+            </li>
+          </ul>
+        </section>
+
+        <section className="wide">
+          <h2>
+            The admin comes with it, and it’s called Press.{' '}
+            <span>One short file is a whole screen. Click a line to take it out.</span>
+          </h2>
+          <Resource />
+          <p className="under">
+            That’s less for an agent to write, and less for you to review. The forms come from the Zod schema in the
+            same file. Press New product and leave something out to see it.{' '}
+            <a href={`${DOCS}/press/tables`}>Everything a table can do</a>
+          </p>
+        </section>
+
+        <section className="wide both">
+          <div>
+            <h2>
+              The site and the admin are one app. <span>Change a price and the shop has it.</span>
+            </h2>
+            <p>
+              There’s no second project to deploy and no API to keep in step. Your public pages read the same database
+              the admin writes to, and you can build them however you like.
+            </p>
+          </div>
+          <div className="pile">
+            <img
+              src={shop}
+              width="1800"
+              height="1125"
+              loading="lazy"
+              alt="The sample shop’s front page, with a desk, a lamp and a coffee jug"
             />
-          }
-        >
-          A page with nothing to hydrate ships none. One that does adds under 11 kB on top of React, held there by CI.
-        </Cell>
-        <Cell
-          size="half"
-          title="Over five times the throughput"
-          href={`${REPO}/tree/main/bench`}
-          proof={
-            <Bars
-              unit="req/s"
-              rows={[
-                ['rsc-kit', 23814],
-                ['Next 16', 4162],
-              ]}
+            <img
+              src={products}
+              width="1800"
+              height="1125"
+              loading="lazy"
+              alt="The admin’s products list, with search, filters and paging"
             />
-          }
-        >
-          The same static page, on the same machine, both on Node. Pages are stored at build time, and the build says
-          why when one is not.
-        </Cell>
+          </div>
+        </section>
 
-        <Cell
-          size="wide"
-          title="An admin panel, from a list of resources"
-          href={`${DOCS}/press`}
-          proof={<PanelPicture />}
-        >
-          Press gives you tables, forms, sign-in, roles, teams, uploads and dashboards over any database or API, drawn
-          with shadcn. It is your code in your app, not a service.
-        </Cell>
-        <Cell
-          title="Typed, all of it"
-          href={`${DOCS}/guides/typed-routes`}
-          proof={
-            <Code>
-              &lt;<K>Link</K> href=<Bad>"/serach"</Bad> /&gt;{'\n'}
-              <Bad>{'           ~~~~~~~~~'}</Bad>
-              {'\n'}
-              <C>not a route this app answers</C>
-            </Code>
-          }
-        >
-          Links, params, search queries, actions, form errors and env variables. A wrong one doesn't compile.
-        </Cell>
+        <section className="wide kit">
+          <h2>
+            The parts you’d have built first. <span>They’re in your project, as code you can change.</span>
+          </h2>
+          <div className="parts">
+            <figure className="tall">
+              <figcaption>
+                <h3>Forms with photos, sections and rules</h3>
+                <p>A field can be required only when another one is on.</p>
+              </figcaption>
+              <img src={form} width="1800" height="1125" loading="lazy" alt="The form for a new product" />
+            </figure>
+            <figure>
+              <figcaption>
+                <h3>Sign-in, with Better Auth</h3>
+                <p>Add passkeys, two steps or a provider when you need them.</p>
+              </figcaption>
+              <img src={login} width="900" height="640" loading="lazy" alt="The sign-in page" />
+            </figure>
+            <figure>
+              <figcaption>
+                <h3>Roles in one function</h3>
+                <p>It’s asked before every page, save, delete and action.</p>
+              </figcaption>
+              <Code file="src/admin/roles.ts">{ROLES}</Code>
+            </figure>
+          </div>
+          <p className="under">
+            The database is SQLite with Drizzle, with migrations and sample data. The components are shadcn/ui.
+          </p>
+        </section>
 
-        <Cell
-          title="Forms that work before React does"
-          href={`${DOCS}/guides/forms`}
-          proof={
-            <Code>
-              <K>return</K> fieldErrors({'{'}
-              {'\n  '}slug: <S>'Already taken'</S>,{'\n'}
-              {'}'})
-            </Code>
-          }
-        >
-          They post with no JavaScript, then upgrade. One schema checks both sides, and errors land on their field.
-        </Cell>
-        <Cell
-          title="Installable and offline"
-          href={`${DOCS}/guides/pwa`}
-          proof={
-            <Code>
-              rscKit({'{'} offline: <K>true</K> {'}'})
-            </Code>
-          }
-        >
-          One option adds the service worker. Install button, splash screens and push notifications are covered too.
-        </Cell>
-        <Cell
-          title="Tests without a browser"
-          href={`${DOCS}/guides/testing`}
-          proof={
-            <Code>
-              <K>const</K> app = <K>await</K> createTestApp(){'\n'}
-              <K>await</K> app.fetch(<S>'/orders'</S>)
-            </Code>
-          }
-        >
-          Call an action as a function, or fetch the whole built app with no port and no process.
-        </Cell>
+        <section className="wide bench">
+          <h2>
+            Faster than Next.js <span>on both pages we measured.</span>
+          </h2>
+          <div className="tables">
+            <Results title="The same page for everyone" rows={SAME_FOR_ALL} />
+            <Results title="With a greeting for each visitor" rows={PER_VISITOR} />
+          </div>
+          <p className="under">
+            TanStack Start is quicker on the second one, because Server Components render twice. Fifty rows on one M1
+            laptop, all on Node, version 0.71.{' '}
+            <a href={`${REPO}/tree/main/bench`} target="_blank" rel="noreferrer">
+              Run it yourself
+            </a>
+          </p>
+        </section>
 
-        <Cell
-          size="wide"
-          title="Runs everywhere"
-          href={`${DOCS}/hosts/deployment`}
-          proof={
-            <ul className="chips">
-              {RUNS_ON.map((name) => (
-                <li key={name}>{name}</li>
-              ))}
-            </ul>
-          }
-        >
-          Where it deploys is one string in the Vite config, not an adapter to wait for.
-        </Cell>
-        <Cell title="Closed by default" href={`${DOCS}/guides/authorization`}>
-          An action says who may call it, or it doesn't build. Posts from other sites are refused, and a strict content
-          security policy is one option.
-        </Cell>
+        <section className="wide rest">
+          <h2>
+            And the rest of the framework. <span>All of it documented, for you and your agent.</span>
+          </h2>
+          <dl>
+            {REST.map(([name, href, text]) => (
+              <div key={name}>
+                <dt>
+                  <a href={`${DOCS}/${href}`}>{name}</a>
+                </dt>
+                <dd>{text}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
 
-        <Cell title="Live data" href={`${DOCS}/guides/live-data`}>
-          Say <code>changed('orders')</code> on the server, and every open tab showing orders refreshes that section.
-        </Cell>
-        <Cell title="Refreshes one section" href={`${DOCS}/guides/sections`}>
-          An action's answer carries the parts of the page it changed. One request, no client cache to invalidate.
-        </Cell>
-        <Cell title="Built for agents" href={`${DOCS}/guides/mcp`}>
-          Every project has an <code>AGENTS.md</code> and an MCP server that answers from your last build, not from
-          memory.
-        </Cell>
-      </ul>
+        <section className="wide last">
+          <h2>What will you have it build?</h2>
+          <Start />
+          <p className="under">
+            It’s version {__RSC_KIT_VERSION__}, and minor versions can still break things. The{' '}
+            <a href={`${REPO}/releases`} target="_blank" rel="noreferrer">
+              release notes
+            </a>{' '}
+            say how.
+          </p>
+        </section>
+      </main>
 
-      <section className="after" id="build">
-        <h2>The build tells you the truth</h2>
-        <p>
-          Every route is rendered at build time. What is not static says why, and what cannot be right is refused, with
-          the fix named. <a href={`${DOCS}/guides/static-generation`}>Static generation →</a>
-        </p>
-      </section>
-
-      <Ledger />
-
-      <section className="after" id="versus-next">
-        <h2>Choose it over Next.js</h2>
-        <p>
-          For a new React app, start here. Your users never see the framework; they see the page arrive.{' '}
-          <a href={`${DOCS}/coming-from-next`}>Coming from Next.js →</a>
-        </p>
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Same pages, same machine, both on Node</th>
-                <th scope="col">rsc-kit</th>
-                <th scope="col">Next 16</th>
-              </tr>
-            </thead>
-            <tbody>
-              {VERSUS_NEXT.map(([measure, ours, theirs]) => (
-                <tr key={measure}>
-                  <th scope="row">{measure}</th>
-                  <td className="good">{ours}</td>
-                  <td>{theirs}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p>
-          It is version {__RSC_KIT_VERSION__}: the API still changes between minor versions, and every change is in the
-          release notes. Next has the larger ecosystem and the longer record. If you need either more than speed, that
-          is still the reason to pick it. <a href={`${REPO}/tree/main/bench`}>Re-run the benchmark →</a>
-        </p>
-      </section>
-
-      <footer>
-        <div>
-          <a href={DOCS}>Documentation</a>
-          <a href={`${DOCS}/llms.txt`}>llms.txt</a>
-          <a href={REPO}>GitHub</a>
-          <a href="https://www.npmjs.com/package/@rsc-kit/core">npm</a>
-        </div>
-        <p>MIT.</p>
-      </footer>
-    </main>
+      <Footer />
+    </>
   )
 }

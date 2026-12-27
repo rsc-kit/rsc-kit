@@ -573,7 +573,7 @@ Without .input(), a <form>'s FormData is dropped and input is undefined.
 Middleware gets { ctx, input, args, next }: check ownership of args[0] there.
 A built action is a <form action> as it is - no cast.
 
-The standalone query() is gone: a read is client.query() or open.query(),
+A read is client.query() or open.query(),
 with the same options (client.query(fn, { cache: 'public', maxAge })).
 
 TESTING WHO MAY CALL WHAT: createTestApp() (from '@rsc-kit/core/testing')
@@ -906,7 +906,7 @@ CDN that purges by tag. changed(tag) calls the purge installed with
 installPurge(async ({ tags }) => ...) from @rsc-kit/core/purge, after the
 answer has gone - one hook, any CDN's API; a failure is logged, never fails
 the change. With CDN_PURGE_URL set it is cdnPurge() with nothing to install;
-CDN_PURGE_URL is the ONLY name read (RSC_PURGE_URL and HOMEPORT_PURGE_URL no longer are; homeportPurge() is now cdnPurge(), no alias). The host also keeps the page itself - ISR on every host.
+CDN_PURGE_URL is the ONLY name read. The host also keeps the page itself - ISR on every host.
 vite build RENDERS a revalidate page (Next-style ISR; printed with ↻, type kept in build-report.json) into a copy the
 host serves from the FIRST request (X-RSC-Kit: cached, Age counted from the build) until revalidate passes or a
 cache() tag it read changes; a [slug] page only for the urls generateStaticParams lists, the rest on first visit; a
@@ -1551,9 +1551,8 @@ once. A site on several domains sets it per tenant in app/[domain]/layout.tsx:
 generateMetadata returns { metadataBase: \`https:\${hostUrl(domain, '/')}\` }.
 
 Use the structured objects: openGraph and twitter are typed, an image can be
-{ url, width, height, alt }, and it is the shape a Next app already has. A flat
-'og:title' or 'twitter:card' key at the top level was removed and throws an
-error naming the key; a tag with no field of its own goes under other. og: renders as property=, twitter: as name= -
+{ url, width, height, alt }, and it is the shape a Next app already has. A tag
+with no field of its own goes under other. og: renders as property=, twitter: as name= -
 what each scraper reads.
 
 alternates: { canonical, languages: { en, fr, 'x-default' } } renders
@@ -2677,7 +2676,7 @@ already answers. bun add @modelcontextprotocol/server, then:
   // src/app/mcp/route.ts
   import { answerTools } from '@rsc-kit/core/mcp'
   export const POST = (request: Request) => answerTools(request)
-(rscKit({ mcp }) was removed; the build says so.) Opt-in, one by one:
+Opt-in, one by one:
   // route.ts, beside its handlers    (import type { McpRoute } from '@rsc-kit/core/mcp')
   export const mcp = { GET: { description: 'Search the products by name' } } satisfies McpRoute
   // a query
@@ -2812,8 +2811,7 @@ server with nothing set (the server sets it from the build's mode before the
 app loads), so its .default('development') is only a dev server's or a
 script's. A server variable never reaches the browser;
 a browser-readable one MUST start with VITE_ and is read from import.meta.env
-(Vite's own prefix and the only one - a PUBLIC_* variable, once accepted
-beside it, fails the build by name). Commit .env.example, not .env.
+(Vite's own prefix and the only one). Commit .env.example, not .env.
 
 In dev, saving a .env file restarts the server with the new values, VITE_* and
 process.env both: never tell anyone to restart it by hand. A variable set in

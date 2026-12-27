@@ -140,9 +140,7 @@ export const HOSTS: { value: Host; label: string; hint: string }[] = [
 
 /**
  * `--host` reaches `preset()`, which has a fallback branch — so an unknown
- * value would not fail, it would quietly scaffold a Bun app. The names that
- * used to be valid here (`hono`, `elysia`) are exactly the ones someone still
- * has in a script, so being told is the point.
+ * value would not fail, it would quietly scaffold a Bun app.
  */
 function assertHost(value: string): Host {
   if (HOSTS.some((host) => host.value === value)) return value as Host

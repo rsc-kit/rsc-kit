@@ -118,9 +118,7 @@ installPurge(async ({ tags }) => {
 Set `CDN_PURGE_URL` and the purge is `cdnPurge()`, which posts
 `{"tags": [...]}` there, unless you installed another. It is the only name
 read, and it names neither this engine nor a platform, so a host can set it
-for any framework. `RSC_PURGE_URL` and `HOMEPORT_PURGE_URL` are no longer read,
-and `homeportPurge()` is now `cdnPurge()`, with no alias: set `CDN_PURGE_URL`
-and change the import.
+for any framework.
 
 ## Checking whether the CDN answered
 

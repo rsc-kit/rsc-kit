@@ -157,72 +157,6 @@ describe('a host that passes nothing', () => {
   }, 180_000)
 })
 
-describe('an option a host driving the build once passed', () => {
-  const REMOVED = [
-    'interceptManifestFile',
-    'routeConfig',
-    'packageAlias',
-    'devOrigin',
-    'staticPayloads',
-    'backendPaths',
-    'hostManifest',
-    'hostGlobal',
-  ]
-
-  const appRoot = () => {
-    const root = mkdtempSync(join(tmpRoot(), 'removed-'))
-    mkdirSync(join(root, 'src', 'app'), { recursive: true })
-    writeFileSync(join(root, 'src', 'app', 'page.tsx'), 'export default function P() { return null }')
-
-    return root
-  }
-
-  test.each(REMOVED)('%s is refused by name, with what to do instead', async (option) => {
-    // Vite does not typecheck a config, so one still passing the option would
-    // build as if it had not: the page a route config held back is stored,
-    // the import an alias answered resolves to nothing.
-    const root = appRoot()
-
-    await expect(configFor({ projectRoot: root, [option]: 'x' })).rejects.toThrow(
-      new RegExp(`${option} is no longer an option of rscKit\\(\\)\\.\\n\\n  ${option}: remove it`),
-    )
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test('several are named together', async () => {
-    const root = appRoot()
-
-    await expect(
-      configFor({ projectRoot: root, packageAlias: '@rsc-kit/core', devOrigin: 'http://localhost:5173' }),
-    ).rejects.toThrow(/packageAlias, devOrigin are no longer an option/)
-
-    rmSync(root, { recursive: true, force: true })
-  })
-
-  test('the environment variables that spelled them are not read', () => {
-    const source =
-      readFileSync(join(packageRoot, 'src/vite.ts'), 'utf-8') +
-      readFileSync(join(packageRoot, 'src/build-rsc-vite.ts'), 'utf-8')
-
-    for (const name of [
-      'RSC_INTERCEPT_MANIFEST',
-      'RSC_ROUTE_CONFIG_FILE',
-      'RSC_ROUTE_CONFIG_PATTERN',
-      'RSC_PACKAGE_ALIAS',
-      'RSC_DEV_ORIGIN',
-      'RSC_STATIC_PAYLOADS',
-      'RSC_EXPORT_PATH',
-      'RSC_SOURCE_DIR',
-      'RSC_WATCH',
-      'RSC_DEV ',
-      "RSC_DEV'",
-    ]) {
-      expect(source).not.toContain(name)
-    }
-  })
-})
-
 describe('what the build produces', () => {
   test('a server build leaves the header doing the work', async () => {
     const root = mkdtempSync(join(tmpRoot(), 'output-'))
@@ -727,53 +661,6 @@ describe('what a JavaScript host is generated', () => {
     expect(entries['entry.rsc.tsx']).toContain('?? (await notFound(request))')
     expect(entries['entry.rsc.tsx']).toContain("new Response('Not found', { status: 404 })")
   }, 180_000)
-})
-
-/**
- * A setting that is read and then ignored is worse than one that is refused.
- *
- * Nitro publishes the browser assets and serves them from its own root. Set
- * assetsUrl alongside it and the markup asks for the app's prefix while Nitro
- * answers at its own: every asset 404s, every page still renders, and the
- * result is an unstyled document that never hydrates with nothing logged.
- * Measured on the docs app before this existed.
- */
-describe('options that were removed', () => {
-  const build = (options: Record<string, unknown>) => async () => {
-    const { rscKit } = await import('../../src/vite')
-    const root = mkdtempSync(join(tmpRoot(), 'assets-'))
-
-    mkdirSync(join(root, 'src', 'app'), { recursive: true })
-    writeFileSync(join(root, 'src', 'app', 'page.tsx'), 'export default () => null')
-
-    return rscKit({ projectRoot: root, ...options } as never)
-  }
-
-  // All three described a build layout that no longer exists. Read and ignored
-  // is the worst of the options: assetsUrl set against Nitro put a prefix in
-  // the markup that nothing answered, so every asset 404'd while every page
-  // still rendered — unstyled, never hydrating, nothing logged.
-  test('refuses an assetsUrl', async () => {
-    await expect(build({ assetsUrl: '/build/rsc-vite/' })()).rejects.toThrow(/no longer an option/)
-  })
-
-  test('refuses an assetsDir', async () => {
-    await expect(build({ assetsDir: 'public/build/rsc-vite' })()).rejects.toThrow(/\.output\/public/)
-  })
-
-  test('names both when it finds both', async () => {
-    await expect(build({ assetsDir: 'x', assetsUrl: '/x/' })()).rejects.toThrow(
-      /assetsDir and assetsUrl are no longer an option/,
-    )
-  })
-
-  // `nitro` is not among them. It is gone from the type, and Nitro is the only
-  // build there is — so a config still passing `nitro: true` is asking for
-  // exactly what it gets, and refusing it would break a working app to demand
-  // a value that changes nothing.
-  test('says nothing about a leftover nitro flag', async () => {
-    await expect(build({ nitro: true })()).resolves.toBeDefined()
-  })
 })
 
 // plugin-react compiles JSX against NODE_ENV, and the server bundles resolve

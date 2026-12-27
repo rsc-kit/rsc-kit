@@ -34,7 +34,7 @@ export const getTotals = createActionClient().public().query(async () => [5, awa
 `,
 }
 
-function build(over: Record<string, string> = {}, option = '') {
+function build(over: Record<string, string> = {}) {
   mkdirSync(join(packageRoot, '.tmp'), { recursive: true })
 
   const root = mkdtempSync(join(packageRoot, '.tmp', 'mcp-'))
@@ -51,7 +51,7 @@ function build(over: Record<string, string> = {}, option = '') {
     join(root, 'vite.rsc.config.mjs'),
     `import { rscKit } from ${JSON.stringify(join(packageRoot, 'src/vite.ts'))}
 
-export default { plugins: [rscKit({ sourceDir: ${JSON.stringify(join(root, 'src'))}${option} })] }
+export default { plugins: [rscKit({ sourceDir: ${JSON.stringify(join(root, 'src'))} })] }
 `,
   )
 
@@ -135,13 +135,6 @@ export const GET = () => Response.json([])
 
   expect(exitCode, out).not.toBe(0)
   expect(out).toContain('app/api/products/route: export const rateLimit names POST, which the file does not answer')
-}, 60_000)
-
-test('the option this replaced says what to write instead', () => {
-  const { exitCode, out } = build({}, ', mcp: true')
-
-  expect(exitCode).not.toBe(0)
-  expect(out).toContain('src/app/mcp/route.ts')
 }, 60_000)
 
 test('an app that offers none is built without the table, or the package behind it', () => {

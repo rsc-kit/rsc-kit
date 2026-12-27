@@ -782,36 +782,6 @@ export function subdomainProblem(
   return null
 }
 
-/**
- * Options a host driving the build from outside once passed, and what an app
- * still passing one does now. Refused by name in resolvePaths.
- */
-const REMOVED_OPTIONS: Record<string, string> = {
-  interceptManifestFile: 'remove it. Intercepted routes are found by the build, from the (.) folders under app/.',
-  routeConfig:
-    'remove it. A page that needs the request says so with `await connection()`, and a guard is a middleware.ts beside the page.',
-  packageAlias:
-    "remove it and install @rsc-kit/core, which resolves by its own name. For another name, use Vite's resolve.alias.",
-  devOrigin: 'remove it. `vite dev` serves the whole app.',
-  staticPayloads:
-    "remove it. output: 'export' writes each page's payload as index.rsc and builds the client to ask for it.",
-  ...Object.fromEntries(
-    [
-      'hotFile',
-      'hostCall',
-      'devFallback',
-      'backendPaths',
-      'hostGlobal',
-      'hostActions',
-      'hostStandings',
-      'hostManifest',
-    ].map((key) => [
-      key,
-      'remove it. rsc-kit is JavaScript only: call your API from a server component, an action or a route.ts.',
-    ]),
-  ),
-}
-
 function resolvePaths(options: RscKitOptions): void {
   projectRoot = resolve(options.projectRoot || process.env.RSC_PROJECT_ROOT || process.cwd())
   sourceDir = resolve(options.sourceDir || join(projectRoot, 'src'))
@@ -826,42 +796,6 @@ function resolvePaths(options: RscKitOptions): void {
   // Generated entries live under the (in-project) out dir so module resolution
   // can walk up to the project's node_modules (@vitejs/plugin-rsc, react, ...).
   genDir = join(outDir, '.gen')
-
-  // Not a migration guard — those are not worth carrying in a pre-release.
-  // This is the silent-failure guard the rest of this file is written to be.
-  //
-  // Nitro publishes the assets and serves them from its own root. A prefix set
-  // here would be emitted into the markup and answered by nobody: every asset
-  // 404s while every page still renders, so the app arrives unstyled, never
-  // hydrates, and logs nothing anywhere. Vite does not typecheck a config, so
-  // removing the option from the type is not enough to stop it.
-  //
-  // There is deliberately no check for `nitro`. It is gone from the type, and
-  // a config still passing `nitro: true` is asking for exactly what it gets.
-  const removed = ['assetsDir', 'assetsUrl'].filter((key) => (options as Record<string, unknown>)[key] !== undefined)
-
-  if (removed.length > 0) {
-    throw new Error(
-      `[rsc-kit] ${removed.join(' and ')} ${removed.length === 1 ? 'is' : 'are'} no longer an option.\n\n` +
-        'Nitro publishes the browser assets to .output/public and serves them from its own\n' +
-        'root, so there is no prefix to set. That directory is the deployment — point nginx\n' +
-        'or a CDN at it if something other than the app should serve them.',
-    )
-  }
-
-  // The same guard for what a host driving the build from outside used to
-  // pass. Each was read quietly or not at all, so a config still passing one
-  // would build as if it had not - a page that was held back for its route
-  // config is stored, an import by an alias resolves to nothing - and Vite
-  // does not typecheck a config. Each names what to do instead.
-  const gone = Object.keys(REMOVED_OPTIONS).filter((key) => (options as Record<string, unknown>)[key] !== undefined)
-
-  if (gone.length > 0) {
-    throw new Error(
-      `[rsc-kit] ${gone.join(', ')} ${gone.length === 1 ? 'is' : 'are'} no longer an option of rscKit().\n\n` +
-        gone.map((key) => `  ${key}: ${REMOVED_OPTIONS[key]}`).join('\n'),
-    )
-  }
 
   typesDir = join(projectRoot, '.rsc-kit')
   packageDir = resolve(options.packageDir || process.env.RSC_PACKAGE_DIR || thisDir())
@@ -909,12 +843,6 @@ function resolvePaths(options: RscKitOptions): void {
         return { path: path || '/openapi.json', document }
       })()
     : null
-
-  if ('mcp' in options)
-    throw new Error(
-      "[rsc-kit] rscKit({ mcp }) is gone: the app answers /mcp with a route of its own. Write src/app/mcp/route.ts - import { answerTools } from '@rsc-kit/core/mcp', then export const POST = (request: Request) => answerTools(request) - and remove the option.",
-    )
-
   inlineStylesheets = options.inlineStylesheets ?? 'auto'
   maxActionBody = options.maxActionBody
   trustedOrigins = options.trustedOrigins
@@ -1280,11 +1208,6 @@ function warnIfTypesUnreachable(): void {
 function writeBindings(manifest: RouteManifest): void {
   mkdirSync(sourceDir, { recursive: true })
   mkdirSync(typesDir, { recursive: true })
-
-  // Written by an earlier rsc-kit for the rpc() global, which is gone: left
-  // behind, it would go on declaring a function nothing installs.
-  rmSync(join(typesDir, 'rsc-env.d.ts'), { force: true })
-  rmSync(join(typesDir, 'rsc-env.d.ts.map'), { force: true })
 
   // The urls this build found, so a link to a page that does not exist fails
   // the typecheck instead of the browser.
@@ -5946,21 +5869,9 @@ async function renderTree(
 
       // other is flattened in beside the named keys, because it is a place to put
       // meta tags rather than a meta tag by that name. A key at the top level
-      // still renders, except the flat share-card spellings, which were
-      // removed: dropped in silence, a page would lose its card and nothing
-      // would say so, so it is refused by name instead.
+      // still renders as the tag it names.
       const structured = new Set(['title', 'description', 'robots', 'metadataBase', 'alternates', 'openGraph', 'twitter', 'icons', 'appleWebApp', 'other'])
       const named = Object.entries(md).filter(([k]) => !structured.has(k))
-      const flat = named.find(([k]) => /^(og|twitter):/.test(k))
-
-      if (flat) {
-        const [group, field] = flat[0].split(':')
-
-        throw new Error(
-          "metadata['" + flat[0] + "'] was removed. Write it as " + (group === 'og' ? 'openGraph' : 'twitter') +
-            ': { … } (the ' + field + " field), or keep the tag as it is under other: { '" + flat[0] + "': … }.",
-        )
-      }
       const extra = Object.entries((md.other ?? {}) as Record<string, unknown>)
 
       for (const [k, v] of [...named, ...extra]) {
@@ -8352,40 +8263,6 @@ export function retireServiceWorker(clientDir: string): boolean {
 }
 
 /**
- * A read of import.meta.env.PUBLIC_*, refused by name.
- *
- * PUBLIC_ was a client prefix beside VITE_ until 0.22. Dropped silently, a
- * read of one would compile to undefined - in the browser, for a pixel id or
- * an api url, with nothing said anywhere - so the build names each file that
- * still reads one and the variable to rename, and stops. Server code reading
- * process.env.PUBLIC_* is untouched: that is an ordinary server variable.
- */
-export function publicPrefixReads(code: string): string[] {
-  return [...new Set([...code.matchAll(/\bimport\.meta\.env\.(PUBLIC_[A-Za-z0-9_]+)/g)].map((m) => m[1]))]
-}
-
-function publicPrefixRefused(): Plugin {
-  return {
-    name: 'rsc-kit:public-prefix',
-    enforce: 'pre',
-    transform(code, id) {
-      if (id.includes('/node_modules/') || !code.includes('import.meta.env.PUBLIC_')) return
-
-      const names = publicPrefixReads(code)
-
-      if (names.length === 0) return
-
-      this.error(
-        `${id.split('?')[0]} reads ${names.map((n) => `import.meta.env.${n}`).join(', ')}. ` +
-          'Only VITE_ variables reach the browser now; rename ' +
-          names.map((n) => `${n} to VITE_${n.slice('PUBLIC_'.length)}`).join(', ') +
-          ' in the code and in your .env files.',
-      )
-    },
-  }
-}
-
-/**
  * A section whose section() name is not its file's.
  *
  * A section is found by its file: `orders.section.tsx` is the one
@@ -9561,58 +9438,6 @@ function nodeEnvSetIn(mode: string, envDir?: string | false): string | null {
 }
 
 /**
- * The PUBLIC_ variables an app still sets, and where each one is set.
- *
- * PUBLIC_ was a client prefix beside VITE_ until 0.22. An app that sets one
- * expects it in the browser, and most read it through a validated env object
- * rather than import.meta.env, so no source scan sees the read: in the
- * browser the value was simply gone, and a required one threw from the
- * validator on the first page that imported it. The variables themselves are
- * the signal. Same files, same order and same directories as nodeEnvSetIn;
- * a name only in the process environment is reported as such.
- */
-export function publicVariablesSet(
-  mode: string,
-  envDir?: string | false,
-  environment: Record<string, string | undefined> = process.env,
-): { name: string; where: string }[] {
-  const files = ['.env', '.env.local', `.env.${mode}`, `.env.${mode}.local`]
-  const found = new Map<string, string>()
-  const dirs = [...new Set([projectRoot, envDir || projectRoot])].filter((dir): dir is string => !!dir)
-
-  for (const dir of dirs)
-    for (const file of files) {
-      const path = join(dir, file)
-
-      if (!existsSync(path)) continue
-
-      readFileSync(path, 'utf-8')
-        .split('\n')
-        .forEach((line, at) => {
-          const name = /^\s*(?:export\s+)?(PUBLIC_[A-Za-z0-9_]+)\s*=/.exec(line)?.[1]
-
-          if (name) found.set(name, `${path}:${at + 1}`)
-        })
-    }
-
-  for (const name of Object.keys(environment)) {
-    if (name.startsWith('PUBLIC_') && !found.has(name)) found.set(name, 'the environment')
-  }
-
-  return [...found].map(([name, where]) => ({ name, where }))
-}
-
-function refusePublicVariables(set: { name: string; where: string }[]): string {
-  return (
-    '[rsc-kit] Only VITE_ variables reach the browser; PUBLIC_ stopped being a client prefix in 0.22. ' +
-    'These are still set, and would be undefined in the browser:\n\n' +
-    set.map(({ name, where }) => `  ${name} (${where}) -> VITE_${name.slice('PUBLIC_'.length)}`).join('\n') +
-    "\n\nRename each where it is set and where it is read - an env schema's clientPrefix and client " +
-    'keys included.'
-  )
-}
-
-/**
  * A build with no Nitro has no server. rscKit() hands its server handler to
  * Nitro (`serverHandler: false` below), so without nitro() the build finishes,
  * writes bundles and a route table, and there is nothing to run them: no
@@ -10315,8 +10140,6 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
           rollupOptions: { checks: { pluginTimings: false } },
         },
         // What reaches the browser: Vite's own VITE_ prefix, and only that.
-        // PUBLIC_ was accepted beside it until 0.22; a read of one is now
-        // refused by name (publicPrefixRefused) rather than left undefined.
         // A config that set its own prefixes keeps them; Vite merges.
         envPrefix: ['VITE_'],
         environments: {
@@ -10867,10 +10690,6 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
         // old to say". Not by an export, which has no origin to answer for it.
         const markerFile = join(manifestDir, 'edge.json')
 
-        // v1's marker, from a build before this one: an edge reading it
-        // would ask for endpoints that are no longer here.
-        rmSync(join(manifestDir, 'ppr.json'), { force: true })
-
         if (output !== 'export' && marker) {
           writeFileSync(markerFile, JSON.stringify(marker, null, 2) + '\n')
         } else {
@@ -10913,13 +10732,6 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       if (config.plugins.some((plugin) => plugin.name?.startsWith('@tailwindcss/vite'))) {
         for (const warning of tailwindSourceWarnings(sourceDir, appDir, projectRoot)) config.logger.warn(warning)
       }
-
-      // Named before anything is bundled, in development and in a build: a
-      // PUBLIC_ variable is one the app expects in the browser, and it would
-      // arrive there as undefined. See publicVariablesSet.
-      const publicSet = publicVariablesSet(config.mode, config.envDir)
-
-      if (publicSet.length > 0) throw new Error(refusePublicVariables(publicSet))
 
       isWatch = config.build?.watch != null
       resolvedConfig = config
@@ -10995,7 +10807,6 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       clientChunks: (meta) => meta.normalizedId,
       ...actionEncryptionKey(),
     }),
-    publicPrefixRefused(),
     sectionNameRefused(),
     barrelImportsPlugin(),
     ssrModulesPlugin(),

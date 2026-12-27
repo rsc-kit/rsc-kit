@@ -7,7 +7,6 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 10))
 
 afterEach(() => {
   installPurge(undefined as never)
-  delete process.env.HOMEPORT_PURGE_URL
   delete process.env.CDN_PURGE_URL
 })
 
@@ -57,16 +56,12 @@ describe('changed() and the purge hook', () => {
     }) as typeof fetch
 
     try {
-      process.env.HOMEPORT_PURGE_URL = 'http://homeport.internal/'
-      process.env.RSC_PURGE_URL = 'http://rsc.internal/'
       expect(installedPurge()).toBeNull()
 
       process.env.CDN_PURGE_URL = 'http://edge.internal/'
       await installedPurge()!({ tags: ['a'] })
     } finally {
       globalThis.fetch = fetch
-      delete process.env.HOMEPORT_PURGE_URL
-      delete process.env.RSC_PURGE_URL
     }
 
     expect(posted).toEqual(['http://edge.internal/'])

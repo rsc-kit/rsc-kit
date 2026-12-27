@@ -18,12 +18,8 @@ export interface Paths {
 /**
  * Where this host's build writes.
  *
- * There is no assetsDir or assetsUrl any more. Nitro publishes the browser
- * assets to .output/public and serves them from its own root, so naming a
- * directory or a prefix here would be read and then ignored — the markup asks
- * for the app's path, Nitro answers at its own, and every asset 404s while
- * every page still renders. rscKit() refuses the pair outright rather than
- * letting that happen quietly.
+ * Nitro publishes the browser assets to .output/public and serves them from
+ * its own root, so there is no directory or prefix for them here.
  */
 export function paths(o: Options): Paths {
   return { sourceDir: o.sourceDir }

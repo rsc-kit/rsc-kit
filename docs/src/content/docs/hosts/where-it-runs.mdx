@@ -400,11 +400,8 @@ location /assets/ {
 ```
 
 The build writes browser assets to `.output/public`, and Nitro serves them from
-its own root, in the same process that serves your pages. There is no
-`assetsDir` or `assetsUrl` to set: both were removed, and `rscKit()` refuses a
-config that still passes them rather than reading a prefix and ignoring it.
-The silent version — the markup asks for the app's prefix, Nitro answers at its
-own — left a page unstyled and never hydrated, with nothing logged anywhere.
+its own root, in the same process that serves your pages, so there is no
+directory or prefix to configure.
 
 ## Streams on serverless platforms
 

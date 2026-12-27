@@ -172,39 +172,6 @@ describe("a Next app's metadata, verbatim", () => {
   })
 })
 
-describe('the flat spelling', () => {
-  test("a page still written with 'og:type' is refused by name, not rendered without its card", async () => {
-    const { bundlePath } = await import('./fixtureBuild')
-    const engine: any = await import(bundlePath)
-    const handle = createRscHandler({
-      engine: { ...engine, manifest: engine.manifest },
-      manifest: engine.manifest(),
-    } as never)
-    const logged: string[] = []
-    const original = console.error
-
-    console.error = (...args: unknown[]) =>
-      void logged.push(args.map((a) => (a instanceof Error ? a.message : String(a))).join(' '))
-
-    let status = 0
-    let thrown = ''
-
-    try {
-      const response = await handle(new Request('https://app.test/share-flat/1'))
-
-      status = response!.status
-      await response!.text()
-    } catch (error) {
-      thrown = (error as Error).message
-    } finally {
-      console.error = original
-    }
-
-    expect(thrown + logged.join('\n')).toContain("metadata['og:type'] was removed")
-    expect(status === 0 || status >= 500).toBe(true)
-  })
-})
-
 describe('a metadataBase that is not set', () => {
   // metadataBase: process.env.APP_URL where APP_URL is runtime-only. An inner
   // segment's unset base used to replace the root layout's with undefined.

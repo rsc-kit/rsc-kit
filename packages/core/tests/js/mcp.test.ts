@@ -7,10 +7,11 @@ import { beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
 import * as z from 'zod'
-import { createActionClient, refuse } from '../../src/action'
+import { createActionClient, formData, refuse } from '../../src/action'
 import { createRscHandler } from '../../src/host'
 import type { RouteManifest } from '../../src/manifest'
 import { mcpEndpoint, mcpTools, toolAnswer, toolInput, toolName, toolRequest, type McpRouteModule } from '../../src/mcp'
+import { redirect } from '../../src/redirect'
 import { headers } from '../../src/request'
 import { assertServerRuntime } from './serverRuntime'
 
@@ -194,6 +195,23 @@ describe('what is refused at the build', () => {
         .query(async () => 1, { mcp: { description: 'x' } }),
     ).toThrow('.args()')
   })
+
+  test('an action with bound arguments, or one that takes the form itself', () => {
+    const client = createActionClient().public()
+
+    expect(() => client.args(z.tuple([z.string()])).handler(async () => 1, { mcp: { description: 'x' } })).toThrow(
+      '.args()',
+    )
+    expect(() => client.input(formData).handler(async () => 1, { mcp: { description: 'x' } })).toThrow(
+      '.input(formData)',
+    )
+  })
+
+  test('an action that says nothing of who may call it', () => {
+    const save = createActionClient().handler(async () => 1, { mcp: { description: 'x' } })
+
+    expect(() => mcpTools([], [{ file: 'src/a.ts', module: { save } }])).toThrow('nothing is offered')
+  })
 })
 
 // ── Called ───────────────────────────────────────────────────────────────────
@@ -218,6 +236,37 @@ const queries = {
     { mcp: { description: 'Breaks' } },
   ),
   notOffered: signedIn.query(async () => 'hidden'),
+}
+
+let stock = 3
+
+const actions = {
+  setStock: signedIn
+    .input(z.object({ sku: z.string().min(2), stock: z.number().int() }))
+    .refusal(z.object({ left: z.number() }))
+    .handler(
+      async ({ input, refuse, fieldErrors }) => {
+        if (input.sku === 'gone') fieldErrors({ sku: 'No such product.' })
+        if (input.stock < 0) refuse('Not that many left.', { left: stock })
+
+        stock = input.stock
+
+        return { sku: input.sku, stock }
+      },
+      { mcp: { description: 'Set how many are in stock', annotations: { destructiveHint: false } } },
+    ),
+  clear: signedIn.handler(async () => void (stock = 0), { mcp: { description: 'Empty the shelf' } }),
+  create: signedIn.handler(async () => redirect('/products/9' as never), { mcp: { description: 'Make one' } }),
+  behindLogin: createActionClient()
+    .use(async () => redirect('/login' as never))
+    .handler(async () => 1, { mcp: { description: 'Behind a redirecting guard' } }),
+  breaks: signedIn.handler(
+    async () => {
+      throw new Error('postgres://secret')
+    },
+    { mcp: { description: 'Breaks' } },
+  ),
+  notATool: signedIn.handler(async () => 'hidden'),
 }
 
 let seen: { url: string; method: string; body: string; headers: Headers; ip: unknown }[] = []
@@ -257,7 +306,10 @@ const endpoint = mcpEndpoint(
   { createMcpHandler, McpServer } as never,
   { name: 'shop', version: '1.2.3', instructions: 'Prices are in cents.' },
   [products],
-  [{ file: 'src/queries.ts', module: queries }],
+  [
+    { file: 'src/queries.ts', module: queries },
+    { file: 'src/actions.ts', module: actions },
+  ],
 )
 
 const engine = {
@@ -323,11 +375,16 @@ describe('an AI app', () => {
     const { tools } = await client.listTools()
 
     expect(tools.map((tool) => tool.name).sort()).toEqual([
+      'behindLogin',
+      'breaks',
       'broken',
+      'clear',
+      'create',
       'getById',
       'getTotals',
       'get_products_by_id',
       'patch_products_by_id',
+      'setStock',
     ])
     expect(tools.find((tool) => tool.name === 'get_products_by_id')).toMatchObject({
       description: 'Read a product',
@@ -391,11 +448,60 @@ describe('an AI app', () => {
     expect(await call(stranger, 'getTotals', { year: 2026 })).toEqual(['Sign in first.', true])
   })
 
+  test('runs an action: its answer, the fields it refused, and what it said', async () => {
+    const client = await connect()
+
+    expect(await call(client, 'setStock', { sku: 'LAMP', stock: 7 })).toEqual(['{"sku":"LAMP","stock":7}', false])
+    expect(stock).toBe(7)
+    expect(await call(client, 'setStock', { sku: 'gone', stock: 1 })).toEqual([
+      'The input was refused.\n- sku: No such product.',
+      true,
+    ])
+    expect(await call(client, 'setStock', { sku: 'LAMP', stock: -1 })).toEqual([
+      'Not that many left.\n{"left":7}',
+      true,
+    ])
+
+    const [invalid, isError] = await call(client, 'setStock', { sku: 'L', stock: 'x' })
+
+    expect(isError).toBe(true)
+    expect(invalid).toContain('- sku: ')
+    expect(invalid).toContain('- stock: ')
+    expect(stock).toBe(7)
+    expect(await call(client, 'clear')).toEqual(['Done.', false])
+    expect(stock).toBe(0)
+  })
+
+  test("an action's guard answers before its body, and a tool is not read-only", async () => {
+    const stranger = await connect({})
+
+    stock = 3
+
+    expect(await call(stranger, 'clear')).toEqual(['Sign in first.', true])
+    expect(stock).toBe(3)
+
+    const { tools } = await stranger.listTools()
+
+    expect(tools.find((tool) => tool.name === 'setStock')).toMatchObject({
+      annotations: { destructiveHint: false },
+      inputSchema: { required: ['sku', 'stock'] },
+    })
+    expect(tools.find((tool) => tool.name === 'clear')?.annotations?.readOnlyHint).toBeUndefined()
+  })
+
+  test("an action's redirect is where it went next; its guard's is a refusal", async () => {
+    const client = await connect()
+
+    expect(await call(client, 'create')).toEqual(['The app went on to /products/9.', false])
+    expect(await call(client, 'behindLogin')).toEqual(['The app sent this to /login.', true])
+  })
+
   test('is told nothing of what broke', async () => {
     const logged = spyOn(console, 'error').mockImplementation(() => {})
 
     try {
       expect(await call(await connect(), 'broken')).toEqual(['Something went wrong.', true])
+      expect(await call(await connect(), 'breaks')).toEqual(['Something went wrong.', true])
       expect(logged).toHaveBeenCalled()
     } finally {
       logged.mockRestore()

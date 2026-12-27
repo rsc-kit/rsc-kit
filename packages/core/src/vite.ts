@@ -194,12 +194,13 @@ export interface RscKitOptions {
         tags?: { name: string; description?: string }[]
       }
   /**
-   * The app's api routes and queries as tools an AI app can call, at `/mcp`
-   * (the Model Context Protocol).
+   * The app's api routes, queries and actions as tools an AI app can call, at
+   * `/mcp` (the Model Context Protocol).
    *
    * Only what says so is offered: a route.ts with `export const mcp = { GET:
-   * { description: '…' } }`, a query with `.query(handler, { mcp: {
-   * description: '…' } })`. Its input is the schemas it already has, and a
+   * { description: '…' } }`, a query with `.query(fn, { mcp: {
+   * description: '…' } })`, an action with `.handler(fn, { mcp: { description:
+   * '…' } })`. Its input is the schemas it already has, and a
    * call runs behind the same middleware.ts, rate limit and client steps as
    * any other caller's, with the headers the AI app sent.
    *

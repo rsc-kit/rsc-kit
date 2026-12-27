@@ -2666,23 +2666,26 @@ Full guide: read_guide({ slug: 'openapi' }).`,
   {
     topic: 'ai-tools',
     summary:
-      'Offering the app to AI apps over MCP - rscKit({ mcp }) answers /mcp with the route.ts methods and queries that opt in, as tools',
+      'Offering the app to AI apps over MCP - rscKit({ mcp }) answers /mcp with the route.ts methods, queries and server actions that opt in, as tools',
     body: `Do NOT hand-write an MCP server, tool list or tool schemas for things the app
 already answers. bun add @modelcontextprotocol/server, then rscKit({ mcp: true })
 in vite.config.ts: /mcp serves the tools. Opt-in, one by one:
   // route.ts, beside its handlers    (import type { McpRoute } from '@rsc-kit/core/mcp')
   export const mcp = { GET: { description: 'Search the products by name' } } satisfies McpRoute
   // a query
-  client.input(schema).query(handler, { mcp: { description: '…' } })
+  client.input(schema).query(fn, { mcp: { description: '…' } })
+  // a server action: the one the form already uses, no api route beside it
+  client.input(schema).handler(fn, { mcp: { description: '…', annotations: { destructiveHint: true } } })
 Per tool: description (REQUIRED - the AI chooses by it), name, title, annotations.
-Default names: GET /api/products/[id] -> get_products_by_id; a query -> its export name.
+Default names: GET /api/products/[id] -> get_products_by_id; a query or action -> its export name.
 Input is the schemas already there (.describe() each field); params, searchParams
-and body are merged flat. Server actions are NOT offered: offer an api route for a
-write. A query with .args() cannot be a tool. Query files must be in the source dir.
+and body are merged flat. .args() or .input(formData) cannot be a tool. The "use
+server" file must be in the source dir. An action's result is read back as JSON, its
+field errors and refuse() as an error, its redirect() as where the app went on to.
 Option: { path, name, version, instructions }.
 
 A call is a request to the app with the caller's headers: the route's middleware.ts,
-schemas and rate limit apply, and a query runs its client's steps. readOnlyHint
+schemas and rate limit apply, and a query or action runs its client's steps. readOnlyHint
 and destructiveHint are HINTS: the AI app may run a DELETE without asking anyone.
 For what cannot be undone, offer a GET that changes nothing and answers with a
 link to a page of the app where the signed-in person presses the button. Guard the

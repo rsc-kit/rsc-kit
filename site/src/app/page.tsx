@@ -17,13 +17,14 @@ import shop from '@/images/press-shop.webp'
 /** The installed @rsc-kit/core's major.minor, from vite.config.ts. */
 declare const __RSC_KIT_VERSION__: string
 
-// The template's src/admin/roles.ts.
-const ROLES = `export function may(role: Role, ask: Ask): boolean {
-  if (role === 'admin') return true
-  if (ask.resource === 'users') return false
-
-  return role === 'editor' || ask.operation === 'view'
-      || ask.operation === 'export'
+// From the template's src/admin/roles.ts, cut to two of its screens.
+const ROLES = `export const roles = {
+  viewer: ac.newRole({ products: ['view', 'export'] }),
+  editor: ac.newRole({ products: everything }),
+  admin: ac.newRole({
+    products: everything,
+    users: everything,
+  }),
 }`
 
 type Result = { name: string; rps: number; js: number; ttfb: string }
@@ -222,8 +223,8 @@ export default function Page() {
             </figure>
             <figure>
               <figcaption>
-                <h3>Roles in one function</h3>
-                <p>It’s asked before every page, save, delete and action.</p>
+                <h3>Roles in one file</h3>
+                <p>They’re checked before every page, save, delete and action.</p>
               </figcaption>
               <Code file="src/admin/roles.ts">{ROLES}</Code>
             </figure>

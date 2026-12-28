@@ -1311,7 +1311,9 @@ path is guarded.
 NO PAGES AT ALL is an app too: route.ts files alone build and serve, with no
 layout.tsx, no browser runtime and no React DOM in the server. Do NOT add a
 placeholder page or layout. New one: bun create rsc-kit@latest my-api --api
-(takes --host, --validation, --env, --db, --auth; refuses page flags). The first
+(takes --host, --validation, --env, --db, --auth; refuses page flags; --mcp adds
+/mcp with one route offered to AI apps as a tool, open to anyone until it checks
+who is calling). The first
 page.tsx + layout.tsx turns pages on, in dev without a restart.
 
 A \`GET\` that reads nothing from the request is answered from disk. Awaiting

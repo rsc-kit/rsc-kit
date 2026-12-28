@@ -229,6 +229,7 @@ async function collect(): Promise<Options> {
       db: flags.db ?? 'none',
       auth: flags.auth ?? false,
       api: flags.api ?? false,
+      mcp: flags.mcp ?? false,
       press: flags.press ?? false,
       tenants: flags.tenants ?? false,
       sourceDir: flags.sourceDir ?? 'src',
@@ -278,6 +279,10 @@ async function collect(): Promise<Options> {
         ? await p.select('Database', flags.auth ? DATABASES.filter((d) => d.value !== 'none') : DATABASES)
         : 'none')
     const auth = flags.auth ?? (asksData && db !== 'none' ? await p.confirm('Sign-in with Better Auth', true) : false)
+    // No by default: it opens the api to more callers, and who they are is the app's to say.
+    const mcp = flags.api
+      ? (flags.mcp ?? (await p.confirm('Let AI apps use this api - MCP tools at /mcp', false)))
+      : false
     // No by default: a service worker outlives the code that installed it.
     const pwa = flags.pwa ?? (await p.confirm('Installable app - works offline, adds to the home screen', false))
     // Yes by default: a new app has no inline code the policy would refuse.
@@ -298,6 +303,7 @@ async function collect(): Promise<Options> {
       db,
       auth,
       api: flags.api ?? false,
+      mcp,
       sourceDir: flags.sourceDir ?? 'src',
       install: flags.install ?? (await p.confirm('Install dependencies now', true)),
       git: flags.git ?? true,
@@ -467,7 +473,7 @@ function report(o: Options): void {
   if (o.api) {
     stdout.write(
       `${bold('Try')} ${cyan('http://localhost:5173/api/greetings?name=Ada')} once dev runs.\n` +
-        dim('  The OpenAPI document is at /openapi.json.\n\n'),
+        dim(`  The OpenAPI document is at /openapi.json${o.mcp ? ', and AI apps connect to /mcp' : ''}.\n\n`),
     )
   }
 

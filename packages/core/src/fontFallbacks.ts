@@ -333,8 +333,13 @@ export function addFontFallbacks(
  * is kept for a year under that name. So the name has to say what else they
  * come from: every sheet's fonts, stacks and weights, a font served from
  * public/, and this code, which another version may size them with differently.
+ *
+ * Not the mark Vite leaves where a font of the build's own goes: which font
+ * gets which mark can differ between two builds of the same source. The font
+ * is in the name already, as Vite's hash is of the css with its real url in.
  */
-export function fontFallbacksKey(sheets: string[], read: (url: string) => Uint8Array | null): string {
+export function fontFallbacksKey(written: string[], read: (url: string) => Uint8Array | null): string {
+  const sheets = written.map((css) => css.replace(/__VITE_ASSET__[\w$]+?__/g, ''))
   const inputs = new Set<string>()
   const families = new Set<string>()
 

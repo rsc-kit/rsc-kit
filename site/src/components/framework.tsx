@@ -96,7 +96,7 @@ function Live() {
     <div className="two">
       {['Ada’s browser', 'Sam’s browser'].map((title) => (
         <Tab key={title} title={title}>
-          <h4>Desk lamp</h4>
+          <h3>Desk lamp</h3>
           <p key={left} className="left">
             {left > 0 ? `${left} left` : 'Sold out'}
           </p>
@@ -117,7 +117,7 @@ function Contact() {
     <Tab title="Contact us">
       {sent ? (
         <>
-          <h4>Sent</h4>
+          <h3>Sent</h3>
           <p className="left">Both fields passed.</p>
           <button type="button" className="new" onClick={() => setSent(false)}>
             Write another
@@ -175,7 +175,7 @@ function Streams() {
 
   return (
     <Tab title="The lamp shop">
-      <h4>The lamp shop</h4>
+      <h3>The lamp shop</h3>
       <ul className="lamps" aria-busy={!ready}>
         {LAMPS.map(({ name, price }) => (
           <li key={name}>

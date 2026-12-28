@@ -307,9 +307,10 @@ src/app/admin/
 ```
 
 A `refuse()` answers with its status, its message as `{ "message": "…" }`, and
-`Retry-After` when you gave one. A middleware that redirected answers **401**
-and names the destination in `X-RSC-Redirect`, because a `fetch` would follow
-the redirect and return a login page as your data.
+`Retry-After` when you gave one. A middleware that redirected answers code
+with **401**, as JSON too, and names the destination in `X-RSC-Redirect`, because
+a `fetch` would follow the redirect and return a login page as your data. For
+someone signed in but not allowed, `refuse()` with `403`.
 
 For a route with no middleware above it, check inside the handler:
 

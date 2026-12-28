@@ -1990,7 +1990,7 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
           const redirected = taken()
 
           if (redirected) return redirectResponse(redirected, false)
-          if (currentNotFound(error)) return new Response('Not found', { status: 404 })
+          if (currentNotFound(error)) return Response.json({ message: 'Not found' }, { status: 404 })
 
           // refuse(), from the handler or a helper it shares with an action.
           const status = refusalStatus(error)
@@ -3405,7 +3405,7 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
         if (redirected) return apiRedirect(request, redirected)
 
         // notFound() from a guard: no such endpoint, for this caller.
-        if (currentNotFound(error)) return new Response('Not found', { status: 404 })
+        if (currentNotFound(error)) return Response.json({ message: 'Not found' }, { status: 404 })
 
         // A visitor who may not use this endpoint has not caused a server
         // error, and answering 500 makes a guarded route indistinguishable
@@ -3439,10 +3439,7 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
   function apiRedirect(request: Request, to: Redirection): Response {
     if (isNavigation(request)) return redirectResponse(to, false)
 
-    return new Response('Unauthorized', {
-      status: 401,
-      headers: { 'X-RSC-Redirect': to.location },
-    })
+    return Response.json({ message: 'Unauthorized' }, { status: 401, headers: { 'X-RSC-Redirect': to.location } })
   }
 
   async function handleQuery(request: Request, url: URL): Promise<Response | null> {

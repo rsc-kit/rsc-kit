@@ -233,6 +233,7 @@ describe('serving what was stored', () => {
 
     // No POST export, so 405 — the point is that it did not get the stored GET.
     expect(res?.status).toBe(405)
+    expect(await res?.json()).toEqual({ message: 'Method not allowed' })
   })
 
   test('a route with nothing stored still runs', async () => {

@@ -86,6 +86,7 @@ describe('a redirect() thrown from the handler', () => {
     const res = await handle()(new Request('https://x.test/api/gone'))
 
     expect(res!.status).toBe(404)
+    expect(await res!.json()).toEqual({ message: 'Not found' })
   })
 
   test('while a handler that really failed still fails', async () => {
@@ -115,6 +116,7 @@ describe("a guard's redirect on a route.ts", () => {
     expect(res!.status).toBe(401)
     expect(res!.headers.get('X-RSC-Redirect')).toBe('/login')
     expect(res!.headers.get('Location')).toBeNull()
+    expect(await res!.json()).toEqual({ message: 'Unauthorized' })
   })
 
   test('a request with no fetch metadata is read by what it accepts', async () => {

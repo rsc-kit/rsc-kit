@@ -539,24 +539,19 @@ export const is = <T extends true>(): T | void => {}
         const is = <_ extends true>() => {}
 
         export async function use(id: number) {
-          const response = await fetchApi(\`/api/orders/\${id}?full=1\`)
-          if (!response.ok) throw new Error((await response.json()).message)
-          const order = await response.json()
+          const order = await fetchApi(\`/api/orders/\${id}?full=1\`)
           is<Same<typeof order, { id: string; at: string; lines: { sku: string; by: string | null }[] }>>()
 
-          const patched = await fetchApi('/api/orders/1', { method: 'PATCH', json: { title: 'x' }, cache: 'no-store' })
-          const title = patched.ok && (await patched.json())
-          is<Same<typeof title, false | { title: string }>>()
+          const title = await fetchApi('/api/orders/1', { method: 'PATCH', json: { title: 'x' }, cache: 'no-store' })
+          is<Same<typeof title, { title: string }>>()
 
-          const fresh = await fetchApi('/api/orders/new')
-          const draft = fresh.ok && (await fresh.json())
-          is<Same<typeof draft, false | { draft: boolean }>>()
+          const draft = await fetchApi('/api/orders/new')
+          is<Same<typeof draft, { draft: boolean }>>()
 
-          const made = await fetchApi('/api/orders/new', { method: 'POST' })
-          const both = made.ok && (await made.json())
-          is<Same<typeof both, false | { id: number } | { id: number; at: string }>>()
+          const both = await fetchApi('/api/orders/new', { method: 'POST' })
+          is<Same<typeof both, { id: number } | { id: number; at: string }>>()
 
-          const mixed = await (await fetchApi('/api/mixed')).json()
+          const mixed = await fetchApi('/api/mixed')
           is<Same<typeof mixed, any>>()
 
           // @ts-expect-error no such method

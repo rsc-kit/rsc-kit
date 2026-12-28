@@ -98,9 +98,9 @@ const FACTS: Fact[] = [
       /Return data, and it is sent as JSON[\s\S]*json\(order, \{ status: 201 \}\)[\s\S]*Returning nothing is an error/,
   },
   {
-    fact: 'fetchApi is fetch typed by the route.ts it calls: url, method, json body, and the answer once ok is checked',
-    recipe: /fetchApi, which is fetch typed by the route[\s\S]*response\.ok/,
-    guide: /`fetchApi` is `fetch`, typed by the route it calls[\s\S]*typed once you've checked `ok`/,
+    fact: 'fetchApi hands back the data of the route.ts it calls, typed: url, method, json body and answer; a refusal throws ApiError',
+    recipe: /fetchApi, which hands back the data, typed by the route[\s\S]*throws ApiError/,
+    guide: /`fetchApi` calls a route and hands back its data[\s\S]*throws an `ApiError`/,
   },
   {
     fact: 'openapi.responses takes a schema for a status: { 200: Order }',

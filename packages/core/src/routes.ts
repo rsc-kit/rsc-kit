@@ -284,17 +284,18 @@ type AnswersAt<H extends string> = NoApis extends true
       ? AnswersMap[P]
       : Record<string, any>
 
-/** What the engine answers when a route did not: a refusal, and which fields when it was the input. */
-export interface ApiRefusal {
-  message?: string
-  errors?: Record<string, string[]>
-}
+/** What fetchApi throws: the status, the message the route refused with, and which fields when it was the input. */
+export class ApiError extends Error {
+  override name = 'ApiError'
 
-/** A Response whose json() is typed once `ok` has been checked. A plain one when nothing says what it holds. */
-export type ApiResponse<T> = 0 extends 1 & T
-  ? Response
-  : | ({ readonly ok: true; json(): Promise<T> } & Response)
-    | ({ readonly ok: false; json(): Promise<ApiRefusal> } & Response)
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly errors: Record<string, string[]> = {},
+  ) {
+    super(message)
+  }
+}
 
 type JsonFor<H extends string> =
   ApiPatternOf<H> extends infer P extends string
@@ -304,23 +305,18 @@ type JsonFor<H extends string> =
     : unknown
 
 /**
- * `fetch` for this app's own api routes, typed by them:
+ * Calls one of this app's own api routes, and hands back what it answered:
  *
- *     const response = await fetchApi(`/api/orders/${id}`)
- *     if (!response.ok) throw new Error((await response.json()).message)
- *     const order = await response.json()   // what the route's GET returned
+ *     const order = await fetchApi(`/api/orders/${id}`)   // what the route's GET returned
  *
  * The url has to be a route.ts's, the method one it exports, and `json` - sent
- * as the body - what its `body` schema takes. Everything else is `fetch`.
- *
- * A function of its own because the global cannot carry this: with Bun's or
- * Node's types installed their declaration of `fetch` is read first, and it
- * takes every string.
+ * as the body - what its `body` schema takes. The rest of the options are
+ * fetch's. Anything but a 2xx with JSON throws an ApiError.
  */
-export function fetchApi<const H extends ApiRoute, M extends string & keyof AnswersAt<H> = 'GET' & keyof AnswersAt<H>>(
-  url: H,
-  init: Omit<RequestInit, 'method'> & { method?: M; json?: JsonFor<H> } = {},
-): Promise<ApiResponse<AnswersAt<H>[M]>> {
+export async function fetchApi<
+  const H extends ApiRoute,
+  M extends string & keyof AnswersAt<H> = 'GET' & keyof AnswersAt<H>,
+>(url: H, init: Omit<RequestInit, 'method'> & { method?: M; json?: JsonFor<H> } = {}): Promise<AnswersAt<H>[M]> {
   const { json, ...rest } = init
 
   if (json !== undefined) {
@@ -330,7 +326,20 @@ export function fetchApi<const H extends ApiRoute, M extends string & keyof Answ
     Object.assign(rest, { headers, body: JSON.stringify(json) })
   }
 
-  return fetch(url, rest) as Promise<ApiResponse<AnswersAt<H>[M]>>
+  const response = await fetch(url, rest)
+  const text = await response.text()
+  const isJson = /[/+]json\b/.test(response.headers.get('Content-Type') ?? '')
+  const answer = isJson && text ? JSON.parse(text) : undefined
+
+  if (!response.ok) {
+    throw new ApiError(answer?.message ?? `${url} answered ${response.status}`, response.status, answer?.errors)
+  }
+
+  // A guard that redirected to a login page is a 200 with a page in it.
+  if (text && !isJson)
+    throw new ApiError(`${url} did not answer with JSON. Use fetch for a page or a file.`, response.status)
+
+  return answer
 }
 
 /** A url `useEvents` may open: an api route this app answers, or another site's stream. */

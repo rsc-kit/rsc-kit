@@ -1273,13 +1273,14 @@ nothing is an error (204: new Response(null, { status: 204 })). Refuse with
 refuse() or notFound(), never a returned error object. \`params\`,
 \`searchParams\` and \`body\` are awaited, the same way a page's props are.
 
-CALL ONE FROM THE APP with fetchApi, which is fetch typed by the route:
+CALL ONE FROM THE BROWSER with fetchApi, which hands back the data, typed by the route:
 
     import { fetchApi } from '@rsc-kit/core/routes'
-    const response = await fetchApi(\`/api/posts/\${id}\`)
-    if (!response.ok) throw new Error((await response.json()).message)
-    const post = await response.json()    // what GET returned, as JSON leaves it: a Date is a string
+    const post = await fetchApi(\`/api/posts/\${id}\`)    // what GET returned, as JSON leaves it: a Date is a string
     await fetchApi('/api/posts/1', { method: 'POST', json: { title } })   // json: typed by the body schema
+
+A refusal or a failure throws ApiError (same import): message, status, and errors
+by field. There is no response to check. A file, a stream or headers: plain fetch.
 
 Never cast the answer or hand-write its type. A method that returns a Response
 or Response.json() on ANY path is any there: return data or json() instead. Write

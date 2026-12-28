@@ -94,34 +94,48 @@ export async function POST(request: Request, { body }: RouteContext<'/api/orders
 
 ## Calling a route from your app
 
-`fetchApi` is `fetch`, typed by the route it calls:
+In the browser, `fetchApi` calls a route and hands back its data, typed by what
+the route returns:
 
 ```ts
 import { fetchApi } from '@rsc-kit/core/routes'
 
-const response = await fetchApi(`/api/orders/${id}`)
+const order = await fetchApi(`/api/orders/${id}`)
 
-if (!response.ok) throw new Error((await response.json()).message)
-
-const order = await response.json()   // what the route's GET returned
+await fetchApi('/api/orders', { method: 'POST', json: { title: 'Two chairs' } })
 ```
 
-You get back the ordinary `Response`. What's checked:
+What's checked:
 
 - **The URL** has to be one of your `route.ts` files. A page, or a route that
   no longer exists, doesn't compile.
 - **`method`** has to be one the route exports. It defaults to `GET`.
 - **`json`** is sent as the JSON body, and typed by the route's
   [`body` schema](/guides/url-validation/#validating-an-api-route).
-- **The answer** is typed once you've checked `ok`, as JSON leaves it: a `Date`
-  arrives as a string.
+- **The answer** has the type JSON leaves it with: a `Date` arrives as a string.
+
+The other options are `fetch`'s own, such as `signal` and `headers`.
+
+When the route refuses or fails, `fetchApi` throws an `ApiError`. Catch it where
+you want to show what went wrong:
 
 ```ts
-await fetchApi('/api/orders', { method: 'POST', json: { title: 'Two chairs' } })
+import { ApiError, fetchApi } from '@rsc-kit/core/routes'
+
+try {
+  await fetchApi('/api/orders', { method: 'POST', json: { title } })
+} catch (error) {
+  if (!(error instanceof ApiError)) throw error
+
+  error.message        // what the route refused with
+  error.status         // 422
+  error.errors.title   // ['Required'], when the input was wrong
+}
 ```
 
-A method that returns a `Response` you built yourself is `any` here, as it is
-with `fetch`: nothing says what's inside one. `json()` does say. So is a URL computed at runtime.
+A method that returns a `Response` you built yourself is `any` here: nothing says
+what's inside one. `json()` does say. A URL computed at runtime is `any` too. For a
+file, a stream or the response's headers, use `fetch`.
 
 The types are your app's own, written from its routes. For an app in another
 project, turn on the [OpenAPI document](/guides/openapi/) and generate a client

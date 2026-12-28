@@ -78,6 +78,15 @@ describe('fetchApi', () => {
     expect(error).toMatchObject({ message: 'Check the fields', status: 422, errors: { title: ['Required'] } })
   })
 
+  test('says how long to wait, when the answer does', async () => {
+    const limited = (after?: string) =>
+      thrown(Response.json({ message: 'Slow down' }, { status: 429, headers: after ? { 'Retry-After': after } : {} }))
+
+    expect((await limited('30'))?.retryAfter).toBe(30)
+    expect((await limited('Mon, 28 Dec 2026 10:00:00 GMT'))?.retryAfter).toBeUndefined()
+    expect((await limited())?.retryAfter).toBeUndefined()
+  })
+
   test('says which url failed when the answer does not', async () => {
     const error = await thrown(new Response('<h1>Bad gateway</h1>', { status: 502 }))
 

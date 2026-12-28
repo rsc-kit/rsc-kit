@@ -731,9 +731,13 @@ mouse and not in a script.
 ### A Prefetched Payload Is Partial Too
 `prefetch` is a real request and goes out with the chain the client holds, so
 the server answers with the page alone. The cache entry therefore stores the
-segment depth and layout chain beside the tree, and the chain it was fetched
-against — a partial only composes against that one, so an entry whose
-`heldWhenFetched` no longer matches is discarded rather than used. Dropping the
+segment depth and layout chain beside the tree. A partial composes against any
+chain sharing exactly that many layouts with the page, so `isUsable` counts
+with the server's own `sharedDepth`. One fewer and a layout is missing; one more
+and a layout on screen is rebuilt with its state lost. An intercepted view is
+the exception: it was rendered for the page it was asked from. Requiring the
+very chain it was fetched against threw a whole menu's prefetches away on
+entering a section, and kept them from being fetched again. Dropping the
 depth on a cache hit makes the client treat a segment as a whole document and
 replace the root with a page that has no layouts: content on a blank page, no
 nav, no stylesheet, only after a hover.

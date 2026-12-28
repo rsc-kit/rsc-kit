@@ -131,7 +131,7 @@ describe('request priority', () => {
 describe('cancelling a prefetch the pointer left', () => {
   test('aborts a request still in flight', async () => {
     installServer({ hold: true })
-    prefetch('/aborted')
+    prefetch('/aborted', undefined, true)
     await Promise.resolve()
 
     expect(sent.at(-1)?.signal?.aborted).toBe(false)
@@ -141,13 +141,26 @@ describe('cancelling a prefetch the pointer left', () => {
     expect(sent.at(-1)?.signal?.aborted).toBe(true)
   })
 
+  test('leaves one the link coming into view asked for', async () => {
+    // A mouse crossing a menu while the page is young is on its way elsewhere,
+    // and used to take the menu's prefetches with it.
+    installServer({ hold: true })
+    prefetch('/on-sight')
+    await Promise.resolve()
+    prefetch('/on-sight', undefined, true)
+
+    cancelPrefetch('/on-sight')
+
+    expect(sent.at(-1)?.signal?.aborted).toBe(false)
+  })
+
   test('a click straight after a cancel refetches rather than rendering nothing', async () => {
     // The cache entry has to go synchronously. The abort rejects a tick later,
     // and the catch that clears the entry runs later still — so a click in
     // between would find an entry whose tree resolves to null and navigate to
     // a blank page.
     installServer({ hold: true })
-    prefetch('/refetched')
+    prefetch('/refetched', undefined, true)
     await Promise.resolve()
 
     cancelPrefetch('/refetched')

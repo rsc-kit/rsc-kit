@@ -654,6 +654,65 @@ describe('a prefetched navigation', () => {
   })
 })
 
+describe('a prefetched page, after moving somewhere with other layouts', () => {
+  async function kept(url: string, intent = false) {
+    await act(async () => {
+      prefetch(url, undefined, intent)
+      await new Promise((r) => setTimeout(r, 10))
+    })
+  }
+
+  test('is still used when the two share as many layouts as it was rendered below', async () => {
+    await boot('/a')
+    await kept('/other')
+    // Into a section with a layout of its own: /other still shares the root alone.
+    await go('/deep')
+
+    const before = requests.length
+    await go('/other')
+
+    expect(requests.length).toBe(before)
+    expect(applied.at(-1)).toMatchObject({ depth: 1 })
+    expect(visiblePage()).toBe('/other')
+    expect([...container.querySelectorAll('[data-layout="app/other/layout"]')].some((el) => !hidden(el))).toBe(true)
+  })
+
+  test('is not used when that would rebuild a layout now on screen', async () => {
+    await boot('/a')
+    await kept('/deep/two')
+    await go('/deep')
+    await go('/deep/two')
+
+    // The page alone, asked for again: not the section around it a second time.
+    expect(requests.at(-1)).toMatchObject({ url: '/deep/two', depth: 3 })
+    expect(applied.at(-1)).toMatchObject({ depth: 3 })
+  })
+
+  test('is not used when a layout it needs is gone', async () => {
+    await boot('/a')
+    await kept('/b')
+    await go('/other')
+    await go('/b')
+
+    expect(applied.at(-1)).toMatchObject({ depth: 1 })
+    expect(visiblePage()).toBe('/b')
+    expect([...container.querySelectorAll('[data-layout="app/docs/layout"]')].some((el) => !hidden(el))).toBe(true)
+  })
+
+  test('does not keep the link from being fetched once it no longer fits', async () => {
+    await boot('/a')
+    await kept('/deep/two')
+    await go('/deep')
+    await kept('/deep/two', true)
+
+    const before = requests.length
+    await go('/deep/two')
+
+    expect(requests.length).toBe(before)
+    expect(visiblePage()).toBe('/deep/two')
+  })
+})
+
 describe('opening and leaving an intercepted view', () => {
   test('the interceptor is rendered by the layout that declares its slot', async () => {
     await boot('/deep')

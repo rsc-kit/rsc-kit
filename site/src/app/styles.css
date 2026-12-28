@@ -594,7 +594,8 @@ main > section {
 .tab > div {
   padding: 1.4rem 1.2rem 1.5rem;
 }
-.tab h4 {
+.tab h3 {
+  line-height: inherit;
   font-size: 1.3rem;
   font-weight: 600;
   letter-spacing: -0.02em;

@@ -6,6 +6,7 @@ import light from '@/images/press-light.webp'
 import products from '@/images/press-products.webp'
 import shop from '@/images/press-shop.webp'
 import still from '@/images/press-still.webp'
+import stillSmall from '@/images/press-still-1440.webp'
 import { GLSL, PERIOD } from '@/lib/press-scene'
 
 const SCREENS = [products, dashboard, shop]
@@ -37,6 +38,13 @@ void main() {
   float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
   o = vec4(c + (grain - .5) / 90., 1.);
 }`
+
+/** What draws: a graphics card, or the name of what stands in for one. */
+function renderer(gl: WebGL2RenderingContext): string {
+  const named = gl.getExtension('WEBGL_debug_renderer_info')
+
+  return String(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER))
+}
 
 /** Loads the pictures, then rolls the paper until it is told to stop. */
 function start(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, pictures: ImageBitmap[]) {
@@ -90,8 +98,18 @@ function start(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, pictures: 
   let distance = 0
   let speed = 0.3
   let scrolled = scrollY
+  let slow = 0
 
   const draw = (now: number) => {
+    // Too much for this machine: back to the still picture.
+    slow = last && now - last > 60 ? slow + 1 : 0
+    if (slow > 5) {
+      seen.disconnect()
+      delete canvas.dataset.rolling
+
+      return
+    }
+
     const passed = Math.min((now - last) / 1000, 0.05)
     const pushed = Math.abs(scrollY - scrolled) / 90
 
@@ -119,6 +137,7 @@ function start(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, pictures: 
   // Nothing is drawn while the press is off the screen.
   const seen = new IntersectionObserver(([entry]) => {
     cancelAnimationFrame(frame)
+    last = 0
     if (entry?.isIntersecting) frame = requestAnimationFrame(draw)
   })
 
@@ -132,7 +151,9 @@ function start(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, pictures: 
 
 /**
  * Screens coming off a printing press. The picture is there from the first
- * paint, and it is all a visitor sees who asked for less motion or has no WebGL.
+ * paint, and it is all a visitor sees who asked for less motion, or whose
+ * browser has no graphics card to draw with: WebGL is there without one, and
+ * every frame of it holds up the page.
  */
 export function PrintingPress() {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -144,7 +165,7 @@ export function PrintingPress() {
 
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false })
 
-    if (!gl) return
+    if (!gl || /swiftshader|llvmpipe|softpipe|software|basic render/i.test(renderer(gl))) return
 
     let gone = false
     let stop: (() => void) | undefined
@@ -164,7 +185,15 @@ export function PrintingPress() {
 
   return (
     <div className="machine" aria-hidden="true">
-      <img src={still} width="2560" height="1600" alt="" fetchPriority="high" />
+      <img
+        src={still}
+        srcSet={`${stillSmall} 1440w, ${still} 2560w`}
+        sizes="(max-width: 62rem) 178vw, 100vw"
+        width="2560"
+        height="1600"
+        alt=""
+        fetchPriority="high"
+      />
       <canvas ref={ref} />
     </div>
   )

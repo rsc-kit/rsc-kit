@@ -101,6 +101,7 @@ const nimbusConfig = defineNimbusConfig({
             items: [
               { label: 'Edge caching', link: '/guides/edge-caching' },
               { label: 'Live data in production', link: '/guides/live-data-in-production' },
+              { label: 'WebSockets', link: '/guides/websockets' },
               { label: 'Draft mode', link: '/guides/draft-mode' },
               { label: 'A page with no JavaScript', link: '/guides/no-javascript' },
               { label: 'Web vitals', link: '/guides/web-vitals' },

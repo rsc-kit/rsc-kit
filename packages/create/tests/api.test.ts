@@ -76,7 +76,7 @@ describe('its files', () => {
   test('validate by hand with no library', () => {
     const greetings = apiFiles(app({ validation: 'none' }))[1]![1]
 
-    expect(greetings).not.toContain('import ')
+    expect(greetings).not.toContain('export const body')
     expect(greetings).toContain('status: 422')
   })
 

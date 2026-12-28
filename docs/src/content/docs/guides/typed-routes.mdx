@@ -114,25 +114,20 @@ A redirect's `search` is checked too, against the destination's own
 A `route.ts` is a `Route` as well, so `<Link href="/logout">`,
 `visit('/agent-account')` and `redirect('/files/export.csv')` all typecheck.
 
-For `fetch`, wrap the URL in `apiUrl`. It accepts only `route.ts` URLs, so a
-fetch to an endpoint that no longer exists stops compiling:
+To call one, use `fetchApi` in place of `fetch`. It accepts only `route.ts`
+URLs, and types the answer by what the route returns:
 
 ```ts
-import { apiUrl } from '@rsc-kit/core/routes'
+import { fetchApi } from '@rsc-kit/core/routes'
 
-await fetch(apiUrl(`/api/orders/${id}`))
-await fetch(apiUrl('/api/ordrs'))          // does not compile
-await fetch(apiUrl('/orders'))             // does not compile: that's a page
+await fetchApi(`/api/orders/${id}`)
+await fetchApi('/api/ordrs')          // does not compile
+await fetchApi('/orders')             // does not compile: that's a page
 ```
 
-`apiUrl` returns what it was given. It exists because `fetch` takes any
-`string`, so without it there's nowhere to put the type. A page URL doesn't
-compile, because fetching a page gets HTML where JSON was expected.
-
-This checks the URL, not what the endpoint returns. API routes are plain web
-standards, with nothing of ours in them. For types end to end, a [server
-action or query](/guides/queries/) is already typed across the boundary: the
-return type is the function's.
+See [Calling a route from your app](/guides/api-routes/#calling-a-route-from-your-app).
+For your own pages, a [server action or query](/guides/queries/) needs no
+endpoint at all.
 
 The browser treats a link to a `route.ts` as an ordinary anchor. It is never
 prefetched, since a hover must not sign someone out, and clicking it is a full
@@ -281,5 +276,5 @@ engine calls it with. For a page with a
 `searchParams` export, that line reads the export's type from the page module.
 Nothing runs, and a page without the export costs nothing. The build also
 writes the `route.ts` files into their own narrower union, `ApiRoute`, which is
-what `apiUrl` takes, and hands the client every route's pattern so it knows
+what `fetchApi` takes, and hands the client every route's pattern so it knows
 which links to treat as documents.

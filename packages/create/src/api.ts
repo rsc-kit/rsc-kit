@@ -50,19 +50,22 @@ const SCHEMAS: Record<Exclude<Validation, 'none'>, { imports: string; searchPara
 const HEALTH = `// GET /api/health. The build answers it once and the server sends that answer.
 // Read the database here, after \`await connection()\` from
 // @rsc-kit/core/request, for one that says whether the app can reach it.
-export function GET(): Response {
-  return Response.json({ ok: true })
+export function GET() {
+  return { ok: true }
 }
 `
 
 /** One route with everything a route has: a query, a body, and what refuses each. */
 function greetings(o: Options): string {
   if (o.validation === 'none') {
-    return `// GET /api/greetings?name=Ada
+    return `import { refuse } from '@rsc-kit/core/action'
+import { json } from '@rsc-kit/core/routes'
+
+// GET /api/greetings?name=Ada
 export async function GET(_request: Request, { searchParams }: RouteContext<'/api/greetings'>) {
   const name = (await searchParams).get('name') ?? 'world'
 
-  return Response.json({ greeting: \`Hello, \${name}\` })
+  return { greeting: \`Hello, \${name}\` }
 }
 
 // POST /api/greetings {"name":"Ada"}
@@ -70,17 +73,18 @@ export async function POST(request: Request) {
   const body = (await request.json()) as { name?: unknown } | null
 
   if (typeof body?.name !== 'string' || !body.name) {
-    return Response.json({ message: 'name is required' }, { status: 422 })
+    refuse('name is required', undefined, { status: 422 })
   }
 
-  return Response.json({ greeting: \`Hello, \${body.name}\` }, { status: 201 })
+  return json({ greeting: \`Hello, \${body.name}\` }, { status: 201 })
 }
 `
   }
 
   const { imports, searchParams, body } = SCHEMAS[o.validation]
 
-  return `${imports}
+  return `import { json } from '@rsc-kit/core/routes'
+${imports}
 
 // A query that does not match answers 400, and a body 422, each naming the
 // field, before the handler runs.
@@ -91,14 +95,14 @@ export const body = ${body}
 export async function GET(_request: Request, { searchParams }: RouteContext<'/api/greetings'>) {
   const { name } = await searchParams
 
-  return Response.json({ greeting: \`Hello, \${name}\` })
+  return { greeting: \`Hello, \${name}\` }
 }
 
 // POST /api/greetings {"name":"Ada"}
 export async function POST(_request: Request, { body }: RouteContext<'/api/greetings'>) {
   const { name } = await body
 
-  return Response.json({ greeting: \`Hello, \${name}\` }, { status: 201 })
+  return json({ greeting: \`Hello, \${name}\` }, { status: 201 })
 }
 `
 }

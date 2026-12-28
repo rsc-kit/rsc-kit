@@ -3192,6 +3192,8 @@ function renderRouteTypes(manifest: RouteManifest): string {
   const apiSearch = new Map<string, string>()
   const apiParams = new Map<string, string>()
   const apiBody = new Map<string, string>()
+  // And what each of its methods answers, for fetchApi.
+  const answers = new Map<string, string>()
   const seenApis = new Set<string>()
 
   for (const api of manifest.apis ?? []) {
@@ -3209,6 +3211,10 @@ function renderRouteTypes(manifest: RouteManifest): string {
         ['params', apiParams, 'params', 'ParamsExportOf'],
         ['body', apiBody, 'body', 'BodyExportOf'],
       ])
+      answers.set(
+        pattern,
+        'AnswersExportOf<typeof import(' + JSON.stringify(target.startsWith('.') ? target : './' + target) + ')>',
+      )
     }
 
     if (api.methods.includes('GET') && !streams.has(pattern))
@@ -3285,7 +3291,7 @@ function renderRouteTypes(manifest: RouteManifest): string {
     ),
     '    }',
     '  }',
-    // Api routes are a separate union, so Link refuses an api url and apiUrl()
+    // Api routes are a separate union, so Link refuses an api url and fetchApi()
     // refuses a page. Linking to an api route navigates the browser away to a
     // json document, which is the mistake worth catching.
     // Regions: every section('name', …) the build read, and every @slot
@@ -3308,12 +3314,13 @@ function renderRouteTypes(manifest: RouteManifest): string {
           '      ' + JSON.stringify(pattern) + ': EventsExportOf<typeof import(' + JSON.stringify(target) + ')>',
       ),
     '    }',
-    // The schemas each route exports. These type RouteContext.
+    // The schemas each route exports, for RouteContext, and what it answers.
     ...(
       [
         ['search', apiSearch],
         ['params', apiParams],
         ['body', apiBody],
+        ['answers', answers],
       ] as const
     ).flatMap(([key, found]) => [
       '    ' + key + ': {',
@@ -4672,7 +4679,7 @@ import { PathnameProvider } from ${JSON.stringify(join(packageDir, 'js/PathnameP
 import { DefaultRouteError } from ${JSON.stringify(join(packageDir, 'js/DefaultRouteError'))}
 import { asGuard, clientAddress, guardsPassed, markAction, noteNotFoundRow, noteRenderFailure, renderAsNobody, renderedAsNobody, deliveringToCrawler, requestPageUrl, requestSearch, searchParams as requestSearchParams, withRequest, withUrl } from ${JSON.stringify(join(packageDir, 'request'))}
 import { checkRouteLimit, limitRoute } from ${JSON.stringify(join(packageDir, 'rateLimit'))}
-import { parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyError, refuseMalformedJson } from ${JSON.stringify(join(packageDir, 'routeSchema'))}
+import { apiAnswer, parseParams, parseSearchParams, parseBody, isSearchParamsError, isBodyError, refuseMalformedJson } from ${JSON.stringify(join(packageDir, 'routeSchema'))}
 import { notFoundDigest, isNotFoundSignal, recordNotFound } from ${JSON.stringify(join(packageDir, 'notFound'))}
 import { noteRequestRead, notePageProps, urlOf } from ${JSON.stringify(join(packageDir, 'request'))}
 import { redirectDigest } from ${JSON.stringify(join(packageDir, 'redirectDigest'))}
@@ -4761,9 +4768,9 @@ ${apiEntries.join('\n')}
 /**
  * Answer an api route.
  *
- * The handler is handed an ordinary Request and the route params, and whatever
- * Response it returns is the answer. Nothing renders; there is no payload and
- * no client involved.
+ * The handler is handed an ordinary Request and the route params, and what it
+ * returns is the answer: a Response as it is, data as JSON. Nothing renders;
+ * there is no payload and no client involved.
  *
  * HEAD falls back to GET, which is what the spec says it is — the same response
  * without a body. Answering 405 instead breaks link checkers and anything that
@@ -4895,8 +4902,10 @@ export async function handleApiRoute(
     return refusedInput(error)
   }
 
+  answer = apiAnswer(answer, method + ' in ' + name)
+
   // A HEAD answered by GET must not carry a body.
-  if (method === 'HEAD' && answer instanceof Response) {
+  if (method === 'HEAD') {
     return new Response(null, { status: answer.status, headers: answer.headers })
   }
 

@@ -12,7 +12,7 @@
  *
  * `bun run typecheck` is what runs it.
  */
-import { apiUrl, href } from '../../src/routes'
+import { fetchApi, href } from '../../src/routes'
 import { redirect } from '../../src/redirect'
 import { revalidate } from '../../src/revalidate'
 import { refresh } from '../../src/js/router'
@@ -127,7 +127,7 @@ export { pattern, notAPattern }
 // ── Api routes ───────────────────────────────────────────────────────────────
 //
 // ApiRoute is the narrower union a fetch is held to: fetching a page gets html
-// where json was expected, and apiUrl() catches that. A route.ts is also a
+// where json was expected, and fetchApi() catches that. A route.ts is also a
 // Route - a place a link or a redirect may go - and the client makes it an
 // anchor rather than a prefetch.
 
@@ -146,11 +146,11 @@ const apiAsRouteNamed: Route = '/api/orders/1'
 // @ts-expect-error the static part is checked around the value
 const apiTypo: ApiRoute = `/api/ordrs/${id}`
 
-// The function exists so the check reaches a call site typed `string`: fetch
-// takes any string, so nothing would check this argument without it.
-const fetched = apiUrl(`/api/orders/${id}`)
+// fetch takes any string; fetchApi is held to the routes. What it answers is
+// checked through a real app's generated types, in pagePropsTypes.test.ts.
+const fetched = () => fetchApi(`/api/orders/${id}`)
 // @ts-expect-error same check, at the call site
-const badFetch = apiUrl('/api/nope')
+const badFetch = () => fetchApi('/api/nope')
 export { interpolated, numeric_, twoInterpolated, wrongPrefix, concatenated, encoded }
 export { apiStatic, apiDynamic, apiQuery, pageAsApi, apiAsRoute, apiAsRouteNamed, apiTypo, fetched, badFetch }
 

@@ -90,7 +90,7 @@ export type Route = Unregistered extends true
 // Their own union rather than part of Route, because they are not pages and a
 // link to one is almost always a mistake — an <a href="/api/orders"> navigates
 // the browser away to a json document. Keeping them apart means `Link` refuses
-// an api url and `apiUrl()` refuses a page, which is the pair of mistakes worth
+// an api url and `fetchApi()` refuses a page, which is the pair of mistakes worth
 // catching.
 
 /** Augmented by the generated `rsc-routes.d.ts`, like `Register`. */
@@ -133,22 +133,6 @@ type NoApis = string extends ApiPattern ? true : false
  * because that is how a GET is parameterised.
  */
 export type ApiRoute = NoApis extends true ? string : Filled<ApiPattern> | `${Filled<ApiPattern>}?${string}`
-
-/**
- * An api url, checked against the routes the build found.
- *
- *     await fetch(apiUrl(`/api/orders/${id}`))
- *
- * A function rather than a bare type so it can be used inline at a call site
- * that is typed `string` — `fetch` takes any string, so nothing would check the
- * argument without somewhere to put the type. It returns what it was given.
- *
- * Wrong path, and it stops compiling. Renamed the directory, and every call
- * site says so rather than one of them 404ing in production.
- */
-export function apiUrl(href: ApiRoute): string {
-  return href
-}
 
 // ── What an events route sends ───────────────────────────────────────────────
 //
@@ -196,14 +180,21 @@ type Fits<H extends string[], P extends string[]> = P extends [infer P0 extends 
     ? true
     : false
 
-/** The api pattern a written url belongs to: `/api/orders/42/events` is `/api/orders/[id]/events`. */
-type ApiPatternOf<H extends string> = ApiPattern extends infer P
-  ? P extends string
-    ? Fits<Split<StripQuery<H>>, Split<P>> extends true
-      ? P
+/**
+ * The api pattern a written url belongs to: `/api/orders/42/events` is
+ * `/api/orders/[id]/events`. A url that is a pattern is that one, as it is when
+ * a request comes: `/api/orders/new` is not also `/api/orders/[id]`.
+ */
+type ApiPatternOf<H extends string> =
+  StripQuery<H> extends ApiPattern
+    ? StripQuery<H>
+    : ApiPattern extends infer P
+      ? P extends string
+        ? Fits<Split<StripQuery<H>>, Split<P>> extends true
+          ? P
+          : never
+        : never
       : never
-    : never
-  : never
 
 /**
  * Everything the stream at `H` yields, named events included. `unknown` when
@@ -219,6 +210,137 @@ export type EventsAt<H extends string> = NoApis extends true
       : ApiPatternOf<H> extends keyof EventsMap
         ? EventsMap[ApiPatternOf<H>]
         : unknown
+
+// ── What an api route answers ────────────────────────────────────────────────
+//
+// A handler that returns data rather than a Response has said, as a type, what
+// it answers. The generated file records it per api pattern, the way it does a
+// schema, and fetchApi() reads it from there.
+
+/** What JSON makes of a value: a Date is a string, a method and an undefined are left out. */
+export type Jsonify<T> = 0 extends 1 & T
+  ? T
+  : T extends { toJSON(): infer J }
+    ? Jsonify<J>
+    : T extends string | number | boolean | null
+      ? T
+      : T extends bigint | symbol | undefined | ((...args: never[]) => unknown)
+        ? never
+        : T extends readonly unknown[]
+          ? { [K in keyof T]: Jsonify<T[K]> }
+          : T extends object
+            ? {
+                [
+                  K in keyof T as [T[K]] extends [symbol | undefined | ((...args: never[]) => unknown)] ? never : K
+                ]: Jsonify<T[K]>
+              }
+            : T
+
+/** A Response that says, as a type, what its JSON holds. What json() returns. */
+export type JsonResponse<T> = Response & { readonly '~json'?: { data: T } }
+
+/**
+ * Data with a status or headers of its own, and still typed for fetchApi:
+ *
+ *     return json(order, { status: 201 })
+ *
+ * A success only. A refusal is thrown - refuse(), notFound() - so what a
+ * handler returns is one type rather than one for each status.
+ */
+export function json<T>(data: T, init?: Omit<ResponseInit, 'status'> & { status?: 200 | 201 | 202 }): JsonResponse<T> {
+  return Response.json(data, init)
+}
+
+/**
+ * What one handler may return, as its caller reads it. `any` for a Response
+ * that does not say what it holds, and `any` beside anything else is `any`: a
+ * type that is right only for the other paths is a wrong one.
+ */
+type AnswerOf<R> = R extends Response
+  ? R extends { readonly '~json'?: infer S }
+    ? NonNullable<S> extends { data: infer T }
+      ? Jsonify<T>
+      : any
+    : any
+  : Jsonify<R>
+
+/** What each method of a route.ts answers. For the generated file. */
+export type AnswersExportOf<M> = {
+  [K in keyof M as K extends 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' ? K : never]: M[K] extends (
+    ...args: never[]
+  ) => infer R
+    ? AnswerOf<Awaited<R>>
+    : any
+}
+
+type AnswersMap = RegisterApi extends { answers: infer M } ? M : {}
+
+/** The answers at a url by method, or `any` for each when it is not one route the build found. */
+type AnswersAt<H extends string> = NoApis extends true
+  ? Record<string, any>
+  : IsUnion<H> extends true
+    ? Record<string, any>
+    : ApiPatternOf<H> extends infer P extends keyof AnswersMap
+      ? AnswersMap[P]
+      : Record<string, any>
+
+/** What fetchApi throws: the status, the message the route refused with, and which fields when it was the input. */
+export class ApiError extends Error {
+  override name = 'ApiError'
+
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly errors: Record<string, string[]> = {},
+  ) {
+    super(message)
+  }
+}
+
+type JsonFor<H extends string> =
+  ApiPatternOf<H> extends infer P extends string
+    ? [ApiSchema<'body', P>] extends [undefined]
+      ? unknown
+      : InputOf<ApiSchema<'body', P>>
+    : unknown
+
+/**
+ * Calls one of this app's own api routes, and hands back what it answered:
+ *
+ *     const order = await fetchApi(`/api/orders/${id}`)   // what the route's GET returned
+ *
+ * The url has to be a route.ts's, the method one it exports, and `json` - sent
+ * as the body - what its `body` schema takes. The rest of the options are
+ * fetch's. Anything but a 2xx with JSON throws an ApiError.
+ */
+export async function fetchApi<
+  const H extends ApiRoute,
+  M extends string & keyof AnswersAt<H> = 'GET' & keyof AnswersAt<H>,
+>(url: H, init: Omit<RequestInit, 'method'> & { method?: M; json?: JsonFor<H> } = {}): Promise<AnswersAt<H>[M]> {
+  const { json, ...rest } = init
+
+  if (json !== undefined) {
+    const headers = new Headers(rest.headers)
+
+    headers.set('Content-Type', 'application/json')
+    Object.assign(rest, { headers, body: JSON.stringify(json) })
+  }
+
+  const response = await fetch(url, rest)
+  const text = await response.text()
+  const isJson = /[/+]json\b/.test(response.headers.get('Content-Type') ?? '')
+  const answer = isJson && text ? JSON.parse(text) : undefined
+
+  if (!response.ok) {
+    throw new ApiError(answer?.message ?? `${url} answered ${response.status}`, response.status, answer?.errors)
+  }
+
+  // A guard that redirected to a login page is a 200 with a page in it.
+  if (text && !isJson)
+    throw new ApiError(`${url} did not answer with JSON. Use fetch for a page or a file.`, response.status)
+
+  return answer
+}
 
 /** A url `useEvents` may open: an api route this app answers, or another site's stream. */
 export type EventsUrl = ApiRoute | `${string}://${string}`

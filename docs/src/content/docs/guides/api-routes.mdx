@@ -10,14 +10,14 @@ callback, a health check, a mobile app. A `route.ts` sits in the same
 `src/app` tree as your pages, and its URL comes from its folder:
 
 ```ts title="src/app/api/health/route.ts"
-export function GET(request: Request): Response {
-  return Response.json({ ok: true, at: new Date().toISOString() })
+export function GET(request: Request) {
+  return { ok: true, at: new Date() }
 }
 ```
 
-`GET /api/health` now answers. The export name is the method, the argument is
-an ordinary `Request`, and you return a `Response`. It runs the same way on Bun,
-Node and Cloudflare Workers.
+`GET /api/health` now answers with that as JSON. The export name is the method,
+and the argument is an ordinary `Request`. It runs the same way on Bun, Node
+and Cloudflare Workers.
 
 For your own client, a [query](/guides/queries/) reads data and a
 [server action](/guides/server-actions/) writes it, both typed with no
@@ -67,6 +67,80 @@ A body that isn't JSON, when your route doesn't catch the error, is answered
 refuses it with: `{"errors": {"": ["The request body could not be read."]}}`.
 Catch the `SyntaxError` to answer your own way.
 
+## Returning an answer
+
+Return data, and it is sent as JSON with a `200`. Use `json` to add a status or
+a header, and a `Response` for a body that isn't JSON:
+
+```ts title="src/app/api/orders/route.ts"
+import { json } from '@rsc-kit/core/routes'
+
+export async function GET() {
+  return await db.query.orders.findMany()
+}
+
+export async function POST(request: Request, { body }: RouteContext<'/api/orders'>) {
+  const order = await createOrder(await body)
+
+  return json(order, { status: 201 })
+}
+```
+
+- Refuse with [`refuse()`](/guides/server-actions/) or `notFound()` rather than
+  returning the refusal. Each answers its own status, and the type of what you
+  return stays the type of a success.
+- Returning nothing is an error, so a forgotten `return` doesn't go out as an
+  empty answer. For no content, return `new Response(null, { status: 204 })`.
+
+## Calling a route from your app
+
+In the browser, `fetchApi` calls a route and hands back its data, typed by what
+the route returns:
+
+```ts
+import { fetchApi } from '@rsc-kit/core/routes'
+
+const order = await fetchApi(`/api/orders/${id}`)
+
+await fetchApi('/api/orders', { method: 'POST', json: { title: 'Two chairs' } })
+```
+
+What's checked:
+
+- **The URL** has to be one of your `route.ts` files. A page, or a route that
+  no longer exists, doesn't compile.
+- **`method`** has to be one the route exports. It defaults to `GET`.
+- **`json`** is sent as the JSON body, and typed by the route's
+  [`body` schema](/guides/url-validation/#validating-an-api-route).
+- **The answer** has the type JSON leaves it with: a `Date` arrives as a string.
+
+The other options are `fetch`'s own, such as `signal` and `headers`.
+
+When the route refuses or fails, `fetchApi` throws an `ApiError`. Catch it where
+you want to show what went wrong:
+
+```ts
+import { ApiError, fetchApi } from '@rsc-kit/core/routes'
+
+try {
+  await fetchApi('/api/orders', { method: 'POST', json: { title } })
+} catch (error) {
+  if (!(error instanceof ApiError)) throw error
+
+  error.message        // what the route refused with
+  error.status         // 422
+  error.errors.title   // ['Required'], when the input was wrong
+}
+```
+
+A method that returns a `Response` you built yourself is `any` here: nothing says
+what's inside one. `json()` does say. A URL computed at runtime is `any` too. For a
+file, a stream or the response's headers, use `fetch`.
+
+The types are your app's own, written from its routes. For an app in another
+project, turn on the [OpenAPI document](/guides/openapi/) and generate a client
+from it.
+
 ## Dynamic segments
 
 `[name]` and `[...rest]` work as they do for [pages](/guides/routing#dynamic-segments).
@@ -77,7 +151,7 @@ The values arrive in the second argument as a promise. Type it with
 export async function GET(request: Request, { params }: RouteContext<'/api/greet/[name]'>) {
   const { name } = await params
 
-  return Response.json({ greeting: `Hello, ${name}` })
+  return { greeting: `Hello, ${name}` }
 }
 ```
 

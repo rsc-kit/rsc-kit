@@ -1279,8 +1279,8 @@ CALL ONE FROM THE BROWSER with fetchApi, which hands back the data, typed by the
     const post = await fetchApi(\`/api/posts/\${id}\`)    // what GET returned, as JSON leaves it: a Date is a string
     await fetchApi('/api/posts/1', { method: 'POST', json: { title } })   // json: typed by the body schema
 
-A refusal or a failure throws ApiError (same import): message, status, and errors
-by field. There is no response to check. A file, a stream or headers: plain fetch.
+A refusal or a failure throws ApiError (same import): message, status, errors by
+field, and retryAfter in seconds when a rate limit refused it. There is no response to check. A file, a stream or headers: plain fetch.
 
 Never cast the answer or hand-write its type. A method that returns a Response
 or Response.json() on ANY path is any there: return data or json() instead. Write

@@ -292,6 +292,8 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly errors: Record<string, string[]> = {},
+    /** How many seconds to wait, when the answer said: a rate limit's Retry-After. */
+    readonly retryAfter?: number,
   ) {
     super(message)
   }
@@ -332,7 +334,15 @@ export async function fetchApi<
   const answer = isJson && text ? JSON.parse(text) : undefined
 
   if (!response.ok) {
-    throw new ApiError(answer?.message ?? `${url} answered ${response.status}`, response.status, answer?.errors)
+    // Seconds are what a route's own limit sends. A date, which a proxy may, is left out.
+    const wait = Number(response.headers.get('Retry-After') ?? NaN)
+
+    throw new ApiError(
+      answer?.message ?? `${url} answered ${response.status}`,
+      response.status,
+      answer?.errors,
+      Number.isNaN(wait) ? undefined : wait,
+    )
   }
 
   // A guard that redirected to a login page is a 200 with a page in it.

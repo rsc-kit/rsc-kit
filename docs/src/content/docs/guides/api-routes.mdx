@@ -130,6 +130,7 @@ try {
   error.message        // what the route refused with
   error.status         // 422
   error.errors.title   // ['Required'], when the input was wrong
+  error.retryAfter     // 30, in seconds, when a rate limit refused it
 }
 ```
 

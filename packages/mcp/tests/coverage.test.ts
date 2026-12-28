@@ -775,6 +775,11 @@ const FACTS: Fact[] = [
     guide: /Every page and `route\.ts` is sent with `X-Content-Type-Options: nosniff`/,
   },
   {
+    fact: 'what a link prefetched is used from any page with the same layouts in common, not only the page it was fetched on',
+    recipe: /used from ANY page sharing the same layouts/,
+    guide: /What was fetched on one page is used from any other that has the same layouts/,
+  },
+  {
     fact: 'refreshing one section keeps the pages held for Back and what was prefetched; refreshing the page or all drops them',
     recipe: /refresh\('<section>'\) keeps the\s+pages held for Back/,
     guide: /Refreshing\s+one section keeps them/,

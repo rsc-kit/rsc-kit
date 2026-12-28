@@ -373,7 +373,10 @@ product with its related products; the rest wait for a touch or a settled
 hover) - the bytes only, held 30 s (per-visitor page) or 5 min (a page the build made,
 marked public), and the eager <img>s the payload names are preloaded at low
 priority as it lands (the first 6 a page; not loading="lazy"; nothing under
-Save-Data), so a product picture is decoded before the tap. Do NOT write an
+Save-Data), so a product picture is decoded before the tap. A held payload is
+used from ANY page sharing the same layouts with the link's page, so a menu
+stays ready inside a section with its own layout; one that no longer fits is
+fetched again on a hover or a touch. Do NOT write an
 image-prefetch route or an effect per card in the app. It is decoded - which
 loads the page's client chunks - on intent: a pointer settled 100 ms on the link, a mousedown, a touchstart,
 each 60-300 ms before the click. A click then finds a decoded tree and

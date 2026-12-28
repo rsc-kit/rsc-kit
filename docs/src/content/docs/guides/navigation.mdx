@@ -76,6 +76,9 @@ A link prefetches in steps, because each costs differently:
   sets its own. A link asks again when it comes back into view, or the tab
   does, only if what it holds has expired. Nothing is fetched on a timer, so
   a page left open fetches nothing.
+  What was fetched on one page is used from any other that has the same layouts
+  in common with the link's page, so moving into a section keeps the menu ready.
+  When it no longer fits, a hover or a touch fetches it again.
 - **The images, as the data arrives.** The first six images the page shows at
   once (not `loading="lazy"`) are requested at low priority, and again at high
   priority when the visitor shows intent.

@@ -18,7 +18,7 @@ import { isReachable, reportReachable } from './onlineStore.js'
 import { clearSlots, setSlot } from './slotStore.js'
 // Shared with the host: it stores a page under this key and the client looks
 // under it, so the format cannot live in two places.
-import { retentionKey as retentionKeyFor } from '../routing.js'
+import { retentionKey as retentionKeyFor, sharedDepth } from '../routing.js'
 
 type ReactNode = unknown
 type Deserializer = (stream: ReadableStream, options: Record<string, unknown>) => Promise<ReactNode>
@@ -71,12 +71,17 @@ interface CacheEntry {
    * hover, which is why a scripted click never finds it.
    */
   slot: string | null
-  /**
-   * The chain held when this was prefetched. A partial payload is only valid
-   * against the chain it was rendered for; navigate somewhere else first and
-   * it no longer composes.
-   */
+  /** The chain held when this was prefetched - see isUsable. */
   heldWhenFetched: string
+  /** An intercepted view: rendered for the page it was asked from, not only for its chain. */
+  intercepted: boolean
+  /**
+   * Asked for because the pointer settled on the link, so leaving the link
+   * drops it. One asked for as the link came into view is not the pointer's
+   * to drop: a mouse crossing a menu in the first second of a page threw away
+   * what sight had asked for, and the click on it later waited for all of it.
+   */
+  hovered: boolean
   /**
    * Where the prefetch was sent instead, when the host answered a redirect.
    * The entry leaves the cache - a hover must not navigate - but a click
@@ -868,12 +873,26 @@ export function placed(url: string, host = location.hostname): string {
 /**
  * Whether a cached payload can be used for a navigation claiming this chain.
  *
- * A partial payload only composes against the chain it was rendered for, so
- * the chain it was fetched against has to be the one the navigation is about
- * to claim — not whatever happens to be mounted.
+ * A partial payload starts below the layouts its page shared with the one it
+ * was asked from, so it fits any page sharing exactly as many - counted with
+ * the function the server counted with. Only the very chain it was asked from
+ * used to do: the menu a page had prefetched was worth nothing once the
+ * visitor was inside a section with a layout of its own, and every click in it
+ * fetched again what was already here. One layout more in common is no fit: it
+ * would be rebuilt over the one on screen, and what was typed in it lost.
+ *
+ * The chain is the one the navigation is about to claim, not whatever happens
+ * to be mounted.
  */
 function isUsable(cached: CacheEntry | undefined, chain: string[]): boolean {
-  return cached !== undefined && cached.expiresAt > Date.now() && cached.heldWhenFetched === chain.join(',')
+  if (!cached || cached.expiresAt <= Date.now()) return false
+
+  const held = chain.join(',')
+
+  return (
+    cached.heldWhenFetched === held ||
+    (!cached.intercepted && cached.layouts !== null && sharedDepth(held, cached.layouts) === cached.segmentDepth)
+  )
 }
 
 /**
@@ -1913,7 +1932,10 @@ function prefetchUrl(
   const chain = claimedChain(interceptSlot ?? null)
   const existing = cache.get(cacheKey)
 
-  if (existing && existing.expiresAt > Date.now()) {
+  // One that no longer fits is asked for again only on the way to a click,
+  // which was going to ask: counted as held there too, the click waited for
+  // all of it. Not on sight - measured, that was a fifth more requests.
+  if (existing && (held.intent ? isUsable(existing, chain) : existing.expiresAt > Date.now())) {
     // Fetched as it came into view, undecoded; the touch says decode it.
     if (held.intent) warm(existing, cacheKey)
 
@@ -1923,6 +1945,7 @@ function prefetchUrl(
   // A navigation is already fetching it; the answer is on its way.
   if (navigating.has(cacheKey)) return
 
+  prefetchControllers.get(cacheKey)?.abort()
   cache.delete(cacheKey)
   makeRoom()
 
@@ -1958,6 +1981,8 @@ function prefetchUrl(
     layouts: null,
     slot: null,
     heldWhenFetched: chain.join(','),
+    intercepted: interceptSlot !== undefined,
+    hovered: held.intent,
     redirectTo: null,
     failed: false,
   }
@@ -2069,7 +2094,8 @@ function prefetchUrl(
 }
 
 /**
- * Drop a prefetch that is still in flight — the pointer left the link.
+ * Drop a prefetch the pointer asked for that is still in flight — it left the
+ * link. One the link coming into view asked for stays, see `hovered`.
  *
  * The cache entry goes synchronously rather than in the abort's catch: the
  * rejection lands a tick later, and a click in between would find an entry
@@ -2084,7 +2110,7 @@ export function cancelPrefetch(url: string): void {
   const cacheKey = retentionKeyFor(url, interceptSlot)
   const controller = prefetchControllers.get(cacheKey)
 
-  if (!controller) return
+  if (!controller || !cache.get(cacheKey)?.hovered) return
 
   prefetchControllers.delete(cacheKey)
   cache.delete(cacheKey)

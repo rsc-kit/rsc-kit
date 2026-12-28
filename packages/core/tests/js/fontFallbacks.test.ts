@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addFontFallbacks } from '../../src/fontFallbacks'
+import { addFontFallbacks, fontFallbacksKey } from '../../src/fontFallbacks'
 import { readFont } from '../../src/fontMetrics'
 
 const fonts = join(import.meta.dir, '../../../../examples/app/node_modules/@fontsource-variable')
@@ -113,5 +113,33 @@ describe('adding a stand-in', () => {
 
     add(`${FACE}.a{--x:${' '.repeat(200_000)}"Geist"}.b{font:${'a '.repeat(100_000)}}`)
     expect(performance.now() - started).toBeLessThan(1000)
+  })
+})
+
+describe('what the stand-ins add to a stylesheet name', () => {
+  const face = '@font-face{font-family:Own;src:url(/own.woff2)}'
+  const at = (sheets: string[], font = 'one') => fontFallbacksKey(sheets, () => new TextEncoder().encode(font))
+
+  test('nothing, with no web font', () => {
+    expect(at(['body{font-family:Arial;font-weight:700}'])).toBe('')
+  })
+
+  test('the same whatever order the stylesheets came in, and whatever else they say', () => {
+    const own = at([face, 'body{font-family:Own}'])
+
+    expect(own).toMatch(/^[0-9a-f]{6}$/)
+    expect(at(['body{font-family:Own}', face])).toBe(own)
+    expect(at([face, 'body{font-family:Own;color:red}'])).toBe(own)
+  })
+
+  test('another for a weight, a stack or a served font that changed', () => {
+    const names = [
+      at([face, 'body{font-family:Own}']),
+      at([face, 'body{font-family:Own;font-weight:850}']),
+      at([face, 'body{font-family:Own,serif}']),
+      at([face, 'body{font-family:Own}'], 'two'),
+    ]
+
+    expect(new Set(names).size).toBe(4)
   })
 })

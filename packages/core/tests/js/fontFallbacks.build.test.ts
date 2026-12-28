@@ -3,9 +3,9 @@
 //
 // Built in a child process, as mcp.build.test.ts builds.
 
-import { afterAll, expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 const packageRoot = join(import.meta.dir, '../..')
 const geist = join(
@@ -18,7 +18,13 @@ afterAll(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true })
 })
 
-test('a font from the build and one from public/ each get a stand-in in the built css', () => {
+interface Built {
+  sheets: Map<string, string>
+  /** Every stylesheet a built file names. */
+  named: Set<string>
+}
+
+async function build(pageCss: string): Promise<Built> {
   mkdirSync(join(packageRoot, '.tmp'), { recursive: true })
 
   const root = mkdtempSync(join(packageRoot, '.tmp', 'fonts-'))
@@ -27,6 +33,8 @@ test('a font from the build and one from public/ each get a stand-in in the buil
     'src/app/layout.tsx':
       'import "./styles.css"\nexport default function L({ children }: any) { return <html><body>{children}</body></html> }\n',
     'src/app/page.tsx': 'export default function P() { return <main>home</main> }\n',
+    'src/app/other/page.tsx': 'import "./other.css"\nexport default function P() { return <main>other</main> }\n',
+    'src/app/other/other.css': pageCss,
     'src/app/styles.css': `@font-face { font-family: 'Built'; font-weight: 100 900; src: url('./built.woff2') format('woff2'); }
 @font-face { font-family: 'Brand'; font-weight: 400; src: url('/fonts/brand.woff2') format('woff2'); }
 body { font-family: 'Built', sans-serif; }
@@ -50,7 +58,7 @@ export default {
   cpSync(geist, join(root, 'src/app/built.woff2'))
   cpSync(geist, join(root, 'public/fonts/brand.woff2'))
 
-  const { exitCode, stdout, stderr } = Bun.spawnSync(['bun', join(packageRoot, 'src/build-rsc-vite.ts')], {
+  const child = Bun.spawn(['bun', join(packageRoot, 'src/build-rsc-vite.ts')], {
     cwd: packageRoot,
     env: {
       ...process.env,
@@ -58,21 +66,67 @@ export default {
       RSC_OUT_DIR: root,
       RSC_VITE_CONFIG: join(root, 'vite.rsc.config.mjs'),
     },
+    stdout: 'pipe',
+    stderr: 'pipe',
   })
+  const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
 
-  expect(exitCode, stdout.toString() + stderr.toString()).toBe(0)
+  expect(await child.exited, out + err).toBe(0)
 
-  const sheets = readdirSync(root, { recursive: true, encoding: 'utf-8' })
-    .filter((file) => file.endsWith('.css') && !file.startsWith('src'))
-    .map((file) => readFileSync(join(root, file), 'utf-8'))
-    .filter((css) => css.includes('Built'))
+  const sheets = new Map<string, string>()
+  const named = new Set<string>()
 
-  expect(sheets.length).toBeGreaterThan(0)
+  for (const file of readdirSync(root, { recursive: true, encoding: 'utf-8' })) {
+    if (file.startsWith('src') || !/\.(?:css|m?js|json|html)$/.test(file)) continue
 
-  for (const css of sheets) {
+    const text = readFileSync(join(root, file), 'utf-8')
+
+    if (file.endsWith('.css')) sheets.set(basename(file), text)
+    else for (const [name] of text.matchAll(/[\w.-]+-[\w-]{8,}\.css/g)) named.add(name)
+  }
+
+  return { sheets, named }
+}
+
+const plain = 'main { color: red; }\n'
+let first: Built
+let again: Built
+let heavier: Built
+
+beforeAll(async () => {
+  ;[first, again, heavier] = await Promise.all([build(plain), build(plain), build('main { font-weight: 850; }\n')])
+}, 90_000)
+
+const withFonts = ({ sheets }: Built) => [...sheets].filter(([, css]) => css.includes('Built'))
+
+test('a font from the build and one from public/ each get a stand-in in the built css', () => {
+  expect(withFonts(first).length).toBeGreaterThan(0)
+
+  for (const [, css] of withFonts(first)) {
     expect(css).toMatch(/font-family:"?Built"?,\s*"Built Fallback"/)
     expect(css).toMatch(/font-family:"?Brand"?,\s*"Brand Fallback"/)
     expect(css).toMatch(/"Built Fallback";src:local\("Arial"\)/)
     expect(css).toMatch(/"Brand Fallback";src:local\("Times New Roman"\)/)
   }
-}, 60_000)
+})
+
+// A stylesheet is kept for a year under its name. 0.77.0 added the stand-ins
+// after the name was made, so an app that upgraded kept being served the old one.
+test('a stylesheet whose stand-ins changed has another name, though its own css is the same', () => {
+  const [before] = withFonts(first)
+  const [after] = withFonts(heavier)
+
+  expect(after[1]).not.toBe(before[1])
+  expect(after[0]).not.toBe(before[0])
+})
+
+test('the same css builds to the same names', () => {
+  expect([...again.sheets]).toEqual([...first.sheets])
+})
+
+test('every stylesheet the build names is one it wrote', () => {
+  for (const { sheets, named } of [first, heavier]) {
+    expect(named.size).toBeGreaterThan(0)
+    for (const name of named) expect(sheets.has(name), name).toBe(true)
+  }
+})

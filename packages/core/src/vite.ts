@@ -8313,44 +8313,87 @@ function stableComponentNames(): Plugin {
  * wrote and what an @import brought in - and only in a build: in dev a line
  * that moves when a font lands costs nobody anything.
  */
-function fontFallbacks(): Plugin {
+function fontFallbacks(): Plugin[] {
   let base = '/'
+  /** Each environment's stylesheets as they were written, and what its built ones add to their names. */
+  const written = new Map<string, Map<string, string>>()
+  const named = new Map<string, string>()
 
-  return {
-    name: 'rsc-kit:font-fallbacks',
-    apply: 'build',
-    enforce: 'post',
-    configResolved(config) {
-      base = config.base
-    },
-    async generateBundle(_, bundle) {
-      const sheets = new Map<string, string>()
-      const files = new Map<string, Uint8Array>()
+  /** A font the app serves itself, by its url. */
+  const own = (url: string): Uint8Array | null => {
+    const path = url.replace(/[?#].*$/, '')
+    const file = join(projectRoot, 'public', path.startsWith(base) ? path.slice(base.length) : path)
 
-      for (const [name, file] of Object.entries(bundle)) {
-        if (file.type !== 'asset') continue
-        if (name.endsWith('.css')) sheets.set(name, String(file.source))
-        else if (/\.(?:woff2|ttf|otf)$/i.test(name) && typeof file.source !== 'string')
-          files.set(basename(name), file.source)
-      }
-
-      if (![...sheets.values()].some((css) => /@font-face/i.test(css))) return
-
-      const { addFontFallbacks } = await import('./fontFallbacks.js')
-      const changed = addFontFallbacks(sheets, (url) => {
-        const path = url.replace(/[?#].*$/, '')
-        const built = files.get(basename(path))
-        if (built) return built
-
-        // One the app serves itself, by its url.
-        const own = join(projectRoot, 'public', path.startsWith(base) ? path.slice(base.length) : path)
-
-        return path.startsWith('/') && existsSync(own) ? readFileSync(own) : null
-      })
-
-      for (const [name, css] of changed) (bundle[name] as { source: string }).source = css
-    },
+    return path.startsWith('/') && existsSync(file) ? readFileSync(file) : null
   }
+
+  return [
+    {
+      // Without `enforce`: after Vite has read the css, before it is taken out of the module.
+      name: 'rsc-kit:font-fallbacks-name',
+      apply: 'build',
+      transform: {
+        filter: { id: /\.(?:css|less|sass|scss|styl|stylus|pcss|postcss)(?:$|\?)/ },
+        handler(code, id) {
+          const { name } = this.environment
+
+          if (!written.has(name)) written.set(name, new Map())
+          written.get(name)!.set(id, code)
+        },
+      },
+      outputOptions(options) {
+        const { name } = this.environment
+        const pattern = options.assetFileNames
+
+        return {
+          ...options,
+          assetFileNames(asset) {
+            const wanted = (typeof pattern === 'function' ? pattern(asset) : pattern) ?? 'assets/[name]-[hash][extname]'
+            const key = asset.names.some((file) => file.endsWith('.css')) && named.get(name)
+
+            return key ? wanted.replace(/\[hash(?::\d+)?\]/, `$&${key}`) : wanted
+          },
+        }
+      },
+      async renderStart() {
+        const { name } = this.environment
+        const sheets = [...(written.get(name)?.values() ?? [])]
+
+        named.set(
+          name,
+          sheets.some((css) => /@font-face/i.test(css))
+            ? (await import('./fontFallbacks.js')).fontFallbacksKey(sheets, own)
+            : '',
+        )
+      },
+    },
+    {
+      name: 'rsc-kit:font-fallbacks',
+      apply: 'build',
+      enforce: 'post',
+      configResolved(config) {
+        base = config.base
+      },
+      async generateBundle(_, bundle) {
+        const sheets = new Map<string, string>()
+        const files = new Map<string, Uint8Array>()
+
+        for (const [name, file] of Object.entries(bundle)) {
+          if (file.type !== 'asset') continue
+          if (name.endsWith('.css')) sheets.set(name, String(file.source))
+          else if (/\.(?:woff2|ttf|otf)$/i.test(name) && typeof file.source !== 'string')
+            files.set(basename(name), file.source)
+        }
+
+        if (![...sheets.values()].some((css) => /@font-face/i.test(css))) return
+
+        const { addFontFallbacks } = await import('./fontFallbacks.js')
+        const changed = addFontFallbacks(sheets, (url) => files.get(basename(url.replace(/[?#].*$/, ''))) ?? own(url))
+
+        for (const [name, css] of changed) (bundle[name] as { source: string }).source = css
+      },
+    },
+  ]
 }
 
 function extendableClientReferences(): Plugin {

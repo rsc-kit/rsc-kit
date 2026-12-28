@@ -8307,6 +8307,52 @@ function stableComponentNames(): Plugin {
   }
 }
 
+/**
+ * A stand-in for each web font the styles use, sized to it. See
+ * fontFallbacks.ts. On the finished stylesheets, so it sees what a CSS tool
+ * wrote and what an @import brought in - and only in a build: in dev a line
+ * that moves when a font lands costs nobody anything.
+ */
+function fontFallbacks(): Plugin {
+  let base = '/'
+
+  return {
+    name: 'rsc-kit:font-fallbacks',
+    apply: 'build',
+    enforce: 'post',
+    configResolved(config) {
+      base = config.base
+    },
+    async generateBundle(_, bundle) {
+      const sheets = new Map<string, string>()
+      const files = new Map<string, Uint8Array>()
+
+      for (const [name, file] of Object.entries(bundle)) {
+        if (file.type !== 'asset') continue
+        if (name.endsWith('.css')) sheets.set(name, String(file.source))
+        else if (/\.(?:woff2|ttf|otf)$/i.test(name) && typeof file.source !== 'string')
+          files.set(basename(name), file.source)
+      }
+
+      if (![...sheets.values()].some((css) => /@font-face/i.test(css))) return
+
+      const { addFontFallbacks } = await import('./fontFallbacks.js')
+      const changed = addFontFallbacks(sheets, (url) => {
+        const path = url.replace(/[?#].*$/, '')
+        const built = files.get(basename(path))
+        if (built) return built
+
+        // One the app serves itself, by its url.
+        const own = join(projectRoot, 'public', path.startsWith(base) ? path.slice(base.length) : path)
+
+        return path.startsWith('/') && existsSync(own) ? readFileSync(own) : null
+      })
+
+      for (const [name, css] of changed) (bundle[name] as { source: string }).source = css
+    },
+  }
+}
+
 function extendableClientReferences(): Plugin {
   return {
     name: 'rsc-kit:extendable-client-references',
@@ -10930,6 +10976,7 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
     commandsPlugin(),
     extendableClientReferences(),
     stableComponentNames(),
+    fontFallbacks(),
     typecheckPlugin(),
     clientImportsAudit(),
     actionRoutesPlugin(),

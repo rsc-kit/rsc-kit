@@ -65,12 +65,38 @@ stack does two things a bare `sans-serif` doesn't:
   is named after it. With nothing there, some Linux and older Android setups
   draw a monochrome glyph or a box. The four emoji fonts at the end are used
   only for characters the main font can't draw, so they cost nothing.
-- **A closer fallback.** During the `swap` window the browser shows the next
-  font. `-apple-system` and `Segoe UI` are closer to Geist in width and
-  x-height than Helvetica or Arial, so the swap is a smaller jolt.
+- **What the font can't draw.** Arrows, symbols and other scripts come from the
+  visitor's own interface font instead of a plain default.
 
 These are Tailwind's own defaults. shadcn's generated `--font-sans:
 'Geist Variable', sans-serif` drops both, so keep the stack.
+
+## Keeping text in place
+
+Text shows in another font until yours arrives. If that one is wider or taller,
+every line below it moves when yours lands.
+
+The build prevents most of that, with nothing to set up. For each web font your
+stylesheets use, it adds a stand-in: a font the visitor already has, such as
+Arial, scaled in CSS to take up the same room.
+
+```css title="what the build writes"
+:root {
+  --font-sans: 'Geist Variable', 'Geist Variable Fallback', -apple-system, …;
+}
+```
+
+- **Each weight and width your CSS uses is sized separately**, because bold and
+  wide text differ from regular text by different amounts.
+- **A line of text comes out within about 3%** of its final length. Paragraphs
+  usually keep their height. A large heading on a phone can still break at a
+  different word.
+- **A font needs its `@font-face` in a stylesheet**, as Fontsource's are. One
+  written in a `<style>` tag or loaded from another site gets no stand-in.
+- **A stand-in of your own is kept.** A stack that names a font with
+  `size-adjust` is left as you wrote it.
+
+It happens in the build only, so in `dev` you still see the text move.
 
 ## Preloading the first font
 
@@ -135,6 +161,7 @@ Each option is something Fontsource already does:
 | `axes: ['SOFT', 'opsz']` | `full.css`, every axis of the variable font; `standard.css` is weight alone |
 | `display: 'swap'` | already in every rule |
 | `className={fraunces.variable}` | nothing: the variable is on `:root` |
+| `adjustFontFallback` | [the build does it](#keeping-text-in-place), per weight |
 
 The layout loses its font imports, and the `className` gains nothing:
 
@@ -166,25 +193,28 @@ the fallback and repaints when the font lands, and Lighthouse reads that as a
 late LCP. Three changes took [rsc-kit.dev](https://rsc-kit.dev) from 99 to a
 steady 100:
 
-```tsx title="src/app/layout.tsx"
-import fraunces from '@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2?url'
-import plexSans from '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2?url'
+```css title="src/app/styles.css"
+@font-face {
+  font-family: 'Fraunces Variable';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122;
+}
 
-const LATIN = 'U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD'
-
-const FACES = `
-@font-face { font-family: 'Fraunces Variable'; font-weight: 100 900; font-display: swap; src: url(${fraunces}) format('woff2-variations'); unicode-range: ${LATIN}; }
-@font-face { font-family: 'IBM Plex Sans'; font-weight: 400 500; font-display: optional; src: url(${plexSans}) format('woff2'); unicode-range: ${LATIN}; }
-`
-
-// in <head>: the preloads, then the faces
-<link rel="preload" href={fraunces} as="font" type="font/woff2" crossOrigin="anonymous" />
-<link rel="preload" href={plexSans} as="font" type="font/woff2" crossOrigin="anonymous" />
-<style>{FACES}</style>
+@font-face {
+  font-family: 'IBM Plex Sans';
+  font-weight: 400 500;
+  font-display: optional;
+  src: url('@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122;
+}
 ```
 
-- **Write the `@font-face` rules yourself, Latin only.** Import the files you
-  use with `?url` and give them the Latin `unicode-range`. The declarations
+[Preload](#preloading-the-first-font) both files in the layout.
+
+- **Write the `@font-face` rules yourself, Latin only.** Name the files
+  you use and give them the Latin `unicode-range`. The declarations
   shrink from every script to one, and the inlined stylesheet with them.
 - **Use `font-display: optional` for body text.** The text paints once: in the
   fallback on a cold load over a slow network, in the web font when it's

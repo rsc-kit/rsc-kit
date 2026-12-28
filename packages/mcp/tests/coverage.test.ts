@@ -41,6 +41,11 @@ interface Fact {
 
 const FACTS: Fact[] = [
   {
+    fact: 'a build adds a stand-in sized to each web font its stylesheets declare, so text does not move when the font lands; @font-face in a <style> tag gets none',
+    recipe: /TEXT KEEPS ITS PLACE[\s\S]*never in a <style> tag/,
+    guide: /The build prevents most of that, with nothing to set up[\s\S]*written in a `<style>` tag/,
+  },
+  {
     fact: "a WebSocket is Nitro's handler, and middleware.ts does not run for it: upgrade() checks the origin and the session",
     recipe: /WEBSOCKET[\s\S]*features: \{ websocket: true \}[\s\S]*middleware\.ts DOES NOT RUN/,
     guide: /`middleware\.ts` doesn't run for a WebSocket[\s\S]*Compare the origin/,

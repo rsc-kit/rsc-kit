@@ -57,6 +57,37 @@ describe('--api', () => {
   })
 })
 
+describe('--mcp', () => {
+  test('is taken with --api, and refused without it', () => {
+    expect(apiFlags(parseArgs(['app', '--api', '--mcp']))).toMatchObject({ mcp: true })
+    expect(apiFlags(parseArgs(['app', '--api', '--no-mcp']))).toMatchObject({ mcp: false })
+    expect(() => apiFlags(parseArgs(['app', '--mcp']))).toThrow('--mcp goes with --api')
+  })
+
+  test.each(['zod', 'valibot', 'arktype', 'none'] satisfies Validation[])(
+    'offers a route as a tool, with %s',
+    (validation) => {
+      const files = Object.fromEntries(apiFiles(app({ validation, mcp: true })))
+
+      expect(files['src/app/mcp/route.ts']).toContain('answerTools(request)')
+      expect(files['src/app/api/greetings/route.ts']).toContain('satisfies McpRoute')
+      expect(files['src/app/api/greetings/route.ts']).toContain("import type { McpRoute } from '@rsc-kit/core/mcp'")
+    },
+  )
+
+  test('brings its package, a test and a line in the README, and nothing when it is off', () => {
+    const on = app({ mcp: true })
+
+    expect(packageJson(on)).toContain('@modelcontextprotocol/server')
+    expect(apiTests(on)).toContain('get_greetings')
+    expect(readme(on)).toContain('`/mcp`')
+
+    for (const text of [packageJson(app()), apiTests(app()), readme(app()), JSON.stringify(apiFiles(app()))]) {
+      expect(text).not.toMatch(/modelcontextprotocol|get_greetings|\/mcp`|answerTools|McpRoute/)
+    }
+  })
+})
+
 describe('its files', () => {
   test('are routes, under the source directory asked for', () => {
     expect(apiFiles(app({ sourceDir: 'app/src' })).map(([path]) => path)).toEqual([

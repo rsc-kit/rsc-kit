@@ -72,6 +72,8 @@ export interface Options {
   auth?: boolean
   /** No pages: route.ts files alone. See api.ts. */
   api?: boolean
+  /** With `api`: its routes offered to AI apps as MCP tools, at /mcp. */
+  mcp?: boolean
   /** The admin panel's app: @rsc-kit/press with login, roles and sample data. See press.ts. */
   press?: boolean
   /** The same app for many teams: organizations, a Team page, and every record one team's. Turns `press` on. */
@@ -282,6 +284,8 @@ export function parseArgs(argv: string[]): Flags {
     else if (arg === '--auth') out.auth = true
     else if (arg === '--no-auth') out.auth = false
     else if (arg === '--api') out.api = true
+    else if (arg === '--mcp') out.mcp = true
+    else if (arg === '--no-mcp') out.mcp = false
     else if (arg === '--press') out.press = true
     else if (arg === '--tenants') out.tenants = true
     else if (arg === '--shadcn') out.shadcn = true
@@ -371,6 +375,7 @@ export const HELP = `
 
   An api - route.ts files and an OpenAPI document, no pages
     create-rsc-kit <dir> --api          any host; takes --validation, --env, --db and --auth
+    create-rsc-kit <dir> --api --mcp    the same, and AI apps can use it: MCP tools at /mcp
 
   Options
     --host=bun|node|worker        where it runs — picks the Nitro preset

@@ -9,7 +9,12 @@ import type { Flags, Options, Validation } from './options.js'
  * still asked, or taken from their flags.
  */
 export function apiFlags(flags: Flags): Flags {
-  if (!flags.api) return flags
+  if (!flags.api) {
+    if (flags.mcp)
+      throw new Error('--mcp goes with --api. Other apps add it by hand: https://docs.rsc-kit.dev/guides/ai-tools')
+
+    return flags
+  }
 
   const against: [boolean | undefined, string][] = [
     [flags.tailwind, '--tailwind'],
@@ -55,13 +60,30 @@ export function GET() {
 }
 `
 
+// Its caller is anyone until it says otherwise, which is the first thing to know about it.
+const MCP = `import { answerTools } from '@rsc-kit/core/mcp'
+
+// POST /mcp is the address an AI app is given. It offers every route that
+// exports \`mcp\`, to anyone. Check who is calling before you offer more:
+// https://docs.rsc-kit.dev/guides/ai-tools/#who-is-calling
+export const POST = (request: Request) => answerTools(request)
+`
+
+const MCP_TYPE = "import type { McpRoute } from '@rsc-kit/core/mcp'\n"
+
+// With no schema to say what the query takes, the tool takes nothing.
+const mcpTool = (o: Options): string => `// Offers GET to AI apps as a tool, get_greetings. See app/mcp/route.ts.
+export const mcp = { GET: { description: '${o.validation === 'none' ? 'Say hello' : 'Greet someone by name'}' } } satisfies McpRoute
+
+`
+
 /** One route with everything a route has: a query, a body, and what refuses each. */
 function greetings(o: Options): string {
   if (o.validation === 'none') {
     return `import { refuse } from '@rsc-kit/core/action'
 import { json } from '@rsc-kit/core/routes'
-
-// GET /api/greetings?name=Ada
+${o.mcp ? MCP_TYPE : ''}
+${o.mcp ? mcpTool(o) : ''}// GET /api/greetings?name=Ada
 export async function GET(_request: Request, { searchParams }: RouteContext<'/api/greetings'>) {
   const name = (await searchParams).get('name') ?? 'world'
 
@@ -84,14 +106,14 @@ export async function POST(request: Request) {
   const { imports, searchParams, body } = SCHEMAS[o.validation]
 
   return `import { json } from '@rsc-kit/core/routes'
-${imports}
+${o.mcp ? MCP_TYPE : ''}${imports}
 
 // A query that does not match answers 400, and a body 422, each naming the
 // field, before the handler runs.
 export const searchParams = ${searchParams}
 export const body = ${body}
 
-// GET /api/greetings?name=Ada
+${o.mcp ? mcpTool(o) : ''}// GET /api/greetings?name=Ada
 export async function GET(_request: Request, { searchParams }: RouteContext<'/api/greetings'>) {
   const { name } = await searchParams
 
@@ -111,6 +133,7 @@ export function apiFiles(o: Options): [string, string][] {
   return [
     [`${o.sourceDir}/app/api/health/route.ts`, HEALTH],
     [`${o.sourceDir}/app/api/greetings/route.ts`, greetings(o)],
+    ...(o.mcp ? ([[`${o.sourceDir}/app/mcp/route.ts`, MCP]] as [string, string][]) : []),
   ]
 }
 
@@ -143,11 +166,23 @@ export function apiTests(o: Options): string {
     ${same("(await post({ name: 'Ada' })).status", '201')}
     ${same('(await post({})).status', '422')}
   })
-`
+${o.mcp ? mcpTest(o) : ''}`
 }
+
+const mcpTest = (o: Options): string => `
+  test('offers its tools to an AI app', async () => {
+    const res = await app.fetch('/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+    })
+
+    ${o.host === 'node' ? 'assert.match(await res.text(), /get_greetings/)' : "expect(await res.text()).toContain('get_greetings')"}
+  })
+`
 
 /** What the README says goes where. */
 export const apiPlaces = (o: Options): string => `    ${o.sourceDir}/app/api/health/route.ts       GET /api/health
     ${o.sourceDir}/app/api/greetings/route.ts    GET and POST /api/greetings
-    ${o.sourceDir}/lib/                          shared modules
+${o.mcp ? `    ${o.sourceDir}/app/mcp/route.ts              the tools AI apps can use\n` : ''}    ${o.sourceDir}/lib/                          shared modules
 `

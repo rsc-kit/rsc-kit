@@ -1,0 +1,134 @@
+---
+title: WebSockets
+description: Open a two-way connection with Nitro's WebSocket handler, and check who is connecting.
+sidebar:
+  order: 17.7
+---
+
+Use a WebSocket when the browser and the server both send messages at any time:
+a chat, a shared cursor, a game. The server your app builds to, Nitro, handles
+them.
+
+Most live pages don't need one:
+
+| You want | Use |
+| --- | --- |
+| a page that refreshes when its data changes | [`refreshOn`](/guides/live-data) |
+| a stream from the server: progress, prices, logs | [`events()` and `useEvents`](/guides/api-routes#a-route-that-streams) |
+| messages both ways, often | a WebSocket |
+
+## Adding one
+
+Turn WebSockets on and name the file that handles them:
+
+```ts title="vite.config.ts"
+nitro({
+  features: { websocket: true },
+  handlers: [{ route: '/ws', handler: './src/ws.ts', ws: true }],
+}),
+```
+
+Keep the options your `nitro()` already has, such as `preset`.
+
+```ts title="src/ws.ts"
+import { defineWebSocketHandler } from 'nitro'
+import { auth } from '@/lib/auth'
+
+export default defineWebSocketHandler({
+  async upgrade(request) {
+    const origin = request.headers.get('origin')
+
+    if (origin && URL.parse(origin)?.host !== request.headers.get('host')) {
+      return new Response('Forbidden', { status: 403 })
+    }
+
+    const session = await auth.api.getSession({ headers: request.headers })
+
+    if (!session) return new Response('Sign in first', { status: 401 })
+
+    return { context: { name: session.user.name } }
+  },
+
+  open(peer) {
+    peer.subscribe('chat')
+  },
+
+  message(peer, message) {
+    const text = message.text().slice(0, 500)
+
+    peer.send(JSON.stringify({ from: 'You', text }))
+    peer.publish('chat', JSON.stringify({ from: peer.context.name, text }))
+  },
+})
+```
+
+`publish` reaches everyone subscribed to the name except the sender, which is
+why the handler also calls `send`.
+
+## Checking who connects
+
+**`middleware.ts` doesn't run for a WebSocket**, not even the one at the root of
+`app`. `upgrade` is the only check there is, so do both of these in it:
+
+- **Compare the origin.** A browser lets any website open a socket to yours, and
+  may send your visitor's cookies with it.
+- **Check the session**, from `request.headers`. `cookies()` and `headers()` from
+  `@rsc-kit/core/request` only work while rsc-kit is answering a request, and
+  it isn't answering this one.
+
+Return a `Response` to refuse. Return `{ context }` to let the visitor in, and
+read it later as `peer.context`.
+
+The check runs once, when the socket opens. Someone who signs out stays
+connected until it closes, so check again before a message that changes
+anything. Validate what a message holds too, as you would a request body.
+
+## In the browser
+
+```tsx title="src/components/chat.tsx"
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+
+export function Chat() {
+  const socket = useRef<WebSocket | null>(null)
+  const [lines, setLines] = useState<{ from: string; text: string }[]>([])
+
+  useEffect(() => {
+    const ws = new WebSocket('/ws')
+
+    ws.onmessage = (event) => setLines((all) => [...all, JSON.parse(event.data)])
+    socket.current = ws
+
+    return () => ws.close()
+  }, [])
+
+  return (
+    <form
+      action={(data) => {
+        if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(String(data.get('text')))
+      }}
+    >
+      {lines.map((line, i) => (
+        <p key={i}>
+          {line.from}: {line.text}
+        </p>
+      ))}
+      <input name="text" aria-label="Message" />
+    </form>
+  )
+}
+```
+
+A browser doesn't reconnect a dropped WebSocket, and a deploy drops all of them.
+Open a new one from `onclose`, after a short wait.
+
+## Where it runs
+
+- **More than one server.** `publish` reaches the people connected to the same
+  server. Pass messages between servers yourself, with Redis or Postgres
+  `LISTEN`.
+- **A proxy in front.** It has to pass the upgrade on, and keep the `Host` the
+  visitor used, or the origin check refuses everyone.
+- **Cloudflare and Vercel.** Each has its own setup. See
+  [Nitro's WebSocket docs](https://nitro.build/docs/websocket).

@@ -66,6 +66,8 @@ const handler = (revalidate: Record<string, number>) =>
       routes: manifest.routes.map((route: any) => ({
         ...route,
         revalidate: revalidate[route.component],
+        // Redirects above every boundary, and the fixture's root loading.tsx is one.
+        ...(route.component === 'app/moved/[from]/page' ? { loadings: [] } : {}),
       })),
     },
   } as never)
@@ -666,6 +668,78 @@ describe("the engine's own copy", () => {
     } finally {
       delete process.env.CDN_PURGE_URL
     }
+  })
+})
+
+describe('a page that redirects', () => {
+  const ask = (path: string) => new Request(`https://fixture.test${path}`)
+  const moved = () => handler({ 'app/moved/[from]/page': 3600 })
+
+  test('for good is public as the page would be, and answered from the kept copy', async () => {
+    const h = moved()
+    const first = (await h(ask('/moved/a')))!
+
+    expect(first.status).toBe(308)
+    expect(first.headers.get('location')).toBe('/now/a')
+    expect(first.headers.get('cache-control')).toBe(
+      'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=86400',
+    )
+    expect(first.headers.get('cache-tag')).toBe('redirects')
+
+    const again = (await h(ask('/moved/a')))!
+
+    expect(again.status).toBe(308)
+    expect(again.headers.get('location')).toBe('/now/a')
+    expect(again.headers.get('x-rsc-kit')).toBe('cached')
+    expect(again.headers.get('etag')).not.toBe((await h(ask('/moved/b')))!.headers.get('etag'))
+  })
+
+  test('is asked again once the list it came from changed', async () => {
+    const h = moved()
+
+    await h(ask('/moved/a'))
+    await versionSource().bump(['redirects'])
+
+    expect((await h(ask('/moved/a')))!.headers.get('x-rsc-kit')).toBe('rendered')
+  })
+
+  test('for now, or after reading the visitor, is private', async () => {
+    const h = moved()
+
+    for (const [path, status, detail] of [
+      ['/moved/for-now', 307, 'status'],
+      ['/moved/mine', 308, 'cookies'],
+    ] as const) {
+      const answer = (await h(ask(path)))!
+
+      expect(answer.status).toBe(status)
+      expect(answer.headers.get('cache-control')).toBe('private, no-store')
+      expect(answer.headers.get('cache-status')).toContain(`detail=${detail}`)
+    }
+  })
+
+  test('keeps the campaign tags of a url that has them', async () => {
+    const h = moved()
+
+    await h(ask('/moved/a'))
+
+    expect((await h(ask('/moved/a?utm_source=news')))!.headers.get('location')).toBe('/now/a?utm_source=news')
+    expect((await h(ask('/moved/a')))!.headers.get('location')).toBe('/now/a')
+  })
+
+  test('without revalidate is not public', async () => {
+    const answer = (await handler({})(ask('/moved/a')))!
+
+    expect(answer.status).toBe(308)
+    expect(answer.headers.get('cache-control') ?? '').not.toContain('public')
+  })
+
+  test("the host's own redirect off a trailing slash is not the page's answer", async () => {
+    const answer = (await moved()(ask('/moved/a/?utm_source=news')))!
+
+    expect(answer.status).toBe(308)
+    expect(answer.headers.get('location')).toBe('/moved/a?utm_source=news')
+    expect(answer.headers.get('cache-control') ?? '').not.toContain('public')
   })
 })
 

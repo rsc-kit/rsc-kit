@@ -18,8 +18,9 @@
 //      Suspense'd child, metadata or middleware.ts
 //   3. set-cookie  - nothing set a cookie
 //   4. nonce       - no CSP nonce, which a shared copy would give everyone
-//   5. status      - 200 or 404; a redirect, a 5xx or a render React reported
-//                    as failed inside the payload (failed-render) never is
+//   5. status      - 200, 404, or a permanent redirect, 301 or 308; any other
+//                    redirect, a 5xx or a render React reported as failed
+//                    inside the payload (failed-render) never is
 //
 // A public answer carries `Cache-Tag`: the tags of every cache() answer the
 // render used, so a CDN can purge the copy when one of them changes.
@@ -46,6 +47,14 @@ const NOT_FOUND_LIMIT = 60
 
 /** How long a cache may serve a stale page while one request refreshes it, or while the origin is failing. */
 export const STALE_WINDOW = 86_400
+
+/**
+ * A redirect that says the url has moved, for everyone and for good. Any other
+ * is about this request - a guard sending a visitor to sign in is a 307.
+ */
+export function movedForGood(status: number): boolean {
+  return status === 301 || status === 308
+}
 
 const caching = new WeakMap<Request, PageCaching>()
 
@@ -236,7 +245,7 @@ const REASONS: Record<string, string> = {
     'a payload was asked for without its ?_rsc= key, or a document with one. The router always adds it; this was another client.',
   'set-cookie': 'the answer set a cookie.',
   nonce: 'the answer carries a CSP nonce, which a shared copy would give every visitor.',
-  status: 'only a 200 or a 404 is kept.',
+  status: 'only a 200, a 404, or a 301 or 308 redirect is kept.',
   'failed-render': 'React reported a failure inside the payload.',
   'payload-shape':
     "a payload's X-RSC headers were not ones the router sends for this page - a mounted chain no page has, a referer, a made-up value. Its ?_rsc= key is a short hash, so such a request could be made to share a key with another.",
@@ -439,12 +448,17 @@ export async function finishCacheable(
 ): Promise<Response> {
   if (entry.refused) return bypass(response, response.body, entry, entry.refused)
 
-  if (response.status !== 200 && response.status !== 404) return bypass(response, response.body, entry, 'status')
+  const moved = movedForGood(response.status)
 
-  const type = response.headers.get('Content-Type') ?? ''
+  if (!moved) {
+    const type = response.headers.get('Content-Type') ?? ''
 
-  if (!type.startsWith('text/html') && !type.startsWith('text/x-component')) {
-    return bypass(response, response.body, entry, 'status')
+    if (
+      (response.status !== 200 && response.status !== 404) ||
+      (!type.startsWith('text/html') && !type.startsWith('text/x-component'))
+    ) {
+      return bypass(response, response.body, entry, 'status')
+    }
   }
 
   const body = await response.arrayBuffer()
@@ -456,7 +470,8 @@ export async function finishCacheable(
   if (refused) return bypass(response, body, entry, refused)
 
   const headers = new Headers(response.headers)
-  const etag = await etagOf(body)
+  // A redirect is its destination: it has no body to tell one from another.
+  const etag = await etagOf(moved ? utf8Bytes.encode(headers.get('Location') ?? '').slice().buffer : body)
 
   const status = saidNotFound() ? 404 : response.status
 
@@ -550,6 +565,7 @@ interface KeptPage {
 const NOT_KEPT = new Set(['date', 'set-cookie', 'content-length', 'x-rsc-kit', 'x-powered-by', 'age'])
 
 const utf8 = new TextDecoder('utf-8', { fatal: true })
+const utf8Bytes = new TextEncoder()
 
 /**
  * Pages kept in this process, by the size of what they hold: a page is tens

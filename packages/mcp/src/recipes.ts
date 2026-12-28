@@ -907,7 +907,11 @@ TO LET A CDN KEEP A PAGE RENDERED PER REQUEST: export const revalidate = 60
 public, max-age=0, s-maxage=60, stale-while-revalidate=86400,
 stale-if-error=86400 and CDN-Cache-Control: max-age=60,
 stale-while-revalidate=86400, stale-if-error=86400 with an ETag only if the
-render read nothing of the visitor; a 404 is kept a minute at most. A CDN that
+render read nothing of the visitor; a 404 is kept a minute at most, and
+redirect(to, 308) or 301 above any Suspense (a loading.tsx is one) as long as the page (a 307, the
+default, never): redirects an admin edits are a [...path] page with revalidate
+reading the list through cache(fn, { tags: ['redirects'] }), dropped by
+changed('redirects'). A CDN that
 reads CDN-Cache-Control caches on it (Homeport's edge reads nothing else, and
 strips it, so it is not visible in a browser there). CDN-Cache-Control is sent
 ONLY when a purge can reach the CDN (CDN_PURGE_URL set, or installPurge()), so

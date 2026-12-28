@@ -72,7 +72,7 @@ const REFUSALS: Record<string, string> = {
   'payload-url': 'a payload was asked for without its ?_rsc= key, or a document with one',
   'set-cookie': 'the answer set a cookie',
   nonce: 'the answer carries a CSP nonce, which a shared copy would give every visitor',
-  status: 'only a 200 or a 404 is kept',
+  status: 'only a 200, a 404, or a 301 or 308 redirect is kept',
   'failed-render': 'React reported a failure inside the payload',
 }
 
@@ -182,7 +182,9 @@ export function describeRender(facts: DevRenderFacts): DevRenderReport {
           ? ''
           : " `vite build` renders this page, and a read of the visitor fails it: take revalidate off for a per-request page, or say `export const prerender = false` if what it reads is the server's own."),
       [revalidate, ...why],
-      facts.cache ? JUDGED : `${JUDGED} This answer carried no verdict - it was not a 200 or a 404.`,
+      facts.cache
+        ? JUDGED
+        : `${JUDGED} This answer carried no verdict - it was not a 200, a 404, or a 301 or 308 redirect.`,
     )
   }
 

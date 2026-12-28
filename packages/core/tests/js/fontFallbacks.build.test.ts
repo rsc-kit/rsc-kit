@@ -8,10 +8,9 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writ
 import { basename, dirname, join } from 'node:path'
 
 const packageRoot = join(import.meta.dir, '../..')
-const geist = join(
-  packageRoot,
-  '../../examples/app/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2',
-)
+const fontsource = join(packageRoot, '../../examples/app/node_modules/@fontsource-variable')
+const geist = join(fontsource, 'geist/files/geist-latin-wght-normal.woff2')
+const cyrillic = join(fontsource, 'geist/files/geist-cyrillic-wght-normal.woff2')
 const made: string[] = []
 
 afterAll(() => {
@@ -24,7 +23,7 @@ interface Built {
   named: Set<string>
 }
 
-async function build(pageCss: string): Promise<Built> {
+async function build(pageCss: string, second = geist): Promise<Built> {
   mkdirSync(join(packageRoot, '.tmp'), { recursive: true })
 
   const root = mkdtempSync(join(packageRoot, '.tmp', 'fonts-'))
@@ -36,6 +35,7 @@ async function build(pageCss: string): Promise<Built> {
     'src/app/other/page.tsx': 'import "./other.css"\nexport default function P() { return <main>other</main> }\n',
     'src/app/other/other.css': pageCss,
     'src/app/styles.css': `@font-face { font-family: 'Built'; font-weight: 100 900; src: url('./built.woff2') format('woff2'); }
+@font-face { font-family: 'Second'; font-weight: 100 900; src: url('./second.woff2') format('woff2'); }
 @font-face { font-family: 'Brand'; font-weight: 400; src: url('/fonts/brand.woff2') format('woff2'); }
 body { font-family: 'Built', sans-serif; }
 h1 { font-family: 'Brand', serif; }
@@ -56,6 +56,7 @@ export default {
   }
 
   cpSync(geist, join(root, 'src/app/built.woff2'))
+  cpSync(second, join(root, 'src/app/second.woff2'))
   cpSync(geist, join(root, 'public/fonts/brand.woff2'))
 
   const child = Bun.spawn(['bun', join(packageRoot, 'src/build-rsc-vite.ts')], {
@@ -92,9 +93,15 @@ const plain = 'main { color: red; }\n'
 let first: Built
 let again: Built
 let heavier: Built
+let redrawn: Built
 
 beforeAll(async () => {
-  ;[first, again, heavier] = await Promise.all([build(plain), build(plain), build('main { font-weight: 850; }\n')])
+  ;[first, again, heavier, redrawn] = await Promise.all([
+    build(plain),
+    build(plain),
+    build('main { font-weight: 850; }\n'),
+    build(plain, cyrillic),
+  ])
 }, 90_000)
 
 const withFonts = ({ sheets }: Built) => [...sheets].filter(([, css]) => css.includes('Built'))
@@ -118,6 +125,10 @@ test('a stylesheet whose stand-ins changed has another name, though its own css 
 
   expect(after[1]).not.toBe(before[1])
   expect(after[0]).not.toBe(before[0])
+})
+
+test('a stylesheet whose font file changed has another name', () => {
+  expect(withFonts(redrawn)[0][0]).not.toBe(withFonts(first)[0][0])
 })
 
 test('the same css builds to the same names', () => {

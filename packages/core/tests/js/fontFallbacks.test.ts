@@ -132,6 +132,15 @@ describe('what the stand-ins add to a stylesheet name', () => {
     expect(at([face, 'body{font-family:Own;color:red}'])).toBe(own)
   })
 
+  // Vite gives two fonts loaded at once their marks in whichever order they finish.
+  test('the same whichever mark Vite left for a font of its own', () => {
+    const marked = (one: string, two: string) =>
+      `@font-face{font-family:One;src:url(__VITE_ASSET__${one}__)}@font-face{font-family:Two;src:url(__VITE_ASSET__${two}__)}`
+    const [a, b] = ['P4DPfwIRieI8P6q8r4JZRw', 'cn7IAAGY294pWGc7M$ElVg']
+
+    expect(at([marked(a, b)])).toBe(at([marked(b, a)]))
+  })
+
   test('another for a weight, a stack or a served font that changed', () => {
     const names = [
       at([face, 'body{font-family:Own}']),

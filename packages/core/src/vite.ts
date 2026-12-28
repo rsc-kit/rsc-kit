@@ -4859,7 +4859,7 @@ export async function handleApiRoute(
 
     // Allow is not optional on a 405: without it a client cannot tell which
     // methods would have worked, and neither can a person reading the logs.
-    return new Response('Method not allowed', { status: 405, headers: { Allow: allow } })
+    return Response.json({ message: 'Method not allowed' }, { status: 405, headers: { Allow: allow } })
   }
 
   if (mod.rateLimit !== undefined) await limitRoute(name, mod, request)

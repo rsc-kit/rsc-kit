@@ -1328,6 +1328,8 @@ for whoever asked (a signed-url export, a moved endpoint); notFound() is its
 404. A guard's redirect above a route.ts is a refusal: a browser that
 navigated there gets the Location, code that fetched it gets 401 +
 X-RSC-Redirect (fetch would follow a Location and hand back the login page).
+Signed in but not allowed: refuse('Admins only', undefined, { status: 403 }), not
+a redirect. Every refusal, 404 and 405 of a route.ts is JSON: { message }.
 
 Exporting a \`body\` schema consumes the stream, so \`request.json()\` inside the
 handler will find it already read. Use the parsed value.

@@ -41,6 +41,11 @@ interface Fact {
 
 const FACTS: Fact[] = [
   {
+    fact: 'a guard above a route.ts answers code with JSON: 401 for a redirect, 403 from refuse() for someone signed in but not allowed',
+    recipe: /Signed in but not allowed: refuse\('Admins only'[\s\S]*is JSON: \{ message \}/,
+    guide: /Every refusal is JSON with a `message`[\s\S]*use\s+`refuse\(\)` with `403`/,
+  },
+  {
     fact: 'an app of route.ts files alone builds and serves, with no layout, browser runtime or React DOM; create-rsc-kit --api scaffolds one',
     recipe: /NO PAGES AT ALL is an app too[\s\S]*my-api --api/,
     guide: /An app can be `route\.ts` files alone, with no page and no layout[\s\S]*my-api --api/,

@@ -3153,6 +3153,16 @@ input has no id.
 Do NOT put a stream on query() or on a server action, and do NOT poll from
 inside an events() generator.
 
+WEBSOCKET - only for messages BOTH ways, often (chat, cursors). It is Nitro's,
+in vite.config.ts beside the options nitro() has:
+  nitro({ features: { websocket: true }, handlers: [{ route: '/ws', handler: './src/ws.ts', ws: true }] })
+src/ws.ts default-exports defineWebSocketHandler({ upgrade, open, message }) from
+'nitro'. middleware.ts DOES NOT RUN for it, and cookies()/headers() throw there:
+upgrade(request) must compare the Origin's host with the Host header (any site
+can open a socket with the visitor's cookies) and read the session from
+request.headers; return a Response to refuse, { context } to let in. publish()
+reaches one server's peers only. read_guide({ slug: 'websockets' }).
+
 Full guides: read_guide({ slug: 'queries' }) for polling, read_guide({ slug:
 'api-routes' }) for the streaming route.`,
   },

@@ -41,6 +41,11 @@ interface Fact {
 
 const FACTS: Fact[] = [
   {
+    fact: "a WebSocket is Nitro's handler, and middleware.ts does not run for it: upgrade() checks the origin and the session",
+    recipe: /WEBSOCKET[\s\S]*features: \{ websocket: true \}[\s\S]*middleware\.ts DOES NOT RUN/,
+    guide: /`middleware\.ts` doesn't run for a WebSocket[\s\S]*Compare the origin/,
+  },
+  {
     fact: 'a guard above a route.ts answers code with JSON: 401 for a redirect, 403 from refuse() for someone signed in but not allowed',
     recipe: /Signed in but not allowed: refuse\('Admins only'[\s\S]*is JSON: \{ message \}/,
     guide: /Every refusal is JSON with a `message`[\s\S]*use\s+`refuse\(\)` with `403`/,

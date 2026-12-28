@@ -16,7 +16,7 @@
   "dependencies": {
     "@fontsource-variable/mona-sans": "^6.0.0",
     "@fontsource/commit-mono": "^6.0.0",
-    "@rsc-kit/core": "^0.77.0",
+    "@rsc-kit/core": "^0.78.1",
     "react": "^19.2.5",
     "react-dom": "^19.2.5"
   },

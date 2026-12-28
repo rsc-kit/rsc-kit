@@ -22,6 +22,7 @@ type WithJsonSchema = {
   '~standard'?: {
     jsonSchema?: {
       input?: (options: { target: string; libraryOptions?: Record<string, unknown> }) => unknown
+      output?: (options: { target: string; libraryOptions?: Record<string, unknown> }) => unknown
     }
   }
 }
@@ -88,8 +89,10 @@ export interface OpenApiDocumentOptions {
  *     export const openapi = {
  *       summary: 'Chat completions',
  *       tags: ['Chat'],
- *       responses: { 200: { description: 'The completion', content: { … } } },
+ *       responses: { 200: Completion },
  *     }
+ *
+ * A response is a schema, or the object OpenAPI writes.
  *
  * Merged onto every operation the file exports, or per method when keyed
  * by one: `{ POST: { summary: … } }`. Anything OpenAPI allows on an operation.
@@ -99,12 +102,12 @@ export interface OpenApiDocumentOptions {
  */
 export type OpenApiOperationExtras = Record<string, unknown>
 
-/** A Standard Schema's JSON Schema, or null when it cannot describe itself. */
-export function jsonSchemaOf(schema: unknown): JsonSchema | null {
-  if (schema === null || typeof schema !== 'object') return null
+/** A Standard Schema's JSON Schema, or null when it cannot describe itself. ArkType's are functions. */
+export function jsonSchemaOf(schema: unknown, side: 'input' | 'output' = 'input'): JsonSchema | null {
+  if (schema === null || (typeof schema !== 'object' && typeof schema !== 'function')) return null
 
   try {
-    const produce = (schema as WithJsonSchema)['~standard']?.jsonSchema?.input
+    const produce = (schema as WithJsonSchema)['~standard']?.jsonSchema?.[side]
 
     if (typeof produce !== 'function') return null
 
@@ -202,7 +205,7 @@ export function buildOpenApi(routes: OpenApiRoute[], options: OpenApiDocumentOpt
           content: { 'application/json': { schema: bodySchema } },
         }
         ;(operation.responses as Record<string, unknown>)['422'] = {
-          description: 'The input was refused; validationErrors names each field.',
+          description: 'The input was refused; errors names each field.',
         }
       }
 
@@ -222,7 +225,20 @@ export function buildOpenApi(routes: OpenApiRoute[], options: OpenApiDocumentOpt
       // What the route said about itself wins over what was derived, field
       // by field; its responses merge onto the derived ones.
       const extras = extrasFor(route.module, method)
-      const responses = { ...(operation.responses as object), ...((extras.responses as object) ?? {}) }
+      const responses = { ...(operation.responses as Record<string, unknown>) }
+
+      for (const [status, said] of Object.entries((extras.responses as object) ?? {})) {
+        // A schema in place of a response object is what its JSON holds.
+        const schema = jsonSchemaOf(said, 'output')
+        const derived = responses[status] as { description?: string } | undefined
+
+        responses[status] = schema
+          ? {
+              description: schema.description ?? derived?.description ?? `Status ${status}`,
+              content: { 'application/json': { schema } },
+            }
+          : said
+      }
 
       operations[method.toLowerCase()] = { ...operation, ...extras, responses }
     }

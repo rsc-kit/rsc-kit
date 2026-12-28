@@ -509,4 +509,67 @@ export const is = <T extends true>(): T | void => {}
     expect(output).toContain('src/app/api/notes/route.ts')
     expect(output).not.toContain('api/posts')
   }, 60_000)
+
+  test('fetchApi is typed by what a route.ts returns', async () => {
+    const { ok, output } = await check({
+      'src/app/page.tsx': 'export default function Home() { return null }\n',
+      'src/app/api/orders/[id]/route.ts': `
+        import { z } from 'zod'
+        export const body = z.object({ title: z.string() })
+        export async function GET(_: Request, { params }: RouteContext<'/api/orders/[id]'>) {
+          return { id: (await params).id, at: new Date(), note: undefined, lines: [{ sku: 'a', by: null as Date | null }] }
+        }
+        export async function PATCH(_: Request, { body }: RouteContext<'/api/orders/[id]'>) {
+          return { title: (await body).title }
+        }
+      `,
+      'src/app/api/orders/new/route.ts': `
+        import { json } from '@rsc-kit/core/routes'
+        export const GET = () => ({ draft: true })
+        export const POST = (request: Request) => (request.url ? json({ id: 1 }, { status: 201 }) : { id: 2, at: new Date() })
+        // @ts-expect-error a refusal is thrown, not returned
+        export const PUT = () => json({ message: 'no' }, { status: 404 })
+      `,
+      'src/app/api/mixed/route.ts': `
+        export const GET = (request: Request) => (request.url ? { some: 1 } : Response.json({ other: 1 }))
+      `,
+      'src/lib/orders.ts': `
+        import { fetchApi } from '@rsc-kit/core/routes'
+        type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
+        const is = <_ extends true>() => {}
+
+        export async function use(id: number) {
+          const response = await fetchApi(\`/api/orders/\${id}?full=1\`)
+          if (!response.ok) throw new Error((await response.json()).message)
+          const order = await response.json()
+          is<Same<typeof order, { id: string; at: string; lines: { sku: string; by: string | null }[] }>>()
+
+          const patched = await fetchApi('/api/orders/1', { method: 'PATCH', json: { title: 'x' }, cache: 'no-store' })
+          const title = patched.ok && (await patched.json())
+          is<Same<typeof title, false | { title: string }>>()
+
+          const fresh = await fetchApi('/api/orders/new')
+          const draft = fresh.ok && (await fresh.json())
+          is<Same<typeof draft, false | { draft: boolean }>>()
+
+          const made = await fetchApi('/api/orders/new', { method: 'POST' })
+          const both = made.ok && (await made.json())
+          is<Same<typeof both, false | { id: number } | { id: number; at: string }>>()
+
+          const mixed = await (await fetchApi('/api/mixed')).json()
+          is<Same<typeof mixed, any>>()
+
+          // @ts-expect-error no such method
+          await fetchApi('/api/orders/1', { method: 'DELETE' })
+          // @ts-expect-error title is a string
+          await fetchApi('/api/orders/1', { method: 'PATCH', json: { title: 1 } })
+          // @ts-expect-error a page, not a route.ts
+          await fetchApi('/')
+        }
+      `,
+    })
+
+    expect(output).toBe('')
+    expect(ok).toBe(true)
+  }, 60_000)
 })

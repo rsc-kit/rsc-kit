@@ -76,30 +76,26 @@ contributes nothing yet.
 
 ## Describing a response
 
-A handler returns a `Response`, so nothing else knows the shape. Declare it in
-`openapi.responses`:
+The document is built from what your route exports, and a return type is gone by
+then. Name the schema of each response in `openapi.responses`:
 
 ```ts title="src/app/api/orders/[id]/route.ts"
+const Order = z.object({ id: z.number(), title: z.string() }).describe('The order')
+
 export const openapi = {
   GET: {
     summary: 'Read an order',
-    responses: {
-      200: {
-        description: 'The order',
-        content: {
-          'application/json': {
-            schema: {
-              type: 'object',
-              properties: { id: { type: 'integer' }, title: { type: 'string' } },
-            },
-          },
-        },
-      },
-      404: { description: 'No such order' },
-    },
+    responses: { 200: Order, 404: { description: 'No such order' } },
   },
 }
 ```
+
+A schema documents a JSON body, with its own description. Anything else is a
+response object written the way OpenAPI has it: a file, a header, or a status
+with no body.
+
+The schema documents the answer and doesn't check it. To hold the handler to
+it, write `return order satisfies z.output<typeof Order>`.
 
 ## Leaving a route out
 

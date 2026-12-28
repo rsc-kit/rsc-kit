@@ -1230,13 +1230,13 @@ export const body = z.object({ title: z.string().min(1) })
 export async function GET(request: Request, { params }: RouteContext<'/api/posts/[id]'>) {
   const { id } = await params
 
-  return Response.json(await findPost(id))
+  return await findPost(id)          // data: sent as JSON, 200
 }
 
 export async function POST(request: Request, { params, body }: RouteContext<'/api/posts/[id]'>) {
   const { title } = await body
 
-  return Response.json(await createPost(title), { status: 201 })
+  return json(await createPost(title), { status: 201 })   // from '@rsc-kit/core/routes'
 }
 \`\`\`
 
@@ -1266,22 +1266,32 @@ typeof a schema. Every field is a PROMISE - a sync
 params.id is a compile error, never a route that 404s. Do NOT hand-write
 { params: { id: string } }.
 
-A real \`Request\` in, a real \`Response\` out. \`params\`, \`searchParams\` and
-\`body\` are awaited, the same way a page's props are.
+A real \`Request\` in. RETURN DATA and it is sent as JSON with a 200;
+json(data, { status: 201, headers }) from '@rsc-kit/core/routes' adds a status or
+headers and keeps the type; return a Response for a body that is not JSON. Returning
+nothing is an error (204: new Response(null, { status: 204 })). Refuse with
+refuse() or notFound(), never a returned error object. \`params\`,
+\`searchParams\` and \`body\` are awaited, the same way a page's props are.
 
-Fetch one through \`apiUrl\` and the path is checked against the routes the
-build found:
+CALL ONE FROM THE APP with fetchApi, which is fetch typed by the route:
 
-    import { apiUrl } from '@rsc-kit/core/routes'
-    await fetch(apiUrl('/api/posts/' + id))
+    import { fetchApi } from '@rsc-kit/core/routes'
+    const response = await fetchApi(\`/api/posts/\${id}\`)
+    if (!response.ok) throw new Error((await response.json()).message)
+    const post = await response.json()    // what GET returned, as JSON leaves it: a Date is a string
+    await fetchApi('/api/posts/1', { method: 'POST', json: { title } })   // json: typed by the body schema
+
+Never cast the answer or hand-write its type. A method that returns a Response
+or Response.json() on ANY path is any there: return data or json() instead. Write
+the url as a template, not with +, which makes it a string. Another project:
+turn on openapi and generate a client from the document.
 
 A route.ts is a Route too (type Route from '@rsc-kit/core/routes' covers pages
 AND route.ts files, as Next's does): Link, visit and redirect accept it. The
 client treats a link to a route as an anchor - never prefetched, a full
-navigation, not a payload fetch. ApiRoute is the narrower union for apiUrl:
-apiUrl refuses a page, because fetching one gets html. It checks the PATH, not
-the response type - for types across the boundary use a server action or a
-query, where the return type is the function's because it is the same function.
+navigation, not a payload fetch. ApiRoute is the narrower union, and
+fetchApi refuses a page, because fetching one gets html. For the app's own
+pages prefer a server action or a query: typed, and no endpoint to write.
 
 A POST, PUT, PATCH or DELETE a browser sends from another site is answered 403
 before the handler runs (Sec-Fetch-Site, else Origin against the host; actions
@@ -2664,12 +2674,13 @@ above a route a security requirement + 401/403. Stored at build, no middleware.
 Document-level parts go on the option:
   rscKit({ openapi: { info, servers, security, components: { securitySchemes } } })
 What a route says about itself, beside its handler:
-  export const openapi = { summary, tags, responses: { 200: {...} }, POST: { summary } }
+  export const openapi = { summary, tags, responses: { 200: Order }, POST: { summary } }
   export const openapi = false   // leave this route out (the reference page, a webhook)
   export const openapi = { DELETE: false }  // one method out; HEAD/OPTIONS never documented
 Webhook-heavy app: rscKit({ openapi: { include: 'declared' } }) documents only
 routes that export openapi, so callbacks need no opt-out line.
-Response bodies are declared in openapi.responses until a typed helper exists.
+A response is a schema - responses: { 200: Order } - or the object OpenAPI writes;
+nothing checks the handler against it (return order satisfies z.output<typeof Order>).
 
 The page: Scalar's renderer, one route, nothing shipped by the engine:
   // src/app/reference/route.ts    (bun add @scalar/client-side-rendering)

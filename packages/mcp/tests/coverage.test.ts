@@ -91,6 +91,23 @@ const FACTS: Fact[] = [
     guide: /saving `\.env`[\s\S]*restarts the server with the new values/,
   },
   {
+    fact: 'a route.ts returns data, sent as JSON; json(data, { status: 201 }) keeps the type with a status, and returning nothing is an error',
+    recipe:
+      /RETURN DATA and it is sent as JSON[\s\S]*json\(data, \{ status: 201, headers \}\)[\s\S]*nothing is an error/,
+    guide:
+      /Return data, and it is sent as JSON[\s\S]*json\(order, \{ status: 201 \}\)[\s\S]*Returning nothing is an error/,
+  },
+  {
+    fact: 'fetchApi is fetch typed by the route.ts it calls: url, method, json body, and the answer once ok is checked',
+    recipe: /fetchApi, which is fetch typed by the route[\s\S]*response\.ok/,
+    guide: /`fetchApi` is `fetch`, typed by the route it calls[\s\S]*typed once you've checked `ok`/,
+  },
+  {
+    fact: 'openapi.responses takes a schema for a status: { 200: Order }',
+    recipe: /responses: \{ 200: Order \}/,
+    guide: /responses: \{ 200: Order, 404:/,
+  },
+  {
     fact: 'an instrumentation.ts that does not load leaves the dev server running and saving a fix tries again; a build fails and a built server exits with code 1',
     recipe: /does not stop the dev server[\s\S]*saving a\s+fix, in the code or in \.env, tries again/,
     guide: /\*\*The dev server\*\* keeps running[\s\S]*tries again without a restart/,

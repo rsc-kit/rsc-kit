@@ -49,6 +49,43 @@ describe('buildOpenApi', () => {
     },
   ) as any
 
+  test('a response said as a schema is what its JSON holds', () => {
+    const order = z.object({ id: z.coerce.number() }).describe('The order')
+    const { responses } = (
+      buildOpenApi([
+        {
+          pattern: '/api/orders',
+          methods: ['GET'],
+          guarded: false,
+          module: {
+            openapi: { responses: { 200: order, 201: z.string(), 404: z.null(), 409: { description: 'Taken' } } },
+          },
+        },
+      ]) as any
+    ).paths['/api/orders'].get
+
+    expect(responses[200]).toMatchObject({
+      description: 'The order',
+      content: { 'application/json': { schema: { type: 'object', properties: { id: { type: 'number' } } } } },
+    })
+    expect(responses[201].description).toBe('Status 201')
+    expect(responses[404].content['application/json'].schema).toEqual({ type: 'null' })
+    expect(responses[409]).toEqual({ description: 'Taken' })
+  })
+
+  test("a schema that is a function describes itself too, as ArkType's do", () => {
+    const schema = Object.assign(() => {}, {
+      '~standard': { jsonSchema: { input: () => ({ type: 'object', properties: { q: { type: 'string' } } }) } },
+    })
+    const doc = buildOpenApi([
+      { pattern: '/api/find', methods: ['GET'], guarded: false, module: { searchParams: schema } },
+    ]) as any
+
+    expect(doc.paths['/api/find'].get.parameters).toEqual([
+      { name: 'q', in: 'query', required: false, schema: { type: 'string' } },
+    ])
+  })
+
   test('is a 3.1 document with the info, servers and security given', () => {
     expect(doc.openapi).toBe('3.1.0')
     expect(doc.info).toEqual({ title: 'Shop', version: '2.0.0' })

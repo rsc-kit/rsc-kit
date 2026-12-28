@@ -145,10 +145,30 @@ type ApiRouteParams<P extends string> = [ApiParamsSchema<P>] extends [undefined]
  *
  *     export const GET: RouteHandler<'/api/greet/[name]'> = async (request, { params }) => …
  */
-export type RouteHandler<P extends ApiPattern = never> = (
-  request: Request,
-  context: RouteContext<P>,
-) => Response | Promise<Response>
+export type RouteHandler<P extends ApiPattern = never> = (request: Request, context: RouteContext<P>) => unknown
+
+/**
+ * What a handler returned, as a Response: its own, or its data as JSON.
+ *
+ * Nothing is refused rather than sent as an empty answer, because a forgotten
+ * `return` looks the same, and so is a body on its own: JSON makes `{}` of one.
+ * By tag as well as by class, for a Response another realm or a server's own
+ * faster one made.
+ */
+export function apiAnswer(answer: unknown, handler: string): Response {
+  if (answer instanceof Response || Object.prototype.toString.call(answer) === '[object Response]') {
+    return answer as Response
+  }
+
+  if (answer === undefined || answer instanceof ReadableStream || answer instanceof Blob) {
+    throw new Error(
+      `[rsc-kit] ${handler} returned ${answer === undefined ? 'nothing' : 'a body on its own'}. ` +
+        'Return data, which is sent as JSON, or a Response: new Response(null, { status: 204 }) for no content.',
+    )
+  }
+
+  return Response.json(answer)
+}
 
 /**
  * The mark that says a refusal came from a route schema.

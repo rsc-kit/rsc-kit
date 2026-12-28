@@ -35,6 +35,8 @@ when the render read nothing that belongs to one visitor, it goes out public:
 - A cache revalidating a copy that hasn't changed is answered `304`.
 - A 404, including the `not-found.tsx` a navigation shows, is kept for at most
   a minute, so a scanner walking random URLs can't hold your pages out.
+- A permanent redirect, `redirect('/blog/hello', 308)` or a 301, is kept as the
+  page would be. See [redirects from a list](#keeping-redirects-from-a-list).
 
 The value must be a number literal the build can read. A layout can export it
 too: the smallest value on the way down to the page wins, and `0` anywhere
@@ -63,6 +65,44 @@ to. A page that needs to know who is asking is not one to keep.
 A form in a kept page still posts as the visitor. The engine's actions accept
 a same-origin post by its `Sec-Fetch-Site` header, so it needs no token.
 
+### Keeping redirects from a list
+
+Old URLs that someone manages in your admin can answer from the CDN too, and
+stop the moment one is changed. Look the URL up through `cache()` with a tag,
+and redirect above any `<Suspense>` - a `loading.tsx` over the page is one -
+so the answer is a real `308`:
+
+```tsx title="src/app/[...path]/page.tsx"
+import { cache } from '@rsc-kit/core/cache'
+import { notFound } from '@rsc-kit/core/not-found'
+import { redirect } from '@rsc-kit/core/redirect'
+import type { Route } from '@rsc-kit/core/routes'
+
+export const revalidate = 3600
+
+const findRedirect = cache((from: string) => db.redirects.find(from), {
+  key: 'redirects.find',
+  revalidate: 3600,
+  tags: ['redirects'],
+})
+
+export default async function OldUrl({ params }: PageProps<'/[...path]'>) {
+  const { path } = await params
+  const to = await findRedirect('/' + path)
+
+  if (!to) notFound()
+
+  redirect(to as Route, 308)
+}
+```
+
+Call `changed('redirects')` in the action that saves the list. A `307`, the
+status `redirect()` sends on its own, is never kept: it is what a guard sends a
+visitor to sign in with. A URL with campaign tags such as `utm_source` is asked
+of the page rather than answered from the server's kept redirect, so a page that
+passes its query on still can. Leave out `revalidate` to have every visit ask your
+server.
+
 ## Why a page was sent private
 
 Any of these sends the page `private, no-store`, with a `Cache-Status` header
@@ -74,7 +114,7 @@ naming the reason and one line in the log per page and reason:
 | `host-middleware` | the route has host middleware, which runs against the visitor's session |
 | `set-cookie` | the answer set a cookie |
 | `nonce` | the answer carries a CSP nonce, which a shared copy would give everyone |
-| `status` | only a 200 or a 404 is kept, never a redirect or a 5xx |
+| `status` | only a 200, a 404, or a 301 or 308 redirect is kept, never a 307 or a 5xx |
 | `failed-render` | React reported a failure inside the payload |
 | `payload-url` | a navigation's payload was asked for without its `?_rsc=` key, or a document with one; the router always adds it |
 | `payload-shape` | a payload's `X-RSC` headers were not ones the router sends for this page: a held chain no page has, an intercepted navigation (its answer depends on the page it opened over), a made-up value. The key is a short hash, so such headers could be chosen to share another navigation's key |

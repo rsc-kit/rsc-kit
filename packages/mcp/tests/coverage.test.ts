@@ -960,6 +960,11 @@ const FACTS: Fact[] = [
     guide: /never\s+reaches it\. It runs after `authorize`/,
   },
   {
+    fact: 'a 301 or 308 from a revalidate page is kept like the page, a 307 never; changed() drops it',
+    recipe: /dropped by\s+changed\('redirects'\)/,
+    guide: /Call `changed\('redirects'\)` in the action that saves the list/,
+  },
+  {
     fact: 'a redirect from an action keeps the layouts unless the action called revalidate before it',
     recipe: /call revalidate\('all'\) BEFORE redirect\(\)/,
     guide: /`revalidate\('all'\)` before the `redirect\(\)` asks for\s+the destination whole/,

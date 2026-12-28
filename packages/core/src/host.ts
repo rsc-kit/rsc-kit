@@ -48,6 +48,7 @@ import {
   finishCacheable,
   keptAtBuildAge,
   keptBodyOf,
+  movedForGood,
   keptUrl,
   matches,
   noteReadsSoFar,
@@ -1042,6 +1043,8 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
   }
   /** How a response was answered, for X-RSC-Kit: a file the build wrote, or a shell of one. */
   const servedFrom = new WeakMap<Response, 'stored' | 'shell'>()
+  /** The host's own redirect to a page's one url, which no page decided and no cache is told to keep. */
+  const respelled = new WeakSet<Response>()
   /** What a stored document's head names, read once per file, for the Link header. */
   const hinted = new WeakMap<Response, CriticalAssets>()
   /**
@@ -1298,7 +1301,9 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
     if (pages && kept && pageKey) {
       const hit = await pages.lookup(pageKey, arrived)
 
-      if (hit) {
+      // Not a redirect for a url with campaign tags: a page that passes its
+      // query on names them in the destination, and the kept one has none.
+      if (hit && !(kept.campaign && movedForGood(hit.response.status))) {
         // Refreshed as the url it was kept for, never with this visitor's tags.
         if (hit.stale && !kept.campaign) refreshKept(pages, pageKey, arrived, page!.route)
 
@@ -1632,7 +1637,7 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
 
           // A page a shared cache may keep, rendered whole and judged. Not a
           // stored answer: that one was frozen for nobody, and says so.
-          if (caching && !servedFrom.has(response)) {
+          if (caching && !servedFrom.has(response) && !respelled.has(response)) {
             const hints = hinted.get(response)
 
             response = await finishCacheable(
@@ -2064,7 +2069,11 @@ export function createRscHandler(options: RscHostOptions): (request: Request) =>
       const to = withoutTrailingSlash(asked.pathname)
 
       if (to !== null && matchPage(routes, url)) {
-        return redirectResponse({ status: 308, location: to + asked.search }, false)
+        const answer = redirectResponse({ status: 308, location: to + asked.search }, false)
+
+        respelled.add(answer)
+
+        return answer
       }
     }
 

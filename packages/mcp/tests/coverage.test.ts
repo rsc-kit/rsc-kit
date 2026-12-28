@@ -104,7 +104,7 @@ const FACTS: Fact[] = [
   },
   {
     fact: 'fetchApi hands back the data of the route.ts it calls, typed: url, method, json body and answer; a refusal throws ApiError',
-    recipe: /fetchApi, which hands back the data, typed by the route[\s\S]*throws ApiError/,
+    recipe: /fetchApi, which hands back the data, typed by the route[\s\S]*throws ApiError[\s\S]*retryAfter in seconds/,
     guide: /`fetchApi` calls a route and hands back its data[\s\S]*throws an `ApiError`/,
   },
   {

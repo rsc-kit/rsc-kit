@@ -9,6 +9,10 @@
 // than Arial at 400 and 14% wider than Arial Bold at 800 stretched to 125%,
 // and an average of the two is wrong for both.
 
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { extname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { readFont, type FontMetrics } from './fontMetrics.js'
 
 /** [regular, bold], as readFont() measures them. */
@@ -319,4 +323,50 @@ export function addFontFallbacks(
   }
 
   return changed
+}
+
+/**
+ * What decides the stand-ins beside a stylesheet's own text, as a few letters
+ * for its name - or nothing, for a build with no web font.
+ *
+ * A stylesheet is named from its contents before the stand-ins are in it, and
+ * is kept for a year under that name. So the name has to say what else they
+ * come from: every sheet's fonts, stacks and weights, a font served from
+ * public/, and this code, which another version may size them with differently.
+ */
+export function fontFallbacksKey(sheets: string[], read: (url: string) => Uint8Array | null): string {
+  const inputs = new Set<string>()
+  const families = new Set<string>()
+
+  for (const css of sheets) {
+    for (const [face, block] of css.matchAll(/@font-face\s*\{([^}]*)\}/gi)) {
+      inputs.add(face)
+      families.add(key(descriptor(block, 'font-family') ?? ''))
+    }
+  }
+
+  if (!families.size) return ''
+
+  for (const css of sheets) {
+    for (const [declaration, property] of css.matchAll(/(?<![\w-])(font(?:-[a-z]+)*|--[\w-]+)\s*:[^;{}]*/gi)) {
+      const text = declaration.toLowerCase()
+
+      // A number a stylesheet asks for, or a stack naming one of the fonts.
+      if (/weight|stretch|width|^font$/i.test(property) || [...families].some((family) => text.includes(family)))
+        inputs.add(declaration)
+    }
+  }
+
+  const hash = createHash('sha256')
+
+  for (const input of [...inputs].sort()) {
+    hash.update(input)
+    for (const [, , url] of input.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/gi)) hash.update(read(url) ?? '')
+  }
+
+  const own = extname(fileURLToPath(import.meta.url))
+  for (const file of ['fontFallbacks', 'fontMetrics'])
+    hash.update(readFileSync(new URL(`./${file}${own}`, import.meta.url)))
+
+  return hash.digest('hex').slice(0, 6)
 }

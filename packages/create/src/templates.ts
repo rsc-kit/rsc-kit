@@ -222,6 +222,7 @@ export function packageJson(o: Options): string {
   if (o.validation === 'valibot') deps['valibot'] = '^1.0.0'
   if (o.validation === 'arktype') deps['arktype'] = '^2.1.0'
   if (o.env) deps['@t3-oss/env-core'] = '^0.13.0'
+  if (o.mcp) deps['@modelcontextprotocol/server'] = '^2.6.0'
 
   const data = databaseDependencies(o)
 
@@ -1686,6 +1687,12 @@ check or a list of them, run in order and stopping at the first refusal.
 
 `
 
+const mcpGuide = `
+AI apps such as Claude and ChatGPT connect to \`/mcp\` and use the routes that
+export \`mcp\`. Anyone can, until \`app/mcp/route.ts\` checks who is calling:
+https://docs.rsc-kit.dev/guides/ai-tools/#who-is-calling
+`
+
 /** And about an api. */
 const apiGuide = (o: Options): string => `Freezing is part of \`build\`: it calls every \`GET\` that reads nothing from
 the request and stores the answer, so it is read off disk instead of worked
@@ -1693,7 +1700,7 @@ out per caller. One that must run each time says \`await connection()\`.
 
 The OpenAPI document is at \`/openapi.json\`, derived from the routes and their
 schemas.
-
+${o.mcp ? mcpGuide : ''}
 ## Where things go
 
 ${apiPlaces(o)}${dataReadme(o)}

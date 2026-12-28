@@ -41,6 +41,7 @@ bun create rsc-kit@latest my-app --host=bun --compiler=oxc --tailwind
 | `--db=sqlite\|postgres\|none` | A database, through Drizzle. Bun and Node. Off by default. |
 | `--auth`, `--no-auth` | Better Auth, in that database. Needs `--db`. See below. |
 | `--api` | No pages: an app of API routes. See below. |
+| `--api --mcp` | The same API, offered to AI apps as tools. See below. |
 | `--press` | A finished admin app instead. See below. |
 | `--press --tenants` | The same app for many teams, each with its own records. See below. |
 | `--pwa`, `--no-pwa` | Installable: offline, a manifest and starter icons. Off by default. |
@@ -110,6 +111,16 @@ Two [API routes](/guides/api-routes/), a test for each, and an
 and still asks about validation, typed environment variables, a database and
 sign-in. A flag that is only about pages, such as `--tailwind`, is refused.
 See [An app with no pages](/guides/api-routes/#an-app-with-no-pages).
+
+To let AI apps such as Claude and ChatGPT use it, say yes when you're asked, or
+add `--mcp`:
+
+```sh
+bun create rsc-kit@latest my-api --api --mcp
+```
+
+They connect to `/mcp`, which offers the starter's `GET` route as a tool. Anyone
+can use it until you [check who is calling](/guides/ai-tools/#who-is-calling).
 
 ### With an admin panel
 

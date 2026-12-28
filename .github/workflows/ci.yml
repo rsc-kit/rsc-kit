@@ -388,7 +388,7 @@ jobs:
       # is only noticed by building one with Nitro and asking it.
       - name: Scaffold --api with the packed CLI, check it, build it and ask it
         run: |
-          cd /tmp && /tmp/coldapp/node_modules/.bin/create-rsc-kit apiapp --api --yes --no-install --no-git
+          cd /tmp && /tmp/coldapp/node_modules/.bin/create-rsc-kit apiapp --api --mcp --yes --no-install --no-git
           cd apiapp
           node -e "
             const fs = require('fs');
@@ -408,6 +408,8 @@ jobs:
           curl -sf --retry 10 --retry-delay 1 --retry-connrefused http://localhost:4123/api/health
           curl -sf 'http://localhost:4123/api/greetings?name=Ada' | grep -q 'Hello, Ada'
           curl -sf http://localhost:4123/openapi.json | grep -q '/api/greetings'
+          curl -sf http://localhost:4123/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' | grep -q get_greetings
           kill %1
 
       # The finished admin app is real files nothing else in the repository

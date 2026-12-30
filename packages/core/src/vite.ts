@@ -784,10 +784,6 @@ function resolvePaths(options: RscKitOptions): void {
   )
   appDir = join(sourceDir, 'app')
 
-  // Generated entries live under the (in-project) out dir so module resolution
-  // can walk up to the project's node_modules (@vitejs/plugin-rsc, react, ...).
-  genDir = join(outDir, '.gen')
-
   typesDir = join(projectRoot, '.rsc-kit')
   packageDir = resolve(options.packageDir || process.env.RSC_PACKAGE_DIR || thisDir())
   subdomains = normaliseSubdomains(options.subdomains)
@@ -10118,6 +10114,14 @@ export function rscKit(options: RscKitOptions = {}): PluginOption[] {
       // Here and not only in configResolved: the entries below are written
       // in this hook, and the 404's policy in them is dev's or the build's.
       devServer = env.command === 'serve'
+
+      // Generated entries live under the (in-project) out dir so module resolution
+      // can walk up to the project's node_modules (@vitejs/plugin-rsc, react, ...).
+      // One folder for dev and one for the build, because what they say differs
+      // and the two run side by side: sharing one, a dev server started during a
+      // build had its entries bundled, and a build put its own under a running
+      // dev server.
+      genDir = join(outDir, devServer ? '.gen-dev' : '.gen')
 
       if (!existsSync(appDir)) {
         throw new Error(`[rsc-kit] No app directory at ${appDir} — nothing to build.`)

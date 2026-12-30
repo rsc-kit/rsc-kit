@@ -63,7 +63,10 @@ import { join } from 'node:path'
 // 10,950: a prefetched page is used from any page sharing the same layouts,
 // where entering a section threw the menu's away - +118 B, and one request
 // fewer for each page it saves asking for twice.
-const LIMIT_GZIP = 10_950
+// 11,050: a link or visit() updates the page on screen in place, and one
+// rendered ahead or still held no longer swaps in a copy without what was
+// typed - +70 B.
+const LIMIT_GZIP = 11_050
 
 // What an app ships: Vite replaces import.meta.env.DEV with false and drops
 // what it guarded - the dev notice, the mixed-React check, the hints. A define

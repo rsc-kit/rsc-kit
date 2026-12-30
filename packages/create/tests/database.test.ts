@@ -72,6 +72,17 @@ describe('the database', () => {
     expect(t.scripts(app({ db: 'none', auth: false }))['db:generate']).toBeUndefined()
   })
 
+  // A lone compiled binary has no folder beside it.
+  test('the Postgres migrate command carries the migrations, rather than reading them where it runs', () => {
+    const source = d.migrateCommand(app({ db: 'postgres' }))
+
+    // From the file: the build's root is not the project's.
+    expect(source).toContain("import.meta.glob<string>('../../database/migrations/*/migration.sql'")
+    expect(source).not.toContain('resolve(')
+    // None found is not an up to date database.
+    expect(source).toContain('No migrations were built in')
+  })
+
   test("Better Auth's tables are there with sign-in, and an example without", () => {
     expect(d.databaseSchema(app())).toContain('export const sessions')
     expect(d.databaseSchema(app({ auth: false }))).toContain('export const posts')

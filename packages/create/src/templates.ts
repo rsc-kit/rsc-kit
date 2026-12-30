@@ -1793,9 +1793,8 @@ ${o.db === 'postgres' ? `${pm} db:migrate    # applies it\n` : ''}\`\`\`
 
 ${
   o.db === 'postgres'
-    ? `When deploying, run \`${command}\` before the new version starts. It
-reads \`database/migrations\` from the directory it runs in, so deploy that
-folder with the app.`
+    ? `When deploying, run \`${command}\` before the new version starts. The
+migrations are built into the app.`
     : `The app applies new migrations when it opens the database. It reads
 \`database/migrations\` from the directory it runs in, so deploy that folder
 with the app, and keep \`DATABASE_FILE\` on a disk that outlives a deploy.`

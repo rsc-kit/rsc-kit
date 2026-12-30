@@ -83,7 +83,8 @@ bun create rsc-kit@latest my-app --db=postgres --auth
 schema and its first migration. SQLite uses the driver built into Bun or Node;
 Postgres uses `pg`. SQLite migrates when the app opens it. For Postgres, create
 the database named in `.env`, then run `db:migrate`; a deployed app has a
-`migrate` [command](/guides/commands/).
+`migrate` [command](/guides/commands/), with the migrations built into it. A
+SQLite app reads them from `database/migrations`, so deploy that folder with it.
 
 On Postgres, a built server that cannot reach the database stops at startup, so
 a wrong `DATABASE_URL` fails the deploy rather than a visitor. A build runs the

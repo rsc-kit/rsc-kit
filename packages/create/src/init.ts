@@ -303,7 +303,8 @@ function mergeMcp(dir: string, o: Options): Step {
 function mergeScripts(o: Options, found: Detected): Step[] {
   const pkg = found.packageJson
   const scripts = (pkg.scripts as Record<string, string>) ?? {}
-  const wanted = t.scripts(o)
+  // Its own tests were not written to these rules, and it may have none.
+  const wanted = t.scripts(o, o.sourceDir)
 
   const added: string[] = []
   const combined: string[] = []

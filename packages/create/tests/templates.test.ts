@@ -198,6 +198,8 @@ describe('oxlint', () => {
 
     expect(scripts['lint:check']).toContain('--type-aware')
     expect(scripts.lint).toContain('--type-aware')
+    expect(scripts['lint:check']).toStartWith('oxlint src tests ')
+    expect(scripts.lint).toStartWith('oxlint src tests ')
   })
 
   test('ignores what the build rewrites', () => {
@@ -509,7 +511,7 @@ describe('the smoke test', () => {
 
   test('check is the whole list', () => {
     expect(t.scripts(app({ lint: true })).check).toBe(
-      'rsc-kit-typegen && tsc --noEmit && oxlint src --type-aware --deny-warnings && bun test tests',
+      'rsc-kit-typegen && tsc --noEmit && oxlint src tests --type-aware --deny-warnings && bun test tests',
     )
     expect(t.scripts(app({ lint: false })).check).toBe('rsc-kit-typegen && tsc --noEmit && bun test tests')
   })

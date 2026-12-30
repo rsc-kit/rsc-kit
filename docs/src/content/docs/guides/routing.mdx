@@ -247,6 +247,7 @@ rendered.
 | `cacheFor` | `30000` | How long a prefetched page stays usable, in milliseconds. |
 | `replace` | `false` | Replace the history entry instead of adding one. |
 | `preserveScroll` | `false` | Stay where you are instead of scrolling to the top. |
+| `inPlace` | `false` | For a link to this page with another query: [update the page on screen](/guides/navigation#the-same-page-with-another-query) instead of loading a new one. |
 
 Any other prop, `ref` included, is passed to the `<a>`.
 
@@ -395,7 +396,8 @@ const [kind, setKind] = useQueryState('kind');
 ```
 
 With `shallow: false`, a change renders the server components again with the
-new query, and client state on the page is kept. nuqs's own
+new query, and client state on the page is kept. The page stays where it is
+scrolled to; nuqs's `scroll: true` goes to the top. nuqs's own
 `nuqs/adapters/react` reloads the whole page in that case.
 
 `nuqs` is an optional peer dependency. Once nuqs ships an adapter for rsc-kit,

@@ -172,11 +172,13 @@ export function setSegment(
   // replace has left that entry nothing to go back to, and it goes. A push
   // keeps it for Back, under an identity of its own: mounted again behind the
   // page, where its tree is already decoded and nothing waits.
+  //
+  // A copy already here under the new key - held from earlier, or rendered
+  // ahead when the pointer reached the link - gives way: shown instead, it
+  // would be another copy of the page, without what is typed or open in this
+  // one.
   const state = depths.get(depth)
-  const replaced =
-    inPlaceOf && inPlaceOf !== key && !state?.entries.some((entry) => entry.key === key)
-      ? state?.entries.find((entry) => entry.key === inPlaceOf)
-      : undefined
+  const replaced = inPlaceOf && inPlaceOf !== key ? state?.entries.find((entry) => entry.key === inPlaceOf) : undefined
 
   if (replaced && state) {
     depths.set(
@@ -392,8 +394,13 @@ export function dropHidden(): void {
  * twenty minutes ago is stale data presented as fresh, which is the objection
  * this design started with. Recent enough, and it is the same page you were
  * just on, with the form you were filling in still filled in.
+ *
+ * `inPlaceOf` is the page on screen, when `key` is that page with another
+ * query. What is held is then shown in the page's own place, so React updates
+ * the page rather than swapping it for the held copy: a search box someone is
+ * typing in keeps its focus and its text.
  */
-export function restoreSegments(key: string, maxAge?: number): boolean {
+export function restoreSegments(key: string, maxAge?: number, inPlaceOf?: string | null): boolean {
   // A guess is not a held page: revealing it would be showing prefetched
   // data as the page the visitor was on. The navigation takes the
   // prerendered tree through setSegment instead, where it is a reveal too.
@@ -430,8 +437,21 @@ export function restoreSegments(key: string, maxAge?: number): boolean {
     dropSpeculative(d)
 
     const state = depths.get(d)!
+    const showing =
+      inPlaceOf && inPlaceOf !== key && state.activeKey === inPlaceOf
+        ? state.entries.find((entry) => entry.key === inPlaceOf)
+        : undefined
+    const entries = showing
+      ? state.entries.map((entry) =>
+          entry === showing
+            ? { ...entry, identity: `${entry.key}#${++tick}` }
+            : entry.key === key
+              ? { ...entry, identity: showing.identity ?? showing.key }
+              : entry,
+        )
+      : state.entries
 
-    depths.set(d, retain(state.entries, [...state.order.filter((k) => k !== key), key], key))
+    depths.set(d, retain(entries, [...state.order.filter((k) => k !== key), key], key))
     notify(d)
   }
 

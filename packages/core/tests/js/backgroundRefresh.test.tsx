@@ -84,6 +84,9 @@ beforeEach(() => {
       pathname: '/orders',
       search: '',
       origin: 'https://example.test',
+      get href() {
+        return 'https://example.test/orders'
+      },
       set href(v: string) {
         went.push(v)
       },

@@ -583,9 +583,24 @@ const FACTS: Fact[] = [
     guide: /rm -f dist\/\*\.map/,
   },
   {
-    fact: 'a GET <Form> whose action is the page on screen keeps that page and its old results up while the query runs, with pending true until the new results land (no shell, no skeleton); a Link or visit() to the same path is still a page of its own',
+    fact: 'a GET <Form> whose action is the page on screen keeps that page and its old results up while the query runs, with pending true until the new results land (no shell, no skeleton)',
     recipe: /A SEARCH ON THE PAGE IT IS ON/,
     guide: /### A search on the page it is on/,
+  },
+  {
+    fact: 'a Link or visit() to this page with another query updates the page on screen with inPlace, keeping its state and Back',
+    recipe: /inPlace preserveScroll>Next/,
+    guide: /## The same page with another query/,
+  },
+  {
+    fact: 'a list pages by cursor both ways through any sort: the cursor holds the way, the sorted value and the id',
+    recipe: /JSON\.stringify\(\[way, row\[sort\], row\.id\]\)/,
+    guide: /To page both ways through any sort/,
+  },
+  {
+    fact: "press's table is exported for any page as ListTable",
+    recipe: /ListTable from '@rsc-kit\/press\/shadcn'/,
+    guide: /## The table on a page of your own/,
   },
   {
     fact: "the last error a page threw is kept in the browser's localStorage under rsc-kit:error, so a page that went blank can be read after the fact",

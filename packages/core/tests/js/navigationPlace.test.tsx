@@ -85,6 +85,45 @@ test('back between two places on one page is left to the browser', async () => {
   expect(scrolls).toEqual([])
 })
 
+test('the page asked for with another query keeps its scroll and its place, where it is asked to', async () => {
+  const places: unknown[] = []
+
+  setNavigateHandler((_tree, key, _depth, inPlaceOf) => places.push([key, inPlaceOf ?? null]))
+
+  await navigate('/a?page=2' as never, { inPlace: true, preserveScroll: true })
+  await navigate('/a?page=3' as never)
+  // Another path is another page, whatever was asked.
+  await navigate('/b' as never, { inPlace: true })
+  await frame()
+
+  expect(places).toEqual([
+    ['/a?page=2', '/a'],
+    ['/a?page=3', null],
+    ['/b', null],
+  ])
+  expect(scrolls).toEqual(['top', 'top'])
+})
+
+test('a held page is shown in the place of the one on screen only when asked for in place', async () => {
+  const restored: unknown[] = []
+
+  setRestoreHandler((key, _maxAge, inPlaceOf) => {
+    restored.push([key, inPlaceOf ?? null])
+
+    return true
+  })
+
+  await navigate('/a?page=2' as never, { inPlace: true })
+  await navigate('/a?page=3' as never)
+  await navigate('/a?page=2' as never, { restore: true, replace: true })
+
+  expect(restored).toEqual([
+    ['/a?page=2', '/a'],
+    ['/a?page=3', null],
+    ['/a?page=2', null],
+  ])
+})
+
 test('back to a page no longer held fetches it and leaves the scroll alone', async () => {
   history.pushState(null, '', '/b')
   window.dispatchEvent(new PopStateEvent('popstate'))

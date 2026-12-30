@@ -64,6 +64,9 @@ beforeEach(() => {
     value: {
       ...window.location,
       origin: 'https://example.test',
+      get href() {
+        return 'https://example.test/'
+      },
       set href(v: string) {
         went.push(v)
       },

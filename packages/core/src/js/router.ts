@@ -7,7 +7,21 @@
 
 import type { Route, RevalidateTarget } from '../routes.js'
 
-export function visit(url: Route, opts?: { replace?: boolean; notFound?: boolean }): Promise<void> {
+export interface VisitOptions {
+  /** Replace the history entry instead of adding one. */
+  replace?: boolean
+  /** Stay where the page is scrolled to instead of going to the top. */
+  preserveScroll?: boolean
+  /**
+   * For this page with another query: update the page on screen rather than
+   * load a new one beside it. What it shows, and what is typed and open in
+   * it, stays until the new data is in, and Back returns to the query before.
+   */
+  inPlace?: boolean
+  notFound?: boolean
+}
+
+export function visit(url: Route, opts?: VisitOptions): Promise<void> {
   const nav = (window as any).__rsc_navigate
 
   if (!nav) {

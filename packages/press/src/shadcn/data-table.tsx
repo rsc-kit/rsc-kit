@@ -1,7 +1,7 @@
 'use client'
 
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, useTransition } from 'react'
-import type { ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useState, useTransition } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import Link from '@rsc-kit/core/Link'
 import { visit } from '@rsc-kit/core/router'
 import {
@@ -22,7 +22,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Filter } from '../resource.js'
-import type { TableBulkAction, TableProps, TableQuery, TableRowData } from '../admin/theme.js'
+import type { TableBulkAction, TableProps, TableRowData } from '../admin/theme.js'
 import { Button, buttonVariants } from './components/ui/button.js'
 import { LinkButton } from './link-button.js'
 import { Checkbox } from './components/ui/checkbox.js'
@@ -55,6 +55,13 @@ const InputSheet = lazy(() => import('./quick-create.js').then((module) => ({ de
 /** What is asked before it happens: one row's delete, or an action over the ticked rows. */
 export type Confirming =
   { id: string } | { action: TableBulkAction; ids: string[] } | { action: TableBulkAction; row: string }
+
+interface Changes {
+  q?: string
+  sort?: { key: string; desc: boolean } | null
+  page?: number
+  filters?: Record<string, string>
+}
 
 /**
  * Every resource's table. One component for both modes, so a table looks and
@@ -95,10 +102,8 @@ export function DataTable({
   // On a phone the filters are behind a button, so the search keeps its line.
   const [filtering, setFiltering] = useState(false)
   const filtersId = useId()
-  // Read in client mode only, where it starts from the url's: a server-mode table's sort is the url's alone.
-  const [sorting, setSorting] = useState<{ key: string; desc: boolean } | null>(
-    query.sort ? { key: query.sort, desc: query.dir === 'desc' } : null,
-  )
+  const urlSort = query.sort ? { key: query.sort, desc: query.dir === 'desc' } : null
+  const [sorting, setSorting] = useState(urlSort)
   const [hidden, setHidden] = useState<ReadonlySet<string>>(
     () => new Set(columns.filter((column) => !column.visible).map((column) => column.key)),
   )
@@ -122,6 +127,11 @@ export function DataTable({
   // with nothing ticked: a selection is of rows the visitor can see.
   useEffect(() => setSelected(new Set()), [rows])
   const [visiting, startVisit] = useTransition()
+  // Typed, and not searched for yet.
+  const [waiting, setWaiting] = useState(false)
+  // A server-mode table's sort is the url's, except while a visit is on its
+  // way: then it is the one asked for, so a filter chosen meanwhile keeps it.
+  const sort = server && !visiting ? urlSort : sorting
 
   const confirm = (next: Confirming) => {
     setAsked(true)
@@ -130,13 +140,13 @@ export function DataTable({
 
   // Server mode: the url this state names. Empty values are left out, so a
   // cleared search is the plain list url and not ?q=.
-  const urlFor = (changes: Partial<Omit<TableQuery, 'filters'>> & { filters?: Record<string, string> }) => {
-    const next = { ...query, q, filters: chosen, ...changes }
+  const urlFor = (changes: Changes) => {
+    const next = { q, sort, filters: chosen, page: 1, ...changes }
     const search = new URLSearchParams()
 
     if (next.q) search.set('q', next.q)
-    if (next.sort) search.set('sort', next.sort)
-    if (next.sort && next.dir === 'desc') search.set('dir', 'desc')
+    if (next.sort) search.set('sort', next.sort.key)
+    if (next.sort?.desc) search.set('dir', 'desc')
     if (next.page > 1) search.set('page', String(next.page))
     for (const [key, value] of Object.entries(next.filters)) if (value) search.set(key, value)
 
@@ -145,18 +155,40 @@ export function DataTable({
     return qs ? `${href}?${qs}` : href
   }
 
-  const go = (url: string) => startVisit(() => visit(url as never, { replace: true }).catch(() => {}))
+  /** Every visit the table makes. It carries what is typed, so a search still waiting is not made after it. */
+  const go = (url: string, sorted = sort) => {
+    setWaiting(false)
+    setSorting(sorted)
+    startVisit(() => visit(url as never, { replace: true, preserveScroll: true }).catch(() => {}))
+  }
 
   // Typing searches after a pause, not per keystroke; the page resets to the first.
-  const typed = useRef(false)
-
   useEffect(() => {
-    if (!server || !typed.current) return
+    if (!waiting) return
 
-    const timer = setTimeout(() => go(urlFor({ q, page: 1 })), 300)
+    const timer = setTimeout(() => go(urlFor({})), 300)
 
     return () => clearTimeout(timer)
-  }, [q])
+  }, [waiting, q])
+
+  /** A link of the table's own: a plain click is a visit like the others, any other is the browser's. */
+  const follow = (event: MouseEvent, url: string, sorted = sort) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+
+    event.preventDefault()
+    go(url, sorted)
+  }
+
+  // The pager's links are the pages of the list on screen, which is about to
+  // be another one. A link still, so the keyboard keeps its place.
+  const leaving = visiting || waiting
+  const pager = {
+    'aria-disabled': leaving || undefined,
+    onClick: (event: MouseEvent, url: string) => {
+      if (leaving) event.preventDefault()
+      else follow(event, url)
+    },
+  }
 
   // Client mode: search and filters, then the sort, before the pager takes its page.
   const visible = useMemo(() => {
@@ -250,7 +282,8 @@ export function DataTable({
             className="relative min-w-0 flex-1 basis-32 sm:max-w-xs"
             onSubmit={(event) => {
               event.preventDefault()
-              if (server) go(urlFor({ q, page: 1 }))
+              // Not again for a search already on its way.
+              if (server && (waiting || !visiting)) go(urlFor({}))
             }}
           >
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -262,9 +295,9 @@ export function DataTable({
               className="pl-8"
               value={q}
               onChange={(event) => {
-                typed.current = true
                 setQ(event.target.value)
-                if (!server) setPageIndex(0)
+                if (server) setWaiting(true)
+                else setPageIndex(0)
               }}
             />
           </form>
@@ -297,7 +330,7 @@ export function DataTable({
                     const next = { ...chosen, [filter.key]: value }
 
                     setChosen(next)
-                    if (server) go(urlFor({ filters: next, page: 1 }))
+                    if (server) go(urlFor({ filters: next }))
                     else setPageIndex(0)
                   }}
                 />
@@ -359,15 +392,8 @@ export function DataTable({
                 </TableHead>
               )}
               {shownColumns.map((column) => {
-                const sorted = server
-                  ? query.sort === column.key
-                    ? query.dir
-                    : false
-                  : sorting?.key === column.key
-                    ? sorting.desc
-                      ? 'desc'
-                      : 'asc'
-                    : false
+                const sorted = sort?.key === column.key ? (sort.desc ? 'desc' : 'asc') : false
+                const next = { key: column.key, desc: sorted === 'asc' }
                 const Arrow = sorted === 'asc' ? ArrowUp : sorted === 'desc' ? ArrowDown : ArrowUpDown
 
                 return (
@@ -382,19 +408,14 @@ export function DataTable({
                         variant="ghost"
                         size="sm"
                         className="-ml-2.5 h-8"
-                        href={urlFor({ sort: column.key, dir: sorted === 'asc' ? 'desc' : 'asc', page: 1 }) as never}
-                        replace
+                        href={urlFor({ sort: next }) as never}
+                        onClick={(event) => follow(event, urlFor({ sort: next }), next)}
                       >
                         {column.label}
                         <Arrow className={sorted ? undefined : 'text-muted-foreground/60'} />
                       </LinkButton>
                     ) : (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="-ml-2.5 h-8"
-                        onClick={() => setSorting({ key: column.key, desc: sorted === 'asc' })}
-                      >
+                      <Button variant="ghost" size="sm" className="-ml-2.5 h-8" onClick={() => setSorting(next)}>
                         {column.label}
                         <Arrow className={sorted ? undefined : 'text-muted-foreground/60'} />
                       </Button>
@@ -501,19 +522,19 @@ export function DataTable({
           )}
           {server && cursors ? (
             <>
-              <Pager to={cursors.prev} label={messages.previousPage}>
+              <Pager {...pager} to={cursors.prev} label={messages.previousPage}>
                 <ChevronLeft />
               </Pager>
-              <Pager to={cursors.next} label={messages.nextPage}>
+              <Pager {...pager} to={cursors.next} label={messages.nextPage}>
                 <ChevronRight />
               </Pager>
             </>
           ) : server ? (
             <>
-              <Pager to={page > 1 ? urlFor({ page: page - 1 }) : null} label={messages.previousPage}>
+              <Pager {...pager} to={page > 1 ? urlFor({ page: page - 1 }) : null} label={messages.previousPage}>
                 <ChevronLeft />
               </Pager>
-              <Pager to={page < pageCount ? urlFor({ page: page + 1 }) : null} label={messages.nextPage}>
+              <Pager {...pager} to={page < pageCount ? urlFor({ page: page + 1 }) : null} label={messages.nextPage}>
                 <ChevronRight />
               </Pager>
             </>
@@ -589,7 +610,19 @@ export function DataTable({
   )
 }
 
-function Pager({ to, label, children }: { to: string | null; label: string; children: ReactNode }) {
+function Pager({
+  to,
+  label,
+  onClick,
+  children,
+  ...disabled
+}: {
+  to: string | null
+  label: string
+  onClick: (event: MouseEvent, to: string) => void
+  'aria-disabled'?: true | undefined
+  children: ReactNode
+}) {
   if (!to) {
     return (
       <Button variant="outline" size="icon-sm" aria-label={label} disabled>
@@ -599,7 +632,14 @@ function Pager({ to, label, children }: { to: string | null; label: string; chil
   }
 
   return (
-    <LinkButton variant="outline" size="icon-sm" aria-label={label} href={to as never} replace>
+    <LinkButton
+      variant="outline"
+      size="icon-sm"
+      aria-label={label}
+      href={to as never}
+      onClick={(event) => onClick(event, to)}
+      {...disabled}
+    >
       {children}
     </LinkButton>
   )

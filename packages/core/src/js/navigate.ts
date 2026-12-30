@@ -110,7 +110,7 @@ const navigating = new Set<string>()
 let onNavigate:
   | ((tree: ReactNode, key: string, segmentDepth: number, inPlaceOf?: string | null, keepsPrevious?: boolean) => void)
   | null = null
-let onRestore: ((key: string, maxAge?: number) => boolean) | null = null
+let onRestore: ((key: string, maxAge?: number, inPlaceOf?: string | null) => boolean) | null = null
 /**
  * Re-render the whole document in place, for revalidate("all"): the page the
  * visitor is on, not a page they went to. Without one registered, the
@@ -500,7 +500,7 @@ export function setPrerenderHandler(fn: ((tree: ReactNode, key: string, segmentD
  * Returning true means the page was restored with its client state intact and
  * no request was made.
  */
-export function setRestoreHandler(fn: (key: string, maxAge?: number) => boolean): void {
+export function setRestoreHandler(fn: (key: string, maxAge?: number, inPlaceOf?: string | null) => boolean): void {
   onRestore = fn
 }
 
@@ -1112,10 +1112,11 @@ async function go(
     preserveScroll?: boolean
     restore?: boolean
     /**
-     * Internal: this url is the page on screen asked again with another query
-     * - a search on the page it is on. The page keeps its place while the new
-     * one loads, rather than a second page mounting beside it with every
-     * fallback showing. Back still returns to the one it left.
+     * This url is the page on screen asked again with another query - a
+     * search, a filter, the next page of a list. The page keeps its place
+     * while the new one loads, rather than a second page mounting beside it
+     * with every fallback showing. Back still returns to the one it left.
+     * Another path is an ordinary navigation.
      */
     inPlace?: boolean
     /** Internal: how many redirects led here. */
@@ -1247,8 +1248,23 @@ async function go(
     opts?.restore === true ||
     (!askingForThisPage && !interceptSlot && interceptedOver === null && interceptedAtDepth === null)
 
+  // A replace to the same path with a new query is the page it replaces,
+  // moved: the entry left behind can never be gone back to, and mounting a
+  // new one showed every fallback in the page - a new chat's first message
+  // redirects /chat to /chat?c=25 this way. A push keeps its own page, so
+  // Back still restores the one it came from - except one asked for in place,
+  // which keeps the old page behind it.
+  const from = new URL(window.location.href)
+  const inPlaceOf =
+    (opts?.replace || opts?.inPlace) &&
+    !opts?.restore &&
+    !interceptSlot &&
+    new URL(url, from).pathname === from.pathname
+      ? retentionKey(window.location.href, null)
+      : null
+
   // Unbounded for the back button, bounded for a link.
-  if (mayReveal && onRestore?.(activityKey, opts?.restore ? undefined : REVEAL_WITHIN_MS)) {
+  if (mayReveal && onRestore?.(activityKey, opts?.restore ? undefined : REVEAL_WITHIN_MS, inPlaceOf)) {
     // A restored tree carries its own slot contents, so the flag only has to
     // reflect whether what is now showing is an intercepted view.
     if (!interceptSlot) {
@@ -1475,18 +1491,6 @@ async function go(
     interceptedFrom = interceptSlot ? (interceptedFrom ?? previousUrl) : null
 
     navigationReached('applied')
-    // A replace to the same path with a new query is the page it replaces,
-    // moved: the entry left behind can never be gone back to, and mounting a
-    // new one showed every fallback in the page - a new chat's first message
-    // redirects /chat to /chat?c=25 this way. A push keeps its own page, so
-    // Back still restores the one it came from - except a search on the page
-    // it is on, which asks for the same place and keeps the old page behind it.
-    const inPlaceOf =
-      (opts?.replace || opts?.inPlace) &&
-      !interceptSlot &&
-      new URL(url, window.location.origin).pathname === new URL(previousUrl, window.location.origin).pathname
-        ? retentionKey(previousUrl, null)
-        : null
     onNavigate?.(tree, activityKey, segmentDepth, inPlaceOf, !opts?.replace)
 
     // Intercepted navigations preserve scroll (e.g. modal over current page),

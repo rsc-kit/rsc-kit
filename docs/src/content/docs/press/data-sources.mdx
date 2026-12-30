@@ -151,20 +151,52 @@ The source is told the one it gave as `query.cursor`, absent on the first page,
 and reads that rather than `page`. A search, a filter or a sort starts again from
 the first page; paging keeps them.
 
-```ts
-list: async (query) => {
-  const after = query.cursor ? Number(query.cursor) : null
-  const rows = await db.query.orders.findMany({
-    where: after === null ? undefined : lt(orders.id, after),
-    orderBy: desc(orders.id),
-    limit: query.perPage + 1,
-  })
-  const more = rows.length > query.perPage
-  const page = rows.slice(0, query.perPage)
+The cursor is yours to write. To page both ways through any sort, it holds which
+way to read and the row to read from: its value in the sorted column, and its id
+to settle a tie.
 
-  return { rows: page, next: more ? String(page.at(-1)!.id) : null, prev: null }
+```ts
+import { and, asc, desc, eq, gt, lt, or } from 'drizzle-orm'
+
+list: async ({ sort, dir, cursor, perPage }) => {
+  // The columns you made sortable. With none chosen, the newest first.
+  const key = (sort ?? 'id') as 'id' | 'total'
+  const [way, value, id] = cursor ? JSON.parse(cursor) : ['next']
+  const back = way === 'prev'
+  // Going back reads the other way, and the rows are turned round after.
+  const descending = (sort ? dir === 'desc' : true) !== back
+  const past = descending ? lt : gt
+  const order = descending ? desc : asc
+
+  const query = db
+    .select()
+    .from(orders)
+    .where(cursor ? or(past(orders[key], value), and(eq(orders[key], value), past(orders.id, id))) : undefined)
+    .orderBy(order(orders[key]), order(orders.id))
+
+  // Every row, for an export.
+  if (perPage === null) return { rows: await query, next: null, prev: null }
+
+  // One more than the page: whether there is another that way.
+  const found = await query.limit(perPage + 1)
+  const more = found.length > perPage
+  const rows = found.slice(0, perPage)
+
+  if (back) rows.reverse()
+
+  const at = (to: 'next' | 'prev', row = rows[0]) => (row ? JSON.stringify([to, row[key], row.id]) : null)
+
+  return {
+    rows,
+    next: more || back ? at('next', rows.at(-1)) : null,
+    prev: (back ? more : cursor) ? at('prev') : null,
+  }
 },
 ```
+
+A sorted column needs an index with the id, `(total, id)`, and no nulls: nothing
+is before or after a null. A date comes out of the cursor as text, so make it a
+`Date` again if the column reads as one.
 
 Each resource chooses for itself, so one panel can have both. The dashboard
 shows a dash for a resource it cannot count - give its source a

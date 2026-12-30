@@ -49,6 +49,39 @@ for (const hovered of [true, false]) {
   })
 }
 
+// The next page of a list, a sort, a filter: a link to this page with another
+// query. In place, what is typed beside it stays, the pointer having been over
+// it or not - a hover renders the next page ahead, as a page of its own.
+for (const hovered of [true, false]) {
+  test(`a link in place updates the page on screen (${hovered ? 'after a hover' : 'cold'})`, async ({ page }) => {
+    await page.goto('/lookup?q=alpha')
+    await hydrated(page)
+    await page.evaluate(() => (document.body.style.padding = '1500px 0'))
+    await page.fill('#q:visible', 'half typed')
+    await page.locator('#next:visible').scrollIntoViewIfNeeded()
+    const scrolled = await page.evaluate(() => window.scrollY)
+    await watchSkeleton(page)
+
+    if (hovered) {
+      await page.hover('#next:visible')
+      // Long enough for what it fetched to be rendered.
+      await page.waitForTimeout(900)
+    }
+
+    // From the page, not the pointer, which would be a hover of its own.
+    await page.locator('#next:visible').evaluate((link: HTMLElement) => link.click())
+
+    await expect(page.locator('#results:visible')).toHaveText('results for alpha more')
+    await expect(page.locator('#q:visible')).toHaveValue('half typed')
+    expect(await sawSkeleton(page)).toBe(false)
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled)
+
+    await page.goBack()
+    await expect(page).toHaveURL(/\/lookup\?q=alpha$/)
+    await expect(page.locator('#results:visible')).toHaveText('results for alpha')
+  })
+}
+
 // An app that wants a skeleton where the results are, not the old results,
 // styles them from the form's own data-pending: the form works, the results
 // area shows what the app drew for waiting, and neither is the page's shell.

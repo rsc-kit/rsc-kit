@@ -161,6 +161,51 @@ your form does. Two things are the theme's:
   `result.refusal.changed.version`. Send the form again with that value in a
   field named `press-save-over`, and it is saved unless the record changed again.
 
+## The table on a page of your own
+
+`ListTable` is the panel's table for any page: a public list, a dashboard
+outside the panel, a page of a plugin. The page draws the cells, and the table
+searches, sorts and pages them.
+
+```tsx title="src/app/orders/page.tsx"
+import { ListTable } from '@rsc-kit/press/shadcn'
+
+export default async function Orders() {
+  const orders = await listOrders()
+
+  return (
+    <ListTable
+      mode="client"
+      href="/orders"
+      noun={{ one: 'order', many: 'orders' }}
+      perPage={25}
+      columns={[
+        { key: 'number', label: 'Number', searchable: true, sortable: true, visible: true },
+        { key: 'total', label: 'Total', searchable: false, sortable: true, visible: true },
+      ]}
+      rows={orders.map((order) => ({
+        id: String(order.id),
+        cells: { number: order.number, total: <Money amount={order.total} /> },
+        values: { number: order.number, total: order.total },
+      }))}
+    />
+  )
+}
+```
+
+`cells` is what a row shows; `values` is what the browser searches and sorts by.
+With `mode="client"` every row is sent at once.
+
+With `mode="server"` the table visits `href` with `q`, `sort`, `dir`, `page` and
+each filter's key in the query, and the page hands it those rows alone, with
+`query` (what the url says) and `total`. Or `cursors`, the urls either side, for
+a list [paged by cursor](/press/data-sources/#pages-by-count-or-by-cursor). The
+table's props are typed `TableProps` in `@rsc-kit/press/admin`. Its words are
+English unless you pass `messages`.
+
+The app needs press's stylesheet, `@import "@rsc-kit/press/shadcn.css"`, as a
+panel does.
+
 ## What waits, and what does not
 
 A page's heading is the panel's definition - a resource's `label` and

@@ -31,7 +31,35 @@ import { visit } from '@rsc-kit/core/router'
 await visit('/dashboard', { replace: true })   // no new history entry
 ```
 
+| Option | What it does |
+| --- | --- |
+| `replace` | Replace the history entry instead of adding one. |
+| `preserveScroll` | Stay where the page is scrolled to instead of going to the top. |
+| `inPlace` | Update the page on screen, for [this page with another query](#the-same-page-with-another-query). |
+
 A default export is available too, if you prefer `router.visit('/about')`.
+
+## The same page with another query
+
+A sort, a filter or the next page of a list is this page again with another
+query. Ask for it in place:
+
+```tsx
+<Link href="/orders?page=2" inPlace preserveScroll>Next</Link>
+```
+
+```ts
+await visit('/orders?sort=total', { inPlace: true, preserveScroll: true })
+```
+
+The page on screen is updated: it shows what it had until the new data is in,
+with no skeleton between, and keeps what is typed and open in it. Back returns
+to the query before. Without `inPlace` the link loads a new page, with its own
+state and its own loading states.
+
+A [`<Form>` that searches its own page](/guides/search-forms#a-search-on-the-page-it-is-on)
+is in place already, and so is a `replace` to the same path. On a link to
+another path, `inPlace` does nothing.
 
 ## What a navigation keeps
 

@@ -2005,7 +2005,8 @@ TEAMS: open registration, organizations, press's Team page and invitations,
 organizationId on every table, src/admin/source.ts scoping every query, and a
 test that no screen reaches another team's records. Start there when customers
 share one app: adding teams later means a migration. After a schema change:
-db:generate, and on Postgres db:migrate. SQLite migrates as the app opens it.
+db:generate, and on Postgres db:migrate (deployed: the app's migrate command, the SQL built into
+it). SQLite migrates as the app opens it, from database/migrations beside it.
 src/instrumentation.ts pings Postgres at startup (unreachable: the server exits;
 a build with no database sets SKIP_ENV_VALIDATION=1) and closes either on stop.
 AGENTS.md: the section between the rsc-kit:start and rsc-kit:end markers is

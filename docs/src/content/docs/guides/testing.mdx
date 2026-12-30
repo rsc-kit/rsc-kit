@@ -157,8 +157,8 @@ preload = ["./tests/preload.ts"]
 ```ts title="tests/preload.ts"
 import { mock } from 'bun:test'
 
-mock.module('server-only', () => ({}))
-mock.module('client-only', () => ({}))
+void mock.module('server-only', () => ({}))
+void mock.module('client-only', () => ({}))
 ```
 
 ## Testing the whole app
@@ -286,7 +286,7 @@ import { afterAll, expect, mock, test } from 'bun:test'
 let pause = async (): Promise<unknown> => ({})
 
 // The module the component imports its actions from. `vi.mock` does the same.
-mock.module('../src/actions/apps', () => ({ pause: () => pause() }))
+void mock.module('../src/actions/apps', () => ({ pause: () => pause() }))
 
 const { Pause } = await import('../src/app/Pause')
 

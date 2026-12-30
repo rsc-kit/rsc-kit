@@ -469,8 +469,8 @@ export const testPreload = `import { mock } from 'bun:test'
 
 // The build honours this import and resolves it to nothing on the server;
 // the real package throws when imported, which is what a test would hit.
-mock.module('server-only', () => ({}))
-mock.module('client-only', () => ({}))
+void mock.module('server-only', () => ({}))
+void mock.module('client-only', () => ({}))
 `
 
 export function smokeTest(o: Options): string {
@@ -1221,6 +1221,16 @@ export function oxlintConfig(o: Options): string {
           'typescript/restrict-template-expressions': 'error',
           'typescript/no-base-to-string': 'error',
           'typescript/restrict-plus-operands': 'error',
+          // node:test's describe() and test() return promises the runner waits for
+          // itself, so an editor would mark every test in the file.
+          ...(o.host === 'node'
+            ? {
+                'typescript/no-floating-promises': [
+                  'error',
+                  { allowForKnownSafeCalls: [{ from: 'package', package: 'node:test', name: ['describe', 'test'] }] },
+                ],
+              }
+            : {}),
           'no-unused-vars': 'error',
           'prefer-const': 'error',
           'no-var': 'error',

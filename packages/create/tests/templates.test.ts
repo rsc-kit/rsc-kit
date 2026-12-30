@@ -664,11 +664,26 @@ describe('validation and env', () => {
 
 describe('the test preload', () => {
   test('stubs server-only, which the real package refuses to be imported as', () => {
-    expect(t.testPreload).toContain("mock.module('server-only'")
+    // void: mock.module returns a promise, and the type-aware rules this
+    // project is written with report one nobody waits for.
+    expect(t.testPreload).toContain("\nvoid mock.module('server-only'")
+    expect(t.testPreload).toContain("\nvoid mock.module('client-only'")
     // The build answered next/headers for Vercel's flags/next until 0.48;
     // the alias is gone, and a test preload stubbing it would hide that.
     expect(t.testPreload).not.toContain('next/headers')
     expect(t.bunfig).toContain('preload = ["./tests/preload.ts"]')
+  })
+})
+
+describe('the lint rules for the tests', () => {
+  const floating = (host: 'node' | 'bun') =>
+    JSON.parse(t.oxlintConfig(app({ host, lint: true }))).rules['typescript/no-floating-promises']
+
+  test("let node:test's own calls through, and only on Node", () => {
+    expect(floating('node')[1].allowForKnownSafeCalls).toEqual([
+      { from: 'package', package: 'node:test', name: ['describe', 'test'] },
+    ])
+    expect(floating('bun')).toBeUndefined()
   })
 })
 

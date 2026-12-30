@@ -283,7 +283,7 @@ describe('teams', () => {
       // Every text changed, so a save that went through shows. One that finds no row may throw.
       const changed = Object.entries(hers[0]!).map(([key, value]) => [
         key,
-        typeof value === 'string' && key !== 'organizationId' ? \`\${value}!\` : value,
+        typeof value === 'string' && key !== 'organizationId' ? String(value) + '!' : value,
       ])
 
       await Promise.resolve(resource.source.update?.(id, Object.fromEntries(changed), theirs)).catch(() => {})

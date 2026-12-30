@@ -377,7 +377,7 @@ function write(o: Options): void {
     files.push([`${o.sourceDir}/lib/database/index.ts`, d.database(o)])
     // --press has a schema and an auth.ts of its own, for the plugins it uses.
     if (!o.press) files.push([`${o.sourceDir}/lib/database/schema.ts`, d.databaseSchema(o)])
-    if (o.db === 'postgres') files.push([`${o.sourceDir}/commands/migrate.ts`, d.migrateCommand])
+    if (o.db === 'postgres') files.push([`${o.sourceDir}/commands/migrate.ts`, d.migrateCommand(o)])
     files.push(['.env', d.dotEnv(o, () => randomBytes(32).toString('base64url'))])
   }
   if (o.auth) {

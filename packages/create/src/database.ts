@@ -325,7 +325,7 @@ export const verifications = ${c.table}(
 }
 
 /** The release step for Postgres: `./app migrate`, before the new version takes traffic. */
-export const migrateCommand = `import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+export const migrateCommand = (o: Options): string => `import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
@@ -335,13 +335,15 @@ import { db } from '../lib/database'
 export const description = 'Apply the database migrations'
 
 // Built into the app, so it can be deployed with no ${MIGRATIONS} beside it.
-const migrations = import.meta.glob<string>('/${MIGRATIONS}/*/migration.sql', {
+const migrations = import.meta.glob<string>('${'../'.repeat(o.sourceDir.split('/').length + 1)}${MIGRATIONS}/*/migration.sql', {
   query: '?raw',
   import: 'default',
   eager: true,
 })
 
 export default defineCommand(async () => {
+  if (!Object.keys(migrations).length) throw new Error('No migrations were built in: run db:generate, then build.')
+
   // Drizzle reads them from a folder, so they are given one while it runs.
   const migrationsFolder = await mkdtemp(join(tmpdir(), 'migrations-'))
 

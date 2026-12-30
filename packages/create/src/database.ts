@@ -420,9 +420,9 @@ export function variables(o: Options, makeSecret: () => string = () => ''): Vari
           {
             name: 'BETTER_AUTH_URL',
             kind: 'url',
-            value: 'http://localhost:5173',
+            value: 'http://localhost:3000',
             comment:
-              'Where the app is reached; signing in from any other address is refused.\n# The dev server is on 5173, a build on 3000.',
+              'Where the app is reached; signing in from any other address is refused.\n# The dev server and a build are both on 3000 here.',
           },
           {
             name: 'BETTER_AUTH_SECRET',

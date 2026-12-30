@@ -472,14 +472,14 @@ function report(o: Options): void {
 
   if (o.api) {
     stdout.write(
-      `${bold('Try')} ${cyan('http://localhost:5173/api/greetings?name=Ada')} once dev runs.\n` +
+      `${bold('Try')} ${cyan('http://localhost:3000/api/greetings?name=Ada')} once dev runs.\n` +
         dim(`  The OpenAPI document is at /openapi.json${o.mcp ? ', and AI apps connect to /mcp' : ''}.\n\n`),
     )
   }
 
   if (o.press) {
     stdout.write(
-      `${bold('The admin panel')} is at ${cyan('http://localhost:5173/admin')} once dev runs.\n` +
+      `${bold('The admin panel')} is at ${cyan('http://localhost:3000/admin')} once dev runs.\n` +
         (password
           ? `  Email     ${ADMIN_EMAIL}\n  Password  ${password}\n` +
             dim('  Shown once. Change it in the panel, under Profile.\n\n')

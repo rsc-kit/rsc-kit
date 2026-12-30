@@ -384,6 +384,23 @@ jobs:
 
           echo "✅ packed tarballs scaffold, build, serve and ship production React"
 
+      # The address a new project is told to open - printed, in its README and in
+      # BETTER_AUTH_URL. The port is Nitro's default, so a Nitro that moved it
+      # would leave all three pointing at nothing.
+      - name: Its dev server is where a new project says it is
+        working-directory: /tmp/coldapp
+        run: |
+          bun run dev > /tmp/cold-dev.log 2>&1 &
+          trap "kill $! 2>/dev/null || true" EXIT
+
+          for i in $(seq 1 30); do
+            curl -fsS -o /dev/null http://localhost:3000/ && exit 0
+            sleep 1
+          done
+
+          cat /tmp/cold-dev.log
+          echo "::error::nothing answers http://localhost:3000 in dev"; exit 1
+
       # Route files and no page: what a build with nothing to render leaves out
       # is only noticed by building one with Nitro and asking it.
       - name: Scaffold --api with the packed CLI, check it, build it and ask it

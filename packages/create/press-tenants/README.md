@@ -7,18 +7,15 @@ team and invite people to it, and each team sees only its own records. A small
 sample shop is in it to change into yours.
 
 ```sh
-__RUN__ dev      # http://localhost:5173, and the panel at /admin
+__RUN__ dev      # http://localhost:3000, and the panel at /admin
 __RUN__ check    # types, lint and tests
-__RUN__ build    # then `__RUN__ start` serves it on http://localhost:3000
+__RUN__ build    # then `__RUN__ start` serves it, at the same address
 ```
 
 The sample has two teams, Workshop and Pantry. Their owner is `admin@example.com`; the password was shown when the app
 was made. Lost it? Delete `database/app.sqlite` and run `__RUN__ db:seed`,
 which adds the sample data again and shows a new one. To choose it yourself,
 put `ADMIN_PASSWORD` in `.env` first, and `ADMIN_EMAIL` for another address.
-
-To sign in to a build on this machine, set `BETTER_AUTH_URL` in `.env` to
-`http://localhost:3000`.
 
 ## Where things go
 

@@ -137,6 +137,16 @@ test('.env.example says who db:seed makes the admin, with no password written in
   expect(envExample(app({ press: false }))).not.toContain('ADMIN_PASSWORD')
 })
 
+test('the README and .env name one address, where dev and a build both are', async () => {
+  for (const kind of ['press', 'press-tenants']) {
+    const readme = await Bun.file(join(import.meta.dir, '..', kind, 'README.md')).text()
+
+    expect(new Set(readme.match(/localhost:\d+/g))).toEqual(new Set(['localhost:3000']))
+  }
+
+  expect(envExample(app())).toMatch(/^BETTER_AUTH_URL=http:\/\/localhost:3000$/m)
+})
+
 test('the agent rules tell of the panel only in an app that has one, read from its package.json', () => {
   const dir = mkdtempSync(join(tmpdir(), 'press-rules-'))
   const told = (dependencies: Record<string, string>) => {

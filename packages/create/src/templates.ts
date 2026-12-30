@@ -45,7 +45,7 @@ export function sibling(core: string, dir: 'cli' | 'mcp' | 'press'): string {
   return core.startsWith('file:') ? core.replace(/packages[\\/]core\/?$/, `packages/${dir}`) : core
 }
 
-export function scripts(o: Options): Record<string, string> {
+export function scripts(o: Options, linted = `${o.sourceDir} tests`): Record<string, string> {
   // On Bun, Vite itself runs on Bun. `vite` is a bin with a node shebang, so
   // `bun run dev` alone still started it under Node - and a project that
   // imports `bun` or `bun:sqlite` failed at the first render with "Cannot
@@ -119,8 +119,8 @@ export function scripts(o: Options): Record<string, string> {
     typecheck: 'rsc-kit-typegen && tsc --noEmit',
     ...databaseScripts(o),
     ...(o.press ? pressScripts(o) : {}),
-    ...lintScripts(o),
-    ...testScripts(o),
+    ...lintScripts(o, linted),
+    ...testScripts(o, linted),
   }
 }
 
@@ -131,17 +131,17 @@ export function scripts(o: Options): Record<string, string> {
  */
 const envFile = (o: Options): string => (hasDatabase(o) ? ' --env-file-if-exists=.env' : '')
 
-/** Over the source directory. */
-function lintScripts(o: Options): Record<string, string> {
+/** Over the source and the tests: an editor applies the same rules to both. */
+function lintScripts(o: Options, linted: string): Record<string, string> {
   return o.lint
     ? {
-        lint: `oxlint ${o.sourceDir} --type-aware --fix`,
-        'lint:check': `oxlint ${o.sourceDir} --type-aware --deny-warnings`,
+        lint: `oxlint ${linted} --type-aware --fix`,
+        'lint:check': `oxlint ${linted} --type-aware --deny-warnings`,
       }
     : {}
 }
 
-function testScripts(o: Options): Record<string, string> {
+function testScripts(o: Options, linted: string): Record<string, string> {
   const test =
     o.host === 'node'
       ? `node${envFile(o)}${o.press ? ' --import tsx' : ''} --test "tests/**/*.test.ts"`
@@ -154,7 +154,7 @@ function testScripts(o: Options): Record<string, string> {
     check: [
       'rsc-kit-typegen',
       'tsc --noEmit',
-      ...(o.lint ? [`oxlint ${o.sourceDir} --type-aware --deny-warnings`] : []),
+      ...(o.lint ? [`oxlint ${linted} --type-aware --deny-warnings`] : []),
       test,
     ].join(' && '),
   }

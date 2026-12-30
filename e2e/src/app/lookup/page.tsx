@@ -1,4 +1,5 @@
 import { Suspense } from 'react'
+import Link from '@rsc-kit/core/Link'
 import { connection } from '@rsc-kit/core/request'
 import { LookupForm } from '../../components/Lookup'
 
@@ -16,6 +17,9 @@ async function Domains({ searchParams }: { searchParams: Promise<URLSearchParams
     <section>
       <LookupForm q={q} />
       <p id="results">results for {q || 'nothing'}</p>
+      <Link id="next" href={`/lookup?q=${q}+more` as never} inPlace preserveScroll>
+        More
+      </Link>
     </section>
   )
 }

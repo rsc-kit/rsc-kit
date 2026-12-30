@@ -40,6 +40,8 @@ interface LinkBaseProps<H extends Route> extends Omit<AnchorHTMLAttributes<HTMLA
   cacheFor?: number
   replace?: boolean
   preserveScroll?: boolean
+  /** For a link to this page with another query: update the page on screen, keeping what it shows until the new data is in. */
+  inPlace?: boolean
 }
 
 /**
@@ -72,6 +74,7 @@ export default function Link<H extends Route>({
   cacheFor,
   replace = false,
   preserveScroll = false,
+  inPlace = false,
   children,
   onClick,
   onMouseEnter,
@@ -169,10 +172,10 @@ export default function Link<H extends Route>({
       startPending(async () => {
         // A failed navigation is the router's to report; the link is only
         // no longer pending.
-        await nav?.(href, { replace, preserveScroll })?.catch(() => {})
+        await nav?.(href, { replace, preserveScroll, inPlace })?.catch(() => {})
       })
     },
-    [href, replace, preserveScroll, onClick],
+    [href, replace, preserveScroll, inPlace, onClick],
   )
 
   const handleMouseEnter = useCallback(

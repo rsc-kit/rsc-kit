@@ -430,19 +430,40 @@ describe('a search on the page it is on', () => {
     expect(getSegmentState(1)!.activeKey).toBe('/lookup?q=delta')
   })
 
-  test('a query already held is the page that is held: nothing is taken over', () => {
+  test('a query held from before is drawn in the place of the page on screen', () => {
     seedSegment(1, '/lookup?q=alpha', 'alpha', '/lookup')
     setSegment(1, '/lookup?q=beta', 'beta', '/lookup?q=alpha', true)
-    const before = identities(1)
 
-    // Searching alpha again, from beta: it is held, so it is shown as it is.
+    // Searching alpha again, from beta. The copy held for Back is another
+    // copy of the page, without what is typed in this one.
     setSegment(1, '/lookup?q=alpha', 'alpha-again', '/lookup?q=beta', true)
 
-    expect(
-      identities(1)
-        .map(([key]) => key)
-        .sort(),
-    ).toEqual(before.map(([key]) => key).sort())
+    const alpha = getSegmentState(1)!.entries.filter((entry) => entry.key === '/lookup?q=alpha')
+
+    expect(alpha.map(({ tree, identity }) => [tree, identity])).toEqual([['alpha-again', '/lookup']])
+    expect(new Set(identities(1).map(([, identity]) => identity)).size).toBe(2)
     expect(getSegmentState(1)!.activeKey).toBe('/lookup?q=alpha')
+  })
+
+  test('and so is one revealed without asking the server', () => {
+    seedSegment(1, '/lookup?q=alpha', 'alpha', '/lookup')
+    setSegment(1, '/lookup?q=beta', 'beta', '/lookup?q=alpha', true)
+
+    expect(restoreSegments('/lookup?q=alpha', 60_000, '/lookup?q=beta')).toBe(true)
+
+    const places = new Map(identities(1) as [string, string][])
+
+    expect(places.get('/lookup?q=alpha')).toBe('/lookup')
+    expect(places.get('/lookup?q=beta')).not.toBe('/lookup')
+    expect(getSegmentState(1)!.activeKey).toBe('/lookup?q=alpha')
+  })
+
+  test('one rendered ahead, when the pointer reached the link, takes the place too', () => {
+    seedSegment(1, '/lookup?q=alpha', 'alpha', '/lookup')
+    prerenderSegment(1, '/lookup?q=beta', 'beta')
+    setSegment(1, '/lookup?q=beta', 'beta', '/lookup?q=alpha', true)
+
+    expect(new Map(identities(1) as [string, string][]).get('/lookup?q=beta')).toBe('/lookup')
+    expect(getSegmentState(1)!.entries.some((entry) => entry.speculative)).toBe(false)
   })
 })

@@ -67,6 +67,6 @@ section:has(form[data-pending]) #results { display: none }
 section:has(form[data-pending]) #results-skeleton { display: block }
 ```
 
-Only a `<Form>` does this. A `<Link>` or `visit()` to the same path with another
-query loads it as a new page. The form doesn't prefetch the page it is already
+A `<Link>` or `visit()` to the same path with another query does this when it
+says [`inPlace`](/guides/navigation#the-same-page-with-another-query). The form doesn't prefetch the page it is already
 on.

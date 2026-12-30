@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import Link from '@rsc-kit/core/Link'
 import { Copy, LayoutDashboard, Plus, Table2 } from 'lucide-react'
-import { counted, format, nouns } from '../admin/messages.js'
+import { counted, english, format, nouns } from '../admin/messages.js'
 import { here } from '../dates.js'
 import { SECTION } from './columns.js'
 import { DataTable } from './data-table.js'
@@ -293,8 +293,26 @@ export function Form(form: FormProps) {
   return <ResourceForm {...form} {...{ parts: formParts(form.fields) }} />
 }
 
-export function ListTable(table: TableProps) {
-  return <DataTable {...table} {...{ parts: filterParts(table.filters) }} />
+type Optional = 'messages' | 'query' | 'filters' | 'total'
+
+/** A panel's list, and any page's: what only a panel has to say has a default. */
+export function ListTable({
+  messages = english,
+  query = { q: '', dir: 'asc', page: 1, filters: {} },
+  filters = [],
+  total = null,
+  ...table
+}: Omit<TableProps, Optional> & Partial<Pick<TableProps, Optional>>) {
+  return (
+    <DataTable
+      {...table}
+      messages={messages}
+      query={query}
+      filters={filters}
+      total={total}
+      {...{ parts: filterParts(filters) }}
+    />
+  )
 }
 
 export function View({ entries }: ViewProps) {

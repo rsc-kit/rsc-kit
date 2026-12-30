@@ -17,15 +17,15 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { NuqsAdapter } from '../../src/js/nuqs'
 import { useSearchParams } from '../../src/js/useSearchParams'
 
-let navigated: { url: string; replace?: boolean }[] = []
+let navigated: object[] = []
 
 beforeEach(() => {
   navigated = []
   history.replaceState({}, '', '/listings')
   // navigate() is the router's; the adapter must reach it for a non-shallow
   // update. Recorded rather than run — there is no server here to fetch from.
-  ;(window as any).__rsc_navigate = (url: string, opts: { replace?: boolean }) => {
-    navigated.push({ url, replace: opts?.replace })
+  ;(window as any).__rsc_navigate = (url: string, opts: object) => {
+    navigated.push({ url, ...opts })
 
     return Promise.resolve()
   }
@@ -36,8 +36,10 @@ afterEach(() => {
 })
 
 /** A filter, and beside it something else on the page reading the query. */
-function Page({ shallow }: { shallow: boolean }) {
-  const [kind, setKind] = useQueryState('kind', { shallow })
+type Options = { scroll?: boolean; history?: 'push' }
+
+function Page({ shallow, options }: { shallow: boolean; options: Options }) {
+  const [kind, setKind] = useQueryState('kind', { shallow, ...options })
   const seenByRest = useSearchParams().get('kind')
 
   return (
@@ -49,14 +51,14 @@ function Page({ shallow }: { shallow: boolean }) {
   )
 }
 
-const mount = async (shallow: boolean) => {
+const mount = async (shallow: boolean, options: Options = {}) => {
   const host = document.createElement('div')
   document.body.append(host)
 
   await act(async () => {
     createRoot(host).render(
       <NuqsAdapter>
-        <Page shallow={shallow} />
+        <Page shallow={shallow} options={options} />
       </NuqsAdapter>,
     )
   })
@@ -91,6 +93,18 @@ describe('a non-shallow update', () => {
       await new Promise((r) => setTimeout(r, 60))
     })
 
-    expect(navigated).toEqual([{ url: '/listings?kind=stay', replace: true }])
+    // In place, and where it is scrolled to: nuqs scrolls only when told to.
+    expect(navigated).toEqual([{ url: '/listings?kind=stay', replace: true, inPlace: true, preserveScroll: true }])
+  })
+
+  test('scrolls to the top when the query says so, and adds a history entry the same', async () => {
+    const host = await mount(false, { scroll: true, history: 'push' })
+
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('#set')!.click()
+      await new Promise((r) => setTimeout(r, 60))
+    })
+
+    expect(navigated).toEqual([{ url: '/listings?kind=stay', replace: false, inPlace: true, preserveScroll: false }])
   })
 })

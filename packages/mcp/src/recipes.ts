@@ -285,9 +285,17 @@ client wrapper): section:has(form[data-pending]) #results { display: none }, and
 the same selector showing a #results-skeleton.
 
 Do NOT patch around a skeleton on an in-page search with your own useState,
-router.replace or a Suspense key: the form already does this. It is the form
-only - a <Link> or visit() to the same path with another query is a page of its
-own. A search to ANOTHER page still shows that page's shell first.
+router.replace or a Suspense key: the form already does this. A search to
+ANOTHER page still shows that page's shell first.
+
+A SORT, A FILTER, THE NEXT PAGE OF A LIST - this page with another query, from a
+link or from code: ask for it IN PLACE, or it loads as a new page with its own
+state and skeletons:
+  <Link href="/orders?page=2" inPlace preserveScroll>Next</Link>
+  visit('/orders?sort=total', { inPlace: true, preserveScroll: true })
+The page keeps what it shows until the new data is in, and what is typed in it;
+Back returns to the query before. A replace to the same path is in place
+already. nuqs with shallow: false is too, and scrolls only with scroll: true.
 
 A REDIRECT FROM AN ACTION keeps the layouts as they were, like a link: right
 for save-then-list. If the action changed what a LAYOUT reads (team switch,
@@ -3530,7 +3538,14 @@ PAGES BY COUNT OR BY CURSOR - list answers either, per resource:
                                 no count; null is no page that way
 The source is told the cursor it handed out as query.cursor (absent on the
 first page) and reads it instead of page. Do NOT count a table just to page
-it.
+it. The cursor is the source's own string. To page BOTH ways through ANY sort
+put in it JSON.stringify([way, row[sort], row.id]): way 'prev' reads the
+opposite order past the row, then reverses; ask for perPage + 1 to know whether
+there is another page that way; ties settle by id. prev: null always is a list
+with no way back. The guide has it whole.
+THE TABLE ON A PAGE OUTSIDE THE PANEL: ListTable from '@rsc-kit/press/shadcn',
+handed mode, href, noun, perPage, columns and rows ({ id, cells, values }) -
+do NOT build a second table. mode="client" is every row at once.
 The last argument of every call is the context { tenant } (null without
 tenancy). When the functions call an API, it validates again - the panel's
 check is a courtesy, the API's counts.

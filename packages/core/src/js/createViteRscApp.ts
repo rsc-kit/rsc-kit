@@ -521,7 +521,7 @@ export async function createViteRscApp(
 
   // Back and forward reveal a page the boundaries are still holding, with the
   // form you were filling in still filled in, and without asking the server.
-  setRestoreHandler((key: string, maxAge?: number) => restoreSegments(key, maxAge))
+  setRestoreHandler(restoreSegments)
   setHeldHandlers(isHeld, dropHidden)
 
   // A touch or a settled hover: the page is rendered hidden now, and the

@@ -68,7 +68,10 @@ function useRscKitAdapter(): AdapterInterface {
       // Through router.ts rather than navigate.ts directly: client components
       // are built apart from the bootstrap, and importing the router module
       // here would put a second copy of it in this chunk.
-      return visit(url as Route, { replace: history !== 'push' })
+      //
+      // In place, a push too: it is this page with another query, and the
+      // client state beside the filter stays. nuqs says when to scroll.
+      return visit(url as Route, { replace: history !== 'push', inPlace: true, preserveScroll: !scroll })
     },
   }
 }

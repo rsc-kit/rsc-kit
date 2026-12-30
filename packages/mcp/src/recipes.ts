@@ -1945,7 +1945,7 @@ IMPORTS
   NEXT_PUBLIC_*                -> VITE_* in src/env.ts (how_to env); server vars typed there too
   import 'server-only'         -> keep it (the build honours it). Under bun test the real package throws on
                                   import, so the scaffold's tests/preload.ts stubs it: bunfig.toml
-                                  [test] preload = ["./tests/preload.ts"], mock.module('server-only', () => ({})).
+                                  [test] preload = ["./tests/preload.ts"], void mock.module('server-only', () => ({})).
                                   A project without those two files adds them before unit-testing an action.
   next-safe-action             -> createActionClient() (how_to action-client); returnValidationErrors -> return fieldErrors({...})
                                   useAction / useOptimisticAction -> useAction from @rsc-kit/core/useAction

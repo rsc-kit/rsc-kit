@@ -4397,9 +4397,7 @@ const NITRO_STATIC_DIR = 'rsc-static'
  * there is no build output to serve, and a stale one would be worse than none.
  * Vite replaces it with a literal, so the dev bundle keeps no reference to it.
  */
-const NITRO_PRERENDERED = `    prerendered: import.meta.env.PROD
-      ? prerenderedBeside(import.meta.url, ${JSON.stringify(NITRO_STATIC_DIR)})
-      : undefined,
+const NITRO_PRERENDERED = `    prerendered: import.meta.env.PROD ? (name: string) => storedPages(name) : undefined,
 `
 
 const NITRO_HANDLER_OPTIONS = `    props: queryAndParams,
@@ -5044,6 +5042,17 @@ export async function buildId(): Promise<string> {
   return cachedBuildId
 }
 
+let storedPages = prerenderedBeside(import.meta.url, ${JSON.stringify(NITRO_STATIC_DIR)})
+
+/**
+ * Where the stored pages are read from instead, for createTestApp: it loads
+ * this bundle where the build made it, and the pages are beside the server
+ * Nitro assembled from it.
+ */
+export function readStoredPages(read: (name: string) => Promise<string | null>): void {
+  storedPages = read
+}
+
 /**
  * For each server action id, who may call it (action.ts, ActionStanding) and
  * what it takes. The build asks after the bundle exists, because the answer
@@ -5267,10 +5276,12 @@ function pageSearchParams(): Promise<URLSearchParams> {
 /**
  * A page's params, through its own schema if it exported one.
  *
- * Laziness is preserved on purpose. The params promise may be one that never
- * settles - that is how the prerender probe says "not for any particular url"
- * - so this must not await eagerly. Chaining keeps a never-settling promise
- * never-settling, and the schema runs only if the page reads it.
+ * Chained, never awaited: the params promise may be one that never settles -
+ * that is how the prerender probe says "not for any particular url" - and
+ * chaining keeps it never-settling. The schema runs whether or not the page
+ * reads its params, so a refusal nobody reads has a handler here: the url is
+ * answered by generateMetadata's own read, and the page's copy was reported
+ * as an unhandled rejection on every such request.
  */
 function checkedParams(
   schemas: { params?: any } | undefined,
@@ -5278,7 +5289,11 @@ function checkedParams(
 ): Promise<unknown> {
   if (!schemas || !schemas.params) return params
 
-  return params.then((value) => parseParams(schemas.params, value))
+  const checked = params.then((value) => parseParams(schemas.params, value))
+
+  checked.catch(() => {})
+
+  return checked
 }
 
 /**

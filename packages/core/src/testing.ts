@@ -22,6 +22,7 @@ import { dirname, extname, join, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { ACTIONS_FILE, type ActionsFile } from './buildReport.js'
 import { configureChanged } from './changed.js'
+import { ASSETS_PREFIX, prerenderedFrom } from './files.js'
 
 export interface TestApp {
   /** A path, not a url. The origin is whatever the app was told it is. */
@@ -175,6 +176,31 @@ function newest(dir: string): number {
 
   return latest
 }
+
+/** The directory's name, as the build writes it (vite.ts, NITRO_STATIC_DIR). */
+const STORED_PAGES = 'rsc-static'
+
+/**
+ * Where the pages this build stored are, or null when it stored none.
+ *
+ * Not beside the bundle this harness loads: they are written beside the
+ * server Nitro assembles from it, or on Workers moved among the static
+ * assets. The handler looks for them from its own file, found nothing, and
+ * rendered every page whole - so a page the deployment answers with a stored
+ * shell and a 200 was a 404 in a test.
+ */
+/** @internal Exported for its test. */
+export function storedPagesDir(root: string): string | null {
+  const candidates = [
+    join(root, '.output/server', STORED_PAGES),
+    join(root, '.output/public', ASSETS_PREFIX(STORED_PAGES)),
+  ]
+
+  return candidates.find((path) => existsSync(path)) ?? null
+}
+
+/** How many watched() calls are rendering: a stored page resolved its names at build, where nothing was recording. */
+let watching = 0
 
 /** One build per process per root, however many test files ask. */
 const built = new Map<string, Promise<string>>()
@@ -364,10 +390,19 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const entry = (await import(pathToFileURL(bundle).href)) as {
     default: (request: Request) => Promise<Response>
     probeActions?: (ids: string[]) => Promise<Record<string, 'passed' | 'refused' | 'errored'>>
+    readStoredPages?: (read: (name: string) => Promise<string | null>) => void
   }
 
   if (typeof entry.default !== 'function') {
     throw new Error(`[rsc-kit] ${bundle} does not export a request handler.`)
+  }
+
+  const stored = storedPagesDir(root)
+
+  if (stored) {
+    const read = prerenderedFrom(stored)
+
+    entry.readStoredPages?.(async (name) => (watching > 0 ? null : await read(name)))
   }
 
   const fetch: TestApp['fetch'] = async (path, init) => {
@@ -430,6 +465,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
       const into = globalThis as { [WATCHED]?: Record<string, string[]> }
 
       into[WATCHED] = recording
+      watching++
 
       try {
         // Read to the end: the names resolve under their own Suspense, so
@@ -437,6 +473,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
         await (await fetch(path, init)).text()
       } finally {
         delete into[WATCHED]
+        watching--
       }
 
       return recording

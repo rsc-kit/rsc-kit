@@ -88,6 +88,12 @@ tells a crawler to come back later, while a `404` tells it the page is gone.
 Refusing a bad `?page=` as a 404, on the other hand, would let one bad link
 make a real page look deleted.
 
+A page with a stored shell has sent its `200` before the params are read. A
+browser then gets `not-found.tsx` inside that `200`, marked `noindex`, while a
+crawler gets the `404`. See
+[Where you call it decides the status](/guides/errors#where-you-call-it-decides-the-status),
+which also covers how to give a person a real `404`.
+
 ### Saying which field was wrong
 
 The error carries the fields, so a boundary can name them:

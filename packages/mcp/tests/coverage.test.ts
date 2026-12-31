@@ -41,6 +41,11 @@ interface Fact {
 
 const FACTS: Fact[] = [
   {
+    fact: 'createTestApp answers a stored page from the build, so a refusal under Suspense in a stored shell is the 200 the server gives',
+    recipe: /x-rsc-kit: stored \| shell \| rendered[\s\S]*is a 200 showing not-found\.tsx/,
+    guide: /A page the build stored is answered from the build[\s\S]*is a `200` showing `not-found\.tsx`/,
+  },
+  {
     fact: 'a build adds a stand-in sized to each web font its stylesheets declare, so text does not move when the font lands; @font-face in a <style> tag gets none',
     recipe: /TEXT KEEPS ITS PLACE[\s\S]*never in a <style> tag/,
     guide: /The build prevents most of that, with nothing to set up[\s\S]*written in a `<style>` tag/,

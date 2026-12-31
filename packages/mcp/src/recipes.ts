@@ -1982,6 +1982,10 @@ DIFFERENT ON PURPOSE
   with the project's own build script on the runtime the tests run under, and
   answers files the build wrote to .output/public (assets, sw.js, the
   manifest, icons) as production does - app.fetch('/sw.js') is a real test.
+  Stored pages come from the build too (x-rsc-kit: stored | shell | rendered):
+  a row a test adds is not on one, and notFound() or refused params under
+  <Suspense> in a stored shell is a 200 showing not-found.tsx, as deployed;
+  send 'User-Agent': 'Googlebot' for the 404.
 - A component library (base-ui, Radix) imports as it did, from server
   components too. A shadcn-style components/ui/ folder keeps "use client" at
   the top of each file, as shipped; without it the server evaluates the

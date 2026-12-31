@@ -206,6 +206,16 @@ This is where a route that renders fine but is served wrong shows up: a guard
 that never ran, a page stored that shouldn't have been, or a `404` that came
 back `200`.
 
+A page the build stored is answered from the build, as the server answers it:
+`x-rsc-kit` says `stored`, `shell` or `rendered`. Two things follow:
+
+- Data a test adds isn't on a stored page. Assert it on a page that is rendered
+  per request.
+- In a page with a stored shell, a `notFound()` or refused `params` inside a
+  `<Suspense>` boundary is a `200` showing `not-found.tsx`, because the shell
+  has already been sent. Assert on the text, or ask as a crawler
+  (`'User-Agent': 'Googlebot'`) for the `404`.
+
 Files the build wrote to `.output/public` are answered too, the way Nitro's
 static layer answers them in production: the hashed assets, `sw.js`,
 `manifest.webmanifest` and the icons. So a test can check that a page's links

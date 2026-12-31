@@ -245,6 +245,23 @@ asks for a param of a folder below it, for `searchParams`, or for a prop nobody
 passes fails the typecheck, naming the layout and what it receives. A layout
 stays on screen while those change, so read them in the page.
 
+## Middleware params
+
+`MiddlewareParams` is what a `middleware.ts` is called with, from the URL of its
+folder:
+
+```ts title="src/app/teams/[team]/middleware.ts"
+export default async function middleware({ team, id }: MiddlewareParams<'/teams/[team]'>) {
+  // team: string
+  // id: string | undefined, when a page below is teams/[team]/projects/[id]
+}
+```
+
+It is a plain object of strings, not a promise, and a page's `params` schema
+hasn't run. See
+[reading the route's params](/guides/authorization/#reading-the-routes-params).
+With no URL, `MiddlewareParams` is the params of any route.
+
 ## The build checks
 
 `vite build` runs the project's typecheck before it bundles, and stops on an

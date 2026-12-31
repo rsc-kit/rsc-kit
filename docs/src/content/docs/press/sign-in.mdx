@@ -307,7 +307,7 @@ import { redirect } from '@rsc-kit/core/redirect'
 import { panel } from '@/admin/panel'
 import { currentUser } from '@/lib/session'
 
-export default async function middleware(params: Record<string, string | undefined>) {
+export default async function middleware(params: MiddlewareParams<'/admin'>) {
   if (!(await currentUser())) redirect('/login')
 
   return panel.middleware(params)

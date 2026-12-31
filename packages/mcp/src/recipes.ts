@@ -495,6 +495,14 @@ strings) and a prop per @slot in the folder. A layout is NOT handed
 searchParams or a deeper folder's param: the typecheck fails one that asks. A
 slot renders its default.tsx; a page.tsx straight inside @slot is not used.
 
+MIDDLEWARE PARAMS: a middleware.ts is called with the route's params, a plain
+object and NOT a promise: \`middleware({ id }: MiddlewareParams<'/items/[id]'>)\`,
+a GLOBAL type taking the url of its folder. Raw url strings: the page's params
+schema has NOT run, and the middleware runs even for values it refuses
+(/items/new gives { id: 'new' }), so check one before a query that throws on it.
+A param of a folder below is optional. The query string is not in it: url() from
+@rsc-kit/core/request.
+
 A PAGE TELLS ITS LAYOUT SOMETHING (a toggle off on some pages, a title, the open
 section): \`export const pageInfo = { liveOnly: true }\` in page.tsx, and
 \`const { liveOnly = false } = usePageInfo()\` from @rsc-kit/core/usePageInfo in a

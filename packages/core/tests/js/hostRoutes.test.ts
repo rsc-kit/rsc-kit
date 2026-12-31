@@ -202,15 +202,11 @@ describe('what one host is answered with never reaches another', () => {
   })
 
   test('a query string cannot set a param the host binds', async () => {
-    // Through the props the built server passes, which is where the query
-    // was spread over the params.
     const { bundlePath } = await import('./fixtureBuild')
-    const { queryAndParams } = await import('../../src/host')
     const engine: any = await import(bundlePath)
     const built = createRscHandler({
       engine: { ...engine, manifest: engine.manifest },
       manifest: engine.manifest(),
-      props: queryAndParams,
     } as never)
     const res = await built(new Request('https://acme.fixture.test/settings?domain=evil'))
     const html = ((await res?.text()) ?? '').replace(/<!--.*?-->/g, '')

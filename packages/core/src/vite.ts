@@ -3225,6 +3225,25 @@ function renderRouteTypes(manifest: RouteManifest): string {
     layoutSlots.set(layout.pattern, new Set([...(layoutSlots.get(layout.pattern) ?? []), ...layout.slots]))
   }
 
+  // Each url a middleware.ts guards from, with the params only some of the
+  // routes under it bind: it is handed the params of whichever was asked for.
+  const guards = new Map<string, Set<string>>()
+
+  for (const route of [...manifest.routes, ...(manifest.apis ?? [])]) {
+    const bound = route.segments.filter((segment) => segment.type !== 'static').map((segment) => segment.value)
+
+    for (const name of route.middleware) {
+      const segments = urlSegments(name)
+      const pattern = patternOf(segments)
+      const own = new Set(segments.map((segment) => segment.value))
+      const deeper = guards.get(pattern) ?? new Set()
+
+      for (const param of bound) if (!own.has(param)) deeper.add(param)
+
+      guards.set(pattern, deeper)
+    }
+  }
+
   // Section names are read from the source - section('orders', …) - the way
   // generateStaticParams is detected, because this runs before any bundle
   // exists. A name computed at runtime is not seen and revalidate() falls
@@ -3286,6 +3305,19 @@ function renderRouteTypes(manifest: RouteManifest): string {
           .join(' | ') || 'never'),
     ),
     '    }',
+    // Each url a middleware.ts guards from, with the params only routes below it bind.
+    '    middleware: {',
+    ...[...guards].sort().map(
+      ([pattern, deeper]) =>
+        '      ' +
+        JSON.stringify(pattern) +
+        ': ' +
+        ([...deeper]
+          .sort()
+          .map((param) => JSON.stringify(param))
+          .join(' | ') || 'never'),
+    ),
+    '    }',
     '  }',
     // Api routes are a separate union, so Link refuses an api url and fetchApi()
     // refuses a page. Linking to an api route navigates the browser away to a
@@ -3333,6 +3365,8 @@ function renderRouteTypes(manifest: RouteManifest): string {
     "    import('@rsc-kit/core/route-schema').PageProps<P>",
     "  type LayoutProps<P extends import('@rsc-kit/core/routes').LayoutPattern = never> =",
     "    import('@rsc-kit/core/route-schema').LayoutProps<P>",
+    "  type MiddlewareParams<P extends import('@rsc-kit/core/routes').MiddlewarePattern = never> =",
+    "    import('@rsc-kit/core/route-schema').MiddlewareParams<P>",
     ...['RouteContext', 'RouteHandler'].flatMap((name) => [
       '  type ' + name + "<P extends import('@rsc-kit/core/routes').ApiPattern = never> =",
       "    import('@rsc-kit/core/route-schema')." + name + '<P>',
@@ -4400,8 +4434,7 @@ const NITRO_STATIC_DIR = 'rsc-static'
 const NITRO_PRERENDERED = `    prerendered: import.meta.env.PROD ? (name: string) => storedPages(name) : undefined,
 `
 
-const NITRO_HANDLER_OPTIONS = `    props: queryAndParams,
-    // A built server keeps revalidate pages itself; the dev server renders
+const NITRO_HANDLER_OPTIONS = `    // A built server keeps revalidate pages itself; the dev server renders
     // every request, so an edit is never hidden behind a kept page.
     pageCache: import.meta.env.PROD,
     // A built server gzips what it answers, where the runtime can; the dev
@@ -4690,7 +4723,7 @@ import { cancelledByConsumer } from ${JSON.stringify(join(packageDir, 'js/fallba
 import { withoutPayloadKey } from ${JSON.stringify(join(packageDir, 'js/payloadKey'))}
 import { cachingOf, finishCacheable, keptBodyOf } from ${JSON.stringify(join(packageDir, 'pageCache'))}
 import { inlineHashes, newNonce, policyHeaderName, policyValue } from ${JSON.stringify(join(packageDir, 'csp'))}
-import { createRscHandler, notFoundRouteOf, pageSaidNotFound, queryAndParams } from ${JSON.stringify(join(packageDir, 'host'))}
+import { createRscHandler, notFoundRouteOf, pageSaidNotFound } from ${JSON.stringify(join(packageDir, 'host'))}
 import { RefreshOn, watchRender } from ${JSON.stringify(join(packageDir, 'js/refreshOn'))}
 import { prerenderedBeside } from ${JSON.stringify(join(packageDir, 'files'))}
 import { observeServed, quietAllowed } from ${JSON.stringify(join(packageDir, 'served'))}

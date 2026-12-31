@@ -1,5 +1,6 @@
 // A url whose params the page's schema refuses, on a built app read through
 // createTestApp: the not-found page, and nothing left unhandled when only generateMetadata read the params.
+// And what a middleware.ts above such a page is called with.
 //
 // Built in a child process, as mcp.build.test.ts builds, and asked in another:
 // an unhandled rejection is a process's.
@@ -14,6 +15,7 @@ let said: {
   answers: Record<string, { status: number; served: string | null; notFound: boolean; fromBuild: boolean }>
   watched: Record<string, string[]>
   rejections: string[]
+  handed: Record<string, string[]>
 }
 
 const schema = `const only = (id: string) => ({
@@ -45,6 +47,20 @@ export default function P({ params }: any) {
   return <Suspense fallback={<i>Loading</i>}><Name params={params} /></Suspense>
 }
 `,
+  'app/kept/middleware.ts': `export default function guard(params: any) {
+  ;((globalThis as any).handed ??= []).push(JSON.stringify(params))
+}
+`,
+  'app/kept/page.tsx': `import { Suspense } from 'react'
+async function All({ params }: any) { return <b>{JSON.stringify(await params)}</b> }
+export default function P({ params }: any) {
+  return <Suspense fallback={<i>Loading</i>}><All params={params} /></Suspense>
+}
+`,
+  'app/kept/[id]/page.tsx': `${schema}
+export default async function P({ params }: any) { return <p>{(await params).id}</p> }
+`,
+  'app/kept/files/[...path]/route.ts': 'export async function GET() { return {} }\n',
 }
 
 const probe = `
@@ -70,10 +86,18 @@ for (const path of ['/items/bad', '/read/bad', '/read/new', '/']) {
   }
 }
 
+const handed = {}
+
+for (const path of ['/kept?id=from-the-query', '/kept/bad?id=from-the-query&tab=1', '/kept/a%20b', '/kept/files/a/b']) {
+  globalThis.handed = []
+  await (await app.fetch(path)).text()
+  handed[path] = globalThis.handed
+}
+
 const watched = await app.watched('/')
 
 await new Promise((done) => setTimeout(done, 50))
-console.log('SAID' + JSON.stringify({ answers, watched, rejections }))
+console.log('SAID' + JSON.stringify({ answers, watched, rejections, handed }))
 process.exit(0)
 `
 
@@ -152,4 +176,15 @@ test('a page the build stored is answered from the build', () => {
 
 test('watched() still renders, so a stored page has its names', () => {
   expect(said.watched).toEqual({ page: ['home'] })
+})
+
+// Once each, whatever the page's schema makes of the params - and the query is
+// not among them: on /kept, ?id= was an id nobody's route had bound.
+test("a middleware is called with the route's params as the url has them, and nothing of the query", () => {
+  expect(said.handed).toEqual({
+    '/kept?id=from-the-query': ['{}'],
+    '/kept/bad?id=from-the-query&tab=1': ['{"id":"bad"}'],
+    '/kept/a%20b': ['{"id":"a b"}'],
+    '/kept/files/a/b': ['{"path":"a/b"}'],
+  })
 })

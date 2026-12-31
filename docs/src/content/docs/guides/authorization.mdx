@@ -65,6 +65,40 @@ export default async function middleware() {
 Otherwise a settings link prefetched just after logout becomes where the next
 sign-in lands. The refusal is the same either way.
 
+### Reading the route's params
+
+A middleware is called with the params of the route that was asked for, as a
+plain object rather than a promise. `MiddlewareParams` types it, from the URL of
+the folder:
+
+```ts title="src/app/projects/[id]/middleware.ts"
+import { notFound } from '@rsc-kit/core/not-found';
+import { currentUser } from '../../../auth';
+import { isMember } from '../../../projects';
+
+export default async function middleware({ id }: MiddlewareParams<'/projects/[id]'>) {
+  const user = await currentUser();
+
+  if (!user || !(await isMember(user, id))) notFound();
+}
+```
+
+`MiddlewareParams` is global, so there is nothing to import.
+
+- **The values are the URL's own.** Each is a decoded string, and a catch-all is
+  one string with its slashes. The page's [`params` schema](/guides/url-validation/)
+  hasn't run: with `z.coerce.number()`, the page gets `42` and the middleware
+  gets `'42'`.
+- **It runs for values the schema refuses.** `/projects/new` calls it with
+  `{ id: 'new' }`, even when the page only takes numbers. Check a value before
+  handing it to something that throws on a bad one, such as a query on an
+  integer column.
+- **A param of a folder below is optional.** `src/app/projects/middleware.ts`
+  also runs for `/projects`, so `MiddlewareParams<'/projects'>` has
+  `id?: string`.
+- **The query string isn't in it.** Read that with `url()` from
+  `@rsc-kit/core/request`.
+
 ### Several checks
 
 Export a list to run several checks in order. The first refusal stops the

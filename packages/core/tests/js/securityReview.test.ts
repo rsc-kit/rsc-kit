@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, test } from 'bun:test'
-import { createRscHandler, queryAndParams } from '../../src/host'
+import { createRscHandler } from '../../src/host'
 import { pathKey } from '../../src/prerender'
 import type { RouteManifest } from '../../src/manifest'
 import { assertServerRuntime } from './serverRuntime'
@@ -192,18 +192,6 @@ describe('a form posted without a runtime', () => {
     )
 
     expect(response?.status).toBe(413)
-  })
-})
-
-describe("a page's props", () => {
-  test('take a route param over a query of the same name', () => {
-    // [domain] binds only from the host; ?domain= was whoever wrote the link.
-    const props = queryAndParams(
-      { route: {}, params: { domain: 'acme' } } as never,
-      new Request('https://acme.example.test/settings?domain=evil&tab=billing'),
-    )
-
-    expect(props).toEqual({ domain: 'acme', tab: 'billing' })
   })
 })
 

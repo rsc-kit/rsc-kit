@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { PageRefreshOn } from '@rsc-kit/core/section'
 import Apps from './apps.section'
 
-export const params = z.object({ team: z.string().min(1) })
+export const params = z.object({ team: z.string().regex(/^[a-z0-9-]+$/) })
 
 /**
  * The page as a whole - its heading, the team's name - refreshes when the

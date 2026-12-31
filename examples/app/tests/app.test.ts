@@ -21,6 +21,18 @@ describe('pages', () => {
 
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toContain('text/html')
+    // From the build, as the server answers it, and not rendered again here.
+    expect(res.headers.get('x-rsc-kit')).toBe('stored')
+  })
+
+  test('params the schema refuses, under Suspense: 200 in the stored shell, 404 to a crawler', async () => {
+    const browser = await app.fetch('/teams/NOT_A_TEAM')
+    const crawler = await app.fetch('/teams/NOT_A_TEAM', { headers: { 'User-Agent': 'Googlebot/2.1' } })
+
+    expect(browser.headers.get('x-rsc-kit')).toBe('shell')
+    expect(browser.status).toBe(200)
+    expect(crawler.status).toBe(404)
+    await Promise.all([browser.text(), crawler.text()])
   })
 
   test('a url that matches nothing is a 404', async () => {

@@ -904,18 +904,6 @@ function storedKeyFor(pathname: string, match: MatchedRoute | null): string | nu
   return key
 }
 
-/**
- * A page's props from its url: the query, then the route's params over it.
- *
- * Params last, because a query string may add props and must never replace a
- * param. It did: `?domain=acme` was [domain] - which binds only from the host
- * the request arrived on - set by whoever wrote the link, and a page or guard
- * that trusted it acted for a tenant the visitor was not on.
- */
-export function queryAndParams(match: MatchedRoute, request: Request): Record<string, unknown> {
-  return { ...Object.fromEntries(requestUrl(request).searchParams), ...match.params }
-}
-
 export function createRscHandler(options: RscHostOptions): (request: Request) => Promise<Response | null> {
   const { assets } = options
   // A span around each render, middleware, action, query and api route, when

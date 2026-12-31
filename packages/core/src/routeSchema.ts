@@ -32,8 +32,10 @@ import type {
   ApiParamsSchema,
   ApiPattern,
   ApiQuery,
+  DeeperParams,
   LayoutPattern,
   LayoutSlots,
+  MiddlewarePattern,
   RouteParamsSchema,
   RoutePattern,
   RouteQuery,
@@ -85,6 +87,25 @@ export type LayoutProps<P extends LayoutPattern = never> = {
   children: ReactNode
   params: Promise<[P] extends [never] ? Record<string, string> : ApiParams<P>>
 } & { [K in LayoutSlots<P>]: ReactNode }
+
+/**
+ * What a middleware.ts is called with, by the url of its folder:
+ *
+ *     // src/app/items/[id]/middleware.ts
+ *     export default async function middleware({ id }: MiddlewareParams<'/items/[id]'>) {
+ *
+ * A plain object, not a promise: the params of the route that was asked for,
+ * as the url has them. A page's `params` schema has not run, so `id` is a
+ * string whatever the schema makes of it, and may be one it refuses.
+ *
+ * A param of a folder below is optional, since the middleware runs for the
+ * routes without it too. A global, as PageProps is.
+ *
+ * With no url, the params of any route.
+ */
+export type MiddlewareParams<P extends MiddlewarePattern = never> = [P] extends [never]
+  ? Record<string, string | undefined>
+  : ApiParams<P> & { [K in DeeperParams<P>]?: string }
 
 /** A route's params: its page's schema's output, or a string for each segment. */
 type RouteParams<P extends string> = [RouteParamsSchema<P>] extends [undefined]

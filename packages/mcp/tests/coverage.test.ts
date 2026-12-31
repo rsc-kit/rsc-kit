@@ -198,6 +198,11 @@ const FACTS: Fact[] = [
     guide: /`LayoutProps` does the same for a layout/,
   },
   {
+    fact: "a middleware.ts is called with the route's params as a plain object of raw url strings, typed by the global MiddlewareParams<'/items/[id]'>, even for values the page's params schema refuses; the query is not in it",
+    recipe: /MIDDLEWARE PARAMS:[\s\S]{0,400}runs even for values it refuses/,
+    guide: /\*\*It runs for values the schema refuses\.\*\*/,
+  },
+  {
     fact: "PageProps<'/orders/[id]'> is a global type giving a page its params and searchParams, from its schemas or its segments, with nothing imported",
     recipe: /PAGE PROPS: `PageProps<'\/route'>` is a GLOBAL type/,
     guide: /It's a global type, so there's nothing to import/,

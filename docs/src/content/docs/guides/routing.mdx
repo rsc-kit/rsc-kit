@@ -213,7 +213,7 @@ explains where boundaries go.
 | `error.tsx` | What renders when the page throws. See [Errors](/guides/errors). |
 | `not-found.tsx` | What renders for `notFound()` and unknown URLs. |
 | `default.tsx` | What a parallel slot renders when nothing matches it. |
-| `middleware.ts` | Runs before anything in its folder and below renders. See [Authorization](/guides/authorization). |
+| `middleware.ts` | Runs before anything in its folder and below renders, with the route's params. See [Authorization](/guides/authorization/#reading-the-routes-params). |
 | `route.ts` | An API route instead of a page. See [API routes](/guides/api-routes). |
 
 ## Linking between pages

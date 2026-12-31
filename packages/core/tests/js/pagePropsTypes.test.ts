@@ -464,6 +464,62 @@ export const is = <T extends true>(): T | void => {}
     expect(output).toContain('src/app/layout.tsx receives { children: ReactNode; params: Promise<{}> }')
   }, 60_000)
 
+  test('MiddlewareParams has the params of its folder, and those below it as optional', async () => {
+    const { ok, output } = await check({
+      'src/is.ts': `export type Is<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
+export const is = <T extends true>(): T | void => {}
+export const passedOn = (params: Record<string, string | undefined>) => params
+`,
+      'src/app/page.tsx': 'export default function Home() { return null }\n',
+      'src/app/(shop)/items/middleware.ts': `
+        import { is, passedOn, type Is } from '../../../is'
+        export default function guard(params: MiddlewareParams<'/items'>) {
+          is<Is<keyof typeof params, 'id' | 'path'>>()
+          is<Is<typeof params.id, string | undefined>>()
+          passedOn(params)
+        }
+      `,
+      'src/app/(shop)/items/page.tsx': 'export default function Items() { return null }\n',
+      // The page's schema makes a number of it; the middleware has the url's string.
+      'src/app/(shop)/items/[id]/page.tsx': `
+        export const params = { '~standard': { version: 1 as const, vendor: 'x', validate: (value: unknown) => ({ value: value as { id: number } }) } }
+        export default function Item() { return null }
+      `,
+      'src/app/(shop)/items/[id]/middleware.ts': `
+        import { is, type Is } from '../../../../is'
+        export default [(params: MiddlewareParams<'/items/[id]'>) => {
+          is<Is<typeof params.id, string>>()
+          is<Is<keyof typeof params, 'id' | 'path'>>()
+        }]
+      `,
+      // An api route is under the guard as a page is.
+      'src/app/(shop)/items/[id]/files/[...path]/route.ts': 'export async function GET() { return {} }\n',
+      'src/app/any/middleware.ts': `
+        import { is, type Is } from '../../is'
+        export default function any(params: MiddlewareParams) {
+          is<Is<typeof params, Record<string, string | undefined>>>()
+        }
+      `,
+      'src/app/any/page.tsx': 'export default function Any() { return null }\n',
+    })
+
+    expect(output).toBe('')
+    expect(ok).toBe(true)
+  }, 60_000)
+
+  test('MiddlewareParams refuses a url with no middleware.ts, and a param no route under it has', async () => {
+    const { ok, output } = await check({
+      'src/app/a/middleware.ts': "export default function a(params: MiddlewareParams<'/b'>) { void params }\n",
+      'src/app/a/page.tsx': 'export default function A() { return null }\n',
+      'src/app/c/middleware.ts': "export default function c({ id }: MiddlewareParams<'/c'>) { void id }\n",
+      'src/app/c/page.tsx': 'export default function C() { return null }\n',
+    })
+
+    expect(ok).toBe(false)
+    expect(output).toMatch(/src\/app\/a\/middleware\.ts.*TS2344: Type '"\/b"'/)
+    expect(output).toMatch(/src\/app\/c\/middleware\.ts.*Property 'id' does not exist/)
+  }, 60_000)
+
   test('RouteContext and RouteHandler are global too', async () => {
     const { ok, output } = await check({
       'src/app/page.tsx': 'export default function Home() { return null }\n',

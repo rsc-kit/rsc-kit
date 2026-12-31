@@ -466,6 +466,14 @@ export type LayoutPattern = Unregistered extends true ? string : Extract<keyof L
 /** The `@slot` names of the layouts at a url. For LayoutProps. */
 export type LayoutSlots<P extends string> = P extends keyof LayoutMap ? Extract<LayoutMap[P], string> : never
 
+type MiddlewareMap = Register extends { middleware: infer M } ? M : {}
+
+/** The urls a middleware.ts guards from: `'/'`, `'/items/[id]'`. `string` until the build has written the types. */
+export type MiddlewarePattern = Unregistered extends true ? string : Extract<keyof MiddlewareMap, string>
+
+/** The params only routes below a middleware.ts bind. For MiddlewareParams. */
+export type DeeperParams<P extends string> = P extends keyof MiddlewareMap ? Extract<MiddlewareMap[P], string> : never
+
 type InputOf<S> = S extends { '~standard': { types?: { input: infer I } } } ? I : never
 type OutputOf<S> = S extends { '~standard': { types?: { output: infer O } } } ? O : never
 

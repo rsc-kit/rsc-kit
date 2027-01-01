@@ -6,12 +6,12 @@ import { lazy, Suspense, useState } from 'react'
 // asked for by the app's own import(), not by rsc-kit.
 const LateNote = lazy(() => import('./LateNote'))
 
-export function Late() {
+export function Late({ id }: { id: string }) {
   const [wanted, setWanted] = useState(false)
 
   return (
     <>
-      <button id="want" onClick={() => setWanted(true)}>
+      <button id={id} onClick={() => setWanted(true)}>
         Show the late part
       </button>
       {wanted && (

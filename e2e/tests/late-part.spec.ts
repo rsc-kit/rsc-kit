@@ -83,3 +83,31 @@ test('a late part whose file is gone for good shows the error, after one load', 
   expect(documents).toBe(2)
   expect(await keptError(page)).not.toHaveProperty('recovered')
 })
+
+// Where rsc-kit's own error boundary is not the one that catches it, React's
+// handlers are what loads the page again.
+for (const [where, button] of [
+  ["inside the app's own error boundary", '#want-in-boundary'],
+  ['in a layout, with no error boundary above it', '#want-in-layout'],
+] as const) {
+  test(`a late part ${where} loads the page again too, once`, async ({ page }) => {
+    let documents = 0
+
+    page.on('request', (request) => {
+      if (request.isNavigationRequest()) documents++
+    })
+    await page.route('**/assets/LateNote-*.js', (route) =>
+      documents < 2 ? route.fulfill({ status: 404, body: 'gone' }) : route.continue(),
+    )
+    await page.goto('/late')
+    await hydrated(page)
+    await page.locator(button).tap()
+    await expect.poll(() => documents).toBe(2)
+    await page.waitForLoadState('load')
+    await hydrated(page)
+    expect(await keptError(page)).toMatchObject({ recovered: true })
+    await page.locator(button).tap()
+    await expect(page.locator('#note')).toHaveText('The late part is here')
+    expect(documents).toBe(2)
+  })
+}

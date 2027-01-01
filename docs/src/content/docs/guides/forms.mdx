@@ -368,6 +368,9 @@ There is nothing to turn on.
   fields, `error('email')` included, for a visitor with no JavaScript at all.
   A refusal that is not about a field - `refuse()`, a `serverError` - is
   `formError`, as it is after a JavaScript submit.
+- What was typed before the JavaScript arrived stays when it does, in a field
+  bound with `field()` or `useField()` too. The exception is a `<textarea>` that
+  started with text: React puts that text back.
 - What was typed comes back with a refusal, in `data`. Give an uncontrolled
   field it as its `defaultValue`, and the visitor does not type it twice.
   Files do not come back, and neither does a field whose name contains

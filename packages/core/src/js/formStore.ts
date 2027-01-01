@@ -15,6 +15,8 @@
 // nowhere else for it to come from. Which of the two a field uses is the
 // caller's choice, and the store is what makes the choice available.
 
+import { canonicalName } from './formEncoding.js'
+
 export interface FormStore {
   get(name: string): unknown
   all(): Record<string, unknown>
@@ -24,17 +26,29 @@ export interface FormStore {
   subscribe(listener: (name: string) => void): () => void
 }
 
+/**
+ * The value under a name: set on its own, or inside a declared one -
+ * `address.city` of `{ address: { city } }`, however the name is spelt.
+ */
+function valueAt(values: Record<string, unknown>, name: string): unknown {
+  return name in values
+    ? values[name]
+    : canonicalName(name)
+        .split('.')
+        .reduce<unknown>((at, piece) => (at as Record<string, unknown> | null | undefined)?.[piece], values)
+}
+
 export function createFormStore(initial: Record<string, unknown> = {}): FormStore {
   let values = { ...initial }
   const listeners = new Set<(name: string) => void>()
 
   return {
-    get: (name) => values[name],
+    get: (name) => valueAt(values, name),
     all: () => values,
     set(name, value) {
       // Identity matters: useSyncExternalStore compares snapshots, and handing
       // back a value that did not change would still be a render.
-      if (Object.is(values[name], value)) return
+      if (Object.is(valueAt(values, name), value)) return
 
       values = { ...values, [name]: value }
       listeners.forEach((fn) => fn(name))

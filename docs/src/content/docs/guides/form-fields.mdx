@@ -95,6 +95,23 @@ names:
   such as `confirm`. So a misspelt name passes here, and fails where you ask
   for the right one: `field('name')`.
 
+### Where the names are checked
+
+Every part of a form that takes a field's name knows the action's:
+
+| | |
+| --- | --- |
+| `error`, `clearErrors`, `validate`, `valid`, `changed` | take a name |
+| `field('price')` | takes a name, and types its value |
+| `onError={(errors) => errors.price}` | keyed by name |
+| `values?.price` | keyed by name |
+| `optimistic={(data) => data.price}` | holds the fields as posted: text, or a file |
+| `precognitive={['price']}` | lists names |
+
+A nested field is `address.city`, and `field('address.city')` starts from
+`defaultValues={{ address: { city: 'Kingston' } }}`. A field you left out of
+`defaultValues` starts empty, so its value is typed as the field's type or text.
+
 ### A form that posts nothing
 
 When the values live in React state, or the form is a single button, name the
@@ -294,9 +311,10 @@ and nothing else:
 
 ```tsx
 import { useField } from '@rsc-kit/core/form'
+import type { savePost } from './actions'
 
 function Title() {
-  const { field, error } = useField('title')
+  const { field, error } = useField<typeof savePost>('title')
 
   return <Input {...field} aria-invalid={!!error} />
 }

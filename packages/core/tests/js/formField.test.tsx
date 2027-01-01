@@ -15,6 +15,8 @@ import { createRoot } from 'react-dom/client'
 import { describe, expect, test } from 'bun:test'
 import Form from '../../src/js/Form'
 import { noteRedirected } from '../../src/js/errors'
+import { decodeFormData } from '../../src/js/formEncoding'
+import { createFormStore } from '../../src/js/formStore'
 
 const mount = async (node: React.ReactNode) => {
   const host = document.createElement('div')
@@ -45,6 +47,75 @@ describe('field()', () => {
     )
 
     expect(host.querySelector('input')!.value).toBe('hello')
+  })
+
+  test('a nested name starts from inside defaultValues, however it is spelt', async () => {
+    // It started empty: the value was looked up under the whole name.
+    const host = await mount(
+      <Form
+        action={async () => ({})}
+        defaultValues={{ address: { city: 'Kingston' }, items: [{ sku: 'a1' }], none: null as { x: string } | null }}
+      >
+        {({ field }) => (
+          <>
+            <input {...field('address.city')} />
+            <input {...(field as (name: string) => object)('address[city]')} />
+            <input {...field('items.0.sku')} />
+            <input {...(field as (name: string) => object)('items[0].sku')} />
+            <input {...field('none.x')} />
+          </>
+        )}
+      </Form>,
+    )
+
+    expect([...host.querySelectorAll('input')].map((input) => input.value)).toEqual([
+      'Kingston',
+      'Kingston',
+      'a1',
+      'a1',
+      '',
+    ])
+  })
+
+  test('what was typed into a nested field is read back after a post refused without javascript', () => {
+    // The form keeps it decoded, so nested, and seeds its store with that.
+    const posted = new FormData()
+    posted.set('address.city', 'Kingston')
+    posted.set('items[0].sku', 'a1')
+
+    const store = createFormStore(decodeFormData(posted))
+
+    expect(store.get('address.city')).toBe('Kingston')
+    expect(store.get('items[0].sku')).toBe('a1')
+  })
+
+  test('a nested name can be changed, emptied, and reset to where it started', async () => {
+    let bound: { value: string; onChange: (next: string) => void } | null = null
+    let reset: () => void = () => {}
+
+    await mount(
+      <Form action={async () => ({})} defaultValues={{ address: { city: 'Kingston' } }}>
+        {(form) => {
+          bound = form.field('address.city')
+          reset = form.reset
+
+          return null
+        }}
+      </Form>,
+    )
+
+    await act(async () => bound!.onChange('Ocho Rios'))
+    expect(bound!.value).toBe('Ocho Rios')
+
+    await act(async () => bound!.onChange(undefined as never))
+    expect(bound!.value).toBe('')
+
+    await act(async () => reset())
+    expect(bound!.value).toBe('Kingston')
+
+    // Emptied from the start too, with nothing typed in between.
+    await act(async () => bound!.onChange(undefined as never))
+    expect(bound!.value).toBe('')
   })
 
   test('and the value is readable as it changes', async () => {

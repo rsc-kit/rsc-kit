@@ -164,9 +164,12 @@ test('several files lost at once are one failure, kept once', async ({ page }) =
   })
   await page.route(/\/assets\/(Counter|Link|PageTransition|DocumentTitle)-[^/]*\.js/, (route) => route.abort())
   await page.goto('/vitals')
-  await expect.poll(() => kept.length, { timeout: 15_000 }).toBeGreaterThan(0)
+  const marked = () => kept.map((error) => (JSON.parse(error) as { recovered?: true }).recovered === true)
+
+  // One that the page was loaded again for, and one that was no help.
+  await expect.poll(() => kept.length, { timeout: 15_000 }).toBeGreaterThan(1)
   await page.waitForTimeout(1500)
-  expect(kept).toHaveLength(1)
+  expect(marked()).toEqual([true, false])
 })
 
 test("on a page left waiting, a link is the browser's, at once", async ({ page }) => {

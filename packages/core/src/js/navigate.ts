@@ -10,6 +10,7 @@ import { announceDocumentLoad, isLostConnection, isStaleAssetError, loadDocument
 import { isUpdated, markStale } from './updateStore.js'
 import { navigationAbandoned, navigationCommitted, navigationReached, navigationStarted } from './perf.js'
 import { preloadChunks } from './chunkPreload.js'
+import { keptRecovered } from './keptError.js'
 import { isExternalUrl, isSafeRedirect } from '../safeUrl.js'
 import { isPayload, redirectedBack, reportClientFailure } from './errors.js'
 import { depthPayloadName, keyedPayloadUrl } from './payloadKey.js'
@@ -1513,6 +1514,7 @@ async function go(
     // A chunk the deploy no longer serves: the browser would have loaded the
     // document, and the new names with it. Do what it would have done.
     if (isStaleAssetError(err)) {
+      keptRecovered(err)
       loadDocument(url, `stale-asset:${String((err as Error)?.message ?? err).slice(0, 120)}`, opts?.replace)
 
       return leaving()

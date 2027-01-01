@@ -895,7 +895,10 @@ passed; it is the whole retry - no refresh() beside it, no location.reload().
 A PAGE THAT WENT BLANK (an error no error.tsx caught unmounts it): the last
 error the page threw is kept in the browser's localStorage under rsc-kit:error -
 JSON { url, at, error: its stack } - readable from the inspector after the
-fact, even once the tab was closed. A COMPONENT'S FILE THAT DOES NOT ARRIVE does
+fact, even once the tab was closed. recovered: true on it = a deploy had
+replaced a file and the page was loaded again by itself: the visitor saw no
+error and onError was not called (your own lazy(() => import()) is covered, so
+wrap it in no chunk-error boundary). A COMPONENT'S FILE THAT DOES NOT ARRIVE does
 not blank the page: it stays readable while the file is asked for again (twice,
 then one reload, then every five seconds; no reload while offline), and links
 load documents meanwhile - write no retry or chunk-error reload of your own.

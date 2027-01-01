@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 
-import { kept } from '../../src/js/keptError.js'
+import { kept, keptRecovered } from '../../src/js/keptError.js'
 
 /**
  * An error that took the page down is said in the console, which is gone by
@@ -42,6 +42,22 @@ describe('the error that took the page down', () => {
     expect(record.url).toBe('https://app.test/agent')
     expect(record.error).toStartWith('TypeError: undefined is not an object')
     expect(typeof record.at).toBe('number')
+    logged.mockRestore()
+  })
+
+  test('one the page is loaded again for is kept marked, and told to nobody', () => {
+    define('localStorage', { setItem: (key: string, value: string) => stored.set(key, value) })
+    define('location', { href: 'https://app.test/' })
+    const logged = spyOn(console, 'error').mockImplementation(() => {})
+    const heard: unknown[] = []
+
+    globalThis.__rscOnError = (error) => heard.push(error)
+    keptRecovered(new TypeError('Importing a module script failed.'))
+    globalThis.__rscOnError = undefined
+
+    expect(JSON.parse(stored.get('rsc-kit:error')!)).toMatchObject({ url: 'https://app.test/', recovered: true })
+    expect(heard).toEqual([])
+    expect(logged).not.toHaveBeenCalled()
     logged.mockRestore()
   })
 

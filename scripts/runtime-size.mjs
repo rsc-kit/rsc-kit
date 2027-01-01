@@ -66,7 +66,9 @@ import { join } from 'node:path'
 // 11,050: a link or visit() updates the page on screen in place, and one
 // rendered ahead or still held no longer swaps in a copy without what was
 // typed - +70 B.
-const LIMIT_GZIP = 11_050
+// 11,100: a page a deploy took a file from is loaded again with no error screen
+// on the way, and the error is kept, marked as recovered - +80 B.
+const LIMIT_GZIP = 11_100
 
 // What an app ships: Vite replaces import.meta.env.DEV with false and drops
 // what it guarded - the dev notice, the mixed-React check, the hints. A define

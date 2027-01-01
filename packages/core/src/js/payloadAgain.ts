@@ -1,4 +1,4 @@
-import { kept } from './keptError.js'
+import { kept, keptRecovered } from './keptError.js'
 import { reportReachable } from './onlineStore.js'
 import { loadDocumentOnce } from './staleAssets.js'
 
@@ -42,6 +42,6 @@ export async function payloadAgain(
     }
 
     // The server does not have it: a deploy replaced the build.
-    if (response && response.status < 500) loadDocumentOnce()
+    if (response && response.status < 500 && loadDocumentOnce()) keptRecovered(error)
   }
 }

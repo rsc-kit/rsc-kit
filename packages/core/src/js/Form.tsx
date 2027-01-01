@@ -25,7 +25,7 @@ import { ServerRedirectError, redirectedTo, redirectedBack } from './errors.js'
 import { buildFormData, canonicalName, decodeFormData } from './formEncoding.js'
 import { TRAP_FIELD } from './honeypotField.js'
 import { createFormStore } from './formStore.js'
-import { warnUnboundFields } from './unboundFields.js'
+import { warnUnboundFields, warnUnseenRefusal } from './formWarnings.js'
 import type { FormStore } from './formStore.js'
 import { validateWith } from './standardSchema.js'
 import { CHECK_FIELD, errorsFor, fieldMatches } from './checkField.js'
@@ -1451,6 +1451,8 @@ export default function Form<
   const remeasure = useRef(false)
 
   useEffect(() => {
+    if (import.meta.env?.DEV && formRef.current) warnUnseenRefusal(formRef.current, errors)
+
     if (!remeasure.current) return
 
     remeasure.current = false

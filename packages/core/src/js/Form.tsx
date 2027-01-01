@@ -1330,6 +1330,27 @@ export default function Form<
 
   const hydrating = useSyncExternalStore(never, inBrowser, onServer)
 
+  // Typed before the javascript arrived: the page has it and the store does
+  // not, so the first render after this one would put a bound field back.
+  useLayoutEffect(() => {
+    if (!hydrating) return
+
+    for (const el of formRef.current?.elements ?? []) {
+      const { name, type, value, defaultValue } = el as HTMLInputElement
+
+      // A box's value is not what ticking it changes, a file's cannot be set,
+      // and a list's is only the first chosen.
+      if (!name || /^(checkbox|radio|file|select-multiple)$/.test(type)) continue
+
+      const sent =
+        type === 'select-one'
+          ? (el.querySelector<HTMLOptionElement>('[selected]') ?? (el as HTMLSelectElement).options[0])?.value
+          : defaultValue
+
+      if (value !== sent) store.set(name, value)
+    }
+  }, [])
+
   // Once, not each time the effect runs: a page gone back to runs its effects
   // again with what was typed still in it, and that is not what is saved.
   useEffect(() => {

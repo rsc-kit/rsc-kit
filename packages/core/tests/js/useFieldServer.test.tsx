@@ -10,7 +10,7 @@ import { registerDom } from './dom'
 registerDom()
 
 import { act, Suspense, use, type ReactNode } from 'react'
-import { hydrateRoot } from 'react-dom/client'
+import { createRoot, hydrateRoot } from 'react-dom/client'
 import { renderToReadableStream, renderToString } from 'react-dom/server.browser'
 import { afterEach, expect, spyOn, test } from 'bun:test'
 import Form, { useField, useFormStore } from '../../src/js/Form'
@@ -141,4 +141,72 @@ test('a part hydrated after the value changed matches its html, then shows the c
   expect(errors).toEqual([])
   expect(host.querySelector('input')!.value).toBe('Grace')
   expect(host.querySelector('b')!.textContent).toBe('Grace')
+})
+
+test('what was typed before the javascript arrived is kept, by field() and useField()', async () => {
+  const tree = (
+    <Form
+      action={action}
+      defaultValues={{
+        name: 'Ada',
+        billing: { email: 'ada@example.com' },
+        plan: 'free',
+        seats: 3,
+        left: 'alone',
+        note: '',
+      }}
+    >
+      {({ field }) => (
+        <>
+          <input {...field('name')} />
+          <Input name="billing.email" />
+          <select {...field('plan')}>
+            <option>free</option>
+            <option>pro</option>
+          </select>
+          <textarea {...field('note')} />
+          <input {...field('left')} />
+          <output>{typeof field('seats').value}</output>
+          <input type="hidden" name="seats" value={field('seats').value} />
+        </>
+      )}
+    </Form>
+  )
+  const { host, errors } = await hydrated(tree, renderToString(tree), (at) => {
+    at.querySelector<HTMLInputElement>('[name=name]')!.value = 'Grace'
+    at.querySelector<HTMLInputElement>('[name="billing.email"]')!.value = 'grace@example.com'
+    at.querySelector('select')!.value = 'pro'
+    at.querySelector('textarea')!.value = 'hi'
+  })
+  const shown = (name: string) => host.querySelector<HTMLInputElement>(`[name="${name}"]`)!.value
+
+  expect(errors).toEqual([])
+  expect(shown('name')).toBe('Grace')
+  expect(shown('billing.email')).toBe('grace@example.com')
+  expect(host.querySelector('b')!.textContent).toBe('grace@example.com')
+  expect(shown('plan')).toBe('pro')
+  expect(shown('note')).toBe('hi')
+  expect(shown('left')).toBe('alone')
+  // Not touched, so still the number it was given rather than its text.
+  expect(host.querySelector('output')!.textContent).toBe('number')
+})
+
+test('a form made in the browser starts from its defaults, whatever its select shows first', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+
+  await act(async () =>
+    createRoot(host).render(
+      <Form action={action} defaultValues={{ plan: 'pro' }}>
+        {({ field }) => (
+          <select {...field('plan')}>
+            <option>free</option>
+            <option>pro</option>
+          </select>
+        )}
+      </Form>,
+    ),
+  )
+
+  expect(host.querySelector('select')!.value).toBe('pro')
 })

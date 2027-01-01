@@ -92,7 +92,7 @@ describe("a client component's chunk", () => {
 
     expect(gone).toBe('pending')
     expect(reloads).toBe(1)
-    expect(localStorage.getItem('rsc-kit:error')).toBeNull()
+    expect(JSON.parse(localStorage.getItem('rsc-kit:error')!)).toMatchObject({ recovered: true })
 
     await newDocument()
 

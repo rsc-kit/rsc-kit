@@ -213,6 +213,11 @@ It outlasts the tab and the browser, until the next error replaces it, so it
 can be read from the inspector after the fact, or sent on by the app the next
 time it loads. `at` says when it happened.
 
+`recovered: true` marks an error the page was loaded again for: a file that a
+deploy had replaced. The visitor is not shown that one, and `onError` is not
+called for it. If loading the page again does not help, `error.tsx` is shown as
+for any other error, and the mark is gone.
+
 To send each one to an error tracker as it happens, export `onError` from
 [`src/instrumentation-client.ts`](/guides/instrumentation/#in-the-browser).
 
@@ -223,6 +228,11 @@ stays on screen and readable, and rsc-kit asks for the missing file again:
 twice quickly, then by loading the page once more, then every five seconds.
 Until the file arrives, links load the next page in full. The page is not
 reloaded while the browser is offline.
+
+A part you load yourself, with `lazy(() => import('./Chat'))`, is different: if
+its file is gone after a deploy, the page is loaded again at once, and keeps
+showing what it has until the new one comes. If that does not help, the nearest
+`error.tsx` is shown.
 
 The component starts working when its file arrives. Safari doesn't download a
 file again that the component imports, for as long as the page is open, so

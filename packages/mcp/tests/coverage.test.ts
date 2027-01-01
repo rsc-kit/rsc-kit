@@ -618,6 +618,11 @@ const FACTS: Fact[] = [
     guide: /## Reading an error after the page went blank/,
   },
   {
+    fact: "an app's own lazy() part whose file a deploy replaced loads the page again with no error shown, and the kept error is marked recovered",
+    recipe: /recovered: true on it = a deploy had/,
+    guide: /`recovered: true` marks an error/,
+  },
+  {
     fact: "a client component's file that fails to download leaves the page readable and is asked for again until it arrives, so an app writes no chunk-error reload",
     recipe: /A COMPONENT'S FILE THAT DOES NOT ARRIVE/,
     guide: /## When a component's file does not arrive/,

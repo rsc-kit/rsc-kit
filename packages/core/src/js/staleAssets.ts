@@ -13,6 +13,8 @@
  * deploy is broken, not stale, and reloading forever would hide that.
  */
 
+import { keptRecovered } from './keptError.js'
+
 // A reference the payload names and this client's manifest lacks is the same
 // news as a chunk that is gone: the payload is from a newer build than the
 // page. Under a service worker that serves the last build's document first,
@@ -89,9 +91,26 @@ export function announceDocumentLoad(url: string, reason: string): void {
   }
 }
 
-/** True when the page is being reloaded for it; false when the error is something else, or reloading already failed. */
+/** When this document began to be replaced for a stale asset. */
+let left = -Infinity
+
+/**
+ * True when the page is being reloaded for it; false when the error is something else, or reloading already failed.
+ *
+ * Asked again while that load is on its way, the answer is the same: the
+ * boundary asks before it draws an error, React's handlers ask after, and a
+ * page that lost one file often lost two. Not for ever: a load can be
+ * refused - a visitor who stays to save what they typed.
+ */
 export function recoverFromStaleAssets(error: unknown): boolean {
-  return isStaleAssetError(error) && loadDocumentOnce()
+  if (!isStaleAssetError(error)) return false
+  if (performance.now() - left < WINDOW_MS) return true
+  if (!loadDocumentOnce()) return false
+
+  left = performance.now()
+  keptRecovered(error)
+
+  return true
 }
 
 /** What each browser calls a request, or the rest of an answer, that did not arrive; and React's for the latter. */

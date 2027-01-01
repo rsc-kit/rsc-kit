@@ -14,6 +14,7 @@
 import { Component, createElement, startTransition, type ReactNode } from 'react'
 import { parseRedirectDigest } from '../redirectDigest.js'
 import { isNotFoundDigest } from '../notFound.js'
+import { recoverFromStaleAssets } from './staleAssets.js'
 
 export interface RouteErrorProps {
   /** What was thrown. In production React replaces the message with a digest. */
@@ -40,12 +41,16 @@ interface Props {
 
 interface State {
   error: (Error & { digest?: string }) | null
+  /** The document is being loaded again for the error, which is not shown. */
+  leaving: boolean
   /** The route the error belongs to, so a new one clears it. */
   from: string
 }
 
+const NEVER = new Promise<never>(() => {})
+
 export class RouteErrorBoundary extends Component<Props, State> {
-  state: State = { error: null, from: '' }
+  state: State = { error: null, leaving: false, from: '' }
 
   static getDerivedStateFromError(error: Error & { digest?: string }): Partial<State> | null {
     // A redirect decided inside a Suspense boundary arrives as an error with
@@ -54,7 +59,12 @@ export class RouteErrorBoundary extends Component<Props, State> {
     // above this one. Left alone here; componentDidCatch hands it up.
     if (parseRedirectDigest(error?.digest) || isNotFoundDigest(error?.digest)) return null
 
-    return { error }
+    // A file a deploy took away - of a component the app loads itself, with
+    // lazy(() => import()) - is got by loading the document again. Asked here
+    // and not in componentDidCatch, which runs once the error is on screen: it
+    // was there, red, until the document came. The answer is the same however
+    // often React asks.
+    return { error, leaving: recoverFromStaleAssets(error) }
   }
 
   static getDerivedStateFromProps(props: Props, state: State): Partial<State> | null {
@@ -105,6 +115,10 @@ export class RouteErrorBoundary extends Component<Props, State> {
     const { error } = this.state
 
     if (!error) return this.props.children
+
+    // Suspended for good: React keeps what is on screen, or the fallback of a
+    // <Suspense> around this, and the next document replaces it.
+    if (this.state.leaving) throw NEVER
 
     return createElement(this.props.fallback, { error, reset: this.retry })
   }

@@ -29,10 +29,28 @@ declare global {
 export function kept(error: unknown, errorInfo: unknown): void {
   console.error(error, errorInfo)
 
+  const info = told(error)
+
+  // The app's first: a browser with no storage still reports.
+  globalThis.__rscOnError?.(error, info)
+  keep(info)
+}
+
+/**
+ * An error the document is being loaded again for: kept as the others are,
+ * marked, and said nowhere else. Nobody is shown it, and a tracker would hear
+ * of every page left open across a deploy - but a page that reloaded by itself
+ * has its reason here.
+ */
+export function keptRecovered(error: unknown): void {
+  keep({ ...told(error), recovered: true })
+}
+
+function told(error: unknown): ErrorInfo {
   const said = String(error)
   const stack = (error as Error)?.stack ?? ''
 
-  const info: ErrorInfo = {
+  return {
     url: location.href,
     at: Date.now(),
     // Its stack, not the component stack: a production build minifies
@@ -40,10 +58,9 @@ export function kept(error: unknown, errorInfo: unknown): void {
     // what the error said goes above them.
     error: stack.includes(said) ? stack : `${said}\n${stack}`.trim(),
   }
+}
 
-  // The app's first: a browser with no storage still reports.
-  globalThis.__rscOnError?.(error, info)
-
+function keep(info: ErrorInfo & { recovered?: true }): void {
   try {
     localStorage.setItem('rsc-kit:error', JSON.stringify(info))
   } catch {

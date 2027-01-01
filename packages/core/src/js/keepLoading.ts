@@ -1,5 +1,5 @@
 import { releaseEarlyClicks } from './earlyClicks.js'
-import { kept } from './keptError.js'
+import { kept, keptRecovered } from './keptError.js'
 import { isStaleAssetError, loadDocumentOnce } from './staleAssets.js'
 
 /** How the build loads each client component: its id, and the import() of its chunk. */
@@ -58,8 +58,10 @@ export async function keepLoading(load: () => Promise<unknown>, pause = wait): P
       if (page !== 'going' && navigator.onLine !== false && ++failed > 2) {
         if (failed === 3) lost++
 
-        if (page === 'whole' ? !reloaded() && loadDocumentOnce() : returned && returned()) page = 'going'
-        else if (page === 'whole') {
+        if (page === 'whole' ? !reloaded() && loadDocumentOnce() : returned && returned()) {
+          page = 'going'
+          keptRecovered(error)
+        } else if (page === 'whole') {
           page = 'waiting'
           kept(error, null)
           releaseEarlyClicks()

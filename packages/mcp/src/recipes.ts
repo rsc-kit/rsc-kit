@@ -118,6 +118,9 @@ takes any name - fine for pending, a silent typo for error().
 defaultValues is typed from the action's input: its names are offered, a value
 is the field's type or text (price: '' yes, price: true fails tsc). A name the
 action does not take is allowed (confirm), so a typo fails at field('name').
+It fills ONLY bound fields: {...field('name')} or useField('name'). A plain
+<input name="name" /> starts blank - bind it, or give it its own defaultValue.
+Development names the blank ones in the console.
 
 The action's names are typed everywhere a name goes: field('price'), onError's
 errors.price, values?.price, optimistic's data.price (as posted: text or a

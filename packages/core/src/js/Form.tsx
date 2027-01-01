@@ -25,6 +25,7 @@ import { ServerRedirectError, redirectedTo, redirectedBack } from './errors.js'
 import { buildFormData, canonicalName, decodeFormData } from './formEncoding.js'
 import { TRAP_FIELD } from './honeypotField.js'
 import { createFormStore } from './formStore.js'
+import { warnUnboundFields } from './unboundFields.js'
 import type { FormStore } from './formStore.js'
 import { validateWith } from './standardSchema.js'
 import { CHECK_FIELD, errorsFor, fieldMatches } from './checkField.js'
@@ -488,7 +489,9 @@ interface FormProps<
    */
   ref?: Ref<HTMLFormElement>
   /**
-   * Starting values for fields bound with `field()`.
+   * Starting values for fields bound with `field()` or `useField()`. A plain
+   * `<input name>` is not filled: `<Form>` cannot reach what another component
+   * renders. In development, one left blank is named in the console.
    *
    * Uncontrolled fields do not need this — they take React's own
    * `defaultValue`, and the DOM keeps whatever is typed into them.
@@ -1357,6 +1360,10 @@ export default function Form<
     if (baseline.current !== null) return
 
     snapshot()
+
+    if (import.meta.env?.DEV && defaultValues && !providedStore && formRef.current) {
+      warnUnboundFields(formRef.current, defaultValues as Record<string, unknown>, store)
+    }
 
     // Typed into before its javascript arrived: measured against what the
     // server sent, or that text is taken for what is saved.

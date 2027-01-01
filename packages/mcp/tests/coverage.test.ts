@@ -478,6 +478,11 @@ const FACTS: Fact[] = [
     guide: /`defaultValues` is typed from the action's input/,
   },
   {
+    fact: 'defaultValues fills only fields bound with field() or useField(), and a plain input starts blank',
+    recipe: /It fills ONLY bound fields/,
+    guide: /#### Only bound fields are filled/,
+  },
+  {
     fact: "field(), onError, values, optimistic, precognitive and useField are typed from the action's input, nested names too",
     recipe: /typed everywhere a name goes: field\('price'\)/,
     guide: /### Where the names are checked/,

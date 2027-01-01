@@ -214,7 +214,7 @@ interface FormRenderProps<
    * What the action's refusal carried beside `formError` - the records
    * blocking a delete, say - when the action refused with `refuse()` and
    * declared its shape with `.refusal(schema)`. Typed from the form's
-   * `action` in its render prop; in a component below, `useForm<T, R>()`.
+   * `action` in its render prop; in a component below, by `useForm<typeof action>()`.
    * Goes when `formError` does.
    */
   formRefusal: Refusal | undefined
@@ -329,7 +329,16 @@ interface FormRenderProps<
 }
 
 /** What a form can submit to: a url, or a server action. */
-type FormAction = Route | ((formData: FormData) => Promise<unknown>)
+type FormAction = Route | FormFunction
+
+type FormFunction = (formData: FormData) => Promise<unknown>
+
+/** What a form hands a component below it, by its action or by its values and its action. */
+type FormOf<Of, A> = Of extends FormFunction
+  ? FormRenderProps<Record<string, unknown>, RefusalOf<Of>, FieldNameOf<Record<string, unknown>, Of>>
+  : Of extends Record<string, unknown>
+    ? FormRenderProps<Of, RefusalOf<A>, FieldNameOf<Of, A>>
+    : never
 
 /**
  * What the action's refusal carries, read off the action itself - its
@@ -632,14 +641,25 @@ export function useFormStore<T extends Record<string, unknown>>(initial: Partial
  *       )
  *     }
  *
+ * Typed by what types the `<Form>`, since nothing in a child says which form is
+ * above it - its action, its values, or both:
+ *
+ *     useForm<typeof saveCustomer>()           // <Form action={saveCustomer}>
+ *     useForm<Values>()                        // <Form<Values> action=...>
+ *     useForm<Values, typeof saveCustomer>()   // both
+ *
+ * With the action, `error('nmae')` fails the typecheck here as it does in the
+ * render prop, and `formRefusal` is the action's. Types only: a claim about
+ * which form this is, not a check.
+ *
  * Not React's `useFormStatus`, which is a different hook with a different
  * answer - which is why this one is not called that.
  */
 export function useForm<
-  T extends Record<string, unknown> = Record<string, unknown>,
-  Refusal = unknown,
->(): FormRenderProps<T, Refusal> {
-  return useContext(FormStatusContext) as FormRenderProps<T, Refusal>
+  Of extends Record<string, unknown> | FormFunction = Record<string, unknown>,
+  A extends FormAction = FormAction,
+>(): FormOf<Of, A> {
+  return useContext(FormStatusContext) as FormOf<Of, A>
 }
 
 /**

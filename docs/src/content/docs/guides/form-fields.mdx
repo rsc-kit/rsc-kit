@@ -88,7 +88,32 @@ fields on the form:
 
 `fields` adds to the action's own names and `defaultValues`. It is types only.
 
-A component below the form types its prop with `FieldNamesOf`:
+### In a component below the form
+
+A component below the form can't see which form it is in. Pass `useForm()` the
+type of the action the form posts to:
+
+```tsx
+import { useForm } from '@rsc-kit/core/form'
+import type { saveCustomer } from './actions'
+
+export function CustomerFields() {
+  const { error } = useForm<typeof saveCustomer>()
+
+  return (
+    <>
+      <input name="name" />
+      {error('name')}  {/* error('nmae') fails the typecheck */}
+    </>
+  )
+}
+```
+
+`formRefusal` is typed from the action too. If the form also has
+`defaultValues`, name both: `useForm<Values, typeof saveCustomer>()`. A plain
+`useForm()` accepts any name.
+
+To type a prop that holds a field's name, use `FieldNamesOf`:
 
 ```tsx
 import type { FieldNamesOf } from '@rsc-kit/core/form'

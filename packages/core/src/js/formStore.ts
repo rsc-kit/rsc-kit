@@ -19,6 +19,8 @@ import { canonicalName } from './formEncoding.js'
 
 export interface FormStore {
   get(name: string): unknown
+  /** What a name started as: what the server rendered, and hydration has to match. */
+  initial(name: string): unknown
   all(): Record<string, unknown>
   set(name: string, value: unknown): void
   reset(values?: Record<string, unknown>): void
@@ -44,6 +46,7 @@ export function createFormStore(initial: Record<string, unknown> = {}): FormStor
 
   return {
     get: (name) => valueAt(values, name),
+    initial: (name) => valueAt(initial, name),
     all: () => values,
     set(name, value) {
       // Identity matters: useSyncExternalStore compares snapshots, and handing

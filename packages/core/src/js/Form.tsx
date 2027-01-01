@@ -800,7 +800,7 @@ export function useField<Of extends Record<string, unknown> | FormFunction = Rec
   const value = useSyncExternalStore(
     source.subscribe,
     () => (source.get(name) ?? '') as string,
-    () => '',
+    () => (source.initial(name) ?? '') as string,
   )
 
   return {

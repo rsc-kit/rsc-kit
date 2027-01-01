@@ -1,0 +1,42 @@
+name: Playwright browser
+description: Install one of Playwright's browsers and the system packages it needs, which are kept between runs.
+
+inputs:
+  browser:
+    description: chromium, firefox or webkit.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # WebKit needs 187 packages. Ubuntu's mirror has sent them at 150 KB a
+    # second, and the job ran out of its 15 minutes before a test had started.
+    - id: apt
+      shell: bash
+      working-directory: e2e
+      run: |
+        mkdir -p ~/apt-archives
+        printf 'Dir::Cache::archives "%s";\nAPT::Keep-Downloaded-Packages "true";\n' "$HOME/apt-archives" | sudo tee /etc/apt/apt.conf.d/99-kept-archives
+        echo "playwright=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+        echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+
+    # Saved again with each runner image, about once a week. apt checks every
+    # file it finds here against its index, and downloads what has changed.
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: ~/apt-archives
+        key: apt-${{ inputs.browser }}-${{ steps.apt.outputs.playwright }}-${{ steps.apt.outputs.image }}
+        restore-keys: |
+          apt-${{ inputs.browser }}-
+
+    - shell: bash
+      working-directory: e2e
+      run: npx playwright install --with-deps ${{ inputs.browser }}
+
+    # Without the packages apt no longer offers, and readable to be saved.
+    - shell: bash
+      run: |
+        sudo apt-get -qq autoclean
+        sudo rm -rf ~/apt-archives/partial ~/apt-archives/lock
+        sudo chown -R "$USER" ~/apt-archives
+        du -sh ~/apt-archives

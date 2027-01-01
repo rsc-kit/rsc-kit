@@ -523,8 +523,9 @@ jobs:
             --query '/lookup?q=edge-csp' --guarded /gone-elsewhere
 
       - name: Install Chromium
-        working-directory: e2e
-        run: npx playwright install --with-deps chromium
+        uses: ./.github/actions/playwright-browser
+        with:
+          browser: chromium
 
       # As a phone: iPhone viewport, touch, a CPU four times slower.
       - name: Tap through it
@@ -574,8 +575,9 @@ jobs:
         run: bun run core && bun run build
 
       - name: Install ${{ matrix.project }}
-        working-directory: e2e
-        run: npx playwright install --with-deps ${{ matrix.project }}
+        uses: ./.github/actions/playwright-browser
+        with:
+          browser: ${{ matrix.project }}
 
       - name: Tap through it
         working-directory: e2e

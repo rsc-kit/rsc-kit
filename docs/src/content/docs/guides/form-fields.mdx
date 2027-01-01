@@ -95,6 +95,25 @@ names:
   such as `confirm`. So a misspelt name passes here, and fails where you ask
   for the right one: `field('name')`.
 
+#### Only bound fields are filled
+
+`defaultValues` reaches a field through `field()` or `useField()`. A plain
+input is not filled, because a form cannot change what another component
+renders:
+
+```tsx
+<input name="name" />          {/* starts blank */}
+<input {...field('name')} />   {/* starts with defaultValues.name */}
+```
+
+`field('name')` includes the `name`. In a component of its own, take `field`
+from `useForm<typeof saveCustomer>()`. An input whose value you do not read
+while it is typed can stay plain, with its own `defaultValue`.
+
+In development, a field left blank this way is named in the browser's console
+when the form first appears. Checkboxes, and fields shown later, are not
+checked.
+
 ### Where the names are checked
 
 Every part of a form that takes a field's name knows the action's:

@@ -230,3 +230,76 @@ export function ByNothing() {
 
 // An action that says nothing of its fields closes nothing.
 export const ByUntyped = () => useForm<typeof untyped>().error('whatever')
+
+// defaultValues, from the action's input: its names, each value the field's own
+// kind or the text an input holds before it is one.
+const buy = action
+  .input(
+    z.object({
+      plan: z.enum(['free', 'pro']),
+      price: z.number(),
+      gift: z.boolean().optional(),
+      due: z.date(),
+      tags: z.array(z.string()),
+      address: z.object({ city: z.string(), zip: z.number() }),
+    }),
+  )
+  .handler(async () => 'ok')
+
+export const starting = (
+  <Form
+    action={buy}
+    defaultValues={{
+      plan: '',
+      price: '',
+      gift: true,
+      due: '2027-01-01',
+      tags: ['a'],
+      address: { city: 'Kingston' },
+      confirm: '',
+    }}
+  >
+    {({ field }) => {
+      const confirm: string = field('confirm').value
+      const gift: boolean = field('gift').value
+
+      // @ts-expect-error neither in defaultValues nor an input of the action
+      field('pirce')
+
+      return confirm + String(gift)
+    }}
+  </Form>
+)
+
+export const wrongKind = (
+  // @ts-expect-error a flag is not a price
+  <Form action={buy} defaultValues={{ price: true }}>
+    x
+  </Form>
+)
+
+export const wrongNested = (
+  // @ts-expect-error nor a number a city, one level down
+  <Form action={buy} defaultValues={{ address: { city: 5 } }}>
+    x
+  </Form>
+)
+
+// An action that says nothing about its input, a url and a values type: as before.
+export const startingUntyped = (
+  <Form action={untypedSave} defaultValues={{ anything: 5 }}>
+    x
+  </Form>
+)
+export const startingSearch = (
+  <Form action="/search" defaultValues={{ q: '' }}>
+    x
+  </Form>
+)
+export const startingValues = (
+  <Form<{ name: string }> action={untypedSave} defaultValues={{ name: '' }}>
+    x
+  </Form>
+)
+
+declare function untypedSave(formData: FormData): Promise<unknown>

@@ -473,6 +473,11 @@ const FACTS: Fact[] = [
     guide: /const \{ error \} = useForm<typeof saveCustomer>\(\)/,
   },
   {
+    fact: "defaultValues is typed from the action's input, and may hold a name the action does not take",
+    recipe: /defaultValues is typed from the action's input/,
+    guide: /`defaultValues` is typed from the action's input/,
+  },
+  {
     fact: "error() and clearErrors() are typed from the action's input, so a typo fails tsc",
     recipe: /TYPED from the action's input/,
     guide: /## Field names|\[Field names\]/,

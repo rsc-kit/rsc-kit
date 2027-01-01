@@ -113,6 +113,21 @@ type InputOfAction<A> = [A] extends [never]
 /** An action's parameter, without the FormData a form posts it as; unknown if that was all it said. */
 type Described<I> = [Exclude<I, FormData | undefined>] extends [never] ? unknown : Exclude<I, FormData | undefined>
 
+/**
+ * What a form may start with, by what its action takes: the same names, offered
+ * by the editor and every one optional, with values of the same kind - or text,
+ * which is what an input holds before it is a number or a choice.
+ */
+type DefaultsOf<V> = unknown extends V
+  ? unknown
+  : V extends Date | Blob
+    ? V | string | null
+    : V extends readonly (infer U)[]
+      ? readonly DefaultsOf<U>[] | null
+      : V extends object
+        ? { [K in keyof V]?: DefaultsOf<V[K]> | null }
+        : V | (string & {}) | null | undefined
+
 declare const NAMES: unique symbol
 
 /**
@@ -397,8 +412,11 @@ interface FormProps<
    *
    * Uncontrolled fields do not need this — they take React's own
    * `defaultValue`, and the DOM keeps whatever is typed into them.
+   *
+   * Typed from the action's input, so the editor offers its names. A name the
+   * action does not take is allowed: a form may hold one, like `confirm`.
    */
-  defaultValues?: Partial<T>
+  defaultValues?: Partial<T> & DefaultsOf<InputOfAction<A>>
   /**
    * The names `error()` and `clearErrors()` may be asked for, when nothing else
    * says: a form that posts nothing (its values live in React state, or it is a

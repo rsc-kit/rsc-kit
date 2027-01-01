@@ -468,6 +468,11 @@ const FACTS: Fact[] = [
     guide: /A server module in the browser bundle/,
   },
   {
+    fact: 'a component below a form types its error() and formRefusal with useForm<typeof action>()',
+    recipe: /useForm<typeof saveCustomer>\(\) for <Form action=\{saveCustomer\}>/,
+    guide: /const \{ error \} = useForm<typeof saveCustomer>\(\)/,
+  },
+  {
     fact: "error() and clearErrors() are typed from the action's input, so a typo fails tsc",
     recipe: /TYPED from the action's input/,
     guide: /## Field names|\[Field names\]/,

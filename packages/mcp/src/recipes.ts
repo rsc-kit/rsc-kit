@@ -109,6 +109,12 @@ function SubmitButton() {
 
 (Not React's useFormStatus - a different hook with a different answer.)
 
+Nothing tells a child which form is above it, so SAY IT when it reads a field:
+useForm<typeof saveCustomer>() for <Form action={saveCustomer}>. Then
+error('nmae') fails tsc and formRefusal is typed, as in the render prop. With
+defaultValues too: useForm<Values, typeof saveCustomer>(). A plain useForm()
+takes any name - fine for pending, a silent typo for error().
+
 Passing \`schema\` validates in the browser BEFORE the action is called, so a
 mistake costs no round trip. It is a courtesy, never a control: the action is a
 public endpoint reachable without your form, so the server must check too.
@@ -651,7 +657,7 @@ Use refuse(message, data), and declare the data's shape with .refusal(schema):
 The message is result.serverError (a form's formError) and is never replaced
 by onError's generic message. The data is result.refusal, typed from the
 schema and checked against it (a form's formRefusal, typed from the form's
-action - no cast; a component below the form uses useForm<Values, Refusal>(). Do NOT encode blockers into the message or into
+action - no cast; a component below the form uses useForm<typeof action>()). Do NOT encode blockers into the message or into
 fieldErrors({ '': ... }) - the links are lost. Do NOT re-derive them from the
 page's own list - a refusal decided at the moment of the write knows what is
 blocking it now. Data from an action with no .refusal(schema) is not sent.

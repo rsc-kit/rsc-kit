@@ -376,7 +376,7 @@ In a form, `formRefusal` carries the data beside `formError`:
   `refuse` exported from `@rsc-kit/core/action` takes anything, for a
   middleware or a helper.
 - **Elsewhere:** `formRefusal` is typed from the form's `action`. A component
-  further down reads it with `useForm<Values, Refusal>()`, and `useAction`
+  further down reads it with `useForm<typeof yourAction>()`, and `useAction`
   returns the whole result, `refusal` included.
 
 ## Setting a cookie

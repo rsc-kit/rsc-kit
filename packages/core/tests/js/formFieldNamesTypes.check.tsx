@@ -8,7 +8,7 @@
  */
 import { z } from 'zod'
 import { createActionClient } from '../../src/action'
-import Form, { type FieldNamesOf, type FormFields } from '../../src/js/Form'
+import Form, { useForm, type FieldNamesOf, type FormFields } from '../../src/js/Form'
 
 const action = createActionClient()
 const signUp = action.input(z.object({ email: z.string(), plan: z.enum(['free', 'pro']) })).handler(async () => 'ok')
@@ -157,3 +157,76 @@ export const nested = (
     }}
   </Form>
 )
+
+// A component below the form: useForm() told what types the <Form>.
+const remove = action
+  .input(z.object({ id: z.string() }))
+  .refusal(z.object({ blockers: z.array(z.string()) }))
+  .handler(async () => 'ok')
+
+export function ByAction() {
+  const { error, clearErrors, valid } = useForm<typeof signUp>()
+  const { formRefusal } = useForm<typeof remove>()
+  const blockers: string[] | undefined = formRefusal?.blockers
+
+  // @ts-expect-error not an input of signUp
+  error('emial')
+  // @ts-expect-error closed for clearErrors too
+  clearErrors('emial')
+  // @ts-expect-error and for valid
+  valid('emial')
+  // @ts-expect-error not what the action refuses with
+  void formRefusal?.links
+
+  return error('email') ?? blockers?.join()
+}
+
+export function ByNestedAction() {
+  const { error } = useForm<typeof order>()
+
+  // @ts-expect-error a nested typo
+  error('address.cty')
+
+  return error('address.city') ?? error('items.0.sku')
+}
+
+export function ByWrapper() {
+  const { error } = useForm<typeof renameApp>()
+
+  // @ts-expect-error the wrapper declared id and name
+  error('nmae')
+
+  return error('name')
+}
+
+// Its values alone, as <Form<Values>>: the names stay open, for the action was not said.
+export function ByValues() {
+  const { data, field, error } = useForm<{ title: string }>()
+  const title: string = data.title
+
+  // @ts-expect-error not one of its values
+  field('titel')
+
+  return title + field('title').value + error('anything')
+}
+
+// Both, as a <Form> with defaultValues and an action.
+export function ByBoth() {
+  const { data, error, formRefusal } = useForm<{ note: string }, typeof remove>()
+  const note: string = data.note
+
+  // @ts-expect-error neither declared nor an input
+  error('nope')
+
+  return note + error('note') + error('id') + formRefusal?.blockers.length
+}
+
+// Neither said: any name, as it was.
+export function ByNothing() {
+  const { error, pending } = useForm()
+
+  return pending ? null : error('whatever')
+}
+
+// An action that says nothing of its fields closes nothing.
+export const ByUntyped = () => useForm<typeof untyped>().error('whatever')

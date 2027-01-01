@@ -92,7 +92,7 @@ What the render function receives:
 | `schema` | A schema to check the values with in the browser. |
 | `defaultValues` | Starting values for bound fields. |
 | `fields` | Field names, for a form whose values aren't posted fields. |
-| `resetOnSuccess` | Reset the form after a successful submit. Default `true`. |
+| `resetOnSuccess` | Reset the form after a successful submit, to its `defaultValue`s as the page has them by then. Default `true`. Pass `false` to keep what was typed: a form that stays up for a next step, or for another search. |
 | `warnUnsaved` | [Asks before what was typed is lost](/guides/unsaved-changes/#warning-about-unsaved-changes). `true`, or the question a link asks. |
 | `optimistic` | Called inside the transition, for [optimistic updates](#optimistic-updates). |
 | `onSuccess` | Called with the action's result. Not after a redirect, unless it [came back to this page](/guides/redirects#back-to-the-same-page). |
@@ -122,6 +122,10 @@ export function SubmitButton() {
   );
 }
 ```
+
+If the component reads errors, [say which action the form posts
+to](/guides/form-fields/#in-a-component-below-the-form) and the field names are
+checked: `useForm<typeof saveCustomer>()`.
 
 This isn't React's `useFormStatus`, which is a different hook with a different
 answer.

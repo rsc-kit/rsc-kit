@@ -119,6 +119,11 @@ defaultValues is typed from the action's input: its names are offered, a value
 is the field's type or text (price: '' yes, price: true fails tsc). A name the
 action does not take is allowed (confirm), so a typo fails at field('name').
 
+The action's names are typed everywhere a name goes: field('price'), onError's
+errors.price, values?.price, optimistic's data.price (as posted: text or a
+file) and precognitive={['price']}. useField<typeof saveCustomer>('name') below
+the form. field('address.city') starts from defaultValues.address.city.
+
 Passing \`schema\` validates in the browser BEFORE the action is called, so a
 mistake costs no round trip. It is a courtesy, never a control: the action is a
 public endpoint reachable without your form, so the server must check too.

@@ -8,7 +8,7 @@
  */
 import { z } from 'zod'
 import { createActionClient } from '../../src/action'
-import Form, { useForm, type FieldNamesOf, type FormFields } from '../../src/js/Form'
+import Form, { useField, useForm, type FieldNamesOf, type FormFields } from '../../src/js/Form'
 
 const action = createActionClient()
 const signUp = action.input(z.object({ email: z.string(), plan: z.enum(['free', 'pro']) })).handler(async () => 'ok')
@@ -303,3 +303,146 @@ export const startingValues = (
 )
 
 declare function untypedSave(formData: FormData): Promise<unknown>
+
+// field(): the action's names, whether or not defaultValues has them.
+export const boundWithout = (
+  <Form action={buy} defaultValues={{ plan: 'free' }}>
+    {({ field }) => {
+      const plan: string = field('plan').value
+      const city: string = field('address.city').value
+      const price: number | string = field('price').value
+
+      field('price').onChange(5)
+      // @ts-expect-error a flag is not a price
+      field('price').onChange(true)
+      // @ts-expect-error misspelt
+      field('pirce')
+      // @ts-expect-error and one level down
+      field('address.ctiy')
+      // @ts-expect-error a date is one value, not an object with fields
+      field('due.getTime')
+
+      return (
+        <>
+          <input {...field('price')} />
+          <input {...field('items[0].sku')} />
+          {plan + city + String(price)}
+        </>
+      )
+    }}
+  </Form>
+)
+
+// With no defaultValues at all: a name of the action's spreads onto an input.
+export const boundAlone = (
+  <Form action={signUp}>
+    {({ field }) => {
+      // @ts-expect-error misspelt
+      field('emial')
+
+      return <input {...field('email')} />
+    }}
+  </Form>
+)
+
+// Names inside what the form declared, when the action says nothing.
+export const boundNested = (
+  <Form action={untypedSave} defaultValues={{ address: { city: 'Kingston', floor: 2 } }}>
+    {({ field }) => {
+      const floor: number = field('address.floor').value
+      // @ts-expect-error not declared
+      field('address.ctiy')
+
+      return <input {...field('address.city')} title={String(floor)} />
+    }}
+  </Form>
+)
+
+// What was refused and what is typed, by the same names.
+export const byName = (
+  <Form
+    action={buy}
+    precognitive={['price', 'address.city', 'items[0].sku']}
+    optimistic={(data) => {
+      const price: string | undefined = data.price
+      const city: string | undefined = data.address?.city
+      // @ts-expect-error posted as text
+      const wrong: number | undefined = data.price
+
+      void [price, city, wrong]
+    }}
+    onError={(errors, error) => {
+      const city: string[] | undefined = errors['address.city']
+      // @ts-expect-error misspelt
+      void errors.pirce
+      void [city, errors['items[0].sku'], errors[''], error?.message]
+    }}
+  >
+    {({ values }) => {
+      const price: string | string[] | undefined = values?.price
+      // @ts-expect-error misspelt
+      void values?.pirce
+
+      return String(price ?? values?.['tags[]'])
+    }}
+  </Form>
+)
+
+export const wrongList = (
+  // @ts-expect-error misspelt
+  <Form action={buy} precognitive={['pirce']}>
+    x
+  </Form>
+)
+
+// Values the form declared keep their own type, and an optimistic parameter still says it.
+export const declaredData = (
+  <Form action={buy} defaultValues={{ price: 5 }} optimistic={(data) => void (data.price satisfies number)}>
+    {({ data }) => String(data.price satisfies number)}
+  </Form>
+)
+export const saidData = (
+  <Form action={untypedSave} optimistic={(data: { title?: string }) => void data.title}>
+    x
+  </Form>
+)
+
+// A handler written for any form fits one whose names are known.
+const report = (errors: Record<string, string[]>) => void Object.keys(errors)
+export const shared = (
+  <Form action={buy} onError={report}>
+    x
+  </Form>
+)
+
+// An optional object's fields are names too.
+const ship = action
+  .input(z.object({ to: z.object({ city: z.string() }).optional(), note: z.string().nullish() }))
+  .handler(async () => 'ok')
+export const optionalNested = (
+  <Form action={ship}>
+    {({ error, field }) => (
+      <>
+        <input {...field('to.city')} />
+        <input {...field('note')} />
+        {error('to.city')}
+      </>
+    )}
+  </Form>
+)
+
+export function Below() {
+  const { error } = useField<typeof buy>('address.city')
+  const byValues = useField<{ name: string }>('name')
+  const open = useField('anything')
+  const { field } = useForm<typeof buy>()
+
+  // @ts-expect-error misspelt
+  useField<typeof buy>('pirce')
+  // @ts-expect-error misspelt
+  useField<{ name: string }>('nmae')
+  // @ts-expect-error misspelt
+  field('pirce')
+
+  return <input {...field('price')} title={error ?? byValues.field.value + open.field.value} />
+}

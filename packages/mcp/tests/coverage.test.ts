@@ -478,6 +478,11 @@ const FACTS: Fact[] = [
     guide: /`defaultValues` is typed from the action's input/,
   },
   {
+    fact: "field(), onError, values, optimistic, precognitive and useField are typed from the action's input, nested names too",
+    recipe: /typed everywhere a name goes: field\('price'\)/,
+    guide: /### Where the names are checked/,
+  },
+  {
     fact: "error() and clearErrors() are typed from the action's input, so a typo fails tsc",
     recipe: /TYPED from the action's input/,
     guide: /## Field names|\[Field names\]/,

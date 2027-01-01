@@ -79,6 +79,9 @@ interface FieldBinding<V> {
  */
 type FieldPath<T> = (keyof T & string) | (string & {})
 
+/** useField()'s names, by what types the form - any, when nothing was said. */
+type FieldOf<Of> = Of extends FormFunction ? FieldNamesOf<Of> : string extends keyof Of ? string : Paths<Of>
+
 /** Dots deep, so a self-referential or very wide input type cannot run the compiler out. */
 type Depth = [never, 0, 1, 2, 3]
 
@@ -89,12 +92,21 @@ type Depth = [never, 0, 1, 2, 3]
  */
 type Paths<T, D extends number = 3> = [D] extends [never]
   ? never
-  : T extends readonly (infer U)[]
-    ? `${number}` | `${number}.${Paths<U, Depth[D]>}`
-    : T extends object
-      ? { [K in keyof T & string]: K | (T[K] extends object ? `${K}.${Paths<T[K], Depth[D]>}` : never) }[keyof T &
-          string]
-      : never
+  : T extends Date | Blob
+    ? never // one value, whatever methods it has
+    : T extends readonly (infer U)[]
+      ? `${number}` | `${number}.${Paths<U, Depth[D]>}`
+      : T extends object
+        ? { [K in keyof T & string]-?: K | `${K}.${Paths<T[K], Depth[D]>}` }[keyof T & string]
+        : never
+
+/** What a value holds under a name Paths gives it; unknown when it says nothing of that name. */
+type ValueAt<T, P extends string> = P extends `${infer Head}.${infer Rest}`
+  ? ValueAt<Member<T, Head>, Rest>
+  : Member<T, P>
+
+type Member<T, K extends string> =
+  NonNullable<T> extends infer V ? (V extends readonly (infer U)[] ? U : K extends keyof V ? V[K] : unknown) : never
 
 /**
  * What an action takes, read off the action: the input of one built with
@@ -127,6 +139,28 @@ type DefaultsOf<V> = unknown extends V
       : V extends object
         ? { [K in keyof V]?: DefaultsOf<V[K]> | null }
         : V | (string & {}) | null | undefined
+
+/**
+ * What a form posted, by what its action takes: text, as FormData holds it,
+ * and files. A name ticked or chosen once posts one value rather than a list.
+ */
+type Posted<V> = unknown extends V
+  ? unknown
+  : V extends Blob
+    ? V
+    : V extends Date
+      ? string
+      : V extends readonly (infer U)[]
+        ? Posted<U>[] | Posted<U>
+        : V extends object
+          ? { [K in keyof V]?: Posted<V[K]> }
+          : string
+
+/** The form's data: its declared values, and the action's input for the names it did not declare. */
+type DataOf<T, A> =
+  unknown extends InputOfAction<A>
+    ? T
+    : T & { [K in keyof InputOfAction<A> as K extends DeclaredKeys<T> ? never : K]?: Posted<InputOfAction<A>[K]> }
 
 declare const NAMES: unique symbol
 
@@ -170,13 +204,55 @@ type FieldNameOf<T, A, F extends string = never> = [F] extends [never]
   ? unknown extends InputOfAction<A>
     ? [DeclaredNames<A>] extends [never]
       ? FieldPath<T>
-      : DeclaredKeys<T> | DeclaredNames<A>
-    : DeclaredKeys<T> | Paths<InputOfAction<A>> | DeclaredNames<A>
+      : DeclaredPaths<T> | DeclaredNames<A>
+    : DeclaredPaths<T> | Paths<InputOfAction<A>> | DeclaredNames<A>
   : // Named on the form itself: closed to these, beside everything else that names a field.
-    F | DeclaredKeys<T> | DeclaredNames<A> | (unknown extends InputOfAction<A> ? never : Paths<InputOfAction<A>>)
+    F | DeclaredPaths<T> | DeclaredNames<A> | (unknown extends InputOfAction<A> ? never : Paths<InputOfAction<A>>)
 
 /** The form's declared values count - but T is the open record when it declared none, and all of `string` is not a name. */
 type DeclaredKeys<T> = string extends keyof T ? never : keyof T & string
+
+/** And the names inside them: `address.city`. */
+type DeclaredPaths<T> = string extends keyof T ? never : Paths<T>
+
+/** Whether a form's names are open: nothing said what they are, so any string is one. */
+type Open<Name> = string & {} extends Name ? true : false
+
+/** A name as an element may spell it, for a list: `items[0].name`, `tags[]`. */
+type Bracketed = `${string}[${string}`
+
+/** What `field()` may be asked for: every name the form knows, and with none known the declared values alone. */
+type BoundName<T, Name extends string> =
+  Open<Name> extends true ? (string extends keyof T ? string : Paths<T>) : Name | Bracketed
+
+/**
+ * The value `field(name)` holds: as the form declared it, or else as the action
+ * takes it - or text, which is what it is before anyone has typed.
+ */
+type BoundValue<T, A, K extends string> =
+  unknown extends ValueAt<T, K>
+    ? unknown extends InputOfAction<A>
+      ? string extends keyof T
+        ? unknown
+        : string
+      : unknown extends ValueAt<InputOfAction<A>, K>
+        ? string
+        : Exclude<ValueAt<InputOfAction<A>, K>, null | undefined> | (string & {})
+    : ValueAt<T, K>
+
+/**
+ * A record keyed by a form's names: what was refused, or what is typed. The
+ * patterns among them - `tags.${number}` - are index signatures, which cannot be
+ * optional without every value reading as undefined to a handler for any form.
+ */
+type ByName<Name extends string, V> =
+  Open<Name> extends true
+    ? Record<string, V>
+    : { [K in Name | '' as IsPattern<K> extends true ? never : K]?: V } & {
+        [K in Name | Bracketed as IsPattern<K> extends true ? K : never]: V
+      }
+
+type IsPattern<K extends string> = {} extends Record<K, 1> ? true : false
 
 /** The field names an action's validation can name, for a component below a form to type. */
 export type FieldNamesOf<A> =
@@ -190,6 +266,7 @@ interface FormRenderProps<
   T extends Record<string, unknown> = Record<string, unknown>,
   Refusal = unknown,
   Name extends string = FieldPath<T>,
+  A = unknown,
 > {
   pending: boolean
   /**
@@ -199,7 +276,7 @@ interface FormRenderProps<
    *
    *     <input name="email" defaultValue={data.email} />
    */
-  data: T
+  data: DataOf<T, A>
   /**
    * A field's error, or undefined: the one way to read one.
    *
@@ -283,7 +360,7 @@ interface FormRenderProps<
    * then a render of the whole form. Strings, nothing checked - a figure that
    * must be right is worked out again by the action.
    */
-  values: Record<string, string | string[]> | null
+  values: ByName<Name, string | string[]> | null
   /** Whether the last submit was accepted. */
   succeeded: boolean
   /**
@@ -307,8 +384,11 @@ interface FormRenderProps<
    *
    * A bound field is still an ordinary named input, so it arrives in FormData
    * with everything else. Nothing merges; there is one source of truth.
+   *
+   * It takes the action's own names and the form's declared values, nested ones
+   * too: `field('address.city')` starts from `defaultValues.address.city`.
    */
-  field: <K extends keyof T & string>(name: K) => FieldBinding<T[K]>
+  field: <K extends BoundName<T, Name>>(name: K) => FieldBinding<BoundValue<T, A, K>>
   /**
    * Check fields now, against the schema and then the server, and say
    * whether they pass. Every field when none are named.
@@ -350,9 +430,9 @@ type FormFunction = (formData: FormData) => Promise<unknown>
 
 /** What a form hands a component below it, by its action or by its values and its action. */
 type FormOf<Of, A> = Of extends FormFunction
-  ? FormRenderProps<Record<string, unknown>, RefusalOf<Of>, FieldNameOf<Record<string, unknown>, Of>>
+  ? FormRenderProps<Record<string, unknown>, RefusalOf<Of>, FieldNameOf<Record<string, unknown>, Of>, Of>
   : Of extends Record<string, unknown>
-    ? FormRenderProps<Of, RefusalOf<A>, FieldNameOf<Of, A>>
+    ? FormRenderProps<Of, RefusalOf<A>, FieldNameOf<Of, A>, A>
     : never
 
 /**
@@ -468,7 +548,7 @@ interface FormProps<
    * counts it unless the limiter lets checks through. A `schema` checks on blur either way: it
    * runs in the browser and costs nothing.
    */
-  precognitive?: boolean | readonly string[]
+  precognitive?: boolean | readonly NoInfer<FieldNameOf<T, A, F> | Bracketed>[]
   /**
    * Check the fields before submitting, with any Standard Schema — Zod,
    * Valibot, ArkType.
@@ -479,9 +559,9 @@ interface FormProps<
    */
   schema?: StandardSchemaV1
   /** Transform form data before submitting to the server action. */
-  transform?: (data: T) => Record<string, unknown>
+  transform?: (data: DataOf<T, A>) => Record<string, unknown>
   /** Called inside the transition with typed form data. Use it to call your useOptimistic setter. */
-  optimistic?: (data: T) => void
+  optimistic?: (data: DataOf<T, A>) => void
   /**
    * Called when a submit succeeds, with what the action resolved with, typed
    * as useAction's is.
@@ -495,9 +575,9 @@ interface FormProps<
    * `serverError` as its message, or what was thrown on the way. Something
    * thrown that is not an Error is wrapped in one, and kept as its `cause`.
    */
-  onError?: (errors: Record<string, string[]>, error?: Error) => void
+  onError?: (errors: ByName<NoInfer<FieldNameOf<T, A, F>>, string[]>, error?: Error) => void
   onSubmit?: (formData: FormData) => void | false
-  children: ReactNode | ((form: FormRenderProps<T, RefusalOf<A>, FieldNameOf<T, A, F>>) => ReactNode)
+  children: ReactNode | ((form: FormRenderProps<T, RefusalOf<A>, FieldNameOf<T, A, F>, A>) => ReactNode)
 }
 
 /**
@@ -694,9 +774,17 @@ export function useForm<
  *       return <Input {...field} aria-invalid={!!error} />
  *     }
  *
+ * It cannot see which form it is in. Name the action the form posts to, or its
+ * values, and a misspelt field fails the typecheck:
+ *
+ *     useField<typeof saveCustomer>('name')
+ *
  * Given a store, it reads a form from outside it - see useFormStore.
  */
-export function useField(name: string, store?: FormStore): { field: FieldBinding<string>; error: string | undefined } {
+export function useField<Of extends Record<string, unknown> | FormFunction = Record<string, unknown>>(
+  name: FieldOf<Of>,
+  store?: FormStore,
+): { field: FieldBinding<string>; error: string | undefined } {
   const ctx = useContext(FormStoreContext)
   const status = useContext(FormStatusContext)
 
@@ -871,13 +959,15 @@ export default function Form<
   transform,
   optimistic,
   onSuccess,
-  onError,
+  onError: reportError,
   onSubmit,
   children,
   ref: callerRef,
   ...rest
 }: FormProps<T, A, F>) {
   void _fields
+  // Called with any name it was refused under; its type names the form's own.
+  const onError = reportError as ((errors: Record<string, string[]>, error?: Error) => void) | undefined
   const isGetForm = typeof action === 'string'
   const method = methodProp ?? (isGetForm ? 'get' : 'post')
 
@@ -1039,7 +1129,7 @@ export default function Form<
     if (transform) {
       sent = new FormData()
 
-      for (const [key, value] of buildFormData(transform(data))) sent.append(key, value)
+      for (const [key, value] of buildFormData(transform(data as DataOf<T, A>))) sent.append(key, value)
       for (const [key, value] of trap) sent.append(key, value)
     }
 
@@ -1516,7 +1606,7 @@ export default function Form<
       if (transform) {
         for (const key of [...formData.keys()]) formData.delete(key)
 
-        for (const [key, value] of buildFormData(transform(data))) {
+        for (const [key, value] of buildFormData(transform(data as DataOf<T, A>))) {
           formData.append(key, value)
         }
 
@@ -1542,7 +1632,7 @@ export default function Form<
         try {
           // Call optimistic updater inside the transition so React's
           // useOptimistic picks it up and auto-reverts on settle.
-          optimistic?.(data)
+          optimistic?.(data as DataOf<T, A>)
 
           // Whatever an earlier call noted is not this action's: a redirect
           // from another form, or from an action no form was waiting for - a
@@ -1657,7 +1747,7 @@ export default function Form<
   )
 
   const field = useCallback(
-    <K extends keyof T & string>(name: K): FieldBinding<T[K]> => {
+    (name: string): FieldBinding<unknown> => {
       // Recorded during render, deliberately: this is how the form knows which
       // values it is the one displaying. Idempotent, so a double render in
       // development records the same name twice and means the same thing.
@@ -1665,7 +1755,7 @@ export default function Form<
 
       return {
         name,
-        value: (store.get(name) ?? '') as T[K],
+        value: store.get(name) ?? '',
         onChange: (next: unknown) => {
           const value =
             typeof next === 'object' && next !== null && 'target' in next
@@ -1691,9 +1781,9 @@ export default function Form<
   // Stable, so a subscriber below does not re-render because this one did.
   const storeContext = useMemo(() => ({ store, touch }), [store, touch])
 
-  const formStatus: FormRenderProps<T, RefusalOf<A>, FieldNameOf<T, A, F>> = {
+  const formStatus: FormRenderProps<T, RefusalOf<A>, FieldNameOf<T, A, F>, A> = {
     pending: isPending,
-    data: currentData,
+    data: currentData as DataOf<T, A>,
     get dirty() {
       dirtyRead.current = true
 
@@ -1708,26 +1798,31 @@ export default function Form<
     get values() {
       valuesRead.current = true
 
-      return values
+      return values as ByName<FieldNameOf<T, A, F>, string | string[]> | null
     },
     succeeded,
     recentlySucceeded,
-    field,
+    field: field as FormRenderProps<T, RefusalOf<A>, FieldNameOf<T, A, F>, A>['field'],
     error,
     formError: errors['']?.[0],
     formRefusal: (refusal && errors[''] === refusal.for ? refusal.data : undefined) as RefusalOf<A> | undefined,
     formRetryAfter: refusal && errors[''] === refusal.for ? refusal.retryAfter : undefined,
     clearErrors,
     reset: resetForm,
-    validate: validate as FormRenderProps<T, RefusalOf<A>, FieldNameOf<T, A, F>>['validate'],
-    validateInBrowser: validateInBrowser as FormRenderProps<T, RefusalOf<A>, FieldNameOf<T, A, F>>['validateInBrowser'],
+    validate: validate as FormRenderProps<T, RefusalOf<A>, FieldNameOf<T, A, F>, A>['validate'],
+    validateInBrowser: validateInBrowser as FormRenderProps<
+      T,
+      RefusalOf<A>,
+      FieldNameOf<T, A, F>,
+      A
+    >['validateInBrowser'],
     validating: validating > 0,
     valid: (name) => passed[canonicalName(name)] === true && !errors[canonicalName(name)],
   }
 
   return (
     <FormStoreContext.Provider value={storeContext}>
-      <FormStatusContext.Provider value={formStatus as FormRenderProps}>
+      <FormStatusContext.Provider value={formStatus as unknown as FormRenderProps}>
         <form
           ref={attachForm}
           // On the element as well as in the handler, which is what makes this

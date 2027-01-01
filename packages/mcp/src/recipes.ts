@@ -115,6 +115,10 @@ error('nmae') fails tsc and formRefusal is typed, as in the render prop. With
 defaultValues too: useForm<Values, typeof saveCustomer>(). A plain useForm()
 takes any name - fine for pending, a silent typo for error().
 
+defaultValues is typed from the action's input: its names are offered, a value
+is the field's type or text (price: '' yes, price: true fails tsc). A name the
+action does not take is allowed (confirm), so a typo fails at field('name').
+
 Passing \`schema\` validates in the browser BEFORE the action is called, so a
 mistake costs no round trip. It is a courtesy, never a control: the action is a
 public endpoint reachable without your form, so the server must check too.

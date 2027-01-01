@@ -75,6 +75,26 @@ const create = apps.create.bind(null, team) // once, not inline
 Written inline in the JSX, TypeScript loses the names: the form compiles, but
 accepts any name.
 
+### Starting values
+
+`defaultValues` is typed from the action's input, so the editor offers its
+names:
+
+```tsx
+<Form
+  action={saveCustomer}
+  defaultValues={{ name: customer?.name ?? '', email: customer?.email ?? '' }}
+>
+  {({ field }) => <input {...field('name')} />}
+</Form>
+```
+
+- A value is the field's own type, or text: `price: ''` is fine for a number,
+  `price: true` fails the typecheck.
+- A name the action does not take is allowed, for a field only the form has,
+  such as `confirm`. So a misspelt name passes here, and fails where you ask
+  for the right one: `field('name')`.
+
 ### A form that posts nothing
 
 When the values live in React state, or the form is a single button, name the

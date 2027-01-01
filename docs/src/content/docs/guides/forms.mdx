@@ -90,7 +90,7 @@ What the render function receives:
 | `action` | A server action (POST), or a URL (GET). |
 | `method` | `"get"` or `"post"`. Defaults to `"post"` for an action and `"get"` for a URL. |
 | `schema` | A schema to check the values with in the browser. |
-| `defaultValues` | Starting values for bound fields. |
+| `defaultValues` | Starting values for bound fields. The editor offers the action's own [field names](/guides/form-fields/#field-names). |
 | `fields` | Field names, for a form whose values aren't posted fields. |
 | `resetOnSuccess` | Reset the form after a successful submit, to its `defaultValue`s as the page has them by then. Default `true`. Pass `false` to keep what was typed: a form that stays up for a next step, or for another search. |
 | `warnUnsaved` | [Asks before what was typed is lost](/guides/unsaved-changes/#warning-about-unsaved-changes). `true`, or the question a link asks. |

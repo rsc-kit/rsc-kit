@@ -1,5 +1,6 @@
 /**
- * defaultValues with a value, and a plain input that starts blank beside it.
+ * What a form says in development when it goes wrong with nothing to see: a
+ * value no input shows, and a refusal over a field that is not on the page.
  */
 
 import { registerDom } from './dom'
@@ -111,4 +112,97 @@ test('says nothing outside development', async () => {
   )
 
   expect(lines).toEqual([])
+})
+
+const schema = (issues: Record<string, string>) => ({
+  '~standard': {
+    version: 1 as const,
+    vendor: 'test',
+    validate: async () => ({
+      issues: Object.entries(issues).map(([name, message]) => ({ message, path: name.split('.') })),
+    }),
+  },
+})
+
+const submit = () =>
+  act(async () => {
+    document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await new Promise((done) => setTimeout(done, 20))
+  })
+
+const lines = () => warn.mock.calls.map((call: unknown[]) => String(call[0]))
+
+test('names the fields a schema refused that are not on the page, once', async () => {
+  await said(
+    <Form action={action} schema={schema({ name: 'Required', company: 'Required', 'billing.email': 'Required' })}>
+      {({ error }) => (
+        <>
+          <input name="name" />
+          {/* Its message is the missing fields' too, and says nothing about them. */}
+          <p>{error('name')}</p>
+        </>
+      )}
+    </Form>,
+  )
+  await submit()
+  await submit()
+
+  expect(lines()).toHaveLength(1)
+  expect(lines()[0]).toContain('refused over company, billing.email, and')
+  expect(lines()[0]).toContain('keepMounted')
+})
+
+test('and the ones the action refused', async () => {
+  await said(
+    <Form action={async () => ({ validationErrors: { vat: ['Required'] } })}>
+      <input name="name" />
+    </Form>,
+  )
+  await submit()
+
+  expect(lines()).toHaveLength(1)
+  expect(lines()[0]).toContain('refused over vat, and')
+})
+
+test('says nothing when the field is there, however it is spelt, or the form shows the message', async () => {
+  await said(
+    <Form
+      action={action}
+      schema={schema({
+        about: 'a1',
+        address: 'a2',
+        'address.city': 'a3',
+        'tags.0': 'a4',
+        agree: 'a5',
+        items: 'Add at least one item',
+      })}
+    >
+      {({ error }) => (
+        <>
+          <input name="about" />
+          <input name="address[city]" />
+          <input name="tags[]" />
+          <input type="checkbox" name="agree" />
+          <p>{error('items')}</p>
+        </>
+      )}
+    </Form>,
+  )
+  await submit()
+
+  expect(document.querySelector('p')!.textContent).toBe('Add at least one item')
+  expect(lines()).toEqual([])
+})
+
+test('or outside development', async () => {
+  env.DEV = ''
+
+  await said(
+    <Form action={action} schema={schema({ unsaid: 'Required' })}>
+      <input name="name" />
+    </Form>,
+  )
+  await submit()
+
+  expect(lines()).toEqual([])
 })

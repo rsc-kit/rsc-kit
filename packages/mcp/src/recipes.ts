@@ -155,6 +155,9 @@ For a wizard step or any other moment, the render prop / useForm() has:
                              precognitive says - a step whose server checks wait
   validating                 true while a check is out
   valid('email')             a check passed and the field is unchanged since
+Only fields ON THE PAGE are sent, bound or not. A closed section must keep its
+fields mounted (Base UI <CollapsibleContent keepMounted>), or the schema refuses
+them with the message hidden too. Development names them in the console.
 A wizard keeps every step's fields in the form (hidden, not unmounted) and does
 \`onClick={async () => (await validate('email')) && setStep(2)}\`. Checking as
 it is typed is validate() in onChange - debounce it yourself.

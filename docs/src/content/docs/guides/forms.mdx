@@ -157,6 +157,14 @@ There's no `try`/`catch` to write and no state to hold.
   `onError={(_errors, error) => error && toast.error(error.message)}`. A
   `serverError` arrives there too.
 
+A form sends only the fields on the page. A closed section or another step that
+is taken off the page is not sent, so a schema that wants its fields refuses the
+form, and their messages are in there too: saving looks like it does nothing.
+Keep those fields on the page and hide them, with `hidden`, or `keepMounted` on
+a Base UI `Collapsible`. In development, the browser's console names the fields
+a form was refused over when it has no field of that name and shows no message
+for it.
+
 Errors come from the schema in the browser and from the server, and `error()`
 shows both. See [Validation](/guides/validation).
 

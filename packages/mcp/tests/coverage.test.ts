@@ -483,6 +483,11 @@ const FACTS: Fact[] = [
     guide: /#### Only bound fields are filled/,
   },
   {
+    fact: 'a form sends only the fields on the page, so a closed section keeps its fields mounted',
+    recipe: /Only fields ON THE PAGE are sent/,
+    guide: /A form sends only the fields on the page\./,
+  },
+  {
     fact: "field(), onError, values, optimistic, precognitive and useField are typed from the action's input, nested names too",
     recipe: /typed everywhere a name goes: field\('price'\)/,
     guide: /### Where the names are checked/,

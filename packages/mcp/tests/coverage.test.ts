@@ -478,6 +478,11 @@ const FACTS: Fact[] = [
     guide: /`defaultValues` is typed from the action's input/,
   },
   {
+    fact: 'field() binds a whole group as its object, and its inputs still need names',
+    recipe: /field\('address'\) is the whole object/,
+    guide: /`field\('billing\.address'\)` holds the whole object/,
+  },
+  {
     fact: 'defaultValues fills only fields bound with field() or useField(), and a plain input starts blank',
     recipe: /It fills ONLY bound fields/,
     guide: /#### Only bound fields are filled/,

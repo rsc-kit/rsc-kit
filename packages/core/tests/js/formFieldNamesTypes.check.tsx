@@ -446,3 +446,34 @@ export function Below() {
 
   return <input {...field('price')} title={error ?? byValues.field.value + open.field.value} />
 }
+
+// A group is its object, not text: for a control that takes the whole of it.
+const invoice = action
+  .input(
+    z.object({
+      billing: z.object({ address: z.object({ city: z.string(), country: z.string() }) }),
+      ship: z.object({ city: z.string() }).optional(),
+      due: z.date(),
+    }),
+  )
+  .handler(async () => {})
+export function Groups() {
+  const { field, error } = useForm<typeof invoice>()
+  const address: { city: string; country: string } = field('billing.address').value
+  const ship: { city: string } = field('ship').value
+  const due: Date | string = field('due').value
+
+  field('billing.address').onChange({ city: 'Kingston', country: 'JM' })
+  // @ts-expect-error a group is not text
+  field('billing.address').onChange('Kingston')
+  // A rule can refuse the whole of it.
+  void error('billing.address')
+
+  useField<typeof invoice>('billing.address.city')
+  // @ts-expect-error its value is text, and a group's is not
+  useField<typeof invoice>('billing.address')
+  // @ts-expect-error nor an optional one
+  useField<{ ship?: { city: string } }>('ship')
+
+  return String([address, ship, due])
+}

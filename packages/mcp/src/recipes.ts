@@ -126,6 +126,10 @@ The action's names are typed everywhere a name goes: field('price'), onError's
 errors.price, values?.price, optimistic's data.price (as posted: text or a
 file) and precognitive={['price']}. useField<typeof saveCustomer>('name') below
 the form. field('address.city') starts from defaultValues.address.city.
+field('address') is the whole object, for a shared <AddressFields {...field('address')} />:
+one value with address.city, so either can be set. Its inputs still need names
+(\`\${name}.city\`) - only inputs are sent - and it must start in defaultValues.
+useField() takes one field, never a group.
 
 Passing \`schema\` validates in the browser BEFORE the action is called, so a
 mistake costs no round trip. It is a courtesy, never a control: the action is a

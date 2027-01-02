@@ -15,7 +15,7 @@
 // nowhere else for it to come from. Which of the two a field uses is the
 // caller's choice, and the store is what makes the choice available.
 
-import { canonicalName } from './formEncoding.js'
+import { canonicalName, pathOf } from './formEncoding.js'
 
 export interface FormStore {
   get(name: string): unknown
@@ -28,20 +28,50 @@ export interface FormStore {
   subscribe(listener: (name: string) => void): () => void
 }
 
-/**
- * The value under a name: set on its own, or inside a declared one -
- * `address.city` of `{ address: { city } }`, however the name is spelt.
- */
-function valueAt(values: Record<string, unknown>, name: string): unknown {
-  return name in values
-    ? values[name]
-    : canonicalName(name)
-        .split('.')
-        .reduce<unknown>((at, piece) => (at as Record<string, unknown> | null | undefined)?.[piece], values)
+type Values = Record<string, unknown>
+
+/** The pieces of a name, however it is spelt: `items[0].sku` is items, 0, sku. */
+function piecesOf(name: string): string[] {
+  const pieces = pathOf(name).filter((piece) => piece !== '')
+
+  return pieces.length > 0 ? pieces : [name]
 }
 
-export function createFormStore(initial: Record<string, unknown> = {}): FormStore {
-  let values = { ...initial }
+const valueAt = (values: Values, name: string): unknown =>
+  piecesOf(name).reduce<unknown>((at, piece) => (at as Values | null | undefined)?.[piece], values)
+
+/** The same values with one changed, and everything around it copied: a snapshot someone holds stays as it was. */
+function withValue(at: unknown, [piece, ...rest]: string[], value: unknown): unknown {
+  if (piece === undefined) return value
+
+  const copy = Array.isArray(at)
+    ? [...at]
+    : typeof at === 'object' && at !== null
+      ? { ...at }
+      : /^\d+$/.test(piece)
+        ? []
+        : {}
+  const inside = copy as Values
+
+  inside[piece] = withValue(inside[piece], rest, value)
+
+  return copy
+}
+
+/** One object, nested, so `address` and `address.city` are the same value and cannot disagree. */
+const nested = (values: Values): Values =>
+  Object.entries(values).reduce<Values>((all, [name, value]) => withValue(all, piecesOf(name), value) as Values, {})
+
+/** Whether a change to one name is a change to the other: the same one, or one inside it. */
+export function overlaps(one: string, other: string): boolean {
+  const [a, b] = [canonicalName(one), canonicalName(other)]
+
+  return a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`)
+}
+
+export function createFormStore(starting: Values = {}): FormStore {
+  const initial = nested(starting)
+  let values = initial
   const listeners = new Set<(name: string) => void>()
 
   return {
@@ -53,11 +83,11 @@ export function createFormStore(initial: Record<string, unknown> = {}): FormStor
       // back a value that did not change would still be a render.
       if (Object.is(valueAt(values, name), value)) return
 
-      values = { ...values, [name]: value }
+      values = withValue(values, piecesOf(name), value) as Values
       listeners.forEach((fn) => fn(name))
     },
     reset(next) {
-      values = { ...(next ?? initial) }
+      values = next ? nested(next) : initial
       // No name, so everything listening hears it. `reset` is the one change
       // that is not about a field.
       listeners.forEach((fn) => fn(''))

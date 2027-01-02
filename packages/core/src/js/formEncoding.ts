@@ -63,7 +63,7 @@ function appendValue(formData: FormData, key: string, val: unknown): void {
  * a person reached for: `items[0].name` and `items[0][name]` are the same
  * field. A trailing `[]` is a piece of its own - see below.
  */
-function pathOf(name: string): string[] {
+export function pathOf(name: string): string[] {
   // A bracket holds whatever is in it up to the `]`, dots and all:
   // `address[post-code]` and `indirizzo[città]` decoded flat when only word
   // characters counted, and `a[b.c]` split in two.

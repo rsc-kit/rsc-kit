@@ -131,6 +131,41 @@ A nested field is `address.city`, and `field('address.city')` starts from
 `defaultValues={{ address: { city: 'Kingston' } }}`. A field you left out of
 `defaultValues` starts empty, so its value is typed as the field's type or text.
 
+### Binding a whole group
+
+`field('billing.address')` holds the whole object, for a component that several
+forms share:
+
+```tsx
+type Address = { city: string; country: string }
+
+function AddressFields({ name, value, onChange }: {
+  name: string
+  value: Address
+  onChange: (next: Address) => void
+}) {
+  return (
+    <>
+      <input name={`${name}.city`} value={value.city}
+        onChange={(event) => onChange({ ...value, city: event.target.value })} />
+      <input name={`${name}.country`} value={value.country}
+        onChange={(event) => onChange({ ...value, country: event.target.value })} />
+    </>
+  )
+}
+
+<AddressFields {...field('billing.address')} />
+```
+
+- Give each input its full name, as here. The form sends the inputs on the page,
+  not the bound object.
+- Start the group in `defaultValues`, every field of it. Without that it has no
+  fields until it is set.
+- The group and its fields are one value: setting `billing.address` changes
+  `billing.address.city`, and the other way around.
+- `useField()` takes one field, not a group. A group's name there fails the
+  typecheck.
+
 ### A form that posts nothing
 
 When the values live in React state, or the form is a single button, name the

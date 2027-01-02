@@ -24,7 +24,7 @@ import type { PostedAnswer } from '../formSubmit.js'
 import { ServerRedirectError, redirectedTo, redirectedBack } from './errors.js'
 import { buildFormData, canonicalName, decodeFormData } from './formEncoding.js'
 import { TRAP_FIELD } from './honeypotField.js'
-import { createFormStore } from './formStore.js'
+import { createFormStore, overlaps } from './formStore.js'
 import { warnUnboundFields, warnUnseenRefusal } from './formWarnings.js'
 import type { FormStore } from './formStore.js'
 import { validateWith } from './standardSchema.js'
@@ -80,8 +80,32 @@ interface FieldBinding<V> {
  */
 type FieldPath<T> = (keyof T & string) | (string & {})
 
-/** useField()'s names, by what types the form - any, when nothing was said. */
-type FieldOf<Of> = Of extends FormFunction ? FieldNamesOf<Of> : string extends keyof Of ? string : Paths<Of>
+/**
+ * useField()'s names, by what types the form - any, when nothing was said. Not
+ * a group's: its value is text, and a name cannot type it once `Of` is given.
+ */
+type FieldOf<Of> = Of extends FormFunction
+  ? NotGroups<InputOfAction<Of>, FieldNamesOf<Of>>
+  : string extends keyof Of
+    ? string
+    : NotGroups<Of, Paths<Of>>
+
+type NotGroups<V, Name extends string> = Name extends unknown
+  ? IsGroup<ValueAt<V, Name>> extends true
+    ? never
+    : Name
+  : never
+
+/** Whether a value is an object of fields, rather than one value or a list. */
+type IsGroup<V> = unknown extends V
+  ? false
+  : [NonNullable<V>] extends [never]
+    ? false
+    : [NonNullable<V>] extends [Date | Blob | readonly unknown[]]
+      ? false
+      : [NonNullable<V>] extends [object]
+        ? true
+        : false
 
 /** Dots deep, so a self-referential or very wide input type cannot run the compiler out. */
 type Depth = [never, 0, 1, 2, 3]
@@ -228,7 +252,8 @@ type BoundName<T, Name extends string> =
 
 /**
  * The value `field(name)` holds: as the form declared it, or else as the action
- * takes it - or text, which is what it is before anyone has typed.
+ * takes it - or text, which is what it is before anyone has typed. An object of
+ * fields, `address`, is never text.
  */
 type BoundValue<T, A, K extends string> =
   unknown extends ValueAt<T, K>
@@ -238,7 +263,9 @@ type BoundValue<T, A, K extends string> =
         : string
       : unknown extends ValueAt<InputOfAction<A>, K>
         ? string
-        : Exclude<ValueAt<InputOfAction<A>, K>, null | undefined> | (string & {})
+        : IsGroup<ValueAt<InputOfAction<A>, K>> extends true
+          ? NonNullable<ValueAt<InputOfAction<A>, K>>
+          : Exclude<ValueAt<InputOfAction<A>, K>, null | undefined> | (string & {})
     : ValueAt<T, K>
 
 /**
@@ -1232,7 +1259,7 @@ export default function Form<
   useEffect(
     () =>
       store.subscribe((name) => {
-        if (name === '' || readHere.current.has(name)) bump((n) => n + 1)
+        if (name === '' || [...readHere.current].some((read) => overlaps(read, name))) bump((n) => n + 1)
       }),
     [store],
   )

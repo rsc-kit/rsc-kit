@@ -13,7 +13,7 @@ import * as React from 'react'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, test } from 'bun:test'
-import Form from '../../src/js/Form'
+import Form, { useField } from '../../src/js/Form'
 import { noteRedirected } from '../../src/js/errors'
 import { decodeFormData } from '../../src/js/formEncoding'
 import { createFormStore } from '../../src/js/formStore'
@@ -116,6 +116,136 @@ describe('field()', () => {
     // Emptied from the start too, with nothing typed in between.
     await act(async () => bound!.onChange(undefined as never))
     expect(bound!.value).toBe('')
+  })
+
+  test('a group and the fields in it are one value, whichever is set', () => {
+    const start = { billing: { address: { city: 'Kingston', country: 'JM' } }, items: [{ sku: 'a1' }, { sku: 'b2' }] }
+    const store = createFormStore(start)
+
+    store.set('billing.address', { city: 'Montego Bay', country: 'JM' })
+    expect(store.get('billing.address.city')).toBe('Montego Bay')
+
+    const held = store.get('billing.address')
+
+    store.set('billing[address][city]', 'Negril')
+    expect(store.get('billing.address')).toEqual({ city: 'Negril', country: 'JM' })
+    // What a component was given is not changed under it.
+    expect(held).toEqual({ city: 'Montego Bay', country: 'JM' })
+
+    store.set('items[1].sku', 'c3')
+    expect(store.get('items')).toEqual([{ sku: 'a1' }, { sku: 'c3' }])
+    store.set('tags.0.name', 'new')
+    expect(store.all().tags).toEqual([{ name: 'new' }])
+
+    store.reset()
+    expect(store.all()).toEqual(start)
+    expect(start.items[1].sku).toBe('b2')
+  })
+
+  test('a control that takes a whole group posts its fields', async () => {
+    type Address = { city: string; country: string }
+    let posted: FormData | undefined
+
+    function AddressFields(props: { name: string; value: Address; onChange: (next: Address) => void }) {
+      const { name, value, onChange } = props
+
+      return (
+        <>
+          <input name={`${name}.city`} value={value.city} readOnly />
+          <input name={`${name}.country`} value={value.country} readOnly />
+          <button type="button" onClick={() => onChange({ ...value, city: 'Negril' })} />
+        </>
+      )
+    }
+
+    const host = await mount(
+      <Form
+        action={async (data: FormData) => void (posted = data)}
+        defaultValues={{ billing: { address: { city: 'Kingston', country: 'JM' } } }}
+      >
+        {({ field }) => <AddressFields {...field('billing.address')} />}
+      </Form>,
+    )
+
+    await act(async () => host.querySelector('button')!.click())
+    await act(async () => {
+      host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      await new Promise((done) => setTimeout(done, 20))
+    })
+
+    expect(decodeFormData(posted!)).toEqual({ billing: { address: { city: 'Negril', country: 'JM' } } })
+  })
+
+  test('a name written flat is the nested one', () => {
+    const store = createFormStore({ 'address.city': 'Kingston' })
+
+    expect(store.get('address')).toEqual({ city: 'Kingston' })
+    store.reset({ 'address[city]': 'Negril' })
+    expect(store.get('address.city')).toBe('Negril')
+  })
+
+  test('each re-renders what reads the other, and nothing beside them', async () => {
+    type Address = { city: string; country: string }
+    type Control = { onChange: (next: unknown) => void }
+
+    const seen: Record<string, unknown> = {}
+    const renders: string[] = []
+    const controls: Record<string, Control> = {}
+
+    function Alone({ name }: { name: string }) {
+      const { field } = useField(name)
+
+      renders.push(name)
+      seen[name] = field.value
+      controls[name] = field as Control
+
+      return null
+    }
+
+    const fields = (
+      <>
+        <Alone name="address" />
+        <Alone name="address.city" />
+        <Alone name="note" />
+      </>
+    )
+
+    await mount(
+      <Form
+        action={async () => ({})}
+        defaultValues={{ address: { city: 'Kingston', country: 'JM' } as Address, note: 'x' }}
+      >
+        {({ field }) => {
+          seen.here = field('address').value.city
+
+          return fields
+        }}
+      </Form>,
+    )
+
+    renders.length = 0
+    await act(async () => controls['address.city'].onChange('Negril'))
+    expect(seen).toEqual({
+      address: { city: 'Negril', country: 'JM' },
+      'address.city': 'Negril',
+      note: 'x',
+      here: 'Negril',
+    })
+
+    await act(async () => controls.address.onChange({ city: 'Montego Bay', country: 'JM' }))
+    expect(seen['address.city']).toBe('Montego Bay')
+    expect(seen.here).toBe('Montego Bay')
+
+    // With nothing read in the render prop, only what overlaps renders.
+    await mount(
+      <Form action={async () => ({})} defaultValues={{ address: { city: 'Kingston', country: 'JM' }, note: 'x' }}>
+        {fields}
+      </Form>,
+    )
+
+    renders.length = 0
+    await act(async () => controls.address.onChange({ city: 'Negril', country: 'JM' }))
+    expect([...new Set(renders)].sort()).toEqual(['address', 'address.city'])
   })
 
   test('and the value is readable as it changes', async () => {
